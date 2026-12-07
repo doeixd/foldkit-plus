@@ -5,8 +5,14 @@
  */
 import { Option, Result } from 'effect'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
-import { literal, SqlPiece, SqlUnsupportedError, type Sql, type SqlDialect } from './sqlLowering.js'
-import { sqliteCollation, unsupported } from './sqlPieces.js'
+import {
+  literal,
+  SqlUnsupportedError,
+  type Sql,
+  type SqlDialect,
+  type SqlPiece,
+} from './sqlLowering.js'
+import { matchSqlPiece, sqliteCollation, unsupported } from './sqlPieces.js'
 import {
   bound,
   columnNames,
@@ -97,7 +103,7 @@ export const renderer = <D extends SqlDialect>(options: {
   ): Result.Result<string, SqlUnsupportedError> => {
     let text = ''
     for (const piece of sql) {
-      const part = SqlPiece.$match(piece, {
+      const part = matchSqlPiece(piece, {
         Text: ({ text }) => Result.succeed(text),
         Column: ({ segments }) => column(segments),
         Value: ({ value, cast }) => {

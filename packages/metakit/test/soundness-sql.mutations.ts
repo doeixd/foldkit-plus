@@ -194,8 +194,8 @@ export default [
     edits: [
       {
         file: '../src/sql.ts',
-        find: "text: `${sqliteCollation(dialect, typeof value === 'string')} = `,",
-        replace: "text: ' = ',",
+        find: "bound => q`${sqliteCollation(dialect, typeof value === 'string')} = ${bound}`,",
+        replace: 'bound => q` = ${bound}`,',
       },
     ],
     tests,
@@ -205,8 +205,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: 'text(`${sqliteCollation(dialect, hasStringTag(state.value, at))} = (`),',
-        replace: "text(' = ('),",
+        find: '${sqliteCollation(dialect, isText)} = (${value}), FALSE)`',
+        replace: ' = (${value}), FALSE)`',
       },
     ],
     tests,
@@ -216,8 +216,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "`${sqliteCollation(\n                    dialect,\n                    allowed.some(each => typeof each === 'string'),\n                  )} NOT IN (`",
-        replace: "' NOT IN ('",
+        find: '${sqliteCollation(dialect, isText)} NOT IN (',
+        replace: ' NOT IN (',
       },
     ],
     tests,

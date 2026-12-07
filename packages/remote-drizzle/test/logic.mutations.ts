@@ -68,9 +68,9 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlOperators.ts',
-        find: "'bool.not': (args, ctx) =>\n    Result.map(ctx.lower(args[0]!, flipObserve(ctx.observe)), inner => q`(NOT ${inner})`),",
+        find: "'bool.not': ({ args }, ctx) =>\n    Result.map(ctx.lower(args[0]!, flipObserve(ctx.observe)), inner => q`(NOT ${inner})`),",
         replace:
-          "'bool.not': (args, ctx) =>\n    Result.map(ctx.lower(args[0]!, flipObserve(ctx.observe)), inner => q`(${inner})`),",
+          "'bool.not': ({ args }, ctx) =>\n    Result.map(ctx.lower(args[0]!, flipObserve(ctx.observe)), inner => q`(${inner})`),",
       },
     ],
     tests,

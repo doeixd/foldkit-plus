@@ -72,8 +72,8 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner)",
-        replace: "textEqual(byDialect('=', '='))(args, inner)",
+        find: "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(checked, proof, inner)",
+        replace: "textEqual(byDialect('=', '='))(checked, proof, inner)",
       },
     ],
     tests,
@@ -127,8 +127,8 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: "lowered.push(Node.$is('Lit')(arg) ? markArgument(each.success) : each.success)",
-        replace: 'lowered.push(each.success)',
+        find: 'let marked = markArgument(each.success)',
+        replace: 'let marked = each.success',
       },
     ],
     tests,
@@ -139,8 +139,8 @@ export default [
     edits: [
       {
         file: '../src/sqlPieces.ts',
-        find: "SqlPiece.Value({ value: piece.value, cast: 'argument' })",
-        replace: "SqlPiece.Value({ value: piece.value, cast: 'operand' })",
+        find: "Piece.Value({ value: piece.value, cast: 'argument' })",
+        replace: "Piece.Value({ value: piece.value, cast: 'operand' })",
       },
     ],
     tests,

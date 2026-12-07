@@ -62,7 +62,7 @@ export default [
   ),
   lowerMut(
     'drop eq.is absorbed-refusal check',
-    "    absorb('eq.is', args, ctx, inner =>",
+    "    absorb('eq.is', checked.args, ctx, inner =>",
     "    absorb('eq.is', [], ctx, inner =>",
   ),
   lowerMut(
@@ -82,8 +82,8 @@ export default [
   ),
   lowerMut(
     'drop fallback Match absorbed-refusal check',
-    "        return absorb('match', Option.isSome(otherwise) ? [on] : [], ctx, inner =>",
-    "        return absorb('match', [], ctx, inner =>",
+    "  return absorb('match', Option.isSome(otherwise) ? [on] : [], ctx, inner =>",
+    "  return absorb('match', [], ctx, inner =>",
   ),
   lowerMut(
     'drop rows any/every absorbed-refusal check outside truth',

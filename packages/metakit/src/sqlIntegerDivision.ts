@@ -3,7 +3,8 @@ import { Result } from 'effect'
 import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { isOnZero, isRoundingMode, type OnZero } from './ops/num.js'
 import * as Node from './node.js'
-import { q, unsupported, type InternalLowerer, type SqlUnsupportedError } from './sqlPieces.js'
+import { q, unsupported, type SqlUnsupportedError } from './sqlPieces.js'
+import type { CheckedLowerer } from './sqlOperandKinds.js'
 import { both } from './sqlBuilders.js'
 
 const readOnZero = (
@@ -18,7 +19,7 @@ const readOnZero = (
   return unsupported(`${id}: onZero policy is not a literal`)
 }
 
-export const lowerDiv: InternalLowerer = (args, ctx) => {
+export const lowerDiv: CheckedLowerer<'num.div'> = ({ args }, ctx) => {
   const [nNode, dNode, modeNode, onZeroNode] = args
   if (!Node.$is('Lit')(modeNode) || !isRoundingMode(modeNode.value)) {
     return unsupported('num.div: rounding mode is not a literal')
@@ -67,7 +68,7 @@ export const lowerDiv: InternalLowerer = (args, ctx) => {
   })
 }
 
-export const lowerRem: InternalLowerer = (args, ctx) => {
+export const lowerRem: CheckedLowerer<'num.rem'> = ({ args }, ctx) => {
   const [nNode, dNode, onZeroNode] = args
   const onZeroResult = readOnZero('num.rem', onZeroNode, true)
   if (Result.isFailure(onZeroResult)) return Result.fail(onZeroResult.failure)

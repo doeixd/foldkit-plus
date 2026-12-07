@@ -10,9 +10,9 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: 'return Option.exists(ast, holdsStruct)\n          ? unsupported(structRead(segments))\n          : Result.succeed([SqlPiece.Column',
+        find: 'return Option.exists(ast, holdsStruct)\n          ? unsupported(structRead(segments))\n          : Result.succeed(columnPiece(rel))',
         replace:
-          'return false\n          ? unsupported(structRead(segments))\n          : Result.succeed([SqlPiece.Column',
+          'return false\n          ? unsupported(structRead(segments))\n          : Result.succeed(columnPiece(rel))',
       },
     ],
     tests,
@@ -22,9 +22,9 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: 'return Option.exists(ast, holdsStruct)\n            ? unsupported(structRead(segments))\n            : Result.succeed([SqlPiece.Each',
+        find: 'return Option.exists(ast, holdsStruct)\n            ? unsupported(structRead(segments))\n            : Result.succeed(eachPiece(segments))',
         replace:
-          'return false\n            ? unsupported(structRead(segments))\n            : Result.succeed([SqlPiece.Each',
+          'return false\n            ? unsupported(structRead(segments))\n            : Result.succeed(eachPiece(segments))',
       },
     ],
     tests,
@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: 'present(ast).some(member => SchemaAST.isObjects(member)',
-        replace: '[ast].some(member => SchemaAST.isObjects(member)',
+        find: 'present(ast).some(SchemaAST.isObjects)',
+        replace: '[ast].some(SchemaAST.isObjects)',
       },
     ],
     tests,

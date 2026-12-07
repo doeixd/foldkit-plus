@@ -3,11 +3,12 @@ import { Option, Result } from 'effect'
 import * as Node from './node.js'
 import * as Path from './path.js'
 import {
-  SqlPiece,
   isRelatedFold,
+  rowsPiece,
   unsupported,
   q,
   type Sql,
+  type SqlPiece,
   type SqlUnsupportedError,
   type LoweringContext,
 } from './sqlPieces.js'
@@ -61,16 +62,15 @@ export const numericFold = (fold: Node.RowsFold): boolean =>
   fold === 'sum' || fold === 'min' || fold === 'max'
 
 /** A decisive test wins over refusal, and refusal wins over every other test. */
-export const quantifiedStatus = (related: RelatedRows, check: Sql, test: Sql): Sql => [
-  SqlPiece.Rows({
+export const quantifiedStatus = (related: RelatedRows, check: Sql, test: Sql): Sql =>
+  rowsPiece({
     ...related,
     fold: 'max',
     where: Option.none(),
     value: Option.some(
       q`(CASE WHEN ${check} THEN 1 WHEN (${test}) IS ${related.fold === 'any' ? 'TRUE' : 'NOT TRUE'} THEN 2 ELSE 0 END)`,
     ),
-  }),
-]
+  })
 
 export const anyBodyRefusal = (related: RelatedRows, where: Sql, value: Sql, test: Sql): Sql => {
   const check =
@@ -81,5 +81,5 @@ export const anyBodyRefusal = (related: RelatedRows, where: Sql, value: Sql, tes
         : q`(CASE${where.length === 0 ? [] : q` WHEN ${where} THEN TRUE`} WHEN (${test}) IS TRUE THEN ${falseIfNull(value)} ELSE FALSE END)`
   return check.length === 0
     ? []
-    : [SqlPiece.Rows({ ...related, fold: 'any', where: Option.some(check), value: Option.none() })]
+    : rowsPiece({ ...related, fold: 'any', where: Option.some(check), value: Option.none() })
 }

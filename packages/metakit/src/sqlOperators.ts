@@ -18,12 +18,10 @@ import {
   isBareNull,
   sqliteCollation,
   withSqliteBinary,
-  type InternalLowerer,
   type LoweringContext,
   type SqlUnsupportedError,
 } from './sqlPieces.js'
 import {
-  elementHazards,
   holdsLists,
   isLitBool,
   isNullGuardDisjunction,
@@ -32,7 +30,7 @@ import {
 } from './sqlShapes.js'
 import { nullTestOf } from './sqlPresence.js'
 import { absorb } from './sqlRefusal.js'
-import { kindsOf, sameKind } from './sqlOperandKinds.js'
+import { kindsOf, sameKind, type CheckedLowerer, type SameKindLowerer } from './sqlOperandKinds.js'
 import {
   both,
   one,
@@ -46,9 +44,6 @@ import {
   textOrder,
   textEqual,
   listWrite,
-  combineChecks,
-  operandScreens,
-  nonFiniteScreens,
   arrayLength,
   startOfMonthSql,
   addMonthsSql,
@@ -61,10 +56,10 @@ import {
  * evaluation refuses a day or a count with a fraction, where SQL would compute one.
  */
 const days =
-  (id: Node.CoreOpId, lower: InternalLowerer): InternalLowerer =>
-  (args, ctx) =>
-    args.every(isAlwaysInteger)
-      ? lower(args, ctx)
+  <Id extends Node.CoreOpId>(id: Id, lower: CheckedLowerer<Id>): CheckedLowerer<Id> =>
+  (checked, ctx) =>
+    checked.args.every(isAlwaysInteger)
+      ? lower(checked, ctx)
       : unsupported(
           `${id} needs days and counts that are integers whatever the row holds: a Schema.Int column or an integer literal`,
         )
@@ -92,13 +87,13 @@ const listOfCells = (
 
 /** A comparison of operands that must be of one kind, as `sameKind` holds them. */
 const oneKind =
-  (id: Node.CoreOpId, lower: InternalLowerer): InternalLowerer =>
-  (args, ctx) =>
-    Result.flatMap(sameKind(id, kindsOf(id, args)), () => lower(args, ctx))
+  <Id extends Node.CoreOpId>(id: Id, lower: SameKindLowerer<Id>): CheckedLowerer<Id> =>
+  (checked, ctx) =>
+    Result.flatMap(sameKind(id, kindsOf(id, checked.args)), proof => lower(checked, proof, ctx))
 
 /** The lowering of every primitive: a new one fails to compile until it has a row here. */
-export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
-  'bool.and': (args, ctx) => {
+export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> } = {
+  'bool.and': ({ args }, ctx) => {
     if (ctx.observe === 'truth') {
       return Result.flatMap(ctx.lower(args[0]!, 'truth'), left =>
         Result.map(ctx.lower(args[1]!, 'truth'), right => q`(${left} AND ${right})`),
@@ -112,7 +107,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
       both(args, inner, (left, right) => q`(${left} AND ${right})`),
     )
   },
-  'bool.or': (args, ctx) => {
+  'bool.or': ({ args }, ctx) => {
     if (ctx.observe === 'falsity') {
       return Result.flatMap(ctx.lower(args[0]!, 'falsity'), left =>
         Result.map(ctx.lower(args[1]!, 'falsity'), right => q`(${left} OR ${right})`),
@@ -131,14 +126,14 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
       both(args, inner, (left, right) => q`(${left} OR ${right})`),
     )
   },
-  'bool.not': (args, ctx) =>
+  'bool.not': ({ args }, ctx) =>
     Result.map(ctx.lower(args[0]!, flipObserve(ctx.observe)), inner => q`(NOT ${inner})`),
-  'eq.is': oneKind('eq.is', (args, ctx) =>
-    absorb('eq.is', args, ctx, inner =>
-      textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner),
+  'eq.is': oneKind('eq.is', (checked, proof, ctx) =>
+    absorb('eq.is', checked.args, ctx, inner =>
+      textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(checked, proof, inner),
     ),
   ),
-  'eq.in': oneKind('eq.in', (args, ctx) => {
+  'eq.in': oneKind('eq.in', ({ args }, _proof, ctx) => {
     const list = args[1]!
     if (!Node.$is('Lit')(list) || !Array.isArray(list.value)) {
       return unsupported('eq.in requires a literal array of candidates in SQL')
@@ -178,7 +173,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
     'eq.equals',
     textEqual(() => '='),
   ),
-  'eq.among': oneKind('eq.among', (args, ctx) => {
+  'eq.among': oneKind('eq.among', ({ args }, _proof, ctx) => {
     const list = args[1]!
     if (!Node.$is('Lit')(list) || !Array.isArray(list.value)) {
       return unsupported('eq.among requires a literal array of candidates in SQL')
@@ -212,7 +207,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
       )
     })
   }),
-  'null.isNull': (args, ctx) =>
+  'null.isNull': ({ args }, ctx) =>
     Result.flatMap(nullTestOf(args[0]!), tested => {
       const read = [tested]
       // In `falsity` context (e.g., `NOT (x IS NULL)` in WHERE/guard), a refusal's NULL
@@ -225,7 +220,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
     }),
   // Evaluation answers the first operand whenever it has a value, whatever the fallback is;
   // only the first operand's refusal can be absorbed by COALESCE turning NULL into the fallback.
-  'null.coalesce': oneKind('null.coalesce', (args, ctx) =>
+  'null.coalesce': oneKind('null.coalesce', ({ args }, _proof, ctx) =>
     Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
       absorb('null.coalesce', [args[0]!], ctx, inner =>
         Result.flatMap(inner.lower(args[0]!, 'value'), value =>
@@ -239,7 +234,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
     ),
   ),
   // Postgres's `C` collation lowers/uppers A to Z alone, as SQLite's `lower`/`upper` do.
-  'str.lowerAscii': (args, ctx) =>
+  'str.lowerAscii': ({ args }, ctx) =>
     one(args, ctx, s =>
       guardNul(
         ctx,
@@ -247,7 +242,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         ctx.dialect === 'postgres' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`,
       ),
     ),
-  'str.upperAscii': (args, ctx) =>
+  'str.upperAscii': ({ args }, ctx) =>
     one(args, ctx, s =>
       guardNul(
         ctx,
@@ -255,7 +250,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         ctx.dialect === 'postgres' ? q`upper(${s} COLLATE "C")` : q`upper(${s})`,
       ),
     ),
-  'str.trim': (args, ctx) =>
+  'str.trim': ({ args }, ctx) =>
     one(args, ctx, s =>
       guardNul(
         ctx,
@@ -265,7 +260,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
           : q`trim(${s}, char(32, 9, 10, 13))`,
       ),
     ),
-  'str.concat': (args, ctx) =>
+  'str.concat': ({ args }, ctx) =>
     both(args, ctx, (a, b) =>
       guardNul(
         ctx,
@@ -288,7 +283,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'num.sub': exact('-'),
   'num.mul': exact('*'),
   // Postgres negates an `int4`/`int8` before any later cast and raises on overflow; widen first.
-  'num.neg': (args, ctx) => {
+  'num.neg': ({ args }, ctx) => {
     if (isNullLit(args[0]!)) return Result.succeed(q`NULL`)
     const integer = isAlwaysInteger(args[0]!)
     return one(args, ctx, inner => {
@@ -299,7 +294,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         : q`((- ${widened}) + 0)`
     })
   },
-  'num.mulScaled': (args, ctx) => {
+  'num.mulScaled': ({ args }, ctx) => {
     const shift = args[2]
     if (!Node.$is('Lit')(shift) || !isShift(shift.value)) {
       return unsupported('num.mulScaled: the shift is not a literal number of places')
@@ -319,10 +314,10 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'time.addDays': days('time.addDays', exact('+')),
   'time.daysBetween': days('time.daysBetween', exact('-')),
   // A literal is cast `bigint` on Postgres, which cannot type a parameter beside `BETWEEN` alone.
-  'time.startOfMonth': days('time.startOfMonth', (args, ctx) =>
+  'time.startOfMonth': days('time.startOfMonth', ({ args }, ctx) =>
     one(args, ctx, d => startOfMonthSql(ctx.dialect, typedArm(ctx.dialect, args[0]!, d))),
   ),
-  'time.addMonths': days('time.addMonths', (args, ctx) =>
+  'time.addMonths': days('time.addMonths', ({ args }, ctx) =>
     both(args, ctx, (d, n) =>
       addMonthsSql(
         ctx.dialect,
@@ -331,7 +326,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
       ),
     ),
   ),
-  'time.overlaps': days('time.overlaps', (args, ctx) => {
+  'time.overlaps': days('time.overlaps', ({ args }, ctx) => {
     const [s1, e1, s2, e2] = args
     if (s1 === undefined || e1 === undefined || s2 === undefined || e2 === undefined) {
       return unsupported('time.overlaps takes 4 arguments')
@@ -363,11 +358,11 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
       ),
     )
   }),
-  'str.len': (args, ctx) =>
+  'str.len': ({ args }, ctx) =>
     one(args, ctx, s =>
       guardNul(ctx, [[args[0]!, s]], q`${byDialect('char_length', 'length')(ctx.dialect)}(${s})`),
     ),
-  'str.startsWith': (args, ctx) =>
+  'str.startsWith': ({ args }, ctx) =>
     both(args, ctx, (s, prefix) =>
       guardNul(
         ctx,
@@ -380,7 +375,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
           : q`(substr(${s}, 1, length(${prefix}))${sqliteCollation(ctx.dialect)} = ${prefix})`,
       ),
     ),
-  'str.endsWith': (args, ctx) =>
+  'str.endsWith': ({ args }, ctx) =>
     both(args, ctx, (s, suffix) =>
       guardNul(
         ctx,
@@ -393,7 +388,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
           : q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix}))${sqliteCollation(ctx.dialect)} = ${suffix}) END)`,
       ),
     ),
-  'str.contains': (args, ctx) =>
+  'str.contains': ({ args }, ctx) =>
     both(args, ctx, (s, sub) =>
       guardNul(
         ctx,
@@ -404,7 +399,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         q`(${byDialect('strpos', 'instr')(ctx.dialect)}(${s}, ${sub}) > 0)`,
       ),
     ),
-  'arr.count': (args, ctx) =>
+  'arr.count': ({ args }, ctx) =>
     Option.match(literalLength(args[0]!), {
       onSome: length => literal(length),
       onNone: () =>
@@ -412,7 +407,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
           one(args, ctx, a => arrayLength(ctx.dialect, a)),
         ),
     }),
-  'arr.isEmpty': (args, ctx) =>
+  'arr.isEmpty': ({ args }, ctx) =>
     Option.match(literalLength(args[0]!), {
       onSome: length => literal(length === 0),
       onNone: () =>

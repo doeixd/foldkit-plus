@@ -4,8 +4,72 @@ import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
 import * as Path from './path.js'
 import { present } from './schemaAdmits.js'
-import { unsupported, type SqlUnsupportedError } from './sqlPieces.js'
+import {
+  unsupported,
+  type Lowered,
+  type LoweringContext,
+  type SqlUnsupportedError,
+} from './sqlPieces.js'
 import { elementKind, operandKind, type OperandKind } from './sqlShapes.js'
+
+declare const CheckedDomainBrand: unique symbol
+declare const CheckedOpArgsBrand: unique symbol
+declare const SameKindBrand: unique symbol
+
+export type ExpectedDomain = 'number' | 'text' | 'boolean' | 'list'
+
+/**
+ * A node whose operand domain has been verified by `checkArgDomain`.
+ * Constructors for domain-sensitive SQL forms require this type so an
+ * unchecked operand fails to type-check.
+ */
+export interface CheckedNode<D extends ExpectedDomain = ExpectedDomain> {
+  readonly [CheckedDomainBrand]: D
+  readonly node: Node.Node
+}
+
+/**
+ * Core operator arguments verified by `checkOperandKinds` for operator `Id`.
+ * Every internal operator lowerer takes this type so unchecked arguments
+ * cannot reach operator SQL construction.
+ */
+export interface CheckedOpArgs<Id extends Node.CoreOpId = Node.CoreOpId> {
+  readonly [CheckedOpArgsBrand]: Id
+  readonly args: ReadonlyArray<Node.Node>
+}
+
+/**
+ * Proof returned by `sameKind` that compared operands share one known SQL kind
+ * (or are null). Comparison, membership, coalesce, and tag-write SQL emitters
+ * require this proof as a precondition.
+ */
+export interface SameKindProof {
+  readonly [SameKindBrand]: true
+}
+
+export type CheckedLowerer<Id extends Node.CoreOpId = Node.CoreOpId> = (
+  checked: CheckedOpArgs<Id>,
+  ctx: LoweringContext,
+) => Lowered
+
+export type SameKindLowerer<Id extends Node.CoreOpId = Node.CoreOpId> = (
+  checked: CheckedOpArgs<Id>,
+  proof: SameKindProof,
+  ctx: LoweringContext,
+) => Lowered
+
+const checkedNode = <D extends ExpectedDomain>(node: Node.Node): CheckedNode<D> =>
+  // cast: phantom brand minted only by checkArgDomain.
+  ({ node }) as CheckedNode<D>
+
+const checkedOpArgs = <Id extends Node.CoreOpId>(
+  args: ReadonlyArray<Node.Node>,
+): CheckedOpArgs<Id> =>
+  // cast: phantom brand minted only by checkOperandKinds.
+  ({ args }) as CheckedOpArgs<Id>
+
+// cast: phantom brand minted only by sameKind.
+const SAME_KIND_PROOF: SameKindProof = {} as SameKindProof
 
 export const describeOperand = (node: Node.Node): string => {
   const guard = guardOf(node)
@@ -37,9 +101,9 @@ export const refuseAbsorbed = (
 export const sameKind = (
   operator: string,
   operands: ReadonlyArray<readonly [operand: string, kind: OperandKind]>,
-): Result.Result<void, SqlUnsupportedError> => {
+): Result.Result<SameKindProof, SqlUnsupportedError> => {
   const kinds = new Set(operands.map(([, kind]) => kind).filter(kind => kind !== 'null'))
-  if (!kinds.has('unknown') && kinds.size <= 1) return Result.succeed(undefined)
+  if (!kinds.has('unknown') && kinds.size <= 1) return Result.succeed(SAME_KIND_PROOF)
   const listed = operands.map(([operand, kind]) => `"${operand}" (${kind})`).join(', ')
   return unsupported(
     kinds.has('unknown')
@@ -61,18 +125,16 @@ export const kindsOf = (
   }
   const named = (arg: Node.Node) => [describeOperand(arg), operandKind(arg)] as const
   if (id !== 'eq.in' && id !== 'eq.among') return args.map(named)
-  // A list that is not a literal is refused by the lowering itself, and a needle beside no
-  // candidate but null is compared with nothing.
+  // A list that is not a literal is refused by the lowering itself. Only empty `eq.among`
+  // skips equality screening; non-empty null-only `eq.among` still screens its needle.
   const list = args[1]!
   const candidates: ReadonlyArray<unknown> =
     Node.$is('Lit')(list) && Array.isArray(list.value) ? list.value : []
   if (candidates.every(value => value === null || value === undefined)) {
-    return id === 'eq.in' ? [named(args[0]!)] : []
+    return id === 'eq.in' || candidates.length > 0 ? [named(args[0]!)] : []
   }
   return [named(args[0]!), ...candidates.map(value => named(Node.Lit({ value })))]
 }
-
-type ExpectedDomain = 'number' | 'text' | 'boolean' | 'list'
 
 export const astMatchesDomain = (ast: SchemaAST.AST, domain: ExpectedDomain): boolean => {
   const members = present(ast).map(Path.readerAst)
@@ -146,11 +208,11 @@ const isListOrNullNode = (node: Node.Node): boolean =>
  * Operands whose kind is `'unknown'` (untyped or union-variant paths without
  * an AST) are refused rather than assumed valid.
  */
-export const checkArgDomain = (
+export const checkArgDomain = <D extends ExpectedDomain>(
   operator: string,
   arg: Node.Node,
-  domain: ExpectedDomain,
-): Result.Result<void, SqlUnsupportedError> => {
+  domain: D,
+): Result.Result<CheckedNode<D>, SqlUnsupportedError> => {
   const fail = (got: string) =>
     unsupported(
       `${operator}: operand "${describeOperand(arg)}" has kind ${got}, which evaluation refuses as ill-typed (expected ${domain})`,
@@ -160,31 +222,31 @@ export const checkArgDomain = (
   }
   if (Node.$is('Lit')(arg)) {
     const v = arg.value
-    if (v === null || v === undefined || Node.isRefusal(v)) return Result.succeed(undefined)
+    if (v === null || v === undefined || Node.isRefusal(v)) return Result.succeed(checkedNode(arg))
     if (domain === 'number' && typeof v !== 'number') return fail(typeof v)
     if (domain === 'text' && typeof v !== 'string') return fail(typeof v)
     if (domain === 'boolean' && typeof v !== 'boolean') return fail(typeof v)
     if (domain === 'list' && !Array.isArray(v)) return fail(typeof v)
-    return Result.succeed(undefined)
+    return Result.succeed(checkedNode(arg))
   }
   if (Node.$is('Path')(arg) && Option.isSome(arg.ast)) {
     return astMatchesDomain(arg.ast.value, domain)
-      ? Result.succeed(undefined)
+      ? Result.succeed(checkedNode(arg))
       : fail('incompatible Schema')
   }
   if (domain === 'list') {
-    return isListOrNullNode(arg) ? Result.succeed(undefined) : fail(operandKind(arg))
+    return isListOrNullNode(arg) ? Result.succeed(checkedNode(arg)) : fail(operandKind(arg))
   }
   if (isListNode(arg)) return fail('list')
   const kind = operandKind(arg)
-  if (kind === 'null') return Result.succeed(undefined)
+  if (kind === 'null') return Result.succeed(checkedNode(arg))
   if (kind === 'unknown') {
     return unsupported(
       `${operator}: the kind of operand "${describeOperand(arg)}" is not known from its Schema, which SQL needs to check as evaluation does (expected ${domain})`,
     )
   }
   if (kind !== domain) return fail(kind)
-  return Result.succeed(undefined)
+  return Result.succeed(checkedNode(arg))
 }
 
 type DomainSpec =
@@ -249,24 +311,24 @@ const OPERATOR_DOMAINS: Partial<Record<Node.CoreOpId, DomainSpec>> = {
 }
 
 /** Validate every operand's kind for `id` against its path Schemas once before lowering. */
-export const checkOperandKinds = (
-  id: Node.CoreOpId,
+export const checkOperandKinds = <Id extends Node.CoreOpId>(
+  id: Id,
   args: ReadonlyArray<Node.Node>,
-): Result.Result<void, SqlUnsupportedError> => {
+): Result.Result<CheckedOpArgs<Id>, SqlUnsupportedError> => {
   const spec = OPERATOR_DOMAINS[id]
-  if (spec === undefined) return Result.succeed(undefined)
+  if (spec === undefined) return Result.succeed(checkedOpArgs(args))
   if ('all' in spec) {
     for (const arg of args) {
       const checked = checkArgDomain(id, arg, spec.all)
-      if (Result.isFailure(checked)) return checked
+      if (Result.isFailure(checked)) return Result.fail(checked.failure)
     }
-    return Result.succeed(undefined)
+    return Result.succeed(checkedOpArgs(args))
   }
   for (const [index, domain] of spec.at) {
     const arg = args[index]
     if (arg === undefined) continue
     const checked = checkArgDomain(id, arg, domain)
-    if (Result.isFailure(checked)) return checked
+    if (Result.isFailure(checked)) return Result.fail(checked.failure)
   }
-  return Result.succeed(undefined)
+  return Result.succeed(checkedOpArgs(args))
 }

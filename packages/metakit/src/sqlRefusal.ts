@@ -5,7 +5,14 @@ import { isShift } from './ops/num.js'
 import { mulScaledRefusalChunks } from './sqlMulScaled.js'
 import * as Node from './node.js'
 import { foreignArgsWithin } from './build.js'
-import { describeOperand, refuseAbsorbed } from './sqlOperandKinds.js'
+import {
+  checkArgDomain,
+  checkOperandKinds,
+  describeOperand,
+  kindsOf,
+  refuseAbsorbed,
+  sameKind,
+} from './sqlOperandKinds.js'
 import {
   anyBodyRefusal,
   eachContext,
@@ -235,6 +242,7 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
   const guard = guardOf(node)
   if (Option.isSome(guard)) {
     const { cond, body } = guard.value
+    if (Result.isFailure(checkArgDomain('guard', cond, 'boolean'))) return Option.none()
     const check = refusedSql(cond, ctx)
     const guarded = refusedSql(body, ctx)
     const test = bare(ctx, cond)
@@ -256,6 +264,7 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
         check.length === 0 ? [] : [[`refusal:${Node.key(rows)}`, check]],
       ),
     If: ({ cond, then, otherwise }) => {
+      if (Result.isFailure(checkArgDomain('if', cond, 'boolean'))) return Option.none()
       const condition = refusedSql(cond, ctx)
       const yes = refusedSql(then, ctx)
       const no = refusedSql(otherwise, ctx)
@@ -283,6 +292,18 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
         return Option.map(Option.all(args.map(arg => refusalChecks(arg, ctx))), checks =>
           checks.flat(),
         )
+      }
+      if (Result.isFailure(checkOperandKinds(op.id, args))) return Option.none()
+      if (
+        (op.id === 'eq.is' ||
+          op.id === 'eq.in' ||
+          op.id === 'eq.equals' ||
+          op.id === 'eq.among' ||
+          op.id === 'null.coalesce' ||
+          op.id === 'arr.has') &&
+        Result.isFailure(sameKind(op.id, kindsOf(op.id, args)))
+      ) {
+        return Option.none()
       }
       if (op.id === 'null.coalesce') {
         const first = refusalChecks(args[0]!, ctx)
@@ -357,6 +378,7 @@ export const matchTarget = (ctx: SqlContext, on: Node.Node, sql: Sql): Sql => {
 
 const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<RefusalChecks> => {
   const { on, cases, otherwise } = node
+  if (Result.isFailure(checkArgDomain('match', on, 'text'))) return Option.none()
   const subject = refusalChecks(on, ctx)
   const branchChecks = Option.all(cases.map(([, branch]) => refusedSql(branch, ctx)))
   const fallback = Option.isSome(otherwise) ? refusedSql(otherwise.value, ctx) : Option.some([])

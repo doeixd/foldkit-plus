@@ -40,7 +40,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "    checks.push([SqlPiece.Column({ segments: column.value }), text(' IS NULL')])\n",
+        find: '    checks.push(q`${columnPiece(column.value)} IS NULL`)\n',
         replace: '',
       },
     ],
@@ -84,8 +84,8 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: '                arms.length === 0\n',
-        replace: '                false\n',
+        find: '          arms.length === 0\n            ? e',
+        replace: '          false\n            ? e',
       },
     ],
     tests: [review],

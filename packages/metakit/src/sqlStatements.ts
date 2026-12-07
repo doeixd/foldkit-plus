@@ -31,13 +31,13 @@ import {
   lowerNode,
   lowerPredicate,
   lowerRefusal,
-  SqlPiece,
   SqlUnsupportedError,
   type Sql,
   type SqlDialect,
 } from './sqlLowering.js'
-import { checkArgDomain } from './sqlOperandKinds.js'
-import { joined, q, sqliteCollation } from './sqlPieces.js'
+import { checkArgDomain, describeOperand, sameKind, type SameKindProof } from './sqlOperandKinds.js'
+import { columnPiece, joined, literal, q, sqliteCollation, textPiece } from './sqlPieces.js'
+import { operandKind, type OperandKind } from './sqlShapes.js'
 import { fieldsOf, mayHoldNoValue, presence } from './sqlPresence.js'
 import { Refused, Why, type Transition } from './transition.js'
 import { taggedUnion, variantChecks } from './variantWrite.js'
@@ -46,8 +46,6 @@ type Lowered = Result.Result<Sql, SqlUnsupportedError>
 
 const wholeEnv = Path.root()
 const stateRow = Path.of<{ readonly state: object }>().state
-
-const text = (sql: string): SqlPiece => SqlPiece.Text({ text: sql })
 
 /** A lowered Schema `CHECK` alongside every check `Expr.rulesOfExact` left unread. */
 export interface LoweredCheckExact {
@@ -109,9 +107,9 @@ export const lowerCheckExact = (
     if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
     rules.push(lowered.success)
   }
-  if (rules.length === 0) return Result.succeed({ sql: [text('TRUE')], omitted: unread })
-  const all = rules.flatMap((rule, index) => (index === 0 ? rule : [text(' AND '), ...rule]))
-  return Result.succeed({ sql: [text('('), ...all, text(') IS TRUE')], omitted: unread })
+  if (rules.length === 0) return Result.succeed({ sql: textPiece('TRUE'), omitted: unread })
+  const all = joined(rules, ' AND ')
+  return Result.succeed({ sql: q`(${all}) IS TRUE`, omitted: unread })
 }
 
 /**
@@ -206,73 +204,180 @@ const parentRefusal = (
         }),
       )
     }
-    checks.push([SqlPiece.Column({ segments: column.value }), text(' IS NULL')])
+    checks.push(q`${columnPiece(column.value)} IS NULL`)
   }
   return Result.succeed(joined(checks, ' OR '))
 }
 
-const hasStringTag = (state: SchemaAST.AST, at: ReadonlyArray<string>): boolean =>
-  astsAt(state, at).some(ast =>
-    Option.exists(taggedUnion(present(ast)), ({ tags }) =>
-      tags.some(tag => typeof tag === 'string'),
-    ),
+const tagLiteralKind = (value: unknown): OperandKind =>
+  typeof value === 'string'
+    ? 'text'
+    : typeof value === 'number'
+      ? 'number'
+      : typeof value === 'boolean'
+        ? 'boolean'
+        : 'unknown'
+
+/** The single declared kind of a tagged union's discriminant at `at`, or `'unknown'` if mixed/absent. */
+const unionTagKind = (state: SchemaAST.AST, at: ReadonlyArray<string>): OperandKind => {
+  const kinds = new Set<OperandKind>()
+  for (const ast of astsAt(state, at)) {
+    const tagged = taggedUnion(present(ast))
+    if (Option.isNone(tagged)) continue
+    for (const tag of tagged.value.tags) kinds.add(tagLiteralKind(tag))
+  }
+  if (kinds.size !== 1 || kinds.has('unknown')) return 'unknown'
+  const [only] = kinds
+  return only ?? 'unknown'
+}
+
+/** Single emitter for a `tagWrite` refusal check: requires `SameKindProof` from `sameKind`. */
+const emitTagWrite = (
+  at: ReadonlyArray<string>,
+  tag: string,
+  value: Sql,
+  _proof: SameKindProof,
+  dialect: SqlDialect,
+  isText: boolean,
+): Sql =>
+  q`NOT COALESCE(${columnPiece([...at, tag])}${sqliteCollation(dialect, isText)} = (${value}), FALSE)`
+
+/** Single emitter for a variant `allowed` tag check: validates every tag through `literal()` and `SameKindProof`. */
+const emitAllowedTags = (
+  at: ReadonlyArray<string>,
+  tag: string,
+  allowed: ReadonlyArray<unknown>,
+  _proof: SameKindProof,
+  dialect: SqlDialect,
+): Lowered => {
+  if (allowed.length === 0) return Result.succeed(textPiece('TRUE'))
+  const items: Array<Sql> = []
+  for (const value of allowed) {
+    const bound = literal(value)
+    if (Result.isFailure(bound)) return bound
+    items.push(bound.success)
+  }
+  const isText = allowed.some(each => typeof each === 'string')
+  return Result.succeed(
+    q`${columnPiece([...at, tag])}${sqliteCollation(dialect, isText)} NOT IN (${joined(items, ', ')})`,
   )
+}
 
 /**
  * The SQL true where a union `target` passes through holds a variant that
  * does not declare the field written, where `Transition.run` refuses the
  * write (`variantChecks`): its tag column is none of the tags that do. A
- * write of the tag, `value`, refuses where the tag column holds another.
+ * write of the tag, `rhs`, refuses where the tag column holds another.
  */
 const variantRefusal = (
   state: Option.Option<SchemaAST.AST>,
   target: ReadonlyArray<string>,
-  value: Sql,
+  rhs: Option.Option<readonly [node: Node.Node, sql: Sql]>,
   dialect: SqlDialect,
 ): Lowered => {
   if (Option.isNone(state)) return Result.succeed([])
+  const operator = `the write of ${Path.format(target)}`
   const walked = variantChecks(state.value, target)
   if (Result.isFailure(walked)) {
     return Result.fail(
       new SqlUnsupportedError({
-        reason: `the write of ${Path.format(target)}: "${Path.format(target)}" ${walked.failure}`,
+        reason: `${operator}: "${Path.format(target)}" ${walked.failure}`,
       }),
     )
   }
   const { checks, tagWrite } = walked.success
-  return Result.succeed(
-    joined(
-      [
-        ...Option.toArray(tagWrite).map(({ at, tag }): Sql => [
-          text('NOT COALESCE('),
-          SqlPiece.Column({ segments: [...at, tag] }),
-          text(`${sqliteCollation(dialect, hasStringTag(state.value, at))} = (`),
-          ...value,
-          text('), FALSE)'),
-        ]),
-        ...checks.map(({ at, tag, allowed }) =>
-          allowed.length === 0
-            ? [text('TRUE')]
-            : [
-                SqlPiece.Column({ segments: [...at, tag] }),
-                text(
-                  `${sqliteCollation(
-                    dialect,
-                    allowed.some(each => typeof each === 'string'),
-                  )} NOT IN (`,
-                ),
-                ...allowed.flatMap((value, index) => [
-                  ...(index === 0 ? [] : [text(', ')]),
-                  SqlPiece.Value({ value }),
-                ]),
-                text(')'),
-              ],
-        ),
-      ],
-      ' OR ',
-    ),
-  )
+  const parts: Array<Sql> = []
+  if (Option.isSome(tagWrite)) {
+    if (Option.isNone(rhs)) {
+      return Result.fail(
+        new SqlUnsupportedError({
+          reason: `${operator}: tag write missing RHS expression`,
+        }),
+      )
+    }
+    const { at, tag } = tagWrite.value
+    const [rhsNode, rhsSql] = rhs.value
+    const tagKind = unionTagKind(state.value, at)
+    const checked = sameKind(operator, [
+      [Path.format([...at, tag]), tagKind],
+      [describeOperand(rhsNode), operandKind(rhsNode)],
+    ])
+    if (Result.isFailure(checked)) return Result.fail(checked.failure)
+    parts.push(emitTagWrite(at, tag, rhsSql, checked.success, dialect, tagKind === 'text'))
+  }
+  for (const { at, tag, allowed } of checks) {
+    const tagKind = unionTagKind(state.value, at)
+    const checked = sameKind(operator, [
+      [Path.format([...at, tag]), tagKind],
+      ...allowed.map(each => [String(each), tagLiteralKind(each)] as const),
+    ])
+    if (Result.isFailure(checked)) return Result.fail(checked.failure)
+    const checkSql = emitAllowedTags(at, tag, allowed, checked.success, dialect)
+    if (Result.isFailure(checkSql)) return checkSql
+    parts.push(checkSql.success)
+  }
+  return Result.succeed(joined(parts, ' OR '))
 }
+
+/** Whether `ast` is or contains an empty struct (`Schema.Struct({})`), which has no SQL column. */
+const hasEmptyStruct = (ast: SchemaAST.AST): boolean =>
+  structsOf(ast).some(
+    member =>
+      member.propertySignatures.length === 0 ||
+      member.propertySignatures.some(
+        field => typeof field.name === 'string' && hasEmptyStruct(field.type),
+      ),
+  )
+
+/**
+ * Verify that every field constructed by `Rec.make` in a whole-struct write
+ * (including inside `If` and `Match` arms) maps to a column in `allowed`, so
+ * refusing extra fields are never silently dropped.
+ */
+const checkWholeRecordFields = (
+  value: Node.Node,
+  allowed: ReadonlyArray<ReadonlyArray<string>>,
+  prefix: ReadonlyArray<string> = [],
+): Result.Result<void, string> =>
+  Node.$match(value, {
+    Lit: () => Result.succeed(undefined),
+    Path: () => Result.succeed(undefined),
+    Rows: () => Result.succeed(undefined),
+    Opaque: () => Result.succeed(undefined),
+    Call: call =>
+      Option.match(recordFields(call), {
+        onNone: () => Result.succeed(undefined),
+        onSome: fields => {
+          for (const [name, fieldNode] of fields) {
+            const sub = allowed.filter(col => col[0] === name).map(col => col.slice(1))
+            if (sub.length === 0) {
+              return Result.fail(
+                `record field "${Path.format([...prefix, name])}" has no column under the target struct`,
+              )
+            }
+            if (sub.some(rest => rest.length > 0)) {
+              const nested = checkWholeRecordFields(fieldNode, sub, [...prefix, name])
+              if (Result.isFailure(nested)) return nested
+            }
+          }
+          return Result.succeed(undefined)
+        },
+      }),
+    If: ({ then, otherwise }) =>
+      Result.flatMap(checkWholeRecordFields(then, allowed, prefix), () =>
+        checkWholeRecordFields(otherwise, allowed, prefix),
+      ),
+    Match: ({ cases, otherwise }) => {
+      for (const [, arm] of cases) {
+        const checked = checkWholeRecordFields(arm, allowed, prefix)
+        if (Result.isFailure(checked)) return checked
+      }
+      return Option.match(otherwise, {
+        onNone: () => Result.succeed(undefined),
+        onSome: arm => checkWholeRecordFields(arm, allowed, prefix),
+      })
+    },
+  })
 
 /**
  * The columns a row keeps under a value of Schema `ast`, from it: one per
@@ -442,9 +547,7 @@ export const totalUnder =
 
 /** The rows an update writes: those its guard holds of and whose step does not refuse. */
 export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
-  refused.length === 0
-    ? when
-    : [...when, text(' AND NOT COALESCE(('), ...refused, text('), FALSE)')]
+  refused.length === 0 ? when : q`${when} AND NOT COALESCE((${refused}), FALSE)`
 
 /**
  * Lower `transition` for `input`. The input is checked against the
@@ -532,6 +635,13 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     refusals.push(parents.success)
     const value = prepare(write.value.node)
     const operator = `the write of ${Path.format(write.target)}`
+    if (Option.isSome(state) && astsAt(state.value, write.target).some(hasEmptyStruct)) {
+      return Result.fail(
+        new SqlUnsupportedError({
+          reason: `${operator}: an empty struct has no SQL column and cannot be written by SQL`,
+        }),
+      )
+    }
     const columns = wholeColumns(state, write.target)
     if (
       Option.isNone(columns) &&
@@ -545,8 +655,14 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
       )
     }
     if (Option.isSome(columns)) {
+      const fieldsValid = checkWholeRecordFields(value, columns.value)
+      if (Result.isFailure(fieldsValid)) {
+        return Result.fail(
+          new SqlUnsupportedError({ reason: `${operator}: ${fieldsValid.failure}` }),
+        )
+      }
       // A struct or variant written whole: each column of the row under it, from its field.
-      const variant = variantRefusal(state, write.target, [], options.dialect)
+      const variant = variantRefusal(state, write.target, Option.none(), options.dialect)
       if (Result.isFailure(variant)) return Result.fail(variant.failure)
       refusals.push(variant.success)
       for (const rest of columns.value) {
@@ -577,7 +693,12 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
       context: operator,
     })
     if (Result.isFailure(normalized)) return Result.fail(normalized.failure)
-    const variant = variantRefusal(state, write.target, normalized.success, options.dialect)
+    const variant = variantRefusal(
+      state,
+      write.target,
+      Option.some([value, normalized.success] as const),
+      options.dialect,
+    )
     if (Result.isFailure(variant)) return Result.fail(variant.failure)
     // `kept.success.value` is lowered with `covered = true`, so `kept.success.refused`
     // must gate `variant.success` inside CASE rather than sitting beside it in OR.

@@ -55,7 +55,7 @@ export default [
   mutation(
     'Sql.toUpdate writes the key column as id',
     '../src/sql.ts',
-    'SqlPiece.Column({ segments: [field] })',
-    "SqlPiece.Column({ segments: ['id'] })",
+    'columnPiece([field])',
+    "columnPiece(['id'])",
   ),
 ]

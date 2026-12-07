@@ -193,8 +193,8 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner),",
-        replace: "textEqual(() => '=')(args, inner),",
+        find: "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(checked, proof, inner),",
+        replace: "textEqual(() => '=')(checked, proof, inner),",
       },
     ],
     tests: sqlTests,

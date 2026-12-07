@@ -51,8 +51,8 @@ export default [
     ...edit(
       'SQL compares operands of different kinds',
       'sqlOperators',
-      'Result.flatMap(sameKind(id, kindsOf(id, args)), () => lower(args, ctx))',
-      'lower(args, ctx)',
+      'Result.flatMap(sameKind(id, kindsOf(id, checked.args)), proof => lower(checked, proof, ctx))',
+      'lower(checked, undefined as never, ctx)',
     ),
     tests: [...conformance, 'packages/metakit/test/sql-lowering.test.ts'],
   },

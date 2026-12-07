@@ -101,9 +101,9 @@ export default [
     name: 'H5: Sql.toValue skips Postgres standalone array typing and untypable array refusal',
     edits: [
       {
-        file: '../src/sql.ts',
-        find: `    if (sql.length === 1 && SqlPiece.$is('Value')(sql[0]!) && Array.isArray(sql[0]!.value)) {`,
-        replace: `    if (false && sql.length === 1 && SqlPiece.$is('Value')(sql[0]!) && Array.isArray(sql[0]!.value)) {`,
+        file: '../src/sqlPieces.ts',
+        find: `  if (!Piece.$is('Value')(piece) || !Array.isArray(piece.value)) return Option.none()`,
+        replace: `  if (true || !Piece.$is('Value')(piece) || !Array.isArray(piece.value)) return Option.none()`,
       },
     ],
     tests,
@@ -113,10 +113,8 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: `  if (
-    Array.isArray(node.value) &&`,
-        replace: `  if (
-    false && Array.isArray(node.value) &&`,
+        find: '  if (Array.isArray(node.value) && isUncastValue(sql)) {',
+        replace: '  if (false && Array.isArray(node.value) && isUncastValue(sql)) {',
       },
     ],
     tests,
@@ -177,11 +175,9 @@ export default [
     name: 'H9: Call lowering skips checkOperandKinds',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: `          return Result.flatMap(checkOperandKinds(op.id, args), () =>
-            Result.map(internalOps[op.id](args, ctx), markUntyped),
-          )`,
-        replace: `          return Result.map(internalOps[op.id](args, ctx), markUntyped)`,
+        file: '../src/sqlOperandKinds.ts',
+        find: '  if (spec === undefined) return Result.succeed(checkedOpArgs(args))',
+        replace: '  if (true) return Result.succeed(checkedOpArgs(args))',
       },
     ],
     tests,
@@ -190,9 +186,10 @@ export default [
     name: 'H9: If lowering skips boolean condition domain check',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: `        Result.flatMap(checkArgDomain('if', cond, 'boolean'), () =>`,
-        replace: `        Result.flatMap(Result.succeed(undefined), () =>`,
+        file: '../src/sqlOperandKinds.ts',
+        find: '  const fail = (got: string) =>',
+        replace: `  if (operator === 'if') return Result.succeed(checkedNode(arg))
+  const fail = (got: string) =>`,
       },
     ],
     tests,
@@ -201,11 +198,10 @@ export default [
     name: 'H9: Match lowering skips text subject domain check',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: `        if (cases.length > 0) {
-          const subjectKind = checkArgDomain('match', on, 'text')`,
-        replace: `        if (false && cases.length > 0) {
-          const subjectKind = checkArgDomain('match', on, 'text')`,
+        file: '../src/sqlOperandKinds.ts',
+        find: '  const fail = (got: string) =>',
+        replace: `  if (operator === 'match') return Result.succeed(checkedNode(arg))
+  const fail = (got: string) =>`,
       },
     ],
     tests,

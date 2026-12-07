@@ -190,8 +190,8 @@ export default [
   mutation(
     'SQL equality is unknown of a null',
     '../src/sqlOperators.ts',
-    "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(args, inner),",
-    "textEqual(() => '=')(args, inner),",
+    "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(checked, proof, inner),",
+    "textEqual(() => '=')(checked, proof, inner),",
     parityTests,
   ),
   mutation(
@@ -281,8 +281,8 @@ export default [
   mutation(
     'a CHECK passes a rule that is unknown of a null',
     statements,
-    "text(') IS TRUE')",
-    "text(')')",
+    'q`(${all}) IS TRUE`',
+    'q`(${all})`',
     loweringTests,
   ),
   mutation(

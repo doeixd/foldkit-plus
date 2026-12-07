@@ -78,8 +78,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "          text('NOT COALESCE('),",
-        replace: "          text('FALSE AND COALESCE('),",
+        find: 'q`NOT COALESCE(${columnPiece([...at, tag])}',
+        replace: 'q`FALSE AND COALESCE(${columnPiece([...at, tag])}',
       },
     ],
     tests: [test],
@@ -89,8 +89,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: 'text(`${sqliteCollation(dialect, hasStringTag(state.value, at))} = (`),',
-        replace: 'text(`${sqliteCollation(dialect, hasStringTag(state.value, at))} <> (`),',
+        find: '${sqliteCollation(dialect, isText)} = (${value}), FALSE)`',
+        replace: '${sqliteCollation(dialect, isText)} <> (${value}), FALSE)`',
       },
     ],
     tests: [test],

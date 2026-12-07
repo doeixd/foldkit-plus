@@ -23,12 +23,12 @@ import { lowerings, type ForeignLowerings } from './operationSql.js'
 import {
   defaultRowPrefix,
   literal,
-  SqlPiece,
   SqlUnsupportedError,
   type Sql,
   type SqlDialect,
+  type SqlPiece,
 } from './sqlLowering.js'
-import { sqliteCollation, unsupported } from './sqlPieces.js'
+import { matchSqlPiece, sqliteCollation, unsupported } from './sqlPieces.js'
 import {
   lowerCheck,
   lowerUpdate,
@@ -139,7 +139,7 @@ const renderer = (
   ): Result.Result<SQL, SqlUnsupportedError> => {
     const chunks: Array<SQLChunk> = []
     for (const piece of pieces) {
-      const chunk = SqlPiece.$match(piece, {
+      const chunk = matchSqlPiece(piece, {
         Text: ({ text }): Result.Result<SQLChunk, SqlUnsupportedError> =>
           Result.succeed(sql.raw(text)),
         Column: ({ segments }) => Result.map(column(segments), name => columns[name]!),

@@ -14,23 +14,29 @@ import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
 import {
   type SqlDialect,
-  SqlPiece,
   type Sql,
   type Lowered,
   unsupported,
   q,
   joined,
   literal,
+  columnPiece,
+  eachPiece,
+  foreignPiece,
+  rowsPiece,
   isBareNull,
   markArgument,
   markUntyped,
+  postgresArrayType,
   type SqlObserve,
   type SqlLowerer,
   type SqlUnsupportedError,
   type LoweringContext,
 } from './sqlPieces.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
+import { isInteger } from './schemaAdmits.js'
 import {
+  astOperandKind,
   elementKind,
   foreignCallArgsWithin,
   matchAllowNull,
@@ -44,6 +50,7 @@ import {
   checkOperandKinds,
   describeOperand,
   refuseAbsorbed,
+  type CheckedNode,
 } from './sqlOperandKinds.js'
 import {
   relatedRows,
@@ -52,12 +59,18 @@ import {
   quantifiedStatus,
   anyBodyRefusal,
 } from './sqlRelatedRows.js'
-import { combineChecks, nullOnRefusal, typedArm, guardOperands } from './sqlBuilders.js'
+import {
+  combineChecks,
+  guardOperands,
+  normalizeNegativeZero,
+  nullOnRefusal,
+  screenForeignResult,
+  typedArm,
+} from './sqlBuilders.js'
 import { internalOps } from './sqlOperators.js'
 
 export {
   literal,
-  SqlPiece,
   SqlUnsupportedError,
   type RelatedFold,
   type Sql,
@@ -65,9 +78,24 @@ export {
   type SqlDialect,
   type SqlLowerer,
   type SqlObserve,
+  type SqlPiece,
 } from './sqlPieces.js'
 
-export const sqlOps: Readonly<Record<Node.CoreOpId, SqlLowerer>> = internalOps
+const lowerCoreOp = <Id extends Node.CoreOpId>(
+  id: Id,
+  args: ReadonlyArray<Node.Node>,
+  ctx: LoweringContext,
+): Lowered =>
+  Result.flatMap(checkOperandKinds(id, args), checked =>
+    Result.map(internalOps[id](checked, ctx), markUntyped),
+  )
+
+export const sqlOps: Readonly<Record<Node.CoreOpId, SqlLowerer>> = Object.fromEntries(
+  (Object.keys(internalOps) as ReadonlyArray<Node.CoreOpId>).map(id => [
+    id,
+    (args: ReadonlyArray<Node.Node>, ctx: LoweringContext): Lowered => lowerCoreOp(id, args, ctx),
+  ]),
+) as Readonly<Record<Node.CoreOpId, SqlLowerer>>
 
 /** The row of an environment `{ row }`, where the lowerings read columns unless given another. */
 export const defaultRowPrefix = Path.of<{ readonly row: object }>().row
@@ -91,6 +119,12 @@ export const lowerNode = (
 
 type LoweringOptions = Omit<Parameters<typeof lowerNode>[1], 'observe'>
 
+/** Lower a boolean predicate whose domain has already been checked. */
+export const lowerCheckedPredicate = (
+  checked: CheckedNode<'boolean'>,
+  options: LoweringOptions,
+): Lowered => lowerNode(checked.node, { ...options, observe: 'truth' })
+
 /**
  * Single emitter for boolean SQL predicate positions (`toWhere`, `toCheck`,
  * `transition.when`, `rows.where`): checks that `node` has boolean domain
@@ -101,8 +135,8 @@ export const lowerPredicate = (
   options: LoweringOptions,
   context = 'predicate',
 ): Lowered =>
-  Result.flatMap(checkArgDomain(context, node, 'boolean'), () =>
-    lowerNode(node, { ...options, observe: 'truth' }),
+  Result.flatMap(checkArgDomain(context, node, 'boolean'), checked =>
+    lowerCheckedPredicate(checked, options),
   )
 
 /**
@@ -184,14 +218,150 @@ const oneKind = (
  * keys, a struct that holds null) have no one column to lower to: only
  * `null.isNull` reads a struct, through `sqlPresence`, before it reaches here.
  */
-const holdsStruct = (ast: SchemaAST.AST): boolean =>
-  present(ast).some(member => SchemaAST.isObjects(member) && member.propertySignatures.length > 0)
+const holdsStruct = (ast: SchemaAST.AST): boolean => present(ast).some(SchemaAST.isObjects)
 
 /** A segment naming a position of a list, as a path into a tuple does: `0`, `1`, … */
 const POSITION = /^(0|[1-9]\d*)$/
 
 const structRead = (segments: ReadonlyArray<string>): string =>
   `a read of the struct "${Path.format(segments)}": a flattened table has a column for each of its fields and none for the struct; read a field of it, or ask whether it is null`
+
+/** Postgres array type derived from a Schema array AST, for empty/all-null array literal foreign arguments. */
+const postgresArrayTypeOfAst = (ast: SchemaAST.AST): Option.Option<string> => {
+  const members = present(ast).map(Path.readerAst)
+  if (members.length === 0 || !members.every(SchemaAST.isArrays)) return Option.none()
+  const elements = members.flatMap(member => [...member.elements, ...member.rest])
+  if (elements.length === 0) return Option.none()
+  const kinds = new Set(elements.map(astOperandKind).filter(kind => kind !== 'null'))
+  if (kinds.size !== 1) return Option.none()
+  const [only] = kinds
+  if (only === 'text') return Option.some('text[]')
+  if (only === 'boolean') return Option.some('boolean[]')
+  if (only === 'number') {
+    const allInt = elements.every(el => present(el).every(isInteger))
+    return Option.some(allInt ? 'bigint[]' : 'double precision[]')
+  }
+  return Option.none()
+}
+
+/** Lower an `If` node after its condition has been verified boolean. */
+const lowerIf = (
+  { node: cond }: CheckedNode<'boolean'>,
+  then: Node.Node,
+  otherwise: Node.Node,
+  observe: SqlObserve,
+  ctx: LoweringContext,
+): Lowered =>
+  Result.flatMap(
+    Result.flatMap(oneKind('if', [then, otherwise]), () => ctx.lower(cond, 'value')),
+    c =>
+      Result.flatMap(ctx.lower(then, observe), t =>
+        Result.map(ctx.lower(otherwise, observe), e =>
+          // Postgres types an all-NULL CASE as `text`, which breaks boolean/numeric callers;
+          // a bare NULL stays `unknown` and coerces to any surrounding SQL type.
+          isBareNull(t) && isBareNull(e)
+            ? q`NULL`
+            : q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, then, t)} WHEN NOT ${c} THEN ${typedArm(ctx.dialect, otherwise, e)} END)`,
+        ),
+      ),
+  )
+
+/** Lower a `Fn` contract guard after its condition has been verified boolean. */
+const lowerGuard = (
+  { node: cond }: CheckedNode<'boolean'>,
+  body: Node.Node,
+  observe: SqlObserve,
+  ctx: LoweringContext,
+): Lowered => {
+  if (ctx.covered) {
+    return Result.map(ctx.lower(body, observe), b => typedArm(ctx.dialect, body, b))
+  }
+  const allowNullCond = matchAllowNull(cond)
+  const lowerGuardCond = (): Lowered => {
+    if (
+      Option.isSome(allowNullCond) &&
+      Node.key(allowNullCond.value.target) === Node.key(unwrapGuardBody(body))
+    ) {
+      const targetNode = allowNullCond.value.target
+      // When the guarded body itself refuses (SQL NULL), `allowNull` passes
+      // only to yield that same NULL body, never absorbing the refusal.
+      return Result.flatMap(ctx.lower(targetNode, 'value'), target =>
+        Result.flatMap(ctx.lower(allowNullCond.value.cond, 'truth'), inner => {
+          if (Node.$is('Lit')(targetNode)) {
+            // Skip `IS NULL` on literals so Postgres never sees an untyped `($n IS NULL)`.
+            if (targetNode.value !== null && targetNode.value !== undefined) {
+              return Result.succeed(inner)
+            }
+            return Result.map(literal(true), t =>
+              typedArm(ctx.dialect, Node.Lit({ value: true }), t),
+            )
+          }
+          const typedTarget = markUntyped(typedArm(ctx.dialect, targetNode, target))
+          return Result.map(
+            literal(true),
+            t =>
+              q`(CASE WHEN (${typedTarget} IS NULL) THEN ${typedArm(ctx.dialect, Node.Lit({ value: true }), t)} WHEN NOT (${typedTarget} IS NULL) THEN ${inner} END)`,
+          )
+        }),
+      )
+    }
+    return ctx.lower(cond, 'truth')
+  }
+  return Result.flatMap(lowerGuardCond(), c =>
+    Result.map(ctx.lower(body, observe), b =>
+      isBareNull(b) ? q`NULL` : q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, body, b)} END)`,
+    ),
+  )
+}
+
+/** Lower a `Match` node after its subject has been verified text (even when `cases` is empty). */
+const lowerMatch = (
+  { node: on }: CheckedNode<'text'>,
+  cases: ReadonlyArray<readonly [string, Node.Node]>,
+  otherwise: Option.Option<Node.Node>,
+  observe: SqlObserve,
+  ctx: LoweringContext,
+): Lowered => {
+  const kinds = oneKind('match', [
+    ...cases.map(([, branch]) => branch),
+    ...Option.toArray(otherwise),
+  ])
+  if (Result.isFailure(kinds)) return Result.fail(kinds.failure)
+  return absorb('match', Option.isSome(otherwise) ? [on] : [], ctx, inner =>
+    Result.flatMap(inner.lower(on, 'value'), rawTarget => {
+      const target = matchTarget(ctx, on, rawTarget)
+      const arms: Array<Sql> = []
+      let allNull = true
+      for (const [value, branch] of cases) {
+        const when = literal(value)
+        if (Result.isFailure(when)) return when
+        const then = ctx.lower(branch, observe)
+        if (Result.isFailure(then)) return then
+        if (!isBareNull(then.success)) allNull = false
+        arms.push(q`WHEN ${when.success} THEN ${typedArm(ctx.dialect, branch, then.success)}`)
+      }
+      const rest = Option.match(otherwise, {
+        onNone: (): Lowered => Result.succeed([]),
+        onSome: fallback =>
+          Result.map(ctx.lower(fallback, observe), f => {
+            if (!isBareNull(f)) allNull = false
+            return typedArm(ctx.dialect, fallback, f)
+          }),
+      })
+      return Result.map(rest, e => {
+        if (allNull) return q`NULL`
+        // With no case the default is the answer: `CASE x ELSE … END` is not SQL.
+        const body =
+          arms.length === 0
+            ? e
+            : q`(CASE ${target} ${joined(arms, ' ')}${e.length === 0 ? [] : q` ELSE ${e}`} END)`
+        return ctx.covered
+          ? body
+          : guardOperands(ctx.dialect, [[on, rawTarget]], body, { nul: true, nan: false })
+      })
+    }),
+  )
+}
 
 const lowerExpression = (
   node: Node.Node,
@@ -237,7 +407,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           }
           return Option.exists(ast, holdsStruct)
             ? unsupported(structRead(segments))
-            : Result.succeed([SqlPiece.Each({ segments })])
+            : Result.succeed(eachPiece(segments))
         }
         const rowPrefix = options.rowPrefix.segments
         if (Option.isSome(body) && Path.isPrefix(rowPrefix, segments)) {
@@ -261,14 +431,10 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
         }
         return Option.exists(ast, holdsStruct)
           ? unsupported(structRead(segments))
-          : Result.succeed([SqlPiece.Column({ segments: rel })])
+          : Result.succeed(columnPiece(rel))
       },
       Call: ({ op, args }) => {
-        if (!Node.isForeign(op)) {
-          return Result.flatMap(checkOperandKinds(op.id, args), () =>
-            Result.map(internalOps[op.id](args, ctx), markUntyped),
-          )
-        }
+        if (!Node.isForeign(op)) return lowerCoreOp(op.id, args, ctx)
         if (!foreignCallArgsWithin(op, args)) {
           return unsupported(
             `${Node.foreignName(op)}: an argument of it is not known to be within its argument Schema`,
@@ -276,111 +442,58 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
         }
         const call = (inner: LoweringContext): Lowered => {
           const lowered: Array<Sql> = []
-          for (const arg of args) {
+          for (const [index, arg] of args.entries()) {
             const each = inner.lower(arg, 'value')
             if (Result.isFailure(each)) return each
-            lowered.push(Node.$is('Lit')(arg) ? markArgument(each.success) : each.success)
+            if (Node.$is('Lit')(arg)) {
+              let marked = markArgument(each.success)
+              if (
+                ctx.dialect === 'postgres' &&
+                Array.isArray(arg.value) &&
+                Option.isNone(postgresArrayType(arg.value))
+              ) {
+                const declared = op.args?.[index]
+                if (declared !== undefined) {
+                  const pgType = postgresArrayTypeOfAst(declared.ast)
+                  if (Option.isNone(pgType)) {
+                    return unsupported(
+                      `${Node.foreignName(op)}: cannot type an empty or all-null array literal argument on Postgres`,
+                    )
+                  }
+                  marked = q`CAST(${marked} AS ${pgType.value})`
+                }
+              }
+              lowered.push(marked)
+            } else {
+              const normalized = normalizeNegativeZero(ctx.dialect, arg, each.success, {
+                targetAst: Option.fromUndefinedOr(op.args?.[index]?.ast),
+                context: Node.foreignName(op),
+              })
+              if (Result.isFailure(normalized)) return normalized
+              lowered.push(normalized.success)
+            }
           }
-          return Result.succeed(markUntyped([SqlPiece.Foreign({ op, args: lowered })]))
+          return Result.succeed(screenForeignResult(ctx, op, foreignPiece(op, lowered)))
         }
         // An operation that handles null itself would read a refused argument's NULL as null.
         return op.nulls === 'own' ? absorb(Node.foreignName(op), args, ctx, call) : call(ctx)
       },
       // A condition that is null chooses neither branch: `ELSE` would take the second.
       If: ({ cond, then, otherwise }) =>
-        Result.flatMap(checkArgDomain('if', cond, 'boolean'), () =>
-          Result.flatMap(
-            Result.flatMap(oneKind('if', [then, otherwise]), () => ctx.lower(cond, 'value')),
-            c =>
-              Result.flatMap(ctx.lower(then, observe), t =>
-                Result.map(ctx.lower(otherwise, observe), e =>
-                  // Postgres types an all-NULL CASE as `text`, which breaks boolean/numeric callers;
-                  // a bare NULL stays `unknown` and coerces to any surrounding SQL type.
-                  isBareNull(t) && isBareNull(e)
-                    ? q`NULL`
-                    : q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, then, t)} WHEN NOT ${c} THEN ${typedArm(ctx.dialect, otherwise, e)} END)`,
-                ),
-              ),
-          ),
+        Result.flatMap(checkArgDomain('if', cond, 'boolean'), checkedCond =>
+          lowerIf(checkedCond, then, otherwise, observe, ctx),
         ),
       Match: matchNode => {
         const guard = guardOf(matchNode)
         if (Option.isSome(guard)) {
           const { cond, body } = guard.value
-          const condDomain = checkArgDomain('guard', cond, 'boolean')
-          if (Result.isFailure(condDomain)) return Result.fail(condDomain.failure)
-          if (ctx.covered) {
-            return Result.map(ctx.lower(body, observe), b => typedArm(ctx.dialect, body, b))
-          }
-          const allowNullCond = matchAllowNull(cond)
-          const lowerGuardCond = (): Lowered => {
-            if (
-              Option.isSome(allowNullCond) &&
-              Node.key(allowNullCond.value.target) === Node.key(unwrapGuardBody(body))
-            ) {
-              // When the guarded body itself refuses (SQL NULL), `allowNull` passes
-              // only to yield that same NULL body, never absorbing the refusal.
-              return Result.flatMap(ctx.lower(allowNullCond.value.target, 'value'), target =>
-                Result.map(
-                  ctx.lower(allowNullCond.value.cond, 'truth'),
-                  inner =>
-                    q`(CASE WHEN (${target} IS NULL) THEN ${typedArm(ctx.dialect, Node.Lit({ value: true }), [SqlPiece.Value({ value: true })])} WHEN NOT (${target} IS NULL) THEN ${inner} END)`,
-                ),
-              )
-            }
-            return ctx.lower(cond, 'truth')
-          }
-          return Result.flatMap(lowerGuardCond(), c =>
-            Result.map(ctx.lower(body, observe), b =>
-              isBareNull(b)
-                ? q`NULL`
-                : q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, body, b)} END)`,
-            ),
+          return Result.flatMap(checkArgDomain('guard', cond, 'boolean'), checkedCond =>
+            lowerGuard(checkedCond, body, observe, ctx),
           )
         }
         const { on, cases, otherwise } = matchNode
-        if (cases.length > 0) {
-          const subjectKind = checkArgDomain('match', on, 'text')
-          if (Result.isFailure(subjectKind)) return Result.fail(subjectKind.failure)
-        }
-        const kinds = oneKind('match', [
-          ...cases.map(([, branch]) => branch),
-          ...Option.toArray(otherwise),
-        ])
-        if (Result.isFailure(kinds)) return Result.fail(kinds.failure)
-        return absorb('match', Option.isSome(otherwise) ? [on] : [], ctx, inner =>
-          Result.flatMap(inner.lower(on, 'value'), rawTarget => {
-            const target = matchTarget(ctx, on, rawTarget)
-            const arms: Array<Sql> = []
-            let allNull = true
-            for (const [value, branch] of cases) {
-              const when = literal(value)
-              if (Result.isFailure(when)) return when
-              const then = ctx.lower(branch, observe)
-              if (Result.isFailure(then)) return then
-              if (!isBareNull(then.success)) allNull = false
-              arms.push(q`WHEN ${when.success} THEN ${typedArm(ctx.dialect, branch, then.success)}`)
-            }
-            const rest = Option.match(otherwise, {
-              onNone: (): Lowered => Result.succeed([]),
-              onSome: fallback =>
-                Result.map(ctx.lower(fallback, observe), f => {
-                  if (!isBareNull(f)) allNull = false
-                  return typedArm(ctx.dialect, fallback, f)
-                }),
-            })
-            return Result.map(rest, e => {
-              if (allNull) return q`NULL`
-              // With no case the default is the answer: `CASE x ELSE … END` is not SQL.
-              const body =
-                arms.length === 0
-                  ? e
-                  : q`(CASE ${target} ${joined(arms, ' ')}${e.length === 0 ? [] : q` ELSE ${e}`} END)`
-              return ctx.covered
-                ? body
-                : guardOperands(ctx.dialect, [[on, rawTarget]], body, { nul: true, nan: false })
-            })
-          }),
+        return Result.flatMap(checkArgDomain('match', on, 'text'), checkedOn =>
+          lowerMatch(checkedOn, cases, otherwise, observe, ctx),
         )
       },
       Opaque: ({ name }) => unsupported(`cannot lower opaque term "${name}" to SQL`),
@@ -435,10 +548,15 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
       )
     }
   }
-  if (Option.isSome(rows.where)) {
-    const whereDomain = checkArgDomain('rows.where', rows.where.value, 'boolean')
-    if (Result.isFailure(whereDomain)) return Result.fail(whereDomain.failure)
-  }
+  const checkedWhereResult: Result.Result<
+    Option.Option<CheckedNode<'boolean'>>,
+    SqlUnsupportedError
+  > = Option.match(rows.where, {
+    onNone: () => Result.succeed(Option.none()),
+    onSome: where => Result.map(checkArgDomain('rows.where', where, 'boolean'), Option.some),
+  })
+  if (Result.isFailure(checkedWhereResult)) return Result.fail(checkedWhereResult.failure)
+  const checkedWhere = checkedWhereResult.success
   const quantified = related.fold === 'any' || related.fold === 'every'
   const each = eachContext(ctx, lowerEach, rows.binder)
   const bodyCheck = (part: Option.Option<Node.Node>, numeric = false): Lowered => {
@@ -448,10 +566,11 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
       ? Result.succeed(check.value)
       : refuseAbsorbed(`rows.${rows.fold.id}`, part.value)
   }
+  const whereNode = Option.map(checkedWhere, checked => checked.node)
   const whereCheck =
     ctx.covered || (quantified && ctx.observe === 'truth')
       ? Result.succeed([])
-      : bodyCheck(rows.where)
+      : bodyCheck(whereNode)
   if (Result.isFailure(whereCheck)) return whereCheck
   const valueCheck =
     ctx.covered || quantified
@@ -478,7 +597,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
         ),
     })
   const where = lowerPart(
-    rows.where,
+    whereNode,
     'truth',
     whereCheck.success,
     !quantified || whereCheck.success.length > 0,
@@ -492,9 +611,32 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
       q`(CASE ${status} WHEN 1 THEN NULL WHEN 2 THEN ${decisive ? 'TRUE' : 'FALSE'} ELSE ${decisive ? 'FALSE' : 'TRUE'} END)`,
     )
   }
-  return Result.map(lowerPart(rows.value, 'value', valueCheck.success), value =>
-    nullOnRefusal(anyBodyRefusal(related, whereCheck.success, valueCheck.success, test), [
-      SqlPiece.Rows({ ...related, where: where.success, value }),
-    ]),
-  )
+  return Result.flatMap(lowerPart(rows.value, 'value', valueCheck.success), rawValue => {
+    const normalizedValue: Result.Result<Option.Option<Sql>, SqlUnsupportedError> = related.fold ===
+      'reduce' &&
+    Option.isSome(rows.value) &&
+    Option.isSome(rawValue)
+      ? Result.map(
+          normalizeNegativeZero(ctx.dialect, rows.value.value, rawValue.value, {
+            targetAst: Option.fromUndefinedOr(related.op?.args?.[1]?.ast),
+            context:
+              related.op === undefined
+                ? 'rows.reduce'
+                : `rows.reduce(${Node.foreignName(related.op)})`,
+          }),
+          Option.some,
+        )
+      : Result.succeed(rawValue)
+    return Result.map(normalizedValue, value => {
+      const piece = rowsPiece({ ...related, where: where.success, value })
+      const body =
+        related.fold === 'reduce' && related.op !== undefined
+          ? screenForeignResult(ctx, related.op, piece)
+          : piece
+      return nullOnRefusal(
+        anyBodyRefusal(related, whereCheck.success, valueCheck.success, test),
+        body,
+      )
+    })
+  })
 }

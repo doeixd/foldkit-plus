@@ -6,7 +6,7 @@
  * The lowering itself is `sqlLowering.ts`, which `@doeixd/metakit/drizzle` renders
  * too; this module renders its pieces as text.
  */
-import { Option, Result } from 'effect'
+import { Data, Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
 import { fieldOf } from './fieldSelector.js'
@@ -15,13 +15,13 @@ import type { ForeignLowerings } from './operationSql.js'
 import {
   defaultRowPrefix,
   literal,
-  SqlPiece,
   type Sql,
   type SqlDialect,
+  type SqlPiece as SqlPieceType,
   type SqlUnsupportedError,
 } from './sqlLowering.js'
 import { normalizeNegativeZero } from './sqlBuilders.js'
-import { postgresArrayType, sqliteCollation, unsupported } from './sqlPieces.js'
+import { castPostgresArrayValue, columnPiece, q, sqliteCollation } from './sqlPieces.js'
 import {
   lowerCheckExact,
   lowerUpdate,
@@ -47,7 +47,6 @@ import type { Refused, Transition } from './transition.js'
 export {
   lowerNode,
   sqlOps,
-  SqlPiece,
   SqlUnsupportedError,
   type RelatedFold,
   type Sql,
@@ -55,6 +54,9 @@ export {
   type SqlDialect,
   type SqlLowerer,
 } from './sqlLowering.js'
+export type SqlPiece = SqlPieceType
+/** Public tagged-enum helper for external renderers inspecting `lowerNode` output. */
+export const SqlPiece = Data.taggedEnum<SqlPiece>()
 export { relatedSubquery } from './sqlRender.js'
 export type { ColumnName, RelationTable, RelationTables, SqlFragment, SqlParam } from './sqlText.js'
 export type { ClaimOptions } from './sqlStatements.js'
@@ -205,17 +207,8 @@ const fragment = <Env, D extends SqlDialect>(
         })
   const finalized = Result.flatMap(lowered, sql => {
     if (observe !== 'value' || dialect !== 'postgres') return Result.succeed(sql)
-    if (sql.length === 1 && SqlPiece.$is('Value')(sql[0]!) && Array.isArray(sql[0]!.value)) {
-      if (Option.isNone(postgresArrayType(sql[0]!.value))) {
-        return unsupported(
-          'cannot type an empty, all-null, or mixed-kind array literal in a Postgres value expression',
-        )
-      }
-      if (sql[0]!.cast === undefined) {
-        return Result.succeed([SqlPiece.Value({ value: sql[0]!.value, cast: 'operand' })])
-      }
-      return Result.succeed(sql)
-    }
+    const arrayCast = castPostgresArrayValue(sql)
+    if (Option.isSome(arrayCast)) return arrayCast.value
     // Postgres `DOUBLE PRECISION` keeps `-0.0`; normalize non-integer numeric values and refuse unknown kinds.
     return normalizeNegativeZero(dialect, expr.node, sql, { context: 'Sql.toValue' })
   })
@@ -295,19 +288,12 @@ export const toUpdate = <
       onSome: ({ field, value }) =>
         Result.map(
           value === null || value === undefined
-            ? Result.succeed([SqlPiece.Text({ text: ' IS NULL' })])
-            : Result.map(literal(value), bound => [
-                SqlPiece.Text({
-                  text: `${sqliteCollation(dialect, typeof value === 'string')} = `,
-                }),
-                ...bound,
-              ]),
-          test => [
-            SqlPiece.Column({ segments: [field] }),
-            ...test,
-            SqlPiece.Text({ text: ' AND ' }),
-            ...when,
-          ],
+            ? Result.succeed(q` IS NULL`)
+            : Result.map(
+                literal(value),
+                bound => q`${sqliteCollation(dialect, typeof value === 'string')} = ${bound}`,
+              ),
+          test => q`${columnPiece([field])}${test} AND ${when}`,
         ),
     })
     if (Result.isFailure(where)) return Result.fail(where.failure)

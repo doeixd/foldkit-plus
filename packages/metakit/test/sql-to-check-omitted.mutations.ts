@@ -58,9 +58,9 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "if (rules.length === 0) return Result.succeed({ sql: [text('TRUE')], omitted: unread })",
+        find: "if (rules.length === 0) return Result.succeed({ sql: textPiece('TRUE'), omitted: unread })",
         replace:
-          "if (rules.length === 0) return Result.succeed({ sql: [text('TRUE')], omitted: [] })",
+          "if (rules.length === 0) return Result.succeed({ sql: textPiece('TRUE'), omitted: [] })",
       },
     ],
     tests,
@@ -70,9 +70,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "return Result.succeed({ sql: [text('('), ...all, text(') IS TRUE')], omitted: unread })",
-        replace:
-          "return Result.succeed({ sql: [text('('), ...all, text(') IS TRUE')], omitted: [] })",
+        find: 'return Result.succeed({ sql: q`(${all}) IS TRUE`, omitted: unread })',
+        replace: 'return Result.succeed({ sql: q`(${all}) IS TRUE`, omitted: [] })',
       },
     ],
     tests,

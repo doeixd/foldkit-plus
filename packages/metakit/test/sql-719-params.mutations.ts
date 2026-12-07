@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/sql.ts',
-        find: 'Result.map(literal(value), bound => [',
-        replace: 'Result.map(Result.succeed([SqlPiece.Value({ value })]), bound => [',
+        find: 'Result.map(\n                literal(value),',
+        replace: 'Result.map(\n                Result.succeed([SqlPiece.Value({ value })]),',
       },
     ],
     tests: [test],

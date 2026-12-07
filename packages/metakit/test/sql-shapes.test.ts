@@ -44,11 +44,14 @@ import {
   Num,
   Ord,
   Path,
+  Rec,
   Sets,
   Str,
   Transition,
 } from '@doeixd/metakit'
 import { wrap } from '@doeixd/metakit/build'
+import * as Domain from '@doeixd/metakit/domain'
+import * as Fn from '@doeixd/metakit/fn'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
@@ -1433,5 +1436,191 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
       r4Cases++
     }
     expect(r4Cases).toBe(15)
+  })
+
+  it('covers round-5 soundness shapes (Eq.among [null], empty-case Match, allowNull Fn guard, foreign array/Inf/NUL/-0, variant tag & whole-struct writes)', async () => {
+    let r5Cases = 0
+    // H1 & H2: Eq.among(array, [null]) and empty-case Match on array/set refused on both dialects
+    const amongNullArr = Opt.isNone(
+      wrap<{ readonly row: Shp }, boolean | null>(
+        Node.Call({ op: Eq.amongOp, args: [s.strs.node, Node.Lit({ value: [null] })] }),
+      ),
+    )
+    const emptyMatchArr = wrap<{ readonly row: Shp }, boolean>(
+      Node.Match({ on: s.strs.node, cases: [], otherwise: Option.some(Node.Lit({ value: true })) }),
+    )
+    for (const dialect of dialects) {
+      expect(Result.isFailure(Sql.toWhere(amongNullArr, { dialect }))).toBe(true)
+      expect(Result.isFailure(Sql.toWhere(emptyMatchArr, { dialect }))).toBe(true)
+      r5Cases += 2
+    }
+
+    // H3: Fn allowNull guard on literal string target works on Postgres
+    const idText = Fn.make({ t: Domain.Text.schema, n: Schema.Int }, ({ t }) => t).where(
+      ({ t, n }) => Expr.when(Opt.isNone(t), { then: true, else: Ord.gt(n, 0) }),
+    )
+    const guardedStr = idText({
+      t: Expr.lit('ok'),
+      n: Expr.fromNode<{ readonly state: Shp }, number>(s.m.node),
+    })
+    const pgGuarded = Result.getOrThrow(
+      Sql.toValue(guardedStr, { dialect: 'postgres', rowPrefix: s }),
+    )
+    const pgRowsOut = (
+      await pg.query<{ v: string | null }>(`SELECT (${pgGuarded.text}) AS "v" FROM "shp" LIMIT 1`, [
+        ...pgGuarded.params,
+      ])
+    ).rows
+    expect(pgRowsOut.length).toBe(1)
+    r5Cases++
+
+    // H4, H5, H6: Foreign op array literal cast, Infinity screen, and -0 arg normalization on Postgres
+    const ArrLen = Operation.define({
+      id: 'shp_r5.arrLen',
+      args: [Schema.Int, Schema.Array(Schema.Int)],
+      returns: Schema.Finite,
+    })
+    const EchoN = Operation.define({
+      id: 'shp_r5.echoN',
+      args: [Schema.Number],
+      returns: Schema.Number,
+    })
+    const ShowF = Operation.define({
+      id: 'shp_r5.showF',
+      args: [Schema.Finite],
+      returns: Domain.Text.schema,
+    })
+    const r5Lower = OperationSql.lowerings(
+      OperationSql.lowering(ArrLen, {
+        postgres: (n, a) => OperationSql.piece`(${n} + COALESCE(array_length(${a}, 1), 0))`,
+        sqlite: (n, a) => OperationSql.piece`(${n} + json_array_length(${a}))`,
+      }),
+      OperationSql.lowering(EchoN, {
+        postgres: x => OperationSql.piece`${x}`,
+        sqlite: x => OperationSql.piece`${x}`,
+      }),
+      OperationSql.lowering(ShowF, {
+        postgres: x => OperationSql.piece`CAST(${x} AS text)`,
+        sqlite: x => OperationSql.piece`CAST(${x} AS text)`,
+      }),
+    )
+    await pg.exec(`
+      DROP TABLE IF EXISTS "shp_r5";
+      CREATE TABLE "shp_r5" ("id" TEXT PRIMARY KEY, "m" INTEGER, "f" DOUBLE PRECISION, "tiny" DOUBLE PRECISION);
+      INSERT INTO "shp_r5" VALUES
+        ('r_inf', 10, 'Infinity'::float8, '-0.0'::float8),
+        ('r_ninf', 10, '-Infinity'::float8, 0.0),
+        ('r_nan', 10, 'NaN'::float8, 1.0),
+        ('r_ok', 10, 5.0, '-0.0'::float8);
+    `)
+    db.exec(`
+      DROP TABLE IF EXISTS "shp_r5";
+      CREATE TABLE "shp_r5" ("id" TEXT PRIMARY KEY, "m" INTEGER, "f" REAL, "tiny" REAL);
+      INSERT INTO "shp_r5" VALUES ('r_inf', 10, 9e999, 0.0), ('r_ninf', 10, -9e999, 0.0), ('r_ok', 10, 5.0, 0.0);
+    `)
+    const pgArrFrag = Result.getOrThrow(
+      Sql.toValue(ArrLen(s.m, Expr.lit([1, 2])), {
+        dialect: 'postgres',
+        rowPrefix: s,
+        foreign: r5Lower,
+      }),
+    )
+    const arrGot = (
+      await pg.query<{ v: number }>(`SELECT (${pgArrFrag.text}) AS "v" FROM "shp_r5" LIMIT 1`, [
+        ...pgArrFrag.params,
+      ])
+    ).rows[0]!.v
+    expect(arrGot).toBe(12)
+    r5Cases++
+
+    const infCheck = Ord.gt(EchoN(s.f), 0)
+    const pgInfW = Result.getOrThrow(
+      Sql.toWhere(infCheck, { dialect: 'postgres', rowPrefix: s, foreign: r5Lower }),
+    )
+    const pgInfIds = (
+      await pg.query<{ id: string }>(
+        `SELECT "id" FROM "shp_r5" WHERE ${pgInfW.text} ORDER BY "id"`,
+        [...pgInfW.params],
+      )
+    ).rows.map(r => r.id)
+    const sqInfW = Result.getOrThrow(
+      Sql.toWhere(infCheck, { dialect: 'sqlite', rowPrefix: s, foreign: r5Lower }),
+    )
+    const sqInfIds = db
+      .prepare(`SELECT "id" FROM "shp_r5" WHERE ${sqInfW.text} ORDER BY "id"`)
+      .all(...sqInfW.params)
+      .map(r => r['id'])
+    expect(pgInfIds).toEqual(['r_ok'])
+    expect(sqInfIds).toEqual(['r_ok'])
+    r5Cases += 2
+
+    const pgNzFrag = Result.getOrThrow(
+      Sql.toValue(ShowF(s.tiny), {
+        dialect: 'postgres',
+        rowPrefix: s,
+        foreign: r5Lower,
+      }),
+    )
+    const nzOut = (
+      await pg.query<{ v: string }>(
+        `SELECT (${pgNzFrag.text}) AS "v" FROM "shp_r5" WHERE "id" = 'r_ok'`,
+      )
+    ).rows[0]!.v
+    expect(nzOut).toBe('0')
+    r5Cases++
+
+    // H7 & H8: NUL union tag, mismatched tagWrite, extra Rec.make field, and empty struct refused
+    const BadTagState = Schema.Struct({
+      id: Schema.String,
+      u: Schema.Union([
+        Schema.Struct({ _tag: Schema.Literal('a\u0000b'), x: Schema.Int }),
+        Schema.Struct({ _tag: Schema.Literal('ok'), y: Schema.Int }),
+      ]),
+    })
+    const tBadTag = Transition.make({
+      state: BadTagState,
+      input: Schema.Struct({}),
+      when: () => Expr.lit(true),
+      apply: ({ state }) => [
+        Transition.set(
+          Path.compose(
+            state.u,
+            Path.make<(typeof BadTagState.Type)['u'], number>(['x'], Option.some(Schema.Int.ast)),
+          ),
+          1,
+        ),
+      ],
+    })
+    const EmptyStructState = Schema.Struct({
+      id: Schema.String,
+      empty: Schema.NullOr(Schema.Struct({})),
+    })
+    const tEmptyStruct = Transition.make({
+      state: EmptyStructState,
+      input: Schema.Struct({}),
+      when: () => Expr.lit(true),
+      apply: ({ state }) => [Transition.set(state.empty, null)],
+    })
+    const BoxExtra = Schema.Struct({ n: Schema.Int, extra: Schema.NullOr(Schema.Int) })
+    const tExtraRec = Transition.make({
+      state: Shp,
+      input: Schema.Struct({}),
+      when: () => Expr.lit(true),
+      apply: ({ state }) => [
+        Transition.set(
+          state.child,
+          wrap<{ readonly state: Shp }, { readonly n: number } | null>(
+            Rec.make(BoxExtra, { n: 1, extra: Num.mul(state.m, state.m) }).node,
+          ),
+        ),
+      ],
+    })
+    for (const dialect of dialects) {
+      expect(Result.isFailure(Sql.toUpdate('shp', tBadTag, {}, { dialect }))).toBe(true)
+      expect(Result.isFailure(Sql.toUpdate('shp', tEmptyStruct, {}, { dialect }))).toBe(true)
+      expect(Result.isFailure(Sql.toUpdate('shp', tExtraRec, {}, { dialect }))).toBe(true)
+      r5Cases += 3
+    }
+    expect(r5Cases).toBe(15)
   })
 })

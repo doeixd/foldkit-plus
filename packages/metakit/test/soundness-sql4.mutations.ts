@@ -12,12 +12,12 @@ export default [
       {
         file: '../src/sqlLowering.ts',
         find: `  const where = lowerPart(
-    rows.where,
+    whereNode,
     'truth',
     whereCheck.success,
     !quantified || whereCheck.success.length > 0,
   )`,
-        replace: `  const where = lowerPart(rows.where, 'truth', whereCheck.success, true)`,
+        replace: `  const where = lowerPart(whereNode, 'truth', whereCheck.success, true)`,
       },
     ],
     tests,
@@ -101,11 +101,11 @@ export default [
     name: 'H4: lowerPredicate skips boolean domain check',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: `  Result.flatMap(checkArgDomain(context, node, 'boolean'), () =>
-    lowerNode(node, { ...options, observe: 'truth' }),
-  )`,
-        replace: `  lowerNode(node, { ...options, observe: 'truth' })`,
+        // The check is the only way to a checked node, so a skip lives in the check.
+        file: '../src/sqlOperandKinds.ts',
+        find: '  const fail = (got: string) =>',
+        replace: `  if (operator === 'toWhere' || operator === 'toCheck' || operator === 'transition.when') return Result.succeed(checkedNode(arg))
+  const fail = (got: string) =>`,
       },
     ],
     tests,
@@ -114,15 +114,10 @@ export default [
     name: 'H4: lowerRows skips boolean domain check on rows.where',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: `  if (Option.isSome(rows.where)) {
-    const whereDomain = checkArgDomain('rows.where', rows.where.value, 'boolean')
-    if (Result.isFailure(whereDomain)) return Result.fail(whereDomain.failure)
-  }`,
-        replace: `  if (false && Option.isSome(rows.where)) {
-    const whereDomain = checkArgDomain('rows.where', rows.where.value, 'boolean')
-    if (Result.isFailure(whereDomain)) return Result.fail(whereDomain.failure)
-  }`,
+        file: '../src/sqlOperandKinds.ts',
+        find: '  const fail = (got: string) =>',
+        replace: `  if (operator === 'rows.where') return Result.succeed(checkedNode(arg))
+  const fail = (got: string) =>`,
       },
     ],
     tests,
@@ -160,10 +155,10 @@ export default [
       {
         file: '../src/sqlOperandKinds.ts',
         find: `  if (domain === 'list') {
-    return isListOrNullNode(arg) ? Result.succeed(undefined) : fail(operandKind(arg))
+    return isListOrNullNode(arg) ? Result.succeed(checkedNode(arg)) : fail(operandKind(arg))
   }`,
         replace: `  if (false && domain === 'list') {
-    return isListOrNullNode(arg) ? Result.succeed(undefined) : fail(operandKind(arg))
+    return isListOrNullNode(arg) ? Result.succeed(checkedNode(arg)) : fail(operandKind(arg))
   }`,
       },
     ],

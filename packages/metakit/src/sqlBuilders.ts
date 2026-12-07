@@ -8,20 +8,19 @@ import * as Node from './node.js'
 import {
   type SqlDialect,
   type Sql,
-  SqlPiece,
   type Lowered,
   unsupported,
   q,
   joined,
   literal,
   isBareNull,
+  isUncastValue,
   markUntyped,
   noFractionBesideInteger,
   postgresArrayType,
   sqliteCollation,
   type SqlContext,
   type LoweringContext,
-  type InternalLowerer,
 } from './sqlPieces.js'
 import {
   astOperandKind,
@@ -32,7 +31,13 @@ import {
   needleKind,
   operandKind,
 } from './sqlShapes.js'
-import { astMatchesDomain, describeOperand, isListNode } from './sqlOperandKinds.js'
+import {
+  astMatchesDomain,
+  describeOperand,
+  isListNode,
+  type CheckedLowerer,
+  type SameKindLowerer,
+} from './sqlOperandKinds.js'
 
 export type RefusalCheck = readonly [key: string, sql: Sql]
 
@@ -95,12 +100,7 @@ export const typedArm = (dialect: SqlDialect, node: Node.Node, sql: Sql): Sql =>
     return isIntegerLiteral(node) ? q`CAST(${sql} AS bigint)` : q`CAST(${sql} AS double precision)`
   }
   if (typeof node.value === 'string') return q`CAST(${sql} AS text)`
-  if (
-    Array.isArray(node.value) &&
-    sql.length === 1 &&
-    SqlPiece.$is('Value')(sql[0]!) &&
-    sql[0]!.cast === undefined
-  ) {
+  if (Array.isArray(node.value) && isUncastValue(sql)) {
     return Option.match(postgresArrayType(node.value), {
       onNone: () => sql,
       onSome: pgType => q`CAST(${sql} AS ${pgType})`,
@@ -169,6 +169,33 @@ export const guardOperands = (
   body: Sql,
   screen: Parameters<typeof operandScreens>[2],
 ): Sql => nullOnRefusal(combineChecks(operandScreens(dialect, operands, screen)), body)
+
+/**
+ * Single emitter screening a foreign call or `rows.reduce` result where it
+ * enters the SQL value space (`applyForeign` refuses non-finite numbers and
+ * NUL text, and normalizes `-0` to `0`):
+ * - `number`: single-evaluation `NULLIF` chain rejecting `NaN`/`±Infinity` on
+ *   Postgres (with `+ 0` to clear `-0.0`) and `±9e999` on SQLite.
+ * - `text` on SQLite: single-evaluation `instr(..., char(0)) > 0 -> NULL`.
+ */
+export const screenForeignResult = (
+  ctx: Pick<LoweringContext, 'dialect' | 'check'>,
+  op: Node.ForeignOp,
+  sql: Sql,
+): Sql => {
+  if (op.returns === 'number') {
+    return ctx.dialect === 'postgres'
+      ? q`(NULLIF(NULLIF(NULLIF(${sql}, 'NaN'::float8), 'Infinity'::float8), '-Infinity'::float8) + 0)`
+      : q`NULLIF(NULLIF(${sql}, 9e999), -9e999)`
+  }
+  if (op.returns === 'text' && ctx.dialect === 'sqlite') {
+    if (ctx.check === true) {
+      return q`(CASE WHEN instr(${sql}, char(0)) > 0 THEN NULL ELSE ${sql} END)`
+    }
+    return q`(SELECT CASE WHEN instr("__v", char(0)) > 0 THEN NULL ELSE "__v" END FROM (SELECT ${sql} AS "__v"))`
+  }
+  return sql
+}
 
 export const nonFiniteScreens = (
   dialect: SqlDialect,
@@ -340,8 +367,8 @@ export const writeMulScaled = (chunks: ReadonlyArray<Chunk>, left: Sql, right: S
  * result evaluation refuses is refused before SQL is written.
  */
 export const exact =
-  (operator: '+' | '-' | '*'): InternalLowerer =>
-  (args, ctx) => {
+  (operator: '+' | '-' | '*'): CheckedLowerer =>
+  ({ args }, ctx) => {
     const left = args[0]!
     const right = args[1]!
     if (Node.$is('Lit')(left) && Node.$is('Lit')(right)) {
@@ -393,8 +420,8 @@ export const exact =
 
 /** A numeric ordering operator: refuses fractions beside integers and screens NaN on Postgres. */
 export const numberOrder =
-  (operator: string): InternalLowerer =>
-  (args, ctx) =>
+  (operator: string): CheckedLowerer =>
+  ({ args }, ctx) =>
     Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
       both(args, ctx, (left, right) =>
         ctx.covered
@@ -426,8 +453,8 @@ export const guardNul = (
 
 /** Text compared by code point: SQLite's default `BINARY`, Postgres's `C` collation, with NUL screened on SQLite. */
 export const textOrder =
-  (operator: string): InternalLowerer =>
-  (args, ctx) =>
+  (operator: string): CheckedLowerer =>
+  ({ args }, ctx) =>
     both(args, ctx, (left, right) =>
       guardNul(
         ctx,
@@ -448,8 +475,8 @@ export const textOrder =
  * declares a nondeterministic collation, which is its own choice.
  */
 export const textEqual =
-  (operator: (dialect: SqlDialect) => string): InternalLowerer =>
-  (args, ctx) => {
+  (operator: (dialect: SqlDialect) => string): SameKindLowerer =>
+  ({ args }, _proof, ctx) => {
     const text = needleKind(args[0]!) === 'text' || needleKind(args[1]!) === 'text'
     return Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
       both(args, ctx, (left, right) => {
