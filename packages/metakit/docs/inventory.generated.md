@@ -31,6 +31,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/graph/readiness` | boundary | a reader: whether a residual query lowers |
 | `@doeixd/metakit/inspect` | boundary | summaries of Schemas and functions for people |
 | `@doeixd/metakit/interpreter` | boundary | a reader: the prepared interpreter service |
+| `@doeixd/metakit/kept` | derived abstraction | kept collections and folds maintained incrementally by row deltas |
 | `@doeixd/metakit/key` | derived abstraction | a key's equality, order, hash and encoding, read off its Schema |
 | `@doeixd/metakit/keyed` | derived abstraction | a keyed list held as a table, read as its rows |
 | `@doeixd/metakit/kit` | derived abstraction | value-side kit for writing typed languages: refs, carriers, staged builders, dual and utility types |
@@ -383,6 +384,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | Export | Kind |
 | --- | --- |
 | `Answer` | type |
+| `CompiledStepArgs` | type |
+| `CompiledStepOptions` | interface |
 | `Evaluation` | type |
 | `Held` | type |
 | `MachineStep` | type |
@@ -395,6 +398,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `expr` | const |
 | `isCompiled` | const |
 | `machine` | const |
+| `machineClient` | const |
 | `source` | const |
 | `transition` | const |
 
@@ -737,6 +741,130 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `withObserver` | const |
 | `withTracing` | const |
 
+## `@doeixd/metakit/kept`
+
+| Export | Kind |
+| --- | --- |
+| `AddedDelta` | interface |
+| `Classification` | const, type |
+| `ClassifyOptions` | interface |
+| `CollectionOp` | type |
+| `CollectionPipeline` | interface |
+| `FallbackOp` | interface |
+| `FilterOp` | interface |
+| `FoldOutput` | type |
+| `FoldPipeline` | interface |
+| `FoldSpec` | type |
+| `FoldState` | type |
+| `FromExprOptions` | interface |
+| `GroupBucket` | interface |
+| `GroupEntry` | interface |
+| `GroupOp` | interface |
+| `JoinOp` | interface |
+| `JoinState` | interface |
+| `JoinStepResult` | interface |
+| `JoinedEntry` | interface |
+| `JoinedFoldEntry` | interface |
+| `KeptAnySpec` | interface |
+| `KeptCountSpec` | interface |
+| `KeptEverySpec` | interface |
+| `KeptMaxSpec` | interface |
+| `KeptMinSpec` | interface |
+| `KeptOutcome` | type |
+| `KeptPipeline` | type |
+| `KeptReduceOptions` | interface |
+| `KeptReduceSpec` | interface |
+| `KeptSumSpec` | interface |
+| `MapOp` | interface |
+| `MovedDelta` | interface |
+| `OperatorState` | type |
+| `OperatorStepResult` | interface |
+| `OrderClause` | interface |
+| `OrderEntry` | interface |
+| `OrderIndex` | class |
+| `OrderRemoveResult` | interface |
+| `OrderSpec` | interface |
+| `OrderUpsertResult` | interface |
+| `PersistentMap` | class |
+| `PipelineState` | interface |
+| `PipelineStepResult` | interface |
+| `RecomputeEvent` | interface |
+| `RemovedDelta` | interface |
+| `RescanReportEntry` | interface |
+| `ResumablePipeline` | type |
+| `RowDelta` | type |
+| `RowTerm` | interface |
+| `SortOp` | interface |
+| `SortOptions` | interface |
+| `UpdatedDelta` | interface |
+| `addedDelta` | const |
+| `any` | const |
+| `applyDelta` | const |
+| `applyDeltas` | const |
+| `asResumable` | const |
+| `classifyFold` | const |
+| `classifyOperation` | const |
+| `classifyOperator` | const |
+| `compareCanonicalKey` | const |
+| `compareCodePoint` | const |
+| `composeDeltas` | const |
+| `composeKeyDeltas` | const |
+| `count` | const |
+| `deltasFromObserved` | const |
+| `diffTables` | const |
+| `emptyMap` | const |
+| `emptyOrderIndex` | const |
+| `evaluateFold` | const |
+| `evaluateJoin` | const |
+| `evaluateOperator` | const |
+| `evaluatePipeline` | const |
+| `every` | const |
+| `fallback` | const |
+| `filter` | const |
+| `foldOutcome` | const |
+| `formatRescanLog` | const |
+| `fromAggregate` | const |
+| `fromExpr` | const |
+| `group` | function |
+| `initFold` | const |
+| `initJoin` | const |
+| `initOperator` | const |
+| `initPipeline` | const |
+| `isIntegerNode` | const |
+| `join` | function |
+| `joinEntries` | const |
+| `keptIncomplete` | const |
+| `keptRefused` | const |
+| `keptValue` | const |
+| `map` | const |
+| `mapFromEntries` | const |
+| `markUnknown` | const |
+| `max` | const |
+| `min` | const |
+| `movedDelta` | const |
+| `operatorEntries` | const |
+| `operatorOutcome` | const |
+| `orderIndexFromEntries` | const |
+| `pipe` | function |
+| `pipeFold` | const |
+| `pipelineOutcome` | const |
+| `readResumable` | const |
+| `reduce` | const |
+| `removedDelta` | const |
+| `rescanReport` | const |
+| `rowExpr` | const |
+| `snapshotPipeline` | const |
+| `sort` | const |
+| `stepFold` | const |
+| `stepJoin` | const |
+| `stepOperator` | const |
+| `stepPipeline` | const |
+| `stepResumable` | const |
+| `sum` | const |
+| `tableFromEntries` | const |
+| `tableGet` | const |
+| `updatedDelta` | const |
+
 ## `@doeixd/metakit/key`
 
 | Export | Kind |
@@ -967,6 +1095,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `guardRefused` | const |
 | `hold` | const |
 | `holdsNul` | const |
+| `hostSuppliedOf` | const |
 | `ill` | const |
 | `is` | const |
 | `isIn` | const |
@@ -981,6 +1110,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `lowerAscii` | const |
 | `lt` | const |
 | `lte` | const |
+| `messageCarriesSupplied` | const |
 | `mul` | const |
 | `neg` | const |
 | `not` | const |
@@ -998,6 +1128,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `rowOf` | const |
 | `rows` | const |
 | `startsWith` | const |
+| `stepMachine` | const |
 | `sub` | const |
 | `subject` | const |
 | `textGt` | const |
@@ -1067,6 +1198,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `InputOf` | type |
 | `InputServicesOf` | type |
 | `Intent` | interface |
+| `InternalArm` | interface |
 | `KeyedInput` | type |
 | `LazyChild` | interface |
 | `LazyMachineLike` | interface |
@@ -1125,6 +1257,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `dispatchClient` | function |
 | `each` | function |
 | `intent` | const |
+| `internal` | const |
 | `lazyChild` | const |
 | `lift` | const |
 | `make` | function |

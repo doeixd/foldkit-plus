@@ -140,7 +140,8 @@ const ceilings: Record<string, number> = {
   // 47,186 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 45,867.
   // 51,645 on 2026-12-07, plus 3%: SQL2/SQL3 soundness fixes (`44feee797`, `9ee1be5aa`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
-  './aggregates/sql': 53200,
+  // 53,351 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
+  './aggregates/sql': 54950,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -173,7 +174,8 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 51,535.
   // 53,183 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 58,708 on 2026-12-07, plus 3%: SQL2/SQL3 soundness passes (`44feee797`, `9ee1be5aa`: unified collation, Postgres widening, operand-kind checks, `sqlCheckExact`).
-  './drizzle': 60500,
+  // 60,970 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
+  './drizzle': 62800,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
@@ -223,6 +225,9 @@ const ceilings: Record<string, number> = {
   // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
   // Effect 4.2: 15,138.
   './keyed': 15600,
+  // 35,680 on 2026-12-07, plus 3% (W12 item 24): kept collections and incremental folds (persistent
+  // 32-way order-statistic B-tree, HAMT, RowDelta laws, operators, kept folds, resumability).
+  './kept': 36800,
   // 32,040 bytes measured on 2026-12-05, plus 3%: a key's admission, equality and order (`ops/traits`)
   // and its codec over Effect's `toCodecJson` and `toCodecStringTree` (W12 item 55).
   // 34,651 on 2026-12-06: W12 item 56 `Key.by` and its structured pin, term, observe and
@@ -259,7 +264,8 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 43,048.
   // 44,453 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 49,458 on 2026-12-07, plus 3%: SQL2/SQL3 lowering fixes (`44feee797`, `9ee1be5aa`) and expr3 kernel fixes.
-  './graph/readiness': 51000,
+  // 51,054 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
+  './graph/readiness': 52600,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
@@ -341,7 +347,8 @@ const ceilings: Record<string, number> = {
   // 55,066 on 2026-12-06: W12 item 56 `Sql.toKeyedTable`, `toKeyWhere` and `toKeyedUpdate`
   // (`sqlKeyed`) for structured keyed lists.
   // 62,234 on 2026-12-07, plus 3%: SQL2/SQL3 soundness passes (`44feee797`, `9ee1be5aa`: `sqlCheckExact`, unified collation/widening/array/NULL typing, operand-kind checks).
-  './sql': 64200,
+  // 64,605 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
+  './sql': 66600,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -349,7 +356,8 @@ const ceilings: Record<string, number> = {
   // 72,428 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 75,373.
   // 85,588 on 2026-12-07, plus 3%: SQL2/SQL3 (`44feee797`, `9ee1be5aa`), expr3 HoldPlan artifact codec (`76a8ee9bb`), and kernel fixes.
-  './sql/stored': 88200,
+  // 88,209 on 2026-12-07, plus 3%: fifth SQL soundness pass and third design review H1/H4 (`56a988e92`).
+  './sql/stored': 90_900,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -1165,7 +1173,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     modules: ['keyedTable', 'loweredBase', 'loweredOps', 'loweredRows', 'loweredStep'],
     // 10,472 / 10,757 on 2026-12-05 (Brotli 3,818 / 3,920), plus 2%: two arms and the table.
     // 10,639 / 10,948 on 2026-12-07 (Brotli 3,865 / 3,943), plus 2%: expr3 H12 `loweredRows` (`76a8ee9bb`).
-    ceilings: { rolldown: 10_860, esbuild: 11_170 },
+    // 11,029 / 11,355 on 2026-12-07 (third design review H1, `56a988e92`: `loweredStep` carries `stepMachine`, which refuses a message that carries `supplied` for every compiled machine), plus 2%.
+    ceilings: { rolldown: 11_250, esbuild: 11_580 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1239,6 +1248,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'transitionRun',
       'transitionShape',
       'transitionStep',
+      // Third design review H4 (`56a988e92`): `machineMake` reads a row machine's start phase through `discriminantOf`.
+      'unionDiscriminant',
       'valueCheck',
       'variantWrite',
       'writeHoldRun',
@@ -1258,7 +1269,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // `cdd8bb7d1` (`variantWrite`), and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
     // 2026-12-07: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) in `transitionAssemble` (without `writeHoldsCodec`).
     // 139,139 / 402,561 on 2026-12-07, plus 2%: machine3 H1/H2/H6/H7/H12-H15 (`fb9346e12`, `f88650894`, `c5d2eeae5`: `machineMake` `oneWriter` `absenceOf` & ancestor checks).
-    ceilings: { rolldown: 142_000, esbuild: 411_000 },
+    // 145,317 in Rolldown on 2026-12-07, plus 2%: third design review H4 (`56a988e92`: `machineMake` accepts row 179's initial `Machine.each` rows on state entry and checks appended rows against the start state) and H1 ('internal' origin, multi-edge answer validation).
+    ceilings: { rolldown: 148_200, esbuild: 411_000 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {

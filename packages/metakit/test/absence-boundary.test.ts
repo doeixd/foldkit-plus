@@ -361,6 +361,12 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'skips undefined union members when matching a tagged variant or checking non-null members for Redacted, and checks whether a union admits undefined',
     ),
   },
+  'keptMakeFolds.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'skips the null member of a union when asking whether the rest are integers, for the exactness of a kept sum',
+    ),
+  },
   'inspect.ts': {
     'SchemaAST.isNull': nullNode(
       2,

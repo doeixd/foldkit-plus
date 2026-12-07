@@ -47,7 +47,7 @@ describe('foreign lowerings', () => {
       lowering(double, doubled),
     )
     expect(Result.getOrThrow(Sql.toWhere(isBig, { dialect: 'sqlite', foreign })).text).toBe(
-      '(((2 * "n")) > CAST(? AS INTEGER))',
+      '(NULLIF(NULLIF(((2 * "n")), 9e999), -9e999) > CAST(? AS INTEGER))',
     )
   })
 

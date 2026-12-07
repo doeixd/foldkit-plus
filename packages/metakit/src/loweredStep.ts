@@ -247,6 +247,7 @@ export const stepMachine = (
   if (message === null || typeof message !== 'object') {
     return unknownMessage(undefined as unknown as string)
   }
+  // tag-check: open — the message comes off the wire, and its tag is looked up in the arm table, not branched on
   const tag = (message as { readonly _tag?: unknown })._tag
   if (typeof tag === 'symbol' || !Object.hasOwn(table, tag as PropertyKey)) {
     return unknownMessage(tag as string)
