@@ -7,7 +7,7 @@
  * refusal by (`null.coalesce`, a branch not taken, `any` and `every`) is
  * written as anything but a call.
  */
-import { Option } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import { plainLiteral } from './compileHeld.js'
 import * as J from './compileJs.js'
 import { eitherList, keyedField, lowerRows, sourceAsts } from './compileRows.js'
@@ -17,6 +17,7 @@ import {
   isOptionAst,
   keyedByOptionField,
   listElementAsts,
+  printableHoldPlan,
   refuse,
   temp,
   toOptHelper,
@@ -30,6 +31,7 @@ import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import * as Node from './node.js'
 import { declaredKeyOfNode, keyDeclarationOfNode } from './ops/arrKeyed.js'
+import { compileHoldPlan } from './writeHoldsOf.js'
 
 const structuredKeyOf = (node: Node.Node): StructuredKey | undefined =>
   Node.$match(node, {
@@ -79,22 +81,61 @@ const calls: Partial<
   'str.gte': { fn: 'textGte', arity: 2 },
 }
 
-/** Whether a node's value is a keyed list already held by its key, so a write of it needs no check of its keys. */
-export const keyedValued = (node: Node.Node): boolean =>
+/** The key field and structured descriptor of a keyed-list-valued node, where statically known and uniform across branches. */
+export const keyedInfoOf = (
+  node: Node.Node,
+): { readonly field: string; readonly structured: StructuredKey | undefined } | undefined =>
+  Node.$match(node, {
+    Lit: () => undefined,
+    Path: path => {
+      const decl = keyDeclarationOfNode(path)
+      return decl === undefined ? undefined : { field: decl.field, structured: decl.structured }
+    },
+    Call: ({ op, args }) =>
+      ['arr.append', 'arr.move', 'arr.with'].some(id => op.id === id) && args.length > 0
+        ? keyedInfoOf(args[0]!)
+        : undefined,
+    If: ({ then, otherwise }) => {
+      const left = keyedInfoOf(then)
+      const right = keyedInfoOf(otherwise)
+      return left !== undefined &&
+        right !== undefined &&
+        left.field === right.field &&
+        left.structured === right.structured
+        ? left
+        : undefined
+    },
+    Match: () => undefined,
+    Opaque: () => undefined,
+    Rows: rows =>
+      rows.fold.id === 'patch' || rows.fold.id === 'keep'
+        ? keyedInfoOf(Node.rowsSource(rows.over))
+        : undefined,
+  })
+
+/** Whether `node` is an in-place list operation rooted at `['state', ...target]`. */
+export const sameStateList = (node: Node.Node, target: ReadonlyArray<string>): boolean =>
   Node.$match(node, {
     Lit: () => false,
-    Path: path => Option.isSome(declaredKeyOfNode(path)),
+    Path: path =>
+      path.bound === undefined &&
+      path.segments.length === target.length + 1 &&
+      path.segments[0] === 'state' &&
+      target.every((segment, index) => path.segments[index + 1] === segment),
     Call: ({ op, args }) =>
       ['arr.append', 'arr.move', 'arr.with'].some(id => op.id === id) &&
       args.length > 0 &&
-      keyedValued(args[0]!),
-    If: ({ then, otherwise }) => keyedValued(then) && keyedValued(otherwise),
+      sameStateList(args[0]!, target),
+    If: ({ then, otherwise }) => sameStateList(then, target) && sameStateList(otherwise, target),
     Match: () => false,
     Opaque: () => false,
     Rows: rows =>
       (rows.fold.id === 'patch' || rows.fold.id === 'keep') &&
-      Option.isSome(declaredKeyOfNode(Node.rowsSource(rows.over))),
+      sameStateList(Node.rowsSource(rows.over), target),
   })
+
+/** Whether a node's value is a keyed list already held by its key. */
+export const keyedValued = (node: Node.Node): boolean => keyedInfoOf(node) !== undefined
 
 /** A static `[fieldName, isOption]` list from `rec.make` or `arr.append`, or undefined if dynamic/malformed. */
 const fieldSpec = (node: Node.Node): ReadonlyArray<readonly [string, boolean]> | undefined =>
@@ -217,16 +258,44 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     )
       return refuse(scope, 'arr.append to a list that is not read from the state')
     let lowered: ReadonlyArray<J.Js>
+    const rowAsts = listElementAsts(listAsts)
+    const rowAst =
+      rowAsts.length === 0
+        ? undefined
+        : rowAsts.length === 1
+          ? rowAsts[0]!
+          : new SchemaAST.Union(rowAsts)
     if (args.length > 2) {
       const spec = fieldSpec(args[1]!)
       if (spec === undefined) return refuse(scope, 'arr.append of fields not statically known')
       lowered = [
         lower(scope, args[0]!),
         lower(scope, args[1]!),
-        ...lowerRecordValues(scope, spec, args.slice(2)),
+        ...lowerRecordValues(scope, spec, args.slice(2)).map((valueJs, index) => {
+          const entry = spec[index]
+          if (entry === undefined || rowAst === undefined || entry[1]) return valueJs
+          const fieldHold = compileHoldPlan(rowAst, [entry[0]])
+          if (Option.isNone(fieldHold)) return valueJs
+          const printed = printableHoldPlan(
+            fieldHold.value.plan,
+            scope,
+            walkAstOptions(scope, rowAst, [entry[0]]).leaf,
+          )
+          return J.invoke(use(unit, 'hold'), [valueJs, hoist(unit, 'h', J.value(printed))])
+        }),
       ]
     } else {
-      lowered = args.map(arg => lower(scope, arg))
+      const rowJs = lower(scope, args[1]!)
+      const rowHold = rowAst === undefined ? Option.none() : compileHoldPlan(rowAst, [])
+      const heldRow = Option.match(rowHold, {
+        onNone: () => rowJs,
+        onSome: compiled =>
+          J.invoke(use(unit, 'hold'), [
+            rowJs,
+            hoist(unit, 'h', J.value(printableHoldPlan(compiled.plan, scope, rowAsts))),
+          ]),
+      })
+      lowered = [lower(scope, args[0]!), heldRow]
     }
     const structured = structuredKeyOf(args[0]!)
     if (structured !== undefined)

@@ -11,16 +11,16 @@
  * A definition this cannot write as such code is refused with `Unlowerable`,
  * naming the part, and is never interpreted in its place.
  */
-import { Match, Option, Result, SchemaAST } from 'effect'
+import { Option, Result, SchemaAST } from 'effect'
 import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
-import { keyedValued, lower } from './compileNode.js'
+import { keyedInfoOf, lower, sameStateList } from './compileNode.js'
 import {
   astHoldsSet,
   hoist,
   isOptHelper,
-  keyedByOptionField,
   optSetHelper,
+  printableHoldPlan,
   refuse,
   runtime,
   structuredRuntime,
@@ -31,7 +31,6 @@ import {
   type Scope,
   type Unit,
 } from './compileScope.js'
-import type * as Lowered from './lowered.js'
 import type { Machine } from './machineTypes.js'
 import * as Node from './node.js'
 import { declaredKeyOfAst } from './ops/arrKeyed.js'
@@ -40,7 +39,7 @@ import { isTransition } from './transitionRecorded.js'
 import type { Transition, TransitionWrite } from './transitionShape.js'
 import { portableCheck } from './valueCheck.js'
 import type { Holds } from './writeHolds.js'
-import { holdsOf } from './writeHoldsOf.js'
+import { compileHoldPlan, holdsOf } from './writeHoldsOf.js'
 
 const resolved = (ast: SchemaAST.AST): SchemaAST.AST =>
   SchemaAST.isSuspend(ast) ? ast.thunk() : ast
@@ -68,40 +67,6 @@ const refuseInsideKeyed = (
       }),
     [state],
   )
-}
-
-/** `plan` as data a page reads, without the functions the interpreter holds rows with. */
-const printable = (
-  plan: Holds,
-  at: Scope,
-  state: SchemaAST.AST,
-  segments: ReadonlyArray<string>,
-): Lowered.Plan => {
-  switch (plan._tag) {
-    case 'Keyed': {
-      if (plan.structured)
-        return refuse(at, 'a write constructing a structured keyed list; hold it with Keyed.make')
-      const { leaf } = walkAstOptions(at, state, segments)
-      if (keyedByOptionField(leaf, plan.field))
-        return refuse(at, `a write to a keyed list keyed by an Option field "${plan.field}"`)
-      return { _tag: 'Keyed', field: plan.field }
-    }
-    case 'Fields':
-      return {
-        _tag: 'Fields',
-        fields: plan.fields.map(
-          ([field, inner]) => [field, printable(inner, at, state, [...segments, field])] as const,
-        ),
-      }
-    case 'Variants':
-      return {
-        _tag: 'Variants',
-        tag: plan.tag,
-        members: plan.members.map(
-          ([tag, inner]) => [tag, printable(inner, at, state, segments)] as const,
-        ),
-      }
-  }
 }
 
 /** Whether `plan` holds a keyed list at `segments`, in any variant. */
@@ -274,23 +239,35 @@ const lowerStep = (
     refuseInsideKeyed(atScope, state, write.target)
     const { options, leaf } = walkAstOptions(atScope, state, write.target)
     if (astHoldsSet(leaf)) refuse(atScope, 'a write to a declared set')
-    // Each list the written value holds where the state declares a keyed list is held by its
-    // key, by the plan `Transition.step` holds it by; a keyed list written whole needs no check.
-    const stored = Option.match(Option.fromUndefinedOr(write.holds), {
-      onNone: () => value,
-      onSome: ({ plan }) =>
-        plan === undefined
-          ? refuse(atScope, 'a write to a declared set')
-          : Match.valueTags(plan, {
-                Keyed: () => keyedValued(write.value.node),
-                Fields: () => false,
-                Variants: () => false,
-              })
-            ? value
-            : J.invoke(use(unit, 'hold'), [
-                value,
-                hoist(unit, 'h', J.value(printable(plan, atScope, state, write.target))),
-              ]),
+    // Each keyed list and Option the written value holds is rebuilt by the Schema's hold plan,
+    // matching `Transition.step`; a keyed list already held by the same key (and same row schema
+    // when rows hold nested forms) needs no re-hold.
+    const compiledHold = compileHoldPlan(state, write.target)
+    const heldByPlan = Option.isSome(compiledHold)
+    const stored = Option.match(compiledHold, {
+      onNone: () => {
+        if (write.holds !== undefined || write.optionHold !== undefined) {
+          return refuse(atScope, 'a write whose hold plan cannot be derived from the state Schema')
+        }
+        return value
+      },
+      onSome: ({ plan: holdPlan }) => {
+        const info = keyedInfoOf(write.value.node)
+        const alreadyHeldKeyed =
+          holdPlan._tag === 'Keyed' &&
+          info !== undefined &&
+          info.field === holdPlan.field &&
+          info.structured === holdPlan.structuredRef &&
+          (Option.isNone(holdPlan.row) || sameStateList(write.value.node, write.target))
+        if (alreadyHeldKeyed) return value
+        const printed = printableHoldPlan(holdPlan, atScope, leaf)
+        return J.invoke(use(unit, 'hold'), [
+          value,
+          hoist(unit, 'h', J.value(printed)),
+          J.name('s'),
+          target,
+        ])
+      },
     })
     const readInState = (segments: ReadonlyArray<string>): J.Js =>
       segments.reduce<J.Js>(
@@ -315,9 +292,10 @@ const lowerStep = (
     const prepared =
       insideOptions.length > 0 && stored !== value ? J.constant(`h${index}`, stored) : undefined
     const heldValue = prepared === undefined ? stored : J.name(`h${index}`)
-    const written = options[write.target.length]
-      ? J.invoke(optSetHelper(unit), [readInState(write.target), heldValue])
-      : heldValue
+    const written =
+      !heldByPlan && options[write.target.length]
+        ? J.invoke(optSetHelper(unit), [readInState(write.target), heldValue])
+        : heldValue
     return [
       ...variantChecks(unit, write, target, value),
       ...(prepared === undefined ? [] : [prepared]),

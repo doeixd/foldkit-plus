@@ -53,8 +53,8 @@ export default [
   edit(
     'H2: Lowered.hold skips re-keying a KeyedTable keyed by a different field',
     '../src/loweredRows.ts',
-    '      return Array.isArray(value)\n        ? buildKeyed(plan.field, value)\n        : isTable(value) && value.keyField !== plan.field\n          ? buildKeyed(plan.field, value.toArray())\n          : value',
-    '      return Array.isArray(value) ? buildKeyed(plan.field, value) : value',
+    '      const alreadyKeyed =\n        isTable(value) && value.keyField === plan.field && value.structured === undefined',
+    '      const alreadyKeyed = isTable(value)',
   ),
 
   // H3: transitionObserveSchema.ts, transitionObserveReplay.ts, loweredObserved.ts (Set rebuild on new/renamed rows)

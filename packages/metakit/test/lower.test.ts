@@ -312,10 +312,21 @@ describe('the cart, lowered, agrees with it stepped as it is', () => {
     ],
   })
   // A whole list written over the keyed one is held by its key: two rows of one key refuse.
+  // Kept on a standalone machine without `Machine.each`, because `oneWriter` refuses a parent
+  // overwriting a `Machine.each` child's list whole (second machine soundness pass H11).
   const SetLines = Transition.make({
     state: KeyedCart,
     input: Schema.Struct({ lines: Schema.Array(Line) }),
     apply: ({ state, input }) => [Transition.set(state.lines, input.lines)],
+  })
+  const SetLinesMachine = Machine.make({
+    state: KeyedCart,
+    transitions: {
+      Insert: InsertLine,
+      Remove: RemoveLine,
+      Append: AppendLine,
+      Set: SetLines,
+    },
   })
   const placed = Machine.each(cart.lines, LineMachine).transitions
   const Placed = Machine.make({
@@ -325,7 +336,6 @@ describe('the cart, lowered, agrees with it stepped as it is', () => {
       Insert: InsertLine,
       Remove: RemoveLine,
       Append: AppendLine,
-      Set: SetLines,
     },
   })
 
@@ -339,7 +349,12 @@ describe('the cart, lowered, agrees with it stepped as it is', () => {
     [
       'the row machine placed by Machine.each, with inserts and removals',
       Placed,
-      ['Add', 'Rename', 'Note', 'Insert', 'Remove', 'Append', 'Set', 'Missing'],
+      ['Add', 'Rename', 'Note', 'Insert', 'Remove', 'Append', 'Missing'],
+    ],
+    [
+      'whole-list replacement over a keyed list (including duplicate keys)',
+      SetLinesMachine,
+      ['Insert', 'Remove', 'Append', 'Set', 'Missing'],
     ],
   ] as const)('%s, keyed by its declaration', async (_, definition, tags) => {
     const compiled = Compile.machine(definition as typeof Placed)
@@ -678,6 +693,45 @@ describe('a lowered machine agrees where a write holds a keyed list or enters a 
         ),
       machineInput,
     )
+  })
+
+  it('rekeys a keyed list copied into a target keyed by another field over seeded states (H3)', async () => {
+    const RekeyRow = Schema.Struct({ id: Schema.String, sku: Schema.String })
+    const ById = Arr.keyed(RekeyRow, r => r.id)
+    const BySku = Arr.keyed(RekeyRow, r => r.sku)
+    const RekeyState = Schema.Struct({ byId: ById, bySku: BySku })
+    const CopyToSku = Transition.make({
+      state: RekeyState,
+      input: Schema.Struct({}),
+      // @ts-expect-error copying Keyed(id) into Keyed(sku) exercises runtime rekeying
+      apply: ({ state }) => [Transition.set(state.bySku, state.byId)],
+    })
+    const compiled = Compile.transition(CopyToSku)
+    const lowered = await printed(compiled)
+    const skus = ['S1', 'S2', 'S3'] as const
+    let cases = 0
+    for (const seed of SEEDS) {
+      const random = seeded(seed)
+      for (let step = 0; step < 30; step++) {
+        const count = Math.floor(random() * 4)
+        const rows = Array.from({ length: count }, (_, i) => ({
+          id: `id${i}`,
+          sku: pick(random, skus),
+        }))
+        const pageState: Compile.Held<typeof RekeyState.Type> = {
+          byId: Lowered.keyed('id', rows),
+          bySku: Lowered.keyed('sku', []),
+        }
+        const reference = compiled(pageState, {})
+        const answer = lowered(pageState, {})
+        agree(answer, reference, pageState, `rekey seed ${seed} step ${step}`)
+        if (answer.ok && reference.ok) {
+          expect(answer.state.bySku.keyField).toBe('sku')
+        }
+        cases++
+      }
+    }
+    expect(cases).toBe(SEEDS.length * 30)
   })
 
   it('finds the arm of a tag that is not text as dispatch finds it', () => {

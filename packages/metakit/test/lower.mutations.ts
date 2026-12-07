@@ -215,8 +215,9 @@ export default [
     edits: [
       {
         file: lower,
-        find: 'J.value(printable(plan, atScope, state, write.target))',
-        replace: "J.value({ _tag: 'Fields', fields: [] })",
+        find: '        const printed = printableHoldPlan(holdPlan, atScope, leaf)',
+        replace:
+          "        const printed: import('./lowered.js').Plan = { _tag: 'Fields', fields: [] }",
       },
     ],
     tests,
@@ -226,8 +227,8 @@ export default [
     edits: [
       {
         file: rows,
-        find: 'const kept = hold(record[field], inner)',
-        replace: 'const kept = record[field]',
+        find: '        const kept = holdAt(record[field], inner, prevField, state, false, false)',
+        replace: '        const kept = record[field]',
       },
     ],
     tests,
@@ -237,8 +238,8 @@ export default [
     edits: [
       {
         file: rows,
-        find: 'return member === undefined ? value : hold(value, member[1])',
-        replace: 'return value',
+        find: '      return holdAt(value, member[1], samePrev, state, false, false)',
+        replace: '      return value',
       },
     ],
     tests,

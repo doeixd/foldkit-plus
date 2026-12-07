@@ -1082,4 +1082,218 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
     expect(() => Compile.transition(PatchOptKey)).toThrow(/keyed by an Option field/)
     expect(() => Compile.transition(AppendOptKey)).toThrow(/keyed by an Option field/)
   })
+
+  it('agrees over seeded states with absent optionalKey(Option), nested Option structs, keyed rows, ByVariant, and states child start (H1, H2)', async () => {
+    const OptRow = Schema.Struct({
+      id: Schema.String,
+      note: Schema.optionalKey(Schema.Option(Schema.String)),
+    })
+    const OptRows = Arr.keyed(OptRow, r => r.id)
+    const InnerBox = Schema.Struct({ label: Schema.Option(Schema.String) })
+    const RawBox = Schema.Struct({ label: Schema.NullOr(Schema.String) })
+    const RawRow = Schema.Struct({ id: Schema.String, note: Schema.NullOr(Schema.String) })
+    const ChildMachine = Machine.make({
+      state: InnerBox,
+      start: { label: Option.some('init') },
+      transitions: {
+        Clear: Transition.make({
+          state: InnerBox,
+          input: EmptyInput,
+          apply: ({ state }) => [Transition.set(state.label, null)],
+        }),
+      },
+    })
+    const WideState = Schema.Struct({
+      maybe: Schema.optionalKey(Schema.Option(Schema.String)),
+      box: InnerBox,
+      rows: OptRows,
+      variant: Schema.Union([
+        Schema.TaggedStruct('A', { shared: Schema.optionalKey(Schema.Option(Schema.String)) }),
+        Schema.TaggedStruct('B', { shared: Schema.NullOr(Schema.String) }),
+      ]),
+    })
+    const WideMachine = Machine.make({
+      state: WideState,
+      transitions: {
+        SetMaybe: Transition.make({
+          state: WideState,
+          input: Schema.Struct({ val: Schema.NullOr(Schema.String) }),
+          apply: ({ state, input }) => [Transition.set(state.maybe, input.val)],
+        }),
+        SetBoxRaw: Transition.make({
+          state: WideState,
+          input: Schema.Struct({ box: RawBox }),
+          // @ts-expect-error raw nullable field held as Option by write hold plan
+          apply: ({ state, input }) => [Transition.set(state.box, input.box)],
+        }),
+        SetRowsRaw: Transition.make({
+          state: WideState,
+          input: Schema.Struct({ rows: Schema.Array(RawRow) }),
+          // @ts-expect-error raw rows held as Keyed with Option fields by write hold plan
+          apply: ({ state, input }) => [Transition.set(state.rows, input.rows)],
+        }),
+        PatchRowMaybe: Transition.make({
+          state: WideState,
+          input: Schema.Struct({ id: Schema.String, note: Schema.NullOr(Schema.String) }),
+          apply: ({ state, input }) => [
+            Transition.patch(state.rows, input.id, () => ({ note: input.note })),
+          ],
+        }),
+        SetShared: Transition.make({
+          state: WideState,
+          input: Schema.Struct({ v: Schema.NullOr(Schema.String) }),
+          apply: ({ state, input }) => [
+            Transition.set(
+              Path.compose(
+                state.variant,
+                Path.make<(typeof WideState.Type)['variant'], string | null>(['shared']),
+              ),
+              input.v,
+            ),
+          ],
+        }),
+      },
+    })
+    const ParentStates = Machine.make({
+      states: Machine.states({
+        Idle: {},
+        Active: { child: ChildMachine },
+      }),
+      start: ({ state }) => state.Idle(),
+      transitions: ({ state, from }) => ({
+        Enter: from(state.Idle).to(state.Active),
+      }),
+    })
+
+    const compiledWide = Compile.machine(WideMachine)
+    const { fn: loweredWide } = await printed(compiledWide)
+    const compiledStates = Compile.machine(ParentStates)
+    const { fn: loweredStates } = await printed(compiledStates)
+
+    const encodeOptRow = Schema.encodeSync(Schema.toCodecJson(OptRow))
+    const encodeWide = (s: typeof WideState.Type) =>
+      Object.fromEntries(
+        Object.keys(s).map(key => {
+          if (key === 'maybe') return [key, encodeCouponWire(s.maybe!)]
+          if (key === 'box') return [key, { label: encodeCouponWire(s.box.label) }]
+          if (key === 'rows') return [key, s.rows.toArray().map(r => encodeOptRow(r))]
+          const variant = s.variant
+          return [
+            key,
+            variant._tag === 'A'
+              ? Object.fromEntries(
+                  Object.keys(variant).map(vk =>
+                    vk === 'shared' ? [vk, encodeCouponWire(variant.shared!)] : [vk, variant._tag],
+                  ),
+                )
+              : variant,
+          ]
+        }),
+      )
+
+    let cases = 0
+    for (const seed of SEEDS) {
+      const random = seeded(seed + 100)
+      for (let step = 0; step < 40; step++) {
+        const maybeMode = pick(random, ['absent', 'none', 'some'] as const)
+        const varMode = pick(random, ['A-absent', 'A-none', 'A-some', 'B'] as const)
+        const rowNoteMode = pick(random, ['absent', 'none', 'some'] as const)
+        const rowInterp: typeof OptRow.Type =
+          rowNoteMode === 'absent'
+            ? { id: 'r1' }
+            : { id: 'r1', note: rowNoteMode === 'none' ? Option.none() : Option.some('old') }
+        const rowWire: Compile.Held<typeof OptRow.Type> =
+          rowNoteMode === 'absent'
+            ? { id: 'r1' }
+            : {
+                id: 'r1',
+                note: rowNoteMode === 'none' ? { _tag: 'None' } : { _tag: 'Some', value: 'old' },
+              }
+        const boxLabel = optOf(random, () => pick(random, ['a', 'b']))
+        const interpState: typeof WideState.Type = {
+          ...(maybeMode === 'absent'
+            ? {}
+            : { maybe: maybeMode === 'none' ? Option.none() : Option.some('hi') }),
+          box: { label: boxLabel },
+          rows: Keyed.make(OptRows, [rowInterp]),
+          variant:
+            varMode === 'B'
+              ? { _tag: 'B', shared: pick(random, [null, 'x']) }
+              : varMode === 'A-absent'
+                ? { _tag: 'A' }
+                : {
+                    _tag: 'A',
+                    shared: varMode === 'A-none' ? Option.none() : Option.some('x'),
+                  },
+        }
+        const wireState: Compile.Held<typeof WideState.Type> = {
+          ...(maybeMode === 'absent'
+            ? {}
+            : {
+                maybe: maybeMode === 'none' ? { _tag: 'None' } : { _tag: 'Some', value: 'hi' },
+              }),
+          box: { label: plainOpt(boxLabel) },
+          rows: Lowered.keyed('id', [rowWire]),
+          variant:
+            varMode === 'B'
+              ? {
+                  _tag: 'B',
+                  shared: interpState.variant._tag === 'B' ? interpState.variant.shared : null,
+                }
+              : varMode === 'A-absent'
+                ? { _tag: 'A' }
+                : {
+                    _tag: 'A',
+                    shared: varMode === 'A-none' ? { _tag: 'None' } : { _tag: 'Some', value: 'x' },
+                  },
+        }
+        const tag = pick(random, [
+          'SetMaybe',
+          'SetBoxRaw',
+          'SetRowsRaw',
+          'PatchRowMaybe',
+          'SetShared',
+        ] as const)
+        const val = pick(random, [null, 'hi', 'new'])
+        const msg =
+          tag === 'SetMaybe'
+            ? ({ _tag: 'SetMaybe', input: { val } } as const)
+            : tag === 'SetBoxRaw'
+              ? ({ _tag: 'SetBoxRaw', input: { box: { label: val } } } as const)
+              : tag === 'SetRowsRaw'
+                ? ({
+                    _tag: 'SetRowsRaw',
+                    input: {
+                      rows: [
+                        { id: 'r1', note: val },
+                        { id: 'r2', note: null },
+                      ],
+                    },
+                  } as const)
+                : tag === 'PatchRowMaybe'
+                  ? ({ _tag: 'PatchRowMaybe', input: { id: 'r1', note: val } } as const)
+                  : ({ _tag: 'SetShared', input: { v: val } } as const)
+        assertAllAgree(
+          loweredWide(wireState, msg),
+          compiledWide(wireState, msg),
+          Machine.dispatch(WideMachine, interpState, msg),
+          wireState,
+          interpState,
+          encodeWide,
+          `wide opt seed ${seed} step ${step} (${tag})`,
+        )
+        cases++
+      }
+    }
+    expect(cases).toBe(SEEDS.length * 40)
+
+    const s0 = Option.getOrThrow(ParentStates.start)
+    const lowEnter = loweredStates(s0, { _tag: 'Enter', input: {} })
+    const refEnter = compiledStates(s0, { _tag: 'Enter', input: {} })
+    expect(lowEnter).toEqual(refEnter)
+    expect(lowEnter.ok && lowEnter.state).toEqual({
+      _tag: 'Active',
+      child: { label: { _tag: 'Some', value: 'init' } },
+    })
+  })
 })

@@ -7,6 +7,7 @@
  */
 import {
   appended,
+  entryAt,
   isTable,
   KeyedTable,
   ordOf,
@@ -227,18 +228,101 @@ export const rekeyed = (list: unknown, rows: unknown): unknown =>
   isTable(list) && Array.isArray(rows) ? keyed(list.keyField, rows) : rows
 
 /**
- * Where a written value holds keyed lists, as `writeHolds.ts` plans it and
- * a lowering prints it: one itself by its key field, some of its fields, or
- * the fields of each variant.
+ * Where a written value holds keyed lists or plain `Option`s, as `writeHolds.ts`
+ * plans it and a lowering prints it: an `Option`, a `Keyed` list (with optional
+ * row plan), an `Array`/tuple, a record's `Fields` (including index signatures),
+ * a tagged union's `Variants`, a `ByVariant` dispatch against state, or a `Union`.
  */
 export type Plan =
-  | { readonly _tag: 'Keyed'; readonly field: string }
-  | { readonly _tag: 'Fields'; readonly fields: ReadonlyArray<readonly [string, Plan]> }
+  | { readonly _tag: 'Option'; readonly inner?: Plan | undefined }
+  | { readonly _tag: 'Keyed'; readonly field: string; readonly row?: Plan | undefined }
+  | {
+      readonly _tag: 'Array'
+      readonly elements?: ReadonlyArray<Plan | null> | undefined
+      readonly rest?: Plan | undefined
+    }
+  | {
+      readonly _tag: 'Fields'
+      readonly fields: ReadonlyArray<readonly [string, Plan]>
+      readonly rest?: Plan | undefined
+      readonly known?: ReadonlyArray<string> | undefined
+    }
   | {
       readonly _tag: 'Variants'
       readonly tag: string
       readonly members: ReadonlyArray<readonly [unknown, Plan]>
     }
+  | {
+      readonly _tag: 'ByVariant'
+      readonly at: ReadonlyArray<string>
+      readonly tag: string
+      readonly members: ReadonlyArray<readonly [unknown, Plan]>
+    }
+  | { readonly _tag: 'Union'; readonly members: ReadonlyArray<Plan> }
+
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+const OPT_TAG = '_tag'
+
+type PlainOption = { readonly _tag: 'None' } | { readonly _tag: 'Some'; readonly value: unknown }
+
+const isPlainOpt = (value: unknown): value is PlainOption => {
+  if (value === null || typeof value !== 'object' || Array.isArray(value) || isTable(value)) {
+    return false
+  }
+  const record = value as Readonly<Record<string, unknown>>
+  const tag = Object.hasOwn(record, OPT_TAG) ? record[OPT_TAG] : undefined
+  const keys = Object.keys(record)
+  switch (tag) {
+    case 'None':
+      return keys.length === 1
+    case 'Some':
+      return Object.hasOwn(record, 'value') && keys.length === 2
+    default:
+      return false
+  }
+}
+
+const optInnerOrNull = (opt: PlainOption): unknown => {
+  switch (opt._tag) {
+    case 'None':
+      return null
+    case 'Some':
+      return opt.value
+  }
+}
+
+const unwrapOpt = (value: unknown): unknown => (isPlainOpt(value) ? optInnerOrNull(value) : value)
+
+const readSlot = (state: unknown, path: ReadonlyArray<string>): unknown => {
+  let current = state
+  for (const segment of path) {
+    if (isTable(current)) {
+      if (!ARRAY_INDEX.test(segment)) return ABSENT
+      const at = Number(segment)
+      if (at >= current.size) return ABSENT
+      current = entryAt(current, at)[2]
+      continue
+    }
+    if (current === null || typeof current !== 'object' || !Object.hasOwn(current, segment)) {
+      return ABSENT
+    }
+    current = (current as Readonly<Record<string, unknown>>)[segment]
+  }
+  return current
+}
+
+const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
+  } else {
+    target[key] = value
+  }
+}
 
 const buildKeyed = (field: string, rows: ReadonlyArray<unknown>): KeyedTable => {
   const keys: Array<unknown> = []
@@ -252,36 +336,194 @@ const buildKeyed = (field: string, rows: ReadonlyArray<unknown>): KeyedTable => 
   return new KeyedTable(field, ...partsOf(keys, rows))
 }
 
-/** `value` with each array where `plan` says a keyed list is held as a keyed table, as `Transition.step` holds it. */
-export const hold = (value: unknown, plan: Plan): unknown => {
+const holdAt = (
+  value: unknown,
+  plan: Plan,
+  previous: unknown,
+  state: unknown,
+  atTargetRoot: boolean,
+  absent: boolean,
+): unknown => {
   switch (plan._tag) {
-    case 'Keyed':
-      return Array.isArray(value)
-        ? buildKeyed(plan.field, value)
-        : isTable(value) && value.keyField !== plan.field
-          ? buildKeyed(plan.field, value.toArray())
-          : value
+    case 'Option': {
+      if (atTargetRoot && absent && value === null) return null
+      if (value === undefined) return undefined
+      const prevIsOpt = isPlainOpt(previous)
+      const prevInner = prevIsOpt ? optInnerOrNull(previous) : undefined
+      if (value === null) {
+        return prevIsOpt && prevInner === null ? previous : { _tag: 'None' }
+      }
+      const valueIsOpt = isPlainOpt(value)
+      const raw = valueIsOpt ? optInnerOrNull(value) : value
+      if (raw === null) {
+        return prevIsOpt && prevInner === null ? previous : valueIsOpt ? value : { _tag: 'None' }
+      }
+      const kept =
+        plan.inner === undefined
+          ? raw
+          : holdAt(raw, plan.inner, prevInner === null ? undefined : prevInner, state, false, false)
+      if (prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous
+      if (valueIsOpt && Object.is(raw, kept)) return value
+      return { _tag: 'Some', value: kept }
+    }
+    case 'Keyed': {
+      const alreadyKeyed =
+        isTable(value) && value.keyField === plan.field && value.structured === undefined
+      if (alreadyKeyed && plan.row === undefined) return value
+      const holdRows = (
+        rows: ReadonlyArray<unknown>,
+      ): { readonly rows: ReadonlyArray<unknown>; readonly changed: boolean } => {
+        if (plan.row === undefined) return { rows, changed: false }
+        const prevRaw = unwrapOpt(previous)
+        const prevTable = isTable(prevRaw) ? prevRaw : undefined
+        const prevRows =
+          prevTable !== undefined
+            ? prevTable.toArray()
+            : Array.isArray(prevRaw)
+              ? prevRaw
+              : undefined
+        let next: Array<unknown> | undefined
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i]
+          let prevRow: unknown = prevRows?.[i]
+          if (
+            prevTable !== undefined &&
+            prevTable.structured === undefined &&
+            row !== null &&
+            typeof row === 'object' &&
+            Object.hasOwn(row, plan.field)
+          ) {
+            const k = keyOf((row as Readonly<Record<string, unknown>>)[plan.field])
+            const ord = k === undefined ? undefined : ordOf(prevTable, k)
+            if (ord !== undefined) prevRow = rowAt(prevTable, ord)
+          }
+          const kept = holdAt(row, plan.row, prevRow, state, false, false)
+          if (Object.is(kept, row)) continue
+          next ??= rows.slice()
+          next[i] = kept
+        }
+        return next === undefined ? { rows, changed: false } : { rows: next, changed: true }
+      }
+      if (alreadyKeyed) {
+        const held = holdRows(value.toArray())
+        return held.changed ? buildKeyed(plan.field, held.rows) : value
+      }
+      const source = isTable(value) ? value.toArray() : Array.isArray(value) ? value : undefined
+      if (source === undefined) return value
+      const held = holdRows(source)
+      return buildKeyed(plan.field, held.rows)
+    }
+    case 'Array': {
+      if (!Array.isArray(value)) return value
+      const prevRaw = unwrapOpt(previous)
+      const prevArr = Array.isArray(prevRaw) ? prevRaw : undefined
+      let next: Array<unknown> | undefined
+      for (let i = 0; i < value.length; i++) {
+        const slot =
+          plan.elements !== undefined && i < plan.elements.length ? plan.elements[i] : plan.rest
+        if (slot === undefined || slot === null) continue
+        const kept = holdAt(value[i], slot, prevArr?.[i], state, false, false)
+        if (Object.is(kept, value[i])) continue
+        next ??= value.slice()
+        next[i] = kept
+      }
+      return next ?? value
+    }
     case 'Fields': {
-      if (value === null || typeof value !== 'object' || Array.isArray(value) || isTable(value))
+      if (
+        value === null ||
+        typeof value !== 'object' ||
+        Array.isArray(value) ||
+        isTable(value) ||
+        isPlainOpt(value)
+      ) {
         return value
+      }
       const record = value as Readonly<Record<string, unknown>>
+      const prevRaw = unwrapOpt(previous)
+      const prevRec =
+        prevRaw !== null && typeof prevRaw === 'object'
+          ? (prevRaw as Readonly<Record<string, unknown>>)
+          : undefined
       let next: Record<string, unknown> | undefined
       for (const [field, inner] of plan.fields) {
         if (!Object.hasOwn(record, field)) continue
-        const kept = hold(record[field], inner)
-        if (kept === record[field]) continue
+        const prevField =
+          prevRec !== undefined && Object.hasOwn(prevRec, field) ? prevRec[field] : undefined
+        const kept = holdAt(record[field], inner, prevField, state, false, false)
+        if (Object.is(kept, record[field])) continue
         next ??= { ...record }
-        next[field] = kept
+        setOwn(next, field, kept)
+      }
+      if (plan.rest !== undefined) {
+        for (const key of Object.keys(record)) {
+          if (plan.known !== undefined && plan.known.includes(key)) continue
+          const prevField =
+            prevRec !== undefined && Object.hasOwn(prevRec, key) ? prevRec[key] : undefined
+          const kept = holdAt(record[key], plan.rest, prevField, state, false, false)
+          if (Object.is(kept, record[key])) continue
+          next ??= { ...record }
+          setOwn(next, key, kept)
+        }
       }
       return next ?? record
     }
     case 'Variants': {
-      if (value === null || typeof value !== 'object') return value
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
       const tag = (value as Readonly<Record<string, unknown>>)[plan.tag]
       const member = plan.members.find(([each]) => Object.is(each, tag))
-      return member === undefined ? value : hold(value, member[1])
+      if (member === undefined) return value
+      const prevRaw = unwrapOpt(previous)
+      const samePrev =
+        prevRaw !== null &&
+        typeof prevRaw === 'object' &&
+        Object.is((prevRaw as Readonly<Record<string, unknown>>)[plan.tag], tag)
+          ? prevRaw
+          : undefined
+      return holdAt(value, member[1], samePrev, state, false, false)
+    }
+    case 'ByVariant': {
+      const union = readSlot(state, plan.at)
+      if (
+        union === ABSENT ||
+        union === null ||
+        typeof union !== 'object' ||
+        !Object.hasOwn(union, plan.tag)
+      ) {
+        return value
+      }
+      const currentTag = (union as Readonly<Record<string, unknown>>)[plan.tag]
+      const member = plan.members.find(([each]) => Object.is(each, currentTag))
+      return member === undefined
+        ? value
+        : holdAt(value, member[1], previous, state, atTargetRoot, absent)
+    }
+    case 'Union': {
+      for (const member of plan.members) {
+        const next = holdAt(value, member, previous, state, atTargetRoot, absent)
+        if (!Object.is(next, value)) return next
+      }
+      return value
     }
   }
+}
+
+/** `value` with each keyed list and `Option` of `plan` held in its page shape, as `Transition.step` holds it. */
+export const hold = (
+  value: unknown,
+  plan: Plan,
+  state?: unknown,
+  target?: ReadonlyArray<string>,
+): unknown => {
+  const slot = target === undefined ? ABSENT : readSlot(state, target)
+  return holdAt(
+    value,
+    plan,
+    slot === ABSENT ? undefined : slot,
+    state,
+    target !== undefined,
+    slot === ABSENT,
+  )
 }
 
 /** The fields of `Row` a keyed table may be keyed by: text, a number, a boolean, or null (including optional fields). */

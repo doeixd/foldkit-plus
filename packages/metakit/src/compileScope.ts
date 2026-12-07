@@ -12,6 +12,7 @@ import type * as LoweredStructured from './loweredStructured.js'
 import type * as Node from './node.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { Check, type PortableCheck } from './valueCheck.js'
+import { HoldPlan } from './writeHolds.js'
 
 /** The entry a lowered module imports its runtime from. */
 export const runtime = '@doeixd/metakit/lowered'
@@ -410,6 +411,120 @@ export const keyedByOptionField = (asts: ReadonlyArray<SchemaAST.AST>, field: st
   const fieldAsts = stepAst(expandAst(elements), field)
   return expandAst(fieldAsts).some(member => Option.isSome(optionInner(member)))
 }
+
+const variantMemberAsts = (
+  asts: ReadonlyArray<SchemaAST.AST>,
+  tag: string,
+  tagValue: unknown,
+): ReadonlyArray<SchemaAST.AST> => {
+  const matched = expandAst(asts).filter(member => {
+    if (!SchemaAST.isObjects(member)) return false
+    const prop = member.propertySignatures.find(p => p.name === tag)
+    return (
+      prop !== undefined && SchemaAST.isLiteral(prop.type) && Object.is(prop.type.literal, tagValue)
+    )
+  })
+  return matched.length > 0 ? matched : asts
+}
+
+/** `plan` as plain JSON data (`@doeixd/metakit/lowered`'s `Plan`), refusing any hold form the lowered runtime cannot execute soundly. */
+export const printableHoldPlan = (
+  plan: HoldPlan,
+  at: Scope,
+  asts: ReadonlyArray<SchemaAST.AST>,
+): Lowered.Plan =>
+  HoldPlan.$match(plan, {
+    Option: ({ inner }): Lowered.Plan => {
+      if (asts.length > 0) walkAstOptions(at, asts, [])
+      const optInners = expandAst(asts).flatMap(member => Option.toArray(optionInner(member)))
+      return Option.isNone(inner)
+        ? { _tag: 'Option' }
+        : { _tag: 'Option', inner: printableHoldPlan(inner.value, at, optInners) }
+    },
+    Keyed: ({ field, structured, row }): Lowered.Plan => {
+      if (structured) {
+        return refuse(at, 'a write constructing a structured keyed list; hold it with Keyed.make')
+      }
+      if (keyedByOptionField(asts, field)) {
+        return refuse(at, `a write to a keyed list keyed by an Option field "${field}"`)
+      }
+      const rowAsts = listElementAsts(asts)
+      return Option.isNone(row)
+        ? { _tag: 'Keyed', field }
+        : { _tag: 'Keyed', field, row: printableHoldPlan(row.value, at, rowAsts) }
+    },
+    Set: () => refuse(at, 'a write to a declared set'),
+    Array: ({ elements, rest }): Lowered.Plan => {
+      const arrs = expandAst(asts).filter(SchemaAST.isArrays)
+      const printedElements = elements.map((el, index) =>
+        Option.match(el, {
+          onNone: () => null,
+          onSome: inner =>
+            printableHoldPlan(
+              inner,
+              at,
+              arrs.flatMap(a => (a.elements[index] !== undefined ? [a.elements[index]!] : [])),
+            ),
+        }),
+      )
+      const printedRest = Option.map(rest, inner =>
+        printableHoldPlan(
+          inner,
+          at,
+          arrs.flatMap(a => a.rest),
+        ),
+      )
+      return {
+        _tag: 'Array',
+        ...(printedElements.some(el => el !== null) ? { elements: printedElements } : {}),
+        ...(Option.isSome(printedRest) ? { rest: printedRest.value } : {}),
+      }
+    },
+    Fields: ({ fields, rest, known }): Lowered.Plan => {
+      const expanded = expandAst(asts)
+      const printedFields = fields.map(
+        ([field, inner]) =>
+          [field, printableHoldPlan(inner, at, stepAst(expanded, field))] as const,
+      )
+      const restAsts = expanded.flatMap(member =>
+        SchemaAST.isObjects(member) ? member.indexSignatures.map(sig => sig.type) : [],
+      )
+      const printedRest = Option.map(rest, inner => printableHoldPlan(inner, at, restAsts))
+      return {
+        _tag: 'Fields',
+        fields: printedFields,
+        ...(Option.isSome(printedRest)
+          ? {
+              rest: printedRest.value,
+              ...(known.size > 0 ? { known: [...known].sort() } : {}),
+            }
+          : {}),
+      }
+    },
+    Variants: ({ tag, members }): Lowered.Plan => ({
+      _tag: 'Variants',
+      tag,
+      members: members.map(
+        ([variantTag, inner]) =>
+          [
+            variantTag,
+            printableHoldPlan(inner, at, variantMemberAsts(asts, tag, variantTag)),
+          ] as const,
+      ),
+    }),
+    ByVariant: ({ at: unionAt, tag, members }): Lowered.Plan => ({
+      _tag: 'ByVariant',
+      at: unionAt,
+      tag,
+      members: members.map(
+        ([variantTag, inner]) => [variantTag, printableHoldPlan(inner, at, asts)] as const,
+      ),
+    }),
+    Union: ({ members }): Lowered.Plan => ({
+      _tag: 'Union',
+      members: members.map(member => printableHoldPlan(member, at, asts)),
+    }),
+  })
 
 /** Walks a `PortableCheck` along `segments`, reporting where an `Option` may appear. */
 export const walkCheckOptions = (

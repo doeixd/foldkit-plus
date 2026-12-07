@@ -4,7 +4,7 @@
  * `Option` fields written by `patch`, together with the list-source helpers
  * shared with `compileNode.ts`.
  */
-import { Option, type SchemaAST } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import * as J from './compileJs.js'
 import {
   astHoldsSet,
@@ -13,6 +13,7 @@ import {
   keyedByOptionField,
   listElementAsts,
   optSetHelper,
+  printableHoldPlan,
   refuse,
   temp,
   use,
@@ -24,6 +25,7 @@ import { pinOf } from './keyedPin.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import * as Node from './node.js'
 import { declaredKeyOfNode, keyDeclarationOfNode } from './ops/arrKeyed.js'
+import { compileHoldPlan } from './writeHoldsOf.js'
 
 /** The key field of the keyed list a read gives, where its path's Schema declares one. */
 export const keyedField = (scope: Scope, node: Node.Node): Option.Option<string> => {
@@ -155,6 +157,27 @@ export const lowerRows = (
                     return refuse(inner, 'a write to a declared set')
                   }
                   const lowered = lower(inner, value)
+                  const rowAst =
+                    rowAsts.length === 0
+                      ? undefined
+                      : rowAsts.length === 1
+                        ? rowAsts[0]!
+                        : new SchemaAST.Union(rowAsts)
+                  const fieldHold =
+                    rowAst === undefined ? Option.none() : compileHoldPlan(rowAst, [field])
+                  if (Option.isSome(fieldHold)) {
+                    const printed = printableHoldPlan(
+                      fieldHold.value.plan,
+                      inner,
+                      walked?.leaf ?? [],
+                    )
+                    return J.invoke(use(unit, 'hold'), [
+                      lowered,
+                      hoist(unit, 'h', J.value(printed)),
+                      J.name(inner.elements.get(rows.binder)!),
+                      hoist(unit, 'w', J.value([field])),
+                    ])
+                  }
                   const isOptField = walked?.options[1] === true
                   return isOptField
                     ? J.invoke(optSetHelper(unit), [

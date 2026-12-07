@@ -178,13 +178,30 @@ const toInterpretedByAst = (ast: SchemaAST.AST, value: unknown): unknown => {
   if (SchemaAST.isObjects(current)) {
     if (Array.isArray(value) || isTable(value)) return value
     const record = value as Readonly<Record<string, unknown>>
+    const known = new Set<string>()
     let next: Record<string, unknown> | undefined
     for (const prop of current.propertySignatures) {
-      if (typeof prop.name !== 'string' || !Object.hasOwn(record, prop.name)) continue
+      if (typeof prop.name !== 'string') continue
+      known.add(prop.name)
+      if (!Object.hasOwn(record, prop.name)) continue
       const converted = toInterpretedByAst(prop.type, record[prop.name])
       if (!Object.is(converted, record[prop.name])) {
         next ??= { ...record }
         next[prop.name] = converted
+      }
+    }
+    const restTypes = current.indexSignatures
+      .filter(sig => !SchemaAST.isSymbol(sig.parameter))
+      .map(sig => sig.type)
+    if (restTypes.length > 0) {
+      const restAst = restTypes.length === 1 ? restTypes[0]! : new SchemaAST.Union(restTypes)
+      for (const key of Object.keys(record)) {
+        if (known.has(key)) continue
+        const converted = toInterpretedByAst(restAst, record[key])
+        if (!Object.is(converted, record[key])) {
+          next ??= { ...record }
+          next[key] = converted
+        }
       }
     }
     return next ?? value

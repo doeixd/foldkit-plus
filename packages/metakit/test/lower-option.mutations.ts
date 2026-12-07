@@ -56,12 +56,13 @@ export default [
     tests,
   },
   {
-    name: 'optSet skips the no-op identity check and reallocates unchanged Options',
+    name: 'hold skips the no-op identity check and reallocates unchanged Options',
     edits: [
       {
-        file: scope,
-        find: '              h,\n              J.invoke(toOpt, [v]),',
-        replace: '              J.invoke(toOpt, [v]),\n              J.invoke(toOpt, [v]),',
+        file: '../src/loweredRows.ts',
+        find: '      if (prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous',
+        replace:
+          '      if (false && prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous',
       },
     ],
     tests,
@@ -100,8 +101,13 @@ export default [
     tests,
   },
   {
-    name: 'patch over a keyed row skips optSet on Option row fields',
+    name: 'patch over a keyed row skips holding Option row fields',
     edits: [
+      {
+        file: rows,
+        find: '                  const fieldHold =\n                    rowAst === undefined ? Option.none() : compileHoldPlan(rowAst, [field])',
+        replace: '                  const fieldHold = Option.none()',
+      },
       {
         file: rows,
         find: '                  const isOptField = walked?.options[1] === true',
@@ -149,7 +155,12 @@ export default [
     edits: [
       {
         file: lower,
-        find: '    const written = options[write.target.length]\n      ? J.invoke(optSetHelper(unit), [readInState(write.target), heldValue])\n      : heldValue',
+        find: '    const compiledHold = compileHoldPlan(state, write.target)',
+        replace: '    const compiledHold = Option.none()',
+      },
+      {
+        file: lower,
+        find: '    const written =\n      !heldByPlan && options[write.target.length]\n        ? J.invoke(optSetHelper(unit), [readInState(write.target), heldValue])\n        : heldValue',
         replace: '    const written = heldValue',
       },
     ],
