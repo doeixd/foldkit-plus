@@ -62,6 +62,8 @@ export type HoldPlan = Data.TaggedEnum<{
   }
   Fields: {
     readonly fields: ReadonlyArray<readonly [string, HoldPlan]>
+    readonly rest: Option.Option<HoldPlan>
+    readonly known: ReadonlySet<string>
   }
   Variants: {
     readonly tag: string
@@ -138,7 +140,9 @@ export const containsKeyedOrSet = (plan: HoldPlan): boolean =>
     Array: ({ elements, rest }) =>
       elements.some(el => Option.exists(el, containsKeyedOrSet)) ||
       Option.exists(rest, containsKeyedOrSet),
-    Fields: ({ fields }) => fields.some(([, inner]) => containsKeyedOrSet(inner)),
+    Fields: ({ fields, rest }) =>
+      fields.some(([, inner]) => containsKeyedOrSet(inner)) ||
+      Option.exists(rest, containsKeyedOrSet),
     Variants: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),
     ByVariant: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),
     Union: ({ members }) => members.some(containsKeyedOrSet),
@@ -159,7 +163,8 @@ export const lowerablePlan = (plan: HoldPlan): Holds | undefined =>
       Option.exists(row, containsKeyedOrSet)
         ? undefined
         : { _tag: 'Keyed', field, structured, keyed },
-    Fields: ({ fields }): Holds | undefined => {
+    Fields: ({ fields, rest }): Holds | undefined => {
+      if (Option.exists(rest, containsKeyedOrSet)) return undefined
       const kept: Array<readonly [string, Holds]> = []
       for (const [name, inner] of fields) {
         if (!containsKeyedOrSet(inner)) continue
@@ -240,9 +245,11 @@ export const shiftHoldPlan = (plan: HoldPlan, prefix: ReadonlyArray<string>): Ho
             elements: elements.map(el => Option.map(el, p => shiftHoldPlan(p, prefix))),
             rest: Option.map(rest, p => shiftHoldPlan(p, prefix)),
           }),
-        Fields: ({ fields }) =>
+        Fields: ({ fields, rest, known }) =>
           HoldPlan.Fields({
             fields: fields.map(([name, inner]) => [name, shiftHoldPlan(inner, prefix)] as const),
+            rest: Option.map(rest, inner => shiftHoldPlan(inner, prefix)),
+            known,
           }),
         Variants: ({ tag, members }) =>
           HoldPlan.Variants({
@@ -378,9 +385,24 @@ const applyArrayPlan = (
   return next ?? value
 }
 
+const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
+  } else {
+    target[key] = value
+  }
+}
+
 const applyFieldsPlan = (
   value: unknown,
   fields: ReadonlyArray<readonly [string, HoldPlan]>,
+  rest: Option.Option<HoldPlan>,
+  known: ReadonlySet<string>,
   previous: unknown,
   state: unknown,
 ): unknown => {
@@ -409,7 +431,19 @@ const applyFieldsPlan = (
     if (Node.isRefusal(kept)) return kept
     if (Object.is(kept, record[field])) continue
     next ??= { ...record }
-    next[field] = kept
+    setOwn(next, field, kept)
+  }
+  if (Option.isSome(rest)) {
+    for (const key of Object.keys(record)) {
+      if (known.has(key)) continue
+      const prevField =
+        prevRec !== undefined && Object.hasOwn(prevRec, key) ? prevRec[key] : undefined
+      const kept = applyHoldPlan(record[key], rest.value, prevField, state, false, false)
+      if (Node.isRefusal(kept)) return kept
+      if (Object.is(kept, record[key])) continue
+      next ??= { ...record }
+      setOwn(next, key, kept)
+    }
   }
   return next ?? record
 }
@@ -429,7 +463,8 @@ export const applyHoldPlan = (
       applyKeyedPlan(value, field, structuredRef, keyed, row, previous, state),
     Set: ({ hold: setHold }) => setHold(value, previous),
     Array: ({ elements, rest }) => applyArrayPlan(value, elements, rest, previous, state),
-    Fields: ({ fields }) => applyFieldsPlan(value, fields, previous, state),
+    Fields: ({ fields, rest, known }) =>
+      applyFieldsPlan(value, fields, rest, known, previous, state),
     Variants: ({ tag, members }) => {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
       const currentTag = (value as Readonly<Record<string, unknown>>)[tag]

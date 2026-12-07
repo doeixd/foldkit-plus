@@ -110,6 +110,14 @@ const keyedHoldOf = (
   )
 }
 
+const indexRestType = (member: SchemaAST.Objects): Option.Option<SchemaAST.AST> => {
+  const types = member.indexSignatures
+    .filter(sig => !SchemaAST.isSymbol(unwrapSuspend(sig.parameter)))
+    .map(sig => sig.type)
+  if (types.length === 0) return Option.none()
+  return Option.some(types.length === 1 ? types[0]! : new SchemaAST.Union(types))
+}
+
 const fieldsPlanOf = (
   member: SchemaAST.Objects,
   ancestors: ReadonlySet<SchemaAST.AST>,
@@ -124,7 +132,14 @@ const fieldsPlanOf = (
         )
       : [],
   )
-  return fields.length === 0 ? Option.none() : Option.some(HoldPlan.Fields({ fields }))
+  const rest = Option.flatMap(indexRestType(member), type => planAt(type, ancestors))
+  if (fields.length === 0 && Option.isNone(rest)) return Option.none()
+  const known = new Set(
+    member.propertySignatures.flatMap(property =>
+      typeof property.name === 'string' ? [property.name] : [],
+    ),
+  )
+  return Option.some(HoldPlan.Fields({ fields, rest, known }))
 }
 
 const arrayPlanOf = (
@@ -234,8 +249,9 @@ const planForTarget = (
     if (SchemaAST.isObjects(only)) {
       const prop = propertyOf(only, field)
       if (Option.isSome(prop)) return planForTarget(prop.value.type, target, start + 1)
-      if (only.indexSignatures.length > 0) {
-        return planForTarget(only.indexSignatures[0]!.type, target, start + 1)
+      const restType = indexRestType(only)
+      if (Option.isSome(restType)) {
+        return planForTarget(restType.value, target, start + 1)
       }
       return Option.none()
     }
