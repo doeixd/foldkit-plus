@@ -32,6 +32,7 @@
       "@doeixd/metakit/interpreter": ["./src/interpreter.ts"],
       "@doeixd/metakit/key": ["./src/key.ts"],
       "@doeixd/metakit/keyed": ["./src/keyed.ts"],
+      "@doeixd/metakit/kit": ["./src/kit.ts"],
       "@doeixd/metakit/language": ["./src/language.ts"],
       "@doeixd/metakit/language/sql": ["./src/language/sql.ts"],
       "@doeixd/metakit/loadables": ["./src/loadables.ts"],

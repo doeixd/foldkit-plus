@@ -172,6 +172,11 @@
       "types": "./dist/syntax.d.ts",
       "import": "./dist/syntax.js"
     },
+    "./kit": {
+      "foldkit-plus:source": "./src/kit.ts",
+      "types": "./dist/kit.d.ts",
+      "import": "./dist/kit.js"
+    },
     "./pairs": {
       "foldkit-plus:source": "./src/pairs.ts",
       "types": "./dist/pairs.d.ts",

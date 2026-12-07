@@ -77,6 +77,10 @@ const entryClasses = {
   '@doeixd/metakit/store': [contract, 'store: the guarantees a writer keeps'],
   '@doeixd/metakit/store/check': [boundary, 'probes of a store adapter'],
   '@doeixd/metakit/syntax': [derived, 'authoring helpers over languages'],
+  '@doeixd/metakit/kit': [
+    derived,
+    'value-side kit for writing typed languages: refs, carriers, staged builders, dual and utility types',
+  ],
   '@doeixd/metakit/temporal': [contract, 'transition: steps walked in several orders'],
   '@doeixd/metakit/tooling': [boundary, 'the semantic index of definitions'],
   '@doeixd/metakit/node': [formation, 'the node kinds and their keys'],

@@ -178,6 +178,11 @@ export const roles = {
   'keyedTerms.ts': 'value',
   // Which key a fold's test pins, read off the test's shape: no evaluation.
   'keyedPin.ts': 'value',
+  'kit.ts': 'entry',
+  'kitCarrier.ts': 'value',
+  'kitRef.ts': 'value',
+  'kitStaged.ts': 'value',
+  'kitTypes.ts': 'value',
   // `Language.make` validates each operation it groups (rule 28 names it
   // among the checkers), so it is a reader, and a page that runs operations
   // imports `Operation.define`, not the language.
@@ -359,6 +364,7 @@ export const roles = {
   'store.ts': 'reader',
   'storeCheck.ts': 'reader',
   'syntax.ts': 'reader',
+  'syntaxDual.ts': 'value',
   'temporal.ts': 'reader',
   'temporalDischarge.ts': 'reader',
   'temporalObligations.ts': 'reader',

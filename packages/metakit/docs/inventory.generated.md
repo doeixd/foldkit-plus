@@ -33,6 +33,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/interpreter` | boundary | a reader: the prepared interpreter service |
 | `@doeixd/metakit/key` | derived abstraction | a key's equality, order, hash and encoding, read off its Schema |
 | `@doeixd/metakit/keyed` | derived abstraction | a keyed list held as a table, read as its rows |
+| `@doeixd/metakit/kit` | derived abstraction | value-side kit for writing typed languages: refs, carriers, staged builders, dual and utility types |
 | `@doeixd/metakit/language` | derived abstraction | vocabularies of operations, composed and restricted |
 | `@doeixd/metakit/language/sql` | boundary | a reader: SQL for a language |
 | `@doeixd/metakit/loadables` | boundary | the definitions this build wrote, by hash |
@@ -781,6 +782,118 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `make` | const |
 | `toArray` | const |
 
+## `@doeixd/metakit/kit`
+
+| Export | Kind |
+| --- | --- |
+| `AddressText` | type |
+| `AnswerTransitions` | type |
+| `AnyGenericOperation` | type |
+| `AnyOperation` | type |
+| `AnyPath` | type |
+| `AnyRef` | type |
+| `AnyRefs` | type |
+| `ArgsOf` | type |
+| `ArmOf` | type |
+| `Arms` | type |
+| `Carried` | type |
+| `CarrierTypeId` | const |
+| `Claims` | type |
+| `ClientTransitions` | type |
+| `DualBinary0` | interface |
+| `DualBinary1` | interface |
+| `DualFamilies` | type |
+| `DualTernary0` | interface |
+| `EmitOf` | type |
+| `EnvOf` | type |
+| `EnvOfAll` | type |
+| `EnvOfInput` | type |
+| `EnvOfValues` | type |
+| `ExactKeys` | type |
+| `Expr` | interface |
+| `ExprInput` | type |
+| `Field` | interface |
+| `Fields` | type |
+| `Fn` | interface |
+| `GenericOperation` | type |
+| `GenericSignature` | interface |
+| `Implementable` | type |
+| `Implementation` | interface |
+| `InputOf` | type |
+| `Language` | interface |
+| `Machine` | interface |
+| `MessageOf` | type |
+| `NoCollisions` | type |
+| `NoInferEach` | type |
+| `NoSupplied` | type |
+| `NotCore` | type |
+| `NullOf` | type |
+| `NullOfAll` | type |
+| `NullsOf` | type |
+| `Operation` | interface |
+| `OperationImplementations` | type |
+| `ParamPaths` | type |
+| `ParamSchemas` | type |
+| `ParamValues` | type |
+| `PartialEnv` | type |
+| `Path` | interface |
+| `PathAccessor` | type |
+| `Policy` | interface |
+| `PolicyEnv` | interface |
+| `Read` | type |
+| `ReaderOf` | type |
+| `ReaderSlot` | interface |
+| `Ref` | interface |
+| `RefDef` | type |
+| `RefName` | type |
+| `RefOf` | type |
+| `RefOwner` | type |
+| `RefTable` | interface |
+| `RefTypeId` | const |
+| `Refs` | type |
+| `ResultOf` | type |
+| `ReturnCarrier` | type |
+| `RuleOf` | type |
+| `Rules` | type |
+| `RunArgs` | type |
+| `SchemaOf` | type |
+| `Selector` | type |
+| `Shape` | interface |
+| `Signature` | interface |
+| `StagedBuilder` | interface |
+| `StagedData` | interface |
+| `StagedOptions` | interface |
+| `StagedPlan` | interface |
+| `StateOf` | type |
+| `StatePath` | type |
+| `StateRef` | type |
+| `StateRefs` | type |
+| `StateValue` | type |
+| `StatesMachine` | interface |
+| `StoredClaims` | type |
+| `StrictExpr` | type |
+| `SuppliedOf` | type |
+| `TermInput` | type |
+| `Transition` | interface |
+| `TransitionEnv` | interface |
+| `UnionToIntersection` | type |
+| `ValueOfInput` | type |
+| `WireMessageOf` | type |
+| `carry` | const |
+| `dual` | function |
+| `dualLanguage` | const |
+| `findReader` | const |
+| `has` | const |
+| `hasReader` | const |
+| `isRef` | const |
+| `lookup` | const |
+| `readerOf` | const |
+| `readerSlot` | const |
+| `refs` | const |
+| `resolve` | const |
+| `staged` | function |
+| `table` | const |
+
 ## `@doeixd/metakit/language`
 
 | Export | Kind |
@@ -1055,6 +1168,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Opaque` | const, interface |
 | `Path` | const |
 | `PathNode` | interface |
+| `PathRoot` | interface |
 | `RESERVED_PREFIXES` | const |
 | `Refusal` | class |
 | `Rewrite` | type |

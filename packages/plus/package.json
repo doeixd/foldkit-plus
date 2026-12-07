@@ -458,6 +458,11 @@
       "types": "./dist/metakit/syntax.d.mts",
       "import": "./dist/metakit/syntax.mjs"
     },
+    "./metakit/kit": {
+      "foldkit-plus:source": "./src/metakit/kit.ts",
+      "types": "./dist/metakit/kit.d.mts",
+      "import": "./dist/metakit/kit.mjs"
+    },
     "./metakit/pairs": {
       "foldkit-plus:source": "./src/metakit/pairs.ts",
       "types": "./dist/metakit/pairs.d.mts",
