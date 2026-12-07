@@ -119,7 +119,8 @@ const ceilings: Record<string, number> = {
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
   // Effect 4.2: 34,328.
-  './domain': 35400,
+  // 35,402 on 2026-12-07: sixth footprint soundness pass H3/H6 (`path` root anchor and `nodeKey` Absent key).
+  './domain': 35500,
   // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
   // 18,367 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 19,218 on 2026-12-05, plus 2%: the readers are named exports of `aggregatesRun` beside the
@@ -807,7 +808,8 @@ console.log(Path.of().segments)`,
     source: `import * as Expr from '@doeixd/metakit/expr'
 console.log(Expr.lit(1))`,
     modules: ['exprTerms', 'nodeKey', 'nodeOps', 'nodeTree', 'ops/core', 'path', 'plain'],
-    ceilings: { rolldown: 16_110, esbuild: 25_650 },
+    // 16,148 in Rolldown on 2026-12-07, plus 2%: sixth footprint soundness pass H3/H6 (`path` root anchor and `nodeKey` Absent key).
+    ceilings: { rolldown: 16_500, esbuild: 25_650 },
   },
   compare: {
     source: `import * as Expr from '@doeixd/metakit/expr'
@@ -954,7 +956,8 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
     // 103,480 / 367,873 later on 2026-12-05: no keyed-list write check (W12 item 44); Rolldown plus 2%.
     // 107,056 in Rolldown on 2026-12-06, plus 2%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
     // 119,357 / 384,874 on 2026-12-07 (Brotli 35,256 / 108,648), plus 2%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) in `transitionAssemble` (without `writeHoldsCodec`).
-    ceilings: { rolldown: 121_750, esbuild: 392_580 },
+    // 121,769 in Rolldown on 2026-12-07, plus 2%: sixth footprint soundness pass H3/H5/H6 (`path` root anchor, `absenceOf.omitsNull`, `nodeKey` Absent key).
+    ceilings: { rolldown: 124_300, esbuild: 392_580 },
   },
   cart: {
     source: `import { Schema } from 'effect'
