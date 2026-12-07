@@ -45,14 +45,14 @@ const reverts: ReadonlyArray<
   [
     'a literal Schema admits only a safe integer',
     'prove/lowerContext',
-    'if (whole && info.literals.length === 0) guard(z3.Not(unsafe(made)))',
-    'if (whole) guard(z3.Not(unsafe(made)))',
+    'if (info.literals.length === 0) guard(z3.Not(unsafe(made)))',
+    'guard(z3.Not(unsafe(made)))',
   ],
   [
     'an integer past the safe range goes to z3 as a number',
     'prove/lowerContext',
-    '            ? z3.Int.val(BigInt(value))',
-    '            ? z3.Int.val(value)',
+    'const val = (value: number): ZArith => z3.Int.val(BigInt(value))',
+    'const val = (value: number): ZArith => z3.Int.val(value)',
   ],
 ]
 

@@ -19,13 +19,14 @@ import {
   MAX_SPLITS,
   agree,
   checkTime,
+  isBooleanNode,
   numberOf,
   proved,
   refuted,
   show,
   undecided,
 } from './support.js'
-import { isBooleanNode, notNaN, refusesNaN } from './values.js'
+import { notNaN, refusesNaN } from './values.js'
 import { ZERO } from './zone.js'
 
 const MAX_ROUNDS = 16
@@ -59,13 +60,11 @@ export function assumeLeq(
         strictReal ? Interval.nextDown(rConst.value) : rConst.value + delta,
       )
     } else if (rConst.value === -Infinity) {
-      const finite =
-        this.isIntRef(left) || Option.exists(this.fieldOf(left), info => info.finite)
+      const finite = this.isIntRef(left) || Option.exists(this.fieldOf(left), info => info.finite)
       if (strict || finite) this.markBottom()
       else this.drop('unsupported', opName)
     } else if (strict) {
-      const finite =
-        this.isIntRef(left) || Option.exists(this.fieldOf(left), info => info.finite)
+      const finite = this.isIntRef(left) || Option.exists(this.fieldOf(left), info => info.finite)
       if (!finite) this.drop('unsupported', opName)
     }
   } else if (Option.isSome(lConst) && Option.isSome(rv)) {
@@ -75,13 +74,11 @@ export function assumeLeq(
         strictReal ? Interval.nextUp(lConst.value) : lConst.value - delta,
       )
     } else if (lConst.value === Infinity) {
-      const finite =
-        this.isIntRef(right) || Option.exists(this.fieldOf(right), info => info.finite)
+      const finite = this.isIntRef(right) || Option.exists(this.fieldOf(right), info => info.finite)
       if (strict || finite) this.markBottom()
       else this.drop('unsupported', opName)
     } else if (strict) {
-      const finite =
-        this.isIntRef(right) || Option.exists(this.fieldOf(right), info => info.finite)
+      const finite = this.isIntRef(right) || Option.exists(this.fieldOf(right), info => info.finite)
       if (!finite) this.drop('unsupported', opName)
     }
   } else if (Option.isSome(lv) && Option.isSome(rv)) {

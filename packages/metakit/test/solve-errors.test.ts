@@ -1,7 +1,12 @@
-/** Only a failure to load z3-solver is "unavailable"; a throw from the solver or from lowering is a bug and is not hidden as a verdict. */
+/**
+ * Only a failure to load z3-solver is "unavailable"; an unexpected throw from
+ * the solver or lowering becomes an `Unknown` verdict naming its cause, never
+ * `SolverUnavailableError` and never an uncaught defect (2026-12-06 prover
+ * soundness pass H16 / rule 4).
+ */
 import { Effect, Exit, Schema } from 'effect'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Expr, Num } from '@doeixd/metakit'
+import { Expr, Num, Verdict } from '@doeixd/metakit'
 import type { Context as Z3Context } from 'z3-solver'
 import { remainingBudget } from '../src/prove/solve.js'
 
@@ -44,7 +49,7 @@ afterEach(() => {
   vi.resetModules()
 })
 
-it('a throw from solver.check is a defect, not SolverUnavailableError', async () => {
+it('a throw from solver.check becomes Unknown naming the cause, not SolverUnavailableError or a defect (H16)', async () => {
   const Prove = await withPatchedZ3(ctx => ({
     Solver: class extends ctx.Solver {
       override check(): never {
@@ -53,11 +58,16 @@ it('a throw from solver.check is a defect, not SolverUnavailableError', async ()
     },
   }))
   const exit = await run(Prove)
-  expect(Exit.isFailure(exit) && Exit.hasDies(exit)).toBe(true)
-  expect(Exit.isFailure(exit) && Exit.hasFails(exit)).toBe(false)
+  expect(Exit.isSuccess(exit)).toBe(true)
+  if (Exit.isSuccess(exit)) {
+    expect(Verdict.isUnknown(exit.value)).toBe(true)
+    if (Verdict.isUnknown(exit.value)) {
+      expect(exit.value.reason).toContain('check blew up')
+    }
+  }
 }, 30_000)
 
-it('a TypeError while lowering is a defect, not an Unknown verdict', async () => {
+it('a TypeError while lowering becomes Unknown naming the cause, not a defect (H16)', async () => {
   const Prove = await withPatchedZ3(ctx => ({
     // The goal is lowered last, into the one-argument Or over the goals; throw there, inside the lowering catch.
     Or: (...args: Array<unknown>) => {
@@ -66,7 +76,13 @@ it('a TypeError while lowering is a defect, not an Unknown verdict', async () =>
     },
   }))
   const exit = await run(Prove)
-  expect(Exit.isFailure(exit) && Exit.hasDies(exit)).toBe(true)
+  expect(Exit.isSuccess(exit)).toBe(true)
+  if (Exit.isSuccess(exit)) {
+    expect(Verdict.isUnknown(exit.value)).toBe(true)
+    if (Verdict.isUnknown(exit.value)) {
+      expect(exit.value.reason).toContain('lowering bug')
+    }
+  }
 }, 30_000)
 
 it('the NUL re-check gets what the first check left, not a fresh budget', () => {

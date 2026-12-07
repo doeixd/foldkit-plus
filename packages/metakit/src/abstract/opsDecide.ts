@@ -10,10 +10,9 @@ import * as Eq from '../ops/eq.js'
 import * as Str from '../ops/str.js'
 import * as Verdict from '../verdict.js'
 import type { AbstractState } from './state.js'
-import { isRead, proved, refuted, undecided } from './support.js'
+import { isRead, isTextNode, proved, refuted, undecided } from './support.js'
 import type { PredicateOp } from './opsTypes.js'
 import { none } from './opsRows.js'
-import { isTextNode } from './values.js'
 
 export const not = (node: Node.Node): Node.Node => Node.Call({ op: Bool.notOp, args: [node] })
 

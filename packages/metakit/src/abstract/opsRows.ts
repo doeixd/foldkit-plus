@@ -2,9 +2,8 @@
 import * as Node from '../node.js'
 import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'
-import { proved, refuted, undecided } from './support.js'
+import { isTextNode, proved, refuted, undecided } from './support.js'
 import type { PredicateOp, TermOp, ValueOp } from './opsTypes.js'
-import { isTextNode } from './values.js'
 
 /** Text a text operation gives: refused, rather than holding a NUL. */
 export const text: ValueOp = { _tag: 'Value', unportable: true }

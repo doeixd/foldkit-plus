@@ -29,13 +29,7 @@ import { isInteger, present as presentMembers } from '../schemaAdmits.js'
 import * as Transition from '../transition.js'
 import { takesExactly, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
-import {
-  literalKind,
-  makesFinite,
-  unionFits,
-  writtenFits,
-  writtenKind,
-} from './fits.js'
+import { literalKind, makesFinite, unionFits, writtenFits, writtenKind } from './fits.js'
 import { readName, Unsupported } from './lower.js'
 import { nextAsState, rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'

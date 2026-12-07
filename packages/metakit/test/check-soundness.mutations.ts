@@ -145,17 +145,8 @@ export default [
     ],
     tests,
   },
-  {
-    name: 'Prove.transition fails without a solver though Tier 3 refuted the step',
-    edits: [
-      {
-        file: '../src/prove/transition.ts',
-        find: "    Effect.catchTag('SolverUnavailableError', () => synchronous(tier3.verdict)),\n",
-        replace: '',
-      },
-    ],
-    tests,
-  },
+  // 2026-12-06 (prover soundness pass H11): witness-free Tier 3 False fallbacks
+  // without a solver were removed; see `check-soundness.test.ts` and `soundness-prove.mutations.ts`.
   // A precision hole, not a soundness one: a Match refuses a subject holding a NUL, so the goal fails
   // there and the solver answers Unknown, never True. The sweeps see no wrong answer; the hand case's False does.
   {
@@ -181,34 +172,12 @@ export default [
     tests,
   },
   {
-    name: 'Prove.fn fails without a solver though Tier 3 refuted the result',
-    edits: [
-      {
-        file: '../src/prove/fn.ts',
-        find: "    Effect.catchTag('SolverUnavailableError', () => Effect.succeed<Proof>(refutation)),\n",
-        replace: '',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'a refuted result reaches the solver with nothing to find a witness of',
     edits: [
       {
         file: '../src/prove/fn.ts',
         find: '        refutations.push(verdict)\n        ask(refused)\n',
         replace: '        refutations.push(verdict)\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'Prove.invariant fails without a solver though Tier 3 refuted the goal',
-    edits: [
-      {
-        file: '../src/prove.ts',
-        find: "    Effect.catchTag('SolverUnavailableError', () => Effect.succeed(tier3)),\n",
-        replace: '',
       },
     ],
     tests,

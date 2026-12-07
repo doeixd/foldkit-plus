@@ -198,10 +198,7 @@ export const setReading = (ctx: LowerCtx) => {
       const sa = requireSet(id, a!, na!)
       const sb = requireSet(id, b!, nb!)
       const sort = compatibleSetSort(id, sa, sb)
-      const preNull = z3.Or(
-        z3.And(z3.Not(a!.isNull), sa.bad),
-        z3.And(z3.Not(b!.isNull), sb.bad),
-      )
+      const preNull = z3.Or(z3.And(z3.Not(a!.isNull), sa.bad), z3.And(z3.Not(b!.isNull), sb.bad))
       return strictPreNull('set', [a!, b!], tagSet(apply(sa.set, sb.set), sort), preNull)
     }
 

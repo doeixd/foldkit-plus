@@ -11,57 +11,7 @@ import { countBounds, refusesNothing } from './lists.js'
 import { resolveMatchArm } from './matches.js'
 import { abstractOf } from './rowOf.js'
 import type { AbstractState } from './state.js'
-import { isRead } from './support.js'
-
-/** Whether `node` evaluates only to a boolean (or null/refusal). */
-export const isBooleanNode = (state: AbstractState, node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: ({ value }) => typeof value === 'boolean',
-    Path: path =>
-      Option.exists(
-        state.fieldOf(path),
-        info =>
-          info.kind === 'boolean' ||
-          (info.kind === 'literal' &&
-            Option.exists(info.literals, lits => lits.every(item => typeof item === 'boolean'))),
-      ),
-    Call: ({ op, args }) =>
-      (!Node.isForeign(op) && op.returns === 'boolean') ||
-      (!Node.isForeign(op) &&
-        op.id === 'null.coalesce' &&
-        args.every(arg => isBooleanNode(state, arg))),
-    If: ({ then, otherwise }) => isBooleanNode(state, then) && isBooleanNode(state, otherwise),
-    Match: ({ cases, otherwise }) =>
-      cases.every(([, arm]) => isBooleanNode(state, arm)) &&
-      Option.match(otherwise, { onNone: () => true, onSome: arm => isBooleanNode(state, arm) }),
-    Opaque: () => false,
-    Rows: ({ fold: { id } }) => id === 'any' || id === 'every',
-  })
-
-/** Whether `node` evaluates only to text (or null/refusal). */
-export const isTextNode = (state: AbstractState, node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: ({ value }) => typeof value === 'string',
-    Path: path =>
-      Option.exists(
-        state.fieldOf(path),
-        info =>
-          info.kind === 'text' ||
-          (info.kind === 'literal' &&
-            Option.exists(info.literals, lits => lits.every(item => typeof item === 'string'))),
-      ),
-    Call: ({ op, args }) =>
-      (!Node.isForeign(op) && op.returns === 'text') ||
-      (!Node.isForeign(op) &&
-        op.id === 'null.coalesce' &&
-        args.every(arg => isTextNode(state, arg))),
-    If: ({ then, otherwise }) => isTextNode(state, then) && isTextNode(state, otherwise),
-    Match: ({ cases, otherwise }) =>
-      cases.every(([, arm]) => isTextNode(state, arm)) &&
-      Option.match(otherwise, { onNone: () => true, onSome: arm => isTextNode(state, arm) }),
-    Opaque: () => false,
-    Rows: () => false,
-  })
+import { isBooleanNode, isRead } from './support.js'
 
 /**
  * Whether `node` is known to evaluate to a value: not null (so no nullable

@@ -7,10 +7,10 @@ const mutation = (name: string, find: string) => ({
 export default [
   mutation(
     'Float64 arithmetic accepts unsafe operands',
-    '            unsafeFp(x),\n            unsafeFp(y),\n',
+    '          unsafeFp(x),\n          unsafeFp(y),\n',
   ),
   mutation(
     'Float64 arithmetic accepts an unsafe integer result',
-    '            z3.And(unsafeFp(result), fpInteger(result)),\n',
+    '          z3.And(unsafeFp(result), fpInteger(result)),\n',
   ),
 ]

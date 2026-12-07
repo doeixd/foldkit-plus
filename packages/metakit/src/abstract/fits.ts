@@ -382,9 +382,7 @@ function fitsTerm(
           return proved('interval')
         }
         if (
-          Verdict.isTrue(
-            state.entailsLeq(length, lit(Math.ceil(checks.minLength / 2) - 1), false),
-          )
+          Verdict.isTrue(state.entailsLeq(length, lit(Math.ceil(checks.minLength / 2) - 1), false))
         ) {
           return refuted()
         }
@@ -392,7 +390,9 @@ function fitsTerm(
       }
       const checkMax = (): Verdict.Verdict<never> => {
         if (!Number.isFinite(checks.maxLength)) return proved('interval')
-        if (Verdict.isTrue(state.entailsLeq(length, lit(Math.floor(checks.maxLength / 2)), false))) {
+        if (
+          Verdict.isTrue(state.entailsLeq(length, lit(Math.floor(checks.maxLength / 2)), false))
+        ) {
           return proved('interval')
         }
         if (Verdict.isTrue(state.entailsLeq(lit(checks.maxLength + 1), length, false))) {
