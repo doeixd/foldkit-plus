@@ -240,11 +240,27 @@ export type Plan =
       readonly members: ReadonlyArray<readonly [unknown, Plan]>
     }
 
+const buildKeyed = (field: string, rows: ReadonlyArray<unknown>): KeyedTable => {
+  const keys: Array<unknown> = []
+  const seen = new Set<unknown>()
+  for (const row of rows) {
+    const key = writtenKey(row, field)
+    if (seen.has(key)) throw duplicate(field, key)
+    seen.add(key)
+    keys.push(key)
+  }
+  return new KeyedTable(field, ...partsOf(keys, rows))
+}
+
 /** `value` with each array where `plan` says a keyed list is held as a keyed table, as `Transition.step` holds it. */
 export const hold = (value: unknown, plan: Plan): unknown => {
   switch (plan._tag) {
     case 'Keyed':
-      return Array.isArray(value) ? keyed(plan.field, value) : value
+      return Array.isArray(value)
+        ? buildKeyed(plan.field, value)
+        : isTable(value) && value.keyField !== plan.field
+          ? buildKeyed(plan.field, value.toArray())
+          : value
     case 'Fields': {
       if (value === null || typeof value !== 'object' || Array.isArray(value) || isTable(value))
         return value
@@ -291,17 +307,9 @@ type CheckScalarKey<Row, K extends keyof Row & string> = [K] extends [ScalarKeyF
 export const keyed = <Row, K extends keyof Row & string>(
   field: K & CheckScalarKey<NoInfer<Row>, NoInfer<K>>,
   rows: ReadonlyArray<Row>,
-): KeyedTable<Row, K> => {
-  const keys: Array<unknown> = []
-  const seen = new Set<unknown>()
-  for (const row of rows) {
-    const key = writtenKey(row, field)
-    if (seen.has(key)) throw duplicate(field, key)
-    seen.add(key)
-    keys.push(key)
-  }
-  return new KeyedTable(field, ...partsOf(keys, rows))
-}
+): KeyedTable<Row, K> =>
+  // cast: `buildKeyed` stores the given `Row`s under `field`
+  buildKeyed(field, rows) as KeyedTable<Row, K>
 
 /** The row of `table` whose key is `key`, or `null` where no row holds it. */
 export const rowOf = <Row, K extends keyof Row & string>(

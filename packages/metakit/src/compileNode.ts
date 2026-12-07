@@ -110,14 +110,67 @@ const fieldSpec = (node: Node.Node): ReadonlyArray<readonly [string, boolean]> |
     ? node.value
     : undefined
 
-/** Lowered values for a record's fields, wrapping each Option field into its plain tagged shape. */
+/** Keyed-list hold metadata carried on `rec.make` field spec tuples via `KeyedHoldKey`. */
+interface KeyedFieldHoldShape {
+  readonly field: string
+  readonly structured: boolean
+}
+
+const keyedHoldOfSpec = (entry: readonly [string, boolean]): KeyedFieldHoldShape | undefined => {
+  for (const sym of Object.getOwnPropertySymbols(entry)) {
+    if (sym.description !== 'metakit/Rec.keyedHold') continue
+    const value: unknown = Reflect.get(entry, sym)
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'field' in value &&
+      typeof value.field === 'string' &&
+      'structured' in value &&
+      typeof value.structured === 'boolean'
+    ) {
+      return { field: value.field, structured: value.structured }
+    }
+  }
+  return undefined
+}
+
+const litHasOptionKey = (node: Node.Node, field: string): boolean =>
+  Node.$is('Lit')(node) &&
+  Array.isArray(node.value) &&
+  node.value.some(
+    row =>
+      row !== null &&
+      typeof row === 'object' &&
+      Object.hasOwn(row, field) &&
+      Option.isOption((row as Readonly<Record<string, unknown>>)[field]),
+  )
+
+/** Lowered values for a record's fields, holding keyed lists and wrapping each Option field into its plain tagged shape. */
 const lowerRecordValues = (
   scope: Scope,
   spec: ReadonlyArray<readonly [string, boolean]>,
   values: ReadonlyArray<Node.Node>,
 ): ReadonlyArray<J.Js> =>
   values.map((arg, index) => {
-    const lowered = lower(scope, arg)
+    const entry = spec[index]
+    const keyed = entry === undefined ? undefined : keyedHoldOfSpec(entry)
+    let lowered = lower(scope, arg)
+    if (keyed !== undefined) {
+      if (keyed.structured) {
+        return refuse(scope, 'rec.make with a structured keyed list field')
+      }
+      const argAsts = sourceAsts(scope, arg)
+      if (keyedByOptionField(argAsts, keyed.field) || litHasOptionKey(arg, keyed.field)) {
+        return refuse(scope, `rec.make with a keyed list keyed by an Option field "${keyed.field}"`)
+      }
+      if (astHoldsSet(listElementAsts(argAsts))) {
+        return refuse(scope, 'rec.make with a keyed list holding a declared set')
+      }
+      lowered = J.invoke(use(scope.unit, 'hold'), [
+        lowered,
+        hoist(scope.unit, 'h', J.value({ _tag: 'Keyed', field: keyed.field })),
+      ])
+    }
     return spec[index]?.[1] === true ? J.invoke(toOptHelper(scope.unit), [lowered]) : lowered
   })
 
