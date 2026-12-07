@@ -185,13 +185,14 @@ const withField = (
   field: string,
   value: unknown,
   rowPlan: ObservedPlan | undefined,
+  hasPlan: boolean,
 ): unknown => {
   const record = row as Readonly<Record<string, unknown>>
   const prior = Object.hasOwn(record, field) ? record[field] : undefined
   const normalized = normalizeOptions(value)
   const fieldPlan = rowPlan === undefined ? undefined : planAt(rowPlan, row, [field])
   const held = fieldPlan === undefined ? normalized : hold(normalized, fieldPlan)
-  const finalValue = rebuildExisting(prior, held)
+  const finalValue = hasPlan ? held : rebuildExisting(prior, held)
   if (Object.hasOwn(record, field) && Object.is(record[field], finalValue)) return row
   return { ...record, [field]: finalValue }
 }
@@ -260,6 +261,7 @@ const replayKeyedMembership = (
   write: Extract<ObservedWrite, { readonly kind: 'keyed-remove' | 'keyed-insert' }>,
   rowPlan: ObservedPlan | undefined,
   priorRow: unknown,
+  hasPlan = false,
 ): unknown => {
   const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
   if (write.kind === 'keyed-insert') requireDefined(write.value)
@@ -268,7 +270,9 @@ const replayKeyedMembership = (
     write.kind === 'keyed-insert'
       ? rowPlan !== undefined
         ? hold(insertedRaw, rowPlan)
-        : rebuildRowFromTable(list, priorRow, insertedRaw)
+        : hasPlan
+          ? insertedRaw
+          : rebuildRowFromTable(list, priorRow, insertedRaw)
       : undefined
   if (isTable(list)) {
     if (list.keyField !== write.key.field)
@@ -482,7 +486,11 @@ const rebuildExisting = (prior: unknown, nextValue: unknown): unknown => {
       return out ?? nextValue
     }
     if (prior.length > 0) {
-      const templates = tableTemplatesOfRows(prior)
+      const templates = tableTemplatesOfRows(prior).filter(template => {
+        if (template instanceof Set) return prior.every(item => item instanceof Set)
+        if (isTable(template)) return prior.every(isTable)
+        return true
+      })
       if (templates.length === 0) return nextValue
       let out: Array<unknown> | undefined
       for (let i = 0; i < nextValue.length; i++) {
@@ -535,6 +543,7 @@ export const applyObserved = <State>(
   options?: ObservedOptions,
 ): State => {
   const plan = options?.plan
+  const hasPlan = plan !== undefined
   const removed = removedRows()
   let current: unknown = plan === undefined ? state : hold(state, plan)
   for (const write of writes) {
@@ -554,7 +563,7 @@ export const applyObserved = <State>(
           current,
           applyAtOption(resolved, subPlan, list =>
             replayKeyedRowUpdate(list, write.path, write.key, row =>
-              withField(row, write.field, write.value, rowPlan),
+              withField(row, write.field, write.value, rowPlan, hasPlan),
             ),
           ),
         )
@@ -583,7 +592,7 @@ export const applyObserved = <State>(
           write.path,
           current,
           applyAtOption(resolved, subPlan, list =>
-            replayKeyedMembership(list, write, rowPlan, removed.priorOf(list, write)),
+            replayKeyedMembership(list, write, rowPlan, removed.priorOf(list, write), hasPlan),
           ),
         )
         break
@@ -595,7 +604,7 @@ export const applyObserved = <State>(
         const prior = readAt(write.path, current)
         const normalized = normalizeOptions(write.value)
         const held = subPlan === undefined ? normalized : hold(normalized, subPlan)
-        const nextValue = rebuildExisting(prior, held)
+        const nextValue = hasPlan ? held : rebuildExisting(prior, held)
         current = setAt(write.path, current, nextValue)
         break
       }

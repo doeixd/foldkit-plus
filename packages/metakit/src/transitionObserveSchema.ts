@@ -602,7 +602,11 @@ export const rebuildHeld = (prior: unknown, next: unknown): unknown => {
       return out ?? next
     }
     if (prior.length > 0) {
-      const templates = heldTemplatesOfRows(prior)
+      const templates = heldTemplatesOfRows(prior).filter(template => {
+        if (template instanceof Set) return prior.every(item => item instanceof Set)
+        if (isHeldList(template)) return prior.every(isHeldList)
+        return true
+      })
       if (templates.length === 0) return next
       let out: Array<unknown> | undefined
       for (let i = 0; i < next.length; i++) {

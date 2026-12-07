@@ -1067,6 +1067,7 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
       fields: [
         ['optKeyed', { _tag: 'Option', inner: { _tag: 'Keyed', field: 'id' } }],
         ['grid', { _tag: 'KeyedStructured', selector: gridSelector }],
+        ['tags', { _tag: 'Set' }],
       ],
     }
 

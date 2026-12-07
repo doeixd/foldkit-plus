@@ -29,6 +29,7 @@ import {
   ObservedWrite,
   rebuildHeld,
   reviveAgainst,
+  reviveOptions,
 } from './transitionObserveSchema.js'
 import { readsTargetOf } from './transitionPatch.js'
 import { Way, wayOf } from './transitionWay.js'
@@ -223,13 +224,14 @@ const withField = (
   field: string,
   value: unknown,
   rowPlan: ObservedPlan | undefined,
+  hasPlan: boolean,
 ): unknown => {
   const record = row as Readonly<Record<string, unknown>>
   const prior = Object.hasOwn(record, field) ? record[field] : undefined
-  const base = reviveAgainst(prior, value)
+  const base = hasPlan ? reviveOptions(value) : reviveAgainst(prior, value)
   const fieldPlan = rowPlan === undefined ? undefined : planAt(rowPlan, row, [field])
   const held = fieldPlan === undefined ? base : holdInterp(base, fieldPlan)
-  const revived = rebuildHeld(prior, held)
+  const revived = hasPlan ? held : rebuildHeld(prior, held)
   if (Object.hasOwn(record, field) && Object.is(record[field], revived)) return row
   return { ...record, [field]: revived }
 }
@@ -296,6 +298,7 @@ export const applyObserved = <State>(
 ): State => {
   const plan =
     options?.plan ?? (options?.schema === undefined ? undefined : observedPlanOf(options.schema))
+  const hasPlan = options?.plan !== undefined || options?.schema !== undefined
   const start = (plan === undefined ? state : holdInterp(state, plan)) as State
   const removed = removedRows()
   return writes.reduce<State>((current, write) => {
@@ -314,7 +317,7 @@ export const applyObserved = <State>(
           current,
           applyAtOption(stored(write.path, current), list =>
             replayKeyedRowUpdate(list, write.path, write.key, row =>
-              withField(row, write.field, write.value, rowPlan),
+              withField(row, write.field, write.value, rowPlan, hasPlan),
             ),
           ),
         )
@@ -336,7 +339,7 @@ export const applyObserved = <State>(
           path,
           current,
           applyAtOption(stored(write.path, current), list =>
-            replayMembership(list, write, rowPlan, removed.priorOf(list, write)),
+            replayMembership(list, write, rowPlan, removed.priorOf(list, write), hasPlan),
           ),
         )
       }
@@ -345,9 +348,9 @@ export const applyObserved = <State>(
         removed.clear()
         requireDefined(write.value)
         const prior = stored(write.path, current)
-        const base = reviveAgainst(prior, write.value)
+        const base = hasPlan ? reviveOptions(write.value) : reviveAgainst(prior, write.value)
         const held = subPlan === undefined ? base : holdInterp(base, subPlan)
-        const nextValue = rebuildHeld(prior, held)
+        const nextValue = hasPlan ? held : rebuildHeld(prior, held)
         return Path.set(path, current, nextValue)
       }
     }

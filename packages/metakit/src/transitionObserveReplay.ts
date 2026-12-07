@@ -13,6 +13,7 @@ import {
   isPlainRecord,
   rebuildHeldRowFromList,
   reviveAgainst,
+  reviveOptions,
   type ObservedWrite,
 } from './transitionObserveSchema.js'
 
@@ -97,19 +98,26 @@ export const replayMembership = (
   write: Extract<ObservedWrite, { readonly kind: 'keyed-remove' | 'keyed-insert' }>,
   rowPlan: ObservedPlan | undefined,
   priorRow: unknown,
+  hasPlan = false,
 ): unknown => {
   const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
   if (write.kind === 'keyed-insert') requireDefined(write.value)
   const revivedInsert =
-    write.kind === 'keyed-insert' ? reviveAgainst(priorRow, write.value) : undefined
+    write.kind === 'keyed-insert'
+      ? hasPlan
+        ? reviveOptions(write.value)
+        : reviveAgainst(priorRow, write.value)
+      : undefined
   const inserted =
     write.kind === 'keyed-insert'
       ? {
           ...write,
           value:
-            rowPlan === undefined
-              ? rebuildHeldRowFromList(list, priorRow, revivedInsert)
-              : holdInterp(revivedInsert, rowPlan),
+            rowPlan !== undefined
+              ? holdInterp(revivedInsert, rowPlan)
+              : hasPlan
+                ? revivedInsert
+                : rebuildHeldRowFromList(list, priorRow, revivedInsert),
         }
       : write
   if (isHeldList(list)) {

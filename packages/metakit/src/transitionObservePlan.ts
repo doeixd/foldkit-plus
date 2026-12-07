@@ -188,6 +188,7 @@ const planFromAst = (
     }
     const optionMembers: Array<ObservedPlan> = []
     const listLikeMembers: Array<ObservedPlan> = []
+    let arrayMemberCount = 0
     for (const member of present) {
       const m = unwrapSuspend(member)
       if (Option.isSome(Path.optionInner(m))) {
@@ -196,18 +197,20 @@ const planFromAst = (
         continue
       }
       if (keyedAnnotationOf(m) !== undefined || Option.isSome(Path.setListOf(m))) {
+        arrayMemberCount++
         const inner = planFromAst(m, nextVisiting)
         if (inner !== undefined) listLikeMembers.push(inner)
         continue
       }
       if (SchemaAST.isArrays(m)) {
+        arrayMemberCount++
         const inner = planFromAst(m, nextVisiting)
         if (inner !== undefined) listLikeMembers.push(inner)
       }
     }
     const parts: Array<ObservedPlan> = []
     if (optionMembers.length === 1) parts.push(optionMembers[0]!)
-    if (listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)
+    if (arrayMemberCount === 1 && listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)
     if (structs.length === 1) {
       const inner = planFromAst(structs[0]!, nextVisiting)
       if (inner !== undefined) parts.push(inner)

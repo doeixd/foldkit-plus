@@ -162,7 +162,7 @@ export default [
     edits: [
       {
         file: interp,
-        find: 'const revived = rebuildHeld(prior, held)',
+        find: 'const revived = hasPlan ? held : rebuildHeld(prior, held)',
         replace: 'const revived = held',
       },
     ],
