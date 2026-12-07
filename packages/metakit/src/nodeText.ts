@@ -48,14 +48,16 @@ const canonicalRank = (value: unknown): number => {
   if (Array.isArray(value)) return 4
   if (isPlainObject(value)) return 5
   if (value instanceof Date) return 6
-  return 7
+  if (Option.isOption(value)) return 7
+  return 8
 }
 
 /**
  * Total canonical ordering over expression values: `null`, booleans
  * (`false < true`), numbers (ascending, `-0 === 0`, `NaN` last), strings by
- * Unicode code point, arrays lexicographically, and plain objects by sorted
- * own keys then values. Shared by every set canonicalizer so `Sets.of`,
+ * Unicode code point, arrays lexicographically, plain objects by sorted
+ * own keys then values, `Date` by epoch millis, and `Option` (`None < Some(v)`
+ * ordered recursively by `v`). Shared by every set canonicalizer so `Sets.of`,
  * `Sets.*`, `arr.include`/`exclude`, and `heldForms` agree identically.
  */
 export const compareCanonical = (a: unknown, b: unknown): number => compareValues(a, b)
@@ -82,6 +84,11 @@ const compareValues = (a: unknown, b: unknown, parent?: Comparison): number => {
   for (let each = parent; each !== undefined; each = each.parent) {
     if (each.left === a && each.right === b) return 0
   }
+  if (Option.isOption(a) && Option.isOption(b)) {
+    if (Option.isNone(a)) return Option.isNone(b) ? 0 : -1
+    if (Option.isNone(b)) return 1
+    return compareValues(a.value, b.value, { left: a, right: b, parent })
+  }
   if (Array.isArray(a) && Array.isArray(b)) {
     const comparison = { left: a, right: b, parent }
     const len = Math.min(a.length, b.length)
@@ -107,8 +114,47 @@ const compareValues = (a: unknown, b: unknown, parent?: Comparison): number => {
   return 0
 }
 
-const sameCanonical = (a: unknown, b: unknown): boolean =>
-  canonicalRank(a) === 7 ? Object.is(a, b) : compareValues(a, b) === 0
+const sameCanonical = (a: unknown, b: unknown, parent?: Comparison): boolean => {
+  if (a === b) return true
+  const rank = canonicalRank(a)
+  if (rank !== canonicalRank(b)) return false
+  if (rank === 0) return true
+  if (rank === 1 || rank === 3) return false
+  if (rank === 2) return Number.isNaN(a) && Number.isNaN(b)
+  if (rank === 6) {
+    const ta = (a as Date).getTime()
+    const tb = (b as Date).getTime()
+    return ta === tb || (Number.isNaN(ta) && Number.isNaN(tb))
+  }
+  if (rank === 8) return Object.is(a, b)
+  for (let each = parent; each !== undefined; each = each.parent) {
+    if (each.left === a && each.right === b) return true
+  }
+  if (Option.isOption(a) && Option.isOption(b)) {
+    if (Option.isNone(a)) return Option.isNone(b)
+    if (Option.isNone(b)) return false
+    return sameCanonical(a.value, b.value, { left: a, right: b, parent })
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false
+    const comparison = { left: a, right: b, parent }
+    for (let i = 0; i < a.length; i++) {
+      if (!sameCanonical(a[i], b[i], comparison)) return false
+    }
+    return true
+  }
+  if (isPlainObject(a) && isPlainObject(b)) {
+    const ka = Object.keys(a)
+    const kb = Object.keys(b)
+    if (ka.length !== kb.length) return false
+    const comparison = { left: a, right: b, parent }
+    for (const key of ka) {
+      if (!Object.hasOwn(b, key) || !sameCanonical(a[key], b[key], comparison)) return false
+    }
+    return true
+  }
+  return Object.is(a, b)
+}
 
 /** Sort and deduplicate `items` under `compareCanonical`: the single canonical set form across all readers. */
 export const canonicalizeSet = <T>(items: ReadonlyArray<T>): ReadonlyArray<T> => {
@@ -117,7 +163,14 @@ export const canonicalizeSet = <T>(items: ReadonlyArray<T>): ReadonlyArray<T> =>
   const out: Array<T> = [sorted[0]!]
   for (let i = 1; i < sorted.length; i++) {
     const item = sorted[i]!
-    if (!sameCanonical(item, out[out.length - 1])) out.push(item)
+    let duplicate = false
+    for (let j = out.length - 1; j >= 0 && compareValues(item, out[j]) === 0; j--) {
+      if (sameCanonical(item, out[j])) {
+        duplicate = true
+        break
+      }
+    }
+    if (!duplicate) out.push(item)
   }
   return out
 }
