@@ -232,3 +232,73 @@ describe('H7: Sql.toUpdate and Drizzle.toUpdate refuse whole-struct/variant writ
     }
   })
 })
+
+describe('H8: wholeColumns refuses union shared struct fields with variant-specific Schemas', () => {
+  const State = Schema.Union([
+    Schema.Struct({
+      _tag: Schema.Literal('A'),
+      payload: Schema.NullOr(Schema.Struct({ x: Schema.Int })),
+    }),
+    Schema.Struct({
+      _tag: Schema.Literal('B'),
+      payload: Schema.NullOr(Schema.Struct({ y: Schema.String })),
+    }),
+  ])
+  const MixedState = Schema.Union([
+    Schema.Struct({
+      _tag: Schema.Literal('A'),
+      payload: Schema.NullOr(Schema.Struct({ x: Schema.Int })),
+    }),
+    Schema.Struct({
+      _tag: Schema.Literal('B'),
+      payload: Schema.NullOr(Schema.String),
+    }),
+  ])
+  const ClearPayload = Transition.make({
+    state: State,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.payload, null)],
+  })
+  const ClearMixed = Transition.make({
+    state: MixedState,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.payload, null)],
+  })
+  const pgTbl = pgTable('h8_tbl', {
+    _tag: pgText('_tag'),
+    payload: pgText('payload'),
+    payload_x: pgInt('payload_x'),
+    payload_y: pgText('payload_y'),
+  })
+  const sqTbl = sqliteTable('h8_tbl', {
+    _tag: sqText('_tag'),
+    payload: sqText('payload'),
+    payload_x: sqInt('payload_x'),
+    payload_y: sqText('payload_y'),
+  })
+
+  it('refuses whole-struct writes when union variants give the target distinct struct Schemas', () => {
+    const expectRefused = <S>(transition: Transition.Transition<S, {}, never>) => {
+      for (const dialect of dialects) {
+        const sqlRes = Sql.toUpdate('h8_tbl', transition, {}, { dialect })
+        expect(Result.isFailure(sqlRes)).toBe(true)
+        if (Result.isFailure(sqlRes)) {
+          expect(sqlRes.failure._tag).toBe('SqlUnsupportedError')
+        }
+        const drRes = Drizzle.toUpdate(
+          transition,
+          {},
+          dialect === 'postgres' ? pgTbl : sqTbl,
+          { dialect },
+        )
+        expect(Result.isFailure(drRes)).toBe(true)
+        if (Result.isFailure(drRes)) {
+          expect(drRes.failure._tag).toBe('SqlUnsupportedError')
+        }
+      }
+    }
+    expectRefused(ClearPayload)
+    expectRefused(ClearMixed)
+  })
+})
+

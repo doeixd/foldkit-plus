@@ -308,6 +308,12 @@ const wholeColumns = (
   })
 }
 
+/** Whether `target` resolves to distinct Schemas across union variants where at least one is a struct. */
+const isHeterogeneousStruct = (state: SchemaAST.AST, target: ReadonlyArray<string>): boolean => {
+  const targets = new Set(astsAt(state, target))
+  return targets.size > 1 && [...targets].some(ast => columnsUnder(ast).length > 0)
+}
+
 /**
  * What a value written whole at `target` puts in the column `rest` under it:
  * a field of a record `Transition.replace` builds (null where it lacks the
@@ -508,6 +514,17 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     const value = residual(write.value.node)
     const operator = `the write of ${Path.format(write.target)}`
     const columns = wholeColumns(state, write.target)
+    if (
+      Option.isNone(columns) &&
+      Option.isSome(state) &&
+      isHeterogeneousStruct(state.value, write.target)
+    ) {
+      return Result.fail(
+        new SqlUnsupportedError({
+          reason: `${operator}: distinct struct Schemas across union variants are not written whole by SQL`,
+        }),
+      )
+    }
     if (Option.isSome(columns)) {
       // A struct or variant written whole: each column of the row under it, from its field.
       const variant = variantRefusal(state, write.target, [], options.dialect)
