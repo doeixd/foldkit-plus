@@ -45,7 +45,7 @@ export const baseContext = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => 
     throw new Unsupported(`expected a boolean, got ${term.kind}`)
   }
   const number = (term: Term): ZArith => {
-    if (z3.isArith(term.value) && term.kind !== 'bool' && term.kind !== 'text') return term.value
+    if (z3.isArith(term.value) && (term.kind === 'num' || term.kind === 'null')) return term.value
     throw new Unsupported(`expected a number, got ${term.kind}`)
   }
   const expr = (value: unknown): ZExpr => {
@@ -133,10 +133,11 @@ export const declareVariables = ({
       }
       return made
     }
-    if (info.sort === 'real' && info.finite) {
+    if (info.sort === 'real') {
       const f64 = z3.Float.sort64()
       const made = z3.Float.const(name, f64)
-      guard(z3.And(z3.Not(made.isNaN()), z3.Not(made.isInf())))
+      if (!info.nan) guard(z3.Not(made.isNaN()))
+      if (info.finite) guard(z3.Not(made.isInf()))
       if (Option.isSome(info.min)) guard(made.ge(z3.Float.val(info.min.value, f64)))
       if (Option.isSome(info.max)) guard(made.le(z3.Float.val(info.max.value, f64)))
       if (Option.isSome(info.exclusiveMin)) {
@@ -157,30 +158,23 @@ export const declareVariables = ({
       }
       return made
     }
-    if (info.sort === 'int' || info.sort === 'real') {
-      const made = info.sort === 'int' ? z3.Int.const(name) : z3.Real.const(name)
-      // An integer above 0.5 is at least 1: a fraction is no integer constant.
-      const whole = info.sort === 'int'
+    if (info.sort === 'int') {
+      const made = z3.Int.const(name)
       // z3 takes an integer past the safe range only as a bigint: a number there fails its assertion.
-      const val = (value: number): ZArith =>
-        Number.isInteger(value)
-          ? whole
-            ? z3.Int.val(BigInt(value))
-            : z3.Real.val(BigInt(value).toString())
-          : z3.Real.val(value)
+      const val = (value: number): ZArith => z3.Int.val(BigInt(value))
       // `Schema.Int` accepts only a safe integer; a literal Schema accepts its literals, whatever they are.
-      if (whole && info.literals.length === 0) guard(z3.Not(unsafe(made)))
-      if (Option.isSome(info.min))
-        guard(made.ge(val(whole ? Math.ceil(info.min.value) : info.min.value)))
-      if (Option.isSome(info.max))
-        guard(made.le(val(whole ? Math.floor(info.max.value) : info.max.value)))
-      if (Option.isSome(info.exclusiveMin)) {
-        const bound = info.exclusiveMin.value
-        guard(whole ? made.ge(val(Math.floor(bound) + 1)) : made.gt(val(bound)))
+      if (info.literals.length === 0) guard(z3.Not(unsafe(made)))
+      if (Option.isSome(info.min) && Number.isFinite(info.min.value)) {
+        guard(made.ge(val(Math.ceil(info.min.value))))
       }
-      if (Option.isSome(info.exclusiveMax)) {
-        const bound = info.exclusiveMax.value
-        guard(whole ? made.le(val(Math.ceil(bound) - 1)) : made.lt(val(bound)))
+      if (Option.isSome(info.max) && Number.isFinite(info.max.value)) {
+        guard(made.le(val(Math.floor(info.max.value))))
+      }
+      if (Option.isSome(info.exclusiveMin) && Number.isFinite(info.exclusiveMin.value)) {
+        guard(made.ge(val(Math.floor(info.exclusiveMin.value) + 1)))
+      }
+      if (Option.isSome(info.exclusiveMax) && Number.isFinite(info.exclusiveMax.value)) {
+        guard(made.le(val(Math.ceil(info.exclusiveMax.value) - 1)))
       }
       if (info.literals.length > 0) {
         guard(z3.Or(...info.literals.map(literal => made.eq(val(Number(literal))))))
