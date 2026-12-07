@@ -279,4 +279,23 @@ describe('Phase 4: metakit/inspect (Forms & Agent JSON Schema)', () => {
     })
     expect(json.properties['state']).toEqual({ type: 'string', enum: ['open', 'done'] })
   })
+
+  it('reads a nullable enum as an enum that holds null, and a plain one as not nullable', () => {
+    const [priority, state] = Inspect.fieldSpecs(
+      Schema.Struct({
+        priority: Schema.NullOr(Schema.Literals(['low', 'high'])),
+        state: Schema.Literals(['open', 'done']),
+      }),
+    )
+    expect(priority).toMatchObject({
+      kind: 'enum',
+      nullable: true,
+      literals: Option.some(['low', 'high']),
+    })
+    expect(state).toMatchObject({
+      kind: 'enum',
+      nullable: false,
+      literals: Option.some(['open', 'done']),
+    })
+  })
 })

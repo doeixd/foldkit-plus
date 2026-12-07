@@ -248,6 +248,21 @@ describe('a transition and the paths it writes', () => {
     expect(Verdict.isTrue(await run(Prove.transition(Stock, take(true))))).toBe(true)
   }, 30_000)
 
+  it('holds a written value to a length declared inside NullOr, which no rule reads', async () => {
+    const Named = Schema.Struct({
+      label: Schema.NullOr(Schema.String.check(Schema.isMinLength(2))),
+    })
+    const rename = Transition.make({
+      state: Named,
+      input: Schema.Struct({ next: Schema.String }),
+      apply: ({ state, input }) => [Transition.set(state.label, input.next)],
+    })
+    const refuted = await run(Prove.transition(Named, rename))
+    expect(Verdict.isFalse(refuted)).toBe(true)
+    const next = Option.getOrThrow(witnessOf(refuted))['input.next']
+    expect(typeof next === 'string' && next.length < 2).toBe(true)
+  }, 30_000)
+
   it('reports a refuted transition with the rule its replay breaks', async () => {
     const Replace = Transition.make({
       state: State,

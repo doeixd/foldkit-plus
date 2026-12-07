@@ -30,7 +30,13 @@ const mutation = (
   find: string,
   replace: string,
   tests: ReadonlyArray<string>,
-) => ({ name, edits: [{ file, find, replace }], tests })
+  survives?: string,
+) => ({
+  name,
+  edits: [{ file, find, replace }],
+  tests,
+  ...(survives === undefined ? {} : { survives }),
+})
 
 export default [
   mutation(
@@ -123,6 +129,7 @@ export default [
     "solver.set('timeout', z3Timeout(remainingBudget(effectiveTimeout, startedAt, now())))",
     "solver.set('timeout', 600_000)",
     proveTests,
+    'the proof also has a wall-clock bound that answers when Z3 does not, and the test accepts either reason on purpose (a loaded runner makes Z3 overrun); a test holding Z3 to answer first would fail without the mutation',
   ),
   mutation(
     'a timeout is reported as a nonlinear goal',
