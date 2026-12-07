@@ -4,10 +4,13 @@
  */
 import { Option, SchemaAST, type Schema } from 'effect'
 import { Abstract, Interval } from './abstract.js'
+import { changesKey, declaredKeyOfList } from './footprintWalk.js'
+import { EACH_PATCH_KEY } from './machineEachFold.js'
 import * as Node from './node.js'
 import type { ReaderOptions } from './expr.js'
 import * as Facts from './facts.js'
 import { elementAst } from './ops/arr.js'
+import { keyDeclarationOfNode } from './ops/arrKeyed.js'
 import * as RewritePolicy from './ops/rewritePolicy.js'
 import type { ForeignClaimKind } from './ops/rewritePolicy.js'
 import { readsOfNode, readsOfTerm } from './ops/reads.js'
@@ -18,6 +21,8 @@ import type { Transition, WriteEquation } from './transition.js'
 import { Way, wayOf } from './transitionWay.js'
 import { variantReads } from './variantWrite.js'
 import * as Verdict from './verdict.js'
+import { HoldPlan } from './writeHolds.js'
+import { compileHoldPlan } from './writeHoldsOf.js'
 
 export type AnyTransition = Transition<never, never, unknown, never>
 export type AnyWrite = WriteEquation<never, never, unknown, never> & { readonly way: Way }
@@ -239,11 +244,56 @@ const elementField = (write: AnyWrite, key: string): Option.Option<SchemaAST.AST
   )
 }
 
+const containsKeyed = (plan: HoldPlan): boolean =>
+  HoldPlan.$match(plan, {
+    Keyed: () => true,
+    Set: () => false,
+    Option: ({ inner }) => Option.exists(inner, containsKeyed),
+    Array: ({ elements, rest }) =>
+      elements.some(el => Option.exists(el, containsKeyed)) || Option.exists(rest, containsKeyed),
+    Fields: ({ fields }) => fields.some(([, inner]) => containsKeyed(inner)),
+    Variants: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
+    ByVariant: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
+    Union: ({ members }) => members.some(containsKeyed),
+  })
+
+const directKeyedOf = (plan: HoldPlan): Extract<HoldPlan, { readonly _tag: 'Keyed' }> | undefined =>
+  HoldPlan.$match(plan, {
+    Keyed: entry => (Option.exists(entry.row, containsKeyed) ? undefined : entry),
+    Option: ({ inner }) => Option.getOrUndefined(Option.map(inner, directKeyedOf)),
+    Set: () => undefined,
+    Array: () => undefined,
+    Fields: () => undefined,
+    Variants: () => undefined,
+    ByVariant: () => undefined,
+    Union: () => undefined,
+  })
+
+/** Whether writing `body` into row `field` cannot refuse from nested keyed-list key checks. */
+const fieldWriteSteady = (write: AnyWrite, field: string, body: Node.Node): boolean => {
+  const fieldAst = elementField(write, field)
+  if (Option.isNone(fieldAst)) {
+    return Option.isSome(Facts.kindOf(body)) || (Node.$is('Lit')(body) && body.value === null)
+  }
+  const compiled = compileHoldPlan(fieldAst.value, [])
+  if (Option.isNone(compiled) || !containsKeyed(compiled.value.plan)) return true
+  if (Node.$is('Lit')(body) && body.value === null) return true
+  const direct = directKeyedOf(compiled.value.plan)
+  if (direct !== undefined && Node.$is('Path')(body)) {
+    const decl = keyDeclarationOfNode(body)
+    return (
+      decl !== undefined && decl.field === direct.field && decl.structured === direct.structuredRef
+    )
+  }
+  return false
+}
+
 /**
  * Whether a list write is refused by no element: its key and the element's
  * key field, or its test, and what it sets, are values no operation refuses
- * (`cannotRefuse`: no text that may hold a NUL). One that may be refused by
- * an element is refused or not by whether a removal ran first.
+ * (`cannotRefuse`: no text that may hold a NUL), and writing its fields
+ * cannot refuse on outer or nested keyed-list key checks. One that may be
+ * refused by an element is refused or not by whether a removal ran first.
  */
 export const steady = (write: AnyWrite): boolean => {
   const keyed = (key: string, value: Node.Node) =>
@@ -251,13 +301,23 @@ export const steady = (write: AnyWrite): boolean => {
     Facts.cannotRefuse(
       Node.Path({ segments: [key], ast: elementField(write, key), bound: Node.binder() }),
     )
-  // A path set is copied, not compared; a literal is held to `cannotRefuse` since a later run may read it (a NUL text, NaN).
-  const sets = (set: ReadonlyArray<readonly [string, Node.Node]>) =>
-    setBodies(set).every(body => Node.$is('Path')(body) || Facts.cannotRefuse(body))
+  const patchSteady = (set: ReadonlyArray<readonly [string, Node.Node]>) => {
+    const { node } = write.value
+    if (Node.$is('Rows')(node)) {
+      if (EACH_PATCH_KEY in node.fold) return false
+      const declared = declaredKeyOfList(Node.rowsSource(node.over))
+      if (declared !== undefined && changesKey(node, declared)) return false
+    }
+    // A path set is copied, not compared; a literal is held to `cannotRefuse` since a later run may read it (a NUL text, NaN).
+    return (
+      setBodies(set).every(body => Node.$is('Path')(body) || Facts.cannotRefuse(body)) &&
+      set.every(([field, body]) => fieldWriteSteady(write, field, body))
+    )
+  }
   return Way.$match(write.way, {
     removeWhere: ({ test }) => Facts.cannotRefuse(test),
-    patch: ({ key, value, set }) => keyed(key, value) && sets(set),
-    patchWhere: ({ test, set }) => Facts.cannotRefuse(test) && sets(set),
+    patch: ({ key, value, set }) => keyed(key, value) && patchSteady(set),
+    patchWhere: ({ test, set }) => Facts.cannotRefuse(test) && patchSteady(set),
     set: () => false,
     add: () => false,
     combine: () => false,

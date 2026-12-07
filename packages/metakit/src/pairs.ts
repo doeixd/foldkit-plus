@@ -150,6 +150,7 @@ const isPlain = (value: unknown): value is Readonly<Record<string, unknown>> => 
 const leavesOf = (value: unknown): ReadonlyArray<string | number> => {
   if (typeof value === 'string' || typeof value === 'number') return [value]
   if (Option.isOption(value)) return Option.isSome(value) ? leavesOf(value.value) : []
+  if (Path.isHeldList(value)) return value.toArray().flatMap(leavesOf)
   if (Array.isArray(value)) return value.flatMap(leavesOf)
   return isPlain(value) ? Object.values(value).flatMap(leavesOf) : []
 }
