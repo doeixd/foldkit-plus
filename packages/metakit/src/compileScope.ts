@@ -210,6 +210,39 @@ export const optSetHelper = (unit: Unit): J.Js =>
     )
   })
 
+/** Ensures `v` is held as a scalar `KeyedTable` keyed by `f`, rebuilding plain arrays (or tables keyed differently) via `keyed`. */
+export const holdKeyedHelper = (unit: Unit): J.Js =>
+  helper(unit, 'holdKeyed', () => {
+    const isTable = use(unit, 'isTable')
+    const keyed = use(unit, 'keyed')
+    const v = J.name('v')
+    const f = J.name('f')
+    return J.arrow(
+      ['v', 'f'],
+      [
+        J.returns(
+          J.choose(
+            J.invoke(isTable, [v]),
+            J.choose(
+              J.binary(
+                '&&',
+                J.binary('===', J.member(v, 'keyField'), f),
+                J.binary('===', J.member(v, 'structured'), J.value(undefined)),
+              ),
+              v,
+              J.invoke(keyed, [f, J.invoke(J.member(v, 'toArray'), [])]),
+            ),
+            J.choose(
+              J.invoke(J.member(J.name('Array'), 'isArray'), [v]),
+              J.invoke(keyed, [f, v]),
+              v,
+            ),
+          ),
+        ),
+      ],
+    )
+  })
+
 /** A new temporary of the function `scope` writes. */
 export const temp = (scope: Scope): string => {
   const name = fresh(scope.unit, 't')

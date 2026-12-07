@@ -20,6 +20,7 @@ import { astMayBeKeyed } from './compileRows.js'
 import {
   astHoldsSet,
   hoist,
+  holdKeyedHelper,
   isOptHelper,
   optSetHelper,
   printableHoldPlan,
@@ -253,14 +254,21 @@ const lowerStep = (
       },
       onSome: ({ plan: holdPlan }) => {
         const info = keyedInfoOf(atScope, write.value.node)
-        const alreadyHeldKeyed =
+        // Structured keyed operations (`loweredStructured.ts`'s `tableOf`) already refuse plain
+        // arrays; scalar keyed writes always run `hold`, which is O(1) on an already-held matching
+        // `KeyedTable` and enforces keying and duplicate-key refusal on plain-array inputs.
+        const alreadyHeldStructured =
           holdPlan._tag === 'Keyed' &&
+          holdPlan.structured === true &&
           info !== undefined &&
           info.field === holdPlan.field &&
           info.structured === holdPlan.structuredRef &&
           (Option.isNone(holdPlan.row) || sameStateList(write.value.node, write.target))
-        if (alreadyHeldKeyed) return value
+        if (alreadyHeldStructured) return value
         const printed = printableHoldPlan(holdPlan, atScope, leaf)
+        if (printed._tag === 'Keyed' && printed.row === undefined) {
+          return J.invoke(holdKeyedHelper(unit), [value, J.value(printed.field)])
+        }
         return J.invoke(use(unit, 'hold'), [
           value,
           hoist(unit, 'h', J.value(printed)),
