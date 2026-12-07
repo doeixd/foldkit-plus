@@ -82,8 +82,8 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: 'fallback => q`COALESCE(${value}, ${fallback})`',
-        replace: 'fallback => q`COALESCE(${fallback}, ${value})`',
+        find: 'q`COALESCE(${value}, ${fallback})`',
+        replace: 'q`COALESCE(${fallback}, ${value})`',
       },
     ],
     tests,

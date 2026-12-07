@@ -8,6 +8,7 @@ import { mulScaledChunks } from './sqlMulScaled.js'
 import * as Node from './node.js'
 import {
   type Sql,
+  SqlPiece,
   unsupported,
   q,
   joined,
@@ -24,6 +25,7 @@ import {
   holdsLists,
   isLitBool,
   isNullGuardDisjunction,
+  isNullLit,
   needleKind,
 } from './sqlShapes.js'
 import { nullTestOf } from './sqlPresence.js'
@@ -90,6 +92,9 @@ const oneKind =
   (id: Node.CoreOpId, lower: InternalLowerer): InternalLowerer =>
   (args, ctx) =>
     Result.flatMap(sameKind(id, kindsOf(id, args)), () => lower(args, ctx))
+
+const isBareNull = (sql: Sql): boolean =>
+  sql.length === 1 && SqlPiece.$is('Text')(sql[0]!) && sql[0]!.text === 'NULL'
 
 /** The lowering of every primitive: a new one fails to compile until it has a row here. */
 export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
@@ -230,9 +235,10 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
     Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
       absorb('null.coalesce', [args[0]!], ctx, inner =>
         Result.flatMap(inner.lower(args[0]!, 'value'), value =>
-          Result.map(
-            inner.lower(args[1]!, ctx.observe),
-            fallback => q`COALESCE(${value}, ${fallback})`,
+          Result.map(inner.lower(args[1]!, ctx.observe), fallback =>
+            isBareNull(value) && isBareNull(fallback)
+              ? q`NULL`
+              : q`COALESCE(${value}, ${fallback})`,
           ),
         ),
       ),
@@ -289,18 +295,21 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'num.mul': exact('*'),
   // Postgres negates an `int4` in int4 arithmetic before any later cast, and raises on -2147483648.
   'num.neg': (args, ctx) =>
-    ctx.dialect === 'postgres' && isIntegerTerm(args[0]!)
-      ? one(
-          args,
-          ctx,
-          inner =>
-            q`(CAST((- CAST(${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)} AS numeric)) AS bigint))`,
-        )
-      : one(
-          args,
-          ctx,
-          inner => q`(- ${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)})`,
-        ),
+    isNullLit(args[0]!)
+      ? Result.succeed(q`NULL`)
+      : ctx.dialect === 'postgres' && isIntegerTerm(args[0]!)
+        ? one(
+            args,
+            ctx,
+            inner =>
+              q`(CAST((- CAST(${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)} AS numeric)) AS bigint))`,
+          )
+        : one(
+            args,
+            ctx,
+            inner =>
+              q`((- ${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)}) + 0)`,
+          ),
   'num.mulScaled': (args, ctx) => {
     const shift = args[2]
     if (!Node.$is('Lit')(shift) || !isShift(shift.value)) {

@@ -26,6 +26,7 @@ import {
   type LoweringContext,
 } from './sqlPieces.js'
 import {
+  integerArithmetic,
   isNullLit,
   mayRefuse,
   arithmeticOperators,
@@ -168,6 +169,9 @@ const arithmeticRefusal = (
   let resultOutside = q`FALSE`
   if (operator !== undefined) {
     resultOutside = outsideSafe(wideArithmetic(ctx.dialect, args, left!, right!, operator))
+    if (ctx.dialect === 'postgres' && operator === '*' && !integerArithmetic(args)) {
+      resultOutside = q`(CASE WHEN abs(CAST(${left!} AS double precision)) < 1 AND abs(CAST(${right!} AS double precision)) < 1 THEN FALSE ELSE ${resultOutside} END)`
+    }
   } else if (scaled) {
     const shift = node.args[2]
     if (!Node.$is('Lit')(shift) || !isShift(shift.value)) return Option.none()
