@@ -55,9 +55,17 @@ export const decideEqual = (
     if (Node.$is('Path')(term)) {
       const pk = Node.key(term)
       if (state.eqFacts.has(pk)) {
-        return state.eqFacts.get(pk) === literal ? proved('zone') : refuted()
+        const eq = Node.apply(Eq.isOp, [state.eqFacts.get(pk), literal])
+        if (eq === true) return proved('zone')
+        if (eq === false) return refuted()
+        return undecided('refused', 'equality comparison refused', 'eq.is')
       }
-      if (state.neqFacts.get(pk)?.has(literal) === true) return refuted()
+      const excluded = state.neqFacts.get(pk)
+      if (excluded !== undefined) {
+        for (const item of excluded) {
+          if (Node.apply(Eq.isOp, [item, literal]) === true) return refuted()
+        }
+      }
       // A value of a literal set is one of its members; null is no literal either.
       const left = literalsLeft(state, pk)
       if (Option.isSome(left)) {
