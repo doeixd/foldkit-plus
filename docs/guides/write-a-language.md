@@ -1,0 +1,350 @@
+# Write your own typed language
+
+When you write business rules as plain TypeScript functions, you can only execute them in memory. Copying the same pricing or access rules into SQL queries, form checks, or audits creates copies that drift apart. Writing a small typed domain language fixes this: every rule is structured data that many tools can read—a JavaScript evaluator, a SQL compiler, a test runner—while TypeScript catches type mistakes at compile time.
+
+MetaKit (`@doeixd/metakit`) provides an expression tree built over Effect `Schema` (Effect's runtime-and-type validator). Its authoring entry, `@doeixd/metakit/kit`, supplies the helpers to turn custom operations into a fluent language without boilerplate.
+
+By the end of this guide, you will have a runnable billing language that evaluates in memory, tests its own mathematical properties, and translates boolean rules into parameterized SQL. You can inspect the finished code in [`examples/metakit/src/billing/index.ts`](../../examples/metakit/src/billing/index.ts) and [`examples/metakit/src/billing/sql.ts`](../../examples/metakit/src/billing/sql.ts).
+
+## Define a primitive operation and check its laws
+
+Start by describing your language's value types with Effect `Schema` (here `Schema.Int.check(Schema.isBetween(...))` constrains an integer to a range). Then declare a custom operation with `Operation.define` from `@doeixd/metakit/operation`: give it a unique dotted `id`, its argument and return Schemas (`args`, `returns`), and any mathematical properties (`claims`) it satisfies—such as `commutative`, `associative`, `identity`, `absorbing`, `monotone` (`'up'` means larger input gives larger output), and `total: true` (never throws on valid inputs).
+
+Next, bind a JavaScript function to the operation with `Operation.implement` inside a named table (`Operation.implementations('billing-js', ...)`). Finally, run `Conformance.checkOperation` from `@doeixd/metakit/conformance`, which tests every claim across boundary and randomized inputs:
+
+```ts
+import { Schema } from 'effect'
+import * as Conformance from '@doeixd/metakit/conformance'
+import * as Operation from '@doeixd/metakit/operation'
+
+const Bps = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }))
+
+const stackDiscounts = Operation.define({
+  id: 'billing.stackDiscounts',
+  args: [Bps, Bps],
+  returns: Bps,
+  claims: {
+    commutative: true,
+    associative: true,
+    identity: { value: 0, side: 'both' },
+    absorbing: { value: 10_000, result: 10_000, side: 'both' },
+    monotone: ['up', 'up'],
+    total: true,
+  },
+})
+
+const stackImpls = Operation.implementations(
+  'billing-js',
+  Operation.implement(stackDiscounts, (a, b) => Math.min(10_000, a + b)),
+)
+
+const stackReport = Conformance.checkOperation(stackDiscounts, stackImpls)
+```
+
+`stackReport.ok` is `true` and `stackReport.failures` is `[]`. The report also returns `stackReport.evidence`, a token tied to `stackDiscounts` and `stackImpls` proving those claims passed. Later, SQL translation requires that token before relying on `total: true`. If a claim were false, `checkOperation` would fail with a concrete counterexample. For derived operations and list reductions over custom operations, see [Define an operation and check its laws](./custom-operations.md).
+
+## Add domain types that enforce units and order
+
+Plain integers let callers mix currencies or compare tier labels alphabetically. `@doeixd/metakit/domain` attaches domain annotations to Effect Schemas so TypeScript rejects unit mismatches and MetaKit readers understand the domain meaning.
+
+This snippet defines a currency-tagged USD Schema with `Money.make` (storing minor units, i.e., cents), a ranked tier enum with `OrderedEnum.make` (`bronze < silver < gold`), a non-negative `Cents` range, and an `Order` Schema:
+
+```ts
+import { Money, OrderedEnum } from '@doeixd/metakit/domain'
+
+const Usd = Money.make('USD')
+const Tier = OrderedEnum.make(['bronze', 'silver', 'gold'])
+const Cents = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100_000_000 }))
+
+const Order = Schema.Struct({
+  subtotal: Cents,
+  tier: Tier.schema,
+  promoBps: Bps,
+})
+
+const formatted = Money.format(Usd, Money.minor(Usd, 8_500))
+```
+
+`formatted` is `'85.00 USD'`. Passing a `Money.make('EUR')` value into `Money.format(Usd, ...)` fails to compile. `Tier.schema` is the Effect Schema for the enum, and `Tier.gte(path, 'silver')` builds a MetaKit comparison expression using the declared rank order rather than string order.
+
+## Group operations into a language and make them pipeable
+
+Add a second operation (`applyBps`, where `'up'`/`'down'` monotonicity means higher amount raises output while higher discount lowers output), then group both operations into a named family with `Language.make`. `Language.complete` verifies that your JavaScript implementation table covers every operation in the language (see [Write your own language, store or protocol](./custom-language-and-protocol.md) for composing and restricting languages).
+
+To let callers write both `op(a, b)` (data-first) and `a.pipe(op(b))` (data-last), call `Kit.dualLanguage` (which puts the piped value at argument index 0) or `Kit.dual(op, { self: 1 })` when the piped value belongs at index 1. Call `Path.from(Order)` to build typed field path expressions (every path supports `.pipe(...)`), and pass your custom implementations as `{ foreign }` to `Expr.eval`:
+
+```ts
+import { Expr, Path } from '@doeixd/metakit'
+import * as Kit from '@doeixd/metakit/kit'
+import * as Language from '@doeixd/metakit/language'
+
+const applyBps = Operation.define({
+  id: 'billing.applyBps',
+  args: [Cents, Bps],
+  returns: Cents,
+  claims: { monotone: ['up', 'down'], total: true },
+})
+
+const BillingLanguage = Language.make({
+  billing: { stackDiscounts, applyBps },
+})
+
+const checkedImpls = Language.complete(
+  BillingLanguage,
+  Operation.implementations(
+    'billing-js',
+    Operation.implement(stackDiscounts, (a, b) => Math.min(10_000, a + b)),
+    Operation.implement(applyBps, (amount, bps) => amount - Math.trunc((amount * bps) / 10_000)),
+  ),
+)
+
+const applyReport = Conformance.checkOperation(applyBps, checkedImpls)
+const fullStackReport = Conformance.checkOperation(stackDiscounts, checkedImpls)
+
+const Billing = Kit.dualLanguage(BillingLanguage)
+const applyBpsTo = Kit.dual(applyBps, { self: 1 })
+
+const $order = Path.from(Order)
+const sampleOrder = { subtotal: 10_000, tier: 'gold' as const, promoBps: 2500 }
+
+const discountedExpr = $order.subtotal.pipe(Billing.billing.applyBps(1500))
+const fromRateExpr = $order.promoBps.pipe(applyBpsTo($order.subtotal))
+
+const discountedResult = Expr.eval(discountedExpr, sampleOrder, { foreign: checkedImpls })
+const rateResult = Expr.eval(fromRateExpr, sampleOrder, { foreign: checkedImpls })
+```
+
+`discountedResult` is `8500` and `rateResult` is `7500`. Because `Kit.dual` requires an explicit `self` index, non-commutative operations like `applyBps` never silently swap operands.
+
+## Write a pipeable helper over built-in operators
+
+When a combinator can be expressed directly with MetaKit's built-in operators (`Ord.gt`, `Expr.when`) instead of a custom operation, write it with Effect's `Function.dual`. Type its inputs with `Kit.TermInput<T>` (an expression or plain literal of `T`) and its return type with `Kit.StrictExpr<Args, R>` (which merges required environments across arguments and adds `null` to the result only when an argument can be `null`):
+
+```ts
+import { Function } from 'effect'
+import { Ord } from '@doeixd/metakit'
+
+const capAt: {
+  <const Cap extends Kit.TermInput<number | null>>(
+    cap: Cap,
+  ): <const Val extends Kit.TermInput<number | null>>(
+    value: Val,
+  ) => Kit.StrictExpr<readonly [Val, Cap], number>
+  <
+    const Val extends Kit.TermInput<number | null>,
+    const Cap extends Kit.TermInput<number | null>,
+  >(
+    value: Val,
+    cap: Cap,
+  ): Kit.StrictExpr<readonly [Val, Cap], number>
+} = Function.dual(
+  2,
+  (value: Kit.TermInput<number | null>, cap: Kit.TermInput<number | null>) =>
+    Expr.when(Ord.gt(value, cap), { then: cap, else: value }),
+)
+
+const cappedExpr = $order.subtotal.pipe(Billing.billing.applyBps(1500), capAt(5_000))
+const cappedResult = Expr.eval(cappedExpr, sampleOrder, { foreign: checkedImpls })
+```
+
+`cappedResult` is `5000`. Because `capAt` expands straight into `Ord.gt` and `Expr.when`, SQL translation and static checkers read through it without needing an extra custom operation or implementation binding.
+
+## Refer to definitions by value instead of strings
+
+Passing raw string keys like `'vip'` across your API loses type inference and lets typos or names from another domain slip past the compiler. `Kit.refs(owner, defs)` converts a record of definitions into frozen typed `Ref` handles carrying their `owner`, literal `name`, definition (`def`), and canonical address string (`["owner","name"]`).
+
+Each `Ref` implements Effect's `Equal`, `Hash`, and `PrimaryKey`. Its `PrimaryKey` text matches `@doeixd/metakit/address` byte-for-byte, so caches and storage stores key definitions and row addresses with one format. Call `Kit.resolve(collection, ref, callerLabel)` to check at runtime that `ref` came from that exact `collection` object (identity check), and use `Kit.table` + `Kit.lookup` for exhaustive lookup tables keyed by `Ref` values:
+
+```ts
+import { PrimaryKey } from 'effect'
+
+const Coupons = Kit.refs('billing.coupon', {
+  welcome: { bps: 1000, minSubtotal: 2_000 },
+  vip: { bps: 2000, minSubtotal: 5_000 },
+  bulk: { bps: 1500, minSubtotal: 10_000 },
+})
+
+const CouponLabels = Kit.table(Coupons, [
+  [Coupons.welcome, 'Welcome 10%'],
+  [Coupons.vip, 'VIP 20%'],
+  [Coupons.bulk, 'Bulk 15%'],
+])
+
+const couponBps = (
+  subtotal: Kit.Expr<typeof Order.Type, number>,
+  coupon: Kit.RefOf<typeof Coupons>,
+) => {
+  const { def } = Kit.resolve(Coupons, coupon, 'Billing.couponBps')
+  return Expr.when(Ord.gte(subtotal, def.minSubtotal), { then: def.bps, else: 0 })
+}
+
+const vipKey = PrimaryKey.value(Coupons.vip)
+const vipLabel = Kit.lookup(CouponLabels, Coupons.vip)
+const vipRate = Expr.eval(couponBps($order.subtotal, Coupons.vip), sampleOrder)
+```
+
+`vipKey` is `'["billing.coupon","vip"]'`, `vipLabel` has the exact literal type `'VIP 20%'`, and `vipRate` is `2000`. Passing a raw string `'vip'` or a `Ref` from another `Kit.refs(...)` set is a compile error on that argument, and `Kit.resolve` throws at runtime if a ref from a separate `Kit.refs('billing.coupon', ...)` call is supplied. Omitting any coupon in `Kit.table` fails to compile, naming the missing key.
+
+## Build dependency-ordered definitions that carry their reader
+
+TypeScript cannot infer the types of a single object literal whose properties reference each other. `Kit.staged` splits definitions into ordered `.step(...)` calls: each step receives `base` (your starting context) and `derived` (every member declared in earlier steps). Forward references and cycles cannot be written, and redefining a key fails on the colliding line.
+
+To keep browser bundles small, decouple generic consumers from specific evaluators. Declare a typed symbol slot with `Kit.readerSlot<Reader>()(id)` and attach a reader to the built value via `carry: [slot, reader]` (or `Kit.carry(value, slot, reader)` later). A generic function like `evaluateField` extracts the reader with `Kit.readerOf(builtPlan, EvalSlot)` without importing `checkedImpls` or `Expr.eval`, so a page only ships the readers of the constructors it actually runs:
+
+```ts
+import { Num } from '@doeixd/metakit'
+
+type PlanEvaluator = <Env, A>(expr: Kit.Expr<Env, A>, env: Env) => A
+const EvalSlot = Kit.readerSlot<PlanEvaluator>()('billing/eval')
+
+const plan = <S extends Schema.Top, const Name extends string>(schema: S, name: Name) =>
+  Kit.staged<Kit.Expr<S['Type'], unknown>>()(Path.from(schema), {
+    owner: name,
+    carry: [EvalSlot, (expr, env) => Expr.eval(expr, env, { foreign: checkedImpls })],
+  })
+
+const evaluateField = <
+  Owner extends string,
+  Env,
+  Acc extends Readonly<Record<string, Kit.Expr<Env, unknown>>>,
+  K extends keyof Acc & string,
+  A,
+>(
+  builtPlan: Kit.Carried<
+    Kit.StagedPlan<Owner, Kit.PathAccessor<Env, Env>, Acc, Kit.Expr<Env, unknown>>,
+    'billing/eval',
+    PlanEvaluator
+  >,
+  env: NoInfer<Env>,
+  ref: Kit.Ref<NoInfer<Owner>, K, Kit.Expr<NoInfer<Env>, A>>,
+): A => {
+  const resolved = Kit.resolve(builtPlan.refs, ref, 'Billing.evaluateField')
+  return Kit.readerOf(builtPlan, EvalSlot)(resolved.def, env)
+}
+
+const checkoutPlan = plan(Order, 'billing.checkout')
+  .step(({ base }) => ({
+    loyaltyBps: Expr.when(Tier.gte(base.tier, 'gold'), {
+      then: 1000,
+      else: Expr.when(Tier.gte(base.tier, 'silver'), { then: 500, else: 0 }),
+    }),
+  }))
+  .step(({ base, derived }) => ({
+    effectiveBps: derived.loyaltyBps.pipe(Billing.billing.stackDiscounts(base.promoBps)),
+  }))
+  .step(({ base, derived }) => ({
+    discounted: base.subtotal.pipe(Billing.billing.applyBps(derived.effectiveBps), capAt(50_000)),
+  }))
+  .step(({ derived }) => ({
+    freeShipping: Ord.gte(derived.discounted, 5_000),
+    shipping: Expr.when(Ord.gte(derived.discounted, 5_000), { then: 0, else: 499 }),
+  }))
+  .step(({ derived }) => ({
+    total: Num.add(derived.discounted, derived.shipping),
+  }))
+  .build()
+
+const checkoutTotal = evaluateField(checkoutPlan, sampleOrder, checkoutPlan.refs.total)
+const getsFreeShipping = evaluateField(checkoutPlan, sampleOrder, checkoutPlan.refs.freeShipping)
+```
+
+Calling `.build()` seals the stages into a `StagedPlan` with typed `refs` (`checkoutPlan.refs.total`, `checkoutPlan.refs.freeShipping`) and attaches `EvalSlot`. `checkoutTotal` is `6500` (inferred as `number`) and `getsFreeShipping` is `true` (inferred as `boolean`), with no annotations or casts at the call sites. Putting `NoInfer<Owner>` on `ref` keeps TypeScript from merging two plan owners into a union, so passing a ref from another plan fails to compile.
+
+## Lower custom operations and plans to SQL on the server
+
+Keep SQL translation (lowering) in a server-only file so browser bundles import none of `@doeixd/metakit/sql` or `@doeixd/metakit/operation/sql`. Use `piece` (a tagged template that only accepts other `SqlPiece` fragments, preventing SQL injection) to declare SQLite and Postgres translations, verify dialect coverage with `LanguageSql.sql`, and attach a second server-only slot (`SqlSlot`) with `Kit.carry`:
+
+```ts
+import { Result } from 'effect'
+import * as LanguageSql from '@doeixd/metakit/language/sql'
+import { lowering, lowerings, piece, type SqlDialect } from '@doeixd/metakit/operation/sql'
+import * as Sql from '@doeixd/metakit/sql'
+
+const billingSql = lowerings(
+  lowering(stackDiscounts, {
+    sqlite: (a, b) => piece`MIN(10000, (${a} + ${b}))`,
+    postgres: (a, b) => piece`LEAST(10000, (${a} + ${b}))`,
+  }),
+  lowering(applyBps, {
+    sqlite: (amount, bps) => piece`(${amount} - ((${amount} * ${bps}) / 10000))`,
+    postgres: (amount, bps) => piece`(${amount} - ((${amount} * ${bps}) / 10000))`,
+  }),
+)
+
+const pgLowerings = LanguageSql.sql(BillingLanguage, 'postgres', billingSql)
+const verified = Expr.RewritePolicy.verified([
+  ...fullStackReport.evidence,
+  ...applyReport.evidence,
+])
+
+type PlanSqlLowerer = (
+  expr: Kit.Expr<never, boolean | null>,
+  dialect: SqlDialect,
+) => Result.Result<Sql.SqlFragment, Sql.SqlUnsupportedError>
+
+const SqlSlot = Kit.readerSlot<PlanSqlLowerer>()('billing/sql')
+const sqlPlan = Kit.carry(checkoutPlan, SqlSlot, (expr, dialect) =>
+  Sql.toWhere(expr, {
+    dialect,
+    rowPrefix: Path.root(),
+    foreign: LanguageSql.sql(BillingLanguage, dialect, billingSql),
+    rewritePolicy: verified,
+  }),
+)
+
+const pgWhere = Kit.readerOf(sqlPlan, SqlSlot)(sqlPlan.refs.freeShipping.def, 'postgres')
+```
+
+`pgLowerings` confirms every operation in `BillingLanguage` has a Postgres lowering, and `pgWhere` returns a `Result.succeed` holding a `SqlFragment` (`{ text, params }`) using `LEAST(10000, ...)` and parameterized placeholders (`$1`, `$2`, ...). `rowPrefix: Path.root()` tells `Sql.toWhere` that fields like `subtotal` live directly on the table row, and `rewritePolicy: verified` passes the conformance evidence proving `stackDiscounts` and `applyBps` never throw on valid inputs.
+
+## Test the whole language with one harness
+
+Run `Syntax.testLanguage` from `@doeixd/metakit/syntax` in your test suite to check four things in one pass: portable JSON encoding/decoding of expressions (artifacts), deterministic SHA-256 content hashes (fingerprints), agreement between original and decoded evaluation on sample inputs (differential evaluation), and JavaScript plus SQL dialect readiness:
+
+```ts
+import { Effect } from 'effect'
+import * as Syntax from '@doeixd/metakit/syntax'
+
+const languageReport = await Effect.runPromise(
+  Syntax.testLanguage({
+    language: BillingLanguage,
+    foreign: checkedImpls,
+    lowerings: billingSql,
+    dialects: ['sqlite', 'postgres'],
+    cases: [
+      Syntax.testCase({
+        name: 'checkout-discounted',
+        env: { order: Order },
+        result: Cents,
+        expr: Expr.in({ order: Order }, ({ order }) =>
+          order.subtotal.pipe(
+            Billing.billing.applyBps(Billing.billing.stackDiscounts(order.promoBps, 500)),
+            capAt(50_000),
+          ),
+        ),
+        samples: [
+          { order: { subtotal: 10_000, tier: 'silver', promoBps: 1000 } },
+          { order: { subtotal: 100_000, tier: 'gold', promoBps: 500 } },
+        ],
+      }),
+    ],
+  }),
+)
+```
+
+`languageReport.passed` is `true`, `languageReport.failures` is `[]`, and `languageReport.cases[0]` reports `evidence: 'tested'`, `jsReady: true`, and `sqlReady: { sqlite: true, postgres: true }`. Keep `@doeixd/metakit/syntax`'s `testLanguage` and `@doeixd/metakit/conformance` in tests, and import `dual` and `dualLanguage` from `@doeixd/metakit/kit` in production code so browser bundles stay small.
+
+## Pick utility types for your own combinators
+
+Import shared MetaKit utility types from `@doeixd/metakit/kit` instead of reaching across internal subpaths:
+
+- **Combinator inputs and results:** `TermInput<A>` (expression or literal of `A`), `StrictExpr<Args, R>` (null-strict combinator return type), `EnvOfAll<Args>` / `EnvOfValues<V>` (intersect required environments), `NullOfAll<Args>` (propagated nullability), `NoInferEach<A>` (prevent union widening without breaking discrimination).
+- **Schemas and paths:** `SchemaOf` (constraint for generic helpers that both compose and decode a Schema), `EnvOf<Shape>` (map a Schema record to its value record), `Path`, `PathAccessor`, `StatePath`, `Read`, `Field`, `Selector`, and `PartialEnv`.
+- **References, carriers, and builders:** `Ref`, `Refs`, `RefOf`, `RefOwner`, `RefName`, `RefDef`, `RefTable`, `AddressText`, `ReaderSlot`, `Carried`, `ReaderOf`, `StagedBuilder`, `StagedPlan`, `NoCollisions` (report duplicate keys on the colliding line), and `ExactKeys` (reject excess keys on the offending line).
+- **Higher-level MetaKit definitions:** `@doeixd/metakit/kit` also re-exports the core types for `Operation`, `Language`, `Transition`, `Machine` (`MessageOf`, `StateOf`, `InputOf`, `EmitOf`, `Arms`, `ArmOf`), `Fn`, and `Policy` (`PolicyEnv`, `Rules`, `RuleOf`).
+
+## Where to go next
+
+- Need derived operations from checked functions (`Fn`) or list reductions over custom operations? Read [Define an operation and check its laws](./custom-operations.md).
+- Need to compose languages, restrict to a browser-safe subset, or test a custom storage adapter? Read [Write your own language, store or protocol](./custom-language-and-protocol.md).
+- Want to read the full runnable billing language with its runtime and type tests? Open [`examples/metakit/src/billing/index.ts`](../../examples/metakit/src/billing/index.ts) and [`examples/metakit/test/billing.test.ts`](../../examples/metakit/test/billing.test.ts).

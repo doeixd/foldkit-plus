@@ -177,3 +177,24 @@ Cold-reader pass over the seven MetaKit UI design documents, read one at a time 
 - Marked the five-step cart walkthrough explicitly as combining built Stage 1 pieces with designed Stage 2 view lowering; kept every **Built** / **Measured** / **Designed** / **Idea** status label, every numeric measurement/target, and every link intact.
 - Renamed `## Where this is going` to `## What is built today, and what comes next`, replaced undefined internal codes (`W12 item N`, `row N`, `G1–G35`, `plan §4.4 rules 26–29`, `9a74c82`) in the body prose with plain-English descriptions, and added a framing sentence under `## Sources` explaining those internal record labels.
 - Fixed the three source-verification catches (`Compile.source` returns a string; removed non-exported `entryAt`/`rankOf` from the public API bullet; described `receipt.leftAlone` accurately as entries with `'missing-env'` and `'fact-unknown'` reasons) and split all sentences over 40 words while keeping every table cell under 100 characters.
+
+
+## `docs/guides/write-a-language.md`
+
+### What the cold read found
+
+1. **Opening 150 words front-loaded unexplained terms (lines 3–7):** "typed references", "value-carried readers", "staged builders", "pipeable combinators", "shared utility types", "algebraic laws", "lowers", and "predicates" appeared before being explained in plain words.
+2. **First example exceeded 25 lines and omitted lead-in glosses (lines 11–52):** `Operation.define` fields (`id`, `args`, `returns`, `claims`), `Operation.implementations`, `Operation.implement`, and `monotone` directions were used before being explained, and the first block ran 36 lines after imports.
+3. **Three sentences required re-reading (lines 54, 83, 166):**
+   - Line 54 used "bound `evidence`" and `total: true` without explaining what the evidence token is bound to or why SQL lowering requires it.
+   - Line 83 packed seven concepts (`Ord.gt`, `Expr.when`, `Function.dual`, `Kit.TermInput`, `Kit.StrictExpr`, environment intersection, strict null propagation) into one 39-word lead-in sentence.
+   - Line 166 claimed consumers avoid importing the builder's reader module, then immediately showed `plan(...)` attaching an evaluator inline without clarifying that `evaluateField` is decoupled from `plan(...)` and that server-only readers attach on a separate slot.
+4. **Inconsistent framing of `Tier.gte` and unglossed terms later in the guide (lines 77, 118, 123, 225, 269, 273):** `Tier.gte` looked like a runtime boolean at line 77 before taking a path at line 201; `Path.from`, `{ foreign }`, `NoInfer<Owner>`, `rowPrefix: Path.root()`, `piece`, `bound parameters`, `portable artifact`, `content fingerprint`, and `differential evaluation` lacked first-use plain-English glosses.
+5. **Closing section headings and type dump (lines 308–321):** `## Curated utility types in @doeixd/metakit/kit` and `## Next` were noun labels rather than tasks/questions, and lines 312–316 listed 50+ type names without glossing what the main ones do.
+
+### What changed
+
+- Rewrote the opening 150 words in plain English ("mathematical properties", "translates boolean rules into parameterized SQL") and removed the unglossed feature list so each concept is introduced in its own section.
+- Cut the first code example to `stackDiscounts` alone (under 25 lines after imports) and glossed `Schema.Int.check`, `Operation.define` fields, `Operation.implementations`, `Operation.implement`, `monotone`, `total: true`, and bound conformance `evidence` where first introduced.
+- Split the dense pipeable-combinators section into two focused sections (`Group operations into a language and make them pipeable` and `Write a pipeable helper over built-in operators`), glossed `Path.from`, `{ foreign }`, `Tier.gte` (symbolic expression), `evaluateField` vs `plan(...)` decoupling, `NoInfer<Owner>`, `rowPrefix: Path.root()`, `piece`, parameterized placeholders, artifacts, fingerprints, and differential evaluation.
+- Renamed the closing headings to `## Pick utility types for your own combinators` and `## Where to go next`, replacing the unglossed type dump with concise grouped glosses.
