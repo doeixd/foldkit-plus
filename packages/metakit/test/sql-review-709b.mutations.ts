@@ -51,7 +51,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: 'if (Option.isSome(Path.optionInner(ast.value))) {',
+        find: 'if (absenceOf(ast.value).forms.none) {',
         replace: 'if (false) {',
       },
     ],

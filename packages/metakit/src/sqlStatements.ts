@@ -4,7 +4,7 @@
  * the columns it sets and its guard.
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
-import { readSegments } from './build.js'
+import { absenceOf, readSegments } from './build.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
 import { structsOf } from './abstract/readers.js'
@@ -160,7 +160,7 @@ const parentRefusal = (
         }),
       )
     }
-    if (Option.isSome(Path.optionInner(ast.value))) {
+    if (absenceOf(ast.value).forms.none) {
       return Result.fail(
         new SqlUnsupportedError({
           reason: `${operator} is inside the Option at "${Path.format(at)}", which the step refuses`,
@@ -325,11 +325,13 @@ const columnOf = (
   const inner = (node: Node.Node) => columnOf(node, rest, target)
   return Node.$match(value, {
     Lit: ({ value: held }) =>
-      Result.succeed(
-        Node.Lit({
-          value: Path.readable(readSegments(held, rest)),
-        }),
-      ),
+      Node.isRefusal(held)
+        ? Result.succeed(value)
+        : Result.succeed(
+            Node.Lit({
+              value: Path.readable(readSegments(held, rest)),
+            }),
+          ),
     Call: call =>
       Option.match(recordFields(call), {
         onNone: () =>
