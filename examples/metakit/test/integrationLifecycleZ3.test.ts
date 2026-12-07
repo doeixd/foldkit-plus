@@ -23,7 +23,12 @@ describe('Bug-Hunting Sweep 5B: Lifted nullable children, list writes, opaque & 
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.add(state.count, 1)],
     })
-    const ChildMachine = Machine.make({ state: Child, transitions: { Inc: IncChild } })
+    // A parent attaches a child only as the child machine's declared start.
+    const ChildMachine = Machine.make({
+      state: Child,
+      start: { count: 0 },
+      transitions: { Inc: IncChild },
+    })
     const $p = Path.from(Parent)
     const ParentMachine = Machine.compose({
       state: Parent,
