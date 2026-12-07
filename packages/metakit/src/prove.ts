@@ -66,14 +66,9 @@ export const invariant = <S extends Schema.Top>(
     if (Result.isFailure(checked)) return Effect.succeed(checked.failure)
     const { value: tier3, spentMs } = checked.success
     if (Verdict.isTrue(tier3)) return Effect.succeed(tier3)
-    const solved = Effect.map(
+    return Effect.map(
       refute([[[], schema]], [], [goal.node], options, env => !holdsOf(goal.node, env), spentMs),
       ({ verdict }) => verdict,
-    )
-    if (!Verdict.isFalse(tier3)) return solved
-    return solved.pipe(
-      Effect.map(found => (Verdict.isFalse(found) ? found : tier3)),
-      Effect.catchTag('SolverUnavailableError', () => Effect.succeed(tier3)),
     )
   })
 

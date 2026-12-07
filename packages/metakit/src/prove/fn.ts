@@ -184,12 +184,11 @@ const proveFnNow = <P extends ParamSchemas, R>(
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error
     return Effect.succeed<Proof>(
-      refutation ??
-        Verdict.Unknown(error.message, Option.some({ kind: 'unsupported', detail: error.message })),
+      Verdict.Unknown(error.message, Option.some({ kind: 'unsupported', detail: error.message })),
     )
   }
 
-  const solved = Effect.map(
+  return Effect.map(
     refute(slices, given, goals, options, env => {
       const paramsVal = at(env, ['params']) as { readonly [K in keyof P]: P[K]['Type'] }
       for (const w of fn.whereClauses) {
@@ -198,12 +197,6 @@ const proveFnNow = <P extends ParamSchemas, R>(
       const checked = runChecked(fn, paramsVal)
       return Result.isFailure(checked)
     }),
-    ({ verdict }) => verdict,
-  )
-  if (refutation === undefined) return solved
-  // A decided `False` stands, as in `Prove.transition`; the solver is asked only for a witness of it.
-  return solved.pipe(
-    Effect.map(found => (Verdict.isFalse(found) ? found : refutation)),
-    Effect.catchTag('SolverUnavailableError', () => Effect.succeed<Proof>(refutation)),
+    ({ verdict }) => (gap !== undefined && Verdict.isTrue(verdict) ? gap : verdict),
   )
 }

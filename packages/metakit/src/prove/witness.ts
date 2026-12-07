@@ -4,6 +4,7 @@ import type { Slice } from '../abstract/check.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
+import type { TextChecks } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import type { Lowered, Z3 } from './lower.js'
 import type { PathInfo, Shape } from './shape.js'
@@ -42,10 +43,21 @@ const heldAs = (info: PathInfo, rows: Option.Option<unknown>): Option.Option<unk
       )
 }
 
-/** Text of `length` code points for the solver's `code`, distinct from other codes where it has room. */
-const witnessText = (code: string, length: Option.Option<number>): string =>
+/** Text of `length` code points (or within `bounds` when unmeasured) for the solver's `code`. */
+const witnessText = (
+  code: string,
+  length: Option.Option<number>,
+  bounds?: TextChecks,
+): string =>
   Option.match(length, {
-    onNone: () => `model-string:${code}`,
+    onNone: () => {
+      const min = bounds?.minLength ?? 0
+      const max = bounds?.maxLength ?? Infinity
+      if (min === 0 && !Number.isFinite(max)) return `model-string:${code}`
+      const base = `#${code}`
+      const size = Math.max(min, Math.min(max, base.length))
+      return base.padEnd(size, '_').slice(0, size)
+    },
     onSome: size => `#${code}`.padEnd(size, '_').slice(0, size),
   })
 
@@ -135,7 +147,7 @@ export const readModel = (
           measured === undefined
             ? Option.none<number>()
             : Option.some(Number(model.eval(measured, true).toString()))
-        return Option.some(codeTexts.get(code) ?? witnessText(assigned.toString(), size))
+        return Option.some(codeTexts.get(code) ?? witnessText(assigned.toString(), size, info.text))
       }
       case 'struct':
         return Option.some({})

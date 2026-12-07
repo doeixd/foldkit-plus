@@ -371,17 +371,36 @@ function fitsTerm(
       if (checks.nulFree && !made && !state.portable(value)) {
         return undecided('refused', reason, show(value))
       }
-      // A Schema counts UTF-16 units, at least one and at most two per character `str.len` counts.
+      // A Schema counts UTF-16 units, at least one and at most two per character `str.len` counts:
+      // minLength holds when cpLen >= minLength and fails only when 2 * cpLen < minLength;
+      // maxLength holds when 2 * cpLen <= maxLength and fails only when cpLen > maxLength.
       const length = Node.Call({ op: Str.lenOp, args: [value] })
       const lit = (bound: number): Node.Node => Node.Lit({ value: bound })
-      return kleeneAnd(
-        checks.minLength > 0
-          ? state.entailsLeq(lit(checks.minLength), length, false)
-          : proved('interval'),
-        Number.isFinite(checks.maxLength)
-          ? state.entailsLeq(length, lit(Math.floor(checks.maxLength / 2)), false)
-          : proved('interval'),
-      )
+      const checkMin = (): Verdict.Verdict<never> => {
+        if (checks.minLength <= 0) return proved('interval')
+        if (Verdict.isTrue(state.entailsLeq(lit(checks.minLength), length, false))) {
+          return proved('interval')
+        }
+        if (
+          Verdict.isTrue(
+            state.entailsLeq(length, lit(Math.ceil(checks.minLength / 2) - 1), false),
+          )
+        ) {
+          return refuted()
+        }
+        return undecided('imprecise', reason, show(value))
+      }
+      const checkMax = (): Verdict.Verdict<never> => {
+        if (!Number.isFinite(checks.maxLength)) return proved('interval')
+        if (Verdict.isTrue(state.entailsLeq(length, lit(Math.floor(checks.maxLength / 2)), false))) {
+          return proved('interval')
+        }
+        if (Verdict.isTrue(state.entailsLeq(lit(checks.maxLength + 1), length, false))) {
+          return refuted()
+        }
+        return undecided('imprecise', reason, show(value))
+      }
+      return kleeneAnd(checkMin(), checkMax())
     },
     literal: () => {
       const allowed: ReadonlyArray<unknown> = Option.getOrElse(info.literals, () => [])

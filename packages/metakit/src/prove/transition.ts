@@ -332,13 +332,9 @@ export const proveTransition = <State, Input, Emit, Supplied>(
     const [gap] = tier3.gaps
     if (gap !== undefined && !Verdict.isFalse(tier3.verdict)) return synchronous(gap)
     const solved = solveTransition(stateSchema, tr, slices, tier3.refused, options, spentMs)
-    if (!Verdict.isFalse(tier3.verdict)) return solved
-    // A decided `False` stands; the solver is asked only for a witness of it.
-    return solved.pipe(
-      Effect.map(found =>
-        Verdict.isFalse(found.verdict) ? found : { ...found, verdict: tier3.verdict },
-      ),
-      Effect.catchTag('SolverUnavailableError', () => synchronous(tier3.verdict)),
+    if (gap === undefined) return solved
+    return Effect.map(solved, found =>
+      Verdict.isTrue(found.verdict) ? { verdict: gap, replay: Option.none() } : found,
     )
   })
 
