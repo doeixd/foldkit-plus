@@ -9,19 +9,31 @@
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import {
+  boolean as pgBool,
+  doublePrecision as pgDouble,
   integer as pgInt,
   pgTable,
   text as pgText,
 } from 'drizzle-orm/pg-core'
+import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import {
   integer as sqInt,
+  real as sqReal,
   sqliteTable,
   text as sqText,
 } from 'drizzle-orm/sqlite-core'
+import { drizzle as drizzleSqlite } from 'drizzle-orm/node-sqlite'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
+  Bool,
+  Eq,
+  Expr,
   Num,
+  Opt,
+  Ord,
+  Path,
+  Str,
   Transition,
 } from '@doeixd/metakit'
 import * as Domain from '@doeixd/metakit/domain'
@@ -301,4 +313,84 @@ describe('H8: wholeColumns refuses union shared struct fields with variant-speci
     expectRefused(ClearMixed)
   })
 })
+
+describe('H1: num.neg widens Postgres int4 inside conditionals under covered positions', () => {
+  const Row = Schema.Struct({
+    id: Schema.String,
+    b: Schema.NullOr(Schema.Boolean),
+    st: Schema.Literals(['a', 'b']),
+    i: Schema.NullOr(Schema.Int),
+  })
+  const { row } = Path.forEnv({ row: Row })
+  const rows = [
+    { id: 'r1', b: true, st: 'a' as const, i: -2147483648 },
+    { id: 'r2', b: false, st: 'b' as const, i: -2147483648 },
+    { id: 'r3', b: true, st: 'a' as const, i: 7 },
+    { id: 'r4', b: null, st: 'b' as const, i: -2147483648 },
+  ]
+  const pgTbl = pgTable('h1_tbl', {
+    id: pgText('id').primaryKey(),
+    b: pgBool('b'),
+    st: pgText('st'),
+    i: pgInt('i'),
+  })
+
+  it('matches Expr.evalResult on Postgres int4 -2147483648 in toValue, toWhere, Drizzle.toWhere, and toCheck', async () => {
+    await pg.exec(
+      `DROP TABLE IF EXISTS "h1_tbl"; CREATE TABLE "h1_tbl" ("id" TEXT PRIMARY KEY, "b" BOOLEAN, "st" TEXT, "i" INTEGER)`,
+    )
+    for (const r of rows) {
+      await pg.query(`INSERT INTO "h1_tbl" VALUES ($1, $2, $3, $4)`, [r.id, r.b, r.st, r.i])
+    }
+
+    const condIf = Expr.when(row.b, { then: row.i, else: null })
+    const condMatch = Expr.match(row.st, { a: row.i, b: null })
+    const valExpr = Opt.getOrElse(Num.neg(condIf), 0)
+    const valFrag = Result.getOrThrow(Sql.toValue(valExpr, { dialect: 'postgres' }))
+    const valRes = await pg.query<{ id: string; v: unknown }>(
+      `SELECT "id", ${valFrag.text} AS "v" FROM "h1_tbl" ORDER BY "id"`,
+      [...valFrag.params],
+    )
+    expect(valRes.rows.map(r => [r.id, r.v === null ? null : Number(r.v)])).toEqual(
+      rows.map(r => [r.id, Result.getOrThrow(Expr.evalResult(valExpr, { row: r }))]),
+    )
+
+    for (const pred of [
+      Opt.isNone(Num.neg(condIf)),
+      Eq.is(Num.neg(condIf), 2147483648),
+      Eq.is(Num.neg(condMatch), 2147483648),
+    ]) {
+      const expected = rows.filter(r => Expr.holds(pred, { row: r })).map(r => r.id)
+      const whereFrag = Result.getOrThrow(Sql.toWhere(pred, { dialect: 'postgres' }))
+      const sqlRows = await pg.query<{ id: string }>(
+        `SELECT "id" FROM "h1_tbl" WHERE ${whereFrag.text} ORDER BY "id"`,
+        [...whereFrag.params],
+      )
+      expect(sqlRows.rows.map(r => r.id)).toEqual(expected)
+
+      const drWhere = Result.getOrThrow(Drizzle.toWhere(pred, pgTbl, { dialect: 'postgres' }))
+      const orm = drizzlePg({ client: pg })
+      const drRows = await orm.select({ id: pgTbl.id }).from(pgTbl).where(drWhere)
+      expect(drRows.map(r => r.id).sort()).toEqual(expected)
+    }
+
+    const Checked = Row.pipe(
+      Expr.refine($ => Eq.is(Opt.getOrElse(Num.neg(Expr.when($.b, { then: $.i, else: null })), 0), 2147483648)),
+    )
+    const checkSql = Result.getOrThrow(Sql.toCheck(Checked, { dialect: 'postgres' }))
+    await pg.exec(
+      `DROP TABLE IF EXISTS "h1_chk"; CREATE TABLE "h1_chk" ("id" TEXT, "b" BOOLEAN, "st" TEXT, "i" INTEGER, ${checkSql})`,
+    )
+    for (const r of rows) {
+      const ok = await pg
+        .query(`INSERT INTO "h1_chk" VALUES ($1, $2, $3, $4)`, [r.id, r.b, r.st, r.i])
+        .then(
+          () => true,
+          () => false,
+        )
+      expect(ok).toBe(Schema.is(Checked)(r))
+    }
+  })
+})
+
 

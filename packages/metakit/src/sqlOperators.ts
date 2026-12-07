@@ -297,7 +297,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'num.neg': (args, ctx) =>
     isNullLit(args[0]!)
       ? Result.succeed(q`NULL`)
-      : ctx.dialect === 'postgres' && isIntegerTerm(args[0]!)
+      : ctx.dialect === 'postgres' && isAlwaysInteger(args[0]!)
         ? one(
             args,
             ctx,
