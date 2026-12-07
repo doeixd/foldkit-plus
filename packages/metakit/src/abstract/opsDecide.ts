@@ -13,6 +13,7 @@ import type { AbstractState } from './state.js'
 import { isRead, proved, refuted, undecided } from './support.js'
 import type { PredicateOp } from './opsTypes.js'
 import { none } from './opsRows.js'
+import { isTextNode } from './values.js'
 
 export const not = (node: Node.Node): Node.Node => Node.Call({ op: Bool.notOp, args: [node] })
 
@@ -201,10 +202,12 @@ export const search = (op: Node.Op): PredicateOp => ({
   unportable: true,
   neverNull: false,
   measures: args => [lengthOf(args[0]!)],
-  decide: args => {
+  decide: (args, state) => {
     const [text, part] = [args[0]!, args[1]!]
-    // The operands have values, so the text is a string and holds the empty one.
-    if (Node.$is('Lit')(part) && part.value === '') return proved('concrete')
+    // The operands have values; only text holds the empty string without refusing ill-typed.
+    if (Node.$is('Lit')(part) && part.value === '' && isTextNode(state, text)) {
+      return proved('concrete')
+    }
     if (Node.$is('Lit')(text) && Node.$is('Lit')(part)) {
       const value = Node.apply(op, [text.value, part.value])
       if (value === true) return proved('concrete')

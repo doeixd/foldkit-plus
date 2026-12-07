@@ -10,6 +10,7 @@ import { Option } from 'effect'
 import * as Node from '../node.js'
 import * as Str from '../ops/str.js'
 import type { Kind, Lowerer, Term, Z3, ZArith, ZBool, ZExpr } from './lower.js'
+import { Unsupported } from './lowerTypes.js'
 import type { Shape } from './shape.js'
 
 /** What the text rows take from the lowering they belong to. */
@@ -108,6 +109,12 @@ export const textReading = (kit: TextKit) => {
   const search =
     (op: Node.Op<'str.startsWith' | 'str.endsWith' | 'str.contains'>): Lowerer =>
     ([text, part], [textNode, partNode]) => {
+      if (
+        (text!.kind !== 'text' && text!.kind !== 'null') ||
+        (part!.kind !== 'text' && part!.kind !== 'null')
+      ) {
+        throw new Unsupported(`${op.id} on non-text operand (${text!.kind}, ${part!.kind})`)
+      }
       const a = knownText(textNode!)
       const b = knownText(partNode!)
       // A refusal (a NUL) is added by the caller from the operands.
@@ -115,7 +122,7 @@ export const textReading = (kit: TextKit) => {
         return present(z3.Bool.val(Node.apply(op, [a.value, b.value]) === true), 'bool')
       }
       // Every text begins with and contains the empty one.
-      if (Option.isSome(b) && b.value === '')
+      if (Option.isSome(b) && b.value === '' && text!.kind === 'text')
         return strict('bool', [text!, part!], z3.Bool.val(true))
       const key = `${op.id}:${Node.key(textNode!)}:${Node.key(partNode!)}`
       const known = opaque.has(key)
@@ -171,6 +178,12 @@ export const textReading = (kit: TextKit) => {
   const order =
     (op: Node.Op<'str.lt' | 'str.lte' | 'str.gt' | 'str.gte'>, reflexive: boolean): Lowerer =>
     ([left, right], [a, b]) => {
+      if (
+        (left!.kind !== 'text' && left!.kind !== 'null') ||
+        (right!.kind !== 'text' && right!.kind !== 'null')
+      ) {
+        throw new Unsupported(`${op.id} on non-text operand (${left!.kind}, ${right!.kind})`)
+      }
       const x = choicesOf(a!)
       const y = choicesOf(b!)
       if (Option.isSome(x) && Option.isSome(y)) {
@@ -183,7 +196,7 @@ export const textReading = (kit: TextKit) => {
         )
         return strict('bool', [left!, right!], value)
       }
-      if (Node.key(a!) === Node.key(b!)) {
+      if (Node.key(a!) === Node.key(b!) && left!.kind === 'text' && right!.kind === 'text') {
         return strict('bool', [left!, right!], z3.Bool.val(reflexive))
       }
       const key = `${op.id}:${Node.key(a!)}:${Node.key(b!)}`

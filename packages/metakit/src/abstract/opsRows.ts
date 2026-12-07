@@ -4,6 +4,7 @@ import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'
 import { proved, refuted, undecided } from './support.js'
 import type { PredicateOp, TermOp, ValueOp } from './opsTypes.js'
+import { isTextNode } from './values.js'
 
 /** Text a text operation gives: refused, rather than holding a NUL. */
 export const text: ValueOp = { _tag: 'Value', unportable: true }
@@ -14,14 +15,16 @@ export const textOrder = (op: Node.Op, reflexive: boolean): PredicateOp => ({
   unportable: true,
   neverNull: false,
   measures: none,
-  decide: ([a, b]) => {
+  decide: ([a, b], state) => {
     if (Node.$is('Lit')(a!) && Node.$is('Lit')(b!)) {
       const value = Node.apply(op, [a.value, b.value])
       if (value === true) return proved('concrete')
       if (value === false) return refuted()
     }
-    // The operands have values here: text sorts at itself.
-    if (Node.key(a!) === Node.key(b!)) return reflexive ? proved('concrete') : refuted()
+    // The operands have values here: text sorts at itself; non-text refuses ill-typed.
+    if (Node.key(a!) === Node.key(b!) && isTextNode(state, a!)) {
+      return reflexive ? proved('concrete') : refuted()
+    }
     return undecided('unsupported', `${op.id} undecided in Tier 3`, op.id)
   },
   assume: (_, state) => state.drop('unsupported', op.id),

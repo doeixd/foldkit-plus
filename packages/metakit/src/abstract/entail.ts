@@ -25,7 +25,7 @@ import {
   show,
   undecided,
 } from './support.js'
-import { notNaN, refusesNaN } from './values.js'
+import { isBooleanNode, notNaN, refusesNaN } from './values.js'
 import { ZERO } from './zone.js'
 
 const MAX_ROUNDS = 16
@@ -262,6 +262,9 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
         Option.some({ kind: 'unsupported', detail: `rows.${fold}` }),
       ),
     If: branch => {
+      if (!isBooleanNode(this, branch.cond)) {
+        return undecided('refused', 'if condition may not be boolean')
+      }
       const cond = this.decide(branch.cond)
       if (Verdict.isTrue(cond)) return this.decide(branch.then)
       if (Verdict.isFalse(cond)) return this.decide(branch.otherwise)

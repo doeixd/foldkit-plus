@@ -120,7 +120,10 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
       })
     },
     If: ({ cond, then, otherwise }) =>
-      this.hasValue(cond) && this.hasValue(then) && this.hasValue(otherwise),
+      isBooleanNode(this, cond) &&
+      this.hasValue(cond) &&
+      this.hasValue(then) &&
+      this.hasValue(otherwise),
     Match: match =>
       Option.match(this.scrutinized(match.on), {
         onNone: () => false,
