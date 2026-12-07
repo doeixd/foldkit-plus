@@ -346,11 +346,12 @@ const heldShapeKey = (value: unknown, depth = 0): string | undefined => {
     return inner === undefined ? undefined : `O(${inner})`
   }
   if (Array.isArray(value)) {
+    const parts: Array<string> = []
     for (let i = 0; i < value.length; i++) {
       const inner = heldShapeKey(value[i], depth + 1)
-      if (inner !== undefined) return `[${value.length}:${i}:${inner}]`
+      if (inner !== undefined) parts.push(`${i}:${inner}`)
     }
-    return undefined
+    return parts.length === 0 ? undefined : `[${value.length}:${parts.join(',')}]`
   }
   if (!isPlainRecord(value) || isOptionShape(value)) return undefined
   const parts: Array<string> = []
@@ -363,10 +364,10 @@ const heldShapeKey = (value: unknown, depth = 0): string | undefined => {
   return `{${tag}${parts.join(',')}}`
 }
 
-const tableTemplatesOf = (table: import('./keyedTable.js').KeyedTable): ReadonlyArray<unknown> => {
+const tableTemplatesOfRows = (rows: ReadonlyArray<unknown>): ReadonlyArray<unknown> => {
   const seen = new Set<string>()
   const templates: Array<unknown> = []
-  for (const row of table.toArray()) {
+  for (const row of rows) {
     const key = heldShapeKey(row)
     if (key === undefined || seen.has(key)) continue
     seen.add(key)
@@ -374,6 +375,18 @@ const tableTemplatesOf = (table: import('./keyedTable.js').KeyedTable): Readonly
   }
   return templates
 }
+
+const tableTemplatesOf = (table: import('./keyedTable.js').KeyedTable): ReadonlyArray<unknown> =>
+  tableTemplatesOfRows(table.toArray())
+
+const sameTagTemplate = (template: unknown, item: unknown): boolean =>
+  isPlainRecord(template) &&
+  isPlainRecord(item) &&
+  !isOptionShape(template) &&
+  !isOptionShape(item) &&
+  Object.hasOwn(template, '_tag') &&
+  Object.hasOwn(item, '_tag') &&
+  Object.is(template._tag, item._tag)
 
 const rebuildRowFromTable = (list: unknown, priorRow: unknown, row: unknown): unknown => {
   let current = priorRow === undefined ? row : rebuildExisting(priorRow, row)
@@ -441,16 +454,49 @@ const rebuildExisting = (prior: unknown, nextValue: unknown): unknown => {
     const rebuilt = rebuildExisting(priorInner, nextInner)
     return Object.is(rebuilt, nextInner) ? nextValue : { _tag: 'Some', value: rebuilt }
   }
-  if (Array.isArray(prior) && Array.isArray(nextValue) && prior.length === nextValue.length) {
-    let out: Array<unknown> | undefined
-    for (let i = 0; i < nextValue.length; i++) {
-      const rebuilt = rebuildExisting(prior[i], nextValue[i])
-      if (!Object.is(rebuilt, nextValue[i])) {
-        out ??= nextValue.slice()
-        out[i] = rebuilt
+  if (Array.isArray(prior) && Array.isArray(nextValue)) {
+    if (prior.length === nextValue.length) {
+      let out: Array<unknown> | undefined
+      let templates: ReadonlyArray<unknown> | undefined
+      for (let i = 0; i < nextValue.length; i++) {
+        const priorItem = prior[i]
+        const nextItem = nextValue[i]
+        let rebuilt = rebuildExisting(priorItem, nextItem)
+        if (
+          isPlainRecord(priorItem) &&
+          isPlainRecord(nextItem) &&
+          !isOptionShape(priorItem) &&
+          !isOptionShape(nextItem) &&
+          !sameVariant(priorItem, nextItem)
+        ) {
+          templates ??= tableTemplatesOfRows(prior)
+          for (const template of templates) {
+            if (sameTagTemplate(template, rebuilt)) rebuilt = rebuildExisting(template, rebuilt)
+          }
+        }
+        if (!Object.is(rebuilt, nextItem)) {
+          out ??= nextValue.slice()
+          out[i] = rebuilt
+        }
       }
+      return out ?? nextValue
     }
-    return out ?? nextValue
+    if (prior.length > 0) {
+      const templates = tableTemplatesOfRows(prior)
+      if (templates.length === 0) return nextValue
+      let out: Array<unknown> | undefined
+      for (let i = 0; i < nextValue.length; i++) {
+        let current = nextValue[i]
+        for (const template of templates) {
+          current = rebuildExisting(template, current)
+        }
+        if (!Object.is(current, nextValue[i])) {
+          out ??= nextValue.slice()
+          out[i] = current
+        }
+      }
+      return out ?? nextValue
+    }
   }
   if (
     isPlainRecord(prior) &&

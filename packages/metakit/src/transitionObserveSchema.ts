@@ -261,6 +261,106 @@ export const reviveOptions = (value: unknown): unknown => {
   return next ?? value
 }
 
+const optionShapeKey = (value: unknown, depth = 0): string | undefined => {
+  if (depth > 8 || value === null || typeof value !== 'object') return undefined
+  if (Option.isOption(value)) {
+    if (Option.isNone(value)) return 'O'
+    const inner = optionShapeKey(value.value, depth + 1)
+    return inner === undefined ? 'O' : `O(${inner})`
+  }
+  if (isHeldList(value)) {
+    const inner =
+      value.size > 0 ? optionShapeKey(Option.getOrUndefined(value.at(0)), depth + 1) : undefined
+    return inner === undefined ? undefined : `K:${value.keyField}(${inner})`
+  }
+  if (Array.isArray(value)) {
+    const parts: Array<string> = []
+    for (let i = 0; i < value.length; i++) {
+      const inner = optionShapeKey(value[i], depth + 1)
+      if (inner !== undefined) parts.push(`${i}:${inner}`)
+    }
+    return parts.length === 0 ? undefined : `[${value.length}:${parts.join(',')}]`
+  }
+  if (!isPlainRecord(value)) return undefined
+  const parts: Array<string> = []
+  for (const key of Object.keys(value)) {
+    const inner = optionShapeKey(value[key], depth + 1)
+    if (inner !== undefined) parts.push(`${key}:${inner}`)
+  }
+  if (parts.length === 0) return undefined
+  const tag = Object.hasOwn(value, '_tag') ? `@${String(value._tag)}:` : ''
+  return `{${tag}${parts.join(',')}}`
+}
+
+const templatesByKey = (
+  items: ReadonlyArray<unknown>,
+  keyOf: (value: unknown) => string | undefined,
+): ReadonlyArray<unknown> => {
+  const seen = new Set<string>()
+  const templates: Array<unknown> = []
+  for (const item of items) {
+    const key = keyOf(item)
+    if (key === undefined || seen.has(key)) continue
+    seen.add(key)
+    templates.push(item)
+  }
+  return templates
+}
+
+const sameTagTemplate = (template: unknown, item: unknown): boolean =>
+  isPlainRecord(template) &&
+  isPlainRecord(item) &&
+  Object.hasOwn(template, '_tag') &&
+  Object.hasOwn(item, '_tag') &&
+  Object.is(template._tag, item._tag)
+
+const revivePlainOptionsAgainst = (prior: unknown, value: unknown): unknown => {
+  if (Option.isOption(prior)) {
+    if (Option.isOption(value)) {
+      if (Option.isNone(value)) return value
+      const inner = Option.isSome(prior)
+        ? revivePlainOptionsAgainst(prior.value, value.value)
+        : value.value
+      return Object.is(inner, value.value) ? value : Option.some(inner)
+    }
+    if (isPlainRecord(value)) {
+      const count = Object.keys(value).length
+      if (count === 1 && isPlainNone(value)) return Option.none()
+      if (count === 2 && isPlainSome(value)) {
+        const inner = Option.isSome(prior)
+          ? revivePlainOptionsAgainst(prior.value, value.value)
+          : value.value
+        return Option.some(inner)
+      }
+    }
+    return value
+  }
+  if (Array.isArray(prior) && Array.isArray(value) && prior.length === value.length) {
+    let next: Array<unknown> | undefined
+    for (let i = 0; i < value.length; i++) {
+      const revived = revivePlainOptionsAgainst(prior[i], value[i])
+      if (!Object.is(revived, value[i])) {
+        next ??= value.slice()
+        next[i] = revived
+      }
+    }
+    return next ?? value
+  }
+  if (isPlainRecord(prior) && isPlainRecord(value) && sameVariant(prior, value)) {
+    let next: Record<string, unknown> | undefined
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(prior, key)) continue
+      const revived = revivePlainOptionsAgainst(prior[key], value[key])
+      if (!Object.is(revived, value[key])) {
+        next ??= { ...value }
+        setOwn(next, key, revived)
+      }
+    }
+    return next ?? value
+  }
+  return value
+}
+
 /** Revive `value` against `prior`: revives `{ _id: 'Option', ... }` and wire sentinels everywhere and plain `{ _tag: 'None' | 'Some' }` where `prior` holds an `Option`. */
 export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
   if (Option.isOption(prior)) {
@@ -293,16 +393,51 @@ export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
     }
     return reviveOptions(value)
   }
-  if (Array.isArray(prior) && Array.isArray(value) && prior.length === value.length) {
-    let next: Array<unknown> | undefined
-    for (let i = 0; i < value.length; i++) {
-      const revived = reviveAgainst(prior[i], value[i])
-      if (!Object.is(revived, value[i])) {
-        next ??= value.slice()
-        next[i] = revived
+  if (Array.isArray(prior) && Array.isArray(value)) {
+    if (prior.length === value.length) {
+      let next: Array<unknown> | undefined
+      let templates: ReadonlyArray<unknown> | undefined
+      for (let i = 0; i < value.length; i++) {
+        const priorItem = prior[i]
+        const nextItem = value[i]
+        let revived = reviveAgainst(priorItem, nextItem)
+        if (
+          isPlainRecord(priorItem) &&
+          isPlainRecord(nextItem) &&
+          !sameVariant(priorItem, nextItem)
+        ) {
+          templates ??= templatesByKey(prior, optionShapeKey)
+          for (const template of templates) {
+            if (sameTagTemplate(template, revived)) {
+              revived = revivePlainOptionsAgainst(template, revived)
+            }
+          }
+        }
+        if (!Object.is(revived, nextItem)) {
+          next ??= value.slice()
+          next[i] = revived
+        }
+      }
+      return next ?? value
+    }
+    if (prior.length > 0) {
+      const templates = templatesByKey(prior, optionShapeKey)
+      if (templates.length > 0) {
+        let next: Array<unknown> | undefined
+        for (let i = 0; i < value.length; i++) {
+          // Decode wire sentinels and `{ _id: 'Option' }` once before applying plain-Option templates.
+          let current = reviveOptions(value[i])
+          for (const template of templates) {
+            current = revivePlainOptionsAgainst(template, current)
+          }
+          if (!Object.is(current, value[i])) {
+            next ??= value.slice()
+            next[i] = current
+          }
+        }
+        return next ?? value
       }
     }
-    return next ?? value
   }
   if (isPlainRecord(prior) && isPlainRecord(value) && sameVariant(prior, value)) {
     const leaf = decodeWireLeaf(value)
@@ -340,11 +475,12 @@ const heldShapeKey = (value: unknown, depth = 0): string | undefined => {
     return inner === undefined ? undefined : `O(${inner})`
   }
   if (Array.isArray(value)) {
+    const parts: Array<string> = []
     for (let i = 0; i < value.length; i++) {
       const inner = heldShapeKey(value[i], depth + 1)
-      if (inner !== undefined) return `[${value.length}:${i}:${inner}]`
+      if (inner !== undefined) parts.push(`${i}:${inner}`)
     }
-    return undefined
+    return parts.length === 0 ? undefined : `[${value.length}:${parts.join(',')}]`
   }
   if (!isPlainRecord(value)) return undefined
   const parts: Array<string> = []
@@ -357,17 +493,11 @@ const heldShapeKey = (value: unknown, depth = 0): string | undefined => {
   return `{${tag}${parts.join(',')}}`
 }
 
-const heldTemplatesOf = (list: import('./pathStore.js').HeldList): ReadonlyArray<unknown> => {
-  const seen = new Set<string>()
-  const templates: Array<unknown> = []
-  for (const row of list.toArray()) {
-    const key = heldShapeKey(row)
-    if (key === undefined || seen.has(key)) continue
-    seen.add(key)
-    templates.push(row)
-  }
-  return templates
-}
+const heldTemplatesOfRows = (rows: ReadonlyArray<unknown>): ReadonlyArray<unknown> =>
+  templatesByKey(rows, heldShapeKey)
+
+const heldTemplatesOf = (list: import('./pathStore.js').HeldList): ReadonlyArray<unknown> =>
+  heldTemplatesOfRows(list.toArray())
 
 /** Rebuild a single row using `priorRow` when known, falling back to held-form templates from `list`. */
 export const rebuildHeldRowFromList = (list: unknown, priorRow: unknown, row: unknown): unknown => {
@@ -446,16 +576,47 @@ export const rebuildHeld = (prior: unknown, next: unknown): unknown => {
     return rebuilt
   }
   if (prior instanceof Set && Array.isArray(next)) return new Set(next)
-  if (Array.isArray(prior) && Array.isArray(next) && prior.length === next.length) {
-    let out: Array<unknown> | undefined
-    for (let i = 0; i < next.length; i++) {
-      const rebuilt = rebuildHeld(prior[i], next[i])
-      if (!Object.is(rebuilt, next[i])) {
-        out ??= next.slice()
-        out[i] = rebuilt
+  if (Array.isArray(prior) && Array.isArray(next)) {
+    if (prior.length === next.length) {
+      let out: Array<unknown> | undefined
+      let templates: ReadonlyArray<unknown> | undefined
+      for (let i = 0; i < next.length; i++) {
+        const priorItem = prior[i]
+        const nextItem = next[i]
+        let rebuilt = rebuildHeld(priorItem, nextItem)
+        if (
+          isPlainRecord(priorItem) &&
+          isPlainRecord(nextItem) &&
+          !sameVariant(priorItem, nextItem)
+        ) {
+          templates ??= heldTemplatesOfRows(prior)
+          for (const template of templates) {
+            if (sameTagTemplate(template, rebuilt)) rebuilt = rebuildHeld(template, rebuilt)
+          }
+        }
+        if (!Object.is(rebuilt, nextItem)) {
+          out ??= next.slice()
+          out[i] = rebuilt
+        }
       }
+      return out ?? next
     }
-    return out ?? next
+    if (prior.length > 0) {
+      const templates = heldTemplatesOfRows(prior)
+      if (templates.length === 0) return next
+      let out: Array<unknown> | undefined
+      for (let i = 0; i < next.length; i++) {
+        let current = next[i]
+        for (const template of templates) {
+          current = rebuildHeld(template, current)
+        }
+        if (!Object.is(current, next[i])) {
+          out ??= next.slice()
+          out[i] = current
+        }
+      }
+      return out ?? next
+    }
   }
   if (isPlainRecord(prior) && isPlainRecord(next) && sameVariant(prior, next)) {
     let out: Record<string, unknown> | undefined
