@@ -13,14 +13,11 @@ import {
   type Found,
   type Reads,
 } from './footprintWalk.js'
-import { keyPropertyOf } from './machineEachInput.js'
-import type { Placement } from './machineTypes.js'
 import * as Node from './node.js'
 import { isOp } from './ops/eq.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, type Place, type Segment } from './place.js'
 import { readsList, readsTargetOf } from './transitionPatch.js'
-import { isTransition } from './transitionRecorded.js'
 import type { Transition } from './transitionShape.js'
 import { Check } from './valueCheck.js'
 import { variantReads } from './variantWrite.js'
@@ -54,12 +51,82 @@ type AnyTransition = Pick<
   'when' | 'writes' | 'emits' | 'accepts'
 > & {
   readonly stateSchema?: Option.Option<Schema.Top>
-  readonly place?: Placement
 }
 
 const isContainerAst = (ast: SchemaAST.AST): boolean => {
   const current = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   return SchemaAST.isObjects(current) || SchemaAST.isArrays(current)
+}
+
+/**
+ * Ancestor prefixes of `target` under `rootAst` that may be absent, `Option`,
+ * or non-container, and therefore inspected by `writeAt` / `unwritableAt` at
+ * write time. Required container ancestors proven present by `rootAst` are skipped.
+ */
+export const uncertainAncestorPrefixes = (
+  rootAst: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+): ReadonlyArray<ReadonlyArray<string>> => {
+  if (target.length <= 1) return []
+  const prefixes: Array<ReadonlyArray<string>> = []
+  let current: ReadonlyArray<SchemaAST.AST> = absenceOf(rootAst).present
+  for (let index = 0; index < target.length - 1; index++) {
+    const segment = target[index]!
+    const next: Array<SchemaAST.AST> = []
+    let uncertain = current.length === 0
+    let matchedAny = false
+    for (const raw of current) {
+      const ast = SchemaAST.isSuspend(raw) ? raw.thunk() : raw
+      if (SchemaAST.isObjects(ast)) {
+        const prop = ast.propertySignatures.find(p => p.name === segment)
+        if (prop !== undefined) {
+          matchedAny = true
+          const info = absenceOf(prop.type)
+          if (
+            info.mayBeAbsent ||
+            info.present.length === 0 ||
+            !info.present.every(isContainerAst)
+          ) {
+            uncertain = true
+          }
+          next.push(...info.present)
+        } else if (ast.indexSignatures.length > 0) {
+          matchedAny = true
+          uncertain = true
+          for (const sig of ast.indexSignatures) next.push(...absenceOf(sig.type).present)
+        } else if (current.length === 1) {
+          uncertain = true
+        }
+        continue
+      }
+      if (SchemaAST.isArrays(ast)) {
+        const pos = Number(segment)
+        const fixed = Number.isInteger(pos) && pos >= 0 && pos < ast.elements.length
+        const element = fixed ? ast.elements[pos] : ast.rest[0]
+        if (element !== undefined) {
+          matchedAny = true
+          const info = absenceOf(element)
+          if (
+            !fixed ||
+            info.mayBeAbsent ||
+            info.present.length === 0 ||
+            !info.present.every(isContainerAst)
+          ) {
+            uncertain = true
+          }
+          next.push(...info.present)
+        } else {
+          uncertain = true
+        }
+        continue
+      }
+      uncertain = true
+    }
+    if (!matchedAny) uncertain = true
+    if (uncertain) prefixes.push(target.slice(0, index + 1))
+    current = next
+  }
+  return prefixes
 }
 
 /**
@@ -79,111 +146,9 @@ const ancestorReads = (
       for (let k = 1; k < target.length; k++) places.push(['state', ...target.slice(0, k)])
       continue
     }
-    let current: ReadonlyArray<SchemaAST.AST> = absenceOf(stateAst.value).present
-    for (let index = 0; index < target.length - 1; index++) {
-      const segment = target[index]!
-      const next: Array<SchemaAST.AST> = []
-      let uncertain = current.length === 0
-      let matchedAny = false
-      for (const raw of current) {
-        const ast = SchemaAST.isSuspend(raw) ? raw.thunk() : raw
-        if (SchemaAST.isObjects(ast)) {
-          const prop = ast.propertySignatures.find(p => p.name === segment)
-          if (prop !== undefined) {
-            matchedAny = true
-            const info = absenceOf(prop.type)
-            if (
-              info.mayBeAbsent ||
-              info.present.length === 0 ||
-              !info.present.every(isContainerAst)
-            ) {
-              uncertain = true
-            }
-            next.push(...info.present)
-          } else if (ast.indexSignatures.length > 0) {
-            matchedAny = true
-            uncertain = true
-            for (const sig of ast.indexSignatures) next.push(...absenceOf(sig.type).present)
-          } else if (current.length === 1) {
-            uncertain = true
-          }
-          continue
-        }
-        if (SchemaAST.isArrays(ast)) {
-          const pos = Number(segment)
-          const fixed = Number.isInteger(pos) && pos >= 0 && pos < ast.elements.length
-          const element = fixed ? ast.elements[pos] : ast.rest[0]
-          if (element !== undefined) {
-            matchedAny = true
-            const info = absenceOf(element)
-            if (
-              !fixed ||
-              info.mayBeAbsent ||
-              info.present.length === 0 ||
-              !info.present.every(isContainerAst)
-            ) {
-              uncertain = true
-            }
-            next.push(...info.present)
-          } else {
-            uncertain = true
-          }
-          continue
-        }
-        uncertain = true
-      }
-      if (!matchedAny) uncertain = true
-      if (uncertain) places.push(['state', ...target.slice(0, index + 1)])
-      current = next
+    for (const prefix of uncertainAncestorPrefixes(stateAst.value, target)) {
+      places.push(['state', ...prefix])
     }
-  }
-  return places
-}
-
-/**
- * Absent-capable ancestor and variant-tag reads from child transitions placed
- * under `Machine.each`, where nested writes become a row patch whose record
- * construction reads no ancestor when every field below it is written. Uses
- * the same `ancestorReads` and `variantReads` as plain transitions.
- */
-const placedWriteReads = (transition: AnyTransition): ReadonlyArray<Place> => {
-  const places: Array<Place> = []
-  let current: AnyTransition = transition
-  let statePrefix: ReadonlyArray<Segment> = ['state']
-  let inputPrefix: ReadonlyArray<string> = ['input']
-  while (current.place !== undefined) {
-    const { place } = current
-    const child = place.machine.transitions[place.tag]
-    if (!isTransition(child)) break
-    if (!place.each) {
-      statePrefix = [...statePrefix, ...place.at]
-      current = child
-      continue
-    }
-    const rowSegment: Segment = Option.match(place.key, {
-      onNone: () => EVERY,
-      onSome: field =>
-        Dynamic.Key({
-          field,
-          value: Node.Path({ segments: [...inputPrefix, field], ast: Option.none() }),
-        }),
-    })
-    statePrefix = [...statePrefix, ...place.at, rowSegment]
-    if (Option.isSome(place.key)) {
-      const keyField = place.key.value
-      if (
-        Option.exists(child.inputSchema, schema =>
-          Option.isSome(keyPropertyOf(schema.ast, keyField)),
-        )
-      ) {
-        inputPrefix = [...inputPrefix, 'input']
-      }
-    }
-    const ancestors = ancestorReads(child, Option.some(place.machine.stateSchema.ast))
-    for (const childPlace of [...variantReads(child), ...ancestors]) {
-      places.push([...statePrefix, ...childPlace.slice(1)])
-    }
-    current = child
   }
   return places
 }
@@ -289,7 +254,6 @@ export const of = (transition: AnyTransition): Footprint => {
   }
   for (const segments of variantReads(transition)) found.out({ place: segments, must: true })
   for (const place of ancestorReads(transition)) found.out({ place, must: true })
-  for (const place of placedWriteReads(transition)) found.out({ place, must: false })
   for (const read of [
     ...checked('input', transition.accepts.input),
     ...checked('supplied', transition.accepts.supplied),

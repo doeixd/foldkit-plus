@@ -12,6 +12,7 @@
  */
 import { Option, Result, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
+import { uncertainAncestorPrefixes } from './footprint.js'
 import * as Node from './node.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { formatValue } from './ops/format.js'
@@ -288,13 +289,50 @@ const firstEmitRefusal = (
   return undefined
 }
 
-/** Pack ordered write RHSs and child emits into a single `rows.value` node so `Node.mapRows` rewrites them. */
+/**
+ * Bound row paths read by `eachPatchFold`'s write-time checks (variant tags
+ * and absent-capable ancestors) so every node walker sees them through
+ * `rows.value` without depending on `transition.place`.
+ */
+const writeCheckReadNodes = (
+  writeChecks: ReadonlyArray<WriteCheck>,
+  rowAst: SchemaAST.AST,
+  binder: Node.Binder,
+): ReadonlyArray<Node.Node> => {
+  if (writeChecks.length === 0) return []
+  const seen = new Set<string>()
+  const nodes: Array<Node.Node> = []
+  const add = (segments: ReadonlyArray<string>): void => {
+    const key = JSON.stringify(segments)
+    if (seen.has(key)) return
+    seen.add(key)
+    nodes.push(Node.Path({ segments, ast: Option.none(), bound: binder }))
+  }
+  for (const check of writeChecks) {
+    if (Result.isFailure(check.variant)) {
+      for (let k = 1; k < check.target.length; k++) add(check.target.slice(0, k))
+      continue
+    }
+    const { checks, tagWrite } = check.variant.success
+    for (const entry of [...checks, ...Option.toArray(tagWrite)]) {
+      add([...entry.at, entry.tag])
+    }
+    for (const prefix of uncertainAncestorPrefixes(rowAst, check.target)) {
+      add(prefix)
+    }
+  }
+  return nodes
+}
+
+/** Pack ordered write RHSs, child emits, and write-check reads into `rows.value` so every walker and `Node.mapRows` sees them. */
 export const packEachPatch = (
   orderedWrites: ReadonlyArray<Node.Node>,
   writeChecks: ReadonlyArray<WriteCheck>,
   fieldHolds: ReadonlyMap<string, WriteHolds>,
   emits: ReadonlyArray<Transition.EmitSpec>,
   toElement: (node: Node.Node) => Node.Node,
+  rowAst: SchemaAST.AST,
+  binder: Node.Binder,
 ): { readonly plan: EachPatchPlan; readonly packedValue: Node.Node | undefined } => {
   const packedNodes: Array<Node.Node> = [...orderedWrites]
   const emitSpecs: Array<EachEmitSpec> = []
@@ -306,6 +344,8 @@ export const packEachPatch = (
       emitSpecs.push({ hasWhen, fieldCount: entry.fields.length })
     }
   }
+  // Trailing check paths sit after `orderedWrites` and `emits`: walkers read them via `rows.value`, while `patchElement` stops at `emits`.
+  packedNodes.push(...writeCheckReadNodes(writeChecks, rowAst, binder))
   const packedValue: Node.Node | undefined =
     packedNodes.length === 0
       ? undefined

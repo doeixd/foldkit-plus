@@ -343,6 +343,8 @@ const liftEachTransition = <Outer, Child, K extends string>(
     fieldHolds,
     transition.emits,
     toElement,
+    rowAst,
+    binder,
   )
   const fold = needsEachPatch ? eachPatchFold(plan, fieldHolds) : patchFold
   const writes: ReadonlyArray<Transition.WriteEquation<Outer, unknown, unknown, unknown>> =

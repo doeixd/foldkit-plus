@@ -61,14 +61,14 @@ export default [
   edit(
     'H3: ancestorReads ignores mayBeAbsent on NullOr/optionalKey/Option ancestors',
     '../src/footprint.ts',
-    'const info = absenceOf(prop.type)\n            if (\n              info.mayBeAbsent ||',
-    'const info = absenceOf(prop.type)\n            if (\n              false ||',
+    'const info = absenceOf(prop.type)\n          if (\n            info.mayBeAbsent ||',
+    'const info = absenceOf(prop.type)\n          if (\n            false ||',
   ),
   edit(
     'H3: ancestorReads emits required struct ancestors unconditionally',
     '../src/footprint.ts',
-    "if (uncertain) places.push(['state', ...target.slice(0, index + 1)])",
-    "places.push(['state', ...target.slice(0, index + 1)])",
+    'if (uncertain) prefixes.push(target.slice(0, index + 1))',
+    'prefixes.push(target.slice(0, index + 1))',
   ),
 
   // H4: footprint.ts

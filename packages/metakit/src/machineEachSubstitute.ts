@@ -10,6 +10,7 @@
 import { Option, Result, SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import { absenceOf } from './absence.js'
+import { uncertainAncestorPrefixes } from './footprint.js'
 import * as Node from './node.js'
 import { isOp } from './ops/eq.js'
 import { makeOp, recordFields } from './ops/rec.js'
@@ -63,28 +64,6 @@ const collectIndices = (tree: Tree, out: Array<number>): void => {
 }
 
 const unwrap = (ast: SchemaAST.AST): SchemaAST.AST => (SchemaAST.isSuspend(ast) ? ast.thunk() : ast)
-
-/** Whether any ancestor along `target` (excluding the leaf) in `rowAst` may be null/omitted or an Option. */
-const hasNullableAncestor = (rowAst: SchemaAST.AST, target: ReadonlyArray<string>): boolean => {
-  let asts: ReadonlyArray<SchemaAST.AST> = [rowAst]
-  for (const segment of target.slice(0, -1)) {
-    const next: Array<SchemaAST.AST> = []
-    for (const ast of asts) {
-      for (const member of present(unwrap(ast)).map(unwrap)) {
-        if (!SchemaAST.isObjects(member)) continue
-        const prop = member.propertySignatures.find(p => p.name === segment)
-        if (prop === undefined) continue
-        if (absenceOf(prop.type).mayBeAbsent || Option.isSome(Path.optionInner(prop.type))) {
-          return true
-        }
-        next.push(prop.type)
-      }
-    }
-    if (next.length === 0) return false
-    asts = next
-  }
-  return false
-}
 
 /** Whether `member` declares every top-level key of `tree`. */
 const declaresShallow = (member: SchemaAST.Objects, tree: Tree): boolean =>
@@ -329,7 +308,7 @@ export const substitute = <State>(
     if (
       variant.checks.length > 0 ||
       Option.isSome(variant.tagWrite) ||
-      hasNullableAncestor(rowAst, write.target)
+      uncertainAncestorPrefixes(rowAst, write.target).length > 0
     ) {
       writeChecks.push({
         target: write.target,

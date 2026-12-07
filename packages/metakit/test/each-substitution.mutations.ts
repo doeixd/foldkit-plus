@@ -13,8 +13,8 @@ export default [
     edits: [
       {
         file,
-        find: '        if (absenceOf(prop.type).mayBeAbsent || Option.isSome(Path.optionInner(prop.type))) {',
-        replace: '        if (false) {',
+        find: '      uncertainAncestorPrefixes(rowAst, write.target).length > 0',
+        replace: '      false',
       },
     ],
     tests,
