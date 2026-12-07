@@ -65,8 +65,8 @@ export default [
   edit(
     'Postgres casts a day to integer before a null month count decides',
     'sqlHas',
-    "    : q`(CASE WHEN ${joined(checks, ' OR ')} THEN NULL ELSE ${body} END)`",
-    '    : body',
+    "  return checks.length === 0 ? q`(${body})` : nullOnRefusal(joined(checks, ' OR '), body)",
+    '  return checks.length === 0 ? q`(${body})` : body',
   ),
   edit(
     'residualize soundness draws unseeded environments',

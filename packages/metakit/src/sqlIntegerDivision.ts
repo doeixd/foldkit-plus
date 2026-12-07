@@ -1,25 +1,37 @@
 /** The SQL lowering of integer division and remainder, which SQL computes by truncation where evaluation rounds as asked. */
+import { Result } from 'effect'
 import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
-import { isOnZero, isRoundingMode } from './ops/num.js'
+import { isOnZero, isRoundingMode, type OnZero } from './ops/num.js'
 import * as Node from './node.js'
-import { q, unsupported, type InternalLowerer } from './sqlPieces.js'
+import { q, unsupported, type InternalLowerer, type SqlUnsupportedError } from './sqlPieces.js'
 import { both } from './sqlBuilders.js'
+
+const readOnZero = (
+  id: 'num.div' | 'num.rem',
+  onZeroNode: Node.Node | undefined,
+  allowOmitted: boolean,
+): Result.Result<OnZero, SqlUnsupportedError> => {
+  if (allowOmitted && onZeroNode === undefined) return Result.succeed('refuse')
+  if (Node.$is('Lit')(onZeroNode) && isOnZero(onZeroNode.value)) {
+    return Result.succeed(onZeroNode.value)
+  }
+  return unsupported(`${id}: onZero policy is not a literal`)
+}
 
 export const lowerDiv: InternalLowerer = (args, ctx) => {
   const [nNode, dNode, modeNode, onZeroNode] = args
   if (!Node.$is('Lit')(modeNode) || !isRoundingMode(modeNode.value)) {
     return unsupported('num.div: rounding mode is not a literal')
   }
-  if (!Node.$is('Lit')(onZeroNode) || !isOnZero(onZeroNode.value)) {
-    return unsupported('num.div: onZero policy is not a literal')
-  }
+  const onZeroResult = readOnZero('num.div', onZeroNode, false)
+  if (Result.isFailure(onZeroResult)) return Result.fail(onZeroResult.failure)
   if (![nNode!, dNode!].every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))) {
     return unsupported(
       'num.div needs operands that are integers whatever the row holds: a Schema.Int, Decimal or Money column, or an integer literal',
     )
   }
   const mode = modeNode.value
-  const onZero = onZeroNode.value
+  const onZero = onZeroResult.success
   const literalDivisor =
     Node.$is('Lit')(dNode) && typeof dNode.value === 'number' && Number.isSafeInteger(dNode.value)
       ? dNode.value
@@ -57,8 +69,9 @@ export const lowerDiv: InternalLowerer = (args, ctx) => {
 
 export const lowerRem: InternalLowerer = (args, ctx) => {
   const [nNode, dNode, onZeroNode] = args
-  const onZero =
-    Node.$is('Lit')(onZeroNode) && isOnZero(onZeroNode.value) ? onZeroNode.value : 'refuse'
+  const onZeroResult = readOnZero('num.rem', onZeroNode, true)
+  if (Result.isFailure(onZeroResult)) return Result.fail(onZeroResult.failure)
+  const onZero = onZeroResult.success
   if (![nNode!, dNode!].every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))) {
     return unsupported(
       'num.rem needs operands that are integers whatever the row holds: a Schema.Int, Decimal or Money column, or an integer literal',

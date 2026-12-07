@@ -417,28 +417,26 @@ describe('H2: mayHoldNul screens SQLite NUL on untyped paths, foreign text ops, 
     lite.prepare(`INSERT INTO "h2_parts" VALUES (?, ?, ?)`).run('p1', 'o_nul', 'a\u0000b')
     lite.prepare(`INSERT INTO "h2_parts" VALUES (?, ?, ?)`).run('p2', 'o_ok', 'ab')
 
-    // 1. Untyped path
+    // 1. Untyped path: domain-checked text ops refuse unknown-kind paths (round 4 H5),
+    //    while fallback-only Match still screens NUL via mayHoldNul.
     const untyped = Path.of<{ readonly row: { readonly id: string; readonly s: string } }>().row
     const swUntyped = Str.startsWith(untyped.s, 'a')
     expect(
       Result.isFailure(Expr.evalResult(swUntyped, { row: { id: 'o_nul', s: 'a\u0000b' } })),
     ).toBe(true)
-    const w1 = Result.getOrThrow(Sql.toWhere(swUntyped, { dialect: 'sqlite' }))
+    expect(Result.isFailure(Sql.toWhere(swUntyped, { dialect: 'sqlite' }))).toBe(true)
+    expect(Result.isFailure(Sql.toValue(Str.len(untyped.s), { dialect: 'sqlite' }))).toBe(true)
+
+    const matchUntyped = Expr.matchOrElse(untyped.s, {}, true)
+    expect(
+      Result.isFailure(Expr.evalResult(matchUntyped, { row: { id: 'o_nul', s: 'a\u0000b' } })),
+    ).toBe(true)
+    const w1 = Result.getOrThrow(Sql.toWhere(matchUntyped, { dialect: 'sqlite' }))
     const got1 = lite
       .prepare(`SELECT "id" FROM "h2_owners" WHERE ${w1.text} ORDER BY "id"`)
       .all(...w1.params)
       .map(r => r['id'])
     expect(got1).toEqual(['o_ok'])
-
-    const lenUntyped = Str.len(untyped.s)
-    const v1 = Result.getOrThrow(Sql.toValue(lenUntyped, { dialect: 'sqlite' }))
-    const val1 = lite
-      .prepare(`SELECT "id", ${v1.text} AS "v" FROM "h2_owners" ORDER BY "id"`)
-      .all(...v1.params)
-    expect(val1.map(r => [r['id'], r['v']])).toEqual([
-      ['o_nul', null],
-      ['o_ok', 2],
-    ])
 
     // 2. Foreign op returning Schema.String
     const callChar = MakeChar(0)
@@ -554,13 +552,20 @@ describe('H3: mayBeNaN screens Postgres NaN on untyped paths, foreign number ops
       `INSERT INTO "h3_parts" VALUES ('p1', 'o_nan', 'NaN'::float8), ('p2', 'o_ok', 5)`,
     )
 
-    // 1. Untyped path
+    // 1. Untyped path: domain-checked Ord refuses unknown-kind paths (round 4 H5),
+    //    while Eq.among(untyped.n, [null]) still screens NaN via mayBeNaN.
     const untyped = Path.of<{ readonly row: { readonly id: string; readonly n: number } }>().row
     const pred1 = Bool.not(Ord.lt(untyped.n, 1))
     expect(Result.isFailure(Expr.evalResult(pred1, { row: { id: 'o_nan', n: Number.NaN } }))).toBe(
       true,
     )
-    const w1 = Result.getOrThrow(Sql.toWhere(pred1, { dialect: 'postgres' }))
+    expect(Result.isFailure(Sql.toWhere(pred1, { dialect: 'postgres' }))).toBe(true)
+
+    const amongNull = Eq.is(Eq.among(untyped.n, [null]), null)
+    expect(
+      Result.isFailure(Expr.evalResult(amongNull, { row: { id: 'o_nan', n: Number.NaN } })),
+    ).toBe(true)
+    const w1 = Result.getOrThrow(Sql.toWhere(amongNull, { dialect: 'postgres' }))
     const got1 = await pg.query<{ id: string }>(
       `SELECT "id" FROM "h3_owners" WHERE ${w1.text} ORDER BY "id"`,
       [...w1.params],

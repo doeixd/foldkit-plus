@@ -33,7 +33,7 @@ export default [
     edits: [
       {
         file: '../src/sqlShapes.ts',
-        find: "Node.isForeign(op)\n        ? foreignMayHoldNul(op)\n        : op.returns === 'operand' && args.some(mayHoldNul),",
+        find: "Node.isForeign(op)\n        ? foreignMayHoldNul(op, args)\n        : op.returns === 'operand' && args.some(mayHoldNul),",
         replace:
           "(op.returns === 'operand' || (Node.isForeign(op) && op.returns === 'text')) && args.some(mayHoldNul),",
       },
@@ -45,7 +45,7 @@ export default [
     edits: [
       {
         file: '../src/sqlShapes.ts',
-        find: "((fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul)) ||\n      (fold === 'reduce' && op !== undefined && foreignMayHoldNul(op)),",
+        find: "((fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul)) ||\n      (fold === 'reduce' &&\n        op !== undefined &&\n        op.returns === 'text' &&\n        (op.result === undefined ||\n          !astProvenNoNul(op.result.ast) ||\n          !reduceInputWithin(op, value) ||\n          Option.exists(value, mayHoldNul))),",
         replace: "(fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul),",
       },
     ],
@@ -67,7 +67,7 @@ export default [
     edits: [
       {
         file: '../src/sqlShapes.ts',
-        find: "Node.isForeign(op) ? foreignMayBeNaN(op) : op.returns === 'operand' && args.some(mayBeNaN),",
+        find: "Node.isForeign(op)\n        ? foreignMayBeNaN(op, args)\n        : op.returns === 'operand' && args.some(mayBeNaN),",
         replace: "!Node.isForeign(op) && op.returns === 'operand' && args.some(mayBeNaN),",
       },
     ],
@@ -78,7 +78,7 @@ export default [
     edits: [
       {
         file: '../src/sqlShapes.ts',
-        find: "((fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN)) ||\n      (fold === 'reduce' && op !== undefined && foreignMayBeNaN(op)),",
+        find: "((fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN)) ||\n      (fold === 'reduce' &&\n        op !== undefined &&\n        op.returns === 'number' &&\n        (op.result === undefined ||\n          !astProvenFinite(op.result.ast) ||\n          !reduceInputWithin(op, value) ||\n          Option.exists(value, mayBeNaN))),",
         replace:
           "(fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN),",
       },

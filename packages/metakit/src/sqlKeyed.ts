@@ -11,7 +11,7 @@ import { keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
 import { residualizeNode } from './ops/residualize.js'
 import * as Path from './path.js'
 import { isInteger, present } from './schemaAdmits.js'
-import { defaultRowPrefix, lowerKept, lowerNode } from './sqlLowering.js'
+import { defaultRowPrefix, lowerKept, lowerPredicate } from './sqlLowering.js'
 import {
   joined,
   literal,
@@ -281,7 +281,11 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
   const match = predicate(table, held.value)
   if (Result.isFailure(match)) return Result.fail(match.failure)
   const options = { dialect: declared.dialect, rowPrefix: defaultRowPrefix }
-  const guard = lowerNode(residualizeNode(transition.when.node, env), options)
+  const guard = lowerPredicate(
+    residualizeNode(transition.when.node, env),
+    options,
+    'transition.when',
+  )
   if (Result.isFailure(guard)) return Result.fail(guard.failure)
   const { render, params } = renderer({
     dialect: declared.dialect,

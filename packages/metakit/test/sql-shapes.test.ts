@@ -138,11 +138,11 @@ const cells = (row: Shp): Readonly<Record<string, unknown>> => ({
 })
 const groups = [...new Set(shpRows.map(each => each.grp))].sort()
 
-// Custom operations over the shaped columns: one of an integer, one of text.
+// Custom operations over the shaped columns: one of a finite number, one of text.
 const twice = Operation.define({
   id: 'shp.twice',
   version: 1,
-  args: [Schema.Int],
+  args: [Schema.Finite],
   returns: Schema.Int,
 })
 const width = Operation.define({
@@ -1242,42 +1242,18 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
       r2Cases++
     }
 
-    // H2 & H3: untyped paths over NUL (SQLite) and NaN (Postgres)
-    db.exec(`DROP TABLE IF EXISTS "shp_u"; CREATE TABLE "shp_u" ("id" TEXT PRIMARY KEY, "s" TEXT)`)
-    db.prepare(`INSERT INTO "shp_u" VALUES (?, ?)`).run('u_nul', 'a\u0000b')
-    db.prepare(`INSERT INTO "shp_u" VALUES (?, ?)`).run('u_ok', 'ab')
-    await pg.exec(
-      `DROP TABLE IF EXISTS "shp_u"; CREATE TABLE "shp_u" ("id" TEXT PRIMARY KEY, "n" DOUBLE PRECISION)`,
-    )
-    await pg.query(`INSERT INTO "shp_u" VALUES ('u_nan', 'NaN'::float8), ('u_ok', 5)`)
+    // H2 & H3 (updated in round 4 H5): untyped paths without a Schema AST are refused by domain checks
     const uRow = Path.of<{
       readonly row: { readonly id: string; readonly s: string; readonly n: number }
     }>().row
     for (const prefix of ['a', '']) {
       const sw = Str.startsWith(uRow.s, prefix)
-      const w = Result.getOrThrow(Sql.toWhere(sw, { dialect: 'sqlite' }))
-      expect(
-        db
-          .prepare(`SELECT "id" FROM "shp_u" WHERE ${w.text} ORDER BY "id"`)
-          .all(...w.params)
-          .map(r => r['id']),
-      ).toEqual(['u_ok'])
+      expect(Result.isFailure(Sql.toWhere(sw, { dialect: 'sqlite' }))).toBe(true)
       r2Cases++
     }
     for (const bound of [1, 10]) {
       const pred = Bool.not(Ord.lt(uRow.n, bound))
-      const w = Result.getOrThrow(Sql.toWhere(pred, { dialect: 'postgres' }))
-      const expected = [
-        { id: 'u_nan', n: Number.NaN },
-        { id: 'u_ok', n: 5 },
-      ]
-        .filter(r => Expr.holds(pred, { row: { ...r, s: '' } }))
-        .map(r => r.id)
-      const got = await pg.query<{ id: string }>(
-        `SELECT "id" FROM "shp_u" WHERE ${w.text} ORDER BY "id"`,
-        [...w.params],
-      )
-      expect(got.rows.map(r => r.id)).toEqual(expected)
+      expect(Result.isFailure(Sql.toWhere(pred, { dialect: 'postgres' }))).toBe(true)
       r2Cases++
     }
 
@@ -1331,5 +1307,131 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
       r2Cases += 4
     }
     expect(r2Cases).toBe(32)
+  })
+
+  it('agrees on fourth SQL soundness pass shapes (H1–H8, seed 202612064)', async () => {
+    let r4Cases = 0
+    const rng = seeded(202612064)
+    const pick = <A>(xs: ReadonlyArray<A>): A => xs[Math.floor(rng() * xs.length)]!
+
+    const EnumNul = Schema.Enum({ Bad: 'a\u0000b', Ok: 'ok' } as const)
+    const R4Row = Schema.Struct({
+      id: Schema.String,
+      f: Schema.Finite,
+      g: Schema.Finite,
+      i: Schema.Int,
+      t: Schema.String,
+      e: EnumNul,
+    })
+    type R4Type = typeof R4Row.Type
+    const r4 = Path.forEnv({ row: R4Row }).row
+
+    // H2: absorb over column-free body (Match/If -> null) meets string literal on Postgres
+    await pg.exec(`
+      DROP TABLE IF EXISTS "shp_r4";
+      CREATE TABLE "shp_r4" (
+        "id" TEXT PRIMARY KEY,
+        "f" DOUBLE PRECISION NOT NULL,
+        "g" DOUBLE PRECISION NOT NULL,
+        "i" BIGINT NOT NULL,
+        "t" TEXT NOT NULL,
+        "e" TEXT NOT NULL
+      );
+      INSERT INTO "shp_r4" VALUES
+        ('r1', '-0.0'::float8, 1.0, 1, 'Alpha', 'ok'),
+        ('r2', 2.5, '-0.0'::float8, 9007199254740991, 'Beta', 'ok');
+    `)
+    db.exec(`
+      DROP TABLE IF EXISTS "shp_r4";
+      CREATE TABLE "shp_r4" ("id" TEXT PRIMARY KEY, "f" REAL, "g" REAL, "i" INTEGER, "t" TEXT, "e" TEXT);
+      INSERT INTO "shp_r4" VALUES ('r1', 0.0, 1.0, 1, 'Alpha', 'a' || char(0) || 'b'), ('r2', 2.5, 0.0, 2, 'Beta', 'ok');
+    `)
+
+    const r4Rows: ReadonlyArray<R4Type> = [
+      { id: 'r1', f: -0, g: 1, i: 1, t: 'Alpha', e: 'ok' },
+      { id: 'r2', f: 2.5, g: -0, i: MAX, t: 'Beta', e: 'ok' },
+    ]
+    const matchNull = wrap<{ readonly row: R4Type }, string | null>(
+      Node.Match({
+        on: r4.t.node,
+        cases: [['Alpha', Node.Lit({ value: null })]],
+        otherwise: Option.none(),
+      }),
+    )
+    const ifNull = wrap<{ readonly row: R4Type }, string | null>(
+      Node.If({
+        cond: Ord.gt(Num.add(r4.i, 1), 0).node,
+        then: Node.Lit({ value: null }),
+        otherwise: Node.Lit({ value: null }),
+      }),
+    )
+    for (let k = 0; k < 6; k++) {
+      const expr = Eq.is(Expr.lit<string>(`lit_${k}`), pick([matchNull, ifNull]))
+      const w = Result.getOrThrow(Sql.toWhere(expr, { dialect: 'postgres' }))
+      const got = (
+        await pg.query<{ id: string }>(`SELECT "id" FROM "shp_r4" WHERE ${w.text} ORDER BY "id"`, [
+          ...w.params,
+        ])
+      ).rows.map(r => r.id)
+      const expected = r4Rows.filter(row => Expr.holds(expr, { row })).map(row => row.id)
+      expect(got).toEqual(expected)
+      r4Cases++
+    }
+
+    // H3: Postgres -0 normalization in Sql.toUpdate
+    const copyFloat = Transition.make({
+      state: R4Row,
+      input: Schema.Struct({}),
+      when: () => Expr.lit(true),
+      apply: ({ state }) => [Transition.set(state.g, state.f)],
+    })
+    const u = Result.getOrThrow(Sql.toUpdate('shp_r4', copyFloat, {}, { dialect: 'postgres' }))
+    await pg.query(u.text, [...u.params])
+    const gVal = (await pg.query<{ g: number }>(`SELECT "g" FROM "shp_r4" WHERE "id" = 'r1'`))
+      .rows[0]!.g
+    expect(Object.is(gVal, 0)).toBe(true)
+    r4Cases++
+
+    // H4, H5, H7, H8: refusals across both dialects
+    const badBool = wrap<{ readonly row: R4Type }, boolean>(r4.i.node)
+    const badRem = wrap<{ readonly row: R4Type }, number | null>(
+      Node.Call({
+        op: Num.remOp,
+        args: [r4.i.node, Node.Lit({ value: 2 }), Node.Lit({ value: 'bogus' })],
+      }),
+    )
+    const strictFin = Operation.define({
+      id: 'shp_r4.fin',
+      args: [Schema.Finite],
+      returns: Schema.Finite,
+    })
+    const wideNum = wrap<{ readonly row: Shp }, number>(s.f.node)
+    for (const dialect of dialects) {
+      expect(Result.isFailure(Sql.toWhere(badBool, { dialect }))).toBe(true)
+      expect(Result.isFailure(Sql.toValue(badRem, { dialect }))).toBe(true)
+      expect(Result.isFailure(Sql.toValue(strictFin(wideNum), { dialect, rowPrefix: s }))).toBe(
+        true,
+      )
+      r4Cases += 3
+    }
+
+    // H6: Schema.Enum with NUL screened on SQLite
+    for (const prefix of ['a', 'ok']) {
+      const expr = Str.startsWith(r4.e, prefix)
+      const w = Result.getOrThrow(Sql.toWhere(expr, { dialect: 'sqlite' }))
+      const got = db
+        .prepare(`SELECT "id" FROM "shp_r4" WHERE ${w.text} ORDER BY "id"`)
+        .all(...w.params)
+        .map(r => r['id'])
+      const expected = [
+        { id: 'r1', f: 0, g: 1, i: 1, t: 'Alpha', e: 'a\u0000b' as const },
+        { id: 'r2', f: 2.5, g: 0, i: 2, t: 'Beta', e: 'ok' as const },
+      ]
+        .filter(row => Expr.holds(expr, { row }))
+        .map(row => row.id)
+      expect(got).toEqual(expected)
+      r4Cases++
+    }
+    expect(r4Cases).toBe(15)
   })
 })

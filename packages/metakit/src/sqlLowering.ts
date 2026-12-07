@@ -30,9 +30,21 @@ import {
   type LoweringContext,
 } from './sqlPieces.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
-import { elementKind, unwrapGuardBody, matchAllowNull, operandKind } from './sqlShapes.js'
+import {
+  elementKind,
+  foreignCallArgsWithin,
+  matchAllowNull,
+  operandKind,
+  reduceInputWithin,
+  unwrapGuardBody,
+} from './sqlShapes.js'
 import { knownRefusal, absorb, matchTarget, eachRefusal } from './sqlRefusal.js'
-import { checkArgDomain, checkOperandKinds, refuseAbsorbed } from './sqlOperandKinds.js'
+import {
+  checkArgDomain,
+  checkOperandKinds,
+  describeOperand,
+  refuseAbsorbed,
+} from './sqlOperandKinds.js'
 import {
   relatedRows,
   eachContext,
@@ -78,6 +90,20 @@ export const lowerNode = (
 ): Lowered => lowerExpression(node, options, Option.none())
 
 type LoweringOptions = Omit<Parameters<typeof lowerNode>[1], 'observe'>
+
+/**
+ * Single emitter for boolean SQL predicate positions (`toWhere`, `toCheck`,
+ * `transition.when`, `rows.where`): checks that `node` has boolean domain
+ * before lowering in truth-observing context.
+ */
+export const lowerPredicate = (
+  node: Node.Node,
+  options: LoweringOptions,
+  context = 'predicate',
+): Lowered =>
+  Result.flatMap(checkArgDomain(context, node, 'boolean'), () =>
+    lowerNode(node, { ...options, observe: 'truth' }),
+  )
 
 /**
  * The SQL true where `node` refuses, for a place that would use the NULL a
@@ -243,6 +269,11 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
             Result.map(internalOps[op.id](args, ctx), markUntyped),
           )
         }
+        if (!foreignCallArgsWithin(op, args)) {
+          return unsupported(
+            `${Node.foreignName(op)}: an argument of it is not known to be within its argument Schema`,
+          )
+        }
         const call = (inner: LoweringContext): Lowered => {
           const lowered: Array<Sql> = []
           for (const arg of args) {
@@ -276,6 +307,8 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
         const guard = guardOf(matchNode)
         if (Option.isSome(guard)) {
           const { cond, body } = guard.value
+          const condDomain = checkArgDomain('guard', cond, 'boolean')
+          if (Result.isFailure(condDomain)) return Result.fail(condDomain.failure)
           if (ctx.covered) {
             return Result.map(ctx.lower(body, observe), b => typedArm(ctx.dialect, body, b))
           }
@@ -396,6 +429,15 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
         'rows.reduce over related rows requires an operation claiming commutative, associative, and a two-sided identity',
       )
     }
+    if (Option.isSome(rows.value) && !reduceInputWithin(related.op, rows.value)) {
+      return unsupported(
+        `rows.reduce over "${Node.foreignName(related.op)}": element "${describeOperand(rows.value.value)}" is not proven within its declared argument Schema`,
+      )
+    }
+  }
+  if (Option.isSome(rows.where)) {
+    const whereDomain = checkArgDomain('rows.where', rows.where.value, 'boolean')
+    if (Result.isFailure(whereDomain)) return Result.fail(whereDomain.failure)
   }
   const quantified = related.fold === 'any' || related.fold === 'every'
   const each = eachContext(ctx, lowerEach, rows.binder)
@@ -416,19 +458,31 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
       ? Result.succeed([])
       : bodyCheck(rows.value, numericFold(rows.fold.id))
   if (Result.isFailure(valueCheck)) return valueCheck
-  const lowerPart = (part: Option.Option<Node.Node>, observe: SqlObserve, check: Sql) =>
+  const lowerPart = (
+    part: Option.Option<Node.Node>,
+    observe: SqlObserve,
+    check: Sql,
+    allowCovered = true,
+  ) =>
     Option.match(part, {
       onNone: () => Result.succeed(Option.none<Sql>()),
       onSome: each =>
-        Result.map(lowerEach(rows.binder, each, observe, ctx.covered || check.length > 0), sql =>
-          Option.some(
-            observe === 'truth' || numericFold(rows.fold.id)
-              ? typedArm(ctx.dialect, each, sql)
-              : sql,
-          ),
+        Result.map(
+          lowerEach(rows.binder, each, observe, allowCovered && (ctx.covered || check.length > 0)),
+          sql =>
+            Option.some(
+              observe === 'truth' || numericFold(rows.fold.id)
+                ? typedArm(ctx.dialect, each, sql)
+                : sql,
+            ),
         ),
     })
-  const where = lowerPart(rows.where, 'truth', whereCheck.success)
+  const where = lowerPart(
+    rows.where,
+    'truth',
+    whereCheck.success,
+    !quantified || whereCheck.success.length > 0,
+  )
   if (Result.isFailure(where)) return Result.fail(where.failure)
   const test = Option.getOrElse(where.success, () => [])
   if (quantified && whereCheck.success.length > 0) {

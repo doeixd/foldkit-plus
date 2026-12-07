@@ -1,11 +1,12 @@
 /** What a node can do, read from its shape: whether it can refuse, hold NUL, or be NaN. */
-import { Option, SchemaAST } from 'effect'
+import { Match, Option, SchemaAST, type Schema } from 'effect'
 import { guardOf } from './fnGuard.js'
-import { isIntegerOperand } from './ops/integerTerm.js'
+import { isAlwaysInteger, isIntegerOperand } from './ops/integerTerm.js'
 import { cannotRefuse, isSafeRead, kindOf, maxAbsOfAst } from './ops/kind.js'
-import { isFiniteNumber, isText, present } from './schemaAdmits.js'
+import { declaresNoNul, isFiniteNumber, isInteger, isText, present } from './schemaAdmits.js'
+import { NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
 import { readerAst } from './pathSchema.js'
-import { isRoundingMode } from './ops/num.js'
+import { isOnZero, isRoundingMode } from './ops/num.js'
 import * as Node from './node.js'
 
 const presentReader = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
@@ -111,6 +112,26 @@ const isSafeIntReadOrNull = (node: Node.Node): boolean =>
     ? typeof node.value === 'number' && Number.isSafeInteger(node.value)
     : Node.$is('Path')(node) && isSafeRead(node))
 
+/** Whether a `num.div` or `num.rem` call has valid literal policy arguments and cannot divide by zero. */
+export const integerDivisionSafe = (
+  opId: 'num.div' | 'num.rem',
+  args: ReadonlyArray<Node.Node>,
+): boolean => {
+  const [, dNode] = args
+  const onZeroNode = opId === 'num.div' ? args[3] : args[2]
+  const modeOk = opId === 'num.rem' || (Node.$is('Lit')(args[2]) && isRoundingMode(args[2].value))
+  const onZeroOk =
+    (opId === 'num.rem' && onZeroNode === undefined) ||
+    (Node.$is('Lit')(onZeroNode) && isOnZero(onZeroNode.value))
+  const zeroSafe =
+    (Node.$is('Lit')(onZeroNode) && onZeroNode.value === 'null') ||
+    (Node.$is('Lit')(dNode) &&
+      typeof dNode.value === 'number' &&
+      Number.isSafeInteger(dNode.value) &&
+      dNode.value !== 0)
+  return modeOk && onZeroOk && zeroSafe
+}
+
 /**
  * Whether evaluating `node` can return a `Refusal` (which SQL represents as `NULL`).
  * Reading a column (`Path`) never refuses itself, and SQL screens NUL/NaN at the
@@ -170,18 +191,8 @@ export const mayRefuse = (node: Node.Node): boolean => {
       }
       if (op.id === 'num.div' || op.id === 'num.rem') {
         const [nNode, dNode] = args
-        const onZeroNode = op.id === 'num.div' ? args[3] : args[2]
-        const modeOk =
-          op.id === 'num.rem' || (Node.$is('Lit')(args[2]) && isRoundingMode(args[2].value))
-        const zeroSafe =
-          (Node.$is('Lit')(onZeroNode) && onZeroNode.value === 'null') ||
-          (Node.$is('Lit')(dNode) &&
-            typeof dNode.value === 'number' &&
-            Number.isSafeInteger(dNode.value) &&
-            dNode.value !== 0)
         return !(
-          modeOk &&
-          zeroSafe &&
+          integerDivisionSafe(op.id, args) &&
           nNode !== undefined &&
           dNode !== undefined &&
           isSafeRead(nNode) &&
@@ -262,7 +273,7 @@ export const isBoundedSafe = (node: Node.Node): boolean =>
       node.op.id === 'num.neg' ||
       (arithmeticOperators.has(node.op.id) && !node.args.every(Node.$is('Lit')))))
 
-/** Whether a value of `ast` can be text holding a NUL: a template literal's text parts included. */
+/** Whether a value of `ast` can be text holding a NUL: template literals and string enums included. */
 const astMayHoldNul = (ast: SchemaAST.AST): boolean =>
   present(ast).some(
     member =>
@@ -270,11 +281,21 @@ const astMayHoldNul = (ast: SchemaAST.AST): boolean =>
       (SchemaAST.isTemplateLiteral(member) && member.parts.some(astMayHoldNul)) ||
       (SchemaAST.isLiteral(member) &&
         typeof member.literal === 'string' &&
-        member.literal.includes('\u0000')),
+        member.literal.includes('\u0000')) ||
+      (SchemaAST.isEnum(member) &&
+        member.enums.some(([, value]) => typeof value === 'string' && value.includes('\u0000'))),
   )
 
 const astMayBeNaN = (ast: SchemaAST.AST): boolean =>
-  present(ast).some(member => SchemaAST.isNumber(member) && !isFiniteNumber(member))
+  present(ast).some(
+    member =>
+      (SchemaAST.isNumber(member) && !isFiniteNumber(member)) ||
+      (SchemaAST.isLiteral(member) &&
+        typeof member.literal === 'number' &&
+        !Number.isFinite(member.literal)) ||
+      (SchemaAST.isEnum(member) &&
+        member.enums.some(([, value]) => typeof value === 'number' && !Number.isFinite(value))),
+  )
 
 const astProvenNoNul = (ast: SchemaAST.AST): boolean => {
   const members = present(ast)
@@ -285,7 +306,12 @@ const astProvenNoNul = (ast: SchemaAST.AST): boolean => {
         isText(member) ||
         (SchemaAST.isLiteral(member) &&
           typeof member.literal === 'string' &&
-          !member.literal.includes('\u0000')),
+          !member.literal.includes('\u0000')) ||
+        (SchemaAST.isEnum(member) &&
+          member.enums.length > 0 &&
+          member.enums.every(
+            ([, value]) => typeof value === 'string' && !value.includes('\u0000'),
+          )),
     )
   )
 }
@@ -299,16 +325,194 @@ const astProvenFinite = (ast: SchemaAST.AST): boolean => {
         isFiniteNumber(member) ||
         (SchemaAST.isLiteral(member) &&
           typeof member.literal === 'number' &&
-          Number.isFinite(member.literal)),
+          Number.isFinite(member.literal)) ||
+        (SchemaAST.isEnum(member) &&
+          member.enums.length > 0 &&
+          member.enums.every(([, value]) => typeof value === 'number' && Number.isFinite(value))),
     )
   )
 }
 
-const foreignMayHoldNul = (op: Node.ForeignOp): boolean =>
-  op.returns === 'text' && (op.result === undefined || !astProvenNoNul(op.result.ast))
+const flattenChecks = (
+  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
+): ReadonlyArray<SchemaAST.Check<unknown>> =>
+  (checks ?? []).flatMap(check =>
+    Match.valueTags(check, {
+      FilterGroup: group => flattenChecks(group.checks),
+      Filter: () => [check],
+    }),
+  )
 
-const foreignMayBeNaN = (op: Node.ForeignOp): boolean =>
-  op.returns === 'number' && (op.result === undefined || !astProvenFinite(op.result.ast))
+const sameSchemaCheck = (
+  have: SchemaAST.Check<unknown>,
+  need: SchemaAST.Check<unknown>,
+): boolean => {
+  if (have === need) return true
+  const h = have.annotations?.representation
+  const n = need.annotations?.representation
+  if (h?.id === undefined || n?.id === undefined || h.id !== n.id) return false
+  return JSON.stringify(h.payload ?? null) === JSON.stringify(n.payload ?? null)
+}
+
+const memberWithinTarget = (
+  member: SchemaAST.AST,
+  target: SchemaAST.AST,
+  check: (value: unknown) => boolean,
+): boolean => {
+  if (member === target) return true
+  if (SchemaAST.isUnion(target)) {
+    return target.types.some(t => memberWithinTarget(member, t, check))
+  }
+  if (SchemaAST.isLiteral(member)) return check(member.literal)
+  if (SchemaAST.isEnum(member)) {
+    return member.enums.length > 0 && member.enums.every(([, value]) => check(value))
+  }
+  if (member._tag !== target._tag) return false
+  if (SchemaAST.isNumber(member) || SchemaAST.isString(member) || SchemaAST.isBoolean(member)) {
+    const have = flattenChecks(member.checks)
+    const need = flattenChecks(target.checks)
+    return need.every(req => have.some(candidate => sameSchemaCheck(candidate, req)))
+  }
+  return false
+}
+
+const onlyNumericKinds = (ast: SchemaAST.AST, allowed: ReadonlyArray<'finite' | 'int'>): boolean =>
+  SchemaAST.isNumber(ast) &&
+  flattenChecks(ast.checks).every(check =>
+    Option.exists(readNumericCheck(check), numeric =>
+      NumericCheck.$is('Kind')(numeric) ? allowed.includes(numeric.kind) : false,
+    ),
+  )
+
+const targetAcceptsNumber = (target: SchemaAST.AST, integer: boolean, finite: boolean): boolean =>
+  present(target).some(member => {
+    if (!SchemaAST.isNumber(member)) return false
+    if (integer) return onlyNumericKinds(member, ['finite', 'int'])
+    if (finite) return onlyNumericKinds(member, ['finite'])
+    return flattenChecks(member.checks).length === 0
+  })
+
+const targetAcceptsText = (target: SchemaAST.AST, noNul: boolean): boolean =>
+  present(target).some(member => {
+    if (!SchemaAST.isString(member)) return false
+    return noNul
+      ? flattenChecks(member.checks).every(declaresNoNul)
+      : flattenChecks(member.checks).length === 0
+  })
+
+const targetAcceptsBoolean = (target: SchemaAST.AST): boolean =>
+  present(target).some(
+    member => SchemaAST.isBoolean(member) && flattenChecks(member.checks).length === 0,
+  )
+
+const astFitsTarget = (
+  source: SchemaAST.AST,
+  target: SchemaAST.AST,
+  check: (value: unknown) => boolean,
+): boolean => {
+  if (source === target) return true
+  const members = present(source)
+  if (members.length === 0) return true
+  return members.every(member => {
+    if (memberWithinTarget(member, target, check)) return true
+    if (isInteger(member)) return targetAcceptsNumber(target, true, true)
+    if (isFiniteNumber(member)) return targetAcceptsNumber(target, false, true)
+    if (isText(member)) return targetAcceptsText(target, true)
+    return false
+  })
+}
+
+/**
+ * Whether every value `node` may evaluate to (other than `null` or a refusal,
+ * which `applyForeign` handles before `checkArgs`) is proven to fit `target`.
+ */
+export const nodeFitsForeignArg = (
+  node: Node.Node,
+  target: Schema.Top,
+  check: Node.ForeignSchemaCheck,
+): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) =>
+      value === null || value === undefined || Node.isRefusal(value) || check.is(value),
+    Path: ({ ast }) => Option.exists(ast, source => astFitsTarget(source, target.ast, check.is)),
+    If: ({ then, otherwise }) =>
+      nodeFitsForeignArg(then, target, check) && nodeFitsForeignArg(otherwise, target, check),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => nodeFitsForeignArg(arm, target, check)) &&
+      Option.match(otherwise, {
+        onNone: () => true,
+        onSome: arm => nodeFitsForeignArg(arm, target, check),
+      }),
+    Opaque: () => false,
+    Call: ({ op, args }) => {
+      if (Node.isForeign(op)) {
+        return (
+          op.result !== undefined &&
+          foreignCallArgsWithin(op, args) &&
+          astFitsTarget(op.result.ast, target.ast, check.is)
+        )
+      }
+      if (op.id === 'null.coalesce') {
+        return args.every(arg => nodeFitsForeignArg(arg, target, check))
+      }
+      const callKind = operandKind(node)
+      if (callKind === 'number') return targetAcceptsNumber(target.ast, isAlwaysInteger(node), true)
+      if (callKind === 'text') return targetAcceptsText(target.ast, true)
+      if (callKind === 'boolean') return targetAcceptsBoolean(target.ast)
+      return false
+    },
+    Rows: ({ fold: { id: fold }, value, op }) => {
+      if (fold === 'any' || fold === 'every') return targetAcceptsBoolean(target.ast)
+      if (fold === 'count' || fold === 'sum') return targetAcceptsNumber(target.ast, true, true)
+      if (fold === 'min' || fold === 'max') {
+        return targetAcceptsNumber(target.ast, isAlwaysInteger(node), true)
+      }
+      if (fold === 'reduce' && op !== undefined && op.result !== undefined) {
+        return reduceInputWithin(op, value) && astFitsTarget(op.result.ast, target.ast, check.is)
+      }
+      return false
+    },
+  })
+
+/** Whether every argument of a foreign call is proven within `op.args`. */
+export const foreignCallArgsWithin = (
+  op: Node.ForeignOp,
+  args: ReadonlyArray<Node.Node>,
+): boolean => {
+  if (op.args === undefined || op.checkArgs === undefined) return true
+  return (
+    args.length === op.args.length &&
+    args.every((arg, i) => nodeFitsForeignArg(arg, op.args![i]!, op.checkArgs![i]!))
+  )
+}
+
+/** Whether a `rows.reduce` element expression (and declared identity) is proven within `op.args`. */
+export const reduceInputWithin = (op: Node.ForeignOp, value: Option.Option<Node.Node>): boolean => {
+  if (op.args === undefined || op.checkArgs === undefined) return true
+  if (op.args.length !== 2 || op.checkArgs.length !== 2 || Option.isNone(value)) return false
+  const identity = op.claims?.identity
+  if (
+    identity !== undefined &&
+    !nodeFitsForeignArg(Node.Lit({ value: identity.value }), op.args[0]!, op.checkArgs[0]!)
+  ) {
+    return false
+  }
+  return nodeFitsForeignArg(value.value, op.args[1]!, op.checkArgs[1]!)
+}
+
+const foreignMayHoldNul = (op: Node.ForeignOp, args: ReadonlyArray<Node.Node>): boolean =>
+  op.returns === 'text' &&
+  (op.result === undefined ||
+    !astProvenNoNul(op.result.ast) ||
+    !foreignCallArgsWithin(op, args) ||
+    args.some(mayHoldNul))
+
+const foreignMayBeNaN = (op: Node.ForeignOp, args: ReadonlyArray<Node.Node>): boolean =>
+  op.returns === 'number' &&
+  (op.result === undefined ||
+    !astProvenFinite(op.result.ast) ||
+    !foreignCallArgsWithin(op, args) ||
+    args.some(mayBeNaN))
 
 /** Whether `node` can evaluate to text holding a NUL character on SQLite. */
 export const mayHoldNul = (node: Node.Node): boolean =>
@@ -317,7 +521,7 @@ export const mayHoldNul = (node: Node.Node): boolean =>
     Path: ({ ast }) => Option.match(ast, { onNone: () => true, onSome: astMayHoldNul }),
     Call: ({ op, args }) =>
       Node.isForeign(op)
-        ? foreignMayHoldNul(op)
+        ? foreignMayHoldNul(op, args)
         : op.returns === 'operand' && args.some(mayHoldNul),
     If: ({ then, otherwise }) => mayHoldNul(then) || mayHoldNul(otherwise),
     Match: ({ cases, otherwise }) =>
@@ -325,7 +529,13 @@ export const mayHoldNul = (node: Node.Node): boolean =>
     Opaque: () => false,
     Rows: ({ fold: { id: fold }, value, op }) =>
       ((fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul)) ||
-      (fold === 'reduce' && op !== undefined && foreignMayHoldNul(op)),
+      (fold === 'reduce' &&
+        op !== undefined &&
+        op.returns === 'text' &&
+        (op.result === undefined ||
+          !astProvenNoNul(op.result.ast) ||
+          !reduceInputWithin(op, value) ||
+          Option.exists(value, mayHoldNul))),
   })
 
 /** Whether `node` can evaluate to NaN on Postgres. */
@@ -334,14 +544,22 @@ export const mayBeNaN = (node: Node.Node): boolean =>
     Lit: () => false,
     Path: ({ ast }) => Option.match(ast, { onNone: () => true, onSome: astMayBeNaN }),
     Call: ({ op, args }) =>
-      Node.isForeign(op) ? foreignMayBeNaN(op) : op.returns === 'operand' && args.some(mayBeNaN),
+      Node.isForeign(op)
+        ? foreignMayBeNaN(op, args)
+        : op.returns === 'operand' && args.some(mayBeNaN),
     If: ({ then, otherwise }) => mayBeNaN(then) || mayBeNaN(otherwise),
     Match: ({ cases, otherwise }) =>
       cases.some(([, branch]) => mayBeNaN(branch)) || Option.exists(otherwise, mayBeNaN),
     Opaque: () => false,
     Rows: ({ fold: { id: fold }, value, op }) =>
       ((fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN)) ||
-      (fold === 'reduce' && op !== undefined && foreignMayBeNaN(op)),
+      (fold === 'reduce' &&
+        op !== undefined &&
+        op.returns === 'number' &&
+        (op.result === undefined ||
+          !astProvenFinite(op.result.ast) ||
+          !reduceInputWithin(op, value) ||
+          Option.exists(value, mayBeNaN))),
   })
 
 export const integerArithmetic = (args: ReadonlyArray<Node.Node>): boolean =>
@@ -371,7 +589,7 @@ const joinKinds = (kinds: ReadonlyArray<OperandKind>): OperandKind => {
   return known.size === 1 ? [...known][0]! : 'unknown'
 }
 
-const ofAst = (ast: SchemaAST.AST): OperandKind =>
+export const astOperandKind = (ast: SchemaAST.AST): OperandKind =>
   joinKinds(
     present(ast).map(member => {
       if (SchemaAST.isNumber(member)) return 'number'
@@ -388,7 +606,8 @@ const ofAst = (ast: SchemaAST.AST): OperandKind =>
 export const operandKind = (node: Node.Node): OperandKind =>
   Node.$match(node, {
     Lit: ({ value }) => ofValue(value),
-    Path: ({ ast }) => Option.match(ast, { onNone: (): OperandKind => 'unknown', onSome: ofAst }),
+    Path: ({ ast }) =>
+      Option.match(ast, { onNone: (): OperandKind => 'unknown', onSome: astOperandKind }),
     Call: ({ op, args }) =>
       op.returns === 'operand'
         ? joinKinds(args.map(operandKind))
@@ -423,7 +642,9 @@ export const elementKind = (node: Node.Node): OperandKind => {
   const members = presentReader(node.ast.value)
   if (!members.every(SchemaAST.isArrays)) return 'unknown'
   return joinKinds(
-    members.flatMap(member => [...member.elements, ...member.rest]).map(element => ofAst(element)),
+    members
+      .flatMap(member => [...member.elements, ...member.rest])
+      .map(element => astOperandKind(element)),
   )
 }
 
@@ -444,9 +665,7 @@ export const elementHazards = (
       : []
   return {
     nul: elements.some(astMayHoldNul),
-    nonFinite: elements.some(element =>
-      present(element).some(member => SchemaAST.isNumber(member) && !isFiniteNumber(member)),
-    ),
+    nonFinite: elements.some(astMayBeNaN),
   }
 }
 

@@ -66,8 +66,15 @@ describe('H1: Postgres arithmetic widening on Schema.Literals([ints]) and union-
   })
   type RowType = typeof Row.Type
   const P = Path.forEnv({ row: Row }).row
-  const phaseCnt = Path.compose(P.phase, Path.make<RowType['phase'], number | null>(['cnt']))
-  const phaseBig = Path.compose(P.phase, Path.make<RowType['phase'], number | null>(['big']))
+  // Typed union-variant paths (Schema.Finite on an INTEGER/BIGINT column exercises non-integer widening)
+  const phaseCnt = Path.compose(
+    P.phase,
+    Path.make<RowType['phase'], number | null>(['cnt'], Option.some(Schema.Finite.ast)),
+  )
+  const phaseBig = Path.compose(
+    P.phase,
+    Path.make<RowType['phase'], number | null>(['big'], Option.some(Schema.Finite.ast)),
+  )
 
   const rows: ReadonlyArray<RowType> = [
     {
@@ -815,30 +822,23 @@ describe('H6 & H7: SQLite COLLATE BINARY on relatedSubquery joins, untyped Match
       s: sqText('s').notNull(),
       r: sqText('r').notNull(),
     })
-    const orm = drizzleSqlite({ client: lite })
     const Untyped = Path.of<{
       readonly row: { readonly id: string; readonly s: string; readonly r: string }
     }>().row
 
-    for (const [label, expr, expected] of [
-      ['NOCASE untyped Match', Expr.match(Untyped.s, { Alpha: true }), ['r2']],
-      ['RTRIM untyped Match', Expr.match(Untyped.r, { Beta: true }), ['r2']],
+    for (const [label, expr] of [
+      ['NOCASE untyped Match', Expr.match(Untyped.s, { Alpha: true })],
+      ['RTRIM untyped Match', Expr.match(Untyped.r, { Beta: true })],
     ] as const) {
-      const frag = Result.getOrThrow(Sql.toWhere(expr, { dialect: 'sqlite' }))
-      const sqlIds = lite
-        .prepare(`SELECT "id" FROM "h7_m" WHERE ${frag.text} ORDER BY "id"`)
-        .all(...runSqliteParams(frag.params))
-        .map(r => String(r['id']))
-      expect(sqlIds, `Sql.toWhere ${label}`).toEqual(expected)
-
-      const dw = Result.getOrThrow(Drizzle.toWhere(expr, sqTbl, { dialect: 'sqlite' }))
-      const drIds = orm
-        .select({ id: sqTbl.id })
-        .from(sqTbl)
-        .where(dw)
-        .all()
-        .map(r => r.id)
-      expect(drIds.sort(), `Drizzle.toWhere ${label}`).toEqual(expected)
+      // Round 4 H5: untyped Match subjects without a Schema AST are refused rather than assumed text.
+      expect(
+        Result.isFailure(Sql.toWhere(expr, { dialect: 'sqlite' })),
+        `Sql.toWhere ${label}`,
+      ).toBe(true)
+      expect(
+        Result.isFailure(Drizzle.toWhere(expr, sqTbl, { dialect: 'sqlite' })),
+        `Drizzle.toWhere ${label}`,
+      ).toBe(true)
     }
   })
 

@@ -32,7 +32,7 @@ import { sqliteCollation, unsupported } from './sqlPieces.js'
 import {
   lowerCheck,
   lowerUpdate,
-  lowerWhere,
+  lowerWherePredicate,
   namingTransition,
   totalUnder,
   updateGuard,
@@ -324,7 +324,7 @@ export const toWhere = <Env>(
     relations: options?.relations,
   })
   return Result.flatMap(
-    lowerWhere(expr, {
+    lowerWherePredicate(expr, {
       dialect,
       rowPrefix: options?.rowPrefix ?? defaultRowPrefix,
       env: options?.env,

@@ -37,7 +37,7 @@ export default [
   ),
   lowerMut(
     'lose refusal propagation through integer division',
-    "      const integerDivision = op.id === 'num.div' || op.id === 'num.rem'",
+    "      const integerDivision =\n        (op.id === 'num.div' || op.id === 'num.rem') && integerDivisionSafe(op.id, args)",
     '      const integerDivision = false',
   ),
   lowerMut(

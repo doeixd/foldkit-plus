@@ -74,7 +74,7 @@ export const kindsOf = (
 
 type ExpectedDomain = 'number' | 'text' | 'boolean' | 'list'
 
-const astMatchesDomain = (ast: SchemaAST.AST, domain: ExpectedDomain): boolean => {
+export const astMatchesDomain = (ast: SchemaAST.AST, domain: ExpectedDomain): boolean => {
   const members = present(ast).map(Path.readerAst)
   if (members.length === 0) return true
   if (domain === 'list') return members.every(SchemaAST.isArrays)
@@ -105,22 +105,46 @@ const astMatchesDomain = (ast: SchemaAST.AST, domain: ExpectedDomain): boolean =
   })
 }
 
-const isListNode = (node: Node.Node): boolean =>
+export const isListNode = (node: Node.Node): boolean =>
   Node.$match(node, {
     Lit: ({ value }) => Array.isArray(value),
     Path: ({ ast }) => Option.exists(ast, value => astMatchesDomain(value, 'list')),
-    Call: () => false,
+    Call: ({ op, args }) =>
+      !Node.isForeign(op) &&
+      op.id === 'null.coalesce' &&
+      args.length === 2 &&
+      args.some(isListNode),
     If: ({ then, otherwise }) => isListNode(then) || isListNode(otherwise),
     Match: ({ cases, otherwise }) =>
       cases.some(([, arm]) => isListNode(arm)) || Option.exists(otherwise, isListNode),
     Opaque: () => false,
-    Rows: () => false,
+    Rows: ({ fold: { id } }) => id === 'keep' || id === 'patch',
+  })
+
+const isListOrNullNode = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) =>
+      value === null || value === undefined || Node.isRefusal(value) || Array.isArray(value),
+    Path: ({ ast }) => Option.exists(ast, value => astMatchesDomain(value, 'list')),
+    Call: ({ op, args }) =>
+      !Node.isForeign(op) &&
+      op.id === 'null.coalesce' &&
+      args.length === 2 &&
+      args.every(isListOrNullNode),
+    If: ({ then, otherwise }) => isListOrNullNode(then) && isListOrNullNode(otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => isListOrNullNode(arm)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: isListOrNullNode }),
+    Opaque: () => false,
+    Rows: ({ fold: { id } }) => id === 'keep' || id === 'patch',
   })
 
 /**
  * Validate that a single operand's known literal/Schema/expression kind agrees
  * with the domain the operator requires, so an `ill-typed` term evaluation
  * refuses never lowers to SQL that returns a value or selects a row.
+ * Operands whose kind is `'unknown'` (untyped or union-variant paths without
+ * an AST) are refused rather than assumed valid.
  */
 export const checkArgDomain = (
   operator: string,
@@ -131,6 +155,9 @@ export const checkArgDomain = (
     unsupported(
       `${operator}: operand "${describeOperand(arg)}" has kind ${got}, which evaluation refuses as ill-typed (expected ${domain})`,
     )
+  if (Node.$is('Opaque')(arg)) {
+    return unsupported(`cannot lower opaque term "${arg.name}" to SQL`)
+  }
   if (Node.$is('Lit')(arg)) {
     const v = arg.value
     if (v === null || v === undefined || Node.isRefusal(v)) return Result.succeed(undefined)
@@ -145,10 +172,18 @@ export const checkArgDomain = (
       ? Result.succeed(undefined)
       : fail('incompatible Schema')
   }
-  if (domain !== 'list' && isListNode(arg)) return fail('list')
+  if (domain === 'list') {
+    return isListOrNullNode(arg) ? Result.succeed(undefined) : fail(operandKind(arg))
+  }
+  if (isListNode(arg)) return fail('list')
   const kind = operandKind(arg)
-  if (kind === 'null' || kind === 'unknown') return Result.succeed(undefined)
-  if (domain === 'list' || kind !== domain) return fail(kind)
+  if (kind === 'null') return Result.succeed(undefined)
+  if (kind === 'unknown') {
+    return unsupported(
+      `${operator}: the kind of operand "${describeOperand(arg)}" is not known from its Schema, which SQL needs to check as evaluation does (expected ${domain})`,
+    )
+  }
+  if (kind !== domain) return fail(kind)
   return Result.succeed(undefined)
 }
 

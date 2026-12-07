@@ -255,16 +255,19 @@ export const relatedSubquery = <S>(
         ])
       })
     case 'min':
-    case 'max':
+    case 'max': {
+      const extremum =
+        parts.dialect === 'postgres'
+          ? `(${fold.toUpperCase()}("v") + 0)`
+          : `${fold.toUpperCase()}("v")`
       return ofValue(value =>
         join([
-          text(
-            `(SELECT CASE WHEN ${finite[parts.dialect]} THEN ${fold.toUpperCase()}("v") END FROM `,
-          ),
+          text(`(SELECT CASE WHEN ${finite[parts.dialect]} THEN ${extremum} END FROM `),
           select('', [value], ' AS "v"'),
           text(` AS "__${fold}")`),
         ]),
       )
+    }
     case 'reduce':
       return parts.aggregate === undefined
         ? unsupported('rows.reduce over related rows has no aggregate lowering')

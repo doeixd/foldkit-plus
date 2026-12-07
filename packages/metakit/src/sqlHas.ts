@@ -2,7 +2,13 @@
 import * as Node from './node.js'
 import { q, joined, unsupported, type InternalLowerer, type Sql } from './sqlPieces.js'
 import { elementHazards, needleKind } from './sqlShapes.js'
-import { both, combineChecks, nonFiniteScreens, operandScreens } from './sqlBuilders.js'
+import {
+  both,
+  combineChecks,
+  nonFiniteScreens,
+  nullOnRefusal,
+  operandScreens,
+} from './sqlBuilders.js'
 
 /**
  * `body` where no operand is null, and null where one is. A literal is not null,
@@ -12,9 +18,7 @@ const nullDecides = (operands: ReadonlyArray<readonly [Node.Node, Sql]>, body: S
   const checks = operands
     .filter(([node]) => !(Node.$is('Lit')(node) && node.value !== null && node.value !== undefined))
     .map(([, sql]) => q`(${sql}) IS NULL`)
-  return checks.length === 0
-    ? q`(${body})`
-    : q`(CASE WHEN ${joined(checks, ' OR ')} THEN NULL ELSE ${body} END)`
+  return checks.length === 0 ? q`(${body})` : nullOnRefusal(joined(checks, ' OR '), body)
 }
 
 /** SQLite's GLOB pattern matching `text` itself: its `*`, `?` and `[` each in a class of its own. */

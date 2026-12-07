@@ -1,7 +1,7 @@
 /** SQL built from lowered operands: operator forms, the safe-integer clamp, refusal screens and comparisons. */
-import { Option, Result } from 'effect'
+import { Option, Result, type SchemaAST } from 'effect'
 import { addOp, mulOp, subOp } from './ops/arith.js'
-import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
+import { isAlwaysInteger, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { EARLIEST_DAY, LATEST_DAY } from './ops/time.js'
 import { LEFT, type Chunk } from './sqlMulScaled.js'
 import * as Node from './node.js'
@@ -15,6 +15,7 @@ import {
   joined,
   literal,
   isBareNull,
+  markUntyped,
   noFractionBesideInteger,
   postgresArrayType,
   sqliteCollation,
@@ -22,7 +23,16 @@ import {
   type LoweringContext,
   type InternalLowerer,
 } from './sqlPieces.js'
-import { isBoundedSafe, mayHoldNul, mayBeNaN, integerArithmetic, needleKind } from './sqlShapes.js'
+import {
+  astOperandKind,
+  isBoundedSafe,
+  mayHoldNul,
+  mayBeNaN,
+  integerArithmetic,
+  needleKind,
+  operandKind,
+} from './sqlShapes.js'
+import { astMatchesDomain, describeOperand, isListNode } from './sqlOperandKinds.js'
 
 export type RefusalCheck = readonly [key: string, sql: Sql]
 
@@ -32,7 +42,46 @@ export const combineChecks = (checks: RefusalChecks): Sql =>
   joined([...new Map(checks).values()], ' OR ')
 
 export const nullOnRefusal = (check: Sql, body: Sql): Sql =>
-  check.length === 0 || isBareNull(body) ? body : q`(CASE WHEN ${check} THEN NULL ELSE ${body} END)`
+  check.length === 0 || isBareNull(body)
+    ? body
+    : q`(CASE WHEN ${markUntyped(check)} THEN NULL ELSE ${markUntyped(body)} END)`
+
+/**
+ * Single emitter for Postgres `-0.0` normalization: `DOUBLE PRECISION` preserves
+ * `-0.0` while evaluation normalizes `-0` to `0`. Wraps non-integer numeric
+ * expressions in `(<sql> + 0)` and refuses unknown-kind non-list expressions
+ * whose destination Schema is unknown.
+ */
+export const normalizeNegativeZero = (
+  dialect: SqlDialect,
+  node: Node.Node,
+  sql: Sql,
+  options?: { readonly targetAst?: Option.Option<SchemaAST.AST>; readonly context?: string },
+): Lowered => {
+  if (dialect !== 'postgres' || isBareNull(sql) || Node.$is('Lit')(node)) {
+    return Result.succeed(sql)
+  }
+  const nodeKind = operandKind(node)
+  if (nodeKind === 'number') {
+    return Result.succeed(isAlwaysInteger(node) ? sql : q`(${sql} + 0)`)
+  }
+  if (nodeKind !== 'unknown' || isListNode(node)) return Result.succeed(sql)
+  const targetAst = options?.targetAst ?? Option.none()
+  if (Option.isSome(targetAst)) {
+    const targetKind = astOperandKind(targetAst.value)
+    if (targetKind === 'number') {
+      return Result.succeed(
+        isIntegerTerm(Node.Path({ segments: [], ast: targetAst })) ? sql : q`(${sql} + 0)`,
+      )
+    }
+    if (targetKind !== 'unknown' || astMatchesDomain(targetAst.value, 'list')) {
+      return Result.succeed(sql)
+    }
+  }
+  return unsupported(
+    `${options?.context ?? 'toValue'}: "${describeOperand(node)}" has unknown kind on Postgres, so SQL cannot tell whether to normalize -0; provide a Schema-typed Path`,
+  )
+}
 
 /**
  * Type scalar and array literal `CASE` arms on Postgres so parameter-only `CASE`

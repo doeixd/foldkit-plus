@@ -14,8 +14,8 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: "observe === 'truth' || numericFold(rows.fold.id)\n              ? typedArm",
-        replace: "observe === 'truth'\n              ? typedArm",
+        find: "observe === 'truth' || numericFold(rows.fold.id)\n                ? typedArm",
+        replace: "observe === 'truth'\n                ? typedArm",
       },
     ],
     tests,

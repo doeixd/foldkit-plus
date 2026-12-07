@@ -144,12 +144,12 @@ export default [
     tests,
   },
   {
-    name: 'H7: matchTarget omits COLLATE BINARY for unknown-kind SQLite Match subjects',
+    name: 'H7: matchTarget omits COLLATE BINARY for text SQLite Match subjects',
     edits: [
       {
         file: '../src/sqlRefusal.ts',
         find: `  return withSqliteBinary(ctx.dialect, sql, kind === 'text' || kind === 'unknown', true)`,
-        replace: `  return withSqliteBinary(ctx.dialect, sql, kind === 'text', true)`,
+        replace: `  return withSqliteBinary(ctx.dialect, sql, false, true)`,
       },
     ],
     tests,
@@ -215,19 +215,19 @@ export default [
     edits: [
       {
         file: '../src/sqlOperandKinds.ts',
-        find: `  if (domain !== 'list' && isListNode(arg)) return fail('list')`,
-        replace: `  if (false && domain !== 'list' && isListNode(arg)) return fail('list')`,
+        find: `  if (isListNode(arg)) return fail('list')`,
+        replace: `  if (false && isListNode(arg)) return fail('list')`,
       },
     ],
     tests,
   },
   {
-    name: 'H10: Sql.toValue omits + 0 normalization for Postgres float values',
+    name: 'H10: Sql.toValue omits normalizeNegativeZero for Postgres float values',
     edits: [
       {
         file: '../src/sql.ts',
-        find: `    if (!isBareNull(sql) && operandKind(expr.node) === 'number' && !isAlwaysInteger(expr.node)) {`,
-        replace: `    if (false && !isBareNull(sql) && operandKind(expr.node) === 'number' && !isAlwaysInteger(expr.node)) {`,
+        find: `    return normalizeNegativeZero(dialect, expr.node, sql, { context: 'Sql.toValue' })`,
+        replace: `    return Result.succeed(sql)`,
       },
     ],
     tests,

@@ -20,13 +20,13 @@ import {
   type SqlDialect,
   type SqlUnsupportedError,
 } from './sqlLowering.js'
-import { isAlwaysInteger } from './ops/integerTerm.js'
-import { isBareNull, postgresArrayType, q, sqliteCollation, unsupported } from './sqlPieces.js'
-import { operandKind } from './sqlShapes.js'
+import { normalizeNegativeZero } from './sqlBuilders.js'
+import { postgresArrayType, sqliteCollation, unsupported } from './sqlPieces.js'
 import {
   lowerCheckExact,
   lowerUpdate,
   lowerWhere,
+  lowerWherePredicate,
   namingTransition,
   totalUnder,
   updateGuard,
@@ -190,12 +190,19 @@ const fragment = <Env, D extends SqlDialect>(
     table: options?.table,
     relations: options?.relations,
   })
-  const lowered = lowerWhere(expr, {
-    dialect,
-    rowPrefix: options?.rowPrefix ?? defaultRowPrefix,
-    env: options?.env,
-    observe,
-  })
+  const lowered =
+    observe === 'truth'
+      ? lowerWherePredicate(expr, {
+          dialect,
+          rowPrefix: options?.rowPrefix ?? defaultRowPrefix,
+          env: options?.env,
+        })
+      : lowerWhere(expr, {
+          dialect,
+          rowPrefix: options?.rowPrefix ?? defaultRowPrefix,
+          env: options?.env,
+          observe,
+        })
   const finalized = Result.flatMap(lowered, sql => {
     if (observe !== 'value' || dialect !== 'postgres') return Result.succeed(sql)
     if (sql.length === 1 && SqlPiece.$is('Value')(sql[0]!) && Array.isArray(sql[0]!.value)) {
@@ -209,11 +216,8 @@ const fragment = <Env, D extends SqlDialect>(
       }
       return Result.succeed(sql)
     }
-    // Postgres `DOUBLE PRECISION` keeps `-0.0`; `+ 0` normalizes `-0` to `0` as evaluation does.
-    if (!isBareNull(sql) && operandKind(expr.node) === 'number' && !isAlwaysInteger(expr.node)) {
-      return Result.succeed(q`(${sql} + 0)`)
-    }
-    return Result.succeed(sql)
+    // Postgres `DOUBLE PRECISION` keeps `-0.0`; normalize non-integer numeric values and refuse unknown kinds.
+    return normalizeNegativeZero(dialect, expr.node, sql, { context: 'Sql.toValue' })
   })
   return Result.map(
     Result.flatMap(finalized, sql => render(sql)),

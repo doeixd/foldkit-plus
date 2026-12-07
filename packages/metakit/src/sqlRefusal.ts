@@ -28,6 +28,7 @@ import {
 } from './sqlPieces.js'
 import {
   integerArithmetic,
+  integerDivisionSafe,
   isNullLit,
   mayRefuse,
   arithmeticOperators,
@@ -309,8 +310,9 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
         op.id.startsWith('str.')
       const arithmetic =
         arithmeticOperators.has(op.id) || op.id === 'num.neg' || op.id === 'num.mulScaled'
-      // SQL division and remainder already require safe integers and a stated zero policy.
-      const integerDivision = op.id === 'num.div' || op.id === 'num.rem'
+      // SQL division and remainder propagate operand refusals only when their policy and divisor cannot refuse.
+      const integerDivision =
+        (op.id === 'num.div' || op.id === 'num.rem') && integerDivisionSafe(op.id, args)
       const propagates =
         screened ||
         arithmetic ||

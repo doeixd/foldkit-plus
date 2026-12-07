@@ -41,8 +41,8 @@ export default [
   ),
   mutation(
     'the NaN guard is also applied to Schema.Finite and Schema.Int columns',
-    'present(ast).some(member => SchemaAST.isNumber(member) && !isFiniteNumber(member))',
-    'present(ast).some(member => SchemaAST.isNumber(member))',
+    '(SchemaAST.isNumber(member) && !isFiniteNumber(member)) ||',
+    'SchemaAST.isNumber(member) ||',
   ),
   mutation(
     'the Match NUL guard is dropped',

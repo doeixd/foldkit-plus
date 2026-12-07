@@ -56,36 +56,54 @@ export const astsAt = (
   return current
 }
 
-/** Attach the Schema AST from `root` to unbound `Path` nodes that carry none (such as `Expr.rulesOfExact` nullable struct guards). */
-export const withSchemaAst = (node: Node.Node, root: SchemaAST.AST): Node.Node =>
+/** Resolve the single Schema AST at `segments` under `root`, if every matching union variant agrees. */
+export const singleAstAt = (
+  root: Option.Option<SchemaAST.AST>,
+  segments: ReadonlyArray<string>,
+): Option.Option<SchemaAST.AST> =>
+  Option.flatMap(root, ast => {
+    const unique = [...new Set(astsAt(ast, segments))]
+    return unique.length === 1 ? Option.some(unique[0]!) : Option.none()
+  })
+
+/** Attach the Schema AST from `root` to unbound `Path` nodes under `prefix` that carry none. */
+export const withSchemaAst = (
+  node: Node.Node,
+  root: SchemaAST.AST,
+  prefix: ReadonlyArray<string> = [],
+): Node.Node =>
   Node.$match(node, {
     Lit: () => node,
     Opaque: () => node,
     Path: path => {
       if (path.bound !== undefined || Option.isSome(path.ast)) return path
-      const found = astsAt(root, path.segments)
-      return found.length === 1
-        ? Node.Path({ segments: path.segments, ast: Option.some(found[0]!) })
-        : path
+      if (!Path.isPrefix(prefix, path.segments)) return path
+      const rel = path.segments.slice(prefix.length)
+      if (rel.length === 0) return path
+      const found = singleAstAt(Option.some(root), rel)
+      return Option.isSome(found) ? Node.Path({ segments: path.segments, ast: found }) : path
     },
-    Call: ({ op, args }) => Node.Call({ op, args: args.map(arg => withSchemaAst(arg, root)) }),
+    Call: ({ op, args }) =>
+      Node.Call({ op, args: args.map(arg => withSchemaAst(arg, root, prefix)) }),
     If: ({ cond, then, otherwise }) =>
       Node.If({
-        cond: withSchemaAst(cond, root),
-        then: withSchemaAst(then, root),
-        otherwise: withSchemaAst(otherwise, root),
+        cond: withSchemaAst(cond, root, prefix),
+        then: withSchemaAst(then, root, prefix),
+        otherwise: withSchemaAst(otherwise, root, prefix),
       }),
     Match: ({ on, cases, otherwise }) =>
       Node.Match({
-        on: withSchemaAst(on, root),
-        cases: cases.map(([label, branch]) => [label, withSchemaAst(branch, root)] as const),
-        otherwise: Option.map(otherwise, branch => withSchemaAst(branch, root)),
+        on: withSchemaAst(on, root, prefix),
+        cases: cases.map(
+          ([label, branch]) => [label, withSchemaAst(branch, root, prefix)] as const,
+        ),
+        otherwise: Option.map(otherwise, branch => withSchemaAst(branch, root, prefix)),
       }),
     Rows: rows =>
       Node.mapRows(
         rows,
-        source => withSchemaAst(source, root),
-        body => withSchemaAst(body, root),
+        source => withSchemaAst(source, root, prefix),
+        body => withSchemaAst(body, root, prefix),
       ),
   })
 
