@@ -2,10 +2,11 @@
  * Walking expressions and folds for read dependencies, separating what a fold's
  * source expression reads from the list places that supply its elements.
  */
-import { Option } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import { pinOf } from './keyedPin.js'
 import * as Node from './node.js'
-import { keyDeclarationOfNode } from './ops/arrKeyed.js'
+import { keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
+import * as Path from './path.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, type Place } from './place.js'
 
@@ -34,6 +35,98 @@ const isLit = (node: Node.Node, value: unknown): boolean =>
 
 const isNullLit = (node: Node.Node): boolean =>
   Node.$is('Lit')(node) && (node.value === null || node.value === undefined)
+
+/**
+ * Every key field declared by `Arr.keyed` across any `Option`, `Suspend`, or
+ * union member of `ast`, or `Option.none()` where a member's Schema does not
+ * rule out an unknown keyed list (`Schema.Unknown`, untyped declaration).
+ */
+const keyFieldsOfAst = (
+  ast: SchemaAST.AST,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): Option.Option<ReadonlyArray<string>> => {
+  let current = ast
+  const nextSeen = new Set(seen)
+  while (SchemaAST.isSuspend(current)) {
+    if (nextSeen.has(current)) return Option.some([])
+    nextSeen.add(current)
+    current = current.thunk()
+  }
+  const inner = Path.optionInner(current)
+  if (Option.isSome(inner)) return keyFieldsOfAst(inner.value, nextSeen)
+  if (SchemaAST.isNull(current) || SchemaAST.isUndefined(current)) return Option.some([])
+  if (SchemaAST.isUnion(current)) {
+    const collected = new Set<string>()
+    for (const member of current.types) {
+      const fields = keyFieldsOfAst(member, nextSeen)
+      if (Option.isNone(fields)) return Option.none()
+      for (const field of fields.value) collected.add(field)
+    }
+    return Option.some(Array.from(collected))
+  }
+  const declared = keyDeclarationOfAst(current)
+  if (declared !== undefined) {
+    return Option.some(declared.structured?.fields ?? [declared.field])
+  }
+  if (SchemaAST.isArrays(current)) return Option.some([])
+  return Option.none()
+}
+
+const unionKeyFields = (
+  entries: ReadonlyArray<Option.Option<ReadonlyArray<string>>>,
+): Option.Option<ReadonlyArray<string>> => {
+  const collected = new Set<string>()
+  for (const entry of entries) {
+    if (Option.isNone(entry)) return Option.none()
+    for (const field of entry.value) collected.add(field)
+  }
+  return Option.some(Array.from(collected))
+}
+
+/**
+ * All declared key fields across any list source that may flow into `node`, or
+ * `Option.none()` when a reachable source does not rule out an unknown keyed list.
+ */
+const keyFieldsOfList = (node: Node.Node): Option.Option<ReadonlyArray<string>> => {
+  if (Node.$is('Rows')(node)) {
+    return (node.fold.id === 'keep' || node.fold.id === 'patch') &&
+      Node.RowsOver.$is('List')(node.over)
+      ? keyFieldsOfList(node.over.list)
+      : Option.some([])
+  }
+  if (
+    Node.$is('Call')(node) &&
+    !Node.isForeign(node.op) &&
+    (node.op.id === 'arr.append' || node.op.id === 'arr.move' || node.op.id === 'arr.with') &&
+    node.args.length > 0
+  ) {
+    return keyFieldsOfList(node.args[0]!)
+  }
+  if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'null.coalesce') {
+    return unionKeyFields(node.args.map(keyFieldsOfList))
+  }
+  if (Node.$is('If')(node)) {
+    if (isLit(node.cond, true)) return keyFieldsOfList(node.then)
+    if (isLit(node.cond, false)) return keyFieldsOfList(node.otherwise)
+    if (Node.$is('Lit')(node.cond)) return Option.some([])
+    return unionKeyFields([keyFieldsOfList(node.then), keyFieldsOfList(node.otherwise)])
+  }
+  if (Node.$is('Match')(node)) {
+    return unionKeyFields([
+      ...node.cases.map(([, arm]) => keyFieldsOfList(arm)),
+      ...Option.toArray(node.otherwise).map(keyFieldsOfList),
+    ])
+  }
+  if (Node.$is('Lit')(node)) return Option.some([])
+  return Node.$is('Path')(node) ? Option.flatMap(node.ast, keyFieldsOfAst) : Option.none()
+}
+
+/** Whether `rows.set` writes a key field of any keyed list reachable in `list` (or `list` may hold an unknown keyed list). */
+export const changesAnyKey = (rows: Node.Rows, list: Node.Node): boolean =>
+  Option.match(keyFieldsOfList(list), {
+    onNone: () => rows.set.length > 0,
+    onSome: fields => rows.set.some(([field]) => fields.includes(field)),
+  })
 
 /**
  * The key declaration carried by a list expression for footprint soundness.
@@ -109,6 +202,30 @@ export const changesKey = (
   return rows.set.some(([field]) => fields.includes(field))
 }
 
+interface ListSource extends Found {
+  readonly keyFields: Option.Option<ReadonlyArray<string>>
+}
+
+const emitKeyFields = (
+  place: Place,
+  fields: ReadonlyArray<string>,
+  out: (found: Found) => void,
+): void => {
+  for (const keyField of fields) {
+    out({ place: [...place, EVERY, keyField], must: false })
+  }
+}
+
+const emitKeyReads = (lists: ReadonlyArray<ListSource>, out: (found: Found) => void): void => {
+  for (const { place, keyFields } of lists) {
+    if (Option.isNone(keyFields)) {
+      out({ place, must: false })
+    } else {
+      emitKeyFields(place, keyFields.value, out)
+    }
+  }
+}
+
 /** Return the list places that supply elements. Report predicates, conditions and operands as reads. */
 const listProvenance = (
   node: Node.Node,
@@ -117,16 +234,18 @@ const listProvenance = (
   scope: ReadonlyMap<Node.Binder, Bound>,
   out: (found: Found) => void,
   unknown: () => void,
-): ReadonlyArray<Found> =>
+): ReadonlyArray<ListSource> =>
   Node.$match(node, {
-    Path: ({ segments, bound }) => {
-      if (bound === undefined) return [{ place: segments, must: must && !inBody }]
+    Path: ({ segments, bound, ast }) => {
+      const keyFields = Option.flatMap(ast, keyFieldsOfAst)
+      if (bound === undefined) return [{ place: segments, must: must && !inBody, keyFields }]
       const element = scope.get(bound)
       if (element === undefined) return []
       element.read()
       return element.bases.map(base => ({
         place: [...base, ...segments],
         must: must && element.must,
+        keyFields,
       }))
     },
     If: ({ cond, then, otherwise }) => {
@@ -150,10 +269,13 @@ const listProvenance = (
     },
     Rows: inner => {
       if (inner.fold.id === 'keep' || inner.fold.id === 'patch') {
-        return walkRows(inner, must, inBody, scope, out, unknown, false).map(({ place }) => ({
-          place,
-          must: false,
-        }))
+        return walkRows(inner, must, inBody, scope, out, unknown, false).map(
+          ({ place, keyFields }) => ({
+            place,
+            must: false,
+            keyFields,
+          }),
+        )
       }
       walk(inner, must, inBody, scope, out, unknown)
       return []
@@ -161,6 +283,7 @@ const listProvenance = (
     Call: ({ op, args }) => {
       if (!Node.isForeign(op) && op.id === 'arr.with' && args.length === 3) {
         const lists = listProvenance(args[0]!, false, inBody, scope, out, unknown)
+        emitKeyReads(lists, out)
         walk(args[1]!, must, inBody, scope, out, unknown)
         walk(args[2]!, must, inBody, scope, out, unknown)
         return lists
@@ -187,14 +310,15 @@ export const walkRows = (
   out: (found: Found) => void,
   unknown: () => void,
   returnsRows: boolean,
-): ReadonlyArray<Found> => {
+): ReadonlyArray<ListSource> => {
   const sources = listProvenance(Node.rowsSource(rows.over), must, inBody, scope, out, unknown)
-  const lists = sources.map(({ place, must: held }) => ({
+  const lists: ReadonlyArray<ListSource> = sources.map(({ place, must: held, keyFields }) => ({
     place: Node.RowsOver.$match(rows.over, {
       List: () => place,
       Related: ({ relation }) => [...place, Node.relatedSegment(relation)],
     }),
     must: held,
+    keyFields: Node.RowsOver.$is('List')(rows.over) ? keyFields : Option.some([]),
   }))
   const declared = Node.RowsOver.$is('List')(rows.over)
     ? declaredKeyOfList(rows.over.list)
@@ -224,9 +348,21 @@ export const walkRows = (
   const all = scans && Option.isNone(rows.where)
   for (const value of Option.toArray(rows.value)) readsElement = bodyOf(value, all) || readsElement
   for (const [, set] of rows.set) readsElement = bodyOf(set, all) || readsElement
-  // A patch that changes a key part moves the row to a new key, copying its other fields.
-  if (rows.fold.id === 'patch' && changesKey(rows, declared))
-    for (const base of bases) out({ place: base, must: false })
+  // A patch that changes a key part moves the row to a new key, copying its other fields
+  // and checking key uniqueness against every row of each keyed source.
+  if (rows.fold.id === 'patch') {
+    if (changesKey(rows, declared)) {
+      for (const base of bases) out({ place: base, must: false })
+    }
+    for (const { place, keyFields } of lists) {
+      if (Option.isNone(keyFields)) {
+        if (rows.set.length > 0) out({ place: [...place, EVERY], must: false })
+      } else if (rows.set.some(([field]) => keyFields.value.includes(field))) {
+        emitKeyFields(place, keyFields.value, out)
+        out({ place: [...place, Option.getOrElse(key, () => EVERY)], must: false })
+      }
+    }
+  }
   if (returnsRows && readsElement) {
     // A patch carries every row through, and a negated keep returns rows outside its pin.
     if (rows.fold.id === 'patch' || (rows.fold.id === 'keep' && isNegatedPin(rows, declared))) {

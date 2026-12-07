@@ -3,11 +3,77 @@
  * that needs no partial evaluation, so a page that reads a transition's
  * footprint carries none.
  */
-import { Option } from 'effect'
+import { Option, SchemaAST } from 'effect'
+import { optionInner } from '../absenceShape.js'
+import { flatChecks } from '../flatChecks.js'
 import * as Node from '../node.js'
+import { KEYED_ANNOTATION_KEY } from '../pathSchema.js'
 
 /** A place a term reads: of the environment, or, where `bound` is set, of the element that binder holds. */
 export type Read = Pick<Node.PathNode, 'segments' | 'bound'>
+
+interface ListRead extends Read {
+  readonly keyFields: Option.Option<ReadonlyArray<string>>
+}
+
+const keyFieldsFromAnnotations = (
+  annotations: object | undefined,
+): ReadonlyArray<string> | undefined => {
+  if (annotations === undefined || !(KEYED_ANNOTATION_KEY in annotations)) return undefined
+  const raw: unknown = Reflect.get(annotations, KEYED_ANNOTATION_KEY)
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    !('field' in raw) ||
+    typeof raw.field !== 'string'
+  ) {
+    return undefined
+  }
+  if (
+    'structured' in raw &&
+    typeof raw.structured === 'object' &&
+    raw.structured !== null &&
+    'fields' in raw.structured &&
+    Array.isArray(raw.structured.fields)
+  ) {
+    return raw.structured.fields.filter((f): f is string => typeof f === 'string')
+  }
+  return [raw.field]
+}
+
+const keyFieldsOfAst = (
+  ast: SchemaAST.AST,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): Option.Option<ReadonlyArray<string>> => {
+  let current = ast
+  const nextSeen = new Set(seen)
+  while (SchemaAST.isSuspend(current)) {
+    if (nextSeen.has(current)) return Option.some([])
+    nextSeen.add(current)
+    current = current.thunk()
+  }
+  const inner = optionInner(current)
+  if (Option.isSome(inner)) return keyFieldsOfAst(inner.value, nextSeen)
+  if (SchemaAST.isNull(current) || SchemaAST.isUndefined(current)) return Option.some([])
+  if (SchemaAST.isUnion(current)) {
+    const collected = new Set<string>()
+    for (const member of current.types) {
+      const fields = keyFieldsOfAst(member, nextSeen)
+      if (Option.isNone(fields)) return Option.none()
+      for (const field of fields.value) collected.add(field)
+    }
+    return Option.some(Array.from(collected))
+  }
+  const direct = SchemaAST.isDeclaration(current)
+    ? keyFieldsFromAnnotations(current.annotations)
+    : flatChecks(current.checks)
+        .map(check => keyFieldsFromAnnotations(check.annotations))
+        .reverse()
+        .find(Boolean)
+  if (direct !== undefined) return Option.some(direct)
+  if (SchemaAST.isArrays(current)) return Option.some([])
+  return Option.none()
+}
 
 /**
  * Every place `node` reads, the reads of an element whose binder is outside
@@ -32,8 +98,8 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
     rows: Node.Rows,
     read: (read: Read) => void,
     returnsRows: boolean,
-  ): ReadonlyArray<Read> => {
-    const source: Array<Read> = []
+  ): ReadonlyArray<ListRead> => {
+    const source: Array<ListRead> = []
     Node.RowsOver.$match(rows.over, {
       List: ({ list }) => visitListSource(list, each => source.push(each), read),
       Related: ({ of: row }) => visitListSource(row, each => source.push(each), read),
@@ -41,19 +107,34 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
     const body: Array<Read> = []
     for (const part of Node.rowsBody(rows)) visit(part, each => body.push(each))
     for (const each of readsOfRows(rows, source, body, returnsRows)) read(each)
+    // An inner patch over a keyed list that modifies a key field checks key uniqueness across all rows.
+    if (rows.fold.id === 'patch' && !returnsRows && Node.RowsOver.$is('List')(rows.over)) {
+      for (const { segments, bound, keyFields } of source) {
+        const prefix = bound === undefined ? {} : { bound }
+        if (Option.isNone(keyFields)) {
+          if (rows.set.length > 0) read({ ...prefix, segments: [...segments, '*'] })
+        } else if (rows.set.some(([field]) => keyFields.value.includes(field))) {
+          for (const field of keyFields.value) {
+            read({ ...prefix, segments: [...segments, '*', field] })
+          }
+        }
+      }
+    }
     return source
   }
 
   const visitListSource = (
     current: Node.Node,
-    onBase: (read: Read) => void,
+    onBase: (read: ListRead) => void,
     onAux: (read: Read) => void,
   ): void => {
     if (unbounded) return
     Node.$match(current, {
       Lit: () => {},
-      Path: ({ segments, bound }) =>
-        onBase(bound === undefined ? { segments } : { segments, bound }),
+      Path: ({ segments, bound, ast }) => {
+        const keyFields = Option.flatMap(ast, keyFieldsOfAst)
+        onBase(bound === undefined ? { segments, keyFields } : { segments, bound, keyFields })
+      },
       If: ({ cond, then, otherwise }) => {
         visit(cond, onAux)
         visitListSource(then, onBase, onAux)
@@ -83,6 +164,7 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
               Related: ({ relation }) => ({
                 ...source,
                 segments: [...source.segments, Node.relatedSegment(relation)],
+                keyFields: Option.some([]),
               }),
             }),
           )

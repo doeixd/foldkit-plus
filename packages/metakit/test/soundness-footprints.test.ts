@@ -768,6 +768,16 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
         Transition.patch(state.tagged, 'a', r => ({ tags: Sets.include(r.tags, input.v) })),
       ],
     })
+    const PatchLinesBRename = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.patch(state.lines, 'b', () => ({ id: 'b2' }))],
+    })
+    const PatchGridRename = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.patch(state.grid, ['a', 1] as const, () => ({ seq: 2 }))],
+    })
     const PatchWhereRenameTagged = Transition.make({
       state: State,
       input: Schema.Struct({}),
@@ -1221,6 +1231,24 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
           }
         },
       },
+      {
+        name: 'PatchLinesBRename',
+        checkObserved: true,
+        run: s => ({
+          writes: Transition.footprint(PatchLinesBRename).writes,
+          stepped: Transition.step(PatchLinesBRename, s, {}),
+          observed: Machine.stepObserved(PatchLinesBRename, s, {}),
+        }),
+      },
+      {
+        name: 'PatchGridRename',
+        checkObserved: true,
+        run: s => ({
+          writes: Transition.footprint(PatchGridRename).writes,
+          stepped: Transition.step(PatchGridRename, s, {}),
+          observed: Machine.stepObserved(PatchGridRename, s, {}),
+        }),
+      },
     ]
 
     const renamePlainNode = PatchPlainARename.writes[0]!.value.node
@@ -1255,6 +1283,8 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
     })
 
     const keptLines = Arr.keep($.state.lines, e => Ord.gt(e.qty, 0))
+    const withDupLine = Arr.with($.state.lines, 0, { id: 'b', qty: 1, price: 5, flag: true })
+    const withDupGrid = Arr.with($.state.grid, 0, { org: 'a', seq: 1, qty: 5 })
     const exprTerms: ReadonlyArray<{
       readonly name: string
       readonly expr: Expr.Expr<{ readonly state: StateValue }, unknown>
@@ -1346,6 +1376,45 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       {
         name: 'Related.count(Arr.at(orders, 0), lines)',
         expr: Relation.count(Arr.at($.state.orders, 0), OrderLines),
+      },
+      {
+        name: 'count(Arr.with(lines, 0, dup-b), flag)',
+        expr: Arr.count(withDupLine, r => r.flag),
+      },
+      {
+        name: 'sum(Arr.with(lines, 0, dup-b), price)',
+        expr: Arr.sum(withDupLine, r => r.price),
+      },
+      {
+        name: 'any(Arr.with(If(useKeyed, lines, plain), 0, dup-b), flag)',
+        expr: Arr.any(
+          Arr.with(Expr.when($.state.useKeyed, { then: $.state.lines, else: $.state.plain }), 0, {
+            id: 'b',
+            qty: 1,
+            price: 5,
+            flag: true,
+          }),
+          r => r.flag,
+        ),
+      },
+      {
+        name: 'count(Arr.with(keep(lines, qty>0), 0, dup-b), flag)',
+        expr: Arr.count(
+          Arr.with(keptLines, 0, { id: 'b', qty: 1, price: 5, flag: true }),
+          r => r.flag,
+        ),
+      },
+      {
+        name: 'sum(Arr.with(grid, 0, dup-a1), qty)',
+        expr: Arr.sum(withDupGrid, r => r.qty),
+      },
+      {
+        name: 'find(Arr.with(lines, 0, dup-b), flag).qty',
+        expr: Arr.find(
+          withDupLine,
+          r => r.flag,
+          r => r.qty,
+        ),
       },
     ]
     const derivedTerms: ReadonlyArray<{
@@ -1565,9 +1634,9 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       }
     }
 
-    expect(pairChecks).toBeGreaterThanOrEqual(18_000)
-    expect(disjointChecks).toBeGreaterThan(8_000)
-    expect(flatDisjointChecks).toBeGreaterThan(8_000)
+    expect(pairChecks).toBeGreaterThanOrEqual(24_000)
+    expect(disjointChecks).toBeGreaterThan(10_000)
+    expect(flatDisjointChecks).toBeGreaterThan(10_000)
     expect(placedStepDisjointChecks).toBeGreaterThan(500)
     expect(liftedPlacedDisjointChecks).toBeGreaterThan(500)
     expect(observedChecks).toBeGreaterThan(650)

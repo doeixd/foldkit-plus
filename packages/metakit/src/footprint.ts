@@ -2,6 +2,7 @@
 import { Data, Option, Result, SchemaAST, type Schema } from 'effect'
 import { absenceOf } from './absence.js'
 import {
+  changesAnyKey,
   changesKey,
   collector,
   declaredKeyOfList,
@@ -173,7 +174,11 @@ const written = (
     Node.RowsOver.$is('List')(node.over) &&
     readsTarget(node.over.list)
   ) {
-    if (changesKey(node, declaredKeyOfList(node.over.list))) {
+    const declared = declaredKeyOfList(node.over.list)
+    if (
+      changesKey(node, declared) ||
+      (declared === undefined && changesAnyKey(node, node.over.list))
+    ) {
       return { must: [target], may: [] }
     }
     const element = rowOf(node)
