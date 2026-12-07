@@ -5,10 +5,17 @@
  * `NaN` in Postgres, and string checks on NUL-admitting `Schema.String` in
  * SQLite).
  */
-import { Match, Option, Predicate, Result, SchemaAST } from 'effect'
+import { Data, Match, Option, Result, SchemaAST } from 'effect'
 import { structsOf } from './abstract/readers.js'
 import * as Node from './node.js'
 import * as Path from './path.js'
+import { present } from './schemaAdmits.js'
+import {
+  NumericCheck,
+  readNumericCheck,
+  readSqliteTextCheck,
+  SqliteTextCheck,
+} from './schemaNumericChecks.js'
 import {
   literal,
   lowerNode,
@@ -19,27 +26,19 @@ import {
 import { q } from './sqlPieces.js'
 import { mayBeNaN, mayHoldNul } from './sqlShapes.js'
 
+type BuiltinCheckKind = Data.TaggedEnum<{
+  readonly Text: { readonly check: SqliteTextCheck }
+  readonly Upper: { readonly bound: number; readonly exclusive: boolean }
+}>
+
+const BuiltinCheckKind = Data.taggedEnum<BuiltinCheckKind>()
+
 export interface BuiltinCheckEntry {
   readonly id: string
-  readonly payload: Readonly<Record<string, unknown>>
+  readonly kind: BuiltinCheckKind
   remaining: number
   omitted: boolean
 }
-
-const SQLITE_TEXT_CHECK_IDS: ReadonlySet<string> = new Set([
-  'effect/schema/isStartingWith',
-  'effect/schema/isEndingWith',
-  'effect/schema/isIncluding',
-  'effect/schema/isMinCodePoints',
-  'effect/schema/isMaxCodePoints',
-  'effect/schema/isBetweenCodePoints',
-]) // state: immutable set of built-in string check ids read once, never written
-
-const PG_UPPER_CHECK_IDS: ReadonlySet<string> = new Set([
-  'effect/schema/isLessThan',
-  'effect/schema/isLessThanOrEqualTo',
-  'effect/schema/isBetween',
-]) // state: immutable set of built-in upper-bound check ids read once, never written
 
 export const astsAt = (
   root: SchemaAST.AST,
@@ -90,18 +89,37 @@ export const withSchemaAst = (node: Node.Node, root: SchemaAST.AST): Node.Node =
       ),
   })
 
+const readBuiltinKind = (check: SchemaAST.Check<unknown>): Option.Option<BuiltinCheckKind> => {
+  const text = readSqliteTextCheck(check)
+  if (Option.isSome(text)) return Option.some(BuiltinCheckKind.Text({ check: text.value }))
+  return Option.flatMap(readNumericCheck(check), num =>
+    NumericCheck.$match(num, {
+      Kind: () => Option.none(),
+      Refused: () => Option.none(),
+      Bound: ({ comparison, value }) =>
+        comparison === '<' || comparison === '<='
+          ? Option.some(BuiltinCheckKind.Upper({ bound: value, exclusive: comparison === '<' }))
+          : Option.none(),
+      Between: ({ max, exclusiveMax }) =>
+        Option.some(BuiltinCheckKind.Upper({ bound: max, exclusive: exclusiveMax })),
+    }),
+  )
+}
+
 export const collectBuiltinChecks = (
   root: SchemaAST.AST,
 ): ReadonlyMap<string, Array<BuiltinCheckEntry>> => {
   const byPath = new Map<string, Array<BuiltinCheckEntry>>()
-  const push = (at: ReadonlyArray<string>, id: string, payload: unknown) => {
+  const push = (at: ReadonlyArray<string>, id: string, kind: BuiltinCheckKind) => {
     const key = JSON.stringify(at)
     const list = byPath.get(key) ?? []
-    const fields = Predicate.isObject(payload) ? (payload as Readonly<Record<string, unknown>>) : {}
     list.push({
       id,
-      payload: fields,
-      remaining: id === 'effect/schema/isBetweenCodePoints' ? 2 : 1,
+      kind,
+      remaining:
+        BuiltinCheckKind.$is('Text')(kind) && SqliteTextCheck.$is('BetweenCodePoints')(kind.check)
+          ? 2
+          : 1,
       omitted: false,
     })
     byPath.set(key, list)
@@ -114,23 +132,18 @@ export const collectBuiltinChecks = (
       const ann = check.annotations
       if (ann !== undefined && 'metakit/expr' in ann) continue
       const rep = ann?.representation
+      const kind = readBuiltinKind(check)
       Match.valueTags(check, {
         FilterGroup: group => {
-          if (
-            rep !== undefined &&
-            (SQLITE_TEXT_CHECK_IDS.has(rep.id) || PG_UPPER_CHECK_IDS.has(rep.id))
-          ) {
-            push(at, rep.id, rep.payload)
+          if (rep !== undefined && Option.isSome(kind)) {
+            push(at, rep.id, kind.value)
             return
           }
           walkChecks(group.checks, at)
         },
         Filter: () => {
-          if (
-            rep !== undefined &&
-            (SQLITE_TEXT_CHECK_IDS.has(rep.id) || PG_UPPER_CHECK_IDS.has(rep.id))
-          ) {
-            push(at, rep.id, rep.payload)
+          if (rep !== undefined && Option.isSome(kind)) {
+            push(at, rep.id, kind.value)
           }
         },
       })
@@ -141,13 +154,11 @@ export const collectBuiltinChecks = (
       for (const prop of ast.propertySignatures) {
         if (typeof prop.name === 'string') walkAst(prop.type, [...at, prop.name])
       }
-    } else if (SchemaAST.isUnion(ast)) {
-      const nullish = ast.types.filter(t => SchemaAST.isNull(t) || SchemaAST.isUndefined(t))
-      const nonNull = ast.types.filter(t => !SchemaAST.isNull(t) && !SchemaAST.isUndefined(t))
-      if (nullish.length > 0 && nonNull.length === 1) walkAst(nonNull[0]!, at)
     } else {
-      const inner = Path.optionInner(ast)
-      if (Option.isSome(inner)) walkAst(inner.value, at)
+      const members = present(ast)
+      if (members.length === 1 && members[0] !== ast) {
+        walkAst(members[0]!, at)
+      }
     }
     if (ast.checks !== undefined) walkChecks(ast.checks, at)
   }
@@ -195,8 +206,10 @@ export const matchSqliteNulTextCheck = (
   }
   const [left, right] = [core.args[0]!, core.args[1]!]
   if (!Node.$is('Lit')(right)) return Option.none()
-  const take = (id: string, key: string, value: unknown): Option.Option<BuiltinCheckEntry> => {
-    const entry = entries.find(e => e.remaining > 0 && e.id === id && e.payload[key] === value)
+  const take = (matches: (check: SqliteTextCheck) => boolean): Option.Option<BuiltinCheckEntry> => {
+    const entry = entries.find(
+      e => e.remaining > 0 && BuiltinCheckKind.$is('Text')(e.kind) && matches(e.kind.check),
+    )
     if (entry === undefined) return Option.none()
     entry.remaining--
     return Option.some(entry)
@@ -208,13 +221,13 @@ export const matchSqliteNulTextCheck = (
     mayHoldNul(left)
   ) {
     if (core.op.id === 'str.startsWith') {
-      return take('effect/schema/isStartingWith', 'startsWith', right.value)
+      return take(check => SqliteTextCheck.$is('StartsWith')(check) && check.value === right.value)
     }
     if (core.op.id === 'str.endsWith') {
-      return take('effect/schema/isEndingWith', 'endsWith', right.value)
+      return take(check => SqliteTextCheck.$is('EndsWith')(check) && check.value === right.value)
     }
     if (core.op.id === 'str.contains') {
-      return take('effect/schema/isIncluding', 'includes', right.value)
+      return take(check => SqliteTextCheck.$is('Includes')(check) && check.value === right.value)
     }
   }
   if (
@@ -233,13 +246,19 @@ export const matchSqliteNulTextCheck = (
     ) {
       if (core.op.id === 'ord.gte') {
         return Option.orElse(
-          take('effect/schema/isMinCodePoints', 'minCodePoints', right.value),
-          () => take('effect/schema/isBetweenCodePoints', 'minimum', right.value),
+          take(check => SqliteTextCheck.$is('MinCodePoints')(check) && check.value === right.value),
+          () =>
+            take(
+              check => SqliteTextCheck.$is('BetweenCodePoints')(check) && check.min === right.value,
+            ),
         )
       }
       return Option.orElse(
-        take('effect/schema/isMaxCodePoints', 'maxCodePoints', right.value),
-        () => take('effect/schema/isBetweenCodePoints', 'maximum', right.value),
+        take(check => SqliteTextCheck.$is('MaxCodePoints')(check) && check.value === right.value),
+        () =>
+          take(
+            check => SqliteTextCheck.$is('BetweenCodePoints')(check) && check.max === right.value,
+          ),
       )
     }
   }
@@ -279,15 +298,9 @@ export const matchPgNanUpperBound = (
   const entry = entries.find(
     e =>
       e.remaining > 0 &&
-      ((exclusive &&
-        e.id === 'effect/schema/isLessThan' &&
-        e.payload['exclusiveMaximum'] === bound) ||
-        (!exclusive &&
-          e.id === 'effect/schema/isLessThanOrEqualTo' &&
-          e.payload['maximum'] === bound) ||
-        (e.id === 'effect/schema/isBetween' &&
-          e.payload['maximum'] === bound &&
-          (e.payload['exclusiveMaximum'] === true) === exclusive)),
+      BuiltinCheckKind.$is('Upper')(e.kind) &&
+      e.kind.bound === bound &&
+      e.kind.exclusive === exclusive,
   )
   if (entry === undefined) return Option.none()
   entry.remaining--

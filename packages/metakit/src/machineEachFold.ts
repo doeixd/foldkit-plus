@@ -22,7 +22,7 @@ import { isHeldList, readAt } from './pathStore.js'
 import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type * as Transition from './transitionShape.js'
 import { Refused, Why } from './transitionStep.js'
-import { holdWrite, type WriteHolds } from './writeHolds.js'
+import { holdWrite, type WriteHolds } from './writeHoldRun.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
 /** Symbol carrying the key field on `eachGuardFold` so `Compile` recognizes and lowers it faithfully. */

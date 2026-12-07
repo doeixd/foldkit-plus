@@ -7,6 +7,7 @@
  */
 const tests = ['packages/metakit/test/hold-plan.test.ts']
 const holds = '../src/writeHolds.ts'
+const holdRun = '../src/writeHoldRun.ts'
 const holdsOf = '../src/writeHoldsOf.ts'
 const step = '../src/transitionStep.ts'
 const assemble = '../src/transitionAssemble.ts'
@@ -20,7 +21,7 @@ export default [
     name: 'H6: plainHeld stops unwrapping Option values',
     edits: [
       {
-        file: holds,
+        file: holdRun,
         find: '  if (Option.isOption(value)) {\n    const inner = readable(value)\n    return inner === null ? null : plainHeld(inner)\n  }',
         replace:
           '  if (false && Option.isOption(value)) {\n    const inner = readable(value)\n    return inner === null ? null : plainHeld(inner)\n  }',
@@ -32,7 +33,7 @@ export default [
     name: 'H6: plainHeld stops converting Set to array',
     edits: [
       {
-        file: holds,
+        file: holdRun,
         find: '  if (value instanceof Set) return [...value].map(plainHeld)',
         replace: '  if (false && value instanceof Set) return [...value].map(plainHeld)',
       },
@@ -43,7 +44,7 @@ export default [
     name: 'H6: plainHeld stops converting HeldList to array',
     edits: [
       {
-        file: holds,
+        file: holdRun,
         find: '  if (isHeldList(value)) return value.toArray().map(plainHeld)',
         replace: '  if (false && isHeldList(value)) return value.toArray().map(plainHeld)',
       },
@@ -170,7 +171,7 @@ export default [
     name: 'H4: a shifted child hold plan drops the outer Option',
     edits: [
       {
-        file: holds,
+        file: holdRun,
         find: '  if (Node.isRefusal(planned)) return planned',
         replace: '  if (plan !== undefined || Node.isRefusal(planned)) return planned',
       },

@@ -493,28 +493,42 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `Applied` | const, type |
+| `Assumption` | const, type |
+| `AssumptionScope` | type |
 | `EnvOfInput` | type |
 | `EvidenceAssurance` | type |
 | `ExactRules` | interface |
 | `Explanation` | interface |
 | `Expr` | interface |
 | `ExprInput` | type |
+| `FactConstant` | interface |
+| `FactMatch` | const, type |
+| `FactPartialOptions` | interface |
+| `FactSource` | interface |
+| `FactSources` | type |
 | `ForeignClaimKind` | type |
 | `ForeignImplementation` | interface |
 | `ForeignImplementations` | type |
 | `ForeignRewriteEvidence` | type |
 | `ForeignRewritePolicy` | interface |
+| `LeftAlone` | interface |
+| `LeftAloneReason` | type |
 | `Part` | interface |
 | `PartialEnv` | type |
+| `PartialOptions` | interface |
 | `PlainLiteral` | type |
 | `REFINEMENT_ANNOTATION_KEY` | const |
 | `ReaderOptions` | interface |
 | `Reading` | interface |
+| `Receipt` | interface |
 | `Refinement` | interface |
 | `RewritePolicy` | namespace re-export |
+| `Specialized` | interface |
 | `UnreadCheck` | interface |
 | `all` | const |
 | `any` | const |
+| `assumptionCondition` | const |
 | `eval` | const |
 | `evalResult` | const |
 | `evaluate` | const |
@@ -537,10 +551,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `reads` | const |
 | `refine` | const |
 | `refinementsOf` | const |
-| `residualize` | const |
+| `residualize` | function |
 | `rulesOf` | const |
 | `rulesOfExact` | const |
 | `show` | const |
+| `specialize` | const |
 | `when` | const |
 
 ## `@doeixd/metakit/fn`
@@ -829,6 +844,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `concat` | const |
 | `contains` | const |
 | `count` | const |
+| `eachGuard` | const |
 | `endsWith` | const |
 | `equals` | const |
 | `every` | const |
@@ -1228,6 +1244,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Expr` | interface |
 | `ExprTypeId` | const |
 | `Field` | interface |
+| `FieldHoldKey` | const |
 | `Fields` | type |
 | `HeldList` | interface |
 | `HeldListId` | const |
@@ -1260,6 +1277,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `of` | const |
 | `optionInner` | const |
 | `readAt` | const |
+| `readFieldHoldDescriptor` | const |
 | `readable` | const |
 | `readerAst` | const |
 | `reroot` | const |

@@ -112,15 +112,12 @@ export const assumeEqual = (args: ReadonlyArray<Node.Node>, state: AbstractState
     return
   }
   if (typeof literal === 'number' && !Number.isFinite(literal)) {
-    if (Number.isNaN(literal)) {
-      state.markBottom()
-      return
-    }
     const isFiniteTerm =
-      state.isIntNode(term) ||
-      Option.exists(state.fieldOf(term), info =>
-        info.kind === 'number' ? info.finite : info.kind !== 'other',
-      )
+      !Number.isNaN(literal) &&
+      (state.isIntNode(term) ||
+        Option.exists(state.fieldOf(term), info =>
+          info.kind === 'number' ? info.finite : info.kind !== 'other',
+        ))
     if (isFiniteTerm) {
       state.markBottom()
       return

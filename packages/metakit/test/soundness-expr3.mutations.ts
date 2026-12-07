@@ -133,8 +133,17 @@ export default [
   mutation(
     'H5: artifactDecode skips restoring rec.make hold descriptors',
     'artifactDecode.ts',
-    `            if (!Node.isForeign(resolvedOp) && resolvedOp.id === 'rec.make' && rebuiltArgs.length > 0) {`,
-    `            if (false && !Node.isForeign(resolvedOp) && resolvedOp.id === 'rec.make' && rebuiltArgs.length > 0) {`,
+    `            if (
+              !Node.isForeign(resolvedOp) &&
+              resolvedOp.id === 'rec.make' &&
+              rebuiltArgs.length > 0
+            ) {`,
+    `            if (
+              false &&
+              !Node.isForeign(resolvedOp) &&
+              resolvedOp.id === 'rec.make' &&
+              rebuiltArgs.length > 0
+            ) {`,
   ),
 
   // H6: isWhole and elementAsts treat Unknown, Any, and ObjectKeyword as not whole

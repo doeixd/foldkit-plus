@@ -133,7 +133,7 @@ export const checkArgDomain = (
     )
   if (Node.$is('Lit')(arg)) {
     const v = arg.value
-    if (v === null || v === undefined) return Result.succeed(undefined)
+    if (v === null || v === undefined || Node.isRefusal(v)) return Result.succeed(undefined)
     if (domain === 'number' && typeof v !== 'number') return fail(typeof v)
     if (domain === 'text' && typeof v !== 'string') return fail(typeof v)
     if (domain === 'boolean' && typeof v !== 'boolean') return fail(typeof v)

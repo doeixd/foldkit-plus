@@ -109,20 +109,24 @@ describe('AggregatesSql.toSql sum over values its Schema rejects', () => {
   it.each(dialects)(
     '%s refuses a sum whose evaluation depends on the order of the rows',
     async dialect => {
-      // #709 item 11's rows, fractions within the safe range, and integers past it in a BIGINT
-      // column. Postgres lowers `a + 1` over an `Int` column in integers, so a fraction there is
-      // rounded before the sum sees it: that sum is asked only of values past the safe range.
-      for (const [table, values, aggregates] of [
-        ['float', [1e16, 1, -1e16, 0.5], [sumA, sumAPlusOne]],
-        ['float', [0.3, 0.2, 0.1], [sumA]],
-        ['big', [2 ** 60, 1, -(2 ** 60)], [sumA, sumAPlusOne]],
+      // Fractions within the safe range whose evaluation depends on row order, and integers past
+      // the safe range (refused by both evaluation and SQL).
+      for (const [table, values, aggregates, orderDependent] of [
+        ['float', [2 ** 52, 0.5, -(2 ** 52), 0.5], [sumA], true],
+        ['float', [0.3, 0.2, 0.1], [sumA], true],
+        ['float', [1e16, 1, -1e16, 0.5], [sumA, sumAPlusOne], false],
+        ['big', [2 ** 60, 1, -(2 ** 60)], [sumA, sumAPlusOne], false],
       ] as const) {
         const rows = await store(dialect, table, values)
-        // The fixture holds what makes `evaluate` depend on order: its second and third rows swapped.
-        const [first, second, third, ...after] = rows
-        expect(Rows.evaluate(sumA, rows)).not.toBe(
-          Rows.evaluate(sumA, [first!, third!, second!, ...after]),
-        )
+        if (orderDependent) {
+          // The fixture holds what makes `evaluate` depend on order: its second and third rows swapped.
+          const [first, second, third, ...after] = rows
+          expect(Rows.evaluate(sumA, rows)).not.toBe(
+            Rows.evaluate(sumA, [first!, third!, second!, ...after]),
+          )
+        } else {
+          expect(() => Rows.evaluate(sumA, rows)).toThrow(/past ±\(2\^53−1\)/)
+        }
         for (const aggregate of aggregates) {
           expect(await sqlSum(dialect, table, aggregate)).toEqual({ value: null, refused: true })
         }

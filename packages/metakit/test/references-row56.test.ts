@@ -89,7 +89,7 @@ describe('a relation table', () => {
       Sql.toWhere(hasLine, { dialect: 'sqlite', table: 'rows', relations: [[Lines, relation]] }),
     )
     expect(where.text).toContain('FROM "lines"')
-    expect(where.text).toContain('"lines"."owner" = "rows"."id"')
+    expect(where.text).toContain('"lines"."owner" COLLATE BINARY = "rows"."id"')
   })
 })
 

@@ -44,7 +44,7 @@ import * as Path from './path.js'
 import { assertLiftablePath, lift as liftTransition } from './transitionLift.js'
 import type * as Transition from './transitionShape.js'
 import { impossibleInState } from './variantWrite.js'
-import { plainHeld } from './writeHolds.js'
+import { plainHeld } from './writeHoldRun.js'
 
 const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // Bundle can lift machines from both copies without importing the runtime. The same key resolves to a separate method slot on each copy's prototype.
 

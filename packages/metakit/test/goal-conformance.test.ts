@@ -139,9 +139,11 @@ const invariantDeclines: Ceilings = { imprecise: [2357, imprecise], refused: [10
 // 2026-12-06 (prover soundness pass H12): visibly dropping unsupported assumptions (strictReal `<`
 // and non-zone `assumeLeq`) turns vacuous refutations into `unsupported` (8 -> 28), shifting 2
 // goals from `refused` (845 -> 843) to `imprecise` (1724 -> 1726).
+// 2026-12-07 (expr3 H7/H8 `54efa718f` + settle `opsDecide` NaN drop): operand-kind checks
+// shift 2 goals from `imprecise` (1726 -> 1725) and into `refused` (843 -> 845).
 const goalDeclines: Ceilings = {
-  imprecise: [1726, imprecise],
-  refused: [843, refused],
+  imprecise: [1725, imprecise],
+  refused: [845, refused],
   unsupported: [28, 'a Schema check of the field written that the checker does not read'],
 }
 

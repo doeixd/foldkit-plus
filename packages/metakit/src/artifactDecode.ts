@@ -49,12 +49,12 @@ import {
   kindOfAst,
   resolveAstSegments,
 } from './artifactKinds.js'
+import { attachFieldHold } from './writeHolds.js'
 import {
-  attachFieldHold,
   collectKeyedConstructors,
   hydrateHoldPlan,
   type KeyedConstructor,
-} from './writeHolds.js'
+} from './writeHoldsCodec.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
 const toSet = <T>(
@@ -308,7 +308,11 @@ const decodeAgainstRoot = <Env, A>(
             })
             const rebuiltArgs = yield* Effect.forEach(args, arg => rebuild(arg, scope))
             yield* checkArity(resolvedOp, rebuiltArgs)
-            if (!Node.isForeign(resolvedOp) && resolvedOp.id === 'rec.make' && rebuiltArgs.length > 0) {
+            if (
+              !Node.isForeign(resolvedOp) &&
+              resolvedOp.id === 'rec.make' &&
+              rebuiltArgs.length > 0
+            ) {
               const restoredSpec = yield* restoreRecMakeSpec(rebuiltArgs[0]!)
               if (restoredSpec !== rebuiltArgs[0]) {
                 return Node.Call({ op: resolvedOp, args: [restoredSpec, ...rebuiltArgs.slice(1)] })

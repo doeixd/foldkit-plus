@@ -147,7 +147,7 @@ export const isBooleanNode = (state: AbstractState, node: Node.Node): boolean =>
             Option.exists(info.literals, lits => lits.every(item => typeof item === 'boolean'))),
       ),
     Call: ({ op, args }) =>
-      (!Node.isForeign(op) && op.returns === 'boolean') ||
+      op.returns === 'boolean' ||
       (!Node.isForeign(op) &&
         op.id === 'null.coalesce' &&
         args.every(arg => isBooleanNode(state, arg))),
@@ -172,7 +172,7 @@ export const isTextNode = (state: AbstractState, node: Node.Node): boolean =>
             Option.exists(info.literals, lits => lits.every(item => typeof item === 'string'))),
       ),
     Call: ({ op, args }) =>
-      (!Node.isForeign(op) && op.returns === 'text') ||
+      op.returns === 'text' ||
       (!Node.isForeign(op) &&
         op.id === 'null.coalesce' &&
         args.every(arg => isTextNode(state, arg))),
@@ -197,7 +197,7 @@ export const isNumberNode = (state: AbstractState, node: Node.Node): boolean =>
             Option.exists(info.literals, lits => lits.every(item => typeof item === 'number'))),
       ),
     Call: ({ op, args }) =>
-      (!Node.isForeign(op) && op.returns === 'number') ||
+      op.returns === 'number' ||
       (!Node.isForeign(op) &&
         op.id === 'null.coalesce' &&
         args.every(arg => isNumberNode(state, arg))),
@@ -274,7 +274,9 @@ const elementAstScalarKind = (ast: SchemaAST.AST): Option.Option<'number' | 'str
   const allNumbers = members.every(
     member =>
       isFiniteNumber(member) ||
-      (SchemaAST.isLiteral(member) && typeof member.literal === 'number' && Number.isFinite(member.literal)),
+      (SchemaAST.isLiteral(member) &&
+        typeof member.literal === 'number' &&
+        Number.isFinite(member.literal)),
   )
   if (allNumbers) return Option.some('number')
   const allText = members.every(
@@ -367,14 +369,19 @@ export const scalarValueKind = (
   Node.$match(node, {
     Lit: ({ value }) => {
       if (typeof value === 'number' && Number.isFinite(value)) return Option.some('number' as const)
-      if (typeof value === 'string' && !value.includes('\u0000')) return Option.some('string' as const)
+      if (typeof value === 'string' && !value.includes('\u0000'))
+        return Option.some('string' as const)
       return Option.none()
     },
     Path: path =>
       Option.flatMap(state.fieldOf(path), info => {
         if (info.kind === 'number' && info.finite) return Option.some('number' as const)
         if (info.kind === 'text' && info.nulFree) return Option.some('string' as const)
-        if (info.kind === 'literal' && Option.isSome(info.literals) && info.literals.value.length > 0) {
+        if (
+          info.kind === 'literal' &&
+          Option.isSome(info.literals) &&
+          info.literals.value.length > 0
+        ) {
           if (info.literals.value.every(v => typeof v === 'number' && Number.isFinite(v))) {
             return Option.some('number' as const)
           }
@@ -417,15 +424,13 @@ export const scalarValueKind = (
   })
 
 /** Whether two list nodes are proven to hold compatible scalar set elements. */
-export const compatibleScalarLists = (
-  state: AbstractState,
-  a: Node.Node,
-  b: Node.Node,
-): boolean => Option.isSome(joinScalarSetKind(scalarListKind(state, a), scalarListKind(state, b)))
+export const compatibleScalarLists = (state: AbstractState, a: Node.Node, b: Node.Node): boolean =>
+  Option.isSome(joinScalarSetKind(scalarListKind(state, a), scalarListKind(state, b)))
 
 /** Whether a list node and a scalar value node are proven to share one scalar set kind. */
 export const compatibleListAndScalar = (
   state: AbstractState,
   list: Node.Node,
   item: Node.Node,
-): boolean => Option.isSome(joinScalarSetKind(scalarListKind(state, list), scalarValueKind(state, item)))
+): boolean =>
+  Option.isSome(joinScalarSetKind(scalarListKind(state, list), scalarValueKind(state, item)))

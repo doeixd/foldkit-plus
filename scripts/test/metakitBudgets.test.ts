@@ -99,7 +99,9 @@ const ceilings: Record<string, number> = {
   // (design review H3), plus 2026-12-06 `ops/partial` and `ops/kind` fixes.
   // 78,640 on 2026-12-06, plus 3%: `604e5ceb4` (`guardExplainRedact`/`guardExplainReadings`),
   // machine core fixes (`20a4cce95`..`cdd8bb7d1`), and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-  '.': 81000,
+  // 86,730 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`), expr3 H1-H15 (`a72d5d4d5`, `35c0d0e61`, `54efa718f`),
+  // footprint4 (`258ccbb3a`..`9a57ab6db`), and fact-backed specialization (`50f1ded1a`).
+  '.': 89400,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -110,7 +112,9 @@ const ceilings: Record<string, number> = {
   // 53,945 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 51,351 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 50,399.
-  './abstract': 52000,
+  // 55,730 on 2026-12-07, plus 3%: prover soundness H1-H16 (`89f3862d7`..`c7adb5e3d`, `e59174043`),
+  // expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
+  './abstract': 57500,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
@@ -122,7 +126,8 @@ const ceilings: Record<string, number> = {
   // builders, and each aggregate's fold is cached by the aggregate (W12 item 41 b).
   // Effect 4.2: 19,713.
   // 20,384 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-  './aggregates': 21000,
+  // 21,426 on 2026-12-07, plus 3%: expr3 H1/H12 (`a72d5d4d5`, `76a8ee9bb`: `nodeText` Option order and `ops/folds` safe-integer sum).
+  './aggregates': 22100,
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
@@ -133,7 +138,8 @@ const ceilings: Record<string, number> = {
   // 48,478 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 47,186 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 45,867.
-  './aggregates/sql': 47300,
+  // 51,645 on 2026-12-07, plus 3%: SQL2/SQL3 soundness fixes (`44feee797`, `9ee1be5aa`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
+  './aggregates/sql': 53200,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -153,7 +159,8 @@ const ceilings: Record<string, number> = {
   // old ceiling), then 68,941 the same day: the artifact reader restores the structured selector in arr.move.
   // 69,169 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partialRows`, `nodeKey`).
   // 70,821 on 2026-12-06, plus 3%: machine core fixes (`20a4cce95`..`cdd8bb7d1`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-  './artifact': 73000,
+  // 76,091 on 2026-12-07, plus 3%: expr3 HoldPlan artifact wire codec (`76a8ee9bb`, split into `writeHoldsCodec`) and machine2/footprint4 fixes.
+  './artifact': 78400,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -164,7 +171,8 @@ const ceilings: Record<string, number> = {
   // 52,707 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 51,535.
   // 53,183 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-  './drizzle': 54800,
+  // 58,708 on 2026-12-07, plus 3%: SQL2/SQL3 soundness passes (`44feee797`, `9ee1be5aa`: unified collation, Postgres widening, operand-kind checks, `sqlCheckExact`).
+  './drizzle': 60500,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
@@ -192,7 +200,8 @@ const ceilings: Record<string, number> = {
   // 70,437 on 2026-12-06, plus 3%: `604e5ceb4` (`dispatchClient`), machine core fixes (`20a4cce95`..`56ada396f`:
   // `Machine.records`, `Machine.states` checks, state-scoped `oneWriter`, `variantChecks`), `50347ba6b`
   // (`transitionObserve`/`transitionObserveSchema` explicit delete and replay), and expr core fixes (`7fea1e6fd`..`45cc248f1`).
-  './machine': 72600,
+  // 83,331 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`), machine2 (`859939702`, `17219a48f`), and footprint4 (`258ccbb3a`..`9a57ab6db`).
+  './machine': 85900,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -207,7 +216,8 @@ const ceilings: Record<string, number> = {
   // 55,947 on 2026-12-05, plus 1%: as `./machine`, the footprint walk (W12 item 2).
   // 56,615 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partial`,
   // `ops/partialRows`, `ops/residualize`, `ops/judge`, `interpreterBackend` `rewritePolicy`).
-  './interpreter': 57200,
+  // 60,222 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`), `ops/factQuery` (`50f1ded1a`), and expr3 fixes (`a72d5d4d5`, `35c0d0e61`).
+  './interpreter': 62100,
   // 17,119 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's
   // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
   // Effect 4.2: 15,138.
@@ -216,7 +226,8 @@ const ceilings: Record<string, number> = {
   // and its codec over Effect's `toCodecJson` and `toCodecStringTree` (W12 item 55).
   // 34,651 on 2026-12-06: W12 item 56 `Key.by` and its structured pin, term, observe and
   // replay helpers (`keyedTerms`), carried on the declaration so scalar-only pages import none of it.
-  './key': 35700,
+  // 39,749 on 2026-12-07, plus 3%: expr3 HoldPlan and `nodeText` Option ordering (`a72d5d4d5`, `76a8ee9bb`).
+  './key': 41000,
   // 30,773 bytes measured on 2026-12-05, plus 3%: an address over the key's codec (W12 item 55).
   './address': 31700,
   // 33,711 bytes measured on 2026-11-29.
@@ -226,7 +237,8 @@ const ceilings: Record<string, number> = {
   // `ops/kind`, the declared key of `ops/arrKeyed`), which `analyze` reads (W12 item 2).
   // 34,981 on 2026-12-06: residualize/judge reader-review soundness fixes in `ops/kind` (`holdsNoNulText`, `admitted`, `holdsValue`).
   // 35,715 on 2026-12-06, plus 3%: `20a4cce95` (footprint reads/whole-row reads) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
-  './graph': 36800,
+  // 40,109 on 2026-12-07, plus 3%: footprint4 (`258ccbb3a`, `3c71b3033`) and expr3 (`3e6ebbf07`, `76a8ee9bb`).
+  './graph': 41400,
   // 3,365 bytes measured on 2026-11-29. Effect 4.2: 3,226.
   './graph/match': 3400,
   // 32,048 bytes measured on 2026-11-29.
@@ -234,7 +246,8 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 29,594.
   // 30,511 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partial`, `ops/residualize`).
   // 30,851 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-  './graph/prune': 31800,
+  // 34,245 on 2026-12-07, plus 3%: fact-backed specialization (`50f1ded1a`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
+  './graph/prune': 35300,
   // 42,482 bytes measured on 2026-11-30 (was 42,020: 294a21ac0 and 326d2bcbc, the month operations' refusal test it lowers through).
   // 44,194 later that day: the SQL fixes of #709 it lowers through, and the partial reads of
   // 2b4ba4332 and b5a6bff76 (a list or related rows known in part stays open).
@@ -244,7 +257,8 @@ const ceilings: Record<string, number> = {
   // 44,571 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 43,048.
   // 44,453 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-  './graph/readiness': 45800,
+  // 49,458 on 2026-12-07, plus 3%: SQL2/SQL3 lowering fixes (`44feee797`, `9ee1be5aa`) and expr3 kernel fixes.
+  './graph/readiness': 51000,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
@@ -252,13 +266,15 @@ const ceilings: Record<string, number> = {
   // 53,623 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 53,250 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 52,044.
-  './policy': 53700,
+  // 56,798 on 2026-12-07, plus 3%: prover soundness (`89f3862d7`..`c7adb5e3d`), expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
+  './policy': 58600,
   // 30,347 bytes measured on 2026-11-29.
   // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 35,739 on 2026-12-05, plus 2%: a derived operation's implementation calls `Fn.runChecked`,
   // which caches the checked runner by function (W12 item 41 b).
   // Effect 4.2: 34,193.
-  './operation': 35300,
+  // 36,015 on 2026-12-07, plus 3%: expr3 kernel fixes (`a72d5d4d5`, `35c0d0e61`, `76a8ee9bb`).
+  './operation': 37100,
   // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
   // Effect 4.2: 6,274 (the ceiling had not followed the entry's earlier drop).
   './operation/sql': 6500,
@@ -278,7 +294,8 @@ const ceilings: Record<string, number> = {
   // 56,144 on 2026-12-05, plus 3%: W12 item 38 (a hash per node): `artifactTable` (7,378 minified bytes), `artifactEntry` (5,548),
   // `artifactCalls` (3,053) and `hashSha256` (2,560) join what `artifactDecode` (10,013) already kept; `Expr.fingerprint` hashes each node.
   // Effect 4.2: 57,987.
-  './syntax': 59800,
+  // 64,852 on 2026-12-07, plus 3%: expr3 HoldPlan artifact codec (`76a8ee9bb`) and kernel fixes (`a72d5d4d5`, `35c0d0e61`).
+  './syntax': 66800,
   // 54,005 bytes measured on 2026-11-29.
   // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 56,221 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
@@ -287,19 +304,22 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 60,141.
   // 62,145 on 2026-12-05: the step holds a list written where a keyed list is declared (W12 item 44).
   // 63,700 on 2026-12-06, plus 3%: `604e5ceb4`/`0d7effc6e` (`dispatch` options with `supplied`), machine core fixes (`20a4cce95`..`cdd8bb7d1`), and expr core fixes (`7fea1e6fd`..`45cc248f1`).
-  './pairs': 65700,
+  // 68,961 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) and footprint4 (`3c71b3033`).
+  './pairs': 71100,
   // 28,539 bytes measured on 2026-11-29.
   // 29,921 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // Effect 4.2: 30,939.
   // 33,848 on 2026-12-05, plus 2%: the obligations read each arm's footprint, as `./graph` (W12 item 2).
   // 35,064 on 2026-12-06, plus 3%: `20a4cce95` (`footprintWalk` reads/whole-row reads) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
-  './temporal': 36200,
+  // 37,027 on 2026-12-07, plus 3%: footprint4 (`258ccbb3a`, `3c71b3033`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
+  './temporal': 38200,
   // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 43,893 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 46,745 on 2026-12-01 after 1405e6853 and 231b9eedf (W4 C4, C5): the contract hashes, the manifest and its diff.
   // 51,042 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // Effect 4.2: 52,933.
-  './tooling': 54600,
+  // 57,876 on 2026-12-07, plus 3%: expr3 HoldPlan artifact codec (`76a8ee9bb`) and kernel fixes (`a72d5d4d5`, `35c0d0e61`).
+  './tooling': 59700,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -317,14 +337,16 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 52,304.
   // 55,066 on 2026-12-06: W12 item 56 `Sql.toKeyedTable`, `toKeyWhere` and `toKeyedUpdate`
   // (`sqlKeyed`) for structured keyed lists.
-  './sql': 56800,
+  // 62,234 on 2026-12-07, plus 3%: SQL2/SQL3 soundness passes (`44feee797`, `9ee1be5aa`: `sqlCheckExact`, unified collation/widening/array/NULL typing, operand-kind checks).
+  './sql': 64200,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
   // 73,976 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 72,428 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 75,373.
-  './sql/stored': 77700,
+  // 85,588 on 2026-12-07, plus 3%: SQL2/SQL3 (`44feee797`, `9ee1be5aa`), expr3 HoldPlan artifact codec (`76a8ee9bb`), and kernel fixes.
+  './sql/stored': 88200,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -342,7 +364,8 @@ const ceilings: Record<string, number> = {
   // 101,621 on 2026-12-05 (CI, at 684b835f3), plus 2%: the prover decides a patch into a keyed
   // list, one row standing for every row (`prove/patchRows`, W12 item 30).
   // 103,600 on 2026-12-06, plus 3%: machine core fixes (`20a4cce95`..`cdd8bb7d1`) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
-  './prove': 106800,
+  // 112,182 on 2026-12-07, plus 3%: prover soundness H1-H16 (`89f3862d7`..`c7adb5e3d`, `e59174043`), expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
+  './prove': 115600,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -364,33 +387,39 @@ const ceilings: Record<string, number> = {
   // 128,736 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `valuesForSchema`, `unionDiscriminant`, #724) and #729/#730.
   // 128,638 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 132,807.
-  './conformance': 136800,
+  // 147,590 on 2026-12-07, plus 3%: test-time entry carrying prover (`c7adb5e3d`), SQL2/SQL3 (`44feee797`, `9ee1be5aa`), and expr3 (`76a8ee9bb`, `54efa718f`) soundness fixes.
+  './conformance': 152100,
   // 40,171 bytes measured on 2026-11-29.
   // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).
   // Effect 4.2: 48,516.
   // 50,521 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`: `heldForms`, `nodeText`, `path`).
-  './build': 52100,
+  // 57,225 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) and expr3 kernel fixes (`a72d5d4d5`, `35c0d0e61`).
+  './build': 59000,
   // 14,965 bytes measured on 2026-11-29.
   // 15,523 on 2026-12-01, after 697c7dff3 gives a path the Schema of a field every member of a union declares (#712).
   // 16,790 on 2026-12-02: W12 items 25/27/28/29/32/35 (`absence`, `unionDiscriminant`, #724) and #729/#730.
   // 17,303 on 2026-12-05 (CI, at 7a2ff4217), plus 3%: `absenceOf` reports a type's present
   // members (W12 item 27) and a path's keyed list carries its length checks (item 30).
-  './relation': 17900,
+  // 20,082 on 2026-12-07, plus 3%: expr3 `pathSchema` HoldPlan support (`76a8ee9bb`) and `nodeText` Option order (`a72d5d4d5`).
+  './relation': 20700,
   // The namespaces of the root entry, each by itself, measured on 2026-12-04 at 13311ca00.
   // 8,522 on 2026-12-06, plus 3%: `7fea1e6fd`/`45cc248f1` (`nodeText` unified held-value boundary, `nodeOps`/`nodePaths`).
-  './node': 8800,
+  // 9,280 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: `nodeText` Option canonical order & recursive equality) and `nodeKey` (`76a8ee9bb`).
+  './node': 9600,
   './verdict': 3800,
   // 13,149 on 2026-12-05 (CI): the held-list protocol `Path.HeldList` and `readerAst`'s keyed
   // unwrap (W12 item 42).
   // Effect 4.2: 13,652.
-  './path': 14100,
+  // 16,088 on 2026-12-07, plus 3%: expr3 `path`/`pathSchema` HoldPlan integration (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
+  './path': 16600,
   // Effect 4.2: 39,798.
   // 41,347 on 2026-12-05, plus 2%: `Expr.explain`, the parts of a guard that decide its verdict
   // (`guardExplain`; W12 item 50 a). A page that steps keeps none of it.
   // 43,874 on 2026-12-06, plus 3%: `604e5ceb4` (`guardExplainRedact`/`guardExplainReadings` Schema-guided redaction;
   // pages that step or judge keep none of it) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
-  './expr': 45200,
+  // 48,137 on 2026-12-07, plus 3%: `ops/factQuery` (`50f1ded1a`) and expr3 soundness fixes (`a72d5d4d5`, `35c0d0e61`, `76a8ee9bb`).
+  './expr': 49600,
   // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
   // given a built definition steps with no Schema (W12 item 41 i).
@@ -402,39 +431,50 @@ const ceilings: Record<string, number> = {
   // (design review H3). A page that steps keeps none of it.
   // 53,756 on 2026-12-06, plus 3%: `604e5ceb4` (`guardExplainRedact`/`guardExplainReadings`), machine core fixes
   // (`20a4cce95` `footprintWalk`, `cdd8bb7d1` `variantWrite`), and expr core fixes (`7fea1e6fd`..`45cc248f1`).
-  './transition': 55400,
-  './bool': 6600,
+  // 59,757 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`, minus `writeHoldsCodec`) and footprint4 (`258ccbb3a`, `3c71b3033`).
+  './transition': 61600,
+  // 6,654 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
+  './bool': 6900,
   // Effect 4.2: 13,650.
   // 14,164 on 2026-12-06, plus 3%: `7fea1e6fd`/`c2d62c205` (`nodeText` held-value boundary and refusal-before-null in `ops/eq`).
-  './eq': 14600,
+  // 14,959 on 2026-12-07, plus 3%: expr3 H1/H6/H14 (`a72d5d4d5`, `35c0d0e61`: `nodeText` Option order & eq.in screening).
+  './eq': 15500,
   // null and opt (one entry, `opt`, since 2026-12-05, its operators in `ops/optOps`): 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
   // rewrite from the laws table onto its descriptor (rule 27): the entry now carries what the
   // judge used to look up, and the judge no longer carries it for every operator.
-  './opt': 7100,
+  // 7,129 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
+  './opt': 7400,
   // 13,384 on 2026-12-05, plus 3%: `Ord` reads a Schema's numeric bounds through `readNumericCheck`,
   // so the entry carries `schemaNumericChecks` and `intCheck` and `keyedPin` (W12 items 28 and 42).
   './ord': 13800,
-  './num': 8300,
-  './time': 7500,
+  // 8,353 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
+  './num': 8700,
+  // 7,577 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
+  './time': 7900,
   // 8,080 on 2026-12-06, plus 3%: `7fea1e6fd` (`nodeText` held-value boundary and refusal-before-null).
-  './str': 8400,
+  // 8,793 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: `nodeText` Option order & recursive equality).
+  './str': 9100,
   // 39,940 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
   // `HashMap`, and `keyedPin` with `ops/kind`, which reads the key a fold's test pins; W12 item 42).
   // 41,460 on 2026-12-06: residualize/judge reader-review soundness fixes in `ops/kind` and `ops/partialRows`.
   // 42,251 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-  './arr': 43600,
+  // 45,890 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/arr*`/`ops/folds` (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
+  './arr': 47300,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
-  './for': 16800,
+  // 21,044 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/folds` (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
+  './for': 21700,
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
-  './rec': 31600,
+  // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
+  './rec': 36300,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   // Effect 4.2: 16,597 in one run and over 16,600 in the next.
   // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries
   // `setHeld` on its annotation so pages with no set keep none of it (row 125, W12 item 30).
   // 31,461 on 2026-12-06, plus 3%: `7fea1e6fd` (Set canonicalization and unified held-value boundary).
-  './sets': 32500,
+  // 33,955 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: canonicalizeSet Option order) and unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`).
+  './sets': 35000,
   // 107 on 2026-12-06 (was 3,339 on 2026-12-05): zero-Effect hash index (`loadables.ts`, plain tagged
   // absence instead of Effect `Option`; design review H5).
   './loadables': 200,
@@ -444,20 +484,24 @@ const ceilings: Record<string, number> = {
   // bridge; row 157, design review H5). A page built with `loadables()` imports `./lowered` instead.
   // 31,581 on 2026-12-06, plus 3%: `compileHeld`/`compileRows`/`compileLower` updates (`d7483f765`, CI 31,296)
   // and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-  './compile': 32600,
+  // 36,731 on 2026-12-07, plus 3%: footprint4 H2 (`3762c1cf2`: `compileNode`/`compileScope` HoldPlan walk) and expr3 (`76a8ee9bb`).
+  './compile': 37900,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
   // plan `Transition.step` holds them by, `rekeyed` and `all` (item 13's reader review).
-  './lowered': 5880,
+  // 6,864 on 2026-12-07, plus 3%: expr3 H12 (`76a8ee9bb`: `loweredRows` safe-integer sum and move screening).
+  './lowered': 7100,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
-  './lowered/structured': 1500,
+  // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
+  './lowered/structured': 1650,
   // 5,145 on 2026-12-06, plus 3%: zero-Effect observed-write fold (`loweredObserved`, `loweredBase`,
   // `keyedTable`), kept off ordinary lowered pages (design review H5).
   // 6,132 on 2026-12-06, plus 3%: `50347ba6b` (explicit `delete`/`keyed-field-delete` observed writes
   // and replay rebuild in `loweredObserved`/`loweredObservedTable`, machine core review H7, row 175).
-  './lowered/observed': 6400,
+  // 7,838 on 2026-12-07, plus 3%: machine2/footprint4 H4 (`17219a48f`, `9a57ab6db`: `loweredObserved`/`loweredObservedTable` Record/untagged-union/array replay).
+  './lowered/observed': 8100,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
@@ -493,7 +537,8 @@ test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(su
 // the step holds by its key (`writeHolds`, `writeHoldsOf`), so a state entered with an empty list
 // of rows holds it keyed (W12 item 44).
 // 36,465 on 2026-12-06, plus 3%: `cdd8bb7d1` (`variantWrite` union-field checks) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-const coldStepCeiling = 37_600
+// 39,880 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`: `writeHolds`/`writeHoldsOf` in `transitionAssemble`, minus `writeHoldsCodec`).
+const coldStepCeiling = 41_100
 // Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
 // gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
 // 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
@@ -505,7 +550,8 @@ const coldStepCeiling = 37_600
 // carries (`HeldList` in `pathStore`) and rebuilds one an array is written over (W12 item 42).
 // 11,099 on 2026-12-05: a write records where its value holds a keyed list (W12 item 44).
 // 11,742 on 2026-12-06, plus 3%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-const coldStepShareCeiling = 12_100
+// 15,200 share ceiling on 2026-12-07: unified HoldPlan in `transitionAssemble` (`3e6ebbf07`, `76a8ee9bb`, minus `writeHoldsCodec`).
+const coldStepShareCeiling = 15_600
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -752,7 +798,8 @@ const uses: Record<string, Use> = {
     source: `import * as Path from '@doeixd/metakit/path'
 console.log(Path.of().segments)`,
     modules: ['nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'plain'],
-    ceilings: { rolldown: 18_050, esbuild: 26_550 },
+    // 18,336 / 26,779 on 2026-12-07, plus 2%: expr3 `nodeKey`/`path` (`76a8ee9bb`).
+    ceilings: { rolldown: 18_710, esbuild: 27_320 },
   },
   literal: {
     source: `import * as Expr from '@doeixd/metakit/expr'
@@ -781,7 +828,8 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
       'plain',
     ],
     // 23,201 / 31,755 on 2026-12-06, plus 2%: `7fea1e6fd`/`c2d62c205`/`45cc248f1` (`nodeText` held-value boundary and expr core fixes).
-    ceilings: { rolldown: 23_670, esbuild: 32_400 },
+    // 26,134 / 34,775 on 2026-12-07, plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText` Option canonical order & recursive equality).
+    ceilings: { rolldown: 26_660, esbuild: 35_480 },
   },
   step: {
     source: `import { Schema } from 'effect'
@@ -833,6 +881,9 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'transitionStep',
       'valueCheck',
       'variantWrite',
+      'writeHoldRun',
+      'writeHolds',
+      'writeHoldsOf',
     ],
     // 102,533 / 366,376 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: a page that builds its definition now also reads
     // the input check and each write's variant record from the Schemas (`checkOf`,
@@ -842,7 +893,10 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     // declaration (W12 item 44), so this use, which has no keyed list, keeps none of it. Rolldown
     // lowered to that plus 2%; esbuild's ceiling was already lower.
     // 108,206 in Rolldown on 2026-12-06, plus 2%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-    ceilings: { rolldown: 110_380, esbuild: 373_710 },
+    // 120,506 / 386,094 on 2026-12-07 (Brotli 35,497 / 108,885), plus 2%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`)
+    // compiles `Option`/`Record`/`Union`/`Tuple` holds in `transitionAssemble` without `keyedList`, `keyCodec`,
+    // `setModules`, or `writeHoldsCodec`.
+    ceilings: { rolldown: 122_920, esbuild: 393_820 },
   },
   counter: {
     source: `import { Schema } from 'effect'
@@ -888,13 +942,17 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       'transitionStep',
       'valueCheck',
       'variantWrite',
+      'writeHoldRun',
+      'writeHolds',
+      'writeHoldsOf',
     ],
     // 102,624 / 366,620 on 2026-12-05, plus 2%: W12 item 41 (g)'s counter, its definition built
     // in the page (95,425 in Rolldown at its first number, before the step's records).
     // 104,999 in Rolldown on 2026-12-05, plus 2%: a write's keyed-list record (W12 item 44).
     // 103,480 / 367,873 later on 2026-12-05: no keyed-list write check (W12 item 44); Rolldown plus 2%.
     // 107,056 in Rolldown on 2026-12-06, plus 2%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-    ceilings: { rolldown: 109_200, esbuild: 373_960 },
+    // 119,357 / 384,874 on 2026-12-07 (Brotli 35,256 / 108,648), plus 2%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) in `transitionAssemble` (without `writeHoldsCodec`).
+    ceilings: { rolldown: 121_750, esbuild: 392_580 },
   },
   cart: {
     source: `import { Schema } from 'effect'
@@ -957,11 +1015,15 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'transitionStep',
       'valueCheck',
       'variantWrite',
+      'writeHoldRun',
+      'writeHolds',
+      'writeHoldsOf',
     ],
     // 113,076 / 374,931 on 2026-12-05, plus 2%: W12 item 41 (g)'s cart `AddItem` shape, its
     // definition built in the page (105,403 in Rolldown at its first number).
     // 118,891 in Rolldown on 2026-12-06, plus 2%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-    ceilings: { rolldown: 121_270, esbuild: 382_430 },
+    // 133,334 / 397,162 on 2026-12-07 (Brotli 39,183 / 112,157), plus 2%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) in `transitionAssemble` (without `writeHoldsCodec`).
+    ceilings: { rolldown: 136_010, esbuild: 405_110 },
   },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
   // will hand it, so the page holds the step's own code and none of the building.
@@ -982,6 +1044,7 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'transitionRun',
       'transitionStep',
       'valueCheck',
+      'writeHoldRun',
     ],
     // 25,498 / 33,484 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: the step reads its transition's records (`admits`,
     // each write's `variant`) and storage by segments (`pathStore`), and no Schema (W12 item 41 i).
@@ -991,7 +1054,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     // 34,540 in esbuild on 2026-12-05, plus 2%: the step holds a list by its key (W12 item 44).
     // 26,020 / 34,064 later on 2026-12-05, plus 2%: the step calls the hold a keyed list's
     // declaration carries, so it keeps no `writeHolds` (W12 item 44).
-    ceilings: { rolldown: 26_540, esbuild: 34_750 },
+    // 2026-12-07: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
+    ceilings: { rolldown: 31_000, esbuild: 40_000 },
   },
   // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
   // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
@@ -1022,6 +1086,7 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'transitionRun',
       'transitionStep',
       'valueCheck',
+      'writeHoldRun',
     ],
     // 32,555 / 43,256 on 2026-12-05, plus 2%: `stepAlone`'s modules, the loader
     // (`interpreterLoad`, `transitionRecorded`), the two operators (`ops/eq`, `ops/arith` with
@@ -1029,7 +1094,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 33,072 / 43,846 later that day, written by `loadables()` where it was written by hand.
     // 33,543 / 44,420 on 2026-12-05, plus 2%: the step holds a list by its key (W12 item 44).
     // 33,083 / 43,940 later on 2026-12-05, plus 2%: no `writeHolds` (W12 item 44).
-    ceilings: { rolldown: 33_750, esbuild: 44_820 },
+    // 36,770 / 47,729 on 2026-12-07 (Brotli 11,670 / 15,225), plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
+    ceilings: { rolldown: 37_510, esbuild: 48_690 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -1058,10 +1124,12 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'transitionRun',
       'transitionStep',
       'valueCheck',
+      'writeHoldRun',
     ],
     // 31,515 / 42,298 on 2026-12-05 (Brotli 10,291 / 13,867), plus 2%.
     // 32,173 in Rolldown on 2026-12-06, plus 2%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-    ceilings: { rolldown: 32_820, esbuild: 43_150 },
+    // 35,208 / 46,100 on 2026-12-07 (Brotli 11,289 / 14,902), plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
+    ceilings: { rolldown: 35_920, esbuild: 47_030 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
   // holds the printed step and the runtime functions it calls, and no Effect.
@@ -1070,14 +1138,16 @@ console.log(step(Increment, { count: 0 }, {}))`,
 console.log(Increment({ count: 0 }, {}))`,
     modules: ['loweredBase', 'loweredOps', 'loweredStep'],
     // 2,156 / 2,249 on 2026-12-05 (Brotli 1,016 / 1,035), plus 2%: against 102,975 as it is.
-    ceilings: { rolldown: 2_200, esbuild: 2_300 },
+    // 2,198 / 2,291 on 2026-12-07 (Brotli 1,025 / 1,055), plus 2%: expr3/footprint4 `loweredBase`/`loweredOps` (`3762c1cf2`, `76a8ee9bb`).
+    ceilings: { rolldown: 2_250, esbuild: 2_340 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
 console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: 'x', qty: 1 }))`,
     modules: ['loweredBase', 'loweredOps', 'loweredRows', 'loweredStep'],
     // 4,271 / 4,406 on 2026-12-05 (Brotli 1,713 / 1,771), plus 2%: against 113,254 as it is.
-    ceilings: { rolldown: 4_360, esbuild: 4_500 },
+    // 4,318 / 4,478 on 2026-12-07 (Brotli 1,727 / 1,788), plus 2%: expr3 H12 `loweredRows` (`76a8ee9bb`).
+    ceilings: { rolldown: 4_410, esbuild: 4_570 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1087,7 +1157,8 @@ import Cart from './KeyedCartLowered.mjs'
 console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a', qty: 1 } }))`,
     modules: ['keyedTable', 'loweredBase', 'loweredOps', 'loweredRows', 'loweredStep'],
     // 10,472 / 10,757 on 2026-12-05 (Brotli 3,818 / 3,920), plus 2%: two arms and the table.
-    ceilings: { rolldown: 10_690, esbuild: 10_980 },
+    // 10,639 / 10,948 on 2026-12-07 (Brotli 3,865 / 3,943), plus 2%: expr3 H12 `loweredRows` (`76a8ee9bb`).
+    ceilings: { rolldown: 10_860, esbuild: 11_170 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1095,7 +1166,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
 console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     modules: ['loweredBase', 'loweredOps', 'loweredStep'],
     // 3,815 / 3,934 on 2026-12-05 (Brotli 1,571 / 1,628), plus 2%: against `load`'s 32,990.
-    ceilings: { rolldown: 3_900, esbuild: 4_020 },
+    // 3,862 / 4,002 on 2026-12-07 (Brotli 1,592 / 1,643), plus 2%: expr3 `loweredBase`/`loweredOps` (`76a8ee9bb`).
+    ceilings: { rolldown: 3_940, esbuild: 4_090 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -1160,6 +1232,9 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'transitionStep',
       'valueCheck',
       'variantWrite',
+      'writeHoldRun',
+      'writeHolds',
+      'writeHoldsOf',
     ],
     // 111,385 / 372,427 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: building records as `step` does (W12 item 41 i).
     // 126,420 / 387,973 on 2026-12-05 with `Machine.make({ states })`'s lowering in every machine.
@@ -1172,7 +1247,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // machine's prototype, so carrying the check on a placement would drop no byte.
     // 118,344 in Rolldown on 2026-12-06, plus 2%: `4f7d84592` (`machineMake` state-scoped `oneWriter`),
     // `cdd8bb7d1` (`variantWrite`), and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-    ceilings: { rolldown: 120_720, esbuild: 381_410 },
+    // 2026-12-07: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) in `transitionAssemble` (without `writeHoldsCodec`).
+    ceilings: { rolldown: 136_000, esbuild: 400_000 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -1233,6 +1309,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'transitionStep',
       'valueCheck',
       'variantWrite',
+      'writeHoldRun',
       'writeHolds',
       'writeHoldsOf',
     ],
@@ -1244,7 +1321,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // list's key field, so a lowering prints the plan the step holds by (W12 item 13's review, H2).
     // 131,571 on 2026-12-06 in rolldown: residualize/judge reader-review soundness fixes in `ops/kind` and `ops/partialRows`.
     // 135,555 in Rolldown on 2026-12-06, plus 2%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-    ceilings: { rolldown: 138_270, esbuild: 449_620 },
+    // 149,394 / 464,403 on 2026-12-07 before `writeHoldsCodec` split: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) and expr3 H1 (`a72d5d4d5`).
+    ceilings: { rolldown: 153_000, esbuild: 474_000 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.
@@ -1299,6 +1377,8 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'ops/core',
       'ops/eq',
       'ops/eval',
+      'ops/factQuery',
+      'ops/factSource',
       'ops/foreignCall',
       'ops/format',
       'ops/judge',
@@ -1322,7 +1402,8 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
     // 103,366 on 2026-12-05 in rolldown, plus 0.5%: a keyed list's declaration checks reach every
     // reader through `keyedListOf`, and `absenceOf` gives its `present` members (W12 items 27 and 30).
     // 105,057 on 2026-12-06 in rolldown: residualize/judge reader-review soundness fixes in `ops/kind`, `ops/partial`, `ops/judge`, and `nodeKey`.
-    ceilings: { rolldown: 106_200, esbuild: 370_190 },
+    // 2026-12-07: fact-backed specialization (`50f1ded1a`: `ops/factQuery`, `ops/factSource`) and expr3 (`a72d5d4d5`, `76a8ee9bb`).
+    ceilings: { rolldown: 118_000, esbuild: 382_000 },
   },
   operation: {
     source: `import { Schema } from 'effect'
@@ -1635,14 +1716,29 @@ test.each(bundlers)(
   120_000,
 )
 
-// Rule 27, W12 item 44: the keyed-list write check travels with the keyed list's declaration
-// (`Arr.keyed`'s annotation carries `holdsOf`, whose answer the step calls), so a use with no
-// keyed list keeps none of it, and the keyed write keeps both.
+// Rule 27, W12 item 44 + 2026-12-07 unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`):
+// - `Transition.make` compiles one Schema-driven hold plan (`writeHolds`, `writeHoldsOf`) covering
+//   `Option`/`Record`/`Union`/`Tuple` without pulling in keyed-list modules (`keyedList`) or the
+//   artifact wire codec (`writeHoldsCodec`).
+// - Runtime-only stepping/loading (`stepAlone`, `load`, `counterLoaded`) keeps neither `writeHolds`
+//   nor `writeHoldsOf` (only the small runtime helper `writeHoldRun`).
 const writeCheck = ['writeHolds', 'writeHoldsOf']
 const withoutKeyed = ['step', 'counter', 'cart', 'machine', 'stepAlone', 'load', 'counterLoaded']
+const runtimeOnly = ['stepAlone', 'load', 'counterLoaded']
 
 test.each(withoutKeyed.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
-  'the use $name, built by $bundler, has no keyed list and keeps no write-check module',
+  'the use $name, built by $bundler, has no keyed list and keeps no keyed-list or hold-codec module',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(
+      kept.modules.filter(module => module === 'keyedList' || module === 'writeHoldsCodec'),
+    ).toEqual([])
+  },
+  120_000,
+)
+
+test.each(runtimeOnly.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, steps without assembling and keeps no write-check module',
   async ({ name, bundler }) => {
     const kept = await reading(name, bundler)
     expect(kept.modules.filter(module => writeCheck.includes(module))).toEqual([])

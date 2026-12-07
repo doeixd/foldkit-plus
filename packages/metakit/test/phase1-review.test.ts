@@ -109,6 +109,8 @@ describe('Phase 1 adversarial soundness regressions', () => {
     const goal = Ord.lte(s.x, s.x)
     expect(() => Expr.evaluate(goal, { x: Number.NaN })).toThrow(/NaN/)
     expect(Verdict.isTrue(Abstract.checkInvariant(State, goal))).toBe(false)
+    // Eq.is(x, NaN) must be visibly dropped rather than silently ignored as an empty zone constraint.
+    expect(Verdict.isUnknown(Abstract.checkInvariant(State, Expr.lit(false)))).toBe(true)
   })
 
   it('null.coalesce with a refused literal or nullable non-finite number is not falsely valued/fitted', () => {

@@ -83,6 +83,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'converts held Effect Options to and from plain tagged page values in literals, inputs, states and outputs',
     ),
   },
+  'compileNode.ts': {
+    'Option.isOption': heldValue(
+      3,
+      'reads held Effect Options inside literal record/array values while lowering compiled expressions',
+    ),
+  },
   'conformanceValues.ts': {
     'Option.isOption': heldValue(
       2,
@@ -135,8 +141,8 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'nodeText.ts': {
     'Option.isOption': heldValue(
-      4,
-      'defines `readable` (the one held-value Option boundary) and walks a held value for its text, a NUL and an unordered number',
+      9,
+      'defines `readable` (the one held-value Option boundary), Option canonical order/equality, and walks held values for text, NUL and unordered numbers',
     ),
   },
   'operationDerived.ts': {
@@ -176,9 +182,13 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'pathSchema.ts': {
+    'Option.isOption': heldValue(
+      3,
+      'reads held Option values when applying a Schema hold plan in Path.set',
+    ),
     'SchemaAST.isOptional': keyOmitted(
-      1,
-      'a literal member that tells union variants apart must be a required key',
+      2,
+      'a literal member that tells union variants apart must be a required key, and Path.set tracks optional struct keys',
     ),
   },
   'pathStore.ts': {
@@ -195,13 +205,32 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'transitionObserve.ts': {
     'Option.isOption': heldValue(
-      5,
+      3,
       'compares held Option values, descends through a held Option on replay, and refuses deleting an Option as a record',
     ),
   },
+  'transitionObservePlan.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'checks held Option values when planning observed writes over Option-wrapped fields',
+    ),
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'tracks optional struct keys when planning observed writes',
+    ),
+  },
+  'transitionObservePrepare.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'checks held Option values when preparing observed replay entries',
+    ),
+  },
+  'transitionObserveReplay.ts': {
+    'Option.isOption': heldValue(2, 'checks held Option values while replaying observed writes'),
+  },
   'transitionObserveSchema.ts': {
     'Option.isOption': heldValue(
-      8,
+      11,
       'checks held Option values when scanning for undefined, wiring Sets, reviving JSON Options, and rebuilding held values',
     ),
   },
@@ -235,10 +264,22 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'a variant tag a write names must be a literal at a required key',
     ),
   },
+  'writeHoldRun.ts': {
+    'Option.isOption': heldValue(
+      3,
+      'reads and unwraps held Option values in `holdWrite` and `plainHeld`',
+    ),
+  },
   'writeHolds.ts': {
     'Option.isOption': heldValue(
-      6,
+      4,
       'reads the storage forms of previous and written values to rebuild them and preserve no-op identity',
+    ),
+  },
+  'writeHoldsOf.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'a union variant tag used in HoldPlan compilation must be a required key',
     ),
   },
 }
@@ -304,6 +345,16 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'a parameter whose node is undefined needs no guard of its own',
     ),
   },
+  'footprintWalk.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'skips null union members when walking keyed/struct write targets',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'skips undefined union members when walking keyed/struct write targets',
+    ),
+  },
   'guardExplainRedact.ts': {
     'SchemaAST.isNull': nullNode(
       3,
@@ -352,6 +403,13 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
     'SchemaAST.isUndefined': undefinedNode(
       1,
       'accepts a union of integers and undefined as an integer term',
+    ),
+  },
+  'ops/reads.ts': {
+    'SchemaAST.isNull': nullNode(1, 'skips null union members when collecting read footprints'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'skips undefined union members when collecting read footprints',
     ),
   },
   'ops/rec.ts': {
@@ -405,6 +463,13 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
     'SchemaAST.isUndefined': undefinedNode(
       1,
       'lists the members a union checks other than undefined',
+    ),
+  },
+  'transitionObservePlan.ts': {
+    'SchemaAST.isNull': nullNode(1, 'skips null union members when planning observed writes'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'skips undefined union members when planning observed writes',
     ),
   },
 }

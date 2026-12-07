@@ -128,3 +128,58 @@ export const readNumericCheck = (check: SchemaAST.Check<unknown>): Option.Option
   if (rep === undefined || !Object.hasOwn(NUMERIC_CHECKS, rep.id)) return Option.none()
   return Option.some(NUMERIC_CHECKS[rep.id]!(checkFields(rep.payload)))
 }
+
+export type SqliteTextCheck = Data.TaggedEnum<{
+  readonly StartsWith: { readonly value: string }
+  readonly EndsWith: { readonly value: string }
+  readonly Includes: { readonly value: string }
+  readonly MinCodePoints: { readonly value: number }
+  readonly MaxCodePoints: { readonly value: number }
+  readonly BetweenCodePoints: { readonly min: number; readonly max: number }
+}>
+
+export const SqliteTextCheck = /* @__PURE__ */ Data.taggedEnum<SqliteTextCheck>()
+
+/** Built-in string checks whose SQLite semantics diverge from `Schema.String` when NUL is admitted. */
+export const readSqliteTextCheck = (
+  check: SchemaAST.Check<unknown>,
+): Option.Option<SqliteTextCheck> => {
+  const rep = check.annotations?.representation
+  if (rep === undefined) return Option.none()
+  const payload = checkFields(rep.payload)
+  switch (rep.id) {
+    case 'effect/schema/isStartingWith':
+      return typeof payload['startsWith'] === 'string'
+        ? Option.some(SqliteTextCheck.StartsWith({ value: payload['startsWith'] }))
+        : Option.none()
+    case 'effect/schema/isEndingWith':
+      return typeof payload['endsWith'] === 'string'
+        ? Option.some(SqliteTextCheck.EndsWith({ value: payload['endsWith'] }))
+        : Option.none()
+    case 'effect/schema/isIncluding':
+      return typeof payload['includes'] === 'string'
+        ? Option.some(SqliteTextCheck.Includes({ value: payload['includes'] }))
+        : Option.none()
+    case 'effect/schema/isMinCodePoints': {
+      const value = finiteNum(payload, 'minCodePoints')
+      return value === undefined
+        ? Option.none()
+        : Option.some(SqliteTextCheck.MinCodePoints({ value }))
+    }
+    case 'effect/schema/isMaxCodePoints': {
+      const value = finiteNum(payload, 'maxCodePoints')
+      return value === undefined
+        ? Option.none()
+        : Option.some(SqliteTextCheck.MaxCodePoints({ value }))
+    }
+    case 'effect/schema/isBetweenCodePoints': {
+      const min = finiteNum(payload, 'minimum')
+      const max = finiteNum(payload, 'maximum')
+      return min === undefined || max === undefined
+        ? Option.none()
+        : Option.some(SqliteTextCheck.BetweenCodePoints({ min, max }))
+    }
+    default:
+      return Option.none()
+  }
+}

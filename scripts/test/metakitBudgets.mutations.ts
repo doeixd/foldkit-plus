@@ -96,7 +96,7 @@ export default [
     edits: [
       {
         file: './metakitBudgets.test.ts',
-        find: 'ceilings: { rolldown: 18_050,',
+        find: 'ceilings: { rolldown: 18_710,',
         replace: 'ceilings: { rolldown: 17_000,',
       },
     ],
@@ -223,13 +223,25 @@ export default [
     tests,
   },
   {
-    name: 'a transition reads where its state holds a keyed list itself',
+    name: 'a transition reads a keyed list runtime eagerly',
     edits: [
       {
         file: '../../packages/metakit/src/transitionAssemble.ts',
         find: "import { variantOf } from './variantWrite.js'",
         replace:
-          "import { variantOf } from './variantWrite.js'\nimport { holdsOf as eager } from './writeHoldsOf.js'\nconsole.log(eager)",
+          "import { variantOf } from './variantWrite.js'\nimport { make as eagerKeyed } from './keyedList.js'\nconsole.log(eagerKeyed)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a transition step imports the hold plan compiler eagerly',
+    edits: [
+      {
+        file: '../../packages/metakit/src/transitionStep.ts',
+        find: "import { holdWrite } from './writeHoldRun.js'",
+        replace:
+          "import { holdWrite } from './writeHoldRun.js'\nimport { compileHoldPlan as eagerHold } from './writeHoldsOf.js'\nconsole.log(eagerHold)",
       },
     ],
     tests,

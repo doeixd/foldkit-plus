@@ -132,10 +132,13 @@ const opaque =
 // and keeping the uncertain UTF-16 length band Unknown moves checker declines (614 -> 625,
 // 128 -> 129, 43 -> 42; constant 58 -> 70, 20 -> 19, 12 -> 10), and refusing witness-free
 // Tier 3 `False` raises `fnDeclines.unsupported` 58 -> 62 and `constantFnDeclines.unsupported` 13 -> 15.
+// 2026-12-07 (expr3 H7/H8 `54efa718f` + `ops/integerTerm` safe-int literals `9ee1be5aa`):
+// operand-kind checks move 2 checker declines from `imprecise` (129 -> 127) to `refused` (42 -> 44),
+// and safe-integer literal recognition lowers `fnDeclines.unsupported` (62 -> 57).
 const checkerDeclines: Ceilings = {
   unsupported: [625, checkerUnsupported],
-  imprecise: [129, checkerImprecise],
-  refused: [42, refused],
+  imprecise: [127, checkerImprecise],
+  refused: [44, refused],
 }
 const proverDeclines: Ceilings = {
   unsupported: [54, proverUnsupported],
@@ -156,7 +159,7 @@ const constantProverDeclines: Ceilings = {
 }
 const constantProverBehindChecker: Ceilings = {}
 // On this seed the solver once ran out of time on one function, which then gave one fewer `unreplayed`.
-const fnDeclines: Ceilings = { unsupported: [62, proverUnsupported], unreplayed: [2, noReplay] }
+const fnDeclines: Ceilings = { unsupported: [57, proverUnsupported], unreplayed: [2, noReplay] }
 const constantFnDeclines: Ceilings = {
   unsupported: [15, proverUnsupported],
   refused: [10, 'the result compares a field that may hold NaN, which no reader orders'],

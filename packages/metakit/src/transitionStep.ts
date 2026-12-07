@@ -19,7 +19,7 @@ import type {
   WriteEquation,
 } from './transitionShape.js'
 import { admits } from './valueCheck.js'
-import { holdWrite } from './writeHolds.js'
+import { holdWrite } from './writeHoldRun.js'
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
 export type Why = Data.TaggedEnum<{

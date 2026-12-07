@@ -398,7 +398,9 @@ export const roles = {
   'verdict.ts': 'shared',
   'vite.ts': 'reader',
   'writeChecks.ts': 'reader',
+  'writeHoldRun.ts': 'value',
   'writeHolds.ts': 'value',
+  'writeHoldsCodec.ts': 'reader',
   'writeHoldsOf.ts': 'value',
 } as const satisfies Record<string, Role>
 

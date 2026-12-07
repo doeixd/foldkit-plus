@@ -39,12 +39,24 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
         const branch = call.args[0]!
         if (!Node.$is('If')(branch) || !this.hasValue(inserted.value.base)) return false
         const evaluatedWrite = this.writtenWrites.has(Node.key(branch))
-        const condValued =
-          (isBooleanNode(this, branch.cond) && this.hasValue(branch.cond)) ||
-          (evaluatedWrite &&
-            Node.$is('Rows')(branch.cond) &&
-            (branch.cond.fold.id === 'any' || branch.cond.fold.id === 'every') &&
-            this.hasValue(Node.rowsSource(branch.cond.over)))
+        const isInsertCondValued = (cond: Node.Node): boolean => {
+          if (isBooleanNode(this, cond) && this.hasValue(cond)) return true
+          if (!evaluatedWrite) return false
+          if (
+            Node.$is('Rows')(cond) &&
+            (cond.fold.id === 'any' || cond.fold.id === 'every') &&
+            Node.RowsOver.$is('List')(cond.over) &&
+            this.hasValue(cond.over.list)
+          ) {
+            return true
+          }
+          if (Node.$is('Call')(cond) && !Node.isForeign(cond.op)) {
+            if (cond.op.id === 'eq.is') return true
+            if (cond.op.id === 'bool.and') return cond.args.every(isInsertCondValued)
+          }
+          return false
+        }
+        const condValued = isInsertCondValued(branch.cond)
         if (!condValued) return false
         if (evaluatedWrite) return true
         if (!Node.$is('Call')(branch.otherwise)) return false

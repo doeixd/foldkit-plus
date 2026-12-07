@@ -147,10 +147,8 @@ export const bare = (ctx: LoweringContext, node: Node.Node): Lowered =>
   (ctx.lowerCovered ?? ctx.lower)(node, 'value')
 
 /**
- * Widen a Postgres numeric operand before `+`, `-`, `*`, or unary `-` so an
- * `int4`/`int8` column never overflows 32/64-bit integer arithmetic: `numeric`
- * when proven all-integer, `double precision` otherwise (including union-variant
- * integer fields whose Path carries no Schema AST).
+ * Widen a Postgres numeric operand before `+`, `-`, `*`, or unary `-` so `int4`/`int8`
+ * columns never overflow: `numeric` when proven all-integer, `double precision` otherwise.
  */
 export const widenPostgresOperand = (dialect: SqlDialect, sql: Sql, integer: boolean): Sql =>
   dialect === 'postgres'

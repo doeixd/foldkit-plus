@@ -22,8 +22,9 @@ export default [
     edits: [
       {
         file: './file-size.test.ts',
-        find: 'const over: Readonly<Record<string, string>> = {}',
-        replace: "const over: Readonly<Record<string, string>> = { 'hash.ts': 'listed and small' }",
+        find: 'const over: Readonly<Record<string, string>> = {',
+        replace:
+          "const over: Readonly<Record<string, string>> = {\n  'hash.ts': 'listed and small',",
       },
     ],
     tests: [own],
@@ -31,8 +32,6 @@ export default [
   {
     name: 'the list excuses no file',
     edits: [{ file: './file-size.test.ts', find: '!Object.hasOwn(over, path)', replace: 'true' }],
-    survives:
-      'no file is over the limit now, so a list that excuses none excuses what an empty one does',
     tests: [own],
   },
 ]

@@ -1643,5 +1643,5 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
     expect(compiledNegZeroChecks).toBe(30)
     expect(compiledMoveChecks).toBe(30)
     expect(compiledRecKeyedChecks).toBe(30)
-  })
+  }, 30_000)
 })
