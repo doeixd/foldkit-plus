@@ -149,14 +149,21 @@ const sumParts = (() => {
   const exactOf = (whole: string): string =>
     `(CASE WHEN COALESCE(SUM(${whole}), 0) BETWEEN -${SAFE} AND ${SAFE} THEN COALESCE(SUM(${whole}), 0) END)`
   const f = 'CAST("v" AS DOUBLE PRECISION)'
+  // SQLite's `SUM` uses a signed 64-bit accumulator that overflows on 1,025 ±(2^53−1) rows even when
+  // the true total is 0. Splitting each safe integer into three base-2^18 signed limbs keeps every
+  // limb sum within int64 up to 2^45 rows (past SQLite's architectural database limit).
+  const w = `CASE WHEN "v" BETWEEN -${SAFE} AND ${SAFE} THEN CAST("v" AS INTEGER) END`
+  const t1 = `("s1" + "s0" / 262144)`
+  const t2 = `("s2" + ${t1} / 262144)`
+  const combined = `(${t2} * 68719476736 + (${t1} % 262144) * 262144 + ("s0" % 262144))`
   return {
     postgres: {
       wholes: `COALESCE(SUM(CASE WHEN ${f} <> trunc(${f}) OR ${f} NOT BETWEEN -${SAFE} AND ${SAFE} THEN 1 ELSE 0 END), 0) = 0`,
       exact: exactOf(`CASE WHEN ${f} BETWEEN -${SAFE} AND ${SAFE} THEN CAST(${f} AS BIGINT) END`),
     },
     sqlite: {
-      wholes: `COALESCE(SUM(CASE WHEN "v" <> CAST("v" AS INTEGER) OR "v" NOT BETWEEN -${SAFE} AND ${SAFE} THEN 1 ELSE 0 END), 0) = 0`,
-      exact: exactOf(`CASE WHEN "v" BETWEEN -${SAFE} AND ${SAFE} THEN CAST("v" AS INTEGER) END`),
+      limbs: `COALESCE(MAX(CASE WHEN "v" <> CAST("v" AS INTEGER) OR "v" NOT BETWEEN -${SAFE} AND ${SAFE} THEN 1 ELSE 0 END), 0) AS "w", COALESCE(SUM((${w}) / 68719476736), 0) AS "s2", COALESCE(SUM(((${w}) / 262144) % 262144), 0) AS "s1", COALESCE(SUM((${w}) % 262144), 0) AS "s0"`,
+      exact: `CASE WHEN "w" = 0 AND ${t2} BETWEEN -131072 AND 131072 THEN (CASE WHEN ${combined} BETWEEN -${SAFE} AND ${SAFE} THEN ${combined} END) END`,
     },
   } as const
 })()
@@ -248,7 +255,15 @@ export const relatedSubquery = <S>(
       return ofValue(value => {
         // Each value once, under "v", so SQLite's `?` binds in the order the text names it.
         const values = select('', [value], ' AS "v"')
-        const { wholes, exact } = sumParts[parts.dialect]
+        if (parts.dialect === 'sqlite') {
+          const { limbs, exact } = sumParts.sqlite
+          return join([
+            text(`(SELECT ${exact} FROM (SELECT ${limbs} FROM `),
+            values,
+            text(' AS "__sum") AS "__limbs")'),
+          ])
+        }
+        const { wholes, exact } = sumParts.postgres
         return join([
           text(`(SELECT CASE WHEN ${wholes} THEN ${exact} END FROM `),
           values,

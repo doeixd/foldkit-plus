@@ -28,8 +28,8 @@ export default [
       },
       {
         file: '../src/sqlRender.ts',
-        find: 'THEN 1 ELSE 0 END), 0) = 0`,\n      exact: exactOf(`CASE WHEN "v"',
-        replace: 'THEN 1 ELSE 1 END), 0) = 0`,\n      exact: exactOf(`CASE WHEN "v"',
+        find: 'OR "v" NOT BETWEEN -${SAFE} AND ${SAFE} THEN 1 ELSE 0 END), 0) AS "w"',
+        replace: 'OR "v" NOT BETWEEN -${SAFE} AND ${SAFE} THEN 1 ELSE 1 END), 0) AS "w"',
       },
     ],
     tests: [review],

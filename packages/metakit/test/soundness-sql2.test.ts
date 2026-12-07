@@ -650,5 +650,103 @@ describe('H3: mayBeNaN screens Postgres NaN on untyped paths, foreign number ops
   })
 })
 
+describe('H4: Relation.sum on SQLite handles large cancelling and overflowing safe-integer sums without int64 overflow', () => {
+  const MAX = Number.MAX_SAFE_INTEGER
+  const Owner = Schema.Struct({ id: Schema.String })
+  const Part = Schema.Struct({ id: Schema.String, ownerId: Schema.String, n: Schema.Int })
+  const Parts = Relation.make('H4Part.ownerId', Part)
+  const { row } = Path.forEnv({ row: Owner })
+  const sumExpr = Relation.sum(row, Parts, p => p.n)
+  const zeroPred = Eq.equals(sumExpr, 0)
+
+  it('matches Expr.evalResult on 2,050+ MAX_SAFE_INTEGER rows in Sql.toValue, Sql.toWhere, and Drizzle.toWhere on SQLite', async () => {
+    lite.exec(`DROP TABLE IF EXISTS "h4_owners"; DROP TABLE IF EXISTS "h4_parts";`)
+    lite.exec(`CREATE TABLE "h4_owners" ("id" TEXT PRIMARY KEY)`)
+    lite.exec(`CREATE TABLE "h4_parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" INTEGER)`)
+
+    const ownerParts = new Map<string, Array<{ id: string; ownerId: string; n: number }>>([
+      ['o_cancel', []],
+      ['o_edge', []],
+      ['o_empty', []],
+      ['o_huge', []],
+      ['o_over_one', []],
+    ])
+    for (let i = 0; i < 1025; i++) ownerParts.get('o_cancel')!.push({ id: `cp${i}`, ownerId: 'o_cancel', n: MAX })
+    for (let i = 0; i < 1025; i++) ownerParts.get('o_cancel')!.push({ id: `cm${i}`, ownerId: 'o_cancel', n: -MAX })
+    for (let i = 0; i < 1025; i++) ownerParts.get('o_edge')!.push({ id: `ep${i}`, ownerId: 'o_edge', n: MAX })
+    for (let i = 0; i < 1024; i++) ownerParts.get('o_edge')!.push({ id: `em${i}`, ownerId: 'o_edge', n: -MAX })
+    for (let i = 0; i < 1025; i++) ownerParts.get('o_over_one')!.push({ id: `op${i}`, ownerId: 'o_over_one', n: MAX })
+    for (let i = 0; i < 1024; i++) ownerParts.get('o_over_one')!.push({ id: `om${i}`, ownerId: 'o_over_one', n: -MAX })
+    ownerParts.get('o_over_one')!.push({ id: 'o1', ownerId: 'o_over_one', n: 1 })
+    for (let i = 0; i < 2050; i++) ownerParts.get('o_huge')!.push({ id: `hp${i}`, ownerId: 'o_huge', n: MAX })
+
+    const insOwner = lite.prepare(`INSERT INTO "h4_owners" VALUES (?)`)
+    const insPart = lite.prepare(`INSERT INTO "h4_parts" VALUES (?, ?, ?)`)
+    lite.exec('BEGIN')
+    for (const [id, parts] of ownerParts) {
+      insOwner.run(id)
+      for (const p of parts) insPart.run(p.id, p.ownerId, p.n)
+    }
+    lite.exec('COMMIT')
+
+    const expectedVal = [...ownerParts.entries()].map(([id, parts]) => {
+      const res = Expr.evalResult(sumExpr, {
+        row: { id, '<H4Part.ownerId': { rows: parts, whole: true } },
+      })
+      return [id, Result.isSuccess(res) ? res.success : null] as const
+    })
+    expect(expectedVal).toEqual([
+      ['o_cancel', 0],
+      ['o_edge', MAX],
+      ['o_empty', 0],
+      ['o_huge', null],
+      ['o_over_one', null],
+    ])
+
+    const valFrag = Result.getOrThrow(
+      Sql.toValue(sumExpr, {
+        dialect: 'sqlite',
+        table: 'h4_owners',
+        relations: [[Parts, { table: 'h4_parts', foreignKey: 'owner_id' }]],
+      }),
+    )
+    const gotVal = lite
+      .prepare(`SELECT "id", ${valFrag.text} AS "v" FROM "h4_owners" ORDER BY "id"`)
+      .all(...valFrag.params)
+      .map(r => [r['id'], r['v']])
+    expect(gotVal).toEqual(expectedVal)
+
+    const whereFrag = Result.getOrThrow(
+      Sql.toWhere(zeroPred, {
+        dialect: 'sqlite',
+        table: 'h4_owners',
+        relations: [[Parts, { table: 'h4_parts', foreignKey: 'owner_id' }]],
+      }),
+    )
+    const gotWhere = lite
+      .prepare(`SELECT "id" FROM "h4_owners" WHERE ${whereFrag.text} ORDER BY "id"`)
+      .all(...whereFrag.params)
+      .map(r => r['id'])
+    expect(gotWhere).toEqual(['o_cancel', 'o_empty'])
+
+    const sqOwners = sqliteTable('h4_owners', { id: sqText('id').primaryKey() })
+    const sqParts = sqliteTable('h4_parts', {
+      id: sqText('id').primaryKey(),
+      ownerId: sqText('owner_id'),
+      n: sqInt('n'),
+    })
+    const drWhere = Result.getOrThrow(
+      Drizzle.toWhere(zeroPred, sqOwners, {
+        dialect: 'sqlite',
+        relations: [[Parts, { table: sqParts, foreignKey: sqParts.ownerId }]],
+      }),
+    )
+    const orm = drizzleSqlite({ client: lite })
+    const drRows = await orm.select({ id: sqOwners.id }).from(sqOwners).where(drWhere)
+    expect(drRows.map(r => r.id).sort()).toEqual(['o_cancel', 'o_empty'])
+  })
+})
+
+
 
 
