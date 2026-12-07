@@ -1,6 +1,6 @@
 # MetaKit UI: derived members and change plans
 
-**Status:** a design page, written 2026-12-05, revised 2026-12-06 after the first design review ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)), and **revised again 2026-12-06 after the second design review** ([`design-review-2-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-2-metakit-ui-2026-12-06.md); log [`design-revision-2-2026-12-06.md`](./metakit/probes/design-revision-2-2026-12-06.md)). Changes in the second revision (decision rows 176, 178, 179, 184): aligned the builder pipeline to include `.start`, `.needs`, `.wireIn` (after `.deriveIn`, satisfying G24), state-scoped `children` in `.transitions`, and `.onEmitIn` (row 176); replaced ambient `Products.where` with `Root.server`-wired `Server.query(needs.products, ...)` (row 178); keyed commit programs by placement-qualified arm identity `(placementPath, transitionHash)` (row 179); and noted structured-key list construction (`keyedStructured`) and Row 175's unified hold plan / explicit delete marker in `Compile` and `loweredObserved` (row 184). It fills in sections 2 and 11 of [the MetaKit UI design](./metakit-ui-DESIGN.md) and gives the detail behind [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) items 3, 21, 24 and 43 and workstream W7's verification gates G1, G2, G12, G15 and G24. Numbered *decision rows* refer to the project's decision register. Nothing on this page is built unless it says **built**. **Measured** is a number with a source; **probed** was compiled or run for this page (`packages/metakit/.rdesign2/`, untracked); **designed** / **proposed** does not exist.
+**Status:** a design page, written 2026-12-05, revised 2026-12-06 after the first design review ([`design-review-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-metakit-ui-2026-12-06.md); log [`design-revision-2026-12-06.md`](./metakit/probes/design-revision-2026-12-06.md)), revised 2026-12-06 after the second design review ([`design-review-2-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-2-metakit-ui-2026-12-06.md); log [`design-revision-2-2026-12-06.md`](./metakit/probes/design-revision-2-2026-12-06.md)), and **revised 2026-12-07 after the third design review** ([`design-review-3-metakit-ui-2026-12-06.md`](./metakit/probes/design-review-3-metakit-ui-2026-12-06.md); log [`design-revision-3-2026-12-07.md`](./metakit/probes/design-revision-3-2026-12-07.md)). Changes in the third revision (decision rows 189, 190): allowed `.deriveIn`/`.derive` and `.wireIn`/`.wire` stages to interleave freely before `.transitions` (unlocking child `needs`-dependent derived members after `.wireIn` for G24, row 189); updated `ProductsTable` to the non-`Expr` `ServerTable` descriptor mounted on `Root.server({ tables })` (row 190); and refreshed Row 175 built status for explicit delete markers and plan-following `loweredObserved` (`50347ba6b`, `589599fbe`, `f2d95b1ef`). It fills in sections 2 and 11 of [the MetaKit UI design](./metakit-ui-DESIGN.md) and gives the detail behind [workstream W12](./metakit/workstreams/W12.md) (MetaKit core prerequisites) items 3, 21, 24 and 43 and workstream W7's verification gates G1, G2, G12, G15 and G24. Numbered *decision rows* refer to the project's decision register. Nothing on this page is built unless it says **built**. **Measured** is a number with a source; **probed** was compiled or run for this page (`packages/metakit/.rdesign2/`, untracked); **designed** / **proposed** does not exist.
 
 ## The problem
 
@@ -12,7 +12,7 @@ Two terms from the main design are used throughout. A **derived member** is a va
 
 Assuming `LineState` is an Effect `Schema.Struct` with numeric `price`, `qty` and `fee` fields, and `Lines` is `Arr.keyed(LineState, each => each.id)`:
 
-*designed* (W12 item 43; decision rows 163, 176, 178):
+*designed* (W12 item 43; decision rows 163, 176, 178, 189, 190):
 
 ```ts
 const Line = Machine.state(LineState)
@@ -27,7 +27,7 @@ const Cart = Machine.states({
   Open: { lines: Machine.each(Lines, Line), category: Category, checkout: Checkout },
 })
   .start(({ state }) => state.Empty())
-  .needs({ products: CatalogTables.products }) // wired to server.state.products in App.make (row 178)
+  .needs({ products: ProductsTable }) // non-Expr ServerTable descriptor wired to server.tables.products in ShopApp (row 190)
   .deriveIn(
     s => s.Open,
     ({ state, needs }) => ({
@@ -37,18 +37,19 @@ const Cart = Machine.states({
       ),
     }),
   )
-  .wireIn(s => s.Open, ({ state }) => ({ /* child needs may read stored fields and derived members (G24) */ }))
+  .wireIn(s => s.Open, ({ state }) => ({ /* child needs may read stored fields and earlier derived members (G24) */ }))
+  .deriveIn(s => s.Open, ({ state }) => ({ /* post-wireIn derivations may read wired children's needs-dependent derived members (row 189) */ }))
   .transitions(({ state, on, enter, stay }) => ({ /* guards and writes read state.total; children scoped inside .in/.cases */ }))
   .onEmitIn(s => s.Open, ({ children, send }) => [ /* child emitted records wired after transitions (zero cycle) */ ])
   .runs(({ state, send }) => [ /* demand reads all stored and derived members */ ])
 ```
 
-**Dependency-ordered pipeline and per-state scope (decision rows 163, 176, 178).** A machine is built in strict data-dependency order: `Machine.state(...)` or `Machine.states(...)` -> `.start(...)` -> `.needs(...)` -> per-state `.deriveIn(s => s.<State>, ...)` (repeatable in stages) -> machine-wide `.derive(...)` (repeatable in stages) -> `.wireIn(s => s.<State>, ...)` (wiring child `needs` from stored and derived members) -> `.transitions(...)` (with state-scoped `children`) -> `.onEmitIn(s => s.<State>, ...)` (wiring child emitted records to already-declared parent transitions) -> `.runs(...)`.
+**Dependency-ordered interleavable pipeline and per-state scope (decision rows 163, 176, 178, 189).** A machine is built in strict top-to-bottom data-dependency order: `Machine.state(...)` or `Machine.states(...)` -> `.start(...)` -> `.needs(...)` -> zero or more **interleaved** per-state `.deriveIn(s => s.<State>, ...)`, machine-wide `.derive(...)`, and child-wiring `.wireIn(s => s.<State>, ...)` / `.wire(...)` stages -> `.transitions(...)` (with state-scoped `children`) -> `.onEmitIn(s => s.<State>, ...)` (wiring child emitted records to already-declared parent transitions) -> `.runs(...)`.
 
-- **Why derivations precede `.wireIn`, `.transitions`, and `.runs`.** Chaining `.derive(...)` *after* `Machine.make({ transitions })` prevented transition guards, writes, and `runs` from reading derived members, and wiring child `needs` inside `Machine.states(...)` blocked supplying derived members to children (violating G24). Ordering `.deriveIn`/`.derive` before `.wireIn`, `.transitions`, and `.runs` lets TypeScript infer every stage without annotation (**probed** in `derive.ts` across three stages) while giving child `needs`, guards, writes, `runs`, and views full access to every derived member.
+- **Why `.deriveIn`/`.derive` and `.wireIn`/`.wire` interleave before `.transitions` and `.runs`.** Chaining `.derive(...)` *after* `Machine.make({ transitions })` prevented transition guards, writes, and `runs` from reading derived members, while fixing `.deriveIn` strictly before `.wireIn` blocked a parent from deriving over a child's `needs`-dependent derived members (such as `totalTax: Arr.sum(state.lines, line => line.tax)`, breaking G24). Interleaving `.deriveIn`/`.derive` and `.wireIn`/`.wire` in strict top-to-bottom order before `.transitions` lets TypeScript infer every stage without annotation (**probed** in `derive.ts` across three stages) while giving child `needs`, post-wire parent derivations, guards, writes, `runs`, and views full access to every derived member. Calling `.transitions(...)` while any placed child still has unwired required `needs` is a compile-time and definition-time error.
 - **Per-state derivations (`.deriveIn`).** `total` and `suggestions` exist **only** while `Cart` is in `Open`. Their kept indexes are created when entering `Open` and torn down when leaving `Open`, `Server.query(needs.products, ...)` never runs in `Empty`, and `Ui.match` puts `open.state.total` in scope only in the `Open` arm.
-- **Child derived members in parent folds.** `Machine.each(Lines, Line)` exposes `Line`'s derived members (`line.total`, `line.withFee`) as read-only expressions on each row handle inside parent folds (`Arr.sum(state.lines, line => line.total)`).
-- **No cycles.** A stage sees only stored fields and earlier stages, so a cycle has no spelling (**probed**: it is a type error on the line), and evaluation order is stage order.
+- **Child derived members in parent folds (row 189).** `Machine.each(Lines, Line)` exposes `Line`'s stored fields and `needs`-independent derived members (`line.total`, `line.withFee`) immediately on each row handle inside parent folds (`Arr.sum(state.lines, line => line.total)`), while `Line`'s `needs`-dependent derived members (such as `line.tax`) unlock strictly *after* the `.wireIn` stage supplying `Line`'s `needs`.
+- **No cycles.** Each stage sees only stored fields, earlier stages, and already-wired child derivations, so a cycle has no spelling (**probed**: it is a type error on the line), and evaluation order is stage order.
 
 ### What a derived member is, to a reader
 
@@ -105,7 +106,7 @@ The plan table is sparse and is never searched at run time. From it the build ma
 
 What a commit then does:
 
-1. Run the step. It returns the new model and the typed write deltas it made (including keys, fields, old/new values, and explicit delete markers per row 175 — `Machine.stepObserved` is **built**; lowered steps in `Compile` must gain keyed/valued delta output and structured-key list construction `keyedStructured` before Cut B, W12 item 13 & row 184).
+1. Run the step. It returns the new model and the typed write deltas it made (including keys, fields, old/new values, and explicit `delete`/`keyed-field-delete` markers per row 175 — `Machine.stepObserved` and plan-following `loweredObserved` are **built** in `50347ba6b`, `589599fbe`, `f2d95b1ef`; lowered steps in `Compile` must still gain keyed/valued delta output and `keyedStructured` before Cut B, while `Sets.of` and `Option`-keyed list writes remain `Unlowerable`, W12 item 13 & row 184).
 2. For each direct binding of a written place, assign the hole.
 3. For each affected member in order: apply its plan. For scalar members, if the new value equals the old value, stop; for kept collections, each operator produces a typed **collection delta** (`ReadonlyArray<RowDelta>`, where `RowDelta` is `Added(key, row, at?) | Removed(key, row, at?) | Updated(key, before, after) | Moved(key, from, to, row)`), so an empty delta (`delta.length === 0`) is an **O(1) equality stop** — skipping its bindings and downstream members without scanning the collection.
 4. Hand the model's change to the demand (which is itself a kept member; see [effects](./metakit-ui-effects-DESIGN.md)).
