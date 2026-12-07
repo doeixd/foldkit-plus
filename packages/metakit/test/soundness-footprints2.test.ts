@@ -13,6 +13,7 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
+import * as Lowered from '@doeixd/metakit/lowered'
 import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Node from '@doeixd/metakit/node'
@@ -866,5 +867,246 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
         }
       }
     }
+  })
+
+  it('seeded search: placed writeChecks, compiled Rec.make keyed fields, and Set replay on new/renamed rows', async () => {
+    let seed = 2026120699
+    const nextInt = (max: number): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed % max
+    }
+
+    const Sub = Schema.Struct({ x: Schema.Int })
+    const Row = Schema.Struct({
+      id: Text.wellFormed,
+      sub: Schema.NullOr(Sub),
+      tags: Sets.of(Schema.Int),
+      flag: Schema.Boolean,
+    })
+    const Rows = Arr.keyed(Row, r => r.id)
+    const State = Schema.Struct({ rows: Rows, other: Schema.Int })
+
+    const Child = Machine.make({
+      state: Row,
+      transitions: {
+        SetX: Transition.make({
+          state: Row,
+          input: Schema.Struct({ n: Schema.Int }),
+          apply: ({ state, input }) => [Transition.set(state.sub.x, input.n)],
+        }),
+      },
+    })
+    const Parent = Machine.make({
+      state: State,
+      transitions: { ...Machine.each(Path.from(State).rows, Child).transitions },
+    })
+    const LiftedSetX = Transition.lift(
+      Path.make<typeof State.Type, typeof State.Type>([]),
+      Parent.transitions.SetX,
+      { state: State },
+    )
+    const writeExpr = wrap<
+      {
+        readonly state: typeof State.Type
+        readonly input: { readonly id: string; readonly n: number }
+      },
+      ReadonlyArray<typeof Row.Type>
+    >(Parent.transitions.SetX.writes[0]!.value.node)
+    const findOverWrite = Arr.find(
+      writeExpr,
+      r => Eq.is(r.id, 'b'),
+      r => r.flag,
+    )
+
+    const ClearSubA = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.patch(state.rows, 'a', () => ({ sub: null }))],
+    })
+    const SetOther = Transition.make({
+      state: State,
+      input: Schema.Struct({ v: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.other, input.v)],
+    })
+    const RenameFlag = Transition.make({
+      state: State,
+      input: Schema.Struct({ nextId: Text.wellFormed }),
+      apply: ({ state, input }) => [
+        Transition.patchWhere(
+          state.rows,
+          r => r.flag,
+          () => ({ id: input.nextId }),
+        ),
+      ],
+    })
+    const AppendRow = Transition.make({
+      state: State,
+      input: Schema.Struct({ id: Text.wellFormed, t: Schema.Int }),
+      apply: ({ state, input }) => [
+        Transition.append(state.rows, {
+          id: input.id,
+          sub: Rec.make(Sub, { x: input.t }),
+          tags: Sets.include([1], input.t),
+          flag: false,
+        }),
+      ],
+    })
+    const InsertRow = Transition.make({
+      state: State,
+      input: Schema.Struct({ id: Text.wellFormed, t: Schema.Int }),
+      apply: ({ state, input }) => [
+        Transition.insert(state.rows, {
+          id: input.id,
+          sub: null,
+          tags: Sets.include([2], input.t),
+          flag: false,
+        }),
+      ],
+    })
+    const SetAtRow = Transition.make({
+      state: State,
+      input: Schema.Struct({ id: Text.wellFormed, t: Schema.Int }),
+      apply: ({ state, input }) => [
+        Transition.setAt(
+          state.rows,
+          0,
+          Rec.make(Row, {
+            id: input.id,
+            sub: Rec.make(Sub, { x: input.t }),
+            tags: Sets.include([3], input.t),
+            flag: true,
+          }),
+        ),
+      ],
+    })
+
+    const RecItem = Schema.Struct({ id: Text.wellFormed, v: Schema.Int })
+    const RecItems = Arr.keyed(RecItem, i => i.id)
+    const RecBox = Schema.Struct({ items: RecItems })
+    const RecState = Schema.Struct({ x: Schema.Int })
+    const EmitRec = Transition.make({
+      state: RecState,
+      input: Schema.Struct({ items: Schema.Array(RecItem), x: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.x, input.x)],
+      emits: ({ input }) => [
+        Transition.emit('Box', { box: Rec.make(RecBox, { items: input.items }) }),
+      ],
+    })
+    const compiledEmitRec = Compile.transition(EmitRec)
+    const { fn: loweredEmitRec } = await printed(compiledEmitRec)
+
+    const findReads = Graph.readsOf(findOverWrite)
+    const findFlat = Expr.reads(findOverWrite)
+    const liftReads = Transition.footprint(LiftedSetX).reads
+
+    let writeCheckTrials = 0
+    let recMakeTrials = 0
+    let setReplayTrials = 0
+
+    for (let trial = 0; trial < 40; trial++) {
+      const s0: typeof State.Type = {
+        rows: Keyed.make(Rows, [
+          {
+            id: 'a',
+            sub: nextInt(2) === 0 ? { x: nextInt(10) } : null,
+            tags: new Set([1, 2 + nextInt(4)]),
+            flag: true,
+          },
+          {
+            id: 'b',
+            sub: { x: nextInt(10) },
+            tags: new Set([5 + nextInt(4)]),
+            flag: false,
+          },
+        ]),
+        other: nextInt(20),
+      }
+
+      for (const [writes, stepped] of [
+        [Transition.footprint(ClearSubA).writes, Transition.step(ClearSubA, s0, {})],
+        [Transition.footprint(SetOther).writes, Transition.step(SetOther, s0, { v: trial })],
+      ] as const) {
+        if (Result.isFailure(stepped)) continue
+        const s1 = stepped.success.state
+        if (Graph.disjoint(writes, findReads)) {
+          expect(
+            evalNode(findOverWrite.node, { state: s1, input: { id: 'a', n: 5 }, supplied: {} }),
+          ).toEqual(
+            evalNode(findOverWrite.node, { state: s0, input: { id: 'a', n: 5 }, supplied: {} }),
+          )
+        }
+        if (!Graph.writesOverlapReads(Graph.writePaths(writes), findFlat)) {
+          expect(
+            evalNode(findOverWrite.node, { state: s1, input: { id: 'a', n: 5 }, supplied: {} }),
+          ).toEqual(
+            evalNode(findOverWrite.node, { state: s0, input: { id: 'a', n: 5 }, supplied: {} }),
+          )
+        }
+        if (Graph.disjoint(writes, liftReads)) {
+          expect(Result.isSuccess(Transition.step(LiftedSetX, s1, { id: 'a', n: 5 }))).toBe(
+            Result.isSuccess(Transition.step(LiftedSetX, s0, { id: 'a', n: 5 })),
+          )
+        }
+        writeCheckTrials++
+      }
+
+      const dup = nextInt(2) === 0
+      const recInput = {
+        items: dup
+          ? [
+              { id: 'k', v: trial },
+              { id: 'k', v: trial + 1 },
+            ]
+          : [
+              { id: 'k1', v: trial },
+              { id: 'k2', v: trial + 1 },
+            ],
+        x: trial,
+      }
+      const rIn = compiledEmitRec({ x: 0 }, recInput)
+      const rOut = loweredEmitRec({ x: 0 }, recInput)
+      expect(rOut.ok).toBe(rIn.ok)
+      if (rIn.ok && rOut.ok) {
+        expect(Lowered.isTable(rOut.emitted[0]!.box.items)).toBe(true)
+        expect(rOut.emitted[0]!.box.items.toArray()).toEqual(rIn.emitted[0]!.box.items.toArray())
+      }
+      recMakeTrials++
+
+      for (const [stepRes, obsRes] of [
+        [
+          Transition.step(RenameFlag, s0, { nextId: `r${trial}` }),
+          Machine.stepObserved(RenameFlag, s0, { nextId: `r${trial}` }),
+        ],
+        [
+          Transition.step(AppendRow, s0, { id: `n${trial}`, t: trial }),
+          Machine.stepObserved(AppendRow, s0, { id: `n${trial}`, t: trial }),
+        ],
+        [
+          Transition.step(InsertRow, s0, { id: `i${trial}`, t: trial }),
+          Machine.stepObserved(InsertRow, s0, { id: `i${trial}`, t: trial }),
+        ],
+        [
+          Transition.step(SetAtRow, s0, { id: `s${trial}`, t: trial }),
+          Machine.stepObserved(SetAtRow, s0, { id: `s${trial}`, t: trial }),
+        ],
+      ] as const) {
+        const expected = Result.getOrThrow(stepRes).state.rows.toArray()
+        const obs = Result.getOrThrow(obsRes)
+        const jsonWrites = decodeWrites(JSON.parse(JSON.stringify(obs.writes)))
+        for (const receipt of [obs.writes, jsonWrites]) {
+          const repI = Machine.applyObserved(s0, receipt).rows.toArray()
+          const repL = LoweredObserved.applyObserved(s0, receipt).rows.toArray()
+          expect(repI).toEqual(expected)
+          expect(repL).toEqual(expected)
+          for (const row of repI) expect(row.tags).toBeInstanceOf(Set)
+          for (const row of repL) expect(row.tags).toBeInstanceOf(Set)
+        }
+        setReplayTrials++
+      }
+    }
+
+    expect(writeCheckTrials).toBe(80)
+    expect(recMakeTrials).toBe(40)
+    expect(setReplayTrials).toBe(160)
   })
 })

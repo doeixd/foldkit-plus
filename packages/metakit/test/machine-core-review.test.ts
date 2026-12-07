@@ -9,14 +9,18 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, describe, expect, expectTypeOf, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Rec, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
+import * as Lowered from '@doeixd/metakit/lowered'
 import * as Machine from '@doeixd/metakit/machine'
+import * as Node from '@doeixd/metakit/node'
 import * as Relation from '@doeixd/metakit/relation'
+import { wrap } from '../src/ops/core.js'
+import { evalNode } from '../src/ops/eval.js'
 import { variantChecks } from '../src/variantWrite.js'
 
 // ---------------------------------------------------------------------------
@@ -361,6 +365,11 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       transitions: { ...Machine.each(Path.from(FpState).placedRows, PlacedChild).transitions },
     })
     const PlacedSetSubX = PlacedParent.transitions.SetSubX
+    const LiftedPlacedSetSubX = Transition.lift(
+      Path.make<FpStateValue, FpStateValue>([]),
+      PlacedSetSubX,
+      { state: FpState },
+    )
     const PlacedClearSub = PlacedParent.transitions.ClearSub
     const SetOrder0 = Transition.make({
       state: FpState,
@@ -382,6 +391,26 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       pathToFileURL(moveSourceFile).href
     )
     const loweredMoveGrid = moveMod.default
+
+    const KeyedItem = Schema.Struct({ id: Text.wellFormed, v: Schema.Int })
+    const KeyedItems = Arr.keyed(KeyedItem, i => i.id)
+    const KeyedBox = Schema.Struct({ items: KeyedItems })
+    const RecBoxState = Schema.Struct({ x: Schema.Int })
+    const EmitRecKeyed = Transition.make({
+      state: RecBoxState,
+      input: Schema.Struct({ items: Schema.Array(KeyedItem), n: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.x, input.n)],
+      emits: ({ input }) => [
+        Transition.emit('KeyedBox', { box: Rec.make(KeyedBox, { items: input.items }) }),
+      ],
+    })
+    const compiledEmitRecKeyed = Compile.transition(EmitRecKeyed)
+    const recSourceFile = join(folder, 'rec-keyed.mjs')
+    writeFileSync(recSourceFile, Compile.source(compiledEmitRecKeyed))
+    const recMod: { readonly default: typeof compiledEmitRecKeyed } = await import(
+      pathToFileURL(recSourceFile).href
+    )
+    const loweredEmitRecKeyed = recMod.default
 
     const transitions: ReadonlyArray<{
       readonly name: string
@@ -582,6 +611,21 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     ]
 
     const placedSetSubXReads = Transition.footprint(PlacedSetSubX).reads
+    const liftedPlacedSetSubXReads = Transition.footprint(LiftedPlacedSetSubX).reads
+    const placedWriteExpr = wrap<
+      {
+        readonly state: FpStateValue
+        readonly input: { readonly id: string; readonly v: number }
+      },
+      ReadonlyArray<typeof PlacedRow.Type>
+    >(PlacedSetSubX.writes[0]!.value.node)
+    const findOverPlacedWrite = Arr.find(
+      placedWriteExpr,
+      r => Eq.is(r.id, 'b'),
+      r => r.id,
+    )
+    const findOverPlacedReads = Graph.readsOf(findOverPlacedWrite)
+    const findOverPlacedFlat = Expr.reads(findOverPlacedWrite)
     const moveProbeInputs: ReadonlyArray<{
       readonly key: readonly [string, string]
       readonly to: number
@@ -596,7 +640,10 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     let disjointChecked = 0
     let flatDisjointChecked = 0
     let placedStepDisjointChecked = 0
+    let liftedPlacedDisjointChecked = 0
+    let placedWriteFoldChecked = 0
     let compiledMoveChecked = 0
+    let compiledRecKeyedChecked = 0
     for (let trial = 0; trial < 20; trial++) {
       const state = makeState()
       const moveInput = moveProbeInputs[trial % moveProbeInputs.length]!
@@ -613,6 +660,31 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       }
       compiledMoveChecked++
 
+      const recInput =
+        trial % 2 === 0
+          ? {
+              items: [
+                { id: 'a', v: trial },
+                { id: 'a', v: trial + 1 },
+              ],
+              n: trial,
+            }
+          : {
+              items: [
+                { id: 'a', v: trial },
+                { id: 'b', v: trial + 1 },
+              ],
+              n: trial,
+            }
+      const inProcRec = compiledEmitRecKeyed({ x: 0 }, recInput)
+      const loweredRec = loweredEmitRecKeyed({ x: 0 }, recInput)
+      expect(loweredRec.ok).toBe(inProcRec.ok)
+      if (inProcRec.ok && loweredRec.ok) {
+        expect(Lowered.isTable(loweredRec.emitted[0]!.box.items)).toBe(true)
+        expect(loweredRec.writes).toEqual(inProcRec.writes)
+      }
+      compiledRecKeyedChecked++
+
       for (const tx of transitions) {
         const [writes, stepped] = tx.run(state)
         if (Result.isFailure(stepped)) continue
@@ -623,7 +695,46 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
           const afterPlaced = Transition.step(PlacedSetSubX, next, { id: 'a', v: 7 })
           expect(Result.isSuccess(afterPlaced)).toBe(Result.isSuccess(beforePlaced))
         }
+        if (Graph.disjoint(writes, liftedPlacedSetSubXReads)) {
+          liftedPlacedDisjointChecked++
+          const beforeLifted = Transition.step(LiftedPlacedSetSubX, state, { id: 'a', v: 7 })
+          const afterLifted = Transition.step(LiftedPlacedSetSubX, next, { id: 'a', v: 7 })
+          expect(Result.isSuccess(afterLifted)).toBe(Result.isSuccess(beforeLifted))
+        }
         const wPaths = Graph.writePaths(writes)
+        if (Graph.disjoint(writes, findOverPlacedReads)) {
+          placedWriteFoldChecked++
+          const beforeVal = evalNode(findOverPlacedWrite.node, {
+            state,
+            input: { id: 'a', v: 7 },
+            supplied: {},
+          })
+          const afterVal = evalNode(findOverPlacedWrite.node, {
+            state: next,
+            input: { id: 'a', v: 7 },
+            supplied: {},
+          })
+          expect(Node.isRefusal(afterVal)).toBe(Node.isRefusal(beforeVal))
+          if (!Node.isRefusal(beforeVal) && !Node.isRefusal(afterVal)) {
+            expect(afterVal).toStrictEqual(beforeVal)
+          }
+        }
+        if (
+          Option.isSome(findOverPlacedFlat) &&
+          !Graph.writesOverlapReads(wPaths, findOverPlacedFlat)
+        ) {
+          const beforeVal = evalNode(findOverPlacedWrite.node, {
+            state,
+            input: { id: 'a', v: 7 },
+            supplied: {},
+          })
+          const afterVal = evalNode(findOverPlacedWrite.node, {
+            state: next,
+            input: { id: 'a', v: 7 },
+            supplied: {},
+          })
+          expect(Node.isRefusal(afterVal)).toBe(Node.isRefusal(beforeVal))
+        }
         for (const term of derivedTerms) {
           const reads = Graph.readsOf(term.expr)
           checked++
@@ -647,7 +758,10 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     expect(disjointChecked).toBeGreaterThan(4_000)
     expect(flatDisjointChecked).toBeGreaterThan(4_000)
     expect(placedStepDisjointChecked).toBeGreaterThan(250)
+    expect(liftedPlacedDisjointChecked).toBeGreaterThan(250)
+    expect(placedWriteFoldChecked).toBeGreaterThan(250)
     expect(compiledMoveChecked).toBe(20)
+    expect(compiledRecKeyedChecked).toBe(20)
   })
 })
 

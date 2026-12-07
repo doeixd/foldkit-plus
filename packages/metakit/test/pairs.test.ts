@@ -1,5 +1,7 @@
-import { Option, Schema } from 'effect'
-import { Eq, Num, Transition, Verdict } from '@doeixd/metakit'
+import { Option, Result, Schema } from 'effect'
+import { Arr, Eq, Num, Path, Transition, Verdict, type NoSupplied } from '@doeixd/metakit'
+import { Text } from '@doeixd/metakit/domain'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
 import * as Temporal from '@doeixd/metakit/temporal'
@@ -321,5 +323,190 @@ describe('the report of evidence', () => {
     )
     expect(report.ok).toBe(false)
     expect(report.format()).toContain('decided wrongly')
+  })
+})
+
+describe('Pairs over nested keyed rows and key renames', () => {
+  const Item = Schema.Struct({ iid: Text.wellFormed, v: Schema.Int })
+  const Items = Arr.keyed(Item, i => i.iid)
+  const OtherItems = Arr.keyed(Item, i => i.v)
+  const Row = Schema.Struct({
+    id: Text.wellFormed,
+    items: Items,
+    qty: Schema.Int,
+    flag: Schema.Boolean,
+  })
+  const Rows = Arr.keyed(Row, r => r.id)
+  const NestedState = Schema.Struct({ rows: Rows })
+
+  it('agrees with seeded two-order execution for every pair decided True over nested keyed rows', () => {
+    const PatchUnkeyed = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({ items: Schema.Array(Item) }),
+      apply: ({ state, input }) => [
+        Transition.patch(state.rows, 'x', () => ({ items: input.items })),
+      ],
+    })
+    const PatchSameKeyed = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({ items: Items }),
+      apply: ({ state, input }) => [
+        Transition.patch(state.rows, 'x', () => ({ items: input.items })),
+      ],
+    })
+    const PatchOtherKeyed = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({ items: OtherItems }),
+      apply: ({ state, input }) => [
+        // @ts-expect-error: deliberately assigning a differently-keyed list to verify Pairs.commutes refuses True
+        Transition.patch(state.rows, 'x', () => ({ items: input.items })),
+      ],
+    })
+    const PatchQty = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({ qty: Schema.Int }),
+      apply: ({ state, input }) => [Transition.patch(state.rows, 'x', () => ({ qty: input.qty }))],
+    })
+    const PatchRename = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.patch(state.rows, 'x', () => ({ id: 'y' }))],
+    })
+    const RemoveX = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.remove(state.rows, 'x')],
+    })
+    const RemoveFlag = Transition.make({
+      state: NestedState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.removeWhere(state.rows, r => r.flag)],
+    })
+
+    expect(Verdict.isUnknown(Pairs.commutes(PatchUnkeyed, RemoveX))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(PatchOtherKeyed, RemoveX))).toBe(true)
+    expect(Verdict.isUnknown(Pairs.commutes(PatchRename, RemoveFlag))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(PatchSameKeyed, RemoveX))).toBe(true)
+    expect(Verdict.isTrue(Pairs.commutes(PatchQty, RemoveX))).toBe(true)
+
+    const NestedMachine = Machine.make({
+      state: NestedState,
+      transitions: {
+        PatchUnkeyed,
+        PatchSameKeyed,
+        PatchOtherKeyed,
+        PatchQty,
+        PatchRename,
+        RemoveX,
+        RemoveFlag,
+      },
+    })
+    const decidedNames = new Set(
+      Pairs.pairs(NestedMachine)
+        .filter(pair => Verdict.isTrue(pair.verdict))
+        .map(pair => pair.name),
+    )
+
+    const makeArm = <Input>(
+      name: keyof typeof NestedMachine.transitions,
+      t: Transition.Transition<
+        typeof NestedState.Type,
+        Input,
+        never,
+        Path.EnvOf<NoSupplied>,
+        never
+      >,
+      inputs: ReadonlyArray<Input>,
+    ) => ({
+      name,
+      steps: inputs.map(input => (cur: typeof NestedState.Type) => Transition.step(t, cur, input)),
+    })
+
+    const arms = [
+      makeArm('PatchUnkeyed', PatchUnkeyed, [
+        {
+          items: [
+            { iid: 'k', v: 1 },
+            { iid: 'k', v: 2 },
+          ],
+        },
+        { items: [{ iid: 'k', v: 1 }] },
+      ]),
+      makeArm('PatchSameKeyed', PatchSameKeyed, [
+        { items: Keyed.make(Items, [{ iid: 'k', v: 1 }]) },
+        { items: Keyed.empty(Items) },
+      ]),
+      makeArm('PatchOtherKeyed', PatchOtherKeyed, [
+        {
+          items: Keyed.make(OtherItems, [
+            { iid: 'k', v: 1 },
+            { iid: 'k', v: 2 },
+          ]),
+        },
+      ]),
+      makeArm('PatchQty', PatchQty, [{ qty: 7 }, { qty: 9 }]),
+      makeArm('PatchRename', PatchRename, [{}]),
+      makeArm('RemoveX', RemoveX, [{}]),
+      makeArm('RemoveFlag', RemoveFlag, [{}]),
+    ]
+
+    const states: ReadonlyArray<typeof NestedState.Type> = [
+      { rows: Keyed.empty(Rows) },
+      { rows: Keyed.make(Rows, [{ id: 'x', items: Keyed.empty(Items), qty: 1, flag: false }]) },
+      {
+        rows: Keyed.make(Rows, [
+          { id: 'x', items: Keyed.make(Items, [{ iid: 'a', v: 1 }]), qty: 1, flag: false },
+          { id: 'y', items: Keyed.empty(Items), qty: 2, flag: true },
+        ]),
+      },
+      {
+        rows: Keyed.make(Rows, [
+          { id: 'x', items: Keyed.empty(Items), qty: 1, flag: true },
+          { id: 'z', items: Keyed.empty(Items), qty: 3, flag: false },
+        ]),
+      },
+    ]
+
+    const runOrder = (
+      start: typeof NestedState.Type,
+      first: (
+        s: typeof NestedState.Type,
+      ) => Result.Result<Transition.StepResult<typeof NestedState.Type, never>, Transition.Refused>,
+      firstTag: string,
+      second: (
+        s: typeof NestedState.Type,
+      ) => Result.Result<Transition.StepResult<typeof NestedState.Type, never>, Transition.Refused>,
+      secondTag: string,
+    ) => {
+      let cur = start
+      const refused: Array<string> = []
+      const r1 = first(cur)
+      if (Result.isSuccess(r1)) cur = r1.success.state
+      else refused.push(firstTag)
+      const r2 = second(cur)
+      if (Result.isSuccess(r2)) cur = r2.success.state
+      else refused.push(secondTag)
+      return { rows: cur.rows.toArray(), refused: refused.sort() }
+    }
+
+    let decidedPairCases = 0
+    for (const a of arms) {
+      for (const b of arms) {
+        if (!decidedNames.has(`${a.name}/${b.name}`) && !decidedNames.has(`${b.name}/${a.name}`)) {
+          continue
+        }
+        for (const s of states) {
+          for (const stepA of a.steps) {
+            for (const stepB of b.steps) {
+              const ab = runOrder(s, stepA, a.name, stepB, b.name)
+              const ba = runOrder(s, stepB, b.name, stepA, a.name)
+              expect(ab, `${a.name}/${b.name} decided True but orders differed`).toEqual(ba)
+              decidedPairCases++
+            }
+          }
+        }
+      }
+    }
+    expect(decidedPairCases).toBeGreaterThanOrEqual(80)
   })
 })

@@ -13,10 +13,13 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
+import * as Lowered from '@doeixd/metakit/lowered'
+import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Node from '@doeixd/metakit/node'
 import * as Relation from '@doeixd/metakit/relation'
 import { evalNode } from '../src/ops/eval.js'
+import { readsOfNode } from '../src/ops/reads.js'
 import { residualSettled } from '../src/residualJudge.js'
 import { commutes } from '../src/transitionCommutes.js'
 
@@ -765,6 +768,50 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
         Transition.patch(state.tagged, 'a', r => ({ tags: Sets.include(r.tags, input.v) })),
       ],
     })
+    const PatchWhereRenameTagged = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.patchWhere(
+          state.tagged,
+          r => Eq.is(r.id, 'a'),
+          () => ({ id: 'a2' }),
+        ),
+      ],
+    })
+    const AppendTagged = Transition.make({
+      state: State,
+      input: Schema.Struct({ v: Schema.Int }),
+      apply: ({ state, input }) => [
+        Transition.append(state.tagged, {
+          id: 'z',
+          tags: Sets.include([1], input.v),
+          qty: input.v,
+        }),
+      ],
+    })
+    const InsertTagged = Transition.make({
+      state: State,
+      input: Schema.Struct({ v: Schema.Int }),
+      apply: ({ state, input }) => [
+        Transition.insert(state.tagged, {
+          id: 'z',
+          tags: Sets.include([2], input.v),
+          qty: input.v,
+        }),
+      ],
+    })
+    const SetAtTagged = Transition.make({
+      state: State,
+      input: Schema.Struct({ v: Schema.Int }),
+      apply: ({ state, input }) => [
+        Transition.setAt(
+          state.tagged,
+          0,
+          Rec.make(TaggedRow, { id: 'a3', tags: Sets.include([3], input.v), qty: input.v }),
+        ),
+      ],
+    })
     const SetNegZero = Transition.make({
       state: State,
       input: Schema.Struct({}),
@@ -800,6 +847,11 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       transitions: { ...Machine.each(Path.from(State).placedRows, PlacedChild).transitions },
     })
     const PlacedSetSubX = PlacedParent.transitions.SetSubX
+    const LiftedPlacedSetSubX = Transition.lift(
+      Path.make<StateValue, StateValue>([]),
+      PlacedSetSubX,
+      { state: State },
+    )
     const PlacedClearSub = PlacedParent.transitions.ClearSub
     const PlacedSetOther = PlacedParent.transitions.SetRowOther
     const SetOrder0 = Transition.make({
@@ -815,11 +867,30 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       }),
       apply: ({ state, input }) => [Transition.move(state.grid, input.key, input.to)],
     })
+    const RecItem = Schema.Struct({ id: Text.wellFormed, v: Schema.Int })
+    const RecItems = Arr.keyed(RecItem, item => item.id)
+    const RecBox = Schema.Struct({ items: RecItems, tag: Text.wellFormed })
+    const RecState = Schema.Struct({ x: Schema.Int })
+    const EmitRecBox = Transition.make({
+      state: RecState,
+      input: Schema.Struct({
+        rows: Schema.Array(RecItem),
+        n: Schema.Int,
+      }),
+      apply: ({ state, input }) => [Transition.set(state.x, input.n)],
+      emits: ({ input }) => [
+        Transition.emit('RecBoxBuilt', {
+          box: Rec.make(RecBox, { items: input.rows, tag: 'ok' }),
+        }),
+      ],
+    })
 
     const compiledNegZero = Compile.transition(SetNegZero)
     const { fn: loweredNegZero } = await printed(compiledNegZero)
     const compiledMoveGrid = Compile.transition(MoveGrid)
     const { fn: loweredMoveGrid } = await printed(compiledMoveGrid)
+    const compiledEmitRecBox = Compile.transition(EmitRecBox)
+    const { fn: loweredEmitRecBox } = await printed(compiledEmitRecBox)
 
     const transitions: ReadonlyArray<{
       readonly name: string
@@ -1021,6 +1092,51 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
             writes: Transition.footprint(PatchTaggedATags).writes,
             stepped: Transition.step(PatchTaggedATags, s, input),
             observed: Machine.stepObserved(PatchTaggedATags, s, input),
+          }
+        },
+      },
+      {
+        name: 'PatchWhereRenameTagged',
+        checkObserved: true,
+        run: s => ({
+          writes: Transition.footprint(PatchWhereRenameTagged).writes,
+          stepped: Transition.step(PatchWhereRenameTagged, s, {}),
+          observed: Machine.stepObserved(PatchWhereRenameTagged, s, {}),
+        }),
+      },
+      {
+        name: 'AppendTagged',
+        checkObserved: true,
+        run: s => {
+          const input = { v: 10 + nextInt(10) }
+          return {
+            writes: Transition.footprint(AppendTagged).writes,
+            stepped: Transition.step(AppendTagged, s, input),
+            observed: Machine.stepObserved(AppendTagged, s, input),
+          }
+        },
+      },
+      {
+        name: 'InsertTagged',
+        checkObserved: true,
+        run: s => {
+          const input = { v: 10 + nextInt(10) }
+          return {
+            writes: Transition.footprint(InsertTagged).writes,
+            stepped: Transition.step(InsertTagged, s, input),
+            observed: Machine.stepObserved(InsertTagged, s, input),
+          }
+        },
+      },
+      {
+        name: 'SetAtTagged',
+        checkObserved: true,
+        run: s => {
+          const input = { v: 10 + nextInt(10) }
+          return {
+            writes: Transition.footprint(SetAtTagged).writes,
+            stepped: Transition.step(SetAtTagged, s, input),
+            observed: Machine.stepObserved(SetAtTagged, s, input),
           }
         },
       },
@@ -1253,9 +1369,40 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
         readsOfTerm: Graph.readsOf({ node: mixedRenameFindNode }),
         flatReads: Option.none(),
       },
+      (() => {
+        const placedWrite = PlacedSetSubX.writes[0]!.value.node
+        const placedBinder = Node.binder()
+        const placedFindNode = Node.Rows({
+          fold: findFold,
+          over: Node.RowsOver.List({ list: placedWrite }),
+          where: Option.some(
+            Node.Call({
+              op: Eq.isOp,
+              args: [
+                Node.Path({ segments: ['id'], ast: Option.none(), bound: placedBinder }),
+                Node.Lit({ value: 'b' }),
+              ],
+            }),
+          ),
+          value: Option.some(
+            Node.Path({ segments: ['other'], ast: Option.none(), bound: placedBinder }),
+          ),
+          set: [],
+          binder: placedBinder,
+        })
+        return {
+          name: 'find(PlacedSetSubX.write, id=b).other',
+          node: placedFindNode,
+          evalTerm: (state: StateValue) =>
+            evalNode(placedFindNode, { state, input: { id: 'a', v: 7 }, supplied: {} }),
+          readsOfTerm: Graph.readsOf({ node: placedFindNode }),
+          flatReads: readsOfNode(placedFindNode),
+        }
+      })(),
     ]
 
     const placedSetSubXReads = Transition.footprint(PlacedSetSubX).reads
+    const liftedPlacedSetSubXReads = Transition.footprint(LiftedPlacedSetSubX).reads
     const moveProbeInputs: ReadonlyArray<{
       readonly key: readonly [string, number]
       readonly to: number
@@ -1273,12 +1420,45 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
     let disjointChecks = 0
     let flatDisjointChecks = 0
     let placedStepDisjointChecks = 0
+    let liftedPlacedDisjointChecks = 0
     let observedChecks = 0
     let compiledNegZeroChecks = 0
     let compiledMoveChecks = 0
+    let compiledRecKeyedChecks = 0
 
     for (let trial = 0; trial < 30; trial++) {
       const state = makeState()
+      // Compiled Rec.make into keyed field agreement check (unique and duplicate keys)
+      const recInput =
+        trial % 2 === 0
+          ? {
+              rows: [
+                { id: 'k1', v: trial },
+                { id: 'k1', v: trial + 1 },
+              ],
+              n: trial,
+            }
+          : {
+              rows: [
+                { id: 'k1', v: trial },
+                { id: 'k2', v: trial + 1 },
+              ],
+              n: trial,
+            }
+      const inProcRec = compiledEmitRecBox({ x: 0 }, recInput)
+      const loweredRec = loweredEmitRecBox({ x: 0 }, recInput)
+      expect(loweredRec.ok).toBe(inProcRec.ok)
+      if (inProcRec.ok && loweredRec.ok) {
+        expect(Lowered.isTable(loweredRec.emitted[0]!.box.items)).toBe(true)
+        expect(loweredRec.emitted[0]!.box.items.toArray()).toEqual(
+          inProcRec.emitted[0]!.box.items.toArray(),
+        )
+        expect(loweredRec.writes).toEqual(inProcRec.writes)
+      } else if (!inProcRec.ok && !loweredRec.ok) {
+        expect(loweredRec.why._tag).toBe(inProcRec.why._tag)
+      }
+      compiledRecKeyedChecks++
+
       // Lowered -0 literal agreement check across trials
       const interp0 = Result.getOrThrow(Transition.step(SetNegZero, state, {}))
       const inProc0 = compiledNegZero(state, {})
@@ -1334,6 +1514,16 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
           }
         }
 
+        if (Graph.disjoint(writes, liftedPlacedSetSubXReads)) {
+          liftedPlacedDisjointChecks++
+          const beforeLifted = Transition.step(LiftedPlacedSetSubX, state, { id: 'a', v: 7 })
+          const afterLifted = Transition.step(LiftedPlacedSetSubX, next, { id: 'a', v: 7 })
+          expect(
+            Result.isSuccess(afterLifted),
+            `lifted placed disjointness miss: ${tx.name} flipped LiftedPlacedSetSubX admission`,
+          ).toBe(Result.isSuccess(beforeLifted))
+        }
+
         if (tx.checkObserved) {
           const obs = Result.getOrThrow(observed)
           const replayed = Machine.applyObserved(state, obs.writes)
@@ -1341,6 +1531,18 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
             plainState(replayed),
             `observed/replay mismatch on ${tx.name} (trial ${trial})`,
           ).toEqual(plainState(next))
+          for (const row of replayed.tagged.toArray()) expect(row.tags).toBeInstanceOf(Set)
+          if (tx.name.includes('Tagged')) {
+            const jsonWrites: ReadonlyArray<Machine.ObservedWrite> = JSON.parse(
+              JSON.stringify(obs.writes),
+            )
+            const repJson = Machine.applyObserved(state, jsonWrites)
+            const repLow = LoweredObserved.applyObserved(state, jsonWrites)
+            for (const row of repJson.tagged.toArray()) expect(row.tags).toBeInstanceOf(Set)
+            for (const row of repLow.tagged.toArray()) expect(row.tags).toBeInstanceOf(Set)
+            expect(repJson.tagged.toArray()).toEqual(next.tagged.toArray())
+            expect(repLow.tagged.toArray()).toEqual(next.tagged.toArray())
+          }
           observedChecks++
         }
 
@@ -1363,12 +1565,14 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       }
     }
 
-    expect(pairChecks).toBeGreaterThanOrEqual(15_000)
+    expect(pairChecks).toBeGreaterThanOrEqual(18_000)
     expect(disjointChecks).toBeGreaterThan(8_000)
     expect(flatDisjointChecks).toBeGreaterThan(8_000)
     expect(placedStepDisjointChecks).toBeGreaterThan(500)
-    expect(observedChecks).toBeGreaterThan(550)
+    expect(liftedPlacedDisjointChecks).toBeGreaterThan(500)
+    expect(observedChecks).toBeGreaterThan(650)
     expect(compiledNegZeroChecks).toBe(30)
     expect(compiledMoveChecks).toBe(30)
+    expect(compiledRecKeyedChecks).toBe(30)
   })
 })
