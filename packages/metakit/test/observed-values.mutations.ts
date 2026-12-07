@@ -21,8 +21,8 @@ export default [
   ),
   edit(
     'a keyed field reports the row before the step',
-    'value: record[field],',
-    'value: priorRecord[field],',
+    "kind: 'keyed-field', value: record[field]",
+    "kind: 'keyed-field', value: priorRecord[field]",
   ),
   edit(
     'a keyed field replays onto the first row',

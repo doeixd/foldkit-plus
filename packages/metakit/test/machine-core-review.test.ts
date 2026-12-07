@@ -4,14 +4,19 @@
  * `.choose`), H6, H8, H9, H10, M3, M4, M5, L1.
  * `pnpm mutate packages/metakit/test/machine-core-review.mutations.ts`.
  */
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
-import { describe, expect, expectTypeOf, it } from 'vitest'
+import { afterAll, describe, expect, expectTypeOf, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Transition } from '@doeixd/metakit'
+import * as Compile from '@doeixd/metakit/compile'
 import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
+import * as Relation from '@doeixd/metakit/relation'
 import { variantChecks } from '../src/variantWrite.js'
 
 // ---------------------------------------------------------------------------
@@ -40,12 +45,27 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     Key.by(e => [e.tenant, e.sku] as const),
   )
 
+  const PlacedSub = Schema.Struct({ x: Schema.Int })
+  const PlacedRow = Schema.Struct({
+    id: Text.wellFormed,
+    sub: Schema.NullOr(PlacedSub),
+    other: Schema.Int,
+  })
+  const PlacedRows = Arr.keyed(PlacedRow, r => r.id)
+  const OrderLine = Schema.Struct({ qty: Schema.Int })
+  const OrderLines = Relation.make('lines', OrderLine, { cardinality: 'many' })
+  const Order = Schema.Struct({ id: Text.wellFormed })
+  const makeOrder = (id: string, qty: number): typeof Order.Type =>
+    Object.assign({ id }, { '<lines': { rows: [{ qty }], whole: true } })
+
   const FpState = Schema.Struct({
     lines: Lines,
     listA: Lines,
     listB: Lines,
     numLines: NumLines,
     grid: Grid,
+    placedRows: PlacedRows,
+    orders: Schema.Tuple([Order, Order]),
     minQty: Schema.Int,
     useA: Schema.Boolean,
     other: Schema.Int,
@@ -71,6 +91,11 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       { tenant: 't1', sku: 's1', qty: 5 },
       { tenant: 't1', sku: 's2', qty: 8 },
     ]),
+    placedRows: Keyed.make(PlacedRows, [
+      { id: 'a', sub: { x: 1 }, other: 0 },
+      { id: 'b', sub: { x: 2 }, other: 0 },
+    ]),
+    orders: [makeOrder('o1', 10), makeOrder('o2', 20)],
     minQty: 1,
     useA: true,
     other: 0,
@@ -234,7 +259,11 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     expect(Graph.Access.$is('Must')(Graph.access(Graph.readsOf(condSum), $.state.useA))).toBe(true)
   })
 
-  it('seeded soundness property: Footprint.disjoint === true never misses a value change across generated writes and derived terms', () => {
+  const folder = join(import.meta.dirname, `.lowered-machine-core-${process.pid}`)
+  mkdirSync(folder, { recursive: true })
+  afterAll(() => rmSync(folder, { recursive: true, force: true }))
+
+  it('seeded soundness property: Footprint.disjoint === true never misses a value change across generated writes and derived terms', async () => {
     // Deterministic PRNG (mulberry32)
     let seed = 0x20261206
     const nextInt = (max: number): number => {
@@ -265,6 +294,11 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
         { tenant: 't1', sku: 's1', qty: nextInt(10) },
         { tenant: 't1', sku: 's2', qty: nextInt(10) },
       ]),
+      placedRows: Keyed.make(PlacedRows, [
+        { id: 'a', sub: nextInt(3) === 0 ? null : { x: nextInt(10) }, other: nextInt(10) },
+        { id: 'b', sub: { x: nextInt(10) }, other: nextInt(10) },
+      ]),
+      orders: [makeOrder('o1', 1 + nextInt(20)), makeOrder('o2', 20 + nextInt(20))],
       minQty: nextInt(4),
       useA: nextInt(2) === 0,
       other: nextInt(10),
@@ -307,6 +341,47 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
         Transition.patch(state.grid, ['t1', 's1'] as const, () => ({ sku: 's9' })),
       ],
     })
+    const PlacedChild = Machine.make({
+      state: PlacedRow,
+      transitions: {
+        SetSubX: Transition.make({
+          state: PlacedRow,
+          input: Schema.Struct({ v: Schema.Int }),
+          apply: ({ state, input }) => [Transition.set(state.sub.x, input.v)],
+        }),
+        ClearSub: Transition.make({
+          state: PlacedRow,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.sub, null)],
+        }),
+      },
+    })
+    const PlacedParent = Machine.make({
+      state: FpState,
+      transitions: { ...Machine.each(Path.from(FpState).placedRows, PlacedChild).transitions },
+    })
+    const PlacedSetSubX = PlacedParent.transitions.SetSubX
+    const PlacedClearSub = PlacedParent.transitions.ClearSub
+    const SetOrder0 = Transition.make({
+      state: FpState,
+      input: Schema.Struct({ order: Order }),
+      apply: ({ state, input }) => [Transition.set(state.orders[0], input.order)],
+    })
+    const MoveGrid = Transition.make({
+      state: FpState,
+      input: Schema.Struct({
+        key: Schema.Tuple([Schema.String, Schema.String]),
+        to: Schema.Number,
+      }),
+      apply: ({ state, input }) => [Transition.move(state.grid, input.key, input.to)],
+    })
+    const compiledMoveGrid = Compile.transition(MoveGrid)
+    const moveSourceFile = join(folder, 'move-grid.mjs')
+    writeFileSync(moveSourceFile, Compile.source(compiledMoveGrid))
+    const moveMod: { readonly default: typeof compiledMoveGrid } = await import(
+      pathToFileURL(moveSourceFile).href
+    )
+    const loweredMoveGrid = moveMod.default
 
     const transitions: ReadonlyArray<{
       readonly name: string
@@ -409,6 +484,34 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
           Transition.step(PatchGridRename, s, {}),
         ],
       },
+      {
+        name: 'PlacedSetSubX',
+        run: s => [
+          Transition.footprint(PlacedSetSubX).writes,
+          Transition.step(PlacedSetSubX, s, { id: 'a', v: 10 + nextInt(20) }),
+        ],
+      },
+      {
+        name: 'PlacedClearSub',
+        run: s => [
+          Transition.footprint(PlacedClearSub).writes,
+          Transition.step(PlacedClearSub, s, { id: 'a' }),
+        ],
+      },
+      {
+        name: 'SetOrder0',
+        run: s => [
+          Transition.footprint(SetOrder0).writes,
+          Transition.step(SetOrder0, s, { order: makeOrder('oX', 50 + nextInt(50)) }),
+        ],
+      },
+      {
+        name: 'MoveGrid',
+        run: s => [
+          Transition.footprint(MoveGrid).writes,
+          Transition.step(MoveGrid, s, { key: ['t1', 's1'], to: nextInt(2) }),
+        ],
+      },
     ]
 
     const keptPos = Arr.keep($.state.lines, e => Ord.gt(e.qty, 0))
@@ -456,15 +559,71 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       { name: 'other', expr: $.state.other },
       { name: 'board[0]', expr: $.state.board[0] },
       { name: 'board[1]', expr: $.state.board[1] },
+      {
+        name: 'find(placedRows, id=a).sub.x',
+        expr: Arr.find(
+          $.state.placedRows,
+          r => Eq.is(r.id, 'a'),
+          r => r.sub.x,
+        ),
+      },
+      {
+        name: 'Related.sum(Arr.at(orders, 0), lines.qty)',
+        expr: Relation.sum(Arr.at($.state.orders, 0), OrderLines, l => l.qty),
+      },
+      {
+        name: 'Related.sum(If(useA, orders[0], orders[1]), lines.qty)',
+        expr: Relation.sum(
+          Expr.when($.state.useA, { then: $.state.orders[0], else: $.state.orders[1] }),
+          OrderLines,
+          l => l.qty,
+        ),
+      },
+    ]
+
+    const placedSetSubXReads = Transition.footprint(PlacedSetSubX).reads
+    const moveProbeInputs: ReadonlyArray<{
+      readonly key: readonly [string, string]
+      readonly to: number
+    }> = [
+      { key: ['t1', 's1'], to: 1 },
+      { key: ['t1', 's1'], to: 1e20 },
+      { key: ['t1', 's1'], to: Number.NaN },
+      { key: ['t1\0', 's1'], to: 0 },
     ]
 
     let checked = 0
     let disjointChecked = 0
+    let flatDisjointChecked = 0
+    let placedStepDisjointChecked = 0
+    let compiledMoveChecked = 0
     for (let trial = 0; trial < 20; trial++) {
       const state = makeState()
+      const moveInput = moveProbeInputs[trial % moveProbeInputs.length]!
+      const moveState = trial % 4 === 3 ? { ...state, grid: Keyed.empty(Grid) } : state
+      const inProcMove = compiledMoveGrid(moveState, moveInput)
+      const loweredMove = loweredMoveGrid(moveState, moveInput)
+      expect(loweredMove.ok).toBe(inProcMove.ok)
+      if (!inProcMove.ok && !loweredMove.ok) {
+        const reason = (why: Compile.Why) =>
+          why._tag === 'Evaluation' ? why.refusal.reason : why._tag
+        expect(reason(loweredMove.why)).toBe(reason(inProcMove.why))
+      } else if (inProcMove.ok && loweredMove.ok) {
+        expect(loweredMove.writes).toEqual(inProcMove.writes)
+      }
+      compiledMoveChecked++
+
       for (const tx of transitions) {
         const [writes, stepped] = tx.run(state)
-        const next = Result.getOrThrow(stepped).state
+        if (Result.isFailure(stepped)) continue
+        const next = stepped.success.state
+        if (Graph.disjoint(writes, placedSetSubXReads)) {
+          placedStepDisjointChecked++
+          const beforePlaced = Transition.step(PlacedSetSubX, state, { id: 'a', v: 7 })
+          const afterPlaced = Transition.step(PlacedSetSubX, next, { id: 'a', v: 7 })
+          expect(Result.isSuccess(afterPlaced)).toBe(Result.isSuccess(beforePlaced))
+        }
+        const wPaths = Graph.writePaths(writes)
         for (const term of derivedTerms) {
           const reads = Graph.readsOf(term.expr)
           checked++
@@ -474,11 +633,21 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
             const after = Expr.evalResult(term.expr, { state: next })
             expect(after, `unsound skip: ${tx.name} vs ${term.name}`).toStrictEqual(before)
           }
+          const flat = Expr.reads(term.expr)
+          if (Option.isSome(flat) && !Graph.writesOverlapReads(wPaths, flat)) {
+            flatDisjointChecked++
+            const before = Expr.evalResult(term.expr, { state })
+            const after = Expr.evalResult(term.expr, { state: next })
+            expect(after, `unsound flat skip: ${tx.name} vs ${term.name}`).toStrictEqual(before)
+          }
         }
       }
     }
-    expect(checked).toBe(5_600)
-    expect(disjointChecked).toBeGreaterThan(2_000)
+    expect(checked).toBeGreaterThanOrEqual(8_000)
+    expect(disjointChecked).toBeGreaterThan(4_000)
+    expect(flatDisjointChecked).toBeGreaterThan(4_000)
+    expect(placedStepDisjointChecked).toBeGreaterThan(250)
+    expect(compiledMoveChecked).toBe(20)
   })
 })
 

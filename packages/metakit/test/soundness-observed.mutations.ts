@@ -117,8 +117,8 @@ export default [
     edits: [
       {
         file: replay,
-        find: 'value: rowPlan === undefined ? revivedInsert : holdInterp(revivedInsert, rowPlan),',
-        replace: 'value: revivedInsert,',
+        find: 'holdInterp(revivedInsert, rowPlan)',
+        replace: 'revivedInsert',
       },
     ],
     tests,
@@ -128,8 +128,8 @@ export default [
     edits: [
       {
         file: lowered,
-        find: "    write.kind === 'keyed-insert' && rowPlan !== undefined\n      ? hold(insertedRaw, rowPlan)\n      : insertedRaw",
-        replace: '    insertedRaw',
+        find: 'hold(insertedRaw, rowPlan)',
+        replace: 'insertedRaw',
       },
     ],
     tests,

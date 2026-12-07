@@ -4,8 +4,18 @@
  *
  * Imports nothing from Effect: only `keyedTable` and `loweredBase`.
  */
-import { entryAt, isTable, KeyedTable, partsOf, type Parts } from './keyedTable.js'
+import {
+  entryAt,
+  isTable,
+  KeyedTable,
+  ordOf,
+  partsOf,
+  rankOf,
+  rowAt,
+  type Parts,
+} from './keyedTable.js'
 import { equalityRefusal, ill, isPlain, Refusal, wellFormed } from './loweredBase.js'
+import type { ObservedWrite } from './transitionObserveSchema.js'
 
 /** Which row fields form a structured key (`Key.by`), as plain JSON data. */
 export type KeySelectorShape =
@@ -175,7 +185,9 @@ export const scalarLookupKey = (raw: unknown): unknown => {
 
 const writtenScalarKey = (row: unknown, field: string): unknown => {
   if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-  const key = scalarKeyFrom(readOwn(row, field))
+  const raw = readOwn(row, field)
+  const inner = unwrapSome(raw)
+  const key = scalarKeyFrom(inner !== NOT_SOME ? inner : isOptionShape(raw) ? null : raw)
   if (key instanceof Refusal) throw key
   return key
 }
@@ -536,5 +548,49 @@ export const codecOf = (table: KeyedTable): TableCodec => {
     encodeKey: scalarLookupKey,
     rowKeyOf: row => writtenScalarKey(row, table.keyField),
     make: parts => new KeyedTable(table.keyField, parts[0], parts[1]),
+  }
+}
+
+type Membership = Extract<ObservedWrite, { readonly kind: 'keyed-remove' | 'keyed-insert' }>
+
+/** A structured rewrite removes the old keys first, then inserts the new rows at their original indices. */
+export const removedRows = () => {
+  let batch:
+    | {
+        readonly path: ReadonlyArray<string>
+        readonly before: KeyedTable
+        readonly rows: Map<number, unknown>
+        inserting: boolean
+      }
+    | undefined
+  return {
+    clear: (): void => {
+      batch = undefined
+    },
+    priorOf: (list: unknown, write: Membership): unknown => {
+      if (
+        batch !== undefined &&
+        (batch.path.length !== write.path.length ||
+          batch.path.some((segment, index) => segment !== write.path[index]))
+      ) {
+        batch = undefined
+      }
+      if (write.kind === 'keyed-insert') {
+        if (batch === undefined) return undefined
+        batch.inserting = true
+        const prior = batch.rows.get(write.index)
+        batch.rows.delete(write.index)
+        return prior
+      }
+      if (!isTable(list) || list.keyField !== write.key.field) return undefined
+      if (batch === undefined || batch.inserting) {
+        batch = { path: write.path, before: list, rows: new Map(), inserting: false }
+      }
+      const { before, rows } = batch
+      const key = codecOf(before).encodeKey(write.key.value)
+      const ord = key === undefined ? undefined : ordOf(before, key)
+      if (ord !== undefined) rows.set(rankOf(before, ord), rowAt(before, ord))
+      return undefined
+    },
   }
 }

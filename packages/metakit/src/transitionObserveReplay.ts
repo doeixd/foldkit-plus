@@ -11,7 +11,12 @@ import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
 import { holdInterp, resolveVariantPlan, stepPlan } from './transitionObservePlan.js'
 import { astAtPath, prepareObserved, readMember, scalarKey } from './transitionObservePrepare.js'
-import { isPlainRecord, reviveOptions, type ObservedWrite } from './transitionObserveSchema.js'
+import {
+  isPlainRecord,
+  rebuildHeld,
+  reviveAgainst,
+  type ObservedWrite,
+} from './transitionObserveSchema.js'
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
@@ -93,15 +98,20 @@ export const replayMembership = (
   list: unknown,
   write: Extract<ObservedWrite, { readonly kind: 'keyed-remove' | 'keyed-insert' }>,
   rowPlan: ObservedPlan | undefined,
+  priorRow: unknown,
 ): unknown => {
   const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
   if (write.kind === 'keyed-insert') requireDefined(write.value)
-  const revivedInsert = write.kind === 'keyed-insert' ? reviveOptions(write.value) : undefined
+  const revivedInsert =
+    write.kind === 'keyed-insert' ? reviveAgainst(priorRow, write.value) : undefined
   const inserted =
     write.kind === 'keyed-insert'
       ? {
           ...write,
-          value: rowPlan === undefined ? revivedInsert : holdInterp(revivedInsert, rowPlan),
+          value:
+            rowPlan === undefined
+              ? rebuildHeld(priorRow, revivedInsert)
+              : holdInterp(revivedInsert, rowPlan),
         }
       : write
   if (isHeldList(list)) {

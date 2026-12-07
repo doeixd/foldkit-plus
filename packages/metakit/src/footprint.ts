@@ -13,11 +13,14 @@ import {
   type Found,
   type Reads,
 } from './footprintWalk.js'
+import { keyPropertyOf } from './machineEachInput.js'
+import type { Placement } from './machineTypes.js'
 import * as Node from './node.js'
 import { isOp } from './ops/eq.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, type Place, type Segment } from './place.js'
 import { readsList, readsTargetOf } from './transitionPatch.js'
+import { isTransition } from './transitionRecorded.js'
 import type { Transition } from './transitionShape.js'
 import { Check } from './valueCheck.js'
 import { variantReads } from './variantWrite.js'
@@ -51,6 +54,7 @@ type AnyTransition = Pick<
   'when' | 'writes' | 'emits' | 'accepts'
 > & {
   readonly stateSchema?: Option.Option<Schema.Top>
+  readonly place?: Placement
 }
 
 const isContainerAst = (ast: SchemaAST.AST): boolean => {
@@ -63,8 +67,10 @@ const isContainerAst = (ast: SchemaAST.AST): boolean => {
  * refuse writes under `Option`, `null`, `undefined`, or missing parents.
  * Required container ancestors proven present by the state Schema are skipped.
  */
-const ancestorReads = (transition: AnyTransition): ReadonlyArray<Place> => {
-  const stateAst = Option.map(transition.stateSchema ?? Option.none(), schema => schema.ast)
+const ancestorReads = (
+  transition: AnyTransition,
+  stateAst = Option.map(transition.stateSchema ?? Option.none(), schema => schema.ast),
+): ReadonlyArray<Place> => {
   const places: Array<Place> = []
   for (const write of transition.writes) {
     const { target } = write
@@ -130,6 +136,54 @@ const ancestorReads = (transition: AnyTransition): ReadonlyArray<Place> => {
       if (uncertain) places.push(['state', ...target.slice(0, index + 1)])
       current = next
     }
+  }
+  return places
+}
+
+/**
+ * Absent-capable ancestor and variant-tag reads from child transitions placed
+ * under `Machine.each`, where nested writes become a row patch whose record
+ * construction reads no ancestor when every field below it is written. Uses
+ * the same `ancestorReads` and `variantReads` as plain transitions.
+ */
+const placedWriteReads = (transition: AnyTransition): ReadonlyArray<Place> => {
+  const places: Array<Place> = []
+  let current: AnyTransition = transition
+  let statePrefix: ReadonlyArray<Segment> = ['state']
+  let inputPrefix: ReadonlyArray<string> = ['input']
+  while (current.place !== undefined) {
+    const { place } = current
+    const child = place.machine.transitions[place.tag]
+    if (!isTransition(child)) break
+    if (!place.each) {
+      statePrefix = [...statePrefix, ...place.at]
+      current = child
+      continue
+    }
+    const rowSegment: Segment = Option.match(place.key, {
+      onNone: () => EVERY,
+      onSome: field =>
+        Dynamic.Key({
+          field,
+          value: Node.Path({ segments: [...inputPrefix, field], ast: Option.none() }),
+        }),
+    })
+    statePrefix = [...statePrefix, ...place.at, rowSegment]
+    if (Option.isSome(place.key)) {
+      const keyField = place.key.value
+      if (
+        Option.exists(child.inputSchema, schema =>
+          Option.isSome(keyPropertyOf(schema.ast, keyField)),
+        )
+      ) {
+        inputPrefix = [...inputPrefix, 'input']
+      }
+    }
+    const ancestors = ancestorReads(child, Option.some(place.machine.stateSchema.ast))
+    for (const childPlace of [...variantReads(child), ...ancestors]) {
+      places.push([...statePrefix, ...childPlace.slice(1)])
+    }
+    current = child
   }
   return places
 }
@@ -235,6 +289,7 @@ export const of = (transition: AnyTransition): Footprint => {
   }
   for (const segments of variantReads(transition)) found.out({ place: segments, must: true })
   for (const place of ancestorReads(transition)) found.out({ place, must: true })
+  for (const place of placedWriteReads(transition)) found.out({ place, must: false })
   for (const read of [
     ...checked('input', transition.accepts.input),
     ...checked('supplied', transition.accepts.supplied),

@@ -1,0 +1,128 @@
+/**
+ * Mutations for the second footprint soundness pass fixes (2026-12-06).
+ * `pnpm mutate packages/metakit/test/soundness-footprints2.mutations.ts`.
+ */
+const tests = ['packages/metakit/test/soundness-footprints2.test.ts']
+
+const edit = (name: string, file: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file, find, replace }],
+  tests,
+})
+
+export default [
+  // H1: footprint.ts (placed Machine.each absent-capable ancestor reads)
+  edit(
+    'H1: Transition.footprint skips placedWriteReads',
+    '../src/footprint.ts',
+    'for (const place of placedWriteReads(transition)) found.out({ place, must: false })',
+    'void placedWriteReads',
+  ),
+  edit(
+    'H1: placedWriteReads stops at non-each Machine.lift instead of walking into inner Machine.each',
+    '../src/footprint.ts',
+    '    if (!place.each) {\n      statePrefix = [...statePrefix, ...place.at]\n      current = child\n      continue\n    }',
+    '    if (!place.each) break',
+  ),
+  edit(
+    'H1: placedWriteReads omits ancestorReads of the placed child',
+    '../src/footprint.ts',
+    'for (const childPlace of [...variantReads(child), ...ancestors]) {',
+    'for (const childPlace of variantReads(child)) {',
+  ),
+  edit(
+    'H1: placedWriteReads resets statePrefix on nested Machine.each instead of accumulating it',
+    '../src/footprint.ts',
+    'statePrefix = [...statePrefix, ...place.at, rowSegment]',
+    "statePrefix = ['state', ...place.at, rowSegment]",
+  ),
+
+  // H2: ops/reads.ts (RowsOver.Related source provenance separation)
+  edit(
+    'H2: Related routes all source reads into bases instead of separating auxiliary reads',
+    '../src/ops/reads.ts',
+    'Related: ({ of: row }) => visitListSource(row, each => source.push(each), read),',
+    'Related: ({ of: row }) => visit(row, each => source.push(each)),',
+  ),
+  edit(
+    'H2: Related drops row provenance and emits direct row Path without relation segment',
+    '../src/ops/reads.ts',
+    'Related: ({ of: row }) => visitListSource(row, each => source.push(each), read),',
+    'Related: ({ of: row }) => visit(row, read),',
+  ),
+
+  // H3: loweredStructured.ts (move validation before null/empty short-circuits)
+  edit(
+    'H3: loweredStructured.move skips screenMoveKey on raw key',
+    '../src/loweredStructured.ts',
+    "screenMoveKey('arr.move', raw)",
+    'void screenMoveKey',
+  ),
+  edit(
+    'H3: screenMoveKey checks only NaN and allows Infinity in structured key',
+    '../src/loweredStructured.ts',
+    "if (!Number.isFinite(value)) throw new Refusal('non-finite', at, `${value} in a set or list`)",
+    "if (Number.isNaN(value)) throw new Refusal('non-finite', at, `${value} in a set or list`)",
+  ),
+  edit(
+    'H3: screenMoveKey skips plain object fields on structured-object keys',
+    '../src/loweredStructured.ts',
+    '  if (isPlain(value)) {\n    for (const key of Object.keys(value)) {\n      screenMoveKey(at, (value as Record<string, unknown>)[key], seen)\n    }\n  }',
+    '  void isPlain',
+  ),
+  edit(
+    'H3: loweredStructured.move allows unsafe integer index',
+    '../src/loweredStructured.ts',
+    "    if (Number.isInteger(index) && !Number.isSafeInteger(index)) {\n      throw new Refusal('unsafe-integer', 'arr.move', `index ${index} is outside ±(2^53−1)`)\n    }",
+    '',
+  ),
+  edit(
+    'H3: loweredStructured.move reports ill-typed instead of non-finite on NaN index',
+    '../src/loweredStructured.ts',
+    "    if (!Number.isFinite(index)) {\n      throw new Refusal('non-finite', 'arr.move', `index is ${index}`)\n    }",
+    '',
+  ),
+  edit(
+    'H3: loweredStructured.move short-circuits raw === null before validating index',
+    '../src/loweredStructured.ts',
+    "  screenMoveKey('arr.move', raw)\n  if (typeof index === 'number') {",
+    "  if (raw === null) return source\n  screenMoveKey('arr.move', raw)\n  if (typeof index === 'number') {",
+  ),
+
+  edit(
+    'H4: scalar observation loses the old row when the key changes',
+    '../src/transitionObserve.ts',
+    'const updated = Option.orElse(next.get(pinned.value), () =>\n      Option.flatMap(previous.indexOf(pinned.value), index => next.at(index)),\n    )',
+    'const updated = next.get(pinned.value)',
+  ),
+  edit(
+    'H4: scalar rename changes the key before replaying the other fields',
+    '../src/transitionObserve.ts',
+    'if (rename !== undefined) changes.push(rename)',
+    'if (rename !== undefined) changes.unshift(rename)',
+  ),
+  edit(
+    'H4: structured replay forgets the row removed before insertion',
+    '../src/loweredObservedTable.ts',
+    'const prior = batch.rows.get(write.index)',
+    'const prior = undefined',
+  ),
+  edit(
+    'H4: structured replay indexes removed rows after earlier removals shifted them',
+    '../src/loweredObservedTable.ts',
+    'const { before, rows } = batch',
+    'const { rows } = batch\n      const before = list',
+  ),
+  edit(
+    'H4: interpreter inserts the wire value without restoring the previous held form',
+    '../src/transitionObserveReplay.ts',
+    'rebuildHeld(priorRow, revivedInsert)',
+    'revivedInsert',
+  ),
+  edit(
+    'H4: lowered replay inserts the wire value without restoring the previous held form',
+    '../src/loweredObserved.ts',
+    'rebuildExisting(priorRow, insertedRaw)',
+    'insertedRaw',
+  ),
+]

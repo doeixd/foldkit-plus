@@ -8,7 +8,7 @@
  */
 import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
-import type { ObservedPlan } from './loweredObservedTable.js'
+import { removedRows, type ObservedPlan } from './loweredObservedTable.js'
 import { isRefusal } from './nodeOps.js'
 import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
@@ -88,7 +88,7 @@ const observePatch = (
   const keys = new Set<string | number | boolean>()
   const changes: Array<ObservedWrite> = []
   /** The writes of `prior` replaced by `updated`, or false where they are not one row's fields. */
-  const observeRow = (prior: unknown, updated: unknown): boolean => {
+  const observeRow = (prior: unknown, updated: unknown, pinned = false): boolean => {
     if (Object.is(prior, updated)) {
       if (typeof prior === 'object' && prior !== null) {
         const unchanged = scalarKey(readMember(prior, key))
@@ -107,38 +107,27 @@ const observePatch = (
     )
       return false
     const value = scalarKey(readMember(prior, key))
-    if (
-      value === undefined ||
-      !Object.is(value, scalarKey(readMember(updated, key))) ||
-      keys.has(value)
-    )
-      return false
+    const renamed = !Object.is(value, scalarKey(readMember(updated, key)))
+    if (value === undefined || (renamed && !pinned) || keys.has(value)) return false
     keys.add(value)
     const priorRecord = prior as Readonly<Record<string, unknown>>
     const record = updated as Readonly<Record<string, unknown>>
+    let rename: ObservedWrite | undefined
     for (const [field] of fields) {
       if (
         Object.hasOwn(priorRecord, field) !== Object.hasOwn(record, field) ||
         !sameField(priorRecord[field], record[field])
       ) {
-        if (!Object.hasOwn(record, field)) {
-          changes.push({
-            kind: 'keyed-field-delete',
-            path,
-            key: { field: key, value },
-            field,
-          })
-        } else {
-          changes.push({
-            kind: 'keyed-field',
-            path,
-            key: { field: key, value },
-            field,
-            value: record[field],
-          })
-        }
+        const target = { path, key: { field: key, value }, field }
+        const change: ObservedWrite = Object.hasOwn(record, field)
+          ? { ...target, kind: 'keyed-field', value: record[field] }
+          : { ...target, kind: 'keyed-field-delete' }
+        // Replay the other fields while the row is still addressable by its old key.
+        if (renamed && field === key) rename = change
+        else changes.push(change)
       }
     }
+    if (rename !== undefined) changes.push(rename)
     return true
   }
   if (isHeldList(previous) && isHeldList(next)) {
@@ -146,9 +135,11 @@ const observePatch = (
     const pinned = previous.keyOf(keyValue())
     if (Option.isNone(pinned)) return whole
     const prior = previous.get(pinned.value)
-    const updated = next.get(pinned.value)
+    const updated = Option.orElse(next.get(pinned.value), () =>
+      Option.flatMap(previous.indexOf(pinned.value), index => next.at(index)),
+    )
     if (Option.isNone(prior) || Option.isNone(updated)) return whole
-    return observeRow(prior.value, updated.value) && changes.length > 0 ? changes : whole
+    return observeRow(prior.value, updated.value, true) && changes.length > 0 ? changes : whole
   }
   if (!Array.isArray(previous) || !Array.isArray(next) || previous.length !== next.length)
     return whole
@@ -372,11 +363,13 @@ export const applyObserved = <State>(
   const plan =
     options?.plan ?? (options?.schema === undefined ? undefined : observedPlanOf(options.schema))
   const start = (plan === undefined ? state : holdInterp(state, plan)) as State
+  const removed = removedRows()
   return writes.reduce<State>((current, write) => {
     const path = Path.make<unknown, unknown>(write.path)
     const subPlan = plan === undefined ? undefined : planAt(plan, current, write.path)
     switch (write.kind) {
       case 'delete':
+        removed.clear()
         // cast: deleteAt removes one optional key from `State`, keeping `State`'s shape.
         return deleteAt(write.path, current, plan) as State
       case 'keyed-field': {
@@ -409,12 +402,13 @@ export const applyObserved = <State>(
           path,
           current,
           applyAtOption(stored(write.path, current), list =>
-            replayMembership(list, write, rowPlan),
+            replayMembership(list, write, rowPlan, removed.priorOf(list, write)),
           ),
         )
       }
       case 'path':
       case 'membership': {
+        removed.clear()
         requireDefined(write.value)
         const prior = stored(write.path, current)
         const base = reviveAgainst(prior, write.value)

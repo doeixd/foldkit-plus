@@ -36,7 +36,7 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
     const source: Array<Read> = []
     Node.RowsOver.$match(rows.over, {
       List: ({ list }) => visitListSource(list, each => source.push(each), read),
-      Related: ({ of: row }) => visit(row, each => source.push(each)),
+      Related: ({ of: row }) => visitListSource(row, each => source.push(each), read),
     })
     const body: Array<Read> = []
     for (const part of Node.rowsBody(rows)) visit(part, each => body.push(each))

@@ -2,7 +2,7 @@
 import type { StructuredKey } from './keySelection.js'
 import type { Keyed } from './keyed.js'
 import { isTable } from './keyedTable.js'
-import { ill, Refusal, refusalOf } from './loweredBase.js'
+import { ill, isPlain, Refusal, refusalOf, unportable } from './loweredBase.js'
 import { elementOf, is } from './loweredOps.js'
 
 type StructuredTable = Keyed<unknown> & { readonly structured: StructuredKey }
@@ -44,11 +44,47 @@ export const append = (source: unknown, id: string, ...rest: ReadonlyArray<unkno
 export const rekeyed = (source: unknown, id: string, rows: unknown) =>
   Array.isArray(rows) ? written(tableOf(source, id).rebuild(rows)) : rows
 
+const screenMoveKey = (at: string, value: unknown, seen: Set<object> = new Set()): void => {
+  if (typeof value === 'string') {
+    if (value.includes('\u0000')) throw unportable(at)
+    return
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new Refusal('non-finite', at, `${value} in a set or list`)
+    return
+  }
+  if (value === null || typeof value !== 'object' || seen.has(value)) return
+  seen.add(value)
+  if (value instanceof Set || Array.isArray(value) || isTable(value)) {
+    for (const item of value) screenMoveKey(at, item, seen)
+    return
+  }
+  if (isPlain(value)) {
+    for (const key of Object.keys(value)) {
+      screenMoveKey(at, (value as Record<string, unknown>)[key], seen)
+    }
+  }
+}
+
 export const move = (source: unknown, id: string, raw: unknown, index: unknown): unknown => {
-  if (source === null || raw === null) return source
+  screenMoveKey('arr.move', raw)
+  if (typeof index === 'number') {
+    if (!Number.isFinite(index)) {
+      throw new Refusal('non-finite', 'arr.move', `index is ${index}`)
+    }
+    if (Number.isInteger(index) && !Number.isSafeInteger(index)) {
+      throw new Refusal('unsafe-integer', 'arr.move', `index ${index} is outside ±(2^53−1)`)
+    }
+    if (!Number.isInteger(index)) {
+      throw ill('arr.move', 'an integer index', index)
+    }
+  }
+  if (source === null) return null
   const list = tableOf(source, id)
-  if (typeof index !== 'number' || !Number.isInteger(index))
+  if (raw === null) return list
+  if (typeof index !== 'number') {
     throw ill('arr.move', 'an integer index', index)
+  }
   const { structured } = list
   let key = structured.encode(raw)
   if (key === undefined) {

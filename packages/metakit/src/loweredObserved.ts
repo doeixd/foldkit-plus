@@ -25,6 +25,7 @@ import {
   planAt,
   readOwn,
   rebuildTable,
+  removedRows,
   resolveVariantPlan,
   rowPlanOf,
   scalarLookupKey,
@@ -258,6 +259,7 @@ const replayKeyedMembership = (
   list: unknown,
   write: Extract<ObservedWrite, { readonly kind: 'keyed-remove' | 'keyed-insert' }>,
   rowPlan: ObservedPlan | undefined,
+  priorRow: unknown,
 ): unknown => {
   const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
   if (write.kind === 'keyed-insert') requireDefined(write.value)
@@ -265,7 +267,7 @@ const replayKeyedMembership = (
   const insertedValue =
     write.kind === 'keyed-insert' && rowPlan !== undefined
       ? hold(insertedRaw, rowPlan)
-      : insertedRaw
+      : rebuildExisting(priorRow, insertedRaw)
   if (isTable(list)) {
     if (list.keyField !== write.key.field)
       throw new Error(`[metakit] applyObserved: no declared key of ${where}`)
@@ -418,11 +420,13 @@ export const applyObserved = <State>(
   options?: ObservedOptions,
 ): State => {
   const plan = options?.plan
+  const removed = removedRows()
   let current: unknown = plan === undefined ? state : hold(state, plan)
   for (const write of writes) {
     const subPlan = plan === undefined ? undefined : planAt(plan, current, write.path)
     switch (write.kind) {
       case 'delete':
+        removed.clear()
         current = deleteAt(write.path, current, plan)
         break
       case 'keyed-field': {
@@ -463,12 +467,15 @@ export const applyObserved = <State>(
         current = setAt(
           write.path,
           current,
-          applyAtOption(resolved, subPlan, list => replayKeyedMembership(list, write, rowPlan)),
+          applyAtOption(resolved, subPlan, list =>
+            replayKeyedMembership(list, write, rowPlan, removed.priorOf(list, write)),
+          ),
         )
         break
       }
       case 'path':
       case 'membership': {
+        removed.clear()
         requireDefined(write.value)
         const prior = readAt(write.path, current)
         const normalized = normalizeOptions(write.value)

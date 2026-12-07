@@ -15,6 +15,7 @@ import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Node from '@doeixd/metakit/node'
+import * as Relation from '@doeixd/metakit/relation'
 import { evalNode } from '../src/ops/eval.js'
 import { residualSettled } from '../src/residualJudge.js'
 import { commutes } from '../src/transitionCommutes.js'
@@ -570,6 +571,16 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
   const TaggedRows = Arr.keyed(TaggedRow, e => e.id)
 
   const Sub = Schema.Struct({ x: Schema.Int, y: Schema.Int })
+  const PlacedSub = Schema.Struct({ x: Schema.Int })
+  const PlacedRow = Schema.Struct({
+    id: Text.wellFormed,
+    sub: Schema.NullOr(PlacedSub),
+    other: Schema.Int,
+  })
+  const PlacedRows = Arr.keyed(PlacedRow, r => r.id)
+  const OrderLine = Schema.Struct({ qty: Schema.Int })
+  const OrderLines = Relation.make('lines', OrderLine, { cardinality: 'many' })
+  const Order = Schema.Struct({ id: Text.wellFormed })
 
   const State = Schema.Struct({
     lines: Lines,
@@ -578,6 +589,8 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
     gridB: Grid,
     repGrid: GridRow,
     tagged: TaggedRows,
+    placedRows: PlacedRows,
+    orders: Schema.Tuple([Order, Order]),
     subNull: Schema.NullOr(Sub),
     subOpt: Schema.optionalKey(Sub),
     useKeyed: Schema.Boolean,
@@ -593,6 +606,7 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
     grid: s.grid.toArray(),
     gridB: s.gridB.toArray(),
     tagged: s.tagged.toArray().map(r => ({ ...r, tags: [...r.tags] })),
+    placedRows: s.placedRows.toArray(),
   })
 
   it('holds Graph.disjoint, Expr.reads, stepObserved/applyObserved, ancestor reads, and lowered -0 across 10,000+ cases', async () => {
@@ -603,6 +617,9 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
       return ((t ^ (t >>> 14)) >>> 0) % max
     }
+
+    const makeOrder = (id: string, qty: number): typeof Order.Type =>
+      Object.assign({ id }, { '<lines': { rows: [{ qty }], whole: true } })
 
     const keys = ['a', 'b', 'c'] as const
     const makeState = (): StateValue => {
@@ -635,6 +652,11 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
           { id: 'a', tags: new Set(nextInt(2) === 0 ? [1] : [1, 2]), qty: nextInt(10) },
           { id: 'b', tags: new Set(nextInt(2) === 0 ? [2] : [3]), qty: nextInt(10) },
         ]),
+        placedRows: Keyed.make(PlacedRows, [
+          { id: 'a', sub: nextInt(3) === 0 ? null : { x: nextInt(10) }, other: nextInt(10) },
+          { id: 'b', sub: { x: nextInt(10) }, other: nextInt(10) },
+        ]),
+        orders: [makeOrder('o1', 1 + nextInt(20)), makeOrder('o2', 20 + nextInt(20))],
         subNull: nextInt(3) === 0 ? null : { x: nextInt(10), y: nextInt(10) },
         useKeyed: nextInt(2) === 0,
         negZero: [0, -0, 1, 2][nextInt(4)]!,
@@ -753,9 +775,51 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       input: Schema.Struct({ v: Schema.Int }),
       apply: ({ state, input }) => [Transition.set(state.other, input.v)],
     })
+    const PlacedChild = Machine.make({
+      state: PlacedRow,
+      transitions: {
+        SetSubX: Transition.make({
+          state: PlacedRow,
+          input: Schema.Struct({ v: Schema.Int }),
+          apply: ({ state, input }) => [Transition.set(state.sub.x, input.v)],
+        }),
+        ClearSub: Transition.make({
+          state: PlacedRow,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.sub, null)],
+        }),
+        SetRowOther: Transition.make({
+          state: PlacedRow,
+          input: Schema.Struct({ v: Schema.Int }),
+          apply: ({ state, input }) => [Transition.set(state.other, input.v)],
+        }),
+      },
+    })
+    const PlacedParent = Machine.make({
+      state: State,
+      transitions: { ...Machine.each(Path.from(State).placedRows, PlacedChild).transitions },
+    })
+    const PlacedSetSubX = PlacedParent.transitions.SetSubX
+    const PlacedClearSub = PlacedParent.transitions.ClearSub
+    const PlacedSetOther = PlacedParent.transitions.SetRowOther
+    const SetOrder0 = Transition.make({
+      state: State,
+      input: Schema.Struct({ order: Order }),
+      apply: ({ state, input }) => [Transition.set(state.orders[0], input.order)],
+    })
+    const MoveGrid = Transition.make({
+      state: State,
+      input: Schema.Struct({
+        key: Schema.Tuple([Schema.String, Schema.Number]),
+        to: Schema.Number,
+      }),
+      apply: ({ state, input }) => [Transition.move(state.grid, input.key, input.to)],
+    })
 
     const compiledNegZero = Compile.transition(SetNegZero)
     const { fn: loweredNegZero } = await printed(compiledNegZero)
+    const compiledMoveGrid = Compile.transition(MoveGrid)
+    const { fn: loweredMoveGrid } = await printed(compiledMoveGrid)
 
     const transitions: ReadonlyArray<{
       readonly name: string
@@ -981,6 +1045,66 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
           }
         },
       },
+      {
+        name: 'PlacedSetSubX',
+        checkObserved: true,
+        run: s => {
+          const input = { id: 'a', v: 10 + nextInt(20) }
+          return {
+            writes: Transition.footprint(PlacedSetSubX).writes,
+            stepped: Transition.step(PlacedSetSubX, s, input),
+            observed: Machine.stepObserved(PlacedSetSubX, s, input),
+          }
+        },
+      },
+      {
+        name: 'PlacedClearSub',
+        checkObserved: true,
+        run: s => ({
+          writes: Transition.footprint(PlacedClearSub).writes,
+          stepped: Transition.step(PlacedClearSub, s, { id: 'a' }),
+          observed: Machine.stepObserved(PlacedClearSub, s, { id: 'a' }),
+        }),
+      },
+      {
+        name: 'PlacedSetOther',
+        checkObserved: true,
+        run: s => {
+          const input = { id: 'a', v: 10 + nextInt(20) }
+          return {
+            writes: Transition.footprint(PlacedSetOther).writes,
+            stepped: Transition.step(PlacedSetOther, s, input),
+            observed: Machine.stepObserved(PlacedSetOther, s, input),
+          }
+        },
+      },
+      {
+        name: 'SetOrder0',
+        checkObserved: true,
+        run: s => {
+          const input = { order: makeOrder('oX', 50 + nextInt(50)) }
+          return {
+            writes: Transition.footprint(SetOrder0).writes,
+            stepped: Transition.step(SetOrder0, s, input),
+            observed: Machine.stepObserved(SetOrder0, s, input),
+          }
+        },
+      },
+      {
+        name: 'MoveGrid',
+        checkObserved: true,
+        run: s => {
+          const input: { readonly key: readonly [string, number]; readonly to: number } = {
+            key: ['a', 0],
+            to: nextInt(2),
+          }
+          return {
+            writes: Transition.footprint(MoveGrid).writes,
+            stepped: Transition.step(MoveGrid, s, input),
+            observed: Machine.stepObserved(MoveGrid, s, input),
+          }
+        },
+      },
     ]
 
     const renamePlainNode = PatchPlainARename.writes[0]!.value.node
@@ -1083,6 +1207,30 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       },
       { name: 'negZero', expr: $.state.negZero },
       { name: 'other', expr: $.state.other },
+      {
+        name: 'find(placedRows, id=a).sub.x',
+        expr: Arr.find(
+          $.state.placedRows,
+          r => Eq.is(r.id, 'a'),
+          r => r.sub.x,
+        ),
+      },
+      {
+        name: 'Related.sum(Arr.at(orders, 0), lines.qty)',
+        expr: Relation.sum(Arr.at($.state.orders, 0), OrderLines, l => l.qty),
+      },
+      {
+        name: 'Related.sum(If(useKeyed, orders[0], orders[1]), lines.qty)',
+        expr: Relation.sum(
+          Expr.when($.state.useKeyed, { then: $.state.orders[0], else: $.state.orders[1] }),
+          OrderLines,
+          l => l.qty,
+        ),
+      },
+      {
+        name: 'Related.count(Arr.at(orders, 0), lines)',
+        expr: Relation.count(Arr.at($.state.orders, 0), OrderLines),
+      },
     ]
     const derivedTerms: ReadonlyArray<{
       readonly name: string
@@ -1107,11 +1255,27 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       },
     ]
 
+    const placedSetSubXReads = Transition.footprint(PlacedSetSubX).reads
+    const moveProbeInputs: ReadonlyArray<{
+      readonly key: readonly [string, number]
+      readonly to: number
+    }> = [
+      { key: ['a', 0], to: 1 },
+      { key: ['a', 0], to: 0 },
+      { key: ['a', 0], to: 1e20 },
+      { key: ['a', 0], to: Number.NaN },
+      { key: ['a', 0], to: 1.5 },
+      { key: ['a\0', 0], to: 0 },
+      { key: ['a', Number.POSITIVE_INFINITY], to: 0 },
+    ]
+
     let pairChecks = 0
     let disjointChecks = 0
     let flatDisjointChecks = 0
+    let placedStepDisjointChecks = 0
     let observedChecks = 0
     let compiledNegZeroChecks = 0
+    let compiledMoveChecks = 0
 
     for (let trial = 0; trial < 30; trial++) {
       const state = makeState()
@@ -1126,10 +1290,49 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       }
       compiledNegZeroChecks++
 
+      // Lowered structured move agreement across populated and empty grids
+      const moveInput = moveProbeInputs[trial % moveProbeInputs.length]!
+      const moveState = trial % 3 === 0 ? { ...state, grid: Keyed.empty(Grid) } : state
+      const stepMove = Transition.step(MoveGrid, moveState, moveInput)
+      const inProcMove = compiledMoveGrid(moveState, moveInput)
+      const loweredMove = loweredMoveGrid(moveState, moveInput)
+      expect(loweredMove.ok).toBe(inProcMove.ok)
+      expect(loweredMove.ok).toBe(Result.isSuccess(stepMove))
+      if (inProcMove.ok && loweredMove.ok && Result.isSuccess(stepMove)) {
+        expect(loweredMove.writes).toEqual(inProcMove.writes)
+        expect(loweredMove.state.grid.toArray()).toEqual(stepMove.success.state.grid.toArray())
+      } else if (!inProcMove.ok && !loweredMove.ok && Result.isFailure(stepMove)) {
+        const reason = (why: Compile.Why) =>
+          why._tag === 'Evaluation' ? why.refusal.reason : why._tag
+        const stepReason =
+          stepMove.failure.why._tag === 'Evaluation'
+            ? stepMove.failure.why.refusal.reason
+            : stepMove.failure.why._tag
+        expect(reason(loweredMove.why)).toBe(reason(inProcMove.why))
+        expect(reason(loweredMove.why)).toBe(stepReason)
+      }
+      compiledMoveChecks++
+
       for (const tx of transitions) {
         const { writes, stepped, observed } = tx.run(state)
         if (Result.isFailure(stepped)) continue
         const next = stepped.success.state
+
+        // Placed-transition disjointness: stepping tx cannot change PlacedSetSubX's outcome.
+        if (Graph.disjoint(writes, placedSetSubXReads)) {
+          placedStepDisjointChecks++
+          const beforePlaced = Transition.step(PlacedSetSubX, state, { id: 'a', v: 7 })
+          const afterPlaced = Transition.step(PlacedSetSubX, next, { id: 'a', v: 7 })
+          expect(
+            Result.isSuccess(afterPlaced),
+            `placed disjointness miss: ${tx.name} flipped PlacedSetSubX admission`,
+          ).toBe(Result.isSuccess(beforePlaced))
+          if (Result.isSuccess(beforePlaced) && Result.isSuccess(afterPlaced)) {
+            expect(Option.map(afterPlaced.success.state.placedRows.get('a'), r => r.sub)).toEqual(
+              Option.map(beforePlaced.success.state.placedRows.get('a'), r => r.sub),
+            )
+          }
+        }
 
         if (tx.checkObserved) {
           const obs = Result.getOrThrow(observed)
@@ -1160,10 +1363,12 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       }
     }
 
-    expect(pairChecks).toBeGreaterThanOrEqual(10_000)
-    expect(disjointChecks).toBeGreaterThan(5_000)
-    expect(flatDisjointChecks).toBeGreaterThan(5_000)
-    expect(observedChecks).toBeGreaterThan(400)
+    expect(pairChecks).toBeGreaterThanOrEqual(15_000)
+    expect(disjointChecks).toBeGreaterThan(8_000)
+    expect(flatDisjointChecks).toBeGreaterThan(8_000)
+    expect(placedStepDisjointChecks).toBeGreaterThan(500)
+    expect(observedChecks).toBeGreaterThan(550)
     expect(compiledNegZeroChecks).toBe(30)
+    expect(compiledMoveChecks).toBe(30)
   })
 })
