@@ -4,6 +4,7 @@
  * which facts of the state or result Schema it could not show.
  */
 import { Data, Option, Result, Schema, type SchemaAST } from 'effect'
+import { absenceOf } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { notOp } from '../ops/bool.js'
@@ -11,10 +12,10 @@ import { isNullOp } from '../ops/optOps.js'
 import * as Path from '../path.js'
 import type { Transition } from '../transition.js'
 import * as Verdict from '../verdict.js'
-import { afterWrites, type Write } from './afterWrites.js'
+import { afterWrites, project, type Unfollowable, type Write } from './afterWrites.js'
 import { collectFields, pathKey, takesAbsence, type FieldInfo } from './fields.js'
 import { normalize } from './normalize.js'
-import { isRecordWrite, readRecordWrite } from './recordFits.js'
+import { hasWrapperChecks, isRecordWrite, readRecordWrite } from './recordFits.js'
 import { takesExactly } from '../variantWrite.js'
 import { AbstractState } from './state.js'
 import { kleeneAnd, proved, refuted, undecided } from './support.js'
@@ -212,6 +213,40 @@ const fitsAt = (
   return Result.succeed(verdict)
 }
 
+/** Whether every unbound path in `node` is declared in `fields`. */
+const allPathsKnown = (node: Node.Node, fields: ReadonlyMap<string, FieldInfo>): boolean =>
+  Node.$match(node, {
+    Lit: () => true,
+    Path: path => path.bound !== undefined || fields.has(Node.key(path)),
+    Opaque: () => false,
+    Rows: rows =>
+      allPathsKnown(Node.rowsSource(rows.over), fields) &&
+      Node.rowsBody(rows).every(part => allPathsKnown(part, fields)),
+    Call: ({ args }) => args.every(arg => allPathsKnown(arg, fields)),
+    If: ({ cond, then, otherwise }) =>
+      [cond, then, otherwise].every(part => allPathsKnown(part, fields)),
+    Match: ({ on, cases, otherwise }) =>
+      [on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].every(part =>
+        allPathsKnown(part, fields),
+      ),
+  })
+
+/** Substitute fields of a `rec.make` into a rule declared on its struct member. */
+const substituteRecordRule = (
+  rule: Node.Node,
+  given: ReadonlyMap<string, Node.Node>,
+  unfollowable: Unfollowable,
+): Node.Node =>
+  Node.substitutePaths(rule, segments => {
+    const [name, ...rest] = segments
+    if (name === undefined) {
+      return Option.some(unfollowable(segments, 'a rule reads a record whole'))
+    }
+    const field = given.get(name)
+    if (field === undefined) return Option.some(Node.Lit({ value: null }))
+    return Option.some(rest.length === 0 ? field : project(field, rest, unfollowable))
+  })
+
 /**
  * Whether a record write at `target` (`isRecordWrite`), whose field's Schema
  * is `held`, is a value it takes: each record's fields against the member it
@@ -225,6 +260,13 @@ const recordFits = (
   target: ReadonlyArray<string>,
   value: Node.Node,
 ): Verdict.Verdict<never> => {
+  if (hasWrapperChecks(held)) {
+    return state.gap(
+      `a check on "${Path.format(target)}" is one no reader can read, and it is written whole`,
+      `a check on "${Path.format(target)}"`,
+    )
+  }
+  const acceptsNull = absenceOf(held).nullWrite === 'fits'
   const unless = (reason: string, ...parts: ReadonlyArray<Verdict.Verdict<never>>) =>
     parts.every(Verdict.isTrue) ? proved('zone') : undecided('imprecise', reason)
   return readRecordWrite(held, target, value, {
@@ -254,11 +296,16 @@ const recordFits = (
           verdict = kleeneAnd(verdict, recordFits(state, info.ast, at, field))
           continue
         }
-        // The checker holds no field of a union's variants, so what it cannot show of one is
-        // its own blindness, not a fact no reader reads: the prover reads the variant's Schema.
+        // Only drop gaps caused by Tier 3 not holding fields of a union's variants (`field` reads
+        // an unknown path); a type, finiteness, or unread-check gap on known paths stands.
         const recorded = state.gaps.length
         verdict = kleeneAnd(verdict, state.fits(field, present))
-        state.gaps.splice(recorded)
+        if (!allPathsKnown(field, state.fields)) state.gaps.splice(recorded)
+      }
+      const givenMap = new Map(given)
+      for (const rule of Expr.rulesOf(Schema.make<Schema.Top>(member))) {
+        const substituted = normalize(substituteRecordRule(rule.expr.node, givenMap, unreadable))
+        verdict = kleeneAnd(verdict, state.entails(substituted))
       }
       return verdict
     },
@@ -273,14 +320,18 @@ const recordFits = (
         `a record of no member of "${Path.format(target)}" is written`,
         Path.format(target),
       ),
-    branch: (_, then, otherwise) =>
-      unless('a branch of the value written whole may not fit, if it is taken', then, otherwise),
-    match: (_, arms, otherwise) =>
-      unless(
-        'an arm of the value written whole may not fit, if it is taken',
-        ...arms,
-        ...Option.toArray(otherwise),
-      ),
+    branch: ({ cond }, then, otherwise) =>
+      !acceptsNull && !state.hasValue(cond)
+        ? state.unvalued(cond)
+        : unless('a branch of the value written whole may not fit, if it is taken', then, otherwise),
+    match: ({ on, otherwise: matchOtherwise }, arms, otherwise) =>
+      !acceptsNull && Option.isNone(matchOtherwise) && !state.hasValue(on)
+        ? state.unvalued(on)
+        : unless(
+            'an arm of the value written whole may not fit, if it is taken',
+            ...arms,
+            ...Option.toArray(otherwise),
+          ),
   })
 }
 

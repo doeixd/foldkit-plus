@@ -11,6 +11,12 @@ export { abstractOps } from './ops.js'
 export type { AbstractOp, PredicateOp, TermOp } from './ops.js'
 export { AbstractState } from './state.js'
 export { checkTransitionGaps, ResultFit, resultFit } from './stepCheck.js'
-export { isRecordWrite, readRecordWrite, structsOf, type RecordReader } from './recordFits.js'
+export {
+  hasWrapperChecks,
+  isRecordWrite,
+  readRecordWrite,
+  structsOf,
+  type RecordReader,
+} from './recordFits.js'
 export { noCandidate, withinTime } from './support.js'
 export { ordered } from './unordered.js'

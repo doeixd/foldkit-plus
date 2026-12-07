@@ -3,27 +3,39 @@ import type { Slice } from '../abstract/check.js'
 import {
   afterWrites,
   checkTransitionGaps,
+  hasWrapperChecks,
   isRecordWrite,
+  project,
   readRecordWrite,
   takesAbsence,
   type Unfollowable,
   type Write,
 } from '../abstract/readers.js'
+import { absenceOf } from '../absence.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { countOp } from '../ops/arrOps.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { inOp, isOp } from '../ops/eq.js'
+import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { coalesceOp, isNullOp } from '../ops/optOps.js'
 import { lteOp } from '../ops/ord.js'
+import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
+import { isInteger, present as presentMembers } from '../schemaAdmits.js'
 import * as Transition from '../transition.js'
 import { takesExactly, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
-import { saysEveryCheck, unionFits, writtenFits } from './fits.js'
-import { Unsupported } from './lower.js'
+import {
+  literalKind,
+  makesFinite,
+  unionFits,
+  writtenFits,
+  writtenKind,
+} from './fits.js'
+import { readName, Unsupported } from './lower.js'
 import { nextAsState, rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'
 import { beforeSolver, refute, type Proof, type SolverUnavailableError } from './solve.js'
@@ -122,44 +134,90 @@ export const copyFits = (
   return goals
 }
 
-/**
- * Whether the goals of a field written whole say every check its Schema
- * makes: a number's bounds and integer (`writtenFits`), text's lengths
- * (`textFits` refuses what it does not model), a list's (`listFits`
- * likewise), and no check on a union, an `Option` or a struct around them.
- * No rule of the state reads a check inside a union's variant, so the
- * checker's gaps do not hold it back.
- */
-const saysChecksOf = (ast: SchemaAST.AST): boolean => {
-  const inner = Path.optionInner(ast)
-  if (Option.isSome(inner)) return (ast.checks ?? []).length === 0 && saysChecksOf(inner.value)
-  if (SchemaAST.isNumber(ast)) return saysEveryCheck(ast, ast.checks ?? [])
-  if (SchemaAST.isString(ast) || SchemaAST.isArrays(ast)) return true
-  if (SchemaAST.isUnion(ast))
-    return (ast.checks ?? []).length === 0 && ast.types.every(saysChecksOf)
-  return (ast.checks ?? []).length === 0
+/** Whether `field` is guaranteed to be an integer under its AST or `shape`. */
+const isIntInShape = (field: Node.Node, shape: Shape): boolean =>
+  isAlwaysInteger(field) ||
+  (Node.$is('Path')(field) && shape.paths.get(readName(field))?.sort === 'int')
+
+/** Whether `field` matches the scalar type of `ast` (with `rulesOf` emitted separately). */
+const fitsScalarType = (ast: SchemaAST.AST, field: Node.Node, shape: Shape): boolean => {
+  if (Node.$is('Path')(field) && shape.paths.get(readName(field))?.ast === ast) return true
+  return Option.exists(writtenKind(field, shape), kind => {
+    if (SchemaAST.isLiteral(ast)) return Option.contains(literalKind(ast.literal), kind)
+    if (kind === 'boolean') return SchemaAST.isBoolean(ast)
+    if (kind === 'text') return SchemaAST.isString(ast) && textChecksOf(ast).modelled
+    return SchemaAST.isNumber(ast) && (!isInteger(ast) || isIntInShape(field, shape))
+  })
 }
+
+/** Whether `field` is known to evaluate to an array (or null/refusal). */
+const isArrayExpr = (field: Node.Node, shape: Shape): boolean =>
+  Node.$match(field, {
+    Lit: ({ value }) => Array.isArray(value) || value === null || value === undefined,
+    Path: path =>
+      Option.exists(Option.fromUndefinedOr(shape.paths.get(readName(path))), info =>
+        presentMembers(info.ast).some(SchemaAST.isArrays),
+      ),
+    Call: ({ op }) =>
+      !Node.isForeign(op) &&
+      (op.id === 'arr.append' ||
+        op.id === 'arr.include' ||
+        op.id === 'arr.exclude' ||
+        op.id === 'arr.move' ||
+        op.id === 'arr.with' ||
+        op.id === 'set.union' ||
+        op.id === 'set.intersect' ||
+        op.id === 'set.difference'),
+    If: ({ then, otherwise }) => isArrayExpr(then, shape) && isArrayExpr(otherwise, shape),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => isArrayExpr(arm, shape)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: arm => isArrayExpr(arm, shape) }),
+    Opaque: () => false,
+    Rows: ({ fold: { id } }) => id === 'keep' || id === 'patch',
+  })
+
+/** Substitute fields of a `rec.make` into a rule declared on its struct member. */
+const substituteRecordRule = (rule: Node.Node, given: ReadonlyMap<string, Node.Node>): Node.Node =>
+  Node.substitutePaths(rule, segments => {
+    const [name, ...rest] = segments
+    if (name === undefined) {
+      return Option.some(refuseUnfollowable(segments, 'a rule reads a record whole'))
+    }
+    const field = given.get(name)
+    if (field === undefined) return Option.some(Node.Lit({ value: null }))
+    return Option.some(rest.length === 0 ? field : project(field, rest, refuseUnfollowable))
+  })
 
 /**
  * What a record write at `target` (`isRecordWrite`), whose field's Schema is
  * `held`, asks, as one goal: each record's fields fit the member it is a
- * value of, as a write of each field would (`writtenFits`, `unionFits`), the
+ * value of, as a write of each field would (`writtenFits`, `unionFits`,
+ * `copyFits`, type/finiteness checks, and `Expr.rulesOf` on `member`), the
  * key present so null fits only a field that takes it; a conditional asks
- * the goal of the branch it takes. A check on a variant no rule states, or a
- * record of no member, leaves the proof undecided.
+ * the goal of the branch it takes. A check on a variant or wrapper no rule
+ * states, or a record of no member, leaves the proof undecided.
  */
 const recordFits = (
   held: SchemaAST.AST,
   target: ReadonlyArray<string>,
   value: Node.Node,
   shape: Shape,
-): Node.Node =>
-  readRecordWrite(held, target, value, {
+): Node.Node => {
+  if (hasWrapperChecks(held)) {
+    throw new Unsupported(`a check on "${Path.format(target)}" written whole`)
+  }
+  const acceptsNull = absenceOf(held).nullWrite === 'fits'
+  return readRecordWrite(held, target, value, {
     record: (member, given) => {
       if ((member.checks ?? []).length > 0) {
         throw new Unsupported(`a check on a variant of "${Path.format(target)}" written whole`)
       }
-      const own = shapeOf([[['state', ...target], Schema.make(member)]])
+      const memberSchema = Schema.make<Schema.Top>(member)
+      const { rules, unread } = Expr.rulesOfExact(memberSchema)
+      if (unread.some(check => check.at.length === 0)) {
+        throw new Unsupported(`a check on a variant of "${Path.format(target)}" written whole`)
+      }
+      const own = shapeOf([[['state', ...target], memberSchema]])
       const goals = given.flatMap(([name, field]) => {
         const at = [...target, name]
         const info = own.paths.get(Path.format(['state', ...at]))
@@ -169,30 +227,82 @@ const recordFits = (
           )
         }
         if (isRecordWrite(field, at)) return [recordFits(info.ast, at, field, shape)]
-        if (!saysChecksOf(info.ast)) {
-          throw new Unsupported(`a check on "${Path.format(at)}" no goal says, written whole`)
-        }
+        const fieldUnread = unread.filter(check => check.at[0] === name)
         const present: PathInfo = {
           ...info,
           nullWrite: info.nullWrite === 'whereAbsent' ? 'refused' : info.nullWrite,
         }
-        return [...writtenFits(present, field, shape), ...unionFits(present, field, shape)]
+        if (Node.$is('Lit')(field)) {
+          if ((field.value ?? null) === null) return [lit(present.nullWrite === 'fits')]
+          if (present.held === undefined) return [lit(takesExactly(info.ast, field.value))]
+          return writtenFits(present, field, shape)
+        }
+        if (present.sort === 'struct') {
+          if (fieldUnread.length > 0 || !Node.$is('Path')(field)) {
+            throw new Unsupported(`a write to "${Path.format(at)}" no goal says, written whole`)
+          }
+          return [...writtenFits(present, field, shape), ...copyFits(own, present, field, shape)]
+        }
+        if (presentMembers(info.ast).some(SchemaAST.isArrays)) {
+          if (!isArrayExpr(field, shape)) {
+            throw new Unsupported(`a non-array write to "${Path.format(at)}" written whole`)
+          }
+          return writtenFits(present, field, shape)
+        }
+        if (SchemaAST.isUnion(info.ast)) {
+          if (present.literals.length > 0 && present.sort !== 'other') {
+            if (fieldUnread.length > 0) {
+              throw new Unsupported(`a check on "${Path.format(at)}" no goal says, written whole`)
+            }
+            const ok =
+              (Node.$is('Path')(field) && shape.paths.get(readName(field))?.ast === info.ast) ||
+              Option.exists(
+                writtenKind(field, shape),
+                kind =>
+                  (present.sort === 'text' && kind === 'text') ||
+                  (present.sort === 'bool' && kind === 'boolean') ||
+                  ((present.sort === 'int' || present.sort === 'real') && kind === 'number'),
+              )
+            if (!ok) {
+              throw new Unsupported(`a write to "${Path.format(at)}" of incompatible type`)
+            }
+            return writtenFits(present, field, shape)
+          }
+          return [...writtenFits(present, field, shape), ...unionFits(present, field, shape)]
+        }
+        const saidUnread = (check: Expr.UnreadCheck) =>
+          check.at.length === 1 && (present.sort === 'text' || Option.exists(check.id, makesFinite))
+        if (!fieldUnread.every(saidUnread) || !fitsScalarType(info.ast, field, shape)) {
+          throw new Unsupported(`a write to "${Path.format(at)}" no goal says, written whole`)
+        }
+        return writtenFits(present, field, shape)
       })
-      return goals.length === 0 ? lit(true) : goals.reduce((all, goal) => call(andOp, all, goal))
+      const givenMap = new Map(given)
+      const ruleGoals = rules.map(rule => substituteRecordRule(rule.expr.node, givenMap))
+      const allGoals = [...goals, ...ruleGoals]
+      return allGoals.length === 0
+        ? lit(true)
+        : allGoals.reduce((all, goal) => call(andOp, all, goal))
     },
     whole: literal =>
       lit(Option.match(literal, { onNone: () => true, onSome: each => takesExactly(held, each) })),
     stray: () => {
       throw new Unsupported(`a record of no member of "${Path.format(target)}" is written`)
     },
-    branch: ({ cond }, then, otherwise) => Node.If({ cond, then, otherwise }),
-    match: ({ on, cases }, arms, otherwise) =>
-      Node.Match({
+    branch: ({ cond }, then, otherwise) => {
+      const body = Node.If({ cond, then, otherwise })
+      return acceptsNull ? call(orOp, call(isNullOp, cond), body) : body
+    },
+    match: ({ on, cases }, arms, otherwise) => {
+      const body = Node.Match({
         on,
         cases: cases.map(([label], index) => [label, arms[index]!] as const),
         otherwise,
-      }),
+      })
+      return acceptsNull && Option.isNone(otherwise) ? call(orOp, call(isNullOp, on), body) : body
+    },
   })
+}
 
 export const proveTransition = <State, Input, Emit, Supplied>(
   stateSchema: Schema.Codec<State, unknown, unknown, unknown>,

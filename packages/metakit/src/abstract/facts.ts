@@ -130,6 +130,14 @@ export function markNotNull(this: AbstractState, node: Node.Node): void {
  * be null.
  */
 export function assumeEvaluated(this: AbstractState, node: Node.Node): void {
+  if (Node.$is('If')(node)) {
+    this.assumeEvaluated(node.cond)
+    return
+  }
+  if (Node.$is('Match')(node)) {
+    this.assumeEvaluated(node.on)
+    return
+  }
   if (!Node.$is('Call')(node)) return
   markPortable.call(this, node)
   if (node.op.nulls !== 'strict') return

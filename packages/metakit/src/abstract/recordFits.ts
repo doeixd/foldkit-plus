@@ -16,6 +16,14 @@ export const structsOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Objects> 
   return members.length > 0 && members.every(SchemaAST.isObjects) ? members : []
 }
 
+/** Whether a union or `Option` wrapper around a record carries checks of its own. */
+export const hasWrapperChecks = (ast: SchemaAST.AST): boolean => {
+  if (SchemaAST.isObjects(ast)) return false
+  if ((ast.checks ?? []).length > 0) return true
+  if (SchemaAST.isUnion(ast)) return ast.types.some(hasWrapperChecks)
+  return Option.exists(Path.optionInner(ast), hasWrapperChecks)
+}
+
 /** Whether `node` reads `target`, from the root of `{ state, … }`, whole. */
 const keeps = (node: Node.Node, target: ReadonlyArray<string>): boolean =>
   Node.$is('Path')(node) &&

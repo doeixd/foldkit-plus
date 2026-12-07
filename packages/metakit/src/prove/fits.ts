@@ -24,7 +24,7 @@ const lit = (value: unknown): Node.Node => Node.Lit({ value })
 const SELF = Node.Path({ segments: [], ast: Option.none() })
 
 /** The checks that make a number an integer or finite (`Schema.Int`, `Schema.Finite`). */
-const makesFinite = (id: string): boolean => Option.isSome(numericKindOfId(id))
+export const makesFinite = (id: string): boolean => Option.isSome(numericKindOfId(id))
 
 const listUndecided = (): Unsupported =>
   new Unsupported('a write into a list whose checks or elements’ checks the solver does not model')
@@ -360,7 +360,7 @@ const sortKinds: Readonly<Partial<Record<Sort, Node.ValueKind>>> = {
 }
 
 /** The kind of a literal: a finite number, text or a boolean. */
-const literalKind = (value: unknown): Option.Option<Node.ValueKind> => {
+export const literalKind = (value: unknown): Option.Option<Node.ValueKind> => {
   if (typeof value === 'number')
     return Number.isFinite(value) ? Option.some('number') : Option.none()
   if (typeof value === 'string') return Option.some('text')
@@ -385,7 +385,7 @@ const sameKind = (
  * that kind, and a number only where the Schema refuses NaN and the
  * infinities), an operation's off its result or its operands'.
  */
-const writtenKind = (node: Node.Node, shape: Shape): Option.Option<Node.ValueKind> => {
+export const writtenKind = (node: Node.Node, shape: Shape): Option.Option<Node.ValueKind> => {
   const read = (child: Node.Node) => writtenKind(child, shape)
   return Node.$match(node, {
     Lit: ({ value }) => literalKind(value),
