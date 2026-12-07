@@ -49,14 +49,18 @@ export default [
     `  if (false && isPlainObject(a) && isPlainObject(b)) {`,
   ),
   mutation(
-    'H9: setHoldsOf ignores Array(StructWithSet)',
-    'setHeld.ts',
-    `  if (present.length === 1 && SchemaAST.isArrays(only!)) {
-    return arrayHold(only!)
-  }`,
-    `  if (false && present.length === 1 && SchemaAST.isArrays(only!)) {
-    return arrayHold(only!)
-  }`,
+    'H9: hold plan ignores Array(StructWithSet)',
+    'writeHoldsOf.ts',
+    `    if (SchemaAST.isArrays(member)) {
+      const arrPlan = arrayPlanOf(member, nextAncestors)
+      if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
+      continue
+    }`,
+    `    if (false && SchemaAST.isArrays(member)) {
+      const arrPlan = arrayPlanOf(member, nextAncestors)
+      if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
+      continue
+    }`,
   ),
   // H2: Node.prefix preserves PathNode.set and unwraps Option for Opaque
   mutation(

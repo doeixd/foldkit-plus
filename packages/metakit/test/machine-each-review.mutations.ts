@@ -79,23 +79,13 @@ export default [
     tests,
   },
   {
-    name: 'H3: declared set holds (Sets.of) are not attached to patched fields',
+    name: 'H3/H4: fieldHoldsOf skips Schema-driven row holds (Sets.of and nested Arr.keyed)',
     edits: [
       {
         file: fold,
-        find: '      if (readers.set !== undefined) {\n        holds = readers.set(',
-        replace: '      if (false && readers.set !== undefined) {\n        holds = readers.set(',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H4: keyed list holds (Arr.keyed) are not attached to patched fields',
-    edits: [
-      {
-        file: fold,
-        find: '        readers.keyed === undefined ? Option.none() : readers.keyed(rowAst, [field])',
-        replace: '        Option.none()',
+        find: '    if (Option.isSome(compiled) && compiled.value.hasKeyedOrSet) {\n      fieldHolds.set(field, compiled.value.writeHolds)\n    }',
+        replace:
+          '    if (false && Option.isSome(compiled) && compiled.value.hasKeyedOrSet) {\n      fieldHolds.set(field, compiled.value.writeHolds)\n    }',
       },
     ],
     tests,

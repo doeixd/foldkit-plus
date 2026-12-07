@@ -3,7 +3,7 @@ const folds = '../src/ops/folds.ts'
 const pin = '../src/keyedPin.ts'
 const keyed = '../src/keyedList.ts'
 const table = '../src/keyedTable.ts'
-const run = '../src/transitionStep.ts'
+const holds = '../src/writeHolds.ts'
 const observe = '../src/transitionObserve.ts'
 
 const reads = 'packages/metakit/test/keyed-reads.test.ts'
@@ -136,9 +136,9 @@ export default [
     name: 'an array written where a keyed list is stays an array',
     edits: [
       {
-        file: run,
-        find: 'if (Option.isSome(held) && isHeldList(held.value) && Array.isArray(value)) {',
-        replace: 'if (false) {',
+        file: holds,
+        find: '  return keyed(held.rows)',
+        replace: '  return held.rows',
       },
     ],
     tests: [writes],

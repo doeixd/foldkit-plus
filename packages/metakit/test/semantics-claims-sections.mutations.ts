@@ -24,8 +24,8 @@ export default [
   edit(
     'null written onto an absent key is stored as a null key',
     'transitionStep.ts',
-    'if (Option.isNone(held) && (value === null || value === Absent)) return Result.succeed(state)',
-    'if (Option.isNone(held) && value === Absent) return Result.succeed(state)',
+    'if ((value === null || value === Absent) && Option.isNone(readAt(target, state, false))) {',
+    'if (value === Absent && Option.isNone(readAt(target, state, false))) {',
     [readers],
   ),
   edit(

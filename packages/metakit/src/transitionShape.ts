@@ -122,6 +122,12 @@ export interface TransitionWrite<
    * prints its plan; none where the Schema declares none.
    */
   readonly holds?: WriteHolds | undefined
+  /**
+   * Pure-`Option` hold plan (when the write holds no keyed list or declared set):
+   * kept separate from `holds` so `Compile` only treats `holds` without a keyed
+   * `plan` as an unlowerable set/nested-keyed write.
+   */
+  readonly optionHold?: WriteHolds | undefined
 }
 
 /** What a step requires of its input and supplied values, read from their Schemas when the transition was assembled. */

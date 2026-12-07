@@ -14,6 +14,7 @@ import {
   placed,
   placementOf,
   preserveAnswer,
+  withStateSchema,
   type AnswerArm,
   type AnyTransition,
   type Arms,
@@ -252,9 +253,15 @@ const makeOver = <
 }): Machine<S['Type'], Arms<Given>> => {
   type State = S['Type']
   type Transitions = Arms<Given>
-  const arms = armsOf(config.transitions)
-  oneWriter(arms)
   const stateSchema = config.state as Schema.Codec<State, unknown, unknown, unknown>
+  const bound = Object.fromEntries(
+    Object.entries(config.transitions).map(([tag, arm]) => [
+      tag,
+      withStateSchema(arm, stateSchema),
+    ]),
+  ) as Given
+  const arms = armsOf(bound)
+  oneWriter(arms)
   const start = Option.map(Option.fromUndefinedOr(config.start), value =>
     checkedState(stateSchema, value as State, 'Machine.make start'),
   )

@@ -130,6 +130,9 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'inspect.ts': {
     'SchemaAST.isOptional': keyOmitted(1, 'reports each field of a Schema as optional or required'),
   },
+  'machineEachFold.ts': {
+    'Option.isOption': heldValue(1, 'refuses a row write through a parent that holds an Option'),
+  },
   'nodeText.ts': {
     'Option.isOption': heldValue(
       4,
@@ -210,8 +213,8 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'transitionStep.ts': {
     'Option.isOption': heldValue(
-      2,
-      'a write goes through a held Option only where the state holds one at the path, which only the held value tells',
+      1,
+      'refuses a write through a parent that holds an Option, which only the held value tells',
     ),
   },
   'unionDiscriminant.ts': {
@@ -230,6 +233,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     'SchemaAST.isOptional': keyOmitted(
       1,
       'a variant tag a write names must be a literal at a required key',
+    ),
+  },
+  'writeHolds.ts': {
+    'Option.isOption': heldValue(
+      6,
+      'reads the storage forms of previous and written values to rebuild them and preserve no-op identity',
     ),
   },
 }

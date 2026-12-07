@@ -7,6 +7,8 @@ import { Option } from 'effect'
 import type { Pipeable, Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type * as Transition from './transition.js'
+import { assemble } from './transitionAssemble.js'
+import { isTransition } from './transitionRecorded.js'
 
 export type AnyTransition<State> = {
   readonly _tag: 'Transition'
@@ -207,4 +209,33 @@ export interface Machine<State, Transitions extends Readonly<Record<string, unkn
    * `Prove.machine`'s `pin` to name that transition.
    */
   readonly transitions: Transitions
+}
+
+/** Re-assemble an arm against `stateSchema` when it carries none (e.g. lifted via `Path.of`/`Path.make` or `Machine.each`). */
+export const withStateSchema = <State>(
+  arm: AnyTransition<State>,
+  stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
+): AnyTransition<State> => {
+  if (!isTransition(arm) || Option.isSome(arm.stateSchema)) return arm
+  const assembled = assemble({
+    stateSchema: Option.some(stateSchema),
+    inputSchema: arm.inputSchema,
+    suppliedSchema: arm.suppliedSchema,
+    when: arm.when,
+    writes: arm.writes,
+    emits: arm.emits,
+    ensures: arm.ensures,
+  })
+  const withPlace = Option.match(placementOf(arm), {
+    onNone: () => assembled,
+    onSome: place => placed(assembled, place),
+  })
+  const withMeta =
+    'phaseEdges' in arm
+      ? Object.assign(withPlace, {
+          phaseEdges: (arm as { readonly phaseEdges: unknown }).phaseEdges,
+        })
+      : withPlace
+  // cast: re-assembled arm has the same input/emit/supplied types as `arm`
+  return preserveAnswer(arm, withMeta) as unknown as AnyTransition<State>
 }

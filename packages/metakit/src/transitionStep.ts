@@ -10,7 +10,7 @@ import { Absent } from './absent.js'
 import * as Node from './node.js'
 import { formatValue } from './ops/format.js'
 import * as Path from './path.js'
-import { isHeldList, readable, readAt, setAt } from './pathStore.js'
+import { readAt, setAt } from './pathStore.js'
 import type {
   TagWrite,
   Transition,
@@ -19,6 +19,7 @@ import type {
   WriteEquation,
 } from './transitionShape.js'
 import { admits } from './valueCheck.js'
+import { holdWrite } from './writeHolds.js'
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
 export type Why = Data.TaggedEnum<{
@@ -122,11 +123,11 @@ export const stepWith = <State, Input, Emit, Supplied>(
     const { target } = write
     const variant = variantRefusal(state, target, computedValue, write.variant)
     if (Option.isSome(variant)) return Result.fail(variant.value)
-    // What the written place's keyed list or declared set carries, so a step over a state with none keeps none of it.
+    const writerHolds = write.holds ?? write.optionHold
     const value =
-      write.holds === undefined
+      computedValue === Absent
         ? computedValue
-        : write.holds.hold(computedValue, readAt(target, nextState, false))
+        : holdWrite(computedValue, readAt(target, nextState, false), nextState, writerHolds)
     if (Node.isRefusal(value)) {
       return Result.fail(new Refused({ why: Why.Evaluation({ refusal: value }) }))
     }
@@ -203,13 +204,10 @@ const variantRefusal = (
 }
 
 /**
- * `state` with `value` at `target`. Where the field holds an `Option`, the
- * value is stored as `Option.some(value)`, and null as `Option.none()`; one
- * that reads as the value already leaves `state` as it was. A write inside
- * an `Option` is refused: it has no field to write until it holds a value. A
- * write under a null or absent parent is refused too, so it never invents a
- * partial struct. Null written onto an absent key leaves it absent, as it
- * reads null already, and an opaque write's `Absent` deletes the key.
+ * Store the value prepared by `holdWrite`. Writes inside an `Option` or
+ * under a null or absent parent are refused because they require replacing
+ * the parent. Null written onto an absent key leaves it absent, and an
+ * opaque write's `Absent` deletes the key.
  */
 const writeAt = <State>(
   state: State,
@@ -247,24 +245,13 @@ const writeAt = <State>(
       }),
     )
   }
-  const held = readAt(target, state, false)
-  // An array written where a held list is (`Transition.set(state.lines, …)`) is held as it is.
-  if (Option.isSome(held) && isHeldList(held.value) && Array.isArray(value)) {
-    const rebuilt = held.value.rebuild(value)
-    if (Node.isRefusal(rebuilt)) {
-      return Result.fail(new Refused({ why: Why.Evaluation({ refusal: rebuilt }) }))
-    }
-    return Result.succeed(setAt(target, state, rebuilt))
-  }
   // An absent key reads as null, so null written onto one, or a deletion, leaves it absent.
-  if (Option.isNone(held) && (value === null || value === Absent)) return Result.succeed(state)
+  if ((value === null || value === Absent) && Option.isNone(readAt(target, state, false))) {
+    return Result.succeed(state)
+  }
   // cast: removeAt copies the state's own shape, less one key
   if (value === Absent) return Result.succeed(removeAt(state, target, 0) as State)
-  if (Option.isNone(held) || !Option.isOption(held.value)) {
-    return Result.succeed(setAt(target, state, value))
-  }
-  if (Object.is(readable(held.value), value)) return Result.succeed(state)
-  return Result.succeed(setAt(target, state, value === null ? Option.none() : Option.some(value)))
+  return Result.succeed(setAt(target, state, value))
 }
 
 /** `current` without the key at `target` from `index` on, copied along the spine; `writeAt` has checked every parent holds a record. */

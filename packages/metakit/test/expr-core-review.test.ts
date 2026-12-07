@@ -322,7 +322,12 @@ describe('H9: Set canonicalization (surrogates, structs) and nested setHoldsOf',
     if (Option.isSome(optHold)) {
       const held = optHold.value.hold({ tags: ['b', 'a', 'b'] })
       expect(
-        typeof held === 'object' && held !== null && 'tags' in held && held.tags instanceof Set,
+        Option.isOption(held) &&
+          Option.isSome(held) &&
+          typeof held.value === 'object' &&
+          held.value !== null &&
+          'tags' in held.value &&
+          held.value.tags instanceof Set,
       ).toBe(true)
     }
 

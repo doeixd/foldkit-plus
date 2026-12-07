@@ -2,6 +2,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { impossibleInState } from './variantWrite.js'
+import { plainHeld } from './writeHolds.js'
 import type {
   AnswersEnv,
   AnyEachPlace,
@@ -123,16 +124,6 @@ const childStart = (member: Member, state: string, field: string): Option.Option
         )
       : Option.none()
 
-/** A literal holds a keyed list as rows, which the step holds keyed again. */
-const plainOf = (value: unknown): unknown =>
-  Path.isHeldList(value)
-    ? value.toArray().map(plainOf)
-    : Array.isArray(value)
-      ? value.map(plainOf)
-      : value !== null && typeof value === 'object'
-        ? Object.fromEntries(Object.entries(value).map(([key, each]) => [key, plainOf(each)]))
-        : value
-
 /** Build the machine `Machine.make` is given `states` for. */
 const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, make) => {
   const config = { ...given, states: given.states.spec }
@@ -241,7 +232,7 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
     return Object.fromEntries(
       Object.entries(config.states[target]!).flatMap(([field, member]) => {
         if (children.has(field)) {
-          return [[field, plainOf(Option.getOrThrow(childStart(member, target, field)))]]
+          return [[field, plainHeld(Option.getOrThrow(childStart(member, target, field)))]]
         }
         const value = isPath && !pathDeclaresField(given, field) ? undefined : read[field]
         if (value !== undefined) return [[field, value]]

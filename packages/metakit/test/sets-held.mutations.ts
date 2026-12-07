@@ -74,24 +74,25 @@ export default [
     tests,
   },
   {
-    name: 'holdSet does not rebuild a Set when Transition.step writes an array onto a declared or absent set',
+    name: 'holdSetWith does not rebuild a Set when Transition.step writes an array onto a declared or absent set',
     edits: [
       {
-        file: '../src/setHeld.ts',
-        find: '  if (Array.isArray(value)) {\n    const next = new Set(value)\n    return sameSet(prev, next) ? prev : next\n  }',
+        file: '../src/writeHoldsOf.ts',
+        find: '    if (Array.isArray(value)) {\n      const next = set.fromArray(value)\n      return prev instanceof Set &&\n        next instanceof Set &&\n        Equal.equals(set.read(prev), set.read(next))\n        ? prev\n        : next\n    }',
         replace:
-          '  if (false && Array.isArray(value)) {\n    const next = new Set(value)\n    return sameSet(prev, next) ? prev : next\n  }',
+          '    if (false && Array.isArray(value)) {\n      const next = set.fromArray(value)\n      return prev instanceof Set &&\n        next instanceof Set &&\n        Equal.equals(set.read(prev), set.read(next))\n        ? prev\n        : next\n    }',
       },
     ],
     tests,
   },
   {
-    name: 'setHoldsOf does not unwrap Option around a declared set at the write target',
+    name: 'planAt does not unwrap Option around a declared set at the write target',
     edits: [
       {
-        file: '../src/setHeld.ts',
-        find: '  const opt = optionInner(ast)\n  if (Option.isSome(opt)) {',
-        replace: '  const opt = optionInner(ast)\n  if (false && Option.isSome(opt)) {',
+        file: '../src/writeHoldsOf.ts',
+        find: '  const opt = optionTargetInner(current)\n  if (Option.isSome(opt)) {\n    return Option.some(HoldPlan.Option({ inner: planAt(opt.value, nextAncestors) }))\n  }',
+        replace:
+          '  const opt = optionTargetInner(current)\n  if (false && Option.isSome(opt)) {\n    return Option.some(HoldPlan.Option({ inner: planAt(opt.value, nextAncestors) }))\n  }',
       },
     ],
     tests,

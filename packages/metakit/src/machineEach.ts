@@ -27,6 +27,7 @@ import { isOp } from './ops/eq.js'
 import { findFold, patchFold } from './ops/folds.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
+import { rootOf } from './pathRoot.js'
 import {
   eachGuardFold,
   eachPatchFold,
@@ -363,7 +364,11 @@ const liftEachTransition = <Outer, Child, K extends string>(
         ]
 
   return assemble<Outer, unknown, unknown, unknown>({
-    stateSchema: Option.none(),
+    stateSchema: Option.map(
+      rootOf(list),
+      // cast: the list path's root Schema describes its outer state
+      schema => schema as Schema.Codec<Outer, unknown, unknown, unknown>,
+    ),
     inputSchema,
     suppliedSchema: transition.suppliedSchema,
     when,

@@ -1,107 +1,332 @@
 /**
- * Where a value written at a target of the state holds a keyed list, read
- * once from the state Schema when a transition is assembled, so the step
- * holds a list written there by its key (`writeHolds.ts`) and reads no
- * Schema. `Arr.keyed`'s declaration carries this module in its annotation,
- * and `transitionAssemble` calls what a state's keyed list carries, so a
- * transition over a state with no keyed list loads none of it.
+ * Single Schema-driven hold-plan compiler: reads a state Schema AST once at
+ * definition time into a `HoldPlan` (`writeHolds.ts`) covering `Option`,
+ * `optionalKey(Option)`, `Arr.keyed` / `Key.by`, `Sets.of`, tuples, arrays,
+ * structs, tagged unions, and shared union fields with differing Schemas.
+ * Imports neither keyed-list, key-codec, nor set modules; each declaration
+ * carries its own constructor on its annotation.
  */
-import { Option, SchemaAST } from 'effect'
-import { optionInner } from './absenceShape.js'
-import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
+import { Equal, Option, SchemaAST } from 'effect'
+import * as Path from './path.js'
+import type { SetListInfo } from './path.js'
+import { present } from './schemaAdmits.js'
+import type { VariantTag } from './transitionShape.js'
 import { taggedUnion } from './variantWrite.js'
-import { hold, type Holds, type WriteHolds } from './writeHolds.js'
+import {
+  containsKeyedOrSet,
+  HoldPlan,
+  keyedPlacesPlan,
+  makeWriteHolds,
+  type Holds,
+  type WriteHolds,
+} from './writeHolds.js'
 
-/**
- * The members of `ast` that can hold a keyed list: its structs and
- * declarations, through a union; a null or a scalar beside them holds none,
- * and `hold` leaves any value that is not a record as it is.
- */
-const members = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
-  const at = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  if (SchemaAST.isUnion(at)) return at.types.flatMap(members)
-  return SchemaAST.isObjects(at) || SchemaAST.isDeclaration(at) ? [at] : []
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+
+const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
+  let current = ast
+  const seen = new Set<SchemaAST.AST>()
+  while (SchemaAST.isSuspend(current) && !seen.has(current)) {
+    seen.add(current)
+    current = current.thunk()
+  }
+  return current
 }
 
-/** The key field and the function `Arr.keyed` annotates its declaration with, which holds rows by that key. */
-const keyedOf = (ast: SchemaAST.AST): Option.Option<Holds> => {
+const propertyOf = (
+  member: SchemaAST.Objects,
+  name: string,
+): Option.Option<SchemaAST.PropertySignature> =>
+  Option.fromUndefinedOr(member.propertySignatures.find(prop => prop.name === name))
+
+/** The inner AST where `ast` declares an `Option` (directly, via `optionalKey`, `optional`, or `NullOr`). */
+const optionTargetInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
+  const current = unwrapSuspend(ast)
+  const direct = Path.optionInner(current)
+  if (Option.isSome(direct)) return direct
+  if (SchemaAST.isUnion(current)) {
+    const nonEmpty = current.types.filter(member => present(member).length > 0)
+    if (nonEmpty.length === 1) return optionTargetInner(nonEmpty[0]!)
+  }
+  return Option.none()
+}
+
+/** Non-nullish members of `ast` without unwrapping `Option` declarations. */
+const nonNullMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+  const current = unwrapSuspend(ast)
+  if (SchemaAST.isUnion(current)) return current.types.flatMap(nonNullMembers)
+  return present(current).length > 0 ? [current] : []
+}
+
+const holdSetWith =
+  (set: SetListInfo) =>
+  (value: unknown, previous?: unknown): unknown => {
+    const prev = Path.readable(previous)
+    if (Array.isArray(value)) {
+      const next = set.fromArray(value)
+      return prev instanceof Set &&
+        next instanceof Set &&
+        Equal.equals(set.read(prev), set.read(next))
+        ? prev
+        : next
+    }
+    return value instanceof Set &&
+      prev instanceof Set &&
+      Equal.equals(set.read(prev), set.read(value))
+      ? prev
+      : value
+  }
+
+const keyedHoldOf = (
+  ast: SchemaAST.AST,
+  ancestors: ReadonlySet<SchemaAST.AST>,
+): Option.Option<HoldPlan> => {
   if (!SchemaAST.isDeclaration(ast)) return Option.none()
-  const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
-  return typeof keyed === 'object' &&
-    keyed !== null &&
-    'rows' in keyed &&
-    'field' in keyed &&
-    typeof keyed.field === 'string'
-    ? Option.some({
-        _tag: 'Keyed',
-        field: keyed.field,
-        structured: 'structured' in keyed && keyed.structured !== undefined,
-        // cast: `Arr.keyed` stores the function that holds its rows by their key here
-        keyed: keyed.rows as (rows: ReadonlyArray<unknown>) => unknown,
-      })
-    : Option.none()
+  const keyed: unknown = ast.annotations?.[Path.KEYED_ANNOTATION_KEY]
+  if (
+    typeof keyed !== 'object' ||
+    keyed === null ||
+    !('rows' in keyed) ||
+    !('field' in keyed) ||
+    typeof keyed.field !== 'string'
+  ) {
+    return Option.none()
+  }
+  const listInfo = Path.keyedListOf(ast)
+  const rowAst = Option.flatMap(listInfo, ({ list }) =>
+    list.rest.length === 1 ? Option.some(list.rest[0]!) : Option.none(),
+  )
+  const row = Option.flatMap(rowAst, r => planAt(r, ancestors))
+  const structuredRef = 'structured' in keyed ? keyed.structured : undefined
+  return Option.some(
+    HoldPlan.Keyed({
+      field: keyed.field,
+      structured: structuredRef !== undefined,
+      structuredRef,
+      // cast: `Arr.keyed` stores its row-holding constructor under KEYED_ANNOTATION_KEY
+      keyed: keyed.rows as (rows: ReadonlyArray<unknown>) => unknown,
+      row,
+    }),
+  )
 }
 
-const fieldsOf = (member: SchemaAST.Objects): Option.Option<Holds> => {
+const fieldsPlanOf = (
+  member: SchemaAST.Objects,
+  ancestors: ReadonlySet<SchemaAST.AST>,
+): Option.Option<HoldPlan> => {
   const fields = member.propertySignatures.flatMap(property =>
     typeof property.name === 'string'
       ? Option.toArray(
-          Option.map(holdsAt(property.type), holds => [property.name as string, holds] as const),
+          Option.map(
+            planAt(property.type, ancestors),
+            inner => [property.name as string, inner] as const,
+          ),
         )
       : [],
   )
-  return fields.length === 0 ? Option.none() : Option.some({ _tag: 'Fields', fields })
+  return fields.length === 0 ? Option.none() : Option.some(HoldPlan.Fields({ fields }))
 }
 
-/** Where a value of `ast` holds keyed lists; none where it holds none, or only inside an `Option` or a plain list. */
-const holdsAt = (ast: SchemaAST.AST): Option.Option<Holds> => {
-  if (Option.isSome(optionInner(ast))) return Option.none()
-  const present = members(ast)
-  const [only] = present
-  if (present.length === 1) {
-    const keyed = keyedOf(only!)
-    if (Option.isSome(keyed)) return keyed
+const arrayPlanOf = (
+  arr: SchemaAST.Arrays,
+  ancestors: ReadonlySet<SchemaAST.AST>,
+): Option.Option<HoldPlan> => {
+  const elements = arr.elements.map(el => planAt(el, ancestors))
+  const rest = arr.rest.length === 1 ? planAt(arr.rest[0]!, ancestors) : Option.none<HoldPlan>()
+  return elements.every(Option.isNone) && Option.isNone(rest)
+    ? Option.none()
+    : Option.some(HoldPlan.Array({ elements, rest }))
+}
+
+const planAt = (
+  ast: SchemaAST.AST,
+  ancestors: ReadonlySet<SchemaAST.AST>,
+): Option.Option<HoldPlan> => {
+  const current = unwrapSuspend(ast)
+  if (ancestors.has(current)) return Option.none()
+  const nextAncestors = new Set(ancestors)
+  nextAncestors.add(current)
+
+  const opt = optionTargetInner(current)
+  if (Option.isSome(opt)) {
+    return Option.some(HoldPlan.Option({ inner: planAt(opt.value, nextAncestors) }))
   }
-  const structs = present.filter(SchemaAST.isObjects)
-  if (structs.length === 0) return Option.none()
-  if (structs.length === 1) return fieldsOf(structs[0]!)
-  return Option.flatMap(taggedUnion(structs), ({ members: variants, tag, tags }) => {
-    const held = variants.flatMap((member, index) =>
-      Option.toArray(Option.map(fieldsOf(member), holds => [tags[index]!, holds] as const)),
+
+  const members = nonNullMembers(current)
+  if (members.length === 0) return Option.none()
+
+  const optionMembers: Array<HoldPlan> = []
+  const listLikeMembers: Array<HoldPlan> = []
+  const structs: Array<SchemaAST.Objects> = []
+
+  for (const member of members) {
+    const innerOpt = optionTargetInner(member)
+    if (Option.isSome(innerOpt)) {
+      optionMembers.push(HoldPlan.Option({ inner: planAt(innerOpt.value, nextAncestors) }))
+      continue
+    }
+    const keyed = keyedHoldOf(member, nextAncestors)
+    if (Option.isSome(keyed)) {
+      listLikeMembers.push(keyed.value)
+      continue
+    }
+    const set = Path.setListOf(member)
+    if (Option.isSome(set)) {
+      listLikeMembers.push(HoldPlan.Set({ hold: holdSetWith(set.value) }))
+      continue
+    }
+    if (SchemaAST.isArrays(member)) {
+      const arrPlan = arrayPlanOf(member, nextAncestors)
+      if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
+      continue
+    }
+    if (SchemaAST.isObjects(member)) {
+      structs.push(member)
+    }
+  }
+
+  const parts: Array<HoldPlan> = []
+  if (optionMembers.length === 1) parts.push(optionMembers[0]!)
+  if (listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)
+  if (structs.length === 1) {
+    const fields = fieldsPlanOf(structs[0]!, nextAncestors)
+    if (Option.isSome(fields)) parts.push(fields.value)
+  } else if (structs.length > 1) {
+    const variants = Option.flatMap(
+      taggedUnion(structs),
+      ({ members: variantMembers, tag, tags }) => {
+        const held = variantMembers.flatMap((member, index) =>
+          Option.toArray(
+            Option.map(
+              fieldsPlanOf(member, nextAncestors),
+              inner => [tags[index]!, inner] as const,
+            ),
+          ),
+        )
+        return held.length === 0
+          ? Option.none()
+          : Option.some(HoldPlan.Variants({ tag, members: held }))
+      },
     )
-    return held.length === 0 ? Option.none() : Option.some({ _tag: 'Variants', tag, members: held })
+    if (Option.isSome(variants)) parts.push(variants.value)
+  }
+
+  if (parts.length === 0) return Option.none()
+  return parts.length === 1
+    ? Option.some(parts[0]!)
+    : Option.some(HoldPlan.Union({ members: parts }))
+}
+
+/** Walk `state` along `target` from `start`, building a `ByVariant` dispatch whenever a tagged union splits on a shared field with differing Schemas. */
+const planForTarget = (
+  ast: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+  start: number,
+): Option.Option<HoldPlan> => {
+  if (start >= target.length) return planAt(ast, new Set())
+  if (Option.isSome(optionTargetInner(ast))) return Option.none()
+  const field = target[start]!
+  const members = nonNullMembers(ast)
+  if (members.length === 0) return Option.none()
+
+  if (members.length === 1) {
+    const only = members[0]!
+    if (SchemaAST.isObjects(only)) {
+      const prop = propertyOf(only, field)
+      if (Option.isSome(prop)) return planForTarget(prop.value.type, target, start + 1)
+      if (only.indexSignatures.length > 0) {
+        return planForTarget(only.indexSignatures[0]!.type, target, start + 1)
+      }
+      return Option.none()
+    }
+    if (SchemaAST.isArrays(only) && ARRAY_INDEX.test(field)) {
+      const el = only.elements[Number(field)] ?? only.rest[0]
+      return el === undefined ? Option.none() : planForTarget(el, target, start + 1)
+    }
+    const keyed = Path.keyedListOf(only)
+    if (Option.isSome(keyed) && ARRAY_INDEX.test(field)) {
+      const el = keyed.value.list.rest[0]
+      return el === undefined ? Option.none() : planForTarget(el, target, start + 1)
+    }
+    return Option.none()
+  }
+
+  const structs = members.filter(SchemaAST.isObjects)
+  if (structs.length === 0) return Option.none()
+  const declaring = structs.flatMap(member => Option.toArray(propertyOf(member, field)))
+  if (declaring.length === 0) return Option.none()
+  const types = new Set(declaring.map(prop => prop.type))
+  if (types.size === 1) {
+    return planForTarget(declaring[0]!.type, target, start + 1)
+  }
+
+  return Option.flatMap(taggedUnion(structs), ({ members: variants, tag, tags }) => {
+    const at = target.slice(0, start)
+    const branches: Array<readonly [VariantTag, HoldPlan]> = []
+    for (const [n, variant] of variants.entries()) {
+      const prop = propertyOf(variant, field)
+      if (Option.isNone(prop)) continue
+      const sub = planForTarget(prop.value.type, target, start + 1)
+      if (Option.isSome(sub)) branches.push([tags[n]!, sub.value])
+    }
+    return branches.length === 0
+      ? Option.none()
+      : Option.some(HoldPlan.ByVariant({ at, tag, members: branches }))
   })
 }
 
-/** The Schema at `target` below the state Schema `state`; none where the Schema does not say. */
-const astAt = (
-  state: SchemaAST.AST,
-  target: ReadonlyArray<string>,
-): Option.Option<SchemaAST.AST> => {
-  let ast = state
-  for (const segment of target) {
-    const declaring = members(ast)
-      .filter(SchemaAST.isObjects)
-      .flatMap(member => member.propertySignatures.filter(property => property.name === segment))
-    const types = new Set(declaring.map(property => property.type))
-    const [only] = types
-    if (only === undefined || types.size > 1) return Option.none()
-    ast = only
-  }
-  return Option.some(ast)
+export interface CompiledHold {
+  readonly plan: HoldPlan
+  readonly hasKeyedOrSet: boolean
+  readonly writeHolds: WriteHolds
 }
 
+const compiledHolds = new WeakMap<SchemaAST.AST, Map<string, Option.Option<CompiledHold>>>() // state: immutable Schema ASTs share their plans across transition definitions
+
+/** Compile the hold plan for `target` once for this Schema AST. */
+export const compileHoldPlan = (
+  state: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+): Option.Option<CompiledHold> => {
+  let targets = compiledHolds.get(state)
+  if (targets === undefined) {
+    targets = new Map()
+    compiledHolds.set(state, targets)
+  }
+  const key = JSON.stringify(target)
+  const cached = targets.get(key)
+  if (cached !== undefined) return cached
+  const compiled = Option.map(planForTarget(state, target, 0), plan => ({
+    plan,
+    hasKeyedOrSet: containsKeyedOrSet(plan),
+    writeHolds: makeWriteHolds(plan),
+  }))
+  targets.set(key, compiled)
+  return compiled
+}
+
+/** Convenience adapter matching the annotation `holdsOf` signature. */
+export const holdPlanOf = (
+  state: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+): Option.Option<WriteHolds> =>
+  Option.map(compileHoldPlan(state, target), compiled => compiled.writeHolds)
+
 /**
- * What the step does to a value written at `target` of a state of Schema
- * `state`: hold each list where a keyed list is declared by its key. None
- * where no keyed list is declared there. The empty target gives where the
- * whole state holds keyed lists.
+ * The lowerable keyed-list plan (`Holds`) at `target` of `state`, extracted
+ * from the single Schema-driven hold plan (for `Compile`'s whole-state
+ * `keyedPlaces` and `mayBeKeyed` queries).
  */
 export const holdsOf = (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
 ): Option.Option<WriteHolds & { readonly plan: Holds }> =>
-  Option.map(Option.flatMap(astAt(state, target), holdsAt), plan => ({
-    plan,
-    hold: (value: unknown) => hold(value, plan),
-  }))
+  Option.flatMap(compileHoldPlan(state, target), compiled => {
+    const plan = keyedPlacesPlan(compiled.plan)
+    return plan === undefined
+      ? Option.none()
+      : Option.some({
+          plan,
+          hold: compiled.writeHolds.hold,
+        })
+  })

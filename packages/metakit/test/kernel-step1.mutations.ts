@@ -412,16 +412,16 @@ const options = [
   mutation(
     optionTests,
     'a write to an Option field stores the bare value',
-    '../src/transitionStep.ts',
-    'value === null ? Option.none() : Option.some(value)',
-    'value',
+    '../src/writeHolds.ts',
+    'return Option.isOption(planned) && Object.is(raw, kept) ? planned : Option.fromNullOr(kept)',
+    'return kept',
   ),
   mutation(
     optionTests,
     'a write of what an Option already holds makes a new state',
-    '../src/transitionStep.ts',
-    'if (Object.is(readable(held.value), value)) return Result.succeed(state)',
-    '',
+    '../src/writeHolds.ts',
+    'if (Object.is(inner, kept)) return held',
+    'if (Object.is(inner, kept)) return Option.fromNullOr(kept)',
   ),
   mutation(
     optionTests,

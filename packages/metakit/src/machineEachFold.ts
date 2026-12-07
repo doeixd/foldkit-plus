@@ -8,22 +8,21 @@
  * - `eachPatchFold` preserves `id: 'patch'` (so `wayOf`, `stepObserved` and
  *   `oneWriter` see a keyed patch), evaluates write RHS expressions before
  *   checking nullable/union ancestors for exact `Unwritable` refusals, and
- *   applies row-level `Arr.keyed` / `Sets.of` write-hold readers discovered from
- *   the row Schema's annotations.
+ *   applies the row Schema's hold plan to the resulting fields.
  */
-import { Option, Result, SchemaAST } from 'effect'
+import { Option, Result, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import * as Node from './node.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { formatValue } from './ops/format.js'
 import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
-import { KEYED_ANNOTATION_KEY, setListOf } from './pathSchema.js'
-import { isHeldList, readable, readAt } from './pathStore.js'
+import { isHeldList, readAt } from './pathStore.js'
 import type { WriteCheck } from './machineEachSubstitute.js'
 import type * as Transition from './transitionShape.js'
 import { Refused, Why } from './transitionStep.js'
-import type { WriteHolds } from './writeHolds.js'
+import { holdWrite, type WriteHolds } from './writeHolds.js'
+import { compileHoldPlan } from './writeHoldsOf.js'
 
 /** Symbol carrying the key field on `eachGuardFold` so `Compile` recognizes and lowers it faithfully. */
 export const EACH_GUARD_KEY = /*#__PURE__*/ Symbol.for('metakit/eachGuard')
@@ -44,74 +43,20 @@ export interface EachPatchPlan {
   readonly emits: ReadonlyArray<EachEmitSpec>
 }
 
-export type HoldsOf = (
-  state: SchemaAST.AST,
-  target: ReadonlyArray<string>,
-  prior?: WriteHolds,
-) => Option.Option<WriteHolds>
-
-/**
- * Discover `Arr.keyed` and `Sets.of` write-hold readers attached to annotations
- * inside `ast` without statically importing either module, so pages that
- * declare neither keep none of that code.
- */
-export const holdsReaders = (
-  ast: SchemaAST.AST,
-  seen: Set<SchemaAST.AST>,
-  out: { keyed?: HoldsOf; set?: HoldsOf },
-): void => {
-  if (seen.has(ast)) return
-  seen.add(ast)
-  if (SchemaAST.isSuspend(ast)) {
-    holdsReaders(ast.thunk(), seen, out)
-    return
-  }
-  if (SchemaAST.isUnion(ast)) {
-    for (const member of ast.types) holdsReaders(member, seen, out)
-    return
-  }
-  if (SchemaAST.isObjects(ast)) {
-    for (const property of ast.propertySignatures) holdsReaders(property.type, seen, out)
-    return
-  }
-  if (SchemaAST.isArrays(ast)) {
-    for (const element of ast.elements) holdsReaders(element, seen, out)
-    for (const rest of ast.rest) holdsReaders(rest, seen, out)
-    return
-  }
-  if (!SchemaAST.isDeclaration(ast)) return
-  const set = setListOf(ast)
-  if (Option.isSome(set)) out.set ??= set.value.holdsOf
-  const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
-  if (typeof keyed === 'object' && keyed !== null && 'holdsOf' in keyed) {
-    out.keyed ??= keyed.holdsOf as HoldsOf
-  }
-  for (const param of ast.typeParameters) holdsReaders(param, seen, out)
-}
-
-/** Per-field `WriteHolds` for `fields` of `rowAst`, combining `Arr.keyed` and `Sets.of` readers. */
+/** Per-field `WriteHolds` for `fields` of `rowAst`, built from the single Schema-driven hold plan. */
 export const fieldHoldsOf = (
   rowAst: SchemaAST.AST,
   fields: ReadonlyArray<readonly [string, Node.Node]>,
 ): ReadonlyMap<string, WriteHolds> => {
-  const readers: { keyed?: HoldsOf; set?: HoldsOf } = {}
-  holdsReaders(rowAst, new Set(), readers)
   const fieldHolds = new Map<string, WriteHolds>()
-  if (readers.keyed !== undefined || readers.set !== undefined) {
-    for (const [field] of fields) {
-      let holds: Option.Option<WriteHolds> =
-        readers.keyed === undefined ? Option.none() : readers.keyed(rowAst, [field])
-      if (readers.set !== undefined) {
-        holds = readers.set(rowAst, [field], Option.isSome(holds) ? holds.value : undefined)
-      }
-      if (Option.isSome(holds)) fieldHolds.set(field, holds.value)
+  for (const [field] of fields) {
+    const compiled = compileHoldPlan(rowAst, [field])
+    if (Option.isSome(compiled) && compiled.value.hasKeyedOrSet) {
+      fieldHolds.set(field, compiled.value.writeHolds)
     }
   }
   return fieldHolds
 }
-
-/** Whether `value` is an `Option` (the only value `readable` unwraps to a different reference). */
-const holdsOption = (value: unknown): boolean => !Object.is(readable(value), value)
 
 const heldTag = (before: unknown, { at, tag }: Transition.TagWrite): Option.Option<unknown> =>
   Option.flatMap(readAt(at, before, false), union =>
@@ -173,7 +118,7 @@ const unwritableAt = (state: unknown, target: ReadonlyArray<string>): Option.Opt
   const inside = target
     .slice(0, -1)
     .findIndex((_, index) =>
-      Option.exists(readAt(target.slice(0, index + 1), state, false), holdsOption),
+      Option.exists(readAt(target.slice(0, index + 1), state, false), Option.isOption),
     )
   if (inside !== -1) {
     return Option.some(
@@ -303,24 +248,17 @@ const writeRowFields = (
       delete next[field]
       continue
     }
-    const held = owned ? element[field] : undefined
-    const holds = fieldHolds.get(field)
-    const kept =
-      holds !== undefined
-        ? holds.hold(value, held)
-        : isHeldList(held) && Array.isArray(value)
-          ? held.rebuild(value)
-          : value
+    const held = owned ? Option.some(element[field]) : Option.none()
+    const kept = holdWrite(value, held, element, fieldHolds.get(field))
     if (Node.isRefusal(kept)) return kept
-    if (holdsOption(held)) {
-      if (Object.is(readable(held), kept)) continue
-      next ??= { ...element }
-      next[field] = Option.fromNullOr(kept)
-    } else {
-      if (Object.is(held, kept)) continue
-      next ??= { ...element }
-      next[field] = kept
-    }
+    if (Option.exists(held, current => Object.is(current, kept))) continue
+    next ??= { ...element }
+    Object.defineProperty(next, field, {
+      value: kept,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
   }
   return next ?? element
 }

@@ -26,7 +26,7 @@ export default [
     edits: [
       {
         file: make,
-        find: '          return [[field, plainOf(Option.getOrThrow(childStart(member, target, field)))]]',
+        find: '          return [[field, plainHeld(Option.getOrThrow(childStart(member, target, field)))]]',
         replace: '          return [[field, null]]',
       },
     ],
@@ -49,19 +49,19 @@ export default [
     edits: [
       {
         file: '../src/writeHolds.ts',
-        find: '      return Array.isArray(value) ? holds.keyed(value) : value',
-        replace: '      return value',
+        find: '  return keyed(held.rows)',
+        replace: '  return held.rows',
       },
     ],
     tests: states,
   },
   {
-    name: "a transition does not find the reading its state's keyed list carries",
+    name: "a transition does not compile its state's hold plan",
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: '    ? Option.some(keyed.holdsOf as HoldsOf)',
-        replace: '    ? Option.none()',
+        find: '  const rootPlan = Option.flatMap(state, ast => compileHoldPlan(ast, []))',
+        replace: '  const rootPlan = Option.none<import("./writeHoldsOf.js").CompiledHold>()',
       },
     ],
     tests: states,
@@ -70,9 +70,9 @@ export default [
     name: 'a transition finds no keyed list inside a union of its state',
     edits: [
       {
-        file: '../src/transitionAssemble.ts',
-        find: '  if (SchemaAST.isUnion(ast)) return first(ast.types)',
-        replace: '',
+        file: '../src/writeHoldsOf.ts',
+        find: '  if (SchemaAST.isUnion(current)) return current.types.flatMap(nonNullMembers)',
+        replace: '  if (SchemaAST.isUnion(current)) return []',
       },
     ],
     tests: states,

@@ -3,7 +3,7 @@
  * path. Every read and write of the child's state moves under that path,
  * and the lifted transition is refused where the state holds no child there.
  */
-import { Option, SchemaAST } from 'effect'
+import { Option, Result, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import * as Node from './node.js'
 import { rewriteReads } from './nodePaths.js'
@@ -13,14 +13,18 @@ import * as Path from './path.js'
 import type { Path as PathType } from './path.js'
 import { rootOf } from './pathRoot.js'
 import { assemble } from './transitionAssemble.js'
+import { recorded } from './transitionRecorded.js'
 import {
   type EmitSpec,
   type NoSupplied,
   type Transition,
   type TransitionEnv,
   type TransitionPostEnv,
+  type TransitionWrite,
+  type VariantWrite,
   type WriteEquation,
 } from './transitionShape.js'
+import type { WriteHolds } from './writeHolds.js'
 
 const isOptionAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
   if (seen.has(ast)) return false
@@ -123,6 +127,27 @@ const stateRewriter = (
   )
 }
 
+const shiftVariant = (
+  variant: Result.Result<VariantWrite, string>,
+  prefix: ReadonlyArray<string>,
+): Result.Result<VariantWrite, string> =>
+  prefix.length === 0
+    ? variant
+    : Result.map(variant, ({ checks, tagWrite }) => ({
+        checks: checks.map(check => ({ ...check, at: [...prefix, ...check.at] })),
+        tagWrite: Option.map(tagWrite, write => ({ ...write, at: [...prefix, ...write.at] })),
+      }))
+
+const shiftHolds = (
+  holds: WriteHolds | undefined,
+  prefix: ReadonlyArray<string>,
+): WriteHolds | undefined =>
+  holds === undefined || prefix.length === 0
+    ? holds
+    : holds.shift !== undefined
+      ? holds.shift(prefix)
+      : holds
+
 /**
  * Lift a child `Transition<Inner, Input, Emit>` along `Path<Outer, Inner>` so
  * it operates inside a larger `Outer` model, propagating exact read/write
@@ -135,8 +160,9 @@ const stateRewriter = (
  * field instead). A path made from raw segments and a Schema (`Path.make`) records
  * no ancestors, so an `Option` above it is still refused only when a write runs.
  * A `path` from `Path.from(schema)` (or `Path.compose` onto one) gives the lifted transition `schema` as its
- * state Schema; one made from raw segments leaves it unknown, and `Sql.toUpdate`
- * refuses a write under a field it cannot tell may hold null.
+ * state Schema; one made from raw segments preserves the child's variant checks and
+ * write holds shifted by `path.segments`, and `Sql.toUpdate` refuses a write under
+ * a field it cannot tell may hold null.
  */
 export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServices = unknown>(
   path: PathType<Outer, Inner | null | undefined>,
@@ -153,7 +179,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   assertLiftablePath(path)
   const projected = new WeakMap<object, unknown>()
   const move = stateRewriter(path.segments, projected)
-  return assemble<Outer, Input, Emit, Supplied, InputServices>({
+  const parts = {
     stateSchema: Option.orElse(Option.fromUndefinedOr(options?.state), () =>
       // cast: a path from `Path.from(schema)` reads `Outer` from that Schema's root, so its Type is `Outer`
       Option.map(rootOf(path), schema => schema as Schema.Codec<Outer, unknown, unknown, unknown>),
@@ -162,7 +188,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
     suppliedSchema: transition.suppliedSchema,
     // A choice, not `and`: `and` evaluates both operands, so a child's guard that calls a
     // contracted function would refuse over a child that is not there.
-    when: wrap(
+    when: wrap<TransitionEnv<Outer, Input, Supplied>, boolean | null>(
       path.segments.length === 0
         ? transition.when.node
         : Node.If({
@@ -190,5 +216,27 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
       const movePost = stateRewriter(path.segments, projected, POST_ROOTS)
       return wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(movePost(post.node))
     }),
-  })
+  }
+  // When lifted over `Path.of` or `Path.make` without an outer state Schema, shift and keep
+  // the child's own variant checks and write holds instead of discarding them.
+  if (Option.isNone(parts.stateSchema)) {
+    return recorded<Outer, Input, Emit, Supplied, InputServices>({
+      ...parts,
+      accepts: transition.accepts,
+      writes: Object.freeze(
+        parts.writes.map((write, index): TransitionWrite<Outer, Input, unknown, Supplied> => {
+          const eq = transition.writes[index]!
+          const holds = shiftHolds(eq.holds, path.segments)
+          const optionHold = shiftHolds(eq.optionHold, path.segments)
+          return {
+            ...write,
+            variant: shiftVariant(eq.variant, path.segments),
+            ...(holds === undefined ? {} : { holds }),
+            ...(optionHold === undefined ? {} : { optionHold }),
+          }
+        }),
+      ),
+    })
+  }
+  return assemble<Outer, Input, Emit, Supplied, InputServices>(parts)
 }
