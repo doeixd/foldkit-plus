@@ -46,8 +46,8 @@ export default [
     edits: [
       {
         file: '../src/ops/judge.ts',
-        find: '      if (known) return Node.apply(op, judged)',
-        replace: "      if (known && op.id !== 'arr.isEmpty') return Node.apply(op, judged)",
+        find: '      if (known) return applyCallOp(op, judged, args)',
+        replace: "      if (known && op.id !== 'arr.isEmpty') return applyCallOp(op, judged, args)",
       },
     ],
     tests,

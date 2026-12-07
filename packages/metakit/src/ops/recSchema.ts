@@ -5,10 +5,13 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import * as Node from '../node.js'
+import type { FieldHoldKey } from '../nodeKey.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
 import { present } from '../schemaAdmits.js'
+import { attachFieldHold, type FieldHoldMeta } from '../writeHolds.js'
+import { compileHoldPlan } from '../writeHoldsOf.js'
 
 export type StructSchema = Schema.Struct<Schema.Struct.Fields>
 
@@ -103,14 +106,15 @@ export const structFromRoot = (
 }
 
 export const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
-  const inner = Path.optionInner(ast)
+  const current = unwrapSuspend(ast)
+  const inner = Path.optionInner(current)
   if (Option.isSome(inner)) return structAstOf(inner.value)
-  if (SchemaAST.isObjects(ast)) return Option.some(ast)
-  if (!SchemaAST.isUnion(ast)) return Option.none()
-  const present = ast.types.filter(
+  if (SchemaAST.isObjects(current)) return Option.some(current)
+  if (!SchemaAST.isUnion(current)) return Option.none()
+  const nonEmpty = current.types.filter(
     member => !SchemaAST.isNull(member) && !SchemaAST.isUndefined(member),
   )
-  return present.length === 1 ? structAstOf(present[0]!) : Option.none()
+  return nonEmpty.length === 1 ? structAstOf(nonEmpty[0]!) : Option.none()
 }
 
 export const withRecordSchema = <Env, A>(expr: Expr<Env, A>, struct: StructSchema): Expr<Env, A> =>
@@ -234,41 +238,8 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
     },
   })
 
-export interface KeyedFieldHold {
-  readonly field: string
-  readonly structured: boolean
-  readonly rows: (rows: ReadonlyArray<unknown>) => unknown
-}
-
-export const KeyedHoldKey: unique symbol = Symbol('metakit/Rec.keyedHold')
-
-export type FieldSpec = (
-  | readonly [string, boolean]
-  | readonly [string, boolean, boolean]
-  | readonly [string, boolean, boolean, 'set']
-) & {
-  readonly [KeyedHoldKey]?: KeyedFieldHold
-}
-
-const keyedHoldOf = (ast: SchemaAST.AST): KeyedFieldHold | undefined => {
-  if (!SchemaAST.isDeclaration(ast)) return undefined
-  const ann: unknown = ast.annotations?.[Path.KEYED_ANNOTATION_KEY]
-  if (
-    typeof ann !== 'object' ||
-    ann === null ||
-    !('field' in ann) ||
-    typeof ann.field !== 'string' ||
-    !('rows' in ann) ||
-    typeof ann.rows !== 'function'
-  ) {
-    return undefined
-  }
-  return {
-    field: ann.field,
-    structured: 'structured' in ann && ann.structured !== undefined,
-    // cast: `Arr.keyed` stores its row-holding function under KEYED_ANNOTATION_KEY.
-    rows: ann.rows as KeyedFieldHold['rows'],
-  }
+export type FieldSpec = (readonly [string, boolean] | readonly [string, boolean, boolean]) & {
+  readonly [FieldHoldKey]?: FieldHoldMeta
 }
 
 const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
@@ -282,34 +253,17 @@ const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
 }
 
 /**
- * Field descriptor for `rec.make`: `[name, option]` (or `[name, false, true]`
- * for `omitNull`, or `[name, option, omitNull, 'set']` for `Sets.of`). For
- * `Arr.keyed`, keeps the static `[name, option]` tuple so `Compile` can still
- * lower the record and attaches the declaration's row builder on `KeyedHoldKey`.
+ * Field descriptor for `rec.make`, compiled once from the single Schema-driven
+ * hold plan (`compileHoldPlan`). Every nested held form (`Option`, `optional(Option)`,
+ * `Sets.of`, `Arr.keyed`, `Key.by`, tuples, arrays, structs, records, unions)
+ * is rebuilt through that plan.
  */
 export const fieldSpec = (name: string, type: SchemaAST.AST): FieldSpec => {
-  const option = Option.isSome(Path.optionInner(type))
-  const forms = absenceOf(type).forms
-  const omitNull = !option && forms.omitted && !forms.null
-  const members = present(unwrapSuspend(type)).map(unwrapSuspend)
-  if (members.length === 1) {
-    const only = members[0]!
-    if (Option.isSome(Path.setListOf(only))) {
-      return [name, option, omitNull, 'set']
-    }
-    const keyed = keyedHoldOf(only)
-    if (keyed !== undefined) {
-      const entry: FieldSpec = option
-        ? [name, true]
-        : omitNull
-          ? [name, false, true]
-          : [name, false]
-      Object.defineProperty(entry, KeyedHoldKey, { value: keyed })
-      return entry
-    }
-  }
-  if (option) return [name, true]
-  return omitNull ? [name, false, true] : [name, false]
+  const absence = absenceOf(type)
+  const option = absence.isOption
+  const omitNull = !option && absence.forms.omitted && !absence.forms.null
+  const plan = Option.map(compileHoldPlan(type, []), compiled => compiled.plan)
+  return attachFieldHold(name, option, omitNull, plan)
 }
 
 /** The `Schema.Struct` carried by a `Rec` expression or a struct-yielding expression, when known. */

@@ -49,6 +49,13 @@ import {
   kindOfAst,
   resolveAstSegments,
 } from './artifactKinds.js'
+import {
+  attachFieldHold,
+  collectKeyedConstructors,
+  hydrateHoldPlan,
+  type KeyedConstructor,
+} from './writeHolds.js'
+import { compileHoldPlan } from './writeHoldsOf.js'
 
 const toSet = <T>(
   input: ReadonlySet<T> | ReadonlyArray<T> | undefined,
@@ -210,6 +217,54 @@ const decodeAgainstRoot = <Env, A>(
         )
       })
 
+    let cachedKeyedConstructors: Map<string, KeyedConstructor> | undefined
+    const getKeyedConstructors = (): ReadonlyMap<string, KeyedConstructor> => {
+      if (cachedKeyedConstructors === undefined) {
+        cachedKeyedConstructors = new Map()
+        for (const ast of [rootAst, options.result.ast]) {
+          const compiled = compileHoldPlan(ast, [])
+          if (Option.isSome(compiled)) {
+            collectKeyedConstructors(compiled.value.plan, cachedKeyedConstructors)
+          }
+        }
+      }
+      return cachedKeyedConstructors
+    }
+
+    const restoreRecMakeSpec = (
+      specArg: Node.Node,
+    ): Effect.Effect<Node.Node, ArtifactDecodeError> => {
+      if (!Node.$is('Lit')(specArg) || !Array.isArray(specArg.value)) {
+        return Effect.succeed(specArg)
+      }
+      let changed = false
+      const rebuilt: Array<unknown> = []
+      for (const entry of specArg.value) {
+        if (
+          Array.isArray(entry) &&
+          entry.length === 4 &&
+          typeof entry[0] === 'string' &&
+          typeof entry[1] === 'boolean' &&
+          typeof entry[2] === 'boolean'
+        ) {
+          const hydrated = hydrateHoldPlan(entry[3], getKeyedConstructors())
+          if (Option.isNone(hydrated)) {
+            return Effect.fail(
+              schemaError(
+                'Call.args[0]',
+                `rec.make field "${entry[0]}" carries an unknown or unresolvable hold descriptor`,
+              ),
+            )
+          }
+          rebuilt.push(attachFieldHold(entry[0], entry[1], entry[2], hydrated))
+          changed = true
+        } else {
+          rebuilt.push(entry)
+        }
+      }
+      return Effect.succeed(changed ? Node.Lit({ value: rebuilt }) : specArg)
+    }
+
     const rebuildEntry = (
       entry: ArtifactEntry,
       scope: Scope,
@@ -253,6 +308,12 @@ const decodeAgainstRoot = <Env, A>(
             })
             const rebuiltArgs = yield* Effect.forEach(args, arg => rebuild(arg, scope))
             yield* checkArity(resolvedOp, rebuiltArgs)
+            if (!Node.isForeign(resolvedOp) && resolvedOp.id === 'rec.make' && rebuiltArgs.length > 0) {
+              const restoredSpec = yield* restoreRecMakeSpec(rebuiltArgs[0]!)
+              if (restoredSpec !== rebuiltArgs[0]) {
+                return Node.Call({ op: resolvedOp, args: [restoredSpec, ...rebuiltArgs.slice(1)] })
+              }
+            }
             return Node.Call({ op: resolvedOp, args: rebuiltArgs })
           }),
         If: ({ cond, then: t, otherwise }) =>

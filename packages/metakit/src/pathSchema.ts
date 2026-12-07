@@ -8,11 +8,14 @@
 import { Option, SchemaAST } from 'effect'
 import { optionInner, optionShape } from './absenceShape.js'
 import type { HeldSetAccess } from './nodeTree.js'
+import { readable } from './pathStore.js'
 import type { WriteHolds } from './writeHolds.js'
 
 /** What a path's own reads and writes need of its Schema. */
 export interface PathRead {
   readonly ast: SchemaAST.AST
+  /** Unstripped Schema AST before `readerAst`, preserved for write-side hold planning. */
+  readonly rawAst?: SchemaAST.AST | undefined
   /** The value is an Effect `Option`: a write of null stores none, and of a value some. */
   readonly option: boolean
   /** Carried by a `Sets.of` declaration's annotation so no generic module imports set code. */
@@ -34,6 +37,7 @@ export interface PathSchema extends PathRead {
 /** What a path's own reads and writes need of `ast`: all `Path.make` reads, so a step that makes paths keeps no field reader. */
 export const readOf = (ast: SchemaAST.AST): PathRead => ({
   ast: readerAst(ast),
+  rawAst: ast,
   option: optionShape(ast).isOption,
   set: setOf(ast),
 })
@@ -45,6 +49,7 @@ export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema =>
   const children = new Map<string, PathSchema>() // state: each field's PathSchema, so a field asked for twice is read once
   return {
     ast: readerAst(ast),
+    rawAst: ast,
     option: absence.isOption,
     set: setOf(ast),
     nullableOption: absence.isNullableOption,
@@ -243,3 +248,206 @@ export const declaredFields = (
         ),
       ),
   )
+
+type HoldPlanResolver = (
+  state: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+) => Option.Option<WriteHolds>
+
+/**
+ * Find the single Schema-driven `holdPlanOf` function carried on any `Arr.keyed`
+ * or `Sets.of` declaration inside `ast`, so `Path.set` executes the exact same
+ * `HoldPlan` without statically importing `writeHoldsOf` on pages that use neither.
+ */
+export const findHoldPlanOf = (
+  ast: SchemaAST.AST,
+  seen: Set<SchemaAST.AST> = new Set(),
+): HoldPlanResolver | undefined => {
+  if (seen.has(ast)) return undefined
+  seen.add(ast)
+  if (SchemaAST.isSuspend(ast)) return findHoldPlanOf(ast.thunk(), seen)
+  if (SchemaAST.isDeclaration(ast)) {
+    const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
+    if (
+      typeof keyed === 'object' &&
+      keyed !== null &&
+      'holdPlanOf' in keyed &&
+      typeof keyed.holdPlanOf === 'function'
+    ) {
+      return keyed.holdPlanOf as HoldPlanResolver
+    }
+    const set = setInfoOf(ast)
+    if (set !== undefined) return set.holdsOf
+    for (const param of ast.typeParameters) {
+      const found = findHoldPlanOf(param, seen)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+  if (SchemaAST.isUnion(ast)) {
+    for (const member of ast.types) {
+      const found = findHoldPlanOf(member, seen)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+  if (SchemaAST.isArrays(ast)) {
+    for (const el of ast.elements) {
+      const found = findHoldPlanOf(el, seen)
+      if (found !== undefined) return found
+    }
+    for (const rest of ast.rest) {
+      const found = findHoldPlanOf(rest, seen)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+  if (SchemaAST.isObjects(ast)) {
+    for (const prop of ast.propertySignatures) {
+      const found = findHoldPlanOf(prop.type, seen)
+      if (found !== undefined) return found
+    }
+    for (const sig of ast.indexSignatures) {
+      const found = findHoldPlanOf(sig.type, seen)
+      if (found !== undefined) return found
+    }
+  }
+  return undefined
+}
+
+const unwrapSuspendAst = (ast: SchemaAST.AST): SchemaAST.AST => {
+  let current = ast
+  const seen = new Set<SchemaAST.AST>()
+  while (SchemaAST.isSuspend(current) && !seen.has(current)) {
+    seen.add(current)
+    current = current.thunk()
+  }
+  return current
+}
+
+/**
+ * Rebuild nested `Option` values for a Schema containing neither `Sets.of` nor
+ * `Arr.keyed`, preserving reference identity against `previous`.
+ */
+export const holdOptionAst = (
+  value: unknown,
+  ast: SchemaAST.AST,
+  previous?: unknown,
+  ancestors: ReadonlySet<SchemaAST.AST> = new Set(),
+): unknown => {
+  const current = unwrapSuspendAst(ast)
+  if (ancestors.has(current)) return value
+  const nextAncestors = new Set(ancestors)
+  nextAncestors.add(current)
+
+  const shape = optionShape(current)
+  if (shape.isOption) {
+    if (value === undefined) return undefined
+    const prevIsOpt = Option.isOption(previous)
+    const prevInner = prevIsOpt ? readable(previous) : undefined
+    if (value === null) return prevIsOpt && prevInner === null ? previous : Option.none()
+    const valueIsOpt = Option.isOption(value)
+    const raw = valueIsOpt ? readable(value) : value
+    if (raw === null) {
+      return prevIsOpt && prevInner === null ? previous : valueIsOpt ? value : Option.none()
+    }
+    const kept = holdOptionAst(raw, shape.inner, prevInner === null ? undefined : prevInner, nextAncestors)
+    if (prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous
+    if (valueIsOpt && Object.is(raw, kept)) return value
+    return Option.some(kept)
+  }
+
+  if (value === null || typeof value !== 'object') return value
+
+  if (Option.isOption(value)) {
+    if (Option.isNone(value)) return value
+    if (SchemaAST.isUnion(current)) {
+      const optMembers = current.types.flatMap(m => Option.toArray(optionInner(unwrapSuspendAst(m))))
+      if (optMembers.length === 1) {
+        const kept = holdOptionAst(value.value, optMembers[0]!, undefined, nextAncestors)
+        return Object.is(kept, value.value) ? value : Option.some(kept)
+      }
+    }
+    return value
+  }
+
+  if (Array.isArray(value)) {
+    const arrays = presentMembers(current).map(unwrapSuspendAst).filter(SchemaAST.isArrays)
+    if (arrays.length !== 1) return value
+    const arr = arrays[0]!
+    const prevArr = Array.isArray(readable(previous)) ? (readable(previous) as ReadonlyArray<unknown>) : undefined
+    let next: Array<unknown> | undefined
+    for (let i = 0; i < value.length; i++) {
+      const slot = i < arr.elements.length ? arr.elements[i] : arr.rest[0]
+      if (slot === undefined) continue
+      const kept = holdOptionAst(value[i], slot, prevArr?.[i], nextAncestors)
+      if (Object.is(kept, value[i])) continue
+      next ??= value.slice()
+      next[i] = kept
+    }
+    return next ?? value
+  }
+
+  const members = presentMembers(current).map(unwrapSuspendAst)
+  const structs = members.filter(SchemaAST.isObjects)
+  if (structs.length === 0) return value
+  const record = value as Readonly<Record<string, unknown>>
+  const targetStruct =
+    structs.length === 1
+      ? structs[0]!
+      : structs.find(s =>
+          s.propertySignatures.some(
+            p =>
+              typeof p.name === 'string' &&
+              SchemaAST.isLiteral(p.type) &&
+              !SchemaAST.isOptional(p.type) &&
+              Object.hasOwn(record, p.name) &&
+              Object.is(record[p.name], p.type.literal),
+          ),
+        )
+  if (targetStruct === undefined) return value
+  const prevRaw = readable(previous)
+  const prevRec =
+    prevRaw !== null && typeof prevRaw === 'object'
+      ? (prevRaw as Readonly<Record<string, unknown>>)
+      : undefined
+  let next: Record<string, unknown> | undefined
+  const known = new Set<string>()
+  for (const prop of targetStruct.propertySignatures) {
+    if (typeof prop.name !== 'string') continue
+    known.add(prop.name)
+    if (!Object.hasOwn(record, prop.name)) continue
+    const prevField =
+      prevRec !== undefined && Object.hasOwn(prevRec, prop.name) ? prevRec[prop.name] : undefined
+    const kept = holdOptionAst(record[prop.name], prop.type, prevField, nextAncestors)
+    if (Object.is(kept, record[prop.name])) continue
+    next ??= { ...record }
+    Object.defineProperty(next, prop.name, {
+      value: kept,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
+  }
+  const restTypes = targetStruct.indexSignatures
+    .filter(sig => !SchemaAST.isSymbol(unwrapSuspendAst(sig.parameter)))
+    .map(sig => sig.type)
+  if (restTypes.length > 0) {
+    const restAst = restTypes.length === 1 ? restTypes[0]! : new SchemaAST.Union(restTypes)
+    for (const key of Object.keys(record)) {
+      if (known.has(key)) continue
+      const prevField =
+        prevRec !== undefined && Object.hasOwn(prevRec, key) ? prevRec[key] : undefined
+      const kept = holdOptionAst(record[key], restAst, prevField, nextAncestors)
+      if (Object.is(kept, record[key])) continue
+      next ??= { ...record }
+      Object.defineProperty(next, key, {
+        value: kept,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+    }
+  }
+  return next ?? record
+}

@@ -49,8 +49,8 @@ export default [
     edits: [
       {
         file: '../src/writeHolds.ts',
-        find: '  return keyed(held.rows)',
-        replace: '  return held.rows',
+        find: '  const built = keyed(held.rows)',
+        replace: '  const built = held.rows',
       },
     ],
     tests: states,

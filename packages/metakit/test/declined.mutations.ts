@@ -126,7 +126,7 @@ export default [
     edits: [
       {
         file: '../src/prove/fn.ts',
-        find: '    ({ verdict }) => verdict,',
+        find: '    ({ verdict }) => (gap !== undefined && Verdict.isTrue(verdict) ? gap : verdict),',
         replace:
           "    ({ verdict }) => (Verdict.isFalse(verdict) ? Verdict.Unknown('declined', Option.none()) : verdict),",
       },

@@ -98,6 +98,25 @@ export type { ForeignImplementation, ForeignImplementations } from '../node.js'
 
 const none: Node.ForeignImplementations = {}
 
+type CallAwareOp = Node.Op & {
+  readonly evaluateCall?: (
+    values: ReadonlyArray<unknown>,
+    args: ReadonlyArray<Node.Node>,
+  ) => unknown
+}
+
+/** Apply `op` to evaluated `values`, handing `args` nodes to Schema-aware list builders (`arr.with`, `arr.append`). */
+export const applyCallOp = (
+  op: Node.Op,
+  values: ReadonlyArray<unknown>,
+  args: ReadonlyArray<Node.Node>,
+): unknown => {
+  const withNodes = (op as CallAwareOp).evaluateCall
+  return withNodes !== undefined
+    ? Node.applying(op, values, checked => withNodes(checked, args))
+    : Node.apply(op, values)
+}
+
 /**
  * Evaluate `node` against a concrete `env`: a value, null, or a
  * `Node.Refusal`. A foreign call runs the implementation `foreign` gives.
@@ -113,7 +132,7 @@ export const evalNode = (
       readSegments(bound === undefined ? env : Node.element(env, bound), segments),
     Call: ({ op, args }) => {
       const values = args.map(arg => evalNode(arg, env, foreign))
-      return Node.isForeign(op) ? applyForeign(op, values, foreign) : Node.apply(op, values)
+      return Node.isForeign(op) ? applyForeign(op, values, foreign) : applyCallOp(op, values, args)
     },
     If: node => {
       const taken = ifArm(node, evalNode(node.cond, env, foreign))
@@ -125,7 +144,7 @@ export const evalNode = (
     },
     Opaque: ({ run }) => {
       const value = run(env, foreign, (body, at) => evalNode(body, at, foreign))
-      return value === undefined ? null : value
+      return value === undefined ? null : normalizeRead(value)
     },
     Rows: rows => {
       const result = rows.fold.evaluate(

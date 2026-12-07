@@ -7,11 +7,17 @@
  * carries its own constructor on its annotation.
  */
 import { Equal, Option, SchemaAST } from 'effect'
-import * as Path from './path.js'
-import type { SetListInfo } from './path.js'
+import { optionInner } from './absenceShape.js'
+import * as Node from './node.js'
+import {
+  KEYED_ANNOTATION_KEY,
+  keyedListOf,
+  setListOf,
+  type SetListInfo,
+} from './pathSchema.js'
+import { readable } from './pathStore.js'
 import { present } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
-import { taggedUnion } from './variantWrite.js'
 import {
   containsKeyedOrSet,
   HoldPlan,
@@ -39,10 +45,49 @@ const propertyOf = (
 ): Option.Option<SchemaAST.PropertySignature> =>
   Option.fromUndefinedOr(member.propertySignatures.find(prop => prop.name === name))
 
+const literalTagOf = (ast: SchemaAST.AST): Option.Option<VariantTag> => {
+  const current = unwrapSuspend(ast)
+  if (SchemaAST.isOptional(current) || !SchemaAST.isLiteral(current)) return Option.none()
+  const v = current.literal
+  return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
+    ? Option.some(v)
+    : Option.none()
+}
+
+const taggedUnion = (
+  structs: ReadonlyArray<SchemaAST.Objects>,
+): Option.Option<{
+  readonly members: ReadonlyArray<SchemaAST.Objects>
+  readonly tag: string
+  readonly tags: ReadonlyArray<VariantTag>
+}> => {
+  const [first] = structs
+  if (
+    first === undefined ||
+    structs.length < 2 ||
+    structs.some(member => member.indexSignatures.length > 0)
+  ) {
+    return Option.none()
+  }
+  const names = first.propertySignatures.flatMap(prop =>
+    typeof prop.name === 'string' ? [prop.name] : [],
+  )
+  const ordered = names.includes('_tag') ? ['_tag', ...names.filter(n => n !== '_tag')] : names
+  for (const tag of ordered) {
+    const tags = structs.flatMap(member =>
+      Option.toArray(Option.flatMap(propertyOf(member, tag), prop => literalTagOf(prop.type))),
+    )
+    if (tags.length === structs.length && new Set(tags).size === tags.length) {
+      return Option.some({ members: structs, tag, tags })
+    }
+  }
+  return Option.none()
+}
+
 /** The inner AST where `ast` declares an `Option` (directly, via `optionalKey`, `optional`, or `NullOr`). */
 const optionTargetInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
   const current = unwrapSuspend(ast)
-  const direct = Path.optionInner(current)
+  const direct = optionInner(current)
   if (Option.isSome(direct)) return direct
   if (SchemaAST.isUnion(current)) {
     const nonEmpty = current.types.filter(member => present(member).length > 0)
@@ -61,7 +106,7 @@ const nonNullMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
 const holdSetWith =
   (set: SetListInfo) =>
   (value: unknown, previous?: unknown): unknown => {
-    const prev = Path.readable(previous)
+    const prev = readable(previous)
     if (Array.isArray(value)) {
       const next = set.fromArray(value)
       return prev instanceof Set &&
@@ -80,9 +125,10 @@ const holdSetWith =
 const keyedHoldOf = (
   ast: SchemaAST.AST,
   ancestors: ReadonlySet<SchemaAST.AST>,
+  fallbackOnIllTyped?: boolean,
 ): Option.Option<HoldPlan> => {
   if (!SchemaAST.isDeclaration(ast)) return Option.none()
-  const keyed: unknown = ast.annotations?.[Path.KEYED_ANNOTATION_KEY]
+  const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
   if (
     typeof keyed !== 'object' ||
     keyed === null ||
@@ -92,7 +138,7 @@ const keyedHoldOf = (
   ) {
     return Option.none()
   }
-  const listInfo = Path.keyedListOf(ast)
+  const listInfo = keyedListOf(ast)
   const rowAst = Option.flatMap(listInfo, ({ list }) =>
     list.rest.length === 1 ? Option.some(list.rest[0]!) : Option.none(),
   )
@@ -106,6 +152,7 @@ const keyedHoldOf = (
       // cast: `Arr.keyed` stores its row-holding constructor under KEYED_ANNOTATION_KEY
       keyed: keyed.rows as (rows: ReadonlyArray<unknown>) => unknown,
       row,
+      ...(fallbackOnIllTyped === true ? { fallbackOnIllTyped: true } : {}),
     }),
   )
 }
@@ -170,27 +217,41 @@ const planAt = (
   const members = nonNullMembers(current)
   if (members.length === 0) return Option.none()
 
+  const hasOpenMember = members.some(
+    m => SchemaAST.isUnknown(m) || SchemaAST.isAny(m) || SchemaAST.isObjectKeyword(m),
+  )
   const optionMembers: Array<HoldPlan> = []
   const listLikeMembers: Array<HoldPlan> = []
+  let arrayMemberCount = 0
   const structs: Array<SchemaAST.Objects> = []
 
   for (const member of members) {
     const innerOpt = optionTargetInner(member)
     if (Option.isSome(innerOpt)) {
-      optionMembers.push(HoldPlan.Option({ inner: planAt(innerOpt.value, nextAncestors) }))
+      optionMembers.push(
+        HoldPlan.Option({ inner: planAt(innerOpt.value, nextAncestors), onlyIfOption: true }),
+      )
       continue
     }
-    const keyed = keyedHoldOf(member, nextAncestors)
+    const keyed = keyedHoldOf(member, nextAncestors, hasOpenMember)
     if (Option.isSome(keyed)) {
+      arrayMemberCount++
       listLikeMembers.push(keyed.value)
       continue
     }
-    const set = Path.setListOf(member)
+    const set = setListOf(member)
     if (Option.isSome(set)) {
-      listLikeMembers.push(HoldPlan.Set({ hold: holdSetWith(set.value) }))
+      arrayMemberCount++
+      listLikeMembers.push(
+        HoldPlan.Set({
+          hold: holdSetWith(set.value),
+          element: planAt(set.value.element, nextAncestors),
+        }),
+      )
       continue
     }
     if (SchemaAST.isArrays(member)) {
+      arrayMemberCount++
       const arrPlan = arrayPlanOf(member, nextAncestors)
       if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
       continue
@@ -202,7 +263,7 @@ const planAt = (
 
   const parts: Array<HoldPlan> = []
   if (optionMembers.length === 1) parts.push(optionMembers[0]!)
-  if (listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)
+  if (arrayMemberCount === 1 && listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)
   if (structs.length === 1) {
     const fields = fieldsPlanOf(structs[0]!, nextAncestors)
     if (Option.isSome(fields)) parts.push(fields.value)
@@ -223,7 +284,32 @@ const planAt = (
           : Option.some(HoldPlan.Variants({ tag, members: held }))
       },
     )
-    if (Option.isSome(variants)) parts.push(variants.value)
+    if (Option.isSome(variants)) {
+      parts.push(variants.value)
+    } else {
+      // Untagged union of structs: rebuild any field whose AST is unambiguous across declaring structs.
+      const byName = new Map<string, Set<SchemaAST.AST>>()
+      for (const s of structs) {
+        for (const prop of s.propertySignatures) {
+          if (typeof prop.name !== 'string') continue
+          let set = byName.get(prop.name)
+          if (set === undefined) {
+            set = new Set()
+            byName.set(prop.name, set)
+          }
+          set.add(prop.type)
+        }
+      }
+      const fields: Array<readonly [string, HoldPlan]> = []
+      const known = new Set<string>(byName.keys())
+      for (const [name, types] of byName) {
+        if (types.size !== 1) continue
+        const onlyType = [...types][0]!
+        const inner = planAt(onlyType, nextAncestors)
+        if (Option.isSome(inner)) fields.push([name, inner.value])
+      }
+      if (fields.length > 0) parts.push(HoldPlan.Fields({ fields, rest: Option.none(), known }))
+    }
   }
 
   if (parts.length === 0) return Option.none()
@@ -259,7 +345,7 @@ const planForTarget = (
       const el = only.elements[Number(field)] ?? only.rest[0]
       return el === undefined ? Option.none() : planForTarget(el, target, start + 1)
     }
-    const keyed = Path.keyedListOf(only)
+    const keyed = keyedListOf(only)
     if (Option.isSome(keyed) && ARRAY_INDEX.test(field)) {
       const el = keyed.value.list.rest[0]
       return el === undefined ? Option.none() : planForTarget(el, target, start + 1)
@@ -346,3 +432,132 @@ export const holdsOf = (
           hold: compiled.writeHolds.hold,
         })
   })
+
+/** Element AST of a list/tuple/keyed AST (at fixed position `index` when given, or rest element otherwise). */
+export const elementAstOfList = (
+  ast: SchemaAST.AST,
+  index?: number,
+): Option.Option<SchemaAST.AST> => {
+  const arrays: Array<SchemaAST.Arrays> = []
+  for (const member of present(unwrapSuspend(ast))) {
+    const current = unwrapSuspend(member)
+    if (SchemaAST.isArrays(current)) {
+      arrays.push(current)
+      continue
+    }
+    const keyed = keyedListOf(current)
+    if (Option.isSome(keyed)) arrays.push(keyed.value.list)
+  }
+  if (arrays.length !== 1) return Option.none()
+  const only = arrays[0]!
+  if (index !== undefined && Number.isInteger(index) && index >= 0 && index < only.elements.length) {
+    return Option.some(only.elements[index]!)
+  }
+  return only.rest.length === 1 ? Option.some(only.rest[0]!) : Option.none()
+}
+
+const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
+  const members = present(unwrapSuspend(ast)).map(unwrapSuspend)
+  return members.length === 1 && SchemaAST.isObjects(members[0]!)
+    ? Option.some(members[0]!)
+    : Option.none()
+}
+
+const sameBranchAst = (
+  left: Option.Option<SchemaAST.AST>,
+  leftNode: Node.Node,
+  right: Option.Option<SchemaAST.AST>,
+  rightNode: Node.Node,
+): Option.Option<SchemaAST.AST> => {
+  if (Option.isSome(left) && Option.isSome(right)) {
+    return left.value === right.value ? left : Option.none()
+  }
+  if (Option.isSome(left) && Node.$is('Lit')(rightNode) && rightNode.value === null) return left
+  if (Option.isSome(right) && Node.$is('Lit')(leftNode) && leftNode.value === null) return right
+  return Option.none()
+}
+
+/** Resolve the Schema AST of a list- or record-yielding `Node`, where statically known. */
+export const nodeListAst = (node: Node.Node): Option.Option<SchemaAST.AST> =>
+  Node.$match(node, {
+    Lit: () => Option.none(),
+    Opaque: () => Option.none(),
+    Path: ({ ast }) => ast,
+    Call: ({ op, args }) => {
+      if (Node.isForeign(op)) return Option.none()
+      if (
+        (op.id === 'arr.append' ||
+          op.id === 'arr.move' ||
+          op.id === 'arr.with' ||
+          op.id === 'arr.include' ||
+          op.id === 'arr.exclude' ||
+          op.id === 'set.union' ||
+          op.id === 'set.intersect' ||
+          op.id === 'set.difference') &&
+        args.length > 0
+      ) {
+        return nodeListAst(args[0]!)
+      }
+      if (op.id === 'arr.at' && args.length >= 2) {
+        const idx =
+          Node.$is('Lit')(args[1]!) && typeof args[1].value === 'number' ? args[1].value : undefined
+        return Option.flatMap(nodeListAst(args[0]!), ast => elementAstOfList(ast, idx))
+      }
+      if (
+        op.id === 'rec.get' &&
+        args.length >= 2 &&
+        Node.$is('Lit')(args[1]!) &&
+        typeof args[1].value === 'string'
+      ) {
+        const fieldName = args[1].value
+        return Option.flatMap(nodeListAst(args[0]!), ast =>
+          Option.flatMap(structAstOf(ast), struct =>
+            Option.map(propertyOf(struct, fieldName), prop => prop.type),
+          ),
+        )
+      }
+      if (op.id === 'null.coalesce' && args.length === 2) {
+        return sameBranchAst(nodeListAst(args[0]!), args[0]!, nodeListAst(args[1]!), args[1]!)
+      }
+      return Option.none()
+    },
+    If: ({ then, otherwise }) =>
+      sameBranchAst(nodeListAst(then), then, nodeListAst(otherwise), otherwise),
+    Match: ({ cases, otherwise }) => {
+      const branches = [
+        ...cases.map(([, arm]) => arm),
+        ...(Option.isSome(otherwise) ? [otherwise.value] : []),
+      ]
+      let current: Option.Option<SchemaAST.AST> = Option.none()
+      for (const branch of branches) {
+        const found = nodeListAst(branch)
+        if (Option.isSome(found)) {
+          if (Option.isNone(current)) current = found
+          else if (current.value !== found.value) return Option.none()
+        } else if (!(Node.$is('Lit')(branch) && branch.value === null)) {
+          return Option.none()
+        }
+      }
+      return current
+    },
+    Rows: rows => {
+      if (rows.fold.id === 'keep' || rows.fold.id === 'patch') {
+        return nodeListAst(Node.rowsSource(rows.over))
+      }
+      if (rows.fold.id === 'find') {
+        return Option.isSome(rows.value)
+          ? nodeListAst(rows.value.value)
+          : Option.flatMap(nodeListAst(Node.rowsSource(rows.over)), ast => elementAstOfList(ast))
+      }
+      return Option.none()
+    },
+  })
+
+/** Compile the hold plan for an element of `listNode` (at tuple position `index` when given). */
+export const compileNodeElementHold = (
+  listNode: Node.Node,
+  index?: number,
+): Option.Option<CompiledHold> =>
+  Option.flatMap(nodeListAst(listNode), ast =>
+    Option.flatMap(elementAstOfList(ast, index), el => compileHoldPlan(el, [])),
+  )

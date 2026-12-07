@@ -45,18 +45,24 @@ export default [
   mutation(
     'H9: compareValues returns 0 for plain objects (leaking JS Set insertion order)',
     'nodeText.ts',
-    `  if (isPlainObject(a) && isPlainObject(b)) {`,
-    `  if (false && isPlainObject(a) && isPlainObject(b)) {`,
+    `  if (isPlainObject(a) && isPlainObject(b)) {
+    const comparison = { left: a, right: b, parent }
+    const ka = Object.keys(a).sort(byCodePoint)`,
+    `  if (false && isPlainObject(a) && isPlainObject(b)) {
+    const comparison = { left: a, right: b, parent }
+    const ka = Object.keys(a).sort(byCodePoint)`,
   ),
   mutation(
     'H9: hold plan ignores Array(StructWithSet)',
     'writeHoldsOf.ts',
     `    if (SchemaAST.isArrays(member)) {
+      arrayMemberCount++
       const arrPlan = arrayPlanOf(member, nextAncestors)
       if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
       continue
     }`,
     `    if (false && SchemaAST.isArrays(member)) {
+      arrayMemberCount++
       const arrPlan = arrayPlanOf(member, nextAncestors)
       if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
       continue

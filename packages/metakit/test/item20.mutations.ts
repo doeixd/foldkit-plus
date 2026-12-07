@@ -289,13 +289,13 @@ export default [
     edits: [
       {
         file: '../src/ops/folds.ts',
-        find: `  if (Number.isInteger(sum) && !Number.isSafeInteger(sum)) {
-    return new Node.Refusal({
-      reason: 'unsafe-integer',
-      at: at(rows),
-      detail: 'the total is past ±(2^53−1)',
-    })
-  }`,
+        find: `    if (Number.isInteger(sum) && !Number.isSafeInteger(sum)) {
+      return new Node.Refusal({
+        reason: 'unsafe-integer',
+        at: at(rows),
+        detail: 'the total is past ±(2^53−1)',
+      })
+    }`,
         replace: '',
       },
     ],

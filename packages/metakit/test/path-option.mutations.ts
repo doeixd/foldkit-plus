@@ -44,8 +44,15 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '({ ast, option: holdsOption(inner) })',
-        replace: '({ ast, option: false })',
+        find: `      Option.map(inner.ast, ast => ({
+        ast,
+        rawAst: Option.getOrUndefined(rawAstOf(inner)),
+        option: holdsOption(inner),
+      })),`,
+        replace: `      Option.map(inner.ast, ast => ({
+        ast,
+        option: false,
+      })),`,
       },
     ],
     tests,

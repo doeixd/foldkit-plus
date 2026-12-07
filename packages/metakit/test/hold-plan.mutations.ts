@@ -21,9 +21,9 @@ export default [
     edits: [
       {
         file: holds,
-        find: '  if (Option.isOption(value)) {\n    const inner = Path.readable(value)\n    return inner === null ? null : plainHeld(inner)\n  }',
+        find: '  if (Option.isOption(value)) {\n    const inner = readable(value)\n    return inner === null ? null : plainHeld(inner)\n  }',
         replace:
-          '  if (false && Option.isOption(value)) {\n    const inner = Path.readable(value)\n    return inner === null ? null : plainHeld(inner)\n  }',
+          '  if (false && Option.isOption(value)) {\n    const inner = readable(value)\n    return inner === null ? null : plainHeld(inner)\n  }',
       },
     ],
     tests,
@@ -44,8 +44,8 @@ export default [
     edits: [
       {
         file: holds,
-        find: '  if (Path.isHeldList(value)) return value.toArray().map(plainHeld)',
-        replace: '  if (false && Path.isHeldList(value)) return value.toArray().map(plainHeld)',
+        find: '  if (isHeldList(value)) return value.toArray().map(plainHeld)',
+        replace: '  if (false && isHeldList(value)) return value.toArray().map(plainHeld)',
       },
     ],
     tests,

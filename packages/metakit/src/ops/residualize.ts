@@ -17,7 +17,14 @@ import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { keyWithin } from '../nodeKey.js'
 import * as Path from '../path.js'
-import { evalNode, ifArm, matchArm, type ForeignImplementations } from './eval.js'
+import {
+  applyCallOp,
+  evalNode,
+  ifArm,
+  matchArm,
+  normalizeRead,
+  type ForeignImplementations,
+} from './eval.js'
 import {
   createTrace,
   decideIfCondWithFacts,
@@ -287,9 +294,10 @@ const runSpecialize = (
 
         if (nextArgs.every(Node.$is('Lit'))) {
           return Node.Lit({
-            value: Node.apply(
+            value: applyCallOp(
               op,
               nextArgs.map(arg => arg.value),
+              args,
             ),
           })
         }
@@ -390,7 +398,7 @@ const runSpecialize = (
           )
         ) {
           const value = opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign))
-          return Node.Lit({ value: value === undefined ? null : value })
+          return Node.Lit({ value: value === undefined ? null : normalizeRead(value) })
         }
         recordLeftAlone(
           trace,

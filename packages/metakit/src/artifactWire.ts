@@ -2,6 +2,7 @@
 import { Effect } from 'effect'
 import { caseProblem, coreArity } from './build.js'
 import * as Node from './node.js'
+import { readFieldHoldDescriptor } from './nodeKey.js'
 import {
   ArtifactDecodeError,
   ArtifactLimitError,
@@ -115,7 +116,11 @@ export const copyLiteral = (
       return value
     }
     if (Array.isArray(value)) {
-      return yield* Effect.forEach(value, item => copyLiteral(item, depth + 1, budget))
+      const desc = readFieldHoldDescriptor(value)
+      const items = yield* Effect.forEach(value, item => copyLiteral(item, depth + 1, budget))
+      if (desc === undefined) return items
+      const padded = items.length === 2 ? [...items, false] : items
+      return [...padded, yield* copyLiteral(desc, depth + 1, budget)]
     }
     if (typeof value === 'object' && isPlainObject(value)) {
       const out: Record<string, PortableLiteral> = {}

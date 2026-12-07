@@ -12,11 +12,12 @@
  * aggregates do; `sum` over integers is the exact total, refused only where
  * it leaves the safe range.
  */
-import { Option } from 'effect'
+import { Option, type SchemaAST } from 'effect'
 import { Absent } from '../absent.js'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
 import { isHeldList, type HeldList } from '../pathStore.js'
+import { compileHoldPlan, elementAstOfList, nodeListAst } from '../writeHoldsOf.js'
 import type { ForeignImplementations } from './eval.js'
 import { applyForeign } from './foreignCall.js'
 import { partialRows } from './partialRows.js'
@@ -193,20 +194,23 @@ const total = (rows: Node.Rows, values: ReadonlyArray<number>): number | Node.Re
           detail: 'the total is past ±(2^53−1)',
         })
   }
-  const sum = values.reduce((acc, value) => acc + value, 0)
-  if (!Number.isFinite(sum)) {
-    return new Node.Refusal({
-      reason: 'non-finite',
-      at: at(rows),
-      detail: 'the total is not finite',
-    })
-  }
-  if (Number.isInteger(sum) && !Number.isSafeInteger(sum)) {
-    return new Node.Refusal({
-      reason: 'unsafe-integer',
-      at: at(rows),
-      detail: 'the total is past ±(2^53−1)',
-    })
+  let sum = 0
+  for (const value of values) {
+    sum += value
+    if (!Number.isFinite(sum)) {
+      return new Node.Refusal({
+        reason: 'non-finite',
+        at: at(rows),
+        detail: 'the total is not finite',
+      })
+    }
+    if (Number.isInteger(sum) && !Number.isSafeInteger(sum)) {
+      return new Node.Refusal({
+        reason: 'unsafe-integer',
+        at: at(rows),
+        detail: 'the total is past ±(2^53−1)',
+      })
+    }
   }
   // -0 is a double's accident, as `num.add` has it.
   return sum === 0 ? 0 : sum
@@ -217,23 +221,26 @@ const extreme =
   (rows, elements, answers) => {
     const values = numbers(rows, elements, answers)
     if (Node.isRefusal(values)) return values
-    return values.reduce<number | null>(
-      (best, value) => (best === null || better(value, best) ? value : best),
+    const best = values.reduce<number | null>(
+      (current, value) => (current === null || better(value, current) ? value : current),
       null,
     )
+    return best === 0 ? 0 : best
   }
 
 /**
- * `element` with each of `entries` written: a field that holds an `Option`
- * takes the value as `Option.some`, or null as `Option.none()`, as a write
- * of a transition does: null onto an absent field leaves it absent, and
- * `Absent` deletes the field, and a list written where a held list is is held
- * as that list, as a write of a transition holds it. An element no entry
- * changes is returned as it was.
+ * `element` with each of `entries` written: when `rowAst` is known, every
+ * written field is rebuilt through the single Schema-driven hold plan
+ * (`compileHoldPlan`), handling `Option`, `optional(Option)`, `Sets.of`,
+ * `Arr.keyed`, `Key.by`, and nested containers/unions even when the field
+ * currently holds `Option.none()` or is absent. When no Schema AST is carried,
+ * falls back to preserving the previously held container form. An element no
+ * entry changes is returned as it was.
  */
 const writeFields = (
   element: Readonly<Record<string, unknown>>,
   entries: ReadonlyArray<readonly [string, unknown]>,
+  rowAst: Option.Option<SchemaAST.AST>,
 ): Readonly<Record<string, unknown>> | Node.Refusal => {
   let next: Record<string, unknown> | undefined
   for (const [field, value] of entries) {
@@ -245,18 +252,29 @@ const writeFields = (
       continue
     }
     const held = owned ? element[field] : undefined
-    const inner = readable(held)
-    if (Object.is(inner, value)) continue
-    const kept =
-      isHeldList(inner) && Array.isArray(value)
-        ? inner.rebuild(value)
-        : inner instanceof Set && Array.isArray(value)
-          ? new Set(value)
-          : value
-    if (Node.isRefusal(kept)) return kept
+    const fieldPlan = Option.flatMap(rowAst, ast => compileHoldPlan(ast, [field]))
+    let stored: unknown
+    if (Option.isSome(fieldPlan)) {
+      const kept = fieldPlan.value.writeHolds.hold(value, held, element, !owned)
+      if (Node.isRefusal(kept)) return kept
+      if (owned && Object.is(held, kept)) continue
+      if (!owned && kept === null) continue
+      stored = kept
+    } else {
+      const inner = readable(held)
+      if (Object.is(inner, value)) continue
+      const kept =
+        isHeldList(inner) && Array.isArray(value)
+          ? inner.rebuild(value)
+          : inner instanceof Set && Array.isArray(value)
+            ? new Set(value)
+            : value
+      if (Node.isRefusal(kept)) return kept
+      stored = Option.isOption(held) ? Option.fromNullOr(kept) : kept
+    }
     next ??= { ...element }
     Object.defineProperty(next, field, {
-      value: Option.isOption(held) ? Option.fromNullOr(kept) : kept,
+      value: stored,
       enumerable: true,
       writable: true,
       configurable: true,
@@ -364,6 +382,9 @@ export const patchFold: Node.Fold = /* @__PURE__ */ fold(
   'patch',
   (rows, elements, answers) => {
     const passes = passesOf(rows, answers)
+    const rowAst = Option.flatMap(nodeListAst(Node.rowsSource(rows.over)), ast =>
+      elementAstOfList(ast),
+    )
     let changed = false
     const out: Array<unknown> = []
     for (const index of indicesOf(elements)) {
@@ -381,7 +402,7 @@ export const patchFold: Node.Fold = /* @__PURE__ */ fold(
         if (Node.isRefusal(value)) return value
         entries.push([field, value === undefined ? null : value])
       }
-      const next = writeFields(element, entries)
+      const next = writeFields(element, entries, rowAst)
       if (Node.isRefusal(next)) return next
       changed ||= next !== element
       out.push(next)

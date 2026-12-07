@@ -48,8 +48,29 @@ export default [
     edits: [
       {
         file: '../src/ops/folds.ts',
-        find: 'isHeldList(inner) && Array.isArray(value)\n        ? inner.rebuild(value)\n        : inner instanceof Set && Array.isArray(value)\n          ? new Set(value)\n          : value',
-        replace: 'value',
+        find: `    const fieldPlan = Option.flatMap(rowAst, ast => compileHoldPlan(ast, [field]))
+    let stored: unknown
+    if (Option.isSome(fieldPlan)) {
+      const kept = fieldPlan.value.writeHolds.hold(value, held, element, !owned)
+      if (Node.isRefusal(kept)) return kept
+      if (owned && Object.is(held, kept)) continue
+      if (!owned && kept === null) continue
+      stored = kept
+    } else {
+      const inner = readable(held)
+      if (Object.is(inner, value)) continue
+      const kept =
+        isHeldList(inner) && Array.isArray(value)
+          ? inner.rebuild(value)
+          : inner instanceof Set && Array.isArray(value)
+            ? new Set(value)
+            : value
+      if (Node.isRefusal(kept)) return kept
+      stored = Option.isOption(held) ? Option.fromNullOr(kept) : kept
+    }`,
+        replace: `    const inner = readable(held)
+    if (Object.is(inner, value)) continue
+    const stored = Option.isOption(held) ? Option.fromNullOr(value) : value`,
       },
     ],
     tests: agreement,

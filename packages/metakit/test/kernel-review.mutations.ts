@@ -127,7 +127,7 @@ export default [
   edit(
     'residualize Opaque leaves undefined unnormalized',
     'ops/residualize.ts',
-    '          return Node.Lit({ value: value === undefined ? null : value })',
+    '          return Node.Lit({ value: value === undefined ? null : normalizeRead(value) })',
     '          return Node.Lit({ value })',
     residualizeTests,
   ),

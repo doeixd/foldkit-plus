@@ -17,6 +17,30 @@ const identityOf = (value: object): number => {
   return id
 }
 
+/** Shared symbol carrying `rec.make` field hold metadata (`HoldPlan`, canonical descriptor, and keyed info). */
+export const FieldHoldKey: unique symbol = Symbol.for('metakit/Rec.keyedHold') // global: compile, nodeKey, artifact, and rec.make all read the same hold metadata
+
+/**
+ * Read the canonical serializable hold descriptor attached to a `rec.make`
+ * field spec tuple, if any. Used identically by `Node.key`, `Equal.equals`,
+ * `Artifact.fingerprint`, and the artifact codec.
+ */
+export const readFieldHoldDescriptor = (value: unknown): unknown => {
+  if (typeof value !== 'object' || value === null || !(FieldHoldKey in value)) return undefined
+  const meta: unknown = Reflect.get(value, FieldHoldKey)
+  if (typeof meta !== 'object' || meta === null) return undefined
+  if ('descriptor' in meta) return Reflect.get(meta, 'descriptor')
+  if (
+    'field' in meta &&
+    typeof meta.field === 'string' &&
+    'structured' in meta &&
+    typeof meta.structured === 'boolean'
+  ) {
+    return { _tag: 'Keyed', field: meta.field, structured: meta.structured }
+  }
+  return undefined
+}
+
 /** A literal's key: by content for JSON-shaped values, by identity for everything else. */
 const litKey = (value: unknown): string => {
   if (value === null || value === undefined) return 'null'
@@ -30,7 +54,11 @@ const litKey = (value: unknown): string => {
       '[metakit] a literal cannot hold a symbol; a Lit node built by hand with one has no key',
     )
   }
-  if (Array.isArray(value)) return `[${value.map(litKey).join(',')}]`
+  if (Array.isArray(value)) {
+    const body = `[${value.map(litKey).join(',')}]`
+    const desc = readFieldHoldDescriptor(value)
+    return desc === undefined ? body : `${body}#hold:${litKey(desc)}`
+  }
   if (typeof value === 'object' && isPlainObject(value)) {
     return `{${Object.keys(value)
       .sort()

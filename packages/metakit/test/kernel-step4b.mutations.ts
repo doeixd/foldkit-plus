@@ -288,8 +288,8 @@ export default [
     step,
     'the checker ignores a minimum length',
     '../src/abstract/fits.ts',
-    'checks.minLength > 0',
-    'false',
+    "if (checks.minLength <= 0) return proved('interval')",
+    "if (true) return proved('interval')",
   ),
   mutation(
     step,

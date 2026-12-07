@@ -8,7 +8,14 @@ import { Data, Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import * as Verdict from '../verdict.js'
-import { evalNode, ifArm, matchArm, normalizeRead, type ForeignImplementations } from './eval.js'
+import {
+  applyCallOp,
+  evalNode,
+  ifArm,
+  matchArm,
+  normalizeRead,
+  type ForeignImplementations,
+} from './eval.js'
 import {
   createEvidenceTracker,
   decideIfCondWithFacts,
@@ -311,7 +318,7 @@ const settleWithTracker = (
             onSome: settleRewrite,
           })
         }
-        if (known) return Node.apply(op, judged)
+        if (known) return applyCallOp(op, judged, args)
         return Option.match(rewrite(view, op, judged), {
           onNone: openOrFacts,
           onSome: settleRewrite,
@@ -393,7 +400,7 @@ const settleWithTracker = (
           )
         ) {
           const value = opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign))
-          return value === undefined ? null : value
+          return value === undefined ? null : normalizeRead(value)
         }
         return new Leftover(
           Option.none(),

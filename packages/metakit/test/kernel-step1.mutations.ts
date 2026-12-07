@@ -125,8 +125,8 @@ const text = [
     unportableTests,
     'membership takes a candidate holding a NUL',
     '../src/ops/eq.ts',
-    "Node.refusedForEquality('eq.in', [needle, haystack])",
-    "Node.refusedForEquality('eq.in', [needle])",
+    "Node.refusedForEquality('eq.in', haystack)",
+    'undefined',
   ),
   mutation(
     unportableTests,

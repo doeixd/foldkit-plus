@@ -10,6 +10,7 @@ import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
+import { readFieldHold } from '../writeHolds.js'
 import * as Bool from './bool.js'
 import { toNode, wrap, type ExprInput } from './core.js'
 import * as Opt from './opt.js'
@@ -18,7 +19,6 @@ import {
   asStructSchema,
   carriedSchema,
   fieldSpec,
-  KeyedHoldKey,
   schemaOf,
   structAstOf,
   structFromAst,
@@ -63,7 +63,7 @@ export type WithFields<M> = {
 /** Result type of merging `A` with `B`, where `B`'s fields win on overlap. */
 export type Merged<A, B> = Simplify<Omit<A, keyof B> & B>
 
-/** A list of `[name, option, omitNull?, 'set'?]` tuples: anything else, from data, is refused, never thrown on. */
+/** A list of `[name, option, omitNull?]` tuples: anything else, from data, is refused, never thrown on. */
 const isFieldList = (value: unknown): value is ReadonlyArray<FieldSpec> =>
   Array.isArray(value) &&
   value.every(
@@ -71,20 +71,16 @@ const isFieldList = (value: unknown): value is ReadonlyArray<FieldSpec> =>
       Array.isArray(field) &&
       typeof field[0] === 'string' &&
       typeof field[1] === 'boolean' &&
-      (field.length === 2 ||
-        (field.length === 3 && typeof field[2] === 'boolean') ||
-        (field.length === 4 && typeof field[2] === 'boolean' && field[3] === 'set')),
+      (field.length === 2 || (field.length === 3 && typeof field[2] === 'boolean')),
   )
 
 /**
  * `rec.make(fields, ...values)`: the record of those fields to those values,
- * each field a `[name, option]` (or extended with `omitNull` / `'set'`, plus
- * `KeyedHoldKey` for `Arr.keyed`) tuple: where `option` is true the Schema
- * holds the field as an Effect `Option`, which takes the value as some and
- * null as none; where `'set'` or `KeyedHoldKey` is present, non-null arrays
- * are rebuilt in their declared held form. A refused value refuses the record;
- * a null value is held as it is (or omitted when `omitNull` is true), for the
- * Schema to take or refuse.
+ * each field a `[name, option, omitNull?]` tuple optionally carrying a compiled
+ * `HoldPlan` on `FieldHoldKey`. Rebuilds every held form (`Option`, `Sets.of`,
+ * `Arr.keyed`, `Key.by`, nested containers and unions) through that plan. A
+ * refused value refuses the record; a null value is held as it is (or omitted
+ * when `omitNull` is true), for the Schema to take or refuse.
  */
 export const makeOp: Node.Op<'rec.make'> = {
   id: 'rec.make',
@@ -100,30 +96,17 @@ export const makeOp: Node.Op<'rec.make'> = {
     const entries: Array<readonly [string, unknown]> = []
     for (let index = 0; index < fields.length; index++) {
       const spec = fields[index]!
-      const [name, option, omitNull, hold] = spec
+      const [name, option, omitNull] = spec
       let value: unknown = values[index] ?? null
       if (omitNull === true && value === null) continue
-      if (value !== null) {
-        if (hold === 'set') {
-          if (Array.isArray(value)) value = new Set(value)
-        } else {
-          const keyed = spec[KeyedHoldKey]
-          if (
-            keyed !== undefined &&
-            !(
-              Path.isHeldList(value) &&
-              value.keyField === keyed.field &&
-              Boolean(value.structured) === keyed.structured
-            ) &&
-            (Array.isArray(value) || Path.isHeldList(value))
-          ) {
-            const built = keyed.rows(Array.isArray(value) ? value : value.toArray())
-            if (Node.isRefusal(built)) return built
-            value = built
-          }
-        }
+      const meta = readFieldHold(spec)
+      if (meta !== undefined) {
+        value = meta.hold(value)
+        if (Node.isRefusal(value)) return value
+        entries.push([name, value])
+      } else {
+        entries.push([name, option ? Option.fromNullOr(value) : value])
       }
-      entries.push([name, option ? Option.fromNullOr(value) : value])
     }
     return Object.fromEntries(entries)
   },

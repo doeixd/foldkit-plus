@@ -33,55 +33,88 @@ export default [
   // H6: Rec.make / Rec.with / Rec.pick / Rec.omit / Rec.merge preserve Sets.of and Arr.keyed
   mutation(
     'H6: rec.make drops Set rebuilding for Sets.of fields',
-    'ops/rec.ts',
-    `        if (hold === 'set') {
-          if (Array.isArray(value)) value = new Set(value)
-        }`,
-    `        if (false && hold === 'set') {
-          if (Array.isArray(value)) value = new Set(value)
-        }`,
+    'writeHolds.ts',
+    `    Set: ({ hold: setHold, element }) => applySetPlan(value, setHold, element, previous, state),`,
+    `    Set: () => value,`,
   ),
   mutation(
     'H6: rec.make drops Keyed rebuilding for Arr.keyed fields',
-    'ops/rec.ts',
-    `            const built = keyed.rows(Array.isArray(value) ? value : value.toArray())
-            if (Node.isRefusal(built)) return built
-            value = built`,
-    `            void keyed`,
+    'writeHolds.ts',
+    `  const built = keyed(held.rows)`,
+    `  const built = held.rows`,
   ),
   mutation(
     'H6: rec.make swallows duplicate-key refusal from keyed builder',
     'ops/rec.ts',
-    `            if (Node.isRefusal(built)) return built`,
-    ``,
+    `        value = meta.hold(value)
+        if (Node.isRefusal(value)) return value`,
+    `        value = meta.hold(value)`,
   ),
   // H7: patchFold (writeFields) preserves Set, Option<Set>, Option<Keyed>, and own __proto__
   mutation(
-    'H7: writeFields skips readable unwrap before isHeldList check',
+    'H7: writeFields skips readable unwrap and HoldPlan before isHeldList check',
     'ops/folds.ts',
-    `      isHeldList(inner) && Array.isArray(value)
-        ? inner.rebuild(value)`,
-    `      isHeldList(held) && Array.isArray(value)
-        ? held.rebuild(value)`,
+    `    const fieldPlan = Option.flatMap(rowAst, ast => compileHoldPlan(ast, [field]))
+    let stored: unknown
+    if (Option.isSome(fieldPlan)) {
+      const kept = fieldPlan.value.writeHolds.hold(value, held, element, !owned)
+      if (Node.isRefusal(kept)) return kept
+      if (owned && Object.is(held, kept)) continue
+      if (!owned && kept === null) continue
+      stored = kept
+    } else {
+      const inner = readable(held)
+      if (Object.is(inner, value)) continue
+      const kept =
+        isHeldList(inner) && Array.isArray(value)
+          ? inner.rebuild(value)`,
+    `    let stored: unknown
+    {
+      const inner = readable(held)
+      if (Object.is(inner, value)) continue
+      const kept =
+        isHeldList(held) && Array.isArray(value)
+          ? held.rebuild(value)`,
   ),
   mutation(
     'H7: writeFields drops Set rebuilding',
     'ops/folds.ts',
-    `        : inner instanceof Set && Array.isArray(value)
-          ? new Set(value)
+    `    const fieldPlan = Option.flatMap(rowAst, ast => compileHoldPlan(ast, [field]))
+    let stored: unknown
+    if (Option.isSome(fieldPlan)) {
+      const kept = fieldPlan.value.writeHolds.hold(value, held, element, !owned)
+      if (Node.isRefusal(kept)) return kept
+      if (owned && Object.is(held, kept)) continue
+      if (!owned && kept === null) continue
+      stored = kept
+    } else {
+      const inner = readable(held)
+      if (Object.is(inner, value)) continue
+      const kept =
+        isHeldList(inner) && Array.isArray(value)
+          ? inner.rebuild(value)
+          : inner instanceof Set && Array.isArray(value)
+            ? new Set(value)
+            : value`,
+    `    let stored: unknown
+    {
+      const inner = readable(held)
+      if (Object.is(inner, value)) continue
+      const kept =
+        isHeldList(inner) && Array.isArray(value)
+          ? inner.rebuild(value)
           : value`,
-    `        : value`,
   ),
   mutation(
     'H7: writeFields assigns next[field] instead of Object.defineProperty',
     'ops/folds.ts',
     `    Object.defineProperty(next, field, {
-      value: Option.isOption(held) ? Option.fromNullOr(kept) : kept,
+      value: stored,
       enumerable: true,
       writable: true,
       configurable: true,
     })`,
-    `    next[field] = Option.isOption(held) ? Option.fromNullOr(kept) : kept`,
+    `    next[field] = stored`,
   ),
   // H8: pinOf / structuredPin require boolean kind on unpinned bool.and conjuncts
   mutation(

@@ -22,6 +22,7 @@ import {
   type ValueOfInput,
 } from './core.js'
 import { present } from '../schemaAdmits.js'
+import { compileNodeElementHold } from '../writeHoldsOf.js'
 
 /**
  * The refusal of a number that names no position: NaN or an infinity
@@ -66,6 +67,48 @@ export const atOp: Node.Op<'arr.at'> = {
   properties: {},
 }
 
+const evaluateWith = (
+  args: ReadonlyArray<unknown>,
+  nodes?: ReadonlyArray<Node.Node>,
+): unknown => {
+  const refused = args.find(Node.isRefusal)
+  if (refused !== undefined) return refused
+  const [list, index, value] = args
+  // As `arr.at`'s `refuses` screens its index operand: before null.
+  const bad = badIndex('arr.with', index)
+  if (bad !== undefined) return bad
+  if (list === null || index === null) return null
+  if (!Array.isArray(list) && !isHeldList(list)) {
+    return Node.illTyped('arr.with', 'an array', list)
+  }
+  if (typeof index !== 'number') return Node.illTyped('arr.with', 'an integer index', index)
+  const at = index + 0
+  const length = Array.isArray(list) ? list.length : list.size
+  if (at < 0 || at >= length) {
+    return new Node.Refusal({
+      reason: 'ill-typed',
+      at: 'arr.with',
+      detail: `index ${at} names no element of a list of ${length}`,
+    })
+  }
+  let nextValue = value
+  if (nodes !== undefined && nodes.length > 0) {
+    const elementHold = compileNodeElementHold(nodes[0]!, at)
+    if (Option.isSome(elementHold)) {
+      const prev = Array.isArray(list) ? list[at] : Option.getOrUndefined(list.at(at))
+      const held = elementHold.value.writeHolds.hold(value, prev)
+      if (Node.isRefusal(held)) return held
+      nextValue = held
+    }
+  }
+  // A held list refuses a row that takes a key another row holds (`duplicate-key`).
+  if (!Array.isArray(list)) return list.setAt(at, nextValue)
+  if (Object.is(list[at], nextValue)) return list
+  const written = [...list]
+  written[at] = nextValue
+  return written
+}
+
 /**
  * `arr.with(list, index, value)`: the list with its element at `index`
  * replaced by `value` (which may be null: a list may hold one), the list
@@ -73,38 +116,14 @@ export const atOp: Node.Op<'arr.at'> = {
  * index is; refused where the index names no element of the list, since no
  * element is there to replace.
  */
-export const withOp: Node.Op<'arr.with'> = {
+export const withOp: Node.Op<'arr.with'> & {
+  readonly evaluateCall: (values: ReadonlyArray<unknown>, args: ReadonlyArray<Node.Node>) => unknown
+} = {
   id: 'arr.with',
   returns: 'operand',
   nulls: 'own',
-  evaluate: args => {
-    const refused = args.find(Node.isRefusal)
-    if (refused !== undefined) return refused
-    const [list, index, value] = args
-    // As `arr.at`'s `refuses` screens its index operand: before null.
-    const bad = badIndex('arr.with', index)
-    if (bad !== undefined) return bad
-    if (list === null || index === null) return null
-    if (!Array.isArray(list) && !isHeldList(list)) {
-      return Node.illTyped('arr.with', 'an array', list)
-    }
-    if (typeof index !== 'number') return Node.illTyped('arr.with', 'an integer index', index)
-    const at = index + 0
-    const length = Array.isArray(list) ? list.length : list.size
-    if (at < 0 || at >= length) {
-      return new Node.Refusal({
-        reason: 'ill-typed',
-        at: 'arr.with',
-        detail: `index ${at} names no element of a list of ${length}`,
-      })
-    }
-    // A held list refuses a row that takes a key another row holds (`duplicate-key`).
-    if (!Array.isArray(list)) return list.setAt(at, value)
-    if (Object.is(list[at], value)) return list
-    const written = [...list]
-    written[at] = value
-    return written
-  },
+  evaluate: args => evaluateWith(args),
+  evaluateCall: (args, nodes) => evaluateWith(args, nodes),
   properties: {},
 }
 
@@ -162,7 +181,7 @@ export type ItemAt<L, I> = [Named<Held<L>, I>] extends [never]
  * index may name takes (the named ones, or all of them for a computed index).
  */
 export type ValueAt<T, I> =
-  IsList<T> extends true
+  (IsList<T> extends true
     ? T extends ReadonlyArray<infer E>
       ? E
       : never
@@ -170,7 +189,9 @@ export type ValueAt<T, I> =
       ? [LiteralOf<I>] extends [never]
         ? EveryOf<T, keyof T & `${number}`> & ([RestOf<T>] extends [never] ? unknown : RestOf<T>)
         : RestOf<T>
-      : EveryOf<T, `${Named<T, I>}` & keyof T>
+      : EveryOf<T, `${Named<T, I>}` & keyof T>) extends infer V
+    ? V | Read<V>
+    : never
 
 /** The number `I` is where its type is one literal or a union of them: `never` for `number`. */
 type LiteralOf<I> =

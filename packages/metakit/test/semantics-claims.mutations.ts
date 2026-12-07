@@ -131,8 +131,8 @@ export default [
   edit(
     'a fold over a null list gives false',
     'ops/rows.ts',
-    'if (source === null || source === undefined) return Elements.Value({ value: null })',
-    'if (source === null || source === undefined) return Elements.Value({ value: false })',
+    'if (unwrapped === null || unwrapped === undefined) return Elements.Value({ value: null })',
+    'if (unwrapped === null || unwrapped === undefined) return Elements.Value({ value: false })',
   ),
   edit(
     'a fold reads its elements in reverse order',

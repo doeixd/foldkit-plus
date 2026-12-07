@@ -93,9 +93,9 @@ export default [
     name: 'the solver cannot count a patched list',
     edits: [
       {
-        file: '../src/prove/lowerNode.ts',
-        find: "appended.fold.id === 'patch' &&",
-        replace: "appended.fold.id === 'none' &&",
+        file: '../src/prove/transition.ts',
+        find: "arg.fold.id === 'patch' &&",
+        replace: "arg.fold.id === 'none' &&",
       },
     ],
     tests,

@@ -64,8 +64,8 @@ export default [
   mutation(
     'the solver reads a field under a nullable parent as always there',
     proveShape,
-    "info('struct')\n    for (const property of inner.propertySignatures) {\n      if (typeof property.name === 'string') {\n        readShape(\n          property.type,\n          [...segments, property.name],\n          flags,",
-    "info('struct')\n    for (const property of inner.propertySignatures) {\n      if (typeof property.name === 'string') {\n        readShape(\n          property.type,\n          [...segments, property.name],\n          above,",
+    "    info('struct', {\n      nan: astMayHoldNaN(inner),\n      text: { minLength: 0, maxLength: Infinity, nulFree: astNulFree(inner), modelled: true },\n    })\n    for (const property of inner.propertySignatures) {\n      if (typeof property.name === 'string') {\n        readShape(\n          property.type,\n          [...segments, property.name],\n          flags,",
+    "    info('struct', {\n      nan: astMayHoldNaN(inner),\n      text: { minLength: 0, maxLength: Infinity, nulFree: astNulFree(inner), modelled: true },\n    })\n    for (const property of inner.propertySignatures) {\n      if (typeof property.name === 'string') {\n        readShape(\n          property.type,\n          [...segments, property.name],\n          above,",
     proveTests,
   ),
   mutation(
@@ -106,8 +106,8 @@ export default [
   mutation(
     'an integer bound that is a fraction is handed to the solver as an integer',
     '../src/prove/lowerContext.ts',
-    'guard(whole ? made.ge(val(Math.floor(bound) + 1)) : made.gt(val(bound)))',
-    'guard(made.gt(whole ? z3.Int.val(bound) : val(bound)))',
+    'guard(made.ge(val(Math.floor(info.exclusiveMin.value) + 1)))',
+    'guard(made.gt(z3.Int.val(info.exclusiveMin.value)))',
     proveTests,
   ),
   mutation(

@@ -10,7 +10,14 @@ import type { Schema, SchemaAST } from 'effect'
 import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
 import { rootOf, withRoot } from './pathRoot.js'
-import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
+import {
+  findHoldPlanOf,
+  holdOptionAst,
+  readOf,
+  schemaOf,
+  type PathRead,
+  type PathSchema,
+} from './pathSchema.js'
 import { readAt, storeAt } from './pathStore.js'
 
 export { optionInner } from './absenceShape.js'
@@ -28,6 +35,7 @@ export { EVERY, isPrefix, meets, sameSegment } from './pathSegments.js'
 // The held-value protocol a collection's own module reads through (a keyed list, a declared set):
 // how a value is held, and reading and storing a value at a path's segments.
 export { HeldListId, isHeldList, readable, readAt, storeAt, type HeldList } from './pathStore.js'
+export { FieldHoldKey, readFieldHoldDescriptor } from './nodeKey.js'
 
 export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr') // global: a term built by one copy of the package is recognised by another only through this shared key
 export const PathTypeId: unique symbol = Symbol.for('metakit/Path') // global: same reason as ExprTypeId
@@ -123,6 +131,12 @@ const UnderOption: unique symbol = Symbol.for('metakit/Path.underOption') // glo
 export const underOption = (path: object): boolean =>
   (path as { readonly [UnderOption]?: boolean })[UnderOption] === true
 
+/** Unstripped Schema AST before `readerAst`, carried so `Path.set` rebuilds all held forms. */
+const RawAstKey: unique symbol = Symbol.for('metakit/Path.rawAst') // global: same reason as HoldsOption
+
+const rawAstOf = (path: object): Option.Option<SchemaAST.AST> =>
+  Option.fromUndefinedOr((path as { readonly [RawAstKey]?: SchemaAST.AST })[RawAstKey])
+
 /** A `Path` over `read`, what was read of its Schema; none for a path of raw segments. */
 const carrier = <Env, A>(
   segments: ReadonlyArray<string>,
@@ -133,6 +147,7 @@ const carrier = <Env, A>(
 ): Path<Env, A> => {
   const frozen = Object.freeze([...segments])
   const ast = Option.map(read, ({ ast }) => ast)
+  const rawAst = Option.isSome(read) ? (read.value.rawAst ?? read.value.ast) : undefined
   const node = Node.Path({
     segments: frozen,
     ast,
@@ -145,6 +160,7 @@ const carrier = <Env, A>(
     [PathTypeId]: undefined as never,
     [HoldsOption]: Option.exists(read, ({ option }) => option),
     [UnderOption]: under,
+    ...(rawAst === undefined ? {} : { [RawAstKey]: rawAst }),
     node,
     segments: frozen,
     ast,
@@ -184,7 +200,11 @@ export function compose<Outer, Mid, Inner>(
   return withRoot(
     carrier<Outer, Inner>(
       [...outer.segments, ...inner.segments],
-      Option.map(inner.ast, ast => ({ ast, option: holdsOption(inner) })),
+      Option.map(inner.ast, ast => ({
+        ast,
+        rawAst: Option.getOrUndefined(rawAstOf(inner)),
+        option: holdsOption(inner),
+      })),
       outer.node.bound,
       underOption(outer) || holdsOption(outer) || underOption(inner),
       inner.node.set as PathRead['set'],
@@ -238,6 +258,31 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
       const next = readAt([path.segments[index]!], current, false)
       if (Option.isNone(next)) break
       current = next.value
+    }
+  }
+  const root = rootOf(path)
+  const rawAst = rawAstOf(path)
+  const planAst = Option.isSome(root) ? root.value.ast : Option.getOrUndefined(rawAst)
+  if (planAst !== undefined) {
+    const prevOpt = path.segments.length === 0 ? Option.some(env) : readAt(path.segments, env, false)
+    const prevVal = Option.getOrUndefined(prevOpt)
+    const holdPlanOf = findHoldPlanOf(planAst)
+    if (holdPlanOf !== undefined) {
+      const targetSegs = Option.isSome(root) ? path.segments : []
+      const plan = holdPlanOf(planAst, targetSegs)
+      if (Option.isSome(plan)) {
+        const held = plan.value.hold(value, prevVal, env, false)
+        if (Node.isRefusal(held)) throw new Error(`[metakit] Path.set: ${held.detail}`)
+        if (Option.isSome(prevOpt) && Object.is(prevOpt.value, held)) return env
+        // cast: a write at a place copies `env`'s own shape with one value replaced
+        return (path.segments.length === 0 ? held : storeAt(path.segments, env, held)) as Env
+      }
+    }
+    if (Option.isSome(rawAst)) {
+      const held = holdOptionAst(value, rawAst.value, prevVal)
+      if (Option.isSome(prevOpt) && Object.is(prevOpt.value, held)) return env
+      // cast: a write at a place copies `env`'s own shape with one value replaced
+      return (path.segments.length === 0 ? held : storeAt(path.segments, env, held)) as Env
     }
   }
   if (path.node.set !== undefined) {
@@ -401,12 +446,14 @@ const rootedAccessor = <Env, A>(
     Option.flatMap(schema, ({ field }) => field(name))
   const declares = (name: string): boolean => Option.isSome(fieldOf(name))
   const children = new Map<string, PathAccessor<Env, unknown>>() // state: this accessor's own child accessors, kept so a path read twice is one object; it dies with the accessor
+  const baseRawAst = rawAstOf(base)
   const target: Record<PropertyKey, unknown> = withRoot(
     Object.assign(Object.create(pathProto), {
       [ExprTypeId]: base[ExprTypeId],
       [PathTypeId]: base[PathTypeId],
       [HoldsOption]: holdsOption(base),
       [UnderOption]: underOption(base),
+      ...(Option.isSome(baseRawAst) ? { [RawAstKey]: baseRawAst.value } : {}),
       [ElementKey]: element,
       segments: base.segments,
       ast: base.ast,

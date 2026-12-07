@@ -203,8 +203,8 @@ const checker = [
     conformance,
     'a path that is not null is taken to hold no NaN',
     '../src/abstract/opsDecide.ts',
-    'if (literal === null) {\n    state.markNotNull(term)',
-    'if (literal === null) {\n    state.markValued(term)',
+    "  if (literal === null) {\n    if (!Node.$is('Path')(term) && !Node.$is('Lit')(term)) state.drop('unsupported', 'eq.is')\n    state.markNotNull(term)",
+    "  if (literal === null) {\n    if (!Node.$is('Path')(term) && !Node.$is('Lit')(term)) state.drop('unsupported', 'eq.is')\n    state.markValued(term)",
   ),
 ]
 
