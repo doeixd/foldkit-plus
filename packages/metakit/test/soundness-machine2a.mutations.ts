@@ -123,10 +123,12 @@ export default [
   mutation(
     'H11(1): isAuthorizedChildWrite accepts Opaque writes at place.at',
     'machineMake.ts',
-    `    Opaque: () => false,
-    Rows: () => false,`,
-    `    Opaque: () => true,
-    Rows: () => false,`,
+    `        Option.exists(place.machine.start, start => plainEqual(plainHeld(value), plainHeld(start))),
+      ),
+    Opaque: () => false,`,
+    `        Option.exists(place.machine.start, start => plainEqual(plainHeld(value), plainHeld(start))),
+      ),
+    Opaque: () => true,`,
   ),
   mutation(
     'H11(1): oneWriter skips non-opaque ancestor overwrite check',

@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: '../src/kitRef.ts',
-        find: '    return isRef(that) && this[RefToken] === (that as RefInternal)[RefToken] && this.name === that.name',
-        replace: '    return isRef(that) && this.owner === that.owner && this.name === that.name',
+        find: '      isRef(that) && this[RefToken] === (that as RefInternal)[RefToken] && this.name === that.name',
+        replace: '      isRef(that) && this.owner === that.owner && this.name === that.name',
       },
     ],
     tests: kitTests,

@@ -317,10 +317,9 @@ export default [
     name: 'a compiled machine finds an arm by its tag unread as text',
     edits: [
       {
-        file: lower,
-        find: "J.invoke(J.member(J.name('Object'), 'hasOwn'), [table, tag]),",
-        replace:
-          "J.invoke(J.member(J.invoke(J.member(J.name('Object'), 'keys'), [table]), 'includes'), [tag]),",
+        file: '../src/loweredStep.ts',
+        find: '!Object.hasOwn(table, tag as PropertyKey)',
+        replace: '!Object.keys(table).includes(tag as string)',
       },
     ],
     tests,

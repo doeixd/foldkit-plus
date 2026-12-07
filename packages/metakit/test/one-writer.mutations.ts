@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file,
-        find: "rows.fold.id === 'keep' &&",
-        replace: "(rows.fold.id === 'keep' || rows.fold.id === 'patch') &&",
+        find: "!keepAllRows &&\n      rows.fold.id === 'keep' &&",
+        replace: "!keepAllRows &&\n      (rows.fold.id === 'keep' || rows.fold.id === 'patch') &&",
       },
     ],
     tests,
@@ -45,8 +45,8 @@ export default [
     edits: [
       {
         file,
-        find: "rows.fold.id === 'keep' &&",
-        replace: 'false &&',
+        find: "!keepAllRows &&\n      rows.fold.id === 'keep' &&",
+        replace: '!keepAllRows &&\n      false &&',
       },
     ],
     tests,
