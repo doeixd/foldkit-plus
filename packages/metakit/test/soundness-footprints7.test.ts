@@ -30,21 +30,21 @@ describe('H1: a write is compared with a read only when they share a root', () =
     expect(evalNode(overN.node, before)).toBe(1)
     expect(evalNode(overN.node, after)).toBe(2)
     const writes = Graph.ofState(footprint).writes
-    expect(Graph.disjoint(writes, Graph.readsOf(overN, Graph.Root.State))).toBe(false)
-    expect(Graph.disjoint(writes, Graph.readsOf(overM, Graph.Root.State))).toBe(true)
-    expect(Graph.writesOverlapReads(writes, Graph.readsOf(overN, Graph.Root.State))).toBe(true)
-    expect(Graph.writesOverlapReads(writes, Graph.readsOf(overM, Graph.Root.State))).toBe(false)
+    expect(Graph.disjoint(writes, Graph.readsOf(overN, S))).toBe(false)
+    expect(Graph.disjoint(writes, Graph.readsOf(overM, S))).toBe(true)
+    expect(Graph.writesOverlapReads(writes, Graph.readsOf(overN, S))).toBe(true)
+    expect(Graph.writesOverlapReads(writes, Graph.readsOf(overM, S))).toBe(false)
   })
 
   it('finds it for an expression over the environment too', () => {
     const env = Expr.in({ state: S }, ({ state }) => Num.add(state.n, 0))
     const other = Expr.in({ state: S }, ({ state }) => Num.add(state.m, 0))
-    expect(Graph.disjoint(footprint.writes, Graph.readsOf(env, Graph.Root.Env))).toBe(false)
-    expect(Graph.disjoint(footprint.writes, Graph.readsOf(other, Graph.Root.Env))).toBe(true)
+    expect(Graph.disjoint(footprint.writes, Graph.readsOf(env, { state: S }))).toBe(false)
+    expect(Graph.disjoint(footprint.writes, Graph.readsOf(other, { state: S }))).toBe(true)
   })
 
   it('refuses a write rooted at the environment against a read rooted at the state', () => {
-    const reads = Graph.readsOf(overN, Graph.Root.State)
+    const reads = Graph.readsOf(overN, S)
     // @ts-expect-error rooted differently: convert the footprint with Graph.ofState first
     expect(() => Graph.disjoint(footprint.writes, reads)).toThrow(/Graph\.ofState/)
     // @ts-expect-error rooted differently: convert the footprint with Graph.ofState first
@@ -54,7 +54,7 @@ describe('H1: a write is compared with a read only when they share a root', () =
   it('refuses the other way round', () => {
     const reads = Graph.readsOf(
       Expr.in({ state: S }, ({ state }) => state.n),
-      Graph.Root.Env,
+      { state: S },
     )
     const writes = Graph.ofState(footprint).writes
     // @ts-expect-error rooted differently: convert the footprint with Graph.ofState first
@@ -63,13 +63,14 @@ describe('H1: a write is compared with a read only when they share a root', () =
 
   it('refuses a path of the other root in Graph.access', () => {
     const reads = Graph.ofState(footprint).reads
-    expect(Graph.access(reads, p.n, Graph.Root.State)._tag).toBe('Must')
-    // @ts-expect-error the path is declared relative to the environment, the reads to the state
-    expect(() => Graph.access(reads, p.n, Graph.Root.Env)).toThrow(/Graph\.access/)
+    expect(Graph.access(reads, p.n, S)._tag).toBe('Must')
+    const envPath = Path.forEnv({ state: S }).state.n
+    // @ts-expect-error the path is relative to the environment, the reads to the state
+    expect(() => Graph.access(reads, envPath, { state: S })).toThrow(/Graph\.access/)
   })
 
   it('refuses a value built without the types, whose root is missing or wrong', () => {
-    const reads = Graph.readsOf(overN, Graph.Root.State)
+    const reads = Graph.readsOf(overN, S)
     // @ts-expect-error a place carries no root, so a bare Writes names none
     expect(() => Graph.disjoint({ must: [['n']], may: [] }, reads)).toThrow(/Graph\.disjoint/)
     const written = { root: 'state', must: [['n']], may: [] }
@@ -93,9 +94,11 @@ describe('H1: a write is compared with a read only when they share a root', () =
     expect(Graph.ofState(inState)).toEqual(inState)
   })
 
-  it('carries a root per call, so one expression read at two roots keeps both', () => {
-    expect(Graph.readsOf(overN, Graph.Root.State).root).toBe(Graph.Root.State)
-    expect(Graph.readsOf(overN, Graph.Root.Env).root).toBe(Graph.Root.Env)
-    expect(Graph.readsOf(overN, Graph.Root.State).root).toBe(Graph.Root.State)
+  it('carries a root per call, so one walk read at two roots keeps both', () => {
+    const raw = Expr.fromNode<unknown, number>(Path.make<unknown, number>(['state', 'n']).node)
+    const Wrapper = Schema.Struct({ state: S })
+    expect(Graph.readsOf(raw, Wrapper).root).toBe(Graph.Root.State)
+    expect(Graph.readsOf(raw, { state: S }).root).toBe(Graph.Root.Env)
+    expect(Graph.readsOf(raw, Wrapper).root).toBe(Graph.Root.State)
   })
 })

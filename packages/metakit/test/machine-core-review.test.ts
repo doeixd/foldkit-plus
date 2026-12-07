@@ -161,7 +161,7 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     expectedDisjoint: boolean,
   ) => {
     const fp = Transition.footprint(tx)
-    const reads = Graph.readsOf(expr, Graph.Root.Env)
+    const reads = Graph.readsOf(expr, { state: FpState })
     const disj = Graph.disjoint(fp.writes, reads)
     const stepped = Result.getOrThrow(Transition.step(tx, fp0, input))
     const before = Expr.evalResult(expr, { state: fp0 })
@@ -204,7 +204,14 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       Expr.evalResult(expr, { state, input: { qty: 4 }, supplied: {} })
     expect(valueAt(stepped.state)).not.toEqual(valueAt(fp0))
     expect(
-      Graph.disjoint(Transition.footprint(PatchAPrice).writes, Graph.readsOf(expr, Graph.Root.Env)),
+      Graph.disjoint(
+        Transition.footprint(PatchAPrice).writes,
+        Graph.readsOf(expr, {
+          state: FpState,
+          input: Option.getOrThrow(PatchAQty.inputSchema),
+          supplied: Schema.Struct({}),
+        }),
+      ),
     ).toBe(false)
     expect(
       Graph.disjoint(
@@ -263,7 +270,9 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     assertSound(PatchListAPrice, { price: 99 }, condSum, false)
     expect(
       Graph.Access.$is('Must')(
-        Graph.access(Graph.readsOf(condSum, Graph.Root.Env), $.state.useA, Graph.Root.Env),
+        Graph.access(Graph.readsOf(condSum, { state: FpState }), $.state.useA, {
+          state: FpState,
+        }),
       ),
     ).toBe(true)
   })
@@ -629,7 +638,10 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       r => Eq.is(r.id, 'b'),
       r => r.id,
     )
-    const findOverPlacedReads = Graph.readsOf(findOverPlacedWrite, Graph.Root.Env)
+    const findOverPlacedReads = Graph.readsOf(findOverPlacedWrite, {
+      state: FpState,
+      input: Schema.Struct({ id: Schema.String, v: Schema.Number }),
+    })
     const findOverPlacedFlat = readsAt(Graph.Root.Env, Expr.reads(findOverPlacedWrite))
     const moveProbeInputs: ReadonlyArray<{
       readonly key: readonly [string, string]
@@ -740,7 +752,7 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
           expect(Node.isRefusal(afterVal)).toBe(Node.isRefusal(beforeVal))
         }
         for (const term of derivedTerms) {
-          const reads = Graph.readsOf(term.expr, Graph.Root.Env)
+          const reads = Graph.readsOf(term.expr, { state: FpState })
           checked++
           if (Graph.disjoint(writes, reads)) {
             disjointChecked++

@@ -11,7 +11,7 @@ import {
   of,
   ofState,
   readPaths,
-  readsOf,
+  readsAt,
   Root,
   stateWritePaths,
   writePaths,
@@ -66,6 +66,7 @@ export {
   writePaths,
   writesOverlapReads,
   type Footprint,
+  type Over,
   type RootMismatch,
   type SameRoot,
   type Place,
@@ -145,7 +146,7 @@ export const analyze = <
 
   const readers: Array<ReaderNode<keyof Bindings & string>> = []
   for (const id of bindingIds) {
-    const r = readPaths(readsOf(bindings[id]!, Root.State))
+    const r = readPaths(readsAt(bindings[id]!.node, Root.State))
     bindingReadsMap[id] = r
     if (Option.isNone(r)) {
       unboundedModel = true

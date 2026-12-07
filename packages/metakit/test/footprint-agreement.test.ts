@@ -474,7 +474,7 @@ describe('a footprint agrees with the steps it describes', () => {
           each => Bool.and(Eq.is(each.tenant, 'acme'), Eq.is(each.product, product)),
           each => each.qty,
         ),
-        Graph.Root.State,
+        Warehouse,
       )
     const writes = Graph.ofState(Transition.footprint(patchOne)).writes
     expect(Graph.disjoint(writes, readsFor(2))).toBe(true)

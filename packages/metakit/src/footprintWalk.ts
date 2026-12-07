@@ -2,13 +2,15 @@
  * Walking expressions and folds for read dependencies, separating what a fold's
  * source expression reads from the list places that supply its elements.
  */
-import { Option, SchemaAST } from 'effect'
+import { Option, Schema, SchemaAST } from 'effect'
 import { pinOf } from './keyedPin.js'
 import * as Node from './node.js'
 import { keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
 import * as Path from './path.js'
+import type { EnvOf, Expr } from './path.js'
+import { schemaOf } from './pathSchema.js'
 import { EVERY } from './pathSegments.js'
-import { Dynamic, type Place, type Root } from './place.js'
+import { Dynamic, Root, type Place } from './place.js'
 
 /**
  * Places always read or possibly read, relative to `root`. An absent `may`
@@ -473,22 +475,123 @@ export const collector = () => {
   }
 }
 
-const exprMemo = new WeakMap<Node.Node, Partial<Record<Root, Reads<Root>>>>() // state: reads cached by immutable node identity and root
+const exprMemo = new WeakMap<Node.Node, Reads<'env'>>() // state: reads cached by immutable node identity; the root is relabelled per call
+
+/** The reads of `node` relative to `root`, which the caller vouches for (a binding typed over the state). */
+export const readsAt = <R extends Root>(node: Node.Node, root: R): Reads<R> => {
+  let walked = exprMemo.get(node)
+  if (walked === undefined) {
+    const found = collector()
+    walk(node, true, false, new Map(), found.out, found.unknown)
+    walked = found.reads(Root.Env)
+    exprMemo.set(node, walked)
+  }
+  return { ...walked, root }
+}
 
 /**
- * The dependencies of an expression, as places relative to `root`: the
- * environment the expression was built over (`Root.Env` for `Expr.in({ state })`,
- * `Root.State` for one over the state alone). The walk reads the same places
- * either way; `root` is what a later comparison checks.
+ * What an expression or a path is read over, as it was built: the state's
+ * Schema (`Path.from(State)`), or the record of slices (`Expr.in({ state: State })`).
  */
-export const readsOf = <R extends Root>(expr: { readonly node: Node.Node }, root: R): Reads<R> => {
-  const byRoot = exprMemo.get(expr.node) ?? {}
-  const known = byRoot[root]
-  // cast: an entry cached under `root` was built with that root
-  if (known !== undefined) return known as Reads<R>
-  const found = collector()
-  walk(expr.node, true, false, new Map(), found.out, found.unknown)
-  const reads = found.reads(root)
-  exprMemo.set(expr.node, { ...byRoot, [root]: reads })
-  return reads
+export type Over = Schema.Top | Readonly<Record<string, Schema.Top>>
+
+const isAnchoredAt = (rootAst: SchemaAST.AST, at: ReadonlyArray<string>, ast: SchemaAST.AST) => {
+  if (at.length === 0) return rootAst === ast
+  let current = Option.some(schemaOf(rootAst))
+  for (const segment of at) current = Option.flatMap(current, found => found.field(segment))
+  return Option.exists(current, found => found.rawAst === ast || found.ast === ast)
 }
+
+/** Each read of the environment `node` makes: its segments, and the Schema root it was built from. */
+const freeReads = (
+  node: Node.Node,
+  each: (segments: ReadonlyArray<string>, anchor: Node.PathRoot | undefined) => void,
+): void => {
+  const seen = new Set<Node.Node>()
+  const visit = (current: Node.Node): void => {
+    if (seen.has(current)) return
+    seen.add(current)
+    Node.$match(current, {
+      Lit: () => {},
+      Path: path => {
+        if (path.bound === undefined) each(path.segments, path.root)
+      },
+      Call: ({ args }) => args.forEach(visit),
+      If: ({ cond, then, otherwise }) => [cond, then, otherwise].forEach(visit),
+      Match: ({ on, cases, otherwise }) => {
+        visit(on)
+        for (const [, arm] of cases) visit(arm)
+        Option.map(otherwise, visit)
+      },
+      Opaque: ({ reads }) => {
+        for (const segments of Option.getOrElse(reads, () => [])) each(segments, undefined)
+      },
+      Rows: rows => {
+        visit(Node.rowsSource(rows.over))
+        Node.rowsBody(rows).forEach(visit)
+      },
+    })
+  }
+  visit(node)
+}
+
+/**
+ * The root `over` gives, once every read of `node` is shown to start there.
+ * Over a state, a read built from a Schema must have been built from `over`'s
+ * (or a part of it), and one built from raw segments must start at one of its
+ * fields. Over an environment, a read must start at one of its slices, and one
+ * built from a Schema under `state` (the slice a transition writes) must have
+ * been built from that slice's: a lifted part of the state that happens to be
+ * named `state` is not the slice. Other slices are only named, since no write
+ * reaches them (a lifted step's input is a Schema of its own). A call whose
+ * types were bypassed is refused here.
+ */
+const rootOver = (call: string, node: Node.Node, over: Over): Root => {
+  const state = Schema.isSchema(over)
+  const slices: Readonly<Record<string, Schema.Top>> = state ? {} : over
+  freeReads(node, (segments, anchor) => {
+    const fits = state
+      ? anchor === undefined
+        ? segments.length === 0 || Option.isSome(schemaOf(over.ast).field(segments[0]!))
+        : isAnchoredAt(over.ast, anchor.at, anchor.ast)
+      : (() => {
+          const [slice, ...rest] = anchor?.at ?? segments
+          const schema =
+            slice !== undefined && Object.hasOwn(slices, slice) ? slices[slice] : undefined
+          return (
+            schema !== undefined &&
+            (anchor === undefined ||
+              slice !== 'state' ||
+              isAnchoredAt(schema.ast, rest, anchor.ast))
+          )
+        })()
+    if (!fits)
+      throw new Error(
+        `${call}: the expression reads "${segments.join('.')}", which does not start at ${state ? 'the state Schema given' : `a slice of { ${Object.keys(slices).join(', ')} }`}; pass what it was built over (the Schema of Path.from, or the record of Expr.in)`,
+      )
+  })
+  return state ? Root.State : Root.Env
+}
+
+/**
+ * The dependencies of an expression, as places relative to what it was built
+ * over: its state's Schema (`Path.from(State)`, places such as `['n']`) or the
+ * record of its slices (`Expr.in({ state: State })`, places such as
+ * `['state', 'n']`). The type of `over` must be the expression's environment,
+ * and each read must start there, or the call refuses.
+ */
+export function readsOf<S extends Schema.Top>(
+  expr: Expr<NoInfer<S['Type']>, unknown>,
+  over: S,
+): Reads<'state'>
+export function readsOf<Shape extends Readonly<Record<string, Schema.Top>>>(
+  expr: Expr<NoInfer<EnvOf<Shape>>, unknown>,
+  over: Shape,
+): Reads<'env'>
+export function readsOf(expr: { readonly node: Node.Node }, over: Over): Reads<Root> {
+  return readsAt(expr.node, rootOver('Graph.readsOf', expr.node, over))
+}
+
+/** The root a path built over `over` is relative to, once checked as `readsOf` checks an expression. */
+export const pathRoot = (path: { readonly node: Node.Node }, over: Over): Root =>
+  rootOver('Graph.access', path.node, over)

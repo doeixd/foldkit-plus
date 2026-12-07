@@ -111,7 +111,10 @@ describe('H1: eachPatchFold writeChecks are visible to expression, footprint, an
     expect(
       Graph.disjoint(
         Transition.footprint(ClearSubA).writes,
-        Graph.readsOf(outerTerm, Graph.Root.Env),
+        Graph.readsOf(outerTerm, {
+          state: State,
+          input: Option.getOrThrow(Parent.transitions.SetX.inputSchema),
+        }),
       ),
     ).toBe(false)
     expect(
@@ -203,7 +206,13 @@ describe('H1: eachPatchFold writeChecks are visible to expression, footprint, an
       ),
     ).toBe(true)
     expect(
-      Graph.disjoint(Transition.footprint(CloseA).writes, Graph.readsOf(outerTerm, Graph.Root.Env)),
+      Graph.disjoint(
+        Transition.footprint(CloseA).writes,
+        Graph.readsOf(outerTerm, {
+          state: UState,
+          input: Option.getOrThrow(UParent.transitions.SetModeX.inputSchema),
+        }),
+      ),
     ).toBe(false)
     expect(
       Graph.writesOverlapReads(

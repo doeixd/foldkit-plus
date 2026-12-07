@@ -26,7 +26,7 @@ export default [
   ),
   edit(
     'access answers a path of the other root',
-    "  refuseMixed('Graph.access', reads.root, root)\n",
+    "  refuseMixed('Graph.access', reads.root, pathRoot(path, over))\n",
     '',
   ),
   edit(
@@ -50,9 +50,9 @@ export default [
     '      : { root: Root.Env, must: under(writes.must), may: under(writes.may) },',
   ),
   edit(
-    'readsOf serves the reads cached under another root',
-    '  const known = byRoot[root]\n',
-    '  const known = Object.values(byRoot)[0]\n',
+    'readsOf serves the reads cached under the root of the first walk',
+    '  return { ...walked, root }\n',
+    '  return walked as Reads<R>\n',
     '../src/footprintWalk.ts',
   ),
   edit(

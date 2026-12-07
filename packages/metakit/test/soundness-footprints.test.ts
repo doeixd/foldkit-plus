@@ -79,8 +79,8 @@ describe('H1: If key-declaration inheritance and unkeyed patch key rename', () =
         r => r.qty,
       ).node,
     )
-    const derived = {
-      node: Node.Rows({
+    const derived = Expr.fromNode(
+      Node.Rows({
         fold: findFold,
         over: Node.RowsOver.List({ list: chosen }),
         where: Option.some(
@@ -96,7 +96,7 @@ describe('H1: If key-declaration inheritance and unkeyed patch key rename', () =
         set: [],
         binder,
       }),
-    }
+    )
 
     const patchPlainQty = Transition.make({
       state: State,
@@ -116,7 +116,7 @@ describe('H1: If key-declaration inheritance and unkeyed patch key rename', () =
     expect(
       Graph.disjoint(
         Transition.footprint(patchPlainQty).writes,
-        Graph.readsOf(derived, Graph.Root.Env),
+        Graph.readsOf(derived, { state: State }),
       ),
     ).toBe(false)
   })
@@ -132,7 +132,7 @@ describe('H1: If key-declaration inheritance and unkeyed patch key rename', () =
       input: Input,
       apply: ({ state, input }) => [Transition.patch(state.plain, 'b', () => ({ flag: input.b }))],
     })
-    const reads = Graph.readsOf(derived, Graph.Root.Env)
+    const reads = Graph.readsOf(derived, { state: State })
     // Evaluation on plain = [{ id: 'b', flag: false }, { id: 'a', flag: true }] reads row 'b'.flag.
     expect(Graph.disjoint(Transition.footprint(patchPlainBFlag).writes, reads)).toBe(false)
     expect(reads.may).toEqual(
@@ -162,7 +162,10 @@ describe('H1: If key-declaration inheritance and unkeyed patch key rename', () =
       r => r.qty,
     )
     expect(
-      Graph.disjoint(Transition.footprint(patchB).writes, Graph.readsOf(withNull, Graph.Root.Env)),
+      Graph.disjoint(
+        Transition.footprint(patchB).writes,
+        Graph.readsOf(withNull, { state: State }),
+      ),
     ).toBe(true)
 
     const withSameKey = Arr.find(
@@ -173,7 +176,7 @@ describe('H1: If key-declaration inheritance and unkeyed patch key rename', () =
     expect(
       Graph.disjoint(
         Transition.footprint(patchB).writes,
-        Graph.readsOf(withSameKey, Graph.Root.Env),
+        Graph.readsOf(withSameKey, { state: State }),
       ),
     ).toBe(true)
   })
@@ -1440,14 +1443,14 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
         name,
         node: expr.node,
         evalTerm: (state: StateValue) => Expr.evalResult(expr, { state }),
-        readsOfTerm: Graph.readsOf(expr, Graph.Root.Env),
+        readsOfTerm: Graph.readsOf(expr, { state: State }),
         flatReads: Expr.reads(expr),
       })),
       {
         name: 'find(If(useKeyed, lines, patch(plain, a->b)), id=b).qty',
         node: mixedRenameFindNode,
         evalTerm: (state: StateValue) => evalNode(mixedRenameFindNode, { state }),
-        readsOfTerm: Graph.readsOf({ node: mixedRenameFindNode }, Graph.Root.Env),
+        readsOfTerm: Graph.readsOf(Expr.fromNode(mixedRenameFindNode), { state: State }),
         flatReads: Option.none(),
       },
       (() => {
@@ -1476,7 +1479,10 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
           node: placedFindNode,
           evalTerm: (state: StateValue) =>
             evalNode(placedFindNode, { state, input: { id: 'a', v: 7 }, supplied: {} }),
-          readsOfTerm: Graph.readsOf({ node: placedFindNode }, Graph.Root.Env),
+          readsOfTerm: Graph.readsOf(Expr.fromNode(placedFindNode), {
+            state: State,
+            input: Option.getOrThrow(PlacedSetSubX.inputSchema),
+          }),
           flatReads: readsOfNode(placedFindNode),
         }
       })(),

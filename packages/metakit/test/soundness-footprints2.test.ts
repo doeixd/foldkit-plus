@@ -1006,7 +1006,10 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
     const compiledEmitRec = Compile.transition(EmitRec)
     const { fn: loweredEmitRec } = await printed(compiledEmitRec)
 
-    const findReads = Graph.readsOf(findOverWrite, Graph.Root.Env)
+    const findReads = Graph.readsOf(findOverWrite, {
+      state: State,
+      input: Option.getOrThrow(Parent.transitions.SetX.inputSchema),
+    })
     const findFlat = Expr.reads(findOverWrite)
     const liftReads = Transition.footprint(LiftedSetX).reads
 

@@ -150,7 +150,7 @@ it('puts patches of rows apart when their keys differ in one known part', () => 
         each => Bool.and(Eq.is(each.tenant, 'a'), Eq.is(each.product, id)),
         each => each.qty,
       ),
-      Graph.Root.State,
+      State,
     )
   const writes = Graph.ofState(Transition.footprint(Patch)).writes
   expect(Graph.disjoint(writes, reads(2))).toBe(true)

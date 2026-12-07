@@ -1004,7 +1004,7 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
         const writes = Transition.footprint(tx).writes
         for (const term of allTerms) {
           checked++
-          const reads = Graph.readsOf(term, Graph.Root.Env)
+          const reads = Graph.readsOf(term, { state: State })
           const before = evalNode(term.node, { state })
           const after = evalNode(term.node, { state: stepped.success.state })
           const same = Equal.equals(before, after)

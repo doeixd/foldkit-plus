@@ -7,15 +7,19 @@ import {
   collector,
   declaredKeyOfList,
   keyOf,
+  pathRoot,
+  readsAt,
   readsOf,
   walk,
   walkRows,
   type Bound,
   type Found,
+  type Over,
   type Reads,
 } from './footprintWalk.js'
 import * as Node from './node.js'
 import { isOp } from './ops/eq.js'
+import type { EnvOf, Path } from './path.js'
 import { EVERY, meets } from './pathSegments.js'
 import { Dynamic, Root, type Place, type Segment } from './place.js'
 import { readsList, readsTargetOf } from './transitionPatch.js'
@@ -23,7 +27,7 @@ import type { Transition } from './transitionShape.js'
 import { Check } from './valueCheck.js'
 import { variantReads } from './variantWrite.js'
 
-export { Dynamic, Root, readsOf, type Place, type Reads, type Segment }
+export { Dynamic, Root, readsAt, readsOf, type Over, type Place, type Reads, type Segment }
 
 /**
  * What is written, relative to `root`: places assigned on every step taken,
@@ -391,15 +395,22 @@ const meet = (a: Place, b: Place): boolean => {
 }
 
 /**
- * Classify reads that overlap `path`, a path relative to `root`, which must be
- * the root of `reads` (`ofState` roots a footprint at the state).
+ * Classify reads that overlap `path`, built over `over` as `readsOf` takes it:
+ * the state's Schema for reads rooted at the state (`ofState` roots a
+ * footprint there), the record of slices for reads rooted at the environment.
  */
-export const access = <R extends Root, P extends Root>(
+export function access<R extends Root, S extends Schema.Top>(
   reads: Reads<R>,
-  path: { readonly segments: ReadonlyArray<string> },
-  root: P & SameRoot<R, P>,
-): Access => {
-  refuseMixed('Graph.access', reads.root, root)
+  path: Path<NoInfer<S['Type']>, unknown>,
+  over: S & SameRoot<R, 'state'>,
+): Access
+export function access<R extends Root, Shape extends Readonly<Record<string, Schema.Top>>>(
+  reads: Reads<R>,
+  path: Path<NoInfer<EnvOf<Shape>>, unknown>,
+  over: Shape & SameRoot<R, 'env'>,
+): Access
+export function access(reads: Reads<Root>, path: Path<never, unknown>, over: Over): Access {
+  refuseMixed('Graph.access', reads.root, pathRoot(path, over))
   const target: Place = path.segments
   if (reads.must.some(place => meet(place, target))) return Access.Must()
   if (
