@@ -10,6 +10,7 @@
 import { Option, Schema } from 'effect'
 import {
   isAnswerArm,
+  isClientArm,
   type AnswerTransitions,
   type ClientTransitions,
   type InputServicesOf,
@@ -109,7 +110,7 @@ export const messages = <State, Transitions extends Readonly<Record<string, unkn
   const known = builtMessages.get(machine)
   if (known !== undefined) return known as Messages<ClientTransitions<Transitions>>
   const arms = machine.transitions as Readonly<Record<string, ArmSchemas>>
-  const entries = Object.entries(arms).filter(([, arm]) => !isAnswerArm(arm))
+  const entries = Object.entries(arms).filter(([, arm]) => isClientArm(arm))
   const schema = buildSchema(entries, 'Machine.messages')
   builtMessages.set(machine, schema)
   // cast: one member per client arm, tagged by its key, with the arm's own input Schema and no supplied field

@@ -35,7 +35,7 @@ import {
   type Scope,
   type Unit,
 } from './compileScope.js'
-import type { Machine } from './machineTypes.js'
+import { isClientArm, type Machine } from './machineTypes.js'
 import * as Node from './node.js'
 import { declaredKeyOfAst } from './ops/arrKeyed.js'
 import * as Path from './path.js'
@@ -396,13 +396,18 @@ export const lowerTransition = (
   )
 }
 
-/** The module whose default export steps `machine` by a message `{ _tag, input, supplied? }`. */
+/** The module whose default export steps `machine` by a wire message `{ _tag, input }` and optional host `{ supplied }`. */
 export const lowerMachine = (
   machine: Machine<unknown, Readonly<Record<string, unknown>>>,
+  options?: { readonly clientOnly?: boolean },
 ): J.Module => {
   const unit = unitOf()
   const state = Option.some(machine.stateSchema.ast)
-  const arms = Object.entries(machine.transitions).map(([tag, transition]) => {
+  const clientOnly = options?.clientOnly === true
+  const entries = Object.entries(machine.transitions).filter(
+    ([, transition]) => !clientOnly || isClientArm(transition),
+  )
+  const arms = entries.map(([tag, transition]) => {
     if (!isTransition(transition))
       throw new Unlowerable({ at: tag, detail: 'the arm is not a transition' })
     try {
@@ -414,26 +419,18 @@ export const lowerMachine = (
     }
   })
   const table = hoist(unit, 'm', J.record(arms))
-  const tag = J.member(J.name('message'), '_tag')
   return moduleOf(
     unit,
     J.arrow(
-      ['state', 'message'],
+      ['state', 'message', 'options'],
       [
         J.returns(
-          J.choose(
-            J.invoke(J.member(J.name('Object'), 'hasOwn'), [table, tag]),
-            J.invoke(J.index(table, tag), [
-              J.name('state'),
-              J.member(J.name('message'), 'input'),
-              J.choose(
-                J.binary('in', J.value('supplied'), J.name('message')),
-                J.member(J.name('message'), 'supplied'),
-                J.record([]),
-              ),
-            ]),
-            J.invoke(use(unit, 'unknownMessage'), [tag]),
-          ),
+          J.invoke(use(unit, 'stepMachine'), [
+            table,
+            J.name('state'),
+            J.name('message'),
+            J.name('options'),
+          ]),
         ),
       ],
     ),

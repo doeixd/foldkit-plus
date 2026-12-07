@@ -11,7 +11,13 @@ import { executeModule, printModule, type Module } from './compileJs.js'
 import { lowerExpression, lowerMachine, lowerTransition } from './compileLower.js'
 import * as Lowered from './lowered.js'
 import * as LoweredStructured from './loweredStructured.js'
-import type { EmitOf, Machine, MessageOf } from './machineTypes.js'
+import type {
+  ClientTransitions,
+  EmitOf,
+  Machine,
+  SuppliedOf,
+  WireMessageOf,
+} from './machineTypes.js'
 import type { Expr } from './path.js'
 import type { Transition } from './transitionShape.js'
 
@@ -29,10 +35,48 @@ export type Step<State, Input, Emit = never, Supplied = never> = (
   ...supplied: SuppliedArg<Supplied>
 ) => Lowered.Outcome<Held<State>, Held<Emit>>
 
-/** A machine's step as a plain function of a message `{ _tag, input, supplied? }`. */
-export type MachineStep<State, Transitions extends Readonly<Record<string, unknown>>> = (
+type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
+  x: infer I,
+) => void
+  ? I
+  : never
+
+type NeededSuppliedUnion<Transitions extends Readonly<Record<string, unknown>>, M> = M extends {
+  readonly _tag: infer K extends keyof Transitions & string
+}
+  ? [keyof SuppliedOf<Transitions[K]>] extends [never]
+    ? never
+    : SuppliedOf<Transitions[K]>
+  : never
+
+type NeededSupplied<Transitions extends Readonly<Record<string, unknown>>, M> = [
+  NeededSuppliedUnion<Transitions, M>,
+] extends [never]
+  ? unknown
+  : UnionToIntersection<NeededSuppliedUnion<Transitions, M>>
+
+/** Options for a compiled machine step carrying host-provided `supplied` values. */
+export interface CompiledStepOptions<Supplied> {
+  readonly supplied: Held<Supplied>
+}
+
+/** Trailing arguments for stepping a compiled machine: `{ supplied }` is required whenever any arm in `M` declares supplied values. */
+export type CompiledStepArgs<Transitions extends Readonly<Record<string, unknown>>, M> = [
+  keyof NeededSupplied<Transitions, M>,
+] extends [never]
+  ? [options?: { readonly supplied?: never }]
+  : [options: CompiledStepOptions<NoInfer<NeededSupplied<Transitions, M>>>]
+
+type MessageKeys<M> = M extends unknown ? keyof M : never
+type HostSuppliedOnly<M> = 'supplied' extends MessageKeys<M> ? never : unknown
+
+/** A machine's step as a plain function of a wire message `{ _tag, input }` and optional host `{ supplied }`. */
+export type MachineStep<State, Transitions extends Readonly<Record<string, unknown>>> = <
+  M extends Held<WireMessageOf<Transitions>>,
+>(
   state: Held<State>,
-  message: Held<MessageOf<Transitions>>,
+  message: M & HostSuppliedOnly<NoInfer<M>>,
+  ...args: CompiledStepArgs<Transitions, M>
 ) => Lowered.Outcome<Held<State>, Held<EmitOf<Transitions>>>
 
 /** An expression as a plain function of its environment. */
@@ -84,7 +128,13 @@ export const transition = <State, Input, Emit, Supplied>(
   return withProgram(step, program)
 }
 
-/** `machine`'s step as a plain function of a message: each arm lowered as `transition` lowers one, read against the machine's state Schema. */
+/**
+ * `machine`'s step as a plain function of a wire message `{ _tag, input }` and
+ * optional host `{ supplied }` options (for trusted hosts and effect runners):
+ * each arm lowered as `transition` lowers one, read against the machine's state
+ * Schema. Refuses any message carrying a `supplied` property; for untrusted
+ * client/wire input use `Compile.machineClient`.
+ */
 export const machine = <State, Transitions extends Readonly<Record<string, unknown>>>(
   definition: Machine<State, Transitions>,
 ): MachineStep<State, Transitions> => {
@@ -92,6 +142,27 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
   const program = lowerMachine(definition as Machine<unknown, Readonly<Record<string, unknown>>>)
   // cast: executing `program` produces the machine's typed step over `Held` values
   const step = executeModule(program, Lowered, LoweredStructured) as MachineStep<State, Transitions>
+  return withProgram(step, program)
+}
+
+/**
+ * `machine`'s client-only step as a plain function of a wire message
+ * `{ _tag, input }` and optional host `{ supplied }` options: excludes `'answer'`
+ * and `'internal'` arms from both execution and emitted source, and refuses any
+ * message carrying a `supplied` property (matching `Machine.dispatchClient`).
+ */
+export const machineClient = <State, Transitions extends Readonly<Record<string, unknown>>>(
+  definition: Machine<State, Transitions>,
+): MachineStep<State, ClientTransitions<Transitions>> => {
+  // cast: the lowering reads a machine's parts whatever its types are
+  const program = lowerMachine(definition as Machine<unknown, Readonly<Record<string, unknown>>>, {
+    clientOnly: true,
+  })
+  // cast: executing `program` produces the machine's client-only typed step over `Held` values
+  const step = executeModule(program, Lowered, LoweredStructured) as MachineStep<
+    State,
+    ClientTransitions<Transitions>
+  >
   return withProgram(step, program)
 }
 

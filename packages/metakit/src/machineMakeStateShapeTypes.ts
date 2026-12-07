@@ -10,6 +10,7 @@ import type {
   AnswerArm,
   InputOf,
   InputServicesOf,
+  InternalArm,
   Machine,
   Placement,
   SuppliedOf,
@@ -177,8 +178,8 @@ type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) exten
  */
 export type ArmKind = 'phase' | 'placed' | 'given'
 
-/** Who may send an arm: `'client'` (decoded by `Machine.messages`) or `'answer'` (decoded by `Machine.answers` for the runner alone). */
-export type ArmOrigin = 'client' | 'answer'
+/** Who may send an arm: `'client'` (decoded by `Machine.messages`), `'answer'` (decoded by `Machine.answers` for the runner alone), or `'internal'` (excluded from both). */
+export type ArmOrigin = 'client' | 'answer' | 'internal'
 
 /**
  * What the type of an arm of a machine that declares its states records,
@@ -209,7 +210,11 @@ type SpecOf<
   T,
   Kind extends ArmKind,
   Input = InputOf<T>,
-  Origin extends ArmOrigin = T extends AnswerArm ? 'answer' : 'client',
+  Origin extends ArmOrigin = T extends AnswerArm
+    ? 'answer'
+    : T extends InternalArm
+      ? 'internal'
+      : 'client',
 > = ArmSpec<Input, TransitionEmit<T>, SuppliedOf<T>, InputServicesOf<T>, Kind, Origin>
 
 /** The arm a spec describes, over the machine's `State`, named `K`. */
@@ -226,7 +231,7 @@ export type ArmFrom<State, Names extends string, S, K extends string> = (S exten
       : Kind extends 'placed'
         ? Transition<State, I, E, Sup, R> & { readonly place: Placement }
         : Transition<State, I, E, Sup, R>) &
-      (Origin extends 'answer' ? AnswerArm : unknown)
+      (Origin extends 'answer' ? AnswerArm : Origin extends 'internal' ? InternalArm : unknown)
   : never) & { readonly name: K }
 
 /**
@@ -248,7 +253,7 @@ export interface StatesMachine<
   readonly _specs?: () => Specs
 }
 
-/** The specs of a machine's own transitions, marking those in `AnswerTags` as `'answer'`. */
+/** The specs of a machine's own transitions, marking those in `AnswerTags` as `'answer'` and `InternalArm`s as `'internal'`. */
 export type OwnSpecs<Own, AnswerTags extends string = never> = {
   readonly [K in keyof Own & string]: ArmSpec<
     InputOf<Own[K]>,
@@ -256,7 +261,7 @@ export type OwnSpecs<Own, AnswerTags extends string = never> = {
     SuppliedOf<Own[K]>,
     InputServicesOf<Own[K]>,
     Own[K] extends { readonly phaseEdges: unknown } ? 'phase' : 'given',
-    K extends AnswerTags ? 'answer' : 'client'
+    K extends AnswerTags ? 'answer' : Own[K] extends InternalArm ? 'internal' : 'client'
   >
 }
 

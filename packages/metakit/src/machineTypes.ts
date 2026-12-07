@@ -69,10 +69,19 @@ export interface AnswerArm {
   readonly answerStates: ReadonlyArray<string>
 }
 
-/** Only the arms a client may send (excluding arms that answer a state's running work). */
+/**
+ * Marker carried by an internal arm (parent-triggered reactions not callable
+ * from outside). Excluded from both `Machine.messages` and `Machine.answers`
+ * and refused by `Machine.dispatchClient` and `Compile.machineClient`.
+ */
+export interface InternalArm {
+  readonly internal: true
+}
+
+/** Only the arms a client may send (excluding answer arms and internal arms). */
 export type ClientTransitions<Transitions extends Readonly<Record<string, unknown>>> = {
   readonly [
-    K in keyof Transitions & string as Transitions[K] extends AnswerArm ? never : K
+    K in keyof Transitions & string as Transitions[K] extends AnswerArm | InternalArm ? never : K
   ]: Transitions[K]
 }
 
@@ -182,12 +191,36 @@ export const answerStatesOf = (arm: unknown): Option.Option<ReadonlyArray<string
 /** Whether `arm` answers a state's running work rather than a client intent. */
 export const isAnswerArm = (arm: unknown): arm is AnswerArm => Option.isSome(answerStatesOf(arm))
 
+/** A frozen copy of `transition` marked as an internal arm, excluded from wire Schemas and client dispatch. */
+export const asInternal = <T extends object>(transition: T): T & InternalArm =>
+  Object.freeze(
+    Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, {
+      internal: true as const,
+    }),
+  )
+
+/** Whether `arm` is an internal arm (excluded from both `Machine.messages` and `Machine.answers`). */
+export const isInternalArm = (arm: unknown): arm is InternalArm =>
+  typeof arm === 'object' &&
+  arm !== null &&
+  'internal' in arm &&
+  (arm as { readonly internal?: unknown }).internal === true
+
+/** Whether `arm` is client-callable (neither an answer arm nor an internal arm). */
+export const isClientArm = (arm: unknown): boolean => !isAnswerArm(arm) && !isInternalArm(arm)
+
 /** Copy `from`'s answer-arm record onto `to` when `from` is an answer arm. */
 export const preserveAnswer = <T extends object>(from: unknown, to: T): T =>
   Option.match(answerStatesOf(from), {
     onNone: () => to,
     onSome: states => asAnswer(to, states),
   })
+
+/** Copy `from`'s answer or internal origin marker onto `to`. */
+export const preserveOrigin = <T extends object>(from: unknown, to: T): T => {
+  const withAnswer = preserveAnswer(from, to)
+  return isInternalArm(from) ? asInternal(withAnswer) : withAnswer
+}
 
 /** The placement an arm records, where it was lifted from a child machine. */
 export const placementOf = (arm: unknown): Option.Option<Placement> =>
@@ -237,5 +270,5 @@ export const withStateSchema = <State>(
         })
       : withPlace
   // cast: re-assembled arm has the same input/emit/supplied types as `arm`
-  return preserveAnswer(arm, withMeta) as unknown as AnyTransition<State>
+  return preserveOrigin(arm, withMeta) as unknown as AnyTransition<State>
 }

@@ -21,10 +21,12 @@ import type { Phase, PhaseEdges } from './machinePhaseTypes.js'
 import {
   armsOf,
   asAnswer,
+  asInternal,
+  isInternalArm,
   lowerStates,
   placed,
   placementOf,
-  preserveAnswer,
+  preserveOrigin,
   type AnyTransition,
   type Machine,
   type Placement,
@@ -64,7 +66,7 @@ const insideState = (
     }),
     Option.getOrThrow(placementOf(transition)),
   )
-  return preserveAnswer(transition, guarded)
+  return preserveOrigin(transition, guarded)
 }
 
 type AnyMachine = Machine<unknown, Readonly<Record<string, AnyTransition<unknown>>>>
@@ -258,104 +260,124 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
     input: Schema.Top,
     refs: ReadonlyArray<Ref>,
     conditions: ReadonlyArray<(paths: never) => unknown>,
-  ) => ({
-    when: (holds: (paths: never) => unknown) => leaving(input, refs, [...conditions, holds]),
-    to: (target: Ref, entry?: (paths: never) => object) => {
-      // cast: refs are this machine's phases, which phasesWith's builder takes; it reads either form of what a callback gives
-      const builder = (from as unknown as (...refs: ReadonlyArray<Ref>) => Builder)(...refs).input(
-        input,
-      )
-      const stays = refs.length === 1 && refs[0] === target
-      const outcome = (env: Paths) => {
-        const given = entry?.(pathsOf(env) as never) ?? {}
-        // A state with no members is entered by its name alone.
-        if (stays || Object.keys(config.states[target.name]!).length === 0) {
-          return { writes: changed(target.name, env, given) }
+    internal = false,
+  ) => {
+    const finish = (built: unknown): unknown =>
+      internal && typeof built === 'object' && built !== null ? asInternal(built) : built
+    return {
+      internal: () => leaving(input, refs, conditions, true),
+      when: (holds: (paths: never) => unknown) =>
+        leaving(input, refs, [...conditions, holds], internal),
+      to: (target: Ref, entry?: (paths: never) => object) => {
+        // cast: refs are this machine's phases, which phasesWith's builder takes; it reads either form of what a callback gives
+        const builder = (from as unknown as (...refs: ReadonlyArray<Ref>) => Builder)(
+          ...refs,
+        ).input(input)
+        const stays = refs.length === 1 && refs[0] === target
+        const outcome = (env: Paths) => {
+          const given = entry?.(pathsOf(env) as never) ?? {}
+          // A state with no members is entered by its name alone.
+          if (stays || Object.keys(config.states[target.name]!).length === 0) {
+            return { writes: changed(target.name, env, given) }
+          }
+          return { with: entered(target.name, given) }
         }
-        return { with: entered(target.name, given) }
-      }
-      if (conditions.length === 0) {
-        return builder.to(target, (env: Paths) => {
-          const made = outcome(env)
-          return 'writes' in made ? made.writes : made
-        })
-      }
-      return builder.choose((env: Paths) => [
-        {
-          when: wrap(
-            conditions
-              .map(holds => toNode(holds(pathsOf(env) as never) as ExprInput<never, unknown>))
-              .reduce((left, right) => Node.Call({ op: andOp, args: [left, right] })),
-          ),
-          to: target,
-          ...outcome(env),
-        },
-      ])
-    },
-    choose: (
-      alternatives: (paths: never) => ReadonlyArray<{
-        readonly when?: unknown
-        readonly otherwise?: true
-        readonly to: Ref
-        readonly with?: object
-      }>,
-    ) => {
-      // cast: refs are this machine's phases, which phasesWith's builder takes
-      const builder = (from as unknown as (...refs: ReadonlyArray<Ref>) => Builder)(...refs).input(
-        input,
-      )
-      return builder.choose((env: Paths) => {
-        const outerCond =
-          conditions.length === 0
-            ? Option.none<Node.Node>()
-            : Option.some(
+        if (conditions.length === 0) {
+          return finish(
+            builder.to(target, (env: Paths) => {
+              const made = outcome(env)
+              return 'writes' in made ? made.writes : made
+            }),
+          )
+        }
+        return finish(
+          builder.choose((env: Paths) => [
+            {
+              when: wrap(
                 conditions
                   .map(holds => toNode(holds(pathsOf(env) as never) as ExprInput<never, unknown>))
                   .reduce((left, right) => Node.Call({ op: andOp, args: [left, right] })),
-              )
-        const givenAlternatives = alternatives(pathsOf(env) as never)
-        let targets: string | undefined
-        return givenAlternatives.map((alt, index) => {
-          const stays = refs.length === 1 && refs[0] === alt.to
-          const given = alt.with ?? {}
-          const empty = Object.keys(config.states[alt.to.name]!).length === 0
-          const writes = stays || empty ? changed(alt.to.name, env, given) : []
-          const signature = JSON.stringify(stays ? writes.map(write => write.target) : [[]])
-          // The phase lowering can only express a fixed list of write targets.
-          targets ??= signature
-          if (targets !== signature) {
-            throw new Error(
-              '[metakit] Machine.states: choose needs the same write targets in every alternative',
-            )
-          }
-          const payload = stays || empty ? { writes } : { with: entered(alt.to.name, given) }
-          if ('otherwise' in alt) {
-            if (index !== givenAlternatives.length - 1) {
-              throw new Error('[metakit] Machine.states: otherwise must be the last alternative')
-            }
-            return Option.match(outerCond, {
-              onNone: () => ({ otherwise: true as const, to: alt.to, ...payload }),
-              onSome: outer => ({ when: wrap(outer), to: alt.to, ...payload }),
+              ),
+              to: target,
+              ...outcome(env),
+            },
+          ]),
+        )
+      },
+      choose: (
+        alternatives: (paths: never) => ReadonlyArray<{
+          readonly when?: unknown
+          readonly otherwise?: true
+          readonly to: Ref
+          readonly with?: object
+        }>,
+      ) => {
+        // cast: refs are this machine's phases, which phasesWith's builder takes
+        const builder = (from as unknown as (...refs: ReadonlyArray<Ref>) => Builder)(
+          ...refs,
+        ).input(input)
+        return finish(
+          builder.choose((env: Paths) => {
+            const outerCond =
+              conditions.length === 0
+                ? Option.none<Node.Node>()
+                : Option.some(
+                    conditions
+                      .map(holds =>
+                        toNode(holds(pathsOf(env) as never) as ExprInput<never, unknown>),
+                      )
+                      .reduce((left, right) => Node.Call({ op: andOp, args: [left, right] })),
+                  )
+            const givenAlternatives = alternatives(pathsOf(env) as never)
+            let targets: string | undefined
+            return givenAlternatives.map((alt, index) => {
+              const stays = refs.length === 1 && refs[0] === alt.to
+              const given = alt.with ?? {}
+              const empty = Object.keys(config.states[alt.to.name]!).length === 0
+              const writes = stays || empty ? changed(alt.to.name, env, given) : []
+              const signature = JSON.stringify(stays ? writes.map(write => write.target) : [[]])
+              // The phase lowering can only express a fixed list of write targets.
+              targets ??= signature
+              if (targets !== signature) {
+                throw new Error(
+                  '[metakit] Machine.states: choose needs the same write targets in every alternative',
+                )
+              }
+              const payload = stays || empty ? { writes } : { with: entered(alt.to.name, given) }
+              if ('otherwise' in alt) {
+                if (index !== givenAlternatives.length - 1) {
+                  throw new Error(
+                    '[metakit] Machine.states: otherwise must be the last alternative',
+                  )
+                }
+                return Option.match(outerCond, {
+                  onNone: () => ({ otherwise: true as const, to: alt.to, ...payload }),
+                  onSome: outer => ({ when: wrap(outer), to: alt.to, ...payload }),
+                })
+              }
+              const ownCond = toNode(alt.when as ExprInput<never, unknown>)
+              const combined = Option.match(outerCond, {
+                onNone: () => ownCond,
+                onSome: outer =>
+                  Node.If({
+                    cond: isTrue(outer),
+                    then: ownCond,
+                    otherwise: Node.Lit({ value: false }),
+                  }),
+              })
+              return { when: wrap(combined), to: alt.to, ...payload }
             })
-          }
-          const ownCond = toNode(alt.when as ExprInput<never, unknown>)
-          const combined = Option.match(outerCond, {
-            onNone: () => ownCond,
-            onSome: outer =>
-              Node.If({
-                cond: isTrue(outer),
-                then: ownCond,
-                otherwise: Node.Lit({ value: false }),
-              }),
-          })
-          return { when: wrap(combined), to: alt.to, ...payload }
-        })
-      })
-    },
-  })
+          }),
+        )
+      },
+    }
+  }
 
   const on = (input: Schema.Top) => ({
-    from: (...refs: ReadonlyArray<Ref>) => leaving(input, refs, []),
+    from: (...refs: ReadonlyArray<Ref>) => leaving(input, refs, [], false),
+    internal: () => ({
+      from: (...refs: ReadonlyArray<Ref>) => leaving(input, refs, [], true),
+    }),
   })
   const env = { state, on, from: on(Schema.Struct({})).from }
   // cast: the env is built for the spec the machine was given
@@ -394,10 +416,15 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
             `[metakit] Machine.make: state ${entry.state.name}.answers names a transition that is not one of this machine's own transitions`,
           )
         }
+        if (isInternalArm(arm)) {
+          throw new Error(
+            `[metakit] Machine.make: transition "${tag}" is internal and cannot answer state ${entry.state.name}`,
+          )
+        }
         if ('phaseEdges' in arm) {
           const edges = (arm as { readonly phaseEdges: PhaseEdges<unknown, unknown, string> })
             .phaseEdges.edges
-          if (!edges.every(edge => edge.from.includes(entry.state))) {
+          if (!edges.some(edge => edge.from.includes(entry.state))) {
             throw new Error(
               `[metakit] Machine.make: transition "${tag}" cannot answer state ${entry.state.name} because it does not leave ${entry.state.name}`,
             )
@@ -416,6 +443,22 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
         const list = answerStatesByTag.get(tag) ?? []
         if (!list.includes(entry.state.name)) list.push(entry.state.name)
         answerStatesByTag.set(tag, list)
+      }
+    }
+    for (const [tag, declaredStates] of answerStatesByTag) {
+      const arm = ownArms[tag]!
+      if ('phaseEdges' in arm) {
+        const edges = (arm as { readonly phaseEdges: PhaseEdges<unknown, unknown, string> })
+          .phaseEdges.edges
+        for (const edge of edges) {
+          for (const source of edge.from) {
+            if (!declaredStates.includes(source.name)) {
+              throw new Error(
+                `[metakit] Machine.make: transition "${tag}" leaves state ${source.name}, which does not declare it as an answer; declare ${source.name}.answers(transitions.${tag}) or split the transition`,
+              )
+            }
+          }
+        }
       }
     }
   }
@@ -450,7 +493,7 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
       : Object.fromEntries(
           Object.entries(member.transitions).map(([tag, transition]) => [
             tag,
-            preserveAnswer(
+            preserveOrigin(
               transition,
               placed(
                 // The machine's own Schema, so a lifted write knows the state that holds its place.

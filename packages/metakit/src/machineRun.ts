@@ -8,8 +8,9 @@
  */
 import { Option, Result } from 'effect'
 import type { ReaderOptions } from './expr.js'
+import { hostSuppliedOf, messageCarriesSupplied } from './loweredStep.js'
 import {
-  isAnswerArm,
+  isClientArm,
   type ClientTransitions,
   type EmitOf,
   type Machine,
@@ -74,15 +75,14 @@ const dispatchImpl = <State, Transitions extends Readonly<Record<string, unknown
   options: (ReaderOptions & { readonly supplied?: unknown }) | undefined,
   clientOnly: boolean,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
-  if ('supplied' in message) {
+  if (messageCarriesSupplied(message)) {
     return Result.fail(new Refused({ why: Why.Supplied() }))
   }
-  const supplied =
-    options !== undefined && Object.hasOwn(options, 'supplied') ? options.supplied : undefined
+  const supplied = hostSuppliedOf(options)
   return Option.match(armOf<State>(machine.transitions, message._tag), {
     onNone: () => Result.fail(new Refused({ why: Why.UnknownMessage({ tag: message._tag }) })),
     onSome: transition => {
-      if (clientOnly && isAnswerArm(transition)) {
+      if (clientOnly && !isClientArm(transition)) {
         return Result.fail(new Refused({ why: Why.UnknownMessage({ tag: message._tag }) }))
       }
       // cast: the arm `message._tag` names emits one of the permitted arms' records

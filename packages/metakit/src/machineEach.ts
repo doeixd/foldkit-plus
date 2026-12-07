@@ -8,10 +8,11 @@ import type * as Expr from './expr.js'
 import { empty as emptyKeyed, type Keyed, type KeyedArray } from './keyedList.js'
 import {
   armOf,
-  preserveAnswer,
+  preserveOrigin,
   type AnswerArm,
   type InputOf,
   type InputServicesOf,
+  type InternalArm,
   type Machine,
   type Placement,
   placed,
@@ -76,7 +77,11 @@ export interface EachLifted<
       readonly place: Placement
       /** The key this arm's input carries, which a placement around it reads. */
       readonly _placedKey?: () => KeyField
-    } & (Transitions[K] extends AnswerArm ? AnswerArm : unknown)
+    } & (Transitions[K] extends AnswerArm
+      ? AnswerArm
+      : Transitions[K] extends InternalArm
+        ? InternalArm
+        : unknown)
   }
 }
 
@@ -489,7 +494,7 @@ export const eachAt = <
       Object.entries(child.transitions).map(([tag, transition]) => [
         tag,
         armOf(
-          preserveAnswer(
+          preserveOrigin(
             transition,
             placed(
               liftEachTransition(

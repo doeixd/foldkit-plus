@@ -214,3 +214,43 @@ export const unknownMessage = (tag: string): Outcome<never, never> => ({
   ok: false,
   why: { _tag: 'UnknownMessage', tag },
 })
+
+/** Whether `message` carries a `supplied` property (own or inherited), refused on every machine step. */
+export const messageCarriesSupplied = (message: unknown): boolean =>
+  message !== null && typeof message === 'object' && 'supplied' in message
+
+/** Host-provided `supplied` from `options` (own property only), never from a message. */
+export const hostSuppliedOf = (options: unknown): unknown =>
+  options !== null &&
+  options !== undefined &&
+  typeof options === 'object' &&
+  Object.hasOwn(options, 'supplied')
+    ? (options as { readonly supplied?: unknown }).supplied
+    : undefined
+
+/**
+ * Steps a lowered machine's arm table: refuses any message carrying a `supplied`
+ * property, reads `supplied` only from host `options`, and steps the arm named
+ * by `message._tag` (own property of `table` only).
+ */
+export const stepMachine = (
+  table: Readonly<
+    Record<string, (state: unknown, input: unknown, supplied: unknown) => Outcome<unknown, unknown>>
+  >,
+  state: unknown,
+  message: unknown,
+  options?: unknown,
+): Outcome<unknown, unknown> => {
+  if (messageCarriesSupplied(message)) {
+    return { ok: false, why: { _tag: 'Supplied' } }
+  }
+  if (message === null || typeof message !== 'object') {
+    return unknownMessage(undefined as unknown as string)
+  }
+  const tag = (message as { readonly _tag?: unknown })._tag
+  if (typeof tag === 'symbol' || !Object.hasOwn(table, tag as PropertyKey)) {
+    return unknownMessage(tag as string)
+  }
+  const input = (message as { readonly input?: unknown }).input
+  return table[tag as string]!(state, input, hostSuppliedOf(options))
+}

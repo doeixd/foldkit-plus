@@ -18,7 +18,7 @@ export default [
   edit(
     'Machine.messages includes answer arms again',
     '../src/machineMessages.ts',
-    'const entries = Object.entries(arms).filter(([, arm]) => !isAnswerArm(arm))',
+    'const entries = Object.entries(arms).filter(([, arm]) => isClientArm(arm))',
     'const entries = Object.entries(arms)',
   ),
   edit(
@@ -48,20 +48,20 @@ export default [
   edit(
     'Machine.make accepts an answer transition that does not leave the declared state',
     '../src/machineMakeStates.ts',
-    'if (!edges.every(edge => edge.from.includes(entry.state))) {',
-    'if (false && !edges.every(edge => edge.from.includes(entry.state))) {',
+    'if (!edges.some(edge => edge.from.includes(entry.state))) {',
+    'if (false && !edges.some(edge => edge.from.includes(entry.state))) {',
   ),
   edit(
     'Machine.dispatch accepts message.supplied instead of refusing it',
     '../src/machineRun.ts',
-    "if ('supplied' in message) {",
-    "if (false && 'supplied' in message) {",
+    'if (messageCarriesSupplied(message)) {',
+    'if (false && messageCarriesSupplied(message)) {',
   ),
   edit(
     'Machine.dispatchClient accepts answer arms instead of refusing them',
     '../src/machineRun.ts',
-    'if (clientOnly && isAnswerArm(transition)) {',
-    'if (false && clientOnly && isAnswerArm(transition)) {',
+    'if (clientOnly && !isClientArm(transition)) {',
+    'if (false && clientOnly && !isClientArm(transition)) {',
   ),
   edit(
     'Transition.refusal leaks unlabeled mixed input+state conjuncts as a state oracle',

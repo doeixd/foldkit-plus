@@ -18,7 +18,14 @@ import type {
   StateValue,
 } from './machineMakeStateShapeTypes.js'
 import type { Phase, PhaseTransition } from './machinePhaseTypes.js'
-import type { AnyTransition, Arms, lowerStates, Machine, Placement } from './machineTypes.js'
+import type {
+  AnyTransition,
+  Arms,
+  InternalArm,
+  lowerStates,
+  Machine,
+  Placement,
+} from './machineTypes.js'
 import type { ExprInput } from './ops/core.js'
 import type { Path, PathAccessor, Read } from './path.js'
 import type { NoSupplied, TransitionEnv } from './transitionShape.js'
@@ -283,18 +290,28 @@ export type StateAlternatives<Shape extends StateShape, Input, L extends keyof S
 
 type ServicesOf<I extends Schema.Top> = I['DecodingServices'] | I['EncodingServices']
 
+type BuiltPhase<
+  Shape extends StateShape,
+  I extends Schema.Top,
+  Internal extends boolean,
+> = PhaseTransition<StateOf<Shape>, I['Type'], keyof Shape & string, ServicesOf<I>> &
+  (Internal extends true ? InternalArm : unknown)
+
 /** A transition leaving the states `L`, taking `input`: narrowed by `when`, built by `to` or `choose`. */
 export interface Leaving<
   Shape extends StateShape,
   I extends Schema.Top,
   L extends keyof Shape & string,
+  Internal extends boolean = false,
 > {
+  /** Mark this arm as internal (excluded from `Machine.messages`, `Machine.answers`, and client dispatch). */
+  readonly internal: () => Leaving<Shape, I, L, true>
   /** The same, taken only where `holds` is true of the state left and the input; several are all asked. */
   readonly when: (
     holds: (
       paths: StepPaths<Shape, I['Type'], L>,
     ) => ExprInput<Env<Shape, I['Type']>, boolean | null>,
-  ) => Leaving<Shape, I, L>
+  ) => Leaving<Shape, I, L, Internal>
   /**
    * The transition into `target`. Two signatures, not an optional callback:
    * an optional callback's type holds `undefined`, and TypeScript then
@@ -303,11 +320,11 @@ export interface Leaving<
   readonly to: {
     <N extends Bare<Shape, L>>(
       target: Phase<StateOf<Shape>, N, StateValue<Shape, N>>,
-    ): PhaseTransition<StateOf<Shape>, I['Type'], keyof Shape & string, ServicesOf<I>>
+    ): BuiltPhase<Shape, I, Internal>
     <Target extends Phase<StateOf<Shape>, keyof Shape & string, unknown>, R>(
       target: Target,
       entry: EntryFor<Shape, I['Type'], L, Target, R>,
-    ): PhaseTransition<StateOf<Shape>, I['Type'], keyof Shape & string, ServicesOf<I>>
+    ): BuiltPhase<Shape, I, Internal>
   }
   /**
    * One transition with several outcomes: the first alternative whose `when`
@@ -317,23 +334,29 @@ export interface Leaving<
    */
   readonly choose: (
     alternatives: (paths: StepPaths<Shape, I['Type'], L>) => StateAlternatives<Shape, I['Type'], L>,
-  ) => PhaseTransition<StateOf<Shape>, I['Type'], keyof Shape & string, ServicesOf<I>>
+  ) => BuiltPhase<Shape, I, Internal>
 }
 
 /** A state of the machine, as `from` and `to` take it. */
 type AnyState<Shape extends StateShape> = Phase<StateOf<Shape>, keyof Shape & string, unknown>
 
-type From<Shape extends StateShape, I extends Schema.Top> = <
+type From<Shape extends StateShape, I extends Schema.Top, Internal extends boolean = false> = <
   const Refs extends readonly [AnyState<Shape>, ...ReadonlyArray<AnyState<Shape>>],
 >(
   ...states: Refs
-) => Leaving<Shape, I, Refs[number]['name']>
+) => Leaving<Shape, I, Refs[number]['name'], Internal>
 
 /** What a machine's `transitions` and `start` are handed. */
 export interface StatesEnv<Shape extends StateShape> {
   readonly state: StateRefs<Shape>
   /** Transitions that take `input`. */
-  readonly on: <I extends Schema.Top>(input: I) => { readonly from: From<Shape, I> }
+  readonly on: <I extends Schema.Top>(
+    input: I,
+  ) => {
+    readonly from: From<Shape, I>
+    /** Mark this transition as internal (excluded from wire Schemas and client dispatch). */
+    readonly internal: () => { readonly from: From<Shape, I, true> }
+  }
   /** Transitions that take no input. */
   readonly from: From<Shape, Schema.Struct<{}>>
 }

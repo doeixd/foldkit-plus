@@ -14,13 +14,14 @@ import {
   lowerStates,
   placed,
   placementOf,
-  preserveAnswer,
+  preserveOrigin,
   withStateSchema,
   type AnswerArm,
   type AnyTransition,
   type Arms,
   type InputOf,
   type InputServicesOf,
+  type InternalArm,
   type Machine,
   type Placement,
   type SuppliedOf,
@@ -44,6 +45,7 @@ import { checkedState } from './machineStart.js'
 import * as Path from './path.js'
 import { assertLiftablePath, lift as liftTransition } from './transitionLift.js'
 import type * as Transition from './transitionShape.js'
+import { discriminantOf } from './unionDiscriminant.js'
 import { impossibleInState } from './variantWrite.js'
 import { plainHeld } from './writeHoldRun.js'
 
@@ -395,7 +397,7 @@ const isAuthorizedAncestorWrite = (
 ): boolean => {
   if (prefix.length === place.at.length) {
     return place.each
-      ? preservesEachList(node, place.at)
+      ? preservesEachList(node, place.at) && appendsValidRows(node, place)
       : isAuthorizedChildWrite(node, place, stateAst)
   }
   if (Node.$is('If')(node)) {
@@ -436,6 +438,60 @@ const isAuthorizedAncestorWrite = (
     const found = entries.value.find(([name]) => name === seg)
     if (found === undefined) return admitsOmission(stateAst, nextPrefix, place.state)
     return isAuthorizedAncestorWrite(found[1], nextPrefix, place, stateAst)
+  }
+  return false
+}
+
+/** Whether a root write entering `place.state` from a disjoint state validly initializes `place` (allowing Row 179 initial `Machine.each` rows in the row machine's start state). */
+const isAuthorizedEntryWrite = (
+  node: Node.Node,
+  prefix: ReadonlyArray<string>,
+  place: Placement,
+  stateAst: SchemaAST.AST,
+): boolean => {
+  if (prefix.length === place.at.length) {
+    return place.each
+      ? initializesEachList(node, place)
+      : isAuthorizedChildWrite(node, place, stateAst)
+  }
+  if (Node.$is('If')(node)) {
+    return (
+      isAuthorizedEntryWrite(node.then, prefix, place, stateAst) &&
+      isAuthorizedEntryWrite(node.otherwise, prefix, place, stateAst)
+    )
+  }
+  if (Node.$is('Match')(node)) {
+    return (
+      node.cases.every(([, arm]) => isAuthorizedEntryWrite(arm, prefix, place, stateAst)) &&
+      Option.match(node.otherwise, {
+        onNone: () => true,
+        onSome: arm => isAuthorizedEntryWrite(arm, prefix, place, stateAst),
+      })
+    )
+  }
+  if (isSameStatePath(node, prefix)) return true
+  if (prefix.length === 0 && Option.isSome(place.state)) {
+    const stateName = place.state.value
+    if (Option.exists(rootTagOf(node), tag => tag !== stateName)) return true
+  }
+  const seg = place.at[prefix.length]!
+  const nextPrefix = [...prefix, seg]
+  if (Node.$is('Lit')(node)) {
+    if (node.value === null) return admitsAbsence(stateAst, prefix, place.state)
+    if (typeof node.value !== 'object' || Array.isArray(node.value)) return false
+    if (!Object.hasOwn(node.value, seg)) return admitsOmission(stateAst, nextPrefix, place.state)
+    return isAuthorizedEntryWrite(
+      Node.Lit({ value: (node.value as Readonly<Record<string, unknown>>)[seg] }),
+      nextPrefix,
+      place,
+      stateAst,
+    )
+  }
+  const entries = recMakeEntries(node)
+  if (Option.isSome(entries)) {
+    const found = entries.value.find(([name]) => name === seg)
+    if (found === undefined) return admitsOmission(stateAst, nextPrefix, place.state)
+    return isAuthorizedEntryWrite(found[1], nextPrefix, place, stateAst)
   }
   return false
 }
@@ -495,12 +551,20 @@ const oneWriter = (
           write.target.length < place.at.length &&
           isPrefix(write.target, place.at) &&
           (containsOpaque(write.value.node) ||
-            !isAuthorizedAncestorWrite(write.value.node, write.target, place, stateAst))
+            !isAuthorizedAncestorWrite(write.value.node, write.target, place, stateAst)) &&
+          !(
+            write.target.length === 0 &&
+            Option.isSome(place.state) &&
+            !mayRunInState(shape, place.state) &&
+            !containsOpaque(write.value.node) &&
+            isAuthorizedEntryWrite(write.value.node, [], place, stateAst)
+          )
         ) {
           return true
         }
         if (!isPrefix(place.at, write.target)) return false
         if (write.target.length > place.at.length) return true
+        if (place.each && !appendsValidRows(write.value.node, place)) return true
         return place.each
           ? !preservesEachList(write.value.node, place.at)
           : !isAuthorizedChildWrite(write.value.node, place, stateAst)
@@ -571,6 +635,323 @@ const preservesEachList = (
       }),
   })
 
+interface StartConstraint {
+  readonly path: ReadonlyArray<string>
+  /** Required start phase literal at `path`, or none if the multi-state row machine declares no `start`. */
+  readonly required: Option.Option<string>
+}
+
+const readValueAt = (value: unknown, path: ReadonlyArray<string>): Option.Option<unknown> => {
+  let current = value
+  for (const seg of path) {
+    if (
+      current === null ||
+      typeof current !== 'object' ||
+      Array.isArray(current) ||
+      !Object.hasOwn(current, seg)
+    ) {
+      return Option.none()
+    }
+    current = (current as Readonly<Record<string, unknown>>)[seg]
+  }
+  return Option.some(current)
+}
+
+/** Collect start-state phase constraints and nested child placements for a `Machine.each` row machine. */
+const rowStartInfo = (rowMachine: Machine<unknown, Readonly<Record<string, unknown>>>) => {
+  const rowAst = rowMachine.stateSchema.ast
+  const constraints: Array<StartConstraint> = []
+  const seen = new Set<string>()
+  const addPath = (path: ReadonlyArray<string>): void => {
+    if (path.length === 0) return
+    const key = JSON.stringify(path)
+    if (seen.has(key)) return
+    seen.add(key)
+    const required = Option.flatMap(rowMachine.start, startVal =>
+      Option.flatMap(readValueAt(startVal, path), v =>
+        typeof v === 'string' ? Option.some(v) : Option.none(),
+      ),
+    )
+    constraints.push({ path, required })
+  }
+  const du = discriminantOf(rowAst)
+  if (Option.isSome(du)) addPath([du.value.discriminant])
+  for (const arm of Object.values(rowMachine.transitions)) {
+    if (
+      typeof arm === 'object' &&
+      arm !== null &&
+      'phaseEdges' in arm &&
+      typeof arm.phaseEdges === 'object' &&
+      arm.phaseEdges !== null &&
+      'path' in arm.phaseEdges &&
+      Array.isArray(arm.phaseEdges.path)
+    ) {
+      addPath(arm.phaseEdges.path as ReadonlyArray<string>)
+    }
+  }
+  return { constraints, childPlaces: placementsOf(rowMachine), rowAst }
+}
+
+const astSatisfiesPathLiteral = (
+  ast: SchemaAST.AST,
+  path: ReadonlyArray<string>,
+  expected: string,
+): boolean => {
+  const info = absenceOf(unwrapAst(ast))
+  if (info.mayBeAbsent || info.present.length === 0) return false
+  if (path.length === 0) {
+    return info.present.every(member => {
+      const m = unwrapAst(member)
+      return SchemaAST.isLiteral(m) && m.literal === expected
+    })
+  }
+  const [head, ...rest] = path
+  return info.present.every(member => {
+    const m = unwrapAst(member)
+    if (!SchemaAST.isObjects(m)) return false
+    const prop = m.propertySignatures.find(p => p.name === head)
+    return prop !== undefined && astSatisfiesPathLiteral(prop.type, rest, expected)
+  })
+}
+
+const nodeEqualsLiteral = (node: Node.Node, expected: string): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => value === expected,
+    Path: ({ ast }) => Option.exists(ast, inner => astSatisfiesPathLiteral(inner, [], expected)),
+    If: ({ then, otherwise }) =>
+      nodeEqualsLiteral(then, expected) && nodeEqualsLiteral(otherwise, expected),
+    Match: ({ cases, otherwise }) =>
+      cases.length > 0 &&
+      cases.every(([, arm]) => nodeEqualsLiteral(arm, expected)) &&
+      Option.match(otherwise, {
+        onNone: () => false,
+        onSome: arm => nodeEqualsLiteral(arm, expected),
+      }),
+    Call: () => false,
+    Opaque: () => false,
+    Rows: () => false,
+  })
+
+const entriesSatisfyPathLiteral = (
+  entries: ReadonlyArray<readonly [string, Node.Node, boolean]>,
+  path: ReadonlyArray<string>,
+  expected: string,
+): boolean => {
+  const [head, ...rest] = path
+  const matching = entries.filter(([name]) => name === head)
+  if (matching.length === 0) return false
+  return matching.every(
+    ([, fieldNode, omitNull]) =>
+      !omitNull &&
+      (rest.length === 0
+        ? nodeEqualsLiteral(fieldNode, expected)
+        : nodeSatisfiesPathLiteral(fieldNode, rest, expected)),
+  )
+}
+
+const nodeSatisfiesPathLiteral = (
+  node: Node.Node,
+  path: ReadonlyArray<string>,
+  expected: string,
+): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => Option.exists(readValueAt(value, path), v => v === expected),
+    Call: () =>
+      Option.exists(recMakeEntries(node), entries =>
+        entriesSatisfyPathLiteral(entries, path, expected),
+      ),
+    Path: ({ ast }) => Option.exists(ast, inner => astSatisfiesPathLiteral(inner, path, expected)),
+    If: ({ then, otherwise }) =>
+      nodeSatisfiesPathLiteral(then, path, expected) &&
+      nodeSatisfiesPathLiteral(otherwise, path, expected),
+    Match: ({ cases, otherwise }) =>
+      cases.length > 0 &&
+      cases.every(([, arm]) => nodeSatisfiesPathLiteral(arm, path, expected)) &&
+      Option.match(otherwise, {
+        onNone: () => false,
+        onSome: arm => nodeSatisfiesPathLiteral(arm, path, expected),
+      }),
+    Opaque: () => false,
+    Rows: () => false,
+  })
+
+const childPlaceActiveInStart = (
+  childPlace: Placement,
+  constraints: ReadonlyArray<StartConstraint>,
+): boolean =>
+  Option.match(childPlace.state, {
+    onNone: () => true,
+    onSome: stateName => {
+      const tagConstraint = constraints.find(c => c.path.length === 1 && c.path[0] === '_tag')
+      return (
+        tagConstraint === undefined ||
+        Option.exists(tagConstraint.required, req => req === stateName)
+      )
+    },
+  })
+
+/** Whether a whole-row expression satisfies the row machine's start-state and nested-child rules. */
+const isValidStartRowNode = (node: Node.Node, place: Placement): boolean => {
+  const { constraints, childPlaces, rowAst } = rowStartInfo(place.machine)
+  if (constraints.length === 0 && childPlaces.length === 0) return true
+  if (constraints.some(c => Option.isNone(c.required))) return false
+  if (
+    !constraints.every(c =>
+      nodeSatisfiesPathLiteral(node, c.path, Option.getOrThrow(c.required)),
+    )
+  ) {
+    return false
+  }
+  for (const childPlace of childPlaces) {
+    if (!childPlaceActiveInStart(childPlace, constraints)) continue
+    if (containsOpaque(node) || !isAuthorizedEntryWrite(node, [], childPlace, rowAst)) return false
+  }
+  return true
+}
+
+/** Whether a record-field list (from `arr.append`'s multi-arg form) satisfies the row machine's start-state and nested-child rules. */
+const isValidStartRowEntries = (
+  entries: ReadonlyArray<readonly [string, Node.Node, boolean]>,
+  place: Placement,
+): boolean => {
+  const { constraints, childPlaces, rowAst } = rowStartInfo(place.machine)
+  if (constraints.length === 0 && childPlaces.length === 0) return true
+  if (constraints.some(c => Option.isNone(c.required))) return false
+  if (
+    !constraints.every(c =>
+      entriesSatisfyPathLiteral(entries, c.path, Option.getOrThrow(c.required)),
+    )
+  ) {
+    return false
+  }
+  for (const childPlace of childPlaces) {
+    if (!childPlaceActiveInStart(childPlace, constraints)) continue
+    const seg = childPlace.at[0]!
+    const matching = entries.filter(([name]) => name === seg)
+    if (matching.length === 0) {
+      if (!admitsOmission(rowAst, [seg], childPlace.state)) return false
+      continue
+    }
+    if (
+      !matching.every(
+        ([, fieldNode]) =>
+          !containsOpaque(fieldNode) &&
+          isAuthorizedEntryWrite(fieldNode, [seg], childPlace, rowAst),
+      )
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+const appendRowEntries = (
+  args: ReadonlyArray<Node.Node>,
+): Option.Option<ReadonlyArray<readonly [string, Node.Node, boolean]>> => {
+  if (args.length < 3) return Option.none()
+  const specNode = args[1]!
+  if (!Node.$is('Lit')(specNode) || !Array.isArray(specNode.value)) return Option.none()
+  if (specNode.value.length !== args.length - 2) return Option.none()
+  const entries: Array<readonly [string, Node.Node, boolean]> = []
+  for (let i = 0; i < specNode.value.length; i++) {
+    const pair: unknown = specNode.value[i]
+    if (!Array.isArray(pair) || typeof pair[0] !== 'string') return Option.none()
+    entries.push([pair[0], args[i + 2]!, false])
+  }
+  return Option.some(entries)
+}
+
+const isValidAppendedRow = (args: ReadonlyArray<Node.Node>, place: Placement): boolean => {
+  if (args.length < 2) return false
+  if (args.length === 2) return isValidStartRowNode(args[1]!, place)
+  return Option.exists(appendRowEntries(args), entries => isValidStartRowEntries(entries, place))
+}
+
+/** Whether every `arr.append` in `node` only appends rows in `place.machine`'s start state. */
+const appendsValidRows = (node: Node.Node, place: Placement): boolean =>
+  Node.$match(node, {
+    Lit: () => true,
+    Path: () => true,
+    Opaque: () => true,
+    Rows: rows =>
+      Node.RowsOver.$is('List')(rows.over) ? appendsValidRows(rows.over.list, place) : true,
+    Call: ({ op, args }) => {
+      if (Node.isForeign(op)) return true
+      if (op.id === 'arr.append') {
+        return (
+          args.length >= 2 &&
+          appendsValidRows(args[0]!, place) &&
+          isValidAppendedRow(args, place)
+        )
+      }
+      if (op.id === 'arr.move') {
+        return args.length > 0 && appendsValidRows(args[0]!, place)
+      }
+      return true
+    },
+    If: ({ then, otherwise }) => appendsValidRows(then, place) && appendsValidRows(otherwise, place),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => appendsValidRows(arm, place)) &&
+      Option.match(otherwise, {
+        onNone: () => true,
+        onSome: arm => appendsValidRows(arm, place),
+      }),
+  })
+
+const listAstSatisfiesStart = (
+  ast: SchemaAST.AST,
+  constraints: ReadonlyArray<StartConstraint>,
+): boolean => {
+  const info = absenceOf(unwrapAst(ast))
+  if (info.mayBeAbsent || info.present.length === 0) return false
+  return info.present.every(member => {
+    const m = unwrapAst(member)
+    if (!SchemaAST.isArrays(m)) return false
+    const elemAsts = [...m.elements, ...m.rest]
+    return elemAsts.every(elem =>
+      constraints.every(
+        c => Option.isSome(c.required) && astSatisfiesPathLiteral(elem, c.path, c.required.value),
+      ),
+    )
+  })
+}
+
+/** Whether `node` validly initializes a `Machine.each` list when entering its enclosing state from a disjoint state. */
+const initializesEachList = (node: Node.Node, place: Placement): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) =>
+      Array.isArray(value) &&
+      value.every(row => isValidStartRowNode(Node.Lit({ value: row }), place)),
+    Path: ({ ast }) =>
+      Option.exists(ast, inner => {
+        const { constraints, childPlaces } = rowStartInfo(place.machine)
+        if (childPlaces.length > 0 || constraints.some(c => Option.isNone(c.required))) {
+          return false
+        }
+        return listAstSatisfiesStart(inner, constraints)
+      }),
+    Opaque: () => false,
+    Rows: rows =>
+      rows.fold.id === 'keep' &&
+      Node.RowsOver.$is('List')(rows.over) &&
+      initializesEachList(rows.over.list, place),
+    Call: ({ op, args }) =>
+      !Node.isForeign(op) &&
+      args.length > 0 &&
+      (op.id === 'arr.append'
+        ? initializesEachList(args[0]!, place) && isValidAppendedRow(args, place)
+        : op.id === 'arr.move' && initializesEachList(args[0]!, place)),
+    If: ({ then, otherwise }) =>
+      initializesEachList(then, place) && initializesEachList(otherwise, place),
+    Match: ({ cases, otherwise }) =>
+      cases.length > 0 &&
+      cases.every(([, arm]) => initializesEachList(arm, place)) &&
+      Option.match(otherwise, {
+        onNone: () => false,
+        onSome: arm => initializesEachList(arm, place),
+      }),
+  })
+
 const makeOver = <
   S extends Schema.Top,
   Given extends Readonly<Record<string, AnyTransition<S['Type']>>>,
@@ -616,7 +997,9 @@ export interface Lifted<Outer, Transitions extends Readonly<Record<string, unkno
       InputServicesOf<Transitions[K]>
     > & { readonly name: K; readonly place: Placement } & (Transitions[K] extends AnswerArm
         ? AnswerArm
-        : unknown)
+        : Transitions[K] extends InternalArm
+          ? InternalArm
+          : unknown)
   }
 }
 
@@ -652,7 +1035,7 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
           ),
           tag,
         )
-        return [tag, preserveAnswer(transition, lifted)]
+        return [tag, preserveOrigin(transition, lifted)]
       }),
     ) as Lifted<Outer, Transitions>['transitions'],
   }
