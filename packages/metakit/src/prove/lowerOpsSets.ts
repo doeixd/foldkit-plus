@@ -9,10 +9,12 @@ import {
   readName,
   rows,
   Unsupported,
+  type Kind,
   type Lowerer,
   type Term,
   type ZArith,
   type ZBool,
+  type ZExpr,
   type ZSet,
 } from './lowerTypes.js'
 
@@ -172,6 +174,37 @@ export const setReading = (ctx: LowerCtx) => {
       return { value, isNull: z3.And(z3.Not(refused), a!.isNull), refused, kind: 'set' }
     }
 
+  const strictPreNull = (
+    kind: Kind,
+    args: ReadonlyArray<Term>,
+    value: ZExpr,
+    preNullRefuses: ZBool,
+  ): Term => {
+    const refused = z3.Or(ctx.anyRefused(args), preNullRefuses)
+    return {
+      value,
+      isNull: z3.And(z3.Not(refused), ctx.anyNull(args)),
+      refused,
+      kind,
+    }
+  }
+
+  const setBinary =
+    (
+      id: 'set.union' | 'set.intersect' | 'set.difference',
+      apply: (a: ZSet, b: ZSet) => ZSet,
+    ): Lowerer =>
+    ([a, b], [na, nb]) => {
+      const sa = requireSet(id, a!, na!)
+      const sb = requireSet(id, b!, nb!)
+      const sort = compatibleSetSort(id, sa, sb)
+      const preNull = z3.Or(
+        z3.And(z3.Not(a!.isNull), sa.bad),
+        z3.And(z3.Not(b!.isNull), sb.bad),
+      )
+      return strictPreNull('set', [a!, b!], tagSet(apply(sa.set, sb.set), sort), preNull)
+    }
+
   const table = rows({
     'str.len': ([a], [node]) => strict('num', [a!], length(node!)),
     'arr.count': ([a], [node]) =>
@@ -195,12 +228,20 @@ export const setReading = (ctx: LowerCtx) => {
       )
     },
     'arr.has': ([list, needle], [listNode, needleNode]) => {
+      const needleBad = z3.isFP(needle!.value)
+        ? z3.And(z3.Not(needle!.isNull), z3.Or(needle!.value.isNaN(), needle!.value.isInf()))
+        : never
       if (
         Node.$is('Lit')(listNode!) &&
         Array.isArray(listNode.value) &&
         listNode.value.some(el => typeof el === 'number' && !Number.isFinite(el))
       ) {
-        return strict('bool', [list!, needle!], z3.Bool.val(false), z3.Bool.val(true))
+        return strictPreNull(
+          'bool',
+          [list!, needle!],
+          z3.Bool.val(false),
+          z3.Or(z3.Not(list!.isNull), needleBad),
+        )
       }
       const asSet = trySetOf(list!, listNode!)
       const needleVal = needle!.value
@@ -222,7 +263,12 @@ export const setReading = (ctx: LowerCtx) => {
               : measure('arrCount', listNode!)
           solver.add(z3.Implies(mem, count.ge(1)))
         }
-        return strict('bool', [list!, needle!], mem, asSet.value.bad)
+        return strictPreNull(
+          'bool',
+          [list!, needle!],
+          mem,
+          z3.Or(z3.And(z3.Not(list!.isNull), asSet.value.bad), needleBad),
+        )
       }
       const key = `arrHas:${Node.key(listNode!)}:${Node.key(needleNode!)}`
       const known = opaque.has(key)
@@ -238,7 +284,7 @@ export const setReading = (ctx: LowerCtx) => {
             : measure('arrCount', listNode!)
         solver.add(z3.Implies(sym, count.ge(1)))
       }
-      return strict('bool', [list!, needle!], sym)
+      return strictPreNull('bool', [list!, needle!], sym, needleBad)
     },
     'arr.append': () => listWrite('arr.append'),
     'arr.include': setWrite('arr.include', (set, elem) => z3.SetAdd(set, elem)),
@@ -248,39 +294,9 @@ export const setReading = (ctx: LowerCtx) => {
     'arr.with': () => listWrite('arr.with'),
     'rec.make': () => listWrite('rec.make'),
     'rec.get': () => listWrite('rec.get'),
-    'set.union': ([a, b], [na, nb]) => {
-      const sa = requireSet('set.union', a!, na!)
-      const sb = requireSet('set.union', b!, nb!)
-      const sort = compatibleSetSort('set.union', sa, sb)
-      return strict(
-        'set',
-        [a!, b!],
-        tagSet(z3.SetUnion(sa.set, sb.set), sort),
-        z3.Or(sa.bad, sb.bad),
-      )
-    },
-    'set.intersect': ([a, b], [na, nb]) => {
-      const sa = requireSet('set.intersect', a!, na!)
-      const sb = requireSet('set.intersect', b!, nb!)
-      const sort = compatibleSetSort('set.intersect', sa, sb)
-      return strict(
-        'set',
-        [a!, b!],
-        tagSet(z3.SetIntersect(sa.set, sb.set), sort),
-        z3.Or(sa.bad, sb.bad),
-      )
-    },
-    'set.difference': ([a, b], [na, nb]) => {
-      const sa = requireSet('set.difference', a!, na!)
-      const sb = requireSet('set.difference', b!, nb!)
-      const sort = compatibleSetSort('set.difference', sa, sb)
-      return strict(
-        'set',
-        [a!, b!],
-        tagSet(z3.SetDifference(sa.set, sb.set), sort),
-        z3.Or(sa.bad, sb.bad),
-      )
-    },
+    'set.union': setBinary('set.union', (a, b) => z3.SetUnion(a, b)),
+    'set.intersect': setBinary('set.intersect', (a, b) => z3.SetIntersect(a, b)),
+    'set.difference': setBinary('set.difference', (a, b) => z3.SetDifference(a, b)),
   })
 
   return { sets, rows: table }

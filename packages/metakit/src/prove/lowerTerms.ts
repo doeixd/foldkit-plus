@@ -169,18 +169,29 @@ export const termContext = (base: BaseContext) => {
       if (isFpPair(a!, b!)) {
         const [x, y] = fpPair(a!.value, b!.value)
         const result = applyFp(x, y)
-        return strict(
-          'num',
-          [a!, b!],
-          result,
-          z3.Or(
-            unsafeFp(x),
-            unsafeFp(y),
-            z3.And(unsafeFp(result), fpInteger(result)),
-            result.isNaN(),
-            result.isInf(),
-          ),
+        // `notFinite` screens operands before null strictness (`ops/arith.ts`).
+        const preNull = z3.Or(
+          z3.And(z3.Not(a!.isNull), z3.Or(x.isNaN(), x.isInf())),
+          z3.And(z3.Not(b!.isNull), z3.Or(y.isNaN(), y.isInf())),
         )
+        const postNull = z3.Or(
+          unsafeFp(x),
+          unsafeFp(y),
+          z3.And(unsafeFp(result), fpInteger(result)),
+          result.isNaN(),
+          result.isInf(),
+        )
+        const refused = z3.Or(
+          anyRefused([a!, b!]),
+          preNull,
+          z3.And(z3.Not(anyNull([a!, b!])), postNull),
+        )
+        return {
+          value: result,
+          isNull: z3.And(z3.Not(refused), anyNull([a!, b!])),
+          refused,
+          kind: 'num',
+        }
       }
       const [x, y] = aligned(number(a!), number(b!))
       const result = apply(x, y)
