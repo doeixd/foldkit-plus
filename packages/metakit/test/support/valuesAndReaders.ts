@@ -91,6 +91,7 @@ export const roles = {
   'changeLinear.ts': 'reader',
   'changePlan.ts': 'reader',
   'changeRows.ts': 'reader',
+  'changeRules.ts': 'reader',
   'changeShape.ts': 'reader',
   'changeShift.ts': 'reader',
   'checkOf.ts': 'value',

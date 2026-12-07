@@ -29,6 +29,7 @@ export default [
     'every write is a reordering',
     "node.op.id !== 'arr.move') return false",
     "node.op.id === 'arr.move') return true",
+    '../src/changeRules.ts',
   ),
   edit(
     'a bare read of a written field is put through the write',
@@ -44,12 +45,12 @@ export default [
     name: 'a linear form is trusted with no part shown in the safe range',
     edits: [
       {
-        file: '../src/changePlan.ts',
+        file: '../src/changeRules.ts',
         find: '        proves(facts, call(gteOp, part, lit(-MAX))),',
         replace: '        Option.some(emptyReceipt),',
       },
       {
-        file: '../src/changePlan.ts',
+        file: '../src/changeRules.ts',
         find: '        proves(facts, call(lteOp, part, lit(MAX))),',
         replace: '        Option.some(emptyReceipt),',
       },
@@ -65,26 +66,31 @@ export default [
     'a threshold keeps the answer it moves away from',
     '      stable: moves === order[at],',
     '      stable: moves !== order[at],',
+    '../src/changeRules.ts',
   ),
   edit(
     'the sign of the amount is not shown',
     '    Option.map(proves(facts, call(gteOp, amount, lit(0))), receipt => ({',
     '    Option.map(Option.some(emptyReceipt), receipt => ({',
+    '../src/changeRules.ts',
   ),
   edit(
     "a threshold's other side may be written too",
     '  if (at < 0 || !unwritten(node.args[1 - at]!)) return Option.none()',
     '  if (at < 0) return Option.none()',
+    '../src/changeRules.ts',
   ),
   edit(
     'the amount need not sit where the identity does',
     '  if (amountAt < 0 || !fits || towards === undefined) return Option.none()',
     '  if (amountAt < 0 || towards === undefined) return Option.none()',
+    '../src/changeRules.ts',
   ),
   edit(
     'a total of finite reals is kept from its row changes',
     '      return Option.exists(node.value, integral) ? unwind(node.over.list) : Option.none()',
     '      return unwind(node.over.list)',
+    '../src/changeRules.ts',
   ),
   edit(
     'a delta takes writes beside its list',
@@ -95,6 +101,7 @@ export default [
     'a delta follows a list with no key',
     '      declaredKeyOfList(list) !== undefined',
     '      true',
+    '../src/changeRules.ts',
   ),
   edit(
     'the decider is asked about finite reals',
@@ -121,6 +128,7 @@ export default [
     'the receipt drops the Schemas it assumed',
     '  assumptions: Array.from(new Set(receipts.flatMap(r => r.assumptions))),',
     '  assumptions: [],',
+    '../src/changeRules.ts',
   ),
   edit(
     'a difference is read as a sum',

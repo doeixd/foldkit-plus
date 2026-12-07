@@ -16,7 +16,8 @@
  * a step that was refused.
  */
 import { Effect, Option } from 'effect'
-import { partKeys, planPair, stepOf, type Batch, type Planning } from './changePlan.js'
+import { planPair, stepOf, type Batch, type Planning } from './changePlan.js'
+import { partKeys } from './changeRules.js'
 import { Plan, type Decider, type Planned, type Plans, type Stage } from './changeShape.js'
 import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'

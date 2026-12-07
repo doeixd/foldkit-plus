@@ -49,6 +49,7 @@ export default [
     "a custom operation's arguments decide its answer",
     '    Call: ({ op, args }) => (Node.isForeign(op) ? [] : args),',
     '    Call: ({ args }) => args,',
+    '../src/changeRules.ts',
   ),
   edit(
     'every part counts as reached',

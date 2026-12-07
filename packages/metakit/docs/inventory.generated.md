@@ -387,13 +387,22 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Decider` | type |
 | `LinearForm` | interface |
 | `Monotone` | interface |
+| `Part` | interface |
 | `Plan` | const, type |
 | `PlanOptions` | interface |
+| `Planned` | interface |
+| `Planning` | type |
+| `Plans` | interface |
+| `PlansOptions` | interface |
 | `Preservation` | const, type |
 | `Question` | interface |
 | `Reason` | const, type |
+| `Report` | interface |
+| `Stage` | type |
 | `follow` | const |
 | `plan` | const |
+| `plans` | const |
+| `shift` | const |
 
 ## `@doeixd/metakit/compile`
 
@@ -1353,10 +1362,12 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `refusedForEquality` | const |
 | `relatedSegment` | const |
 | `rowsBody` | const |
+| `rowsFolds` | const |
 | `rowsSource` | const |
 | `substitutePaths` | const |
 | `textIdentity` | const |
 | `unbound` | const |
+| `unknownFold` | const |
 | `unordered` | const |
 | `unportable` | const |
 | `unsupported` | const |
