@@ -79,8 +79,8 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'compileHeld.ts': {
     'Option.isOption': heldValue(
-      4,
-      'converts held Effect Options to and from plain tagged page values in literals, inputs, states and outputs',
+      1,
+      'converts held Effect Options inside literal values to plain tagged page values',
     ),
   },
   'compileNode.ts': {

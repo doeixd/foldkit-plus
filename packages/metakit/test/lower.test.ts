@@ -14,6 +14,8 @@ import * as Keyed from '../src/keyed.js'
 import * as Lowered from '../src/lowered.js'
 import * as Machine from '../src/machine.js'
 import * as Operation from '../src/operation.js'
+import { evalNode } from '../src/ops/eval.js'
+import * as Node from '../src/node.js'
 import { evaluateStep } from '../src/transitionRun.js'
 import {
   Bump,
@@ -792,9 +794,16 @@ describe('a lowered expression agrees with evaluation', () => {
             ),
           },
         }
-        expect((lowered as typeof compiled)(env as never), `seed ${seed} step ${n}`).toEqual(
-          compiled(env as never),
-        )
+        const got = (lowered as typeof compiled)(env as never)
+        expect(got, `seed ${seed} step ${n}`).toEqual(compiled(env as never))
+        const evaluated = evalNode((expression as { readonly node: Node.Node }).node, env)
+        const expected = Node.isRefusal(evaluated)
+          ? {
+              ok: false,
+              refusal: new Lowered.Refusal(evaluated.reason, evaluated.at, evaluated.detail),
+            }
+          : { ok: true, value: evaluated }
+        expect(got, `seed ${seed} step ${n} vs evalNode`).toEqual(expected)
       }
     }
   })

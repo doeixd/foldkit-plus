@@ -8,6 +8,7 @@ import { Option, SchemaAST } from 'effect'
 import * as J from './compileJs.js'
 import {
   astHoldsSet,
+  expandAst,
   fresh,
   hoist,
   keyedByOptionField,
@@ -22,29 +23,127 @@ import {
   type Scope,
 } from './compileScope.js'
 import { pinOf } from './keyedPin.js'
+import type { StructuredKey } from './keySelection.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import * as Node from './node.js'
-import { declaredKeyOfNode, keyDeclarationOfNode } from './ops/arrKeyed.js'
+import { keyDeclarationOfAst } from './ops/arrKeyed.js'
+import { present } from './schemaAdmits.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
-/** The key field of the keyed list a read gives, where its path's Schema declares one. */
-export const keyedField = (scope: Scope, node: Node.Node): Option.Option<string> => {
-  const field = declaredKeyOfNode(node)
-  if (Option.isSome(field) && Node.$is('Path')(node) && node.bound !== undefined)
-    refuse(scope, 'a keyed list inside a row of another list')
-  return field
+/** Whether an expression is definitely a keyed list of one declaration, may be a scalar keyed list at runtime, or is never keyed. */
+export type KeyedSource =
+  | { readonly kind: 'none' }
+  | {
+      readonly kind: 'declared'
+      readonly field: string
+      readonly structured: StructuredKey | undefined
+    }
+  | { readonly kind: 'maybe' }
+
+const NONE_KEYED: KeyedSource = { kind: 'none' }
+const MAYBE_KEYED: KeyedSource = { kind: 'maybe' }
+
+const nonNullLeafAsts = (asts: ReadonlyArray<SchemaAST.AST>): ReadonlyArray<SchemaAST.AST> =>
+  expandAst(asts).flatMap(present)
+
+const keyedFromAsts = (scope: Scope, asts: ReadonlyArray<SchemaAST.AST>): KeyedSource => {
+  const nonNull = nonNullLeafAsts(asts)
+  if (nonNull.length === 0) return NONE_KEYED
+  const decls = nonNull.map(keyDeclarationOfAst)
+  const found = decls.filter((decl): decl is NonNullable<typeof decl> => decl !== undefined)
+  if (found.length === 0) return NONE_KEYED
+  const first = found[0]!
+  const uniform =
+    found.length === nonNull.length &&
+    found.every(decl => decl.field === first.field && decl.structured === first.structured)
+  if (uniform) return { kind: 'declared', field: first.field, structured: first.structured }
+  if (found.some(decl => decl.structured !== undefined)) {
+    return refuse(scope, 'a union mixing a structured keyed list with another list')
+  }
+  return MAYBE_KEYED
 }
 
-/**
- * Whether a read whose path's Schema cannot say may give a keyed list, so
- * its fold or append is written to read a keyed table or an array, chosen
- * by what the state holds when it runs.
- */
-export const eitherList = (scope: Scope, node: Node.Node): boolean =>
-  Node.$is('Path')(node) &&
-  node.bound === undefined &&
-  Option.isNone(node.ast) &&
-  scope.mayBeKeyed(node.segments)
+const mergeKeyedSources = (
+  scope: Scope,
+  branches: ReadonlyArray<{ readonly node: Node.Node; readonly source: KeyedSource }>,
+): KeyedSource => {
+  const active = branches.filter(
+    ({ node }) => !(Node.$is('Lit')(node) && (node.value === null || node.value === undefined)),
+  )
+  if (active.length === 0 || active.every(({ source }) => source.kind === 'none')) {
+    return NONE_KEYED
+  }
+  const first = active[0]!.source
+  if (
+    first.kind === 'declared' &&
+    active.every(
+      ({ source }) =>
+        source.kind === 'declared' &&
+        source.field === first.field &&
+        source.structured === first.structured,
+    )
+  ) {
+    return first
+  }
+  if (active.some(({ source }) => source.kind === 'declared' && source.structured !== undefined)) {
+    return refuse(scope, 'a branch mixing a structured keyed list with another list')
+  }
+  return MAYBE_KEYED
+}
+
+/** Whether `asts` may hold any keyed list (through Option, unions, or Suspend). */
+export const astMayBeKeyed = (asts: ReadonlyArray<SchemaAST.AST>): boolean =>
+  nonNullLeafAsts(asts).some(member => keyDeclarationOfAst(member) !== undefined)
+
+/** Unified keyed-list classification of `node` across structs, tuples, arrays, records, Options, unions, and nested rows. */
+export const keyedSourceOf = (scope: Scope, node: Node.Node): KeyedSource =>
+  Node.$match(node, {
+    Lit: (): KeyedSource => NONE_KEYED,
+    Opaque: (): KeyedSource => NONE_KEYED,
+    Path: (path): KeyedSource => {
+      const fromAst = keyedFromAsts(scope, sourceAsts(scope, path))
+      if (fromAst.kind !== 'none') return fromAst
+      return path.bound === undefined && scope.mayBeKeyed(path.segments) ? MAYBE_KEYED : NONE_KEYED
+    },
+    Call: ({ op, args }): KeyedSource => {
+      if (Node.isForeign(op)) return NONE_KEYED
+      if (
+        (op.id === 'arr.append' || op.id === 'arr.move' || op.id === 'arr.with') &&
+        args.length > 0
+      ) {
+        return keyedSourceOf(scope, args[0]!)
+      }
+      if (op.id === 'null.coalesce') {
+        return mergeKeyedSources(
+          scope,
+          args.map(arg => ({ node: arg, source: keyedSourceOf(scope, arg) })),
+        )
+      }
+      return NONE_KEYED
+    },
+    If: ({ then, otherwise }): KeyedSource =>
+      mergeKeyedSources(scope, [
+        { node: then, source: keyedSourceOf(scope, then) },
+        { node: otherwise, source: keyedSourceOf(scope, otherwise) },
+      ]),
+    Match: ({ cases, otherwise }): KeyedSource =>
+      mergeKeyedSources(scope, [
+        ...cases.map(([, arm]) => ({ node: arm, source: keyedSourceOf(scope, arm) })),
+        ...Option.match(otherwise, {
+          onNone: () => [],
+          onSome: arm => [{ node: arm, source: keyedSourceOf(scope, arm) }],
+        }),
+      ]),
+    Rows: (rows): KeyedSource => {
+      if (rows.fold.id === 'keep' || rows.fold.id === 'patch') {
+        return keyedSourceOf(scope, Node.rowsSource(rows.over))
+      }
+      if (rows.fold.id === 'find') {
+        return keyedFromAsts(scope, sourceAsts(scope, rows))
+      }
+      return NONE_KEYED
+    },
+  })
 
 /** The Schema ASTs of an expression, walking paths, conditionals, record projections, and list operations. */
 export const sourceAsts = (scope: Scope, node: Node.Node): ReadonlyArray<SchemaAST.AST> =>
@@ -140,14 +239,15 @@ export const lowerRows = (
     Related: () => refuse(scope, 'a fold over related rows'),
   })
   if (!Node.$is('Path')(source)) return refuse(scope, 'a fold over a list not read from the state')
-  // The key field the path's Schema declares; where it cannot say, a keyed table or an array is
-  // read as what the state holds when the step runs, as evaluation reads a held list.
-  const declared = keyedField(scope, source)
+  const keyedSource = keyedSourceOf(scope, source)
+  const declared =
+    keyedSource.kind === 'declared' ? Option.some(keyedSource.field) : Option.none<string>()
+  const structured = keyedSource.kind === 'declared' ? keyedSource.structured : undefined
   const listAsts = sourceAsts(scope, source)
   if (Option.isSome(declared) && keyedByOptionField(listAsts, declared.value))
     return refuse(scope, `rows.${id} of a keyed list keyed by an Option field "${declared.value}"`)
   const rowAsts = listElementAsts(listAsts)
-  const keyed = Option.isSome(declared) || eitherList(scope, source)
+  const keyed = keyedSource.kind !== 'none'
   const list = temp(scope)
   // The body's functions, held in temporaries where a keyed list may read them twice.
   const bodies: Array<J.Js> = []
@@ -247,7 +347,6 @@ export const lowerRows = (
           eachCheck!,
         ])
       : J.invoke(use(unit, id), [elements, where, ...rest])
-  const structured = keyDeclarationOfNode(source)?.structured
   const structure = (member: keyof typeof LoweredStructured, ...args: ReadonlyArray<J.Js>) =>
     J.invoke(useStructured(unit, member), [J.name(list), J.value(structured!.id), ...args])
   const elements =

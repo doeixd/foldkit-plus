@@ -167,12 +167,12 @@ export default [
     tests,
   },
   {
-    name: 'in-process reference step loses no-op identity on unchanged Option states',
+    name: 'in-process executeModule returns undefined on Option helper returns',
     edits: [
       {
-        file: held,
-        find: 'if (given !== undefined && Object.is(value, read)) return given',
-        replace: 'if (false) return given',
+        file: '../src/compileJs.ts',
+        find: 'return signal === NO_RETURN ? undefined : signal.value',
+        replace: 'return undefined',
       },
     ],
     tests,

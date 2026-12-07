@@ -225,7 +225,7 @@ export const refuse = (scope: Scope, detail: string): never => {
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
-const expandAst = (
+export const expandAst = (
   asts: ReadonlyArray<SchemaAST.AST>,
   seen: Set<SchemaAST.AST> = new Set(),
 ): ReadonlyArray<SchemaAST.AST> => {

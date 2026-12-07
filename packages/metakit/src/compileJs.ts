@@ -164,3 +164,197 @@ export const printModule = (module: Module): string =>
     `export default ${print(module.exported)}`,
     '',
   ].join('\n')
+
+// Executing the lowered module directly in-process -----------------------------
+
+interface Frame {
+  readonly values: Record<string, unknown>
+  readonly parent: Frame | undefined
+}
+
+const NO_RETURN: unique symbol = Symbol('no-return')
+type ReturnSignal = { readonly value: unknown } | typeof NO_RETURN
+
+const childFrame = (parent: Frame | undefined): Frame => ({
+  values: Object.create(null) as Record<string, unknown>,
+  parent,
+})
+
+const readVar = (frame: Frame | undefined, id: string): unknown => {
+  for (let current = frame; current !== undefined; current = current.parent) {
+    if (Object.hasOwn(current.values, id)) return current.values[id]
+  }
+  throw new ReferenceError(`[metakit] executeModule: unbound identifier "${id}"`)
+}
+
+const writeVar = (frame: Frame | undefined, id: string, val: unknown): unknown => {
+  for (let current = frame; current !== undefined; current = current.parent) {
+    if (Object.hasOwn(current.values, id)) {
+      current.values[id] = val
+      return val
+    }
+  }
+  throw new ReferenceError(`[metakit] executeModule: unbound assignment target "${id}"`)
+}
+
+const setOwn = (target: Record<string, unknown>, key: string, val: unknown): void => {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value: val,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
+  } else {
+    target[key] = val
+  }
+}
+
+const evalJs = (js: Js, frame: Frame): unknown =>
+  Match.valueTags(js, {
+    Value: ({ value: v }) => v,
+    Name: ({ name: id }) => readVar(frame, id),
+    Member: ({ of, key }) => (evalJs(of, frame) as Record<string, unknown>)[key],
+    Index: ({ of, key }) =>
+      (evalJs(of, frame) as Record<string, unknown>)[evalJs(key, frame) as string],
+    Invoke: ({ fn, args }) =>
+      Match.value(fn).pipe(
+        Match.tags({
+          Member: ({ of, key }) => {
+            const receiver = evalJs(of, frame)
+            const callee = (receiver as Record<string, unknown>)[key] as (
+              ...a: Array<unknown>
+            ) => unknown
+            return callee.apply(
+              receiver,
+              args.map(arg => evalJs(arg, frame)),
+            )
+          },
+          Index: ({ of, key }) => {
+            const receiver = evalJs(of, frame)
+            const resolvedKey = evalJs(key, frame) as string
+            const callee = (receiver as Record<string, unknown>)[resolvedKey] as (
+              ...a: Array<unknown>
+            ) => unknown
+            return callee.apply(
+              receiver,
+              args.map(arg => evalJs(arg, frame)),
+            )
+          },
+        }),
+        Match.orElse(() => {
+          const callee = evalJs(fn, frame) as (...a: Array<unknown>) => unknown
+          return callee(...args.map(arg => evalJs(arg, frame)))
+        }),
+      ),
+    Binary: ({ op, left, right }) => {
+      if (op === '&&') {
+        const l = evalJs(left, frame)
+        return l ? evalJs(right, frame) : l
+      }
+      if (op === '||') {
+        const l = evalJs(left, frame)
+        return l ? l : evalJs(right, frame)
+      }
+      const l = evalJs(left, frame)
+      const r = evalJs(right, frame)
+      switch (op) {
+        case '===':
+          return l === r
+        case '!==':
+          return l !== r
+        case '<':
+          return (l as number) < (r as number)
+        case '<=':
+          return (l as number) <= (r as number)
+        case '>':
+          return (l as number) > (r as number)
+        case '>=':
+          return (l as number) >= (r as number)
+        case 'in':
+          return (l as PropertyKey) in (r as object)
+      }
+    },
+    Not: ({ of }) => !evalJs(of, frame),
+    TypeOf: ({ of }) => typeof evalJs(of, frame),
+    Choose: ({ test, then, otherwise }) =>
+      evalJs(test, frame) ? evalJs(then, frame) : evalJs(otherwise, frame),
+    Assign: ({ name: id, value: v }) => writeVar(frame, id, evalJs(v, frame)),
+    Sequence: ({ items }) => {
+      let last: unknown
+      for (const item of items) last = evalJs(item, frame)
+      return last
+    },
+    Arrow:
+      ({ params, body }) =>
+      (...args: Array<unknown>): unknown => {
+        const inner = childFrame(frame)
+        for (let i = 0; i < params.length; i++) inner.values[params[i]!] = args[i]
+        const signal = execBlock(body, inner)
+        return signal === NO_RETURN ? undefined : signal.value
+      },
+    Record: ({ entries }) => {
+      const out: Record<string, unknown> = {}
+      for (const [key, entry] of entries) setOwn(out, key, evalJs(entry, frame))
+      return out
+    },
+    List: ({ items }) => items.map(item => evalJs(item, frame)),
+    Pattern: ({ source, flags }) => new RegExp(source, flags),
+  })
+
+const execBlock = (statements: ReadonlyArray<Statement>, frame: Frame): ReturnSignal => {
+  for (const statement of statements) {
+    const signal = Match.valueTags(statement, {
+      Const: ({ name: id, value: v }): ReturnSignal => {
+        frame.values[id] = evalJs(v, frame)
+        return NO_RETURN
+      },
+      Let: ({ names }): ReturnSignal => {
+        for (const id of names) frame.values[id] = undefined
+        return NO_RETURN
+      },
+      Return: ({ value: v }): ReturnSignal => ({ value: evalJs(v, frame) }),
+      Do: ({ value: v }): ReturnSignal => {
+        evalJs(v, frame)
+        return NO_RETURN
+      },
+      When: ({ test, then }): ReturnSignal =>
+        evalJs(test, frame) ? execBlock(then, frame) : NO_RETURN,
+      Try: ({ body, error, handler }): ReturnSignal => {
+        try {
+          return execBlock(body, frame)
+        } catch (caught) {
+          const catchFrame = childFrame(frame)
+          catchFrame.values[error] = caught
+          return execBlock(handler, catchFrame)
+        }
+      },
+    })
+    if (signal !== NO_RETURN) return signal
+  }
+  return NO_RETURN
+}
+
+/**
+ * Execute `module` directly in-process against `runtimeBindings` (`@doeixd/metakit/lowered`)
+ * and `structuredBindings` (`@doeixd/metakit/lowered/structured`), evaluating the exact same
+ * lowered AST that `printModule` emits as JavaScript source.
+ */
+export const executeModule = (
+  module: Module,
+  runtimeBindings: Readonly<Record<string, unknown>>,
+  structuredBindings: Readonly<Record<string, unknown>>,
+): unknown => {
+  const root = childFrame(undefined)
+  root.values['Object'] = Object
+  root.values['Array'] = Array
+  root.values['Number'] = Number
+  for (const imp of module.imports) root.values[imp] = runtimeBindings[imp]
+  if (module.structured !== undefined) {
+    for (const imp of module.structured.imports) {
+      root.values[`ks_${imp}`] = structuredBindings[imp]
+    }
+  }
+  for (const [id, expr] of module.constants) root.values[id] = evalJs(expr, root)
+  return evalJs(module.exported, root)
+}

@@ -12,9 +12,11 @@
  * naming the part, and is never interpreted in its place.
  */
 import { Option, Result, SchemaAST } from 'effect'
+import { optionInner } from './absenceShape.js'
 import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
 import { keyedInfoOf, lower, sameStateList } from './compileNode.js'
+import { astMayBeKeyed } from './compileRows.js'
 import {
   astHoldsSet,
   hoist,
@@ -38,13 +40,14 @@ import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Transition, TransitionWrite } from './transitionShape.js'
 import { portableCheck } from './valueCheck.js'
-import type { Holds } from './writeHolds.js'
-import { compileHoldPlan, holdsOf } from './writeHoldsOf.js'
+import { compileHoldPlan } from './writeHoldsOf.js'
+
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 const resolved = (ast: SchemaAST.AST): SchemaAST.AST =>
   SchemaAST.isSuspend(ast) ? ast.thunk() : ast
 
-/** Refuses a write whose target lies inside a keyed list the state declares, through records, lists and each member of a union. */
+/** Refuses a write whose target lies inside a keyed list the state declares, through records, index signatures, lists, Options, and unions. */
 const refuseInsideKeyed = (
   scope: Scope,
   state: SchemaAST.AST,
@@ -52,35 +55,33 @@ const refuseInsideKeyed = (
 ): void => {
   const members = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
     const current = resolved(ast)
-    return SchemaAST.isUnion(current) ? current.types.flatMap(members) : [current]
+    if (SchemaAST.isUnion(current)) return current.types.flatMap(members)
+    const opt = optionInner(current)
+    if (Option.isSome(opt)) return members(opt.value)
+    return [current]
   }
   target.reduce<ReadonlyArray<SchemaAST.AST>>(
     (asts, segment) =>
       asts.flatMap(members).flatMap(current => {
         if (Option.isSome(declaredKeyOfAst(current))) refuse(scope, 'a write inside a keyed list')
-        const next = SchemaAST.isObjects(current)
-          ? current.propertySignatures.find(property => property.name === segment)?.type
-          : SchemaAST.isArrays(current)
-            ? (current.rest[0] ?? current.elements[Number(segment)])
-            : undefined
-        return next === undefined ? [] : [next]
+        if (SchemaAST.isObjects(current)) {
+          const found: Array<SchemaAST.AST> = []
+          for (const property of current.propertySignatures) {
+            if (property.name === segment) found.push(property.type)
+          }
+          for (const sig of current.indexSignatures) {
+            if (!SchemaAST.isSymbol(resolved(sig.parameter))) found.push(sig.type)
+          }
+          return found
+        }
+        if (SchemaAST.isArrays(current) && ARRAY_INDEX.test(segment)) {
+          const next = current.elements[Number(segment)] ?? current.rest[0]
+          return next === undefined ? [] : [next]
+        }
+        return []
       }),
     [state],
   )
-}
-
-/** Whether `plan` holds a keyed list at `segments`, in any variant. */
-const keyedIn = (plan: Holds, segments: ReadonlyArray<string>): boolean => {
-  switch (plan._tag) {
-    case 'Keyed':
-      return segments.length === 0
-    case 'Fields': {
-      const [first, ...rest] = segments
-      return plan.fields.some(([field, inner]) => field === first && keyedIn(inner, rest))
-    }
-    case 'Variants':
-      return plan.members.some(([, inner]) => keyedIn(inner, segments))
-  }
 }
 
 const failure = (unit: Unit, why: Readonly<Record<string, unknown>>): J.Js =>
@@ -139,8 +140,6 @@ const lowerStep = (
         detail: 'the transition has no state Schema; lower the machine it is placed in',
       }),
   )
-  // Where the state holds keyed lists, as the reference plans the hold of a whole state.
-  const plan = Option.map(holdsOf(state, []), held => held.plan)
   const inputAst = Option.map(transition.inputSchema, schema => schema.ast)
   const suppliedAst = Option.map(transition.suppliedSchema, schema => schema.ast)
   const inputPortable = portableCheck(transition.accepts.input)
@@ -188,7 +187,8 @@ const lowerStep = (
         return []
       },
       mayBeKeyed: segments =>
-        segments[0] === 'state' && Option.exists(plan, held => keyedIn(held, segments.slice(1))),
+        segments[0] === 'state' &&
+        astMayBeKeyed(walkAstOptions(current, state, segments.slice(1)).leaf),
     }
     return current
   }
@@ -252,7 +252,7 @@ const lowerStep = (
         return value
       },
       onSome: ({ plan: holdPlan }) => {
-        const info = keyedInfoOf(write.value.node)
+        const info = keyedInfoOf(atScope, write.value.node)
         const alreadyHeldKeyed =
           holdPlan._tag === 'Keyed' &&
           info !== undefined &&

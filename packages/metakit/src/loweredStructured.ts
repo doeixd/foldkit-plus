@@ -99,7 +99,13 @@ export const move = (source: unknown, id: string, raw: unknown, index: unknown):
   return key === undefined ? list : list.move(key, index)
 }
 
-export const setAt = (source: unknown, id: string, index: unknown, row: unknown): unknown => {
+export const setAt = (
+  source: unknown,
+  id: string,
+  index: unknown,
+  row: unknown,
+  holdRow?: (value: unknown, list: unknown, target: ReadonlyArray<string>) => unknown,
+): unknown => {
   if (typeof index === 'number' && !Number.isFinite(index)) {
     throw new Refusal('non-finite', 'arr.with', `index is ${index}`)
   }
@@ -111,12 +117,14 @@ export const setAt = (source: unknown, id: string, index: unknown, row: unknown)
   if (source === null || index === null) return null
   const list = tableOf(source, id)
   if (typeof index !== 'number') throw ill('arr.with', 'an integer index', index)
-  if (index < 0 || index >= list.size) {
+  const at = index + 0
+  if (at < 0 || at >= list.size) {
     throw new Refusal(
       'ill-typed',
       'arr.with',
-      `index ${index} names no element of a list of length ${list.size}`,
+      `index ${at} names no element of a list of length ${list.size}`,
     )
   }
-  return written(list.setAt(index, row))
+  const nextRow = holdRow === undefined ? row : holdRow(row, list, [String(at)])
+  return written(list.setAt(at, nextRow))
 }

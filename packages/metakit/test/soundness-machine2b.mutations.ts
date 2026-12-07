@@ -125,12 +125,12 @@ export default [
     tests,
   },
   {
-    name: 'H3: keyedInfoOf omits field match across If branches',
+    name: 'H3: mergeKeyedSources omits field match across If branches',
     edits: [
       {
-        file: compileNode,
-        find: '        left.field === right.field &&\n        left.structured === right.structured',
-        replace: '        true',
+        file: compileRows,
+        find: '        source.field === first.field &&\n        source.structured === first.structured,',
+        replace: '        true,',
       },
     ],
     tests,
@@ -249,8 +249,9 @@ export default [
     edits: [
       {
         file: observePlan,
-        find: '    if (listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)',
-        replace: '    if (false && listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)',
+        find: '    if (arrayMemberCount === 1 && listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)',
+        replace:
+          '    if (false && arrayMemberCount === 1 && listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)',
       },
     ],
     tests,

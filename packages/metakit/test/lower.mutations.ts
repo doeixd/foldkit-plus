@@ -8,11 +8,10 @@ const ops = '../src/loweredOps.ts'
 const rows = '../src/loweredRows.ts'
 const step = '../src/loweredStep.ts'
 const check = '../src/compileCheck.ts'
-const held = '../src/compileHeld.ts'
+const js = '../src/compileJs.ts'
 const lower = '../src/compileLower.ts'
 const node = '../src/compileNode.ts'
 const compileRows = '../src/compileRows.ts'
-const inProcess = '../src/compileStep.ts'
 const table = '../src/keyedTable.ts'
 
 export default [
@@ -246,7 +245,14 @@ export default [
   },
   {
     name: 'a fold or an append through a union field reads an array',
-    edits: [{ file: compileRows, find: 'scope.mayBeKeyed(node.segments)', replace: 'false' }],
+    edits: [
+      {
+        file: compileRows,
+        find: "  if (found.some(decl => decl.structured !== undefined)) {\n    return refuse(scope, 'a union mixing a structured keyed list with another list')\n  }\n  return MAYBE_KEYED",
+        replace:
+          "  if (found.some(decl => decl.structured !== undefined)) {\n    return refuse(scope, 'a union mixing a structured keyed list with another list')\n  }\n  return NONE_KEYED",
+      },
+    ],
     tests,
   },
   {
@@ -254,8 +260,8 @@ export default [
     edits: [
       {
         file: node,
-        find: 'if (args.some(arg => keyedValued(arg) || eitherList(scope, arg)))',
-        replace: 'if (args.some(keyedValued))',
+        find: "if (args.some(arg => keyedSourceOf(scope, arg).kind !== 'none'))",
+        replace: "if (args.some(arg => keyedSourceOf(scope, arg).kind === 'declared'))",
       },
     ],
     tests,
@@ -274,12 +280,13 @@ export default [
       'equivalent wherever a typed write takes the rows: they go to the keyed list they were read from, whose write holds them by key (`hold`) with the same refusal; it differs only in which refusal comes first where an emitted field after the fold refuses too',
   },
   {
-    name: 'the step in the process reads tables through records only',
+    name: 'in-process executeModule drops short-circuit on &&',
     edits: [
       {
-        file: held,
-        find: 'return plan.members.flatMap(([, inner]) => placesIn(inner, at))',
-        replace: 'return []',
+        file: js,
+        find: "      if (op === '&&') {\n        const l = evalJs(left, frame)\n        return l ? evalJs(right, frame) : l\n      }",
+        replace:
+          "      if (op === '&&') {\n        const l = evalJs(left, frame)\n        const r = evalJs(right, frame)\n        return l && r\n      }",
       },
     ],
     tests,
@@ -307,12 +314,13 @@ export default [
     tests,
   },
   {
-    name: 'the step in the process finds an arm by its tag unread as text',
+    name: 'a compiled machine finds an arm by its tag unread as text',
     edits: [
       {
-        file: inProcess,
-        find: 'Object.hasOwn(arms, message._tag)',
-        replace: 'Object.keys(arms).includes(message._tag)',
+        file: lower,
+        find: "J.invoke(J.member(J.name('Object'), 'hasOwn'), [table, tag]),",
+        replace:
+          "J.invoke(J.member(J.invoke(J.member(J.name('Object'), 'keys'), [table]), 'includes'), [tag]),",
       },
     ],
     tests,
@@ -322,7 +330,7 @@ export default [
     edits: [
       {
         file: node,
-        find: 'if (args.some(arg => keyedValued(arg) || eitherList(scope, arg)))\n    return refuse(scope, `${op.id} of a keyed list`)',
+        find: "if (args.some(arg => keyedSourceOf(scope, arg).kind !== 'none'))\n    return refuse(scope, `${op.id} of a keyed list`)",
         replace: '',
       },
     ],

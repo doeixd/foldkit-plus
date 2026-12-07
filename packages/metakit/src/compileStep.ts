@@ -1,33 +1,19 @@
 /**
  * `Compile`'s functions: a definition passed in and its step given back as a
- * plain function, whose module `source` prints. In the process the function
- * steps the definition as it is, through `Transition.step`, the reference;
- * on a page built with `loadables()` the plugin puts the printed module in
- * its place. Both take and give a state whose keyed lists are keyed tables
- * (`Held`), which is how a page holds them and what a `Keyed` list is, and
- * `test/lower.test.ts` holds the two to one answer.
+ * plain function, whose module `source` prints. Both in-process execution and
+ * the printed module evaluate the exact same lowered `J.Module` AST against
+ * `@doeixd/metakit/lowered` (and `@doeixd/metakit/lowered/structured` where
+ * needed), taking and returning a state whose keyed lists are keyed tables
+ * (`Held`) and whose `Option`s are plain tagged objects.
  */
-import { Option, Result, type SchemaAST } from 'effect'
-import {
-  checkHoldsOption,
-  holding,
-  keyedPlaces,
-  optionPathsOf,
-  readExprEnv,
-  toInterpretedByCheck,
-  toPageValue,
-  type Held,
-} from './compileHeld.js'
-import { printModule, type Module } from './compileJs.js'
+import type { Held } from './compileHeld.js'
+import { executeModule, printModule, type Module } from './compileJs.js'
 import { lowerExpression, lowerMachine, lowerTransition } from './compileLower.js'
-import type { Expr } from './path.js'
 import * as Lowered from './lowered.js'
+import * as LoweredStructured from './loweredStructured.js'
 import type { EmitOf, Machine, MessageOf } from './machineTypes.js'
-import * as Node from './node.js'
-import { evalNode } from './ops/eval.js'
-import { evaluateStep } from './transitionRun.js'
+import type { Expr } from './path.js'
 import type { Transition } from './transitionShape.js'
-import { Why, type Refused } from './transitionStep.js'
 
 const ProgramId: unique symbol = Symbol.for('@doeixd/metakit/Compiled') // global: the plugin reads a compiled value made by its own evaluation's copy of this module
 
@@ -72,66 +58,6 @@ export const source = (compiled: (...args: never) => unknown): string => {
 const withProgram = <F extends (...args: never) => unknown>(fn: F, program: Module): F =>
   Object.assign(fn, { [ProgramId]: program })
 
-const plainRefusal = (each: Node.Refusal): Lowered.Refusal =>
-  new Lowered.Refusal(each.reason, each.at, each.detail)
-
-const plainWhy = (refused: Refused): Lowered.Why =>
-  Why.$match(refused.why, {
-    Input: (): Lowered.Why => ({ _tag: 'Input' }),
-    Supplied: (): Lowered.Why => ({ _tag: 'Supplied' }),
-    UnknownMessage: ({ tag }): Lowered.Why => ({ _tag: 'UnknownMessage', tag }),
-    Guard: ({ answer }): Lowered.Why => ({ _tag: 'Guard', answer }),
-    GuardRefused: ({ refusal }): Lowered.Why => ({
-      _tag: 'GuardRefused',
-      refusal: plainRefusal(refusal),
-    }),
-    Evaluation: ({ refusal }): Lowered.Why => ({
-      _tag: 'Evaluation',
-      refusal: plainRefusal(refusal),
-    }),
-    Unwritable: ({ target, detail }): Lowered.Why => ({ _tag: 'Unwritable', target, detail }),
-  })
-
-const referenceStep = <State, Input, Emit, Supplied>(
-  transition: Transition<State, Input, Emit, Supplied>,
-  places: ReadonlyArray<ReadonlyArray<string>>,
-  stateAst: Option.Option<SchemaAST.AST>,
-) => {
-  const held = holding(places, stateAst)
-  const inputHasOptions = checkHoldsOption(transition.accepts.input)
-  const suppliedHasOptions = checkHoldsOption(transition.accepts.supplied)
-  return (
-    state: Held<State>,
-    input: Held<Input>,
-    supplied?: Held<Supplied>,
-  ): Lowered.Outcome<Held<State>, Held<Emit>> => {
-    // cast: the interpreter's state/input/supplied of the page's, each table as `Keyed` and each plain Option as `Option`
-    const read = held.read(state) as State
-    const readInput = (
-      inputHasOptions ? toInterpretedByCheck(transition.accepts.input, input) : input
-    ) as Input
-    const readSupplied = (
-      suppliedHasOptions && supplied !== undefined
-        ? toInterpretedByCheck(transition.accepts.supplied, supplied)
-        : supplied
-    ) as Supplied | undefined
-    const writes: Array<ReadonlyArray<string>> = []
-    const stepped = evaluateStep(transition, read, readInput, [readSupplied] as never, write =>
-      writes.push(write.target),
-    )
-    return Result.match(stepped, {
-      onFailure: refused => ({ ok: false, why: plainWhy(refused) }),
-      onSuccess: ({ state: next, emitted }) => ({
-        ok: true,
-        // cast: the page's state and emits of what the interpreter gave back
-        state: held.give(state, read, next) as Held<State>,
-        emitted: toPageValue(emitted) as ReadonlyArray<Held<Emit>>,
-        writes,
-      }),
-    })
-  }
-}
-
 /**
  * `transition`'s step as a plain function: `(state, input, supplied?)` to
  * `{ ok: true, state, emitted, writes }` or `{ ok: false, why }`. Its module
@@ -148,18 +74,14 @@ export const transition = <State, Input, Emit, Supplied>(
 ): Step<State, Input, Emit, Supplied> => {
   // cast: the lowering reads a transition's parts whatever its types are
   const program = lowerTransition(definition as Transition<unknown, unknown, unknown, unknown>)
-  const stateAst = Option.map(definition.stateSchema, schema => schema.ast)
-  const places = Option.match(stateAst, { onNone: () => [], onSome: keyedPlaces })
-  const step = referenceStep(definition, places, stateAst)
-  return withProgram(
-    ((state, input, ...supplied) => step(state, input, supplied[0])) as Step<
-      State,
-      Input,
-      Emit,
-      Supplied
-    >,
-    program,
-  )
+  // cast: executing `program` produces the transition's typed step over `Held` values
+  const step = executeModule(program, Lowered, LoweredStructured) as Step<
+    State,
+    Input,
+    Emit,
+    Supplied
+  >
+  return withProgram(step, program)
 }
 
 /** `machine`'s step as a plain function of a message: each arm lowered as `transition` lowers one, read against the machine's state Schema. */
@@ -168,34 +90,15 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
 ): MachineStep<State, Transitions> => {
   // cast: the lowering reads a machine's parts whatever its types are
   const program = lowerMachine(definition as Machine<unknown, Readonly<Record<string, unknown>>>)
-  const stateAst = Option.some(definition.stateSchema.ast)
-  const places = keyedPlaces(definition.stateSchema.ast)
-  // Found as `Machine.dispatch` finds an arm, by `Object.hasOwn`, which reads a tag as text.
-  const arms = Object.fromEntries(
-    Object.entries(definition.transitions).map(([tag, arm]) => [
-      tag,
-      // cast: every arm of a machine over `State` is a transition over it
-      referenceStep(arm as Transition<State, unknown, unknown, unknown>, places, stateAst),
-    ]),
-  )
-  const step = (state: Held<State>, message: Held<MessageOf<Transitions>>) =>
-    Object.hasOwn(arms, message._tag)
-      ? arms[message._tag]!(state, message.input, 'supplied' in message ? message.supplied : {})
-      : Lowered.unknownMessage(message._tag)
-  // cast: an arm emits one of the machine's records
-  return withProgram(step as MachineStep<State, Transitions>, program)
+  // cast: executing `program` produces the machine's typed step over `Held` values
+  const step = executeModule(program, Lowered, LoweredStructured) as MachineStep<State, Transitions>
+  return withProgram(step, program)
 }
 
 /** `expression` as a plain function of its environment: `{ ok: true, value }` or `{ ok: false, refusal }`. */
 export const expr = <Env, A>(expression: Expr<Env, A>): Evaluation<Env, A> => {
   const program = lowerExpression(expression.node)
-  const optionPaths = optionPathsOf(expression.node)
-  const evaluate = (env: Held<Env>): Lowered.Answer<Held<A>> => {
-    const value = evalNode(expression.node, readExprEnv(optionPaths, env))
-    return Node.isRefusal(value)
-      ? { ok: false, refusal: plainRefusal(value) }
-      : // cast: evaluation of an `Expression<Env, A>` gives an `A` or null
-        { ok: true, value: toPageValue(value) as Held<A> | null }
-  }
+  // cast: executing `program` evaluates the expression over `Held<Env>`
+  const evaluate = executeModule(program, Lowered, LoweredStructured) as Evaluation<Env, A>
   return withProgram(evaluate, program)
 }

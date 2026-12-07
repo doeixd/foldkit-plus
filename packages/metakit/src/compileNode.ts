@@ -10,7 +10,7 @@
 import { Option, SchemaAST } from 'effect'
 import { plainLiteral } from './compileHeld.js'
 import * as J from './compileJs.js'
-import { eitherList, keyedField, lowerRows, sourceAsts } from './compileRows.js'
+import { keyedSourceOf, lowerRows, sourceAsts } from './compileRows.js'
 import {
   astHoldsSet,
   fieldAstsOf,
@@ -31,23 +31,8 @@ import {
 import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import * as Node from './node.js'
-import { declaredKeyOfNode, keyDeclarationOfNode } from './ops/arrKeyed.js'
-import type { HoldPlan } from './writeHolds.js'
+import { isPlainOptionPlan, type HoldPlan } from './writeHolds.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
-
-const structuredKeyOf = (node: Node.Node): StructuredKey | undefined =>
-  Node.$match(node, {
-    Lit: () => undefined,
-    Path: path => keyDeclarationOfNode(path)?.structured,
-    Call: ({ op, args }) =>
-      ['arr.append', 'arr.move', 'arr.with'].some(id => op.id === id) && args.length > 0
-        ? structuredKeyOf(args[0]!)
-        : undefined,
-    If: () => undefined,
-    Match: () => undefined,
-    Opaque: () => undefined,
-    Rows: () => undefined,
-  })
 
 /** The runtime function of each core operator a lowering writes as one call, by id. */
 const calls: Partial<
@@ -85,35 +70,14 @@ const calls: Partial<
 
 /** The key field and structured descriptor of a keyed-list-valued node, where statically known and uniform across branches. */
 export const keyedInfoOf = (
+  scope: Scope,
   node: Node.Node,
-): { readonly field: string; readonly structured: StructuredKey | undefined } | undefined =>
-  Node.$match(node, {
-    Lit: () => undefined,
-    Path: path => {
-      const decl = keyDeclarationOfNode(path)
-      return decl === undefined ? undefined : { field: decl.field, structured: decl.structured }
-    },
-    Call: ({ op, args }) =>
-      ['arr.append', 'arr.move', 'arr.with'].some(id => op.id === id) && args.length > 0
-        ? keyedInfoOf(args[0]!)
-        : undefined,
-    If: ({ then, otherwise }) => {
-      const left = keyedInfoOf(then)
-      const right = keyedInfoOf(otherwise)
-      return left !== undefined &&
-        right !== undefined &&
-        left.field === right.field &&
-        left.structured === right.structured
-        ? left
-        : undefined
-    },
-    Match: () => undefined,
-    Opaque: () => undefined,
-    Rows: rows =>
-      rows.fold.id === 'patch' || rows.fold.id === 'keep'
-        ? keyedInfoOf(Node.rowsSource(rows.over))
-        : undefined,
-  })
+): { readonly field: string; readonly structured: StructuredKey | undefined } | undefined => {
+  const source = keyedSourceOf(scope, node)
+  return source.kind === 'declared'
+    ? { field: source.field, structured: source.structured }
+    : undefined
+}
 
 /** Whether `node` is an in-place list operation rooted at `['state', ...target]`. */
 export const sameStateList = (node: Node.Node, target: ReadonlyArray<string>): boolean =>
@@ -136,8 +100,24 @@ export const sameStateList = (node: Node.Node, target: ReadonlyArray<string>): b
       sameStateList(Node.rowsSource(rows.over), target),
   })
 
-/** Whether a node's value is a keyed list already held by its key. */
-export const keyedValued = (node: Node.Node): boolean => keyedInfoOf(node) !== undefined
+/** Printable `HoldPlan` for a row element of `listAsts`, if any held form exists in the row Schema. */
+const rowHoldPlanOf = (
+  scope: Scope,
+  listAsts: ReadonlyArray<SchemaAST.AST>,
+): Lowered.Plan | undefined => {
+  const rowAsts = listElementAsts(listAsts)
+  const rowAst =
+    rowAsts.length === 0
+      ? undefined
+      : rowAsts.length === 1
+        ? rowAsts[0]!
+        : new SchemaAST.Union(rowAsts)
+  if (rowAst === undefined) return undefined
+  const compiled = compileHoldPlan(rowAst, [])
+  return Option.isNone(compiled)
+    ? undefined
+    : printableHoldPlan(compiled.value.plan, scope, rowAsts)
+}
 
 type StaticFieldSpec = readonly [string, boolean] | readonly [string, boolean, false]
 
@@ -370,7 +350,10 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   }
   if (op.id === 'arr.append') {
     if (args.length < 2) return refuse(scope, 'arr.append without an element')
-    const declared = keyedField(scope, args[0]!)
+    const keyedSource = keyedSourceOf(scope, args[0]!)
+    const declared =
+      keyedSource.kind === 'declared' ? Option.some(keyedSource.field) : Option.none<string>()
+    const structured = keyedSource.kind === 'declared' ? keyedSource.structured : undefined
     const listAsts = sourceAsts(scope, args[0]!)
     if (
       Option.isSome(declared) &&
@@ -384,7 +367,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       )
     if (astHoldsSet(listElementAsts(listAsts)) || args.some(nodeHasSet))
       return refuse(scope, 'arr.append of a row holding a declared set')
-    const keyed = Option.isSome(declared) || eitherList(scope, args[0]!)
+    const keyed = keyedSource.kind !== 'none'
     if (
       !keyed &&
       !Node.$is('Path')(args[0]!) &&
@@ -408,9 +391,11 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
         lower(scope, args[1]!),
         ...lowerRecordValues(scope, spec, args.slice(2)).map((valueJs, index) => {
           const entry = spec[index]
-          if (entry === undefined || rowAst === undefined || entry[1]) return valueJs
+          if (entry === undefined || rowAst === undefined || fieldHoldOfSpec(entry) !== undefined)
+            return valueJs
           const fieldHold = compileHoldPlan(rowAst, [entry[0]])
-          if (Option.isNone(fieldHold)) return valueJs
+          if (Option.isNone(fieldHold) || (entry[1] && isPlainOptionPlan(fieldHold.value.plan)))
+            return valueJs
           const printed = printableHoldPlan(
             fieldHold.value.plan,
             scope,
@@ -421,18 +406,13 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       ]
     } else {
       const rowJs = lower(scope, args[1]!)
-      const rowHold = rowAst === undefined ? Option.none() : compileHoldPlan(rowAst, [])
-      const heldRow = Option.match(rowHold, {
-        onNone: () => rowJs,
-        onSome: compiled =>
-          J.invoke(use(unit, 'hold'), [
-            rowJs,
-            hoist(unit, 'h', J.value(printableHoldPlan(compiled.plan, scope, rowAsts))),
-          ]),
-      })
+      const rowHold = rowHoldPlanOf(scope, listAsts)
+      const heldRow =
+        rowHold === undefined
+          ? rowJs
+          : J.invoke(use(unit, 'hold'), [rowJs, hoist(unit, 'h', J.value(rowHold))])
       lowered = [lower(scope, args[0]!), heldRow]
     }
-    const structured = structuredKeyOf(args[0]!)
     if (structured !== undefined)
       return J.invoke(useStructured(unit, 'append'), [
         lowered[0]!,
@@ -443,7 +423,9 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   }
   if (op.id === 'arr.move' || op.id === 'arr.with') {
     const [list, selector, third, fourth] = args
-    const declaration = list === undefined ? undefined : structuredKeyOf(list)
+    const keyedSource =
+      list === undefined ? ({ kind: 'none' } as const) : keyedSourceOf(scope, list)
+    const declaration = keyedSource.kind === 'declared' ? keyedSource.structured : undefined
     if (
       declaration === undefined ||
       list === undefined ||
@@ -453,11 +435,35 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       return refuse(scope, `the operator ${op.id} has no lowering for this list`)
     }
     if (op.id === 'arr.with' && args.length === 3) {
+      const listAsts = sourceAsts(scope, list)
+      if (nodeHasSet(third)) {
+        return refuse(scope, 'arr.with of a row holding a declared set')
+      }
+      const rowHold = rowHoldPlanOf(scope, listAsts)
+      const holdArg: ReadonlyArray<J.Js> =
+        rowHold === undefined
+          ? []
+          : [
+              J.arrow(
+                ['r', 'l', 't'],
+                [
+                  J.returns(
+                    J.invoke(use(unit, 'hold'), [
+                      J.name('r'),
+                      hoist(unit, 'h', J.value(rowHold)),
+                      J.name('l'),
+                      J.name('t'),
+                    ]),
+                  ),
+                ],
+              ),
+            ]
       return J.invoke(useStructured(unit, 'setAt'), [
         lower(scope, list),
         J.value(declaration.id),
         lower(scope, selector),
         lower(scope, third),
+        ...holdArg,
       ])
     }
     if (
@@ -479,7 +485,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   const known = calls[op.id]
   if (known === undefined) return refuse(scope, `the operator ${op.id} has no lowering`)
   // A page holds a keyed list as a table, which only a fold and `arr.append` read.
-  if (args.some(arg => keyedValued(arg) || eitherList(scope, arg)))
+  if (args.some(arg => keyedSourceOf(scope, arg).kind !== 'none'))
     return refuse(scope, `${op.id} of a keyed list`)
   if (known.arity !== undefined && args.length !== known.arity)
     return refuse(scope, `${op.id} of ${args.length} operands`)
