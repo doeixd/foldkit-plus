@@ -10,7 +10,7 @@ import { Absent } from './absent.js'
 import * as Node from './node.js'
 import { formatValue } from './ops/format.js'
 import * as Path from './path.js'
-import { readAt, setAt } from './pathStore.js'
+import { isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
 import type {
   TagWrite,
   Transition,
@@ -249,16 +249,50 @@ const writeAt = <State>(
   if ((value === null || value === Absent) && Option.isNone(readAt(target, state, false))) {
     return Result.succeed(state)
   }
-  // cast: removeAt copies the state's own shape, less one key
-  if (value === Absent) return Result.succeed(removeAt(state, target, 0) as State)
-  return Result.succeed(setAt(target, state, value))
+  if (value === Absent && target.length === 0) {
+    return Result.fail(
+      new Refused({
+        why: Why.Unwritable({ target, detail: 'cannot be deleted: write the whole value' }),
+      }),
+    )
+  }
+  try {
+    // cast: removeAt copies the state's own shape, less one key
+    if (value === Absent) return Result.succeed(removeAt(state, target, 0) as State)
+    return Result.succeed(setAt(target, state, value))
+  } catch (err) {
+    if (Node.isRefusal(err)) {
+      return Result.fail(new Refused({ why: Why.Evaluation({ refusal: err }) }))
+    }
+    throw err
+  }
 }
 
 /** `current` without the key at `target` from `index` on, copied along the spine; `writeAt` has checked every parent holds a record. */
 const removeAt = (current: unknown, target: ReadonlyArray<string>, index: number): unknown => {
   const key = target[index]!
+  if (isHeldList(current)) {
+    const row = rowAtSegment(current, key)
+    if (Option.isNone(row)) return current
+    const idx = Number(key)
+    const next =
+      index === target.length - 1
+        ? current.rebuild([
+            ...current.toArray().slice(0, idx),
+            ...current.toArray().slice(idx + 1),
+          ])
+        : current.setAt(idx, removeAt(row.value, target, index + 1))
+    if (Node.isRefusal(next)) throw next
+    return next
+  }
   const record = current as Readonly<Record<string, unknown>>
   if (index === target.length - 1) {
+    if (Array.isArray(current)) {
+      const idx = Number(key)
+      return Number.isInteger(idx) && idx >= 0 && idx < current.length
+        ? [...current.slice(0, idx), ...current.slice(idx + 1)]
+        : current
+    }
     const { [key]: _removed, ...rest } = record
     return rest
   }
