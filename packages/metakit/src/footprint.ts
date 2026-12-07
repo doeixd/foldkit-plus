@@ -7,16 +7,14 @@ import {
   collector,
   declaredKeyOfList,
   keyOf,
-  pathRoot,
   readsAt,
-  readsOf,
   walk,
   walkRows,
   type Bound,
   type Found,
-  type Over,
   type Reads,
 } from './footprintWalk.js'
+import { pathRoot, readsOf, type Over } from './footprintRoot.js'
 import * as Node from './node.js'
 import { isOp } from './ops/eq.js'
 import type { EnvOf, Path } from './path.js'

@@ -17,6 +17,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/artifact` | boundary | the wire: the portable codec |
 | `@doeixd/metakit/bool` | formation rule | apply: boolean operators |
 | `@doeixd/metakit/build` | formation rule | the unchecked call, the fold node and the reference readers |
+| `@doeixd/metakit/change` | derived abstraction | change plans: what a step does to a derived value, decided before either runs |
 | `@doeixd/metakit/compile` | boundary | a reader: a definition lowered to plain code |
 | `@doeixd/metakit/conformance` | boundary | readers compared with the reference |
 | `@doeixd/metakit/domain` | derived abstraction | domain Schemas and their operators, built from the kernel |
@@ -379,6 +380,21 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `toNode` | const | formation rule: the judgement |
 | `wrap` | const | formation rule: the judgement |
 
+## `@doeixd/metakit/change`
+
+| Export | Kind |
+| --- | --- |
+| `Decider` | type |
+| `LinearForm` | interface |
+| `Monotone` | interface |
+| `Plan` | const, type |
+| `PlanOptions` | interface |
+| `Preservation` | const, type |
+| `Question` | interface |
+| `Reason` | const, type |
+| `follow` | const |
+| `plan` | const |
+
 ## `@doeixd/metakit/compile`
 
 | Export | Kind |
@@ -638,6 +654,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `EdgeKnowledge` | type |
 | `Footprint` | interface |
 | `GraphAnalysis` | interface |
+| `Over` | type |
 | `OverlapReason` | type |
 | `PathAddress` | type |
 | `PathEdge` | interface |
@@ -654,7 +671,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `WriterKind` | type |
 | `WriterNode` | interface |
 | `Writes` | interface |
-| `access` | const |
+| `access` | function |
 | `addressesOverlap` | const |
 | `affectedTags` | const |
 | `analyze` | const |
@@ -670,7 +687,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `pathsOverlap` | const |
 | `pruneStatic` | const |
 | `readPaths` | const |
-| `readsOf` | const |
+| `readsOf` | function |
 | `rowPath` | const |
 | `segmentsOf` | const |
 | `unknownEdge` | const |
@@ -1566,6 +1583,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SolverProblem` | interface |
 | `SolverUnavailableError` | class |
 | `WitnessReport` | interface |
+| `changeDecider` | const |
 | `fn` | const |
 | `invariant` | const |
 | `machine` | const |

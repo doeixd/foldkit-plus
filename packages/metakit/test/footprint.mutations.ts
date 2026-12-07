@@ -85,7 +85,7 @@ export default [
   ),
   walkMutation(
     'a body that reads no element reads no list',
-    'if (!readsElement) for (const list of lists) out(list)',
+    'if (!readsElement) for (const list of lists) out(givesRows ? list : membershipOf(list))',
     '',
   ),
   mutation(

@@ -5,6 +5,7 @@
  * whose intermediate may leave the safe range, which the caller proves apart.
  */
 import { Option, SchemaAST } from 'effect'
+import { absenceOf } from './absence.js'
 import { isIntCheck } from './intCheck.js'
 import * as Node from './node.js'
 import * as Path from './path.js'
@@ -100,10 +101,14 @@ export const sameForm = (a: LinearForm, b: LinearForm): boolean =>
 
 /** Whether every value `ast` admits that is a number is an integer (`Schema.Int`, or a null beside it). */
 const integralAst = (ast: SchemaAST.AST): boolean => {
-  const current = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  if (SchemaAST.isUnion(current))
-    return current.types.every(member => SchemaAST.isNull(member) || integralAst(member))
-  return (current.checks ?? []).some(isIntCheck)
+  const { present } = absenceOf(ast)
+  return (
+    present.length > 0 &&
+    present.every(member => {
+      const current = SchemaAST.isSuspend(member) ? member.thunk() : member
+      return (current.checks ?? []).some(isIntCheck)
+    })
+  )
 }
 
 const integralOps = new Set<string>(['num.add', 'num.sub', 'num.mul', 'num.neg'])

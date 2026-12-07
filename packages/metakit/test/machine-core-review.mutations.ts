@@ -16,8 +16,8 @@ export default [
   edit(
     'H1: whole-row find/byKey does not emit row bases',
     '../src/footprintWalk.ts',
-    "(rows.fold.id === 'find' && Option.isNone(rows.value))",
-    "(false && rows.fold.id === 'find' && Option.isNone(rows.value))",
+    "(rows.fold.id === 'find' && Option.isNone(rows.value))) {",
+    "(false && rows.fold.id === 'find' && Option.isNone(rows.value))) {",
   ),
   edit(
     'H1: whole-row keep does not emit row bases',

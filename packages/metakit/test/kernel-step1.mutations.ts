@@ -68,7 +68,7 @@ const checks = [
     propertyTests,
     'the monotone check accepts either direction',
     propertyChecks,
-    "direction === 'up' ? a <= b : a >= b,",
+    "direction === 'up' ? Number(a) <= Number(b) : Number(a) >= Number(b),",
     'true,',
   ),
   mutation(

@@ -42,7 +42,7 @@ export default [
   edit(
     'checkOperation ignores the monotone direction',
     equations,
-    "const ok = dir === 'up' ? rLo <= rHi : rLo >= rHi",
+    "const ok = dir === 'up' ? Number(rLo) <= Number(rHi) : Number(rLo) >= Number(rHi)",
     'const ok = true',
   ),
   edit(

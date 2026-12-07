@@ -4,7 +4,7 @@
  */
 const tests = ['packages/metakit/test/soundness-footprints8.test.ts']
 
-const edit = (name: string, find: string, replace: string, file = '../src/footprintWalk.ts') => ({
+const edit = (name: string, find: string, replace: string, file = '../src/footprintRoot.ts') => ({
   name,
   edits: [{ file, find, replace }],
   tests,
