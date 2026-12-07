@@ -15,7 +15,7 @@ export default [
     edits: [
       {
         file: table,
-        find: "    case 'Keyed':\n      return holdKeyed(value, plan.row, rows => keyedScalar(plan.field, rows))",
+        find: "    case 'Keyed':\n      return holdKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>\n        keyedScalar(plan.field, rows),\n      )",
         replace: "    case 'Keyed':\n      return value",
       },
     ],
@@ -26,7 +26,7 @@ export default [
     edits: [
       {
         file: table,
-        find: "    case 'KeyedStructured':\n      return holdKeyed(value, plan.row, rows => keyedStructured(plan.selector, rows))",
+        find: "    case 'KeyedStructured':\n      return holdKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>\n        keyedStructured(plan.selector, rows),\n      )",
         replace: "    case 'KeyedStructured':\n      return value",
       },
     ],

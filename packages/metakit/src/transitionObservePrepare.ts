@@ -10,6 +10,7 @@
 import { Option } from 'effect'
 import {
   encodeNonFinite,
+  isJsonEffectOption,
   isWireSentinelId,
   WIRE_ESCAPE_ID,
   WIRE_UNDEFINED,
@@ -94,7 +95,10 @@ export const prepareObserved = (value: unknown): unknown => {
       }
     }
     const encoded = next ?? value
-    if (Object.hasOwn(encoded, '_id') && isWireSentinelId(encoded._id)) {
+    if (
+      Object.hasOwn(encoded, '_id') &&
+      (isWireSentinelId(encoded._id) || isJsonEffectOption(encoded))
+    ) {
       return { _id: WIRE_ESCAPE_ID, value: encoded }
     }
     return encoded

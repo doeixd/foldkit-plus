@@ -10,10 +10,10 @@ import { isHeldList } from './pathStore.js'
 import { holdInterp, resolveVariantPlan, stepPlan } from './transitionObservePlan.js'
 import { readMember, scalarKey } from './transitionObservePrepare.js'
 import {
+  decodeWire,
   isPlainRecord,
   rebuildHeldRowFromList,
   reviveAgainst,
-  reviveOptions,
   type ObservedWrite,
 } from './transitionObserveSchema.js'
 
@@ -105,7 +105,7 @@ export const replayMembership = (
   const revivedInsert =
     write.kind === 'keyed-insert'
       ? hasPlan
-        ? reviveOptions(write.value)
+        ? decodeWire(write.value)
         : reviveAgainst(priorRow, write.value)
       : undefined
   const inserted =

@@ -1,15 +1,11 @@
 /**
- * Schema-derived `ObservedPlan` construction, interpreter-side held-value
- * hydration (`Set`, `Keyed`, structured `Keyed`, `Option`), and AST-aware
- * optional-`undefined` stripping + wire serialization for `Machine.stepObserved`
- * and `Machine.applyObserved`.
- *
- * Uses only public kernel exports (`Path`, `Node`, `discriminantOf`),
- * `keyedList`, and `loweredObservedTable` so `@doeixd/metakit/machine` keeps
- * no extra key-codec or set modules when unused.
+ * Schema-derived `ObservedPlan` construction (projected from the single
+ * Schema-driven `HoldPlan` in `writeHoldsOf.ts`) and interpreter-side
+ * held-value hydration (`Set`, `Keyed`, structured `Keyed`, `Option`) for
+ * `Machine.stepObserved` and `Machine.applyObserved`.
  */
-import { Option, SchemaAST } from 'effect'
-import type { Schema } from 'effect'
+import { Option } from 'effect'
+import type { Schema, SchemaAST } from 'effect'
 import { isTable } from './keyedTable.js'
 import { keyedFromRows } from './keyedList.js'
 import type { StructuredKey } from './keySelection.js'
@@ -27,7 +23,6 @@ import {
 import * as Node from './node.js'
 import { isRefusal } from './nodeOps.js'
 import { refusedForEquality } from './nodeText.js'
-import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
 import {
   isJsonEffectNone,
@@ -36,47 +31,8 @@ import {
   isPlainRecord,
   isPlainSome,
 } from './transitionObserveSchema.js'
-import { discriminantOf } from './unionDiscriminant.js'
-
-export const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
-  let current = ast
-  let seen: Set<SchemaAST.AST> | undefined
-  while (SchemaAST.isSuspend(current)) {
-    if (seen?.has(current)) return current
-    seen ??= new Set()
-    seen.add(current)
-    current = current.thunk()
-  }
-  return current
-}
-
-export const flatPresent = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
-  const current = unwrapSuspend(ast)
-  if (SchemaAST.isUnion(current)) return current.types.flatMap(flatPresent)
-  return SchemaAST.isNull(current) || SchemaAST.isUndefined(current) ? [] : [current]
-}
-
-interface KeyedAnnotation {
-  readonly field: string
-  readonly structured?: StructuredKey | undefined
-  readonly list: SchemaAST.Arrays
-}
-
-const keyedAnnotationOf = (ast: SchemaAST.AST): KeyedAnnotation | undefined => {
-  if (!SchemaAST.isDeclaration(ast)) return undefined
-  const raw: unknown = ast.annotations?.[Path.KEYED_ANNOTATION_KEY]
-  if (
-    typeof raw !== 'object' ||
-    raw === null ||
-    !('field' in raw) ||
-    typeof raw.field !== 'string' ||
-    !('list' in raw)
-  ) {
-    return undefined
-  }
-  // cast: `Arr.keyed` records `{ field, structured, list }` under `KEYED_ANNOTATION_KEY`.
-  return raw as KeyedAnnotation
-}
+import { HoldPlan } from './writeHolds.js'
+import { compileHoldPlan } from './writeHoldsOf.js'
 
 // state: derived observed-replay plans cached per Schema AST so repeated calls walk each Schema once.
 const planCache = new WeakMap<SchemaAST.AST, ObservedPlan | null>()
@@ -85,221 +41,80 @@ const structuredByPlan = new WeakMap<ObservedPlan, StructuredKey>()
 // state: fallback `StructuredKey` adapters built for plain JSON `ObservedPlan`s passed without a Schema.
 const fallbackStructured = new WeakMap<KeySelectorShape, StructuredKey>()
 
-/** Find a non-string literal discriminant (number or boolean) across a union of structs when `discriminantOf` returns none. */
-export const nonStringDiscriminant = (
-  structs: ReadonlyArray<SchemaAST.Objects>,
-):
-  | { readonly tag: string; readonly members: ReadonlyArray<readonly [unknown, SchemaAST.Objects]> }
-  | undefined => {
-  if (structs.length < 2) return undefined
-  const candidates = structs[0]!.propertySignatures.flatMap(prop =>
-    typeof prop.name === 'string' ? [prop.name] : [],
-  )
-  const matches: Array<{
-    readonly tag: string
-    readonly members: ReadonlyArray<readonly [unknown, SchemaAST.Objects]>
-  }> = []
-  for (const key of candidates) {
-    const members: Array<readonly [unknown, SchemaAST.Objects]> = []
-    const seen = new Set<unknown>()
-    let ok = true
-    for (const struct of structs) {
-      const prop = struct.propertySignatures.find(p => p.name === key)
-      if (
-        prop === undefined ||
-        SchemaAST.isOptional(prop.type) ||
-        !SchemaAST.isLiteral(prop.type) ||
-        typeof prop.type.literal === 'bigint' ||
-        seen.has(prop.type.literal)
-      ) {
-        ok = false
-        break
+/** Project the single Schema-driven `HoldPlan` into a JSON-portable `ObservedPlan`. */
+const fromHoldPlan = (plan: HoldPlan): ObservedPlan | undefined =>
+  HoldPlan.$match(plan, {
+    Option: ({ inner }): ObservedPlan => {
+      const sub = Option.isSome(inner) ? fromHoldPlan(inner.value) : undefined
+      return sub === undefined ? { _tag: 'Option' } : { _tag: 'Option', inner: sub }
+    },
+    Set: (): ObservedPlan => ({ _tag: 'Set' }),
+    Keyed: ({ field, structured, structuredRef, row, fallbackOnIllTyped }): ObservedPlan => {
+      const innerRow = Option.isSome(row) ? fromHoldPlan(row.value) : undefined
+      const fallback = fallbackOnIllTyped === true ? { fallbackOnIllTyped: true as const } : {}
+      if (structured === true && structuredRef !== undefined) {
+        // cast: `Arr.keyed` stores its `StructuredKey` descriptor on `HoldPlan.Keyed.structuredRef`.
+        const key = structuredRef as StructuredKey
+        const node: ObservedPlan =
+          innerRow === undefined
+            ? { _tag: 'KeyedStructured', selector: key.shape, ...fallback }
+            : { _tag: 'KeyedStructured', selector: key.shape, row: innerRow, ...fallback }
+        structuredByPlan.set(node, key)
+        return node
       }
-      seen.add(prop.type.literal)
-      members.push([prop.type.literal, struct])
-    }
-    if (ok) {
-      if (key === '_tag') return { tag: key, members }
-      matches.push({ tag: key, members })
-    }
-  }
-  return matches.length === 1 ? matches[0] : undefined
-}
-
-const planFromAst = (
-  ast: SchemaAST.AST,
-  visiting: ReadonlySet<SchemaAST.AST> = new Set(),
-): ObservedPlan | undefined => {
-  const current = unwrapSuspend(ast)
-  if (visiting.has(current)) return undefined
-  const nextVisiting = new Set(visiting).add(current)
-
-  const opt = Path.optionInner(current)
-  if (Option.isSome(opt)) {
-    const inner = planFromAst(opt.value, nextVisiting)
-    return inner === undefined ? { _tag: 'Option' } : { _tag: 'Option', inner }
-  }
-
-  if (Option.isSome(Path.setListOf(current))) return { _tag: 'Set' }
-
-  const keyed = keyedAnnotationOf(current)
-  if (keyed !== undefined) {
-    const rowAst = keyed.list.rest[0]
-    const row = rowAst === undefined ? undefined : planFromAst(rowAst, nextVisiting)
-    if (keyed.structured !== undefined) {
-      const node: ObservedPlan =
-        row === undefined
-          ? { _tag: 'KeyedStructured', selector: keyed.structured.shape }
-          : { _tag: 'KeyedStructured', selector: keyed.structured.shape, row }
-      structuredByPlan.set(node, keyed.structured)
-      return node
-    }
-    return row === undefined
-      ? { _tag: 'Keyed', field: keyed.field }
-      : { _tag: 'Keyed', field: keyed.field, row }
-  }
-
-  if (SchemaAST.isUnion(current)) {
-    const present = flatPresent(current)
-    if (present.length === 0) return undefined
-    if (present.length === 1) return planFromAst(present[0]!, nextVisiting)
-    const disc = discriminantOf(current)
-    if (Option.isSome(disc)) {
-      const members: Array<readonly [unknown, ObservedPlan]> = []
-      for (const variant of disc.value.variants) {
-        const inner = planFromAst(variant.ast, nextVisiting)
-        if (inner !== undefined) members.push([variant.tag, inner])
+      return innerRow === undefined
+        ? { _tag: 'Keyed', field, ...fallback }
+        : { _tag: 'Keyed', field, row: innerRow, ...fallback }
+    },
+    Array: ({ elements, rest }): ObservedPlan | undefined => {
+      const restPlan = Option.isSome(rest) ? fromHoldPlan(rest.value) : undefined
+      if (elements.length === 0) {
+        return restPlan === undefined ? undefined : { _tag: 'Array', element: restPlan }
       }
-      return members.length === 0
-        ? undefined
-        : { _tag: 'Variants', tag: disc.value.discriminant, members }
-    }
-    const structs = present.filter(SchemaAST.isObjects)
-    if (structs.length === present.length) {
-      const nonStr = nonStringDiscriminant(structs)
-      if (nonStr !== undefined) {
-        const members: Array<readonly [unknown, ObservedPlan]> = []
-        for (const [tag, structAst] of nonStr.members) {
-          const inner = planFromAst(structAst, nextVisiting)
-          if (inner !== undefined) members.push([tag, inner])
-        }
-        return members.length === 0 ? undefined : { _tag: 'Variants', tag: nonStr.tag, members }
+      const tupleElements: Array<readonly [number, ObservedPlan]> = []
+      for (let i = 0; i < elements.length; i++) {
+        const el = elements[i]!
+        if (Option.isNone(el)) continue
+        const sub = fromHoldPlan(el.value)
+        if (sub !== undefined) tupleElements.push([i, sub])
       }
-    }
-    const optionMembers: Array<ObservedPlan> = []
-    const listLikeMembers: Array<ObservedPlan> = []
-    let arrayMemberCount = 0
-    for (const member of present) {
-      const m = unwrapSuspend(member)
-      if (Option.isSome(Path.optionInner(m))) {
-        const inner = planFromAst(m, nextVisiting)
-        if (inner !== undefined) optionMembers.push(inner)
-        continue
+      if (tupleElements.length === 0 && restPlan === undefined) return undefined
+      return restPlan === undefined
+        ? { _tag: 'Tuple', elements: tupleElements }
+        : { _tag: 'Tuple', elements: tupleElements, from: elements.length, rest: restPlan }
+    },
+    Fields: ({ fields, rest, known }): ObservedPlan | undefined => {
+      const outFields: Array<readonly [string, ObservedPlan]> = []
+      for (const [name, inner] of fields) {
+        const sub = fromHoldPlan(inner)
+        if (sub !== undefined) outFields.push([name, sub])
       }
-      if (keyedAnnotationOf(m) !== undefined || Option.isSome(Path.setListOf(m))) {
-        arrayMemberCount++
-        const inner = planFromAst(m, nextVisiting)
-        if (inner !== undefined) listLikeMembers.push(inner)
-        continue
+      const restPlan = Option.isSome(rest) ? fromHoldPlan(rest.value) : undefined
+      if (outFields.length === 0 && restPlan === undefined) return undefined
+      if (restPlan === undefined) return { _tag: 'Fields', fields: outFields }
+      return known.size === 0
+        ? { _tag: 'Fields', fields: outFields, rest: restPlan }
+        : { _tag: 'Fields', fields: outFields, rest: restPlan, known: [...known] }
+    },
+    Variants: ({ tag, members }): ObservedPlan | undefined => {
+      const outMembers: Array<readonly [unknown, ObservedPlan]> = []
+      for (const [variantTag, inner] of members) {
+        const sub = fromHoldPlan(inner)
+        if (sub !== undefined) outMembers.push([variantTag, sub])
       }
-      if (SchemaAST.isArrays(m)) {
-        arrayMemberCount++
-        const inner = planFromAst(m, nextVisiting)
-        if (inner !== undefined) listLikeMembers.push(inner)
+      return outMembers.length === 0 ? undefined : { _tag: 'Variants', tag, members: outMembers }
+    },
+    ByVariant: () => undefined,
+    Union: ({ members }): ObservedPlan | undefined => {
+      const outMembers: Array<ObservedPlan> = []
+      for (const member of members) {
+        const sub = fromHoldPlan(member)
+        if (sub !== undefined) outMembers.push(sub)
       }
-    }
-    const parts: Array<ObservedPlan> = []
-    if (optionMembers.length === 1) parts.push(optionMembers[0]!)
-    if (arrayMemberCount === 1 && listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)
-    if (structs.length === 1) {
-      const inner = planFromAst(structs[0]!, nextVisiting)
-      if (inner !== undefined) parts.push(inner)
-    } else if (structs.length > 1) {
-      const structUnion = new SchemaAST.Union(structs)
-      const sDisc = discriminantOf(structUnion)
-      if (Option.isSome(sDisc)) {
-        const members: Array<readonly [unknown, ObservedPlan]> = []
-        for (const variant of sDisc.value.variants) {
-          const inner = planFromAst(variant.ast, nextVisiting)
-          if (inner !== undefined) members.push([variant.tag, inner])
-        }
-        if (members.length > 0) {
-          parts.push({ _tag: 'Variants', tag: sDisc.value.discriminant, members })
-        }
-      } else {
-        const nonStr = nonStringDiscriminant(structs)
-        if (nonStr !== undefined) {
-          const members: Array<readonly [unknown, ObservedPlan]> = []
-          for (const [tag, structAst] of nonStr.members) {
-            const inner = planFromAst(structAst, nextVisiting)
-            if (inner !== undefined) members.push([tag, inner])
-          }
-          if (members.length > 0) parts.push({ _tag: 'Variants', tag: nonStr.tag, members })
-        }
-      }
-    }
-    if (parts.length === 0) return undefined
-    return parts.length === 1 ? parts[0]! : { _tag: 'Union', members: parts }
-  }
-
-  if (SchemaAST.isArrays(current)) {
-    if (current.elements.length === 0 && current.rest.length === 1) {
-      const element = planFromAst(current.rest[0]!, nextVisiting)
-      return element === undefined ? undefined : { _tag: 'Array', element }
-    }
-    const elements: Array<readonly [number, ObservedPlan]> = []
-    for (let i = 0; i < current.elements.length; i++) {
-      const el = planFromAst(current.elements[i]!, nextVisiting)
-      if (el !== undefined) elements.push([i, el])
-    }
-    const rest = current.rest.length === 1 ? planFromAst(current.rest[0]!, nextVisiting) : undefined
-    if (elements.length === 0 && rest === undefined) return undefined
-    return rest === undefined
-      ? { _tag: 'Tuple', elements }
-      : { _tag: 'Tuple', elements, from: current.elements.length, rest }
-  }
-
-  if (SchemaAST.isObjects(current)) {
-    const fields: Array<readonly [string, ObservedPlan]> = []
-    const known: Array<string> = []
-    for (const prop of current.propertySignatures) {
-      if (typeof prop.name !== 'string') continue
-      known.push(prop.name)
-      const inner = planFromAst(prop.type, nextVisiting)
-      if (inner !== undefined) fields.push([prop.name, inner])
-    }
-    const restTypes = current.indexSignatures
-      .filter(sig => !SchemaAST.isSymbol(sig.parameter))
-      .map(sig => sig.type)
-    const restAst =
-      restTypes.length === 0
-        ? undefined
-        : restTypes.length === 1
-          ? restTypes[0]!
-          : new SchemaAST.Union(restTypes)
-    const rest = restAst === undefined ? undefined : planFromAst(restAst, nextVisiting)
-    if (fields.length === 0 && rest === undefined) return undefined
-    return rest === undefined
-      ? { _tag: 'Fields', fields }
-      : known.length === 0
-        ? { _tag: 'Fields', fields, rest }
-        : { _tag: 'Fields', fields, rest, known }
-  }
-
-  return undefined
-}
-
-const isScalarAst = (ast: SchemaAST.AST): boolean => {
-  const current = unwrapSuspend(ast)
-  return (
-    SchemaAST.isString(current) ||
-    SchemaAST.isNumber(current) ||
-    SchemaAST.isBoolean(current) ||
-    SchemaAST.isLiteral(current) ||
-    SchemaAST.isTemplateLiteral(current) ||
-    SchemaAST.isEnum(current)
-  )
-}
+      if (outMembers.length === 0) return undefined
+      return outMembers.length === 1 ? outMembers[0]! : { _tag: 'Union', members: outMembers }
+    },
+  })
 
 /**
  * Derive a JSON-serializable `ObservedPlan` from a state `Schema` once and
@@ -310,7 +125,8 @@ export const observedPlanOf = (schema: Schema.Top): ObservedPlan | undefined => 
   const ast = schema.ast
   const cached = planCache.get(ast)
   if (cached !== undefined) return cached ?? undefined
-  const built = planFromAst(ast)
+  const compiled = compileHoldPlan(ast, [])
+  const built = Option.isSome(compiled) ? fromHoldPlan(compiled.value.plan) : undefined
   planCache.set(ast, built ?? null)
   return built
 }
@@ -397,11 +213,15 @@ const holdInterpArray = (
 const holdInterpKeyed = (
   value: unknown,
   rowPlan: ObservedPlan | undefined,
+  fallbackOnIllTyped: boolean | undefined,
   build: (rows: ReadonlyArray<unknown>) => unknown,
 ): unknown => {
   if (Array.isArray(value)) {
     const made = build(rowPlan === undefined ? value : holdInterpArray(value, rowPlan))
-    if (isRefusal(made)) throw made
+    if (isRefusal(made)) {
+      if (fallbackOnIllTyped === true && made.reason === 'ill-typed') return value
+      throw made
+    }
     return made
   }
   if (isHeldList(value)) {
@@ -416,7 +236,10 @@ const holdInterpKeyed = (
   if (isTable(value)) {
     const rows = value.toArray()
     const made = build(rowPlan === undefined ? rows : holdInterpArray(rows, rowPlan))
-    if (isRefusal(made)) throw made
+    if (isRefusal(made)) {
+      if (fallbackOnIllTyped === true && made.reason === 'ill-typed') return value
+      throw made
+    }
     return made
   }
   return value
@@ -434,10 +257,12 @@ export const holdInterp = (value: unknown, plan: ObservedPlan): unknown => {
     case 'Set':
       return Array.isArray(value) ? new Set(value) : value
     case 'Keyed':
-      return holdInterpKeyed(value, plan.row, rows => keyedFromRows(plan.field, rows))
+      return holdInterpKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
+        keyedFromRows(plan.field, rows),
+      )
     case 'KeyedStructured': {
       const structured = structuredKeyFor(plan)
-      return holdInterpKeyed(value, plan.row, rows =>
+      return holdInterpKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
         keyedFromRows(structured.id, rows, structured),
       )
     }

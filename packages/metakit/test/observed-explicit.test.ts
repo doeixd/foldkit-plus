@@ -167,7 +167,27 @@ describe('machine core review H7 probes', () => {
     const optPlan: LoweredObserved.ObservedPlan = {
       _tag: 'Fields',
       fields: [
-        ['optKeyed', { _tag: 'Option', inner: { _tag: 'Keyed', field: 'id' } }],
+        [
+          'optKeyed',
+          {
+            _tag: 'Option',
+            inner: {
+              _tag: 'Keyed',
+              field: 'id',
+              row: { _tag: 'Fields', fields: [['note', { _tag: 'Option' }]] },
+            },
+          },
+        ],
+        [
+          'optArr',
+          {
+            _tag: 'Option',
+            inner: {
+              _tag: 'Array',
+              element: { _tag: 'Fields', fields: [['note', { _tag: 'Option' }]] },
+            },
+          },
+        ],
         ['optGrid', { _tag: 'Option', inner: { _tag: 'KeyedStructured', selector: gridSelector } }],
       ],
     }
@@ -751,7 +771,17 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
 
   const pagePlan: LoweredObserved.ObservedPlan = {
     _tag: 'Fields',
-    fields: [['rows', { _tag: 'Keyed', field: 'id' }]],
+    fields: [
+      ['note', { _tag: 'Option' }],
+      [
+        'rows',
+        {
+          _tag: 'Keyed',
+          field: 'id',
+          row: { _tag: 'Fields', fields: [['note', { _tag: 'Option' }]] },
+        },
+      ],
+    ],
   }
 
   const toCompiledPage = (s: CompiledStateType): Compile.Held<CompiledStateType> => ({
@@ -1065,7 +1095,17 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
     const richPlan: LoweredObserved.ObservedPlan = {
       _tag: 'Fields',
       fields: [
-        ['optKeyed', { _tag: 'Option', inner: { _tag: 'Keyed', field: 'id' } }],
+        [
+          'optKeyed',
+          {
+            _tag: 'Option',
+            inner: {
+              _tag: 'Keyed',
+              field: 'id',
+              row: { _tag: 'Fields', fields: [['note', { _tag: 'Option' }]] },
+            },
+          },
+        ],
         ['grid', { _tag: 'KeyedStructured', selector: gridSelector }],
         ['tags', { _tag: 'Set' }],
       ],

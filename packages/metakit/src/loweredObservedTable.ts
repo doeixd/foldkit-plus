@@ -30,11 +30,17 @@ export type KeySelectorShape =
  * `Array`, and `Tuple`.
  */
 export type ObservedPlan =
-  | { readonly _tag: 'Keyed'; readonly field: string; readonly row?: ObservedPlan | undefined }
+  | {
+      readonly _tag: 'Keyed'
+      readonly field: string
+      readonly row?: ObservedPlan | undefined
+      readonly fallbackOnIllTyped?: true | undefined
+    }
   | {
       readonly _tag: 'KeyedStructured'
       readonly selector: KeySelectorShape
       readonly row?: ObservedPlan | undefined
+      readonly fallbackOnIllTyped?: true | undefined
     }
   | { readonly _tag: 'Set' }
   | { readonly _tag: 'Option'; readonly inner?: ObservedPlan | undefined }
@@ -264,6 +270,19 @@ export const scalarLookupKey = (raw: unknown): unknown => {
   return key === null || key instanceof Refusal ? undefined : key
 }
 
+export const scalarFieldKey = (row: object, field: string, unwrapPlainOption: boolean): unknown => {
+  const raw = readOwn(row, field)
+  if (isEffectOption(raw)) {
+    const inner = unwrapSome(raw)
+    return scalarLookupKey(inner !== NOT_SOME ? inner : null)
+  }
+  if (unwrapPlainOption) {
+    const inner = unwrapSome(raw)
+    return scalarLookupKey(inner !== NOT_SOME ? inner : isOptionShape(raw) ? null : raw)
+  }
+  return scalarLookupKey(raw)
+}
+
 const writtenScalarKey = (row: unknown, field: string): unknown => {
   if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
   const raw = readOwn(row, field)
@@ -336,43 +355,10 @@ export const rebuildTable = (prior: KeyedTable, rows: ReadonlyArray<unknown>): K
   return keyedScalar(prior.keyField, rows)
 }
 
-/**
- * Normalize live Effect `Option`s and `Option.toJSON()` objects (`{ _id: 'Option', ... }`)
- * into cold-page plain `Option`s (`{ _tag: 'None' } | { _tag: 'Some', value }`),
- * leaving already-plain objects and tables untouched by reference.
- */
-export const normalizeOptions = (value: unknown): unknown => {
-  if (value === null || typeof value !== 'object') return value
-  if (isTable(value)) {
-    const rows = value.toArray()
-    let nextRows: Array<unknown> | undefined
-    for (let i = 0; i < rows.length; i++) {
-      const normalized = normalizeOptions(rows[i])
-      if (!Object.is(normalized, rows[i])) {
-        nextRows ??= rows.slice()
-        nextRows[i] = normalized
-      }
-    }
-    return nextRows === undefined ? value : rebuildTable(value, nextRows)
-  }
-  if (isEffectOption(value)) {
-    return value[TAG_KEY] === 'Some'
-      ? { _tag: 'Some', value: normalizeOptions(value.value) }
-      : { _tag: 'None' }
-  }
-  if (Array.isArray(value)) {
-    let next: Array<unknown> | undefined
-    for (let i = 0; i < value.length; i++) {
-      const normalized = normalizeOptions(value[i])
-      if (!Object.is(normalized, value[i])) {
-        next ??= value.slice()
-        next[i] = normalized
-      }
-    }
-    return next ?? value
-  }
-  if (!isPlain(value)) return value
-  const record = value as Readonly<Record<string, unknown>>
+const decodeWireRecord = (
+  record: Readonly<Record<string, unknown>>,
+  convertJsonOptions: boolean,
+): unknown => {
   const leaf = decodeWireLeaf(record)
   if (leaf !== WIRE_NOT_SENTINEL) return leaf
   if (isWireEscape(record)) {
@@ -381,31 +367,78 @@ export const normalizeOptions = (value: unknown): unknown => {
       const innerRec = inner as Readonly<Record<string, unknown>>
       let nextInner: Record<string, unknown> | undefined
       for (const key of Object.keys(innerRec)) {
-        const normalized = normalizeOptions(innerRec[key])
-        if (!Object.is(normalized, innerRec[key])) {
+        const decoded = decodeWireValue(innerRec[key], convertJsonOptions)
+        if (!Object.is(decoded, innerRec[key])) {
           nextInner ??= { ...innerRec }
-          setOwn(nextInner, key, normalized)
+          setOwn(nextInner, key, decoded)
         }
       }
       return nextInner ?? inner
     }
-    return normalizeOptions(inner)
+    return decodeWireValue(inner, convertJsonOptions)
   }
-  if (isJsonEffectOption(value)) {
-    return readOwn(value, TAG_KEY) === 'Some'
-      ? { _tag: 'Some', value: normalizeOptions(value.value) }
+  if (convertJsonOptions && isJsonEffectOption(record)) {
+    return readOwn(record, TAG_KEY) === 'Some'
+      ? { _tag: 'Some', value: decodeWireValue(record.value, true) }
       : { _tag: 'None' }
   }
   let next: Record<string, unknown> | undefined
   for (const key of Object.keys(record)) {
-    const normalized = normalizeOptions(record[key])
-    if (!Object.is(normalized, record[key])) {
+    const decoded = decodeWireValue(record[key], convertJsonOptions)
+    if (!Object.is(decoded, record[key])) {
       next ??= { ...record }
-      setOwn(next, key, normalized)
+      setOwn(next, key, decoded)
     }
   }
-  return next ?? value
+  return next ?? record
 }
+
+const decodeWireValue = (value: unknown, convertJsonOptions: boolean): unknown => {
+  if (value === null || typeof value !== 'object') return value
+  if (isTable(value)) {
+    const rows = value.toArray()
+    let nextRows: Array<unknown> | undefined
+    for (let i = 0; i < rows.length; i++) {
+      const decoded = decodeWireValue(rows[i], convertJsonOptions)
+      if (!Object.is(decoded, rows[i])) {
+        nextRows ??= rows.slice()
+        nextRows[i] = decoded
+      }
+    }
+    return nextRows === undefined ? value : rebuildTable(value, nextRows)
+  }
+  if (isEffectOption(value)) {
+    return value[TAG_KEY] === 'Some'
+      ? { _tag: 'Some', value: decodeWireValue(value.value, convertJsonOptions) }
+      : { _tag: 'None' }
+  }
+  if (Array.isArray(value)) {
+    let next: Array<unknown> | undefined
+    for (let i = 0; i < value.length; i++) {
+      const decoded = decodeWireValue(value[i], convertJsonOptions)
+      if (!Object.is(decoded, value[i])) {
+        next ??= value.slice()
+        next[i] = decoded
+      }
+    }
+    return next ?? value
+  }
+  if (!isPlain(value)) return value
+  return decodeWireRecord(value as Readonly<Record<string, unknown>>, convertJsonOptions)
+}
+
+/**
+ * Decode lossless wire sentinels (`metakit/Undefined`, `metakit/NonFinite`, `metakit/Escape`)
+ * and live Effect `Option`s without sniffing plain `{ _id: 'Option', _tag: ... }` user records.
+ */
+export const decodeWire = (value: unknown): unknown => decodeWireValue(value, false)
+
+/**
+ * Normalize live Effect `Option`s and `Option.toJSON()` objects (`{ _id: 'Option', ... }`)
+ * into cold-page plain `Option`s (`{ _tag: 'None' } | { _tag: 'Some', value }`),
+ * leaving already-plain objects and tables untouched by reference.
+ */
+export const normalizeOptions = (value: unknown): unknown => decodeWireValue(value, true)
 
 const holdArray = (
   items: ReadonlyArray<unknown>,
@@ -425,9 +458,19 @@ const holdArray = (
 const holdKeyed = (
   value: unknown,
   rowPlan: ObservedPlan | undefined,
+  fallbackOnIllTyped: boolean | undefined,
   build: (rows: ReadonlyArray<unknown>) => KeyedTable,
 ): unknown => {
-  if (Array.isArray(value)) return build(rowPlan === undefined ? value : holdArray(value, rowPlan))
+  if (Array.isArray(value)) {
+    const rows = rowPlan === undefined ? value : holdArray(value, rowPlan)
+    if (fallbackOnIllTyped !== true) return build(rows)
+    try {
+      return build(rows)
+    } catch (error) {
+      if (error instanceof Refusal && error.reason === 'ill-typed') return value
+      throw error
+    }
+  }
   if (isTable(value) && rowPlan !== undefined) {
     const rows = value.toArray()
     const kept = holdArray(rows, rowPlan)
@@ -447,9 +490,13 @@ export const hold = (value: unknown, plan: ObservedPlan): unknown => {
     case 'Set':
       return Array.isArray(value) ? new Set(value) : value
     case 'Keyed':
-      return holdKeyed(value, plan.row, rows => keyedScalar(plan.field, rows))
+      return holdKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
+        keyedScalar(plan.field, rows),
+      )
     case 'KeyedStructured':
-      return holdKeyed(value, plan.row, rows => keyedStructured(plan.selector, rows))
+      return holdKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
+        keyedStructured(plan.selector, rows),
+      )
     case 'Option': {
       const inner = unwrapSome(value)
       if (inner === NOT_SOME) {
@@ -510,6 +557,24 @@ export const hold = (value: unknown, plan: ObservedPlan): unknown => {
       }
       return value
     }
+  }
+}
+
+export const planMayBeOption = (plan: ObservedPlan | undefined): boolean => {
+  if (plan === undefined) return false
+  switch (plan._tag) {
+    case 'Option':
+      return true
+    case 'Union':
+      return plan.members.some(planMayBeOption)
+    case 'Keyed':
+    case 'KeyedStructured':
+    case 'Set':
+    case 'Array':
+    case 'Tuple':
+    case 'Fields':
+    case 'Variants':
+      return false
   }
 }
 

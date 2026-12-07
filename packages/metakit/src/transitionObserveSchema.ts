@@ -196,11 +196,11 @@ const setOwn = (target: Record<string, unknown>, key: string, value: unknown): v
   }
 }
 
-const reviveEscaped = (inner: unknown): unknown => {
-  if (!isPlainRecord(inner)) return reviveOptions(inner)
+const reviveEscaped = (inner: unknown, convertJsonOptions: boolean): unknown => {
+  if (!isPlainRecord(inner)) return decodeWireValue(inner, convertJsonOptions)
   let next: Record<string, unknown> | undefined
   for (const key of Object.keys(inner)) {
-    const revived = reviveOptions(inner[key])
+    const revived = decodeWireValue(inner[key], convertJsonOptions)
     if (!Object.is(revived, inner[key])) {
       next ??= { ...inner }
       setOwn(next, key, revived)
@@ -209,19 +209,18 @@ const reviveEscaped = (inner: unknown): unknown => {
   return next ?? inner
 }
 
-/** Revive Effect `Option.toJSON()` objects and lossless wire sentinels (`undefined`, `NaN`, `Infinity`, `-0`). */
-export const reviveOptions = (value: unknown): unknown => {
+const decodeWireValue = (value: unknown, convertJsonOptions: boolean): unknown => {
   if (value === null || typeof value !== 'object') return value
   if (Option.isOption(value)) {
     if (Option.isNone(value)) return value
-    const revived = reviveOptions(value.value)
+    const revived = decodeWireValue(value.value, convertJsonOptions)
     return Object.is(revived, value.value) ? value : Option.some(revived)
   }
   if (isHeldList(value)) {
     const rows = value.toArray()
     let next: Array<unknown> | undefined
     for (let i = 0; i < rows.length; i++) {
-      const revived = reviveOptions(rows[i])
+      const revived = decodeWireValue(rows[i], convertJsonOptions)
       if (!Object.is(revived, rows[i])) {
         next ??= rows.slice()
         next[i] = revived
@@ -235,7 +234,7 @@ export const reviveOptions = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     let next: Array<unknown> | undefined
     for (let i = 0; i < value.length; i++) {
-      const revived = reviveOptions(value[i])
+      const revived = decodeWireValue(value[i], convertJsonOptions)
       if (!Object.is(revived, value[i])) {
         next ??= value.slice()
         next[i] = revived
@@ -246,13 +245,17 @@ export const reviveOptions = (value: unknown): unknown => {
   if (!isPlainRecord(value)) return value
   const leaf = decodeWireLeaf(value)
   if (leaf !== WIRE_NOT_SENTINEL) return leaf
-  if (isWireEscape(value)) return reviveEscaped(value.value)
+  if (isWireEscape(value)) return reviveEscaped(value.value, convertJsonOptions)
   const keys = Object.keys(value)
-  if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
-  if (keys.length === 3 && isJsonEffectSome(value)) return Option.some(reviveOptions(value.value))
+  if (convertJsonOptions) {
+    if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
+    if (keys.length === 3 && isJsonEffectSome(value)) {
+      return Option.some(decodeWireValue(value.value, true))
+    }
+  }
   let next: Record<string, unknown> | undefined
   for (const key of keys) {
-    const revived = reviveOptions(value[key])
+    const revived = decodeWireValue(value[key], convertJsonOptions)
     if (!Object.is(revived, value[key])) {
       next ??= { ...value }
       setOwn(next, key, revived)
@@ -260,6 +263,12 @@ export const reviveOptions = (value: unknown): unknown => {
   }
   return next ?? value
 }
+
+/** Decode lossless wire sentinels (`undefined`, `NaN`, `Infinity`, `-0`, `metakit/Escape`) without sniffing `{ _id: 'Option' }`. */
+export const decodeWire = (value: unknown): unknown => decodeWireValue(value, false)
+
+/** Revive Effect `Option.toJSON()` objects and lossless wire sentinels (`undefined`, `NaN`, `Infinity`, `-0`). */
+export const reviveOptions = (value: unknown): unknown => decodeWireValue(value, true)
 
 const optionShapeKey = (value: unknown, depth = 0): string | undefined => {
   if (depth > 8 || value === null || typeof value !== 'object') return undefined
@@ -374,7 +383,7 @@ export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
     if (isPlainRecord(value)) {
       const leaf = decodeWireLeaf(value)
       if (leaf !== WIRE_NOT_SENTINEL) return leaf
-      if (isWireEscape(value)) return reviveEscaped(value.value)
+      if (isWireEscape(value)) return reviveEscaped(value.value, true)
       const keys = Object.keys(value)
       if (keys.length === 1 && isPlainNone(value)) return Option.none()
       if (keys.length === 2 && isPlainSome(value)) {
@@ -442,7 +451,7 @@ export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
   if (isPlainRecord(prior) && isPlainRecord(value) && sameVariant(prior, value)) {
     const leaf = decodeWireLeaf(value)
     if (leaf !== WIRE_NOT_SENTINEL) return leaf
-    if (isWireEscape(value)) return reviveEscaped(value.value)
+    if (isWireEscape(value)) return reviveEscaped(value.value, true)
     const keys = Object.keys(value)
     if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
     if (keys.length === 3 && isJsonEffectSome(value)) return Option.some(reviveOptions(value.value))

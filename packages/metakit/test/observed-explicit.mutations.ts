@@ -129,7 +129,7 @@ export default [
     edits: [
       {
         file: schema,
-        find: '  if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()\n  if (keys.length === 3 && isJsonEffectSome(value)) return Option.some(reviveOptions(value.value))',
+        find: '  if (convertJsonOptions) {\n    if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()\n    if (keys.length === 3 && isJsonEffectSome(value)) {\n      return Option.some(decodeWireValue(value.value, true))\n    }\n  }',
         replace: '',
       },
     ],
@@ -195,7 +195,7 @@ export default [
     edits: [
       {
         file: lowered,
-        find: '  const unwrapped = unwrapSome(prior)\n  if (unwrapped === NOT_SOME) {',
+        find: '  const unwrapped =\n    !hasPlan || planMayBeOption(subPlan) || isEffectOption(prior) ? unwrapSome(prior) : NOT_SOME\n  if (unwrapped === NOT_SOME) {',
         replace: '  const unwrapped: unknown = NOT_SOME\n  if (unwrapped === NOT_SOME) {',
       },
     ],
@@ -217,7 +217,7 @@ export default [
     edits: [
       {
         file: table,
-        find: "  if (isJsonEffectOption(value)) {\n    return readOwn(value, TAG_KEY) === 'Some'\n      ? { _tag: 'Some', value: normalizeOptions(value.value) }\n      : { _tag: 'None' }\n  }",
+        find: "  if (convertJsonOptions && isJsonEffectOption(record)) {\n    return readOwn(record, TAG_KEY) === 'Some'\n      ? { _tag: 'Some', value: decodeWireValue(record.value, true) }\n      : { _tag: 'None' }\n  }",
         replace: '',
       },
     ],

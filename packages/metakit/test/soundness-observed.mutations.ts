@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: plan,
-        find: "  if (Option.isSome(Path.setListOf(current))) return { _tag: 'Set' }",
-        replace: '  if (Option.isSome(Path.setListOf(current))) return undefined',
+        find: "    Set: (): ObservedPlan => ({ _tag: 'Set' }),",
+        replace: '    Set: () => undefined,',
       },
     ],
     tests,
@@ -39,8 +39,8 @@ export default [
     edits: [
       {
         file: plan,
-        find: '    const row = rowAst === undefined ? undefined : planFromAst(rowAst, nextVisiting)',
-        replace: '    const row = undefined',
+        find: '      const innerRow = Option.isSome(row) ? fromHoldPlan(row.value) : undefined',
+        replace: '      const innerRow = undefined',
       },
     ],
     tests,
@@ -61,7 +61,7 @@ export default [
     edits: [
       {
         file: plan,
-        find: "    case 'KeyedStructured': {\n      const structured = structuredKeyFor(plan)\n      return holdInterpKeyed(value, plan.row, rows =>\n        keyedFromRows(structured.id, rows, structured),\n      )\n    }",
+        find: "    case 'KeyedStructured': {\n      const structured = structuredKeyFor(plan)\n      return holdInterpKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>\n        keyedFromRows(structured.id, rows, structured),\n      )\n    }",
         replace: "    case 'KeyedStructured':\n      return value",
       },
     ],
@@ -206,7 +206,7 @@ export default [
     edits: [
       {
         file: lowered,
-        find: "      current === null ||\n      typeof current !== 'object' ||\n      isExplicitOption(current) ||\n      !Object.hasOwn(current, key)",
+        find: "      current === null ||\n      typeof current !== 'object' ||\n      isOptionContainer(current) ||\n      !Object.hasOwn(current, key)",
         replace:
           "      current === null ||\n      typeof current !== 'object' ||\n      isOptionShape(current) ||\n      !Object.hasOwn(current, key)",
       },
@@ -229,7 +229,7 @@ export default [
     edits: [
       {
         file: lowered,
-        find: '      if (!isPlainRecord(current) || isExplicitOption(current)) {',
+        find: '      if (!isPlainRecord(current) || isOptionContainer(current)) {',
         replace: '      if (!isPlainRecord(current)) {',
       },
     ],

@@ -37,10 +37,10 @@ export default [
     'const finalValue = rebuildExisting(prior, held)',
   ),
   edit(
-    'H1: observedPlanOf ignores plain array siblings in untagged unions with Sets.of',
-    '../src/transitionObservePlan.ts',
-    'if (arrayMemberCount === 1 && listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)',
-    'if (listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)',
+    'H1: HoldPlan / observedPlanOf ignores plain array siblings in untagged unions with Sets.of',
+    '../src/writeHoldsOf.ts',
+    '  if (arrayMemberCount === listLikeMembers.length) {',
+    '  if (true) {',
   ),
   edit(
     'H1: rebuildHeld broadcasts Set template across heterogeneous array',

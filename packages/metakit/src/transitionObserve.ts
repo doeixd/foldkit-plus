@@ -25,11 +25,11 @@ import { holdInterp, observedPlanOf, planAt, rowPlanOf } from './transitionObser
 import { normalizeChange, readMember, scalarKey } from './transitionObservePrepare.js'
 import { deleteAt, replayMembership, requireDefined } from './transitionObserveReplay.js'
 import {
+  decodeWire,
   ObservedKey,
   ObservedWrite,
   rebuildHeld,
   reviveAgainst,
-  reviveOptions,
 } from './transitionObserveSchema.js'
 import { readsTargetOf } from './transitionPatch.js'
 import { Way, wayOf } from './transitionWay.js'
@@ -228,7 +228,7 @@ const withField = (
 ): unknown => {
   const record = row as Readonly<Record<string, unknown>>
   const prior = Object.hasOwn(record, field) ? record[field] : undefined
-  const base = hasPlan ? reviveOptions(value) : reviveAgainst(prior, value)
+  const base = hasPlan ? decodeWire(value) : reviveAgainst(prior, value)
   const fieldPlan = rowPlan === undefined ? undefined : planAt(rowPlan, row, [field])
   const held = fieldPlan === undefined ? base : holdInterp(base, fieldPlan)
   const revived = hasPlan ? held : rebuildHeld(prior, held)
@@ -298,7 +298,8 @@ export const applyObserved = <State>(
 ): State => {
   const plan =
     options?.plan ?? (options?.schema === undefined ? undefined : observedPlanOf(options.schema))
-  const hasPlan = options?.plan !== undefined || options?.schema !== undefined
+  const hasPlan =
+    options !== undefined && (Object.hasOwn(options, 'plan') || Object.hasOwn(options, 'schema'))
   const start = (plan === undefined ? state : holdInterp(state, plan)) as State
   const removed = removedRows()
   return writes.reduce<State>((current, write) => {
@@ -348,7 +349,7 @@ export const applyObserved = <State>(
         removed.clear()
         requireDefined(write.value)
         const prior = stored(write.path, current)
-        const base = hasPlan ? reviveOptions(write.value) : reviveAgainst(prior, write.value)
+        const base = hasPlan ? decodeWire(write.value) : reviveAgainst(prior, write.value)
         const held = subPlan === undefined ? base : holdInterp(base, subPlan)
         const nextValue = hasPlan ? held : rebuildHeld(prior, held)
         return Path.set(path, current, nextValue)

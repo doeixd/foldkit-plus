@@ -13,9 +13,11 @@ import { entryAt, insertedAt, isTable, ordOf, removedAt, replacedAt, rowAt } fro
 import { isPlain } from './loweredBase.js'
 import {
   codecOf,
+  decodeWire,
   duplicate,
   hold,
-  isExplicitOption,
+  isEffectOption,
+  isJsonEffectOption,
   isOptionShape,
   isPlainOption,
   keyedStructured,
@@ -23,11 +25,13 @@ import {
   NOT_SOME,
   optionInnerPlan,
   planAt,
+  planMayBeOption,
   readOwn,
   rebuildTable,
   removedRows,
   resolveVariantPlan,
   rowPlanOf,
+  scalarFieldKey,
   scalarLookupKey,
   stepPlan,
   unwrapSome,
@@ -117,10 +121,13 @@ const deleteAt = (
   segments: ReadonlyArray<string>,
   env: unknown,
   rootPlan?: ObservedPlan,
+  hasPlan = false,
 ): unknown => {
   if (segments.length === 0) {
     throw new Error('[metakit] applyObserved: cannot delete the root state')
   }
+  const isOptionContainer = (value: unknown): boolean =>
+    isEffectOption(value) || (!hasPlan && isJsonEffectOption(value))
   const remove = (current: unknown, index: number, nodePlan: ObservedPlan | undefined): unknown => {
     const curPlan = resolveVariantPlan(nodePlan, current)
     if (curPlan !== undefined && curPlan._tag === 'Option') {
@@ -128,7 +135,7 @@ const deleteAt = (
     }
     const key = segments[index]!
     if (index === segments.length - 1) {
-      if (!isPlainRecord(current) || isExplicitOption(current)) {
+      if (!isPlainRecord(current) || isOptionContainer(current)) {
         throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
       }
       if (!Object.hasOwn(current, key)) return current
@@ -167,7 +174,7 @@ const deleteAt = (
     if (
       current === null ||
       typeof current !== 'object' ||
-      isExplicitOption(current) ||
+      isOptionContainer(current) ||
       !Object.hasOwn(current, key)
     ) {
       throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
@@ -189,7 +196,7 @@ const withField = (
 ): unknown => {
   const record = row as Readonly<Record<string, unknown>>
   const prior = Object.hasOwn(record, field) ? record[field] : undefined
-  const normalized = normalizeOptions(value)
+  const normalized = hasPlan ? decodeWire(value) : normalizeOptions(value)
   const fieldPlan = rowPlan === undefined ? undefined : planAt(rowPlan, row, [field])
   const held = fieldPlan === undefined ? normalized : hold(normalized, fieldPlan)
   const finalValue = hasPlan ? held : rebuildExisting(prior, held)
@@ -207,9 +214,11 @@ const withoutField = (row: unknown, field: string): unknown => {
 const applyAtOption = (
   prior: unknown,
   subPlan: ObservedPlan | undefined,
+  hasPlan: boolean,
   update: (inner: unknown) => unknown,
 ): unknown => {
-  const unwrapped = unwrapSome(prior)
+  const unwrapped =
+    !hasPlan || planMayBeOption(subPlan) || isEffectOption(prior) ? unwrapSome(prior) : NOT_SOME
   if (unwrapped === NOT_SOME) {
     const held = subPlan !== undefined && Array.isArray(prior) ? hold(prior, subPlan) : prior
     return update(held)
@@ -221,10 +230,23 @@ const applyAtOption = (
   return isPlainOption(prior) && Object.is(next, unwrapped) ? prior : { _tag: 'Some', value: next }
 }
 
+const rowScalarKey = (
+  row: object,
+  field: string,
+  rowPlan: ObservedPlan | undefined,
+  hasPlan: boolean,
+): unknown => {
+  const unwrapOpt =
+    !hasPlan || (rowPlan !== undefined && planMayBeOption(planAt(rowPlan, row, [field])))
+  return scalarFieldKey(row, field, unwrapOpt)
+}
+
 const replayKeyedRowUpdate = (
   list: unknown,
   path: ReadonlyArray<string>,
   targetKey: ObservedKey,
+  rowPlan: ObservedPlan | undefined,
+  hasPlan: boolean,
   updateRow: (row: unknown) => unknown,
 ): unknown => {
   const where = `${path.join('.')} at ${targetKey.field} = ${String(targetKey.value)}`
@@ -250,7 +272,7 @@ const replayKeyedRowUpdate = (
     row =>
       typeof row === 'object' &&
       row !== null &&
-      Object.is(scalarLookupKey(readOwn(row, targetKey.field)), key),
+      Object.is(rowScalarKey(row, targetKey.field, rowPlan, hasPlan), key),
   )
   if (at < 0) throw new Error(`[metakit] applyObserved: no row of ${where}`)
   return list.map((row, index) => (index === at ? updateRow(row) : row))
@@ -265,7 +287,12 @@ const replayKeyedMembership = (
 ): unknown => {
   const where = `${write.path.join('.')} at ${write.key.field} = ${String(write.key.value)}`
   if (write.kind === 'keyed-insert') requireDefined(write.value)
-  const insertedRaw = write.kind === 'keyed-insert' ? normalizeOptions(write.value) : undefined
+  const insertedRaw =
+    write.kind === 'keyed-insert'
+      ? hasPlan
+        ? decodeWire(write.value)
+        : normalizeOptions(write.value)
+      : undefined
   const insertedValue =
     write.kind === 'keyed-insert'
       ? rowPlan !== undefined
@@ -308,7 +335,7 @@ const replayKeyedMembership = (
     row =>
       typeof row === 'object' &&
       row !== null &&
-      Object.is(scalarLookupKey(readOwn(row, write.key.field)), key),
+      Object.is(rowScalarKey(row, write.key.field, rowPlan, hasPlan), key),
   )
   if (write.kind === 'keyed-remove') {
     if (indexOf < 0) throw new Error('[metakit] applyObserved: the removed row is absent')
@@ -319,7 +346,7 @@ const replayKeyedMembership = (
   if (
     typeof insertedValue !== 'object' ||
     insertedValue === null ||
-    !Object.is(scalarLookupKey(readOwn(insertedValue, write.key.field)), key)
+    !Object.is(rowScalarKey(insertedValue, write.key.field, rowPlan, hasPlan), key)
   )
     throw new Error('[metakit] applyObserved: the inserted row has a different key')
   if (indexOf >= 0) throw duplicate(write.key.field, key)
@@ -543,7 +570,7 @@ export const applyObserved = <State>(
   options?: ObservedOptions,
 ): State => {
   const plan = options?.plan
-  const hasPlan = plan !== undefined
+  const hasPlan = options !== undefined && Object.hasOwn(options, 'plan')
   const removed = removedRows()
   let current: unknown = plan === undefined ? state : hold(state, plan)
   for (const write of writes) {
@@ -551,7 +578,7 @@ export const applyObserved = <State>(
     switch (write.kind) {
       case 'delete':
         removed.clear()
-        current = deleteAt(write.path, current, plan)
+        current = deleteAt(write.path, current, plan, hasPlan)
         break
       case 'keyed-field': {
         requireDefined(write.value)
@@ -561,8 +588,8 @@ export const applyObserved = <State>(
         current = setAt(
           write.path,
           current,
-          applyAtOption(resolved, subPlan, list =>
-            replayKeyedRowUpdate(list, write.path, write.key, row =>
+          applyAtOption(resolved, subPlan, hasPlan, list =>
+            replayKeyedRowUpdate(list, write.path, write.key, rowPlan, hasPlan, row =>
               withField(row, write.field, write.value, rowPlan, hasPlan),
             ),
           ),
@@ -572,11 +599,12 @@ export const applyObserved = <State>(
       case 'keyed-field-delete': {
         const prior = readAt(write.path, current)
         const resolved = prior === MISSING ? undefined : prior
+        const rowPlan = rowPlanOf(subPlan)
         current = setAt(
           write.path,
           current,
-          applyAtOption(resolved, subPlan, list =>
-            replayKeyedRowUpdate(list, write.path, write.key, row =>
+          applyAtOption(resolved, subPlan, hasPlan, list =>
+            replayKeyedRowUpdate(list, write.path, write.key, rowPlan, hasPlan, row =>
               withoutField(row, write.field),
             ),
           ),
@@ -591,7 +619,7 @@ export const applyObserved = <State>(
         current = setAt(
           write.path,
           current,
-          applyAtOption(resolved, subPlan, list =>
+          applyAtOption(resolved, subPlan, hasPlan, list =>
             replayKeyedMembership(list, write, rowPlan, removed.priorOf(list, write), hasPlan),
           ),
         )
@@ -602,7 +630,7 @@ export const applyObserved = <State>(
         removed.clear()
         requireDefined(write.value)
         const prior = readAt(write.path, current)
-        const normalized = normalizeOptions(write.value)
+        const normalized = hasPlan ? decodeWire(write.value) : normalizeOptions(write.value)
         const held = subPlan === undefined ? normalized : hold(normalized, subPlan)
         const nextValue = hasPlan ? held : rebuildExisting(prior, held)
         current = setAt(write.path, current, nextValue)

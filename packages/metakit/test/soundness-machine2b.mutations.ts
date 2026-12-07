@@ -201,8 +201,9 @@ export default [
     edits: [
       {
         file: observePlan,
-        find: '    const rest = restAst === undefined ? undefined : planFromAst(restAst, nextVisiting)',
-        replace: '    const rest = undefined',
+        find: '      const restPlan = Option.isSome(rest) ? fromHoldPlan(rest.value) : undefined\n      if (outFields.length === 0 && restPlan === undefined) return undefined',
+        replace:
+          '      const restPlan = undefined\n      if (outFields.length === 0 && restPlan === undefined) return undefined',
       },
     ],
     tests,
@@ -248,10 +249,9 @@ export default [
     name: 'H7: observedPlanOf drops listLikeMembers in untagged unions',
     edits: [
       {
-        file: observePlan,
-        find: '    if (arrayMemberCount === 1 && listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)',
-        replace:
-          '    if (false && arrayMemberCount === 1 && listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)',
+        file: '../src/writeHoldsOf.ts',
+        find: '  if (arrayMemberCount === listLikeMembers.length) {',
+        replace: '  if (false && arrayMemberCount === listLikeMembers.length) {',
       },
     ],
     tests,
@@ -320,9 +320,9 @@ export default [
     edits: [
       {
         file: observePrepare,
-        find: "    if (Object.hasOwn(encoded, '_id') && isWireSentinelId(encoded._id)) {",
+        find: "    if (\n      Object.hasOwn(encoded, '_id') &&\n      (isWireSentinelId(encoded._id) || isJsonEffectOption(encoded))\n    ) {",
         replace:
-          "    if (false && Object.hasOwn(encoded, '_id') && isWireSentinelId(encoded._id)) {",
+          "    if (\n      false &&\n      Object.hasOwn(encoded, '_id') &&\n      (isWireSentinelId(encoded._id) || isJsonEffectOption(encoded))\n    ) {",
       },
     ],
     tests,
