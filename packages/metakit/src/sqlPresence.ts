@@ -9,6 +9,7 @@ import * as Node from './node.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
 import { unsupported, type SqlUnsupportedError } from './sqlPieces.js'
+import { taggedUnion } from './variantWrite.js'
 
 export const mayHoldNoValue = (ast: SchemaAST.AST): boolean => absenceOf(ast).mayBeAbsent
 
@@ -31,17 +32,22 @@ export const fieldsOf = (
 export const presence = (
   ast: SchemaAST.AST,
   at: ReadonlyArray<string>,
-): Option.Option<ReadonlyArray<string>> =>
-  Option.flatMap(fieldsOf(ast), fields => {
-    for (const field of fields) {
-      if (typeof field.name !== 'string' || mayHoldNoValue(field.type)) continue
-      const segments = [...at, field.name]
-      if (Option.isNone(fieldsOf(field.type))) return Option.some(segments)
-      const inner = presence(field.type, segments)
-      if (Option.isSome(inner)) return inner
+): Option.Option<ReadonlyArray<string>> => {
+  const fields = fieldsOf(ast)
+  if (Option.isNone(fields)) {
+    return Option.map(taggedUnion(present(ast)), ({ tag }) => [...at, tag])
+  }
+  for (const field of fields.value) {
+    if (typeof field.name !== 'string' || mayHoldNoValue(field.type)) continue
+    const segments = [...at, field.name]
+    if (Option.isNone(fieldsOf(field.type)) && !present(field.type).some(SchemaAST.isObjects)) {
+      return Option.some(segments)
     }
-    return Option.none()
-  })
+    const inner = presence(field.type, segments)
+    if (Option.isSome(inner)) return inner
+  }
+  return Option.none()
+}
 
 /**
  * What `isNull` reads of `node`: a struct's presence column where `node` reads
@@ -50,7 +56,7 @@ export const presence = (
 export const nullTestOf = (node: Node.Node): Result.Result<Node.Node, SqlUnsupportedError> => {
   if (!Node.$is('Path')(node) || Option.isNone(node.ast)) return Result.succeed(node)
   const ast = node.ast.value
-  if (absenceOf(ast).isOption || Option.isNone(fieldsOf(ast))) {
+  if (Option.isNone(fieldsOf(ast)) && !present(ast).some(SchemaAST.isObjects)) {
     return Result.succeed(node)
   }
   return Option.match(presence(ast, node.segments), {

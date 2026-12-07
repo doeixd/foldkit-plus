@@ -4,6 +4,7 @@
  * the columns it sets and its guard.
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
+import { readSegments } from './build.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
 import { structsOf } from './abstract/readers.js'
@@ -41,6 +42,39 @@ export interface LoweredCheckExact {
   readonly omitted: ReadonlyArray<Expr.UnreadCheck>
 }
 
+/** Attach the Schema AST from `root` to unbound `Path` nodes that carry none (such as `Expr.rulesOfExact` nullable struct guards). */
+const withSchemaAst = (node: Node.Node, root: SchemaAST.AST): Node.Node =>
+  Node.$match(node, {
+    Lit: () => node,
+    Opaque: () => node,
+    Path: path => {
+      if (path.bound !== undefined || Option.isSome(path.ast)) return path
+      const found = astsAt(root, path.segments)
+      return found.length === 1
+        ? Node.Path({ segments: path.segments, ast: Option.some(found[0]!) })
+        : path
+    },
+    Call: ({ op, args }) => Node.Call({ op, args: args.map(arg => withSchemaAst(arg, root)) }),
+    If: ({ cond, then, otherwise }) =>
+      Node.If({
+        cond: withSchemaAst(cond, root),
+        then: withSchemaAst(then, root),
+        otherwise: withSchemaAst(otherwise, root),
+      }),
+    Match: ({ on, cases, otherwise }) =>
+      Node.Match({
+        on: withSchemaAst(on, root),
+        cases: cases.map(([label, branch]) => [label, withSchemaAst(branch, root)] as const),
+        otherwise: Option.map(otherwise, branch => withSchemaAst(branch, root)),
+      }),
+    Rows: rows =>
+      Node.mapRows(
+        rows,
+        source => withSchemaAst(source, root),
+        body => withSchemaAst(body, root),
+      ),
+  })
+
 /**
  * Every rule of `schema` as one condition that holds only when each rule is
  * true, plus `omitted` for every check `Expr.rulesOfExact` could not express
@@ -53,7 +87,7 @@ export const lowerCheckExact = (
   const { rules: schemaRules, unread } = Expr.rulesOfExact(schema)
   const rules: Array<Sql> = []
   for (const rule of schemaRules) {
-    const lowered = lowerNode(rule.expr.node, {
+    const lowered = lowerNode(withSchemaAst(rule.expr.node, schema.ast), {
       dialect,
       rowPrefix: wholeEnv,
       observe: 'truth',
@@ -199,9 +233,7 @@ const variantRefusal = (
           text('NOT COALESCE('),
           SqlPiece.Column({ segments: [...at, tag] }),
           text(
-            dialect === 'sqlite' && hasStringTag(state.value, at)
-              ? ' COLLATE BINARY = ('
-              : ' = (',
+            dialect === 'sqlite' && hasStringTag(state.value, at) ? ' COLLATE BINARY = (' : ' = (',
           ),
           ...value,
           text('), FALSE)'),
@@ -239,7 +271,7 @@ const columnsUnder = (ast: SchemaAST.AST): ReadonlyArray<ReadonlyArray<string>> 
   for (const member of structsOf(ast)) {
     for (const field of member.propertySignatures) {
       if (typeof field.name !== 'string') continue
-      const inner = Option.isSome(Path.optionInner(field.type)) ? [] : columnsUnder(field.type)
+      const inner = columnsUnder(field.type)
       for (const rest of inner.length === 0 ? [[]] : inner) {
         const column = [field.name, ...rest]
         seen.set(JSON.stringify(column), column)
@@ -271,7 +303,6 @@ const wholeColumns = (
     })
   }
   return Option.flatMap(ast, held => {
-    if (Option.isSome(Path.optionInner(held))) return Option.none()
     const columns = columnsUnder(held)
     return columns.length === 0 ? Option.none() : Option.some(columns)
   })
@@ -296,9 +327,7 @@ const columnOf = (
     Lit: ({ value: held }) =>
       Result.succeed(
         Node.Lit({
-          value: Option.getOrNull(
-            Option.map(Path.get(Path.make<unknown, unknown>(rest), held), Path.readable),
-          ),
+          value: Path.readable(readSegments(held, rest)),
         }),
       ),
     Call: call =>
@@ -464,6 +493,13 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
   const sets: Array<readonly [ReadonlyArray<string>, Sql]> = []
   const state = Option.map(transition.stateSchema, schema => schema.ast)
   for (const write of transition.writes) {
+    if (write.holds !== undefined) {
+      return Result.fail(
+        new SqlUnsupportedError({
+          reason: `the write of ${Path.format(write.target)}: a declared set or keyed list column is not written by SQL`,
+        }),
+      )
+    }
     const parents = parentRefusal(state, write.target)
     if (Result.isFailure(parents)) return Result.fail(parents.failure)
     refusals.push(parents.success)

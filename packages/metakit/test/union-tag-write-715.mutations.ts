@@ -89,8 +89,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "          text(' = ('),\n          ...value,",
-        replace: "          text(' <> ('),\n          ...value,",
+        find: "? ' COLLATE BINARY = (' : ' = (',",
+        replace: "? ' COLLATE BINARY <> (' : ' <> (',",
       },
     ],
     tests: [test],

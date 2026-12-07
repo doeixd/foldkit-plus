@@ -1,6 +1,6 @@
 /** The SQL lowering of `arr.has`: whether a list held in a column has an element equal to a needle, as evaluation compares them. */
 import * as Node from './node.js'
-import { q, joined, type InternalLowerer, type Sql } from './sqlPieces.js'
+import { q, joined, unsupported, type InternalLowerer, type Sql } from './sqlPieces.js'
 import { elementHazards, needleKind } from './sqlShapes.js'
 import { both, combineChecks, nonFiniteScreens, operandScreens } from './sqlBuilders.js'
 
@@ -54,9 +54,14 @@ const hasMatch = (
 
 // Evaluation refuses a needle or any element holding a NUL or a number that is not
 // finite, wherever a match is: those are tested before the match.
-export const lowerHas: InternalLowerer = (args, ctx) =>
-  both(args, ctx, (list, value) => {
-    const hazards = elementHazards(args[0]!)
+export const lowerHas: InternalLowerer = (args, ctx) => {
+  const hazards = elementHazards(args[0]!)
+  if (ctx.check === true && (ctx.dialect === 'sqlite' || hazards.nonFinite)) {
+    return unsupported(
+      `arr.has in a CHECK on ${ctx.dialect}: testing elements requires a subquery, which a CHECK cannot hold`,
+    )
+  }
+  return both(args, ctx, (list, value) => {
     const needleRefuses = combineChecks([
       ...operandScreens(ctx.dialect, [[args[1]!, value]], { nul: true, nan: false }),
       ...nonFiniteScreens(ctx.dialect, [[args[1]!, value]]),
@@ -98,3 +103,4 @@ export const lowerHas: InternalLowerer = (args, ctx) =>
       each(hasMatch(needleKind(args[1]!), element, type, needle)),
     )} END)`
   })
+}
