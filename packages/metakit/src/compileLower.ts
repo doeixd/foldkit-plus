@@ -22,6 +22,7 @@ import {
   hoist,
   holdKeyedHelper,
   isOptHelper,
+  makeExprPathResolver,
   optSetHelper,
   printableHoldPlan,
   refuse,
@@ -442,6 +443,7 @@ export const lowerMachine = (
 /** The module whose default export evaluates `node` against an environment: `{ ok, value }` or `{ ok: false, refusal }`. */
 export const lowerExpression = (node: Node.Node): J.Module => {
   const unit = unitOf()
+  const resolveExprPath = makeExprPathResolver(node)
   const scope: Scope = {
     unit,
     at: 'expression',
@@ -449,9 +451,9 @@ export const lowerExpression = (node: Node.Node): J.Module => {
     elements: new Map(),
     elementAsts: new Map(),
     root: segments => [J.name('env'), segments],
-    optionSteps: segments => Array<boolean>(segments.length + 1).fill(false),
-    rootAst: () => [],
-    mayBeKeyed: () => false,
+    optionSteps: (segments, path) => resolveExprPath(scope, segments, path).options,
+    rootAst: (segments, path) => resolveExprPath(scope, segments, path).leaf,
+    mayBeKeyed: (segments, path) => astMayBeKeyed(resolveExprPath(scope, segments, path).leaf),
   }
   const lowered = lower(scope, node)
   return moduleOf(

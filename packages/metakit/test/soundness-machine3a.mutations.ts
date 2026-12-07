@@ -81,7 +81,7 @@ export default [
     edits: [
       {
         file: transitionReplace,
-        find: '    const omitNull = !option && absence.forms.omitted && !absence.forms.null',
+        find: '    const omitNull = absence.omitsNull',
         replace: '    const omitNull = false',
       },
     ],

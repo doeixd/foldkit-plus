@@ -103,7 +103,9 @@ export const keyedSourceOf = (scope: Scope, node: Node.Node): KeyedSource =>
     Path: (path): KeyedSource => {
       const fromAst = keyedFromAsts(scope, sourceAsts(scope, path))
       if (fromAst.kind !== 'none') return fromAst
-      return path.bound === undefined && scope.mayBeKeyed(path.segments) ? MAYBE_KEYED : NONE_KEYED
+      return path.bound === undefined && scope.mayBeKeyed(path.segments, path)
+        ? MAYBE_KEYED
+        : NONE_KEYED
     },
     Call: ({ op, args }): KeyedSource => {
       if (Node.isForeign(op)) return NONE_KEYED
@@ -152,7 +154,7 @@ export const sourceAsts = (scope: Scope, node: Node.Node): ReadonlyArray<SchemaA
     Opaque: () => [],
     Path: path => {
       if (path.bound === undefined) {
-        const found = scope.rootAst(path.segments)
+        const found = scope.rootAst(path.segments, path)
         return found.length > 0 ? found : Option.toArray(path.ast)
       }
       const element = scope.elementAsts.get(path.bound)

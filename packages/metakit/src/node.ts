@@ -77,6 +77,7 @@ export type {
   ForeignImplementations,
   Node,
   PathNode,
+  PathRoot,
   RowsFold,
   RowsReader,
 } from './nodeTree.js'

@@ -99,7 +99,7 @@ export const recordOf = (
     }
     const absence = absenceOf(property.type)
     const option = absence.isOption
-    const omitNull = !option && absence.forms.omitted && !absence.forms.null
+    const omitNull = absence.omitsNull
     const plan = Option.map(compileHoldPlan(property.type, []), compiled => compiled.plan)
     spec.push(attachFieldHold(name, option, omitNull, plan))
     values.push(value.value)

@@ -25,8 +25,9 @@ export default [
     edits: [
       {
         file: substitute,
-        find: '            : ([property.name, Node.Lit({ value: Absent })] as const)',
-        replace: '            : ([property.name, Node.Lit({ value: null })] as const)',
+        find: '          if (val === undefined) return [property.name, Node.Lit({ value: Absent })] as const',
+        replace:
+          '          if (val === undefined) return [property.name, Node.Lit({ value: null })] as const',
       },
     ],
     tests,

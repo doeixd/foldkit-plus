@@ -261,7 +261,7 @@ const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
 export const fieldSpec = (name: string, type: SchemaAST.AST): FieldSpec => {
   const absence = absenceOf(type)
   const option = absence.isOption
-  const omitNull = !option && absence.forms.omitted && !absence.forms.null
+  const omitNull = absence.omitsNull
   const plan = Option.map(compileHoldPlan(type, []), compiled => compiled.plan)
   return attachFieldHold(name, option, omitNull, plan)
 }

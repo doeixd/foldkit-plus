@@ -33,8 +33,9 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '[...segments, prop], fieldOf(prop), element, root)',
-        replace: '[...segments, prop], fieldOf(prop), element, Option.none())',
+        find: '        child = rootedAccessor<Env, unknown>(\n          [...segments, prop],\n          fieldOf(prop),\n          element,\n          root,\n          anchor,\n        )',
+        replace:
+          '        child = rootedAccessor<Env, unknown>(\n          [...segments, prop],\n          fieldOf(prop),\n          element,\n          Option.none(),\n          anchor,\n        )',
       },
     ],
     tests,

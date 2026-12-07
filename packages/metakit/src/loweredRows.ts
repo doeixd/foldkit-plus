@@ -515,6 +515,7 @@ export const hold = (
   state?: unknown,
   target?: ReadonlyArray<string>,
 ): unknown => {
+  if (value === ABSENT) return ABSENT
   const slot = target === undefined ? ABSENT : readSlot(state, target)
   return holdAt(
     value,

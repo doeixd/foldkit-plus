@@ -8,6 +8,7 @@
  * written as anything but a call.
  */
 import { Option, SchemaAST } from 'effect'
+import { Absent } from './absent.js'
 import { plainLiteral } from './compileHeld.js'
 import * as J from './compileJs.js'
 import { keyedSourceOf, lowerRows, sourceAsts } from './compileRows.js'
@@ -508,7 +509,7 @@ const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
         ]
   const options: ReadonlyArray<boolean> =
     path.bound === undefined
-      ? scope.optionSteps(path.segments)
+      ? scope.optionSteps(path.segments, path)
       : (() => {
           const element = scope.elementAsts.get(path.bound)
           return element === undefined
@@ -536,6 +537,7 @@ const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
 export const lower = (scope: Scope, node: Node.Node): J.Js =>
   Node.$match(node, {
     Lit: ({ value }) => {
+      if (value === Absent) return use(scope.unit, 'ABSENT')
       const plain = plainLiteral(value)
       return plain !== null && typeof plain === 'object'
         ? hoist(scope.unit, 'k', J.value(plain))

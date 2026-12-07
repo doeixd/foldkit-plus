@@ -148,6 +148,9 @@ const stateToEach = (
                     segments: ['input', ...path.segments],
                     ast: path.ast,
                     ...(path.set === undefined ? {} : { set: path.set }),
+                    ...(path.root === undefined
+                      ? {}
+                      : { root: { at: ['input', ...path.root.at], ast: path.root.ast } }),
                   })
                 : path.segments.length === 1
                   ? childInputNode()

@@ -9,7 +9,8 @@ import { optionInner } from './absenceShape.js'
 import * as J from './compileJs.js'
 import type * as Lowered from './lowered.js'
 import type * as LoweredStructured from './loweredStructured.js'
-import type * as Node from './node.js'
+import * as Node from './node.js'
+import * as Path from './path.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { Check, type PortableCheck } from './valueCheck.js'
 import { HoldPlan } from './writeHolds.js'
@@ -49,15 +50,21 @@ export interface Scope {
   /** The value an unbound read starts from, and the segments it then reads. */
   readonly root: (segments: ReadonlyArray<string>) => readonly [J.Js, ReadonlyArray<string>]
   /** Whether each position along an unbound read (from its root value to its leaf) may hold an Option. */
-  readonly optionSteps: (segments: ReadonlyArray<string>) => ReadonlyArray<boolean>
+  readonly optionSteps: (
+    segments: ReadonlyArray<string>,
+    path?: Node.PathNode,
+  ) => ReadonlyArray<boolean>
   /** The Schema ASTs at an unbound path, where the root's Schema is known. */
-  readonly rootAst: (segments: ReadonlyArray<string>) => ReadonlyArray<SchemaAST.AST>
+  readonly rootAst: (
+    segments: ReadonlyArray<string>,
+    path?: Node.PathNode,
+  ) => ReadonlyArray<SchemaAST.AST>
   /**
    * Whether an unbound read may give a keyed list where its path's Schema
    * cannot say (a field of one variant of a union): the state's own plan of
    * where it holds keyed lists (`writeHolds.ts`) names one there.
    */
-  readonly mayBeKeyed: (segments: ReadonlyArray<string>) => boolean
+  readonly mayBeKeyed: (segments: ReadonlyArray<string>, path?: Node.PathNode) => boolean
 }
 
 export const fresh = (unit: Unit, prefix: string): string => `${prefix}${unit.count++}`
@@ -647,4 +654,119 @@ export const walkCheckOptions = (
     }
   }
   return options
+}
+
+const collectPathRoots = (root: Node.Node): ReadonlyArray<Node.PathRoot> => {
+  const seen = new Set<Node.Node>()
+  const out: Array<Node.PathRoot> = []
+  const visit = (current: Node.Node): void => {
+    if (seen.has(current)) return
+    seen.add(current)
+    Node.$match(current, {
+      Lit: () => {},
+      Opaque: () => {},
+      Path: path => {
+        if (path.bound !== undefined || path.root === undefined) return
+        const candidate = path.root
+        const duplicate = out.some(
+          existing =>
+            existing.ast === candidate.ast &&
+            existing.at.length === candidate.at.length &&
+            existing.at.every((seg, i) => seg === candidate.at[i]),
+        )
+        if (!duplicate) out.push(candidate)
+      },
+      Call: ({ args }) => {
+        for (const arg of args) visit(arg)
+      },
+      If: ({ cond, then, otherwise }) => {
+        visit(cond)
+        visit(then)
+        visit(otherwise)
+      },
+      Match: ({ on, cases, otherwise }) => {
+        visit(on)
+        for (const [, arm] of cases) visit(arm)
+        if (Option.isSome(otherwise)) visit(otherwise.value)
+      },
+      Rows: rows => {
+        visit(Node.rowsSource(rows.over))
+        for (const part of Node.rowsBody(rows)) visit(part)
+      },
+    })
+  }
+  visit(root)
+  return out
+}
+
+const isAnchorPrefix = (at: ReadonlyArray<string>, segments: ReadonlyArray<string>): boolean =>
+  at.length <= segments.length && at.every((seg, i) => segments[i] === seg)
+
+/** Build a cached resolver for unbound paths in `Compile.expr`, walking each path's root Schema AST. */
+export const makeExprPathResolver = (
+  node: Node.Node,
+): ((
+  currentScope: Scope,
+  segments: ReadonlyArray<string>,
+  path?: Node.PathNode,
+) => { readonly options: ReadonlyArray<boolean>; readonly leaf: ReadonlyArray<SchemaAST.AST> }) => {
+  const roots = collectPathRoots(node)
+  const walkedCache = new WeakMap<
+    Node.PathNode,
+    { readonly options: ReadonlyArray<boolean>; readonly leaf: ReadonlyArray<SchemaAST.AST> }
+  >()
+  const walkAnchor = (
+    currentScope: Scope,
+    anchor: Node.PathRoot,
+    segments: ReadonlyArray<string>,
+  ): { readonly options: ReadonlyArray<boolean>; readonly leaf: ReadonlyArray<SchemaAST.AST> } => {
+    const walked = walkAstOptions(currentScope, anchor.ast, segments.slice(anchor.at.length))
+    return anchor.at.length === 0
+      ? walked
+      : {
+          options: [...Array<boolean>(anchor.at.length).fill(false), ...walked.options],
+          leaf: walked.leaf,
+        }
+  }
+  return (currentScope, segments, path) => {
+    if (path !== undefined) {
+      const cached = walkedCache.get(path)
+      if (cached !== undefined) return cached
+    }
+    let matched: ReadonlyArray<Node.PathRoot>
+    if (path?.root !== undefined && isAnchorPrefix(path.root.at, segments)) {
+      matched = [path.root]
+    } else {
+      const candidates = roots.filter(anchor => isAnchorPrefix(anchor.at, segments))
+      const longest = candidates.reduce((best, anchor) => Math.max(best, anchor.at.length), -1)
+      matched = candidates.filter(anchor => anchor.at.length === longest)
+    }
+    let result: {
+      readonly options: ReadonlyArray<boolean>
+      readonly leaf: ReadonlyArray<SchemaAST.AST>
+    }
+    if (matched.length === 1) {
+      result = walkAnchor(currentScope, matched[0]!, segments)
+    } else if (matched.length > 1) {
+      const options = Array<boolean>(segments.length + 1).fill(false)
+      const leaf: Array<SchemaAST.AST> = []
+      for (const anchor of matched) {
+        const walked = walkAnchor(currentScope, anchor, segments)
+        for (let i = 0; i < options.length; i++) {
+          options[i] = options[i]! || (walked.options[i] ?? false)
+        }
+        leaf.push(...walked.leaf)
+      }
+      result = { options, leaf }
+    } else if (path !== undefined && Option.isSome(path.ast) && segments.length <= 1) {
+      result = { options: Array<boolean>(segments.length + 1).fill(false), leaf: [] }
+    } else {
+      return refuse(
+        currentScope,
+        `the path "${Path.format(segments)}" has no root Schema; build it with Path.from or Expr.in`,
+      )
+    }
+    if (path !== undefined) walkedCache.set(path, result)
+    return result
+  }
 }

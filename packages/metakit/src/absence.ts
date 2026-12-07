@@ -33,6 +33,8 @@ export interface AbsenceInfo {
   /** `Option<T | null | undefined>` (none and some-of-null would read alike). */
   readonly isNullableOption: boolean
   readonly nullWrite: NullWritePolicy
+  /** Whether writing `null` onto a record field (`Transition.replace`, `Rec.make`, `Machine.each`) omits the key. */
+  readonly omitsNull: boolean
 }
 
 /** Read how `ast` holds no value, its unwrapped inner AST, and its `null` write policy. */
@@ -69,6 +71,7 @@ export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
     isNestedOption,
     isNullableOption,
     nullWrite,
+    omitsNull: !isOption && forms.omitted && !forms.null,
   }
 }
 

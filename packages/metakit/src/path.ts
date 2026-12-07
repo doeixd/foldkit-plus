@@ -144,6 +144,7 @@ const carrier = <Env, A>(
   bound: Node.Binder | undefined,
   under = false,
   set = Option.isSome(read) ? read.value.set : undefined,
+  root?: Node.PathRoot,
 ): Path<Env, A> => {
   const frozen = Object.freeze([...segments])
   const ast = Option.map(read, ({ ast }) => ast)
@@ -153,6 +154,7 @@ const carrier = <Env, A>(
     ast,
     ...(bound === undefined ? {} : { bound }),
     ...(set === undefined ? {} : { set }),
+    ...(bound === undefined && root !== undefined ? { root } : {}),
   })
   return Object.assign(Object.create(pathProto) as Path<Env, A>, {
     // cast: the type ids are phantom brands that exist only in the type, so no value is read from them
@@ -197,6 +199,17 @@ export function compose<Outer, Mid, Inner>(
   outer: Path<Outer, Mid>,
   inner: Path<Mid, Inner>,
 ): Path<Outer, Inner> {
+  const outerAst = outer.ast
+  const anchor: Node.PathRoot | undefined =
+    outer.node.bound !== undefined
+      ? undefined
+      : (outer.node.root ??
+        (Option.isSome(outerAst)
+          ? {
+              at: outer.segments,
+              ast: Option.getOrElse(rawAstOf(outer), () => outerAst.value),
+            }
+          : undefined))
   return withRoot(
     carrier<Outer, Inner>(
       [...outer.segments, ...inner.segments],
@@ -208,6 +221,7 @@ export function compose<Outer, Mid, Inner>(
       outer.node.bound,
       underOption(outer) || holdsOption(outer) || underOption(inner),
       inner.node.set as PathRead['set'],
+      anchor,
     ),
     rootOf(outer),
   )
@@ -264,7 +278,8 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
   const rawAst = rawAstOf(path)
   const planAst = Option.isSome(root) ? root.value.ast : Option.getOrUndefined(rawAst)
   if (planAst !== undefined) {
-    const prevOpt = path.segments.length === 0 ? Option.some(env) : readAt(path.segments, env, false)
+    const prevOpt =
+      path.segments.length === 0 ? Option.some(env) : readAt(path.segments, env, false)
     const prevVal = Option.getOrUndefined(prevOpt)
     const holdPlanOf = findHoldPlanOf(planAst)
     if (holdPlanOf !== undefined) {
@@ -388,10 +403,16 @@ export const reroot = <Env, A>(
 ): PathAccessor<Env, A> => {
   const bound = path.node.bound
   const held = (path as { readonly [ElementKey]?: Element })[ElementKey]
-  return accessor<Env, A>(
+  const anchor =
+    bound !== undefined
+      ? undefined
+      : (path.node.root ?? (Option.isSome(ast) ? { at: path.segments, ast: ast.value } : undefined))
+  return rootedAccessor<Env, A>(
     path.segments,
-    ast,
+    Option.map(ast, schemaOf),
     bound === undefined ? undefined : (held ?? { binder: bound, open: () => true, name: 'Path' }),
+    rootOf(path),
+    anchor,
   )
 }
 
@@ -407,7 +428,15 @@ export const accessor = <Env, A>(
   ast: Option.Option<SchemaAST.AST>,
   element?: Element,
 ): PathAccessor<Env, A> =>
-  rootedAccessor(segments, Option.map(ast, schemaOf), element, Option.none())
+  rootedAccessor(
+    segments,
+    Option.map(ast, schemaOf),
+    element,
+    Option.none(),
+    element === undefined && Option.isSome(ast)
+      ? { at: Object.freeze([...segments]), ast: ast.value }
+      : undefined,
+  )
 
 /** The text an expression or a path gives where JavaScript turns it into a key (`toString`). */
 const COERCED_EXPR = /^(?:Expr|Path)\(.*\)$/s
@@ -422,6 +451,7 @@ const rootedAccessor = <Env, A>(
   schema: Option.Option<PathSchema>,
   element: Element | undefined,
   root: Option.Option<Schema.Top>,
+  anchor?: Node.PathRoot,
 ): PathAccessor<Env, A> => {
   if (Option.isSome(schema)) {
     // An `Option` of a nullable value or another `Option`: two absences collapse into one null in expressions.
@@ -441,6 +471,8 @@ const rootedAccessor = <Env, A>(
     schema,
     element?.binder,
     Option.exists(schema, ({ underOption }) => underOption),
+    undefined,
+    anchor,
   )
   const fieldOf = (name: string): Option.Option<PathSchema> =>
     Option.flatMap(schema, ({ field }) => field(name))
@@ -492,7 +524,13 @@ const rootedAccessor = <Env, A>(
             `[metakit] Path: "${format(segments)}" is indexed by the expression ${prop}, which a path cannot hold; read the element with Arr.at(list, index)`,
           )
         }
-        child = rootedAccessor<Env, unknown>([...segments, prop], fieldOf(prop), element, root)
+        child = rootedAccessor<Env, unknown>(
+          [...segments, prop],
+          fieldOf(prop),
+          element,
+          root,
+          anchor,
+        )
         children.set(prop, child)
       }
       return child
@@ -511,6 +549,7 @@ export const forSchema = <S extends Schema.Top>(schema: S): PathAccessor<S['Type
     Option.some(schemaOf(schema.ast)),
     undefined,
     Option.some(schema),
+    { at: Object.freeze([]), ast: schema.ast },
   )
 
 /** Alias for `forSchema` matching `Path.from(Account).balance`. */

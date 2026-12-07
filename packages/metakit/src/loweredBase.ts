@@ -53,7 +53,7 @@ export type Outcome<State, Emit> =
   | { readonly ok: false; readonly why: Why }
 
 /** A field a row machine's step left out, which a patch then deletes. */
-export const ABSENT: unique symbol = Symbol('absent')
+export const ABSENT: unique symbol = Symbol.for('metakit/Absent')
 
 export const MAX = Number.MAX_SAFE_INTEGER
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g

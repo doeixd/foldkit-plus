@@ -49,6 +49,7 @@ const litKey = (value: unknown): string => {
   if (typeof value === 'string' || typeof value === 'boolean') {
     return `${typeof value}:${JSON.stringify(value)}`
   }
+  if (value === Symbol.for('metakit/Absent')) return 'absent'
   if (typeof value === 'symbol') {
     throw new Error(
       '[metakit] a literal cannot hold a symbol; a Lit node built by hand with one has no key',

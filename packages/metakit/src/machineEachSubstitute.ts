@@ -13,6 +13,7 @@ import { absenceOf } from './absence.js'
 import { uncertainAncestorPrefixes } from './footprint.js'
 import * as Node from './node.js'
 import { isOp } from './ops/eq.js'
+import { isNullOp } from './ops/optOps.js'
 import { makeOp, recordFields } from './ops/rec.js'
 import { getOp } from './ops/recGet.js'
 import * as Path from './path.js'
@@ -155,9 +156,20 @@ export const substitute = <State>(
       return {
         fields: props.map(property => {
           const val = given.get(property.name)
-          return val !== undefined
-            ? ([property.name, onRow(val)] as const)
-            : ([property.name, Node.Lit({ value: Absent })] as const)
+          if (val === undefined) return [property.name, Node.Lit({ value: Absent })] as const
+          const lifted = onRow(val)
+          if (!absenceOf(property.type).omitsNull) return [property.name, lifted] as const
+          if (Node.$is('Lit')(lifted) && (lifted.value === null || lifted.value === undefined)) {
+            return [property.name, Node.Lit({ value: Absent })] as const
+          }
+          return [
+            property.name,
+            Node.If({
+              cond: Node.Call({ op: isNullOp, args: [lifted] }),
+              then: Node.Lit({ value: Absent }),
+              otherwise: lifted,
+            }),
+          ] as const
         }),
         writeChecks: [],
         writeSteps: [],

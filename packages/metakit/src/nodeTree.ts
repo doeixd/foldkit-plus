@@ -37,6 +37,12 @@ export interface HeldSetAccess {
   ) => unknown
 }
 
+/** Root Schema AST an unbound path descends from, anchored at `at`. */
+export interface PathRoot {
+  readonly at: ReadonlyArray<string>
+  readonly ast: SchemaAST.AST
+}
+
 /**
  * A read at `segments`, typed by the Schema it was built from: of the
  * environment, or, where `bound` is set, of the element that binder holds.
@@ -47,6 +53,7 @@ export interface PathNode extends LabeledNode {
   readonly ast: Option.Option<SchemaAST.AST>
   readonly bound?: Binder | undefined
   readonly set?: HeldSetAccess | undefined
+  readonly root?: PathRoot | undefined
 }
 
 /** An operator applied to arguments. */
