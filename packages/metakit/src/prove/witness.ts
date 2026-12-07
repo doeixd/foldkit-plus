@@ -43,34 +43,44 @@ const heldAs = (info: PathInfo, rows: Option.Option<unknown>): Option.Option<unk
       )
 }
 
+/** Maximum materialized witness string length; larger Z3 lengths decline as unreplayed instead of throwing RangeError. */
+export const MAX_WITNESS_TEXT_LENGTH = 65_536
+
 /** Text of `length` code points (or within `bounds` when unmeasured) for the solver's `code`. */
 const witnessText = (
   code: string,
   length: Option.Option<number>,
   bounds?: TextChecks,
-): string =>
+): Option.Option<string> =>
   Option.match(length, {
     onNone: () => {
       const min = bounds?.minLength ?? 0
       const max = bounds?.maxLength ?? Infinity
-      if (min === 0 && !Number.isFinite(max)) return `model-string:${code}`
+      if (min === 0 && !Number.isFinite(max)) return Option.some(`model-string:${code}`)
+      if (min > max || min > MAX_WITNESS_TEXT_LENGTH) return Option.none()
       const base = `#${code}`
       const size = Math.max(min, Math.min(max, base.length))
-      return base.padEnd(size, '_').slice(0, size)
+      return Option.some(base.padEnd(size, '_').slice(0, size))
     },
-    onSome: size => `#${code}`.padEnd(size, '_').slice(0, size),
+    onSome: size => {
+      if (!Number.isSafeInteger(size) || size < 0 || size > MAX_WITNESS_TEXT_LENGTH) {
+        return Option.none()
+      }
+      return Option.some(`#${code}`.padEnd(size, '_').slice(0, size))
+    },
   })
 
 /**
  * The environment a solver's model assigns, and its `path -> value` form: the
  * witness, whose values the Schemas admit, rebuilt into the environment by path.
+ * Returns `Option.none()` when a text witness exceeds `MAX_WITNESS_TEXT_LENGTH`.
  */
 export const readModel = (
   z3: Z3,
   model: Model<'metakit'>,
   shape: Shape,
   { flagVar, vars, sets, lengths, codeTexts, codeOf }: Lowered,
-): { readonly env: unknown; readonly flat: Readonly<Record<string, unknown>> } => {
+): Option.Option<{ readonly env: unknown; readonly flat: Readonly<Record<string, unknown>> }> => {
   const isSet = (flag: string): boolean => model.eval(flagVar(flag), true).toString() === 'true'
   const absent = new Set(Array.from(shape.absences.keys()).filter(isSet))
   // Build one shared candidate universe across every set in the model so
@@ -105,7 +115,14 @@ export const readModel = (
         if (info.setElement === 'int') {
           items.push(c)
         } else {
-          items.push(codeTexts.get(c) ?? witnessText(String(c), Option.none()))
+          const text = codeTexts.get(c)
+          if (text !== undefined) {
+            items.push(text)
+          } else {
+            const built = witnessText(String(c), Option.none())
+            if (Option.isNone(built)) return Option.none()
+            items.push(built.value)
+          }
         }
       }
     }
@@ -137,6 +154,12 @@ export const readModel = (
       case 'real':
         if (z3.isIntVal(assigned)) return Option.some(Number(assigned.value()))
         if (z3.isFPVal(assigned)) return Option.some(assigned.value())
+        if (z3.isFP(assigned)) {
+          const raw = assigned.toString()
+          if (raw === '+oo') return Option.some(Infinity)
+          if (raw === '-oo') return Option.some(-Infinity)
+          if (raw === 'NaN') return Option.some(Number.NaN)
+        }
         return z3.isRealVal(assigned) ? Option.some(assigned.asNumber()) : Option.none()
       case 'text': {
         const code = Number(assigned.toString())
@@ -147,7 +170,10 @@ export const readModel = (
           measured === undefined
             ? Option.none<number>()
             : Option.some(Number(model.eval(measured, true).toString()))
-        return Option.some(codeTexts.get(code) ?? witnessText(assigned.toString(), size, info.text))
+        const known = codeTexts.get(code)
+        return known !== undefined
+          ? Option.some(known)
+          : witnessText(assigned.toString(), size, info.text)
       }
       case 'struct':
         return Option.some({})
@@ -185,7 +211,10 @@ export const readModel = (
       continue
     }
     const value = valueOf(name, info)
-    if (Option.isNone(value)) continue
+    if (Option.isNone(value)) {
+      if (info.sort === 'text') return Option.none()
+      continue
+    }
     write(info.segments, value.value)
     if (info.isOption) wrapped.push(info.segments)
     // A field the solver does not model holds a value its Schema admits, which the replay ran on.
@@ -212,7 +241,7 @@ export const readModel = (
   for (const [name, info] of named) {
     if (!inside(info.segments) && info.element === undefined) flat[name] = read(info.segments)
   }
-  return { env, flat }
+  return Option.some({ env, flat })
 }
 
 /** A rule holds only where it evaluates to true: not where it is null, and not where it is refused. */

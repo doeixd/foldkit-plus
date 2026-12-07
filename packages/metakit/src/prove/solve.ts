@@ -124,7 +124,7 @@ const solve = async (
 ): Promise<SolverAnswer> => {
   const { now } = session
   const shape = shapeOf(problem.slices, new Set(problem.perRow))
-  const hasFp = [...shape.paths.values()].some(info => info.sort === 'real' && info.finite)
+  const hasFp = [...shape.paths.values()].some(info => info.sort === 'real')
   // Every ask gets what the caller's budget has left after the gate and the asks before it.
   const capped =
     hasFp && FP_TIMEOUT_MS < remainingBudget(problem.timeoutMs, session.startedAt, now())
@@ -187,13 +187,39 @@ const solve = async (
   const read = (): SolverAnswer => {
     const model = solver.model()
     try {
-      return SolverAnswer.Sat(readModel(z3, model, shape, lowered))
+      return Option.match(readModel(z3, model, shape, lowered), {
+        onNone: () =>
+          undecided(
+            'the solver assignment could not be materialized as a witness',
+            'unreplayed',
+            'the solver assignment',
+          ),
+        onSome: built => SolverAnswer.Sat(built),
+      })
     } finally {
       model.release()
     }
   }
-  const any = read()
-  session.found(any)
+  let any = read()
+  // If Z3 chose an unmaterializable string length, try once for a short string witness before declining.
+  if (SolverAnswer.$is('Undecided')(any) && any.obligation.kind === 'unreplayed') {
+    const strLens = Array.from(lowered.lengths).filter(([k]) => k.startsWith('strLen:'))
+    const leftForShort = remainingBudget(effectiveTimeout, startedAt, now())
+    if (strLens.length > 0 && leftForShort > 0) {
+      solver.push()
+      try {
+        solver.set('timeout', z3Timeout(leftForShort))
+        for (const [, v] of strLens) solver.add(v.le(1024))
+        const short = await solver.check()
+        signal.throwIfAborted()
+        if (short === 'sat') any = read()
+      } finally {
+        solver.pop()
+      }
+    }
+  }
+  if (SolverAnswer.$is('Sat')(any)) session.found(any)
+  else return any
   // A goal the model leaves refused or null is a counterexample evaluation refuses too, so its
   // replay fails (an Int pushed past the safe range). Ask for one where a goal is false; the
   // first stands where there is none, or when the bound passes during the ask.
@@ -312,10 +338,12 @@ const z3Backend: SolverBackend = {
                 })
                 return running
               },
-              // Loading z3 is the only failure that means "not installed"; a throw while solving is a bug and dies.
-              catch: cause => cause,
+              catch: cause => {
+                const reason = cause instanceof Error ? cause.message : String(cause)
+                return undecided(`z3 solver failed: ${reason}`, 'unsupported', reason)
+              },
             }).pipe(
-              Effect.orDie,
+              Effect.catch(answer => Effect.succeed(answer)),
               Effect.ensuring(
                 Effect.promise(async () => {
                   // Do not let the next context start until the interrupted call has returned.
