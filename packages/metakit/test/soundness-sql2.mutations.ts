@@ -7,12 +7,12 @@ const tests = ['packages/metakit/test/soundness-sql2.test.ts']
 
 export default [
   {
-    name: 'H1: num.neg checks isIntegerTerm instead of isAlwaysInteger on Postgres',
+    name: 'H1: num.neg skips Postgres operand widening',
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: ": ctx.dialect === 'postgres' && isAlwaysInteger(args[0]!)",
-        replace: ": ctx.dialect === 'postgres' && isIntegerTerm(args[0]!)",
+        find: '      const widened = widenPostgresOperand(ctx.dialect, operand, integer)',
+        replace: '      const widened = operand',
       },
     ],
     tests,

@@ -197,8 +197,8 @@ export default [
   mutation(
     'SQLite takes a prefix by the length of the text, not of the prefix',
     '../src/sqlOperators.ts',
-    ': q`(substr(${s}, 1, length(${prefix})) COLLATE BINARY = ${prefix})`',
-    ': q`(substr(${s}, 1, length(${s})) COLLATE BINARY = ${prefix})`',
+    ': q`(substr(${s}, 1, length(${prefix}))${sqliteCollation(ctx.dialect)} = ${prefix})`',
+    ': q`(substr(${s}, 1, length(${s}))${sqliteCollation(ctx.dialect)} = ${prefix})`',
     parityTests,
   ),
   mutation(

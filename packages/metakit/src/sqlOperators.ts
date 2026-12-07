@@ -8,7 +8,6 @@ import { mulScaledChunks } from './sqlMulScaled.js'
 import * as Node from './node.js'
 import {
   type Sql,
-  SqlPiece,
   unsupported,
   q,
   joined,
@@ -16,6 +15,9 @@ import {
   fractionBesideInteger,
   noFractionBesideInteger,
   flipObserve,
+  isBareNull,
+  sqliteCollation,
+  withSqliteBinary,
   type InternalLowerer,
   type LoweringContext,
   type SqlUnsupportedError,
@@ -51,6 +53,7 @@ import {
   startOfMonthSql,
   addMonthsSql,
   typedArm,
+  widenPostgresOperand,
 } from './sqlBuilders.js'
 
 /**
@@ -92,9 +95,6 @@ const oneKind =
   (id: Node.CoreOpId, lower: InternalLowerer): InternalLowerer =>
   (args, ctx) =>
     Result.flatMap(sameKind(id, kindsOf(id, args)), () => lower(args, ctx))
-
-const isBareNull = (sql: Sql): boolean =>
-  sql.length === 1 && SqlPiece.$is('Text')(sql[0]!) && sql[0]!.text === 'NULL'
 
 /** The lowering of every primitive: a new one fails to compile until it has a row here. */
 export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
@@ -148,10 +148,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
     if (isIntegerTerm(args[0]!) && present.some(isFraction)) return fractionBesideInteger()
     return absorb('eq.in', [args[0]!], ctx, inner =>
       Result.flatMap(inner.lower(args[0]!), needle => {
-        const target =
-          ctx.dialect === 'sqlite' && needleKind(args[0]!) === 'text'
-            ? q`${needle} COLLATE BINARY`
-            : needle
+        const target = withSqliteBinary(ctx.dialect, needle, needleKind(args[0]!) === 'text')
         const items: Array<Sql> = []
         for (const item of present) {
           const lowered = literal(item)
@@ -196,10 +193,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
       )
     }
     return Result.flatMap(ctx.lower(args[0]!), needle => {
-      const target =
-        ctx.dialect === 'sqlite' && needleKind(args[0]!) === 'text'
-          ? q`${needle} COLLATE BINARY`
-          : needle
+      const target = withSqliteBinary(ctx.dialect, needle, needleKind(args[0]!) === 'text')
       if (isIntegerTerm(args[0]!) && candidates.some(isFraction)) return fractionBesideInteger()
       const items: Array<Sql> = []
       for (const item of candidates) {
@@ -293,23 +287,18 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
   'num.add': exact('+'),
   'num.sub': exact('-'),
   'num.mul': exact('*'),
-  // Postgres negates an `int4` in int4 arithmetic before any later cast, and raises on -2147483648.
-  'num.neg': (args, ctx) =>
-    isNullLit(args[0]!)
-      ? Result.succeed(q`NULL`)
-      : ctx.dialect === 'postgres' && isAlwaysInteger(args[0]!)
-        ? one(
-            args,
-            ctx,
-            inner =>
-              q`(CAST((- CAST(${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)} AS numeric)) AS bigint))`,
-          )
-        : one(
-            args,
-            ctx,
-            inner =>
-              q`((- ${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)}) + 0)`,
-          ),
+  // Postgres negates an `int4`/`int8` before any later cast and raises on overflow; widen first.
+  'num.neg': (args, ctx) => {
+    if (isNullLit(args[0]!)) return Result.succeed(q`NULL`)
+    const integer = isAlwaysInteger(args[0]!)
+    return one(args, ctx, inner => {
+      const operand = ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)
+      const widened = widenPostgresOperand(ctx.dialect, operand, integer)
+      return ctx.dialect === 'postgres' && integer
+        ? q`(CAST((- ${widened}) AS bigint))`
+        : q`((- ${widened}) + 0)`
+    })
+  },
   'num.mulScaled': (args, ctx) => {
     const shift = args[2]
     if (!Node.$is('Lit')(shift) || !isShift(shift.value)) {
@@ -388,7 +377,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         ],
         ctx.dialect === 'postgres'
           ? q`(LEFT(${s}, char_length(${prefix})) = ${prefix})`
-          : q`(substr(${s}, 1, length(${prefix})) COLLATE BINARY = ${prefix})`,
+          : q`(substr(${s}, 1, length(${prefix}))${sqliteCollation(ctx.dialect)} = ${prefix})`,
       ),
     ),
   'str.endsWith': (args, ctx) =>
@@ -401,7 +390,7 @@ export const internalOps: Readonly<Record<Node.CoreOpId, InternalLowerer>> = {
         ],
         ctx.dialect === 'postgres'
           ? q`(RIGHT(${s}, char_length(${suffix})) = ${suffix})`
-          : q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix})) COLLATE BINARY = ${suffix}) END)`,
+          : q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix}))${sqliteCollation(ctx.dialect)} = ${suffix}) END)`,
       ),
     ),
   'str.contains': (args, ctx) =>

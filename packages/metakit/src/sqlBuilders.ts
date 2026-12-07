@@ -8,14 +8,17 @@ import * as Node from './node.js'
 import {
   type SqlDialect,
   type Sql,
+  SqlPiece,
   type Lowered,
   unsupported,
   q,
   joined,
   literal,
+  isBareNull,
   noFractionBesideInteger,
+  postgresArrayType,
+  sqliteCollation,
   type SqlContext,
-  type SqlLowerer,
   type LoweringContext,
   type InternalLowerer,
 } from './sqlPieces.js'
@@ -29,12 +32,12 @@ export const combineChecks = (checks: RefusalChecks): Sql =>
   joined([...new Map(checks).values()], ' OR ')
 
 export const nullOnRefusal = (check: Sql, body: Sql): Sql =>
-  check.length === 0 ? body : q`(CASE WHEN ${check} THEN NULL ELSE ${body} END)`
+  check.length === 0 || isBareNull(body) ? body : q`(CASE WHEN ${check} THEN NULL ELSE ${body} END)`
 
 /**
- * Type scalar literal `CASE` arms on Postgres so parameter-only `CASE`
+ * Type scalar and array literal `CASE` arms on Postgres so parameter-only `CASE`
  * expressions do not default to `text` and fail against `bigint`, `float8`,
- * or `boolean` callers.
+ * `boolean`, or `text[]` callers.
  */
 export const typedArm = (dialect: SqlDialect, node: Node.Node, sql: Sql): Sql => {
   if (dialect !== 'postgres' || !Node.$is('Lit')(node)) return sql
@@ -43,6 +46,17 @@ export const typedArm = (dialect: SqlDialect, node: Node.Node, sql: Sql): Sql =>
     return isIntegerLiteral(node) ? q`CAST(${sql} AS bigint)` : q`CAST(${sql} AS double precision)`
   }
   if (typeof node.value === 'string') return q`CAST(${sql} AS text)`
+  if (
+    Array.isArray(node.value) &&
+    sql.length === 1 &&
+    SqlPiece.$is('Value')(sql[0]!) &&
+    sql[0]!.cast === undefined
+  ) {
+    return Option.match(postgresArrayType(node.value), {
+      onNone: () => sql,
+      onSome: pgType => q`CAST(${sql} AS ${pgType})`,
+    })
+  }
   return sql
 }
 
@@ -60,19 +74,6 @@ export const one = (
   ctx: SqlContext,
   write: (inner: Sql) => Sql,
 ): Lowered => Result.map(ctx.lower(args[0]!), write)
-
-const infix =
-  (operator: string): SqlLowerer =>
-  (args, ctx) =>
-    both(args, ctx, (left, right) => q`(${left} ${operator} ${right})`)
-
-/** An infix operator over numbers: a fraction may not meet an integer term. */
-export const numeric =
-  (operator: (dialect: SqlDialect) => string): SqlLowerer =>
-  (args, ctx) =>
-    Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
-      infix(operator(ctx.dialect))(args, ctx),
-    )
 
 /** The first integer past the safe range, which no safe integer reaches: the clamp's stop. */
 const PAST_SAFE = String(Number.MAX_SAFE_INTEGER + 1)
@@ -145,16 +146,29 @@ export const falseIfNull = (check: Sql): Sql =>
 export const bare = (ctx: LoweringContext, node: Node.Node): Lowered =>
   (ctx.lowerCovered ?? ctx.lower)(node, 'value')
 
+/**
+ * Widen a Postgres numeric operand before `+`, `-`, `*`, or unary `-` so an
+ * `int4`/`int8` column never overflows 32/64-bit integer arithmetic: `numeric`
+ * when proven all-integer, `double precision` otherwise (including union-variant
+ * integer fields whose Path carries no Schema AST).
+ */
+export const widenPostgresOperand = (dialect: SqlDialect, sql: Sql, integer: boolean): Sql =>
+  dialect === 'postgres'
+    ? integer
+      ? q`CAST(${sql} AS numeric)`
+      : q`CAST(${sql} AS double precision)`
+    : sql
+
 export const wideArithmetic = (
   dialect: SqlDialect,
   args: ReadonlyArray<Node.Node>,
   left: Sql,
   right: Sql,
   operator: string,
-): Sql =>
-  dialect === 'postgres' && integerArithmetic(args)
-    ? q`(CAST(${left} AS numeric) ${operator} ${right})`
-    : q`(${left} ${operator} ${right})`
+): Sql => {
+  const integer = integerArithmetic(args)
+  return q`(${widenPostgresOperand(dialect, left, integer)} ${operator} ${widenPostgresOperand(dialect, right, integer)})`
+}
 
 const arithmetic = { '+': addOp, '-': subOp, '*': mulOp } as const
 
@@ -244,21 +258,25 @@ const postgresFloatProduct = (
 }
 
 /**
- * `+`, `-` or `*` over doubles, a zero written as evaluation writes it: `-0`
- * is a double's accident, and `-0 + 0` is `0`.
+ * `+`, `-` or `*` over doubles, widened through `widenPostgresOperand` so an
+ * `int4`/`int8` column without a proven integer AST never overflows, with `-0`
+ * cleared as evaluation clears it (`-0 + 0` is `0`).
  */
 const floatArithmetic = (
   ctx: LoweringContext,
   operator: '+' | '-' | '*',
   left: readonly [Node.Node, Sql],
   right: readonly [Node.Node, Sql],
-): Lowered =>
-  Result.map(
+): Lowered => {
+  const wl = widenPostgresOperand(ctx.dialect, left[1], false)
+  const wr = widenPostgresOperand(ctx.dialect, right[1], false)
+  return Result.map(
     operator === '*' && ctx.dialect === 'postgres'
-      ? postgresFloatProduct(ctx, left, right)
-      : Result.succeed(q`(${left[1]} ${operator} ${right[1]})`),
+      ? postgresFloatProduct(ctx, [left[0], wl], [right[0], wr])
+      : Result.succeed(q`(${wl} ${operator} ${wr})`),
     result => q`(${result} + 0)`,
   )
+}
 
 export const writeMulScaled = (chunks: ReadonlyArray<Chunk>, left: Sql, right: Sql): Sql =>
   chunks.flatMap(chunk => (typeof chunk === 'string' ? q`${chunk}` : chunk === LEFT ? left : right))
@@ -280,9 +298,17 @@ export const exact =
     const left = args[0]!
     const right = args[1]!
     if (Node.$is('Lit')(left) && Node.$is('Lit')(right)) {
+      if (
+        left.value === null ||
+        left.value === undefined ||
+        right.value === null ||
+        right.value === undefined
+      ) {
+        return Result.succeed(q`NULL`)
+      }
       return typeof left.value === 'number' && typeof right.value === 'number'
         ? literal(arithmetic[operator].evaluate([left.value, right.value]))
-        : numeric(() => operator)(args, ctx)
+        : unsupported(`num.${operator}: non-numeric literal operand`)
     }
     const integers = integerArithmetic(args)
     if (integers) {
@@ -293,9 +319,10 @@ export const exact =
         }
         const sl = safeOperand(ctx.dialect, left, l)
         const sr = safeOperand(ctx.dialect, right, r)
+        const wide = wideArithmetic(ctx.dialect, args, sl, sr, operator)
         return ctx.dialect === 'postgres'
-          ? q`CAST(${clampSafe('postgres', q`(CAST(${sl} AS numeric) ${operator} ${sr})`)} AS bigint)`
-          : clampSafe('sqlite', q`(${sl} ${operator} ${sr})`)
+          ? q`CAST(${clampSafe('postgres', wide)} AS bigint)`
+          : clampSafe('sqlite', wide)
       })
     }
     return Result.flatMap(noFractionBesideInteger(left, right), () =>
@@ -363,7 +390,7 @@ export const textOrder =
         ],
         ctx.dialect === 'postgres'
           ? q`(${left} ${operator} ${right} COLLATE "C")`
-          : q`(${left} COLLATE BINARY ${operator} ${right})`,
+          : q`(${left}${sqliteCollation(ctx.dialect)} ${operator} ${right})`,
       ),
     )
 
@@ -379,10 +406,7 @@ export const textEqual =
     const text = needleKind(args[0]!) === 'text' || needleKind(args[1]!) === 'text'
     return Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
       both(args, ctx, (left, right) => {
-        const cmp =
-          text && ctx.dialect === 'sqlite'
-            ? q`(${left} COLLATE BINARY ${operator(ctx.dialect)} ${right})`
-            : q`(${left} ${operator(ctx.dialect)} ${right})`
+        const cmp = q`(${left}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${right})`
         return ctx.covered
           ? cmp
           : guardOperands(

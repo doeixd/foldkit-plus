@@ -28,7 +28,7 @@ import {
   type Sql,
   type SqlDialect,
 } from './sqlLowering.js'
-import { unsupported } from './sqlPieces.js'
+import { sqliteCollation, unsupported } from './sqlPieces.js'
 import {
   lowerCheck,
   lowerUpdate,
@@ -273,7 +273,8 @@ const renderer = (
                       matches: sql.join(
                         foreignCols.map((fc, i) => {
                           const left = alias === undefined ? fc : aliasedCol(fc, alias)
-                          return sql`${left} = ${ownCols[i]!}`
+                          const joinEq = sql.raw(`${sqliteCollation(options.dialect)} = `)
+                          return sql`${left}${joinEq}${ownCols[i]!}`
                         }),
                         sql.raw(' AND '),
                       ),

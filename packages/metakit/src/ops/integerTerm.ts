@@ -15,7 +15,13 @@ const isIntAst = (ast: SchemaAST.AST): boolean => {
   return SchemaAST.isUnion(ast)
     ? ast.types.some(isIntAst) &&
         ast.types.every(t => isIntAst(t) || SchemaAST.isNull(t) || SchemaAST.isUndefined(t))
-    : isInteger(ast)
+    : isInteger(ast) ||
+        (SchemaAST.isLiteral(ast) &&
+          typeof ast.literal === 'number' &&
+          Number.isSafeInteger(ast.literal)) ||
+        (SchemaAST.isEnum(ast) &&
+          ast.enums.length > 0 &&
+          ast.enums.every(([, value]) => typeof value === 'number' && Number.isSafeInteger(value)))
 }
 
 const INTEGER_OP_IDS: ReadonlyArray<Node.CoreOpId> = [

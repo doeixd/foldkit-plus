@@ -6,7 +6,7 @@
 import { Option, Result } from 'effect'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
 import { literal, SqlPiece, SqlUnsupportedError, type Sql, type SqlDialect } from './sqlLowering.js'
-import { unsupported } from './sqlPieces.js'
+import { sqliteCollation, unsupported } from './sqlPieces.js'
 import {
   bound,
   columnNames,
@@ -173,10 +173,11 @@ export const renderer = <D extends SqlDialect>(options: {
           }),
         )
       }
+      const eqOp = `${sqliteCollation(options.dialect)} = `
       const matches = fkCols
         .map(
           (fk, i) =>
-            `${quoteIdent(alias)}.${quoteIdent(fk)} = ${quoteIdent(outer)}.${quoteIdent(pkCols[i]!)}`,
+            `${quoteIdent(alias)}.${quoteIdent(fk)}${eqOp}${quoteIdent(outer)}.${quoteIdent(pkCols[i]!)}`,
         )
         .join(' AND ')
       let relColumn = selfRef ? column : relatedColumnNames.get(related.table)

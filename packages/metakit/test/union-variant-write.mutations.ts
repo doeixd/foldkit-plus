@@ -69,8 +69,12 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '    refusals.push(variant.success)\n    sets.push(',
-        replace: '    sets.push(',
+        find: `    if (variant.success.length > 0 && kept.success.refused.length > 0) {
+      refusals.push(q\`(CASE WHEN \${kept.success.refused} THEN TRUE ELSE \${variant.success} END)\`)
+    } else {
+      refusals.push(variant.success, kept.success.refused)
+    }`,
+        replace: `    refusals.push(kept.success.refused)`,
       },
     ],
     tests: [test],

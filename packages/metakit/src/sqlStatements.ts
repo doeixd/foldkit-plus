@@ -33,7 +33,7 @@ import {
   type Sql,
   type SqlDialect,
 } from './sqlLowering.js'
-import { joined, q } from './sqlPieces.js'
+import { joined, q, sqliteCollation } from './sqlPieces.js'
 import { fieldsOf, mayHoldNoValue, presence } from './sqlPresence.js'
 import { Refused, Why, type Transition } from './transition.js'
 import { taggedUnion, variantChecks } from './variantWrite.js'
@@ -222,9 +222,7 @@ const variantRefusal = (
         ...Option.toArray(tagWrite).map(({ at, tag }): Sql => [
           text('NOT COALESCE('),
           SqlPiece.Column({ segments: [...at, tag] }),
-          text(
-            dialect === 'sqlite' && hasStringTag(state.value, at) ? ' COLLATE BINARY = (' : ' = (',
-          ),
+          text(`${sqliteCollation(dialect, hasStringTag(state.value, at))} = (`),
           ...value,
           text('), FALSE)'),
         ]),
@@ -234,9 +232,10 @@ const variantRefusal = (
             : [
                 SqlPiece.Column({ segments: [...at, tag] }),
                 text(
-                  dialect === 'sqlite' && allowed.some(each => typeof each === 'string')
-                    ? ' COLLATE BINARY NOT IN ('
-                    : ' NOT IN (',
+                  `${sqliteCollation(
+                    dialect,
+                    allowed.some(each => typeof each === 'string'),
+                  )} NOT IN (`,
                 ),
                 ...allowed.flatMap((value, index) => [
                   ...(index === 0 ? [] : [text(', ')]),
@@ -536,9 +535,14 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     if (Result.isFailure(kept)) return Result.fail(kept.failure)
     const variant = variantRefusal(state, write.target, kept.success.value, options.dialect)
     if (Result.isFailure(variant)) return Result.fail(variant.failure)
-    refusals.push(variant.success)
+    // `kept.success.value` is lowered with `covered = true`, so `kept.success.refused`
+    // must gate `variant.success` inside CASE rather than sitting beside it in OR.
+    if (variant.success.length > 0 && kept.success.refused.length > 0) {
+      refusals.push(q`(CASE WHEN ${kept.success.refused} THEN TRUE ELSE ${variant.success} END)`)
+    } else {
+      refusals.push(variant.success, kept.success.refused)
+    }
     sets.push([write.target, kept.success.value])
-    refusals.push(kept.success.refused)
   }
   for (const entry of transition.emits) {
     const operator = `the emit of "${entry.tag}"`

@@ -21,6 +21,7 @@ import {
   q,
   joined,
   literal,
+  isBareNull,
   markArgument,
   markUntyped,
   type SqlObserve,
@@ -29,15 +30,9 @@ import {
   type LoweringContext,
 } from './sqlPieces.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
-import {
-  elementKind,
-  unwrapGuardBody,
-  matchAllowNull,
-  isNullLit,
-  operandKind,
-} from './sqlShapes.js'
+import { elementKind, unwrapGuardBody, matchAllowNull, operandKind } from './sqlShapes.js'
 import { knownRefusal, absorb, matchTarget, eachRefusal } from './sqlRefusal.js'
-import { refuseAbsorbed } from './sqlOperandKinds.js'
+import { checkArgDomain, checkOperandKinds, refuseAbsorbed } from './sqlOperandKinds.js'
 import {
   relatedRows,
   eachContext,
@@ -209,6 +204,11 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           if (segments.length === 0) {
             return unsupported('cannot lower a whole related row to a single SQL column')
           }
+          if (segments.some(segment => POSITION.test(segment))) {
+            return unsupported(
+              `arr.at: "${Path.format(segments)}" reads a position of a list or tuple held in one column, which SQL does not read`,
+            )
+          }
           return Option.exists(ast, holdsStruct)
             ? unsupported(structRead(segments))
             : Result.succeed([SqlPiece.Each({ segments })])
@@ -238,7 +238,11 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           : Result.succeed([SqlPiece.Column({ segments: rel })])
       },
       Call: ({ op, args }) => {
-        if (!Node.isForeign(op)) return Result.map(internalOps[op.id](args, ctx), markUntyped)
+        if (!Node.isForeign(op)) {
+          return Result.flatMap(checkOperandKinds(op.id, args), () =>
+            Result.map(internalOps[op.id](args, ctx), markUntyped),
+          )
+        }
         const call = (inner: LoweringContext): Lowered => {
           const lowered: Array<Sql> = []
           for (const arg of args) {
@@ -253,18 +257,20 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
       },
       // A condition that is null chooses neither branch: `ELSE` would take the second.
       If: ({ cond, then, otherwise }) =>
-        Result.flatMap(
-          Result.flatMap(oneKind('if', [then, otherwise]), () => ctx.lower(cond, 'value')),
-          c =>
-            Result.flatMap(ctx.lower(then, observe), t =>
-              Result.map(ctx.lower(otherwise, observe), e =>
-                // Postgres types an all-NULL CASE as `text`, which breaks boolean/numeric callers;
-                // a bare NULL stays `unknown` and coerces to any surrounding SQL type.
-                isNullLit(then) && isNullLit(otherwise)
-                  ? q`NULL`
-                  : q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, then, t)} WHEN NOT ${c} THEN ${typedArm(ctx.dialect, otherwise, e)} END)`,
+        Result.flatMap(checkArgDomain('if', cond, 'boolean'), () =>
+          Result.flatMap(
+            Result.flatMap(oneKind('if', [then, otherwise]), () => ctx.lower(cond, 'value')),
+            c =>
+              Result.flatMap(ctx.lower(then, observe), t =>
+                Result.map(ctx.lower(otherwise, observe), e =>
+                  // Postgres types an all-NULL CASE as `text`, which breaks boolean/numeric callers;
+                  // a bare NULL stays `unknown` and coerces to any surrounding SQL type.
+                  isBareNull(t) && isBareNull(e)
+                    ? q`NULL`
+                    : q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, then, t)} WHEN NOT ${c} THEN ${typedArm(ctx.dialect, otherwise, e)} END)`,
+                ),
               ),
-            ),
+          ),
         ),
       Match: matchNode => {
         const guard = guardOf(matchNode)
@@ -293,13 +299,17 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           }
           return Result.flatMap(lowerGuardCond(), c =>
             Result.map(ctx.lower(body, observe), b =>
-              isNullLit(body)
+              isBareNull(b)
                 ? q`NULL`
                 : q`(CASE WHEN ${c} THEN ${typedArm(ctx.dialect, body, b)} END)`,
             ),
           )
         }
         const { on, cases, otherwise } = matchNode
+        if (cases.length > 0) {
+          const subjectKind = checkArgDomain('match', on, 'text')
+          if (Result.isFailure(subjectKind)) return Result.fail(subjectKind.failure)
+        }
         const kinds = oneKind('match', [
           ...cases.map(([, branch]) => branch),
           ...Option.toArray(otherwise),
@@ -308,21 +318,23 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
         return absorb('match', Option.isSome(otherwise) ? [on] : [], ctx, inner =>
           Result.flatMap(inner.lower(on, 'value'), rawTarget => {
             const target = matchTarget(ctx, on, rawTarget)
-            const allNull =
-              cases.every(([, branch]) => isNullLit(branch)) &&
-              Option.match(otherwise, { onNone: () => true, onSome: isNullLit })
             const arms: Array<Sql> = []
+            let allNull = true
             for (const [value, branch] of cases) {
               const when = literal(value)
               if (Result.isFailure(when)) return when
               const then = ctx.lower(branch, observe)
               if (Result.isFailure(then)) return then
+              if (!isBareNull(then.success)) allNull = false
               arms.push(q`WHEN ${when.success} THEN ${typedArm(ctx.dialect, branch, then.success)}`)
             }
             const rest = Option.match(otherwise, {
               onNone: (): Lowered => Result.succeed([]),
               onSome: fallback =>
-                Result.map(ctx.lower(fallback, observe), f => typedArm(ctx.dialect, fallback, f)),
+                Result.map(ctx.lower(fallback, observe), f => {
+                  if (!isBareNull(f)) allNull = false
+                  return typedArm(ctx.dialect, fallback, f)
+                }),
             })
             return Result.map(rest, e => {
               if (allNull) return q`NULL`

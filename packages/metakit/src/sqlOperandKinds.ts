@@ -1,8 +1,9 @@
 /** How the SQL lowering names an operand in a refusal, and refuses operands of different kinds. */
-import { Option, Result } from 'effect'
+import { Option, Result, SchemaAST } from 'effect'
 import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
 import * as Path from './path.js'
+import { present } from './schemaAdmits.js'
 import { unsupported, type SqlUnsupportedError } from './sqlPieces.js'
 import { elementKind, operandKind, type OperandKind } from './sqlShapes.js'
 
@@ -69,4 +70,168 @@ export const kindsOf = (
     return id === 'eq.in' ? [named(args[0]!)] : []
   }
   return [named(args[0]!), ...candidates.map(value => named(Node.Lit({ value })))]
+}
+
+type ExpectedDomain = 'number' | 'text' | 'boolean' | 'list'
+
+const astMatchesDomain = (ast: SchemaAST.AST, domain: ExpectedDomain): boolean => {
+  const members = present(ast).map(Path.readerAst)
+  if (members.length === 0) return true
+  if (domain === 'list') return members.every(SchemaAST.isArrays)
+  return members.every(member => {
+    if (domain === 'number') {
+      return (
+        SchemaAST.isNumber(member) ||
+        (SchemaAST.isLiteral(member) && typeof member.literal === 'number') ||
+        (SchemaAST.isEnum(member) &&
+          member.enums.length > 0 &&
+          member.enums.every(([, v]) => typeof v === 'number'))
+      )
+    }
+    if (domain === 'text') {
+      return (
+        SchemaAST.isString(member) ||
+        SchemaAST.isTemplateLiteral(member) ||
+        (SchemaAST.isLiteral(member) && typeof member.literal === 'string') ||
+        (SchemaAST.isEnum(member) &&
+          member.enums.length > 0 &&
+          member.enums.every(([, v]) => typeof v === 'string'))
+      )
+    }
+    return (
+      SchemaAST.isBoolean(member) ||
+      (SchemaAST.isLiteral(member) && typeof member.literal === 'boolean')
+    )
+  })
+}
+
+const isListNode = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => Array.isArray(value),
+    Path: ({ ast }) => Option.exists(ast, value => astMatchesDomain(value, 'list')),
+    Call: () => false,
+    If: ({ then, otherwise }) => isListNode(then) || isListNode(otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.some(([, arm]) => isListNode(arm)) || Option.exists(otherwise, isListNode),
+    Opaque: () => false,
+    Rows: () => false,
+  })
+
+/**
+ * Validate that a single operand's known literal/Schema/expression kind agrees
+ * with the domain the operator requires, so an `ill-typed` term evaluation
+ * refuses never lowers to SQL that returns a value or selects a row.
+ */
+export const checkArgDomain = (
+  operator: string,
+  arg: Node.Node,
+  domain: ExpectedDomain,
+): Result.Result<void, SqlUnsupportedError> => {
+  const fail = (got: string) =>
+    unsupported(
+      `${operator}: operand "${describeOperand(arg)}" has kind ${got}, which evaluation refuses as ill-typed (expected ${domain})`,
+    )
+  if (Node.$is('Lit')(arg)) {
+    const v = arg.value
+    if (v === null || v === undefined) return Result.succeed(undefined)
+    if (domain === 'number' && typeof v !== 'number') return fail(typeof v)
+    if (domain === 'text' && typeof v !== 'string') return fail(typeof v)
+    if (domain === 'boolean' && typeof v !== 'boolean') return fail(typeof v)
+    if (domain === 'list' && !Array.isArray(v)) return fail(typeof v)
+    return Result.succeed(undefined)
+  }
+  if (Node.$is('Path')(arg) && Option.isSome(arg.ast)) {
+    return astMatchesDomain(arg.ast.value, domain)
+      ? Result.succeed(undefined)
+      : fail('incompatible Schema')
+  }
+  if (domain !== 'list' && isListNode(arg)) return fail('list')
+  const kind = operandKind(arg)
+  if (kind === 'null' || kind === 'unknown') return Result.succeed(undefined)
+  if (domain === 'list' || kind !== domain) return fail(kind)
+  return Result.succeed(undefined)
+}
+
+type DomainSpec =
+  | { readonly all: ExpectedDomain }
+  | { readonly at: ReadonlyArray<readonly [index: number, domain: ExpectedDomain]> }
+
+const OPERATOR_DOMAINS: Partial<Record<Node.CoreOpId, DomainSpec>> = {
+  'bool.and': { all: 'boolean' },
+  'bool.or': { all: 'boolean' },
+  'bool.not': { all: 'boolean' },
+  'ord.lt': { all: 'number' },
+  'ord.lte': { all: 'number' },
+  'ord.gt': { all: 'number' },
+  'ord.gte': { all: 'number' },
+  'num.add': { all: 'number' },
+  'num.sub': { all: 'number' },
+  'num.mul': { all: 'number' },
+  'num.neg': { all: 'number' },
+  'num.div': {
+    at: [
+      [0, 'number'],
+      [1, 'number'],
+    ],
+  },
+  'num.rem': {
+    at: [
+      [0, 'number'],
+      [1, 'number'],
+    ],
+  },
+  'num.mulScaled': {
+    at: [
+      [0, 'number'],
+      [1, 'number'],
+    ],
+  },
+  'time.addDays': { all: 'number' },
+  'time.addMonths': { all: 'number' },
+  'time.daysBetween': { all: 'number' },
+  'time.startOfMonth': { all: 'number' },
+  'time.overlaps': { all: 'number' },
+  'str.len': { all: 'text' },
+  'str.startsWith': { all: 'text' },
+  'str.endsWith': { all: 'text' },
+  'str.contains': { all: 'text' },
+  'str.lowerAscii': { all: 'text' },
+  'str.upperAscii': { all: 'text' },
+  'str.trim': { all: 'text' },
+  'str.concat': { all: 'text' },
+  'str.lt': { all: 'text' },
+  'str.lte': { all: 'text' },
+  'str.gt': { all: 'text' },
+  'str.gte': { all: 'text' },
+  'arr.count': { at: [[0, 'list']] },
+  'arr.isEmpty': { at: [[0, 'list']] },
+  'arr.has': { at: [[0, 'list']] },
+  'arr.include': { at: [[0, 'list']] },
+  'arr.exclude': { at: [[0, 'list']] },
+  'set.union': { all: 'list' },
+  'set.intersect': { all: 'list' },
+  'set.difference': { all: 'list' },
+}
+
+/** Validate every operand's kind for `id` against its path Schemas once before lowering. */
+export const checkOperandKinds = (
+  id: Node.CoreOpId,
+  args: ReadonlyArray<Node.Node>,
+): Result.Result<void, SqlUnsupportedError> => {
+  const spec = OPERATOR_DOMAINS[id]
+  if (spec === undefined) return Result.succeed(undefined)
+  if ('all' in spec) {
+    for (const arg of args) {
+      const checked = checkArgDomain(id, arg, spec.all)
+      if (Result.isFailure(checked)) return checked
+    }
+    return Result.succeed(undefined)
+  }
+  for (const [index, domain] of spec.at) {
+    const arg = args[index]
+    if (arg === undefined) continue
+    const checked = checkArgDomain(id, arg, domain)
+    if (Result.isFailure(checked)) return checked
+  }
+  return Result.succeed(undefined)
 }

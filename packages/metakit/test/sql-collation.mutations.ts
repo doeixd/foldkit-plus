@@ -11,7 +11,7 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: '        : q`(${left} COLLATE BINARY ${operator} ${right})`,',
+        find: '        : q`(${left}${sqliteCollation(ctx.dialect)} ${operator} ${right})`,',
         replace: '        : q`(${left} ${operator} ${right})`,',
       },
     ],
@@ -22,11 +22,8 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: `        const cmp =
-          text && ctx.dialect === 'sqlite'
-            ? q\`(\${left} COLLATE BINARY \${operator(ctx.dialect)} \${right})\`
-            : q\`(\${left} \${operator(ctx.dialect)} \${right})\``,
-        replace: `        const cmp = q\`(\${left} \${operator(ctx.dialect)} \${right})\``,
+        find: '        const cmp = q`(${left}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${right})`',
+        replace: '        const cmp = q`(${left} ${operator(ctx.dialect)} ${right})`',
       },
     ],
     tests,
@@ -36,10 +33,7 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: `        const target =
-          ctx.dialect === 'sqlite' && needleKind(args[0]!) === 'text'
-            ? q\`\${needle} COLLATE BINARY\`
-            : needle`,
+        find: "        const target = withSqliteBinary(ctx.dialect, needle, needleKind(args[0]!) === 'text')",
         replace: '        const target = needle',
       },
     ],
@@ -61,7 +55,7 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: '        : q`(substr(${s}, 1, length(${prefix})) COLLATE BINARY = ${prefix})`,',
+        find: '        : q`(substr(${s}, 1, length(${prefix}))${sqliteCollation(ctx.dialect)} = ${prefix})`,',
         replace: '        : q`(substr(${s}, 1, length(${prefix})) = ${prefix})`,',
       },
     ],

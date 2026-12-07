@@ -20,6 +20,9 @@ import {
   type SqlDialect,
   type SqlUnsupportedError,
 } from './sqlLowering.js'
+import { isAlwaysInteger } from './ops/integerTerm.js'
+import { isBareNull, postgresArrayType, q, sqliteCollation, unsupported } from './sqlPieces.js'
+import { operandKind } from './sqlShapes.js'
 import {
   lowerCheckExact,
   lowerUpdate,
@@ -193,8 +196,27 @@ const fragment = <Env, D extends SqlDialect>(
     env: options?.env,
     observe,
   })
+  const finalized = Result.flatMap(lowered, sql => {
+    if (observe !== 'value' || dialect !== 'postgres') return Result.succeed(sql)
+    if (sql.length === 1 && SqlPiece.$is('Value')(sql[0]!) && Array.isArray(sql[0]!.value)) {
+      if (Option.isNone(postgresArrayType(sql[0]!.value))) {
+        return unsupported(
+          'cannot type an empty, all-null, or mixed-kind array literal in a Postgres value expression',
+        )
+      }
+      if (sql[0]!.cast === undefined) {
+        return Result.succeed([SqlPiece.Value({ value: sql[0]!.value, cast: 'operand' })])
+      }
+      return Result.succeed(sql)
+    }
+    // Postgres `DOUBLE PRECISION` keeps `-0.0`; `+ 0` normalizes `-0` to `0` as evaluation does.
+    if (!isBareNull(sql) && operandKind(expr.node) === 'number' && !isAlwaysInteger(expr.node)) {
+      return Result.succeed(q`(${sql} + 0)`)
+    }
+    return Result.succeed(sql)
+  })
   return Result.map(
-    Result.flatMap(lowered, sql => render(sql)),
+    Result.flatMap(finalized, sql => render(sql)),
     text => ({ text, params }),
   )
 }
@@ -272,10 +294,7 @@ export const toUpdate = <
             ? Result.succeed([SqlPiece.Text({ text: ' IS NULL' })])
             : Result.map(literal(value), bound => [
                 SqlPiece.Text({
-                  text:
-                    dialect === 'sqlite' && typeof value === 'string'
-                      ? ' COLLATE BINARY = '
-                      : ' = ',
+                  text: `${sqliteCollation(dialect, typeof value === 'string')} = `,
                 }),
                 ...bound,
               ]),

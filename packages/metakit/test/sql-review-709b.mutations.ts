@@ -95,8 +95,8 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: '      ? postgresFloatProduct(ctx, left, right)\n',
-        replace: '      ? Result.succeed(q`(${left[1]} * ${right[1]})`)\n',
+        find: '      ? postgresFloatProduct(ctx, [left[0], wl], [right[0], wr])\n',
+        replace: '      ? Result.succeed(q`(${wl} * ${wr})`)\n',
       },
     ],
     tests: [review, shapes],

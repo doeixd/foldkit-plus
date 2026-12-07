@@ -18,17 +18,17 @@ export default [
   mutation(
     'an addition is left unguarded',
     "'num.add': exact('+'),",
-    "'num.add': numeric(() => '+'),",
+    "'num.add': (args, ctx) => both(args, ctx, (l, r) => q`(${l} + ${r})`),",
   ),
   mutation(
     'a subtraction is left unguarded',
     "'num.sub': exact('-'),",
-    "'num.sub': numeric(() => '-'),",
+    "'num.sub': (args, ctx) => both(args, ctx, (l, r) => q`(${l} - ${r})`),",
   ),
   mutation(
     'a product is left unguarded',
     "'num.mul': exact('*'),",
-    "'num.mul': numeric(() => '*'),",
+    "'num.mul': (args, ctx) => both(args, ctx, (l, r) => q`(${l} * ${r})`),",
   ),
   mutation(
     'a sum of fractions or of a fraction and a column is guarded too',
@@ -62,7 +62,7 @@ export default [
   ),
   mutation(
     'Postgres sums in the columns own integer type, which raises past int4 and int8',
-    '(CAST(${sl} AS numeric) ${operator} ${sr})',
-    '(${sl} ${operator} ${sr})',
+    'const wide = wideArithmetic(ctx.dialect, args, sl, sr, operator)',
+    'const wide = q`(${sl} ${operator} ${sr})`',
   ),
 ]

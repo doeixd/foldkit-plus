@@ -89,8 +89,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "? ' COLLATE BINARY = (' : ' = (',",
-        replace: "? ' COLLATE BINARY <> (' : ' <> (',",
+        find: 'text(`${sqliteCollation(dialect, hasStringTag(state.value, at))} = (`),',
+        replace: 'text(`${sqliteCollation(dialect, hasStringTag(state.value, at))} <> (`),',
       },
     ],
     tests: [test],

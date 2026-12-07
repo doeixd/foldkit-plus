@@ -38,7 +38,7 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: ': q`(${left} COLLATE BINARY ${operator} ${right})`',
+        find: ': q`(${left}${sqliteCollation(ctx.dialect)} ${operator} ${right})`',
         replace: ': q`(${left} COLLATE NOCASE ${operator} ${right})`',
       },
     ],
@@ -60,8 +60,9 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: '? q`(${left} COLLATE BINARY ${operator(ctx.dialect)} ${right})`',
-        replace: '? q`(${left} COLLATE NOCASE ${operator(ctx.dialect)} ${right})`',
+        find: 'const cmp = q`(${left}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${right})`',
+        replace:
+          "const cmp = text && ctx.dialect === 'sqlite' ? q`(${left} COLLATE NOCASE ${operator(ctx.dialect)} ${right})` : q`(${left} ${operator(ctx.dialect)} ${right})`",
       },
     ],
     tests,

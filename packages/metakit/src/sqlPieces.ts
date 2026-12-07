@@ -216,6 +216,68 @@ export const noFractionBesideInteger = (
     : Result.succeed(undefined)
 }
 
+/** One literal `NULL` token, whether written directly or simplified from a subexpression. */
+export const isBareNull = (sql: Sql): boolean =>
+  sql.length === 1 && SqlPiece.$is('Text')(sql[0]!) && sql[0]!.text === 'NULL'
+
+/** The SQLite `COLLATE BINARY` clause pinning text comparisons and joins to exact code-point order. */
+export const sqliteCollation = (dialect: SqlDialect, needed = true): string =>
+  dialect === 'sqlite' && needed ? ' COLLATE BINARY' : ''
+
+/** Append `COLLATE BINARY` to a lowered SQLite expression when pinning a text comparison or match. */
+export const withSqliteBinary = (
+  dialect: SqlDialect,
+  sql: Sql,
+  needed = true,
+  parenthesize = false,
+): Sql => {
+  if (dialect !== 'sqlite' || !needed) return sql
+  return parenthesize ? q`(${sql} COLLATE BINARY)` : q`${sql} COLLATE BINARY`
+}
+
+const fitsInt4 = (value: number): boolean => value >= -(2 ** 31) && value < 2 ** 31
+
+const isNumericPgType = (type: string): boolean =>
+  type === 'integer' || type === 'bigint' || type === 'double precision'
+
+/** The Postgres scalar type name for a non-null scalar literal, or none. */
+export const postgresScalarType = (
+  value: unknown,
+  cast: ParameterCast = 'operand',
+): Option.Option<string> => {
+  if (typeof value === 'boolean') return Option.some('boolean')
+  if (typeof value === 'string') return Option.some('text')
+  if (typeof value === 'number') {
+    if (!Number.isInteger(value)) return Option.some('double precision')
+    return Option.some(cast === 'argument' && fitsInt4(value) ? 'integer' : 'bigint')
+  }
+  return Option.none()
+}
+
+/**
+ * The Postgres array type name for a homogeneous (or mixed numeric) non-empty
+ * literal array, or none for empty, all-null, or mixed-kind arrays.
+ */
+export const postgresArrayType = (
+  value: ReadonlyArray<unknown>,
+  cast: ParameterCast = 'operand',
+): Option.Option<string> => {
+  const types = new Set(
+    value
+      .filter(each => each !== null)
+      .map(each => Option.getOrElse(postgresScalarType(each, cast), () => '')),
+  )
+  if (types.size === 0 || types.has('')) return Option.none()
+  if (types.size === 1) {
+    const [only] = types
+    return Option.some(`${only}[]`)
+  }
+  if ([...types].every(isNumericPgType)) {
+    return Option.some(types.has('double precision') ? 'double precision[]' : 'bigint[]')
+  }
+  return Option.none()
+}
+
 /**
  * How an enclosing SQL position observes a node's result:
  * - `'truth'`: only TRUE matters (FALSE and NULL both fail to hold).

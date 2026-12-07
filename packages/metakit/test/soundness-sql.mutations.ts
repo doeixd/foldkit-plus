@@ -35,8 +35,8 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: 'q`((- ${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)}) + 0)`,',
-        replace: 'q`(- ${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)})`,',
+        find: 'q`((- ${widened}) + 0)`',
+        replace: 'q`(- ${widened})`',
       },
     ],
     tests,
@@ -194,8 +194,8 @@ export default [
     edits: [
       {
         file: '../src/sql.ts',
-        find: "dialect === 'sqlite' && typeof value === 'string'\n                      ? ' COLLATE BINARY = '\n                      : ' = ',",
-        replace: "' = ',",
+        find: "text: `${sqliteCollation(dialect, typeof value === 'string')} = `,",
+        replace: "text: ' = ',",
       },
     ],
     tests,
@@ -205,8 +205,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "dialect === 'sqlite' && hasStringTag(state.value, at) ? ' COLLATE BINARY = (' : ' = (',",
-        replace: "' = (',",
+        find: 'text(`${sqliteCollation(dialect, hasStringTag(state.value, at))} = (`),',
+        replace: "text(' = ('),",
       },
     ],
     tests,
@@ -216,8 +216,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "dialect === 'sqlite' && allowed.some(each => typeof each === 'string')\n                    ? ' COLLATE BINARY NOT IN ('\n                    : ' NOT IN (',",
-        replace: "' NOT IN (',",
+        find: "`${sqliteCollation(\n                    dialect,\n                    allowed.some(each => typeof each === 'string'),\n                  )} NOT IN (`",
+        replace: "' NOT IN ('",
       },
     ],
     tests,

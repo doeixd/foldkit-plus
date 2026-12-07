@@ -17,8 +17,8 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: 'q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix})) COLLATE BINARY = ${suffix}) END)`',
-        replace: 'q`(substr(${s}, -length(${suffix})) COLLATE BINARY = ${suffix})`',
+        find: 'q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix}))${sqliteCollation(ctx.dialect)} = ${suffix}) END)`',
+        replace: 'q`(substr(${s}, -length(${suffix}))${sqliteCollation(ctx.dialect)} = ${suffix})`',
       },
     ],
     tests,
@@ -28,9 +28,9 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: 'q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix})) COLLATE BINARY = ${suffix}) END)`',
+        find: 'q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix}))${sqliteCollation(ctx.dialect)} = ${suffix}) END)`',
         replace:
-          'q`(length(${suffix}) = 0 OR substr(${s}, -length(${suffix})) COLLATE BINARY = ${suffix})`',
+          'q`(length(${suffix}) = 0 OR substr(${s}, -length(${suffix}))${sqliteCollation(ctx.dialect)} = ${suffix})`',
       },
     ],
     tests,

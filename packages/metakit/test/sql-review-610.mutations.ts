@@ -13,8 +13,8 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: 'q`(CAST((- CAST(${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)} AS numeric)) AS bigint))`',
-        replace: 'q`(- ${ctx.covered ? inner : safeOperand(ctx.dialect, args[0]!, inner)})`',
+        find: '        ? q`(CAST((- ${widened}) AS bigint))`',
+        replace: '        ? q`(- ${operand})`',
       },
     ],
     tests,

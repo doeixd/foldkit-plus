@@ -21,6 +21,7 @@ import {
   q,
   joined,
   literal,
+  withSqliteBinary,
   type SqlObserve,
   type SqlContext,
   type LoweringContext,
@@ -153,7 +154,8 @@ const arithmeticRefusal = (
       args.map((arg, i) => [Node.key(arg), [arg, inputs[i]!] satisfies readonly [Node.Node, Sql]]),
     ).values(),
   ]
-  const prior = combineChecks([...inherited, ...nonFiniteScreens(ctx.dialect, operands)])
+  const inheritedSql = combineChecks(inherited)
+  const nonFiniteSql = combineChecks(nonFiniteScreens(ctx.dialect, operands))
   const [left, right] = inputs
   const operator = arithmeticOperators.get(node.op.id)
   const scaled = node.op.id === 'num.mulScaled'
@@ -178,7 +180,8 @@ const arithmeticRefusal = (
     resultOutside = writeMulScaled(mulScaledRefusalChunks(ctx.dialect, shift.value), left!, right!)
   }
   const gates = [
-    ...(prior.length === 0 ? [] : [q`WHEN ${prior} THEN TRUE`]),
+    ...(inheritedSql.length === 0 ? [] : [q`WHEN ${inheritedSql} THEN TRUE`]),
+    ...(nonFiniteSql.length === 0 ? [] : [q`WHEN ${nonFiniteSql} THEN TRUE`]),
     ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),
     ...(wide.length === 0 ? [] : [q`WHEN ${joined(wide, ' OR ')} THEN TRUE`]),
   ]
@@ -345,8 +348,10 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
   })
 }
 
-export const matchTarget = (ctx: SqlContext, on: Node.Node, sql: Sql): Sql =>
-  ctx.dialect === 'sqlite' && needleKind(on) === 'text' ? q`(${sql} COLLATE BINARY)` : sql
+export const matchTarget = (ctx: SqlContext, on: Node.Node, sql: Sql): Sql => {
+  const kind = needleKind(on)
+  return withSqliteBinary(ctx.dialect, sql, kind === 'text' || kind === 'unknown', true)
+}
 
 const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<RefusalChecks> => {
   const { on, cases, otherwise } = node
@@ -359,12 +364,20 @@ const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<Ref
   if (Result.isFailure(lowered)) return Option.none()
   const raw = typedArm(ctx.dialect, on, lowered.success)
   const screens = operandScreens(ctx.dialect, [[on, raw]], { nul: true, nan: false })
+  const subjectSql = combineChecks(subject.value)
+  const screensSql = combineChecks(screens)
   const checks = [...subject.value, ...screens]
   if (
     Option.isSome(otherwise) &&
     fallback.value.length === 0 &&
     branchChecks.value.every(check => check.length === 0)
   ) {
+    if (subjectSql.length > 0 && screensSql.length > 0) {
+      return refusalOf(
+        node,
+        q`(CASE WHEN ${subjectSql} THEN TRUE ELSE ${falseIfNull(screensSql)} END)`,
+      )
+    }
     return known(checks)
   }
   const arms: Array<Sql> = []
@@ -377,10 +390,13 @@ const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<Ref
   const rest = Option.isSome(otherwise) ? falseIfNull(fallback.value) : q`(${raw} IS NOT NULL)`
   const branch =
     arms.length === 0 ? rest : q`(CASE ${target} ${joined(arms, ' ')} ELSE ${rest} END)`
-  const prior = combineChecks(checks)
+  const gates = [
+    ...(subjectSql.length === 0 ? [] : [q`WHEN ${subjectSql} THEN TRUE`]),
+    ...(screensSql.length === 0 ? [] : [q`WHEN ${screensSql} THEN TRUE`]),
+  ]
   return refusalOf(
     node,
-    prior.length === 0 ? branch : q`(CASE WHEN ${prior} THEN TRUE ELSE ${branch} END)`,
+    gates.length === 0 ? branch : q`(CASE ${joined(gates, ' ')} ELSE ${branch} END)`,
   )
 }
 
