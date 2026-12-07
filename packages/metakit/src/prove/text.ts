@@ -58,7 +58,6 @@ export const textReading = (kit: TextKit) => {
           (info.sort === 'int' ||
             info.sort === 'real' ||
             info.sort === 'bool' ||
-            info.sort === 'struct' ||
             info.text.nulFree ||
             info.setElement === 'int' ||
             (info.setElement === 'text' && info.setValid === true) ||

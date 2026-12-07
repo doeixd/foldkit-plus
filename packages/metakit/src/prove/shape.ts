@@ -3,7 +3,7 @@ import type { Slice } from '../abstract/check.js'
 import { absentForms, type Absent } from '../abstract/readers.js'
 import { absenceOf } from '../absence.js'
 import * as Node from '../node.js'
-import { isInteger } from '../schemaAdmits.js'
+import { isFiniteNumber, isInteger } from '../schemaAdmits.js'
 import { NumericCheck, readNumericCheck, readTextCheck, TextCheck } from '../schemaNumericChecks.js'
 import { textChecksOf, type TextChecks } from '../ops/textChecks.js'
 import * as Path from '../path.js'
@@ -223,6 +223,70 @@ const noBounds = {
   exclusiveMax: Option.none<number>(),
 }
 
+/** Whether any value `ast` admits (recursing into structs, unions, options, and arrays) may hold NaN. */
+const astMayHoldNaN = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
+  if (seen.has(ast)) return true
+  seen.add(ast)
+  const kernel = absenceOf(ast)
+  return kernel.present.some(raw => {
+    const member = Option.getOrElse(
+      Option.map(Path.keyedListOf(raw), k => k.list as SchemaAST.AST),
+      () => Option.getOrElse(Option.map(Path.setListOf(raw), s => s.list as SchemaAST.AST), () => raw),
+    )
+    if (SchemaAST.isBoolean(member) || SchemaAST.isString(member)) return false
+    if (SchemaAST.isLiteral(member)) {
+      return typeof member.literal === 'number' && Number.isNaN(member.literal)
+    }
+    if (SchemaAST.isNumber(member)) {
+      return !isFiniteNumber(member) && Schema.is(Schema.make<Schema.Top>(member))(Number.NaN)
+    }
+    if (SchemaAST.isObjects(member)) {
+      return (
+        member.indexSignatures.length > 0 ||
+        member.propertySignatures.some(prop => astMayHoldNaN(prop.type, seen))
+      )
+    }
+    if (SchemaAST.isArrays(member)) {
+      return (
+        member.elements.some(el => astMayHoldNaN(el, seen)) ||
+        member.rest.some(el => astMayHoldNaN(el, seen))
+      )
+    }
+    if (SchemaAST.isUnion(member)) return member.types.some(t => astMayHoldNaN(t, seen))
+    return true
+  })
+}
+
+/** Whether every value `ast` admits (recursing into structs, unions, options, and arrays) is free of NUL text. */
+const astNulFree = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  const kernel = absenceOf(ast)
+  return kernel.present.every(raw => {
+    const member = Option.getOrElse(
+      Option.map(Path.keyedListOf(raw), k => k.list as SchemaAST.AST),
+      () => Option.getOrElse(Option.map(Path.setListOf(raw), s => s.list as SchemaAST.AST), () => raw),
+    )
+    if (SchemaAST.isNumber(member) || SchemaAST.isBoolean(member)) return true
+    if (SchemaAST.isString(member)) return textChecksOf(member).nulFree
+    if (SchemaAST.isLiteral(member)) return !Node.holdsNul([member.literal])
+    if (SchemaAST.isObjects(member)) {
+      return (
+        member.indexSignatures.length === 0 &&
+        member.propertySignatures.every(prop => astNulFree(prop.type, seen))
+      )
+    }
+    if (SchemaAST.isArrays(member)) {
+      return (
+        member.elements.every(el => astNulFree(el, seen)) &&
+        member.rest.every(el => astNulFree(el, seen))
+      )
+    }
+    if (SchemaAST.isUnion(member)) return member.types.every(t => astNulFree(t, seen))
+    return false
+  })
+}
+
 /** Read `ast` at `segments` into `shape`: every struct and field under it, with what may be null. */
 const readShape = (
   ast: SchemaAST.AST,
@@ -243,7 +307,7 @@ const readShape = (
   // The declaration of a keyed list or set, which `current` then is the list of.
   let held: SchemaAST.AST | undefined
   let distinct = false
-  if (present.length === 1) {
+  if (!kernel.isNestedOption && present.length === 1) {
     // A keyed list or set is read as the list of its elements, as a path to it reads it.
     current = present[0]!
     const keyed = Path.keyedListOf(current)
@@ -295,8 +359,16 @@ const readShape = (
       ...more,
     })
   }
+  // Evaluation unwraps only one Option layer, leaving nested Options as Option objects, not scalars.
+  if (kernel.isNestedOption) {
+    info('other', { ast, nan: astMayHoldNaN(ast) })
+    return
+  }
   if (present.length === 1 && SchemaAST.isObjects(inner) && inner.indexSignatures.length === 0) {
-    info('struct')
+    info('struct', {
+      nan: astMayHoldNaN(inner),
+      text: { minLength: 0, maxLength: Infinity, nulFree: astNulFree(inner), modelled: true },
+    })
     for (const property of inner.propertySignatures) {
       if (typeof property.name === 'string') {
         readShape(
@@ -312,7 +384,15 @@ const readShape = (
     return
   }
   if (present.length > 1 && readVariants(present, segments, flags, shape, element)) {
-    info('struct')
+    info('struct', {
+      nan: present.some(member => astMayHoldNaN(member)),
+      text: {
+        minLength: 0,
+        maxLength: Infinity,
+        nulFree: present.every(member => astNulFree(member)),
+        modelled: true,
+      },
+    })
     return
   }
   // `NullOr(Literals([...]))` holds its literals in a union of their own.
@@ -338,7 +418,7 @@ const readShape = (
     const nan = is(Number.NaN)
     return info('real', { nan, finite: !nan && !is(Infinity) && !is(-Infinity) })
   }
-  if (present.length !== 1) return info('other')
+  if (present.length !== 1) return info('other', { nan: astMayHoldNaN(ast) })
   if (SchemaAST.isNumber(inner)) {
     const bounds: Bounds = { ...noBounds, int: false }
     readChecks(inner.checks ?? [], bounds)
@@ -368,6 +448,7 @@ const readShape = (
             shape.perRow.has(name) ? oneRow(segments) : Option.none(),
           )
     info('other', {
+      nan: astMayHoldNaN(inner),
       ...setReading,
       ...Option.match(bounds, { onNone: () => ({}), onSome: positions => ({ positions }) }),
     })
@@ -389,7 +470,7 @@ const readShape = (
     }
     return
   }
-  return info('other')
+  return info('other', { nan: astMayHoldNaN(inner) })
 }
 
 /** How the solver reads a list of scalars as a set of its members (`setReading`), where it does. */
