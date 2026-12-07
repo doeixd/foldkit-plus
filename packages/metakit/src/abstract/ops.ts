@@ -10,7 +10,19 @@ import * as Time from '../ops/time.js'
 import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'
 import * as MulScaled from './mulScaled.js'
-import { kleeneAnd, kleeneOr, negated, noCandidate, proved, refuted, undecided } from './support.js'
+import {
+  compatibleListAndScalar,
+  isBooleanNode,
+  isListNode,
+  isNumberNode,
+  kleeneAnd,
+  kleeneOr,
+  negated,
+  noCandidate,
+  proved,
+  refuted,
+  undecided,
+} from './support.js'
 import { ZERO } from './zone.js'
 
 import type { AbstractOp } from './opsTypes.js'
@@ -24,6 +36,8 @@ import {
   measure,
   monotone,
   none,
+  setBinary,
+  setModify,
   text,
   textOrder,
 } from './opsRows.js'
@@ -59,6 +73,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unportable: false,
     neverNull: false,
     measures: none,
+    operandsFit: (args, state) => args.every(arg => isBooleanNode(state, arg)),
     decide: (args, state) => {
       const verdicts = [state.decide(args[0]!), state.decide(args[1]!)] as const
       return unabsorbed(kleeneAnd(...verdicts), Verdict.isFalse, args, verdicts, state)
@@ -77,6 +92,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unportable: false,
     neverNull: false,
     measures: none,
+    operandsFit: (args, state) => args.every(arg => isBooleanNode(state, arg)),
     decide: (args, state) => {
       const [a, b] = [args[0]!, args[1]!]
       const verdicts = [state.decide(a), state.decide(b)] as const
@@ -104,6 +120,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unportable: false,
     neverNull: false,
     measures: none,
+    operandsFit: ([arg], state) => isBooleanNode(state, arg!),
     decide: (args, state) => negated(state.decide(args[0]!)),
     assume: (args, state) => state.refute(args[0]!),
     refute: (args, state) => state.assume(args[0]!),
@@ -122,6 +139,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unportable: true,
     neverNull: true,
     measures: none,
+    operandsFit: ([, haystack], state) => isListNode(state, haystack!) && state.hasValue(haystack!),
     decide: (args, state) => {
       const [needle, haystack] = [args[0]!, args[1]!]
       const known = Node.$is('Lit')(needle)
@@ -176,6 +194,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unportable: true,
     neverNull: false,
     measures: none,
+    operandsFit: ([, candidates], state) => isListNode(state, candidates!),
     // False among no candidate; among some, no match against a null candidate is null, not false.
     valued: ([needle, candidates], state) =>
       noCandidate(candidates)
@@ -325,7 +344,11 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     'none',
     monotone(Arith.negOp, ([a]) => -a!),
   ),
-  'num.mulScaled': { ...arithmetic('none', MulScaled.forward), unrefused: MulScaled.unrefused },
+  'num.mulScaled': {
+    ...arithmetic('none', MulScaled.forward),
+    operandsFit: ([a, b], state) => isNumberNode(state, a!) && isNumberNode(state, b!),
+    unrefused: MulScaled.unrefused,
+  },
   'num.div': {
     ...arithmetic('none', ([a, b]) => {
       if (Interval.isBottom(a!) || Interval.isBottom(b!)) return Interval.bottom
@@ -342,6 +365,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       const hi = Math.max(Math.ceil(a!.hi / b!.lo), Math.ceil(a!.hi / b!.hi))
       return Interval.between(lo, hi)
     }),
+    operandsFit: ([a, b], state) => isNumberNode(state, a!) && isNumberNode(state, b!),
     integral: ([a, b]) => a === true && b === true,
     valued: divRemValued(divOp, 3),
     unrefused: ([a, b], [aInt, bInt]) =>
@@ -361,6 +385,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       const hi = a!.hi <= 0 ? 0 : maxAbs - 1
       return Interval.between(lo, hi)
     }),
+    operandsFit: ([a, b], state) => isNumberNode(state, a!) && isNumberNode(state, b!),
     integral: ([a, b]) => a === true && b === true,
     valued: divRemValued(remOp, 2),
     unrefused: ([a, b], [aInt, bInt]) =>
@@ -444,6 +469,8 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unportable: false,
     neverNull: false,
     measures: none,
+    operandsFit: (args, state) =>
+      args.every(arg => state.isIntNode(arg) && Interval.within(state.evalInterval(arg), Interval.SAFE)),
     valued: (args, state) =>
       args.every(
         arg =>
@@ -496,6 +523,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unportable: false,
     neverNull: false,
     measures: args => [countOf(args[0]!)],
+    operandsFit: ([list], state) => isListNode(state, list!),
     decide: (args, state) => {
       const count = state.evalInterval(countOf(args[0]!))
       if (count.hi <= 0) return proved('zone')
@@ -518,6 +546,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     unportable: true,
     neverNull: false,
     measures: args => [countOf(args[0]!)],
+    operandsFit: ([list, needle], state) => compatibleListAndScalar(state, list!, needle!),
     valued: () => false,
     decide: (args, state) => {
       const [list, needle] = [args[0]!, args[1]!]
@@ -537,8 +566,8 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     refute: (_, state) => state.drop('unsupported', 'arr.has'),
   },
   'arr.append': { _tag: 'Value', unportable: false },
-  'arr.include': text,
-  'arr.exclude': text,
+  'arr.include': setModify,
+  'arr.exclude': setModify,
   'arr.move': { _tag: 'Value', unportable: false },
   // Null past the list's end and refused for a fraction, so its operands' values say neither.
   'arr.at': { _tag: 'Value', unportable: false, valued: () => false },
@@ -546,7 +575,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'rec.make': { _tag: 'Value', unportable: false },
   // Null when the field is absent or Option.none(), so its operands' values do not guarantee non-null.
   'rec.get': { _tag: 'Value', unportable: false, valued: () => false },
-  'set.union': text,
-  'set.intersect': text,
-  'set.difference': text,
+  'set.union': setBinary,
+  'set.intersect': setBinary,
+  'set.difference': setBinary,
 }

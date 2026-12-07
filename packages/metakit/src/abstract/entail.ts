@@ -307,6 +307,9 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
           if (refusesNaN.has(call.op.id) && !call.args.every(arg => notNaN.call(this, arg))) {
             return undecided('refused', 'an operand may be NaN')
           }
+          if (row.operandsFit !== undefined && !row.operandsFit(call.args, this)) {
+            return undecided('refused', 'an operand may have the wrong kind', call.op.id)
+          }
           return row.decide(call.args, this)
         },
       }),

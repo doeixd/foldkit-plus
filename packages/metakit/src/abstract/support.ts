@@ -1,7 +1,10 @@
-import { Option } from 'effect'
+import { Option, SchemaAST } from 'effect'
+import { absenceOf } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
+import * as Path from '../path.js'
+import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
 import * as Verdict from '../verdict.js'
 import type { AbstractState } from './state.js'
 
@@ -134,7 +137,7 @@ export const isRead = (node: Node.Node): boolean =>
 /** Whether `node` evaluates only to a boolean (or null/refusal). */
 export const isBooleanNode = (state: AbstractState, node: Node.Node): boolean =>
   Node.$match(node, {
-    Lit: ({ value }) => typeof value === 'boolean',
+    Lit: ({ value }) => value === null || value === undefined || typeof value === 'boolean',
     Path: path =>
       Option.exists(
         state.fieldOf(path),
@@ -159,7 +162,7 @@ export const isBooleanNode = (state: AbstractState, node: Node.Node): boolean =>
 /** Whether `node` evaluates only to text (or null/refusal). */
 export const isTextNode = (state: AbstractState, node: Node.Node): boolean =>
   Node.$match(node, {
-    Lit: ({ value }) => typeof value === 'string',
+    Lit: ({ value }) => value === null || value === undefined || typeof value === 'string',
     Path: path =>
       Option.exists(
         state.fieldOf(path),
@@ -180,3 +183,249 @@ export const isTextNode = (state: AbstractState, node: Node.Node): boolean =>
     Opaque: () => false,
     Rows: () => false,
   })
+
+/** Whether `node` evaluates only to a number (or null/refusal). */
+export const isNumberNode = (state: AbstractState, node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => value === null || value === undefined || typeof value === 'number',
+    Path: path =>
+      Option.exists(
+        state.fieldOf(path),
+        info =>
+          info.kind === 'number' ||
+          (info.kind === 'literal' &&
+            Option.exists(info.literals, lits => lits.every(item => typeof item === 'number'))),
+      ),
+    Call: ({ op, args }) =>
+      (!Node.isForeign(op) && op.returns === 'number') ||
+      (!Node.isForeign(op) &&
+        op.id === 'null.coalesce' &&
+        args.every(arg => isNumberNode(state, arg))),
+    If: ({ then, otherwise }) => isNumberNode(state, then) && isNumberNode(state, otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => isNumberNode(state, arm)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: arm => isNumberNode(state, arm) }),
+    Opaque: () => false,
+    Rows: ({ fold: { id } }) => id === 'count' || id === 'sum' || id === 'min' || id === 'max',
+  })
+
+const LIST_RETURNING_OPS: ReadonlySet<string> = new Set([
+  'arr.append',
+  'arr.include',
+  'arr.exclude',
+  'arr.move',
+  'arr.with',
+  'set.union',
+  'set.intersect',
+  'set.difference',
+]) // state: fixed set of list-returning core op ids
+
+const pathListMembers = (ast: SchemaAST.AST): Option.Option<ReadonlyArray<SchemaAST.AST>> => {
+  const absence = absenceOf(ast)
+  if (absence.isNestedOption) return Option.none()
+  const members = present(absence.inner)
+  if (members.length === 0) return Option.none()
+  return members.every(
+    member =>
+      SchemaAST.isArrays(member) ||
+      Option.isSome(Path.setListOf(member)) ||
+      Option.isSome(Path.keyedListOf(member)),
+  )
+    ? Option.some(members)
+    : Option.none()
+}
+
+/** Whether `node` evaluates only to a list (array, keyed list, or declared set; or null/refusal). */
+export const isListNode = (state: AbstractState, node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => value === null || value === undefined || Array.isArray(value),
+    Path: path =>
+      Option.exists(state.fieldOf(path), info => Option.isSome(pathListMembers(info.ast))),
+    Call: ({ op, args }) =>
+      (!Node.isForeign(op) && LIST_RETURNING_OPS.has(op.id)) ||
+      (!Node.isForeign(op) &&
+        op.id === 'null.coalesce' &&
+        args.every(arg => isListNode(state, arg))),
+    If: ({ then, otherwise }) => isListNode(state, then) && isListNode(state, otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, arm]) => isListNode(state, arm)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: arm => isListNode(state, arm) }),
+    Opaque: () => false,
+    Rows: ({ fold: { id } }) => id === 'keep' || id === 'patch',
+  })
+
+type ScalarSetKind = 'number' | 'string' | 'empty'
+
+const joinScalarSetKind = (
+  a: Option.Option<ScalarSetKind>,
+  b: Option.Option<ScalarSetKind>,
+): Option.Option<ScalarSetKind> => {
+  if (Option.isNone(a) || Option.isNone(b)) return Option.none()
+  if (a.value === 'empty') return b
+  if (b.value === 'empty' || a.value === b.value) return a
+  return Option.none()
+}
+
+const elementAstScalarKind = (ast: SchemaAST.AST): Option.Option<'number' | 'string'> => {
+  const absence = absenceOf(ast)
+  if (absence.mayBeAbsent || absence.isOption) return Option.none()
+  const members = present(ast)
+  if (members.length === 0) return Option.none()
+  const allNumbers = members.every(
+    member =>
+      isFiniteNumber(member) ||
+      (SchemaAST.isLiteral(member) && typeof member.literal === 'number' && Number.isFinite(member.literal)),
+  )
+  if (allNumbers) return Option.some('number')
+  const allText = members.every(
+    member =>
+      isText(member) ||
+      (SchemaAST.isLiteral(member) &&
+        typeof member.literal === 'string' &&
+        !member.literal.includes('\u0000')),
+  )
+  return allText ? Option.some('string') : Option.none()
+}
+
+const memberListScalarKind = (member: SchemaAST.AST): Option.Option<ScalarSetKind> => {
+  const set = Path.setListOf(member)
+  if (Option.isSome(set)) return elementAstScalarKind(set.value.element)
+  if (!SchemaAST.isArrays(member)) return Option.none()
+  const elems = [...member.elements, ...member.rest]
+  if (elems.length === 0) return Option.some('empty')
+  return elems.reduce<Option.Option<ScalarSetKind>>(
+    (acc, elem) => joinScalarSetKind(acc, elementAstScalarKind(elem)),
+    Option.some('empty'),
+  )
+}
+
+/** Proven homogeneous scalar-set element kind of a list node (`number`, `string`, or `empty`). */
+export const scalarListKind = (
+  state: AbstractState,
+  node: Node.Node,
+): Option.Option<ScalarSetKind> =>
+  Node.$match(node, {
+    Lit: ({ value }) => {
+      if (!Array.isArray(value)) return Option.none()
+      let kind: ScalarSetKind = 'empty'
+      for (const item of value) {
+        if (typeof item === 'number' && Number.isFinite(item)) {
+          if (kind === 'string') return Option.none()
+          kind = 'number'
+        } else if (typeof item === 'string' && !item.includes('\u0000')) {
+          if (kind === 'number') return Option.none()
+          kind = 'string'
+        } else {
+          return Option.none()
+        }
+      }
+      return Option.some(kind)
+    },
+    Path: path =>
+      Option.flatMap(state.fieldOf(path), info =>
+        Option.flatMap(pathListMembers(info.ast), members =>
+          members.reduce<Option.Option<ScalarSetKind>>(
+            (acc, member) => joinScalarSetKind(acc, memberListScalarKind(member)),
+            Option.some('empty'),
+          ),
+        ),
+      ),
+    Call: ({ op, args }) => {
+      if (Node.isForeign(op)) return Option.none()
+      if (
+        op.id === 'null.coalesce' ||
+        op.id === 'set.union' ||
+        op.id === 'set.intersect' ||
+        op.id === 'set.difference'
+      ) {
+        return joinScalarSetKind(scalarListKind(state, args[0]!), scalarListKind(state, args[1]!))
+      }
+      if (op.id === 'arr.include' || op.id === 'arr.exclude') {
+        return joinScalarSetKind(scalarListKind(state, args[0]!), scalarValueKind(state, args[1]!))
+      }
+      return Option.none()
+    },
+    If: ({ then, otherwise }) =>
+      joinScalarSetKind(scalarListKind(state, then), scalarListKind(state, otherwise)),
+    Match: ({ cases, otherwise }) => {
+      const arms = [...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)]
+      if (arms.length === 0) return Option.none()
+      return arms.reduce<Option.Option<ScalarSetKind>>(
+        (acc, arm) => joinScalarSetKind(acc, scalarListKind(state, arm)),
+        Option.some('empty'),
+      )
+    },
+    Opaque: () => Option.none(),
+    Rows: () => Option.none(),
+  })
+
+/** Proven scalar set-element kind of a single value (`number` or `string`, finite / NUL-free). */
+export const scalarValueKind = (
+  state: AbstractState,
+  node: Node.Node,
+): Option.Option<'number' | 'string'> =>
+  Node.$match(node, {
+    Lit: ({ value }) => {
+      if (typeof value === 'number' && Number.isFinite(value)) return Option.some('number' as const)
+      if (typeof value === 'string' && !value.includes('\u0000')) return Option.some('string' as const)
+      return Option.none()
+    },
+    Path: path =>
+      Option.flatMap(state.fieldOf(path), info => {
+        if (info.kind === 'number' && info.finite) return Option.some('number' as const)
+        if (info.kind === 'text' && info.nulFree) return Option.some('string' as const)
+        if (info.kind === 'literal' && Option.isSome(info.literals) && info.literals.value.length > 0) {
+          if (info.literals.value.every(v => typeof v === 'number' && Number.isFinite(v))) {
+            return Option.some('number' as const)
+          }
+          if (info.literals.value.every(v => typeof v === 'string' && !v.includes('\u0000'))) {
+            return Option.some('string' as const)
+          }
+        }
+        return Option.none()
+      }),
+    Call: ({ op, args }) => {
+      if (Node.isForeign(op)) return Option.none()
+      if (op.returns === 'number') return Option.some('number' as const)
+      if (op.returns === 'text') return Option.some('string' as const)
+      if (op.id === 'null.coalesce') {
+        const a = scalarValueKind(state, args[0]!)
+        const b = scalarValueKind(state, args[1]!)
+        return Option.isSome(a) && Option.isSome(b) && a.value === b.value ? a : Option.none()
+      }
+      return Option.none()
+    },
+    If: ({ then, otherwise }) => {
+      const a = scalarValueKind(state, then)
+      const b = scalarValueKind(state, otherwise)
+      return Option.isSome(a) && Option.isSome(b) && a.value === b.value ? a : Option.none()
+    },
+    Match: ({ cases, otherwise }) => {
+      const arms = [...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)]
+      if (arms.length === 0) return Option.none()
+      const first = scalarValueKind(state, arms[0]!)
+      if (Option.isNone(first)) return Option.none()
+      return arms.every(arm => Option.exists(scalarValueKind(state, arm), k => k === first.value))
+        ? first
+        : Option.none()
+    },
+    Opaque: () => Option.none(),
+    Rows: ({ fold: { id } }) =>
+      id === 'count' || id === 'sum' || id === 'min' || id === 'max'
+        ? Option.some('number' as const)
+        : Option.none(),
+  })
+
+/** Whether two list nodes are proven to hold compatible scalar set elements. */
+export const compatibleScalarLists = (
+  state: AbstractState,
+  a: Node.Node,
+  b: Node.Node,
+): boolean => Option.isSome(joinScalarSetKind(scalarListKind(state, a), scalarListKind(state, b)))
+
+/** Whether a list node and a scalar value node are proven to share one scalar set kind. */
+export const compatibleListAndScalar = (
+  state: AbstractState,
+  list: Node.Node,
+  item: Node.Node,
+): boolean => Option.isSome(joinScalarSetKind(scalarListKind(state, list), scalarValueKind(state, item)))

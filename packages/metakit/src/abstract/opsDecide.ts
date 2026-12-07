@@ -201,6 +201,7 @@ export const search = (op: Node.Op): PredicateOp => ({
   unportable: true,
   neverNull: false,
   measures: args => [lengthOf(args[0]!)],
+  operandsFit: (args, state) => args.every(arg => isTextNode(state, arg)),
   decide: (args, state) => {
     const [text, part] = [args[0]!, args[1]!]
     // The operands have values; only text holds the empty string without refusing ill-typed.

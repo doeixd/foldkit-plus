@@ -2,11 +2,38 @@
 import * as Node from '../node.js'
 import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'
-import { isTextNode, proved, refuted, undecided } from './support.js'
+import {
+  compatibleListAndScalar,
+  compatibleScalarLists,
+  isListNode,
+  isNumberNode,
+  isTextNode,
+  proved,
+  refuted,
+  undecided,
+} from './support.js'
 import type { PredicateOp, TermOp, ValueOp } from './opsTypes.js'
 
-/** Text a text operation gives: refused, rather than holding a NUL. */
-export const text: ValueOp = { _tag: 'Value', unportable: true }
+/** Text a text operation gives: refused, rather than holding a NUL or non-text operand. */
+export const text: ValueOp = {
+  _tag: 'Value',
+  unportable: true,
+  operandsFit: (args, state) => args.every(arg => isTextNode(state, arg)),
+}
+
+/** A binary set operation over two homogeneous scalar lists of matching kind. */
+export const setBinary: ValueOp = {
+  _tag: 'Value',
+  unportable: true,
+  operandsFit: ([a, b], state) => compatibleScalarLists(state, a!, b!),
+}
+
+/** A set membership update (`arr.include`, `arr.exclude`) over a scalar list and matching element. */
+export const setModify: ValueOp = {
+  _tag: 'Value',
+  unportable: true,
+  operandsFit: ([list, item], state) => compatibleListAndScalar(state, list!, item!),
+}
 
 /** A comparison of text by code point, decided where both sides are literals. */
 export const textOrder = (op: Node.Op, reflexive: boolean): PredicateOp => ({
@@ -14,6 +41,7 @@ export const textOrder = (op: Node.Op, reflexive: boolean): PredicateOp => ({
   unportable: true,
   neverNull: false,
   measures: none,
+  operandsFit: (args, state) => args.every(arg => isTextNode(state, arg)),
   decide: ([a, b], state) => {
     if (Node.$is('Lit')(a!) && Node.$is('Lit')(b!)) {
       const value = Node.apply(op, [a.value, b.value])
@@ -38,6 +66,7 @@ export const arithmetic = (relation: TermOp['relation'], forward: TermOp['forwar
   refuses: true,
   relation,
   unportable: false,
+  operandsFit: (args, state) => args.every(arg => isNumberNode(state, arg)),
 })
 
 /**
@@ -65,10 +94,15 @@ export const measure: TermOp = {
   refuses: false,
   relation: 'none',
   unportable: false,
+  operandsFit: ([arg], state) => isListNode(state, arg!),
 }
 
-/** A length of text: a count, refused for text holding a NUL. */
-export const length: TermOp = { ...measure, unportable: true }
+/** A length of text: a count, refused for text holding a NUL or non-text operand. */
+export const length: TermOp = {
+  ...measure,
+  unportable: true,
+  operandsFit: ([arg], state) => isTextNode(state, arg!),
+}
 
 export const none = (): ReadonlyArray<Node.Node> => []
 
@@ -81,6 +115,7 @@ export const comparison = (
   unportable: false,
   neverNull: false,
   measures: none,
+  operandsFit: (args, state) => args.every(arg => isNumberNode(state, arg)),
   decide: (args, state) => state.entailsLeq(...order(args), strict),
   assume: (args, state) => state.assumeLeq(...order(args), strict),
   // Over operands with values, not `a < b` is `b <= a`.

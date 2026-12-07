@@ -11,7 +11,7 @@ import { countBounds, refusesNothing } from './lists.js'
 import { resolveMatchArm } from './matches.js'
 import { abstractOf } from './rowOf.js'
 import type { AbstractState } from './state.js'
-import { isBooleanNode, isRead } from './support.js'
+import { isBooleanNode, isListNode, isRead } from './support.js'
 
 /**
  * Whether `node` is known to evaluate to a value: not null (so no nullable
@@ -58,6 +58,7 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
       if (row.unportable && !call.args.every(arg => this.portable(arg))) return false
       if (refusesNaN.has(call.op.id) && !call.args.every(arg => notNaN.call(this, arg)))
         return false
+      if (row.operandsFit !== undefined && !row.operandsFit(call.args, this)) return false
       if (row.valued !== undefined) return row.valued(call.args, this)
       if (call.op.nulls === 'strict') {
         return call.args.every(arg => this.hasValue(arg)) && this.inRange(call)
@@ -86,10 +87,13 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
           ),
       }),
     Opaque: () => false,
-    // A count of a list that has one, whose test can refuse for no element, is a number.
+    // A count of a proven list that has a value, whose test can refuse for no element, is a number.
+    // A `Related` slot may be absent or partial (`whole: false`), so it is never guaranteed valued.
     Rows: rows =>
       rows.fold.id === 'count' &&
-      this.hasValue(Node.rowsSource(rows.over)) &&
+      Node.RowsOver.$is('List')(rows.over) &&
+      isListNode(this, rows.over.list) &&
+      this.hasValue(rows.over.list) &&
       Option.match(rows.where, { onNone: () => true, onSome: refusesNothing }),
   })
 }
@@ -187,7 +191,8 @@ export function notRefused(this: AbstractState, node: Node.Node): boolean {
     row._tag === 'Predicate' &&
     node.args.every(arg => this.notRefused(arg)) &&
     (!row.unportable || node.args.every(arg => this.portable(arg))) &&
-    (!refusesNaN.has(node.op.id) || node.args.every(arg => notNaN.call(this, arg)))
+    (!refusesNaN.has(node.op.id) || node.args.every(arg => notNaN.call(this, arg))) &&
+    (row.operandsFit === undefined || row.operandsFit(node.args, this))
   )
 }
 
