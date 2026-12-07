@@ -83,9 +83,8 @@ export default [
     edits: [
       {
         file: fold,
-        find: '    if (Option.isSome(compiled) && compiled.value.hasKeyedOrSet) {\n      fieldHolds.set(field, compiled.value.writeHolds)\n    }',
-        replace:
-          '    if (false && Option.isSome(compiled) && compiled.value.hasKeyedOrSet) {\n      fieldHolds.set(field, compiled.value.writeHolds)\n    }',
+        find: '    if (Option.isSome(compiled)) {\n      fieldHolds.set(field, compiled.value)\n    }',
+        replace: '    if (false && Option.isSome(compiled)) {\n      fieldHolds.set(field, compiled.value)\n    }',
       },
     ],
     tests,

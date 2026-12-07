@@ -333,20 +333,23 @@ const liftEachTransition = <Outer, Child, K extends string>(
   // A patch at the input's key, as `Transition.patch` writes one: a held list
   // replaces the row at that key, and `Machine.stepObserved` reports the
   // fields of that row the step changed. `when` has asked the child's guard.
+  const hasKeyedOrSetHold = [...fieldHolds.values()].some(compiled => compiled.hasKeyedOrSet)
   const needsEachPatch =
-    writeChecks.length > 0 || fieldHolds.size > 0 || needsWriteOrder || steppedFields.size > 0
-  const { plan, packedValue } = packEachPatch(
-    orderedWrites,
-    writeChecks,
-    writeSteps,
-    steppedFields,
-    fieldHolds,
-    transition.emits,
-    toElement,
-    rowAst,
-    binder,
-  )
-  const fold = needsEachPatch ? eachPatchFold(plan, fieldHolds) : patchFold
+    writeChecks.length > 0 || hasKeyedOrSetHold || needsWriteOrder || steppedFields.size > 0
+  const { plan, packedValue } = needsEachPatch
+    ? packEachPatch(
+        orderedWrites,
+        writeChecks,
+        writeSteps,
+        steppedFields,
+        fieldHolds,
+        transition.emits,
+        toElement,
+        rowAst,
+        binder,
+      )
+    : { plan: undefined, packedValue: undefined }
+  const fold = plan !== undefined ? eachPatchFold(plan, fieldHolds) : patchFold
   const writes: ReadonlyArray<Transition.WriteEquation<Outer, unknown, unknown, unknown>> =
     fields.length === 0
       ? []

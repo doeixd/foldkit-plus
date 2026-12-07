@@ -23,7 +23,7 @@ import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type * as Transition from './transitionShape.js'
 import { Refused, Why } from './transitionStep.js'
 import { holdWrite, type WriteHolds } from './writeHoldRun.js'
-import { compileHoldPlan } from './writeHoldsOf.js'
+import { compileHoldPlan, type CompiledHold } from './writeHoldsOf.js'
 
 /** Symbol carrying the key field on `eachGuardFold` so `Compile` recognizes and lowers it faithfully. */
 export const EACH_GUARD_KEY = /*#__PURE__*/ Symbol.for('metakit/eachGuard')
@@ -49,16 +49,16 @@ export interface EachPatchPlan {
   readonly emits: ReadonlyArray<EachEmitSpec>
 }
 
-/** Per-field `WriteHolds` for `fields` of `rowAst`, built from the single Schema-driven hold plan. */
+/** Per-field compiled hold plans for `fields` of `rowAst`, built from the single Schema-driven hold plan. */
 export const fieldHoldsOf = (
   rowAst: SchemaAST.AST,
   fields: ReadonlyArray<readonly [string, Node.Node]>,
-): ReadonlyMap<string, WriteHolds> => {
-  const fieldHolds = new Map<string, WriteHolds>()
+): ReadonlyMap<string, CompiledHold> => {
+  const fieldHolds = new Map<string, CompiledHold>()
   for (const [field] of fields) {
     const compiled = compileHoldPlan(rowAst, [field])
-    if (Option.isSome(compiled) && compiled.value.hasKeyedOrSet) {
-      fieldHolds.set(field, compiled.value.writeHolds)
+    if (Option.isSome(compiled)) {
+      fieldHolds.set(field, compiled.value)
     }
   }
   return fieldHolds
@@ -243,7 +243,7 @@ export const eachGuardFold = (keyField: string): Node.Fold =>
 const writeRowFields = (
   element: Readonly<Record<string, unknown>>,
   entries: ReadonlyArray<readonly [string, unknown]>,
-  fieldHolds: ReadonlyMap<string, WriteHolds>,
+  fieldHolds: ReadonlyMap<string, CompiledHold>,
   steppedFields: ReadonlySet<string>,
   preHeld: ReadonlyMap<string, unknown>,
 ): Readonly<Record<string, unknown>> | Node.Refusal => {
@@ -277,7 +277,7 @@ const writeRowFields = (
     const held = owned ? Option.some(element[field]) : Option.none()
     const kept = preHeld.has(field)
       ? preHeld.get(field)
-      : holdWrite(value, held, element, fieldHolds.get(field))
+      : holdWrite(value, held, element, fieldHolds.get(field)?.writeHolds)
     if (Node.isRefusal(kept)) return kept
     if (Option.exists(held, current => Object.is(current, kept))) continue
     next ??= { ...element }
@@ -357,7 +357,7 @@ export const packEachPatch = (
   writeChecks: ReadonlyArray<WriteCheck>,
   writeSteps: ReadonlyArray<WriteStep>,
   steppedFields: ReadonlySet<string>,
-  fieldHolds: ReadonlyMap<string, WriteHolds>,
+  fieldHolds: ReadonlyMap<string, CompiledHold>,
   emits: ReadonlyArray<Transition.EmitSpec>,
   toElement: (node: Node.Node) => Node.Node,
   rowAst: SchemaAST.AST,
@@ -365,7 +365,8 @@ export const packEachPatch = (
 ): { readonly plan: EachPatchPlan; readonly packedValue: Node.Node | undefined } => {
   const packedNodes: Array<Node.Node> = [...orderedWrites]
   const emitSpecs: Array<EachEmitSpec> = []
-  if ((writeChecks.length > 0 || fieldHolds.size > 0) && emits.length > 0) {
+  const hasKeyedOrSet = [...fieldHolds.values()].some(compiled => compiled.hasKeyedOrSet)
+  if ((writeChecks.length > 0 || hasKeyedOrSet) && emits.length > 0) {
     for (const entry of emits) {
       const hasWhen = Option.isSome(entry.when)
       if (Option.isSome(entry.when)) packedNodes.push(toElement(entry.when.value))
@@ -400,11 +401,13 @@ export const packEachPatch = (
 /** Patch fold for `Machine.each`: see module documentation. */
 export const eachPatchFold = (
   plan: EachPatchPlan,
-  fieldHolds: ReadonlyMap<string, WriteHolds>,
+  fieldHolds: ReadonlyMap<string, CompiledHold>,
 ): Node.Fold => {
   const reasons: Array<string> = []
   if (plan.writeChecks.length > 0) reasons.push('write-time row checks')
-  if (fieldHolds.size > 0) reasons.push('held row fields (Sets.of or nested Arr.keyed)')
+  if ([...fieldHolds.values()].some(compiled => compiled.hasKeyedOrSet)) {
+    reasons.push('held row fields (Sets.of or nested Arr.keyed)')
+  }
   if (reasons.length === 0) reasons.push('multi-write evaluation ordering')
   const detail = `a Machine.each patch with ${reasons.join(' and ')}`
 

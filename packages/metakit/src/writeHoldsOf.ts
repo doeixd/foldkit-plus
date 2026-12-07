@@ -19,6 +19,7 @@ import { readable } from './pathStore.js'
 import { present } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
 import {
+  agreedHoldPlan,
   containsKeyedOrSet,
   HoldPlan,
   keyedPlacesPlan,
@@ -262,8 +263,12 @@ const planAt = (
   }
 
   const parts: Array<HoldPlan> = []
-  if (optionMembers.length === 1) parts.push(optionMembers[0]!)
-  if (arrayMemberCount === 1 && listLikeMembers.length === 1) parts.push(listLikeMembers[0]!)
+  const agreedOpt = agreedHoldPlan(optionMembers.map(Option.some))
+  if (Option.isSome(agreedOpt)) parts.push(agreedOpt.value)
+  if (arrayMemberCount === listLikeMembers.length) {
+    const agreedList = agreedHoldPlan(listLikeMembers.map(Option.some))
+    if (Option.isSome(agreedList)) parts.push(agreedList.value)
+  }
   if (structs.length === 1) {
     const fields = fieldsPlanOf(structs[0]!, nextAncestors)
     if (Option.isSome(fields)) parts.push(fields.value)
@@ -287,25 +292,20 @@ const planAt = (
     if (Option.isSome(variants)) {
       parts.push(variants.value)
     } else {
-      // Untagged union of structs: rebuild any field whose AST is unambiguous across declaring structs.
-      const byName = new Map<string, Set<SchemaAST.AST>>()
+      // Untagged union of structs: rebuild any field whose HoldPlan is unambiguous across declaring structs.
+      const byName = new Map<string, Array<SchemaAST.AST>>()
       for (const s of structs) {
         for (const prop of s.propertySignatures) {
           if (typeof prop.name !== 'string') continue
-          let set = byName.get(prop.name)
-          if (set === undefined) {
-            set = new Set()
-            byName.set(prop.name, set)
-          }
-          set.add(prop.type)
+          const types = byName.get(prop.name) ?? []
+          types.push(prop.type)
+          byName.set(prop.name, types)
         }
       }
       const fields: Array<readonly [string, HoldPlan]> = []
       const known = new Set<string>(byName.keys())
       for (const [name, types] of byName) {
-        if (types.size !== 1) continue
-        const onlyType = [...types][0]!
-        const inner = planAt(onlyType, nextAncestors)
+        const inner = agreedHoldPlan(types.map(type => planAt(type, nextAncestors)))
         if (Option.isSome(inner)) fields.push([name, inner.value])
       }
       if (fields.length > 0) parts.push(HoldPlan.Fields({ fields, rest: Option.none(), known }))
@@ -357,10 +357,8 @@ const planForTarget = (
   if (structs.length === 0) return Option.none()
   const declaring = structs.flatMap(member => Option.toArray(propertyOf(member, field)))
   if (declaring.length === 0) return Option.none()
-  const types = new Set(declaring.map(prop => prop.type))
-  if (types.size === 1) {
-    return planForTarget(declaring[0]!.type, target, start + 1)
-  }
+  const agreed = agreedHoldPlan(declaring.map(prop => planForTarget(prop.type, target, start + 1)))
+  if (Option.isSome(agreed)) return agreed
 
   return Option.flatMap(taggedUnion(structs), ({ members: variants, tag, tags }) => {
     const at = target.slice(0, start)

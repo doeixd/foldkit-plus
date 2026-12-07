@@ -157,7 +157,7 @@ type Given<Shape extends StateShape, Input, N extends keyof Shape> = {
 } & {
   readonly [F in OptionalFieldKeys<Shape[N]>]?: ExprInput<
     Env<Shape, Input>,
-    Read<MemberType<Shape[N][F]>>
+    Read<MemberType<Shape[N][F]>> | null
   >
 }
 

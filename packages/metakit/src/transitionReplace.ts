@@ -4,6 +4,7 @@
  * union holds is such a write (`docs/semantics.md`, "Writing under a union").
  */
 import { Option, SchemaAST, type Schema } from 'effect'
+import { absenceOf } from './absence.js'
 import type { DiscriminantKey } from './build.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
@@ -17,6 +18,8 @@ import {
   type TransitionEnv,
   type WriteEquation,
 } from './transitionShape.js'
+import { attachFieldHold } from './writeHolds.js'
+import { compileHoldPlan } from './writeHoldsOf.js'
 
 /**
  * The fields `replace` takes for a value of `M`: an expression per field,
@@ -81,7 +84,7 @@ export const recordOf = (
 ): Node.Node => {
   const given = fields as Readonly<Record<string, unknown>>
   const declared = new Set<string>()
-  const spec: Array<readonly [string, boolean]> = []
+  const spec: Array<ReturnType<typeof attachFieldHold>> = []
   const values: Array<Node.Node> = []
   for (const property of member.propertySignatures) {
     if (typeof property.name !== 'string') continue
@@ -94,7 +97,11 @@ export const recordOf = (
       if (SchemaAST.isOptional(property.type)) continue
       throw new Error(`[metakit] ${caller}: the value of "${where}" needs its "${name}"`)
     }
-    spec.push([name, Option.isSome(Path.optionInner(property.type))])
+    const absence = absenceOf(property.type)
+    const option = absence.isOption
+    const omitNull = !option && absence.forms.omitted && !absence.forms.null
+    const plan = Option.map(compileHoldPlan(property.type, []), compiled => compiled.plan)
+    spec.push(attachFieldHold(name, option, omitNull, plan))
     values.push(value.value)
   }
   const extra = Object.keys(given).find(name => !declared.has(name))

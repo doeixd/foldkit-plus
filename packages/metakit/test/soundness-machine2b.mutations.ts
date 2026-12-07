@@ -188,8 +188,8 @@ export default [
     edits: [
       {
         file: machineEach,
-        find: '    writeChecks.length > 0 || fieldHolds.size > 0 || needsWriteOrder || steppedFields.size > 0',
-        replace: '    writeChecks.length > 0 || fieldHolds.size > 0 || needsWriteOrder',
+        find: '    writeChecks.length > 0 || hasKeyedOrSetHold || needsWriteOrder || steppedFields.size > 0',
+        replace: '    writeChecks.length > 0 || hasKeyedOrSetHold || needsWriteOrder',
       },
     ],
     tests,

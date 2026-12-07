@@ -669,3 +669,66 @@ export const attachFieldHold = (
   Object.defineProperty(entry, FieldHoldKey, { value: meta })
   return entry
 }
+
+const structuredRefsOf = (plan: HoldPlan, out: Array<unknown>): void => {
+  HoldPlan.$match(plan, {
+    Keyed: ({ structured, structuredRef, row }) => {
+      if (structured === true) out.push(structuredRef)
+      if (Option.isSome(row)) structuredRefsOf(row.value, out)
+    },
+    Option: ({ inner }) => {
+      if (Option.isSome(inner)) structuredRefsOf(inner.value, out)
+    },
+    Set: ({ element }) => {
+      if (Option.isSome(element)) structuredRefsOf(element.value, out)
+    },
+    Array: ({ elements, rest }) => {
+      for (const el of elements) if (Option.isSome(el)) structuredRefsOf(el.value, out)
+      if (Option.isSome(rest)) structuredRefsOf(rest.value, out)
+    },
+    Fields: ({ fields, rest }) => {
+      for (const [, inner] of fields) structuredRefsOf(inner, out)
+      if (Option.isSome(rest)) structuredRefsOf(rest.value, out)
+    },
+    Variants: ({ members }) => {
+      for (const [, inner] of members) structuredRefsOf(inner, out)
+    },
+    ByVariant: ({ members }) => {
+      for (const [, inner] of members) structuredRefsOf(inner, out)
+    },
+    Union: ({ members }) => {
+      for (const member of members) structuredRefsOf(member, out)
+    },
+  })
+}
+
+/**
+ * The single `HoldPlan` all entries agree on structurally (via canonical
+ * `describeHoldPlan` and `Key.by` codec identity), or none when empty, when
+ * any entry is unheld, or when two entries disagree.
+ */
+export const agreedHoldPlan = (
+  plans: ReadonlyArray<Option.Option<HoldPlan>>,
+): Option.Option<HoldPlan> => {
+  const firstOpt = plans[0]
+  if (firstOpt === undefined || Option.isNone(firstOpt)) return Option.none()
+  const first = firstOpt.value
+  if (plans.length === 1) return Option.some(first)
+  const firstDesc = JSON.stringify(describeHoldPlan(first))
+  const firstRefs: Array<unknown> = []
+  structuredRefsOf(first, firstRefs)
+  for (let i = 1; i < plans.length; i++) {
+    const opt = plans[i]!
+    if (Option.isNone(opt)) return Option.none()
+    const candidate = opt.value
+    if (JSON.stringify(describeHoldPlan(candidate)) !== firstDesc) return Option.none()
+    if (firstRefs.length > 0) {
+      const refs: Array<unknown> = []
+      structuredRefsOf(candidate, refs)
+      if (refs.length !== firstRefs.length || refs.some((ref, idx) => ref !== firstRefs[idx])) {
+        return Option.none()
+      }
+    }
+  }
+  return Option.some(first)
+}

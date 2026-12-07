@@ -378,3 +378,275 @@ describe('H1: Transition.step refuses cleanly instead of throwing on Keyed write
     expect(cases).toBe(600)
   })
 })
+
+// ---------------------------------------------------------------------------
+// H2: Machine.each (eachPatchFold) preserves Option-only HoldPlans when no
+//     outer stateSchema re-hydrates the list.
+// ---------------------------------------------------------------------------
+describe('H2: Machine.each eachPatchFold preserves Option-only hold plans', () => {
+  it('hydrates optionalKey(Option), nested Option in Struct, and Array(Option) when needsEachPatch is true without an outer stateSchema', () => {
+    const Box = Schema.Struct({ opt: Schema.Option(Schema.String) })
+    const Row = Schema.Struct({
+      id: Schema.String,
+      sub: Schema.NullOr(Schema.Struct({ x: Schema.Number })),
+      note: Schema.optionalKey(Schema.Option(Schema.String)),
+      box: Box,
+      opts: Schema.Array(Schema.Option(Schema.String)),
+    })
+    const child = Machine.make({
+      state: Row,
+      transitions: {
+        Update: Transition.make({
+          state: Row,
+          input: Schema.Struct({ s: Schema.NullOr(Schema.String) }),
+          apply: ({ state, input }) => [
+            // Writing under nullable `sub` forces needsEachPatch = true
+            Transition.set(state.sub.x as never, 42),
+            Transition.set(state.note, input.s),
+            Transition.set(state.box, Expr.lit({ opt: 'hello' }) as never),
+            Transition.set(state.opts, Expr.lit(['hello', null]) as never),
+          ],
+        }),
+      },
+    })
+    const Rows = Arr.keyed(Row, r => r.id)
+    const rowsPath = Path.make<
+      { readonly rows: typeof Rows.Type },
+      Keyed.KeyedArray<typeof Row.Type, 'id'>
+    >(['rows'], Option.some(Rows.ast))
+    const lifted = Machine.each(rowsPath, child)
+    const row0: typeof Row.Type = { id: '1', sub: { x: 0 }, box: { opt: Option.none() }, opts: [] }
+
+    const direct = Result.getOrThrow(
+      Transition.step(child.transitions.Update, row0, { s: 'hello' }),
+    )
+    const viaEach = Result.getOrThrow(
+      Transition.step(
+        lifted.transitions.Update,
+        { rows: Keyed.make(Rows, [row0]) },
+        { id: '1', s: 'hello' },
+      ),
+    )
+    const eachRow = Keyed.toArray(viaEach.state.rows)[0]!
+    expect(Option.isOption(direct.state.note)).toBe(true)
+    expect(Option.isOption(eachRow.note)).toBe(true)
+    expect(eachRow.note).toEqual(Option.some('hello'))
+    expect(Option.isOption(eachRow.box.opt)).toBe(true)
+    expect(eachRow.box.opt).toEqual(Option.some('hello'))
+    expect(Option.isOption(eachRow.opts[0])).toBe(true)
+    expect(eachRow.opts[0]).toEqual(Option.some('hello'))
+    expect(Option.isOption(eachRow.opts[1])).toBe(true)
+    expect(eachRow.opts[1]).toEqual(Option.none())
+
+    // Writing null onto an absent optionalKey(Option) leaves the key absent
+    const viaEachNull = Result.getOrThrow(
+      Transition.step(
+        lifted.transitions.Update,
+        { rows: Keyed.make(Rows, [row0]) },
+        { id: '1', s: null },
+      ),
+    )
+    const eachRowNull = Keyed.toArray(viaEachNull.state.rows)[0]!
+    expect(Object.hasOwn(eachRowNull, 'note')).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H7: Hold plans in untagged unions of structs compare structurally instead
+//     of by SchemaAST reference identity.
+// ---------------------------------------------------------------------------
+describe('H7: untagged union of structs with inline Sets.of / Option / Arr.keyed', () => {
+  it('holds Sets.of and Schema.Option on whole-union write when members declare identical Schemas inline', () => {
+    const A = Schema.Struct({
+      a: Schema.Number,
+      tags: Sets.of(Schema.String),
+      note: Schema.Option(Schema.String),
+    })
+    const B = Schema.Struct({
+      b: Schema.String,
+      tags: Sets.of(Schema.String),
+      note: Schema.Option(Schema.String),
+    })
+    const State = Schema.Struct({ u: Schema.Union([A, B]) })
+    const t = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(state.u, Expr.lit({ a: 1, tags: ['x'], note: 'hi' }) as never),
+      ],
+    })
+    const r = Result.getOrThrow(
+      Transition.step(
+        t,
+        { u: { b: 'init', tags: new Set<string>(), note: Option.none() } },
+        {},
+      ),
+    )
+    expect((r.state.u as typeof A.Type).tags instanceof Set).toBe(true)
+    expect([...(r.state.u as typeof A.Type).tags]).toEqual(['x'])
+    expect(Option.isOption((r.state.u as typeof A.Type).note)).toBe(true)
+    expect((r.state.u as typeof A.Type).note).toEqual(Option.some('hi'))
+  })
+
+  it('holds inline Arr.keyed, Sets.of, and Schema.Option on direct sub-field writes under an untagged union', () => {
+    const Item = Schema.Struct({ id: Schema.String, v: Schema.Number })
+    const A = Schema.Struct({
+      a: Schema.Number,
+      items: Arr.keyed(Item, r => r.id),
+      tags: Sets.of(Schema.String),
+      note: Schema.Option(Schema.String),
+    })
+    const B = Schema.Struct({
+      b: Schema.String,
+      items: Arr.keyed(Item, r => r.id),
+      tags: Sets.of(Schema.String),
+      note: Schema.Option(Schema.String),
+    })
+    const State = Schema.Struct({ u: Schema.Union([A, B]) })
+    const t = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: () => [
+        Transition.set(Path.make(['state', 'u', 'items']) as never, [{ id: 'k', v: 1 }] as never),
+        Transition.set(Path.make(['state', 'u', 'tags']) as never, ['t1'] as never),
+        Transition.set(Path.make(['state', 'u', 'note']) as never, 'yo' as never),
+      ],
+    })
+    const r = Result.getOrThrow(
+      Transition.step(
+        t,
+        {
+          u: {
+            a: 1,
+            items: Keyed.empty(Arr.keyed(Item, r => r.id)),
+            tags: new Set<string>(),
+            note: Option.none(),
+          },
+        },
+        {},
+      ),
+    )
+    const u = r.state.u as typeof A.Type
+    expect(Keyed.isKeyed(u.items)).toBe(true)
+    expect(u.tags instanceof Set).toBe(true)
+    expect(Option.isOption(u.note)).toBe(true)
+    expect(u.note).toEqual(Option.some('yo'))
+  })
+
+  it('does not apply a hold plan when untagged union members disagree (Option vs plain String)', () => {
+    const A = Schema.Struct({ a: Schema.Number, note: Schema.Option(Schema.String) })
+    const B = Schema.Struct({ b: Schema.String, note: Schema.String })
+    const State = Schema.Struct({ u: Schema.Union([A, B]) })
+    const t = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.u, Expr.lit({ b: 'ok', note: 'plain' }) as never)],
+    })
+    const r = Result.getOrThrow(Transition.step(t, { u: { b: 'init', note: 'old' } }, {}))
+    expect(Option.isOption(r.state.u.note)).toBe(false)
+    expect(r.state.u.note).toBe('plain')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// H6: Transition.replace, Machine.states, and Machine.phases omit null on
+//     optionalKey fields (matching Rec.make's fieldSpec rule).
+// ---------------------------------------------------------------------------
+describe('H6: Transition.replace, Machine.states, and Machine.phases omit null for optionalKey fields', () => {
+  const Input = Schema.Struct({ note: Schema.optionalKey(Schema.String) })
+
+  it('Machine.states omits optionalKey field when given a null-evaluating expression', () => {
+    const m = Machine.make({
+      states: Machine.states({
+        A: { n: Schema.Number },
+        B: {
+          note: Schema.optionalKey(Schema.String),
+          nullableNote: Schema.optionalKey(Schema.NullOr(Schema.String)),
+          optNote: Schema.optionalKey(Schema.Option(Schema.String)),
+        },
+      }),
+      transitions: ({ state, on }) => ({
+        Go: on(Input).from(state.A).to(state.B, ({ input }) => ({
+          note: input.note,
+          nullableNote: input.note,
+          optNote: input.note,
+        })),
+        GoShorthand: on(Input).from(state.A).to(state.B, ({ input }) => input),
+      }),
+    })
+    const r1 = Result.getOrThrow(
+      Machine.dispatch(m, { _tag: 'A', n: 1 }, { _tag: 'Go', input: {} }),
+    )
+    expect(Object.hasOwn(r1.state, 'note')).toBe(false)
+    expect(Object.hasOwn(r1.state, 'nullableNote')).toBe(true)
+    expect((r1.state as { readonly nullableNote?: string | null }).nullableNote).toBeNull()
+    expect((r1.state as { readonly optNote?: Option.Option<string> }).optNote).toEqual(
+      Option.none(),
+    )
+    expect(Schema.is(m.stateSchema as Schema.Top)(r1.state)).toBe(true)
+
+    const rShort = Result.getOrThrow(
+      Machine.dispatch(m, { _tag: 'A', n: 1 }, { _tag: 'GoShorthand', input: {} }),
+    )
+    expect(Object.hasOwn(rShort.state, 'note')).toBe(false)
+    expect(Schema.is(m.stateSchema as Schema.Top)(rShort.state)).toBe(true)
+
+    const rPresent = Result.getOrThrow(
+      Machine.dispatch(m, { _tag: 'A', n: 1 }, { _tag: 'Go', input: { note: 'hi' } }),
+    )
+    expect((rPresent.state as { readonly note?: string }).note).toBe('hi')
+    expect((rPresent.state as { readonly optNote?: Option.Option<string> }).optNote).toEqual(
+      Option.some('hi'),
+    )
+  })
+
+  it('Transition.replace and Machine.phases follow the same fieldSpec rule for optionalKey fields', () => {
+    const StateA = Schema.TaggedStruct('A', { n: Schema.Number })
+    const StateB = Schema.TaggedStruct('B', {
+      note: Schema.optionalKey(Schema.String),
+      tags: Schema.optionalKey(Sets.of(Schema.String)),
+    })
+    const Phase = Schema.Union([StateA, StateB])
+    const State = Schema.Struct({ phase: Phase })
+    const TagInput = Schema.Struct({
+      note: Schema.optionalKey(Schema.String),
+      tags: Schema.optionalKey(Schema.Array(Schema.String)),
+    })
+
+    const tReplace = Transition.make({
+      state: State,
+      input: TagInput,
+      apply: ({ state, input }) => [
+        Transition.replace(state.phase, StateB, {
+          note: input.note,
+          tags: input.tags as never,
+        }),
+      ],
+    })
+    const rEmpty = Result.getOrThrow(
+      Transition.step(tReplace, { phase: { _tag: 'A', n: 1 } }, {}),
+    )
+    expect(Object.hasOwn(rEmpty.state.phase, 'note')).toBe(false)
+    expect(Object.hasOwn(rEmpty.state.phase, 'tags')).toBe(false)
+    expect(Schema.is(State)(rEmpty.state)).toBe(true)
+
+    const rFull = Result.getOrThrow(
+      Transition.step(
+        tReplace,
+        { phase: { _tag: 'A', n: 1 } },
+        { note: 'ok', tags: ['a', 'b'] },
+      ),
+    )
+    expect((rFull.state.phase as typeof StateB.Type).note).toBe('ok')
+    expect((rFull.state.phase as typeof StateB.Type).tags instanceof Set).toBe(true)
+
+    const p = Machine.phases(State, s => s.phase)
+    const tPhase = p
+      .from(p.phase.A)
+      .input(Input)
+      .to(p.phase.B, ({ input }) => ({ with: { note: input.note } }))
+    const rPhase = Result.getOrThrow(Transition.step(tPhase, { phase: { _tag: 'A', n: 1 } }, {}))
+    expect(Object.hasOwn(rPhase.state.phase, 'note')).toBe(false)
+    expect(Schema.is(State)(rPhase.state)).toBe(true)
+  })
+})
