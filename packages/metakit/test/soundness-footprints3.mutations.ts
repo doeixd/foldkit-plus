@@ -31,23 +31,23 @@ export default [
     'nodes.push(Node.Path({ segments, ast: Option.none() }))',
   ),
 
-  // H2: compileNode.ts & loweredRows.ts (Rec.make KeyedHoldKey lowering)
+  // H2: compileNode.ts, compileScope.ts & loweredRows.ts (Rec.make HoldPlan lowering)
   edit(
-    'H2: lowerRecordValues skips keyedHoldOfSpec check on Rec.make',
+    'H2: lowerRecordValues skips fieldHoldOfSpec check on Rec.make',
     '../src/compileNode.ts',
-    'const keyed = entry === undefined ? undefined : keyedHoldOfSpec(entry)',
-    'const keyed = undefined',
+    'const holdMeta = entry === undefined ? undefined : fieldHoldOfSpec(entry)',
+    'const holdMeta = undefined',
   ),
   edit(
-    'H2: lowerRecordValues stops refusing structured keyed Rec.make fields',
-    '../src/compileNode.ts',
-    "      if (keyed.structured) {\n        return refuse(scope, 'rec.make with a structured keyed list field')\n      }",
+    'H2: printableHoldPlan stops refusing structured keyed Rec.make fields',
+    '../src/compileScope.ts',
+    "      if (structured) {\n        return refuse(at, 'a write constructing a structured keyed list; hold it with Keyed.make')\n      }",
     '      if (false) {}',
   ),
   edit(
-    'H2: lowerRecordValues stops refusing Option-keyed Rec.make fields',
-    '../src/compileNode.ts',
-    '      if (keyedByOptionField(argAsts, keyed.field) || litHasOptionKey(arg, keyed.field)) {\n        return refuse(scope, `rec.make with a keyed list keyed by an Option field "${keyed.field}"`)\n      }',
+    'H2: printableHoldPlan stops refusing Option-keyed Rec.make fields',
+    '../src/compileScope.ts',
+    '      if (keyedByOptionField(asts, field) || Option.exists(row, r => planFieldIsOption(r, field))) {\n        return refuse(at, `a write to a keyed list keyed by an Option field "${field}"`)\n      }',
     '      if (false) {}',
   ),
   edit(

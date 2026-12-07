@@ -404,12 +404,33 @@ export const listElementAsts = (
   return elements
 }
 
+/** The Schema ASTs of property or tuple index `field` across `asts` (unwrapping `Suspend`, `Union`, `Option`, and `Arr.keyed`). */
+export const fieldAstsOf = (
+  asts: ReadonlyArray<SchemaAST.AST>,
+  field: string,
+): ReadonlyArray<SchemaAST.AST> => {
+  const objects: Array<SchemaAST.AST> = []
+  const queue = [...expandAst(asts)]
+  const seen = new Set<SchemaAST.AST>()
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (seen.has(current)) continue
+    seen.add(current)
+    const inner = optionInner(current)
+    if (Option.isSome(inner)) {
+      queue.push(...expandAst([inner.value]))
+      continue
+    }
+    objects.push(current)
+  }
+  return stepAst(objects, field)
+}
+
 /** Whether `asts` holds a list whose `field` property on its row Schema is an `Option`. */
 export const keyedByOptionField = (asts: ReadonlyArray<SchemaAST.AST>, field: string): boolean => {
   const elements = listElementAsts(asts)
   if (elements.length === 0) return false
-  const fieldAsts = stepAst(expandAst(elements), field)
-  return expandAst(fieldAsts).some(member => Option.isSome(optionInner(member)))
+  return expandAst(fieldAstsOf(elements, field)).some(member => Option.isSome(optionInner(member)))
 }
 
 const variantMemberAsts = (
@@ -427,6 +448,32 @@ const variantMemberAsts = (
   return matched.length > 0 ? matched : asts
 }
 
+const planIsOption = (plan: HoldPlan): boolean =>
+  HoldPlan.$match(plan, {
+    Option: () => true,
+    Union: ({ members }) => members.some(planIsOption),
+    Keyed: () => false,
+    Set: () => false,
+    Array: () => false,
+    Fields: () => false,
+    Variants: () => false,
+    ByVariant: () => false,
+  })
+
+const planFieldIsOption = (plan: HoldPlan, field: string): boolean =>
+  HoldPlan.$match(plan, {
+    Option: () => false,
+    Keyed: () => false,
+    Set: () => false,
+    Array: () => false,
+    Fields: ({ fields, rest, known }) =>
+      fields.some(([name, inner]) => name === field && planIsOption(inner)) ||
+      (!known.has(field) && Option.exists(rest, planIsOption)),
+    Variants: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
+    ByVariant: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
+    Union: ({ members }) => members.some(member => planFieldIsOption(member, field)),
+  })
+
 /** `plan` as plain JSON data (`@doeixd/metakit/lowered`'s `Plan`), refusing any hold form the lowered runtime cannot execute soundly. */
 export const printableHoldPlan = (
   plan: HoldPlan,
@@ -434,18 +481,26 @@ export const printableHoldPlan = (
   asts: ReadonlyArray<SchemaAST.AST>,
 ): Lowered.Plan =>
   HoldPlan.$match(plan, {
-    Option: ({ inner }): Lowered.Plan => {
+    Option: (optPlan): Lowered.Plan => {
+      if ('onlyIfOption' in optPlan && optPlan.onlyIfOption === true) {
+        return refuse(at, 'a write to an ambiguous union holding an Option')
+      }
+      const { inner } = optPlan
       if (asts.length > 0) walkAstOptions(at, asts, [])
       const optInners = expandAst(asts).flatMap(member => Option.toArray(optionInner(member)))
       return Option.isNone(inner)
         ? { _tag: 'Option' }
         : { _tag: 'Option', inner: printableHoldPlan(inner.value, at, optInners) }
     },
-    Keyed: ({ field, structured, row }): Lowered.Plan => {
+    Keyed: (keyedPlan): Lowered.Plan => {
+      const { field, structured, row } = keyedPlan
       if (structured) {
         return refuse(at, 'a write constructing a structured keyed list; hold it with Keyed.make')
       }
-      if (keyedByOptionField(asts, field)) {
+      if ('fallbackOnIllTyped' in keyedPlan && keyedPlan.fallbackOnIllTyped === true) {
+        return refuse(at, 'a write to an ambiguous union holding a keyed list')
+      }
+      if (keyedByOptionField(asts, field) || Option.exists(row, r => planFieldIsOption(r, field))) {
         return refuse(at, `a write to a keyed list keyed by an Option field "${field}"`)
       }
       const rowAsts = listElementAsts(asts)

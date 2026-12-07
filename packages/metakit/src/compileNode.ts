@@ -13,6 +13,7 @@ import * as J from './compileJs.js'
 import { eitherList, keyedField, lowerRows, sourceAsts } from './compileRows.js'
 import {
   astHoldsSet,
+  fieldAstsOf,
   hoist,
   isOptionAst,
   keyedByOptionField,
@@ -31,6 +32,7 @@ import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import * as Node from './node.js'
 import { declaredKeyOfNode, keyDeclarationOfNode } from './ops/arrKeyed.js'
+import type { HoldPlan } from './writeHolds.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
 const structuredKeyOf = (node: Node.Node): StructuredKey | undefined =>
@@ -137,79 +139,204 @@ export const sameStateList = (node: Node.Node, target: ReadonlyArray<string>): b
 /** Whether a node's value is a keyed list already held by its key. */
 export const keyedValued = (node: Node.Node): boolean => keyedInfoOf(node) !== undefined
 
-/** A static `[fieldName, isOption]` list from `rec.make` or `arr.append`, or undefined if dynamic/malformed. */
-const fieldSpec = (node: Node.Node): ReadonlyArray<readonly [string, boolean]> | undefined =>
+type StaticFieldSpec = readonly [string, boolean] | readonly [string, boolean, false]
+
+/** A static `[fieldName, isOption]` (or `[fieldName, isOption, false]`) list from `rec.make` or `arr.append`, or undefined if dynamic/malformed or omitting nulls. */
+const fieldSpec = (node: Node.Node): ReadonlyArray<StaticFieldSpec> | undefined =>
   Node.$is('Lit')(node) &&
   Array.isArray(node.value) &&
   node.value.every(
-    (each): each is readonly [string, boolean] =>
+    (each): each is StaticFieldSpec =>
       Array.isArray(each) &&
-      each.length === 2 &&
+      (each.length === 2 || (each.length === 3 && each[2] === false)) &&
       typeof each[0] === 'string' &&
       typeof each[1] === 'boolean',
   )
     ? node.value
     : undefined
 
-/** Keyed-list hold metadata carried on `rec.make` field spec tuples via `KeyedHoldKey`. */
-interface KeyedFieldHoldShape {
-  readonly field: string
-  readonly structured: boolean
+const specMarksOptionField = (
+  spec: ReadonlyArray<StaticFieldSpec>,
+  values: ReadonlyArray<Node.Node>,
+  field: string,
+): boolean => {
+  const index = spec.findIndex(([name]) => name === field)
+  if (index < 0) return false
+  if (spec[index]![1]) return true
+  const value = values[index]
+  return value !== undefined && Node.$is('Lit')(value) && Option.isOption(value.value)
 }
 
-const keyedHoldOfSpec = (entry: readonly [string, boolean]): KeyedFieldHoldShape | undefined => {
+const rowValueHasOptionKey = (row: unknown, field: string): boolean =>
+  row !== null &&
+  typeof row === 'object' &&
+  Object.hasOwn(row, field) &&
+  Option.isOption((row as Readonly<Record<string, unknown>>)[field])
+
+const rowNodeHasOptionField = (scope: Scope, node: Node.Node, field: string): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => rowValueHasOptionKey(value, field),
+    Path: () => fieldAstsOf(sourceAsts(scope, node), field).some(isOptionAst),
+    If: ({ then, otherwise }) =>
+      rowNodeHasOptionField(scope, then, field) || rowNodeHasOptionField(scope, otherwise, field),
+    Match: ({ cases, otherwise }) =>
+      cases.some(([, arm]) => rowNodeHasOptionField(scope, arm, field)) ||
+      Option.exists(otherwise, arm => rowNodeHasOptionField(scope, arm, field)),
+    Call: ({ op, args }) => {
+      if (Node.isForeign(op)) return false
+      if (op.id === 'null.coalesce')
+        return args.some(arg => rowNodeHasOptionField(scope, arg, field))
+      if (op.id === 'rec.make' && args.length > 0) {
+        const spec = fieldSpec(args[0]!)
+        return spec !== undefined && specMarksOptionField(spec, args.slice(1), field)
+      }
+      return false
+    },
+    Rows: rows => {
+      if (rows.fold.id !== 'find') return false
+      return Option.match(rows.value, {
+        onNone: () => nodeHasOptionKey(scope, Node.rowsSource(rows.over), field),
+        onSome: value => rowNodeHasOptionField(scope, value, field),
+      })
+    },
+    Opaque: () => false,
+  })
+
+const nodeHasOptionKey = (scope: Scope, node: Node.Node, field: string): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => Array.isArray(value) && value.some(row => rowValueHasOptionKey(row, field)),
+    Path: () => false,
+    If: ({ then, otherwise }) =>
+      nodeHasOptionKey(scope, then, field) || nodeHasOptionKey(scope, otherwise, field),
+    Match: ({ cases, otherwise }) =>
+      cases.some(([, arm]) => nodeHasOptionKey(scope, arm, field)) ||
+      Option.exists(otherwise, arm => nodeHasOptionKey(scope, arm, field)),
+    Call: ({ op, args }) => {
+      if (Node.isForeign(op)) return false
+      if (op.id === 'null.coalesce') return args.some(arg => nodeHasOptionKey(scope, arg, field))
+      if (op.id === 'arr.append' && args.length >= 2) {
+        if (nodeHasOptionKey(scope, args[0]!, field)) return true
+        if (args.length > 2) {
+          const spec = fieldSpec(args[1]!)
+          return spec !== undefined && specMarksOptionField(spec, args.slice(2), field)
+        }
+        return rowNodeHasOptionField(scope, args[1]!, field)
+      }
+      if (op.id === 'arr.with' && args.length >= 3) {
+        return (
+          nodeHasOptionKey(scope, args[0]!, field) || rowNodeHasOptionField(scope, args[2]!, field)
+        )
+      }
+      if (op.id === 'arr.move' && args.length >= 1) return nodeHasOptionKey(scope, args[0]!, field)
+      return false
+    },
+    Rows: rows => {
+      if (rows.fold.id === 'keep' || rows.fold.id === 'patch') {
+        return nodeHasOptionKey(scope, Node.rowsSource(rows.over), field)
+      }
+      if (rows.fold.id === 'find') {
+        return Option.exists(rows.value, value => nodeHasOptionKey(scope, value, field))
+      }
+      return false
+    },
+    Opaque: () => false,
+  })
+
+const valueHasSet = (value: unknown, seen: Set<object> = new Set()): boolean => {
+  if (value === null || typeof value !== 'object') return false
+  if (value instanceof Set) return true
+  if (seen.has(value)) return false
+  seen.add(value)
+  if (Array.isArray(value)) return value.some(item => valueHasSet(item, seen))
+  if (Option.isOption(value)) return Option.isSome(value) && valueHasSet(value.value, seen)
+  const record = value as Readonly<Record<string, unknown>>
+  return Object.keys(record).some(key => valueHasSet(record[key], seen))
+}
+
+const nodeHasSet = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => valueHasSet(value),
+    Path: () => false,
+    Opaque: () => false,
+    If: ({ then, otherwise }) => nodeHasSet(then) || nodeHasSet(otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.some(([, arm]) => nodeHasSet(arm)) || Option.exists(otherwise, nodeHasSet),
+    Call: ({ args }) => args.some(nodeHasSet),
+    Rows: rows => nodeHasSet(Node.rowsSource(rows.over)) || Node.rowsBody(rows).some(nodeHasSet),
+  })
+
+type RecFieldHold =
+  | {
+      readonly kind: 'plan'
+      readonly plan: HoldPlan
+      readonly field: string | undefined
+    }
+  | {
+      readonly kind: 'keyed'
+      readonly field: string
+      readonly structured: boolean
+    }
+
+const fieldHoldOfSpec = (entry: StaticFieldSpec): RecFieldHold | undefined => {
   for (const sym of Object.getOwnPropertySymbols(entry)) {
     if (sym.description !== 'metakit/Rec.keyedHold') continue
     const value: unknown = Reflect.get(entry, sym)
+    if (typeof value !== 'object' || value === null) continue
+    if ('plan' in value && typeof value.plan === 'object' && value.plan !== null) {
+      const field = 'field' in value && typeof value.field === 'string' ? value.field : undefined
+      // cast: `FieldHoldMeta.plan` on `metakit/Rec.keyedHold` is a `HoldPlan`.
+      return { kind: 'plan', plan: value.plan as HoldPlan, field }
+    }
     if (
-      typeof value === 'object' &&
-      value !== null &&
       'field' in value &&
       typeof value.field === 'string' &&
       'structured' in value &&
       typeof value.structured === 'boolean'
     ) {
-      return { field: value.field, structured: value.structured }
+      return { kind: 'keyed', field: value.field, structured: value.structured }
     }
   }
   return undefined
 }
 
-const litHasOptionKey = (node: Node.Node, field: string): boolean =>
-  Node.$is('Lit')(node) &&
-  Array.isArray(node.value) &&
-  node.value.some(
-    row =>
-      row !== null &&
-      typeof row === 'object' &&
-      Object.hasOwn(row, field) &&
-      Option.isOption((row as Readonly<Record<string, unknown>>)[field]),
-  )
-
-/** Lowered values for a record's fields, holding keyed lists and wrapping each Option field into its plain tagged shape. */
+/** Lowered values for a record's fields, applying each field's `HoldPlan` or wrapping plain `Option` fields into their tagged shape. */
 const lowerRecordValues = (
   scope: Scope,
-  spec: ReadonlyArray<readonly [string, boolean]>,
+  spec: ReadonlyArray<StaticFieldSpec>,
   values: ReadonlyArray<Node.Node>,
 ): ReadonlyArray<J.Js> =>
   values.map((arg, index) => {
     const entry = spec[index]
-    const keyed = entry === undefined ? undefined : keyedHoldOfSpec(entry)
+    const holdMeta = entry === undefined ? undefined : fieldHoldOfSpec(entry)
     let lowered = lower(scope, arg)
-    if (keyed !== undefined) {
-      if (keyed.structured) {
-        return refuse(scope, 'rec.make with a structured keyed list field')
-      }
+    if (holdMeta !== undefined) {
       const argAsts = sourceAsts(scope, arg)
-      if (keyedByOptionField(argAsts, keyed.field) || litHasOptionKey(arg, keyed.field)) {
-        return refuse(scope, `rec.make with a keyed list keyed by an Option field "${keyed.field}"`)
+      if (
+        holdMeta.field !== undefined &&
+        (keyedByOptionField(argAsts, holdMeta.field) ||
+          nodeHasOptionKey(scope, arg, holdMeta.field))
+      ) {
+        return refuse(
+          scope,
+          `rec.make with a keyed list keyed by an Option field "${holdMeta.field}"`,
+        )
       }
-      if (astHoldsSet(listElementAsts(argAsts))) {
+      if (astHoldsSet(listElementAsts(argAsts)) || nodeHasSet(arg)) {
         return refuse(scope, 'rec.make with a keyed list holding a declared set')
+      }
+      if (holdMeta.kind === 'plan') {
+        const printed = printableHoldPlan(holdMeta.plan, scope, argAsts)
+        return J.invoke(use(scope.unit, 'hold'), [
+          lowered,
+          hoist(scope.unit, 'h', J.value(printed)),
+        ])
+      }
+      if (holdMeta.structured) {
+        return refuse(scope, 'rec.make with a structured keyed list field')
       }
       lowered = J.invoke(use(scope.unit, 'hold'), [
         lowered,
-        hoist(scope.unit, 'h', J.value({ _tag: 'Keyed', field: keyed.field })),
+        hoist(scope.unit, 'h', J.value({ _tag: 'Keyed', field: holdMeta.field })),
       ])
     }
     return spec[index]?.[1] === true ? J.invoke(toOptHelper(scope.unit), [lowered]) : lowered
@@ -233,8 +360,11 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   if (op.id === 'rec.make') {
     const spec = args.length > 0 ? fieldSpec(args[0]!) : undefined
     if (spec === undefined) return refuse(scope, 'rec.make of fields not statically known')
+    const plainSpec = spec.every(entry => entry.length === 2)
+      ? lower(scope, args[0]!)
+      : hoist(unit, 'k', J.value(spec.map(([name, option]) => [name, option] as const)))
     return J.invoke(use(unit, 'record'), [
-      lower(scope, args[0]!),
+      plainSpec,
       ...lowerRecordValues(scope, spec, args.slice(1)),
     ])
   }
@@ -242,12 +372,17 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     if (args.length < 2) return refuse(scope, 'arr.append without an element')
     const declared = keyedField(scope, args[0]!)
     const listAsts = sourceAsts(scope, args[0]!)
-    if (Option.isSome(declared) && keyedByOptionField(listAsts, declared.value))
+    if (
+      Option.isSome(declared) &&
+      (keyedByOptionField(listAsts, declared.value) ||
+        nodeHasOptionKey(scope, args[0]!, declared.value) ||
+        (args.length === 2 && rowNodeHasOptionField(scope, args[1]!, declared.value)))
+    )
       return refuse(
         scope,
         `arr.append of a keyed list keyed by an Option field "${declared.value}"`,
       )
-    if (astHoldsSet(listElementAsts(listAsts)))
+    if (astHoldsSet(listElementAsts(listAsts)) || args.some(nodeHasSet))
       return refuse(scope, 'arr.append of a row holding a declared set')
     const keyed = Option.isSome(declared) || eitherList(scope, args[0]!)
     if (
