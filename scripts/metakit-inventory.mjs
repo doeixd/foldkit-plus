@@ -57,6 +57,10 @@ const entryClasses = {
   '@doeixd/metakit/inspect': [boundary, 'summaries of Schemas and functions for people'],
   '@doeixd/metakit/interpreter': [boundary, 'a reader: the prepared interpreter service'],
   '@doeixd/metakit/keyed': [derived, 'a keyed list held as a table, read as its rows'],
+  '@doeixd/metakit/kept': [
+    derived,
+    'kept collections and folds maintained incrementally by row deltas',
+  ],
   '@doeixd/metakit/key': [
     derived,
     "a key's equality, order, hash and encoding, read off its Schema",

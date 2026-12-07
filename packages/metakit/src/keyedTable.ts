@@ -451,7 +451,13 @@ export const removedAt = (table: KeyedTable, ord: number, key: unknown): Parts =
   removed(table.tree, ord) ?? EMPTY,
 ]
 
-const insertAtOrder = (table: KeyedTable, ord: number, key: unknown, row: unknown): Parts => [
+/** The table with `row`, of key `key` no row holds, placed at order key `ord`. */
+export const insertedAtOrd = (
+  table: KeyedTable,
+  ord: number,
+  key: unknown,
+  row: unknown,
+): Parts => [
   assoc(table.index, hashOf(key), key, ord, 0),
   rooted(inserted(table.tree, ord, key, row)),
 ]
@@ -461,7 +467,7 @@ export const appended = (table: KeyedTable, key: unknown, row: unknown): Parts =
   let node = table.tree
   while (!node.leaf) node = node.kids[node.kids.length - 1]!
   const ord = node.size === 0 ? 0 : node.ords[node.size - 1]! + 1
-  return insertAtOrder(table, ord, key, row)
+  return insertedAtOrd(table, ord, key, row)
 }
 
 /**
@@ -471,15 +477,22 @@ export const appended = (table: KeyedTable, key: unknown, row: unknown): Parts =
  * rows of the smallest window around it whose ends leave room are numbered
  * again, evenly, the window doubling until they do: the cost of an insertion
  * at one place, amortised, grows with the logarithm of the list.
+ * When `onRelabel` is given, it is called for each existing key whose order key changes.
  */
-export const insertedAt = (table: KeyedTable, index: number, key: unknown, row: unknown): Parts => {
+export const insertedAt = (
+  table: KeyedTable,
+  index: number,
+  key: unknown,
+  row: unknown,
+  onRelabel?: (relabelledKey: unknown, oldOrd: number, newOrd: number) => void,
+): Parts => {
   const { tree, size } = table
   if (index === size) return appended(table, key, row)
   const after = ordAt(tree, index)
   const before = index > 0 ? ordAt(tree, index - 1) : undefined
   if (before === undefined || after - before >= 2 * minGap(before, after)) {
     const ord = before === undefined ? after - 1 : before + (after - before) / 2
-    return insertAtOrder(table, ord, key, row)
+    return insertedAtOrd(table, ord, key, row)
   }
   for (let reach = 8; ; reach *= 2) {
     const lo = Math.max(0, index - reach)
@@ -495,8 +508,10 @@ export const insertedAt = (table: KeyedTable, index: number, key: unknown, row: 
     const existing = [...ords.slice(0, index - lo), ...ords.slice(index - lo + 1)]
     let rekeyed = table.index
     for (let i = lo; i < hi; i++) {
-      const held = entryAt(table, i)[1]
-      rekeyed = assoc(rekeyed, hashOf(held), held, existing[i - lo]!, 0)
+      const [oldOrd, held] = entryAt(table, i)
+      const nextOrd = existing[i - lo]!
+      if (onRelabel !== undefined) onRelabel(held, oldOrd, nextOrd)
+      rekeyed = assoc(rekeyed, hashOf(held), held, nextOrd, 0)
     }
     return [
       assoc(rekeyed, hashOf(key), key, ord, 0),

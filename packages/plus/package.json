@@ -578,6 +578,11 @@
       "types": "./dist/metakit/keyed.d.mts",
       "import": "./dist/metakit/keyed.mjs"
     },
+    "./metakit/kept": {
+      "foldkit-plus:source": "./src/metakit/kept.ts",
+      "types": "./dist/metakit/kept.d.mts",
+      "import": "./dist/metakit/kept.mjs"
+    },
     "./metakit/key": {
       "foldkit-plus:source": "./src/metakit/key.ts",
       "types": "./dist/metakit/key.d.mts",

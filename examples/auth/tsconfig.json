@@ -33,6 +33,7 @@
       "@doeixd/metakit/graph/readiness": ["../../packages/metakit/src/graph/readiness.ts"],
       "@doeixd/metakit/inspect": ["../../packages/metakit/src/inspect.ts"],
       "@doeixd/metakit/interpreter": ["../../packages/metakit/src/interpreter.ts"],
+      "@doeixd/metakit/kept": ["../../packages/metakit/src/kept.ts"],
       "@doeixd/metakit/key": ["../../packages/metakit/src/key.ts"],
       "@doeixd/metakit/keyed": ["../../packages/metakit/src/keyed.ts"],
       "@doeixd/metakit/kit": ["../../packages/metakit/src/kit.ts"],

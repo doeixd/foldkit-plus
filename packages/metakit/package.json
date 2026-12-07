@@ -292,6 +292,11 @@
       "types": "./dist/keyed.d.ts",
       "import": "./dist/keyed.js"
     },
+    "./kept": {
+      "foldkit-plus:source": "./src/kept.ts",
+      "types": "./dist/kept.d.ts",
+      "import": "./dist/kept.js"
+    },
     "./key": {
       "foldkit-plus:source": "./src/key.ts",
       "types": "./dist/key.d.ts",

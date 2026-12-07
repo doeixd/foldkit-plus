@@ -2,7 +2,17 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 24". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Not started. No change laws, operators, engine probe, kept-state test or named pipeline. Audited by reading at HEAD, nothing run.
+**Status (2026-12-07).** Core MetaKit kept collections built (parts (a), (b), (d), persistent O(log n) indexes per row 159, typed `RowDelta`, kept folds, named pipeline reference + completeness, generated 1,000-row and 100,000-row tests, instrumented 1-row read test, and 15/15 killed mutations). Remaining: part (c) `@tanstack/db-ivm` probe in `examples/tanstack`, SQL `GROUP BY` dialect replay of the named pipeline, `#706`/`#707` closure, and Stage 3 Remote migration.
+
+**Built (2026-12-07).**
+- Design note: [`docs/design/metakit-kept-collections-DESIGN.md`](../../../metakit-kept-collections-DESIGN.md) (change laws, operator rules, continuation/resuming, page cost, §4.3 admission).
+- Entry `@doeixd/metakit/kept` (`packages/metakit/src/kept.ts`, 35,680 bytes Brotli all-exports, ceiling 36,800; zero bytes on pages that do not import it):
+  - Persistent 32-way order-statistic B-tree (`keptOrderTree.ts`: `OrderIndex` with `min`, `max`, `entryAt`, `rankOf`, `slice`, `upsert`, `remove` including O(log n) current-min removal, zero `Array.splice`, O(1) rollback) and 32-way HAMT (`keptMap.ts`: `PersistentMap`, code-point & canonical comparators); `keyedTable.ts` exports `insertedAtOrd` and optional `onRelabel` on `insertedAt`.
+  - Typed `RowDelta` (`keptDelta.ts`: `Added | Removed | Updated | Moved`, `applyDelta`/`applyDeltas`, `diffTables`, `composeKeyDeltas`/`composeDeltas`, `deltasFromObserved`).
+  - Kept folds (`keptMakeFolds.ts`, `keptSum.ts`, `keptReduce.ts`, `keptFolds.ts`: `sum`, `count`, `min`, `max`, `every`, `any`, `reduce`, `fromAggregate`) agreeing with kernel `ops/folds.ts`, exact `BigInt` sum accumulator, O(1) empty-delta stop, and source-order refusal tracking.
+  - Kept operators & pipelines (`keptMake.ts`, `keptSort.ts`, `keptGroup.ts`, `keptOperators.ts`, `keptJoinState.ts`, `keptJoin.ts`, `keptPipeline.ts`, `keptClassify.ts`): `filter`, `map`, `sort` (with `limit` and `complete`), `group` (raw source-ordered buckets or per-group fold), `join` (over `Relation` with atomic cross-term), `fallback` (with `RecomputeEvent` report), `pipe`/`pipeFold`/`fromExpr`, mid-step atomicity, and resumability (`markUnknown`, `stepResumable`, `readResumable`).
+- Tests & mutations: `kept-order-tree.test.ts`, `kept-deltas.test.ts`, `kept-collections.test.ts`, `kept.test-d.ts`, `item24.mutations.ts` (15/15 killed).
+- Measured at 100,000 rows (Node 22, seeded PRNG, 1,000 random updates each, verified exact against full recompute): `OrderIndex` build 231.1 ms, upsert 13.59 µs, remove-min 4.97 µs, `entryAt` 8.99 µs; `filter -> sum` update 50.23 µs vs 982.6 ms recompute (empty-delta stop 0.221 µs); `sort(limit: 20)` update 37.76 µs vs 464.2 ms recompute; `group -> sum` update 162.55 µs vs 1,018.0 ms recompute.
 
 Item 24 is what `#705` adds. Its thesis: a query, a derived value and a binding are one kind of thing, a value kept up to date from the changes that reach it, from the database to the page. Items 1 to 3, 14, 15 and 21 held the analysis and the single derived value. What was not held: what a change is, as a value with laws; which terms give a collection, each keeping its result from changes; and whether an engine that exists should run them. Checking it against the source found T22 (`#706`) and `#707`. Where the rest of it sits is row 90, and what is not taken is row 94.
 
