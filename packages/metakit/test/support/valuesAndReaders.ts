@@ -89,6 +89,10 @@ export const roles = {
   // A change plan analyses a transition against a derived value for a runtime: a reader, like the graph.
   'change.ts': 'reader',
   'changeLinear.ts': 'reader',
+  'changePlan.ts': 'reader',
+  'changeRows.ts': 'reader',
+  'changeShape.ts': 'reader',
+  'changeShift.ts': 'reader',
   'checkOf.ts': 'value',
   // Lowering writes a definition as plain code: a translator, like SQL.
   'compile.ts': 'reader',

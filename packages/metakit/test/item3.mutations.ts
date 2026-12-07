@@ -8,7 +8,7 @@ const tests = [
   'packages/metakit/test/properties.test.ts',
 ]
 
-const edit = (name: string, find: string, replace: string, file = '../src/change.ts') => ({
+const edit = (name: string, find: string, replace: string, file = '../src/changePlan.ts') => ({
   name,
   edits: [{ file, find, replace }],
   tests,
@@ -17,13 +17,13 @@ const edit = (name: string, find: string, replace: string, file = '../src/change
 export default [
   edit(
     'every pair is unaffected',
-    '    if (disjoint(writes, reads)) return Effect.succeed(Plan.Unaffected({ writes, reads }))',
-    '    if (true) return Effect.succeed(Plan.Unaffected({ writes, reads }))',
+    "    if (disjoint(writes, reads)) return answer(Plan.Unaffected({ writes, reads }), 'footprints')",
+    "    if (true) return answer(Plan.Unaffected({ writes, reads }), 'footprints')",
   ),
   edit(
     'a reordering preserves what reads more than which rows there are',
-    '          readsOfTarget(write.target).every(place => isMembership(place, write.target.length)),',
-    '          true,',
+    '            isMembership(place, write.target.length),',
+    '            true,',
   ),
   edit(
     'every write is a reordering',
@@ -32,34 +32,34 @@ export default [
   ),
   edit(
     'a bare read of a written field is put through the write',
-    "      !Node.$is('Path')(derived.node) &&\n",
-    '',
+    "      if (Node.$is('Path')(node)) return Option.none()\n      const at = readsAt(node)",
+    '      const at = readsAt(node)',
   ),
   edit(
     'a write of a part of what the value reads is put in place of nothing',
-    '            text(segmentsOf(place)) === text(write.target),',
-    '            true,',
+    '              text(segmentsOf(place)) === text(write.target),',
+    '              true,',
   ),
   {
     name: 'a linear form is trusted with no part shown in the safe range',
     edits: [
       {
-        file: '../src/change.ts',
-        find: '            proves(known, call(gteOp, part, lit(-MAX))),',
-        replace: '            Option.some(emptyReceipt),',
+        file: '../src/changePlan.ts',
+        find: '        proves(facts, call(gteOp, part, lit(-MAX))),',
+        replace: '        Option.some(emptyReceipt),',
       },
       {
-        file: '../src/change.ts',
-        find: '            proves(known, call(lteOp, part, lit(MAX))),',
-        replace: '            Option.some(emptyReceipt),',
+        file: '../src/changePlan.ts',
+        find: '        proves(facts, call(lteOp, part, lit(MAX))),',
+        replace: '        Option.some(emptyReceipt),',
       },
     ],
     tests,
   },
   edit(
     'a linear form over finite reals is trusted',
-    '        if (!sameForm(was, is) || !exact(before) || !exact(after)) return Option.none()',
-    '        if (!sameForm(was, is)) return Option.none()',
+    '            !sameForm(was, is) || !exact(before) || !exact(after)',
+    '            !sameForm(was, is)',
   ),
   edit(
     'a threshold keeps the answer it moves away from',
@@ -88,8 +88,8 @@ export default [
   ),
   edit(
     'a delta takes writes beside its list',
-    '        reaching.every(write => startsWith(write.target, source))',
-    '        true',
+    '      reaching.every(write => startsWith(write.target, source))',
+    '      true',
   ),
   edit(
     'a delta follows a list with no key',
@@ -98,23 +98,24 @@ export default [
   ),
   edit(
     'the decider is asked about finite reals',
-    '    if (decide === undefined || !exact(before) || !exact(after))',
-    '    if (decide === undefined)',
+    '          ({ before, after }) => exact(before) && exact(after),',
+    '          () => true,',
   ),
   edit(
     "a decider's unknown is read as preserved",
-    '          Unknown: ({ reason }) => fallback(Reason.Undecided({ detail: reason })),',
-    '          Unknown: () =>\n            Plan.Preserved({ by: Preservation.Decided({ evidence: Option.none() }), receipt: emptyReceipt }),',
+    '        known.decided = Verdict.isTrue(verdict)',
+    '        known.decided = !Verdict.isFalse(verdict)',
   ),
   edit(
     'follow keeps a conditional value whatever it held',
     '    Conditional: ({ stable }) => held === stable,',
     '    Conditional: () => true,',
+    '../src/change.ts',
   ),
   edit(
     'the guard of an admitted step is not told to the facts',
-    '): ReadonlyArray<FactSource<Env>> => facts.map(source => source.narrow?.(guard, true) ?? source)',
-    '): ReadonlyArray<FactSource<Env>> => facts.map(source => (guard ? source : source))',
+    '        conjuncts.reduce((told, conjunct) => told.narrow?.(conjunct, true) ?? told, source),',
+    '        source,',
   ),
   edit(
     'the receipt drops the Schemas it assumed',

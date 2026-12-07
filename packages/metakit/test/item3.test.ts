@@ -194,7 +194,13 @@ describe('a transfer between two integer fields against a total over both', () =
         Transition.set(state.b, Num.add(state.b, Num.sub(input.amount, 1))),
       ],
     })
-    expect(planOf(Fee, total)._tag).toBe('Recompute')
+    // The fee moves the total by a term read before the step (item 21's `Shift`), not nothing.
+    const plan = planOf(Fee, total)
+    expect(plan._tag).toBe('Shift')
+    if (plan._tag !== 'Shift') return
+    expect(Change.shift(plan, Expr.eval(total, s0), { state: s0, input: { amount: 5 } })).toBe(
+      Expr.eval(total, Result.getOrThrow(Transition.step(Fee, s0, { amount: 5 })).state),
+    )
   })
 
   it('answers recompute over finite reals, which round', () => {
@@ -430,7 +436,15 @@ describe('a total over keyed rows under a write to one row', () => {
   const total = Arr.sum($.lines, row => Num.mul(row.qty, row.price))
 
   it('is a delta kept from the rows of the list', () => {
-    expect(planOf(Bump, total, ById)).toEqual(Change.Plan.Delta({ source: ['lines'] }))
+    const plan = planOf(Bump, total, ById)
+    expect(plan._tag === 'Delta' && plan.source).toEqual(['lines'])
+    // An integer total is exact only over rows the state Schema holds to integers.
+    expect(
+      plan._tag === 'Delta' &&
+        plan.receipt.assumptions.some(
+          assumption => assumption._tag === 'Schema' && assumption.schema === State,
+        ),
+    ).toBe(true)
   })
 
   it('is no delta where the step also writes what the rows are weighed by', () => {
