@@ -70,6 +70,7 @@ const targets: ReadonlyArray<ReadonlyArray<string>> = [
   ['lines'],
   ['a'],
   ['a'],
+  ['balance'],
 ]
 const WRITES = targets.length
 const GUARDS = 3
@@ -110,6 +111,7 @@ const transitionOf = (groups: ReadonlyArray<number>, guard: number) =>
         () => [Transition.patch(state.lines, input.id, () => ({ price: input.delta }))],
         () => [Transition.set(state.a, Num.add(state.a, 0))],
         () => [Transition.set(state.a, Num.add(Num.sub(state.a, input.amount), input.amount))],
+        () => [Transition.set(state.balance, Num.sub(input.amount, state.balance))],
       ]
       return groups.flatMap(group => menu[group]!())
     },

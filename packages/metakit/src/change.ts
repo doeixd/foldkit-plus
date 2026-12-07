@@ -138,27 +138,13 @@ const admitted = <Env>(
   guard: Node.Node,
 ): ReadonlyArray<FactSource<Env>> => facts.map(source => source.narrow?.(guard, true) ?? source)
 
-/**
- * Every read of the environment and every operation in `node`, each once;
- * with `all`, every node, through conditions and folds too.
- */
-const subterms = (node: Node.Node, all = false): ReadonlyArray<Node.Node> => {
+/** Every read and every operation of a linear term, each once. */
+const subterms = (node: Node.Node): ReadonlyArray<Node.Node> => {
   const out = new Set<Node.Node>()
   const visit = (current: Node.Node): void => {
     if (out.has(current)) return
-    if (all || Node.$is('Path')(current) || Node.$is('Call')(current)) out.add(current)
+    if (Node.$is('Path')(current) || Node.$is('Call')(current)) out.add(current)
     if (Node.$is('Call')(current)) current.args.forEach(visit)
-    if (!all) return
-    if (Node.$is('If')(current)) [current.cond, current.then, current.otherwise].forEach(visit)
-    if (Node.$is('Match')(current)) {
-      visit(current.on)
-      current.cases.forEach(([, arm]) => visit(arm))
-      Option.map(current.otherwise, visit)
-    }
-    if (Node.$is('Rows')(current)) {
-      visit(Node.rowsSource(current.over))
-      Node.rowsBody(current).forEach(visit)
-    }
   }
   visit(node)
   return Array.from(out)
@@ -345,13 +331,12 @@ export const plan = <State, Input, Emit, Supplied, R = never>(
 
     // Each written path the value reads as a leaf, put in place of what it reads there.
     const targets = new Set(reaching.map(write => text(write.target)))
-    // An opaque term reads the environment past any substitution; a value that is a bare
-    // read of a written field is the written value itself, which arithmetic may store as 0
-    // where the field held -0, so it is evaluated (it costs a read).
+    // A value that is a bare read of a written field is the written value itself, which
+    // arithmetic may store as 0 where the field held -0, so it is evaluated (it costs a read).
+    // An opaque part reads past any substitution; `linearForm` and `exact` refuse it.
     const substitutable =
       !Node.$is('Path')(derived.node) &&
       targets.size === reaching.length &&
-      !subterms(derived.node, true).some(Node.$is('Opaque')) &&
       reaching.every(write =>
         readsOfTarget(write.target).every(
           place =>

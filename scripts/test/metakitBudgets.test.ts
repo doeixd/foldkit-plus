@@ -228,6 +228,9 @@ const ceilings: Record<string, number> = {
   // 35,680 on 2026-12-07, plus 3% (W12 item 24): kept collections and incremental folds (persistent
   // 32-way order-statistic B-tree, HAMT, RowDelta laws, operators, kept folds, resumability).
   './kept': 36800,
+  // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
+  // linear forms and the rules they decide by; no SQL, solver or checker.
+  './change': 36600,
   // 32,040 bytes measured on 2026-12-05, plus 3%: a key's admission, equality and order (`ops/traits`)
   // and its codec over Effect's `toCodecJson` and `toCodecStringTree` (W12 item 55).
   // 34,651 on 2026-12-06: W12 item 56 `Key.by` and its structured pin, term, observe and

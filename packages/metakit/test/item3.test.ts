@@ -25,6 +25,7 @@ const State = Schema.Struct({
   g: Schema.Finite,
   flag: Schema.Boolean,
   balance: Small,
+  pt: Schema.Struct({ x: Small, y: Small }),
 })
 type State = typeof State.Type
 const $ = Path.from(State)
@@ -47,6 +48,7 @@ const s0: State = {
   g: 0.2,
   flag: true,
   balance: 990,
+  pt: { x: 1, y: 2 },
 }
 
 const planOf = <I, E, Supplied>(
@@ -120,6 +122,19 @@ describe('a row-field write against a count of rows', () => {
     expect(planOf(Rename, count)._tag).not.toBe('Unaffected')
     expect(planOf(Add, count)._tag).not.toBe('Unaffected')
     expect(planOf(Drop, count)._tag).not.toBe('Unaffected')
+  })
+
+  it('is met by a write of a row key or a whole element, even one built by hand', () => {
+    const reads = Graph.readsOf(count, State)
+    const writes = (...places: ReadonlyArray<Graph.Place>): Graph.Writes<'state'> => ({
+      root: Graph.Root.State,
+      must: places,
+      may: [],
+    })
+    expect(Graph.disjoint(writes(['lines', '*', 'qty']), reads)).toBe(true)
+    expect(Graph.disjoint(writes(['lines', '*', 'id']), reads)).toBe(false)
+    expect(Graph.disjoint(writes(['lines', '*']), reads)).toBe(false)
+    expect(Graph.disjoint(writes(['lines', '0', 'qty']), reads)).toBe(false)
   })
 
   it('reads the membership of a fold whose body reads nothing of its element', () => {
@@ -227,6 +242,19 @@ describe('a transfer between two integer fields against a total over both', () =
     expect(Object.is(after.a, -0)).toBe(false)
   })
 
+  it('is not preserved where the step writes a whole the value reads a part of', () => {
+    const Point = Schema.Struct({ pt: Schema.Struct({ x: Small, y: Small }) })
+    const Reset = Transition.make({
+      state: State,
+      input: Point,
+      apply: ({ state, input }) => [Transition.set(state.pt, input.pt)],
+    })
+    const sum = Num.add($.pt.x, $.pt.y)
+    expect(planOf(Reset, sum, Point)._tag).toBe('Recompute')
+    const after = Result.getOrThrow(Transition.step(Reset, s0, { pt: { x: 5, y: 5 } })).state
+    expect(Expr.eval(sum, after)).not.toBe(Expr.eval(sum, s0))
+  })
+
   it('reads no term through an opaque part, which a substitution cannot reach', () => {
     const Transfer = Transition.make({
       state: State,
@@ -238,6 +266,23 @@ describe('a transfer between two integer fields against a total over both', () =
       0,
     )
     expect(planOf(Transfer, hidden)._tag).toBe('Recompute')
+  })
+
+  it('reads the bounds a guard admits, where the Schemas give none', () => {
+    const Guarded = Transition.make({
+      state: State,
+      input: NonNegative,
+      when: ({ state }) =>
+        Bool.and(
+          Bool.and(Ord.gte(state.big, 0), Ord.lte(state.big, 1000)),
+          Bool.and(Ord.gte(state.bigger, 0), Ord.lte(state.bigger, 1000)),
+        ),
+      apply: ({ state, input }) => [
+        Transition.set(state.big, Num.sub(state.big, input.amount)),
+        Transition.set(state.bigger, Num.add(state.bigger, input.amount)),
+      ],
+    })
+    expect(planOf(Guarded, Num.add($.big, $.bigger))._tag).toBe('Preserved')
   })
 
   it('answers recompute where a part of the total may leave the safe range', () => {
@@ -359,6 +404,15 @@ describe('a threshold under a write that adds an amount', () => {
     expect(plan._tag === 'Conditional' && plan.by.moves).toBe('down')
   })
 
+  it('is not conditional where the other side reads the written path', () => {
+    // Under a deposit, balance >= 2·balance can turn false: the right side moves faster.
+    const outpaced = Ord.gte($.balance, Num.mul($.balance, 2))
+    expect(planOf(Deposit, outpaced)._tag).toBe('Recompute')
+    const at = { ...s0, balance: -5 }
+    const after = Result.getOrThrow(Transition.step(Deposit, at, { amount: 10 })).state
+    expect([Expr.eval(outpaced, at), Expr.eval(outpaced, after)]).toEqual([true, false])
+  })
+
   it('is not conditional where the other side is written too', () => {
     const Both = Transition.make({
       state: State,
@@ -377,6 +431,44 @@ describe('a total over keyed rows under a write to one row', () => {
 
   it('is a delta kept from the rows of the list', () => {
     expect(planOf(Bump, total, ById)).toEqual(Change.Plan.Delta({ source: ['lines'] }))
+  })
+
+  it('is no delta where the step also writes what the rows are weighed by', () => {
+    const weighted = Arr.sum($.lines, row => Num.mul(row.qty, $.a))
+    const BumpAndWeigh = Transition.make({
+      state: State,
+      input: ById,
+      apply: ({ state, input }) => [
+        Transition.patch(state.lines, input.id, row => ({ qty: Num.add(row.qty, 1) })),
+        Transition.set(state.a, Num.add(state.a, 1)),
+      ],
+    })
+    expect(planOf(BumpAndWeigh, weighted, ById)._tag).toBe('Recompute')
+    expect(planOf(Bump, weighted, ById)._tag).toBe('Delta')
+  })
+
+  it('is no delta over a list without a key, whose row changes have no key to follow', () => {
+    const Plain = Schema.Struct({
+      rows: Schema.Array(Schema.Struct({ id: Schema.String, w: Small })),
+    })
+    const BumpAll = Transition.make({
+      state: Plain,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.patchWhere(
+          state.rows,
+          () => true,
+          row => ({ w: Num.add(row.w, 1) }),
+        ),
+      ],
+    })
+    const plan = Effect.runSync(
+      Change.plan(
+        BumpAll,
+        Arr.sum(Path.from(Plain).rows, row => row.w),
+      ),
+    )
+    expect(plan._tag).toBe('Recompute')
   })
 
   it('answers recompute for a total of finite reals', () => {
@@ -466,5 +558,25 @@ describe('the decider', () => {
     })
     expect(Effect.runSync(Change.plan(Halve, Ord.gt($.f, 0), { decide }))._tag).toBe('Recompute')
     expect(asked).toBe(0)
+  })
+})
+
+describe('the skill reference example', () => {
+  it('compiles and gives what the reference says', () => {
+    const Small = Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 }))
+    const Accounts = Schema.Struct({ a: Small, b: Small })
+    const Amount = Schema.Struct({ amount: Small })
+    const Transfer = Transition.make({
+      state: Accounts,
+      input: Amount,
+      apply: ({ state, input }) => [
+        Transition.set(state.a, Num.sub(state.a, input.amount)),
+        Transition.set(state.b, Num.add(state.b, input.amount)),
+      ],
+    })
+    const total = Num.add(Path.from(Accounts).a, Path.from(Accounts).b)
+    const facts = Abstract.facts({ state: Accounts, input: Amount })
+    const plan = Effect.runSync(Change.plan(Transfer, total, { facts }))
+    expect(plan._tag).toBe('Preserved')
   })
 })
