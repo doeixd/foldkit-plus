@@ -376,10 +376,25 @@ export const walkRows = (
       for (const base of bases) out({ place: base, must: false })
     }
   }
-  // A body that reads nothing of its element still reads which elements there are.
-  if (!readsElement) for (const list of lists) out(list)
+  // A body that reads nothing of its element still reads which elements there are: their
+  // membership, where the fold gives back no row (a row given back is read whole).
+  const givesRows =
+    rows.fold.id === 'keep' ||
+    rows.fold.id === 'patch' ||
+    (rows.fold.id === 'find' && Option.isNone(rows.value))
+  if (!readsElement) for (const list of lists) out(givesRows ? list : membershipOf(list))
   return lists
 }
+
+/** Which rows `list` holds, where its key fields are known; the whole list where they are not. */
+const membershipOf = (list: ListSource): Found =>
+  Option.match(list.keyFields, {
+    onNone: () => list,
+    onSome: keys => ({ place: [...list.place, Dynamic.Membership({ keys })], must: list.must }),
+  })
+
+/** Operations whose answer depends on which elements a list holds and on nothing they hold. */
+const measuresList = new Set<string>(['arr.count', 'arr.isEmpty'])
 
 /** Report reads and their certainty. A branch is read only when taken. */
 export const walk = (
@@ -405,7 +420,12 @@ export const walk = (
       for (const base of element.bases)
         out({ place: [...base, ...segments], must: must && element.must })
     },
-    Call: ({ args }) => {
+    Call: ({ op, args }) => {
+      if (!Node.isForeign(op) && measuresList.has(op.id) && args.length === 1) {
+        for (const list of listProvenance(args[0]!, must, inBody, scope, out, unknown))
+          out(membershipOf(list))
+        return
+      }
       for (const arg of args) visit(arg, must)
     },
     If: ({ cond, then, otherwise }) => {
@@ -444,6 +464,7 @@ const placeKey = (place: Place): string =>
         : Dynamic.$match(segment, {
             Key: ({ field, value }) => ['key', field, Node.key(value)],
             At: ({ index }) => ['at', Node.key(index)],
+            Membership: ({ keys }) => ['members', ...keys],
           }),
     ),
   )

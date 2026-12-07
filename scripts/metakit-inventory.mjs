@@ -47,6 +47,10 @@ const entryClasses = {
     'the unchecked call, the fold node and the reference readers',
   ],
   '@doeixd/metakit/conformance': [boundary, 'readers compared with the reference'],
+  '@doeixd/metakit/change': [
+    derived,
+    'change plans: what a step does to a derived value, decided before either runs',
+  ],
   '@doeixd/metakit/domain': [derived, 'domain Schemas and their operators, built from the kernel'],
   '@doeixd/metakit/drizzle': [boundary, 'a reader: Drizzle columns and checks'],
   '@doeixd/metakit/fn': [derived, 'functions: terms with parameters, substituted where called'],

@@ -573,6 +573,11 @@
       "types": "./dist/metakit/arr.d.mts",
       "import": "./dist/metakit/arr.mjs"
     },
+    "./metakit/change": {
+      "foldkit-plus:source": "./src/metakit/change.ts",
+      "types": "./dist/metakit/change.d.mts",
+      "import": "./dist/metakit/change.mjs"
+    },
     "./metakit/keyed": {
       "foldkit-plus:source": "./src/metakit/keyed.ts",
       "types": "./dist/metakit/keyed.d.mts",

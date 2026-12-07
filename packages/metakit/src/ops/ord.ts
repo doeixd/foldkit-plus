@@ -25,24 +25,29 @@ const nan =
   (value: unknown): Node.Refusal | undefined =>
     Number.isNaN(value) ? Node.unordered(id) : undefined
 
+/** Which way each side moves the answer, `false` below `true`: a larger left side never turns `a > b` false. */
+const above = ['up', 'down'] as const
+const below = ['down', 'up'] as const
+
 const orderOp = <Id extends 'ord.lt' | 'ord.lte' | 'ord.gt' | 'ord.gte'>(
   id: Id,
   decide: (a: number, b: number) => boolean,
+  monotone: typeof above | typeof below,
 ): Node.Op<Id> => ({
   id,
   returns: 'boolean',
   nulls: 'strict',
   refuses: nan(id),
   evaluate: comparison(id, decide),
-  properties: {},
+  properties: { monotone },
   total: { over: 'number' },
 })
 
 // Pure: a page that names no order keeps none.
-export const ltOp = /* @__PURE__ */ orderOp('ord.lt', (a, b) => a < b)
-export const lteOp = /* @__PURE__ */ orderOp('ord.lte', (a, b) => a <= b)
-export const gtOp = /* @__PURE__ */ orderOp('ord.gt', (a, b) => a > b)
-export const gteOp = /* @__PURE__ */ orderOp('ord.gte', (a, b) => a >= b)
+export const ltOp = /* @__PURE__ */ orderOp('ord.lt', (a, b) => a < b, below)
+export const lteOp = /* @__PURE__ */ orderOp('ord.lte', (a, b) => a <= b, below)
+export const gtOp = /* @__PURE__ */ orderOp('ord.gt', (a, b) => a > b, above)
+export const gteOp = /* @__PURE__ */ orderOp('ord.gte', (a, b) => a >= b, above)
 
 export const lt = <L extends NullableNumber, R extends NullableNumber>(
   left: L,

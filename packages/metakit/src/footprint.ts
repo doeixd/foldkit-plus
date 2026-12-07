@@ -317,9 +317,11 @@ const writesWith = (
 export const exact = (reads: Reads<Root>): boolean =>
   Option.exists(reads.may, may => may.length === 0)
 
-/** A place with each dynamic segment widened to `Path.EVERY`. */
+/** A place with each found segment widened to `Path.EVERY`, and a list's membership read as the list. */
 export const segmentsOf = (place: Place): ReadonlyArray<string> =>
-  place.map(segment => (typeof segment === 'string' ? segment : EVERY))
+  place.flatMap(segment =>
+    typeof segment === 'string' ? [segment] : isMembers(segment) ? [] : [EVERY],
+  )
 
 const unique = (places: ReadonlyArray<Place>): ReadonlyArray<ReadonlyArray<string>> => {
   const seen = new Map<string, ReadonlyArray<string>>()
@@ -358,6 +360,12 @@ export const ofState = ({ reads, writes }: Footprint<Root>): Footprint<'state'> 
       : { root: Root.State, must: under(writes.must), may: under(writes.may) },
 })
 
+/** The places one write of a transition assigns, relative to the state. */
+export const writeOf = (write: AnyTransition['writes'][number]): Writes<'state'> => {
+  const { must, may } = written(write, rowFound)
+  return { root: Root.State, must: under(must), may: under(may) }
+}
+
 /** The state paths written, without walking reads or resolving keys. */
 export const stateWritePaths = (
   transition: Pick<AnyTransition, 'writes'>,
@@ -388,9 +396,38 @@ const meetSegment = (a: Segment, b: Segment): boolean => {
   })
 }
 
+type Members = Extract<Dynamic, { readonly _tag: 'Membership' }>
+
+const isMembers = (segment: Segment | undefined): segment is Members =>
+  segment !== undefined && typeof segment !== 'string' && Dynamic.$is('Membership')(segment)
+
+/**
+ * Whether `other` reaches only a field of a row at `at` that is not a key:
+ * every row's (`*`) or a keyed row's, followed by a field outside `keys`.
+ * That changes no row's membership; a key, a whole element, a position or
+ * the list does.
+ */
+const missesMembers = (other: Place, at: number, { keys }: Members): boolean => {
+  const row = other[at]
+  const field = other[at + 1]
+  if (typeof field !== 'string' || field === EVERY || keys.includes(field)) return false
+  if (row === EVERY) return true
+  return (
+    row !== undefined &&
+    typeof row !== 'string' &&
+    Dynamic.$is('Key')(row) &&
+    row.field !== field &&
+    !(row.parts ?? []).some(([part]) => part === field)
+  )
+}
+
 const meet = (a: Place, b: Place): boolean => {
-  for (let at = 0; at < Math.min(a.length, b.length); at++)
-    if (!meetSegment(a[at]!, b[at]!)) return false
+  for (let at = 0; at < Math.min(a.length, b.length); at++) {
+    const [left, right] = [a[at], b[at]]
+    if (isMembers(right)) return !missesMembers(a, at, right)
+    if (isMembers(left)) return !missesMembers(b, at, left)
+    if (!meetSegment(left!, right!)) return false
+  }
   return true
 }
 

@@ -203,12 +203,13 @@ export const checkProperties = (
           const at = (value: number): ReadonlyArray<unknown> =>
             arity === 1 ? [value] : index === 0 ? [value, other] : [other, value]
           const [a, b] = [run(at(low)), run(at(high))]
-          // A refused result has no value to order.
-          if (typeof a !== 'number' || typeof b !== 'number') continue
+          // A refused result has no value to order; a boolean one is ordered `false` below `true`.
+          const kind = typeof a
+          if ((kind !== 'number' && kind !== 'boolean') || typeof b !== kind) continue
           expect(
             'monotone',
             at(low),
-            direction === 'up' ? a <= b : a >= b,
+            direction === 'up' ? Number(a) <= Number(b) : Number(a) >= Number(b),
             `${direction} in argument ${index}, against ${label(high)}`,
           )
         }

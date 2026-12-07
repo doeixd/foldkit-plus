@@ -26,6 +26,8 @@ const entries = [
   { entry: './abstract', excludes: [...inMemory, lawChecks] },
   { entry: './domain', excludes: inMemory },
   { entry: './aggregates', excludes: inMemory },
+  // Change plans are read where a build plans and a page follows: no SQL, solver, checker or law checks.
+  { entry: './change', excludes: [...inMemory, checker, lawChecks] },
   { entry: './aggregates/sql', excludes: [drizzle, solver, storeCheck] },
   { entry: './artifact', excludes: [...inMemory, /^interpreter\w*\.ts$/] },
   { entry: './drizzle', excludes: [solver, storeCheck] },

@@ -16,6 +16,7 @@
       "@doeixd/metakit/artifact": ["./src/artifact.ts"],
       "@doeixd/metakit/bool": ["./src/ops/bool.ts"],
       "@doeixd/metakit/build": ["./src/build.ts"],
+      "@doeixd/metakit/change": ["./src/change.ts"],
       "@doeixd/metakit/compile": ["./src/compile.ts"],
       "@doeixd/metakit/conformance": ["./src/conformance.ts"],
       "@doeixd/metakit/domain": ["./src/domain.ts"],

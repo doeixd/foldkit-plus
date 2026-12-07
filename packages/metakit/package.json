@@ -287,6 +287,11 @@
       "types": "./dist/ops/arr.d.ts",
       "import": "./dist/ops/arr.js"
     },
+    "./change": {
+      "foldkit-plus:source": "./src/change.ts",
+      "types": "./dist/change.d.ts",
+      "import": "./dist/change.js"
+    },
     "./keyed": {
       "foldkit-plus:source": "./src/keyed.ts",
       "types": "./dist/keyed.d.ts",

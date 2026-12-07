@@ -219,12 +219,15 @@ export const attestClaims = (
         const rLo = run(lo)
         const rHi = run(hi)
         const expected =
-          'a non-null number (monotone operations must be total on their argument Schemas)'
-        if (typeof rLo !== 'number')
+          'a non-null number or boolean (monotone operations must be total on their argument Schemas)'
+        // A boolean answer is ordered `false` below `true`, so a comparison is monotone in its sides.
+        const ordered = (result: unknown): result is number | boolean =>
+          typeof result === 'number' || typeof result === 'boolean'
+        if (!ordered(rLo))
           return ClaimResult.Broken({ claim: 'monotone', args: lo, actual: rLo, expected })
-        if (typeof rHi !== 'number')
+        if (!ordered(rHi) || typeof rHi !== typeof rLo)
           return ClaimResult.Broken({ claim: 'monotone', args: hi, actual: rHi, expected })
-        const ok = dir === 'up' ? rLo <= rHi : rLo >= rHi
+        const ok = dir === 'up' ? Number(rLo) <= Number(rHi) : Number(rLo) >= Number(rHi)
         if (ok) return true
         return ClaimResult.Broken({
           claim: 'monotone',

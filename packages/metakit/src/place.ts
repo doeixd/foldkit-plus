@@ -6,7 +6,14 @@
 import { Data } from 'effect'
 import type * as Node from './node.js'
 
-/** A segment found by a term: the elements whose key `field` equals `value`, or the element at `index`. */
+/**
+ * A segment beyond a field: the elements whose key `field` equals `value`, or
+ * the element at `index` (each found by a term); or `Membership`, which rows a
+ * list holds and in what order, apart from what their fields other than
+ * `keys` hold. A count reads `['lines', Membership]`, which a write of a
+ * row's `qty` does not reach and a write of a row's key, of an element or of
+ * the list does.
+ */
 export type Dynamic = Data.TaggedEnum<{
   Key: {
     readonly field: string
@@ -14,11 +21,12 @@ export type Dynamic = Data.TaggedEnum<{
     readonly parts?: ReadonlyArray<readonly [field: string, value: Node.Node]>
   }
   At: { readonly index: Node.Node }
+  Membership: { readonly keys: ReadonlyArray<string> }
 }>
 
 export const Dynamic = /* @__PURE__ */ Data.taggedEnum<Dynamic>()
 
-/** One step of a place: a field, every element (`Path.EVERY`), or an element a term finds. */
+/** One step of a place: a field, every element (`Path.EVERY`), an element a term finds, or a list's membership. */
 export type Segment = string | Dynamic
 
 /** A place in the environment, from its root (`state`, `input`, `supplied` for a transition). */

@@ -108,6 +108,8 @@ const coversRow = (
                 Option.getOrUndefined(held.keyOf(evalNode(value, env)))
               : sameKey(write.key.value, evalNode(value, env))),
           At: () => true,
+          // Which rows there are is not a field of one of them.
+          Membership: () => false,
         })
   return named && (place.length === list.length + 1 || place[list.length + 1] === write.field)
 }
@@ -122,6 +124,11 @@ const meets = (place: Graph.Place, path: ReadonlyArray<string>, env: unknown): b
   for (let at = 0; at < Math.min(place.length, path.length); at++) {
     const segment = place[at]!
     const concrete = path[at]!
+    // A list's membership names its elements and their keys, and nothing under another field.
+    if (typeof segment !== 'string' && Graph.Dynamic.$is('Membership')(segment)) {
+      const field = path[at + 1]
+      return field === undefined || segment.keys.includes(field)
+    }
     const element = elementAt(value, concrete)
     const named =
       typeof segment === 'string'
@@ -135,6 +142,8 @@ const meets = (place: Graph.Place, path: ReadonlyArray<string>, env: unknown): b
               (isHeldList(value) ? value.toArray() : Array.isArray(value) ? value : []).indexOf(
                 element,
               ) === evalNode(index, env),
+            // Answered above: a membership ends the place.
+            Membership: () => true,
           })
     if (!named) return false
     value = element
@@ -152,6 +161,9 @@ const expand = (
   if (value === null || value === undefined || typeof value !== 'object')
     return [{ path: prefix, short: true }]
   const [segment, ...rest] = place
+  // Which elements a list holds is read where the list is.
+  if (typeof segment !== 'string' && Graph.Dynamic.$is('Membership')(segment))
+    return [{ path: prefix, short: false }]
   if (typeof segment !== 'string')
     throw new Error('a place read on every step has no found segment')
   if (segment === Path.EVERY) {

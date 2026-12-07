@@ -86,6 +86,9 @@ export const roles = {
   'bundleSchema.ts': 'reader',
   'bundleSlots.ts': 'reader',
   'can.ts': 'reader',
+  // A change plan analyses a transition against a derived value for a runtime: a reader, like the graph.
+  'change.ts': 'reader',
+  'changeLinear.ts': 'reader',
   'checkOf.ts': 'value',
   // Lowering writes a definition as plain code: a translator, like SQL.
   'compile.ts': 'reader',
@@ -329,6 +332,7 @@ export const roles = {
   'properties.ts': 'value',
   'propertyChecks.ts': 'reader',
   'prove.ts': 'reader',
+  'prove/change.ts': 'reader',
   'prove/evidence.ts': 'reader',
   'prove/fits.ts': 'reader',
   'prove/fn.ts': 'reader',

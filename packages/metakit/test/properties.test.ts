@@ -56,6 +56,9 @@ describe('opProperties', () => {
     ['idempotent num.add', Num.addOp, { idempotent: true }],
     ['involution of num.mul', Num.mulOp, { involution: true }],
     ['reflexive false of eq.is', Eq.isOp, { reflexive: { value: false } }],
+    // A comparison answers false below true: a larger left side never turns `a > b` false.
+    ['monotone down in the left side of ord.gt', Ord.gtOp, { monotone: ['down', 'up'] }],
+    ['monotone up in the right side of ord.gte', Ord.gteOp, { monotone: ['up', 'up'] }],
   ] as const)('a false declaration is caught: %s', (_, op, properties) => {
     const report = Conformance.checkProperties(op, properties, {
       ...binary,
