@@ -1186,4 +1186,150 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
     }
     expect(wideChecked).toBe(40)
   })
+
+  it('agrees on second SQL soundness pass shapes (H1–H3, H6–H8, H10–H11, seed 202612062)', async () => {
+    const rand = seeded(202612062)
+    const choose = <T>(pool: ReadonlyArray<T>): T => pool[Math.floor(rand() * pool.length)]!
+
+    // H1 & H10: covered int4 negations inside conditionals and 4-factor finite products on Postgres
+    const NumRow = Schema.Struct({
+      id: Schema.String,
+      b: Schema.NullOr(Schema.Boolean),
+      st: Schema.Literals(['a', 'b']),
+      i: Schema.NullOr(Schema.Int),
+      f: Schema.NullOr(Schema.Finite),
+    })
+    const { row: nr } = Path.forEnv({ row: NumRow })
+    const numRows = [
+      { id: 'n0', b: true, st: 'a' as const, i: -2147483648, f: 2.0 },
+      { id: 'n1', b: false, st: 'b' as const, i: -2147483648, f: 1e-300 },
+      { id: 'n2', b: true, st: 'a' as const, i: 0, f: -0.5 },
+      { id: 'n3', b: null, st: 'b' as const, i: 123, f: null },
+    ]
+    await pg.exec(
+      `DROP TABLE IF EXISTS "shp_r2"; CREATE TABLE "shp_r2" ("id" TEXT PRIMARY KEY, "b" BOOLEAN, "st" TEXT, "i" INTEGER, "f" DOUBLE PRECISION)`,
+    )
+    for (const r of numRows) {
+      await pg.query(`INSERT INTO "shp_r2" VALUES ($1, $2, $3, $4, $5)`, [
+        r.id,
+        r.b,
+        r.st,
+        r.i,
+        r.f,
+      ])
+    }
+    let r2Cases = 0
+    for (let k = 0; k < 20; k++) {
+      const fallback = choose([0, 1, -5])
+      const cond =
+        k % 2 === 0
+          ? Expr.when(nr.b, { then: nr.i, else: null })
+          : Expr.match(nr.st, { a: nr.i, b: null })
+      const expr =
+        k % 3 === 0
+          ? Opt.getOrElse(Num.neg(cond), fallback)
+          : k % 3 === 1
+            ? Num.mul(Num.mul(Num.mul(nr.f, nr.f), nr.f), nr.f)
+            : Num.neg(cond)
+      const frag = Result.getOrThrow(Sql.toValue(expr, { dialect: 'postgres' }))
+      const res = await pg.query<{ id: string; v: unknown }>(
+        `SELECT "id", ${frag.text} AS "v" FROM "shp_r2" ORDER BY "id"`,
+        [...frag.params],
+      )
+      expect(res.rows.map(r => [r.id, r.v === null ? null : Number(r.v)])).toEqual(
+        numRows.map(r => [r.id, Result.getOrNull(Expr.evalResult(expr, { row: r }))]),
+      )
+      r2Cases++
+    }
+
+    // H2 & H3: untyped paths over NUL (SQLite) and NaN (Postgres)
+    db.exec(`DROP TABLE IF EXISTS "shp_u"; CREATE TABLE "shp_u" ("id" TEXT PRIMARY KEY, "s" TEXT)`)
+    db.prepare(`INSERT INTO "shp_u" VALUES (?, ?)`).run('u_nul', 'a\u0000b')
+    db.prepare(`INSERT INTO "shp_u" VALUES (?, ?)`).run('u_ok', 'ab')
+    await pg.exec(
+      `DROP TABLE IF EXISTS "shp_u"; CREATE TABLE "shp_u" ("id" TEXT PRIMARY KEY, "n" DOUBLE PRECISION)`,
+    )
+    await pg.query(`INSERT INTO "shp_u" VALUES ('u_nan', 'NaN'::float8), ('u_ok', 5)`)
+    const uRow = Path.of<{
+      readonly row: { readonly id: string; readonly s: string; readonly n: number }
+    }>().row
+    for (const prefix of ['a', '']) {
+      const sw = Str.startsWith(uRow.s, prefix)
+      const w = Result.getOrThrow(Sql.toWhere(sw, { dialect: 'sqlite' }))
+      expect(
+        db
+          .prepare(`SELECT "id" FROM "shp_u" WHERE ${w.text} ORDER BY "id"`)
+          .all(...w.params)
+          .map(r => r['id']),
+      ).toEqual(['u_ok'])
+      r2Cases++
+    }
+    for (const bound of [1, 10]) {
+      const pred = Bool.not(Ord.lt(uRow.n, bound))
+      const w = Result.getOrThrow(Sql.toWhere(pred, { dialect: 'postgres' }))
+      const expected = [
+        { id: 'u_nan', n: Number.NaN },
+        { id: 'u_ok', n: 5 },
+      ]
+        .filter(r => Expr.holds(pred, { row: { ...r, s: '' } }))
+        .map(r => r.id)
+      const got = await pg.query<{ id: string }>(
+        `SELECT "id" FROM "shp_u" WHERE ${w.text} ORDER BY "id"`,
+        [...w.params],
+      )
+      expect(got.rows.map(r => r.id)).toEqual(expected)
+      r2Cases++
+    }
+
+    // H6, H7, H8, H11: structural refusal shapes across both dialects
+    const OptWrap = Schema.Struct({
+      id: Schema.String,
+      box: Schema.NullOr(Schema.Option(Schema.Struct({ a: Schema.Int }))),
+    })
+    const WriteOptWrap = Transition.make({
+      state: OptWrap,
+      input: Schema.Struct({ v: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.box.a, input.v)],
+    })
+    const PhaseA = Schema.Struct({ _tag: Schema.Literal('A'), x: Schema.Int })
+    const PhaseB = Schema.Struct({ _tag: Schema.Literal('B'), y: Schema.Int })
+    const PhaseState = Schema.Struct({ id: Schema.String, phase: Schema.Union([PhaseA, PhaseB]) })
+    const ReplaceRefused = Transition.make({
+      state: PhaseState,
+      input: Schema.Struct({ n: Schema.Int }),
+      apply: ({ state, input }) => [
+        Transition.replace(state.phase, PhaseA, { x: Num.add(input.n, 1) }),
+      ],
+    })
+    const HetState = Schema.Union([
+      Schema.Struct({
+        _tag: Schema.Literal('A'),
+        payload: Schema.NullOr(Schema.Struct({ x: Schema.Int })),
+      }),
+      Schema.Struct({
+        _tag: Schema.Literal('B'),
+        payload: Schema.NullOr(Schema.Struct({ y: Schema.String })),
+      }),
+    ])
+    const ClearHet = Transition.make({
+      state: HetState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.payload, null)],
+    })
+    const empty: ReadonlyArray<string> = []
+    const allEmpty = Expr.when(nr.b, { then: empty, else: empty })
+
+    for (const dialect of dialects) {
+      expect(Result.isFailure(Sql.toUpdate('t', WriteOptWrap, { v: 1 }, { dialect }))).toBe(true)
+      expect(
+        Result.isFailure(
+          Sql.toUpdate('t', ReplaceRefused, { n: Number.MAX_SAFE_INTEGER }, { dialect }),
+        ),
+      ).toBe(true)
+      expect(Result.isFailure(Sql.toUpdate('t', ClearHet, {}, { dialect }))).toBe(true)
+      expect(Result.isFailure(Sql.toValue(allEmpty, { dialect }))).toBe(true)
+      r2Cases += 4
+    }
+    expect(r2Cases).toBe(32)
+  })
 })

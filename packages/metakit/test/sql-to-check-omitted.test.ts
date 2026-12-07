@@ -25,8 +25,8 @@ describe('Sql.toCheck / Sql.toCheckExact with schemaChecks lowering and omitted 
   let tableSeq = 0
 
   beforeAll(async () => {
-    pg = new PGlite()
-  })
+    pg = await PGlite.create()
+  }, 60_000)
 
   afterAll(async () => {
     await pg.close()

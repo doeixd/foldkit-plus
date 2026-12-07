@@ -24,20 +24,10 @@ export default [
     edits: [
       {
         file: '../src/sqlText.ts',
-        find: `        reduced ? Result.succeed(Option.none<string>()) : body(piece.value),
-        value =>
-          Result.flatMap(aggregate(), agg =>
-            Result.flatMap(body(piece.where), where =>`,
-        replace: `        Result.succeed(Option.none<string>()),
-        _none =>
-          Result.flatMap(aggregate(), agg =>
-            Result.flatMap(body(piece.where), where =>
-            Result.flatMap(reduced ? Result.succeed(Option.none<string>()) : body(piece.value), value =>`,
-      },
-      {
-        file: '../src/sqlText.ts',
-        find: "                chunks => chunks.join(''),\n",
-        replace: "                chunks => chunks.join('')),\n",
+        find: `        Result.flatMap(body(piece.value), value =>
+          Result.flatMap(body(piece.where), where =>`,
+        replace: `        Result.flatMap(body(piece.where), where =>
+          Result.flatMap(body(piece.value), value =>`,
       },
     ],
     tests,
@@ -47,10 +37,12 @@ export default [
     edits: [
       {
         file: '../src/sqlText.ts',
-        find: `          Result.flatMap(aggregate(), agg =>
-            Result.flatMap(body(piece.where), where =>`,
-        replace: `          Result.flatMap(body(piece.where), where =>
-            Result.flatMap(aggregate(), agg =>`,
+        find: `      return Result.flatMap(aggregate(), agg =>
+        Result.flatMap(body(piece.value), value =>
+          Result.flatMap(body(piece.where), where =>`,
+        replace: `      return Result.flatMap(body(piece.where), where =>
+        Result.flatMap(body(piece.value), value =>
+          Result.flatMap(aggregate(), agg =>`,
       },
     ],
     tests: ['packages/metakit/test/foreign.test.ts'],

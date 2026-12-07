@@ -452,6 +452,50 @@ describe('CHECK conformance on SQLite', () => {
       )
       await pg.query('INSERT INTO "t_h6_s" VALUES ($1)', [['ok', 'x']])
       await expect(pg.query('INSERT INTO "t_h6_s" VALUES ($1)', [['no']])).rejects.toThrow()
+
+      // H9 (second pass, seed 202612069): Schema.Number upper bounds accept NaN on Postgres, while
+      // NUL-admitting Schema.String string checks are omitted on SQLite and Text.schema is enforced.
+      const h9Rand = randomOf(202612069)
+      let h9Cases = 0
+      for (let i = 0; i < 10; i++) {
+        const bound = h9Rand.pick([-10, 0, 5, 100])
+        const inclusive = i % 2 === 0
+        const NumS = Schema.Struct({
+          x: Schema.Number.check(
+            inclusive ? Schema.isLessThanOrEqualTo(bound) : Schema.isLessThan(bound),
+          ),
+        })
+        const pgChk = Result.getOrThrow(Sql.toCheckExact(NumS, { dialect: 'postgres' }))
+        expect(pgChk.omitted).toEqual([])
+        await pg.exec(
+          `DROP TABLE IF EXISTS "t_h9"; CREATE TABLE "t_h9" ("x" DOUBLE PRECISION, ${pgChk.sql});`,
+        )
+        for (const v of [Number.NaN, -Infinity, Infinity, bound - 1, bound, bound + 1, null]) {
+          const accepted = await pg.query('INSERT INTO "t_h9" VALUES ($1)', [v]).then(
+            () => true,
+            () => false,
+          )
+          expect(accepted, `H9 pg #${i} v=${v}`).toBe(Schema.is(NumS)({ x: v }))
+          h9Cases++
+        }
+        const prefix = h9Rand.pick(['a', 'pre_', 'x'])
+        const StrS = Schema.Struct({ s: Schema.String.check(Schema.isStartingWith(prefix)) })
+        const sqStrChk = Result.getOrThrow(Sql.toCheckExact(StrS, { dialect: 'sqlite' }))
+        expect(sqStrChk.omitted.map(o => Option.getOrUndefined(o.id))).toEqual([
+          'effect/schema/isStartingWith',
+        ])
+        const TxtS = Schema.Struct({ s: Domain.Text.schema.check(Schema.isStartingWith(prefix)) })
+        const sqTxtChk = Result.getOrThrow(Sql.toCheckExact(TxtS, { dialect: 'sqlite' }))
+        const dbTxt = new DatabaseSync(':memory:')
+        dbTxt.exec(`CREATE TABLE "t_h9s" ("s" TEXT, ${sqTxtChk.sql})`)
+        expect(() =>
+          dbTxt.prepare('INSERT INTO "t_h9s" VALUES (?)').run(`${prefix}ok`),
+        ).not.toThrow()
+        expect(() => dbTxt.prepare('INSERT INTO "t_h9s" VALUES (?)').run('nope')).toThrow()
+        dbTxt.close()
+        h9Cases += 2
+      }
+      expect(h9Cases).toBe(90)
     } finally {
       await pg.close()
     }

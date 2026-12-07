@@ -334,9 +334,7 @@ export const mayBeNaN = (node: Node.Node): boolean =>
     Lit: () => false,
     Path: ({ ast }) => Option.match(ast, { onNone: () => true, onSome: astMayBeNaN }),
     Call: ({ op, args }) =>
-      Node.isForeign(op)
-        ? foreignMayBeNaN(op)
-        : op.returns === 'operand' && args.some(mayBeNaN),
+      Node.isForeign(op) ? foreignMayBeNaN(op) : op.returns === 'operand' && args.some(mayBeNaN),
     If: ({ then, otherwise }) => mayBeNaN(then) || mayBeNaN(otherwise),
     Match: ({ cases, otherwise }) =>
       cases.some(([, branch]) => mayBeNaN(branch)) || Option.exists(otherwise, mayBeNaN),

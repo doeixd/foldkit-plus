@@ -16,27 +16,11 @@ import {
   text as pgText,
 } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import {
-  integer as sqInt,
-  real as sqReal,
-  sqliteTable,
-  text as sqText,
-} from 'drizzle-orm/sqlite-core'
+import { integer as sqInt, sqliteTable, text as sqText } from 'drizzle-orm/sqlite-core'
 import { drizzle as drizzleSqlite } from 'drizzle-orm/node-sqlite'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import {
-  Bool,
-  Eq,
-  Expr,
-  Node,
-  Num,
-  Opt,
-  Ord,
-  Path,
-  Str,
-  Transition,
-} from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Num, Opt, Ord, Path, Str, Transition } from '@doeixd/metakit'
 import * as Domain from '@doeixd/metakit/domain'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '@doeixd/metakit/operation'
@@ -301,12 +285,9 @@ describe('H8: wholeColumns refuses union shared struct fields with variant-speci
         if (Result.isFailure(sqlRes)) {
           expect(sqlRes.failure._tag).toBe('SqlUnsupportedError')
         }
-        const drRes = Drizzle.toUpdate(
-          transition,
-          {},
-          dialect === 'postgres' ? pgTbl : sqTbl,
-          { dialect },
-        )
+        const drRes = Drizzle.toUpdate(transition, {}, dialect === 'postgres' ? pgTbl : sqTbl, {
+          dialect,
+        })
         expect(Result.isFailure(drRes)).toBe(true)
         if (Result.isFailure(drRes)) {
           expect(drRes.failure._tag).toBe('SqlUnsupportedError')
@@ -379,7 +360,9 @@ describe('H1: num.neg widens Postgres int4 inside conditionals under covered pos
     }
 
     const Checked = Row.pipe(
-      Expr.refine($ => Eq.is(Opt.getOrElse(Num.neg(Expr.when($.b, { then: $.i, else: null })), 0), 2147483648)),
+      Expr.refine($ =>
+        Eq.is(Opt.getOrElse(Num.neg(Expr.when($.b, { then: $.i, else: null })), 0), 2147483648),
+      ),
     )
     const checkSql = Result.getOrThrow(Sql.toCheck(Checked, { dialect: 'postgres' }))
     await pg.exec(
@@ -437,7 +420,9 @@ describe('H2: mayHoldNul screens SQLite NUL on untyped paths, foreign text ops, 
     // 1. Untyped path
     const untyped = Path.of<{ readonly row: { readonly id: string; readonly s: string } }>().row
     const swUntyped = Str.startsWith(untyped.s, 'a')
-    expect(Result.isFailure(Expr.evalResult(swUntyped, { row: { id: 'o_nul', s: 'a\u0000b' } }))).toBe(true)
+    expect(
+      Result.isFailure(Expr.evalResult(swUntyped, { row: { id: 'o_nul', s: 'a\u0000b' } })),
+    ).toBe(true)
     const w1 = Result.getOrThrow(Sql.toWhere(swUntyped, { dialect: 'sqlite' }))
     const got1 = lite
       .prepare(`SELECT "id" FROM "h2_owners" WHERE ${w1.text} ORDER BY "id"`)
@@ -486,7 +471,10 @@ describe('H2: mayHoldNul screens SQLite NUL on untyped paths, foreign text ops, 
             row: {
               id: 'o_nul',
               s: 'a\u0000b',
-              '<H2Part.ownerId': { rows: [{ id: 'p1', ownerId: 'o_nul', s: 'a\u0000b' }], whole: true },
+              '<H2Part.ownerId': {
+                rows: [{ id: 'p1', ownerId: 'o_nul', s: 'a\u0000b' }],
+                whole: true,
+              },
             },
           },
           { foreign: impls },
@@ -569,7 +557,9 @@ describe('H3: mayBeNaN screens Postgres NaN on untyped paths, foreign number ops
     // 1. Untyped path
     const untyped = Path.of<{ readonly row: { readonly id: string; readonly n: number } }>().row
     const pred1 = Bool.not(Ord.lt(untyped.n, 1))
-    expect(Result.isFailure(Expr.evalResult(pred1, { row: { id: 'o_nan', n: Number.NaN } }))).toBe(true)
+    expect(Result.isFailure(Expr.evalResult(pred1, { row: { id: 'o_nan', n: Number.NaN } }))).toBe(
+      true,
+    )
     const w1 = Result.getOrThrow(Sql.toWhere(pred1, { dialect: 'postgres' }))
     const got1 = await pg.query<{ id: string }>(
       `SELECT "id" FROM "h3_owners" WHERE ${w1.text} ORDER BY "id"`,
@@ -610,7 +600,10 @@ describe('H3: mayBeNaN screens Postgres NaN on untyped paths, foreign number ops
             row: {
               id: 'o_nan',
               n: Number.NaN,
-              '<H3Part.ownerId': { rows: [{ id: 'p1', ownerId: 'o_nan', n: Number.NaN }], whole: true },
+              '<H3Part.ownerId': {
+                rows: [{ id: 'p1', ownerId: 'o_nan', n: Number.NaN }],
+                whole: true,
+              },
             },
           },
           { foreign: impls },
@@ -672,14 +665,21 @@ describe('H4: Relation.sum on SQLite handles large cancelling and overflowing sa
       ['o_huge', []],
       ['o_over_one', []],
     ])
-    for (let i = 0; i < 1025; i++) ownerParts.get('o_cancel')!.push({ id: `cp${i}`, ownerId: 'o_cancel', n: MAX })
-    for (let i = 0; i < 1025; i++) ownerParts.get('o_cancel')!.push({ id: `cm${i}`, ownerId: 'o_cancel', n: -MAX })
-    for (let i = 0; i < 1025; i++) ownerParts.get('o_edge')!.push({ id: `ep${i}`, ownerId: 'o_edge', n: MAX })
-    for (let i = 0; i < 1024; i++) ownerParts.get('o_edge')!.push({ id: `em${i}`, ownerId: 'o_edge', n: -MAX })
-    for (let i = 0; i < 1025; i++) ownerParts.get('o_over_one')!.push({ id: `op${i}`, ownerId: 'o_over_one', n: MAX })
-    for (let i = 0; i < 1024; i++) ownerParts.get('o_over_one')!.push({ id: `om${i}`, ownerId: 'o_over_one', n: -MAX })
+    for (let i = 0; i < 1025; i++)
+      ownerParts.get('o_cancel')!.push({ id: `cp${i}`, ownerId: 'o_cancel', n: MAX })
+    for (let i = 0; i < 1025; i++)
+      ownerParts.get('o_cancel')!.push({ id: `cm${i}`, ownerId: 'o_cancel', n: -MAX })
+    for (let i = 0; i < 1025; i++)
+      ownerParts.get('o_edge')!.push({ id: `ep${i}`, ownerId: 'o_edge', n: MAX })
+    for (let i = 0; i < 1024; i++)
+      ownerParts.get('o_edge')!.push({ id: `em${i}`, ownerId: 'o_edge', n: -MAX })
+    for (let i = 0; i < 1025; i++)
+      ownerParts.get('o_over_one')!.push({ id: `op${i}`, ownerId: 'o_over_one', n: MAX })
+    for (let i = 0; i < 1024; i++)
+      ownerParts.get('o_over_one')!.push({ id: `om${i}`, ownerId: 'o_over_one', n: -MAX })
     ownerParts.get('o_over_one')!.push({ id: 'o1', ownerId: 'o_over_one', n: 1 })
-    for (let i = 0; i < 2050; i++) ownerParts.get('o_huge')!.push({ id: `hp${i}`, ownerId: 'o_huge', n: MAX })
+    for (let i = 0; i < 2050; i++)
+      ownerParts.get('o_huge')!.push({ id: `hp${i}`, ownerId: 'o_huge', n: MAX })
 
     const insOwner = lite.prepare(`INSERT INTO "h4_owners" VALUES (?)`)
     const insPart = lite.prepare(`INSERT INTO "h4_parts" VALUES (?, ?, ?)`)
@@ -789,10 +789,28 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
   const { row } = Path.forEnv({ row: Owner })
 
   const ownerData = [
-    { id: 'o_allnull', parts: [{ id: 'p1', ownerId: 'o_allnull', n: null, k: 2 }, { id: 'p2', ownerId: 'o_allnull', n: null, k: 2 }] },
-    { id: 'o_big', parts: [{ id: 'p3', ownerId: 'o_big', n: 60, k: 2 }, { id: 'p4', ownerId: 'o_big', n: 50, k: 2 }] },
+    {
+      id: 'o_allnull',
+      parts: [
+        { id: 'p1', ownerId: 'o_allnull', n: null, k: 2 },
+        { id: 'p2', ownerId: 'o_allnull', n: null, k: 2 },
+      ],
+    },
+    {
+      id: 'o_big',
+      parts: [
+        { id: 'p3', ownerId: 'o_big', n: 60, k: 2 },
+        { id: 'p4', ownerId: 'o_big', n: 50, k: 2 },
+      ],
+    },
     { id: 'o_empty', parts: [] },
-    { id: 'o_ok', parts: [{ id: 'p5', ownerId: 'o_ok', n: 30, k: 2 }, { id: 'p6', ownerId: 'o_ok', n: 40, k: 2 }] },
+    {
+      id: 'o_ok',
+      parts: [
+        { id: 'p5', ownerId: 'o_ok', n: 30, k: 2 },
+        { id: 'p6', ownerId: 'o_ok', n: 40, k: 2 },
+      ],
+    },
   ]
 
   const pgOwners = pgTable('h5_owners', { id: pgText('id').primaryKey() })
@@ -813,17 +831,26 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
   it('matches Expr.evalResult across Sql and Drizzle on both SQLite and Postgres, including parameterized value and filter', async () => {
     lite.exec(`DROP TABLE IF EXISTS "h5_owners"; DROP TABLE IF EXISTS "h5_parts";`)
     lite.exec(`CREATE TABLE "h5_owners" ("id" TEXT PRIMARY KEY)`)
-    lite.exec(`CREATE TABLE "h5_parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" INTEGER, "k" INTEGER)`)
+    lite.exec(
+      `CREATE TABLE "h5_parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" INTEGER, "k" INTEGER)`,
+    )
     await pg.exec(`DROP TABLE IF EXISTS "h5_owners"; DROP TABLE IF EXISTS "h5_parts";`)
     await pg.exec(`CREATE TABLE "h5_owners" ("id" TEXT PRIMARY KEY)`)
-    await pg.exec(`CREATE TABLE "h5_parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" INTEGER, "k" INTEGER)`)
+    await pg.exec(
+      `CREATE TABLE "h5_parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" INTEGER, "k" INTEGER)`,
+    )
 
     for (const o of ownerData) {
       lite.prepare(`INSERT INTO "h5_owners" VALUES (?)`).run(o.id)
       await pg.query(`INSERT INTO "h5_owners" VALUES ($1)`, [o.id])
       for (const p of o.parts) {
         lite.prepare(`INSERT INTO "h5_parts" VALUES (?, ?, ?, ?)`).run(p.id, p.ownerId, p.n, p.k)
-        await pg.query(`INSERT INTO "h5_parts" VALUES ($1, $2, $3, $4)`, [p.id, p.ownerId, p.n, p.k])
+        await pg.query(`INSERT INTO "h5_parts" VALUES ($1, $2, $3, $4)`, [
+          p.id,
+          p.ownerId,
+          p.n,
+          p.k,
+        ])
       }
     }
 
@@ -897,7 +924,11 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
         }),
       )
       const sqOrm = drizzleSqlite({ client: lite })
-      expect((await sqOrm.select({ id: sqOwners.id }).from(sqOwners).where(drSqWhere)).map(r => r.id).sort()).toEqual(expectedIds)
+      expect(
+        (await sqOrm.select({ id: sqOwners.id }).from(sqOwners).where(drSqWhere))
+          .map(r => r.id)
+          .sort(),
+      ).toEqual(expectedIds)
 
       // Postgres Sql.toWhere & Sql.toValue & Drizzle.toWhere
       const pgWhere = Result.getOrThrow(
@@ -942,19 +973,26 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
         }),
       )
       const pgOrm = drizzlePg({ client: pg })
-      expect((await pgOrm.select({ id: pgOwners.id }).from(pgOwners).where(drPgWhere)).map(r => r.id).sort()).toEqual(expectedIds)
+      expect(
+        (await pgOrm.select({ id: pgOwners.id }).from(pgOwners).where(drPgWhere))
+          .map(r => r.id)
+          .sort(),
+      ).toEqual(expectedIds)
     }
   })
 })
 
 describe('H9: Sql.toCheck, Sql.toCheckExact, and Drizzle.toCheck agree with Schema.is on NaN (Postgres) and NUL strings (SQLite)', () => {
-  const renderDrizzleCheck = (built: {
-    toQuery: (config: {
-      escapeName: (name: string) => string
-      escapeParam: () => never
-      escapeString: (value: string) => string
-    }) => { sql: string }
-  }, tableName: string) =>
+  const renderDrizzleCheck = (
+    built: {
+      toQuery: (config: {
+        escapeName: (name: string) => string
+        escapeParam: () => never
+        escapeString: (value: string) => string
+      }) => { sql: string }
+    },
+    tableName: string,
+  ) =>
     `CHECK (${built
       .toQuery({
         escapeName: name => `"${name}"`,
@@ -971,9 +1009,7 @@ describe('H9: Sql.toCheck, Sql.toCheckExact, and Drizzle.toCheck agree with Sche
     const NullOrLt10 = Schema.Struct({
       x: Schema.NullOr(Schema.Number.check(Schema.isLessThan(10))),
     })
-    const RefineLt10 = Schema.Struct({ x: Schema.Number }).pipe(
-      Expr.refine($ => Ord.lt($.x, 10)),
-    )
+    const RefineLt10 = Schema.Struct({ x: Schema.Number }).pipe(Expr.refine($ => Ord.lt($.x, 10)))
 
     expect(Schema.is(Lt10)({ x: Number.NaN })).toBe(true)
     expect(Schema.is(Lte10)({ x: Number.NaN })).toBe(true)
@@ -998,7 +1034,9 @@ describe('H9: Sql.toCheck, Sql.toCheckExact, and Drizzle.toCheck agree with Sche
         ['drizzle', drClause],
       ] as const) {
         const tbl = `h9_${name}_${tag}`
-        await pg.exec(`DROP TABLE IF EXISTS "${tbl}"; CREATE TABLE "${tbl}" ("x" DOUBLE PRECISION, ${clause})`)
+        await pg.exec(
+          `DROP TABLE IF EXISTS "${tbl}"; CREATE TABLE "${tbl}" ("x" DOUBLE PRECISION, ${clause})`,
+        )
         for (const v of samples) {
           const accepted = await pg.query(`INSERT INTO "${tbl}" VALUES ($1)`, [v]).then(
             () => true,
@@ -1138,11 +1176,3 @@ describe('H11: oneKind refuses all-empty-list conditionals whose element type SQ
     }
   })
 })
-
-
-
-
-
-
-
-

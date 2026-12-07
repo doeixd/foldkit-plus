@@ -8,11 +8,14 @@
  * (`#691`, `11b6c61cb`).
  */
 import { DatabaseSync } from 'node:sqlite'
+import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/node-sqlite'
+import { doublePrecision as pgDouble, pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Bool, Eq, Expr, Opt, Num, Ord, Path } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Opt, Num, Ord, Path } from '@doeixd/metakit'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '@doeixd/metakit/operation'
 import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
@@ -216,3 +219,180 @@ it(`selects on SQLite through Drizzle the owners evaluation selects (seed ${seed
   expect(selected).toBeGreaterThan(0)
   expect(drawn.missing(), JSON.stringify(drawn.report())).toEqual([])
 })
+
+it('preserves aggregate refusals (H5) and screens NaN on Postgres (H3) across Drizzle and Sql (seed 202612065, 30 cases)', async () => {
+  const random = seeded(202612065)
+  const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+  const BoundedSum = Operation.define({
+    id: 'app.boundedSum',
+    version: 1,
+    args: [Schema.Number, Schema.Number],
+    returns: Schema.Number,
+    nulls: 'strict',
+    claims: { commutative: true, associative: true, identity: { value: 0, side: 'both' } },
+  })
+  const boundedForeign = lowerings(
+    lowering(BoundedSum, {
+      sqlite: (a, b) => piece`CASE WHEN (${a} + ${b}) > 20 THEN NULL ELSE (${a} + ${b}) END`,
+      postgres: (a, b) => piece`CASE WHEN (${a} + ${b}) > 20 THEN NULL ELSE (${a} + ${b}) END`,
+      aggregate: {
+        sqlite: x => piece`CASE WHEN SUM(${x}) > 20 THEN NULL ELSE SUM(${x}) END`,
+        postgres: x => piece`CASE WHEN SUM(${x}) > 20 THEN NULL ELSE SUM(${x}) END`,
+      },
+    }),
+  )
+  const boundedMemory: Expr.ForeignImplementations = {
+    'app.boundedSum@1': {
+      run: ([a, b]) => {
+        const s = Number(a) + Number(b)
+        if (!Number.isFinite(s)) {
+          return new Node.Refusal({ reason: 'non-finite', at: 'app.boundedSum@1', detail: 'nan' })
+        }
+        return s > 20
+          ? new Node.Refusal({ reason: 'failed', at: 'app.boundedSum@1', detail: 'over 20' })
+          : s
+      },
+    },
+  }
+
+  const BPart = Schema.Struct({
+    id: Schema.String,
+    ownerId: Schema.String,
+    n: Schema.NullOr(Schema.Number),
+  })
+  const BParts = Relation.make('BPart.ownerId', BPart)
+  const bOwner = Path.forSchema(Schema.Struct({ row: Owner })).row
+  const sqO = sqliteTable('bo', { id: text('id').primaryKey() })
+  const sqP = sqliteTable('bp', {
+    id: text('id').primaryKey(),
+    ownerId: text('owner_id'),
+    n: integer('n'),
+  })
+  const pgO = pgTable('bo', { id: pgText('id').primaryKey() })
+  const pgP = pgTable('bp', {
+    id: pgText('id').primaryKey(),
+    ownerId: pgText('owner_id'),
+    n: pgDouble('n'),
+  })
+
+  const db = new DatabaseSync(':memory:')
+  const pg = await PGlite.create()
+  try {
+    db.exec(
+      'CREATE TABLE "bo" ("id" TEXT PRIMARY KEY); CREATE TABLE "bp" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" INTEGER)',
+    )
+    await pg.exec(
+      'CREATE TABLE "bo" ("id" TEXT PRIMARY KEY); CREATE TABLE "bp" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" DOUBLE PRECISION)',
+    )
+    const sqOrm = drizzle({ client: db })
+    const pgOrm = drizzlePg({ client: pg })
+    let checked = 0
+    for (let i = 0; i < 30; i++) {
+      db.exec('DELETE FROM "bo"; DELETE FROM "bp"')
+      await pg.exec('DELETE FROM "bo"; DELETE FROM "bp"')
+      const sqHeld: Array<{
+        id: string
+        parts: Array<{ id: string; ownerId: string; n: number | null }>
+      }> = []
+      const pgHeld: Array<{
+        id: string
+        parts: Array<{ id: string; ownerId: string; n: number | null }>
+      }> = []
+      for (let o = 0; o < 4; o++) {
+        const id = `o${o}`
+        db.prepare('INSERT INTO "bo" VALUES (?)').run(id)
+        await pg.query('INSERT INTO "bo" VALUES ($1)', [id])
+        const countParts = o === 0 ? 0 : 1 + Math.floor(random() * 3)
+        const sp: Array<{ id: string; ownerId: string; n: number | null }> = []
+        const pp: Array<{ id: string; ownerId: string; n: number | null }> = []
+        for (let p = 0; p < countParts; p++) {
+          const sv = pick([null, 0, 5, 12, 15])
+          const pv = o === 3 && p === 0 ? Number.NaN : sv
+          sp.push({ id: `${id}p${p}`, ownerId: id, n: sv })
+          pp.push({ id: `${id}p${p}`, ownerId: id, n: pv })
+          db.prepare('INSERT INTO "bp" VALUES (?, ?, ?)').run(`${id}p${p}`, id, sv)
+          await pg.query('INSERT INTO "bp" VALUES ($1, $2, $3)', [`${id}p${p}`, id, pv])
+        }
+        sqHeld.push({ id, parts: sp })
+        pgHeld.push({ id, parts: pp })
+      }
+      const threshold = pick([0, 5, 10])
+      const red = Relation.reduce(bOwner, BParts, BoundedSum, p => p.n)
+      const pred = i % 2 === 0 ? Eq.equals(red, threshold) : Bool.not(Ord.gt(red, threshold))
+
+      const evalExpected = (heldRows: typeof sqHeld) =>
+        heldRows
+          .filter(r =>
+            Result.match(
+              Expr.evalResult(
+                pred,
+                { row: Relation.withRows({ id: r.id }, BParts, r.parts) },
+                { foreign: boundedMemory },
+              ),
+              { onSuccess: v => v === true, onFailure: () => false },
+            ),
+          )
+          .map(r => r.id)
+
+      const sqExp = evalExpected(sqHeld)
+      const pgExp = evalExpected(pgHeld)
+
+      const sqDr = Result.getOrThrow(
+        Drizzle.toWhere(pred, sqO, {
+          dialect: 'sqlite',
+          foreign: boundedForeign,
+          relations: [[BParts, { table: sqP, foreignKey: sqP.ownerId }]],
+        }),
+      )
+      const sqSql = Result.getOrThrow(
+        Sql.toWhere(pred, {
+          dialect: 'sqlite',
+          table: 'bo',
+          foreign: boundedForeign,
+          relations: [[BParts, { table: 'bp', foreignKey: 'owner_id' }]],
+        }),
+      )
+      expect(
+        (await sqOrm.select({ id: sqO.id }).from(sqO).where(sqDr)).map(r => r.id).sort(),
+      ).toEqual(sqExp)
+      expect(
+        db
+          .prepare(`SELECT "id" FROM "bo" WHERE ${sqSql.text} ORDER BY "id"`)
+          .all(...sqSql.params.filter(isBound))
+          .map(r => r['id']),
+      ).toEqual(sqExp)
+
+      const pgDr = Result.getOrThrow(
+        Drizzle.toWhere(pred, pgO, {
+          dialect: 'postgres',
+          foreign: boundedForeign,
+          relations: [[BParts, { table: pgP, foreignKey: pgP.ownerId }]],
+        }),
+      )
+      const pgSql = Result.getOrThrow(
+        Sql.toWhere(pred, {
+          dialect: 'postgres',
+          table: 'bo',
+          foreign: boundedForeign,
+          relations: [[BParts, { table: 'bp', foreignKey: 'owner_id' }]],
+        }),
+      )
+      expect(
+        (await pgOrm.select({ id: pgO.id }).from(pgO).where(pgDr)).map(r => r.id).sort(),
+      ).toEqual(pgExp)
+      expect(
+        (
+          await pg.query<{ id: string }>(
+            `SELECT "id" FROM "bo" WHERE ${pgSql.text} ORDER BY "id"`,
+            [...pgSql.params],
+          )
+        ).rows.map(r => r.id),
+      ).toEqual(pgExp)
+      checked++
+    }
+    expect(checked).toBe(30)
+  } finally {
+    await pg.close()
+    db.close()
+  }
+}, 60_000)
