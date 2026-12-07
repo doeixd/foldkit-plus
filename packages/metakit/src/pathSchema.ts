@@ -351,7 +351,12 @@ export const holdOptionAst = (
     if (raw === null) {
       return prevIsOpt && prevInner === null ? previous : valueIsOpt ? value : Option.none()
     }
-    const kept = holdOptionAst(raw, shape.inner, prevInner === null ? undefined : prevInner, nextAncestors)
+    const kept = holdOptionAst(
+      raw,
+      shape.inner,
+      prevInner === null ? undefined : prevInner,
+      nextAncestors,
+    )
     if (prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous
     if (valueIsOpt && Object.is(raw, kept)) return value
     return Option.some(kept)
@@ -362,7 +367,9 @@ export const holdOptionAst = (
   if (Option.isOption(value)) {
     if (Option.isNone(value)) return value
     if (SchemaAST.isUnion(current)) {
-      const optMembers = current.types.flatMap(m => Option.toArray(optionInner(unwrapSuspendAst(m))))
+      const optMembers = current.types.flatMap(m =>
+        Option.toArray(optionInner(unwrapSuspendAst(m))),
+      )
       if (optMembers.length === 1) {
         const kept = holdOptionAst(value.value, optMembers[0]!, undefined, nextAncestors)
         return Object.is(kept, value.value) ? value : Option.some(kept)
@@ -375,7 +382,9 @@ export const holdOptionAst = (
     const arrays = presentMembers(current).map(unwrapSuspendAst).filter(SchemaAST.isArrays)
     if (arrays.length !== 1) return value
     const arr = arrays[0]!
-    const prevArr = Array.isArray(readable(previous)) ? (readable(previous) as ReadonlyArray<unknown>) : undefined
+    const prevArr = Array.isArray(readable(previous))
+      ? (readable(previous) as ReadonlyArray<unknown>)
+      : undefined
     let next: Array<unknown> | undefined
     for (let i = 0; i < value.length; i++) {
       const slot = i < arr.elements.length ? arr.elements[i] : arr.rest[0]

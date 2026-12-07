@@ -78,10 +78,10 @@ export interface EachLifted<
       /** The key this arm's input carries, which a placement around it reads. */
       readonly _placedKey?: () => KeyField
     } & (Transitions[K] extends AnswerArm
-      ? AnswerArm
-      : Transitions[K] extends InternalArm
-        ? InternalArm
-        : unknown)
+        ? AnswerArm
+        : Transitions[K] extends InternalArm
+          ? InternalArm
+          : unknown)
   }
 }
 

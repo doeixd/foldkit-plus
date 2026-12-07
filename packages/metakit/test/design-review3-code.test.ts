@@ -139,17 +139,18 @@ describe('H1 / P5: Compile.machine and Compile.machineClient enforce Row 164 wir
       // Forged message.supplied without options
       expect(step(sSimple, forged as never)).toEqual({ ok: false, why: { _tag: 'Supplied' } })
       // Forged message.supplied even when valid host options are also supplied
-      expect(
-        step(sSimple, forged as never, { supplied: { actor: 'victim' } } as never),
-      ).toEqual({ ok: false, why: { _tag: 'Supplied' } })
+      expect(step(sSimple, forged as never, { supplied: { actor: 'victim' } } as never)).toEqual({
+        ok: false,
+        why: { _tag: 'Supplied' },
+      })
       // Forged message.supplied: undefined
-      expect(step(sSimple, forgedUndef as never, { supplied: { actor: 'victim' } } as never)).toEqual(
-        { ok: false, why: { _tag: 'Supplied' } },
-      )
+      expect(
+        step(sSimple, forgedUndef as never, { supplied: { actor: 'victim' } } as never),
+      ).toEqual({ ok: false, why: { _tag: 'Supplied' } })
       // Inherited prototype supplied on message
-      expect(step(sSimple, forgedProto as never, { supplied: { actor: 'victim' } } as never)).toEqual(
-        { ok: false, why: { _tag: 'Supplied' } },
-      )
+      expect(
+        step(sSimple, forgedProto as never, { supplied: { actor: 'victim' } } as never),
+      ).toEqual({ ok: false, why: { _tag: 'Supplied' } })
       // Forged supplied on an arm declaring no supplied fields
       expect(
         step(sSimple, { _tag: 'Ping', input: {}, supplied: { actor: 'victim' } } as never),
@@ -222,9 +223,7 @@ describe("H1 / P6: 'internal' origin and multi-edge .cases answer validation", (
     })
 
     // Valid multi-edge answer leaving both Waiting and Streaming
-    const buildMultiEdge = (
-      answersFn: (env: any) => ReadonlyArray<any>,
-    ) =>
+    const buildMultiEdge = (answersFn: (env: any) => ReadonlyArray<any>) =>
       Machine.make({
         states,
         start: ({ state }) => state.Idle(),
@@ -312,7 +311,9 @@ describe("H1 / P6: 'internal' origin and multi-edge .cases answer validation", (
           .internal()
           .from(state.Open)
           .to(state.Archived, ({ input }) => ({ reason: input.reason })),
-        ForceReset: from(state.Archived).internal().to(state.Open, () => ({ count: 0 })),
+        ForceReset: from(state.Archived)
+          .internal()
+          .to(state.Open, () => ({ count: 0 })),
       }),
     })
 
@@ -392,11 +393,10 @@ describe("H1 / P6: 'internal' origin and multi-edge .cases answer validation", (
     })
     expect(Object.keys(Machine.messages(Flat).cases)).toEqual(['Inc'])
     expect(Object.keys(Machine.answers(Flat).cases)).toEqual([])
-    const flatRefused = Machine.dispatchClient(
-      Flat,
-      { count: 0, archived: false },
-      { _tag: 'MarkArchived', input: {} } as never,
-    )
+    const flatRefused = Machine.dispatchClient(Flat, { count: 0, archived: false }, {
+      _tag: 'MarkArchived',
+      input: {},
+    } as never)
     expect(Result.isFailure(flatRefused) && flatRefused.failure.why._tag).toBe('UnknownMessage')
 
     // Propagates through Machine.states, Machine.lift, Machine.compose, Machine.attach, Machine.each
@@ -564,9 +564,7 @@ describe('H1 seeded equivalence: interpreted, in-process Compile, and emitted mo
           state: UnionState,
           input: Schema.Struct({}),
           when: ({ state: s }) => Eq.is(s._tag, 'Done'),
-          apply: ({ state: s }) => [
-            Transition.replace(s, Idle, { owner: s.owner, value: 0 }),
-          ],
+          apply: ({ state: s }) => [Transition.replace(s, Idle, { owner: s.owner, value: 0 })],
         }),
       )
 
@@ -752,9 +750,7 @@ describe('H4 / P7c: oneWriter accepts Row 179 initial Machine.each rows on state
             state: ParentState,
             input: Schema.Struct({}),
             when: ({ state }) => Eq.is(state._tag, 'Empty'),
-            apply: ({ state }) => [
-              Transition.replace(state, Open, { lines: linesInit as never }),
-            ],
+            apply: ({ state }) => [Transition.replace(state, Open, { lines: linesInit as never })],
           }) as never,
         }),
       })
@@ -787,9 +783,7 @@ describe('H4 / P7c: oneWriter accepts Row 179 initial Machine.each rows on state
             state: ParentState,
             input: InputLines,
             when: ({ state }) => Eq.is(state._tag, 'Empty'),
-            apply: ({ state, input }) => [
-              Transition.replace(state, Open, { lines: input.lines }),
-            ],
+            apply: ({ state, input }) => [Transition.replace(state, Open, { lines: input.lines })],
           }) as never,
         }),
       }),
@@ -870,9 +864,7 @@ describe('H4 / P7c: oneWriter accepts Row 179 initial Machine.each rows on state
       })
 
     // Start state (Pending) accepted on entry
-    expect(() =>
-      enterWith([{ id: 'o1', status: { _tag: 'Pending', qty: 1 } }]),
-    ).not.toThrow()
+    expect(() => enterWith([{ id: 'o1', status: { _tag: 'Pending', qty: 1 } }])).not.toThrow()
     expect(() =>
       enterWith(
         appendExpr(
@@ -884,9 +876,9 @@ describe('H4 / P7c: oneWriter accepts Row 179 initial Machine.each rows on state
     expect(() => enterWith([])).not.toThrow()
 
     // Non-start state (Paid) refused on entry (literal, append, mixed list, union input)
-    expect(() =>
-      enterWith([{ id: 'o1', status: { _tag: 'Paid', receipt: 'r-1' } }]),
-    ).toThrow(/only that child's own transitions write/)
+    expect(() => enterWith([{ id: 'o1', status: { _tag: 'Paid', receipt: 'r-1' } }])).toThrow(
+      /only that child's own transitions write/,
+    )
     expect(() =>
       enterWith([
         { id: 'o1', status: { _tag: 'Pending', qty: 1 } },

@@ -279,7 +279,12 @@ export const moveOp: Node.Op<'arr.move'> = {
     if (refused !== undefined) return refused
     const [held, keyField, keyValue, toIndex] = args
     const shape = isShape(keyField) ? keyField : undefined
-    if (keyField !== null && keyField !== undefined && typeof keyField !== 'string' && shape === undefined) {
+    if (
+      keyField !== null &&
+      keyField !== undefined &&
+      typeof keyField !== 'string' &&
+      shape === undefined
+    ) {
       return Node.illTyped('arr.move', 'a string key field', keyField)
     }
     if (keyValue !== null) {

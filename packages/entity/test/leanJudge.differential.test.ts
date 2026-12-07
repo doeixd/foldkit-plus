@@ -27,8 +27,11 @@ vi.mock('@doeixd/metakit/build', async original => {
     settleNode: (...args: Parameters<typeof real.settleNode>) => {
       const lean = real.settleNode(...args)
       record.calls += 1
+      // The residual reference takes no facts, so a call that gives some has no reference to meet.
+      const [node, partialEnv, foreign, rewritePolicy, facts] = args
+      if (facts !== undefined) return lean
       try {
-        expect(lean).toEqual(residualSettled(...args))
+        expect(lean).toEqual(residualSettled(node, partialEnv, foreign, rewritePolicy))
       } catch (error) {
         record.mismatches.push(String(error))
       }

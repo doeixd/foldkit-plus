@@ -796,9 +796,7 @@ const isValidStartRowNode = (node: Node.Node, place: Placement): boolean => {
   if (constraints.length === 0 && childPlaces.length === 0) return true
   if (constraints.some(c => Option.isNone(c.required))) return false
   if (
-    !constraints.every(c =>
-      nodeSatisfiesPathLiteral(node, c.path, Option.getOrThrow(c.required)),
-    )
+    !constraints.every(c => nodeSatisfiesPathLiteral(node, c.path, Option.getOrThrow(c.required)))
   ) {
     return false
   }
@@ -879,9 +877,7 @@ const appendsValidRows = (node: Node.Node, place: Placement): boolean =>
       if (Node.isForeign(op)) return true
       if (op.id === 'arr.append') {
         return (
-          args.length >= 2 &&
-          appendsValidRows(args[0]!, place) &&
-          isValidAppendedRow(args, place)
+          args.length >= 2 && appendsValidRows(args[0]!, place) && isValidAppendedRow(args, place)
         )
       }
       if (op.id === 'arr.move') {
@@ -889,7 +885,8 @@ const appendsValidRows = (node: Node.Node, place: Placement): boolean =>
       }
       return true
     },
-    If: ({ then, otherwise }) => appendsValidRows(then, place) && appendsValidRows(otherwise, place),
+    If: ({ then, otherwise }) =>
+      appendsValidRows(then, place) && appendsValidRows(otherwise, place),
     Match: ({ cases, otherwise }) =>
       cases.every(([, arm]) => appendsValidRows(arm, place)) &&
       Option.match(otherwise, {

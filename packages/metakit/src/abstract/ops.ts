@@ -470,7 +470,9 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     neverNull: false,
     measures: none,
     operandsFit: (args, state) =>
-      args.every(arg => state.isIntNode(arg) && Interval.within(state.evalInterval(arg), Interval.SAFE)),
+      args.every(
+        arg => state.isIntNode(arg) && Interval.within(state.evalInterval(arg), Interval.SAFE),
+      ),
     valued: (args, state) =>
       args.every(
         arg =>

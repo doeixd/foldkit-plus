@@ -52,10 +52,14 @@ describe('H1: Option total canonical order in compareCanonical, canonicalizeSet,
   })
 
   it('preserves all distinct Option-bearing elements in Sets.of and canonicalizes order-independently', () => {
-    const a = readHeld(new Set([{ a: Option.some(1) }, { a: Option.some(2) }, { a: Option.none() }]))
+    const a = readHeld(
+      new Set([{ a: Option.some(1) }, { a: Option.some(2) }, { a: Option.none() }]),
+    )
     expect(a).toEqual([{ a: Option.none() }, { a: Option.some(1) }, { a: Option.some(2) }])
 
-    const b = readHeld(new Set([{ a: Option.some(2) }, { a: Option.none() }, { a: Option.some(1) }]))
+    const b = readHeld(
+      new Set([{ a: Option.some(2) }, { a: Option.none() }, { a: Option.some(1) }]),
+    )
     expect(b).toEqual(a)
 
     const nestedArr = readHeld(new Set([[Option.some(2)], [Option.some(1)], [Option.none()]]))
@@ -219,10 +223,7 @@ describe('H3: Rec.* preserves Sets.of and Arr.keyed inside multi-member unions',
     expect(Schema.is(RowKeyed)(madeKeyed)).toBe(true)
     expect(Keyed.isKeyed(madeKeyed.u)).toBe(true)
 
-    const dup = Expr.evalResult(
-      Rec.make(RowKeyed, { a: 1, u: [{ id: 'a' }, { id: 'a' }] }),
-      {},
-    )
+    const dup = Expr.evalResult(Rec.make(RowKeyed, { a: 1, u: [{ id: 'a' }, { id: 'a' }] }), {})
     expectRefusal(dup, 'duplicate-key')
 
     const withStr = Expr.evaluate(Rec.with(E.row, { a: 2 }), {
@@ -363,15 +364,14 @@ describe('H5: rec.make hold metadata participates in Node.key, Equal.equals, Art
 
     const encoded = Effect.runSync(Artifact.encodeExpr(r1))
     expect(Effect.runSync(Artifact.fingerprint(encoded))).toBe(fp1)
-    const decoded = Effect.runSync(Artifact.decodeForSchema(encoded, { schema: Env, result: RKeyed }))
+    const decoded = Effect.runSync(
+      Artifact.decodeForSchema(encoded, { schema: Env, result: RKeyed }),
+    )
     expect(Node.key(decoded.node)).toBe(Node.key(r1.node))
     expect(Equal.equals(decoded, r1)).toBe(true)
     expect(Effect.runSync(Artifact.fingerprint(decoded))).toBe(fp1)
 
-    expectRefusal(
-      Expr.evalResult(decoded, { raw: [{ id: 'a' }, { id: 'a' }] }),
-      'duplicate-key',
-    )
+    expectRefusal(Expr.evalResult(decoded, { raw: [{ id: 'a' }, { id: 'a' }] }), 'duplicate-key')
     const ok = Expr.evaluate(decoded, { raw: [{ id: 'a' }] })
     expect(Keyed.isKeyed(ok.items)).toBe(true)
     expect(Schema.is(RKeyed)(ok)).toBe(true)
@@ -392,10 +392,7 @@ describe('H6: isWhole and elementAsts treat Unknown, Any, and Object union membe
     'does not fold struct union with %s in residualize or judge',
     (_label, openMember) => {
       const Env = Schema.Struct({
-        u: Schema.Union([
-          Schema.Struct({ _tag: Schema.Literal('a'), x: Schema.Int }),
-          openMember,
-        ]),
+        u: Schema.Union([Schema.Struct({ _tag: Schema.Literal('a'), x: Schema.Int }), openMember]),
       })
       const E = Path.from(Env)
       const partial = { u: { _tag: 'a', x: 1 } }
@@ -478,7 +475,12 @@ describe('H10: -0 from Arr.min, Arr.max, and Opaque normalizes to 0', () => {
       binder: Node.binder(),
     })
     expect(Object.is(Build.evalNode(minNode, {}), 0)).toBe(true)
-    expect(Object.is(minFold.evaluate(minNode, [1], {}, () => -0), 0)).toBe(true)
+    expect(
+      Object.is(
+        minFold.evaluate(minNode, [1], {}, () => -0),
+        0,
+      ),
+    ).toBe(true)
 
     const maxNode = Node.Rows({
       fold: maxFold,
@@ -489,7 +491,12 @@ describe('H10: -0 from Arr.min, Arr.max, and Opaque normalizes to 0', () => {
       binder: Node.binder(),
     })
     expect(Object.is(Build.evalNode(maxNode, {}), 0)).toBe(true)
-    expect(Object.is(maxFold.evaluate(maxNode, [1], {}, () => -0), 0)).toBe(true)
+    expect(
+      Object.is(
+        maxFold.evaluate(maxNode, [1], {}, () => -0),
+        0,
+      ),
+    ).toBe(true)
   })
 })
 
@@ -516,7 +523,10 @@ describe('H11: RowsOver.Related returns null when its source evaluates to Option
     const someSource = Node.Opaque({
       name: 'someRow',
       reads: Option.none(),
-      run: () => Option.some({ [Node.relatedSegment('items')]: { rows: [{ id: 1 }, { id: 2 }], whole: true } }),
+      run: () =>
+        Option.some({
+          [Node.relatedSegment('items')]: { rows: [{ id: 1 }, { id: 2 }], whole: true },
+        }),
     })
     const countSome = Node.Rows({
       fold: countFold,
@@ -657,7 +667,12 @@ describe('Seeded property: nested Schemas preserve Schema.is and all held forms 
     | { readonly kind: 'int' }
     | { readonly kind: 'str' }
     | { readonly kind: 'set'; readonly elem: Desc }
-    | { readonly kind: 'keyed'; readonly field: 'id'; readonly row: Desc; readonly structured: boolean }
+    | {
+        readonly kind: 'keyed'
+        readonly field: 'id'
+        readonly row: Desc
+        readonly structured: boolean
+      }
     | { readonly kind: 'option'; readonly inner: Desc }
     | { readonly kind: 'nullable'; readonly inner: Desc }
     | { readonly kind: 'tuple'; readonly left: Desc; readonly right: Desc }
@@ -665,7 +680,12 @@ describe('Seeded property: nested Schemas preserve Schema.is and all held forms 
     | {
         readonly kind: 'struct'
         readonly inner: Desc
-        readonly optMode: 'none' | 'optional' | 'optionalKey' | 'optionalOption' | 'optionalKeyOption'
+        readonly optMode:
+          | 'none'
+          | 'optional'
+          | 'optionalKey'
+          | 'optionalOption'
+          | 'optionalKeyOption'
         readonly optInner: Desc
       }
     | { readonly kind: 'record'; readonly value: Desc }
@@ -738,9 +758,7 @@ describe('Seeded property: nested Schemas preserve Schema.is and all held forms 
   }
 
   const admitsNullishOrOption = (d: Desc): boolean =>
-    d.kind === 'option' ||
-    d.kind === 'nullable' ||
-    d.kind === 'unionOpen'
+    d.kind === 'option' || d.kind === 'nullable' || d.kind === 'unionOpen'
 
   const genDesc = (rand: () => number, depth: number, allowOption = true): Desc => {
     if (depth <= 0) return rand() < 0.5 ? { kind: 'int' } : { kind: 'str' }
@@ -775,7 +793,13 @@ describe('Seeded property: nested Schemas preserve Schema.is and all held forms 
       case 5:
         return { kind: 'array', elem: genDesc(rand, depth - 1, false) }
       case 6: {
-        const modes = ['none', 'optional', 'optionalKey', 'optionalOption', 'optionalKeyOption'] as const
+        const modes = [
+          'none',
+          'optional',
+          'optionalKey',
+          'optionalOption',
+          'optionalKeyOption',
+        ] as const
         const optMode = modes[Math.floor(rand() * modes.length)]!
         let optInner = genDesc(rand, depth - 1, false)
         while (admitsNullishOrOption(optInner)) optInner = genDesc(rand, depth - 1, false)

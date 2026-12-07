@@ -67,10 +67,7 @@ export const atOp: Node.Op<'arr.at'> = {
   properties: {},
 }
 
-const evaluateWith = (
-  args: ReadonlyArray<unknown>,
-  nodes?: ReadonlyArray<Node.Node>,
-): unknown => {
+const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.Node>): unknown => {
   const refused = args.find(Node.isRefusal)
   if (refused !== undefined) return refused
   const [list, index, value] = args
@@ -180,8 +177,8 @@ export type ItemAt<L, I> = [Named<Held<L>, I>] extends [never]
  * value: for a list, an element; for a tuple, a value every position the
  * index may name takes (the named ones, or all of them for a computed index).
  */
-export type ValueAt<T, I> =
-  (IsList<T> extends true
+export type ValueAt<T, I> = (
+  IsList<T> extends true
     ? T extends ReadonlyArray<infer E>
       ? E
       : never
@@ -189,9 +186,10 @@ export type ValueAt<T, I> =
       ? [LiteralOf<I>] extends [never]
         ? EveryOf<T, keyof T & `${number}`> & ([RestOf<T>] extends [never] ? unknown : RestOf<T>)
         : RestOf<T>
-      : EveryOf<T, `${Named<T, I>}` & keyof T>) extends infer V
-    ? V | Read<V>
-    : never
+      : EveryOf<T, `${Named<T, I>}` & keyof T>
+) extends infer V
+  ? V | Read<V>
+  : never
 
 /** The number `I` is where its type is one literal or a union of them: `never` for `number`. */
 type LiteralOf<I> =
