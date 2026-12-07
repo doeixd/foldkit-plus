@@ -928,8 +928,7 @@ describe('H8: related-row Each paths refuse tuple/list positions with SqlUnsuppo
 
   it('refuses related tuple position reads on SQLite and Postgres in Sql and Drizzle', () => {
     const pred = Relation.any(P, rel, c => {
-      const first = Path.compose(c.pair, Path.make<readonly [number, number], number>(['0']))
-      return Ord.gt(first, 0)
+      return Ord.gt(c.pair[0], 0)
     })
     for (const dialect of ['sqlite', 'postgres'] as const) {
       const sqlRes = Sql.toWhere(pred, {
@@ -938,14 +937,20 @@ describe('H8: related-row Each paths refuse tuple/list positions with SqlUnsuppo
         relations: [[rel, { table: 'h8_c', foreignKey: 'pid' }]],
       })
       expect(Result.isFailure(sqlRes), `Sql ${dialect}`).toBe(true)
-      if (Result.isFailure(sqlRes)) expect(sqlRes.failure._tag).toBe('SqlUnsupportedError')
+      if (Result.isFailure(sqlRes)) {
+        expect(sqlRes.failure._tag).toBe('SqlUnsupportedError')
+        expect(sqlRes.failure.reason, `Sql ${dialect}`).toContain('reads a position')
+      }
 
       const drRes = Drizzle.toWhere(pred, sqP, {
         dialect,
         relations: [[rel, { table: sqC, foreignKey: sqC.pid }]],
       })
       expect(Result.isFailure(drRes), `Drizzle ${dialect}`).toBe(true)
-      if (Result.isFailure(drRes)) expect(drRes.failure._tag).toBe('SqlUnsupportedError')
+      if (Result.isFailure(drRes)) {
+        expect(drRes.failure._tag).toBe('SqlUnsupportedError')
+        expect(drRes.failure.reason, `Drizzle ${dialect}`).toContain('reads a position')
+      }
     }
   })
 })
@@ -1022,6 +1027,16 @@ describe('H9: core operators validate operand kinds against path Schemas before 
         if (Result.isFailure(res)) expect(res.failure._tag).toBe('SqlUnsupportedError')
       }
     }
+  })
+
+  it('names a list given where a number is wanted, not an operand of unknown kind', () => {
+    const listBelowNumber = call(Ord.ltOp, [
+      Node.If({ cond: P.b.node, then: P.xs.node, otherwise: P.xs.node }),
+      Node.Lit({ value: 1 }),
+    ])
+    const res = Sql.toValue(listBelowNumber, { dialect: 'postgres' })
+    expect(Result.isFailure(res)).toBe(true)
+    if (Result.isFailure(res)) expect(res.failure.reason).toContain('has kind list')
   })
 })
 

@@ -12,10 +12,12 @@ const lowerMut = (
   find: string,
   replace: string,
   tests: ReadonlyArray<string> = d24Tests,
+  survives?: string,
 ) => ({
   name,
   edits: [{ file: loweringHolding(find), find, replace }],
   tests,
+  ...(survives === undefined ? {} : { survives }),
 })
 
 export default [
@@ -44,6 +46,8 @@ export default [
     'fold a non-finite numeric contribution without testing it',
     '  if (!numeric || !mayBeNaN(node) || Option.isNone(check)) return check',
     '  return check',
+    d24Tests,
+    'the contribution is already screened for a non-finite value, by its column read and by the single emitter of its result; a stored NaN or Infinity, a sum over it and a square that overflows all stay refused without this step, which looks removable',
   ),
   lowerMut(
     'test for infinity with an absolute value that overflows on int64 minimum',
@@ -139,6 +143,7 @@ export default [
     "const typedArm = (dialect: SqlDialect, node: Node.Node, sql: Sql): Sql => {\n  if (dialect !== 'postgres' || !Node.$is('Lit')(node)) return sql",
     'const typedArm = (_dialect: SqlDialect, _node: Node.Node, sql: Sql): Sql => {\n  return sql\n  if (false) return sql',
     findingsTests,
+    'a number or boolean literal already carries its own cast (Value cast: operand), and Postgres types two untyped text arms as text, so typedArm only casts again',
   ),
   lowerMut(
     'drop finding 10 SQLite text NUL screen',

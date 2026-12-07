@@ -195,6 +195,13 @@ describe('metakit/sql against PGlite', () => {
       expect(res.failure._tag).toBe('SqlUnsupportedError')
       expect(res.failure.reason).toContain('custom')
     }
+    // As a value it meets no operand check first, so the lowering names the term itself.
+    const value = Sql.toValue(Op)
+    expect(Result.isFailure(value)).toBe(true)
+    if (Result.isFailure(value)) {
+      expect(value.failure._tag).toBe('SqlUnsupportedError')
+      expect(value.failure.reason).toBe('cannot lower opaque term "custom" to SQL')
+    }
   })
 
   it('supports SQLite dialect (? placeholders and IS / IS NOT) and escapes single quotes in CHECK', () => {

@@ -221,6 +221,8 @@ export default [
       },
     ],
     tests,
+    survives:
+      'a foreign number result is held to its Schema by the single emitter (NaN and the infinities read as NULL) whether or not the call is marked possibly NaN, so the argument check adds no refusal or guard that a test can see',
   },
   {
     name: 'H8: lowerRem defaults invalid onZero to refuse instead of rejecting',

@@ -254,6 +254,8 @@ export default [
       },
     ],
     tests,
+    survives:
+      'a path whose Schema says none falls through to scope.mayBeKeyed, which answers maybe for the same union field, and no other caller classifies a list by its Schema alone: the answer is the same either way',
   },
   {
     name: 'an operator lowers a list a union field may hold keyed as a value',

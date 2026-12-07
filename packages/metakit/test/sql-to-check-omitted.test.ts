@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Expr } from '@doeixd/metakit'
+import { Expr, Node } from '@doeixd/metakit'
 import * as Domain from '@doeixd/metakit/domain'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -46,6 +46,16 @@ describe('Sql.toCheck / Sql.toCheckExact with schemaChecks lowering and omitted 
       return false
     }
   }
+
+  it('reads a built-in check as a rule over a path that carries its Schema', () => {
+    const Multiple = Schema.Struct({ v: Schema.Int.check(Schema.isMultipleOf(5)) })
+    const pathsIn = (node: Node.Node): ReadonlyArray<Node.Node & { readonly _tag: 'Path' }> =>
+      Node.$is('Path')(node) ? [node] : Node.$is('Call')(node) ? node.args.flatMap(pathsIn) : []
+    const [rule] = Expr.rulesOfExact(Multiple).rules
+    const reads = pathsIn(rule!.expr.node)
+    expect(reads.length).toBeGreaterThan(0)
+    for (const read of reads) expect(Option.isSome(read.ast)).toBe(true)
+  })
 
   it('lowers isMultipleOf(5) on Schema.Int and enforces it on SQLite and PGlite', async () => {
     const Multiple = Schema.Struct({

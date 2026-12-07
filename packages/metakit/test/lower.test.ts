@@ -228,10 +228,15 @@ describe('a lowered transition agrees with the transition stepped as it is', () 
         const reference = compiled(s as never, i as never)
         agree(lowered(s as never, i as never), reference, s, `seed ${seed} step ${n}`)
         // The function in the process is the transition stepped as it is.
-        const direct = evaluateStep(transition, s as never, i as never, [undefined])
+        const changed: Array<ReadonlyArray<string>> = []
+        const direct = evaluateStep(transition, s as never, i as never, [undefined], write => {
+          changed.push(write.target)
+        })
         expect(Result.isSuccess(direct)).toBe(reference.ok)
-        if (Result.isSuccess(direct) && reference.ok)
+        if (Result.isSuccess(direct) && reference.ok) {
           expect(reference.state).toEqual(direct.success.state)
+          expect(reference.writes, 'the writes that changed the state').toEqual(changed)
+        }
       }
     }
   })
@@ -467,6 +472,16 @@ const interpreted = (value: unknown): unknown =>
         ? Object.fromEntries(Object.entries(value).map(([key, each]) => [key, interpreted(each)]))
         : value
 
+/** `value` with each keyed list, a page's table or a `Keyed`, as its rows beside a mark: whether a list is held by its key. */
+const holding = (value: unknown): unknown =>
+  Lowered.isTable(value) || Keyed.isKeyed(value)
+    ? { keyed: plain(value) }
+    : Array.isArray(value)
+      ? value.map(holding)
+      : typeof value === 'object' && value !== null
+        ? Object.fromEntries(Object.entries(value).map(([key, each]) => [key, holding(each)]))
+        : value
+
 /**
  * A walk of `definition` lowered: each message from a random state, the
  * printed step against the step in the process, and that against
@@ -489,10 +504,14 @@ const walk = async (
       agree(lowered(state as never, sent), reference, state, `seed ${seed} step ${n}`)
       const direct = Machine.dispatch(definition, interpreted(state) as never, sent)
       expect(Result.isSuccess(direct), `seed ${seed} step ${n} dispatch`).toBe(reference.ok)
-      if (Result.isSuccess(direct) && reference.ok)
+      if (Result.isSuccess(direct) && reference.ok) {
         expect(plain(direct.success.state), `seed ${seed} step ${n} dispatch`).toEqual(
           plain(reference.state),
         )
+        expect(holding(direct.success.state), `seed ${seed} step ${n} held by key`).toEqual(
+          holding(interpreted(reference.state)),
+        )
+      }
       if (Result.isFailure(direct) && !reference.ok)
         expect(direct.failure.why._tag, `seed ${seed} step ${n} dispatch`).toBe(reference.why._tag)
     }
@@ -554,12 +573,15 @@ const machineInput = (random: Random): unknown =>
 const Row = Schema.Struct({ id: Schema.String, q: Schema.Int })
 const Rows = Arr.keyed(Row, each => each.id)
 const Box = Schema.Struct({ lines: Rows, label: Schema.String })
+const HeldPhase = Schema.Union([
+  Schema.TaggedStruct('Open', { lines: Rows }),
+  Schema.TaggedStruct('Closed', {}),
+])
 const Held = Schema.Struct({
-  phase: Schema.Union([
-    Schema.TaggedStruct('Open', { lines: Rows }),
-    Schema.TaggedStruct('Closed', {}),
-  ]),
+  phase: HeldPhase,
+  sparePhase: HeldPhase,
   box: Box,
+  spare: Box,
   n: Schema.Int,
 })
 const RowsInput = Schema.Struct({ id: Schema.String, rows: Schema.Array(Row) })
@@ -582,6 +604,17 @@ const HeldMachine = Machine.make({
       apply: ({ state, input }) => [
         Transition.set(state.box, Rec.make(Box, { lines: input.rows, label: 'x' })),
       ],
+    }),
+    // A whole record and a whole variant copied from the state, where a page may hold their lists as plain arrays: each is held by key.
+    CopyBox: Transition.make({
+      state: Held,
+      input: RowsInput,
+      apply: ({ state }) => [Transition.set(state.box, state.spare)],
+    }),
+    CopyPhase: Transition.make({
+      state: Held,
+      input: RowsInput,
+      apply: ({ state }) => [Transition.set(state.phase, state.sparePhase)],
     }),
     CountOpen: Transition.make({
       state: Held,
@@ -622,6 +655,32 @@ const HeldMachine = Machine.make({
       when: ({ state, input }) =>
         Arr.any(openLines(state.phase, state.box.lines), row => Eq.is(row.id, input.id)),
       apply: ({ state }) => [Transition.set(state.n, 1)],
+    }),
+  },
+})
+// A field that may hold a list keyed by one field or by another: its Schema declares no one key.
+const Slot = Schema.Struct({ id: Schema.String, sku: Schema.String })
+const Either = Schema.Struct({
+  xs: Schema.Union([Arr.keyed(Slot, each => each.id), Arr.keyed(Slot, each => each.sku)]),
+  n: Schema.Int,
+})
+const EitherMachine = Machine.make({
+  state: Either,
+  transitions: {
+    Count: Transition.make({
+      state: Either,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(
+          state.n,
+          Arr.count(state.xs, () => true),
+        ),
+      ],
+    }),
+    Drop: Transition.make({
+      state: Either,
+      input: Schema.Struct({ id: Schema.String }),
+      apply: ({ state, input }) => [Transition.remove(state.xs, input.id)],
     }),
   },
 })
@@ -670,7 +729,31 @@ describe('a lowered machine agrees where a write holds a keyed list or enters a 
             { _tag: 'Closed' },
           ]),
         ),
+        // A copy source whose lists are plain arrays, as a page that never held them by key has them.
+        sparePhase: pick(random, [{ _tag: 'Open', lines: heldRows(random) }, { _tag: 'Closed' }]),
         box: { lines: Lowered.keyed('id', heldRows(random)), label: '' },
+        spare: { lines: heldRows(random), label: 's' },
+        n: int(random),
+      }),
+      machineInput,
+    )
+  })
+
+  it('a list a union field may hold keyed by either of two fields', async () => {
+    const slots = (random: Random) =>
+      [
+        ...new Set(
+          Array.from({ length: Math.floor(random() * 4) }, () => pick(random, ['a', 'b'])),
+        ),
+      ].map(id => ({ id, sku: `s-${id}` }))
+    await walk(
+      EitherMachine as never,
+      random => ({
+        xs: pick(random, [
+          Lowered.keyed('id', slots(random)),
+          Lowered.keyed('sku', slots(random)),
+          slots(random),
+        ]),
         n: int(random),
       }),
       machineInput,
@@ -905,6 +988,18 @@ describe('what lowering cannot write as plain code is refused, naming the part',
       /eq\.is of a keyed list/,
     ],
     [
+      // Its Schema declares two keys, so only a reader of a plain array may read the list.
+      'an operator of a list a union field may hold keyed by either of two fields',
+      () =>
+        Transition.make({
+          state: Either,
+          input: Schema.Struct({}),
+          when: ({ state }) => Eq.is(state.xs, state.xs),
+          apply: ({ state }) => [Transition.set(state.n, 1)],
+        }),
+      /eq.is of a keyed list/,
+    ],
+    [
       // H2: whole-struct write carrying both a keyed list and a declared Set.
       'a whole-struct write holding both a keyed list and a declared Set',
       () => {
@@ -965,5 +1060,23 @@ describe('the printed module', () => {
     })
     const text = Compile.source(Compile.transition(Increment))
     expect(text).toContain('add(read(at(state,"count")),1)')
+  })
+})
+
+describe('a Match with no fallback, lowered', () => {
+  it('names the subject as it was given in its refusal, a lone surrogate too, as it is evaluated', () => {
+    const compiled = Compile.transition(Label)
+    const state = { total: 0, label: null }
+    for (const word of ['c', '\ud800', 'a\ud800b', '']) {
+      const lowered = compiled(state as never, { word } as never)
+      const direct = evaluateStep(Label, state as never, { word } as never, [undefined])
+      if (lowered.ok || !Result.isFailure(direct)) throw new Error(`"${word}" should be refused`)
+      const [loweredWhy, directWhy] = [lowered.why, direct.failure.why]
+      if (loweredWhy._tag !== 'Evaluation' || directWhy._tag !== 'Evaluation') {
+        throw new Error(`"${word}" should fail in evaluation`)
+      }
+      expect(loweredWhy.refusal.detail).toBe(directWhy.refusal.detail)
+      expect(loweredWhy.refusal.detail).toContain(JSON.stringify(word))
+    }
   })
 })

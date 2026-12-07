@@ -40,6 +40,8 @@ export default [
       },
     ],
     tests,
+    survives:
+      'the inner + 0 is redundant: on Postgres the single emitter normalizeNegativeZero wraps every non-integer numeric result in + 0 (the text shows it doubled), and SQLite reads -x of 0.0 back as 0, so no reader sees -0 either way',
   },
   {
     name: 'H4: null.coalesce emits COALESCE(NULL, NULL) instead of bare NULL',

@@ -379,19 +379,31 @@ describe('SQL predicates agree with Expr.holds on Postgres and SQLite', () => {
     expect(where.text.match(/instr\(/g)).toHaveLength(1)
   })
 
-  it.each<[Sql.SqlDialect, number]>([
-    ['postgres', NaN],
-    ['sqlite', Infinity],
+  // The contribution is the rank itself, a sum over it (whose own refusal says nothing of a non-finite rank),
+  // or its square, which a finite rank can overflow to infinity (SQLite gives infinity where Postgres raises).
+  it.each<[Sql.SqlDialect, number, 'the rank' | 'the rank plus one' | 'the rank squared']>([
+    ['postgres', NaN, 'the rank'],
+    ['sqlite', Infinity, 'the rank'],
+    ['postgres', NaN, 'the rank plus one'],
+    ['sqlite', Infinity, 'the rank plus one'],
+    ['sqlite', 1e200, 'the rank squared'],
   ])(
-    '%s min does not hide a refused numeric contribution behind a valid minimum',
-    async (dialect, invalid) => {
+    '%s min does not hide a refused numeric contribution behind a valid minimum (%s of %s)',
+    async (dialect, invalid, contribution) => {
       const Scores = Relation.make(
         'Score.owner',
         Schema.Struct({ owner: Schema.String, rank: Schema.Number }),
       )
+      const plusOne = contribution === 'the rank plus one'
       const predicate = Eq.is(
-        Relation.min(r, Scores, score => score.rank),
-        0,
+        Relation.min(r, Scores, score =>
+          contribution === 'the rank squared'
+            ? Num.mul(score.rank, score.rank)
+            : plusOne
+              ? Num.add(score.rank, 1)
+              : score.rank,
+        ),
+        plusOne ? 1 : 0,
       )
       const scores = [
         { owner: 'big_pos', rank: invalid },
@@ -420,14 +432,16 @@ describe('SQL predicates agree with Expr.holds on Postgres and SQLite', () => {
         .sort()
       expect(expected).toEqual(['small_pos'])
       if (dialect === 'postgres') {
-        await pg.exec('CREATE TABLE scores (owner TEXT, rank DOUBLE PRECISION)')
+        await pg.exec(
+          'DROP TABLE IF EXISTS scores; CREATE TABLE scores (owner TEXT, rank DOUBLE PRECISION)',
+        )
         for (const { owner, rank } of scores) {
           await pg.query('INSERT INTO scores VALUES ($1, $2)', [owner, String(rank)])
         }
         const found = await pg.query<{ id: string }>(query, [...where.params])
         expect(found.rows.map(row => row.id)).toEqual(expected)
       } else {
-        db.exec('CREATE TABLE scores (owner TEXT, rank)')
+        db.exec('DROP TABLE IF EXISTS scores; CREATE TABLE scores (owner TEXT, rank)')
         const insert = db.prepare('INSERT INTO scores VALUES (?, ?)')
         for (const { owner, rank } of scores) {
           insert.run(owner, owner === 'small_neg' ? -(2n ** 63n) : rank)

@@ -19,6 +19,8 @@ export default [
       },
     ],
     tests,
+    survives:
+      'a number literal already carries its own cast (Value cast: operand), so typedArm only casts it twice (CAST($1::bigint AS bigint)); the arms of a fold meet no mismatch either way',
   },
   {
     // SQL's SET reads the old row; a step whose later write read an earlier one's value disagrees.
