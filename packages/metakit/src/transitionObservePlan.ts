@@ -44,11 +44,18 @@ const fallbackStructured = new WeakMap<KeySelectorShape, StructuredKey>()
 /** Project the single Schema-driven `HoldPlan` into a JSON-portable `ObservedPlan`. */
 const fromHoldPlan = (plan: HoldPlan): ObservedPlan | undefined =>
   HoldPlan.$match(plan, {
-    Option: ({ inner }): ObservedPlan => {
+    Option: ({ inner, onlyIfOption }): ObservedPlan => {
       const sub = Option.isSome(inner) ? fromHoldPlan(inner.value) : undefined
-      return sub === undefined ? { _tag: 'Option' } : { _tag: 'Option', inner: sub }
+      return {
+        _tag: 'Option',
+        ...(sub === undefined ? {} : { inner: sub }),
+        ...(onlyIfOption === true ? { onlyIfOption: true as const } : {}),
+      }
     },
-    Set: (): ObservedPlan => ({ _tag: 'Set' }),
+    Set: ({ element }): ObservedPlan => {
+      const sub = Option.isSome(element) ? fromHoldPlan(element.value) : undefined
+      return sub === undefined ? { _tag: 'Set' } : { _tag: 'Set', element: sub }
+    },
     Keyed: ({ field, structured, structuredRef, row, fallbackOnIllTyped }): ObservedPlan => {
       const innerRow = Option.isSome(row) ? fromHoldPlan(row.value) : undefined
       const fallback = fallbackOnIllTyped === true ? { fallbackOnIllTyped: true as const } : {}
@@ -254,8 +261,22 @@ const holdInterpKeyed = (
  */
 export const holdInterp = (value: unknown, plan: ObservedPlan): unknown => {
   switch (plan._tag) {
-    case 'Set':
-      return Array.isArray(value) ? new Set(value) : value
+    case 'Set': {
+      if (Array.isArray(value)) {
+        return new Set(plan.element === undefined ? value : holdInterpArray(value, plan.element))
+      }
+      if (value instanceof Set && plan.element !== undefined) {
+        const items: Array<unknown> = []
+        let changed = false
+        for (const item of value) {
+          const kept = holdInterp(item, plan.element)
+          if (!Object.is(kept, item)) changed = true
+          items.push(kept)
+        }
+        return changed ? new Set(items) : value
+      }
+      return value
+    }
     case 'Keyed':
       return holdInterpKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
         keyedFromRows(plan.field, rows),
@@ -275,14 +296,14 @@ export const holdInterp = (value: unknown, plan: ObservedPlan): unknown => {
       if (isPlainRecord(value)) {
         const keys = Object.keys(value)
         if (
-          (keys.length === 1 && isPlainNone(value)) ||
-          (keys.length === 2 && isJsonEffectNone(value))
+          (keys.length === 2 && isJsonEffectNone(value)) ||
+          (plan.onlyIfOption !== true && keys.length === 1 && isPlainNone(value))
         ) {
           return Option.none()
         }
         if (
-          (keys.length === 2 && isPlainSome(value)) ||
-          (keys.length === 3 && isJsonEffectSome(value))
+          (keys.length === 3 && isJsonEffectSome(value)) ||
+          (plan.onlyIfOption !== true && keys.length === 2 && isPlainSome(value))
         ) {
           const inner = plan.inner === undefined ? value.value : holdInterp(value.value, plan.inner)
           return Option.some(inner)

@@ -17,6 +17,7 @@ import {
   duplicate,
   hold,
   isEffectOption,
+  isExplicitOption,
   isJsonEffectOption,
   isOptionShape,
   isPlainOption,
@@ -130,7 +131,11 @@ const deleteAt = (
     isEffectOption(value) || (!hasPlan && isJsonEffectOption(value))
   const remove = (current: unknown, index: number, nodePlan: ObservedPlan | undefined): unknown => {
     const curPlan = resolveVariantPlan(nodePlan, current)
-    if (curPlan !== undefined && curPlan._tag === 'Option') {
+    if (
+      curPlan !== undefined &&
+      curPlan._tag === 'Option' &&
+      (curPlan.onlyIfOption !== true || isExplicitOption(current))
+    ) {
       throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
     }
     const key = segments[index]!

@@ -36,13 +36,18 @@ export const deleteAt = (
     throw new Error('[metakit] applyObserved: cannot delete the root state')
   }
   const remove = (current: unknown, index: number, nodePlan: ObservedPlan | undefined): unknown => {
+    const isOpt = Option.isOption(current)
     const curPlan = resolveVariantPlan(nodePlan, current)
-    if (curPlan !== undefined && curPlan._tag === 'Option') {
+    if (
+      curPlan !== undefined &&
+      curPlan._tag === 'Option' &&
+      (curPlan.onlyIfOption !== true || isOpt)
+    ) {
       throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
     }
     const key = segments[index]!
     if (index === segments.length - 1) {
-      if (!isPlainRecord(current) || Option.isOption(current)) {
+      if (!isPlainRecord(current) || isOpt) {
         throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
       }
       const record = current as Readonly<Record<string, unknown>>
@@ -77,12 +82,7 @@ export const deleteAt = (
       next[at] = nextChild
       return next
     }
-    if (
-      current === null ||
-      typeof current !== 'object' ||
-      Option.isOption(current) ||
-      !Object.hasOwn(current, key)
-    ) {
+    if (current === null || typeof current !== 'object' || isOpt || !Object.hasOwn(current, key)) {
       throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
     }
     const record = current as Readonly<Record<string, unknown>>

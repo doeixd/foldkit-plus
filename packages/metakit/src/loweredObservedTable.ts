@@ -42,8 +42,12 @@ export type ObservedPlan =
       readonly row?: ObservedPlan | undefined
       readonly fallbackOnIllTyped?: true | undefined
     }
-  | { readonly _tag: 'Set' }
-  | { readonly _tag: 'Option'; readonly inner?: ObservedPlan | undefined }
+  | { readonly _tag: 'Set'; readonly element?: ObservedPlan | undefined }
+  | {
+      readonly _tag: 'Option'
+      readonly inner?: ObservedPlan | undefined
+      readonly onlyIfOption?: true | undefined
+    }
   | { readonly _tag: 'Array'; readonly element: ObservedPlan }
   | {
       readonly _tag: 'Tuple'
@@ -487,8 +491,22 @@ const holdKeyed = (
  */
 export const hold = (value: unknown, plan: ObservedPlan): unknown => {
   switch (plan._tag) {
-    case 'Set':
-      return Array.isArray(value) ? new Set(value) : value
+    case 'Set': {
+      if (Array.isArray(value)) {
+        return new Set(plan.element === undefined ? value : holdArray(value, plan.element))
+      }
+      if (value instanceof Set && plan.element !== undefined) {
+        const items: Array<unknown> = []
+        let changed = false
+        for (const item of value) {
+          const kept = hold(item, plan.element)
+          if (!Object.is(kept, item)) changed = true
+          items.push(kept)
+        }
+        return changed ? new Set(items) : value
+      }
+      return value
+    }
     case 'Keyed':
       return holdKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
         keyedScalar(plan.field, rows),
@@ -498,6 +516,7 @@ export const hold = (value: unknown, plan: ObservedPlan): unknown => {
         keyedStructured(plan.selector, rows),
       )
     case 'Option': {
+      if (plan.onlyIfOption === true && !isExplicitOption(value)) return value
       const inner = unwrapSome(value)
       if (inner === NOT_SOME) {
         return isExplicitOption(value) ? { _tag: 'None' } : value
@@ -703,16 +722,16 @@ export const planAt = (
   switch (resolved._tag) {
     case 'Option': {
       if (resolved.inner === undefined) return undefined
-      const inner = unwrapSome(state)
+      const inner =
+        resolved.onlyIfOption === true && !isExplicitOption(state) ? NOT_SOME : unwrapSome(state)
       return inner === NOT_SOME ? undefined : planAt(resolved.inner, inner, path, index)
     }
     case 'Union': {
-      const inner = unwrapSome(state)
-      if (inner !== NOT_SOME) {
-        for (const member of resolved.members) {
-          if (member._tag === 'Option' && member.inner !== undefined) {
-            return planAt(member.inner, inner, path, index)
-          }
+      for (const member of resolved.members) {
+        if (member._tag === 'Option' && member.inner !== undefined) {
+          const inner =
+            member.onlyIfOption === true && !isExplicitOption(state) ? NOT_SOME : unwrapSome(state)
+          if (inner !== NOT_SOME) return planAt(member.inner, inner, path, index)
         }
       }
       break

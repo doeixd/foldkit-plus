@@ -222,7 +222,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'transitionObserveReplay.ts': {
-    'Option.isOption': heldValue(2, 'checks held Option values while replaying observed writes'),
+    'Option.isOption': heldValue(1, 'checks held Option values while replaying observed writes'),
   },
   'transitionObserveSchema.ts': {
     'Option.isOption': heldValue(

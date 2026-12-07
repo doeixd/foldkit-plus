@@ -239,7 +239,7 @@ export default [
     edits: [
       {
         file: table,
-        find: "    case 'Option': {\n      const inner = unwrapSome(value)\n      if (inner === NOT_SOME) {\n        return isExplicitOption(value) ? { _tag: 'None' } : value\n      }\n      const kept = plan.inner === undefined ? inner : hold(inner, plan.inner)\n      return isPlainOption(value) && Object.is(kept, inner) ? value : { _tag: 'Some', value: kept }\n    }",
+        find: "    case 'Option': {\n      if (plan.onlyIfOption === true && !isExplicitOption(value)) return value\n      const inner = unwrapSome(value)\n      if (inner === NOT_SOME) {\n        return isExplicitOption(value) ? { _tag: 'None' } : value\n      }\n      const kept = plan.inner === undefined ? inner : hold(inner, plan.inner)\n      return isPlainOption(value) && Object.is(kept, inner) ? value : { _tag: 'Some', value: kept }\n    }",
         replace: "    case 'Option':\n      return value",
       },
     ],

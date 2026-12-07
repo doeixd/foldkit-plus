@@ -28,7 +28,7 @@ export default [
     edits: [
       {
         file: plan,
-        find: "    Set: (): ObservedPlan => ({ _tag: 'Set' }),",
+        find: "    Set: ({ element }): ObservedPlan => {\n      const sub = Option.isSome(element) ? fromHoldPlan(element.value) : undefined\n      return sub === undefined ? { _tag: 'Set' } : { _tag: 'Set', element: sub }\n    },",
         replace: '    Set: () => undefined,',
       },
     ],
@@ -50,7 +50,7 @@ export default [
     edits: [
       {
         file: plan,
-        find: "    case 'Set':\n      return Array.isArray(value) ? new Set(value) : value",
+        find: "    case 'Set': {\n      if (Array.isArray(value)) {\n        return new Set(plan.element === undefined ? value : holdInterpArray(value, plan.element))\n      }\n      if (value instanceof Set && plan.element !== undefined) {\n        const items: Array<unknown> = []\n        let changed = false\n        for (const item of value) {\n          const kept = holdInterp(item, plan.element)\n          if (!Object.is(kept, item)) changed = true\n          items.push(kept)\n        }\n        return changed ? new Set(items) : value\n      }\n      return value\n    }",
         replace: "    case 'Set':\n      return value",
       },
     ],
@@ -95,7 +95,7 @@ export default [
     edits: [
       {
         file: table,
-        find: "    case 'Set':\n      return Array.isArray(value) ? new Set(value) : value",
+        find: "    case 'Set': {\n      if (Array.isArray(value)) {\n        return new Set(plan.element === undefined ? value : holdArray(value, plan.element))\n      }\n      if (value instanceof Set && plan.element !== undefined) {\n        const items: Array<unknown> = []\n        let changed = false\n        for (const item of value) {\n          const kept = hold(item, plan.element)\n          if (!Object.is(kept, item)) changed = true\n          items.push(kept)\n        }\n        return changed ? new Set(items) : value\n      }\n      return value\n    }",
         replace: "    case 'Set':\n      return value",
       },
     ],
@@ -218,7 +218,7 @@ export default [
     edits: [
       {
         file: lowered,
-        find: "    if (curPlan !== undefined && curPlan._tag === 'Option') {\n      throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)\n    }",
+        find: "    if (\n      curPlan !== undefined &&\n      curPlan._tag === 'Option' &&\n      (curPlan.onlyIfOption !== true || isExplicitOption(current))\n    ) {\n      throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)\n    }",
         replace: '',
       },
     ],
