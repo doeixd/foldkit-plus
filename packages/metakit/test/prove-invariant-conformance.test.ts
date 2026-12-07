@@ -172,9 +172,11 @@ const [, , OptionRecord] = row78.optionField.schemas
  * 2026-12-05 once every decline was named (K35), when the 9 `unnamed` were 6:
  * 5 counterexamples that do not replay and one field that may hold NaN.
  */
+// 2026-12-06 (prover soundness pass H4, H11): modelling non-NaN non-finite numbers as Float64
+// and refusing witness-free Tier 3 `False` raises `unsupported` 98 -> 100.
 const proverDeclines: Ceilings = {
   unsupported: [
-    98,
+    100,
     'an operator or a shape the solver does not lower: text beyond its length, a list of lists, a calendar operation, a fold over an unbounded `xs`, a Schema check it does not read',
   ],
   // Which counterexample Z3 gives can change between asks and runs: held by the most a run

@@ -136,10 +136,13 @@ const imprecise =
 const refused =
   'an operand may be null, absent, NaN, past the safe range or text holding a NUL, which evaluation refuses or reads as no value'
 const invariantDeclines: Ceilings = { imprecise: [2357, imprecise], refused: [1032, refused] }
+// 2026-12-06 (prover soundness pass H12): visibly dropping unsupported assumptions (strictReal `<`
+// and non-zone `assumeLeq`) turns vacuous refutations into `unsupported` (8 -> 28), shifting 2
+// goals from `refused` (845 -> 843) to `imprecise` (1724 -> 1726).
 const goalDeclines: Ceilings = {
-  imprecise: [1724, imprecise],
-  refused: [845, refused],
-  unsupported: [8, 'a Schema check of the field written that the checker does not read'],
+  imprecise: [1726, imprecise],
+  refused: [843, refused],
+  unsupported: [28, 'a Schema check of the field written that the checker does not read'],
 }
 
 /** `base`, or a fifth of the time `base` joined with an atom of one of `goalShapes`, and the shape it drew. */

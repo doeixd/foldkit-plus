@@ -482,28 +482,32 @@ const missing = Layer.succeed(Prove.Solver, {
 })
 
 describe('without a solver', () => {
-  it('Prove.transition keeps the False the synchronous check decided', async () => {
+  // H11: Prove.* never returns a bare, witness-free False; when Tier 3 refutes without a witness
+  // and no solver is available to build and replay one, the call fails with SolverUnavailableError.
+  it('Prove.transition requires the solver for a witness instead of returning bare False (H11)', async () => {
     expect(Verdict.isFalse(Abstract.checkTransition(Capped, Overflow))).toBe(true)
-    const verdict = await Effect.runPromise(
-      Prove.transition(Capped, Overflow).pipe(Effect.provide(missing)),
+    const outcome = await Effect.runPromise(
+      Effect.result(Prove.transition(Capped, Overflow).pipe(Effect.provide(missing))),
     )
-    expect(verdict._tag).toBe('False')
+    expect(Result.isFailure(outcome) && outcome.failure._tag).toBe('SolverUnavailableError')
   })
 
-  it('Prove.fn keeps the False the synchronous check decided', async () => {
-    const verdict = await Effect.runPromise(
-      Prove.fn(OddFive.returns(Schema.Number.check(NotFive))).pipe(Effect.provide(missing)),
+  it('Prove.fn requires the solver for a witness instead of returning bare False (H11)', async () => {
+    const outcome = await Effect.runPromise(
+      Effect.result(
+        Prove.fn(OddFive.returns(Schema.Number.check(NotFive))).pipe(Effect.provide(missing)),
+      ),
     )
-    expect(verdict._tag).toBe('False')
+    expect(Result.isFailure(outcome) && outcome.failure._tag).toBe('SolverUnavailableError')
   })
 
-  it('Prove.invariant keeps the False the synchronous check decided', async () => {
+  it('Prove.invariant requires the solver for a witness instead of returning bare False (H11)', async () => {
     const goal = Num.lt(Expr.lit(20), 10)
     expect(Verdict.isFalse(Abstract.checkInvariant(Capped, goal))).toBe(true)
-    const verdict = await Effect.runPromise(
-      Prove.invariant(Capped, goal).pipe(Effect.provide(missing)),
+    const outcome = await Effect.runPromise(
+      Effect.result(Prove.invariant(Capped, goal).pipe(Effect.provide(missing))),
     )
-    expect(verdict._tag).toBe('False')
+    expect(Result.isFailure(outcome) && outcome.failure._tag).toBe('SolverUnavailableError')
   })
 
   it('Prove.transition keeps the Unknown of a check no reader can read', async () => {

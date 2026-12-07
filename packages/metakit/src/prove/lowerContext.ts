@@ -136,7 +136,8 @@ export const declareVariables = ({
     if (info.sort === 'real') {
       const f64 = z3.Float.sort64()
       const made = z3.Float.const(name, f64)
-      if (!info.nan) guard(z3.Not(made.isNaN()))
+      // `nanReads` blocks Unsat whenever `info.nan` is true, so Float variables stay non-NaN here.
+      guard(z3.Not(made.isNaN()))
       if (info.finite) guard(z3.Not(made.isInf()))
       if (Option.isSome(info.min)) guard(made.ge(z3.Float.val(info.min.value, f64)))
       if (Option.isSome(info.max)) guard(made.le(z3.Float.val(info.max.value, f64)))

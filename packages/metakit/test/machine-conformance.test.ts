@@ -176,16 +176,19 @@ const unsupported =
   'a Schema check no reader reads bears on the write, a write into a union no member of which the solver says takes it, or an operation the solver does not lower'
 const noReplay =
   'a counterexample that does not replay: most break a filter or a check the solver does not read'
+// 2026-12-06 (prover soundness pass H11): never returning witness-free Tier 3 `False` turns
+// unlowerable/opaque broken arms into `Unknown` (`unsupported` 126 -> 132, `opaque` 2 -> 3,
+// `constantMachineDeclines.unsupported` 29 -> 35).
 const machineDeclines: Ceilings = {
-  unsupported: [126, unsupported],
+  unsupported: [132, unsupported],
   unreplayed: [14, noReplay],
   opaque: [
-    2,
+    3,
     'a counterexample that reads a term the solver holds opaque (text concatenated from a control character), which cannot replay',
   ],
 }
 const constantMachineDeclines: Ceilings = {
-  unsupported: [29, unsupported],
+  unsupported: [35, unsupported],
   unreplayed: [8, noReplay],
 }
 
@@ -207,9 +210,11 @@ const dayMachineShapes: ReadonlyArray<Shape> = [
  * and `time.*` refuse before null, so sampled arms that previously wrote null
  * now refuse cleanly).
  */
+// 2026-12-06 (prover soundness pass H11): never returning witness-free Tier 3 `False` raises
+// `unsupported` 16 -> 18 on unlowerable `time.addMonths` arms.
 const dayMachineDeclines: Ceilings = {
   unsupported: [
-    16,
+    18,
     "a write into a list whose checks or whose elements' checks no goal says, or a `Time` step the checker's intervals cannot bound",
   ],
   unreplayed: [1, noReplay],

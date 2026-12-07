@@ -128,10 +128,14 @@ const noReplay =
   'a counterexample that does not replay on an admitted environment: most break a filter the solver does not read'
 const opaque =
   'a counterexample that reads a term the solver holds opaque (text concatenated from a control character), which cannot replay'
+// 2026-12-06 (prover soundness pass H11, H12): visibly dropping unsupported `when` assumptions
+// and keeping the uncertain UTF-16 length band Unknown moves checker declines (614 -> 625,
+// 128 -> 129, 43 -> 42; constant 58 -> 70, 20 -> 19, 12 -> 10), and refusing witness-free
+// Tier 3 `False` raises `fnDeclines.unsupported` 58 -> 62 and `constantFnDeclines.unsupported` 13 -> 15.
 const checkerDeclines: Ceilings = {
-  unsupported: [614, checkerUnsupported],
-  imprecise: [128, checkerImprecise],
-  refused: [43, refused],
+  unsupported: [625, checkerUnsupported],
+  imprecise: [129, checkerImprecise],
+  refused: [42, refused],
 }
 const proverDeclines: Ceilings = {
   unsupported: [54, proverUnsupported],
@@ -140,20 +144,21 @@ const proverDeclines: Ceilings = {
 }
 const proverBehindChecker: Ceilings = {}
 const constantCheckerDeclines: Ceilings = {
-  unsupported: [58, checkerUnsupported],
-  imprecise: [20, checkerImprecise],
-  refused: [12, refused],
+  unsupported: [70, checkerUnsupported],
+  imprecise: [19, checkerImprecise],
+  refused: [10, refused],
 }
 const constantProverDeclines: Ceilings = {
-  unsupported: [30, proverUnsupported],
+  // 2026-12-06 (prover soundness pass H3/H11): unreadable wrapper checks on `state` block Z3 `True` via `gap` and witness-free Tier 3 `False` is removed, raising `unsupported` 30 -> 34.
+  unsupported: [34, proverUnsupported],
   // The most any run has given: 7, on two runs before K35 (one gave 4 and one 3 after it).
   unreplayed: [7, noReplay],
 }
 const constantProverBehindChecker: Ceilings = {}
 // On this seed the solver once ran out of time on one function, which then gave one fewer `unreplayed`.
-const fnDeclines: Ceilings = { unsupported: [58, proverUnsupported], unreplayed: [2, noReplay] }
+const fnDeclines: Ceilings = { unsupported: [62, proverUnsupported], unreplayed: [2, noReplay] }
 const constantFnDeclines: Ceilings = {
-  unsupported: [13, proverUnsupported],
+  unsupported: [15, proverUnsupported],
   refused: [10, 'the result compares a field that may hold NaN, which no reader orders'],
 }
 
@@ -206,10 +211,12 @@ const dayShapes: ReadonlyArray<Shape> = [
 /** Row 80's ceilings for them; the other kinds as above. Lowered 84 -> 67 on 2026-12-06 (expr core review H5: `arr.include`/`exclude` and `time.*` refuse before null, so sampled steps that previously wrote null now refuse cleanly). */
 const dayUnsupported =
   "a write into a list whose checks or elements' checks no goal says (a computed list, a length bound), or a `Time` step the checker's intervals cannot bound"
-const dayCheckerDeclines: Ceilings = { unsupported: [67, dayUnsupported], refused: [3, refused] }
+// 2026-12-06 (prover soundness pass H12): visibly dropping unsupported `when` assumptions raises `unsupported` 67 -> 68.
+const dayCheckerDeclines: Ceilings = { unsupported: [68, dayUnsupported], refused: [3, refused] }
 const dayProverDeclines: Ceilings = {
   // Lowered 18 -> 15 on 2026-12-06 (expr core review H5: `arr.include`/`exclude` and `time.*` refuse before null, matching the prover).
-  unsupported: [15, dayUnsupported],
+  // Raised 15 -> 22 on 2026-12-06 (prover soundness pass H11: removing witness-free Tier 3 `False` keeps unlowered `time.*` writes as `Unknown`).
+  unsupported: [22, dayUnsupported],
   unreplayed: [1, noReplay],
 }
 const dayProverBehindChecker: Ceilings = {}
@@ -272,11 +279,14 @@ const replaceCheckerDeclines: Ceilings = {
   ],
   refused: [5, refused],
 }
+// 2026-12-06 (prover soundness pass H11): refusing witness-free Tier 3 `False` turns an
+// unreplayable multi-schema variant refutation (#133) into `unreplayed` (0 -> 1).
 const replaceProverDeclines: Ceilings = {
   unsupported: [
     4,
     'a union whose variants give `draft` two Schemas, which the solver does not read, so neither a guard on its tag nor a write of `ph.draft`',
   ],
+  unreplayed: [1, noReplay],
 }
 const replaceProverBehindChecker: Ceilings = {}
 
@@ -663,8 +673,9 @@ const fnShapes = [
  * on Node 22 and 26 (the fix it found, 1072b688c, moved none on the old
  * draws), and `96d7d450d`, drawing them from the Schema, to 3, 53 and 4.
  */
+// 2026-12-06 (prover soundness pass H11): refusing witness-free Tier 3 `False` raises `unsupported` 53 -> 58.
 const shapeFnDeclines: Ceilings = {
-  unsupported: [53, proverUnsupported],
+  unsupported: [58, proverUnsupported],
   refused: [
     3,
     'the body may refuse (a month step past the calendar, a NUL put into a list) and the solver does not say where',

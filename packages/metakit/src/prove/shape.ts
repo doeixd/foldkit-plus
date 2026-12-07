@@ -224,67 +224,99 @@ const noBounds = {
 }
 
 /** Whether any value `ast` admits (recursing into structs, unions, options, and arrays) may hold NaN. */
-const astMayHoldNaN = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
-  if (seen.has(ast)) return true
-  seen.add(ast)
-  const kernel = absenceOf(ast)
-  return kernel.present.some(raw => {
-    const member = Option.getOrElse(
-      Option.map(Path.keyedListOf(raw), k => k.list as SchemaAST.AST),
-      () => Option.getOrElse(Option.map(Path.setListOf(raw), s => s.list as SchemaAST.AST), () => raw),
-    )
-    if (SchemaAST.isBoolean(member) || SchemaAST.isString(member)) return false
-    if (SchemaAST.isLiteral(member)) {
-      return typeof member.literal === 'number' && Number.isNaN(member.literal)
-    }
-    if (SchemaAST.isNumber(member)) {
-      return !isFiniteNumber(member) && Schema.is(Schema.make<Schema.Top>(member))(Number.NaN)
-    }
-    if (SchemaAST.isObjects(member)) {
-      return (
-        member.indexSignatures.length > 0 ||
-        member.propertySignatures.some(prop => astMayHoldNaN(prop.type, seen))
+const astMayHoldNaN = (
+  ast: SchemaAST.AST,
+  visiting = new Set<SchemaAST.AST>(),
+  memo = new Map<SchemaAST.AST, boolean>(),
+): boolean => {
+  const cached = memo.get(ast)
+  if (cached !== undefined) return cached
+  if (visiting.has(ast)) return true
+  visiting.add(ast)
+  try {
+    const kernel = absenceOf(ast)
+    const result = kernel.present.some(raw => {
+      const member = Option.getOrElse(
+        Option.map(Path.keyedListOf(raw), k => k.list as SchemaAST.AST),
+        () =>
+          Option.getOrElse(
+            Option.map(Path.setListOf(raw), s => s.list as SchemaAST.AST),
+            () => raw,
+          ),
       )
-    }
-    if (SchemaAST.isArrays(member)) {
-      return (
-        member.elements.some(el => astMayHoldNaN(el, seen)) ||
-        member.rest.some(el => astMayHoldNaN(el, seen))
-      )
-    }
-    if (SchemaAST.isUnion(member)) return member.types.some(t => astMayHoldNaN(t, seen))
-    return true
-  })
+      if (SchemaAST.isBoolean(member) || SchemaAST.isString(member)) return false
+      if (SchemaAST.isLiteral(member)) {
+        return typeof member.literal === 'number' && Number.isNaN(member.literal)
+      }
+      if (SchemaAST.isNumber(member)) {
+        return !isFiniteNumber(member) && Schema.is(Schema.make<Schema.Top>(member))(Number.NaN)
+      }
+      if (SchemaAST.isObjects(member)) {
+        return (
+          member.indexSignatures.length > 0 ||
+          member.propertySignatures.some(prop => astMayHoldNaN(prop.type, visiting, memo))
+        )
+      }
+      if (SchemaAST.isArrays(member)) {
+        return (
+          member.elements.some(el => astMayHoldNaN(el, visiting, memo)) ||
+          member.rest.some(el => astMayHoldNaN(el, visiting, memo))
+        )
+      }
+      if (SchemaAST.isUnion(member)) return member.types.some(t => astMayHoldNaN(t, visiting, memo))
+      return true
+    })
+    memo.set(ast, result)
+    return result
+  } finally {
+    visiting.delete(ast)
+  }
 }
 
 /** Whether every value `ast` admits (recursing into structs, unions, options, and arrays) is free of NUL text. */
-const astNulFree = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
-  if (seen.has(ast)) return false
-  seen.add(ast)
-  const kernel = absenceOf(ast)
-  return kernel.present.every(raw => {
-    const member = Option.getOrElse(
-      Option.map(Path.keyedListOf(raw), k => k.list as SchemaAST.AST),
-      () => Option.getOrElse(Option.map(Path.setListOf(raw), s => s.list as SchemaAST.AST), () => raw),
-    )
-    if (SchemaAST.isNumber(member) || SchemaAST.isBoolean(member)) return true
-    if (SchemaAST.isString(member)) return textChecksOf(member).nulFree
-    if (SchemaAST.isLiteral(member)) return !Node.holdsNul([member.literal])
-    if (SchemaAST.isObjects(member)) {
-      return (
-        member.indexSignatures.length === 0 &&
-        member.propertySignatures.every(prop => astNulFree(prop.type, seen))
+const astNulFree = (
+  ast: SchemaAST.AST,
+  visiting = new Set<SchemaAST.AST>(),
+  memo = new Map<SchemaAST.AST, boolean>(),
+): boolean => {
+  const cached = memo.get(ast)
+  if (cached !== undefined) return cached
+  if (visiting.has(ast)) return false
+  visiting.add(ast)
+  try {
+    const kernel = absenceOf(ast)
+    const result = kernel.present.every(raw => {
+      const member = Option.getOrElse(
+        Option.map(Path.keyedListOf(raw), k => k.list as SchemaAST.AST),
+        () =>
+          Option.getOrElse(
+            Option.map(Path.setListOf(raw), s => s.list as SchemaAST.AST),
+            () => raw,
+          ),
       )
-    }
-    if (SchemaAST.isArrays(member)) {
-      return (
-        member.elements.every(el => astNulFree(el, seen)) &&
-        member.rest.every(el => astNulFree(el, seen))
-      )
-    }
-    if (SchemaAST.isUnion(member)) return member.types.every(t => astNulFree(t, seen))
-    return false
-  })
+      if (SchemaAST.isNumber(member) || SchemaAST.isBoolean(member)) return true
+      if (SchemaAST.isString(member)) return textChecksOf(member).nulFree
+      if (SchemaAST.isLiteral(member)) return !Node.holdsNul([member.literal])
+      if (SchemaAST.isObjects(member)) {
+        return (
+          member.indexSignatures.length === 0 &&
+          member.propertySignatures.every(prop => astNulFree(prop.type, visiting, memo))
+        )
+      }
+      if (SchemaAST.isArrays(member)) {
+        return (
+          member.elements.every(el => astNulFree(el, visiting, memo)) &&
+          member.rest.every(el => astNulFree(el, visiting, memo))
+        )
+      }
+      if (SchemaAST.isUnion(member)) return member.types.every(t => astNulFree(t, visiting, memo))
+      return false
+    })
+    memo.set(ast, result)
+    return result
+  } finally {
+    visiting.delete(ast)
+  }
 }
 
 /** Read `ast` at `segments` into `shape`: every struct and field under it, with what may be null. */

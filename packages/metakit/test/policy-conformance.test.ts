@@ -108,8 +108,10 @@ const consistentDeclines: Ceilings = {
     "Tier 3 shows a rule dead or says nothing: it never shows one reachable, which is `Prove.policyConsistent`'s, so every rule a sample satisfies is left to it",
   ],
 }
+// 2026-12-06 (prover soundness pass H4): modelling non-NaN non-finite numbers as Float64
+// raises `unsupported` 30 -> 32 on mixed integer/float arithmetic.
 const proverDeclines: Ceilings = {
-  unsupported: [30, 'an operator or a Schema check the solver does not read'],
+  unsupported: [32, 'an operator or a Schema check the solver does not read'],
   // An ask cut short by the time budget leaves its first counterexample in place of a later
   // one, so this moved from 104 to 112 over seven runs of the old seed: 112 holds it.
   unreplayed: [

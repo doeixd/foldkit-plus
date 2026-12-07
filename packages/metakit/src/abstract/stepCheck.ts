@@ -23,6 +23,7 @@ import {
 import { collectFields, pathKey, takesAbsence, type FieldInfo } from './fields.js'
 import { normalize, normalizeWritten } from './normalize.js'
 import { hasWrapperChecks, isRecordWrite, readRecordWrite } from './recordFits.js'
+import { abstractOf } from './rowOf.js'
 import { takesExactly } from '../variantWrite.js'
 import { AbstractState } from './state.js'
 import { kleeneAnd, proved, refuted, undecided } from './support.js'
@@ -340,10 +341,18 @@ const recordFits = (
         `a record of no member of "${Path.format(target)}" is written`,
         Path.format(target),
       ),
-    branch: ({ cond }, then, otherwise) =>
-      !acceptsNull && !state.hasValue(cond)
+    branch: ({ cond }, then, otherwise) => {
+      const neverNull =
+        Node.$is('Call')(cond) &&
+        !Node.isForeign(cond.op) &&
+        (() => {
+          const row = abstractOf(cond.op, state)
+          return row._tag === 'Predicate' && row.neverNull
+        })()
+      return !acceptsNull && !neverNull && !state.hasValue(cond)
         ? state.unvalued(cond)
-        : unless('a branch of the value written whole may not fit, if it is taken', then, otherwise),
+        : unless('a branch of the value written whole may not fit, if it is taken', then, otherwise)
+    },
     match: ({ on, otherwise: matchOtherwise }, arms, otherwise) =>
       !acceptsNull && Option.isNone(matchOtherwise) && !state.hasValue(on)
         ? state.unvalued(on)
