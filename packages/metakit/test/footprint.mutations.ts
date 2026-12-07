@@ -150,7 +150,7 @@ export default [
   ),
   mutation(
     'the state paths a transition writes keep the state root',
-    'return writePaths({ must: under(writes.must), may: under(writes.may) })',
+    'return writePaths({ root: Root.State, must: under(writes.must), may: under(writes.may) })',
     'return writePaths(writes)',
   ),
 ]

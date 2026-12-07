@@ -258,6 +258,7 @@ describe('the records a step emits', () => {
   it('reads what each entry reads, its condition too', () => {
     // A record's fields are read where its condition holds; one with none, on every step.
     expect(Transition.footprint(Undone).reads).toEqual({
+      root: Graph.Root.Env,
       must: [
         ['state', 'todos', '*', 'id'],
         ['input', 'id'],

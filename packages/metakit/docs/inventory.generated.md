@@ -646,7 +646,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ReaderKind` | type |
 | `ReaderNode` | interface |
 | `Reads` | interface |
+| `Root` | const, type |
+| `RootMismatch` | interface |
 | `RowToModelLink` | interface |
+| `SameRoot` | type |
 | `Segment` | type |
 | `WriterKind` | type |
 | `WriterNode` | interface |
@@ -683,7 +686,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `covers` | const |
 | `minimizePaths` | const |
 | `pathsOverlap` | const |
-| `writesOverlapReads` | const |
 
 ## `@doeixd/metakit/graph/prune`
 

@@ -94,8 +94,12 @@ describe('Transition', () => {
     it('gives the reads of the state from the state, as its writes are', () => {
       const footprint = Transition.footprint(Transition.lift(child, Bump))
       expect(Graph.ofState(footprint)).toEqual({
-        reads: { must: [['child'], ['child', 'count']], may: Option.some([]) },
-        writes: { must: [['child', 'count']], may: [] },
+        reads: {
+          root: Graph.Root.State,
+          must: [['child'], ['child', 'count']],
+          may: Option.some([]),
+        },
+        writes: { root: Graph.Root.State, must: [['child', 'count']], may: [] },
       })
       expect(footprint.reads.must).toEqual([
         ['state', 'child'],

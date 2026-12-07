@@ -293,7 +293,7 @@ describe('the checker and the prover', () => {
 describe('footprints, Pairs, bundles and the codec', () => {
   it('see one write of the whole, which reads its fields’ values', () => {
     const footprint = Transition.footprint(open)
-    expect(footprint.writes).toEqual({ must: [['state', 'phase']], may: [] })
+    expect(footprint.writes).toEqual({ root: Graph.Root.Env, must: [['state', 'phase']], may: [] })
     expect(Graph.ofState(footprint).reads.must).toContainEqual(['saved'])
   })
 
