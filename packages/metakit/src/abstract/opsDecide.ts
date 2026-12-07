@@ -202,10 +202,10 @@ export const search = (op: Node.Op): PredicateOp => ({
   neverNull: false,
   measures: args => [lengthOf(args[0]!)],
   operandsFit: (args, state) => args.every(arg => isTextNode(state, arg)),
-  decide: (args, state) => {
+  decide: args => {
     const [text, part] = [args[0]!, args[1]!]
-    // The operands have values; only text holds the empty string without refusing ill-typed.
-    if (Node.$is('Lit')(part) && part.value === '' && isTextNode(state, text)) {
+    // `operandsFit` already ensures both operands are text; every text holds the empty string.
+    if (Node.$is('Lit')(part) && part.value === '') {
       return proved('concrete')
     }
     if (Node.$is('Lit')(text) && Node.$is('Lit')(part)) {

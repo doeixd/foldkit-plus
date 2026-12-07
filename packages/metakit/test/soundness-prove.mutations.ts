@@ -129,8 +129,8 @@ export default [
   mutation(
     'H10: Abstract search omits isTextNode check for empty prefix/substring',
     'abstract/opsDecide.ts',
-    `    if (Node.$is('Lit')(part) && part.value === '' && isTextNode(state, text)) {`,
-    `    if (Node.$is('Lit')(part) && part.value === '') {`,
+    `  operandsFit: (args, state) => args.every(arg => isTextNode(state, arg)),`,
+    `  operandsFit: () => true,`,
   ),
   // H11: UTF-16 length band in Abstract fits
   mutation(
