@@ -222,7 +222,7 @@ export const relatedSubquery = <S>(
     })
   switch (fold) {
     case 'any':
-      return Result.succeed(join([text('EXISTS '), select('1', [], '')]))
+      return Result.succeed(join([text('(EXISTS '), select('1', [], ''), text(')')]))
     case 'every':
       // No row whose test is not true: one that is null fails, as it does not pass.
       return Result.succeed(
@@ -230,6 +230,7 @@ export const relatedSubquery = <S>(
           onNone: () => text('TRUE'),
           onSome: test =>
             join([
+              text('('),
               text('NOT EXISTS (SELECT 1 FROM '),
               from,
               text(' WHERE '),
@@ -237,6 +238,7 @@ export const relatedSubquery = <S>(
               text(' AND NOT (('),
               test,
               text(') IS TRUE))'),
+              text(')'),
             ]),
         }),
       )

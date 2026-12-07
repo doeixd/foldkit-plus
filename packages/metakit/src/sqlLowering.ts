@@ -29,7 +29,13 @@ import {
   type LoweringContext,
 } from './sqlPieces.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
-import { unwrapGuardBody, matchAllowNull, isNullLit, operandKind } from './sqlShapes.js'
+import {
+  elementKind,
+  unwrapGuardBody,
+  matchAllowNull,
+  isNullLit,
+  operandKind,
+} from './sqlShapes.js'
 import { knownRefusal, absorb, matchTarget, eachRefusal } from './sqlRefusal.js'
 import { refuseAbsorbed } from './sqlOperandKinds.js'
 import {
@@ -107,16 +113,38 @@ export const lowerKept = (
     ),
   )
 
+const armKind = (node: Node.Node): string => {
+  const base = operandKind(node)
+  if (base !== 'unknown') return base
+  const element = elementKind(node)
+  return element === 'unknown' ? 'unknown' : `list:${element}`
+}
+
+const isStructPath = (node: Node.Node): boolean =>
+  Node.$is('Path')(node) && Option.exists(node.ast, holdsStruct)
+
 /**
  * Refuse a conditional whose arms are known to differ in kind (a number and
- * text): a SQL value has one type, so Postgres refuses the `CASE` and a cast
- * to a common type would change the value evaluation gives.
+ * text), mix lists with scalars, or carry an unknown kind: a SQL value has one
+ * type, so Postgres refuses the `CASE` and a cast to a common type would change
+ * the value evaluation gives.
  */
 const oneKind = (
   operator: string,
   arms: ReadonlyArray<Node.Node>,
 ): Result.Result<void, SqlUnsupportedError> => {
-  const kinds = new Set(arms.map(operandKind).filter(kind => kind !== 'null' && kind !== 'unknown'))
+  const nonNull = arms.map(armKind).filter(kind => kind !== 'null')
+  const hasList = nonNull.some(kind => kind.startsWith('list:'))
+  const kinds = new Set(
+    hasList && nonNull.every(kind => kind.startsWith('list:'))
+      ? nonNull.filter(kind => kind !== 'list:null')
+      : nonNull,
+  )
+  if (kinds.has('unknown') && kinds.size === 1 && !arms.some(isStructPath)) {
+    return unsupported(
+      `${operator}: its arms have an unknown kind of value, and a SQL value has one type`,
+    )
+  }
   return kinds.size > 1
     ? unsupported(
         `${operator}: its arms are different kinds of value (${[...kinds].join(', ')}), and a SQL value has one type`,
@@ -329,6 +357,28 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
     return unsupported(
       'rows.sum over related rows of a value that may hold a fraction: its total depends on the order of the rows, which SQL does not keep',
     )
+  }
+  if ((related.fold === 'min' || related.fold === 'max') && Option.isSome(rows.value)) {
+    const kind = operandKind(rows.value.value)
+    if (kind !== 'number' && kind !== 'null') {
+      return unsupported(
+        `rows.${related.fold} over related rows requires a numeric value, got ${kind}`,
+      )
+    }
+  }
+  if (related.fold === 'reduce') {
+    const claims = related.op?.claims
+    if (
+      related.op === undefined ||
+      claims?.commutative !== true ||
+      claims.associative !== true ||
+      claims.identity === undefined ||
+      claims.identity.side !== 'both'
+    ) {
+      return unsupported(
+        'rows.reduce over related rows requires an operation claiming commutative, associative, and a two-sided identity',
+      )
+    }
   }
   const quantified = related.fold === 'any' || related.fold === 'every'
   const each = eachContext(ctx, lowerEach, rows.binder)

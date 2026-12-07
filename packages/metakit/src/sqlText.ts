@@ -85,11 +85,15 @@ export const renderer = <D extends SqlDialect>(options: {
   const params: Array<SqlParam<D>> = []
   let aliasCount = 0
   const column = columnNames(options.column)
+  const relatedColumnNames = new Map<string, ReturnType<typeof columnNames>>()
   const foreign = options.foreign ?? lowerings()
   const relations = relationTables(options.relations ?? [])
   const render = (
     sql: Sql,
-    related?: { readonly alias: string },
+    related?: {
+      readonly alias: string
+      readonly column: ReturnType<typeof columnNames>
+    },
   ): Result.Result<string, SqlUnsupportedError> => {
     let text = ''
     for (const piece of sql) {
@@ -119,7 +123,7 @@ export const renderer = <D extends SqlDialect>(options: {
             ? Result.fail(
                 new SqlUnsupportedError({ reason: 'a related row is read outside its rows' }),
               )
-            : Result.succeed(`${quoteIdent(related.alias)}.${options.column(segments)}`),
+            : Result.map(related.column(segments), col => `${quoteIdent(related.alias)}.${col}`),
         Rows: piece => renderRows(piece, render),
       })
       if (Result.isFailure(part)) return part
@@ -131,7 +135,10 @@ export const renderer = <D extends SqlDialect>(options: {
     piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>,
     render: (
       sql: Sql,
-      related?: { readonly alias: string },
+      related?: {
+        readonly alias: string
+        readonly column: ReturnType<typeof columnNames>
+      },
     ) => Result.Result<string, SqlUnsupportedError>,
   ): Result.Result<string, SqlUnsupportedError> => {
     const outer = options.table
@@ -172,7 +179,12 @@ export const renderer = <D extends SqlDialect>(options: {
             `${quoteIdent(alias)}.${quoteIdent(fk)} = ${quoteIdent(outer)}.${quoteIdent(pkCols[i]!)}`,
         )
         .join(' AND ')
-      const relCtx = { alias }
+      let relColumn = selfRef ? column : relatedColumnNames.get(related.table)
+      if (relColumn === undefined) {
+        relColumn = columnNames(options.column)
+        relatedColumnNames.set(related.table, relColumn)
+      }
+      const relCtx = { alias, column: relColumn }
       const body = (part: Option.Option<Sql>) =>
         Option.match(part, {
           onNone: () => Result.succeed(Option.none<string>()),
@@ -189,8 +201,11 @@ export const renderer = <D extends SqlDialect>(options: {
         if (Option.isNone(rowValue)) {
           return unsupported('rows.reduce over related rows has no value to fold')
         }
-        const identity = op.claims?.identity?.value
-        return Result.flatMap(literal(identity), idPieces =>
+        const identity = op.claims?.identity
+        if (identity === undefined) {
+          return unsupported('rows.reduce over related rows has no identity')
+        }
+        return Result.flatMap(literal(identity.value), idPieces =>
           Result.flatMap(
             foreign.renderAggregate(
               options.dialect,

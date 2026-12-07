@@ -126,11 +126,16 @@ const renderer = (
     return colName !== undefined ? sql.raw(`${quoteIdent(alias)}.${quoteIdent(colName)}`) : col
   }
   const key = columnNames(segments => segments.join('_'))
+  const relatedColumnNames = new Map<Table, ReturnType<typeof columnNames>>()
   const column = (segments: ReadonlyArray<string>): Result.Result<string, SqlUnsupportedError> =>
     Result.flatMap(key(segments), name => Result.map(columnOf(columns, name), () => name))
   const render = (
     pieces: Sql,
-    related?: { readonly rel: DrizzleRelation; readonly alias?: string },
+    related?: {
+      readonly rel: DrizzleRelation
+      readonly key: ReturnType<typeof columnNames>
+      readonly alias?: string
+    },
   ): Result.Result<SQL, SqlUnsupportedError> => {
     const chunks: Array<SQLChunk> = []
     for (const piece of pieces) {
@@ -162,8 +167,10 @@ const renderer = (
             ? Result.fail(
                 new SqlUnsupportedError({ reason: 'a related row is read outside its rows' }),
               )
-            : Result.map(columnOf(getTableColumns(related.rel.table), segments.join('_')), col =>
-                related.alias === undefined ? col : aliasedCol(col, related.alias),
+            : Result.flatMap(related.key(segments), name =>
+                Result.map(columnOf(getTableColumns(related.rel.table), name), col =>
+                  related.alias === undefined ? col : aliasedCol(col, related.alias),
+                ),
               ),
         Rows: piece => renderRows(piece),
       })
@@ -205,7 +212,13 @@ const renderer = (
           }),
         )
       }
-      const relCtx = alias === undefined ? { rel: related } : { rel: related, alias }
+      let relKey = selfRef ? key : relatedColumnNames.get(related.table)
+      if (relKey === undefined) {
+        relKey = columnNames(segments => segments.join('_'))
+        relatedColumnNames.set(related.table, relKey)
+      }
+      const relCtx =
+        alias === undefined ? { rel: related, key: relKey } : { rel: related, key: relKey, alias }
       const body = (part: Option.Option<Sql>) =>
         Option.match(part, {
           onNone: () => Result.succeed(Option.none<SQL>()),
@@ -219,8 +232,11 @@ const renderer = (
         if (Option.isNone(rowValue)) {
           return unsupported('rows.reduce over related rows has no value to fold')
         }
-        const identity = op.claims?.identity?.value
-        return Result.flatMap(literal(identity), idPieces =>
+        const identity = op.claims?.identity
+        if (identity === undefined) {
+          return unsupported('rows.reduce over related rows has no identity')
+        }
+        return Result.flatMap(literal(identity.value), idPieces =>
           Result.flatMap(
             foreign.renderAggregate(
               options.dialect,
