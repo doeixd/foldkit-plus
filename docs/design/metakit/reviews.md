@@ -113,3 +113,4 @@ Work built without the review its kind needs. It is not counted as done until th
 - **Soundness pass, footprints, third (fresh, after fixes)**: 2026-12-06 by Gemini 4 Neon, 4 Highs ([report](./probes/soundness-footprints3-2026-12-06.md)); this is the gate for W12 item 3: it may start only if this pass found 0 Highs.
 - ~~**Cold reader: `docs/guides/optimization.md`**~~ (written 2026-12-06): cold read ran on 2026-12-06 and its findings were fixed ([cold reads probe](./probes/cold-reads-2026-12-06.md#docsguidesoptimizationmd)).
 - **Soundness pass, the machine core, second (fresh, after fixes)**: 2026-12-06 by Gemini 4 Neon, 12 Highs ([report](./probes/soundness-machine2-2026-12-06.md)).
+- **Soundness pass, the SQL and Drizzle readers, second (fresh, after fixes)**: 2026-12-06 by Gemini 4 Neon, 11 Highs ([report](./probes/soundness-sql2-2026-12-06.md)).
