@@ -273,37 +273,77 @@ const astMayHoldNul = (ast: SchemaAST.AST): boolean =>
         member.literal.includes('\u0000')),
   )
 
+const astMayBeNaN = (ast: SchemaAST.AST): boolean =>
+  present(ast).some(member => SchemaAST.isNumber(member) && !isFiniteNumber(member))
+
+const astProvenNoNul = (ast: SchemaAST.AST): boolean => {
+  const members = present(ast)
+  return (
+    members.length > 0 &&
+    members.every(
+      member =>
+        isText(member) ||
+        (SchemaAST.isLiteral(member) &&
+          typeof member.literal === 'string' &&
+          !member.literal.includes('\u0000')),
+    )
+  )
+}
+
+const astProvenFinite = (ast: SchemaAST.AST): boolean => {
+  const members = present(ast)
+  return (
+    members.length > 0 &&
+    members.every(
+      member =>
+        isFiniteNumber(member) ||
+        (SchemaAST.isLiteral(member) &&
+          typeof member.literal === 'number' &&
+          Number.isFinite(member.literal)),
+    )
+  )
+}
+
+const foreignMayHoldNul = (op: Node.ForeignOp): boolean =>
+  op.returns === 'text' && (op.result === undefined || !astProvenNoNul(op.result.ast))
+
+const foreignMayBeNaN = (op: Node.ForeignOp): boolean =>
+  op.returns === 'number' && (op.result === undefined || !astProvenFinite(op.result.ast))
+
 /** Whether `node` can evaluate to text holding a NUL character on SQLite. */
 export const mayHoldNul = (node: Node.Node): boolean =>
   Node.$match(node, {
     Lit: () => false,
-    Path: ({ ast }) => Option.exists(ast, astMayHoldNul),
+    Path: ({ ast }) => Option.match(ast, { onNone: () => true, onSome: astMayHoldNul }),
     Call: ({ op, args }) =>
-      (op.returns === 'operand' || (Node.isForeign(op) && op.returns === 'text')) &&
-      args.some(mayHoldNul),
+      Node.isForeign(op)
+        ? foreignMayHoldNul(op)
+        : op.returns === 'operand' && args.some(mayHoldNul),
     If: ({ then, otherwise }) => mayHoldNul(then) || mayHoldNul(otherwise),
     Match: ({ cases, otherwise }) =>
       cases.some(([, branch]) => mayHoldNul(branch)) || Option.exists(otherwise, mayHoldNul),
     Opaque: () => false,
-    Rows: ({ fold: { id: fold }, value }) =>
-      (fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul),
+    Rows: ({ fold: { id: fold }, value, op }) =>
+      ((fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul)) ||
+      (fold === 'reduce' && op !== undefined && foreignMayHoldNul(op)),
   })
 
 /** Whether `node` can evaluate to NaN on Postgres. */
 export const mayBeNaN = (node: Node.Node): boolean =>
   Node.$match(node, {
     Lit: () => false,
-    Path: ({ ast }) =>
-      Option.exists(ast, value =>
-        present(value).some(member => SchemaAST.isNumber(member) && !isFiniteNumber(member)),
-      ),
-    Call: ({ op, args }) => !Node.isForeign(op) && op.returns === 'operand' && args.some(mayBeNaN),
+    Path: ({ ast }) => Option.match(ast, { onNone: () => true, onSome: astMayBeNaN }),
+    Call: ({ op, args }) =>
+      Node.isForeign(op)
+        ? foreignMayBeNaN(op)
+        : op.returns === 'operand' && args.some(mayBeNaN),
     If: ({ then, otherwise }) => mayBeNaN(then) || mayBeNaN(otherwise),
     Match: ({ cases, otherwise }) =>
       cases.some(([, branch]) => mayBeNaN(branch)) || Option.exists(otherwise, mayBeNaN),
     Opaque: () => false,
-    Rows: ({ fold: { id: fold }, value }) =>
-      (fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN),
+    Rows: ({ fold: { id: fold }, value, op }) =>
+      ((fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN)) ||
+      (fold === 'reduce' && op !== undefined && foreignMayBeNaN(op)),
   })
 
 export const integerArithmetic = (args: ReadonlyArray<Node.Node>): boolean =>

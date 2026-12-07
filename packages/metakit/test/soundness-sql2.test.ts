@@ -38,6 +38,9 @@ import {
 } from '@doeixd/metakit'
 import * as Domain from '@doeixd/metakit/domain'
 import * as Drizzle from '@doeixd/metakit/drizzle'
+import * as Operation from '@doeixd/metakit/operation'
+import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
+import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
 
 const dialects = ['sqlite', 'postgres'] as const
@@ -392,5 +395,260 @@ describe('H1: num.neg widens Postgres int4 inside conditionals under covered pos
     }
   })
 })
+
+describe('H2: mayHoldNul screens SQLite NUL on untyped paths, foreign text ops, and Rows.reduce returning text', () => {
+  const MakeChar = Operation.define({
+    id: 'test.makeChar',
+    version: 1,
+    args: [Schema.Int],
+    returns: Schema.String,
+    nulls: 'strict',
+  })
+  const JoinText = Operation.define({
+    id: 'test.joinText',
+    version: 1,
+    args: [Schema.String, Schema.String],
+    returns: Schema.String,
+    nulls: 'strict',
+    claims: { commutative: true, associative: true, identity: { value: '', side: 'both' } },
+  })
+  const foreign = lowerings(
+    lowering(MakeChar, { sqlite: n => piece`char(${n})` }),
+    lowering(JoinText, {
+      sqlite: (a, b) => piece`(${a} || ${b})`,
+      aggregate: { sqlite: x => piece`group_concat(${x}, '')` },
+    }),
+  )
+  const impls: Expr.ForeignImplementations = {
+    'test.makeChar@1': { run: ([n]) => String.fromCharCode(Number(n)) },
+    'test.joinText@1': { run: ([a, b]) => `${String(a)}${String(b)}` },
+  }
+
+  it('screens NUL on untyped paths, foreign text calls, and related reduce returning text on SQLite', async () => {
+    lite.exec(`DROP TABLE IF EXISTS "h2_owners"; DROP TABLE IF EXISTS "h2_parts";`)
+    lite.exec(`CREATE TABLE "h2_owners" ("id" TEXT PRIMARY KEY, "s" TEXT)`)
+    lite.exec(`CREATE TABLE "h2_parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "s" TEXT)`)
+    lite.prepare(`INSERT INTO "h2_owners" VALUES (?, ?)`).run('o_nul', 'a\u0000b')
+    lite.prepare(`INSERT INTO "h2_owners" VALUES (?, ?)`).run('o_ok', 'ab')
+    lite.prepare(`INSERT INTO "h2_parts" VALUES (?, ?, ?)`).run('p1', 'o_nul', 'a\u0000b')
+    lite.prepare(`INSERT INTO "h2_parts" VALUES (?, ?, ?)`).run('p2', 'o_ok', 'ab')
+
+    // 1. Untyped path
+    const untyped = Path.of<{ readonly row: { readonly id: string; readonly s: string } }>().row
+    const swUntyped = Str.startsWith(untyped.s, 'a')
+    expect(Result.isFailure(Expr.evalResult(swUntyped, { row: { id: 'o_nul', s: 'a\u0000b' } }))).toBe(true)
+    const w1 = Result.getOrThrow(Sql.toWhere(swUntyped, { dialect: 'sqlite' }))
+    const got1 = lite
+      .prepare(`SELECT "id" FROM "h2_owners" WHERE ${w1.text} ORDER BY "id"`)
+      .all(...w1.params)
+      .map(r => r['id'])
+    expect(got1).toEqual(['o_ok'])
+
+    const lenUntyped = Str.len(untyped.s)
+    const v1 = Result.getOrThrow(Sql.toValue(lenUntyped, { dialect: 'sqlite' }))
+    const val1 = lite
+      .prepare(`SELECT "id", ${v1.text} AS "v" FROM "h2_owners" ORDER BY "id"`)
+      .all(...v1.params)
+    expect(val1.map(r => [r['id'], r['v']])).toEqual([
+      ['o_nul', null],
+      ['o_ok', 2],
+    ])
+
+    // 2. Foreign op returning Schema.String
+    const callChar = MakeChar(0)
+    const swChar = Str.startsWith(callChar, '')
+    expect(Result.isFailure(Expr.evalResult(swChar, {}, { foreign: impls }))).toBe(true)
+    const w2 = Result.getOrThrow(Sql.toWhere(swChar, { dialect: 'sqlite', foreign }))
+    const got2 = lite
+      .prepare(`SELECT "id" FROM "h2_owners" WHERE ${w2.text} ORDER BY "id"`)
+      .all(...w2.params)
+    expect(got2).toEqual([])
+
+    const v2 = Result.getOrThrow(Sql.toValue(Str.len(callChar), { dialect: 'sqlite', foreign }))
+    const val2 = lite.prepare(`SELECT ${v2.text} AS "v"`).get(...v2.params)
+    expect(val2?.['v']).toBeNull()
+
+    // 3. Relation.reduce returning Schema.String (Sql.toWhere + Drizzle.toWhere)
+    const Owner = Schema.Struct({ id: Schema.String, s: Schema.String })
+    const Part = Schema.Struct({ id: Schema.String, ownerId: Schema.String, s: Schema.String })
+    const Parts = Relation.make('H2Part.ownerId', Part)
+    const { row } = Path.forEnv({ row: Owner })
+    const redPred = Str.startsWith(
+      Relation.reduce(row, Parts, JoinText, p => p.s),
+      'a',
+    )
+    expect(
+      Result.isFailure(
+        Expr.evalResult(
+          redPred,
+          {
+            row: {
+              id: 'o_nul',
+              s: 'a\u0000b',
+              '<H2Part.ownerId': { rows: [{ id: 'p1', ownerId: 'o_nul', s: 'a\u0000b' }], whole: true },
+            },
+          },
+          { foreign: impls },
+        ),
+      ),
+    ).toBe(true)
+
+    const w3 = Result.getOrThrow(
+      Sql.toWhere(redPred, {
+        dialect: 'sqlite',
+        foreign,
+        table: 'h2_owners',
+        relations: [[Parts, { table: 'h2_parts', foreignKey: 'owner_id' }]],
+      }),
+    )
+    const got3 = lite
+      .prepare(`SELECT "id" FROM "h2_owners" WHERE ${w3.text} ORDER BY "id"`)
+      .all(...w3.params)
+      .map(r => r['id'])
+    expect(got3).toEqual(['o_ok'])
+
+    const sqOwners = sqliteTable('h2_owners', { id: sqText('id').primaryKey(), s: sqText('s') })
+    const sqParts = sqliteTable('h2_parts', {
+      id: sqText('id').primaryKey(),
+      ownerId: sqText('owner_id'),
+      s: sqText('s'),
+    })
+    const dr3 = Result.getOrThrow(
+      Drizzle.toWhere(redPred, sqOwners, {
+        dialect: 'sqlite',
+        foreign,
+        relations: [[Parts, { table: sqParts, foreignKey: sqParts.ownerId }]],
+      }),
+    )
+    const orm = drizzleSqlite({ client: lite })
+    const drGot3 = await orm.select({ id: sqOwners.id }).from(sqOwners).where(dr3)
+    expect(drGot3.map(r => r.id)).toEqual(['o_ok'])
+  })
+})
+
+describe('H3: mayBeNaN screens Postgres NaN on untyped paths, foreign number ops, and Rows.reduce returning number', () => {
+  const MakeNum = Operation.define({
+    id: 'test.makeNum',
+    version: 1,
+    args: [Schema.String],
+    returns: Schema.Number,
+    nulls: 'strict',
+  })
+  const SumNum = Operation.define({
+    id: 'test.sumNum',
+    version: 1,
+    args: [Schema.Number, Schema.Number],
+    returns: Schema.Number,
+    nulls: 'strict',
+    claims: { commutative: true, associative: true, identity: { value: 0, side: 'both' } },
+  })
+  const foreign = lowerings(
+    lowering(MakeNum, { postgres: s => piece`CAST(${s} AS DOUBLE PRECISION)` }),
+    lowering(SumNum, {
+      postgres: (a, b) => piece`(${a} + ${b})`,
+      aggregate: { postgres: x => piece`SUM(${x})` },
+    }),
+  )
+  const impls: Expr.ForeignImplementations = {
+    'test.makeNum@1': { run: ([s]) => Number(s) },
+    'test.sumNum@1': { run: ([a, b]) => Number(a) + Number(b) },
+  }
+
+  it('screens NaN on untyped paths, foreign numeric calls, and related reduce returning number on Postgres', async () => {
+    await pg.exec(`DROP TABLE IF EXISTS "h3_owners"; DROP TABLE IF EXISTS "h3_parts";`)
+    await pg.exec(`CREATE TABLE "h3_owners" ("id" TEXT PRIMARY KEY, "n" DOUBLE PRECISION)`)
+    await pg.exec(
+      `CREATE TABLE "h3_parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" DOUBLE PRECISION)`,
+    )
+    await pg.query(`INSERT INTO "h3_owners" VALUES ('o_nan', 'NaN'::float8), ('o_ok', 5)`)
+    await pg.query(
+      `INSERT INTO "h3_parts" VALUES ('p1', 'o_nan', 'NaN'::float8), ('p2', 'o_ok', 5)`,
+    )
+
+    // 1. Untyped path
+    const untyped = Path.of<{ readonly row: { readonly id: string; readonly n: number } }>().row
+    const pred1 = Bool.not(Ord.lt(untyped.n, 1))
+    expect(Result.isFailure(Expr.evalResult(pred1, { row: { id: 'o_nan', n: Number.NaN } }))).toBe(true)
+    const w1 = Result.getOrThrow(Sql.toWhere(pred1, { dialect: 'postgres' }))
+    const got1 = await pg.query<{ id: string }>(
+      `SELECT "id" FROM "h3_owners" WHERE ${w1.text} ORDER BY "id"`,
+      [...w1.params],
+    )
+    expect(got1.rows.map(r => r.id)).toEqual(['o_ok'])
+
+    // 2. Foreign op returning Schema.Number
+    const eqNan = Eq.equals(MakeNum('NaN'), MakeNum('NaN'))
+    expect(Result.isFailure(Expr.evalResult(eqNan, {}, { foreign: impls }))).toBe(true)
+    const w2 = Result.getOrThrow(Sql.toWhere(eqNan, { dialect: 'postgres', foreign }))
+    const got2 = await pg.query<{ id: string }>(
+      `SELECT "id" FROM "h3_owners" WHERE ${w2.text} ORDER BY "id"`,
+      [...w2.params],
+    )
+    expect(got2.rows).toEqual([])
+
+    const v2 = Result.getOrThrow(Sql.toValue(eqNan, { dialect: 'postgres', foreign }))
+    const val2 = await pg.query<{ v: unknown }>(`SELECT ${v2.text} AS "v"`, [...v2.params])
+    expect(val2.rows[0]?.v).toBeNull()
+
+    // 3. Relation.reduce returning Schema.Number (Sql.toWhere + Drizzle.toWhere)
+    const Owner = Schema.Struct({ id: Schema.String, n: Schema.Number })
+    const Part = Schema.Struct({ id: Schema.String, ownerId: Schema.String, n: Schema.Number })
+    const Parts = Relation.make('H3Part.ownerId', Part)
+    const { row } = Path.forEnv({ row: Owner })
+    const redPred = Bool.not(
+      Ord.lt(
+        Relation.reduce(row, Parts, SumNum, p => p.n),
+        1,
+      ),
+    )
+    expect(
+      Result.isFailure(
+        Expr.evalResult(
+          redPred,
+          {
+            row: {
+              id: 'o_nan',
+              n: Number.NaN,
+              '<H3Part.ownerId': { rows: [{ id: 'p1', ownerId: 'o_nan', n: Number.NaN }], whole: true },
+            },
+          },
+          { foreign: impls },
+        ),
+      ),
+    ).toBe(true)
+
+    const w3 = Result.getOrThrow(
+      Sql.toWhere(redPred, {
+        dialect: 'postgres',
+        foreign,
+        table: 'h3_owners',
+        relations: [[Parts, { table: 'h3_parts', foreignKey: 'owner_id' }]],
+      }),
+    )
+    const got3 = await pg.query<{ id: string }>(
+      `SELECT "id" FROM "h3_owners" WHERE ${w3.text} ORDER BY "id"`,
+      [...w3.params],
+    )
+    expect(got3.rows.map(r => r.id)).toEqual(['o_ok'])
+
+    const pgOwners = pgTable('h3_owners', { id: pgText('id').primaryKey(), n: pgDouble('n') })
+    const pgParts = pgTable('h3_parts', {
+      id: pgText('id').primaryKey(),
+      ownerId: pgText('owner_id'),
+      n: pgDouble('n'),
+    })
+    const dr3 = Result.getOrThrow(
+      Drizzle.toWhere(redPred, pgOwners, {
+        dialect: 'postgres',
+        foreign,
+        relations: [[Parts, { table: pgParts, foreignKey: pgParts.ownerId }]],
+      }),
+    )
+    const orm = drizzlePg({ client: pg })
+    const drGot3 = await orm.select({ id: pgOwners.id }).from(pgOwners).where(dr3)
+    expect(drGot3.map(r => r.id)).toEqual(['o_ok'])
+  })
+})
+
 
 

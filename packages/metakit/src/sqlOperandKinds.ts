@@ -65,6 +65,8 @@ export const kindsOf = (
   const list = args[1]!
   const candidates: ReadonlyArray<unknown> =
     Node.$is('Lit')(list) && Array.isArray(list.value) ? list.value : []
-  if (candidates.every(value => value === null || value === undefined)) return []
+  if (candidates.every(value => value === null || value === undefined)) {
+    return id === 'eq.in' ? [named(args[0]!)] : []
+  }
   return [named(args[0]!), ...candidates.map(value => named(Node.Lit({ value })))]
 }
