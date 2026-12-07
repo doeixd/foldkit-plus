@@ -473,7 +473,15 @@ export const eachAt = <
       )
     }
   }
-  return {
+  const placement: Placement = {
+    at: list.segments,
+    state,
+    machine: child as Machine<unknown, Readonly<Record<string, unknown>>>,
+    tag: '',
+    each: true,
+    key: Option.some(key),
+  }
+  const lifted: EachLifted<Outer, K, unknown, Transitions> = {
     transitions: Object.fromEntries(
       Object.entries(child.transitions).map(([tag, transition]) => [
         tag,
@@ -489,14 +497,7 @@ export const eachAt = <
                 transition as Transition.Transition<Child, unknown, unknown, unknown>,
                 tag,
               ),
-              {
-                at: list.segments,
-                state,
-                machine: child as Machine<unknown, Readonly<Record<string, unknown>>>,
-                tag,
-                each: true,
-                key: Option.some(key),
-              },
+              { ...placement, tag },
             ),
           ),
           tag,
@@ -504,4 +505,6 @@ export const eachAt = <
       ]),
     ) as EachLifted<Outer, K, unknown, Transitions>['transitions'],
   }
+  Object.defineProperty(lifted, Symbol.for('metakit/Machine.places'), { value: [placement] })
+  return lifted
 }

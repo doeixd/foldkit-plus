@@ -84,7 +84,8 @@ export default [
       {
         file: fold,
         find: '    if (Option.isSome(compiled)) {\n      fieldHolds.set(field, compiled.value)\n    }',
-        replace: '    if (false && Option.isSome(compiled)) {\n      fieldHolds.set(field, compiled.value)\n    }',
+        replace:
+          '    if (false && Option.isSome(compiled)) {\n      fieldHolds.set(field, compiled.value)\n    }',
       },
     ],
     tests,

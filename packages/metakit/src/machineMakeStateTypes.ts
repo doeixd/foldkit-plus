@@ -18,7 +18,7 @@ import type {
   StateValue,
 } from './machineMakeStateShapeTypes.js'
 import type { Phase, PhaseTransition } from './machinePhaseTypes.js'
-import type { AnyTransition, Arms, lowerStates, Machine } from './machineTypes.js'
+import type { AnyTransition, Arms, lowerStates, Machine, Placement } from './machineTypes.js'
 import type { ExprInput } from './ops/core.js'
 import type { Path, PathAccessor, Read } from './path.js'
 import type { NoSupplied, TransitionEnv } from './transitionShape.js'
@@ -80,6 +80,7 @@ export interface States<Shape extends StateShape, Spec extends StatesSpec> {
       readonly state: Schema.Top
       readonly start?: unknown
       readonly transitions: Readonly<Record<string, AnyTransition<unknown>>>
+      readonly places?: ReadonlyArray<Placement>
     }) => AnyMachine,
   ) => AnyMachine & { readonly states: StateRefs<StateShape> }
 }

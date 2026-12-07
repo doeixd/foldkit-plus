@@ -79,26 +79,28 @@ export default [
     'machineMake.ts',
     `    Call: ({ op, args }) =>
       !Node.isForeign(op) &&
-      (op.id === 'arr.append' || op.id === 'arr.move') &&
       args.length > 0 &&
-      preservesEachList(args[0]!, at),`,
+      (op.id === 'arr.append'
+        ? preservesEachList(args[0]!, at, true)
+        : op.id === 'arr.move' && preservesEachList(args[0]!, at, keepAllRows)),`,
     `    Call: ({ op, args }) =>
       !Node.isForeign(op) &&
-      (op.id === 'arr.append' || op.id === 'arr.move') &&
       args.length > 0 &&
-      preservesEachList(args[0]!, at) &&
+      (op.id === 'arr.append'
+        ? preservesEachList(args[0]!, at, true)
+        : op.id === 'arr.move' && preservesEachList(args[0]!, at, keepAllRows)) &&
       !args.some(containsOpaque),`,
   ),
   mutation(
     'H10: preservesEachList refuses arr.move on Machine.each list',
     'machineMake.ts',
-    "      (op.id === 'arr.append' || op.id === 'arr.move') &&",
-    "      op.id === 'arr.append' &&",
+    "        : op.id === 'arr.move' && preservesEachList(args[0]!, at, keepAllRows)),",
+    '        : false),',
   ),
   mutation(
     'H10: preservesEachList refuses clearing Machine.each list with empty literal',
     'machineMake.ts',
-    '    Lit: ({ value }) => Array.isArray(value) && value.length === 0,',
+    '    Lit: ({ value }) => !keepAllRows && Array.isArray(value) && value.length === 0,',
     '    Lit: () => false,',
   ),
 
@@ -108,13 +110,13 @@ export default [
     'machineMake.ts',
     `        return place.each
           ? !preservesEachList(write.value.node, place.at)
-          : !isAuthorizedChildWrite(write.value.node, place)`,
+          : !isAuthorizedChildWrite(write.value.node, place, stateAst)`,
     '        return place.each && !preservesEachList(write.value.node, place.at)',
   ),
   mutation(
     'H11(1): isAuthorizedChildWrite accepts arbitrary Lit values at place.at',
     'machineMake.ts',
-    `      value === null ||
+    `      (value === null && admitsAbsence(stateAst, place.at, place.state)) ||
       Option.exists(place.machine.start, start => plainEqual(plainHeld(value), plainHeld(start))),`,
     '      true,',
   ),
@@ -130,13 +132,13 @@ export default [
     'H11(1): oneWriter skips non-opaque ancestor overwrite check',
     'machineMake.ts',
     `          (containsOpaque(write.value.node) ||
-            !isAuthorizedAncestorWrite(write.value.node, write.target, place))`,
+            !isAuthorizedAncestorWrite(write.value.node, write.target, place, stateAst))`,
     '          containsOpaque(write.value.node)',
   ),
   mutation(
     'H11(2): preservesEachList accepts arbitrary non-empty Lit array replacements',
     'machineMake.ts',
-    '    Lit: ({ value }) => Array.isArray(value) && value.length === 0,',
+    '    Lit: ({ value }) => !keepAllRows && Array.isArray(value) && value.length === 0,',
     '    Lit: () => true,',
   ),
   mutation(

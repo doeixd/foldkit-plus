@@ -96,7 +96,11 @@ export const plainHeld = (value: unknown): unknown => {
   if (value instanceof Set) return [...value].map(plainHeld)
   if (Array.isArray(value)) return value.map(plainHeld)
   if (isPlainRecord(value)) {
-    return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, plainHeld(each)]))
+    return Object.fromEntries(
+      Object.entries(value).flatMap(([key, each]) =>
+        each === undefined ? [] : [[key, plainHeld(each)] as const],
+      ),
+    )
   }
   return value
 }

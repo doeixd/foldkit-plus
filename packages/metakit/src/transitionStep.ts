@@ -277,10 +277,7 @@ const removeAt = (current: unknown, target: ReadonlyArray<string>, index: number
     const idx = Number(key)
     const next =
       index === target.length - 1
-        ? current.rebuild([
-            ...current.toArray().slice(0, idx),
-            ...current.toArray().slice(idx + 1),
-          ])
+        ? current.rebuild([...current.toArray().slice(0, idx), ...current.toArray().slice(idx + 1)])
         : current.setAt(idx, removeAt(row.value, target, index + 1))
     if (Node.isRefusal(next)) throw next
     return next

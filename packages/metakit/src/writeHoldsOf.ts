@@ -9,12 +9,7 @@
 import { Equal, Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import * as Node from './node.js'
-import {
-  KEYED_ANNOTATION_KEY,
-  keyedListOf,
-  setListOf,
-  type SetListInfo,
-} from './pathSchema.js'
+import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf, type SetListInfo } from './pathSchema.js'
 import { readable } from './pathStore.js'
 import { present } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
@@ -448,7 +443,12 @@ export const elementAstOfList = (
   }
   if (arrays.length !== 1) return Option.none()
   const only = arrays[0]!
-  if (index !== undefined && Number.isInteger(index) && index >= 0 && index < only.elements.length) {
+  if (
+    index !== undefined &&
+    Number.isInteger(index) &&
+    index >= 0 &&
+    index < only.elements.length
+  ) {
     return Option.some(only.elements[index]!)
   }
   return only.rest.length === 1 ? Option.some(only.rest[0]!) : Option.none()

@@ -196,14 +196,7 @@ export default [
     'machineMake.ts',
     `    if (Option.isSome(own)) {
       const mine = own.value
-      const conflict = places.find(
-        place =>
-          !samePlacement(place, mine) &&
-          (isPrefix(place.at, mine.at) || isPrefix(mine.at, place.at)) &&
-          (Option.isNone(mine.state) ||
-            Option.isNone(place.state) ||
-            mine.state.value === place.state.value),
-      )
+      const conflict = places.find(place => placementsOverlap(place, mine))
       if (conflict !== undefined) {
         const where = Option.match(conflict.state, {
           onNone: () => '',
@@ -219,7 +212,7 @@ export default [
   mutation(
     'H14: oneWriter checks only sameAt instead of nested prefix overlap',
     'machineMake.ts',
-    `          (isPrefix(place.at, mine.at) || isPrefix(mine.at, place.at)) &&`,
-    `          sameAt(place.at, mine.at) &&`,
+    `  (isPrefix(left.at, right.at) || isPrefix(right.at, left.at)) &&`,
+    `  sameAt(left.at, right.at) &&`,
   ),
 ]

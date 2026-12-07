@@ -9,7 +9,13 @@ const file = '../src/machineMake.ts'
 export default [
   {
     name: "a parent's write inside a child is not refused",
-    edits: [{ file, find: '  oneWriter(arms)\n', replace: '' }],
+    edits: [
+      {
+        file,
+        find: '  const places = oneWriter(arms, stateSchema.ast, config.places)\n',
+        replace: '  const places = config.places ?? []\n',
+      },
+    ],
     tests,
   },
   {

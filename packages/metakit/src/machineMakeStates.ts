@@ -27,6 +27,7 @@ import {
   preserveAnswer,
   type AnyTransition,
   type Machine,
+  type Placement,
 } from './machineTypes.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
@@ -484,12 +485,21 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
     typeof config.start === 'function'
       ? (config.start as (env: unknown) => unknown)(env)
       : config.start
+  const declaredPlaces: Array<Placement> = places.map(place => ({
+    at: [place.field],
+    state: Option.some(place.state),
+    machine: (isEachPlace(place.member) ? place.member.child : place.member) as AnyMachine,
+    tag: '',
+    each: isEachPlace(place.member),
+    key: Option.none(),
+  }))
   const machine = make({
     state: stateSchema,
     ...(start === undefined ? {} : { start }),
     transitions: Object.fromEntries(
       [...transitions].map(([tag, [transition]]) => [tag, transition]),
     ),
+    places: declaredPlaces,
   })
   return Object.assign(machine, { states: state })
 }
