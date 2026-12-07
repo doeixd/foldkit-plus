@@ -19,7 +19,7 @@ import { formatValue } from './ops/format.js'
 import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
 import { isHeldList, readAt } from './pathStore.js'
-import type { WriteCheck } from './machineEachSubstitute.js'
+import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type * as Transition from './transitionShape.js'
 import { Refused, Why } from './transitionStep.js'
 import { holdWrite, type WriteHolds } from './writeHolds.js'
@@ -31,6 +31,9 @@ export const EACH_GUARD_KEY = /*#__PURE__*/ Symbol.for('metakit/eachGuard')
 /** Symbol carrying the unlowerable reason on `eachPatchFold` so `Compile` refuses it cleanly. */
 export const EACH_PATCH_KEY = /*#__PURE__*/ Symbol.for('metakit/eachPatch')
 
+/** Sentinel preserving an explicit own `undefined` from a child's `stepRow` across `evalNode`'s `Opaque` boundary. */
+export const EXPLICIT_UNDEFINED: unique symbol = Symbol('metakit/eachUndefined')
+
 /** Emit shape metadata so emit evaluation refusals are reported before `Unwritable`. */
 export interface EachEmitSpec {
   readonly hasWhen: boolean
@@ -41,6 +44,8 @@ export interface EachEmitSpec {
 export interface EachPatchPlan {
   readonly writeCount: number
   readonly writeChecks: ReadonlyArray<WriteCheck>
+  readonly writeSteps: ReadonlyArray<WriteStep>
+  readonly steppedFields: ReadonlySet<string>
   readonly emits: ReadonlyArray<EachEmitSpec>
 }
 
@@ -239,10 +244,30 @@ const writeRowFields = (
   element: Readonly<Record<string, unknown>>,
   entries: ReadonlyArray<readonly [string, unknown]>,
   fieldHolds: ReadonlyMap<string, WriteHolds>,
+  steppedFields: ReadonlySet<string>,
+  preHeld: ReadonlyMap<string, unknown>,
 ): Readonly<Record<string, unknown>> | Node.Refusal => {
   let next: Record<string, unknown> | undefined
   for (const [field, value] of entries) {
     const owned = Object.hasOwn(element, field)
+    if (steppedFields.has(field)) {
+      if (value === Absent) {
+        if (!owned) continue
+        next ??= { ...element }
+        delete next[field]
+        continue
+      }
+      const raw = value === EXPLICIT_UNDEFINED ? undefined : value
+      if (owned && Object.is(element[field], raw)) continue
+      next ??= { ...element }
+      Object.defineProperty(next, field, {
+        value: raw,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+      continue
+    }
     if (!owned && (value === null || value === Absent)) continue
     if (value === Absent) {
       next ??= { ...element }
@@ -250,7 +275,9 @@ const writeRowFields = (
       continue
     }
     const held = owned ? Option.some(element[field]) : Option.none()
-    const kept = holdWrite(value, held, element, fieldHolds.get(field))
+    const kept = preHeld.has(field)
+      ? preHeld.get(field)
+      : holdWrite(value, held, element, fieldHolds.get(field))
     if (Node.isRefusal(kept)) return kept
     if (Option.exists(held, current => Object.is(current, kept))) continue
     next ??= { ...element }
@@ -328,6 +355,8 @@ const writeCheckReadNodes = (
 export const packEachPatch = (
   orderedWrites: ReadonlyArray<Node.Node>,
   writeChecks: ReadonlyArray<WriteCheck>,
+  writeSteps: ReadonlyArray<WriteStep>,
+  steppedFields: ReadonlySet<string>,
   fieldHolds: ReadonlyMap<string, WriteHolds>,
   emits: ReadonlyArray<Transition.EmitSpec>,
   toElement: (node: Node.Node) => Node.Node,
@@ -357,7 +386,13 @@ export const packEachPatch = (
           ],
         })
   return {
-    plan: { writeCount: orderedWrites.length, writeChecks, emits: emitSpecs },
+    plan: {
+      writeCount: orderedWrites.length,
+      writeChecks,
+      writeSteps,
+      steppedFields,
+      emits: emitSpecs,
+    },
     packedValue,
   }
 }
@@ -397,24 +432,55 @@ export const eachPatchFold = (
       if (Node.isRefusal(value)) return value
       entries.push([field, value === undefined ? null : value])
     }
-    if (plan.writeChecks.length > 0) {
-      for (const check of plan.writeChecks) {
-        const variant = variantRefusal(
-          element,
-          check.target,
-          rhsValues[check.rhsIndex],
-          check.variant,
-        )
-        if (Option.isSome(variant)) {
-          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)
+    const entryValues = new Map(entries)
+    const preHeld = new Map<string, unknown>()
+    if (plan.writeSteps.length > 0) {
+      for (const step of plan.writeSteps) {
+        if (step.check !== undefined) {
+          const variant = variantRefusal(
+            element,
+            step.check.target,
+            rhsValues[step.check.rhsIndex],
+            step.check.variant,
+          )
+          if (Option.isSome(variant)) {
+            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)
+          }
         }
-        const unwritable = unwritableAt(element, check.target)
-        if (Option.isSome(unwritable)) {
-          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)
+        if (step.hold !== undefined) {
+          if (step.target.length === 1) {
+            const field = step.target[0]!
+            const value = entryValues.get(field)
+            const owned = Object.hasOwn(element, field)
+            if (owned || (value !== null && value !== Absent)) {
+              if (value !== Absent) {
+                const held = owned ? Option.some(element[field]) : Option.none()
+                const kept = holdWrite(value, held, element, step.hold)
+                if (Node.isRefusal(kept)) {
+                  return firstEmitRefusal(packed, plan, rowEnv, run) ?? kept
+                }
+                preHeld.set(field, kept)
+              }
+            }
+          } else {
+            const raw = rhsValues[step.index]
+            if (raw !== Absent) {
+              const kept = holdWrite(raw, readAt(step.target, element, false), element, step.hold)
+              if (Node.isRefusal(kept)) {
+                return firstEmitRefusal(packed, plan, rowEnv, run) ?? kept
+              }
+            }
+          }
+        }
+        if (step.check !== undefined && step.target.length > 1) {
+          const unwritable = unwritableAt(element, step.check.target)
+          if (Option.isSome(unwritable)) {
+            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)
+          }
         }
       }
     }
-    const written = writeRowFields(element, entries, fieldHolds)
+    const written = writeRowFields(element, entries, fieldHolds, plan.steppedFields, preHeld)
     if (Node.isRefusal(written)) {
       return firstEmitRefusal(packed, plan, rowEnv, run) ?? written
     }

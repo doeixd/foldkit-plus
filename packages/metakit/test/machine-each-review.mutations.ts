@@ -47,9 +47,9 @@ export default [
     edits: [
       {
         file: fold,
-        find: '        if (Option.isSome(variant)) {\n          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)\n        }',
+        find: '          if (Option.isSome(variant)) {\n            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)\n          }',
         replace:
-          '        if (false && Option.isSome(variant)) {\n          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)\n        }',
+          '          if (false && Option.isSome(variant)) {\n            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)\n          }',
       },
     ],
     tests,
@@ -59,9 +59,9 @@ export default [
     edits: [
       {
         file: fold,
-        find: '        if (Option.isSome(unwritable)) {\n          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)\n        }',
+        find: '          if (Option.isSome(unwritable)) {\n            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)\n          }',
         replace:
-          '        if (false && Option.isSome(unwritable)) {\n          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)\n        }',
+          '          if (false && Option.isSome(unwritable)) {\n            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)\n          }',
       },
     ],
     tests,

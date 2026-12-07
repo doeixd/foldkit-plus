@@ -13,7 +13,7 @@ export default [
     edits: [
       {
         file,
-        find: '      uncertainAncestorPrefixes(rowAst, write.target).length > 0',
+        find: '      (write.target.length > 1 && uncertainAncestorPrefixes(rowAst, write.target).length > 0)',
         replace: '      false',
       },
     ],

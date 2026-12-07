@@ -31,6 +31,7 @@ import { rootOf } from './pathRoot.js'
 import {
   eachGuardFold,
   eachPatchFold,
+  EXPLICIT_UNDEFINED,
   fieldHoldsOf,
   packEachPatch,
   wrapRefused,
@@ -306,18 +307,14 @@ const liftEachTransition = <Outer, Child, K extends string>(
       run: (env, _foreign, evaluate) => {
         const row = stepRow(env as object, evaluate)
         if (Node.isRefusal(row)) return row
-        return Object.hasOwn(row, field) ? Path.readable(row[field]) : Absent
+        if (!Object.hasOwn(row, field)) return Absent
+        const value = row[field]
+        return value === undefined ? EXPLICIT_UNDEFINED : value
       },
     })
 
-  const { fields, writeChecks, orderedWrites, needsWriteOrder } = substitute(
-    transition,
-    rowAst,
-    binder,
-    toElement,
-    steppedField,
-    tag,
-  )
+  const { fields, writeChecks, writeSteps, steppedFields, orderedWrites, needsWriteOrder } =
+    substitute(transition, rowAst, binder, toElement, steppedField, tag)
   const fieldHolds = fieldHoldsOf(rowAst, fields)
 
   // The child's guard is asked only of the addressed row: `and` would pass on
@@ -336,10 +333,13 @@ const liftEachTransition = <Outer, Child, K extends string>(
   // A patch at the input's key, as `Transition.patch` writes one: a held list
   // replaces the row at that key, and `Machine.stepObserved` reports the
   // fields of that row the step changed. `when` has asked the child's guard.
-  const needsEachPatch = writeChecks.length > 0 || fieldHolds.size > 0 || needsWriteOrder
+  const needsEachPatch =
+    writeChecks.length > 0 || fieldHolds.size > 0 || needsWriteOrder || steppedFields.size > 0
   const { plan, packedValue } = packEachPatch(
     orderedWrites,
     writeChecks,
+    writeSteps,
+    steppedFields,
     fieldHolds,
     transition.emits,
     toElement,

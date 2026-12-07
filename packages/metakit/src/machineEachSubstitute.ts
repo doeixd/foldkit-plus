@@ -19,6 +19,8 @@ import * as Path from './path.js'
 import { present } from './schemaAdmits.js'
 import type { Transition, VariantWrite } from './transitionShape.js'
 import { taggedUnion } from './variantWrite.js'
+import type { WriteHolds } from './writeHolds.js'
+import { compileHoldPlan } from './writeHoldsOf.js'
 
 /** A leaf write recorded in `Tree`, keeping its original index in `transition.writes`. */
 interface IndexedWrite {
@@ -34,6 +36,14 @@ export interface WriteCheck {
   readonly target: ReadonlyArray<string>
   readonly variant: Result.Result<VariantWrite, string>
   readonly rhsIndex: number
+}
+
+/** One write-time step of `Machine.each`, ordered by original index in `transition.writes`. */
+export interface WriteStep {
+  readonly index: number
+  readonly target: ReadonlyArray<string>
+  readonly check?: WriteCheck | undefined
+  readonly hold?: WriteHolds | undefined
 }
 
 /** Whether `node` holds a term no reader can see into. */
@@ -103,6 +113,8 @@ export const substitute = <State>(
 ): {
   readonly fields: ReadonlyArray<readonly [string, Node.Node]>
   readonly writeChecks: ReadonlyArray<WriteCheck>
+  readonly writeSteps: ReadonlyArray<WriteStep>
+  readonly steppedFields: ReadonlySet<string>
   readonly orderedWrites: ReadonlyArray<Node.Node>
   readonly needsWriteOrder: boolean
 } => {
@@ -131,6 +143,8 @@ export const substitute = <State>(
       return {
         fields: props.map(property => [property.name, stepped(property.name)] as const),
         writeChecks: [],
+        writeSteps: [],
+        steppedFields: new Set(props.map(property => property.name)),
         orderedWrites: [],
         needsWriteOrder: false,
       }
@@ -146,6 +160,8 @@ export const substitute = <State>(
             : ([property.name, Node.Lit({ value: Absent })] as const)
         }),
         writeChecks: [],
+        writeSteps: [],
+        steppedFields: new Set(),
         orderedWrites: [],
         needsWriteOrder: false,
       }
@@ -165,6 +181,8 @@ export const substitute = <State>(
           ] as const,
       ),
       writeChecks: [],
+      writeSteps: [],
+      steppedFields: new Set(),
       orderedWrites: [],
       needsWriteOrder: false,
     }
@@ -301,19 +319,34 @@ export const substitute = <State>(
   })
 
   const writeChecks: Array<WriteCheck> = []
+  const writeSteps: Array<WriteStep> = []
   transition.writes.forEach((write, rhsIndex) => {
-    if (write.target.length <= 1) return
+    if (write.target.length === 0) return
     if (steppedFields.has(write.target[0]!)) return
     const variant = Result.getOrThrow(write.variant)
-    if (
+    const needsCheck =
       variant.checks.length > 0 ||
       Option.isSome(variant.tagWrite) ||
-      uncertainAncestorPrefixes(rowAst, write.target).length > 0
-    ) {
-      writeChecks.push({
+      (write.target.length > 1 && uncertainAncestorPrefixes(rowAst, write.target).length > 0)
+    const check: WriteCheck | undefined = needsCheck
+      ? {
+          target: write.target,
+          variant: write.variant,
+          rhsIndex,
+        }
+      : undefined
+    if (check !== undefined) writeChecks.push(check)
+    const compiled = compileHoldPlan(rowAst, write.target)
+    const hold =
+      Option.isSome(compiled) && compiled.value.hasKeyedOrSet
+        ? compiled.value.writeHolds
+        : undefined
+    if (check !== undefined || hold !== undefined) {
+      writeSteps.push({
+        index: rhsIndex,
         target: write.target,
-        variant: write.variant,
-        rhsIndex,
+        ...(check === undefined ? {} : { check }),
+        ...(hold === undefined ? {} : { hold }),
       })
     }
   })
@@ -321,8 +354,10 @@ export const substitute = <State>(
     evalOrder.length !== transition.writes.length ||
     evalOrder.some((writeIndex, position) => writeIndex !== position)
   const orderedWrites =
-    writeChecks.length > 0 || needsWriteOrder
+    writeChecks.length > 0 ||
+    needsWriteOrder ||
+    writeSteps.some(step => step.hold !== undefined && step.target.length > 1)
       ? transition.writes.map(write => onRow(write.value.node))
       : []
-  return { fields, writeChecks, orderedWrites, needsWriteOrder }
+  return { fields, writeChecks, writeSteps, steppedFields, orderedWrites, needsWriteOrder }
 }

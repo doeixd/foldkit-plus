@@ -130,22 +130,22 @@ export default [
   mutation(
     'H5: eachPatchFold returns unwritable before checking emit refusals',
     'machineEachFold.ts',
-    `        if (Option.isSome(unwritable)) {
-          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)
-        }`,
-    `        if (Option.isSome(unwritable)) {
-          return wrapRefused(unwritable.value)
-        }`,
+    `          if (Option.isSome(unwritable)) {
+            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)
+          }`,
+    `          if (Option.isSome(unwritable)) {
+            return wrapRefused(unwritable.value)
+          }`,
   ),
   mutation(
     'H5: eachPatchFold returns variant unwritable before checking emit refusals',
     'machineEachFold.ts',
-    `        if (Option.isSome(variant)) {
-          return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)
-        }`,
-    `        if (Option.isSome(variant)) {
-          return wrapRefused(variant.value)
-        }`,
+    `          if (Option.isSome(variant)) {
+            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)
+          }`,
+    `          if (Option.isSome(variant)) {
+            return wrapRefused(variant.value)
+          }`,
   ),
   mutation(
     'H5: substitute disables needsWriteOrder detection',

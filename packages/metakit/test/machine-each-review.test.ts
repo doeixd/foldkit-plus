@@ -1947,4 +1947,140 @@ describe('seeded property comparison: child stepped on its row vs Machine.each',
       }
     }
   })
+
+  it('seeded Machine.each agrees on holdWrite vs writeChecks refusal order and opaque Option.none()/undefined (second pass H4, H5)', () => {
+    const SubRow = Schema.Struct({ k: Schema.String })
+    const SubItems = Arr.keyed(SubRow, r => r.k)
+    const Row = Schema.Struct({
+      id: Schema.String,
+      subItems: SubItems,
+      meta: Schema.NullOr(Schema.Struct({ count: Schema.Int })),
+      note: Schema.optionalKey(Schema.Option(Schema.String)),
+      opt: Schema.optional(Schema.String),
+    })
+    const Items = Arr.keyed(Row, r => r.id)
+    const Outer = Schema.Struct({ items: Items })
+    const admitsOuter = Schema.is(Outer)
+
+    const Child = Machine.make({
+      state: Row,
+      transitions: {
+        HoldThenMeta: Transition.make({
+          state: Row,
+          input: Schema.Struct({ dup: Schema.Boolean, count: Schema.Int }),
+          apply: ({ state, input }) => [
+            Transition.set(
+              state.subItems,
+              Expr.when(input.dup, {
+                then: [{ k: 'dup' }, { k: 'dup' }],
+                else: [{ k: 'a' }],
+              }),
+            ),
+            Transition.set(
+              Path.compose(state, Path.make<typeof Row.Type, number>(['meta', 'count'])),
+              input.count,
+            ),
+          ],
+        }),
+        MetaThenHold: Transition.make({
+          state: Row,
+          input: Schema.Struct({ dup: Schema.Boolean, count: Schema.Int }),
+          apply: ({ state, input }) => [
+            Transition.set(
+              Path.compose(state, Path.make<typeof Row.Type, number>(['meta', 'count'])),
+              input.count,
+            ),
+            Transition.set(
+              state.subItems,
+              Expr.when(input.dup, {
+                then: [{ k: 'dup' }, { k: 'dup' }],
+                else: [{ k: 'a' }],
+              }),
+            ),
+          ],
+        }),
+        OpaqueEdit: Transition.opaque({
+          name: 'OpaqueEdit',
+          state: Row,
+          input: Schema.Struct({
+            noteMode: Schema.Literals(['omit', 'none', 'some']),
+            optMode: Schema.Literals(['omit', 'undef', 'val']),
+          }),
+          reads: ({ state }) => [state],
+          writes: ({ state }) => [state],
+          run: (state, input) => {
+            const { note: _n, opt: _o, ...base } = state
+            return {
+              ...base,
+              ...(input.noteMode === 'omit'
+                ? {}
+                : { note: input.noteMode === 'none' ? Option.none() : Option.some('hi') }),
+              ...(input.optMode === 'omit'
+                ? {}
+                : { opt: input.optMode === 'undef' ? undefined : 'v' }),
+            }
+          },
+        }),
+      },
+    })
+    const placed = Machine.each(Path.from(Outer).items, Child).transitions
+    const rand = seeded(20261208)
+    let cases = 0
+    for (let i = 0; i < 60; i++) {
+      const noteInit = pick(rand, ['omit', 'none', 'some'] as const)
+      const optInit = pick(rand, ['omit', 'undef', 'val'] as const)
+      const row: typeof Row.Type = {
+        id: 'r1',
+        subItems: Keyed.make(SubItems, rand() < 0.5 ? [] : [{ k: 'a' }]),
+        meta: rand() < 0.5 ? null : { count: 0 },
+        ...(noteInit === 'omit'
+          ? {}
+          : { note: noteInit === 'none' ? Option.none() : Option.some('old') }),
+        ...(optInit === 'omit' ? {} : { opt: optInit === 'undef' ? undefined : 'old' }),
+      }
+      const outerState: typeof Outer.Type = { items: Keyed.make(Items, [row]) }
+      const dup = rand() < 0.5
+      const count = pick(rand, [0, 1])
+      assertAgrees({
+        label: `h4-hold-then-meta-${i}`,
+        child: Child.transitions.HoldThenMeta,
+        placed: placed.HoldThenMeta,
+        outerState,
+        getList: s => s.items,
+        rowKey: 'r1',
+        childInput: { dup, count },
+        placedInput: { id: 'r1', dup, count },
+        outerAdmits: admitsOuter,
+        checkIdentity: false,
+      })
+      assertAgrees({
+        label: `h4-meta-then-hold-${i}`,
+        child: Child.transitions.MetaThenHold,
+        placed: placed.MetaThenHold,
+        outerState,
+        getList: s => s.items,
+        rowKey: 'r1',
+        childInput: { dup, count },
+        placedInput: { id: 'r1', dup, count },
+        outerAdmits: admitsOuter,
+        checkIdentity: false,
+      })
+      const noteMode = pick(rand, ['omit', 'none', 'some'] as const)
+      const optMode = pick(rand, ['omit', 'undef', 'val'] as const)
+      assertAgrees({
+        label: `h5-opaque-${i}`,
+        child: Child.transitions.OpaqueEdit,
+        placed: placed.OpaqueEdit,
+        outerState,
+        getList: s => s.items,
+        rowKey: 'r1',
+        childInput: { noteMode, optMode },
+        placedInput: { id: 'r1', noteMode, optMode },
+        outerAdmits: admitsOuter,
+        checkIdentity: false,
+      })
+      cases += 3
+    }
+    expect(cases).toBe(180)
+  })
 })
