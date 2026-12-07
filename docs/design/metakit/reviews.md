@@ -119,3 +119,4 @@ Work built without the review its kind needs. It is not counted as done until th
 - **Soundness pass, the SQL and Drizzle readers, third (fresh, after fixes)**: 2026-12-06 by Gemini 4 Neon, 10 Highs ([report](./probes/soundness-sql3-2026-12-06.md)).
 - **Soundness pass, footprints, fifth (fresh, after fixes)**: 2026-12-06 by Gemini 4 Neon, 5 Highs ([report](./probes/soundness-footprints5-2026-12-06.md)); this is the gate for W12 item 3: it may start only if this pass found 0 Highs.
 - **Soundness pass, the machine core, third (fresh, after fixes)**: 2026-12-06 by Gemini 4 Neon, 15 Highs ([report](./probes/soundness-machine3-2026-12-06.md)).
+- **Soundness pass, the SQL and Drizzle readers, fourth (fresh, after fixes)**: 2026-12-06 by Gemini 4 Neon, 8 Highs ([report](./probes/soundness-sql4-2026-12-06.md)).
