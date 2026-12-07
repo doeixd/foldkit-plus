@@ -117,7 +117,7 @@ export default [
   edit(
     'H4: steady allows outer keyed list key rename beside removeWhere',
     '../src/transitionWrites.ts',
-    '      if (declared !== undefined && changesKey(node, declared)) return false',
-    '      void declared',
+    '    if (declared !== undefined && changesKey(node, declared)) return false',
+    '    void declared',
   ),
 ]

@@ -89,7 +89,7 @@ export default [
   edit(
     'H3: steady ignores changesAnyKey for union lists containing a keyed member',
     '../src/transitionWrites.ts',
-    '      if (declared === undefined && changesAnyKey(node, Node.rowsSource(node.over))) return false',
-    '      void changesAnyKey',
+    '    if (declared === undefined && changesAnyKey(node, Node.rowsSource(node.over))) return false',
+    '    void changesAnyKey',
   ),
 ]

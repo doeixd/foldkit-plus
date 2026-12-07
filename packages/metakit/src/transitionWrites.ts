@@ -348,6 +348,18 @@ const postTestSteady = (
   set: ReadonlyArray<readonly [string, Node.Node]>,
 ): boolean => Option.exists(substRow(test, binder, new Map(set)), Facts.cannotRefuse)
 
+/** Whether a row patch write leaves every declared (or unknown) key field of its target list untouched. */
+const preservesDeclaredKey = (write: AnyWrite): boolean => {
+  const { node } = write.value
+  if (Node.$is('Rows')(node)) {
+    if (EACH_PATCH_KEY in node.fold) return false
+    const declared = declaredKeyOfList(Node.rowsSource(node.over))
+    if (declared !== undefined && changesKey(node, declared)) return false
+    if (declared === undefined && changesAnyKey(node, Node.rowsSource(node.over))) return false
+  }
+  return true
+}
+
 /**
  * Whether a list write is refused by no element: its key and the element's
  * key field, or its test, and what it sets, are values no operation refuses
@@ -362,13 +374,7 @@ export const steady = (write: AnyWrite): boolean => {
       Node.Path({ segments: [key], ast: elementField(write, key), bound: Node.binder() }),
     )
   const patchSteady = (set: ReadonlyArray<readonly [string, Node.Node]>) => {
-    const { node } = write.value
-    if (Node.$is('Rows')(node)) {
-      if (EACH_PATCH_KEY in node.fold) return false
-      const declared = declaredKeyOfList(Node.rowsSource(node.over))
-      if (declared !== undefined && changesKey(node, declared)) return false
-      if (declared === undefined && changesAnyKey(node, Node.rowsSource(node.over))) return false
-    }
+    if (!preservesDeclaredKey(write)) return false
     const read = elementFieldsRead(write)
     // A path set into an unread field is copied, not compared; a literal or a
     // field the selection reads is held to `cannotRefuse` since a later run
@@ -454,6 +460,8 @@ export const holds = (
     case 'disjoint-fields': {
       const [setA, setB] = [fieldsSet(wa), fieldsSet(wb)]
       return (
+        preservesDeclaredKey(wa) &&
+        preservesDeclaredKey(wb) &&
         !touches(setA, setB) &&
         !touches(elementFieldsRead(wa), setB) &&
         !touches(elementFieldsRead(wb), setA)
