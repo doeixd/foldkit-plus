@@ -184,7 +184,7 @@ const postgresProduct = (l: Sql, r: Sql): Sql => {
   const tiny = `abs("__l") < 1 AND abs("__r") < 1 AND (abs("__l") < ${float(2 ** -537)} OR abs("__r") < ${float(2 ** -537)})`
   const scaled = (x: string) =>
     `(CASE WHEN ${tiny} THEN (CASE WHEN abs(${x}) < 1 THEN abs(${x}) * ${float(2 ** 537)} END) END)`
-  return q`(SELECT CASE WHEN "__a" IS NULL THEN "__l" * "__r" WHEN "__a" * "__b" > 0.5 THEN "__l" * "__r" WHEN "__a" * "__b" < 0.5 THEN 0 WHEN ${error} > 0 THEN "__l" * "__r" ELSE 0 END FROM (SELECT "__l", "__r", ${scaled('"__l"')} AS "__a", ${scaled('"__r"')} AS "__b" FROM (SELECT CAST(${l} AS double precision) AS "__l", CAST(${r} AS double precision) AS "__r") AS "__m") AS "__m")`
+  return q`(SELECT CASE WHEN "__a" IS NULL THEN "__l" * "__r" WHEN "__a" * "__b" > 0.5 THEN "__l" * "__r" WHEN "__a" * "__b" < 0.5 THEN 0 WHEN ${error} > 0 THEN "__l" * "__r" ELSE 0 END FROM (SELECT "__l", "__r", ${scaled('"__l"')} AS "__a", ${scaled('"__r"')} AS "__b" FROM (SELECT CAST(${l} AS double precision) AS "__l", CAST(${r} AS double precision) AS "__r" OFFSET 0) AS "__m" OFFSET 0) AS "__m")`
 }
 
 const doubles = new Float64Array(1)

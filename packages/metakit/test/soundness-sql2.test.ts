@@ -1080,6 +1080,37 @@ describe('H9: Sql.toCheck, Sql.toCheckExact, and Drizzle.toCheck agree with Sche
   })
 })
 
+describe('H10: nested num.mul of Schema.Finite terms on Postgres uses OFFSET 0 optimization fences', () => {
+  const Row = Schema.Struct({ id: Schema.String, f: Schema.NullOr(Schema.Finite) })
+  const { row } = Path.forEnv({ row: Row })
+
+  it('evaluates a 4-factor finite product on Postgres without subquery pull-up OOM', async () => {
+    await pg.exec(
+      `DROP TABLE IF EXISTS "h10_tbl"; CREATE TABLE "h10_tbl" ("id" TEXT PRIMARY KEY, "f" DOUBLE PRECISION)`,
+    )
+    const rows = [
+      { id: 'r1', f: 2.0 },
+      { id: 'r2', f: 1e-300 },
+      { id: 'r3', f: -0.5 },
+      { id: 'r4', f: null },
+    ]
+    for (const r of rows) {
+      await pg.query(`INSERT INTO "h10_tbl" VALUES ($1, $2)`, [r.id, r.f])
+    }
+    const prod4 = Num.mul(Num.mul(Num.mul(row.f, row.f), row.f), row.f)
+    const frag = Result.getOrThrow(Sql.toValue(prod4, { dialect: 'postgres' }))
+    expect(frag.text).toContain('OFFSET 0')
+    const res = await pg.query<{ id: string; v: number | null }>(
+      `SELECT "id", ${frag.text} AS "v" FROM "h10_tbl" ORDER BY "id"`,
+      [...frag.params],
+    )
+    expect(res.rows.map(r => [r.id, r.v])).toEqual(
+      rows.map(r => [r.id, Result.getOrThrow(Expr.evalResult(prod4, { row: r }))]),
+    )
+  })
+})
+
+
 
 
 
