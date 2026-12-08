@@ -80,7 +80,7 @@ const segmentKey = (segment: Segment): string =>
     : Dynamic.$match(segment, {
         Key: ({ field, value }) => `key:${JSON.stringify(field)}=${Node.key(value)}`,
         At: ({ index }) => `at:${Node.key(index)}`,
-        Membership: ({ keys }) => `members:${JSON.stringify(keys)}`,
+        Membership: () => 'members',
       })
 
 /** Each place once, in the order first read. */

@@ -8,11 +8,11 @@ import type * as Node from './node.js'
 
 /**
  * A segment beyond a field: the elements whose key `field` equals `value`, or
- * the element at `index` (each found by a term); or `Membership`, which rows a
- * list holds and in what order, apart from what their fields other than
- * `keys` hold. A count reads `['lines', Membership]`, which a write of a
- * row's `qty` does not reach and a write of a row's key, of an element or of
- * the list does.
+ * the element at `index` (each found by a term); or `Membership`, how many
+ * rows a keyed list holds, apart from what any of their fields hold. A count
+ * reads `['lines', Membership]`, which a write of a row's field does not reach
+ * (its key too: a step that would give two rows one key is refused) and a
+ * write of a whole element or of the list does.
  */
 export type Dynamic = Data.TaggedEnum<{
   Key: {
@@ -21,7 +21,7 @@ export type Dynamic = Data.TaggedEnum<{
     readonly parts?: ReadonlyArray<readonly [field: string, value: Node.Node]>
   }
   At: { readonly index: Node.Node }
-  Membership: { readonly keys: ReadonlyArray<string> }
+  Membership: {}
 }>
 
 export const Dynamic = /* @__PURE__ */ Data.taggedEnum<Dynamic>()

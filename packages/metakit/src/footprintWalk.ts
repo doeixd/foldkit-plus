@@ -385,12 +385,14 @@ export const walkRows = (
   return lists
 }
 
-/** Which rows `list` holds, where its key fields are known; the whole list where they are not. */
+/**
+ * How many rows `list` holds, where it is keyed (so no committed write gives
+ * two rows one key); the whole list where it is not.
+ */
 const membershipOf = (list: ListSource): Found =>
-  Option.match(list.keyFields, {
-    onNone: () => list,
-    onSome: keys => ({ place: [...list.place, Dynamic.Membership({ keys })], must: list.must }),
-  })
+  Option.isSome(list.keyFields)
+    ? { place: [...list.place, Dynamic.Membership()], must: list.must }
+    : list
 
 /** Operations whose answer depends on which elements a list holds and on nothing they hold. */
 const measuresList = new Set<string>(['arr.count', 'arr.isEmpty'])
@@ -463,7 +465,7 @@ const placeKey = (place: Place): string =>
         : Dynamic.$match(segment, {
             Key: ({ field, value }) => ['key', field, Node.key(value)],
             At: ({ index }) => ['at', Node.key(index)],
-            Membership: ({ keys }) => ['members', ...keys],
+            Membership: () => ['members'],
           }),
     ),
   )

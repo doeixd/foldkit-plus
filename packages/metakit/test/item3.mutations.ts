@@ -173,9 +173,9 @@ export default [
     '../src/footprintWalk.ts',
   ),
   edit(
-    'a write of a row key misses which rows there are',
-    "  if (typeof field !== 'string' || field === EVERY || keys.includes(field)) return false",
+    'a write of a whole row misses how many rows there are',
     "  if (typeof field !== 'string' || field === EVERY) return false",
+    '  if (field === EVERY) return false',
     '../src/footprint.ts',
   ),
   edit(

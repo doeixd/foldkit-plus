@@ -124,11 +124,9 @@ const meets = (place: Graph.Place, path: ReadonlyArray<string>, env: unknown): b
   for (let at = 0; at < Math.min(place.length, path.length); at++) {
     const segment = place[at]!
     const concrete = path[at]!
-    // A list's membership names its elements and their keys, and nothing under another field.
-    if (typeof segment !== 'string' && Graph.Dynamic.$is('Membership')(segment)) {
-      const field = path[at + 1]
-      return field === undefined || segment.keys.includes(field)
-    }
+    // A list's membership is how many elements it holds, and nothing under one of them.
+    if (typeof segment !== 'string' && Graph.Dynamic.$is('Membership')(segment))
+      return path[at + 1] === undefined
     const element = elementAt(value, concrete)
     const named =
       typeof segment === 'string'

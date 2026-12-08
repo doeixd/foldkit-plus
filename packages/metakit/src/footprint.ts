@@ -394,36 +394,27 @@ const meetSegment = (a: Segment, b: Segment): boolean => {
   })
 }
 
-type Members = Extract<Dynamic, { readonly _tag: 'Membership' }>
-
-const isMembers = (segment: Segment | undefined): segment is Members =>
+const isMembers = (segment: Segment | undefined): boolean =>
   segment !== undefined && typeof segment !== 'string' && Dynamic.$is('Membership')(segment)
 
 /**
- * Whether `other` reaches only a field of a row at `at` that is not a key:
- * every row's (`*`) or a keyed row's, followed by a field outside `keys`.
- * That changes no row's membership; a key, a whole element, a position or
- * the list does.
+ * Whether `other` reaches only a field of the rows at `at`: every row's (`*`)
+ * or a keyed row's. That changes how many rows there are for no step that
+ * commits (one that gives two rows a key refuses); a whole element, a
+ * position or the list may.
  */
-const missesMembers = (other: Place, at: number, { keys }: Members): boolean => {
+const missesMembers = (other: Place, at: number): boolean => {
   const row = other[at]
   const field = other[at + 1]
-  if (typeof field !== 'string' || field === EVERY || keys.includes(field)) return false
-  if (row === EVERY) return true
-  return (
-    row !== undefined &&
-    typeof row !== 'string' &&
-    Dynamic.$is('Key')(row) &&
-    row.field !== field &&
-    !(row.parts ?? []).some(([part]) => part === field)
-  )
+  if (typeof field !== 'string' || field === EVERY) return false
+  return row === EVERY || (row !== undefined && typeof row !== 'string' && Dynamic.$is('Key')(row))
 }
 
 const meet = (a: Place, b: Place): boolean => {
   for (let at = 0; at < Math.min(a.length, b.length); at++) {
     const [left, right] = [a[at], b[at]]
-    if (isMembers(right)) return !missesMembers(a, at, right)
-    if (isMembers(left)) return !missesMembers(b, at, left)
+    if (isMembers(right)) return !missesMembers(a, at)
+    if (isMembers(left)) return !missesMembers(b, at)
     if (!meetSegment(left!, right!)) return false
   }
   return true

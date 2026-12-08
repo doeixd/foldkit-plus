@@ -106,7 +106,7 @@ describe('a row-field write against a count of rows', () => {
 
   it('reads which rows the list holds, apart from their fields', () => {
     const reads = Graph.readsOf(count, State)
-    expect(reads.must).toEqual([['lines', Graph.Dynamic.Membership({ keys: ['id'] })]])
+    expect(reads.must).toEqual([['lines', Graph.Dynamic.Membership()]])
     expect(Graph.disjoint(Graph.ofState(Transition.footprint(Bump)).writes, reads)).toBe(true)
   })
 
@@ -116,12 +116,23 @@ describe('a row-field write against a count of rows', () => {
     expect(evaluations).toBe(0)
   })
 
-  it('is reached by a write of a row key, an insertion and a removal', () => {
+  it('keeps its count under a key write that commits: one giving two rows a key is refused', () => {
+    const Move = Schema.Struct({ id: Schema.String, to: Schema.String })
     const Rename = Transition.make({
       state: State,
-      input: ById,
-      apply: ({ state, input }) => [Transition.patch(state.lines, input.id, () => ({ id: 'z' }))],
+      input: Move,
+      apply: ({ state, input }) => [
+        Transition.patch(state.lines, input.id, () => ({ id: input.to })),
+      ],
     })
+    // The footprint of a key write names the whole list, so the plan does not lean on this.
+    expect(kind(planOf(Rename, count, Move))).not.toBe('Keep Footprints')
+    expect(Result.isFailure(Transition.step(Rename, s0, { id: 'a', to: 'b' }))).toBe(true)
+    const renamed = Result.getOrThrow(Transition.step(Rename, s0, { id: 'a', to: 'z' })).state
+    expect(Expr.eval(count, renamed)).toBe(Expr.eval(count, s0))
+  })
+
+  it('is reached by an insertion and a removal', () => {
     const Add = Transition.make({
       state: State,
       input: Schema.Struct({}),
@@ -132,12 +143,11 @@ describe('a row-field write against a count of rows', () => {
       input: ById,
       apply: ({ state, input }) => [Transition.remove(state.lines, input.id)],
     })
-    expect(kind(planOf(Rename, count))).not.toBe('Keep Footprints')
     expect(kind(planOf(Add, count))).not.toBe('Keep Footprints')
     expect(kind(planOf(Drop, count))).not.toBe('Keep Footprints')
   })
 
-  it('is met by a write of a row key or a whole element, even one built by hand', () => {
+  it('is met by a write of a whole element or a position, even one built by hand', () => {
     const reads = Graph.readsOf(count, State)
     const writes = (...places: ReadonlyArray<Graph.Place>): Graph.Writes<'state'> => ({
       root: Graph.Root.State,
@@ -145,7 +155,7 @@ describe('a row-field write against a count of rows', () => {
       may: [],
     })
     expect(Graph.disjoint(writes(['lines', '*', 'qty']), reads)).toBe(true)
-    expect(Graph.disjoint(writes(['lines', '*', 'id']), reads)).toBe(false)
+    expect(Graph.disjoint(writes(['lines', '*', 'id']), reads)).toBe(true)
     expect(Graph.disjoint(writes(['lines', '*']), reads)).toBe(false)
     expect(Graph.disjoint(writes(['lines', '0', 'qty']), reads)).toBe(false)
   })
