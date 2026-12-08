@@ -707,6 +707,15 @@ describe('the skill reference example', () => {
     const total = Num.add(Path.from(Accounts).a, Path.from(Accounts).b)
     const facts = Abstract.facts({ state: Accounts, input: Amount })
     const plan = Effect.runSync(Change.plan(Transfer, total, { facts }))
-    expect(plan._tag).toBe('Keep')
+    let evaluated = 0
+    const after = Change.next(plan, {
+      held: 30,
+      before: { state: { a: 10, b: 20 }, input: { amount: 5 } },
+      evaluate: () => {
+        evaluated++
+        return Expr.eval(total, { a: 5, b: 25 })
+      },
+    })
+    expect([kind(plan), after, evaluated]).toEqual(['Keep Linear', 30, 0])
   })
 })
