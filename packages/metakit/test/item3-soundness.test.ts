@@ -43,6 +43,10 @@ const State = Schema.Struct({
   f: Schema.Finite.check(Schema.isBetween({ minimum: -10, maximum: 10 })),
   g: Schema.Finite.check(Schema.isBetween({ minimum: -10, maximum: 10 })),
   flag: Schema.Boolean,
+  // Not a number type, yet admitting fractions or anything: never exact (row 199 A).
+  t: Schema.Literals([0.1, 0.2, 0.3]),
+  u: Schema.Unknown,
+  v: Schema.Any,
 })
 type State = typeof State.Type
 const Id = Schema.Literals(['a', 'b', 'c', 'z'])
@@ -52,9 +56,13 @@ const Input = Schema.Struct({
   id: Id,
   to: Id,
   r: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  rt: Schema.Literals([0.1, 0.2, 0.3]),
+  ru: Schema.Unknown,
 })
 type Input = typeof Input.Type
 const $ = Path.from(State)
+/** `v` read as the number its states hold: `Schema.Any` types a read as `unknown`. */
+const v = Expr.fromNode<State, number | null>($.v.node)
 const facts = Abstract.facts({ state: State, input: Input })
 
 /** What each write group of `transitionOf`'s menu writes, so two groups are combined only apart. */
@@ -81,6 +89,10 @@ const targets: ReadonlyArray<ReadonlyArray<string>> = [
   ['lines'],
   ['lines'],
   ['b'],
+  ['t'],
+  ['v'],
+  ['u'],
+  ['t', 'v'],
 ]
 const WRITES = targets.length
 const GUARDS = 5
@@ -150,6 +162,15 @@ const transitionOf = (groups: ReadonlyArray<number>, guard: number) =>
         () => [transfer(0)],
         () => [transfer(1)],
         () => [Transition.set(state.b, Num.add(state.b, input.delta))],
+        () => [Transition.set(state.t, input.rt)],
+        () => [
+          Transition.set(
+            state.v,
+            Num.add(Expr.fromNode<never, number | null>(state.v.node), input.amount),
+          ),
+        ],
+        () => [Transition.set(state.u, input.ru)],
+        () => [Transition.set(state.t, input.rt), Transition.set(state.v, state.t)],
       ]
       return groups.flatMap(group => menu[group]!())
     },
@@ -175,6 +196,8 @@ const termsOf = (draw: (below: number) => number) => {
       () => Arr.count($.lines, row => Ord.gt(row.qty, 3)),
       () => Num.rem($.a, 2),
       () => Num.add($.a, $.b),
+      () => $.t,
+      () => v,
     ]
     if (depth === 0 || draw(3) === 0) return leaves[draw(leaves.length)]!()
     const branch: ReadonlyArray<() => Num> = [
@@ -224,6 +247,13 @@ const named: ReadonlyArray<Expr.Expr<State, unknown>> = [
   // A change carried through three operators.
   Num.mul(Num.add(Num.mul($.b, $.a), Num.mul($.a, 500)), 2),
   Num.mul($.a, $.big),
+  // Fractions read through Schemas that are not number types (the review's High 1).
+  Num.sub(Num.add($.a, $.t), $.t),
+  Num.sub(Num.add($.t, v), v),
+  Num.add($.t, v),
+  Num.mul(Num.add(v, $.t), 2),
+  Eq.is($.u, $.a),
+  Eq.is(Num.rem(v, 2), 0),
 ]
 
 const stateOf = (draw: (below: number) => number): State => {
@@ -243,8 +273,13 @@ const stateOf = (draw: (below: number) => number): State => {
     f: (draw(2001) - 1000) / 100,
     g: (draw(2001) - 1000) / 100,
     flag: draw(2) === 0,
+    t: tenths[draw(3)]!,
+    u: [0.1, 3, 'a', null][draw(4)],
+    v: draw(2) === 0 ? draw(21) - 10 : (draw(2001) - 1000) / 100,
   }
 }
+
+const tenths = [0.1, 0.2, 0.3] as const
 
 const ids = ['a', 'b', 'c', 'z'] as const
 const inputOf = (draw: (below: number) => number): Input => ({
@@ -253,6 +288,8 @@ const inputOf = (draw: (below: number) => number): Input => ({
   id: ids[draw(4)]!,
   to: ids[draw(4)]!,
   r: draw(1001) / 1000,
+  rt: tenths[draw(3)]!,
+  ru: [0.2, 1, 'b', null][draw(4)],
 })
 
 /** An outcome as text: a value (an `Option` read as its value or null), or a refusal's reason. */

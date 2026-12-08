@@ -5,7 +5,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Node, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Change from '@doeixd/metakit/change'
 import * as Graph from '@doeixd/metakit/graph'
@@ -220,6 +220,44 @@ describe('a transfer between two integer fields against a total over both', () =
     // Rounding is why: 0.1 + 0.2 is not (0.1 - 0.7) + (0.2 + 0.7).
     const after = Result.getOrThrow(Transition.step(FloatTransfer, s0, { amount: 0.7 })).state
     expect(Expr.evalResult(sum, after)).not.toEqual(Expr.evalResult(sum, s0))
+  })
+
+  it('is not preserved over fraction literals, under facts that check every admitted environment', () => {
+    // A union of fraction literals is not a number type, but every value it admits is a fraction.
+    const values = [0.1, 0.2, 0.3] as const
+    const Tenth = Schema.Literals(values)
+    const Tenths = Schema.Struct({ p: Tenth, q: Tenth })
+    const R = Schema.Struct({ r: Tenth })
+    const t$ = Path.from(Tenths)
+    const envs = values.flatMap(p =>
+      values.flatMap(q => values.map(r => ({ state: { p, q }, input: { r } }))),
+    )
+    // As sound as facts can be: True where a condition holds on every environment, False on none.
+    const exhaustive = {
+      source: 'exhaustive',
+      assumptions: [],
+      decide: (node: Node.Node) => {
+        const outs = envs.map(env => Expr.evalResult(Expr.fromNode(node), env))
+        const all = (value: boolean) =>
+          outs.every(out => Result.isSuccess(out) && out.success === value)
+        return all(true)
+          ? Verdict.True()
+          : all(false)
+            ? Verdict.False<never>()
+            : Verdict.Unknown('mixed')
+      },
+    }
+    const SetQ = Transition.make({
+      state: Tenths,
+      input: R,
+      apply: ({ state, input }) => [Transition.set(state.q, input.r)],
+    })
+    const cancels = Num.sub(Num.add(t$.p, t$.q), t$.q)
+    const plan = Effect.runSync(Change.plan(SetQ, cancels, { facts: exhaustive }))
+    expect(plan._tag).toBe('Recompute')
+    // Why: (0.1 + 0.1) - 0.1 is not (0.1 + 0.2) - 0.2.
+    const after = Result.getOrThrow(Transition.step(SetQ, { p: 0.1, q: 0.1 }, { r: 0.2 })).state
+    expect(Expr.eval(cancels, after)).not.toBe(Expr.eval(cancels, { p: 0.1, q: 0.1 }))
   })
 
   it('answers recompute where a part may leave the safe range though the forms agree', () => {
@@ -572,6 +610,31 @@ describe('the decider', () => {
     })
     expect(Effect.runSync(Change.plan(Halve, Ord.gt($.f, 0), { decide }))._tag).toBe('Recompute')
     expect(asked).toBe(0)
+  })
+
+  it('is told only the conjuncts of a guard over integers, and asked no admission of the rest', () => {
+    // Over reals (f + 0.1) + 0.2 == f + 0.3 always holds; over floats it fails at f = 0.
+    const Guarded = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      when: ({ state }) =>
+        Bool.and(
+          Bool.not(Eq.is(Num.add(Num.add(state.f, 0.1), 0.2), Num.add(state.f, 0.3))),
+          Ord.gte(state.a, 0),
+        ),
+      apply: ({ state }) => [Transition.set(state.a, Num.mul(state.a, 2))],
+    })
+    const given: Array<string> = []
+    const decide: Change.Decider = question =>
+      Effect.sync(() => {
+        given.push(Expr.show(Expr.fromNode(question.given)))
+        return Verdict.Unknown('fixture')
+      })
+    Effect.runSync(Change.plan(Guarded, Eq.is(Num.rem($.a, 2), 0), { decide }))
+    // Asked once whether the step admits anything, once about the value: both told `a >= 0` alone.
+    const integerPart = Expr.show(Expr.in({ state: State }, ({ state }) => Ord.gte(state.a, 0)))
+    expect(given).toEqual([integerPart, integerPart])
+    expect(Result.isSuccess(Transition.step(Guarded, { ...s0, f: 0, a: 4 }, {}))).toBe(true)
   })
 })
 

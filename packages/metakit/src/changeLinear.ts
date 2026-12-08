@@ -99,25 +99,80 @@ export const sameForm = (a: LinearForm, b: LinearForm): boolean =>
       coefficient === b.terms[at]![1] && Path.format(read) === Path.format(b.terms[at]![0]),
   )
 
-/** Whether every value `ast` admits that is a number is an integer (`Schema.Int`, or a null beside it). */
-const integralAst = (ast: SchemaAST.AST): boolean => {
-  const { present } = absenceOf(ast)
-  return (
-    present.length > 0 &&
-    present.every(member => {
-      const current = SchemaAST.isSuspend(member) ? member.thunk() : member
-      return (current.checks ?? []).some(isIntCheck)
-    })
-  )
+/**
+ * What a Schema admits, by positive evidence: whether every number it admits
+ * is an integer (`integers`), and whether every value it admits is a number
+ * (`numbers`). A Schema says nothing it does not show: `Unknown`, `Any`, a
+ * declaration and an object keyword admit anything, so neither holds.
+ */
+interface Admits {
+  readonly integers: boolean
+  readonly numbers: boolean
 }
+
+const nothing: Admits = { integers: false, numbers: false }
+const noNumber: Admits = { integers: true, numbers: false }
+
+const both = (members: ReadonlyArray<Admits>): Admits => ({
+  integers: members.every(member => member.integers),
+  numbers: members.length > 0 && members.every(member => member.numbers),
+})
+
+/** Through unions, suspends, records and arrays; a cycle adds nothing it has not shown already. */
+const admitsOf = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): Admits => {
+  if (seen.has(ast)) return { integers: true, numbers: true }
+  seen.add(ast)
+  // An `Int` check holds of every value the Schema admits.
+  const int = (ast.checks ?? []).some(isIntCheck)
+  if (SchemaAST.isSuspend(ast)) return admitsOf(ast.thunk(), seen)
+  if (SchemaAST.isUnion(ast)) return both(ast.types.map(member => admitsOf(member, seen)))
+  if (SchemaAST.isNumber(ast)) return { integers: int, numbers: true }
+  if (SchemaAST.isLiteral(ast))
+    return typeof ast.literal === 'number'
+      ? { integers: Number.isInteger(ast.literal), numbers: true }
+      : noNumber
+  if (SchemaAST.isEnum(ast))
+    return both(
+      ast.enums.map(([, value]) =>
+        typeof value === 'number' ? { integers: Number.isInteger(value), numbers: true } : noNumber,
+      ),
+    )
+  if (SchemaAST.isObjects(ast))
+    return {
+      integers: [...ast.propertySignatures, ...ast.indexSignatures].every(
+        ({ type }) => admitsOf(type, seen).integers,
+      ),
+      numbers: false,
+    }
+  if (SchemaAST.isArrays(ast))
+    return {
+      integers: [...ast.elements, ...ast.rest].every(member => admitsOf(member, seen).integers),
+      numbers: false,
+    }
+  if (
+    SchemaAST.isString(ast) ||
+    SchemaAST.isBoolean(ast) ||
+    SchemaAST.isTemplateLiteral(ast) ||
+    SchemaAST.isBigInt(ast) ||
+    SchemaAST.isSymbol(ast) ||
+    SchemaAST.isUniqueSymbol(ast) ||
+    SchemaAST.isNull(ast) ||
+    SchemaAST.isUndefined(ast) ||
+    SchemaAST.isVoid(ast) ||
+    SchemaAST.isNever(ast)
+  )
+    return noNumber
+  return nothing
+}
+
+/** What a read of a path whose Schema is `ast` gives: its value, or null where it holds none. */
+const readOf = (ast: Option.Option<SchemaAST.AST>): Admits =>
+  Option.match(ast, {
+    onNone: () => nothing,
+    onSome: read => both(absenceOf(read).present.map(member => admitsOf(member, new Set()))),
+  })
 
 const integralOps = new Set<string>(['num.add', 'num.sub', 'num.mul', 'num.neg'])
-
-const numericAst = (ast: SchemaAST.AST): boolean => {
-  const current = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  if (SchemaAST.isUnion(current)) return current.types.some(numericAst)
-  return SchemaAST.isNumber(current)
-}
 
 /** Operations that give an integer, a truth value or one of their operands from integers. */
 const exactOps = new Set<string>([
@@ -135,15 +190,18 @@ const exactOps = new Set<string>([
 ])
 
 /**
- * Whether `node` computes over integers only: each number it reads is a path
- * whose Schema is `Int` or an integer literal, and each operation keeps the
- * answer exact. A decider asked about a term over finite reals would read
+ * Whether `node` computes over integers only, the one domain the plan's
+ * arithmetic rules and its decider are asked about: every number it reads is
+ * an integer by its path's Schema (an `Int` check, or integer literals), and
+ * each operation keeps the answer exact. A Schema that shows nothing (`Unknown`,
+ * `Any`, a declaration) or admits a fraction (`Schema.Literals([0.1, 0.2])`)
+ * is not exact: a decider reading finite reals as reals would read
  * `(a - x) + (b + x)` as `a + b`, which rounding breaks.
  */
 export const exact = (node: Node.Node): boolean =>
   Node.$match(node, {
     Lit: ({ value }) => typeof value !== 'number' || Number.isInteger(value),
-    Path: ({ ast }) => Option.exists(ast, read => !numericAst(read) || integralAst(read)),
+    Path: ({ ast }) => readOf(ast).integers,
     Call: ({ op, args }) => !Node.isForeign(op) && exactOps.has(op.id) && args.every(exact),
     If: ({ cond, then, otherwise }) => exact(cond) && exact(then) && exact(otherwise),
     Match: ({ on, cases, otherwise }) =>
@@ -155,15 +213,18 @@ export const exact = (node: Node.Node): boolean =>
   })
 
 /**
- * Whether every number `node` can give is an integer: integer literals, paths
- * whose Schema is `Int`, and sums, differences, products and negations of
- * them, through either arm of a condition. Exact arithmetic is the domain
- * the plan's arithmetic rules and its decider are asked about.
+ * Whether `node` is `exact` and every value it gives is an integer (or null):
+ * integer literals, paths whose Schema admits only integers, and sums,
+ * differences, products and negations of them, through either arm of a
+ * condition. What the linear forms, a shift and a sum over rows read.
  */
 export const integral = (node: Node.Node): boolean =>
   Node.$match(node, {
     Lit: ({ value }) => typeof value === 'number' && Number.isInteger(value),
-    Path: ({ ast }) => Option.exists(ast, integralAst),
+    Path: ({ ast }) => {
+      const read = readOf(ast)
+      return read.integers && read.numbers
+    },
     Call: ({ op, args }) => !Node.isForeign(op) && integralOps.has(op.id) && args.every(integral),
     If: ({ then, otherwise }) => integral(then) && integral(otherwise),
     Match: ({ cases, otherwise }) =>

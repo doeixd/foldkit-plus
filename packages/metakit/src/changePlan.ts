@@ -16,6 +16,7 @@ import {
   lit,
   merge,
   ranged,
+  call,
   reorders,
   startsWith,
   subterms,
@@ -35,6 +36,7 @@ import { carried } from './changeShift.js'
 import { disjoint, of as footprintOf, ofState, readsOf, segmentsOf, writeOf } from './footprint.js'
 import type { Reads, Writes } from './footprint.js'
 import * as Node from './node.js'
+import { andOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import { Assumption, assumptionCondition } from './ops/factSource.js'
 import type { FactSource, Receipt } from './ops/factSource.js'
@@ -93,8 +95,15 @@ export interface Step {
   /** The facts, told each conjunct of the guard holds; none where none were given. */
   readonly facts: Option.Option<ReadonlyArray<FactSource<never>>>
   /** The facts as given, which decide whether the guard can hold at all. */
-  readonly given: Option.Option<ReadonlyArray<FactSource<never>>>
+  readonly untold: Option.Option<ReadonlyArray<FactSource<never>>>
   readonly conjuncts: ReadonlyArray<Node.Node>
+  /**
+   * What the decider is told of the guard: its conjuncts over integers only,
+   * which an admitted step holds true. A conjunct over reals is left out,
+   * since a decider reading reals could find it unsatisfiable where a float
+   * passes it; a weaker guard only asks more.
+   */
+  readonly given: Node.Node
   /** What a proof from the state's and the step's Schemas assumes. */
   readonly schemas: Receipt
   /** Whether the step admits nothing, once asked: the plan that says so and who answered. */
@@ -111,6 +120,8 @@ const schemaAssumption = (at: string, scope: 'decoded' | 'step-input') => (schem
     condition: assumptionCondition(scope),
   })
 
+const isTrue = (node: Node.Node): boolean => Node.$is('Lit')(node) && node.value === true
+
 export const stepOf = (
   transition: AnyPlanning,
   facts: Option.Option<ReadonlyArray<FactSource<never>>>,
@@ -124,8 +135,19 @@ export const stepOf = (
         conjuncts.reduce((told, conjunct) => told.narrow?.(conjunct, true) ?? told, source),
       ),
     ),
-    given: facts,
+    untold: facts,
     conjuncts,
+    given: Option.getOrElse(
+      Option.fromUndefinedOr(
+        conjuncts
+          .filter(conjunct => exact(conjunct) && !isTrue(conjunct))
+          .reduce<Node.Node | undefined>(
+            (all, conjunct) => (all === undefined ? conjunct : call(andOp, all, conjunct)),
+            undefined,
+          ),
+      ),
+      () => lit(true),
+    ),
     schemas: {
       assumptions: [
         ...Option.toArray(Option.map(transition.stateSchema, schemaAssumption('state', 'decoded'))),
@@ -171,7 +193,7 @@ const ask = <R>(
     const question: Question = {
       state,
       input: step.transition.inputSchema,
-      given: step.transition.when.node,
+      given: step.given,
       before,
       after,
     }
@@ -186,7 +208,7 @@ const admission = <R>(batch: Batch<R>, step: Step, state: Schema.Top) =>
   Effect.gen(function* () {
     if (step.admission !== undefined) return step.admission
     const guard = step.transition.when.node
-    const refuted = Option.flatMap(step.given, facts =>
+    const refuted = Option.flatMap(step.untold, facts =>
       Option.fromUndefinedOr(facts.find(source => Verdict.isFalse(source.decide(guard)))),
     )
     let found = Option.map(refuted, (source): Answer => ({
@@ -196,9 +218,8 @@ const admission = <R>(batch: Batch<R>, step: Step, state: Schema.Top) =>
       }),
       stage: 'rules',
     }))
-    // A guard that is literally true admits whatever the Schemas do; it is not asked about.
-    const trivial = Node.$is('Lit')(guard) && guard.value === true
-    if (Option.isNone(found) && batch.decide !== undefined && !trivial) {
+    // A guard with no conjunct over integers tells the decider nothing; it is not asked about.
+    if (Option.isNone(found) && batch.decide !== undefined && !isTrue(step.given)) {
       const verdict = yield* ask(batch, step, Option.none(), state, lit(true), lit(false))
       if (Verdict.isTrue(verdict))
         found = Option.some({
@@ -329,7 +350,7 @@ export const planPair = <R>(
       const linear = (): Option.Option<Proof> =>
         Option.flatMap(substituted(node), ({ before, after }) =>
           Option.flatMap(Option.all([linearForm(before), linearForm(after)]), ([was, is]) =>
-            !sameForm(was, is) || !exact(before) || !exact(after)
+            !sameForm(was, is) || !integral(before) || !integral(after)
               ? Option.none()
               : Option.map(
                   rangedBy([...subterms(before), ...subterms(after)]),

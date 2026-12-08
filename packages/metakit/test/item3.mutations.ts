@@ -59,7 +59,7 @@ export default [
   },
   edit(
     'a linear form over finite reals is trusted',
-    '            !sameForm(was, is) || !exact(before) || !exact(after)',
+    '            !sameForm(was, is) || !integral(before) || !integral(after)',
     '            !sameForm(was, is)',
   ),
   edit(
