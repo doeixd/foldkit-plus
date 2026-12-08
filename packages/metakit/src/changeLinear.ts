@@ -118,15 +118,22 @@ const both = (members: ReadonlyArray<Admits>): Admits => ({
   numbers: members.length > 0 && members.every(member => member.numbers),
 })
 
-/** Through unions, suspends, records and arrays; a cycle adds nothing it has not shown already. */
-const admitsOf = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): Admits => {
+/**
+ * What `ast` admits where it holds a value, read through unions, suspends,
+ * records and arrays; a null or absence (`absenceOf`) holds no number. A
+ * cycle adds nothing it has not shown already.
+ */
+const admitsOf = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): Admits =>
+  both(absenceOf(ast).present.map(member => admitsMember(member, seen)))
+
+const admitsMember = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): Admits => {
   if (seen.has(ast)) return { integers: true, numbers: true }
   seen.add(ast)
-  // An `Int` check holds of every value the Schema admits.
-  const int = (ast.checks ?? []).some(isIntCheck)
   if (SchemaAST.isSuspend(ast)) return admitsOf(ast.thunk(), seen)
   if (SchemaAST.isUnion(ast)) return both(ast.types.map(member => admitsOf(member, seen)))
-  if (SchemaAST.isNumber(ast)) return { integers: int, numbers: true }
+  // An `Int` check holds of every value the Schema admits.
+  if (SchemaAST.isNumber(ast))
+    return { integers: (ast.checks ?? []).some(isIntCheck), numbers: true }
   if (SchemaAST.isLiteral(ast))
     return typeof ast.literal === 'number'
       ? { integers: Number.isInteger(ast.literal), numbers: true }
@@ -156,8 +163,6 @@ const admitsOf = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): Admits => {
     SchemaAST.isBigInt(ast) ||
     SchemaAST.isSymbol(ast) ||
     SchemaAST.isUniqueSymbol(ast) ||
-    SchemaAST.isNull(ast) ||
-    SchemaAST.isUndefined(ast) ||
     SchemaAST.isVoid(ast) ||
     SchemaAST.isNever(ast)
   )
@@ -169,7 +174,7 @@ const admitsOf = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): Admits => {
 const readOf = (ast: Option.Option<SchemaAST.AST>): Admits =>
   Option.match(ast, {
     onNone: () => nothing,
-    onSome: read => both(absenceOf(read).present.map(member => admitsOf(member, new Set()))),
+    onSome: read => admitsOf(read, new Set()),
   })
 
 const integralOps = new Set<string>(['num.add', 'num.sub', 'num.mul', 'num.neg'])
