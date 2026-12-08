@@ -384,25 +384,33 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `Admission` | const, type |
+| `Budget` | interface |
+| `Change` | const, type |
 | `Decider` | type |
 | `LinearForm` | interface |
 | `Monotone` | interface |
+| `Next` | interface |
 | `Part` | interface |
 | `Plan` | const, type |
 | `PlanOptions` | interface |
 | `Planned` | interface |
+| `PlannedOf` | type |
 | `Planning` | type |
 | `Plans` | interface |
 | `PlansOptions` | interface |
-| `Preservation` | const, type |
 | `Question` | interface |
+| `Questions` | interface |
 | `Reason` | const, type |
 | `Report` | interface |
+| `Row` | interface |
 | `Stage` | type |
-| `follow` | const |
+| `Unchanged` | const, type |
+| `Undecided` | interface |
+| `Values` | type |
+| `next` | const |
 | `plan` | const |
 | `plans` | const |
-| `shift` | const |
 
 ## `@doeixd/metakit/compile`
 
@@ -526,6 +534,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Applied` | const, type |
 | `Assumption` | const, type |
 | `AssumptionScope` | type |
+| `EVALUATION_VERSION` | const |
 | `EnvOfInput` | type |
 | `EvidenceAssurance` | type |
 | `ExactRules` | interface |

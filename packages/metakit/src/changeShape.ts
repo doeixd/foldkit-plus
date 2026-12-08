@@ -99,7 +99,8 @@ export const Reason = /* @__PURE__ */ Data.taggedEnum<Reason>()
  * What a runtime does to a derived value whose type is `A` when a step
  * commits, with the evidence that it is sound. The tag is the action, and the
  * only thing a runtime reads (`Change.next` applies it); the rest says why.
- * `receipt` names the Schemas and facts the evidence assumed (item 20).
+ * `receipt` names the Schemas and facts the evidence assumed, in the shape a
+ * fact source's receipt has: a plan holds only for a state they accept.
  */
 export type PlanOf<A> =
   | {
