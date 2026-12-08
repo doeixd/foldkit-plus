@@ -512,6 +512,14 @@ describe('a total over keyed rows under a write to one row', () => {
           assumption => assumption._tag === 'Schema' && assumption.schema === State,
         ),
     ).toBe(true)
+    // `next` moves it by the keeper it is handed, and does not evaluate it.
+    const moved = Change.next(plan, {
+      held: Expr.eval(total, s0),
+      before: { state: s0, input: { id: 'a' } },
+      evaluate: () => expect.fail('an update by rows is not evaluated'),
+      rows: list => (list.join('.') === 'lines' ? 99 : -1),
+    })
+    expect(moved).toBe(99)
   })
 
   it('is no delta where the step also writes what the rows are weighed by', () => {
@@ -526,6 +534,17 @@ describe('a total over keyed rows under a write to one row', () => {
     })
     expect(planOf(BumpAndWeigh, weighted, ById)._tag).toBe('Evaluate')
     expect(kind(planOf(Bump, weighted, ById))).toBe('Update Rows')
+    // A write beside the list whose path is longer than the list's is beside it all the same.
+    const byPoint = Arr.sum($.lines, row => Num.mul(row.qty, $.pt.x))
+    const BumpAndMove = Transition.make({
+      state: State,
+      input: ById,
+      apply: ({ state, input }) => [
+        Transition.patch(state.lines, input.id, row => ({ qty: Num.add(row.qty, 1) })),
+        Transition.set(state.pt.x, Num.add(state.pt.x, 1)),
+      ],
+    })
+    expect(planOf(BumpAndMove, byPoint, ById)._tag).toBe('Evaluate')
   })
 
   it('is not updated from row changes where the list is replaced whole', () => {

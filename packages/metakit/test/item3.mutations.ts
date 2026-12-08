@@ -94,8 +94,9 @@ export default [
   ),
   edit(
     'a delta takes writes beside its list',
-    '      reaching.every(write => startsWith(write.target, source))',
-    '      true',
+    '  if (!startsWith(write.target, list)) return false',
+    '',
+    '../src/changeRules.ts',
   ),
   edit(
     'a delta follows a list with no key',

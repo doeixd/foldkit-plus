@@ -35,9 +35,8 @@ export default [
     edits: [
       {
         file: '../src/prove/fn.ts',
-        find: '{ contract: Effect.map(fnHashes(fn), ({ contract }) => contract), schema: Option.none() }',
-        replace:
-          '{ contract: Effect.map(fnHashes(fn), ({ executable }) => executable), schema: Option.none() }',
+        find: '        contract: Effect.map(fnHashes(fn), ({ contract }) => contract),',
+        replace: '        contract: Effect.map(fnHashes(fn), ({ executable }) => executable),',
       },
     ],
     tests,
@@ -55,7 +54,7 @@ export default [
   },
   {
     name: 'the key ignores the timeout',
-    edits: [{ file, find: '      assumptions: { timeoutMs },', replace: '' }],
+    edits: [{ file, find: '      assumptions: subject.assumptions,', replace: '' }],
     tests,
   },
   {

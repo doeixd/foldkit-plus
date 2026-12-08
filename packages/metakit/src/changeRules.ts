@@ -135,8 +135,8 @@ export const reorders = (write: Written): boolean => {
 }
 
 /**
- * Whether `write`, at or under the list at `list`, changes it row by row: a
- * write of a row's field, or a list built from its own rows (a patch, a
+ * Whether `write` changes the list at `list` row by row, and nothing beside
+ * it: a write of a row's field, or a list built from its own rows (a patch, a
  * removal, an insertion, an append or a move of them). A list replaced from
  * elsewhere (another list, a literal) is not: a keeper would diff every row,
  * which costs what evaluating does.
@@ -145,6 +145,7 @@ const rowWiseFolds = new Set<string>(['keep', 'patch'])
 const rowWiseOps = new Set<string>(['arr.append', 'arr.move', 'arr.with'])
 
 export const rowWise = (write: Written, list: ReadonlyArray<string>): boolean => {
+  if (!startsWith(write.target, list)) return false
   if (write.target.length > list.length) return true
   const own = text(['state', ...list])
   const fromOwn = (node: Node.Node): boolean =>

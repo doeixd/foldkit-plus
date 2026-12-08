@@ -481,7 +481,7 @@ export const planPair = <R>(
 
     // Kept from the row changes of its list, where every write changes the list row by row.
     const delta = Option.flatMap(keptSource(derived), list =>
-      reaching.every(write => startsWith(write.target, list) && rowWise(write, list))
+      reaching.every(write => rowWise(write, list))
         ? Option.some(
             Plan.Update({
               change: Change.Rows({ list }),
