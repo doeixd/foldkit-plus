@@ -88,8 +88,8 @@ const planOf = (transition: typeof Transfer, value: Expr.Expr<typeof State.Type,
 console.log(`Node ${process.version}, ${process.platform}`)
 console.log('\nDeciding a plan (warm, median µs per pair):')
 for (const [name, transition, value] of [
-  ['Transfer vs total over accounts (Preserved, Rows)', Transfer, total],
-  ['AddQty vs (price·qty + qty·500)·2 (Shift)', AddQty, line],
+  ['Transfer vs total over accounts (Keep by rows)', Transfer, total],
+  ['AddQty vs (price·qty + qty·500)·2 (Update by a term)', AddQty, line],
 ] as const) {
   const plan = planOf(transition, value)
   console.log(`  ${name}: ${plan._tag}, ${fmt(time(() => planOf(transition, value), 20, 9))} µs`)

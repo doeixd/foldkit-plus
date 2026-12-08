@@ -73,11 +73,11 @@ const planOf = <I>(
 console.log(`Node ${process.version}, ${process.platform}`)
 console.log('\nDeciding a plan (warm, median µs per pair):')
 for (const [name, transition, value] of [
-  ['Bump vs count (Unaffected)', Bump, count],
-  ['Transfer vs a + b (Preserved, Linear)', Transfer, both],
-  ['Deposit vs balance >= 1000 (Conditional)', Deposit, rich],
-  ['Bump vs total (Delta)', Bump, total],
-  ['Transfer vs total (Unaffected)', Transfer, total],
+  ['Bump vs count (Keep by footprints)', Bump, count],
+  ['Transfer vs a + b (Keep by linear forms)', Transfer, both],
+  ['Deposit vs balance >= 1000 (KeepWhile)', Deposit, rich],
+  ['Bump vs total (Update by rows)', Bump, total],
+  ['Transfer vs total (Keep by footprints)', Transfer, total],
 ] as const) {
   const plan = planOf(transition, value)
   console.log(`  ${name}: ${plan._tag}, ${fmt(time(() => planOf(transition, value), 20, 9))} µs`)

@@ -198,19 +198,29 @@ const exactOps = new Set<string>([
  * is not exact: a decider reading finite reals as reals would read
  * `(a - x) + (b + x)` as `a + b`, which rounding breaks.
  */
-export const exact = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: ({ value }) => typeof value !== 'number' || Number.isInteger(value),
-    Path: ({ ast }) => readOf(ast).integers,
-    Call: ({ op, args }) => !Node.isForeign(op) && exactOps.has(op.id) && args.every(exact),
-    If: ({ cond, then, otherwise }) => exact(cond) && exact(then) && exact(otherwise),
-    Match: ({ on, cases, otherwise }) =>
-      exact(on) &&
-      cases.every(([, arm]) => exact(arm)) &&
-      (Option.isNone(otherwise) || exact(otherwise.value)),
-    Opaque: () => false,
-    Rows: () => false,
-  })
+export const exact = (node: Node.Node): boolean => {
+  // A switch over every node kind, not `Node.$match`, which costs microseconds a call
+  // and runs here on every term and guard conjunct a plan checks.
+  switch (node._tag) {
+    case 'Lit':
+      return typeof node.value !== 'number' || Number.isInteger(node.value)
+    case 'Path':
+      return readOf(node.ast).integers
+    case 'Call':
+      return !Node.isForeign(node.op) && exactOps.has(node.op.id) && node.args.every(exact)
+    case 'If':
+      return exact(node.cond) && exact(node.then) && exact(node.otherwise)
+    case 'Match':
+      return (
+        exact(node.on) &&
+        node.cases.every(([, arm]) => exact(arm)) &&
+        (Option.isNone(node.otherwise) || exact(node.otherwise.value))
+      )
+    case 'Opaque':
+    case 'Rows':
+      return false
+  }
+}
 
 /**
  * Whether `node` is `exact` and every value it gives is an integer (or null):
@@ -218,18 +228,25 @@ export const exact = (node: Node.Node): boolean =>
  * differences, products and negations of them, through either arm of a
  * condition. What the linear forms, a shift and a sum over rows read.
  */
-export const integral = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: ({ value }) => typeof value === 'number' && Number.isInteger(value),
-    Path: ({ ast }) => {
-      const read = readOf(ast)
+export const integral = (node: Node.Node): boolean => {
+  switch (node._tag) {
+    case 'Lit':
+      return typeof node.value === 'number' && Number.isInteger(node.value)
+    case 'Path': {
+      const read = readOf(node.ast)
       return read.integers && read.numbers
-    },
-    Call: ({ op, args }) => !Node.isForeign(op) && integralOps.has(op.id) && args.every(integral),
-    If: ({ then, otherwise }) => integral(then) && integral(otherwise),
-    Match: ({ cases, otherwise }) =>
-      cases.every(([, arm]) => integral(arm)) &&
-      (Option.isNone(otherwise) || integral(otherwise.value)),
-    Opaque: () => false,
-    Rows: () => false,
-  })
+    }
+    case 'Call':
+      return !Node.isForeign(node.op) && integralOps.has(node.op.id) && node.args.every(integral)
+    case 'If':
+      return integral(node.then) && integral(node.otherwise)
+    case 'Match':
+      return (
+        node.cases.every(([, arm]) => integral(arm)) &&
+        (Option.isNone(node.otherwise) || integral(node.otherwise.value))
+      )
+    case 'Opaque':
+    case 'Rows':
+      return false
+  }
+}
