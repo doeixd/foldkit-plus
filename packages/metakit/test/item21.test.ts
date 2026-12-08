@@ -471,7 +471,7 @@ describe('the budget of undecided pairs across a machine', () => {
     )
     expect(asked).toHaveLength(1)
     expect(planned.report.pairs).toEqual({ footprints: 2, rules: 0, decider: 1, none: 1 })
-    expect(planned.report.questions).toEqual({ total: 1, admission: 0 })
+    expect(planned.report.questions).toEqual({ admission: 0, values: 1 })
     expect(planned.report.undecided).toEqual([
       {
         transition: Triple,
@@ -613,6 +613,6 @@ describe('the skill reference example', () => {
       evaluate: () => Expr.eval(values.tripled, { a: 5, b: 25 }),
     })
     expect([plans.tripled.plan._tag, plans.positive.plan._tag, next]).toEqual(['Keep', 'Keep', 90])
-    expect(report.questions).toEqual({ total: 1, admission: 0 })
+    expect(report.questions).toEqual({ admission: 0, values: 1 })
   }, 120_000)
 })

@@ -195,13 +195,18 @@ type ValueOf<V> = V extends Expr<never, infer A> ? A : unknown
 /** A plan for each value, in the shape the values were given in (a record or a tuple). */
 export type PlannedOf<Values> = { readonly [K in keyof Values]: Planned<ValueOf<Values[K]>> }
 
+/** Questions put to the decider: whether a step admits anything, and about the values. */
+export interface Questions {
+  readonly admission: number
+  readonly values: number
+}
+
 /** One transition's row: whether it admits anything, a plan per value, and the questions it cost. */
 export interface Row<T, Values> {
   readonly transition: T
   readonly admission: Admission
   readonly plans: PlannedOf<Values>
-  /** Questions put to the decider for this transition: whether it admits anything, then about its values. */
-  readonly questions: { readonly admission: number; readonly values: number }
+  readonly questions: Questions
 }
 
 /** A pair the decider could not answer or was not asked about: its plan is `Evaluate(Undecided)`. */
@@ -216,8 +221,8 @@ export interface Undecided<T> {
 export interface Report<T> {
   /** How many pairs each step answered; a never-admitted transition's pairs count as `rules` or `decider`, by who showed it. */
   readonly pairs: Readonly<Record<Stage, number>>
-  /** Every question put to the decider, admission included, and how many of them were whether a step admits anything. */
-  readonly questions: { readonly total: number; readonly admission: number }
+  /** Every question put to the decider, across the rows: what the budget counts. */
+  readonly questions: Questions
   /** Milliseconds spent waiting on the decider. */
   readonly millis: number
   /** The pairs left to evaluate because the decider could not answer or was not asked. */

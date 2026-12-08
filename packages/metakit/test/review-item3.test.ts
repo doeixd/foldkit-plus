@@ -112,7 +112,7 @@ describe('the budget counts every decider question', () => {
     const { asked, decide } = counting(Verdict.Unknown('fixture'))
     const { rows, report } = await plan(decide, { questions: 0 }, 20)
     expect(asked.count).toBe(0)
-    expect(report.questions).toEqual({ total: 0, admission: 0 })
+    expect(report.questions).toEqual({ admission: 0, values: 0 })
     expect(report.undecided).toHaveLength(20)
     expect(report.undecided[0]!.reason).toBe('the budget of 0 decider questions is spent')
     expect(rows.every(row => row.plans.parity.plan._tag === 'Evaluate')).toBe(true)
@@ -123,7 +123,7 @@ describe('the budget counts every decider question', () => {
     const { rows, report } = await plan(decide, { questions: 5 }, 20)
     expect(asked.count).toBe(5)
     // Each of the first transitions asks whether it admits anything, then about the parity.
-    expect(report.questions).toEqual({ total: 5, admission: 3 })
+    expect(report.questions).toEqual({ admission: 3, values: 2 })
     expect(rows.slice(0, 4).map(row => row.questions)).toEqual([
       { admission: 1, values: 1 },
       { admission: 1, values: 1 },

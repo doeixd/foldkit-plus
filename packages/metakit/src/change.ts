@@ -49,6 +49,7 @@ export {
   type PlannedOf,
   type Plans,
   type Question,
+  type Questions,
   type Report,
   type Row,
   type Stage,
@@ -148,8 +149,8 @@ export const plans = <const V extends Values, T extends Planning<NoInfer<StateOf
       report: {
         pairs,
         questions: {
-          total: batch.questions,
           admission: rows.reduce((sum, row) => sum + row.questions.admission, 0),
+          values: rows.reduce((sum, row) => sum + row.questions.values, 0),
         },
         millis: batch.millis,
         undecided,
