@@ -22,6 +22,7 @@ export type {
   ForeignRewritePolicy,
 } from './ops/rewritePolicy.js'
 export { isExpr, wrap as fromNode } from './ops/core.js'
+export { EVALUATION_VERSION } from './ops/eval.js'
 export * as RewritePolicy from './ops/rewritePolicy.js'
 import { evaluate } from './exprRead.js'
 import { inEnv } from './exprTerms.js'

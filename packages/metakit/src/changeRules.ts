@@ -134,6 +134,36 @@ export const reorders = (write: Written): boolean => {
   )
 }
 
+/**
+ * Whether `write`, at or under the list at `list`, changes it row by row: a
+ * write of a row's field, or a list built from its own rows (a patch, a
+ * removal, an insertion, an append or a move of them). A list replaced from
+ * elsewhere (another list, a literal) is not: a keeper would diff every row,
+ * which costs what evaluating does.
+ */
+const rowWiseFolds = new Set<string>(['keep', 'patch'])
+const rowWiseOps = new Set<string>(['arr.append', 'arr.move', 'arr.with'])
+
+export const rowWise = (write: Written, list: ReadonlyArray<string>): boolean => {
+  if (write.target.length > list.length) return true
+  const own = text(['state', ...list])
+  const fromOwn = (node: Node.Node): boolean =>
+    Node.$match(node, {
+      Path: path => path.bound === undefined && text(path.segments) === own,
+      Rows: rows =>
+        rowWiseFolds.has(rows.fold.id) &&
+        Node.RowsOver.$is('List')(rows.over) &&
+        fromOwn(rows.over.list),
+      Call: ({ op, args }) =>
+        !Node.isForeign(op) && rowWiseOps.has(op.id) && args[0] !== undefined && fromOwn(args[0]),
+      If: ({ then, otherwise }) => fromOwn(then) && fromOwn(otherwise),
+      Lit: () => false,
+      Match: () => false,
+      Opaque: () => false,
+    })
+  return fromOwn(write.value.node)
+}
+
 /** The fold a value is, over a keyed list path through any `keep`s: what `Kept.fromExpr` keeps. */
 export const keptSource = (node: Node.Node): Option.Option<ReadonlyArray<string>> => {
   const unwind = (list: Node.Node): Option.Option<ReadonlyArray<string>> => {
@@ -173,7 +203,7 @@ export const threshold = (
   write: Written,
   facts: ReadonlyArray<FactSource<never>>,
   unwritten: (side: Node.Node) => boolean,
-): Option.Option<Plan> => {
+): Option.Option<Plan<unknown>> => {
   if (!Node.$is('Call')(node) || node.args.length !== 2) return Option.none()
   const comparison = node.op
   if (Node.isForeign(comparison)) return Option.none()
@@ -218,9 +248,9 @@ export const threshold = (
       })),
   )
   return Option.map(signed, ({ moves, receipt }) =>
-    Plan.Conditional({
+    Plan.KeepWhile<unknown>({
       stable: moves === order[at],
-      by: { read: write.target, moves, comparison: comparison.id },
+      evidence: { read: write.target, moves, comparison: comparison.id },
       receipt,
     }),
   )

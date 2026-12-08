@@ -21,8 +21,8 @@ export default [
   ),
   edit(
     "a decider's proof drops the Schemas it assumed",
-    '              by: Preservation.Decided({ evidence: verdict.evidence }),\n              receipt: step.schemas,',
-    '              by: Preservation.Decided({ evidence: verdict.evidence }),\n              receipt: emptyReceipt,',
+    '              by: Unchanged.Decided({ evidence: verdict.evidence }),\n              receipt: step.schemas,',
+    '              by: Unchanged.Decided({ evidence: verdict.evidence }),\n              receipt: emptyReceipt,',
   ),
   edit(
     'a guard the decider finds nothing passes is admitted',
@@ -44,7 +44,11 @@ export default [
     '        if (known.decided !== undefined) return known.decided',
     '',
   ),
-  edit('the budget is never spent', '      if (batch.pairs >= batch.budget)', '      if (false)'),
+  edit(
+    'the budget of questions is never spent',
+    '  if (budget.questions !== undefined && questions >= budget.questions)',
+    '  if (false)',
+  ),
   edit(
     "a custom operation's arguments decide its answer",
     '    Call: ({ op, args }) => (Node.isForeign(op) ? [] : args),',
@@ -93,8 +97,8 @@ export default [
   ),
   edit(
     'a kept answer is served for another state Schema',
-    '  schema: Option.some(\n    Schema.Struct({',
-    '  schema: Option.none<Schema.Top>() ?? Option.some(\n    Schema.Struct({',
+    'Schema.Struct(Object.fromEntries(slicesOf(question).map(',
+    'Schema.Struct(Object.fromEntries(slicesOf(question).slice(1).map(',
     '../src/prove/change.ts',
   ),
 ]

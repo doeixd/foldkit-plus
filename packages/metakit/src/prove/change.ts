@@ -10,7 +10,7 @@ import type { Decider, Question } from '../change.js'
 import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
 import { isOp } from '../ops/eq.js'
-import { evalNode } from '../ops/eval.js'
+import { evalNode, EVALUATION_VERSION } from '../ops/eval.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { throughStore, type ProofSubject } from './evidence.js'
@@ -32,41 +32,45 @@ const claimOf = (question: Question): Node.Node =>
     otherwise: Node.Lit({ value: true }),
   })
 
+/** The slices of the environment a question reads, each with the Schema it is asked over. */
+const slicesOf = (question: Question): ReadonlyArray<Slice> => [
+  [['state'], question.state],
+  ...Option.toArray(Option.map(question.input, (input): Slice => [['input'], input])),
+  ...Option.toArray(Option.map(question.supplied, (supplied): Slice => [['supplied'], supplied])),
+]
+
 /**
  * What a question's proof is of: its claim by the claim's hash, over the
- * Schema of the environment it is asked over. A question is the same wherever
- * it is asked from, so two values holding one part, or two transitions
- * writing it alike, share the proof.
+ * Schema of every slice of the environment it may read, under the evaluator
+ * whose outcomes it compares. A question is the same wherever it is asked
+ * from, so two values holding one part, or two transitions writing it alike,
+ * share the proof. The timeout is not part of it: a proof does not depend on
+ * how long the solver was given.
  */
 const subjectOf = (question: Question): ProofSubject => ({
   contract: fingerprint(wrap<never, unknown>(claimOf(question))),
   schema: Option.some(
-    Schema.Struct({
-      state: question.state,
-      ...Option.match(question.input, { onNone: () => ({}), onSome: input => ({ input }) }),
-    }),
+    Schema.Struct(Object.fromEntries(slicesOf(question).map(([[at], schema]) => [at, schema]))),
   ),
+  assumptions: { evaluation: EVALUATION_VERSION },
 })
 
 /**
- * A `Change.Decider` that asks Z3 for a state and an input the guard admits
- * where `before` and `after` differ, within `timeoutMs` (default 10,000) per
- * question. `True` is none; `False` carries one the evaluator reproduced; a
- * timeout, the solver's own unknown, an operation it does not read and a
- * solver that will not load are `Unknown`. With an `Artifact.EvidenceStore`
- * provided, a `True` is kept under the question's key (its guard, sides and
- * Schemas, the solver's name, encoding and version, the prover's version and
- * `timeoutMs`) and served without asking again; nothing else is kept.
+ * A `Change.Decider` that asks Z3 for a state, an input and a supplied value
+ * the guard admits where `before` and `after` differ, within `timeoutMs`
+ * (default 10,000) per question. `True` is none; `False` carries one the
+ * evaluator reproduced; a timeout, the solver's own unknown, an operation it
+ * does not read and a solver that will not load are `Unknown`, each with its
+ * cause. With an `Artifact.EvidenceStore` provided, a `True` is kept under the
+ * question's key (its claim, the Schemas of `state`, `input` and `supplied`,
+ * the solver's name, encoding and version, the prover's version and the
+ * evaluator's) and served without asking again; nothing else is kept.
  */
 export const changeDecider =
   (options?: ProveOptions): Decider =>
   question => {
-    const slices: ReadonlyArray<Slice> = [
-      [['state'], question.state],
-      ...Option.toArray(Option.map(question.input, (input): Slice => [['input'], input])),
-    ]
     const asked: Effect.Effect<Proof> = refute(
-      slices,
+      slicesOf(question),
       [question.given],
       [Node.Call({ op: isOp, args: [question.before, question.after] })],
       options,
@@ -80,7 +84,6 @@ export const changeDecider =
     return Effect.map(
       throughStore(
         subjectOf(question),
-        options?.timeoutMs,
         asked,
         proof => proof,
         proof => proof,

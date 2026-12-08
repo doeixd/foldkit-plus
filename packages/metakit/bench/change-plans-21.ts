@@ -108,7 +108,7 @@ for (const size of [1_000, 100_000]) {
   const plan = planOf(Transfer, total)
   const held = Expr.eval(total, state)
   console.log(
-    `  total under Transfer: evaluate ${fmt(time(() => Expr.eval(total, after), per))}, follow (${plan._tag}) ${fmt(time(() => Change.follow(plan, held, () => Expr.eval(total, after)), per))}`,
+    `  total under Transfer: evaluate ${fmt(time(() => Expr.eval(total, after), per))}, next (${plan._tag}) ${fmt(time(() => Change.next(plan, { held, before: { state, input }, evaluate: () => Expr.eval(total, after) }), per))}`,
   )
   console.log(`  the step itself: ${fmt(time(() => Transition.step(Transfer, state, input), per))}`)
 }
@@ -118,11 +118,11 @@ for (const size of [1_000, 100_000]) {
   const input = { from: 'x', to: 'y', amount: 3 }
   const after = Result.getOrThrow(Transition.step(AddQty, state, input)).state
   const plan = planOf(AddQty, line)
-  if (plan._tag !== 'Shift') throw new Error(`expected a Shift, got ${plan._tag}`)
+  if (plan._tag !== 'Update') throw new Error(`expected an Update, got ${plan._tag}`)
   const held = Expr.eval(line, state)
   console.log('\nA change through three operators (median µs per step):')
   console.log(
-    `  evaluate ${fmt(time(() => Expr.eval(line, after)))}, shift ${fmt(time(() => Change.shift(plan, held, { state, input })))}`,
+    `  evaluate ${fmt(time(() => Expr.eval(line, after)))}, next by a term ${fmt(time(() => Change.next(plan, { held, before: { state, input }, evaluate: () => Expr.eval(line, after) })))}`,
   )
 }
 

@@ -19,7 +19,7 @@ import * as Verdict from '../verdict.js'
 import { Unsupported } from './lower.js'
 import { shapeOf } from './shape.js'
 import { throughStore } from './evidence.js'
-import { refute, type Proof, type SolverUnavailableError } from './solve.js'
+import { DEFAULT_TIMEOUT_MS, refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { copyFits, neverTaken, refuseUnfollowable, writtenFits } from './transition.js'
 import { at, holdsOf } from './witness.js'
 
@@ -55,8 +55,11 @@ export const proveFn = <P extends ParamSchemas, R>(
 ): Effect.Effect<Proof, SolverUnavailableError> =>
   Effect.map(
     throughStore(
-      { contract: Effect.map(fnHashes(fn), ({ contract }) => contract), schema: Option.none() },
-      options?.timeoutMs,
+      {
+        contract: Effect.map(fnHashes(fn), ({ contract }) => contract),
+        schema: Option.none(),
+        assumptions: { timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS },
+      },
       Effect.suspend(() => proveFnNow(fn, options)),
       identity,
       identity,

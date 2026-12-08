@@ -118,6 +118,13 @@ export const applyCallOp = (
 }
 
 /**
+ * The version of what `evalNode` gives for a term: bump it where a change to
+ * evaluation could change an outcome (a value, a null or a refusal's reason),
+ * so a stored proof about outcomes is not served for the new evaluator.
+ */
+export const EVALUATION_VERSION = 1
+
+/**
  * Evaluate `node` against a concrete `env`: a value, null, or a
  * `Node.Refusal`. A foreign call runs the implementation `foreign` gives.
  */

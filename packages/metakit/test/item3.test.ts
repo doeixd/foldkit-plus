@@ -55,10 +55,19 @@ const planOf = <I, E, Supplied>(
   transition: Transition.Transition<State, I, E, Supplied>,
   derived: Expr.Expr<State, unknown>,
   input: Schema.Top = NonNegative,
-): Change.Plan =>
+): Change.Plan<unknown> =>
   Effect.runSync(
     Change.plan(transition, derived, { facts: Abstract.facts({ state: State, input }) }),
   )
+
+/** A plan's action and what it rests on: `Keep Linear`, `KeepWhile`, `Update Rows`, `Evaluate Witness`. */
+const kind = (plan: Change.Plan<unknown>): string =>
+  Change.Plan.$match(plan, {
+    Keep: ({ evidence }) => `Keep ${evidence._tag}`,
+    KeepWhile: () => 'KeepWhile',
+    Update: ({ change }) => `Update ${change._tag}`,
+    Evaluate: ({ reason }) => `Evaluate ${reason._tag}`,
+  })
 
 /** Evaluations of `derived` across one step that follows its plan. */
 const evaluationsAcross = <I, E>(
@@ -72,9 +81,13 @@ const evaluationsAcross = <I, E>(
   const held = Expr.eval(derived, state)
   const after = Result.getOrThrow(Transition.step(transition, state, input)).state
   let evaluations = 0
-  const next = Change.follow(plan, held, () => {
-    evaluations++
-    return Expr.eval(derived, after)
+  const next = Change.next(plan, {
+    held,
+    before: { state, input },
+    evaluate: () => {
+      evaluations++
+      return Expr.eval(derived, after)
+    },
   })
   expect(next).toEqual(Expr.eval(derived, after))
   return { plan, evaluations }
@@ -97,9 +110,9 @@ describe('a row-field write against a count of rows', () => {
     expect(Graph.disjoint(Graph.ofState(Transition.footprint(Bump)).writes, reads)).toBe(true)
   })
 
-  it('is unaffected, and the count is evaluated zero times across the step', () => {
+  it('is kept by its footprints, and the count is evaluated zero times across the step', () => {
     const { plan, evaluations } = evaluationsAcross(Bump, count, { id: 'a' }, ById)
-    expect(plan._tag).toBe('Unaffected')
+    expect(kind(plan)).toBe('Keep Footprints')
     expect(evaluations).toBe(0)
   })
 
@@ -119,9 +132,9 @@ describe('a row-field write against a count of rows', () => {
       input: ById,
       apply: ({ state, input }) => [Transition.remove(state.lines, input.id)],
     })
-    expect(planOf(Rename, count)._tag).not.toBe('Unaffected')
-    expect(planOf(Add, count)._tag).not.toBe('Unaffected')
-    expect(planOf(Drop, count)._tag).not.toBe('Unaffected')
+    expect(kind(planOf(Rename, count))).not.toBe('Keep Footprints')
+    expect(kind(planOf(Add, count))).not.toBe('Keep Footprints')
+    expect(kind(planOf(Drop, count))).not.toBe('Keep Footprints')
   })
 
   it('is met by a write of a row key or a whole element, even one built by hand', () => {
@@ -139,14 +152,16 @@ describe('a row-field write against a count of rows', () => {
 
   it('reads the membership of a fold whose body reads nothing of its element', () => {
     const viaFold = Arr.count($.lines, () => true)
-    expect(planOf(Bump, viaFold)._tag).toBe('Unaffected')
+    expect(kind(planOf(Bump, viaFold))).toBe('Keep Footprints')
     // A count that tests a field reads that field.
     expect(
-      planOf(
-        Bump,
-        Arr.count($.lines, row => Ord.gt(row.qty, 2)),
-      )._tag,
-    ).not.toBe('Unaffected')
+      kind(
+        planOf(
+          Bump,
+          Arr.count($.lines, row => Ord.gt(row.qty, 2)),
+        ),
+      ),
+    ).not.toBe('Keep Footprints')
   })
 })
 
@@ -163,10 +178,8 @@ describe('a transfer between two integer fields against a total over both', () =
 
   it('is preserved, with the linear forms and the Schemas it assumed as evidence', () => {
     const plan = planOf(Transfer, total)
-    expect(plan._tag).toBe('Preserved')
-    if (plan._tag !== 'Preserved') return
-    expect(plan.by._tag).toBe('Linear')
-    if (plan.by._tag !== 'Linear') return
+    expect(kind(plan)).toBe('Keep Linear')
+    if (plan._tag !== 'Keep' || plan.evidence._tag !== 'Linear') return
     const form = {
       constant: 0,
       terms: [
@@ -174,8 +187,8 @@ describe('a transfer between two integer fields against a total over both', () =
         [['state', 'b'], 1],
       ],
     }
-    expect(plan.by.before).toEqual(form)
-    expect(plan.by.after).toEqual(form)
+    expect(plan.evidence.before).toEqual(form)
+    expect(plan.evidence.after).toEqual(form)
     expect(plan.receipt.assumptions.length).toBeGreaterThan(0)
     expect(plan.receipt.assumptions.every(assumption => assumption._tag === 'Schema')).toBe(true)
   })
@@ -194,13 +207,16 @@ describe('a transfer between two integer fields against a total over both', () =
         Transition.set(state.b, Num.add(state.b, Num.sub(input.amount, 1))),
       ],
     })
-    // The fee moves the total by a term read before the step (item 21's `Shift`), not nothing.
+    // The fee moves the total by a term read before the step (item 21), not by nothing.
     const plan = planOf(Fee, total)
-    expect(plan._tag).toBe('Shift')
-    if (plan._tag !== 'Shift') return
-    expect(Change.shift(plan, Expr.eval(total, s0), { state: s0, input: { amount: 5 } })).toBe(
-      Expr.eval(total, Result.getOrThrow(Transition.step(Fee, s0, { amount: 5 })).state),
-    )
+    expect(kind(plan)).toBe('Update Term')
+    const after = Expr.eval(total, Result.getOrThrow(Transition.step(Fee, s0, { amount: 5 })).state)
+    const followed = Change.next(plan, {
+      held: Expr.eval(total, s0),
+      before: { state: s0, input: { amount: 5 } },
+      evaluate: () => expect.fail('an update by a term is not evaluated'),
+    })
+    expect(followed).toBe(after)
   })
 
   it('answers recompute over finite reals, which round', () => {
@@ -216,7 +232,7 @@ describe('a transfer between two integer fields against a total over both', () =
     })
     const sum = Num.add($.f, $.g)
     const plan = planOf(FloatTransfer, sum, FloatTransfer.inputSchema.pipe(Option.getOrThrow))
-    expect(plan._tag).toBe('Recompute')
+    expect(plan._tag).toBe('Evaluate')
     // Rounding is why: 0.1 + 0.2 is not (0.1 - 0.7) + (0.2 + 0.7).
     const after = Result.getOrThrow(Transition.step(FloatTransfer, s0, { amount: 0.7 })).state
     expect(Expr.evalResult(sum, after)).not.toEqual(Expr.evalResult(sum, s0))
@@ -254,7 +270,7 @@ describe('a transfer between two integer fields against a total over both', () =
     })
     const cancels = Num.sub(Num.add(t$.p, t$.q), t$.q)
     const plan = Effect.runSync(Change.plan(SetQ, cancels, { facts: exhaustive }))
-    expect(plan._tag).toBe('Recompute')
+    expect(plan._tag).toBe('Evaluate')
     // Why: (0.1 + 0.1) - 0.1 is not (0.1 + 0.2) - 0.2.
     const after = Result.getOrThrow(Transition.step(SetQ, { p: 0.1, q: 0.1 }, { r: 0.2 })).state
     expect(Expr.eval(cancels, after)).not.toBe(Expr.eval(cancels, { p: 0.1, q: 0.1 }))
@@ -267,7 +283,7 @@ describe('a transfer between two integer fields against a total over both', () =
       apply: ({ state, input }) => [Transition.set(state.a, Num.sub(state.a, input.amount))],
     })
     const cancels = Num.sub(Num.add($.big, $.a), $.a)
-    expect(planOf(Shift, cancels)._tag).toBe('Recompute')
+    expect(planOf(Shift, cancels)._tag).toBe('Evaluate')
     // Before the step big + a leaves the safe range; after it, it does not.
     const edge = { ...s0, big: Number.MAX_SAFE_INTEGER - 3, a: 5 }
     const after = Result.getOrThrow(Transition.step(Shift, edge, { amount: 10 })).state
@@ -281,7 +297,7 @@ describe('a transfer between two integer fields against a total over both', () =
       input: NonNegative,
       apply: ({ state }) => [Transition.set(state.a, Num.add(state.a, 0))],
     })
-    expect(planOf(Zero, $.a)._tag).toBe('Recompute')
+    expect(planOf(Zero, $.a)._tag).toBe('Evaluate')
     const after = Result.getOrThrow(Transition.step(Zero, { ...s0, a: -0 }, { amount: 0 })).state
     expect(Object.is(after.a, -0)).toBe(false)
   })
@@ -294,7 +310,7 @@ describe('a transfer between two integer fields against a total over both', () =
       apply: ({ state, input }) => [Transition.set(state.pt, input.pt)],
     })
     const sum = Num.add($.pt.x, $.pt.y)
-    expect(planOf(Reset, sum, Point)._tag).toBe('Recompute')
+    expect(planOf(Reset, sum, Point)._tag).toBe('Evaluate')
     const after = Result.getOrThrow(Transition.step(Reset, s0, { pt: { x: 5, y: 5 } })).state
     expect(Expr.eval(sum, after)).not.toBe(Expr.eval(sum, s0))
   })
@@ -309,7 +325,7 @@ describe('a transfer between two integer fields against a total over both', () =
       Expr.opaque({ name: 'a', reads: [$.a] }, env => env.a),
       0,
     )
-    expect(planOf(Transfer, hidden)._tag).toBe('Recompute')
+    expect(planOf(Transfer, hidden)._tag).toBe('Evaluate')
   })
 
   it('reads the bounds a guard admits, where the Schemas give none', () => {
@@ -326,7 +342,7 @@ describe('a transfer between two integer fields against a total over both', () =
         Transition.set(state.bigger, Num.add(state.bigger, input.amount)),
       ],
     })
-    expect(planOf(Guarded, Num.add($.big, $.bigger))._tag).toBe('Preserved')
+    expect(kind(planOf(Guarded, Num.add($.big, $.bigger)))).toBe('Keep Linear')
   })
 
   it('answers recompute where a part of the total may leave the safe range', () => {
@@ -338,7 +354,7 @@ describe('a transfer between two integer fields against a total over both', () =
         Transition.set(state.bigger, Num.add(state.bigger, input.amount)),
       ],
     })
-    expect(planOf(BigTransfer, Num.add($.big, $.bigger))._tag).toBe('Recompute')
+    expect(planOf(BigTransfer, Num.add($.big, $.bigger))._tag).toBe('Evaluate')
   })
 })
 
@@ -349,11 +365,11 @@ describe('a reorder against a count', () => {
     apply: ({ state, input }) => [Transition.move(state.lines, input.id, 0)],
   })
 
-  it('is preserved: the step only reorders the rows, and the count reads which there are', () => {
+  it('is kept: the step only reorders the rows, and the count reads how many there are', () => {
     const plan = planOf(Reorder, Arr.count($.lines), ById)
     expect(plan).toEqual(
-      Change.Plan.Preserved({
-        by: Change.Preservation.Permutation({ lists: [['lines']] }),
+      Change.Plan.Keep({
+        evidence: Change.Unchanged.Permutation({ lists: [['lines']] }),
         receipt: { assumptions: [], applied: [], leftAlone: [] },
       }),
     )
@@ -363,7 +379,7 @@ describe('a reorder against a count', () => {
 
   it('is not preserved for what reads the order: the first row', () => {
     const first = Arr.find($.lines, () => true)
-    expect(planOf(Reorder, first, ById)._tag).toBe('Recompute')
+    expect(planOf(Reorder, first, ById)._tag).toBe('Evaluate')
   })
 })
 
@@ -386,11 +402,14 @@ describe('a conditional value whose reads change', () => {
     const flipped = Result.getOrThrow(Transition.step(Flip, equal, {})).state
     expect(Expr.evalResult(pick, flipped)).toEqual(Expr.evalResult(pick, equal))
     const plan = planOf(SetB, pick, Schema.Struct({ b: Small }))
-    expect(plan._tag).not.toBe('Unaffected')
-    expect(plan._tag).not.toBe('Preserved')
+    expect(plan._tag).not.toBe('Keep')
     const next = Result.getOrThrow(Transition.step(SetB, flipped, { b: 9 })).state
     expect(
-      Change.follow(plan, Expr.evalResult(pick, flipped), () => Expr.evalResult(pick, next)),
+      Change.next(plan, {
+        held: Expr.evalResult(pick, flipped),
+        before: { state: flipped, input: { b: 9 } },
+        evaluate: () => Expr.evalResult(pick, next),
+      }),
     ).toEqual(Result.succeed(9))
   })
 })
@@ -405,12 +424,12 @@ describe('a threshold under a write that adds an amount', () => {
     ],
   })
 
-  it('is conditional on the value held: true stays true', () => {
+  it('is kept while the value held is true: true stays true', () => {
     const plan = planOf(Deposit, rich)
-    expect(plan._tag).toBe('Conditional')
-    if (plan._tag !== 'Conditional') return
+    expect(plan._tag).toBe('KeepWhile')
+    if (plan._tag !== 'KeepWhile') return
     expect(plan.stable).toBe(true)
-    expect(plan.by).toEqual({ read: ['balance'], moves: 'up', comparison: 'ord.gte' })
+    expect(plan.evidence).toEqual({ read: ['balance'], moves: 'up', comparison: 'ord.gte' })
     expect(plan.receipt.assumptions.length).toBeGreaterThan(0)
   })
 
@@ -432,7 +451,7 @@ describe('a threshold under a write that adds an amount', () => {
         Transition.set(state.balance, Num.add(state.balance, input.amount)),
       ],
     })
-    expect(planOf(Adjust, rich, AnyAmount)._tag).toBe('Recompute')
+    expect(planOf(Adjust, rich, AnyAmount)._tag).toBe('Evaluate')
   })
 
   it('keeps false where the step moves the balance down', () => {
@@ -444,14 +463,14 @@ describe('a threshold under a write that adds an amount', () => {
       ],
     })
     const plan = planOf(Withdraw, rich)
-    expect(plan._tag === 'Conditional' && plan.stable).toBe(false)
-    expect(plan._tag === 'Conditional' && plan.by.moves).toBe('down')
+    expect(plan._tag === 'KeepWhile' && plan.stable).toBe(false)
+    expect(plan._tag === 'KeepWhile' && plan.evidence.moves).toBe('down')
   })
 
   it('is not conditional where the other side reads the written path', () => {
     // Under a deposit, balance >= 2·balance can turn false: the right side moves faster.
     const outpaced = Ord.gte($.balance, Num.mul($.balance, 2))
-    expect(planOf(Deposit, outpaced)._tag).toBe('Recompute')
+    expect(planOf(Deposit, outpaced)._tag).toBe('Evaluate')
     const at = { ...s0, balance: -5 }
     const after = Result.getOrThrow(Transition.step(Deposit, at, { amount: 10 })).state
     expect([Expr.eval(outpaced, at), Expr.eval(outpaced, after)]).toEqual([true, false])
@@ -466,19 +485,19 @@ describe('a threshold under a write that adds an amount', () => {
         Transition.set(state.a, Num.add(state.a, 1)),
       ],
     })
-    expect(planOf(Both, Ord.gte($.balance, $.a))._tag).toBe('Recompute')
+    expect(planOf(Both, Ord.gte($.balance, $.a))._tag).toBe('Evaluate')
   })
 })
 
 describe('a total over keyed rows under a write to one row', () => {
   const total = Arr.sum($.lines, row => Num.mul(row.qty, row.price))
 
-  it('is a delta kept from the rows of the list', () => {
+  it('is updated from the row changes of the list', () => {
     const plan = planOf(Bump, total, ById)
-    expect(plan._tag === 'Delta' && plan.source).toEqual(['lines'])
+    expect(plan).toMatchObject({ _tag: 'Update', change: { _tag: 'Rows', list: ['lines'] } })
     // An integer total is exact only over rows the state Schema holds to integers.
     expect(
-      plan._tag === 'Delta' &&
+      plan._tag === 'Update' &&
         plan.receipt.assumptions.some(
           assumption => assumption._tag === 'Schema' && assumption.schema === State,
         ),
@@ -495,8 +514,32 @@ describe('a total over keyed rows under a write to one row', () => {
         Transition.set(state.a, Num.add(state.a, 1)),
       ],
     })
-    expect(planOf(BumpAndWeigh, weighted, ById)._tag).toBe('Recompute')
-    expect(planOf(Bump, weighted, ById)._tag).toBe('Delta')
+    expect(planOf(BumpAndWeigh, weighted, ById)._tag).toBe('Evaluate')
+    expect(kind(planOf(Bump, weighted, ById))).toBe('Update Rows')
+  })
+
+  it('is not updated from row changes where the list is replaced whole', () => {
+    const Lists = Schema.Struct({ lines: Lines, other: Lines })
+    const Swap = Transition.make({
+      state: Lists,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.lines, state.other)],
+    })
+    const Filter = Transition.make({
+      state: Lists,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(
+          state.lines,
+          Arr.keep(state.lines, row => Ord.gt(row.qty, 1)),
+        ),
+      ],
+    })
+    const sum = Arr.sum(Path.from(Lists).lines, row => row.qty)
+    // Every row of another list would be diffed: no cheaper than evaluating.
+    expect(kind(Effect.runSync(Change.plan(Swap, sum)))).toBe('Evaluate Reaches')
+    // A list filtered from its own rows loses rows, which its keeper follows.
+    expect(kind(Effect.runSync(Change.plan(Filter, sum)))).toBe('Update Rows')
   })
 
   it('is no delta over a list without a key, whose row changes have no key to follow', () => {
@@ -520,7 +563,7 @@ describe('a total over keyed rows under a write to one row', () => {
         Arr.sum(Path.from(Plain).rows, row => row.w),
       ),
     )
-    expect(plan._tag).toBe('Recompute')
+    expect(plan._tag).toBe('Evaluate')
   })
 
   it('answers recompute for a total of finite reals', () => {
@@ -540,7 +583,7 @@ describe('a total over keyed rows under a write to one row', () => {
         Arr.sum(Path.from(Real).rows, row => row.w),
       ),
     )
-    expect(plan._tag).toBe('Recompute')
+    expect(plan._tag).toBe('Evaluate')
   })
 })
 
@@ -559,9 +602,9 @@ describe('Prove.changeDecider over Z3', () => {
   it('shows parity preserved under adding two, and finds the step that adding one changes', async () => {
     const decide = Prove.changeDecider({ timeoutMs: 30_000 })
     const two = await Effect.runPromise(Change.plan(by(2), even, { decide }))
-    expect(two._tag === 'Preserved' && two.by._tag).toBe('Decided')
+    expect(kind(two)).toBe('Keep Decided')
     const one = await Effect.runPromise(Change.plan(by(1), even, { decide }))
-    expect(one._tag === 'Recompute' && one.reason._tag).toBe('Witness')
+    expect(kind(one)).toBe('Evaluate Witness')
   }, 120_000)
 })
 
@@ -583,12 +626,12 @@ describe('the decider', () => {
           return verdict
         })
     const plan = (decide: Change.Decider) => Effect.runSync(Change.plan(Double, even, { decide }))
-    expect(plan(answer(Verdict.True()))._tag).toBe('Preserved')
+    expect(kind(plan(answer(Verdict.True())))).toBe('Keep Decided')
     expect(plan(answer(Verdict.False(Option.some({ a: 1 }))))).toEqual(
-      Change.Plan.Recompute({ reason: Change.Reason.Witness({ env: { a: 1 } }) }),
+      Change.Plan.Evaluate({ reason: Change.Reason.Witness({ env: { a: 1 } }) }),
     )
     expect(plan(answer(Verdict.Unknown('timed out')))).toEqual(
-      Change.Plan.Recompute({ reason: Change.Reason.Undecided({ detail: 'timed out' }) }),
+      Change.Plan.Evaluate({ reason: Change.Reason.Undecided({ detail: 'timed out' }) }),
     )
     expect(asked).toBe(3)
     // Footprints answer first: the count is not the decider's.
@@ -608,7 +651,7 @@ describe('the decider', () => {
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.f, Num.mul(state.f, 2))],
     })
-    expect(Effect.runSync(Change.plan(Halve, Ord.gt($.f, 0), { decide }))._tag).toBe('Recompute')
+    expect(Effect.runSync(Change.plan(Halve, Ord.gt($.f, 0), { decide }))._tag).toBe('Evaluate')
     expect(asked).toBe(0)
   })
 
@@ -654,6 +697,6 @@ describe('the skill reference example', () => {
     const total = Num.add(Path.from(Accounts).a, Path.from(Accounts).b)
     const facts = Abstract.facts({ state: Accounts, input: Amount })
     const plan = Effect.runSync(Change.plan(Transfer, total, { facts }))
-    expect(plan._tag).toBe('Preserved')
+    expect(plan._tag).toBe('Keep')
   })
 })

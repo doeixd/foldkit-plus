@@ -97,7 +97,7 @@ for (const size of [1_000, 100_000]) {
   const after = Result.getOrThrow(Transition.step(Bump, state, input)).state
   const countPlan = planOf(Bump, count)
   console.log(
-    `  count under Bump: evaluate ${fmt(time(() => Expr.eval(count, after), per))}, follow (${countPlan._tag}) ${fmt(time(() => Change.follow(countPlan, size, () => Expr.eval(count, after)), per))}`,
+    `  count under Bump: evaluate ${fmt(time(() => Expr.eval(count, after), per))}, next (${countPlan._tag}) ${fmt(time(() => Change.next(countPlan, { held: size, before: { state, input }, evaluate: () => Expr.eval(count, after) }), per))}`,
   )
 
   const kept = Kept.fromExpr(total)
@@ -107,26 +107,29 @@ for (const size of [1_000, 100_000]) {
     state,
   )
   const observed = Result.getOrThrow(Machine.stepObserved(Bump, state, input))
-  const keep = () =>
-    Kept.pipelineOutcome(
+  const totalPlan = planOf(Bump, total)
+  const keep = () => {
+    const kept = Kept.pipelineOutcome(
       Kept.stepPipeline(
         start,
         Kept.deltasFromObserved(['lines'], state.lines, observed.state.lines, observed.writes),
       ).state,
     )
+    return kept._tag === 'Value' ? Number(kept.value) : Expr.eval(total, after)
+  }
   console.log(
-    `  total under Bump: evaluate ${fmt(time(() => Expr.eval(total, after), per))}, delta (${planOf(Bump, total)._tag}) ${fmt(time(keep, per))}`,
+    `  total under Bump: evaluate ${fmt(time(() => Expr.eval(total, after), per))}, next by rows (${totalPlan._tag}) ${fmt(time(() => Change.next(totalPlan, { held: 0, before: { state, input }, evaluate: () => Expr.eval(total, after), rows: keep }), per))}`,
   )
 
   const moved = Result.getOrThrow(Transition.step(Transfer, state, input)).state
   const bothPlan = planOf(Transfer, both)
   console.log(
-    `  a + b under Transfer: evaluate ${fmt(time(() => Expr.eval(both, moved)))}, follow (${bothPlan._tag}) ${fmt(time(() => Change.follow(bothPlan, 1000, () => Expr.eval(both, moved))))}`,
+    `  a + b under Transfer: evaluate ${fmt(time(() => Expr.eval(both, moved)))}, next (${bothPlan._tag}) ${fmt(time(() => Change.next(bothPlan, { held: 1000, before: { state, input }, evaluate: () => Expr.eval(both, moved) })))}`,
   )
   const deposited = Result.getOrThrow(Transition.step(Deposit, state, input)).state
   const richPlan = planOf(Deposit, rich)
   console.log(
-    `  balance >= 1000 under Deposit, held true: evaluate ${fmt(time(() => Expr.eval(rich, deposited)))}, follow (${richPlan._tag}) ${fmt(time(() => Change.follow(richPlan, true, () => Expr.eval(rich, deposited))))}`,
+    `  balance >= 1000 under Deposit, held true: evaluate ${fmt(time(() => Expr.eval(rich, deposited)))}, next (${richPlan._tag}) ${fmt(time(() => Change.next(richPlan, { held: true, before: { state, input }, evaluate: () => Expr.eval(rich, deposited) })))}`,
   )
   console.log(
     `  the step itself (Bump): ${fmt(time(() => Transition.step(Bump, state, input), per))}`,

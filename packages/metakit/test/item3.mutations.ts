@@ -16,9 +16,9 @@ const edit = (name: string, find: string, replace: string, file = '../src/change
 
 export default [
   edit(
-    'every pair is unaffected',
-    "    if (disjoint(writes, reads)) return answer(Plan.Unaffected({ writes, reads }), 'footprints')",
-    "    if (true) return answer(Plan.Unaffected({ writes, reads }), 'footprints')",
+    'every pair is kept by its footprints',
+    '    if (disjoint(writes, reads))\n      return keep(',
+    '    if (true)\n      return keep(',
   ),
   edit(
     'a reordering preserves what reads more than which rows there are',
@@ -114,9 +114,21 @@ export default [
     '        known.decided = !Verdict.isFalse(verdict)',
   ),
   edit(
-    'follow keeps a conditional value whatever it held',
-    '    Conditional: ({ stable }) => held === stable,',
-    '    Conditional: () => true,',
+    'next keeps a value kept while stable whatever it held',
+    '      return step.held === plan.stable ? step.held : step.evaluate()',
+    '      return step.held',
+    '../src/change.ts',
+  ),
+  edit(
+    'next keeps a value the plan says to evaluate',
+    "    case 'Evaluate':\n      return step.evaluate()",
+    "    case 'Evaluate':\n      return step.held",
+    '../src/change.ts',
+  ),
+  edit(
+    'next evaluates instead of moving a value by its rows',
+    '          return step.rows === undefined ? step.evaluate() : step.rows(plan.change.list)',
+    '          return step.evaluate()',
     '../src/change.ts',
   ),
   edit(

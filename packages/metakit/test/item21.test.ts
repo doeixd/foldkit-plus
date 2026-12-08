@@ -46,6 +46,24 @@ const counted = (decide: Change.Decider) => {
 
 const z3 = Prove.changeDecider({ timeoutMs: 30_000 })
 
+/** A plan's action and what it rests on: `Keep Linear`, `KeepWhile`, `Update Rows`, `Evaluate Witness`. */
+const kind = (plan: Change.Plan<unknown>): string =>
+  Change.Plan.$match(plan, {
+    Keep: ({ evidence }) => `Keep ${evidence._tag}`,
+    KeepWhile: () => 'KeepWhile',
+    Update: ({ change }) => `Update ${change._tag}`,
+    Evaluate: ({ reason }) => `Evaluate ${reason._tag}`,
+  })
+
+/** The receipt a plan carries, where its action has one. */
+const receiptOf = (plan: Change.Plan<unknown>) =>
+  Change.Plan.$match(plan, {
+    Keep: ({ receipt }) => receipt,
+    KeepWhile: ({ receipt }) => receipt,
+    Update: ({ receipt }) => receipt,
+    Evaluate: () => ({ assumptions: [] }),
+  })
+
 describe('parity under adding two', () => {
   const Counter = Schema.Struct({ count: between(-1000, 1000) })
   const $ = Path.from(Counter)
@@ -59,14 +77,18 @@ describe('parity under adding two', () => {
 
   it('is preserved where the count may be negative, and evaluated zero times across the step', async () => {
     const plan = await Effect.runPromise(Change.plan(by(2), even, { decide: z3 }))
-    expect(plan._tag === 'Preserved' && plan.by._tag).toBe('Decided')
-    expect(plan._tag === 'Preserved' && assumesState(plan.receipt, Counter)).toBe(true)
+    expect(kind(plan)).toBe('Keep Decided')
+    expect(assumesState(receiptOf(plan), Counter)).toBe(true)
     for (const count of [-3, -2, -1, 0, 1, 998]) {
       let evaluations = 0
       const after = Result.getOrThrow(Transition.step(by(2), { count }, {})).state
-      const next = Change.follow(plan, Expr.eval(even, { count }), () => {
-        evaluations++
-        return Expr.eval(even, after)
+      const next = Change.next(plan, {
+        held: Expr.eval(even, { count }),
+        before: { state: { count }, input: {} },
+        evaluate: () => {
+          evaluations++
+          return Expr.eval(even, after)
+        },
       })
       expect(next).toBe(Expr.eval(even, after))
       expect(evaluations).toBe(0)
@@ -75,12 +97,12 @@ describe('parity under adding two', () => {
 
   it('is recompute under adding one, and the remainder itself crosses zero under adding two', async () => {
     const one = await Effect.runPromise(Change.plan(by(1), even, { decide: z3 }))
-    expect(one._tag === 'Recompute' && one.reason._tag).toBe('Witness')
+    expect(kind(one)).toBe('Evaluate Witness')
     // -1 % 2 is -1, and 1 % 2 is 1: the remainder changes though the parity does not.
     const remainder = await Effect.runPromise(
       Change.plan(by(2), Num.rem($.count, 2), { decide: z3 }),
     )
-    expect(remainder._tag === 'Recompute' && remainder.reason._tag).toBe('Witness')
+    expect(kind(remainder)).toBe('Evaluate Witness')
   }, 120_000)
 })
 
@@ -181,7 +203,7 @@ describe('what never answers preserved (#697 P0)', () => {
       const plan = await Effect.runPromise(
         Change.plan(transition, value, { facts, ...(decide === undefined ? {} : { decide }) }),
       )
-      expect(plan._tag).toBe('Recompute')
+      expect(plan._tag).toBe('Evaluate')
     }
   })
 
@@ -194,7 +216,7 @@ describe('what never answers preserved (#697 P0)', () => {
     })
     const plan = Effect.runSync(Change.plan(Double, Eq.is(Num.rem($.a, 2), 0), { decide }))
     expect(plan).toEqual(
-      Change.Plan.Recompute({ reason: Change.Reason.Undecided({ detail: 'fixture: timed out' }) }),
+      Change.Plan.Evaluate({ reason: Change.Reason.Undecided({ detail: 'fixture: timed out' }) }),
     )
     expect(asked).toHaveLength(1)
   })
@@ -243,11 +265,11 @@ describe('a total over keyed rows under a transfer between two keys', () => {
 
   it('is preserved where both keys are held and apart, naming the rows and the Schema', () => {
     const plan = Effect.runSync(Change.plan(transferOf('held and apart'), total, { facts }))
-    expect(plan._tag === 'Preserved' && plan.by._tag).toBe('Rows')
-    if (plan._tag !== 'Preserved' || plan.by._tag !== 'Rows') return
-    expect(plan.by.list).toEqual(['accounts'])
-    expect(plan.by.keys).toHaveLength(2)
-    expect(plan.by.before).toEqual(plan.by.after)
+    expect(kind(plan)).toBe('Keep Rows')
+    if (plan._tag !== 'Keep' || plan.evidence._tag !== 'Rows') return
+    expect(plan.evidence.list).toEqual(['accounts'])
+    expect(plan.evidence.keys).toHaveLength(2)
+    expect(plan.evidence.before).toEqual(plan.evidence.after)
     expect(assumesState(plan.receipt, State)).toBe(true)
     const after = Result.getOrThrow(
       Transition.step(transferOf('held and apart'), s0, { from: 'x', to: 'y', amount: 30 }),
@@ -262,8 +284,8 @@ describe('a total over keyed rows under a transfer between two keys', () => {
       transferOf('apart'),
     ]) {
       const plan = Effect.runSync(Change.plan(transition, total, { facts }))
-      // Kept from the rows the step changes instead, which is sound for any keys.
-      expect(plan._tag).toBe('Delta')
+      // Updated from the rows the step changes instead, which is sound for any keys.
+      expect(kind(plan)).toBe('Update Rows')
     }
     // With equal keys the one row is only the source: it loses the amount and nothing gains it.
     const same = Result.getOrThrow(
@@ -287,9 +309,8 @@ describe('a change carried through three operators', () => {
 
   it('shifts the value by a term that equals it evaluated afresh', () => {
     const plan = Effect.runSync(Change.plan(AddQty, line, { facts }))
-    expect(plan._tag).toBe('Shift')
-    if (plan._tag !== 'Shift') return
-    expect(assumesState(plan.receipt, State)).toBe(true)
+    expect(kind(plan)).toBe('Update Term')
+    expect(assumesState(receiptOf(plan), State)).toBe(true)
     for (const [price, qty, n] of [
       [7, 3, 2],
       [-1000, 1000, -10],
@@ -298,15 +319,18 @@ describe('a change carried through three operators', () => {
     ] as const) {
       const before = { price, qty, wide: 0 }
       const after = Result.getOrThrow(Transition.step(AddQty, before, { n })).state
-      expect(Change.shift(plan, Expr.eval(line, before), { state: before, input: { n } })).toBe(
-        Expr.eval(line, after),
-      )
+      const followed = Change.next(plan, {
+        held: Expr.eval(line, before),
+        before: { state: before, input: { n } },
+        evaluate: () => expect.fail('an update by a term is not evaluated'),
+      })
+      expect(followed).toBe(Expr.eval(line, after))
     }
   })
 
   it('is recompute where an intermediate may leave the safe range', () => {
     const wide = Num.mul(Num.add(Num.mul($.wide, $.qty), Num.mul($.qty, 500)), 2)
-    expect(Effect.runSync(Change.plan(AddQty, wide, { facts }))._tag).toBe('Recompute')
+    expect(Effect.runSync(Change.plan(AddQty, wide, { facts }))._tag).toBe('Evaluate')
     // wide · qty leaves the range at qty 3, though the term's value would not, were it computed apart.
     const edge = { price: 0, qty: 3, wide: 2 ** 52 }
     expect(Result.isFailure(Expr.evalResult(Num.mul($.wide, $.qty), edge))).toBe(true)
@@ -317,7 +341,7 @@ describe('a step whose guard nothing satisfies', () => {
   const State = Schema.Struct({ a: Small, b: Small })
   const $ = Path.from(State)
 
-  it('is reported as never admitted, by the facts or by the decider', async () => {
+  it('is reported as never admitted on its row, by the facts or by the decider', async () => {
     const ByFacts = Transition.make({
       state: State,
       input: NoInput,
@@ -338,13 +362,23 @@ describe('a step whose guard nothing satisfies', () => {
         { facts: () => facts, decide: z3 },
       ),
     )
-    expect(planned.plans.map(({ plan, stage }) => [plan._tag, stage])).toEqual([
-      ['NeverAdmitted', 'rules'],
-      ['NeverAdmitted', 'decider'],
+    expect(
+      planned.rows.map(({ admission }) =>
+        Change.Admission.$match(admission, {
+          Possible: () => 'possible',
+          Never: ({ stage }) => stage,
+        }),
+      ),
+    ).toEqual(['rules', 'decider'])
+    // Each pair is kept: a step that is never taken changes nothing.
+    expect(planned.rows.map(({ plans: [only] }) => kind(only.plan))).toEqual([
+      'Keep NeverAdmitted',
+      'Keep NeverAdmitted',
     ])
     // The decider's claim assumes the Schemas it was asked over.
-    const second = planned.plans[1]!.plan
-    expect(second._tag === 'NeverAdmitted' && assumesState(second.receipt, State)).toBe(true)
+    const second = planned.rows[1]!.admission
+    expect(Change.Admission.$is('Never')(second) && assumesState(second.receipt, State)).toBe(true)
+    expect(planned.rows.map(({ questions }) => questions.admission)).toEqual([0, 1])
   }, 120_000)
 })
 
@@ -384,23 +418,27 @@ describe('one proof for a family of values over a shared total', () => {
         { decide: twice.decide },
       ),
     )
-    expect(totals.plans.map(({ plan }) => plan._tag)).toEqual(['Preserved', 'Preserved'])
+    const [totalsRow] = totals.rows
+    expect([kind(totalsRow!.plans[0].plan), kind(totalsRow!.plans[1].plan)]).toEqual([
+      'Keep Decided',
+      'Keep Decided',
+    ])
     expect(twice.asked).toHaveLength(1)
     const { asked, decide } = counted(z3)
     const planned = await Effect.runPromise(
-      Change.plans({ transitions: [Transfer], values: [tripled, positive, leaning] }, { decide }),
+      Change.plans({ transitions: [Transfer], values: { tripled, positive, leaning } }, { decide }),
     )
-    const [first, second, third] = planned.plans.map(({ plan }) => plan)
-    for (const plan of [first!, second!]) {
-      expect(plan._tag === 'Preserved' && plan.by._tag).toBe('Parts')
-      if (plan._tag !== 'Preserved' || plan.by._tag !== 'Parts') continue
-      expect(plan.by.parts.map(part => [Node.key(part.term), part.by._tag])).toEqual([
+    const { plans } = planned.rows[0]!
+    for (const plan of [plans.tripled.plan, plans.positive.plan]) {
+      expect(kind(plan)).toBe('Keep Parts')
+      if (plan._tag !== 'Keep' || plan.evidence._tag !== 'Parts') continue
+      expect(plan.evidence.parts.map(part => [Node.key(part.term), part.by._tag])).toEqual([
         [Node.key(total.node), 'Decided'],
       ])
       expect(assumesState(plan.receipt, State)).toBe(true)
     }
     // The third also reads a written field outside the total: it is asked whole, and changes.
-    expect(third?._tag === 'Recompute' && third.reason._tag).toBe('Witness')
+    expect(kind(plans.leaning.plan)).toBe('Evaluate Witness')
     // Once for the total, shared by all three, and once for the third whole.
     expect(asked).toHaveLength(2)
     expect(new Set(asked).size).toBe(2)
@@ -423,24 +461,29 @@ describe('the budget of undecided pairs across a machine', () => {
   const evenA = Eq.is(Num.rem($.a, 2), 0)
   const evenB = Eq.is(Num.rem($.b, 2), 0)
 
-  it('asks about as many pairs as it allows, and names the rest', () => {
+  it('asks as many questions as it allows, and names the pairs left', () => {
     const { asked, decide } = counted(() => Effect.succeed(Verdict.True()))
     const planned = Effect.runSync(
       Change.plans(
-        { transitions: [Double, Triple], values: [evenA, evenB] },
-        { decide, budget: 1 },
+        { transitions: [Double, Triple], values: { evenA, evenB } },
+        { decide, budget: { questions: 1 } },
       ),
     )
     expect(asked).toHaveLength(1)
     expect(planned.report.pairs).toEqual({ footprints: 2, rules: 0, decider: 1, none: 1 })
-    expect(planned.report.questions).toBe(1)
-    expect(planned.report.undecided.map(({ transition, value }) => [transition, value])).toEqual([
-      [Triple, evenB],
+    expect(planned.report.questions).toEqual({ total: 1, admission: 0 })
+    expect(planned.report.undecided).toEqual([
+      {
+        transition: Triple,
+        key: 'evenB',
+        reason: 'the budget of 1 decider questions is spent',
+      },
     ])
-    const left = planned.report.undecided[0]!.plan
-    expect(
-      left._tag === 'Recompute' && left.reason._tag === 'Undecided' && left.reason.detail,
-    ).toBe('the budget of 1 pairs for the decider is spent')
+    expect(planned.rows[1]!.plans.evenB.plan).toEqual(
+      Change.Plan.Evaluate({
+        reason: Change.Reason.Undecided({ detail: 'the budget of 1 decider questions is spent' }),
+      }),
+    )
   })
 })
 
@@ -469,7 +512,7 @@ describe('a decider answer kept in an EvidenceStore', () => {
     })
     return { asked, layer }
   }
-  it('is served on the next run without asking, keyed by the question, the Schema and the timeout', async () => {
+  it('is served on the next run without asking, whatever the timeout, which a proof does not depend on', async () => {
     const { asked, layer } = solverOf(() => Prove.SolverAnswer.Unsat())
     const store = Layer.merge(layer, Artifact.EvidenceStore.layerMemory)
     const plans = await Effect.runPromise(
@@ -482,8 +525,8 @@ describe('a decider answer kept in an EvidenceStore', () => {
         return [cold, warm, otherTimeout]
       }).pipe(Effect.provide(store)),
     )
-    expect(plans.map(plan => plan._tag)).toEqual(['Preserved', 'Preserved', 'Preserved'])
-    expect(asked.count).toBe(2)
+    expect(plans.map(kind)).toEqual(['Keep Decided', 'Keep Decided', 'Keep Decided'])
+    expect(asked.count).toBe(1)
   })
 
   it('never keeps an unknown', async () => {
@@ -499,10 +542,7 @@ describe('a decider answer kept in an EvidenceStore', () => {
         Change.plan(Bump, even, { decide: Prove.changeDecider() }),
       ]).pipe(Effect.provide(Layer.merge(layer, Artifact.EvidenceStore.layerMemory))),
     )
-    expect(plans.map(plan => plan._tag === 'Recompute' && plan.reason._tag)).toEqual([
-      'Undecided',
-      'Undecided',
-    ])
+    expect(plans.map(kind)).toEqual(['Evaluate Undecided', 'Evaluate Undecided'])
     expect(asked.count).toBe(2)
   })
 
@@ -555,17 +595,24 @@ describe('the skill reference example', () => {
         Transition.set(state.b, Num.add(state.b, input.amount)),
       ],
     })
-    const values = [Num.mul(Num.add($.a, $.b), 3), Ord.gte(Num.add($.a, $.b), 0)]
-    const { plans, report } = await Effect.runPromise(
+    const values = {
+      tripled: Num.mul(Num.add($.a, $.b), 3),
+      positive: Ord.gte(Num.add($.a, $.b), 0),
+    }
+    const { rows, report } = await Effect.runPromise(
       Change.plans(
         { transitions: [Transfer], values },
-        { decide: Prove.changeDecider(), budget: 50 },
+        { decide: Prove.changeDecider(), budget: { questions: 50 } },
       ),
     )
-    expect(plans.map(({ plan }) => plan._tag === 'Preserved' && plan.by._tag)).toEqual([
-      'Parts',
-      'Parts',
-    ])
-    expect(report.questions).toBe(1)
+    const { plans } = rows[0]!
+    const state = { a: 10, b: 20 }
+    const next = Change.next(plans.tripled.plan, {
+      held: 90,
+      before: { state, input: { amount: 5 } },
+      evaluate: () => Expr.eval(values.tripled, { a: 5, b: 25 }),
+    })
+    expect([plans.tripled.plan._tag, plans.positive.plan._tag, next]).toEqual(['Keep', 'Keep', 90])
+    expect(report.questions).toEqual({ total: 1, admission: 0 })
   }, 120_000)
 })

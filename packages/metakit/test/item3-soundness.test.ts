@@ -2,14 +2,13 @@
  * W12 items 3 and 21: the soundness property of change plans, over generated
  * transitions, derived terms, states and inputs. Each transition's terms are
  * planned together (`Change.plans`), so a part shown kept for one is kept for
- * every term that holds it. Wherever a plan says `Unaffected` or `Preserved`
- * (by linear forms, a permutation, a transfer between keyed rows or kept
- * parts), the step leaves the value's outcome (a value, a null or a refusal
- * and its reason) as it was; where it says `Conditional`, a value held at
- * `stable` stays; where it says `Delta`, the value kept from the step's row
- * changes (`Kept.fromExpr`) is the value evaluated afresh; where it says
- * `Shift`, the value held plus its term is; where it says `NeverAdmitted`, no
- * step is admitted. Seeded and reproducible.
+ * every term that holds it. Each plan is followed as a runtime follows it,
+ * by `Change.next`, and wherever it does not evaluate the value, what it gives
+ * is the value's outcome after the step (a value, a null or a refusal and its
+ * reason): kept as it was for `Keep`, and for `KeepWhile` at `stable`; moved
+ * by the step's row changes (`Kept.fromExpr`) or by the plan's term for
+ * `Update`. A transition shown never admitted admits no step. Seeded and
+ * reproducible.
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -304,12 +303,29 @@ const outcome = (read: () => unknown): string => {
   }
 }
 
-const keptOutcome = (kept: Kept.KeptOutcome<unknown>): string =>
-  kept._tag === 'Value'
-    ? outcome(() => kept.value)
-    : kept._tag === 'Refused'
-      ? `refused: ${kept.refusal.reason}`
-      : 'incomplete'
+/** What `next` returns where a plan says to evaluate: a plan claims nothing there. */
+const EVALUATED = 'evaluated, so nothing is claimed'
+
+/** A kept value as `next` hands it back: its value, its refusal thrown, or a mark that it is incomplete. */
+const keptValue = (kept: Kept.KeptOutcome<unknown>): unknown => {
+  switch (kept._tag) {
+    case 'Value':
+      return kept.value
+    case 'Refused':
+      throw kept.refusal
+    case 'Incomplete':
+      return 'incomplete'
+  }
+}
+
+/** A plan's action and what it rests on: `Keep Linear`, `KeepWhile`, `Update Rows`, `Evaluate Witness`. */
+const kindOf = (plan: Change.Plan<unknown>): string =>
+  Change.Plan.$match(plan, {
+    Keep: ({ evidence }) => `Keep ${evidence._tag}`,
+    KeepWhile: () => 'KeepWhile',
+    Update: ({ change }) => `Update ${change._tag}`,
+    Evaluate: ({ reason }) => `Evaluate ${reason._tag}`,
+  })
 
 /** The generated transitions: every write group under every guard, then pairs of groups apart. */
 const transitionsOf = (draw: (below: number) => number) => [
@@ -334,73 +350,72 @@ describe('W12 items 3 and 21: every plan holds on the steps it answers', () => {
     ]
     const transitions = transitionsOf(draw)
     const states = Array.from({ length: 32 }, () => stateOf(draw))
-    const steps: Record<Change.Plan['_tag'] | 'checked', number> = {
-      checked: 0,
-      Unaffected: 0,
-      Preserved: 0,
-      Conditional: 0,
-      Delta: 0,
-      Shift: 0,
-      NeverAdmitted: 0,
-      Recompute: 0,
-    }
+    const steps: { checked: number } & Record<string, number> = { checked: 0 }
     const plans: Record<string, number> = {}
     for (const transition of transitions) {
-      const planned = Effect.runSync(
+      const {
+        rows: [row],
+      } = Effect.runSync(
         Change.plans({ transitions: [transition], values: terms }, { facts: () => facts }),
       )
-      for (const { value: term, plan } of planned.plans) {
-        const kind = plan._tag === 'Preserved' ? `Preserved ${plan.by._tag}` : plan._tag
-        plans[kind] = (plans[kind] ?? 0) + 1
-        const kept = plan._tag === 'Delta' ? Kept.fromExpr(term) : undefined
+      const never = Change.Admission.$is('Never')(row!.admission)
+      if (never) plans.NeverAdmitted = (plans.NeverAdmitted ?? 0) + 1
+      for (const [at, { plan }] of row!.plans.entries()) {
+        const term = terms[at]!
+        const label = kindOf(plan)
+        plans[label] = (plans[label] ?? 0) + 1
+        const kept =
+          plan._tag === 'Update' && plan.change._tag === 'Rows' ? Kept.fromExpr(term) : undefined
         for (const before of states) {
           const input = inputOf(draw)
           const stepped = Machine.stepObserved(transition, before, input)
           if (Result.isFailure(stepped)) continue
+          const where = `${label} ${Expr.show(term)} on ${JSON.stringify({ input })}`
+          if (never) expect.fail(`${where}: a step was admitted under a guard shown never to pass`)
           const after = stepped.success.state
-          const was = outcome(() => Expr.eval(term, before))
           const is = outcome(() => Expr.eval(term, after))
-          const at = `${plan._tag} ${Expr.show(term)} on ${JSON.stringify({ input })}`
-          steps[plan._tag]++
-          Change.Plan.$match(plan, {
-            Unaffected: () => expect(is, at).toBe(was),
-            Preserved: () => expect(is, at).toBe(was),
-            Conditional: ({ stable }) => {
-              if (was === JSON.stringify(stable)) expect(is, at).toBe(was)
-            },
-            Delta: ({ source }) => {
-              expect(source).toEqual(kept!.sourcePath)
-              const entries = before.lines.toArray().map(row => [row.id, row] as const)
-              const start = Kept.initPipeline(kept!.pipeline, entries, before)
-              const deltas = Kept.deltasFromObserved(
-                ['lines'],
-                before.lines,
-                after.lines,
-                stepped.success.writes,
-              )
-              const moved = Kept.stepPipeline(start, deltas).state
-              expect(keptOutcome(Kept.pipelineOutcome(moved)), at).toBe(is)
-            },
-            Shift: shifted => {
-              const held = Expr.eval(term, before)
-              expect(typeof held, at).toBe('number')
-              expect(
-                outcome(() => Change.shift(shifted, Number(held), { state: before, input })),
-                at,
-              ).toBe(is)
-            },
-            NeverAdmitted: () => expect.fail(`${at}: a step was admitted`),
-            Recompute: () => {},
+          // Follow the plan as a runtime does, holding a refusal where the value was refused before.
+          const was = Expr.evalResult(term, before)
+          const followed = outcome(() => {
+            const next = Change.next(plan, {
+              held: Result.isSuccess(was) ? was.success : was.failure,
+              before: { state: before, input },
+              evaluate: () => EVALUATED,
+              rows: list => {
+                expect(list, where).toEqual(kept!.sourcePath)
+                const entries = before.lines.toArray().map(line => [line.id, line] as const)
+                const start = Kept.initPipeline(kept!.pipeline, entries, before)
+                const deltas = Kept.deltasFromObserved(
+                  ['lines'],
+                  before.lines,
+                  after.lines,
+                  stepped.success.writes,
+                )
+                return keptValue(Kept.pipelineOutcome(Kept.stepPipeline(start, deltas).state))
+              },
+            })
+            if (Node.isRefusal(next)) throw next
+            return next
           })
-          if (plan._tag !== 'Recompute') steps.checked++
+          steps[label] = (steps[label] ?? 0) + 1
+          // Where the plan said to evaluate it claims nothing; anywhere else it claims the value after.
+          if (followed === JSON.stringify(EVALUATED)) continue
+          expect(followed, where).toBe(is)
+          steps.checked++
         }
       }
     }
     console.info('items 3 and 21 soundness:', { plans, steps })
     expect(steps.checked).toBeGreaterThan(50_000)
-    for (const tag of ['Unaffected', 'Preserved', 'Conditional', 'Delta', 'Shift'] as const)
-      expect(steps[tag], tag).toBeGreaterThan(100)
-    for (const kind of ['Preserved Rows', 'Preserved Parts', 'NeverAdmitted'])
-      expect(plans[kind] ?? 0, kind).toBeGreaterThan(0)
+    for (const label of [
+      'Keep Footprints',
+      'Keep Linear',
+      'KeepWhile',
+      'Update Rows',
+      'Update Term',
+    ])
+      expect(steps[label] ?? 0, label).toBeGreaterThan(100)
+    for (const label of ['Keep Rows', 'Keep Parts', 'Keep Permutation', 'NeverAdmitted'])
+      expect(plans[label] ?? 0, label).toBeGreaterThan(0)
   }, 300_000)
 })

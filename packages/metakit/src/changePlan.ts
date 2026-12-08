@@ -2,12 +2,14 @@
  * How a change plan is decided, cheapest first, and what a set of plans
  * shares: whether a step admits anything is asked once per transition, a part
  * of a value shown kept by a step is kept for every value that holds it, and
- * the decider is asked about at most `budget` pairs.
+ * the decider is asked no more questions, and for no longer, than the budget
+ * allows.
  */
 import { Duration, Effect, Option, type Schema } from 'effect'
 import { exact, integral, linearForm, sameForm } from './changeLinear.js'
 import { keptByKeys } from './changeRows.js'
 import {
+  call,
   childrenOf,
   conjunctsOf,
   emptyReceipt,
@@ -16,17 +18,19 @@ import {
   lit,
   merge,
   ranged,
-  call,
   reorders,
+  rowWise,
   startsWith,
   subterms,
   text,
   threshold,
 } from './changeRules.js'
 import {
+  Admission,
+  Change,
   Plan,
-  Preservation,
   Reason,
+  Unchanged,
   type Decider,
   type Part,
   type Question,
@@ -63,20 +67,26 @@ type AnyPlanning = Pick<
   readonly suppliedSchema: Option.Option<Schema.Top>
 }
 
+/** The most the decider is asked across a set of plans; a question past it is not asked. */
+export interface Budget {
+  /** The most questions, whether a step admits anything among them. */
+  readonly questions?: number
+  /** The most milliseconds spent waiting on the decider; a question is not begun once they are spent. */
+  readonly millis?: number
+}
+
 /** What the planner holds across a set of pairs: the decider, its budget, what it was asked. */
 export interface Batch<R> {
   readonly decide: Decider<R> | undefined
-  /** The most pairs the decider is asked about. */
-  readonly budget: number
+  readonly budget: Budget
   /** Keys of the parts more than one value holds: the decider is asked about these apart. */
   readonly shared: ReadonlySet<string>
-  pairs: number
   questions: number
   millis: number
 }
 
 interface Proof {
-  readonly by: Preservation
+  readonly by: Unchanged
   readonly receipt: Receipt
 }
 
@@ -106,8 +116,10 @@ export interface Step {
   readonly given: Node.Node
   /** What a proof from the state's and the step's Schemas assumes. */
   readonly schemas: Receipt
-  /** Whether the step admits nothing, once asked: the plan that says so and who answered. */
-  admission?: Option.Option<Answer>
+  /** Whether the step admits anything, once asked. */
+  admission?: Admission
+  /** Questions put to the decider for this transition. */
+  readonly asked: { admission: number; values: number }
   readonly known: Map<string, Known>
 }
 
@@ -161,19 +173,24 @@ export const stepOf = (
       applied: [],
       leftAlone: [],
     },
+    asked: { admission: 0, values: 0 },
     known: new Map(),
   }
 }
 
-/** One pair being planned: whether it has spent a unit of the decider's budget. */
-interface Pair {
-  asked: boolean
+/** Why the budget allows no further question, where it does not. */
+const spent = <R>({ budget, questions, millis }: Batch<R>): Option.Option<string> => {
+  if (budget.questions !== undefined && questions >= budget.questions)
+    return Option.some(`the budget of ${budget.questions} decider questions is spent`)
+  if (budget.millis !== undefined && millis >= budget.millis)
+    return Option.some(`the budget of ${budget.millis} ms for the decider is spent`)
+  return Option.none()
 }
 
 const ask = <R>(
   batch: Batch<R>,
   step: Step,
-  pair: Option.Option<Pair>,
+  about: 'admission' | 'values',
   state: Schema.Top,
   before: Node.Node,
   after: Node.Node,
@@ -181,18 +198,14 @@ const ask = <R>(
   Effect.suspend(() => {
     const decide = batch.decide
     if (decide === undefined) return Effect.succeed(Verdict.Unknown('no decider was given'))
-    if (Option.isSome(pair) && !pair.value.asked) {
-      if (batch.pairs >= batch.budget)
-        return Effect.succeed(
-          Verdict.Unknown(`the budget of ${batch.budget} pairs for the decider is spent`),
-        )
-      batch.pairs++
-      pair.value.asked = true
-    }
+    const over = spent(batch)
+    if (Option.isSome(over)) return Effect.succeed(Verdict.Unknown(over.value))
     batch.questions++
+    step.asked[about]++
     const question: Question = {
       state,
       input: step.transition.inputSchema,
+      supplied: step.transition.suppliedSchema,
       given: step.given,
       before,
       after,
@@ -203,7 +216,7 @@ const ask = <R>(
     })
   })
 
-/** Whether the step admits nothing: the facts show its guard false, or the decider finds no state and input that pass it. */
+/** Whether the step admits anything: not where the facts show its guard false, or the decider finds nothing that passes it. */
 const admission = <R>(batch: Batch<R>, step: Step, state: Schema.Top) =>
   Effect.gen(function* () {
     if (step.admission !== undefined) return step.admission
@@ -211,19 +224,22 @@ const admission = <R>(batch: Batch<R>, step: Step, state: Schema.Top) =>
     const refuted = Option.flatMap(step.untold, facts =>
       Option.fromUndefinedOr(facts.find(source => Verdict.isFalse(source.decide(guard)))),
     )
-    let found = Option.map(refuted, (source): Answer => ({
-      plan: Plan.NeverAdmitted({
-        evidence: Option.fromUndefinedOr(source.evidence),
-        receipt: { assumptions: source.assumptions, applied: [], leftAlone: [] },
-      }),
-      stage: 'rules',
-    }))
+    let found: Admission = Option.match(refuted, {
+      onNone: () => Admission.Possible(),
+      onSome: source =>
+        Admission.Never({
+          evidence: Option.fromUndefinedOr(source.evidence),
+          receipt: { assumptions: source.assumptions, applied: [], leftAlone: [] },
+          stage: 'rules',
+        }),
+    })
     // A guard with no conjunct over integers tells the decider nothing; it is not asked about.
-    if (Option.isNone(found) && batch.decide !== undefined && !isTrue(step.given)) {
-      const verdict = yield* ask(batch, step, Option.none(), state, lit(true), lit(false))
+    if (Admission.$is('Possible')(found) && batch.decide !== undefined && !isTrue(step.given)) {
+      const verdict = yield* ask(batch, step, 'admission', state, lit(true), lit(false))
       if (Verdict.isTrue(verdict))
-        found = Option.some({
-          plan: Plan.NeverAdmitted({ evidence: verdict.evidence, receipt: step.schemas }),
+        found = Admission.Never({
+          evidence: verdict.evidence,
+          receipt: step.schemas,
           stage: 'decider',
         })
     }
@@ -233,7 +249,7 @@ const admission = <R>(batch: Batch<R>, step: Step, state: Schema.Top) =>
 
 /** A plan and the step that answered it. */
 export interface Answer {
-  readonly plan: Plan
+  readonly plan: Plan<unknown>
   readonly stage: Stage
 }
 
@@ -244,24 +260,30 @@ export const planPair = <R>(
   derived: Node.Node,
 ): Effect.Effect<Answer, never, R> =>
   Effect.gen(function* () {
-    const pair: Pair = { asked: false }
-    const answer = (plan: Plan, stage: Stage): Answer => ({ plan, stage })
-    const recompute = (reason: Reason) => answer(Plan.Recompute({ reason }), 'none')
+    const answer = (plan: Plan<unknown>, stage: Stage): Answer => ({ plan, stage })
+    const evaluate = (reason: Reason) => answer(Plan.Evaluate({ reason }), 'none')
+    const keep = (proof: Proof, stage: Stage) =>
+      answer(Plan.Keep({ evidence: proof.by, receipt: proof.receipt }), stage)
     const { writes, transition } = step
     if (Option.isNone(transition.stateSchema))
-      return recompute(
+      return evaluate(
         Reason.Reaches({ detail: 'the transition carries no state Schema to read the value over' }),
       )
     const state = transition.stateSchema.value
     const readsAt = (node: Node.Node): Reads<'state'> =>
       readsOf(wrap<unknown, unknown>(node), state)
     const reads = readsAt(derived)
-    if (disjoint(writes, reads)) return answer(Plan.Unaffected({ writes, reads }), 'footprints')
+    if (disjoint(writes, reads))
+      return keep(
+        { by: Unchanged.Footprints({ writes, reads }), receipt: emptyReceipt },
+        'footprints',
+      )
     if (Option.isNone(reads.may))
-      return recompute(Reason.Reaches({ detail: 'the value holds a read nothing declares' }))
+      return evaluate(Reason.Reaches({ detail: 'the value holds a read nothing declares' }))
 
-    const never = yield* admission(batch, step, state)
-    if (Option.isSome(never)) return never.value
+    const admitted = yield* admission(batch, step, state)
+    if (Admission.$is('Never')(admitted))
+      return keep({ by: Unchanged.NeverAdmitted(), receipt: emptyReceipt }, admitted.stage)
 
     const reaching = transition.writes.filter(write => !disjoint(writeOf(write), reads))
     const readList = (of: Reads<'state'>) => [...of.must, ...Option.getOrElse(of.may, () => [])]
@@ -271,7 +293,7 @@ export const planPair = <R>(
         return startsWith(segments, target) || startsWith(target, segments)
       })
 
-    // A reordering, against a value that reads only which rows the list holds.
+    // A reordering, against a value that reads only how many rows the list holds.
     if (
       reaching.length > 0 &&
       reaching.every(
@@ -282,11 +304,11 @@ export const planPair = <R>(
           ),
       )
     )
-      return answer(
-        Plan.Preserved({
-          by: Preservation.Permutation({ lists: reaching.map(write => write.target) }),
+      return keep(
+        {
+          by: Unchanged.Permutation({ lists: reaching.map(write => write.target) }),
           receipt: emptyReceipt,
-        }),
+        },
         'rules',
       )
 
@@ -333,7 +355,7 @@ export const planPair = <R>(
       return Option.some({ before, after, values })
     }
     const partsOf = (proofs: ReadonlyArray<readonly [Node.Node, Proof]>): Proof => ({
-      by: Preservation.Parts({
+      by: Unchanged.Parts({
         parts: proofs.map(([term, proof]): Part => ({ term, by: proof.by })),
       }),
       receipt: merge(proofs.map(([, proof]) => proof.receipt)),
@@ -355,7 +377,7 @@ export const planPair = <R>(
               : Option.map(
                   rangedBy([...subterms(before), ...subterms(after)]),
                   (receipt): Proof => ({
-                    by: Preservation.Linear({ before: was, after: is }),
+                    by: Unchanged.Linear({ before: was, after: is }),
                     receipt,
                   }),
                 ),
@@ -371,7 +393,7 @@ export const planPair = <R>(
                 ranged: rangedBy,
                 schemas: step.schemas,
               }),
-              ({ receipt, ...evidence }): Proof => ({ by: Preservation.Rows(evidence), receipt }),
+              ({ receipt, ...evidence }): Proof => ({ by: Unchanged.Rows(evidence), receipt }),
             )
           : Option.none()
       }
@@ -427,7 +449,7 @@ export const planPair = <R>(
         const verdict = yield* ask(
           batch,
           step,
-          Option.some(pair),
+          'values',
           state,
           sides.value.before,
           sides.value.after,
@@ -435,7 +457,7 @@ export const planPair = <R>(
         known.verdict = verdict
         known.decided = Verdict.isTrue(verdict)
           ? Option.some({
-              by: Preservation.Decided({ evidence: verdict.evidence }),
+              by: Unchanged.Decided({ evidence: verdict.evidence }),
               receipt: step.schemas,
             })
           : Option.none()
@@ -443,7 +465,7 @@ export const planPair = <R>(
       })
 
     const ruled = byRules(derived)
-    if (Option.isSome(ruled)) return answer(Plan.Preserved(ruled.value), 'rules')
+    if (Option.isSome(ruled)) return keep(ruled.value, 'rules')
 
     // A threshold the step moves toward one answer.
     const unwritten = (side: Node.Node) => disjoint(writes, readsAt(side))
@@ -454,15 +476,15 @@ export const planPair = <R>(
 
     if (batch.decide !== undefined) {
       const decided = yield* byDecider(derived)
-      if (Option.isSome(decided)) return answer(Plan.Preserved(decided.value), 'decider')
+      if (Option.isSome(decided)) return keep(decided.value, 'decider')
     }
 
-    // Kept from the rows of its list.
-    const delta = Option.flatMap(keptSource(derived), source =>
-      reaching.every(write => startsWith(write.target, source))
+    // Kept from the row changes of its list, where every write changes the list row by row.
+    const delta = Option.flatMap(keptSource(derived), list =>
+      reaching.every(write => startsWith(write.target, list) && rowWise(write, list))
         ? Option.some(
-            Plan.Delta({
-              source,
+            Plan.Update({
+              change: Change.Rows({ list }),
               // An integer total is exact only for rows the Schema holds to integers.
               receipt:
                 Node.$is('Rows')(derived) && derived.fold.id === 'sum'
@@ -476,19 +498,19 @@ export const planPair = <R>(
 
     // The change of each written path carried through the value's operators.
     const shift = Option.flatMap(
-      Option.filter(substituted(derived), ({ before }) => integral(before) && exact(before)),
+      Option.filter(substituted(derived), ({ before }) => integral(before)),
       ({ before, after, values }) =>
         Option.flatMap(Option.filter(carried(before, values), exact), by =>
           Option.map(
             rangedBy([...subterms(before), ...subterms(after), ...subterms(by)]),
-            receipt => Plan.Shift({ by, receipt }),
+            receipt => Plan.Update({ change: Change.Term({ by }), receipt }),
           ),
         ),
     )
     if (Option.isSome(shift)) return answer(shift.value, 'rules')
 
     const verdict = knownOf(derived).verdict
-    return recompute(
+    return evaluate(
       verdict === undefined
         ? Reason.Reaches({
             detail:

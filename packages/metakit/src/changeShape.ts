@@ -1,13 +1,15 @@
 /**
- * What a change plan is: its answers, their evidence and the one question a
- * decider answers. `@doeixd/metakit/change` re-exports these; the modules
- * that decide a plan build them.
+ * What a change plan is: an action a runtime takes when a step commits, the
+ * evidence that the action is sound, and the one question a decider
+ * answers. `@doeixd/metakit/change` re-exports these; the modules that decide
+ * a plan build them.
  */
 import { Data, type Effect, type Option, type Schema } from 'effect'
 import type { LinearForm } from './changeLinear.js'
 import type { Reads, Writes } from './footprint.js'
 import type * as Node from './node.js'
 import type { Receipt } from './ops/factSource.js'
+import type { Expr } from './path.js'
 import type { Direction } from './properties.js'
 import type * as Verdict from './verdict.js'
 
@@ -15,14 +17,16 @@ import type * as Verdict from './verdict.js'
 export interface Part {
   /** The part, over the state as the value reads it. */
   readonly term: Node.Node
-  readonly by: Preservation
+  readonly by: Unchanged
 }
 
-/** Why a value is the same after the step as before. */
-export type Preservation = Data.TaggedEnum<{
+/** Why a value is the same after the step as before: the evidence of a `Keep`. */
+export type Unchanged = Data.TaggedEnum<{
+  /** The step writes nothing the value reads. */
+  Footprints: { readonly writes: Writes<'state'>; readonly reads: Reads<'state'> }
   /** Its linear form over exact integers is one before and after: a reader recomputes both. */
   Linear: { readonly before: LinearForm; readonly after: LinearForm }
-  /** The step only reorders `lists`, and the value reads which rows they hold, not their order. */
+  /** The step only reorders `lists`, and the value reads how many rows they hold. */
   Permutation: { readonly lists: ReadonlyArray<ReadonlyArray<string>> }
   /**
    * A sum over the keyed list `list` whose step patches only the rows `keys`
@@ -44,9 +48,11 @@ export type Preservation = Data.TaggedEnum<{
   Parts: { readonly parts: ReadonlyArray<Part> }
   /** A decider showed that no admitted step changes it. */
   Decided: { readonly evidence: Option.Option<Verdict.ProofEvidence> }
+  /** The step admits nothing; why is the transition's `Admission`, not repeated here. */
+  NeverAdmitted: {}
 }>
 
-export const Preservation = /* @__PURE__ */ Data.taggedEnum<Preservation>()
+export const Unchanged = /* @__PURE__ */ Data.taggedEnum<Unchanged>()
 
 /** How a threshold stays put: the step moves `read` one way, and the comparison is monotone in it. */
 export interface Monotone {
@@ -57,6 +63,25 @@ export interface Monotone {
   /** The comparison, whose monotone row in that side decides which answer stays. */
   readonly comparison: Node.CoreOpId
 }
+
+/** How a value is updated from the step instead of evaluated: the action and its evidence at once. */
+export type Change = Data.TaggedEnum<{
+  /**
+   * Kept from the row changes of the keyed list at `list`, by the fold
+   * `Kept.fromExpr` keeps of the value. Only where every write the value
+   * reads changes the list row by row (a patch, an insertion, a removal, a
+   * move), never where the list is replaced whole and every row must be diffed.
+   */
+  Rows: { readonly list: ReadonlyArray<string> }
+  /**
+   * The value after the step is the value held plus `by`, an integer term over
+   * the step's environment `{ state, input, supplied }` read before it commits:
+   * the change of each written path carried through the value's operators.
+   */
+  Term: { readonly by: Node.Node }
+}>
+
+export const Change = /* @__PURE__ */ Data.taggedEnum<Change>()
 
 /** Why a value must be evaluated again. */
 export type Reason = Data.TaggedEnum<{
@@ -70,46 +95,61 @@ export type Reason = Data.TaggedEnum<{
 
 export const Reason = /* @__PURE__ */ Data.taggedEnum<Reason>()
 
-/** What one step of a transition does to a derived value, and the evidence for it. */
-export type Plan = Data.TaggedEnum<{
-  Unaffected: { readonly writes: Writes<'state'>; readonly reads: Reads<'state'> }
-  Preserved: { readonly by: Preservation; readonly receipt: Receipt }
-  /** Unchanged where the value held before the step is `stable`; otherwise evaluate it. */
-  Conditional: { readonly stable: boolean; readonly by: Monotone; readonly receipt: Receipt }
-  /** Kept from the row changes of the keyed list at `source` (`Kept.fromExpr` of the value). */
-  Delta: { readonly source: ReadonlyArray<string>; readonly receipt: Receipt }
-  /**
-   * The value after the step is the value held plus `by`, an integer term over
-   * the step's environment `{ state, input, supplied }` read before it commits:
-   * the change of each written path carried through the value's operators
-   * (`Change.shift` applies it).
-   */
-  Shift: { readonly by: Node.Node; readonly receipt: Receipt }
-  /**
-   * No state and input the facts or the decider allow pass the step's guard,
-   * so a claim about the step would hold of no step, and none is made.
-   */
-  NeverAdmitted: {
-    readonly evidence: Option.Option<Verdict.ProofEvidence>
-    readonly receipt: Receipt
-  }
-  Recompute: { readonly reason: Reason }
-}>
+/**
+ * What a runtime does to a derived value whose type is `A` when a step
+ * commits, with the evidence that it is sound. The tag is the action, and the
+ * only thing a runtime reads (`Change.next` applies it); the rest says why.
+ * `receipt` names the Schemas and facts the evidence assumed (item 20).
+ */
+export type PlanOf<A> =
+  | {
+      /** The value is the same after the step: keep it. */
+      readonly _tag: 'Keep'
+      readonly evidence: Unchanged
+      readonly receipt: Receipt
+    }
+  | {
+      /** Keep the value while what it held before the step is `stable`; otherwise evaluate it. */
+      readonly _tag: 'KeepWhile'
+      readonly stable: A
+      readonly evidence: Monotone
+      readonly receipt: Receipt
+    }
+  | {
+      /** Update the value from the step's change (`Rows` or `Term`), not by evaluating it. */
+      readonly _tag: 'Update'
+      readonly change: Change
+      readonly receipt: Receipt
+    }
+  | {
+      /** Evaluate the value again, for `reason`. */
+      readonly _tag: 'Evaluate'
+      readonly reason: Reason
+    }
 
-export const Plan = /* @__PURE__ */ Data.taggedEnum<Plan>()
+interface PlanDefinition extends Data.TaggedEnum.WithGenerics<1> {
+  readonly taggedEnum: PlanOf<this['A']>
+}
+
+/** The constructors, guards and `$match` of a plan. */
+export const Plan = /* @__PURE__ */ Data.taggedEnum<PlanDefinition>()
+
+/** A plan for a derived value whose type is `A`. */
+export type Plan<A> = PlanOf<A>
 
 /**
- * The one question a decider answers: is there a state and an input, admitted
- * by `given`, where `before` and `after` have different outcomes (a value, a
- * null, or a refusal with its reason)? Both read `{ state, input, supplied }`;
- * `after` is `before` with each written path put in place of the value the
- * step writes there. `True` is none, `False` names one, `Unknown` is neither.
- * Whether the guard admits any step is this question with `before` true and
- * `after` false.
+ * The one question a decider answers: is there a state, an input and a
+ * supplied value, admitted by `given`, where `before` and `after` have
+ * different outcomes (a value, a null, or a refusal with its reason)? Both
+ * read `{ state, input, supplied }`; `after` is `before` with each written
+ * path put in place of the value the step writes there. `True` is none,
+ * `False` names one, `Unknown` is neither. Whether the guard admits any step
+ * is this question with `before` true and `after` false.
  */
 export interface Question {
   readonly state: Schema.Top
   readonly input: Option.Option<Schema.Top>
+  readonly supplied: Option.Option<Schema.Top>
   readonly given: Node.Node
   readonly before: Node.Node
   readonly after: Node.Node
@@ -121,32 +161,71 @@ export type Decider<R = never> = (question: Question) => Effect.Effect<Verdict.V
 /**
  * Which of the planner's steps answered a pair, cheapest first: the
  * footprints, the rules (the property tables, the facts and the rules over
- * rows and operators), the decider; `none` for a pair left to recompute.
+ * rows and operators), the decider; `none` for a pair left to evaluate.
  */
 export type Stage = 'footprints' | 'rules' | 'decider' | 'none'
 
-/** The plan for one transition and one derived value, and the step that answered it. */
-export interface Planned<T, V> {
-  readonly transition: T
-  readonly value: V
-  readonly plan: Plan
+/** Whether a transition admits any step, and if not, why. */
+export type Admission = Data.TaggedEnum<{
+  /** No step was shown impossible (or none of its pairs needed asking): its pairs are planned. */
+  Possible: {}
+  /**
+   * No state, input and supplied value the facts or the decider allow pass
+   * the step's guard, so every claim about it holds and each of its plans is
+   * `Keep` with evidence `NeverAdmitted`.
+   */
+  Never: {
+    readonly evidence: Option.Option<Verdict.ProofEvidence>
+    readonly receipt: Receipt
+    readonly stage: Stage
+  }
+}>
+
+export const Admission = /* @__PURE__ */ Data.taggedEnum<Admission>()
+
+/** The plan for one derived value under one transition, and the step that answered it. */
+export interface Planned<A> {
+  readonly plan: Plan<A>
   readonly stage: Stage
 }
 
-/** What planning a set of pairs cost, and what it left undecided. */
-export interface Report<T, V> {
-  /** How many pairs each step answered. */
-  readonly pairs: Readonly<Record<Stage, number>>
-  /** Questions put to the decider, whether each step admits anything among them. */
-  readonly questions: number
-  /** Milliseconds spent waiting on the decider. */
-  readonly millis: number
-  /** The pairs the decider could not answer or was not asked for, its budget spent: each is `Recompute(Undecided)`. */
-  readonly undecided: ReadonlyArray<Planned<T, V>>
+/** What a derived value's expression evaluates to. */
+type ValueOf<V> = V extends Expr<never, infer A> ? A : unknown
+
+/** A plan for each value, in the shape the values were given in (a record or a tuple). */
+export type PlannedOf<Values> = { readonly [K in keyof Values]: Planned<ValueOf<Values[K]>> }
+
+/** One transition's row: whether it admits anything, a plan per value, and the questions it cost. */
+export interface Row<T, Values> {
+  readonly transition: T
+  readonly admission: Admission
+  readonly plans: PlannedOf<Values>
+  /** Questions put to the decider for this transition: whether it admits anything, then about its values. */
+  readonly questions: { readonly admission: number; readonly values: number }
 }
 
-/** The plan for every pair of a set of transitions and derived values, and the report of it. */
-export interface Plans<T, V> {
-  readonly plans: ReadonlyArray<Planned<T, V>>
-  readonly report: Report<T, V>
+/** A pair the decider could not answer or was not asked about: its plan is `Evaluate(Undecided)`. */
+export interface Undecided<T> {
+  readonly transition: T
+  /** The value's key among the values given (a record's key or a tuple's index). */
+  readonly key: PropertyKey
+  readonly reason: string
+}
+
+/** What planning a set of pairs cost, and what it left undecided. */
+export interface Report<T> {
+  /** How many pairs each step answered; a never-admitted transition's pairs count as `rules` or `decider`, by who showed it. */
+  readonly pairs: Readonly<Record<Stage, number>>
+  /** Every question put to the decider, admission included, and how many of them were whether a step admits anything. */
+  readonly questions: { readonly total: number; readonly admission: number }
+  /** Milliseconds spent waiting on the decider. */
+  readonly millis: number
+  /** The pairs left to evaluate because the decider could not answer or was not asked. */
+  readonly undecided: ReadonlyArray<Undecided<T>>
+}
+
+/** The rows of a set of transitions planned against a set of values, and the report of it. */
+export interface Plans<T, Values> {
+  readonly rows: ReadonlyArray<Row<T, Values>>
+  readonly report: Report<T>
 }

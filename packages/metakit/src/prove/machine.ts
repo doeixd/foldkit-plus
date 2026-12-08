@@ -5,7 +5,7 @@ import type { ProveOptions } from '../prove.js'
 import * as Temporal from '../temporal.js'
 import type * as Transition from '../transition.js'
 import * as Verdict from '../verdict.js'
-import type { Proof, SolverUnavailableError } from './solve.js'
+import { DEFAULT_TIMEOUT_MS, type Proof, type SolverUnavailableError } from './solve.js'
 import { proveTransition } from './transition.js'
 import { witnessReport, type WitnessReport } from './witness.js'
 import { throughStore } from './evidence.js'
@@ -137,8 +137,8 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
         {
           contract: Effect.map(transitionHashes(tr), ({ contract }) => contract),
           schema: Option.some(m.stateSchema),
+          assumptions: { timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS },
         },
-        options?.timeoutMs,
         Effect.suspend(() => proveTransition(m.stateSchema, tr, options)),
         ({ verdict }) => verdict,
         proof => ({ verdict: proof, replay: Option.none() }),
