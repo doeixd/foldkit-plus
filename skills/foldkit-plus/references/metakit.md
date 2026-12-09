@@ -105,7 +105,7 @@ void [origin, nextCursor, hasPieceAtCursor, firstLabel, rowFilled]
 
 A page that recomputes every derived value after every step does work the step could not have changed. `Change.plan(transition, derived, { facts })` from `@doeixd/metakit/change` reads both definitions and says, before either runs, what to do with the value when the step commits: `Keep` it (the step writes nothing it reads, or the value is the same after: a transfer against a total over both fields, a reordering against a count), `KeepWhile` it held `stable` (a threshold the step only moves toward one answer), `Update` it from the step's change (`Change.Rows`: a fold over a keyed list, moved by its row changes with `Kept.fromExpr`; `Change.Term`: a term added to it) or `Evaluate` it, with a reason. Each plan also carries its `evidence` (why) and a `receipt` (what it assumed). `Change.next(plan, { held, before, evaluate, rows })` gives the value after the step, evaluating it only where the plan says to; a runtime never reads the evidence.
 
-```ts
+```ts standalone
 import { Effect, Schema } from 'effect'
 import { Expr, Num, Path, Transition } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
@@ -138,7 +138,7 @@ The facts are what the Schemas say, so a plan that used them holds for a state t
 
 To plan a machine, plan every transition against a record (or tuple) of values at once: each row is one transition, with a plan per value at its key. Parts shared between values are proved once per transition. A transition whose guard nothing passes says so on its row (`admission: Admission.Never`), and its plans are `Keep`. `budget: { questions, millis }` bounds the decider, whether-a-step-admits-anything questions included, and `report.undecided` names each pair it left to `Evaluate`.
 
-```ts
+```ts standalone
 import { Effect, Schema } from 'effect'
 import { Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Change from '@doeixd/metakit/change'
@@ -209,7 +209,7 @@ const { plans } = rows[0]!
 
 - Bound the length with `Arr.keyed(Line, each => each.id).check(Schema.isMaxLength(50))`. Decoding refuses a longer list. `Prove.transition` checks whether an append stays within the bound.
 
-```ts
+```ts standalone
 import { Option, Schema } from 'effect'
 import { Arr } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'

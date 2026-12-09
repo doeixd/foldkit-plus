@@ -824,7 +824,7 @@ const uses: Record<string, Use> = {
 console.log(Path.of().segments)`,
     modules: ['nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'plain'],
     // 18,336 / 26,779 on 2026-12-07, plus 2%: expr3 `nodeKey`/`path` (`76a8ee9bb`).
-        // 18,907 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    // 18,907 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     ceilings: { rolldown: 19_300, esbuild: 27_320 },
   },
   literal: {
@@ -832,7 +832,7 @@ console.log(Path.of().segments)`,
 console.log(Expr.lit(1))`,
     modules: ['exprTerms', 'nodeKey', 'nodeOps', 'nodeTree', 'ops/core', 'path', 'plain'],
     // 16,148 in Rolldown on 2026-12-07, plus 2%: sixth footprint soundness pass H3/H6 (`path` root anchor and `nodeKey` Absent key).
-        // 17,641 / 26,068 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    // 17,641 / 26,068 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     ceilings: { rolldown: 18_000, esbuild: 26_600 },
   },
   compare: {
@@ -924,7 +924,7 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     // 120,506 / 386,094 on 2026-12-07 (Brotli 35,497 / 108,885), plus 2%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`)
     // compiles `Option`/`Record`/`Union`/`Tuple` holds in `transitionAssemble` without `keyedList`, `keyCodec`,
     // `setModules`, or `writeHoldsCodec`.
-        // 123,341 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    // 123,341 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     ceilings: { rolldown: 125_800, esbuild: 393_820 },
   },
   counter: {
@@ -1053,7 +1053,7 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     // definition built in the page (105,403 in Rolldown at its first number).
     // 118,891 in Rolldown on 2026-12-06, plus 2%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
     // 133,334 / 397,162 on 2026-12-07 (Brotli 39,183 / 112,157), plus 2%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) in `transitionAssemble` (without `writeHoldsCodec`).
-        // 136,279 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    // 136,279 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     ceilings: { rolldown: 139_000, esbuild: 405_110 },
   },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
@@ -1126,7 +1126,7 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 33,543 / 44,420 on 2026-12-05, plus 2%: the step holds a list by its key (W12 item 44).
     // 33,083 / 43,940 later on 2026-12-05, plus 2%: no `writeHolds` (W12 item 44).
     // 36,770 / 47,729 on 2026-12-07 (Brotli 11,670 / 15,225), plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
-        // 37,781 / 48,795 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    // 37,781 / 48,795 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     ceilings: { rolldown: 38_600, esbuild: 49_800 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
@@ -1161,7 +1161,7 @@ console.log(step(Increment, { count: 0 }, {}))`,
     // 31,515 / 42,298 on 2026-12-05 (Brotli 10,291 / 13,867), plus 2%.
     // 32,173 in Rolldown on 2026-12-06, plus 2%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
     // 35,208 / 46,100 on 2026-12-07 (Brotli 11,289 / 14,902), plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
-        // 36,219 / 47,166 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    // 36,219 / 47,166 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     ceilings: { rolldown: 36_950, esbuild: 48_150 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
