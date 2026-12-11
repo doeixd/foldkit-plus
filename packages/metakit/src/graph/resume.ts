@@ -1,0 +1,202 @@
+/** Server-only planning over trusted definitions and a decoded state at one cut. */
+import { Data, Option, Result } from 'effect'
+import * as Expr from '../expr.js'
+import { ofState, readPaths, readsAt, Root, writePaths } from '../footprint.js'
+import { analyze } from '../graph.js'
+import type { Machine } from '../machine.js'
+import * as Node from '../node.js'
+import { wrap } from '../ops/core.js'
+import type { Path } from '../path.js'
+import type { Policy, PolicyEnv, RuleOf } from '../policy.js'
+import { allow } from '../policyRun.js'
+import * as Transition from '../transition.js'
+import { minimizePaths, pathsOverlap } from './match.js'
+import { reachable, type Arms, type Sources } from './reachable.js'
+import { contains, project, storagePaths, type Paths, type Segments } from './slice.js'
+
+export class PrivateOperand extends Data.TaggedError('PrivateOperand')<{
+  readonly arm: string
+  readonly path: Segments
+}> {
+  override get message(): string {
+    return `Cannot resume ${this.arm} locally. A required path ${JSON.stringify(this.path)} is private. Run the step on the server.`
+  }
+}
+
+interface ArmSlice {
+  readonly name: string
+  readonly paths: Paths
+  readonly affected: ReadonlyArray<string>
+  readonly operators: ReadonlyArray<string>
+  readonly folds: ReadonlyArray<Node.RowsFold>
+  readonly opaque: ReadonlyArray<string>
+}
+
+interface ResumePlan<S> {
+  readonly arms: ReadonlyArray<ArmSlice>
+  readonly paths: Paths
+  readonly state: unknown
+  readonly bindings: Readonly<Record<string, Expr.Specialized<S, unknown>>>
+}
+
+const codeOf = (terms: ReadonlyArray<Node.Node>) => {
+  const seen = new Set<Node.Node>()
+  const operators = new Set<string>()
+  const folds = new Set<Node.RowsFold>()
+  const opaque = new Set<string>()
+  const operation = (op: Node.AnyOp) => {
+    operators.add(Node.isForeign(op) ? Node.foreignName(op) : op.id)
+  }
+  const visit = (node: Node.Node): void => {
+    if (seen.has(node)) return
+    seen.add(node)
+    Node.$match(node, {
+      Lit: () => {},
+      Path: () => {},
+      Opaque: ({ name }) => {
+        opaque.add(name)
+      },
+      Call: ({ op, args }) => {
+        operation(op)
+        args.forEach(visit)
+      },
+      If: ({ cond, then, otherwise }) => [cond, then, otherwise].forEach(visit),
+      Match: ({ on, cases, otherwise }) => {
+        visit(on)
+        for (const [, value] of cases) visit(value)
+        Option.toArray(otherwise).forEach(visit)
+      },
+      Rows: rows => {
+        folds.add(rows.fold.id)
+        if (rows.op !== undefined) operation(rows.op)
+        visit(Node.rowsSource(rows.over))
+        Node.rowsBody(rows).forEach(visit)
+      },
+    })
+  }
+  terms.forEach(visit)
+  return { operators: [...operators], folds: [...folds], opaque: [...opaque] }
+}
+
+const whole: Paths = [[]]
+const bindingPaths = (node: Node.Node): Paths =>
+  Option.getOrElse(readPaths(readsAt(node, Root.State)), () => whole)
+
+const needs = (arm: unknown) => {
+  if (!Transition.isTransition(arm))
+    throw new Error('resume: resolve the transition before planning')
+  const footprint = Transition.footprint(arm)
+  const fp = ofState(footprint)
+  // Restricting to 'state' would drop a read of the entire environment.
+  const reads = Option.exists(readPaths(footprint.reads), paths =>
+    paths.some(path => path.length === 0),
+  )
+    ? whole
+    : Option.getOrElse(readPaths(fp.reads), () => whole)
+  return {
+    reads: [...reads, ...arm.writes.map(write => write.target)],
+    writes: writePaths(fp.writes),
+    terms: Transition.readingNodes(arm),
+  }
+}
+
+type Rules<S, P> = Readonly<Record<string, Expr.Expr<PolicyEnv<S, P>, boolean>>>
+
+/**
+ * Plan a continuation for this principal. A grant permits an entire subtree.
+ * Supply original, trusted definitions only. Substituting private data into an
+ * expression before planning would make it indistinguishable from public code.
+ */
+export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
+  machine: Machine<S, T>,
+  state: NoInfer<S>,
+  options: Sources<NoInfer<T>> & {
+    readonly policy: Policy<NoInfer<S>, P, R>
+    readonly principal: NoInfer<P>
+    readonly grants: ReadonlyArray<{
+      readonly path: Path<NoInfer<S>, unknown>
+      readonly rule: NoInfer<RuleOf<R>>
+    }>
+    readonly bindings: Readonly<Record<string, Expr.Expr<NoInfer<S>, unknown>>>
+  },
+): Result.Result<ResumePlan<S>, PrivateOperand> => {
+  const { policy, principal, grants, bindings } = options
+  if (policy.rowSchema !== machine.stateSchema)
+    throw new Error('resume: build the policy over the machine state Schema')
+  const permitted: Array<Segments> = []
+  const declared: Array<Segments> = []
+  for (const { path, rule } of grants) {
+    if (path.node.root?.ast !== machine.stateSchema.ast || path.node.root.at.length !== 0)
+      throw new Error('resume: grant paths from the machine state Schema')
+    const at = path.segments
+    if (declared.some(other => contains(other, at) || contains(at, other)))
+      throw new Error('resume: grant disjoint paths, each subtree has one rule')
+    declared.push(at)
+    if (allow(policy, rule, { row: state, principal })) permitted.push(at)
+  }
+  const denied = (paths: Paths) =>
+    paths.find(path => !permitted.some(grant => contains(grant, path)))
+  const storage = storagePaths(machine.stateSchema, state)
+  const reach = reachable(machine, state, options)
+  const paths: Array<Segments> = []
+  for (const gate of Option.toArray(reach.gate)) {
+    const phase = storage([gate.path])
+    const path = denied(phase)
+    if (path) return Result.fail(new PrivateOperand({ arm: gate.arm.name, path }))
+    paths.push(...phase)
+  }
+  const graph = analyze<S, Arms, typeof bindings>(machine, bindings).graph
+  const steps = [...reach.arms].map(arm => ({
+    name: arm.name,
+    affected: graph.affectedBy(arm.name),
+    ...needs(arm),
+  }))
+  const writes = minimizePaths(steps.flatMap(step => step.writes))
+  const fixed = (path: Segments) => !writes.some(write => pathsOverlap(write, path))
+  const live = new Map<string, { value: Expr.Specialized<S, unknown>; paths: Paths }>()
+  const arms: Array<ArmSlice> = []
+  for (const { name, reads, affected, terms } of steps) {
+    const inputs = [...storage(reads)]
+    const privateRead = denied(inputs)
+    if (privateRead) return Result.fail(new PrivateOperand({ arm: name, path: privateRead }))
+    const code = [...terms]
+    for (const id of affected) {
+      let binding = live.get(id)
+      if (binding === undefined) {
+        const original = bindings[id]!
+        const before = storage(bindingPaths(original.node))
+        const path = denied(before)
+        if (path) return Result.fail(new PrivateOperand({ arm: name, path }))
+        // Only complete, authorized units unchanged by every reachable step may become literals.
+        const known = project(state, before.filter(fixed))
+        // Traces retain paths. Drop their roots and any parent Schema used only
+        // to locate a relation slot. A retained list still needs its key Schema.
+        const term = Node.mapPaths(original.node, ({ root: _root, ...path }) =>
+          Node.Path({
+            ...path,
+            ast: before.some(unit => contains(unit, path.segments)) ? path.ast : Option.none(),
+          }),
+        )
+        // cast: project copies a subset of the decoded state's fields, preserving held values.
+        const value = Expr.specialize(wrap<S, unknown>(term), known as Expr.PartialEnv<S>)
+        const rest = storage(bindingPaths(value.expr.node))
+        const hidden = denied(rest)
+        if (hidden) return Result.fail(new PrivateOperand({ arm: name, path: hidden }))
+        binding = { value, paths: rest }
+        live.set(id, binding)
+      }
+      code.push(binding.value.expr.node)
+      inputs.push(...binding.paths)
+    }
+    const kept = minimizePaths(inputs)
+    paths.push(...kept)
+    arms.push({ name, paths: kept, affected, ...codeOf(code) })
+  }
+  const kept = minimizePaths(paths)
+  return Result.succeed({
+    arms,
+    paths: kept,
+    state: project(state, kept),
+    bindings: Object.fromEntries([...live].map(([id, binding]) => [id, binding.value])),
+  })
+}

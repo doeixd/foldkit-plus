@@ -50,7 +50,9 @@ it('checks arm and emit identity even when the declaration is unreachable', () =
   const other = Machine.make({ state: State, transitions: { Begin: notify } })
   expect(() => reachable(machine, start, { messages: [other.transitions.Begin] })).toThrow(/member/)
   expect(() => reachable(machine, start, { replies: [first, first] })).toThrow(/once/)
-  expect(() => reachable(machine, start, { replies: [{ ...first, emit: { ...first.emit } }] })).toThrow(/emit/)
+  expect(() =>
+    reachable(machine, start, { replies: [{ ...first, emit: { ...first.emit } }] }),
+  ).toThrow(/emit/)
 })
 
 it('follows running work even when entering the state emits nothing', () => {

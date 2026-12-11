@@ -68,7 +68,8 @@ export const reachable = <S, T extends Arms>(
     if (space === undefined) {
       space = edges.value
       // The reference compares well-formed text and refuses NUL. Only prune on exact labels.
-      if (refs.some(({ name }) => wellFormed(name) !== name || name.includes('\0'))) return unknown()
+      if (refs.some(({ name }) => wellFormed(name) !== name || name.includes('\0')))
+        return unknown()
       const current = Path.readAt(path, state, false)
       if (Option.isNone(current) || !refs.some(ref => ref.name === current.value)) return unknown()
       phases.add(String(current.value))
@@ -106,7 +107,10 @@ export const reachable = <S, T extends Arms>(
         phases.add(to.name)
         pending.push(...(waiting.get(to.name) ?? []))
       }
-    } else if (phasePath !== undefined && arm.writes.some(write => Path.meets(write.target, phasePath)))
+    } else if (
+      phasePath !== undefined &&
+      arm.writes.some(write => Path.meets(write.target, phasePath))
+    )
       return unknown()
 
     arms.add(arm)
