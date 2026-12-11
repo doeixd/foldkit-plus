@@ -580,6 +580,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `in` | const |
 | `inEnv` | const |
 | `isExpr` | const |
+| `isSpecialized` | const |
 | `judge` | const |
 | `lift` | const |
 | `lit` | const |

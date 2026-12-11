@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 14". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-11).** Built as [internal graph readers](../../../metakit-reachable-DESIGN.md). Generated walks on the W5 dialog and a keyed list check inclusion, replay from every cut and excess state. Tests cover private guards, opaque reads and sentinel leaks through residuals and receipts. All 19 mutations were killed. A fresh security review found no Highs. Independent reader review by another model family remains open.
+**Status (2026-12-11): done.** Built as [internal graph readers](../../../metakit-reachable-DESIGN.md). Generated walks on the W5 dialog and a keyed list check inclusion, replay from every cut and excess state, counted by full path at every cut and summed against a ceiling. Tests cover private guards, opaque reads, and sentinel leaks through residuals and receipts. A binding specialized under a private value is refused, even inside a larger term, which closes the done-when's last clause. A fresh security review found no Highs. [The cross-family review](../../probes/review-item14-2026-12-11.md) found no Highs, two Mediums and three Lows, all fixed (`b2edb5199`, `392623767`). All 27 mutations in `test/reachable.mutations.ts` were killed.
 
 ## Original brief
 
