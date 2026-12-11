@@ -314,7 +314,7 @@ Most of this is not a plan. It is built, measured and in use here, on top of a r
 
   Each package's redesign is a design note and decision rows before code, like MetaKit UI's.
 - **One published family.** The packages are republished as submodules of the main MetaKit package, one import root with an entry per package (rule 29: a namespace is a module with an entry of its own), in place of today's `foldkit-*` package names. The exact naming (subpaths of one package, or a scope of packages released together) is decided when the first package moves; it is recorded as a decision row then.
-- **The website leads with MetaKit.** `examples/site` is rebranded to MetaKit: MetaKit and MetaKit UI first, with the former Foldkit Plus packages presented as MetaKit's submodules. The `foldkit-plus` agent skill follows the same naming.
+- **The website leads with MetaKit.** `examples/site` is rebranded to MetaKit: MetaKit and MetaKit UI first, with the former Foldkit Plus packages presented as MetaKit's submodules. The `foldkit-plus` agent skill follows the same naming. What it says is [row 201](./design/metakit/decisions/201.md) of the MetaKit plan: one descriptor, three taglines of which one shows per visit over a fixed line, and no claim of speed or size before row 152 allows it.
 - **Foldkit Plus as a name retires** once its last package has moved, with a release note that maps every old import to its new one.
 
 The order and the slice rule below are unchanged: a package moves, is redesigned and is republished with the slice that first needs it.

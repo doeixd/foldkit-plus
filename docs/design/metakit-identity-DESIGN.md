@@ -46,7 +46,7 @@ An address is not a new thing either. A footprint's place is already a root and 
 
 A cache then says which kind its key is, and names what else must hold for an entry to be used. The table of `#747` §6, against the plan:
 
-| Cache | Key | Also needed before reuse | Where it is held |
+| Cache | Key | What makes an entry still valid | Where it is held |
 |---|---|---|---|
 | A proof, a stored SQL statement, a lowered step | evidence key (content identity, the reader, its version, each foreign identity) | nothing: it depends on the definition alone | built for proofs and SQL; W12 item 54 for lowerings |
 | A row held by a client | address | the row's revision; who may see it | Remote today, by `entityKey`; item 58 |
@@ -54,6 +54,8 @@ A cache then says which kind its key is, and names what else must hold for an en
 | A kept derived value | the definition's content identity and the address of what it is derived from | the change plan's verdict for each write since | W12 items 1, 21, 24 and 43 |
 | A journal entry | the stream's address; the transition's content identity inside it | the code replaying it has that definition | W12 item 46 |
 | A page's URL | the address's text segments | the route decodes it | W7 (routing is open there) |
+
+A kept thing has an identity (which computation or instance it is), a value, and a validity (when that value may still be used). A changed dependency is a reason to ask, not proof the value changed: a change plan may keep the value and advance what it is valid as of. Whoever holds revisions holds that mark: MetaKit UI's commit, and Remote's query cache. (Column renamed and paragraph added 2026-12-11, row 202 F.)
 
 A definition hash is never a row's name, and an address is never proof that the definition reading it is unchanged. A type test holds that neither is assignable to the other (identity law 12).
 
