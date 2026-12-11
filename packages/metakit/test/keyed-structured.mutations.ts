@@ -4,8 +4,8 @@ export default [
     edits: [
       {
         file: '../src/key.ts',
-        find: 'const write = textEncoder(admitted(keySchema))',
-        replace: 'const write = textEncoder(keySchema)',
+        find: 'const admittedKey = admitted(keySchema)',
+        replace: 'const admittedKey = keySchema',
       },
     ],
     tests: ['packages/metakit/test/keyed-structured.test.ts'],
@@ -86,6 +86,17 @@ export default [
         find: 'const composite = parts[0]!.path.length > id.path.length',
         replace:
           'const composite = parts[0]!.path.length > id.path.length\n    if (composite) continue',
+      },
+    ],
+    tests: ['packages/metakit/test/key-sql.test.ts'],
+  },
+  {
+    name: 'a SQL keyed update writes a key part in place under a foreign key (row 202 C)',
+    edits: [
+      {
+        file: '../src/sqlKeyed.ts',
+        find: 'if (declared.key.fields.includes(field)) {',
+        replace: 'if (false) {',
       },
     ],
     tests: ['packages/metakit/test/key-sql.test.ts'],

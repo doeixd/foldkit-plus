@@ -90,7 +90,8 @@ export const by = <Each, const Chosen extends Selection>(
         if (seen.has(field)) throw new Error(`[metakit] Key.by: duplicate field "${field}"`)
         seen.add(field)
       }
-      const write = textEncoder(admitted(keySchema))
+      const admittedKey = admitted(keySchema)
+      const write = textEncoder(admittedKey)
       const id = JSON.stringify(shape)
       const encode = (value: unknown): string | undefined => {
         try {
@@ -126,6 +127,8 @@ export const by = <Each, const Chosen extends Selection>(
           observeStructured(structured, path, node, prior, next, valueOf),
         replay: (list, write) => replayStructured(structured, list, write),
         encode,
+        // cast: `read` returns this Schema's keys, which `orderForAst` compares part by part.
+        order: orderForAst(admittedKey.ast) as (a: unknown, b: unknown) => number,
       }
       return structured
     }

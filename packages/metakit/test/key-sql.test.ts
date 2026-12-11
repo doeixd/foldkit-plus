@@ -136,6 +136,58 @@ it('refuses a key column with a collation that equates distinct keys', () => {
   )
 })
 
+it.each(['sqlite', 'postgres'] as const)(
+  '%s refuses to lower a write of a key part, which the step reads as a removal and an insertion',
+  dialect => {
+    // Row 202 C: in the step the shelf leaves its key and the items whose key refers to it keep
+    // the old one; in SQL the UPDATE of the key column is refused by the items' foreign key (no
+    // ON UPDATE action), or on a collision by the primary key. So the lowering refuses it.
+    const LocationId = Id.make(
+      'Location',
+      Schema.Struct({ warehouse: Text.wellFormed, shelf: Schema.Int }),
+    )
+    const Location = Schema.Struct({ warehouse: Text.wellFormed, shelf: Schema.Int })
+    const Locations = Arr.keyed(
+      Location,
+      Key.by(each => [each.warehouse, each.shelf]),
+    )
+    const Item = Schema.Struct({ location: LocationId, product: Schema.Int })
+    const Items = Arr.keyed(
+      Item,
+      Key.by(each => [each.location, each.product]),
+    )
+    const MoveShelf = Transition.make({
+      state: Schema.Struct({ locations: Locations, items: Items }),
+      input: Schema.Struct({ key: Schema.Tuple([Text.wellFormed, Schema.Int]), shelf: Schema.Int }),
+      apply: ({ state, input }) => [
+        Transition.patch(state.locations, input.key, () => ({ shelf: input.shelf })),
+      ],
+    })
+    const east = Id.value(LocationId, { warehouse: 'east', shelf: 1 })
+    const before = {
+      locations: Keyed.make(Locations, [{ warehouse: 'east', shelf: 1 }]),
+      items: Keyed.make(Items, [{ location: east, product: 4 }]),
+    }
+    const input = { key: ['east', 1] as const, shelf: 3 }
+    const stepped = Result.getOrThrow(Transition.step(MoveShelf, before, input)).state
+    expect(Keyed.toArray(stepped.locations)).toEqual([{ warehouse: 'east', shelf: 3 }])
+    expect(Keyed.toArray(stepped.items)).toEqual([{ location: east, product: 4 }])
+
+    const locations = Result.getOrThrow(Sql.toKeyedTable('locations', Locations, { dialect }))
+    const items = Result.getOrThrow(
+      Sql.toKeyedTable('items', Items, {
+        dialect,
+        references: [[LocationId, { table: 'locations' }]],
+      }),
+    )
+    expect(items.create).toContain('REFERENCES "locations" ("warehouse", "shelf")')
+    const lowered = Sql.toKeyedUpdate(locations, MoveShelf, input)
+    expect(Result.isFailure(lowered) && lowered.failure).toMatchObject({
+      reason: expect.stringMatching(/keyed write of "shelf" writes a part of the key/),
+    })
+  },
+)
+
 it('keeps a structured Id together as a foreign key', () => {
   const LocationId = Id.make(
     'Location',

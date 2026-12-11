@@ -13,8 +13,11 @@ import {
   type FoldSpec,
   type RowTerm,
 } from './keptMakeFolds.js'
+import type { StructuredKey } from './keySelection.js'
+import type { Keyed } from './keyedList.js'
 import * as Node from './node.js'
 import type { ExprInput } from './ops/core.js'
+import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import type { PathAccessor } from './path.js'
 import type { Relation } from './relation.js'
@@ -48,6 +51,8 @@ export interface SortOp<Row> {
   readonly orderBy: ReadonlyArray<OrderSpec<Row>>
   readonly limit?: number | undefined
   readonly complete: boolean
+  /** The source list's structured key, which orders rows the clauses tie by `Key.order`. */
+  readonly key?: Pick<StructuredKey, 'read' | 'order'> | undefined
   readonly _in?: Row
   readonly _out?: Row
 }
@@ -130,18 +135,39 @@ export interface OrderClause<Row> {
 }
 
 /** Options for `Kept.sort`. */
-export interface SortOptions {
+export interface SortOptions<Row> {
   /** Keep only the first `limit` entries (bounded window). */
   readonly limit?: number
   /** Whether the source collection is complete (default `true`). Over `false`, a `limit` reports `Incomplete`. */
   readonly complete?: boolean
+  /**
+   * The source list's `Arr.keyed` Schema. Rows the clauses tie are ordered by
+   * their key: a scalar key as text, number or boolean, and a `Key.by` key by
+   * `Key.order`, part by part. Pass it whenever the list is keyed by `Key.by`:
+   * its rows reach the sort keyed by their encoded text, whose order is not the
+   * parts' (`["a",10]` before `["a",2]`).
+   */
+  readonly key?: Schema.Top & { readonly Type: Keyed<Row, string, unknown> }
+}
+
+const structuredOf = (list: Schema.Top): StructuredKey | undefined => {
+  // cast: `Arr.keyed` annotates its declaration with the key it declares.
+  const declared = (
+    list.ast.annotations as
+      | { readonly [KEYED_ANNOTATION_KEY]?: { readonly structured: StructuredKey | undefined } }
+      | undefined
+  )?.[KEYED_ANNOTATION_KEY]
+  if (declared === undefined) {
+    throw new Error('[metakit] Kept.sort: key must be a list Schema declared with Arr.keyed')
+  }
+  return declared.structured
 }
 
 /** Define a kept `sort` operator backed by a persistent 32-way order-statistic B-tree. */
 export const sort = <S extends Schema.Top>(
   rowSchema: S,
   orderBy: ReadonlyArray<OrderClause<S['Type']>>,
-  options?: SortOptions,
+  options?: SortOptions<S['Type']>,
 ): SortOp<S['Type']> => {
   if (orderBy.length === 0) {
     throw new Error('[metakit] Kept.sort: orderBy must contain at least one clause')
@@ -149,6 +175,7 @@ export const sort = <S extends Schema.Top>(
   if (options?.limit !== undefined && (!Number.isInteger(options.limit) || options.limit < 0)) {
     throw new Error('[metakit] Kept.sort: limit must be a non-negative integer')
   }
+  const key = options?.key === undefined ? undefined : structuredOf(options.key)
   return {
     _tag: 'Sort',
     orderBy: orderBy.map(clause => ({
@@ -158,6 +185,7 @@ export const sort = <S extends Schema.Top>(
     })),
     ...(options?.limit === undefined ? {} : { limit: options.limit }),
     complete: options?.complete ?? true,
+    ...(key === undefined ? {} : { key: { read: key.read, order: key.order } }),
   }
 }
 

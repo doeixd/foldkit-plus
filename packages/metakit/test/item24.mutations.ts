@@ -182,4 +182,15 @@ export default [
     ],
     tests: [keptTest],
   },
+  {
+    name: 'a kept sort ties a structured key by its encoded text (row 202 B)',
+    edits: [
+      {
+        file: sortFile,
+        find: 'return key === undefined ? 0 : key.order(a[orderBy.length], b[orderBy.length])',
+        replace: 'return 0',
+      },
+    ],
+    tests: ['packages/metakit/test/kept-structured-key.test.ts'],
+  },
 ]

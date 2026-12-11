@@ -167,6 +167,9 @@ const structuredKeyFor = (
     pins: new WeakMap(),
     read,
     encode: canonicalKey,
+    order: () => {
+      throw new Error('[metakit] applyObserved: a lowered plan carries no key Schema to order by')
+    },
     rowKey: row => {
       const key = read(row)
       const encoded = canonicalKey(key)

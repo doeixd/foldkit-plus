@@ -6,7 +6,7 @@
 import { Equal, Match } from 'effect'
 import { entryAt, type KeyedTable } from './keyedTable.js'
 import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
-import type { OrderSpec, SortOp } from './keptMake.js'
+import type { SortOp } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import { compareCanonicalKey, compareCodePoint } from './keptMap.js'
 import { emptyOrderIndex, OrderIndex, orderIndexFromEntries } from './keptOrderTree.js'
@@ -24,7 +24,8 @@ import * as Node from './node.js'
 const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
 const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || Equal.equals(a, b)
 
-type SortTuple = ReadonlyArray<string | number | boolean | null>
+/** The clauses' values, then the row's structured key where the sort has one (`SortOp.key`). */
+type SortTuple = ReadonlyArray<unknown>
 
 /** Persistent state of a kept `SortOp`. */
 export interface SortState<Row> {
@@ -37,13 +38,13 @@ export interface SortState<Row> {
 }
 
 const evalSortKey = <Row>(
-  orderBy: ReadonlyArray<OrderSpec<Row>>,
+  { orderBy, key }: SortOp<Row>,
   row: Row,
   outerEnv?: unknown,
 ):
   | { readonly ok: true; readonly key: SortTuple }
   | { readonly ok: false; readonly refusal: Node.Refusal } => {
-  const parts = new Array<string | number | boolean | null>(orderBy.length)
+  const parts = new Array<unknown>(orderBy.length)
   for (let i = 0; i < orderBy.length; i++) {
     const raw = evalRowTerm(orderBy[i]!.term, row, outerEnv)
     if (Node.isRefusal(raw)) return { ok: false, refusal: raw }
@@ -83,16 +84,17 @@ const evalSortKey = <Row>(
       ),
     }
   }
+  if (key !== undefined) parts.push(key.read(row))
   return { ok: true, key: parts }
 }
 
 const makeTupleComparator =
-  <Row>(orderBy: ReadonlyArray<OrderSpec<Row>>) =>
+  <Row>({ orderBy, key }: SortOp<Row>) =>
   (a: SortTuple, b: SortTuple): number => {
     for (let i = 0; i < orderBy.length; i++) {
       const clause = orderBy[i]!
-      const av = a[i]!
-      const bv = b[i]!
+      const av = a[i]
+      const bv = b[i]
       if (av === bv) continue
       if (av === null) return clause.nulls === 'first' ? -1 : 1
       if (bv === null) return clause.nulls === 'first' ? 1 : -1
@@ -108,7 +110,7 @@ const makeTupleComparator =
       }
       if (cmp !== 0) return clause.direction === 'desc' ? -cmp : cmp
     }
-    return 0
+    return key === undefined ? 0 : key.order(a[orderBy.length], b[orderBy.length])
   }
 
 /** Initialize a persistent `SortState`. */
@@ -119,7 +121,7 @@ export const initSort = <Row>(
   positions: KeyedTable<undefined, string>,
   outerEnv?: unknown,
 ): SortState<Row> => {
-  const cmp = makeTupleComparator(spec.orderBy)
+  const cmp = makeTupleComparator(spec)
   const orderEntries: Array<{
     readonly key: unknown
     readonly sortKey: SortTuple
@@ -127,7 +129,7 @@ export const initSort = <Row>(
   }> = []
   let refusals = emptyAuxTable<Node.Refusal>()
   for (let i = 0; i < entries.length; i++) {
-    const res = evalSortKey(spec.orderBy, entries[i]![1], outerEnv)
+    const res = evalSortKey(spec, entries[i]![1], outerEnv)
     if (!res.ok) refusals = setAuxAt(refusals, keys[i]!, i, res.refusal)
     else orderEntries.push({ key: keys[i]!, sortKey: res.key, value: entries[i]![1] })
   }
@@ -221,7 +223,7 @@ export const stepSortOne = <Row>(
   Match.valueTags(delta, {
     Added: ({ row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
-      const res = evalSortKey(state.spec.orderBy, row, state.outerEnv)
+      const res = evalSortKey(state.spec, row, state.outerEnv)
       if (!res.ok) {
         refusals = setAuxAt(refusals, k, sync.newOrd, res.refusal)
         return
@@ -253,7 +255,7 @@ export const stepSortOne = <Row>(
     Updated: ({ after }) => {
       if (sync.oldOrd === undefined || sync.newOrd === undefined) return
       refusals = removeAuxKey(refusals, k)
-      const res = evalSortKey(state.spec.orderBy, after, state.outerEnv)
+      const res = evalSortKey(state.spec, after, state.outerEnv)
       if (!res.ok) {
         const rem = index.remove(k)
         index = rem.index
@@ -311,14 +313,14 @@ export const evaluateSort = <Row>(
     readonly row: Row
   }> = []
   for (const [k, row] of entries) {
-    const res = evalSortKey(spec.orderBy, row, outerEnv)
+    const res = evalSortKey(spec, row, outerEnv)
     if (!res.ok) return keptRefused(res.refusal)
     decorated.push({ key: normKey(k), sortKey: res.key, row })
   }
   if (spec.limit !== undefined && !spec.complete) {
     return keptIncomplete('cannot answer a bounded sort over an incomplete collection')
   }
-  const cmp = makeTupleComparator(spec.orderBy)
+  const cmp = makeTupleComparator(spec)
   decorated.sort((a, b) => {
     const primary = cmp(a.sortKey, b.sortKey)
     return primary !== 0 ? primary : compareCanonicalKey(a.key, b.key)

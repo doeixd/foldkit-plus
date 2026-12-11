@@ -35,6 +35,8 @@ export interface StructuredKey {
   readonly rowKey: (row: unknown) => unknown
   readonly unchanged: (before: unknown, after: unknown) => boolean
   readonly encode: (value: unknown) => string | undefined
+  /** `Key.order` of two keys `read` returns: never their encoded text, whose order is not the parts'. */
+  readonly order: (a: unknown, b: unknown) => number
   readonly term: (field: (name: string) => Node) => Node
   readonly parts: (value: Node) => ReadonlyArray<readonly [string, Node]> | undefined
   readonly pin: (
