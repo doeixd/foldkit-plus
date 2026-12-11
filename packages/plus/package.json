@@ -378,6 +378,16 @@
       "types": "./dist/metakit/compile.d.mts",
       "import": "./dist/metakit/compile.mjs"
     },
+    "./metakit/pass": {
+      "foldkit-plus:source": "./src/metakit/pass.ts",
+      "types": "./dist/metakit/pass.d.mts",
+      "import": "./dist/metakit/pass.mjs"
+    },
+    "./metakit/pass/laws": {
+      "foldkit-plus:source": "./src/metakit/pass/laws.ts",
+      "types": "./dist/metakit/pass/laws.d.mts",
+      "import": "./dist/metakit/pass/laws.mjs"
+    },
     "./metakit/lowered": {
       "foldkit-plus:source": "./src/metakit/lowered.ts",
       "types": "./dist/metakit/lowered.d.mts",

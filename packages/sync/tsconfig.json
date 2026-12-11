@@ -49,6 +49,8 @@
       "@doeixd/metakit/opt": ["../metakit/src/ops/opt.ts"],
       "@doeixd/metakit/ord": ["../metakit/src/ops/ord.ts"],
       "@doeixd/metakit/pairs": ["../metakit/src/pairs.ts"],
+      "@doeixd/metakit/pass": ["../metakit/src/pass.ts"],
+      "@doeixd/metakit/pass/laws": ["../metakit/src/passLaws.ts"],
       "@doeixd/metakit/path": ["../metakit/src/path.ts"],
       "@doeixd/metakit/policy": ["../metakit/src/policy.ts"],
       "@doeixd/metakit/prove": ["../metakit/src/prove.ts"],

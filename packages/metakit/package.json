@@ -92,6 +92,16 @@
       "types": "./dist/compile.d.ts",
       "import": "./dist/compile.js"
     },
+    "./pass": {
+      "foldkit-plus:source": "./src/pass.ts",
+      "types": "./dist/pass.d.ts",
+      "import": "./dist/pass.js"
+    },
+    "./pass/laws": {
+      "foldkit-plus:source": "./src/passLaws.ts",
+      "types": "./dist/passLaws.d.ts",
+      "import": "./dist/passLaws.js"
+    },
     "./lowered": {
       "foldkit-plus:source": "./src/lowered.ts",
       "types": "./dist/lowered.d.ts",

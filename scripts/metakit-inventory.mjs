@@ -94,6 +94,8 @@ const entryClasses = {
   '@doeixd/metakit/node': [formation, 'the node kinds and their keys'],
   '@doeixd/metakit/vite': [boundary, 'the build step that writes definitions for a page'],
   '@doeixd/metakit/compile': [boundary, 'a reader: a definition lowered to plain code'],
+  '@doeixd/metakit/pass': [boundary, 'lowering as a pipeline of typed passes'],
+  '@doeixd/metakit/pass/laws': [boundary, 'a reader: the laws that hold a pass to the reference'],
   '@doeixd/metakit/lowered': [boundary, 'what a lowered step calls on a page'],
   '@doeixd/metakit/lowered/structured': [
     boundary,

@@ -50,6 +50,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/opt` | formation rule | apply: operators over optional values |
 | `@doeixd/metakit/ord` | formation rule | apply: ordering operators |
 | `@doeixd/metakit/pairs` | boundary | a reader: whether two transitions commute |
+| `@doeixd/metakit/pass` | boundary | lowering as a pipeline of typed passes |
+| `@doeixd/metakit/pass/laws` | boundary | a reader: the laws that hold a pass to the reference |
 | `@doeixd/metakit/path` | formation rule | refer: typed paths into a Schema |
 | `@doeixd/metakit/policy` | domain contract | policy |
 | `@doeixd/metakit/prove` | boundary | a reader: the solver |
@@ -1518,6 +1520,22 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `pairs` | const |
 | `settle` | const |
 | `walkPair` | const |
+
+## `@doeixd/metakit/pass`
+
+| Export | Kind |
+| --- | --- |
+| `LowerUnsupportedError` | class |
+| `Pass` | namespace re-export |
+| `PassMeta` | interface |
+| `Pipeline` | namespace re-export |
+| `UnsupportedPart` | interface |
+
+## `@doeixd/metakit/pass/laws`
+
+| Export | Kind |
+| --- | --- |
+| `Law` | namespace re-export |
 
 ## `@doeixd/metakit/path`
 

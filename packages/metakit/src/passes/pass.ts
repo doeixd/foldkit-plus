@@ -1,0 +1,89 @@
+/**
+ * A lowering pass: a name, a phase and a `run` function. A `SyncPass` returns
+ * a `Result` and costs no Effect runtime; an `EffectPass` returns an `Effect`.
+ * A pass carries no law, evaluator or generator: the laws that hold a pass to
+ * the reference live in `@doeixd/metakit/pass/laws` and name it by value.
+ */
+import type { Effect, Result } from 'effect'
+import type { PassMeta } from './error.js'
+
+/** The phase a pass belongs to, in pipeline order. */
+export type PassKind = 'rewrite' | 'annotate' | 'lower' | 'target-rewrite' | 'emit'
+
+/** A pass that runs synchronously and returns a `Result`. */
+export interface SyncPass<in In, out Out, out E = never, Id extends string = string> {
+  readonly _tag: 'SyncPass'
+  readonly meta: PassMeta<Id>
+  readonly kind: PassKind
+  readonly run: (input: In) => Result.Result<Out, E>
+}
+
+/** A pass that returns an `Effect`, for one that asks a service (a decider, a store). */
+export interface EffectPass<
+  in In,
+  out Out,
+  out E = never,
+  out R = never,
+  Id extends string = string,
+> {
+  readonly _tag: 'EffectPass'
+  readonly meta: PassMeta<Id>
+  readonly kind: PassKind
+  readonly run: (input: In) => Effect.Effect<Out, E, R>
+}
+
+/** A synchronous or an effectful pass. */
+export type Pass<In, Out, E = never, R = never, Id extends string = string> =
+  | SyncPass<In, Out, E, Id>
+  | EffectPass<In, Out, E, R, Id>
+
+const AnnotatedId: unique symbol = Symbol.for('@doeixd/metakit/pass/Annotated')
+
+/**
+ * A definition that went through the annotate phase. A rewrite takes the bare
+ * definition and a lowering takes this, so a pipeline that rewrites after
+ * annotating, or lowers before it, does not type-check.
+ */
+export interface Annotated<Def> {
+  readonly [AnnotatedId]: true
+  readonly definition: Def
+}
+
+/** `definition` as annotated, for an annotate pass to return. */
+export const annotate = <Def>(definition: Def): Annotated<Def> => ({
+  [AnnotatedId]: true,
+  definition,
+})
+
+interface Spec<Id extends string> {
+  readonly id: Id
+  readonly version: number
+  readonly kind: PassKind
+}
+
+/** A synchronous pass. */
+export const sync = <In, Out, E = never, const Id extends string = string>(
+  spec: Spec<Id> & { readonly run: (input: In) => Result.Result<Out, E> },
+): SyncPass<In, Out, E, Id> => ({
+  _tag: 'SyncPass',
+  meta: { id: spec.id, version: spec.version },
+  kind: spec.kind,
+  run: spec.run,
+})
+
+/** An effectful pass. */
+export const effect = <In, Out, E = never, R = never, const Id extends string = string>(
+  spec: Spec<Id> & { readonly run: (input: In) => Effect.Effect<Out, E, R> },
+): EffectPass<In, Out, E, R, Id> => ({
+  _tag: 'EffectPass',
+  meta: { id: spec.id, version: spec.version },
+  kind: spec.kind,
+  run: spec.run,
+})
+
+/** A rewrite: a synchronous pass from a definition to one of the same type. */
+export const rewrite = <T, E = never, const Id extends string = string>(spec: {
+  readonly id: Id
+  readonly version: number
+  readonly run: (input: T) => Result.Result<T, E>
+}): SyncPass<T, T, E, Id> => sync({ ...spec, kind: 'rewrite' })
