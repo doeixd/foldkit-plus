@@ -4,12 +4,14 @@
  * related slot of a row the Schema accepts may hold any number of rows. So a
  * `True` must hold on environments with none, one and several related rows,
  * whatever the label says, and `count <= 1` is not proved from `'one'` or
- * `'optional'`.
+ * `'optional'`. Nor must it assume the slot is there, or holds every row:
+ * a row with no slot reads the fold as null, and one with some of the rows
+ * (`whole: false`) is refused.
  */
 import { inspect } from 'node:util'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Ord, Path, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Opt, Ord, Path, Verdict } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Relation from '@doeixd/metakit/relation'
 import { shapeCounts, shapes } from './support/shapes.js'
@@ -40,12 +42,28 @@ describe('Prove.invariant does not trust a declared cardinality (#755)', () => {
     },
   )
 
-  it('proves count >= 0 for every cardinality', async () => {
+  /*
+   * No Schema declares the related slot, so a value of the Schema may hold none (decoding drops
+   * it), where the count is null, or one holding some of the rows, which evaluation refuses. Not
+   * even a goal that reads a missing slot as 0, or one null cannot falsify, holds of every value.
+   */
+  it('does not prove count >= 0, nor goals a missing slot keeps, for any cardinality', async () => {
+    const noSlot = { id: 'o1' }
     for (const R of relations) {
-      const verdict = await Effect.runPromise(
-        Prove.invariant(Order, Ord.gte(Relation.count($, R), 0), options),
-      )
-      expect(Verdict.isTrue(verdict), R.cardinality).toBe(true)
+      const someRows = Relation.withRows({ id: 'o1' }, R, profiles(1), { whole: false })
+      const goals = [
+        [Ord.gte(Relation.count($, R), 0), null],
+        [Ord.gte(Opt.getOrElse(Relation.count($, R), 0), 0), true],
+        [Eq.is(Relation.count($, R), Relation.count($, R)), true],
+      ] as const
+      for (const [goal, onNoSlot] of goals) {
+        expect(Schema.is(Order)(noSlot) && Schema.is(Order)(someRows)).toBe(true)
+        expect(Expr.evalResult(goal, noSlot)).toEqual(Result.succeed(onNoSlot))
+        const refused = Expr.evalResult(goal, someRows)
+        expect(Result.isFailure(refused) && refused.failure.reason).toBe('unsupported')
+        const verdict = await Effect.runPromise(Prove.invariant(Order, goal, options))
+        expect(Verdict.isTrue(verdict), `${R.cardinality}: ${Expr.show(goal)}`).toBe(false)
+      }
     }
   })
 
@@ -62,7 +80,13 @@ describe('Prove.invariant does not trust a declared cardinality (#755)', () => {
         Relation.any($, R, row => Eq.equals(row.id, 'p0')),
         Relation.every($, R, row => Eq.equals(row.orderId, 'o1')),
       ]
-      const envs = [0, 1, 2, 3].map(count => Relation.withRows({ id: 'o1' }, R, profiles(count)))
+      const envs: ReadonlyArray<typeof Order.Type> = [
+        ...[0, 1, 2, 3].map(count => Relation.withRows({ id: 'o1' }, R, profiles(count))),
+        // No slot, as decoding a value with one gives.
+        Schema.decodeUnknownSync(Order)(Relation.withRows({ id: 'o1' }, R, profiles(1))),
+        // Some of the rows, which evaluation refuses.
+        Relation.withRows({ id: 'o1' }, R, profiles(1), { whole: false }),
+      ]
       for (const env of envs) expect(Schema.is(Order)(env)).toBe(true)
       for (const goal of goals) {
         const verdict = await Effect.runPromise(Prove.invariant(Order, goal, options))
@@ -78,7 +102,7 @@ describe('Prove.invariant does not trust a declared cardinality (#755)', () => {
         })
         if (!agrees) {
           failures.push(
-            `${R.cardinality}: ${Expr.show(goal)} answered ${inspect(verdict)}, evaluation over 0..3 rows: ${inspect(answers)}`,
+            `${R.cardinality}: ${Expr.show(goal)} answered ${inspect(verdict)}, evaluation over 0..3 rows, no slot, some rows: ${inspect(answers)}`,
           )
         }
       }

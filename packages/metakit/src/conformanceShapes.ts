@@ -250,14 +250,16 @@ export const shapes = {
     ],
   },
   /**
-   * The rows related to a row under a relation declared `'one'` or
-   * `'optional'`, held whole with several rows: no Schema describes the
-   * related slot, so a reader must not assume the label's bound: the
-   * label is a declaration nothing checks against the rows held.
-   * A test draws a relation of each of `cardinalities`.
+   * The rows related to a row other than a reader may assume: under a
+   * relation declared `'one'` or `'optional'`, held whole with several rows,
+   * or a row of the Schema holding no related slot at all (decoding drops
+   * it). No Schema describes the related slot, so a reader must not assume
+   * the label's bound, which nothing checks against the rows held, nor that
+   * the slot is there. A slot holding some of the rows (`whole: false`) is
+   * `partialRelated`'s. A test draws a relation of each of `cardinalities`.
    */
   relatedBeyondAssumed: {
-    label: 'a related slot holding more rows than a reader assumes',
+    label: 'a related slot other than a reader assumes: more rows than its label allows, or none',
     cardinalities: ['one', 'optional', 'many'],
   },
 } as const

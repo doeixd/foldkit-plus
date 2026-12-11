@@ -99,31 +99,40 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
   const finiteLiterals = valuesForSchema(Schema.Finite, { seed: seed + 1, count: 16 }).values
   const textLiterals = valuesForSchema(Text.schema, { seed: seed + 2, count: 16 }).values
 
-  // How many related rows the current environment holds under each relation.
+  // How many related rows the current environment holds under each relation, and whether it holds the slot.
   let heldRows = 0
+  let slotHeld = true
+  // Every fourth environment holds no related slot, as decoding a value gives; taken in turn, not drawn, as below.
+  let environments = 0
   const environment = (): Env => {
     const picked = pick(envPool)
     const { rows } = pick(related)
     heldRows = rows.length
-    // A full environment holds the complete relation (`whole: true`); partial
-    // environments (`whole: false`) are derived by `partialOf` in reader-agreement.
-    return {
-      ...picked,
-      owner: Follows.reduce(
-        (owner, follows) => Relation.withRows(owner, follows, rows, { whole: true }),
-        picked.owner,
-      ),
-    }
+    slotHeld = environments++ % 4 !== 3
+    // A full environment holds the complete relation (`whole: true`) or none;
+    // partial environments (`whole: false`) are derived by `partialOf` in reader-agreement.
+    return slotHeld
+      ? {
+          ...picked,
+          owner: Follows.reduce(
+            (owner, follows) => Relation.withRows(owner, follows, rows, { whole: true }),
+            picked.owner,
+          ),
+        }
+      : { ...picked, owner: { id: picked.owner.id } }
   }
   /**
    * The next relation of `Follows`, marking row 78's shape where it holds more
-   * rows than its label allows. Taken in turn, not drawn, so the seed's draws
-   * (and the corpus built from them) stay as they were.
+   * rows than its label allows, or no slot. Taken in turn, not drawn, so the
+   * seed's draws (and the corpus built from them) stay as they were.
    */
   let turn = 0
   const follows = () => {
     const relation = Follows[turn++ % Follows.length]!
-    mark(shapes.relatedBeyondAssumed, relation.cardinality !== 'many' && heldRows > 1)
+    mark(
+      shapes.relatedBeyondAssumed,
+      !slotHeld || (relation.cardinality !== 'many' && heldRows > 1),
+    )
     return relation
   }
 

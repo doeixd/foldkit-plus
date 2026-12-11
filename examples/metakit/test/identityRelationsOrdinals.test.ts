@@ -1,6 +1,6 @@
 /**
  * Identity, Primary/Composite Keys, Typed Relations, Self-Referential SQL/Drizzle,
- * Relation Cardinality Z3 Proofs, Domain.Ordinal, and OrderedEnum Extensions.
+ * Relation quantifier laws, Domain.Ordinal, and OrderedEnum Extensions.
  */
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
@@ -272,11 +272,13 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
     await pg.close()
   }, 60_000)
 
-  it('proves Relation cardinality and quantifier theorems in Z3', async () => {
-    const Parent = Schema.Struct({ id: Id.make('Parent') })
+  it('checks Relation quantifier laws by evaluation, and the prover claims none of them', async () => {
+    const ParentId = Id.make('Parent')
+    const ChildId = Id.make('Child')
+    const Parent = Schema.Struct({ id: ParentId })
     const Child = Schema.Struct({
-      id: Id.make('Child'),
-      parentId: Id.make('Parent'),
+      id: ChildId,
+      parentId: ParentId,
       active: Schema.Boolean,
     })
 
@@ -304,64 +306,61 @@ describe('Typed Relation.define, Self-Referential SQL, Composite Keys & Z3 Cardi
 
     const $ = Path.from(Parent)
 
-    // 1. Filtered count <= total count
-    expect(
-      Verdict.isTrue(
-        await Effect.runPromise(
-          Prove.invariant(
-            Parent,
-            Num.lte(
-              Relation.count($, ManyKids, c => c.active),
-              Relation.count($, ManyKids),
-            ),
-          ),
-        ),
+    const parent = { id: Id.value(ParentId, 'p1') }
+    const kids = (actives: ReadonlyArray<boolean>) =>
+      actives.map((active, index) => ({
+        id: Id.value(ChildId, `c${index}`),
+        parentId: parent.id,
+        active,
+      }))
+    const slots = [[], [true], [false], [true, false], [true, true]].map(kids)
+    // Every relation holds the same rows: nothing checks a slot against its relation's label.
+    const whole = slots.map(rows =>
+      [ManyKids, OneProfile, OptProfile].reduce(
+        (row, relation) => Relation.withRows(row, relation, rows),
+        parent,
       ),
-    ).toBe(true)
+    )
 
-    // 2. every(rel, p) && count(rel) >= 1 => any(rel, p)
-    expect(
-      Verdict.isTrue(
-        await Effect.runPromise(
-          Prove.invariant(
-            Parent,
-            Expr.implies(
-              Expr.all(
-                Relation.every($, ManyKids, c => c.active),
-                Num.gte(Relation.count($, ManyKids), 1),
-              ),
-              Relation.any($, ManyKids, c => c.active),
-            ),
-          ),
+    const laws = [
+      // Laws of the folds themselves: they hold wherever the parent holds all its children.
+      {
+        goal: Num.lte(
+          Relation.count($, ManyKids, c => c.active),
+          Relation.count($, ManyKids),
         ),
-      ),
-    ).toBe(true)
-
-    // 3. cardinality 'one': count === 1 AND any(p) <=> every(p)!
-    expect(
-      Verdict.isTrue(
-        await Effect.runPromise(Prove.invariant(Parent, Eq.is(Relation.count($, OneProfile), 1))),
-      ),
-    ).toBe(true)
-    expect(
-      Verdict.isTrue(
-        await Effect.runPromise(
-          Prove.invariant(
-            Parent,
-            Eq.is(
-              Relation.any($, OneProfile, c => c.active),
-              Relation.every($, OneProfile, c => c.active),
-            ),
+        holdsOnWholeSlots: true,
+      },
+      {
+        goal: Expr.implies(
+          Expr.all(
+            Relation.every($, ManyKids, c => c.active),
+            Num.gte(Relation.count($, ManyKids), 1),
           ),
+          Relation.any($, ManyKids, c => c.active),
         ),
-      ),
-    ).toBe(true)
+        holdsOnWholeSlots: true,
+      },
+      // A cardinality is a label: a slot under 'one' or 'optional' may hold two rows.
+      { goal: Eq.is(Relation.count($, OneProfile), 1), holdsOnWholeSlots: false },
+      {
+        goal: Eq.is(
+          Relation.any($, OneProfile, c => c.active),
+          Relation.every($, OneProfile, c => c.active),
+        ),
+        holdsOnWholeSlots: false,
+      },
+      { goal: Num.lte(Relation.count($, OptProfile), 1), holdsOnWholeSlots: false },
+    ]
 
-    // 4. cardinality 'optional': count <= 1
-    expect(
-      Verdict.isTrue(
-        await Effect.runPromise(Prove.invariant(Parent, Num.lte(Relation.count($, OptProfile), 1))),
-      ),
-    ).toBe(true)
+    for (const { goal, holdsOnWholeSlots } of laws) {
+      expect(whole.every(env => Expr.evaluate(goal, env) === true)).toBe(holdsOnWholeSlots)
+      // Not proved even where it holds on whole slots: `Parent` declares no slot, so a value of it
+      // may hold none (decoding drops it; the folds are then null) or some of the rows (refused),
+      // and a proof covers every value of `Parent`.
+      const verdict = await Effect.runPromise(Prove.invariant(Parent, goal))
+      expect(Verdict.isTrue(verdict), Expr.show(goal)).toBe(false)
+    }
+    expect(Expr.evalResult(laws[0]!.goal, parent)).toEqual(Result.succeed(null))
   })
 })
