@@ -7,11 +7,21 @@
  */
 const tests = ['packages/metakit/test/soundness-machine.test.ts']
 
-const mutation = (name: string, file: string, find: string, replace: string) => ({
+const mutation = (
+  name: string,
+  file: string,
+  find: string,
+  replace: string,
+  survives?: string,
+) => ({
   name,
   edits: [{ file: `../src/${file}`, find, replace }],
   tests,
+  ...(survives === undefined ? {} : { survives }),
 })
+
+const SET_REFUSED_BY_PLAN =
+  "a write whose value holds a declared set has a hold plan holding a Set, and printableHoldPlan refuses a Set plan with the same Unlowerable ('a write to a declared set'), so dropping this earlier check changes no outcome"
 
 export default [
   // H1: Compile lowers eachGuardFold faithfully and refuses eachPatchFold
@@ -78,12 +88,14 @@ export default [
     'compileLower.ts',
     `    if (at.holdsSet) refuse(atScope, 'a write to a declared set')`,
     `    void at`,
+    SET_REFUSED_BY_PLAN,
   ),
   mutation(
     'H2: astHoldsSet fails to detect setListOf declarations',
     'passes/held.ts',
     `    if (Option.isSome(setListOf(ast))) return true`,
     `    if (Option.isSome(setListOf(ast))) return false`,
+    SET_REFUSED_BY_PLAN,
   ),
 
   // H3: Machine.each strips injected outer key from bare Path(['input'])

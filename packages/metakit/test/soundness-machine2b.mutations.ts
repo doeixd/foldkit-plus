@@ -51,6 +51,8 @@ export default [
       },
     ],
     tests,
+    survives:
+      "this spec's patch tests still agree with the step without the fold's own field hold; lower-option.mutations.ts kills the same edit together with the isOptField fallback",
   },
   {
     name: 'H1: lowered hold ByVariant skips variant dispatch',

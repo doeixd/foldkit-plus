@@ -44,7 +44,7 @@ const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 /** The places of a path node's own Schema, where it carries one. */
 export const ofPath = (path: Node.PathNode): Places => Option.toArray(path.ast)
 
-export const expandAst = (asts: Places, seen: Set<SchemaAST.AST> = new Set()): Places => {
+const expandAst = (asts: Places, seen: Set<SchemaAST.AST> = new Set()): Places => {
   const out: Array<SchemaAST.AST> = []
   for (const ast of asts) {
     if (seen.has(ast)) continue
@@ -239,7 +239,7 @@ export const keyedByOptionField = (asts: Places, field: string): boolean => {
 }
 
 /** Walks a `PortableCheck` along `segments`, reporting where an `Option` may appear. */
-export const walkCheckOptions = (
+const walkCheckOptions = (
   root: PortableCheck,
   segments: ReadonlyArray<string>,
 ): ReadonlyArray<boolean> => {

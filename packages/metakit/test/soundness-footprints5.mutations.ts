@@ -96,12 +96,16 @@ export default [
     'for (const imp of module.imports) root.values[imp] = runtimeBindings[imp]',
     '',
   ),
-  edit(
-    'H4: sourceAsts drops path.ast fallback needed by Compile.expr',
-    '../src/compileRows.ts',
-    'return found.length > 0 ? found : ofPath(path)',
-    'return found',
-  ),
+  {
+    ...edit(
+      'H4: sourceAsts drops path.ast fallback needed by Compile.expr',
+      '../src/compileRows.ts',
+      'return found.length > 0 ? found : ofPath(path)',
+      'return found',
+    ),
+    survives:
+      "every path these tests read is anchored at a root Schema the Held fact walks, so no read here reaches the fallback to the path's own Schema",
+  },
 
   // H5: structured setAt applies row HoldPlan and refuses declared sets
   edit(
