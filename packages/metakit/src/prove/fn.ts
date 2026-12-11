@@ -46,7 +46,7 @@ const substituteRoot = (node: Node.Node, rootNode: Node.Node): Node.Node =>
  *
  * With an `Artifact.EvidenceStore` provided, a proof kept under its key (the
  * function's contract hash, the solver's name, encoding and version, the
- * prover's version and `timeoutMs`) is returned without proving again, and a
+ * prover's and the evaluator's versions and `timeoutMs`) is returned without proving again, and a
  * new proof is kept; an `Unknown` or a refutation never is.
  */
 export const proveFn = <P extends ParamSchemas, R>(

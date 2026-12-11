@@ -329,34 +329,41 @@ export class AbstractState {
       return typeof node.value === 'number' ? Interval.constant(node.value) : Interval.top
     }
     if (Node.$is('If')(node)) {
-      const cond = this.decide(node.cond)
-      if (Verdict.isTrue(cond)) return this.evalInterval(node.then)
-      if (Verdict.isFalse(cond)) return this.evalInterval(node.otherwise)
-      // A branch's propagation bounds every term the state holds, this `If` among them when a term
-      // contains it; splitting it again there never ends. Inside its own split, both branches unnarrowed.
-      // Nor does a branch's propagation split another `If` the state holds: each such split
-      // propagates again and splits the next, so a sum of n conditionals took n! rounds.
-      if (splitting.has(node) || propagatingBranch > 0) {
-        return Interval.join(this.evalInterval(node.then), this.evalInterval(node.otherwise))
-      }
-      // Narrow each branch with its guard for tighter bounds (e.g. abs(x) >= 0).
+      // Deciding the condition, or a branch's propagation, bounds every term the state holds, this
+      // `If` among them when a term contains it; deciding or splitting it again there never ends
+      // (an `or` condition decides its right side in a propagated clone). Inside its own decision
+      // or split, both branches unnarrowed.
+      const unsplit = () =>
+        Interval.join(this.evalInterval(node.then), this.evalInterval(node.otherwise))
+      if (splitting.has(node)) return unsplit()
       splitting.add(node)
-      const settled = (branch: AbstractState): boolean => {
-        propagatingBranch++
-        try {
-          return branch.propagate()
-        } finally {
-          propagatingBranch--
-        }
-      }
       try {
+        const cond = this.decide(node.cond)
+        if (Verdict.isTrue(cond)) return this.evalInterval(node.then)
+        if (Verdict.isFalse(cond)) return this.evalInterval(node.otherwise)
+        // Nor does a branch's propagation split another `If` the state holds: each such split
+        // propagates again and splits the next, so a sum of n conditionals took n! rounds.
+        if (propagatingBranch > 0) return unsplit()
+        // Narrow each branch with its guard for tighter bounds (e.g. abs(x) >= 0).
+        const settled = (branch: AbstractState): boolean => {
+          propagatingBranch++
+          try {
+            return branch.propagate()
+          } finally {
+            propagatingBranch--
+          }
+        }
         const taken = this.clone()
         taken.assume(node.cond)
         const skipped = this.clone()
         skipped.refute(node.cond)
+        const [takes, skips] = [settled(taken), settled(skipped)]
+        // The condition is neither true nor false wherever the state holds (null, or refused), so
+        // the `If` is too: what it says of a value is unknown, never that the state is unreachable.
+        if (!takes && !skips) return Interval.top
         return Interval.join(
-          settled(taken) ? taken.evalInterval(node.then) : Interval.bottom,
-          settled(skipped) ? skipped.evalInterval(node.otherwise) : Interval.bottom,
+          takes ? taken.evalInterval(node.then) : Interval.bottom,
+          skips ? skipped.evalInterval(node.otherwise) : Interval.bottom,
         )
       } finally {
         splitting.delete(node)

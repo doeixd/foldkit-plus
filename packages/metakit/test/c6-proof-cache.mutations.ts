@@ -54,7 +54,13 @@ export default [
   },
   {
     name: 'the key ignores the timeout',
-    edits: [{ file, find: '      assumptions: subject.assumptions,', replace: '' }],
+    edits: [
+      {
+        file,
+        find: '      assumptions: { ...subject.assumptions, evaluation: EVALUATION_VERSION },',
+        replace: '      assumptions: { evaluation: EVALUATION_VERSION },',
+      },
+    ],
     tests,
   },
   {

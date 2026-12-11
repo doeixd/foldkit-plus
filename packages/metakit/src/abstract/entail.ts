@@ -154,8 +154,12 @@ export function propagate(this: AbstractState): boolean {
         }
         continue
       }
-      const liv = this.evalInterval(left)
-      const riv = this.evalInterval(right)
+      const valuesOf = (operand: Node.Node): Interval.Interval => {
+        const iv = this.evalInterval(operand)
+        return Interval.isBottom(iv) ? Interval.top : iv
+      }
+      const liv = valuesOf(left)
+      const riv = valuesOf(right)
       if (relation === 'sub') {
         if (Option.isSome(lv)) {
           if (Number.isFinite(riv.lo)) tighten(id, lv.value, -riv.lo)
@@ -177,9 +181,12 @@ export function propagate(this: AbstractState): boolean {
       }
     }
 
+    // An interval is of a term's values where it has one. An empty one says the term is null or
+    // refused wherever the state holds, not that the state is unreachable, so it bounds nothing.
     for (const [id, term] of this.termNodes) {
       if (!Node.$is('Call')(term)) continue
       const iv = this.evalInterval(term)
+      if (Interval.isBottom(iv)) continue
       tighten(id, ZERO, iv.hi)
       tighten(ZERO, id, -iv.lo)
     }

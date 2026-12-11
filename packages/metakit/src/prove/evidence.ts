@@ -1,13 +1,15 @@
 /**
  * Proofs kept in an `EvidenceStore`: a proof is keyed by the contract
- * hash of what it proves, the prover's and the solver's identity, the Schema
- * it assumes and what else its prover says it depends on, and only a proof is
- * kept, so an `Unknown` or a timeout is asked again on the next run.
+ * hash of what it proves, the prover's, the solver's and the evaluator's
+ * identity, the Schema it assumes and what else its prover says it depends
+ * on, and only a proof is kept, so an `Unknown` or a timeout is asked again
+ * on the next run.
  */
 import { Effect, Option, Schema } from 'effect'
 import { evidenceKey, type EvidenceKey } from '../artifactEvidence.js'
 import { EvidenceStore, keep, PACKAGE_VERSION, recall } from '../evidenceStore.js'
 import type { Digest } from '../hash.js'
+import { EVALUATION_VERSION } from '../ops/eval.js'
 import { schemaFingerprint } from '../schemaInterface.js'
 import * as Verdict from '../verdict.js'
 import { Solver, type Proof } from './solve.js'
@@ -48,7 +50,8 @@ const proofKey = (subject: ProofSubject): Effect.Effect<Option.Option<EvidenceKe
       reader: PROVER,
       profile: `${backend.name}/${backend.encoding}@${version}`,
       ...(schema === undefined ? {} : { schemaFingerprint: schema }),
-      assumptions: subject.assumptions,
+      // Every kept proof is of outcomes evaluation gives, so none is served for another evaluator.
+      assumptions: { ...subject.assumptions, evaluation: EVALUATION_VERSION },
     })
     // A definition with no hash, or a solver whose version cannot be read, keeps no proof.
   }).pipe(Effect.catch(() => Effect.succeed(Option.none<EvidenceKey>())))

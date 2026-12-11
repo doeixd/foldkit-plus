@@ -86,7 +86,8 @@ const formatEntry = (entry: MachineProofEntry): string => {
  *
  * With an `Artifact.EvidenceStore` provided, an arm whose proof is kept under
  * its key (the arm's contract hash, the state Schema, the solver's name,
- * encoding and version, the prover's version and `timeoutMs`) is not proved
+ * encoding and version, the prover's and the evaluator's versions and
+ * `timeoutMs`) is not proved
  * again (`reused`), and a new proof is kept. Only a proof is kept: an arm
  * left undecided or refuted is asked again on every run.
  */

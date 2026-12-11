@@ -111,7 +111,7 @@ To use a different solver, pass your `SolverBackend` to `Layer.succeed(Prove.Sol
 
 ## Prove only what changed since the last run
 
-Proving every transition on every CI run spends solver time on transitions nobody touched. Provide an `Artifact.EvidenceStore` and `Prove.machine` and `Prove.fn` keep each proof under a key made from the transition's or function's contract hash (its body, its `ensures`, the Schemas it assumes and the hashes of what it calls), the solver's name, encoding and version, MetaKit's version and `timeoutMs`. A later run with the same key takes the proof from the store and marks the entry `reused`; a transition whose key changed, because it or something it calls changed, is proved again. `EvidenceStore.layerFileSystem(directory)` keeps one file per proof and reads files through Effect's `FileSystem`, which `@effect/platform-node` provides:
+Proving every transition on every CI run spends solver time on transitions nobody touched. Provide an `Artifact.EvidenceStore` and `Prove.machine` and `Prove.fn` keep each proof under a key made from the transition's or function's contract hash (its body, its `ensures`, the Schemas it assumes and the hashes of what it calls), the solver's name, encoding and version, MetaKit's version, the version of evaluation the proof is about and `timeoutMs`. A later run with the same key takes the proof from the store and marks the entry `reused`; a transition whose key changed, because it or something it calls changed, is proved again. `EvidenceStore.layerFileSystem(directory)` keeps one file per proof and reads files through Effect's `FileSystem`, which `@effect/platform-node` provides:
 
 ```ts
 import { Layer } from 'effect'

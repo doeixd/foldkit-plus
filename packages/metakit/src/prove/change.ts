@@ -10,7 +10,7 @@ import type { Decider, Question } from '../change.js'
 import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
 import { isOp } from '../ops/eq.js'
-import { evalNode, EVALUATION_VERSION } from '../ops/eval.js'
+import { evalNode } from '../ops/eval.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { throughStore, type ProofSubject } from './evidence.js'
@@ -52,7 +52,7 @@ const subjectOf = (question: Question): ProofSubject => ({
   schema: Option.some(
     Schema.Struct(Object.fromEntries(slicesOf(question).map(([[at], schema]) => [at, schema]))),
   ),
-  assumptions: { evaluation: EVALUATION_VERSION },
+  assumptions: {},
 })
 
 /**
