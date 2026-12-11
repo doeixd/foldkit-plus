@@ -424,13 +424,18 @@ const ceilings: Record<string, number> = {
   // The namespaces of the root entry, each by itself, measured on 2026-12-04 at 13311ca00.
   // 8,522 on 2026-12-06, plus 3%: `7fea1e6fd`/`45cc248f1` (`nodeText` unified held-value boundary, `nodeOps`/`nodePaths`).
   // 9,280 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: `nodeText` Option canonical order & recursive equality) and `nodeKey` (`76a8ee9bb`).
-  './node': 9600,
+  // 9,636 on 2026-12-11, plus 3%: `Node.key` and every reader refuse a fold the kernel did not build and name a fold of its own by identity (expression soundness round 4 H1, #756).
+  './node': 10000,
   './verdict': 3800,
   // 13,149 on 2026-12-05 (CI): the held-list protocol `Path.HeldList` and `readerAst`'s keyed
   // unwrap (W12 item 42).
   // Effect 4.2: 13,652.
   // 16,088 on 2026-12-07, plus 3%: expr3 `path`/`pathSchema` HoldPlan integration (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
   './path': 16600,
+  // 6,947 on 2026-12-11, plus 3%: the entry's first ceiling (compile-passes items A and B: `Pass.fact`, `annotate`, `Pipeline`).
+  './pass': 7200,
+  // 6,168 on 2026-12-11, plus 3%: the entry's first ceiling (the pass laws, which answer counted `Result`s).
+  './pass/laws': 6400,
   // Effect 4.2: 39,798.
   // 41,347 on 2026-12-05, plus 2%: `Expr.explain`, the parts of a guard that decide its verdict
   // (`guardExplain`; W12 item 50 a). A page that steps keeps none of it.
@@ -475,7 +480,8 @@ const ceilings: Record<string, number> = {
   './time': 8400,
   // 8,080 on 2026-12-06, plus 3%: `7fea1e6fd` (`nodeText` held-value boundary and refusal-before-null).
   // 8,793 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: `nodeText` Option order & recursive equality).
-  './str': 9100,
+  // 9,121 on 2026-12-11, plus 3%: the fold record `Node.key` reads (expression soundness round 4 H1, #756).
+  './str': 9400,
   // 39,940 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
   // `HashMap`, and `keyedPin` with `ops/kind`, which reads the key a fold's test pins; W12 item 42).
   // 41,460 on 2026-12-06: residualize/judge reader-review soundness fixes in `ops/kind` and `ops/partialRows`.
@@ -825,7 +831,8 @@ console.log(Path.of().segments)`,
     modules: ['nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'plain'],
     // 18,336 / 26,779 on 2026-12-07, plus 2%: expr3 `nodeKey`/`path` (`76a8ee9bb`).
     // 18,907 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
-    ceilings: { rolldown: 19_300, esbuild: 27_320 },
+    // 27,605 in esbuild on 2026-12-11, plus 2%: the fold record `Node.key` reads (expression soundness round 4 H1, #756); it lives beside `unknownFold`, which the key runs, so no page that keys a node drops it.
+    ceilings: { rolldown: 19_300, esbuild: 28_160 },
   },
   literal: {
     source: `import * as Expr from '@doeixd/metakit/expr'
@@ -857,7 +864,8 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
     ],
     // 23,201 / 31,755 on 2026-12-06, plus 2%: `7fea1e6fd`/`c2d62c205`/`45cc248f1` (`nodeText` held-value boundary and expr core fixes).
     // 26,134 / 34,775 on 2026-12-07, plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText` Option canonical order & recursive equality).
-    ceilings: { rolldown: 26_660, esbuild: 35_480 },
+    // 26,916 / 35,629 on 2026-12-11, plus 2%: the fold record `Node.key` reads (expression soundness round 4 H1, #756).
+    ceilings: { rolldown: 27_460, esbuild: 36_350 },
   },
   step: {
     source: `import { Schema } from 'effect'
