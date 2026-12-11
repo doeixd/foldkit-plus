@@ -111,4 +111,30 @@ describe('one writer per part of the model', () => {
       }),
     ).not.toThrow()
   })
+
+  it('refuses one child placed at one part under two names, which are two writers', () => {
+    const Two = Schema.Struct({ left: Checkout, right: Checkout })
+    const two = Path.from(Two)
+    expect(() =>
+      Machine.compose({
+        state: Two,
+        transitions: {},
+        children: {
+          A: Machine.lift(two.left, CheckoutMachine),
+          B: Machine.lift(two.left, CheckoutMachine),
+        },
+      }),
+    ).toThrow('the children "A" and "B" both place one machine at "left"; one part has one writer')
+    // The same machine at two parts is two children, each the one writer of its part.
+    expect(() =>
+      Machine.compose({
+        state: Two,
+        transitions: {},
+        children: {
+          A: Machine.lift(two.left, CheckoutMachine),
+          B: Machine.lift(two.right, CheckoutMachine),
+        },
+      }),
+    ).not.toThrow()
+  })
 })

@@ -62,4 +62,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'one machine placed at one part under two names is one writer',
+    edits: [
+      {
+        file,
+        find: 'placedBy.find(([by, earlier]) => by !== name && samePlacement(earlier, place))',
+        replace: 'placedBy.find(() => false)',
+      },
+    ],
+    tests,
+  },
 ]

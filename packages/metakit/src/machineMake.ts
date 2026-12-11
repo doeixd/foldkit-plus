@@ -1180,7 +1180,17 @@ export const compose = <
   for (const [tag, transition] of Object.entries(config.transitions)) {
     add(tag, transition, 'the transitions')
   }
+  const placedBy: Array<readonly [string, Placement]> = []
   for (const [name, child] of Object.entries(children)) {
+    for (const place of placementsOf(child)) {
+      // One machine placed at one part under two names is two writers of that part.
+      const other = placedBy.find(([by, earlier]) => by !== name && samePlacement(earlier, place))
+      if (other !== undefined)
+        throw new Error(
+          `[metakit] Machine.compose: the children "${other[0]}" and "${name}" both place one machine at "${Path.format(place.at)}"; one part has one writer`,
+        )
+      placedBy.push([name, place])
+    }
     for (const [tag, transition] of Object.entries(child.transitions)) {
       add(`${name}${tag}`, transition, `the child "${name}"`)
     }
