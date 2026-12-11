@@ -140,13 +140,27 @@ export const emit = <
   }
 }
 
-/** `node`, refused where it reads the element of a fold or list write it is not inside. */
-const closed = (node: Node.Node, what: string): Node.Node => {
+const roots = ['state', 'input', 'supplied']
+
+/**
+ * `node`, refused where it reads the element of a fold or list write it is not inside, or
+ * reads outside its environment: a path from `Path.from(State)` reads `secret`, not
+ * `state.secret`, which no step has, so its guard would be always false.
+ */
+const closed = (node: Node.Node, what: string, env = roots): Node.Node => {
   if (Option.isSome(Node.unbound(node))) {
     throw new Error(
       `[metakit] Transition.make: ${what} reads the element of a body it is not inside; build what reads the element inside that body`,
     )
   }
+  Node.mapPaths(node, path => {
+    const [first] = path.segments
+    if (first !== undefined && !env.includes(first))
+      throw new Error(
+        `[metakit] Transition.make: ${what} reads "${Path.format(path.segments)}", outside ${env.map(root => `"${root}"`).join(', ')}; build it from the paths the callback is given`,
+      )
+    return path
+  })
   return node
 }
 
@@ -235,6 +249,7 @@ export const make = <
                 }),
               ),
               'its postcondition',
+              [...roots, 'next'],
             ),
           ),
         )

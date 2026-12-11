@@ -3,7 +3,7 @@
  * and `Expr.match`.
  */
 import { Option, Result, Schema } from 'effect'
-import { Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Eq, Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Graph from '@doeixd/metakit/graph'
 import { describe, expect, it } from 'vitest'
 
@@ -28,6 +28,58 @@ describe('Transition', () => {
         },
       }),
     ).toThrow('overlapping write targets "a" and "a.b"')
+  })
+
+  it('refuses a path built from the state Schema instead of the paths it is given', () => {
+    const State = Schema.Struct({ count: Schema.Int, secret: Schema.String })
+    const outside = Path.from(State)
+    const input = Schema.Struct({})
+    // The types refuse each of these too; the check is for a caller they do not reach.
+    expect(() =>
+      Transition.make({
+        state: State,
+        input,
+        // @ts-expect-error a path over the state Schema, not over the step's environment
+        when: () => Eq.is(outside.secret, 'open'),
+        apply: () => [],
+      }),
+    ).toThrow('its guard reads "secret", outside "state", "input", "supplied"')
+    expect(() =>
+      Transition.make({
+        state: State,
+        input,
+        // @ts-expect-error a path over the state Schema, not over the step's environment
+        apply: ({ state }) => [Transition.set(state.count, outside.count)],
+      }),
+    ).toThrow('its write to "count" reads "count"')
+    expect(() =>
+      Transition.make({
+        state: State,
+        input,
+        apply: () => [],
+        // @ts-expect-error a path over the state Schema, not over the step's environment
+        emits: () => [Transition.emit('Seen', { secret: outside.secret })],
+      }),
+    ).toThrow('its emit of "Seen" reads "secret"')
+    expect(() =>
+      Transition.make({
+        state: State,
+        input,
+        apply: () => [],
+        // @ts-expect-error a path over the state Schema, not over the step's environment
+        ensures: () => Ord.gte(outside.count, 0),
+      }),
+    ).toThrow('its postcondition reads "count", outside "state", "input", "supplied", "next"')
+    const Inside = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      when: ({ state }) => Eq.is(state.secret, 'open'),
+      apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+      ensures: ({ next }) => Ord.gte(next.count, 0),
+    })
+    expect(Transition.run(Inside, { count: 0, secret: 'open' }, {})).toEqual(
+      Result.succeed({ count: 1, secret: 'open' }),
+    )
   })
 
   it('still takes writes to two fields of one struct', () => {
