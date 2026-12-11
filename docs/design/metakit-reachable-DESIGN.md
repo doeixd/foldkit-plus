@@ -25,7 +25,7 @@ An included arm can still fail. A message excluded solely by phase can only fail
 
 ## What does one step need?
 
-Use the existing [footprint](../../packages/metakit/src/footprint.ts), which lists definite and possible reads and writes. Restrict it to state. Input and host-supplied values arrive with the step. Include the guard, right-hand sides, conditional emits and their fields. Unknown reads require the whole state. A callback with declared reads is trusted to stay within them.
+Use the existing [footprint](../../packages/metakit/src/footprint.ts), which lists definite and possible reads and writes. Restrict it to state. Input and host-supplied values arrive with the step. Include the guard, right-hand sides, conditional emits and their fields. Unknown reads require the whole state. A `Transition.opaque` step's callback is trusted to stay within the reads it declares. An `Expr.opaque` term inside a guard, write or emit reads the whole state, even when it declares its reads.
 
 Keep the old write targets too. The [reference step](../../packages/metakit/src/transitionStep.ts) distinguishes absence from a stored null and keeps the previous representation. Detecting an unchanged write requires the previous value.
 
@@ -45,7 +45,7 @@ Check original guard operands before simplifying anything. A required private re
 
 First check permission for both quantity and price. If no reachable write can change a price of 3, replace quantity times price with quantity times 3. The [specializer](../../packages/metakit/src/exprRead.ts) returns this simplified expression (the residual) and a receipt recording how it simplified the expression. The price is now a literal in the residual and may also appear in the receipt. Only quantity needs to remain in state for this expression.
 
-Only specialize affected bindings. A computation specialized with private values belongs entirely on the server, even if it now has no reads. Start from trusted, unspecialized definitions. A prior substitution cannot be detected by inspecting a literal. Never copy server-only bindings, policies, the machine or arbitrary external receipts into the result.
+Only specialize affected bindings. A computation specialized with private values belongs entirely on the server, even if it now has no reads. Start from trusted, unspecialized definitions. A literal does not say where its value came from, so `Expr.specialize` and `Expr.residualize` record the nodes they build, and the planner refuses a binding holding one of them, even inside a larger term. A value written into a definition by hand, as `Expr.lit` or through `Node`, is not detected. Never copy server-only bindings, policies, the machine or arbitrary external receipts into the result.
 
 Require the policy and each grant to start at the machine's state Schema. A narrower Schema could otherwise give permission for the whole state by accident. Once authorized, remove references back to the root Schema before specialization. A receipt may record an unresolved path. Even an expression counting related rows can carry the parent's Schema, including unrelated literal values and examples. Keep a path's Schema only when its value is among the authorized reads.
 
@@ -53,11 +53,11 @@ Require the policy and each grant to start at the machine's state Schema. A narr
 
 Run generated message sequences (walks) on the dialog and a keyed list. Count reached arms independently and check inclusion. At every cut, plan again and run every remaining step from both states. Compare refusals with reasons, ordered observed writes, emitted records, affected values and state projected onto the retained paths. Exercise successful writes, no-ops and refusals.
 
-Count retained state fields beyond those read by the steps left after the cut. The tests count each variant or held list as one unit. When steps remain, the [dialog](../../examples/metakit/test/resume-dialog.test.ts) allows at most one unused unit (saved text) and the [keyed list](../../packages/metakit/test/resume.test.ts) at most two (the list and the notification stamp). With no steps left the ceilings rise to two and three respectively because even the phase or quantity limit can go unread. The price folded into code is outside this count.
+Count retained state fields beyond those read by the steps left after the cut, by full path: the phase's tag and its draft are two fields, and a held list is one. Check at each cut which fields may go unread, and sum the count over every cut against a ceiling, so one more field at any cut shows. In the [dialog](../../examples/metakit/test/resume-dialog.test.ts), saved text and the draft may go unread only when some arm is reachable, since every arm writes the phase and Open, RequestClose and Save read saved text. With no arm reachable, only the tag ships. In the [keyed list](../../packages/metakit/test/resume.test.ts), the list and the notification stamp may go unread, since a refused change reads only its limit. With no steps left, the tag or limit can go unread too. The price folded into code is outside this count.
 
 Preserve references to retained values in memory. JSON round trips test independently constructed data only. Arbitrary object sharing can affect identity-based write detection and JSON loses it.
 
-Put a unique string in a field outside the reachable reads. Specialize a server-only expression with that value and prove the literal really contains it. Search the bytes of the returned slice, residual terms and receipts for that string, with a live expression present. Also require refusal when a reachable guard needs the field.
+Put a unique string in a field outside the reachable reads. Specialize a server-only expression with that value and prove the literal really contains it. Search the returned slice, residual terms and receipts for that string with a deep walk that also enters `Set` and `Map` members, with a live expression present. Require refusal when a reachable guard needs the field, and when a binding a reachable arm affects was specialized under it.
 
 ## Admission and limits
 

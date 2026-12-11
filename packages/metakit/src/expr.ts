@@ -47,6 +47,7 @@ export {
   evalResult,
   evaluate,
   holds,
+  isSpecialized,
   judge,
   residualize,
   specialize,

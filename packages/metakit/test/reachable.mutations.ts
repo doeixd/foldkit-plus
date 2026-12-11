@@ -1,6 +1,10 @@
 const reach = '../src/graph/reachable.ts'
 const resume = '../src/graph/resume.ts'
 const slice = '../src/graph/slice.ts'
+const exprRead = '../src/exprRead.ts'
+const make = '../src/transitionMake.ts'
+const text = './support/text.ts'
+const paths = 'packages/metakit/test/transition-path.test.ts'
 const graph = 'packages/metakit/test/reachable.test.ts'
 const list = 'packages/metakit/test/resume.test.ts'
 const dialog = 'examples/metakit/test/resume-dialog.test.ts'
@@ -105,6 +109,51 @@ export default [
     list,
     dialog,
   ),
+  edit(
+    'always ship saved',
+    resume,
+    'const kept = minimizePaths(paths)',
+    "const kept = minimizePaths([...paths, ['saved']])",
+    dialog,
+  ),
+  edit(
+    'ship the whole phase for its tag',
+    resume,
+    'const phase = storage([gate.path])',
+    'const phase = storage([gate.path.slice(0, -1)])',
+    dialog,
+  ),
+  edit(
+    'accept a specialized binding',
+    resume,
+    'if (Expr.isSpecialized(binding))',
+    'if (false)',
+    list,
+  ),
+  edit('forget what the specializer built', exprRead, 'if (!kept.has(node))', 'if (false)', list),
+  edit('mark the input kept in a residual', exprRead, 'if (!kept.has(node))', 'if (true)', list),
+  edit(
+    'leave residualize unmarked',
+    exprRead,
+    'record(\n      expr.node,\n      residualizeNode(',
+    '((_: unknown, node: Node.Node) => node)(\n      expr.node,\n      residualizeNode(',
+    list,
+  ),
+  edit(
+    'skip Set members when searching for text',
+    text,
+    'if (current instanceof Set && [...current].some(visit)) return true',
+    '',
+    list,
+  ),
+  edit(
+    'take a path outside the environment',
+    make,
+    'if (first !== undefined && !env.includes(first))',
+    'if (false)',
+    paths,
+  ),
+  edit("forget the postcondition's next", make, "[...roots, 'next']", 'roots', paths),
   edit(
     'lose the conditional emit operand',
     resume,

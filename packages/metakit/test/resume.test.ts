@@ -11,6 +11,7 @@ import { project } from '../src/graph/slice.js'
 import { evalNode } from '../src/ops/eval.js'
 import { prepareObserved } from '../src/transitionObservePrepare.js'
 import { decodeWire, isPlainRecord } from '../src/transitionObserveSchema.js'
+import { holdsText } from './support/text.js'
 
 const Lines = Arr.keyed(Schema.Struct({ id: Schema.String, qty: Schema.Number }), row => row.id)
 const sentinel = 'NEVER_COPY_6ac4'
@@ -123,23 +124,56 @@ it('closes over mutable operands of affected bindings and reports only the code 
   expect(evalNode(plan.bindings.total!.expr.node, { lines: start.lines, price: 5 })).toBe(20)
 })
 
+it('finds text in Set and Map members, which JSON does not show', () => {
+  for (const held of [new Set([sentinel]), new Map([['k', sentinel]]), new Map([[sentinel, 1]])]) {
+    expect(JSON.stringify({ held })).not.toContain(sentinel)
+    expect(holdsText({ held }, sentinel)).toBe(true)
+  }
+})
+
 it('specializes only public, stable inputs and leaks no sentinel in the slice, residual or receipt', () => {
-  expect(JSON.stringify(total.node)).toContain(sentinel)
-  const server = Expr.specialize(page.bindings.internal, { audit: { secret: sentinel } })
-  expect(JSON.stringify(server.expr.node)).toContain(sentinel)
-  const plan = Result.getOrThrow(
-    resume(machine, start, {
-      ...page,
-      bindings: { total, internal: server.expr },
-    }),
-  )
+  expect(holdsText(total.node, sentinel)).toBe(true)
+  const plan = Result.getOrThrow(resume(machine, start, page))
   expect(Object.keys(plan.bindings)).toEqual(['total'])
   expect(plan.state).toEqual({ lines: start.lines, limit: 8, audit: { stamp: 'v1' } })
   const residual = plan.bindings.total!
   expect(evalNode(residual.expr.node, plan.state)).toBe(12)
   expect(residual.receipt.leftAlone.length).toBeGreaterThan(0)
   for (const part of [plan, plan.state, residual.expr.node, residual.receipt])
-    expect(JSON.stringify(part)).not.toContain(sentinel)
+    expect(holdsText(part, sentinel)).toBe(false)
+})
+
+it('refuses a binding specialized under a private value, even inside another term', () => {
+  const caption = Expr.when(Ord.gt(fields.price, 0), { then: fields.audit.secret, else: '' })
+  const server = Expr.specialize(caption, { audit: { secret: sentinel } })
+  expect(holdsText(server.expr.node, sentinel)).toBe(true)
+  const residual = Expr.residualize(caption, { audit: { secret: sentinel } })
+  const wrapped = Expr.when(Ord.gt(fields.limit, 0), { then: server.expr, else: '' })
+  expect([caption, server.expr, residual, wrapped].map(Expr.isSpecialized)).toEqual([
+    false,
+    true,
+    true,
+    true,
+  ])
+  // A residual that is a part of its input holds no value of the environment, and marks none.
+  const pick = Expr.when(Ord.gt(fields.price, 0), { then: fields.limit, else: 0 })
+  const branch = Expr.specialize(pick, { price: 3 }).expr
+  expect(branch.node).toBe(fields.limit.node)
+  expect([pick, branch].map(Expr.isSpecialized)).toEqual([false, false])
+  for (const term of [server.expr, residual, wrapped]) {
+    // Reprice writes the price, so the term is affected and would ship.
+    const planned = () =>
+      resume(machine, start, { ...page, messages: [Reprice], bindings: { caption: term } })
+    expect(planned).toThrow(/binding "caption" holds a specialized term/)
+    expect(() => planned()).not.toThrow(sentinel)
+  }
+  // The original definition is planned, and refused on its private operand.
+  const original = resume(machine, start, {
+    ...page,
+    messages: [Reprice],
+    bindings: { caption },
+  })
+  expect(Result.isFailure(original) && original.failure.path).toEqual(['audit', 'secret'])
 })
 
 it('keeps a relation slot open without embedding the parent Schema in its receipt', () => {
@@ -156,8 +190,7 @@ it('keeps a relation slot open without embedding the parent Schema in its receip
   )
   expect(plan.paths).toContainEqual(path.segments)
   expect(evalNode(plan.bindings.cost!.expr.node, plan.state)).toEqual(evalNode(cost.node, start))
-  expect(JSON.stringify(plan.bindings.cost!.expr.node)).not.toContain(sentinel)
-  expect(JSON.stringify(plan.bindings.cost!.receipt)).not.toContain(sentinel)
+  expect(holdsText(plan.bindings.cost!, sentinel)).toBe(false)
 })
 
 it('refuses a private guard by arm and path, and grants it only for this principal', () => {
@@ -168,7 +201,7 @@ it('refuses a private guard by arm and path, and grants it only for this princip
     arm: 'Private',
     path: ['audit', 'secret'],
   })
-  expect(JSON.stringify(denied)).not.toContain(sentinel)
+  expect(holdsText(denied, sentinel)).toBe(false)
   const literal = resume(machine, start, {
     ...request,
     grants: [{ path: fields['*'], rule: policy.rules.public }],
@@ -232,7 +265,9 @@ const step = (arm: unknown, state: unknown, input: unknown) => {
 }
 
 it('covers every keyed walk and resumes every suffix with the same outcomes and writes', () => {
-  const worst = { empty: 0, nonempty: 0 }
+  // Excess is counted by full path at every cut and summed, so one more unit at any cut shows.
+  let excess = 0
+  let cuts = 0
   let accepted = 0
   let changed = 0
   let refused = 0
@@ -303,9 +338,13 @@ it('covers every keyed walk and resumes every suffix with the same outcomes and 
             evalNode(total.node, full),
           )
         }
-        const excess = plan.paths.filter(path => !reads.has(path.join('.'))).length
-        const kind = cut === walk.length ? 'empty' : 'nonempty'
-        worst[kind] = Math.max(worst[kind], excess)
+        const unread = plan.paths.map(path => path.join('.')).filter(path => !reads.has(path))
+        // A refused Change reads limit and stops, leaving the held list and the emit's stamp
+        // unread. With no steps left, limit is unread too.
+        const allowed = ['lines', 'audit.stamp', ...(cut === walk.length ? ['limit'] : [])]
+        expect(allowed).toEqual(expect.arrayContaining(unread))
+        excess += unread.length
+        cuts++
         if (cut < walk.length) {
           const next = Machine.stepObserved(Change, state, walk[cut]!)
           if (Result.isSuccess(next)) state = next.success.state
@@ -313,7 +352,8 @@ it('covers every keyed walk and resumes every suffix with the same outcomes and 
       }
     }
   expect(Math.min(accepted, changed, refused, emitted)).toBeGreaterThan(0)
-  // The empty suffix may still receive Change. A guard-only suffix needs limit,
-  // leaving at most the held list and the conditional emit's stamp unused.
-  expect(worst).toEqual({ empty: 3, nonempty: 2 })
+  // A ceiling on the sum over every cut, so one more unit at any cut shows: the units the
+  // comment above allows, 260 unread over the 192 cuts as measured.
+  expect(cuts).toBe(192)
+  expect(excess).toBeLessThanOrEqual(260)
 })

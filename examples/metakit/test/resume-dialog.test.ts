@@ -34,6 +34,33 @@ it('keeps the phase test but no confirm action until a path can enter Confirming
   expect(Result.isFailure(denied) && denied.failure.path).toEqual(['phase', '_tag'])
 })
 
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** Every leaf field of `value` by its full path: `phase._tag` and `phase.draft` are two. */
+const leaves = (value: unknown, at: ReadonlyArray<string>): Array<string> =>
+  isRecord(value)
+    ? Object.keys(value).flatMap(key => leaves(value[key], [...at, key]))
+    : [at.join('.')]
+
+/** `value` with each leaf field recording its full path in `reads` when it is read. */
+const watched = (value: unknown, at: ReadonlyArray<string>, reads: Set<string>): unknown => {
+  if (!isRecord(value)) return value
+  const copy = {}
+  for (const key of Object.keys(value)) {
+    const path = [...at, key]
+    const field = value[key]
+    Object.defineProperty(copy, key, {
+      enumerable: true,
+      get: () => {
+        if (!isRecord(field)) reads.add(path.join('.'))
+        return watched(field, path, reads)
+      },
+    })
+  }
+  return copy
+}
+
 const step = (arm: unknown, state: unknown, input: unknown) => {
   if (!Transition.isTransition(arm)) throw new Error('expected a dialog transition')
   return Machine.stepObserved(arm, state, input)
@@ -41,7 +68,9 @@ const step = (arm: unknown, state: unknown, input: unknown) => {
 
 it('covers the dialog walks from every cut, including failed guards and both close choices', () => {
   const reached = new Set<string>()
-  const worst = { empty: 0, nonempty: 0 }
+  // Excess is counted by each leaf's full path at every cut and summed.
+  let excess = 0
+  let cuts = 0
   let refused = 0
   for (const value of ['original', 'new']) {
     for (const last of all) {
@@ -58,20 +87,7 @@ it('covers the dialog walks from every cut, including failed guards and both clo
           const reads = new Set<string>()
           for (const arm of walk.slice(cut)) {
             const input = arm === Edit ? { value } : {}
-            step(
-              arm,
-              {
-                get phase() {
-                  reads.add('phase')
-                  return full.phase
-                },
-                get saved() {
-                  reads.add('saved')
-                  return full.saved
-                },
-              },
-              input,
-            )
+            step(arm, watched(full, [], reads), input)
             const expected = step(arm, full, input)
             const actual = step(arm, local, input)
             if (Result.isFailure(expected)) {
@@ -89,9 +105,18 @@ it('covers the dialog walks from every cut, including failed guards and both clo
             local = result.state
             expect(local).toEqual(project(full, plan.paths))
           }
-          const excess = plan.paths.filter(([key]) => !reads.has(key!)).length
-          const kind = cut === walk.length ? 'empty' : 'nonempty'
-          worst[kind] = Math.max(worst[kind], excess)
+          const unread = leaves(plan.state, []).filter(path => !reads.has(path))
+          // Every arm writes the phase, and replaying that write needs the old variant whole,
+          // draft included; Open, RequestClose and Save need saved. A step refused on its
+          // phase reads neither. With no arm reachable only the tag ships, and with no step
+          // left even the tag goes unread.
+          const allowed = [
+            ...(plan.arms.length === 0 ? [] : ['saved', 'phase.draft']),
+            ...(cut === walk.length ? ['phase._tag'] : []),
+          ]
+          expect(allowed).toEqual(expect.arrayContaining(unread))
+          excess += unread.length
+          cuts++
           const next = walk[cut]
           if (next) {
             const result = step(next, state, next === Edit ? { value } : {})
@@ -106,7 +131,8 @@ it('covers the dialog walks from every cut, including failed guards and both clo
   }
   expect(reached).toEqual(new Set(all.map(arm => arm.name)))
   expect(refused).toBeGreaterThan(0)
-  // Count the phase as one variant. Every attempted step checks it, but
-  // may leave saved unread. With no steps left both can be unused.
-  expect(worst).toEqual({ empty: 2, nonempty: 1 })
+  // A ceiling on the sum over every cut, so one more unit at any cut shows: the units the
+  // comment above allows, 87 unread over the 326 cuts as measured.
+  expect(cuts).toBe(326)
+  expect(excess).toBeLessThanOrEqual(87)
 })

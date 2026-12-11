@@ -4,7 +4,7 @@
  * so building a term reaches none of them. `expr.ts` groups both as the
  * `Expr` namespace.
  */
-import { Result } from 'effect'
+import { Option, Result } from 'effect'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
@@ -93,6 +93,46 @@ export interface Specialized<Env, A> {
   readonly receipt: Receipt
 }
 
+/** Every node in `node`, each once. */
+const subterms = (node: Node.Node, seen = new Set<Node.Node>()): Set<Node.Node> => {
+  if (seen.has(node)) return seen
+  seen.add(node)
+  const children = Node.$match(node, {
+    Lit: () => [],
+    Path: () => [],
+    Opaque: () => [],
+    Call: ({ args }) => args,
+    If: ({ cond, then, otherwise }) => [cond, then, otherwise],
+    Match: ({ on, cases, otherwise }) => [
+      on,
+      ...cases.map(([, value]) => value),
+      ...Option.toArray(otherwise),
+    ],
+    Rows: rows => [Node.rowsSource(rows.over), ...Node.rowsBody(rows)],
+  })
+  for (const child of children) subterms(child, seen)
+  return seen
+}
+
+// A literal a residual holds may be a value of the environment it was specialized under, and
+// nothing in the literal says so. Its provenance is kept here instead.
+const built = new WeakSet<Node.Node>() // state: the nodes residualize and specialize built, which isSpecialized reads
+
+const record = (input: Node.Node, residual: Node.Node): Node.Node => {
+  const kept = subterms(input)
+  for (const node of subterms(residual)) if (!kept.has(node)) built.add(node)
+  return residual
+}
+
+/**
+ * Whether `expr` holds a term `Expr.residualize` or `Expr.specialize` built,
+ * even inside a larger term. Such a term's literals may be values of the
+ * environment it was specialized under, so check this before sending a term
+ * where those values must not go. A literal written by hand is not detected.
+ */
+export const isSpecialized = <Env, A>(expr: ExprType<Env, A>): boolean =>
+  [...subterms(expr.node)].some(node => built.has(node))
+
 /**
  * Partially evaluate `expr` against a partially known environment.
  *
@@ -122,7 +162,12 @@ export function residualize<Env, A>(
   if (options?.facts !== undefined) {
     return specialize(expr, partialEnv, options)
   }
-  return wrap(residualizeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy))
+  return wrap(
+    record(
+      expr.node,
+      residualizeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy),
+    ),
+  )
 }
 
 /**
@@ -147,7 +192,7 @@ export const specialize = <Env, A>(
     options?.rewritePolicy,
     options?.facts,
   )
-  return { expr: wrap(node), receipt }
+  return { expr: wrap(record(expr.node, node)), receipt }
 }
 
 /**

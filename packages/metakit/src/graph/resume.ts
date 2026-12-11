@@ -104,8 +104,9 @@ type Rules<S, P> = Readonly<Record<string, Expr.Expr<PolicyEnv<S, P>, boolean>>>
 
 /**
  * Plan a continuation for this principal. A grant permits an entire subtree.
- * Supply original, trusted definitions only. Substituting private data into an
- * expression before planning would make it indistinguishable from public code.
+ * Supply original, trusted definitions only: a binding holding what
+ * `Expr.specialize` or `Expr.residualize` built is refused, since its literals
+ * may be private values. A literal written by hand cannot be told apart.
  */
 export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
   machine: Machine<S, T>,
@@ -123,6 +124,12 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
   const { policy, principal, grants, bindings } = options
   if (policy.rowSchema !== machine.stateSchema)
     throw new Error('resume: build the policy over the machine state Schema')
+  // A residual's literals may be private values; only its builder knows which.
+  for (const [id, binding] of Object.entries(bindings))
+    if (Expr.isSpecialized(binding))
+      throw new Error(
+        `resume: binding "${id}" holds a specialized term; give its original definition`,
+      )
   const permitted: Array<Segments> = []
   const declared: Array<Segments> = []
   for (const { path, rule } of grants) {
