@@ -33,7 +33,7 @@ export type Holds =
 export interface WriteHolds {
   readonly plan?: Holds | undefined
   /** The whole hold plan `hold` runs, which `Compile` lowers so the page holds what the step holds. */
-  readonly held?: HoldPlan | undefined
+  readonly held: HoldPlan
   readonly hold: (value: unknown, previous?: unknown, state?: unknown, absent?: boolean) => unknown
   readonly shift?: ((prefix: ReadonlyArray<string>) => WriteHolds) | undefined
 }

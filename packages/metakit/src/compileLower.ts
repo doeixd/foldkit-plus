@@ -174,9 +174,6 @@ const lowerStep = (
     if (at.insideKeyed) refuse(atScope, 'a write inside a keyed list')
     const { options, leaf } = at
     if (at.holdsSet) refuse(atScope, 'a write to a declared set')
-    if (at.unrecorded) {
-      refuse(atScope, 'a write whose step holds its value by a plan it does not record')
-    }
     // Each keyed list and Option the written value holds is rebuilt by the plan the step itself
     // holds it by; a keyed list already held by the same key (and same row schema when rows hold
     // nested forms) needs no re-hold.

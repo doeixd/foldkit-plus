@@ -422,6 +422,7 @@ export const holdsOf = (
       ? Option.none()
       : Option.some({
           plan,
+          held: compiled.plan,
           hold: compiled.writeHolds.hold,
         })
   })

@@ -512,8 +512,6 @@ export interface WriteHeld {
   readonly holdsSet: boolean
   /** The plan the step holds the written value by (`write.holds`), or none where it holds none. */
   readonly plan: Option.Option<HoldPlan>
-  /** Whether the step holds the value by a plan that it does not record (a write built by hand). */
-  readonly unrecorded: boolean
 }
 
 /** Where the values of one transition's step hold `Option`s, sets and keyed lists. */
@@ -523,11 +521,14 @@ export interface TransitionHeld {
   /** A read of `state`, `input` or `supplied`: each position's Option, and the places it reaches. */
   readonly read: (segments: ReadonlyArray<string>, refuse: Refuse) => Walked
   /** What the step holds at `write`. */
-  readonly write: (
-    write: TransitionWrite<unknown, unknown, unknown, unknown>,
-    refuse: Refuse,
-  ) => WriteHeld
+  readonly write: (write: HeldWrite, refuse: Refuse) => WriteHeld
 }
+
+/** What the Held fact reads of a write: its target, and the plan its step records. */
+export type HeldWrite = Pick<
+  TransitionWrite<unknown, unknown, unknown, unknown>,
+  'target' | 'holds' | 'optionHold'
+>
 
 // any: a transition is invariant in its types, and its held places are read whatever they are
 type AnyTransition = Transition<any, any, any, any>
@@ -549,7 +550,7 @@ const transitionHeld = (
   const inputPortable = portableCheck(transition.accepts.input)
   const suppliedPortable = portableCheck(transition.accepts.supplied)
   const reads = new Map<string, Walked>()
-  const writes = new Map<TransitionWrite<unknown, unknown, unknown, unknown>, WriteHeld>()
+  const writes = new Map<HeldWrite, WriteHeld>()
   const byAst = (ast: Option.Option<SchemaAST.AST>, refuse: Refuse, rest: ReadonlyArray<string>) =>
     Option.map(ast, root => walkAstOptions(refuse, [root], rest))
   const byCheck = (check: Option.Option<PortableCheck>, rest: ReadonlyArray<string>) =>
@@ -576,36 +577,22 @@ const transitionHeld = (
       }
       return none()
     })
-  const write = (
-    written: TransitionWrite<unknown, unknown, unknown, unknown>,
-    refuse: Refuse,
-  ): WriteHeld =>
+  const write = (written: HeldWrite, refuse: Refuse): WriteHeld =>
     memoized(writes, written, () => {
       const root = Option.getOrThrowWith(state, () =>
         refuse('the transition has no state Schema; lower the machine it is placed in'),
       )
-      const recorded = written.holds ?? written.optionHold
+      const plan = Option.map(
+        Option.fromUndefinedOr(written.holds ?? written.optionHold),
+        recorded => recorded.held,
+      )
       // Inside a keyed list nothing else is asked: the walk below may refuse for a reason a
       // target would give only after this one.
       if (insideKeyed(root, written.target)) {
-        return {
-          options: [],
-          leaf: [],
-          insideKeyed: true,
-          holdsSet: false,
-          plan: Option.none(),
-          unrecorded: false,
-        }
+        return { options: [], leaf: [], insideKeyed: true, holdsSet: false, plan }
       }
       const { options, leaf } = walkAstOptions(refuse, [root], written.target)
-      return {
-        options,
-        leaf,
-        insideKeyed: false,
-        holdsSet: astHoldsSet(leaf),
-        plan: Option.fromUndefinedOr(recorded?.held),
-        unrecorded: recorded !== undefined && recorded.held === undefined,
-      }
+      return { options, leaf, insideKeyed: false, holdsSet: astHoldsSet(leaf), plan }
     })
   return { state, read, write }
 }
