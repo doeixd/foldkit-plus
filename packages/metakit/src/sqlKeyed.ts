@@ -297,7 +297,7 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
   for (const [field, body] of node.set) {
     // The step reads a key part's write as a removal and an insertion, leaving the rows whose key
     // refers to the old one as they were; an UPDATE of the column is refused by their foreign key,
-    // which has no ON UPDATE action (row 202 C).
+    // which has no ON UPDATE action, so the lowering refuses where the database would throw.
     if (declared.key.fields.includes(field)) {
       return unsupported(
         `the keyed write of "${field}" writes a part of the key, which SQL cannot move as the step does`,
