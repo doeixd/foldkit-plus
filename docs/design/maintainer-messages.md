@@ -1461,3 +1461,130 @@ This is the most important output of the day: building the first slice on the de
 
 Also pushed: the cold reads, and the types-review leftovers (L1, M3, L2).
 
+
+## Session of 2026-12-06 to 2026-12-11: soundness loops, the MetaKit UI design revisions, change plans, Compile as passes, and the Fable RFC reviews
+
+#### 2026-12-06T14:38:11.127Z
+
+Gemini usage should've reset. Continue working on the metakit plan. Delegating work to parallel Gemini Neons.
+
+#### 2026-12-06T14:40:43.055Z
+
+Make sure it's the fast/latest version of tsc rust
+
+#### 2026-12-06T14:43:21.236Z
+
+Yeah. Use tsc-rs for gates
+
+#### 2026-12-06T15:16:11.773Z
+
+Can we also have a Gemini agent re-review the core? And core primitives / functionality?
+
+#### 2026-12-06T15:18:20.533Z
+
+Okay I'm going to step away now so you continue delegating work to Gemini as it comes Gemini are smart so if it has designed suggestions go ahead and accept them but record these decisions.
+
+#### 2026-12-06T15:19:23.512Z
+
+Gemini neon can do the metakit UI design revision pass. Just make sure to give it od context
+
+#### 2026-12-06T17:21:06.956Z
+
+Resume
+
+#### 2026-12-06T17:30:29.045Z
+
+In the plan, at the end when we redesign all of the fold kit plus packages. When we redesign them they should be improved not just re-based on top of metakit and metakit UI. The designs should be better and hardened.
+
+#### 2026-12-06T17:33:09.437Z
+
+Update agy
+
+#### 2026-12-06T17:34:03.024Z
+
+Is the core sound?
+
+#### 2026-12-06T17:51:10.734Z
+
+Soundness bugs, especially in the core, are some of the highest-priority things for reviews. They probably deserve their own review passes.
+
+#### 2026-12-06T18:40:47.615Z
+
+Kill the typescript server
+
+#### 2026-12-06T18:41:09.929Z
+
+Use tsc rs! Not regular tsc
+
+#### 2026-12-06T20:46:21.944Z
+
+Resume
+
+#### 2026-12-06T20:50:01.497Z
+
+Resume
+
+#### 2026-12-06T22:19:19.078Z
+
+Keep reviewing and fixing until it's sound.
+
+#### 2026-12-07T01:51:14.485Z
+
+Continue. It's 8:51pm est
+
+#### 2026-12-07T02:38:22.305Z
+
+Somewhere in one of the docs, we have a outline of all the optimizations we can do and the compile steps to make things better and faster, especially like on the front end optimizations we can do since we preserve so much information. I forgot what they were. It was like broken down into like 4 different or 5 different sorts of optimizations we can do. Can you do some like research on that and write a new document on optimization and stuff, like more of like a guide and explainer?
+
+#### 2026-12-07T09:17:45.713Z
+
+Restart
+
+#### 2026-12-07T12:04:43.806Z
+
+continue
+
+#### 2026-12-07T13:03:30.418Z
+
+can we have work on implementing metkit in parallel?
+
+#### 2026-12-07T13:24:56.545Z
+
+what progress has been made on metakit ui?
+
+#### 2026-12-07T13:26:53.649Z
+
+sure
+
+#### 2026-12-07T13:27:52.396Z
+
+compile could be a pre-constructed flow of lowerings?
+
+#### 2026-12-07T13:48:43.659Z
+
+a new rfc/suggestions issue has been filed on the repo. add to the plan that when we have more usage. we should have fable review it. and integrate the best into plan using good judgement with the goals  of the project.
+
+#### 2026-12-07T14:05:21.652Z
+
+ok. continue. use claude agents
+
+#### 2026-12-07T16:03:13.096Z
+
+A few more issues are filed. add to the plan that we need fable to review them and use them to improve the project/plan at a latter date
+
+#### 2026-12-07T19:07:32.462Z
+
+try selecting the claude opus model in agy and using it to continue implementing
+
+#### 2026-12-07T19:49:13.291Z
+
+A few more issues are filed. add to the plan that we need fable to review them and use them to improve the project/plan at a later date
+
+#### 2026-12-11T19:01:52.343Z
+
+ok we have fable usage
+
+#### 2026-12-11T19:13:35.872Z
+
+keep the scoped name
+
