@@ -480,21 +480,21 @@ describe('Compile through the pipeline', () => {
   })
 
   it('lowers Cart through the pipeline within 1.2 times the lowering alone', () => {
-    const fastest = (run: () => unknown) => {
-      let best = Number.POSITIVE_INFINITY
-      for (let round = 0; round < 15; round++) {
-        const start = performance.now()
-        for (let n = 0; n < 5; n++) run()
-        best = Math.min(best, performance.now() - start)
-      }
-      return best
+    const time = (run: () => unknown) => {
+      const start = performance.now()
+      for (let n = 0; n < 5; n++) run()
+      return performance.now() - start
     }
     const direct = () => lowerMachine(Cart)
     const piped = () => Pipeline.runSync(jsMachinePipeline, Cart)
-    fastest(direct)
-    fastest(piped)
-    // The fastest of 15 rounds each, so a loaded machine slows both sides rather than one.
-    expect(fastest(piped) / fastest(direct)).toBeLessThanOrEqual(1.2)
+    const best = { direct: Number.POSITIVE_INFINITY, piped: Number.POSITIVE_INFINITY }
+    // Rounds alternate and each side keeps its fastest, so warm-up, a collection or a loaded
+    // machine slows both sides alike rather than one.
+    for (let round = 0; round < 40; round++) {
+      best.direct = Math.min(best.direct, time(direct))
+      best.piped = Math.min(best.piped, time(piped))
+    }
+    expect(best.piped / best.direct).toBeLessThanOrEqual(1.2)
   })
 })
 
