@@ -277,7 +277,34 @@ const rulesOf = (
       () => Ord.gt(principal.level, 10),
       () => predicate(depth),
     ])()
-  return { entailing, dead }
+  /**
+   * A rule over a number chosen on a condition that is null, which some
+   * environment satisfies: `Num.abs` of `nn` (a conditional on `nn < 0`)
+   * where the rule's own guard holds `nn` null, or a conditional on a null
+   * literal beside a test some principal passes.
+   */
+  const nullCondition = (depth: number): Predicate => {
+    mark(shapes.nullCondition)
+    return pick<() => Predicate>([
+      () =>
+        Bool.and(
+          Opt.isNone(row.nn),
+          Bool.not(Opt.getOrElse(Ord.lt(Num.abs(row.nn), constant()), false)),
+        ),
+      () =>
+        Bool.or(
+          Eq.is(principal.role, pick(roles)),
+          Opt.getOrElse(
+            Ord.lt(
+              Num.sub(7, Expr.when(Expr.lit(null), { then: 2, else: numeric(depth) })),
+              constant(),
+            ),
+            false,
+          ),
+        ),
+    ])()
+  }
+  return { entailing, dead, nullCondition }
 }
 
 const drawRowSchema = ({ random, pick }: Random) => {
@@ -364,7 +391,7 @@ const envsOf = (
   return envs
 }
 
-/** `count` policies drawn by `seed`, each with its rules `From`, `To` and `Dead`. */
+/** `count` policies drawn by `seed`, each with its rules `From`, `To`, `Dead` and `Nulls` (`nullCondition`). */
 export const generatePolicies = (seed: number, count: number) => {
   const random = randomOf(seed)
   return Array.from({ length: count }, (_, index) => {
@@ -378,10 +405,13 @@ export const generatePolicies = (seed: number, count: number) => {
       principal: principal.schema,
       rules: $ => {
         const rules = rulesOf(random, $, row.refuses)
-        return { ...rules.entailing(depth), Dead: rules.dead(depth) }
+        const drawnFirst = { ...rules.entailing(depth), Dead: rules.dead(depth) }
+        // Its own stream, so `From`, `To` and `Dead` stay what the ceilings were measured on.
+        const nullRules = rulesOf(randomOf(seed + index * 3 + 1_000_003), $, row.refuses)
+        return { ...drawnFirst, Nulls: nullRules.nullCondition(depth) }
       },
     })
-    const { From, To, Dead } = policy.rules
+    const { From, To, Dead, Nulls } = policy.rules
     const label = [
       `#${index}`,
       row.label,
@@ -389,6 +419,7 @@ export const generatePolicies = (seed: number, count: number) => {
       `From ${Expr.show(From)}`,
       `To ${Expr.show(To)}`,
       `Dead ${Expr.show(Dead)}`,
+      `Nulls ${Expr.show(Nulls)}`,
     ].join('\n')
     // `shapes`: the shapes of row 78 its rules drew.
     return {

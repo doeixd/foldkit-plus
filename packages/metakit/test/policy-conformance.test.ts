@@ -31,13 +31,14 @@ const show = (value: unknown): string => inspect(value, { depth: 4 })
 const report = (reader: string, failures: ReadonlyArray<string>): string =>
   `seed ${seed}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
 
-/** An admitted environment `From` allows and `To` does not, or none. */
-const leak = ({ policy, envs }: GeneratedPolicy) =>
+/** An admitted environment `from` (by default `From`) allows and `to` (`To`) does not, or none. */
+const leak = (
+  { policy, envs }: GeneratedPolicy,
+  from: Policy.RuleOf<typeof policy.rules> = policy.rules.From,
+  to: Policy.RuleOf<typeof policy.rules> = policy.rules.To,
+) =>
   Option.fromNullishOr(
-    envs.find(
-      env =>
-        Policy.allow(policy, policy.rules.From, env) && !Policy.allow(policy, policy.rules.To, env),
-    ),
+    envs.find(env => Policy.allow(policy, from, env) && !Policy.allow(policy, to, env)),
   )
 
 /** An admitted environment `rule` allows, or none. */
@@ -68,6 +69,7 @@ const policyShapes = [
   shapes.untakenBranch,
   shapes.optionField,
   shapes.schemaRule,
+  shapes.nullCondition,
 ]
 
 /** What `sweep` drew of `policyShapes`. */
@@ -140,6 +142,20 @@ describe('policy conformance, Tier 3', () => {
           failures.push(`${g.label}\nTrue, yet From allows ${show(env)} and To does not`),
       })
     }
+    // `Nulls` implies `Dead` only where nothing allows `Nulls` and not `Dead`.
+    let nullLeaks = 0
+    for (const g of policies) {
+      const { Nulls, Dead } = g.policy.rules
+      const nullLeak = leak(g, Nulls, Dead)
+      if (Option.isSome(nullLeak)) nullLeaks++
+      if (!Verdict.isTrue(Policy.checkImplication(g.policy, Nulls, Dead))) continue
+      Option.match(nullLeak, {
+        onNone: () => {},
+        onSome: env =>
+          failures.push(`${g.label}\nNulls implies Dead, yet ${show(env)} allows Nulls only`),
+      })
+    }
+    expect(nullLeaks).toBeGreaterThan(count / 10)
     expect(failures, report('Policy.checkImplication', failures)).toEqual([])
     const drawn = shapesOf(policies)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
@@ -167,6 +183,18 @@ describe('policy conformance, Tier 3', () => {
         onSome: env => failures.push(`${g.label}\nDead, yet it allows ${show(env)}`),
       })
     }
+    let nullsAllowed = 0
+    for (const g of policies) {
+      const { Nulls } = g.policy.rules
+      const reached = allowed(g, Nulls)
+      if (Option.isSome(reached)) nullsAllowed++
+      if (!Verdict.isFalse(Policy.checkConsistent(g.policy, Nulls))) continue
+      Option.match(reached, {
+        onNone: () => {},
+        onSome: env => failures.push(`${g.label}\nNulls dead, yet it allows ${show(env)}`),
+      })
+    }
+    expect(nullsAllowed).toBeGreaterThan(count / 10)
     expect(failures, report('Policy.checkConsistent', failures)).toEqual([])
     expect(declines.against(consistentDeclines), show(declines.counts())).toEqual([])
     expect(deads).toBeGreaterThan(count / 10)
@@ -217,7 +245,23 @@ describe('policy conformance, Z3', () => {
           )
         }
       }
+      const nullsImply = await Effect.runPromise(
+        Prove.policyImplies(policy, policy.rules.Nulls, policy.rules.Dead, options),
+      )
+      if (Verdict.isTrue(nullsImply)) {
+        Option.match(leak(g, policy.rules.Nulls, policy.rules.Dead), {
+          onNone: () => {},
+          onSome: env =>
+            failures.push(`${g.label}\nNulls implies Dead, yet ${show(env)} allows Nulls only`),
+        })
+      }
       const { verdicts } = await Effect.runPromise(Prove.policyAllConsistent(policy, options))
+      if (Verdict.isFalse(verdicts[policy.rules.Nulls.name])) {
+        Option.match(allowed(g, policy.rules.Nulls), {
+          onNone: () => {},
+          onSome: env => failures.push(`${g.label}\nNulls dead, yet it allows ${show(env)}`),
+        })
+      }
       for (const rule of [From, To, policy.rules.Dead]) {
         const { name } = rule
         const verdict = verdicts[name]

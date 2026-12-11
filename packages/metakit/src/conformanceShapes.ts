@@ -262,6 +262,17 @@ export const shapes = {
     label: 'a related slot other than a reader assumes: more rows than its label allows, or none',
     cardinalities: ['one', 'optional', 'many'],
   },
+  /**
+   * A number chosen by a conditional whose condition is neither true nor
+   * false: a null literal, or a test of a field a guard beside it shows null
+   * (`Num.abs` is a conditional on `n < 0`). The conditional is null, which
+   * says nothing of whether the state is reachable: a reader that took it so
+   * proved every goal, and called a rule some environment satisfies dead.
+   */
+  nullCondition: {
+    label:
+      'a number chosen on a condition that is null: a null literal, or a field a guard shows null',
+  },
 } as const
 
 /** One of the `shapes`. */

@@ -13,7 +13,7 @@
 import { inspect } from 'node:util'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Opt, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Opt, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import {
   dotted,
@@ -79,7 +79,10 @@ const goalShapes = [
   shapes.pastSafeRange,
   shapes.untakenBranch,
   shapes.schemaRule,
+  shapes.nullCondition,
 ]
+/** The shapes `shapeAtom` joins onto a goal; `nullCondition` is a goal of its own (`nullConditionGoal`). */
+const atomShapes = goalShapes.filter(shape => shape !== shapes.nullCondition)
 const controls: ReadonlyArray<string> = shapes.controlText.values
 const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
 const branches: ReadonlyArray<string> = shapes.untakenBranch.branches
@@ -93,7 +96,7 @@ const shapeAtom = <Env>(
   $: Path.PathAccessor<Env, State>,
   g: GeneratedTransition,
 ): readonly [Goal<Env>, Shape | undefined] => {
-  const shape = pick(goalShapes)
+  const shape = pick(atomShapes)
   switch (shape) {
     case shapes.delimiterKey:
       return [Ord.lte($[dotted], $.p.q), shape]
@@ -120,6 +123,35 @@ const shapeAtom = <Env>(
       return [Eq.is($.t, breaks), refused ? shape : undefined]
     }
   }
+}
+
+/**
+ * A goal over a number chosen on a condition that is null (`nullCondition`):
+ * `Num.abs` of `nn` (a conditional on `nn < 0`) under a guard that `nn` is
+ * null, or a conditional on a null literal. Drawn from a stream of its own,
+ * so the other goals stay those the ceilings below were measured on.
+ */
+const nullConditionGoal = <Env>(
+  { pick }: Random,
+  $: Path.PathAccessor<Env, State>,
+  others: ReadonlyArray<Goal<Env>>,
+): Goal<Env> => {
+  const bound = pick([-1e9, 0, 5])
+  const goal = pick<() => Goal<Env>>([
+    () =>
+      Expr.when(Opt.isNone($.nn), {
+        then: Ord.gt(Num.add(Num.abs($.nn), $.x), bound),
+        else: true,
+      }),
+    () => Bool.and(Opt.isNone($.nn), Ord.lt(Num.mul(Num.abs($.nn), 2), bound)),
+    () =>
+      Bool.and(
+        Eq.equals(Num.sub(7, Expr.when(Expr.lit(null), { then: 2, else: $.x })), $.x),
+        false,
+      ),
+  ])()
+  // Beside another goal the state's own facts are in play too.
+  return pick([goal, Bool.and(pick(others), goal), Bool.or(pick(others), goal)])
 }
 
 /**
@@ -183,10 +215,11 @@ const asked = generateTransitions(seed, count / goalsPer).flatMap(g =>
 describe('goal conformance', { timeout: 60_000 }, () => {
   it(`holds each True and False of Abstract.checkInvariant to evaluation (seed ${seed}, ${count} compound goals)`, () => {
     const failures: Array<string> = []
-    const counts = { trues: 0, falses: 0, compound: 0 }
+    const counts = { trues: 0, falses: 0, compound: 0, nullBroken: 0 }
     const drawn = shapeCounts(goalShapes)
     const declines = declined()
     const random = randomOf(seed)
+    const nulls = randomOf(seed + 2)
     for (const g of asked) {
       const $ = Path.from(g.stateSchema)
       const numbers = [$.n0, $.n1, $.x, $.r.lo, Opt.getOrElse($.o, 1)]
@@ -219,6 +252,21 @@ goal ${Expr.show(goal)}`,
           }
         },
       })
+      const nullGoal = nullConditionGoal(nulls, $, [goal])
+      drawn.drew(shapes.nullCondition)
+      // A sampled state the goal is not true of, where a wrong `True` shows.
+      if (g.runs.some(([state]) => !evaluatesTo(nullGoal, state, true))) counts.nullBroken++
+      Option.match(everywhere(Abstract.checkInvariant(g.stateSchema, nullGoal)), {
+        onNone: () => {},
+        onSome: expected => {
+          const wrong = g.runs.find(([state]) => !evaluatesTo(nullGoal, state, expected))
+          if (wrong !== undefined) {
+            failures.push(
+              `${g.label}\ngoal ${Expr.show(nullGoal)}\n${expected}, yet of ${show(wrong[0])} it gives ${show(Expr.evalResult(nullGoal, wrong[0]))}`,
+            )
+          }
+        },
+      })
     }
     expect(failures, report('Abstract.checkInvariant', failures)).toEqual([])
     expect(declines.against(invariantDeclines), show(declines.counts())).toEqual([])
@@ -226,14 +274,16 @@ goal ${Expr.show(goal)}`,
     expect(counts.trues, show(counts)).toBeGreaterThan(count / 30)
     expect(counts.falses, show(counts)).toBeGreaterThan(count / 100)
     expect(counts.compound, show(counts)).toBeGreaterThan(count / 25)
+    expect(counts.nullBroken, show(counts)).toBeGreaterThan(count / 10)
   })
 
   it(`holds each True and False of Abstract.checkGoal to the step (seed ${seed}, ${count} compound goals)`, () => {
     const failures: Array<string> = []
-    const counts = { trues: 0, falses: 0, assumed: 0, steps: 0 }
+    const counts = { trues: 0, falses: 0, assumed: 0, steps: 0, nullDecided: 0 }
     const drawn = shapeCounts(goalShapes)
     const declines = declined()
     const random = randomOf(seed + 1)
+    const nulls = randomOf(seed + 3)
     for (const g of asked) {
       const $ = Path.forEnv({ state: g.stateSchema, input: g.inputSchema, next: g.stateSchema })
       const numbers = [
@@ -291,6 +341,27 @@ goal ${Expr.show(goal)}`,
           }
         },
       })
+      const nullGoal = nullConditionGoal(nulls, $.next, [goal])
+      drawn.drew(shapes.nullCondition)
+      Option.match(
+        everywhere(Abstract.checkGoal(g.stateSchema, g.transition, { goal: nullGoal, assume: [] })),
+        {
+          onNone: () => {},
+          onSome: expected => {
+            counts.nullDecided++
+            for (const [state, input] of g.runs) {
+              const stepped = Transition.run(g.transition, state, input)
+              if (Result.isFailure(stepped)) continue
+              const env = { state, input, next: stepped.success }
+              if (evaluatesTo(nullGoal, env, expected)) continue
+              failures.push(
+                `${g.label}\ngoal ${Expr.show(nullGoal)}\n${expected}, yet from ${show(state)} with ${show(input)} the step leaves ${show(stepped.success)}, where it gives ${show(Expr.evalResult(nullGoal, env))}`,
+              )
+              break
+            }
+          },
+        },
+      )
     }
     expect(failures, report('Abstract.checkGoal', failures)).toEqual([])
     expect(declines.against(goalDeclines), show(declines.counts())).toEqual([])
@@ -299,5 +370,6 @@ goal ${Expr.show(goal)}`,
     expect(counts.falses, show(counts)).toBeGreaterThan(count / 100)
     expect(counts.assumed, show(counts)).toBeGreaterThan(0)
     expect(counts.steps, show(counts)).toBeGreaterThan(counts.trues * 10)
+    expect(counts.nullDecided, show(counts)).toBeGreaterThan(count / 100)
   })
 })

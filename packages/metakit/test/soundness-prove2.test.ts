@@ -84,6 +84,24 @@ describe('a conditional whose condition may be null', () => {
     expect(Verdict.isTrue(await run(Prove.invariant(S, far, opts)))).toBe(false)
   })
 
+  it('nor does a match no case of which is taken, alone or in a sum', () => {
+    const S = Schema.Struct({ x: Schema.Int })
+    const $ = Path.from(S)
+    // A match without `otherwise` whose subject no case takes is refused: it has no value.
+    const untaken = Expr.fromNode<typeof S.Type, number>(
+      Node.Match({
+        on: Expr.lit('z').node,
+        cases: [['a', Expr.lit(1).node]],
+        otherwise: Option.none(),
+      }),
+    )
+    for (const term of [Num.sub(7, untaken), Num.sub($.x, untaken)]) {
+      const contradiction = Bool.and(Eq.equals(term, $.x), false)
+      expect(Result.isSuccess(Expr.evalResult(contradiction, { x: 0 }))).toBe(false)
+      expect(Verdict.isTrue(Abstract.checkInvariant(S, contradiction))).toBe(false)
+    }
+  })
+
   it('in a transition, is not proved to write a value its field takes', async () => {
     const State = Schema.Struct({ n: Schema.NullOr(Schema.Int), c: Schema.Int })
     // `Num.abs` is an `If` on `n < 0`, null where `n` is.

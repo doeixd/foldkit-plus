@@ -357,13 +357,11 @@ export class AbstractState {
         taken.assume(node.cond)
         const skipped = this.clone()
         skipped.refute(node.cond)
-        const [takes, skips] = [settled(taken), settled(skipped)]
-        // The condition is neither true nor false wherever the state holds (null, or refused), so
-        // the `If` is too: what it says of a value is unknown, never that the state is unreachable.
-        if (!takes && !skips) return Interval.top
+        // Where neither case holds the condition is null or refused, and so is the `If`: the
+        // empty interval says it has no value, which `propagate` does not read as unreachable.
         return Interval.join(
-          takes ? taken.evalInterval(node.then) : Interval.bottom,
-          skips ? skipped.evalInterval(node.otherwise) : Interval.bottom,
+          settled(taken) ? taken.evalInterval(node.then) : Interval.bottom,
+          settled(skipped) ? skipped.evalInterval(node.otherwise) : Interval.bottom,
         )
       } finally {
         splitting.delete(node)

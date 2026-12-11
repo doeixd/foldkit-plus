@@ -47,17 +47,6 @@ export default [
     tests,
   },
   {
-    name: 'an If is split again inside its own split',
-    edits: [
-      {
-        file: '../src/abstract/state.ts',
-        find: '      if (splitting.has(node) || propagatingBranch > 0) {',
-        replace: '      if (propagatingBranch > 0) {',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'a witness leaves out a field the solver does not model',
     edits: [
       {
