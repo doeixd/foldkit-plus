@@ -485,7 +485,7 @@ describe('Compile through the pipeline', () => {
       for (let n = 0; n < 5; n++) run()
       return performance.now() - start
     }
-    const direct = () => lowerMachine(Cart)
+    const direct = () => lowerMachine(Pass.annotate(Cart))
     const piped = () => Pipeline.runSync(jsMachinePipeline, Cart)
     const best = { direct: Number.POSITIVE_INFINITY, piped: Number.POSITIVE_INFINITY }
     // Rounds alternate and each side keeps its fastest, so warm-up, a collection or a loaded

@@ -37,23 +37,55 @@ export type Pass<In, Out, E = never, R = never, Id extends string = string> =
   | SyncPass<In, Out, E, Id>
   | EffectPass<In, Out, E, R, Id>
 
+/**
+ * Something every lowering of a definition reads the same way (where it holds
+ * Options and keyed lists, which nodes may refuse): `of` works it out from the
+ * definition. An annotated definition works each fact out once, when first asked.
+ */
+export interface Fact<in Def, out A> {
+  readonly meta: PassMeta
+  readonly of: (definition: Def) => A
+}
+
+/** A fact of a definition. */
+export const fact = <Def, A>(spec: {
+  readonly id: string
+  readonly version: number
+  readonly of: (definition: Def) => A
+}): Fact<Def, A> => ({ meta: { id: spec.id, version: spec.version }, of: spec.of })
+
 const AnnotatedId: unique symbol = Symbol.for('@doeixd/metakit/pass/Annotated')
 
 /**
  * A definition that went through the annotate phase. A rewrite takes the bare
  * definition and a lowering takes this, so a pipeline that rewrites after
- * annotating, or lowers before it, does not type-check.
+ * annotating, or lowers before it, does not type-check, and no fact is read
+ * of a definition a later rewrite changes.
  */
 export interface Annotated<Def> {
   readonly [AnnotatedId]: true
   readonly definition: Def
+  /** `fact` of the definition: worked out on the first call, the same value after. */
+  readonly fact: <A>(fact: Fact<Def, A>) => A
 }
 
 /** `definition` as annotated, for an annotate pass to return. */
-export const annotate = <Def>(definition: Def): Annotated<Def> => ({
-  [AnnotatedId]: true,
-  definition,
-})
+export const annotate = <Def>(definition: Def): Annotated<Def> => {
+  const known = new Map<Fact<Def, unknown>, unknown>()
+  return {
+    [AnnotatedId]: true,
+    definition,
+    fact: <A>(fact: Fact<Def, A>): A => {
+      if (known.has(fact)) {
+        // cast: `known` holds, under each fact, the value that fact's `of` gave
+        return known.get(fact) as A
+      }
+      const value = fact.of(definition)
+      known.set(fact, value)
+      return value
+    },
+  }
+}
 
 interface Spec<Id extends string> {
   readonly id: Id

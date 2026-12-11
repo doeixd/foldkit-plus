@@ -6,6 +6,7 @@ const tests = ['packages/metakit/test/lower-option.test.ts']
 const check = '../src/compileCheck.ts'
 const held = '../src/compileHeld.ts'
 const scope = '../src/compileScope.ts'
+const heldFact = '../src/passes/held.ts'
 const node = '../src/compileNode.ts'
 const rows = '../src/compileRows.ts'
 const lower = '../src/compileLower.ts'
@@ -71,7 +72,7 @@ export default [
     name: 'walkAstOptions allows an ambiguous union mixing Option with a Some/None struct',
     edits: [
       {
-        file: scope,
+        file: heldFact,
         find: '    if (\n      hasOpt &&\n      others.some(member => SchemaAST.isObjects(member) && structAdmitsOptionTag(member))\n    ) {',
         replace: '    if (false) {',
       },
@@ -105,7 +106,7 @@ export default [
     edits: [
       {
         file: rows,
-        find: '                  const fieldHold =\n                    rowAst === undefined ? Option.none() : compileHoldPlan(rowAst, [field])',
+        find: '                  const fieldHold = planAt(rowAsts, [field])',
         replace: '                  const fieldHold = Option.none()',
       },
       {
@@ -155,8 +156,8 @@ export default [
     edits: [
       {
         file: lower,
-        find: '    const compiledHold = compileHoldPlan(state, write.target)',
-        replace: '    const compiledHold = Option.none()',
+        find: '    const heldByPlan = Option.isSome(at.plan)\n    const stored = Option.match(at.plan, {',
+        replace: '    const heldByPlan = false\n    const stored = Option.match(Option.none(), {',
       },
       {
         file: lower,

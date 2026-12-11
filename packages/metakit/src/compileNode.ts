@@ -7,33 +7,38 @@
  * refusal by (`null.coalesce`, a branch not taken, `any` and `every`) is
  * written as anything but a call.
  */
-import { Option, SchemaAST } from 'effect'
+import { Option } from 'effect'
 import { Absent } from './absent.js'
 import { plainLiteral } from './compileHeld.js'
 import * as J from './compileJs.js'
 import { keyedSourceOf, lowerRows, sourceAsts } from './compileRows.js'
 import {
-  astHoldsSet,
-  fieldAstsOf,
   hoist,
-  isOptionAst,
-  keyedByOptionField,
-  listElementAsts,
-  printableHoldPlan,
   refuse,
+  refuser,
   temp,
   toOptHelper,
   unwrapOptHelper,
   use,
   useStructured,
-  walkAstOptions,
   type Scope,
 } from './compileScope.js'
 import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import * as Node from './node.js'
+import {
+  astHoldsSet,
+  fieldAstsOf,
+  isOptionAst,
+  keyedByOptionField,
+  listElementAsts,
+  ofPath,
+  planAt,
+  printableHoldPlan,
+  walkAstOptions,
+  type Places,
+} from './passes/held.js'
 import { isPlainOptionPlan, type HoldPlan } from './writeHolds.js'
-import { compileHoldPlan } from './writeHoldsOf.js'
 
 /** The runtime function of each core operator a lowering writes as one call, by id. */
 const calls: Partial<
@@ -102,22 +107,12 @@ export const sameStateList = (node: Node.Node, target: ReadonlyArray<string>): b
   })
 
 /** Printable `HoldPlan` for a row element of `listAsts`, if any held form exists in the row Schema. */
-const rowHoldPlanOf = (
-  scope: Scope,
-  listAsts: ReadonlyArray<SchemaAST.AST>,
-): Lowered.Plan | undefined => {
+const rowHoldPlanOf = (scope: Scope, listAsts: Places): Lowered.Plan | undefined => {
   const rowAsts = listElementAsts(listAsts)
-  const rowAst =
-    rowAsts.length === 0
-      ? undefined
-      : rowAsts.length === 1
-        ? rowAsts[0]!
-        : new SchemaAST.Union(rowAsts)
-  if (rowAst === undefined) return undefined
-  const compiled = compileHoldPlan(rowAst, [])
+  const compiled = planAt(rowAsts, [])
   return Option.isNone(compiled)
     ? undefined
-    : printableHoldPlan(compiled.value.plan, scope, rowAsts)
+    : printableHoldPlan(compiled.value, refuser(scope), rowAsts)
 }
 
 type StaticFieldSpec = readonly [string, boolean] | readonly [string, boolean, false]
@@ -157,7 +152,7 @@ const rowValueHasOptionKey = (row: unknown, field: string): boolean =>
 const rowNodeHasOptionField = (scope: Scope, node: Node.Node, field: string): boolean =>
   Node.$match(node, {
     Lit: ({ value }) => rowValueHasOptionKey(value, field),
-    Path: () => fieldAstsOf(sourceAsts(scope, node), field).some(isOptionAst),
+    Path: () => isOptionAst(fieldAstsOf(sourceAsts(scope, node), field)),
     If: ({ then, otherwise }) =>
       rowNodeHasOptionField(scope, then, field) || rowNodeHasOptionField(scope, otherwise, field),
     Match: ({ cases, otherwise }) =>
@@ -306,7 +301,7 @@ const lowerRecordValues = (
         return refuse(scope, 'rec.make with a keyed list holding a declared set')
       }
       if (holdMeta.kind === 'plan') {
-        const printed = printableHoldPlan(holdMeta.plan, scope, argAsts)
+        const printed = printableHoldPlan(holdMeta.plan, refuser(scope), argAsts)
         return J.invoke(use(scope.unit, 'hold'), [
           lowered,
           hoist(scope.unit, 'h', J.value(printed)),
@@ -378,12 +373,6 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       return refuse(scope, 'arr.append to a list that is not read from the state')
     let lowered: ReadonlyArray<J.Js>
     const rowAsts = listElementAsts(listAsts)
-    const rowAst =
-      rowAsts.length === 0
-        ? undefined
-        : rowAsts.length === 1
-          ? rowAsts[0]!
-          : new SchemaAST.Union(rowAsts)
     if (args.length > 2) {
       const spec = fieldSpec(args[1]!)
       if (spec === undefined) return refuse(scope, 'arr.append of fields not statically known')
@@ -392,15 +381,15 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
         lower(scope, args[1]!),
         ...lowerRecordValues(scope, spec, args.slice(2)).map((valueJs, index) => {
           const entry = spec[index]
-          if (entry === undefined || rowAst === undefined || fieldHoldOfSpec(entry) !== undefined)
+          if (entry === undefined || rowAsts.length === 0 || fieldHoldOfSpec(entry) !== undefined)
             return valueJs
-          const fieldHold = compileHoldPlan(rowAst, [entry[0]])
-          if (Option.isNone(fieldHold) || (entry[1] && isPlainOptionPlan(fieldHold.value.plan)))
+          const fieldHold = planAt(rowAsts, [entry[0]])
+          if (Option.isNone(fieldHold) || (entry[1] && isPlainOptionPlan(fieldHold.value)))
             return valueJs
           const printed = printableHoldPlan(
-            fieldHold.value.plan,
-            scope,
-            walkAstOptions(scope, rowAst, [entry[0]]).leaf,
+            fieldHold.value,
+            refuser(scope),
+            walkAstOptions(refuser(scope), rowAsts, [entry[0]]).leaf,
           )
           return J.invoke(use(unit, 'hold'), [valueJs, hoist(unit, 'h', J.value(printed))])
         }),
@@ -509,15 +498,14 @@ const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
         ]
   const options: ReadonlyArray<boolean> =
     path.bound === undefined
-      ? scope.optionSteps(path.segments, path)
+      ? scope.read(path.segments, path).options
       : (() => {
           const element = scope.elementAsts.get(path.bound)
           return element === undefined
             ? Array<boolean>(segments.length + 1).fill(false)
-            : walkAstOptions(scope, element, segments).options
+            : walkAstOptions(refuser(scope), element, segments).options
         })()
-  const leafOption =
-    (options[segments.length] ?? false) || (Option.isSome(path.ast) && isOptionAst(path.ast.value))
+  const leafOption = (options[segments.length] ?? false) || isOptionAst(ofPath(path))
   const unwrap = (expr: J.Js, isOpt: boolean): J.Js =>
     isOpt ? J.invoke(unwrapOptHelper(scope.unit), [expr]) : expr
   const at = use(scope.unit, 'at')

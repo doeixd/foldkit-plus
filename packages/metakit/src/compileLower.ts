@@ -11,80 +11,39 @@
  * A definition this cannot write as such code is refused with `Unlowerable`,
  * naming the part, and is never interpreted in its place.
  */
-import { Option, Result, SchemaAST } from 'effect'
-import { optionInner } from './absenceShape.js'
+import { Option, Result } from 'effect'
 import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
 import { keyedInfoOf, lower, sameStateList } from './compileNode.js'
-import { astMayBeKeyed } from './compileRows.js'
 import {
-  astHoldsSet,
   hoist,
   holdKeyedHelper,
   isOptHelper,
-  makeExprPathResolver,
   optSetHelper,
-  printableHoldPlan,
   refuse,
+  refuser,
   runtime,
   structuredRuntime,
   Unlowerable,
   use,
-  walkAstOptions,
-  walkCheckOptions,
   type Scope,
   type Unit,
 } from './compileScope.js'
 import { isClientArm, type Machine } from './machineTypes.js'
 import * as Node from './node.js'
-import { declaredKeyOfAst } from './ops/arrKeyed.js'
+import {
+  astMayBeKeyed,
+  heldOfExpr,
+  heldOfMachine,
+  heldOfTransition,
+  printableHoldPlan,
+  type TransitionHeld,
+} from './passes/held.js'
+import type { Annotated } from './passes/pass.js'
 import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Transition, TransitionWrite } from './transitionShape.js'
 import { portableCheck } from './valueCheck.js'
-import { compileHoldPlan } from './writeHoldsOf.js'
-
-const ARRAY_INDEX = /^(0|[1-9]\d*)$/
-
-const resolved = (ast: SchemaAST.AST): SchemaAST.AST =>
-  SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-
-/** Refuses a write whose target lies inside a keyed list the state declares, through records, index signatures, lists, Options, and unions. */
-const refuseInsideKeyed = (
-  scope: Scope,
-  state: SchemaAST.AST,
-  target: ReadonlyArray<string>,
-): void => {
-  const members = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
-    const current = resolved(ast)
-    if (SchemaAST.isUnion(current)) return current.types.flatMap(members)
-    const opt = optionInner(current)
-    if (Option.isSome(opt)) return members(opt.value)
-    return [current]
-  }
-  target.reduce<ReadonlyArray<SchemaAST.AST>>(
-    (asts, segment) =>
-      asts.flatMap(members).flatMap(current => {
-        if (Option.isSome(declaredKeyOfAst(current))) refuse(scope, 'a write inside a keyed list')
-        if (SchemaAST.isObjects(current)) {
-          const found: Array<SchemaAST.AST> = []
-          for (const property of current.propertySignatures) {
-            if (property.name === segment) found.push(property.type)
-          }
-          for (const sig of current.indexSignatures) {
-            if (!SchemaAST.isSymbol(resolved(sig.parameter))) found.push(sig.type)
-          }
-          return found
-        }
-        if (SchemaAST.isArrays(current) && ARRAY_INDEX.test(segment)) {
-          const next = current.elements[Number(segment)] ?? current.rest[0]
-          return next === undefined ? [] : [next]
-        }
-        return []
-      }),
-    [state],
-  )
-}
 
 const failure = (unit: Unit, why: Readonly<Record<string, unknown>>): J.Js =>
   hoist(unit, 'r', J.value({ ok: false, why }))
@@ -132,18 +91,14 @@ const variantChecks = (
 const lowerStep = (
   unit: Unit,
   transition: Transition<unknown, unknown, unknown, unknown>,
-  stateAst: Option.Option<SchemaAST.AST>,
+  held: TransitionHeld,
 ): J.Js => {
-  const state = Option.getOrThrowWith(
-    stateAst,
-    () =>
-      new Unlowerable({
-        at: 'state',
-        detail: 'the transition has no state Schema; lower the machine it is placed in',
-      }),
-  )
-  const inputAst = Option.map(transition.inputSchema, schema => schema.ast)
-  const suppliedAst = Option.map(transition.suppliedSchema, schema => schema.ast)
+  if (Option.isNone(held.state)) {
+    throw new Unlowerable({
+      at: 'state',
+      detail: 'the transition has no state Schema; lower the machine it is placed in',
+    })
+  }
   const inputPortable = portableCheck(transition.accepts.input)
   const suppliedPortable = portableCheck(transition.accepts.supplied)
   const temps: Array<string> = []
@@ -165,32 +120,9 @@ const lowerStep = (
                   current,
                   `a read of ${Path.format(segments)}, outside state, input and supplied`,
                 ),
-      optionSteps: segments => {
-        const rest = segments.slice(1)
-        if (segments[0] === 'state') return walkAstOptions(current, state, rest).options
-        if (segments[0] === 'input') {
-          if (Option.isSome(inputAst)) return walkAstOptions(current, inputAst.value, rest).options
-          if (Option.isSome(inputPortable)) return walkCheckOptions(inputPortable.value, rest)
-        }
-        if (segments[0] === 'supplied') {
-          if (Option.isSome(suppliedAst))
-            return walkAstOptions(current, suppliedAst.value, rest).options
-          if (Option.isSome(suppliedPortable)) return walkCheckOptions(suppliedPortable.value, rest)
-        }
-        return Array<boolean>(rest.length + 1).fill(false)
-      },
-      rootAst: segments => {
-        const rest = segments.slice(1)
-        if (segments[0] === 'state') return walkAstOptions(current, state, rest).leaf
-        if (segments[0] === 'input' && Option.isSome(inputAst))
-          return walkAstOptions(current, inputAst.value, rest).leaf
-        if (segments[0] === 'supplied' && Option.isSome(suppliedAst))
-          return walkAstOptions(current, suppliedAst.value, rest).leaf
-        return []
-      },
+      read: segments => held.read(segments, refuser(current)),
       mayBeKeyed: segments =>
-        segments[0] === 'state' &&
-        astMayBeKeyed(walkAstOptions(current, state, segments.slice(1)).leaf),
+        segments[0] === 'state' && astMayBeKeyed(held.read(segments, refuser(current)).leaf),
     }
     return current
   }
@@ -238,22 +170,20 @@ const lowerStep = (
     const target = hoist(unit, 'w', J.value(write.target))
     const value = J.name(`v${index}`)
     const atScope = scope(`the write to ${Path.format(write.target)}`)
-    refuseInsideKeyed(atScope, state, write.target)
-    const { options, leaf } = walkAstOptions(atScope, state, write.target)
-    if (astHoldsSet(leaf)) refuse(atScope, 'a write to a declared set')
-    // Each keyed list and Option the written value holds is rebuilt by the Schema's hold plan,
-    // matching `Transition.step`; a keyed list already held by the same key (and same row schema
-    // when rows hold nested forms) needs no re-hold.
-    const compiledHold = compileHoldPlan(state, write.target)
-    const heldByPlan = Option.isSome(compiledHold)
-    const stored = Option.match(compiledHold, {
-      onNone: () => {
-        if (write.holds !== undefined || write.optionHold !== undefined) {
-          return refuse(atScope, 'a write whose hold plan cannot be derived from the state Schema')
-        }
-        return value
-      },
-      onSome: ({ plan: holdPlan }) => {
+    const at = held.write(write, refuser(atScope))
+    if (at.insideKeyed) refuse(atScope, 'a write inside a keyed list')
+    const { options, leaf } = at
+    if (at.holdsSet) refuse(atScope, 'a write to a declared set')
+    if (at.unrecorded) {
+      refuse(atScope, 'a write whose step holds its value by a plan it does not record')
+    }
+    // Each keyed list and Option the written value holds is rebuilt by the plan the step itself
+    // holds it by; a keyed list already held by the same key (and same row schema when rows hold
+    // nested forms) needs no re-hold.
+    const heldByPlan = Option.isSome(at.plan)
+    const stored = Option.match(at.plan, {
+      onNone: () => value,
+      onSome: holdPlan => {
         const info = keyedInfoOf(atScope, write.value.node)
         // Structured keyed operations (`loweredStructured.ts`'s `tableOf`) already refuse plain
         // arrays; scalar keyed writes always run `hold`, which is O(1) on an already-held matching
@@ -266,7 +196,7 @@ const lowerStep = (
           info.structured === holdPlan.structuredRef &&
           (Option.isNone(holdPlan.row) || sameStateList(write.value.node, write.target))
         if (alreadyHeldStructured) return value
-        const printed = printableHoldPlan(holdPlan, atScope, leaf)
+        const printed = printableHoldPlan(holdPlan, refuser(atScope), leaf)
         if (printed._tag === 'Keyed' && printed.row === undefined) {
           return J.invoke(holdKeyedHelper(unit), [value, J.value(printed.field)])
         }
@@ -381,28 +311,24 @@ const moduleOf = (unit: Unit, exported: J.Js): J.Module => ({
   exported,
 })
 
+// any: a transition is invariant in its types, and lowering reads its parts whatever they are
+type AnyTransition = Transition<any, any, any, any>
+type AnyMachine = Machine<unknown, Readonly<Record<string, unknown>>>
+
 /** The module whose default export is `transition`'s step, read against its state Schema. */
-export const lowerTransition = (
-  transition: Transition<unknown, unknown, unknown, unknown>,
-): J.Module => {
+export const lowerTransition = (annotated: Annotated<AnyTransition>): J.Module => {
   const unit = unitOf()
-  return moduleOf(
-    unit,
-    lowerStep(
-      unit,
-      transition,
-      Option.map(transition.stateSchema, schema => schema.ast),
-    ),
-  )
+  return moduleOf(unit, lowerStep(unit, annotated.definition, annotated.fact(heldOfTransition)))
 }
 
 /** The module whose default export steps `machine` by a wire message `{ _tag, input }` and optional host `{ supplied }`. */
 export const lowerMachine = (
-  machine: Machine<unknown, Readonly<Record<string, unknown>>>,
+  annotated: Annotated<AnyMachine>,
   options?: { readonly clientOnly?: boolean },
 ): J.Module => {
   const unit = unitOf()
-  const state = Option.some(machine.stateSchema.ast)
+  const machine = annotated.definition
+  const held = annotated.fact(heldOfMachine)
   const clientOnly = options?.clientOnly === true
   const entries = Object.entries(machine.transitions).filter(
     ([, transition]) => !clientOnly || isClientArm(transition),
@@ -411,7 +337,7 @@ export const lowerMachine = (
     if (!isTransition(transition))
       throw new Unlowerable({ at: tag, detail: 'the arm is not a transition' })
     try {
-      return [tag, hoist(unit, 'a', lowerStep(unit, transition, state))] as const
+      return [tag, hoist(unit, 'a', lowerStep(unit, transition, held.arm(transition)))] as const
     } catch (error) {
       if (error instanceof Unlowerable)
         throw new Unlowerable({ at: `${tag}, ${error.at}`, detail: error.detail })
@@ -438,9 +364,9 @@ export const lowerMachine = (
 }
 
 /** The module whose default export evaluates `node` against an environment: `{ ok, value }` or `{ ok: false, refusal }`. */
-export const lowerExpression = (node: Node.Node): J.Module => {
+export const lowerExpression = (annotated: Annotated<Node.Node>): J.Module => {
   const unit = unitOf()
-  const resolveExprPath = makeExprPathResolver(node)
+  const held = annotated.fact(heldOfExpr)
   const scope: Scope = {
     unit,
     at: 'expression',
@@ -448,11 +374,10 @@ export const lowerExpression = (node: Node.Node): J.Module => {
     elements: new Map(),
     elementAsts: new Map(),
     root: segments => [J.name('env'), segments],
-    optionSteps: (segments, path) => resolveExprPath(scope, segments, path).options,
-    rootAst: (segments, path) => resolveExprPath(scope, segments, path).leaf,
-    mayBeKeyed: (segments, path) => astMayBeKeyed(resolveExprPath(scope, segments, path).leaf),
+    read: (segments, path) => held.read(segments, path, refuser(scope)),
+    mayBeKeyed: (segments, path) => astMayBeKeyed(held.read(segments, path, refuser(scope)).leaf),
   }
-  const lowered = lower(scope, node)
+  const lowered = lower(scope, annotated.definition)
   return moduleOf(
     unit,
     J.arrow(

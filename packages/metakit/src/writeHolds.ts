@@ -500,6 +500,7 @@ export const applyHoldPlan = (
 /** Build a `WriteHolds` closure around `plan` with its lowerable projection and lift shifter. */
 export const makeWriteHolds = (plan: HoldPlan): WriteHolds => ({
   plan: lowerablePlan(plan),
+  held: plan,
   hold: (value, previous, state, absent) =>
     applyHoldPlan(value, plan, previous, state, true, absent ?? false),
   shift: prefix => makeWriteHolds(shiftHoldPlan(plan, prefix)),

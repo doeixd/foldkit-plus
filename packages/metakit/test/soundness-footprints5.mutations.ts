@@ -73,13 +73,13 @@ export default [
   edit(
     'H3: keyedSourceOf skips sourceAsts lookup on Path (breaks Record/Array keyed lists)',
     '../src/compileRows.ts',
-    'const fromAst = keyedFromAsts(scope, sourceAsts(scope, path))',
+    'const fromAst = keyedFromAsts(refuser(scope), sourceAsts(scope, path))',
     'const fromAst: KeyedSource = NONE_KEYED',
   ),
   edit(
     'H3: refuseInsideKeyed skips indexSignatures on Record',
-    '../src/compileLower.ts',
-    '          for (const sig of current.indexSignatures) {\n            if (!SchemaAST.isSymbol(resolved(sig.parameter))) found.push(sig.type)\n          }',
+    '../src/passes/held.ts',
+    '          for (const sig of current.indexSignatures) {\n            if (!SchemaAST.isSymbol(resolved(sig.parameter))) next.push(sig.type)\n          }',
     '',
   ),
   edit(
@@ -99,7 +99,7 @@ export default [
   edit(
     'H4: sourceAsts drops path.ast fallback needed by Compile.expr',
     '../src/compileRows.ts',
-    'return found.length > 0 ? found : Option.toArray(path.ast)',
+    'return found.length > 0 ? found : ofPath(path)',
     'return found',
   ),
 

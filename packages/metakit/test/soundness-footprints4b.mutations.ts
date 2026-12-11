@@ -11,10 +11,10 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
-  // H2: compileScope.ts (HoldPlan-driven Option-keyed list refusal)
+  // H2: passes/held.ts (HoldPlan-driven Option-keyed list refusal)
   edit(
     'H2: printableHoldPlan ignores planFieldIsOption on Keyed HoldPlan row',
-    '../src/compileScope.ts',
+    '../src/passes/held.ts',
     'if (keyedByOptionField(asts, field) || Option.exists(row, r => planFieldIsOption(r, field))) {',
     'if (keyedByOptionField(asts, field)) {',
   ),

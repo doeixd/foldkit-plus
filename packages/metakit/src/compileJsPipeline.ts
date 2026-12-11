@@ -1,9 +1,11 @@
 /**
  * `Compile`'s JavaScript lowering as pipelines: annotate, then lower to a
- * `J.Module`, and `printModulePass` as the ending that prints one. Annotating
- * only marks the phase for now; the lowerers still read the Schemas
- * themselves. A lowerer's `Unlowerable` becomes a `LowerUnsupportedError`
- * inside the pipeline, and `orThrowUnlowerable` turns it back at `Compile`'s door.
+ * `J.Module`, and `printModulePass` as the ending that prints one. A lowerer
+ * reads where the definition holds Options, sets and keyed lists from its
+ * Held fact (`passes/held.ts`), worked out once per annotated definition, and
+ * reads no Schema itself. A lowerer's `Unlowerable` becomes a
+ * `LowerUnsupportedError` inside the pipeline, and `orThrowUnlowerable` turns
+ * it back at `Compile`'s door.
  */
 import { Result } from 'effect'
 import { printModule, type Module } from './compileJs.js'
@@ -28,14 +30,14 @@ const annotate = <Def>(id: string) =>
     run: definition => Result.succeed(Pass.annotate(definition)),
   })
 
-const lower = <Def>(id: string, lowerer: (definition: Def) => Module) => {
+const lower = <Def>(id: string, lowerer: (annotated: Pass.Annotated<Def>) => Module) => {
   const meta: PassMeta = { id, version: 1 }
   return Pass.sync<Pass.Annotated<Def>, Module, LowerUnsupportedError>({
     ...meta,
     kind: 'lower',
-    run: ({ definition }) => {
+    run: annotated => {
       try {
-        return Result.succeed(lowerer(definition))
+        return Result.succeed(lowerer(annotated))
       } catch (error) {
         if (!(error instanceof Unlowerable)) throw error
         return Result.fail(
@@ -58,12 +60,12 @@ export const lowerTransitionPass = lower<AnyTransition>(
   'metakit.js.lowerTransition',
   lowerTransition,
 )
-export const lowerMachinePass = lower<AnyMachine>('metakit.js.lowerMachine', definition =>
-  lowerMachine(definition),
+export const lowerMachinePass = lower<AnyMachine>('metakit.js.lowerMachine', annotated =>
+  lowerMachine(annotated),
 )
 export const lowerMachineClientPass = lower<AnyMachine>(
   'metakit.js.lowerMachineClient',
-  definition => lowerMachine(definition, { clientOnly: true }),
+  annotated => lowerMachine(annotated, { clientOnly: true }),
 )
 export const lowerExprPass = lower<Node>('metakit.js.lowerExpr', lowerExpression)
 

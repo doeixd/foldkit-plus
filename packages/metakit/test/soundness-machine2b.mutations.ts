@@ -7,7 +7,7 @@ const tests = ['packages/metakit/test/soundness-machine2b.test.ts']
 const compileLower = '../src/compileLower.ts'
 const compileNode = '../src/compileNode.ts'
 const compileRows = '../src/compileRows.ts'
-const compileScope = '../src/compileScope.ts'
+const heldFact = '../src/passes/held.ts'
 const loweredRows = '../src/loweredRows.ts'
 const machineEach = '../src/machineEach.ts'
 const machineEachFold = '../src/machineEachFold.ts'
@@ -46,7 +46,7 @@ export default [
     edits: [
       {
         file: compileRows,
-        find: '                  const fieldHold =\n                    rowAst === undefined ? Option.none() : compileHoldPlan(rowAst, [field])',
+        find: '                  const fieldHold = planAt(rowAsts, [field])',
         replace: '                  const fieldHold = Option.none()',
       },
     ],
@@ -70,8 +70,8 @@ export default [
     name: 'H2: printableHoldPlan drops row plan on Keyed lists',
     edits: [
       {
-        file: compileScope,
-        find: "      return Option.isNone(row)\n        ? { _tag: 'Keyed', field }\n        : { _tag: 'Keyed', field, row: printableHoldPlan(row.value, at, rowAsts) }",
+        file: heldFact,
+        find: "      return Option.isNone(row)\n        ? { _tag: 'Keyed', field }\n        : { _tag: 'Keyed', field, row: printableHoldPlan(row.value, refuse, rowAsts) }",
         replace: "      return { _tag: 'Keyed', field }",
       },
     ],
@@ -89,13 +89,13 @@ export default [
     tests,
   },
   {
-    name: 'H2: compileLower skips compileHoldPlan for pure Option/nested Option writes',
+    name: 'H2: compileLower skips the hold plan for pure Option/nested Option writes',
     edits: [
       {
         file: compileLower,
-        find: '    const compiledHold = compileHoldPlan(state, write.target)',
+        find: '    const heldByPlan = Option.isSome(at.plan)\n    const stored = Option.match(at.plan, {',
         replace:
-          '    const compiledHold = Option.filter(compileHoldPlan(state, write.target), c => c.hasKeyedOrSet)',
+          '    const plan = write.holds === undefined ? Option.none() : at.plan\n    const heldByPlan = Option.isSome(plan)\n    const stored = Option.match(plan, {',
       },
     ],
     tests,

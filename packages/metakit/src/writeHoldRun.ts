@@ -32,6 +32,8 @@ export type Holds =
 /** What a write records of where its value holds keyed lists, declared sets, or Options: the lowerable keyed plan (where any), `hold` for the step, and optional `shift` for lifting without an outer state Schema. */
 export interface WriteHolds {
   readonly plan?: Holds | undefined
+  /** The whole hold plan `hold` runs, which `Compile` lowers so the page holds what the step holds. */
+  readonly held?: HoldPlan | undefined
   readonly hold: (value: unknown, previous?: unknown, state?: unknown, absent?: boolean) => unknown
   readonly shift?: ((prefix: ReadonlyArray<string>) => WriteHolds) | undefined
 }

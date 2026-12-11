@@ -76,12 +76,12 @@ export default [
   mutation(
     'H2: compileLower drops astHoldsSet refusal check',
     'compileLower.ts',
-    `    if (astHoldsSet(leaf)) refuse(atScope, 'a write to a declared set')`,
-    `    void leaf`,
+    `    if (at.holdsSet) refuse(atScope, 'a write to a declared set')`,
+    `    void at`,
   ),
   mutation(
     'H2: astHoldsSet fails to detect setListOf declarations',
-    'compileScope.ts',
+    'passes/held.ts',
     `    if (Option.isSome(setListOf(ast))) return true`,
     `    if (Option.isSome(setListOf(ast))) return false`,
   ),

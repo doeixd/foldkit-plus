@@ -59,22 +59,22 @@ export default [
     '',
   ),
   edit(
-    'H3: lowerExpression stubs optionSteps instead of walking root Schema',
+    'H3: lowerExpression stubs the Option steps instead of walking root Schema',
     '../src/compileLower.ts',
-    '    optionSteps: (segments, path) => resolveExprPath(scope, segments, path).options,',
-    '    optionSteps: segments => Array<boolean>(segments.length + 1).fill(false),',
+    '    read: (segments, path) => held.read(segments, path, refuser(scope)),',
+    '    read: (segments, path) => ({ ...held.read(segments, path, refuser(scope)), options: Array<boolean>(segments.length + 1).fill(false) }),',
   ),
   edit(
-    'H3: lowerExpression stubs rootAst instead of walking root Schema',
+    'H3: lowerExpression stubs the read places instead of walking root Schema',
     '../src/compileLower.ts',
-    '    rootAst: (segments, path) => resolveExprPath(scope, segments, path).leaf,',
-    '    rootAst: () => [],',
+    '    read: (segments, path) => held.read(segments, path, refuser(scope)),',
+    '    read: (segments, path) => ({ ...held.read(segments, path, refuser(scope)), leaf: [] }),',
   ),
   edit(
     'H3: lowerExpression silently accepts unschematized paths instead of refusing Unlowerable',
-    '../src/compileScope.ts',
-    '      return refuse(\n        currentScope,\n        `the path "${Path.format(segments)}" has no root Schema; build it with Path.from or Expr.in`,\n      )',
-    '      result = { options: Array<boolean>(segments.length + 1).fill(false), leaf: [] }',
+    '../src/passes/held.ts',
+    '        return refuse(\n          `the path "${Path.format(segments)}" has no root Schema; build it with Path.from or Expr.in`,\n        )',
+    '        result = { options: Array<boolean>(segments.length + 1).fill(false), leaf: [] }',
   ),
 
   // H4: Pairs.commutes disjoint-fields rejects writes modifying any part of a declared key

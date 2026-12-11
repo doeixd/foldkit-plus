@@ -4,64 +4,36 @@
  * `Option` fields written by `patch`, together with the list-source helpers
  * shared with `compileNode.ts`.
  */
-import { Option, SchemaAST } from 'effect'
+import { Option } from 'effect'
 import * as J from './compileJs.js'
 import {
-  astHoldsSet,
-  expandAst,
   fresh,
   hoist,
-  keyedByOptionField,
-  listElementAsts,
   optSetHelper,
-  printableHoldPlan,
   refuse,
+  refuser,
   temp,
   use,
   useStructured,
-  walkAstOptions,
   type Scope,
 } from './compileScope.js'
 import { pinOf } from './keyedPin.js'
-import type { StructuredKey } from './keySelection.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import * as Node from './node.js'
-import { keyDeclarationOfAst } from './ops/arrKeyed.js'
-import { present } from './schemaAdmits.js'
-import { compileHoldPlan } from './writeHoldsOf.js'
-
-/** Whether an expression is definitely a keyed list of one declaration, may be a scalar keyed list at runtime, or is never keyed. */
-export type KeyedSource =
-  | { readonly kind: 'none' }
-  | {
-      readonly kind: 'declared'
-      readonly field: string
-      readonly structured: StructuredKey | undefined
-    }
-  | { readonly kind: 'maybe' }
-
-const NONE_KEYED: KeyedSource = { kind: 'none' }
-const MAYBE_KEYED: KeyedSource = { kind: 'maybe' }
-
-const nonNullLeafAsts = (asts: ReadonlyArray<SchemaAST.AST>): ReadonlyArray<SchemaAST.AST> =>
-  expandAst(asts).flatMap(present)
-
-const keyedFromAsts = (scope: Scope, asts: ReadonlyArray<SchemaAST.AST>): KeyedSource => {
-  const nonNull = nonNullLeafAsts(asts)
-  if (nonNull.length === 0) return NONE_KEYED
-  const decls = nonNull.map(keyDeclarationOfAst)
-  const found = decls.filter((decl): decl is NonNullable<typeof decl> => decl !== undefined)
-  if (found.length === 0) return NONE_KEYED
-  const first = found[0]!
-  const uniform =
-    found.length === nonNull.length &&
-    found.every(decl => decl.field === first.field && decl.structured === first.structured)
-  if (uniform) return { kind: 'declared', field: first.field, structured: first.structured }
-  if (found.some(decl => decl.structured !== undefined)) {
-    return refuse(scope, 'a union mixing a structured keyed list with another list')
-  }
-  return MAYBE_KEYED
-}
+import {
+  astHoldsSet,
+  keyedByOptionField,
+  keyedFromAsts,
+  listElementAsts,
+  MAYBE_KEYED,
+  NONE_KEYED,
+  ofPath,
+  planAt,
+  printableHoldPlan,
+  walkAstOptions,
+  type KeyedSource,
+  type Places,
+} from './passes/held.js'
 
 const mergeKeyedSources = (
   scope: Scope,
@@ -91,17 +63,13 @@ const mergeKeyedSources = (
   return MAYBE_KEYED
 }
 
-/** Whether `asts` may hold any keyed list (through Option, unions, or Suspend). */
-export const astMayBeKeyed = (asts: ReadonlyArray<SchemaAST.AST>): boolean =>
-  nonNullLeafAsts(asts).some(member => keyDeclarationOfAst(member) !== undefined)
-
 /** Unified keyed-list classification of `node` across structs, tuples, arrays, records, Options, unions, and nested rows. */
 export const keyedSourceOf = (scope: Scope, node: Node.Node): KeyedSource =>
   Node.$match(node, {
     Lit: (): KeyedSource => NONE_KEYED,
     Opaque: (): KeyedSource => NONE_KEYED,
     Path: (path): KeyedSource => {
-      const fromAst = keyedFromAsts(scope, sourceAsts(scope, path))
+      const fromAst = keyedFromAsts(refuser(scope), sourceAsts(scope, path))
       if (fromAst.kind !== 'none') return fromAst
       return path.bound === undefined && scope.mayBeKeyed(path.segments, path)
         ? MAYBE_KEYED
@@ -141,26 +109,26 @@ export const keyedSourceOf = (scope: Scope, node: Node.Node): KeyedSource =>
         return keyedSourceOf(scope, Node.rowsSource(rows.over))
       }
       if (rows.fold.id === 'find') {
-        return keyedFromAsts(scope, sourceAsts(scope, rows))
+        return keyedFromAsts(refuser(scope), sourceAsts(scope, rows))
       }
       return NONE_KEYED
     },
   })
 
 /** The Schema ASTs of an expression, walking paths, conditionals, record projections, and list operations. */
-export const sourceAsts = (scope: Scope, node: Node.Node): ReadonlyArray<SchemaAST.AST> =>
+export const sourceAsts = (scope: Scope, node: Node.Node): Places =>
   Node.$match(node, {
     Lit: () => [],
     Opaque: () => [],
     Path: path => {
       if (path.bound === undefined) {
-        const found = scope.rootAst(path.segments, path)
-        return found.length > 0 ? found : Option.toArray(path.ast)
+        const found = scope.read(path.segments, path).leaf
+        return found.length > 0 ? found : ofPath(path)
       }
       const element = scope.elementAsts.get(path.bound)
       return element === undefined
-        ? Option.toArray(path.ast)
-        : walkAstOptions(scope, element, path.segments).leaf
+        ? ofPath(path)
+        : walkAstOptions(refuser(scope), element, path.segments).leaf
     },
     If: ({ then, otherwise }) => [...sourceAsts(scope, then), ...sourceAsts(scope, otherwise)],
     Match: ({ cases, otherwise }) => [
@@ -202,7 +170,7 @@ export const sourceAsts = (scope: Scope, node: Node.Node): ReadonlyArray<SchemaA
 const overElement = (
   scope: Scope,
   binder: Node.Binder,
-  rowAsts: ReadonlyArray<SchemaAST.AST>,
+  rowAsts: Places,
   body: (inner: Scope) => J.Js,
 ): J.Js => {
   const element = fresh(scope.unit, 'e')
@@ -292,23 +260,18 @@ export const lowerRows = (
               J.list(
                 rows.set.map(([field, value]) => {
                   const walked =
-                    rowAsts.length > 0 ? walkAstOptions(inner, rowAsts, [field]) : undefined
+                    rowAsts.length > 0
+                      ? walkAstOptions(refuser(inner), rowAsts, [field])
+                      : undefined
                   if (walked !== undefined && astHoldsSet(walked.leaf)) {
                     return refuse(inner, 'a write to a declared set')
                   }
                   const lowered = lower(inner, value)
-                  const rowAst =
-                    rowAsts.length === 0
-                      ? undefined
-                      : rowAsts.length === 1
-                        ? rowAsts[0]!
-                        : new SchemaAST.Union(rowAsts)
-                  const fieldHold =
-                    rowAst === undefined ? Option.none() : compileHoldPlan(rowAst, [field])
+                  const fieldHold = planAt(rowAsts, [field])
                   if (Option.isSome(fieldHold)) {
                     const printed = printableHoldPlan(
-                      fieldHold.value.plan,
-                      inner,
+                      fieldHold.value,
+                      refuser(inner),
                       walked?.leaf ?? [],
                     )
                     return J.invoke(use(unit, 'hold'), [

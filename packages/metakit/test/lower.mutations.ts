@@ -214,7 +214,7 @@ export default [
     edits: [
       {
         file: lower,
-        find: '        const printed = printableHoldPlan(holdPlan, atScope, leaf)',
+        find: '        const printed = printableHoldPlan(holdPlan, refuser(atScope), leaf)',
         replace:
           "        const printed: import('./lowered.js').Plan = { _tag: 'Fields', fields: [] }",
       },
@@ -247,10 +247,10 @@ export default [
     name: 'a fold or an append through a union field reads an array',
     edits: [
       {
-        file: compileRows,
-        find: "  if (found.some(decl => decl.structured !== undefined)) {\n    return refuse(scope, 'a union mixing a structured keyed list with another list')\n  }\n  return MAYBE_KEYED",
+        file: '../src/passes/held.ts',
+        find: "  if (found.some(decl => decl.structured !== undefined)) {\n    return refuse('a union mixing a structured keyed list with another list')\n  }\n  return MAYBE_KEYED",
         replace:
-          "  if (found.some(decl => decl.structured !== undefined)) {\n    return refuse(scope, 'a union mixing a structured keyed list with another list')\n  }\n  return NONE_KEYED",
+          "  if (found.some(decl => decl.structured !== undefined)) {\n    return refuse('a union mixing a structured keyed list with another list')\n  }\n  return NONE_KEYED",
       },
     ],
     tests,

@@ -40,14 +40,14 @@ export default [
   ),
   edit(
     'H2: printableHoldPlan stops refusing structured keyed Rec.make fields',
-    '../src/compileScope.ts',
-    "      if (structured) {\n        return refuse(at, 'a write constructing a structured keyed list; hold it with Keyed.make')\n      }",
+    '../src/passes/held.ts',
+    "      if (structured) {\n        return refuse('a write constructing a structured keyed list; hold it with Keyed.make')\n      }",
     '      if (false) {}',
   ),
   edit(
     'H2: printableHoldPlan stops refusing Option-keyed Rec.make fields',
-    '../src/compileScope.ts',
-    '      if (keyedByOptionField(asts, field) || Option.exists(row, r => planFieldIsOption(r, field))) {\n        return refuse(at, `a write to a keyed list keyed by an Option field "${field}"`)\n      }',
+    '../src/passes/held.ts',
+    '      if (keyedByOptionField(asts, field) || Option.exists(row, r => planFieldIsOption(r, field))) {\n        return refuse(`a write to a keyed list keyed by an Option field "${field}"`)\n      }',
     '      if (false) {}',
   ),
   edit(

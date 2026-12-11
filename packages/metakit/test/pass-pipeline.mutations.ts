@@ -100,8 +100,8 @@ export default [
     edits: [
       {
         file: js,
-        find: 'definition => lowerMachine(definition, { clientOnly: true })',
-        replace: 'definition => lowerMachine(definition)',
+        find: 'annotated => lowerMachine(annotated, { clientOnly: true })',
+        replace: 'annotated => lowerMachine(annotated)',
       },
     ],
     tests,
