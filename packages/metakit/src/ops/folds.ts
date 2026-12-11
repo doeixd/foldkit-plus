@@ -15,6 +15,7 @@
 import { Option, type SchemaAST } from 'effect'
 import { Absent } from '../absent.js'
 import * as Node from '../node.js'
+import { kernelFold } from '../nodeTree.js'
 import { readable } from '../path.js'
 import { isHeldList, type HeldList } from '../pathStore.js'
 import { compileHoldPlan, elementAstOfList, nodeListAst } from '../writeHoldsOf.js'
@@ -85,34 +86,35 @@ const fold = (
   combine: Combine,
   fromPinned: FromPinned = selecting,
   writes = false,
-): Node.Fold => ({
-  id,
-  evaluate: (rows, source, env, run, foreign) => {
-    if (isHeldList(source)) {
-      const probed = probe(rows, source, env, run, foreign ?? {}, combine, fromPinned)
-      if (Option.isSome(probed)) return probed.value
-    }
-    return Elements.$match(elementsOf(rows, source), {
-      Value: ({ value }) => value,
-      // An absent key reads as null, and so do related rows a row does not hold.
-      Absent: () => null,
-      Held: ({ elements, whole }) => {
-        if (!whole)
-          return new Node.Refusal({
-            reason: 'unsupported',
-            at: at(rows),
-            detail: 'the environment holds some of the related rows, and evaluation needs all',
-          })
-        const result = combine(rows, elements, answersBy(rows, elements, env, run), foreign ?? {})
-        // A list held other than as an array stays so: unchanged it is the list given, changed it is rebuilt.
-        if (!writes || !isHeldList(source) || !Array.isArray(result)) return result
-        return result === elements ? source : source.rebuild(result)
-      },
-    })
-  },
-  judge: (rows, partialEnv, reader, lookup, foreign) =>
-    partialRows(combine, rows, partialEnv, reader, lookup, foreign, writes),
-})
+): Node.Fold =>
+  kernelFold({
+    id,
+    evaluate: (rows, source, env, run, foreign) => {
+      if (isHeldList(source)) {
+        const probed = probe(rows, source, env, run, foreign ?? {}, combine, fromPinned)
+        if (Option.isSome(probed)) return probed.value
+      }
+      return Elements.$match(elementsOf(rows, source), {
+        Value: ({ value }) => value,
+        // An absent key reads as null, and so do related rows a row does not hold.
+        Absent: () => null,
+        Held: ({ elements, whole }) => {
+          if (!whole)
+            return new Node.Refusal({
+              reason: 'unsupported',
+              at: at(rows),
+              detail: 'the environment holds some of the related rows, and evaluation needs all',
+            })
+          const result = combine(rows, elements, answersBy(rows, elements, env, run), foreign ?? {})
+          // A list held other than as an array stays so: unchanged it is the list given, changed it is rebuilt.
+          if (!writes || !isHeldList(source) || !Array.isArray(result)) return result
+          return result === elements ? source : source.rebuild(result)
+        },
+      })
+    },
+    judge: (rows, partialEnv, reader, lookup, foreign) =>
+      partialRows(combine, rows, partialEnv, reader, lookup, foreign, writes),
+  })
 
 /** `any` is `bool.or` of the passes (`decisive` true), `every` is `bool.and` (false). */
 const quantifier =

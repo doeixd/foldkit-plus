@@ -38,7 +38,8 @@ import type { Expr } from './path.js'
 /**
  * Cardinality of a relation from parent to child rows, as declared. No reader
  * assumes it: evaluation, the prover, the judge and SQL read every related row
- * the slot holds, however many the label allows (#755).
+ * the slot holds, however many the label allows, since no Schema holds the
+ * slot and nothing checks the rows against the label.
  */
 export type Cardinality = 'one' | 'optional' | 'many'
 

@@ -71,17 +71,29 @@ export default [
     name: 'the one decision knows a fold the kernel does not have',
     ...skip(
       '../src/nodeTree.ts',
-      'return known.has(id)',
-      "return known.has(id) || id.startsWith('m')",
+      'if (!known.has(id)) {',
+      "if (!known.has(id) && !id.startsWith('m')) {",
     ),
   },
   {
     name: 'the one decision refuses a fold the kernel has',
-    ...skip('../src/nodeTree.ts', 'return known.has(id)', 'return known.has(id) && id !== "keep"'),
+    ...skip(
+      '../src/nodeTree.ts',
+      'if (!known.has(id)) {',
+      'if (!known.has(id) || id === "keep") {',
+    ),
+  },
+  {
+    name: 'the one decision accepts a kernel name with a reading the kernel did not build',
+    ...skip('../src/nodeTree.ts', 'return built.has(rows.fold)', 'return known.has(id)'),
   },
   {
     name: 'the refusal does not name the fold',
-    ...skip('../src/nodeTree.ts', 'at: `rows.${id}`,', "at: 'rows',"),
+    ...skip(
+      '../src/nodeTree.ts',
+      'at: `rows.${id}`,\n        detail: `the fold "${id}" is not',
+      'at: \'rows\',\n        detail: `the fold "${id}" is not',
+    ),
   },
   {
     name: 'the wire names a fold of its own beside the kernel',

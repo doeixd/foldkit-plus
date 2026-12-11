@@ -26,7 +26,7 @@ holds<Equals<typeof countFold, Node.Fold>>()
 holds<Equals<(typeof Node.rowsFolds)[number], Node.RowsFold>>()
 holds<Equals<ReturnType<typeof Node.unknownFold>, Option.Option<Node.Refusal>>>()
 
-// A fold of one's own is a `Node.Fold`: its id and both halves of its reading.
+// A fold of one's own has the type `Node.Fold` (its id and both halves of its reading); at run time the constructor refuses it, since the kernel did not build it.
 const custom: Node.Fold = {
   id: 'count',
   evaluate: (_rows, _source, _env, _at) => null,

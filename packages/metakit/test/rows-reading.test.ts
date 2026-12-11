@@ -9,6 +9,7 @@ import { anyFold, Arr, countFold, keepFold, Node, Path, Verdict } from '@doeixd/
 import * as Artifact from '@doeixd/metakit/artifact'
 import { evalNode, judgeNode, residualizeNode, settleNode, wrap } from '@doeixd/metakit/build'
 import { countOfWritten } from '../src/abstract/lists.js'
+import { kernelFold } from '../src/nodeTree.js'
 import { folds } from '../src/ops/folds.js'
 
 const Item = Schema.Struct({ ok: Schema.Boolean })
@@ -59,11 +60,12 @@ describe('Rows holds its fold (decision 30)', () => {
   })
 
   it('dispatches evalNode, judgeNode, and residualizeNode through rows.fold and keeps it across mapRows', () => {
-    const custom: Node.Fold = {
+    // Recorded as the kernel's, as its own constructors do: a fold made elsewhere is refused.
+    const custom: Node.Fold = kernelFold({
       id: 'any',
       evaluate: () => 'custom-eval',
       judge: (_rows, _env, reader) => reader.value(true),
-    }
+    })
     const node = Node.Rows({
       fold: custom,
       over: Node.RowsOver.List({ list: Node.Lit({ value: [] }) }),

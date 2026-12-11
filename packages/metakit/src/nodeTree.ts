@@ -146,7 +146,7 @@ export type RowsOver = Data.TaggedEnum<{
   Related: {
     readonly of: Node
     readonly relation: string
-    /** The relation's declared cardinality, kept through rewrites and artifacts; no reader bounds the rows by it (#755). */
+    /** The relation's declared cardinality, kept through rewrites and artifacts; no reader bounds the rows by it, since nothing checks the rows held against it. */
     readonly cardinality?: 'one' | 'optional' | 'many'
   }
 }>
@@ -216,23 +216,50 @@ export const { Lit, Path, Call, If, Match, Opaque, $match, $is } = constructors
 
 const known: ReadonlySet<string> = new Set(rowsFolds) // state: `rowsFolds` as a set, built once and never written
 
+// state: the folds the kernel built, by identity; each is added once, where it is made, and none is removed.
+const built: WeakSet<Fold> = /* @__PURE__ */ new WeakSet()
+
 /**
- * What every reader answers for a `Rows` node whose fold is not one of the
- * kernel's `rowsFolds`: a refusal naming the fold, never the fold's own
- * reading, which no reader was written for. `Fold.id` is closed in the
- * types, so only a cast reaches it. The same decision is the constructor's
- * throw and, for a node built around the constructor, evaluation's refusal,
- * the artifact's and the key's failure and SQL's.
+ * `fold`, recorded as one the kernel built, so `unknownFold` accepts it.
+ * Only the kernel's own fold constructors call it; it is not exported from
+ * `node.ts`. The record travels with each fold, so no reader imports the
+ * table of folds.
+ */
+export const kernelFold = <F extends Fold>(fold: F): F => {
+  built.add(fold)
+  return fold
+}
+
+/**
+ * What every reader answers for a `Rows` node whose fold is not one the
+ * kernel built: a fold named outside `rowsFolds`, or one that carries a
+ * kernel name but was made elsewhere (a spread of a kernel fold with
+ * another reading), so its reading need not be the one its name stands
+ * for. It is a refusal naming the fold, never the fold's own reading. Every
+ * reader names a fold by its id alone (the key, the artifact and so the
+ * hash, SQL), so a second reading under one id would give two terms one
+ * key. Only a cast or a hand-built fold reaches it. The same decision is
+ * the constructor's throw and, for a node built around the constructor,
+ * evaluation's refusal, the artifact's and the key's failure and SQL's.
  */
 export const unknownFold = (rows: Rows): Option.Option<Refusal> => {
   const id = String(rows.fold.id)
-  return known.has(id)
+  if (!known.has(id)) {
+    return Option.some(
+      new Refusal({
+        reason: 'unsupported',
+        at: `rows.${id}`,
+        detail: `the fold "${id}" is not one of the kernel's folds (${rowsFolds.join(', ')}), and the set is closed; build the node from one of them`,
+      }),
+    )
+  }
+  return built.has(rows.fold)
     ? Option.none()
     : Option.some(
         new Refusal({
           reason: 'unsupported',
           at: `rows.${id}`,
-          detail: `the fold "${id}" is not one of the kernel's folds (${rowsFolds.join(', ')}), and the set is closed; build the node from one of them`,
+          detail: `the fold "${id}" was not built by the kernel, so its reading need not be the kernel's "${id}"; build the node from the kernel's fold`,
         }),
       )
 }

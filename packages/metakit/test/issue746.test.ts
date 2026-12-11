@@ -1,14 +1,17 @@
 /**
- * #746 (K39): the folds a `Rows` node may hold are the kernel's ten. A fold
- * outside them, put in by a cast, is refused at definition (the `Rows`
- * constructor) and, where a node was forged around the constructor, by every
- * reader with the one answer `Node.unknownFold` gives: evaluation, partial
- * evaluation and judgement, the artifact (and so its hash), the node key and
- * SQL. None of them runs the fold's own reading.
+ * #746 (K39): the folds a `Rows` node may hold are the ones the kernel
+ * built. A fold outside the kernel's ten names, put in by a cast, or one that
+ * carries a kernel name with a reading of its own (a spread of a kernel fold),
+ * is refused at definition (the `Rows` constructor) and, where a node was
+ * forged around the constructor, by every reader with the one answer
+ * `Node.unknownFold` gives: evaluation, partial evaluation and judgement, the
+ * artifact (and so its hash), the node key and SQL. None of them runs the
+ * fold's own reading. A forged reading under a kernel name would otherwise
+ * share the kernel fold's key and hash while evaluating differently.
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, countFold, Node, Path, Verdict } from '@doeixd/metakit'
+import { anyFold, Arr, Node, Path, Verdict } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import {
   evalNode,
@@ -31,35 +34,52 @@ const $ = Path.forEnv({ items: Schema.Array(Item), row: Owner })
 const Lines = Relation.make('Line.owner', Line)
 
 let ran = 0
-// A fold of one's own with an id the kernel does not have: `Fold.id` is closed in the types, so a cast names it.
-const mapFold = {
-  id: 'map' as never,
+const reading = {
   evaluate: () => {
     ran++
-    return 'saw the elements'
+    return true
   },
   judge: () => {
     ran++
     throw new Error('the fold judged itself')
   },
-} as Node.Fold
+}
+// A fold of one's own with an id the kernel does not have: `Fold.id` is closed in the types, so a cast names it.
+const mapFold = { id: 'map' as never, ...reading } as Node.Fold
+// A kernel id with another reading: `any` over no element is true here, false in the kernel.
+const ownAny: Node.Fold = { ...anyFold, ...reading }
 
-const forged = (node: Node.Node): Node.Rows => {
+const forged = (node: Node.Node, fold: Node.Fold): Node.Rows => {
   if (!Node.$is('Rows')(node)) throw new Error('not a Rows node')
-  return { ...node, fold: mapFold }
+  return { ...node, fold }
 }
 
-const overList = forged(toNode(Arr.any($.items, each => each.ok)))
-const overRelated = forged(toNode(Relation.any($.row, Lines, each => each.open)))
+const cases = [
+  {
+    name: 'a fold outside the kernel',
+    fold: mapFold,
+    id: 'map',
+    says: /"map" is not one of the kernel's.*any, every, count/,
+  },
+  {
+    name: 'a kernel name with a reading of its own',
+    fold: ownAny,
+    id: 'any',
+    says: /"any" was not built by the kernel/,
+  },
+] as const
 
-// Not thrown here: where a mutant accepts the fold, the tests below fail, not the collection.
-const detail = Option.match(Node.unknownFold(overList), {
-  onNone: () => 'the fold was accepted',
-  onSome: refusal => refusal.detail,
-})
+describe.each(cases)('$name (#746)', ({ fold, id, says }) => {
+  const overList = forged(toNode(Arr.any($.items, each => each.ok)), fold)
+  const overRelated = forged(toNode(Relation.any($.row, Lines, each => each.open)), fold)
 
-describe('a fold outside the kernel (#746)', () => {
-  it('is refused where a Rows node is defined, naming the fold and the ones there are', () => {
+  // Not thrown here: where a mutant accepts the fold, the tests below fail, not the collection.
+  const detail = Option.match(Node.unknownFold(overList), {
+    onNone: () => 'the fold was accepted',
+    onSome: refusal => refusal.detail,
+  })
+
+  it('is refused where a Rows node is defined, naming the fold', () => {
     const parts = {
       over: overList.over,
       where: overList.where,
@@ -67,10 +87,10 @@ describe('a fold outside the kernel (#746)', () => {
       set: overList.set,
       binder: overList.binder,
     }
-    expect(() => Node.Rows({ fold: mapFold, ...parts })).toThrow(/"map" is not one of the kernel's/)
-    expect(() => Node.Rows({ fold: mapFold, ...parts })).toThrow(/any, every, count/)
-    expect(() => Arr.rowsOver(mapFold, Node.Lit({ value: [] }), { binder: parts.binder })).toThrow(
-      /"map"/,
+    expect(detail).toMatch(says)
+    expect(() => Node.Rows({ fold, ...parts })).toThrow(says)
+    expect(() => Arr.rowsOver(fold, Node.Lit({ value: [] }), { binder: parts.binder })).toThrow(
+      says,
     )
     expect(() =>
       Node.mapRows(
@@ -78,33 +98,23 @@ describe('a fold outside the kernel (#746)', () => {
         each => each,
         each => each,
       ),
-    ).toThrow(/"map"/)
-  })
-
-  it('is accepted for each of the kernel ids, and with a reading of its own', () => {
-    expect(Object.keys(folds).sort()).toEqual([...Node.rowsFolds].sort())
-    for (const id of Node.rowsFolds) {
-      const node = Node.Rows({ ...overList, fold: folds[id] })
-      expect(Option.isNone(Node.unknownFold(node))).toBe(true)
-    }
-    const own: Node.Fold = { ...countFold, evaluate: () => 7 }
-    const node = Node.Rows({ ...overList, fold: own })
-    expect(evalNode(node, { items: [] })).toBe(7)
-    expect(Option.isNone(Node.unknownFold(node))).toBe(true)
+    ).toThrow(says)
   })
 
   it('is refused by evaluation, with a refusal that names it', () => {
     ran = 0
-    const result = evalNode(overList, { items: [{ ok: true }] })
-    expect(Node.isRefusal(result) && result.reason).toBe('unsupported')
-    expect(Node.isRefusal(result) && result.at).toBe('rows.map')
-    expect(Node.isRefusal(result) && result.detail).toBe(detail)
+    for (const env of [{ items: [] }, { items: [{ ok: true }] }]) {
+      const result = evalNode(overList, env)
+      expect(Node.isRefusal(result) && result.reason).toBe('unsupported')
+      expect(Node.isRefusal(result) && result.at).toBe(`rows.${id}`)
+      expect(Node.isRefusal(result) && result.detail).toBe(detail)
+    }
     expect(ran).toBe(0)
   })
 
   it('is refused by judgement and by partial evaluation, whatever the environment holds', () => {
     ran = 0
-    for (const env of [{}, { items: [{ ok: true }] }]) {
+    for (const env of [{}, { items: [] }, { items: [{ ok: true }] }]) {
       const settled = settleNode(overList, env)
       expect(Settled.$is('Known')(settled) && refusalDetail(settled.value)).toBe(detail)
       const verdict = judgeNode(overList, env)
@@ -143,12 +153,33 @@ describe('a fold outside the kernel (#746)', () => {
     expect(Result.isFailure(overAList) && overAList.failure.reason).toBe(detail)
     expect(ran).toBe(0)
   })
+})
 
-  it('is not an artifact on the wire either', async () => {
+describe('the kernel folds (#746)', () => {
+  const overList = toNode(Arr.any($.items, each => each.ok))
+  if (!Node.$is('Rows')(overList)) throw new Error('not a Rows node')
+
+  it('are accepted, each under its own id, and so is a node decoded from the wire', async () => {
+    expect(Object.keys(folds).sort()).toEqual([...Node.rowsFolds].sort())
+    for (const id of Node.rowsFolds) {
+      const node = Node.Rows({ ...overList, fold: folds[id] })
+      expect(Option.isNone(Node.unknownFold(node))).toBe(true)
+    }
+    const expr = wrap<typeof Env.Type, boolean>(overList)
+    const decoded = await Effect.runPromise(
+      Artifact.decodeExpr(await Effect.runPromise(Artifact.encodeExpr(expr)), {
+        env: { items: Schema.Array(Item), row: Owner },
+        result: Schema.Boolean,
+      }),
+    )
+    const node = toNode(decoded)
+    expect(Node.$is('Rows')(node) && Option.isNone(Node.unknownFold(node))).toBe(true)
+    expect(evalNode(node, { items: [] })).toBe(false)
+  })
+
+  it('are not an artifact on the wire under a name of their own', async () => {
     const encoded = await Effect.runPromise(
-      Artifact.encodeExpr(
-        wrap<typeof Env.Type, boolean>(toNode(Arr.any($.items, each => each.ok))),
-      ),
+      Artifact.encodeExpr(wrap<typeof Env.Type, boolean>(overList)),
     )
     const tampered = {
       ...encoded,

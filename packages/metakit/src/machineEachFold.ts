@@ -14,6 +14,7 @@ import { Option, Result, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import { uncertainAncestorPrefixes } from './footprint.js'
 import * as Node from './node.js'
+import { kernelFold } from './nodeTree.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { formatValue } from './ops/format.js'
 import { makeOp } from './ops/rec.js'
@@ -177,67 +178,71 @@ const listElements = (source: unknown): ReadonlyArray<unknown> | undefined =>
 
 /** Guard fold for `Machine.each`: see module documentation. */
 export const eachGuardFold = (keyField: string): Node.Fold =>
-  Object.assign(
-    {
-      id: 'any' as const,
-      evaluate: (
-        rows: Node.Rows,
-        source: unknown,
-        env: unknown,
-        run: (node: Node.Node, env: unknown) => unknown,
-      ) => {
-        const where = Option.getOrUndefined(rows.where)
-        if (where === undefined || !Node.$is('If')(where)) {
-          return anyFold.evaluate(rows, source, env, run)
-        }
-        if (isHeldList(source)) {
-          const pin = source.pinOf(rows)
-          if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
-            const key = source.keyOf(run(pin.value.value, env))
-            if (Option.isSome(key)) {
-              const found = source.get(key.value)
-              if (Option.isNone(found)) return false
-              return run(where.then, withEach(env, found.value, rows.binder))
+  kernelFold(
+    Object.assign(
+      {
+        id: 'any' as const,
+        evaluate: (
+          rows: Node.Rows,
+          source: unknown,
+          env: unknown,
+          run: (node: Node.Node, env: unknown) => unknown,
+        ) => {
+          const where = Option.getOrUndefined(rows.where)
+          if (where === undefined || !Node.$is('If')(where)) {
+            return anyFold.evaluate(rows, source, env, run)
+          }
+          if (isHeldList(source)) {
+            const pin = source.pinOf(rows)
+            if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
+              const key = source.keyOf(run(pin.value.value, env))
+              if (Option.isSome(key)) {
+                const found = source.get(key.value)
+                if (Option.isNone(found)) return false
+                return run(where.then, withEach(env, found.value, rows.binder))
+              }
             }
           }
-        }
-        if (source === null || source === undefined) return null
-        if (Node.isRefusal(source)) return source
-        const elements = listElements(source)
-        if (elements === undefined) return Node.illTyped('rows.any', 'a list', source)
-        let matched: unknown
-        let matchCount = 0
-        let matchRefusal: Node.Refusal | undefined
-        for (const element of elements) {
-          const hit = run(where.cond, withEach(env, element, rows.binder))
-          if (Node.isRefusal(hit)) {
-            matchRefusal ??= hit
-            continue
-          }
-          if (hit === true) {
-            matchCount++
-            if (matchCount === 1) {
-              matched = element
-            } else {
-              const dupKey =
-                element !== null && typeof element === 'object' && Object.hasOwn(element, keyField)
-                  ? (element as Readonly<Record<string, unknown>>)[keyField]
-                  : undefined
-              return new Node.Refusal({
-                reason: 'duplicate-key',
-                at: 'keyed',
-                detail: `two rows hold the key ${typeof dupKey === 'string' ? JSON.stringify(dupKey) : String(dupKey)} on field "${keyField}"`,
-              })
+          if (source === null || source === undefined) return null
+          if (Node.isRefusal(source)) return source
+          const elements = listElements(source)
+          if (elements === undefined) return Node.illTyped('rows.any', 'a list', source)
+          let matched: unknown
+          let matchCount = 0
+          let matchRefusal: Node.Refusal | undefined
+          for (const element of elements) {
+            const hit = run(where.cond, withEach(env, element, rows.binder))
+            if (Node.isRefusal(hit)) {
+              matchRefusal ??= hit
+              continue
+            }
+            if (hit === true) {
+              matchCount++
+              if (matchCount === 1) {
+                matched = element
+              } else {
+                const dupKey =
+                  element !== null &&
+                  typeof element === 'object' &&
+                  Object.hasOwn(element, keyField)
+                    ? (element as Readonly<Record<string, unknown>>)[keyField]
+                    : undefined
+                return new Node.Refusal({
+                  reason: 'duplicate-key',
+                  at: 'keyed',
+                  detail: `two rows hold the key ${typeof dupKey === 'string' ? JSON.stringify(dupKey) : String(dupKey)} on field "${keyField}"`,
+                })
+              }
             }
           }
-        }
-        if (matchRefusal !== undefined) return matchRefusal
-        if (matchCount === 0) return false
-        return run(where.then, withEach(env, matched, rows.binder))
+          if (matchRefusal !== undefined) return matchRefusal
+          if (matchCount === 0) return false
+          return run(where.then, withEach(env, matched, rows.binder))
+        },
+        judge: anyFold.judge,
       },
-      judge: anyFold.judge,
-    },
-    { [EACH_GUARD_KEY]: keyField },
+      { [EACH_GUARD_KEY]: keyField },
+    ),
   )
 
 const writeRowFields = (
@@ -490,53 +495,55 @@ export const eachPatchFold = (
     return written
   }
 
-  return Object.assign(
-    {
-      id: 'patch' as const,
-      evaluate: (
-        rows: Node.Rows,
-        source: unknown,
-        env: unknown,
-        run: (node: Node.Node, env: unknown) => unknown,
-      ) => {
-        if (isHeldList(source)) {
-          const pin = source.pinOf(rows)
-          if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
-            const key = source.keyOf(run(pin.value.value, env))
-            if (Option.isSome(key)) {
-              const found = source.get(key.value)
-              if (Option.isNone(found)) return source
-              const next = patchElement(found.value, env, rows, run)
-              if (Node.isRefusal(next)) return next
-              return next === found.value ? source : source.replace(key.value, next)
+  return kernelFold(
+    Object.assign(
+      {
+        id: 'patch' as const,
+        evaluate: (
+          rows: Node.Rows,
+          source: unknown,
+          env: unknown,
+          run: (node: Node.Node, env: unknown) => unknown,
+        ) => {
+          if (isHeldList(source)) {
+            const pin = source.pinOf(rows)
+            if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
+              const key = source.keyOf(run(pin.value.value, env))
+              if (Option.isSome(key)) {
+                const found = source.get(key.value)
+                if (Option.isNone(found)) return source
+                const next = patchElement(found.value, env, rows, run)
+                if (Node.isRefusal(next)) return next
+                return next === found.value ? source : source.replace(key.value, next)
+              }
             }
           }
-        }
-        if (source === null || source === undefined) return null
-        if (Node.isRefusal(source)) return source
-        const elements = listElements(source)
-        if (elements === undefined) return Node.illTyped('rows.patch', 'a list', source)
-        const where = Option.getOrUndefined(rows.where)
-        let changed = false
-        const out: Array<unknown> = []
-        for (const element of elements) {
-          const passed =
-            where === undefined ? true : run(where, withEach(env, element, rows.binder))
-          if (Node.isRefusal(passed)) return passed
-          if (passed !== true) {
-            out.push(element)
-            continue
+          if (source === null || source === undefined) return null
+          if (Node.isRefusal(source)) return source
+          const elements = listElements(source)
+          if (elements === undefined) return Node.illTyped('rows.patch', 'a list', source)
+          const where = Option.getOrUndefined(rows.where)
+          let changed = false
+          const out: Array<unknown> = []
+          for (const element of elements) {
+            const passed =
+              where === undefined ? true : run(where, withEach(env, element, rows.binder))
+            if (Node.isRefusal(passed)) return passed
+            if (passed !== true) {
+              out.push(element)
+              continue
+            }
+            const next = patchElement(element, env, rows, run)
+            if (Node.isRefusal(next)) return next
+            changed ||= next !== element
+            out.push(next)
           }
-          const next = patchElement(element, env, rows, run)
-          if (Node.isRefusal(next)) return next
-          changed ||= next !== element
-          out.push(next)
-        }
-        if (!changed) return source
-        return isHeldList(source) ? source.rebuild(out) : out
+          if (!changed) return source
+          return isHeldList(source) ? source.rebuild(out) : out
+        },
+        judge: patchFold.judge,
       },
-      judge: patchFold.judge,
-    },
-    { [EACH_PATCH_KEY]: detail },
+      { [EACH_PATCH_KEY]: detail },
+    ),
   )
 }

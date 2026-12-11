@@ -118,9 +118,9 @@ export default [
     edits: [
       {
         file: fold,
-        find: '            if (matchCount === 1) {\n              matched = element\n            } else {',
+        find: '              if (matchCount === 1) {\n                matched = element\n              } else {',
         replace:
-          '            if (matchCount >= 1) {\n              matched = element\n            } else {',
+          '              if (matchCount >= 1) {\n                matched = element\n              } else {',
       },
     ],
     tests,

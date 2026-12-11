@@ -252,7 +252,8 @@ export const shapes = {
   /**
    * The rows related to a row under a relation declared `'one'` or
    * `'optional'`, held whole with several rows: no Schema describes the
-   * related slot, so a reader must not assume the label's bound (#755).
+   * related slot, so a reader must not assume the label's bound: the
+   * label is a declaration nothing checks against the rows held.
    * A test draws a relation of each of `cardinalities`.
    */
   relatedBeyondAssumed: {
