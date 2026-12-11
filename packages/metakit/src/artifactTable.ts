@@ -17,6 +17,7 @@ import {
 import { checkArity, checkCaseLabels, copyLiteral, resolveLimits } from './artifactWire.js'
 import { canonical, type Digest, type Hashable, Unhashable } from './hash.js'
 import * as Node from './node.js'
+import { ownerOf } from './nodeTree.js'
 import { format as formatPath } from './path.js'
 
 /** The table of some roots: entries, each entry's hash, and the index of each root in the order given. */
@@ -275,6 +276,14 @@ export const tableWith = (
                 return yield* new UnsupportedNodeError({
                   nodeTag: 'Rows',
                   detail: unknown.value.detail,
+                })
+              }
+              const owner = ownerOf(rows.fold)
+              if (Option.isSome(owner)) {
+                // Its name would decode to the kernel fold, which reads differently: as an `Opaque` node, it has no artifact.
+                return yield* new UnsupportedNodeError({
+                  nodeTag: 'Opaque',
+                  detail: `the fold "${rows.fold.id}" of ${owner.value} reads by a function of its own, which no artifact can carry`,
                 })
               }
               const inner = [...scope, rows.binder]

@@ -16,7 +16,8 @@ export { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 // ---------------------------------------------------------------------------
 
 /**
- * A node or literal value lies outside the portable subset: an `Opaque` node, a
+ * A node or literal value lies outside the portable subset: an `Opaque` node or
+ * a fold that reads by a function of its own (`Machine.each`'s, `'Opaque'`), a
  * literal such as `NaN` or a function (`'Lit'`), a bound read outside its fold
  * (`'Path'`), or a fold the kernel does not have (`'Rows'`).
  */

@@ -9,12 +9,16 @@
  *   `oneWriter` see a keyed patch), evaluates write RHS expressions before
  *   checking nullable/union ancestors for exact `Unwritable` refusals, and
  *   applies the row Schema's hold plan to the resulting fields.
+ *
+ * Their names do not say their readings, so both are recorded with `ownFold`:
+ * the node key names each by its identity, and no artifact carries them, since
+ * a decoded name would read as the kernel fold.
  */
 import { Option, Result, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import { uncertainAncestorPrefixes } from './footprint.js'
 import * as Node from './node.js'
-import { kernelFold } from './nodeTree.js'
+import { ownFold } from './nodeTree.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { formatValue } from './ops/format.js'
 import { makeOp } from './ops/rec.js'
@@ -178,7 +182,8 @@ const listElements = (source: unknown): ReadonlyArray<unknown> | undefined =>
 
 /** Guard fold for `Machine.each`: see module documentation. */
 export const eachGuardFold = (keyField: string): Node.Fold =>
-  kernelFold(
+  ownFold(
+    'Machine.each',
     Object.assign(
       {
         id: 'any' as const,
@@ -495,7 +500,8 @@ export const eachPatchFold = (
     return written
   }
 
-  return kernelFold(
+  return ownFold(
+    'Machine.each',
     Object.assign(
       {
         id: 'patch' as const,

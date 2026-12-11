@@ -230,15 +230,34 @@ export const kernelFold = <F extends Fold>(fold: F): F => {
   return fold
 }
 
+// state: the folds built under a kernel name with a reading of their own, by identity, each with its owner; added once where made.
+const owned: WeakMap<Fold, string> = /* @__PURE__ */ new WeakMap()
+
+/**
+ * `fold`, recorded as one `owner` built under a kernel name with a reading
+ * of its own (`Machine.each`'s guard and patch), so `unknownFold` accepts
+ * it. Its name does not say its reading, so the node key names it by its
+ * identity and no artifact carries it (`ownerOf`).
+ */
+export const ownFold = <F extends Fold>(owner: string, fold: F): F => {
+  owned.set(fold, owner)
+  return fold
+}
+
+/** Who built `fold` with a reading of its own (`ownFold`); none for the kernel's folds. */
+export const ownerOf = (fold: Fold): Option.Option<string> =>
+  Option.fromUndefinedOr(owned.get(fold))
+
 /**
  * What every reader answers for a `Rows` node whose fold is not one the
  * kernel built: a fold named outside `rowsFolds`, or one that carries a
  * kernel name but was made elsewhere (a spread of a kernel fold with
  * another reading), so its reading need not be the one its name stands
- * for. It is a refusal naming the fold, never the fold's own reading. Every
- * reader names a fold by its id alone (the key, the artifact and so the
- * hash, SQL), so a second reading under one id would give two terms one
- * key. Only a cast or a hand-built fold reaches it. The same decision is
+ * for. It is a refusal naming the fold, never the fold's own reading. The
+ * key, the artifact and so the hash, and SQL name a kernel fold by its id
+ * alone, so a second reading under one id would give two terms one key; a
+ * fold recorded by `ownFold` is keyed by its identity and has no artifact.
+ * Only a cast or a hand-built fold reaches it. The same decision is
  * the constructor's throw and, for a node built around the constructor,
  * evaluation's refusal, the artifact's and the key's failure and SQL's.
  */
@@ -253,7 +272,7 @@ export const unknownFold = (rows: Rows): Option.Option<Refusal> => {
       }),
     )
   }
-  return built.has(rows.fold)
+  return built.has(rows.fold) || owned.has(rows.fold)
     ? Option.none()
     : Option.some(
         new Refusal({

@@ -1,0 +1,29 @@
+/**
+ * #756 mutations: a fold with a reading of its own under a kernel name is
+ * accepted, keyed by its identity, and given no artifact.
+ */
+const tests = ['packages/metakit/test/issue756.test.ts']
+
+const skip = (file: string, find: string, replace: string) => ({
+  edits: [{ file, find, replace }],
+  tests,
+})
+
+export default [
+  {
+    name: 'the node key names a fold of its own by its id alone',
+    ...skip('../src/nodeKey.ts', 'Option.isSome(ownerOf(rows.fold)) ?', 'false ?'),
+  },
+  {
+    name: 'the artifact writes a fold of its own under the kernel name',
+    ...skip('../src/artifactTable.ts', 'if (Option.isSome(owner)) {', 'if (false) {'),
+  },
+  {
+    name: 'a fold of its own is recorded as a kernel fold',
+    ...skip('../src/nodeTree.ts', '  owned.set(fold, owner)\n', '  built.add(fold)\n'),
+  },
+  {
+    name: 'no fold has an owner',
+    ...skip('../src/nodeTree.ts', 'Option.fromUndefinedOr(owned.get(fold))', 'Option.none()'),
+  },
+]

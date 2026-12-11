@@ -4,6 +4,7 @@ import { foreignName, isForeign, type AnyOp } from './nodeOps.js'
 import { isPlainObject } from './plain.js'
 import {
   $match,
+  ownerOf,
   RowsOver,
   relatedSegment,
   unknownFold,
@@ -130,7 +131,9 @@ export const keyWithin = (
       if (Option.isSome(unknown)) throw new Error(`[metakit] Node.key: ${unknown.value.detail}`)
       const inner = [...scope, rows.binder]
       const body = (part: Node): string => keyWithin(part, inner, distinguishSet)
-      return `rows.${rows.fold.id}(${RowsOver.$match(rows.over, {
+      // A fold with a reading of its own is named by its identity, as an `Opaque` node's function is.
+      const own = Option.isSome(ownerOf(rows.fold)) ? `#${identityOf(rows.fold)}` : ''
+      return `rows.${rows.fold.id}${own}(${RowsOver.$match(rows.over, {
         List: ({ list }) => at(list),
         Related: ({ of, relation }) => `${at(of)}${JSON.stringify(relatedSegment(relation))}`,
       })};${Option.match(rows.where, { onNone: () => '', onSome: body })};${Option.match(
