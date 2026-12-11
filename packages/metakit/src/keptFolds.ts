@@ -41,6 +41,13 @@ import {
   sumFold,
 } from './ops/folds.js'
 
+/** A least or greatest value (null where no row gives one) in the form its spec asks for. */
+const extremeOf = <Row>(
+  spec: KeptMinSpec<Row> | KeptMaxSpec<Row>,
+  value: number | null,
+): Option.Option<number> | number | null =>
+  spec.nullable === true ? value : Option.fromNullOr(value)
+
 /** Evaluate a `FoldSpec` afresh through the kernel's reference fold (`ops/folds.ts`). */
 export const evaluateFold = <Row, Out>(
   spec: FoldSpec<Row, Out>,
@@ -84,11 +91,11 @@ export const evaluateFold = <Row, Out>(
     Count: c => runFold(countFold, { where: c.where }),
     Min: m => {
       const res = runFold(minFold, { where: m.where, value: m.value })
-      return Node.isRefusal(res) ? res : Option.fromNullOr(res as number | null)
+      return Node.isRefusal(res) ? res : extremeOf(m, res as number | null)
     },
     Max: m => {
       const res = runFold(maxFold, { where: m.where, value: m.value })
-      return Node.isRefusal(res) ? res : Option.fromNullOr(res as number | null)
+      return Node.isRefusal(res) ? res : extremeOf(m, res as number | null)
     },
     Every: e => runFold(everyFold, { where: e.where }),
     Any: a => runFold(anyFold, { where: a.where }),
@@ -147,17 +154,11 @@ export const foldOutcome = <Row, Out>(state: FoldState<Row, Out>): KeptOutcome<O
         : keptValue(c.count)) as KeptOutcome<Out>,
     Min: m => {
       if (m.refusals.size > 0) return keptRefused(entryAt(m.refusals, 0)[2] as Node.Refusal)
-      const entry = m.order.min()
-      return keptValue(
-        entry === undefined ? Option.none() : Option.some(entry.value),
-      ) as KeptOutcome<Out>
+      return keptValue(extremeOf(m.spec, m.order.min()?.value ?? null)) as KeptOutcome<Out>
     },
     Max: m => {
       if (m.refusals.size > 0) return keptRefused(entryAt(m.refusals, 0)[2] as Node.Refusal)
-      const entry = m.order.max()
-      return keptValue(
-        entry === undefined ? Option.none() : Option.some(entry.value),
-      ) as KeptOutcome<Out>
+      return keptValue(extremeOf(m.spec, m.order.max()?.value ?? null)) as KeptOutcome<Out>
     },
     Every: e => {
       if (e.decisiveCount > 0) return keptValue(false) as KeptOutcome<Out>

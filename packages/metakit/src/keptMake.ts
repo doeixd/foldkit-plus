@@ -424,6 +424,7 @@ export const fromExpr = <Env, Out>(
       fold = {
         _tag: 'Min',
         value: valueTerm,
+        nullable: true,
         ...(whereTerm === undefined ? {} : { where: whereTerm }),
       }
       break
@@ -433,6 +434,7 @@ export const fromExpr = <Env, Out>(
       fold = {
         _tag: 'Max',
         value: valueTerm,
+        nullable: true,
         ...(whereTerm === undefined ? {} : { where: whereTerm }),
       }
       break

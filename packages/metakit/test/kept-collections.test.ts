@@ -1,4 +1,4 @@
-import { Equal, Match, Option, Schema } from 'effect'
+import { Equal, Match, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Node, Num, Ord, Path, Str } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
@@ -311,20 +311,12 @@ describe('Kept folds and Arr.sum(Arr.keep(...)) chained by typed RowDeltas', () 
     expect(sSum.fold).toBe(prevSumFold)
     expect(sMin.fold).toBe(prevMinFold)
 
-    const normalizeOption = (o: Kept.KeptOutcome<unknown>): Kept.KeptOutcome<unknown> =>
-      o._tag === 'Value' && Option.isOption(o.value) ? Kept.keptValue(Option.getOrNull(o.value)) : o
-
+    // A keeper built from an expression gives a least or greatest as evaluating does: a number or null.
     const checkAll = () => {
       expectOutcomeEqual(Kept.pipelineOutcome(sSum), evalRef(sumExpr, { lines: rows }))
       expectOutcomeEqual(Kept.pipelineOutcome(sCount), evalRef(countExpr, { lines: rows }))
-      expectOutcomeEqual(
-        normalizeOption(Kept.pipelineOutcome(sMin)),
-        evalRef(minExpr, { lines: rows }),
-      )
-      expectOutcomeEqual(
-        normalizeOption(Kept.pipelineOutcome(sMax)),
-        evalRef(maxExpr, { lines: rows }),
-      )
+      expectOutcomeEqual(Kept.pipelineOutcome(sMin), evalRef(minExpr, { lines: rows }))
+      expectOutcomeEqual(Kept.pipelineOutcome(sMax), evalRef(maxExpr, { lines: rows }))
       expectOutcomeEqual(Kept.pipelineOutcome(sEvery), evalRef(everyExpr, { lines: rows }))
       expectOutcomeEqual(Kept.pipelineOutcome(sAny), evalRef(anyExpr, { lines: rows }))
     }

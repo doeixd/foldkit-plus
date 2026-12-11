@@ -88,8 +88,8 @@ export default [
   ),
   edit(
     'a total of finite reals is kept from its row changes',
-    '      return Option.exists(node.value, integral) ? unwind(node.over.list) : Option.none()',
-    '      return unwind(node.over.list)',
+    '      return Option.exists(node.value, integral) ? unwind(node.over.list, own) : Option.none()',
+    '      return unwind(node.over.list, own)',
     '../src/changeRules.ts',
   ),
   edit(
@@ -190,5 +190,30 @@ export default [
     "            direction === 'up' ? Number(a) <= Number(b) : Number(a) >= Number(b),",
     "            direction === 'up' ? Number(a) >= Number(b) : Number(a) <= Number(b),",
     '../src/propertyChecks.ts',
+  ),
+  // A keeper asks a row term again only of the rows a change names.
+  edit(
+    'a fold whose row terms read what the step writes outside the row is updated by rows',
+    '    if (Option.exists(source, ({ rowTerms }) => rowTerms.some(term => !unwritten(term))))',
+    '    if (false)',
+  ),
+  edit(
+    "a `keep`'s test is not one of the fold's row terms",
+    '      return unwind(list.over.list, [...rowTerms, ...Option.toArray(list.where)])',
+    '      return unwind(list.over.list, rowTerms)',
+    '../src/changeRules.ts',
+  ),
+  edit(
+    "the fold's own test and value are not its row terms",
+    '  const own = [...Option.toArray(node.where), ...Option.toArray(node.value)]',
+    '  const own: ReadonlyArray<Node.Node> = []',
+    '../src/changeRules.ts',
+  ),
+  // A least or greatest kept from an expression is given as evaluating gives it.
+  edit(
+    'a kept least or greatest is always an Option',
+    '  spec.nullable === true ? value : Option.fromNullOr(value)',
+    '  Option.fromNullOr(value)',
+    '../src/keptFolds.ts',
   ),
 ]

@@ -165,30 +165,44 @@ export const rowWise = (write: Written, list: ReadonlyArray<string>): boolean =>
   return fromOwn(write.value.node)
 }
 
+/**
+ * The fold `Kept.fromExpr` keeps: the keyed list it reads through any `keep`s,
+ * and the terms its keeper asks of one row at a time (the fold's test and
+ * value, and each `keep`'s test).
+ */
+export interface KeptSource {
+  readonly list: ReadonlyArray<string>
+  readonly rowTerms: ReadonlyArray<Node.Node>
+}
+
 /** The fold a value is, over a keyed list path through any `keep`s: what `Kept.fromExpr` keeps. */
-export const keptSource = (node: Node.Node): Option.Option<ReadonlyArray<string>> => {
-  const unwind = (list: Node.Node): Option.Option<ReadonlyArray<string>> => {
+export const keptSource = (node: Node.Node): Option.Option<KeptSource> => {
+  const unwind = (
+    list: Node.Node,
+    rowTerms: ReadonlyArray<Node.Node>,
+  ): Option.Option<KeptSource> => {
     if (Node.$is('Rows')(list) && list.fold.id === 'keep' && Node.RowsOver.$is('List')(list.over))
-      return unwind(list.over.list)
+      return unwind(list.over.list, [...rowTerms, ...Option.toArray(list.where)])
     return Node.$is('Path')(list) &&
       list.bound === undefined &&
       declaredKeyOfList(list) !== undefined
-      ? Option.some(list.segments)
+      ? Option.some({ list: list.segments, rowTerms })
       : Option.none()
   }
   if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'arr.count')
-    return node.args.length === 1 ? unwind(node.args[0]!) : Option.none()
+    return node.args.length === 1 ? unwind(node.args[0]!, []) : Option.none()
   if (!Node.$is('Rows')(node) || !Node.RowsOver.$is('List')(node.over)) return Option.none()
+  const own = [...Option.toArray(node.where), ...Option.toArray(node.value)]
   switch (node.fold.id) {
     case 'sum':
       // Only an integer total is the exact total, whatever the order of its rows.
-      return Option.exists(node.value, integral) ? unwind(node.over.list) : Option.none()
+      return Option.exists(node.value, integral) ? unwind(node.over.list, own) : Option.none()
     case 'count':
     case 'min':
     case 'max':
     case 'any':
     case 'every':
-      return unwind(node.over.list)
+      return unwind(node.over.list, own)
     default:
       return Option.none()
   }

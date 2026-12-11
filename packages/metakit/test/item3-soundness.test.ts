@@ -193,6 +193,8 @@ const termsOf = (draw: (below: number) => number) => {
       () => Arr.sum($.lines, row => row.qty),
       () => Arr.sum($.lines, row => Num.mul(row.qty, row.price)),
       () => Arr.count($.lines, row => Ord.gt(row.qty, 3)),
+      () => Arr.min($.lines, row => row.price),
+      () => Arr.max($.lines, row => Num.mul(row.qty, row.price)),
       () => Num.rem($.a, 2),
       () => Num.add($.a, $.b),
       () => $.t,
@@ -221,6 +223,8 @@ const termsOf = (draw: (below: number) => number) => {
   }
   return { num, truth }
 }
+
+const priced = Arr.keep($.lines, row => Ord.gt(row.price, 0))
 
 /** The named terms each item 3 and item 21 clause is about, beside the generated ones. */
 const named: ReadonlyArray<Expr.Expr<State, unknown>> = [
@@ -253,6 +257,20 @@ const named: ReadonlyArray<Expr.Expr<State, unknown>> = [
   Num.mul(Num.add(v, $.t), 2),
   Eq.is($.u, $.a),
   Eq.is(Num.rem(v, 2), 0),
+  // A least and a greatest, which a keeper must give as evaluating does: a number or null.
+  Arr.min($.lines, row => row.qty),
+  Arr.max(priced, row => row.price),
+  // Folds whose row terms read their own list outside the row.
+  Arr.count(
+    Arr.keep($.lines, row =>
+      Ord.gt(
+        row.qty,
+        Arr.min($.lines, other => other.qty),
+      ),
+    ),
+  ),
+  Arr.max($.lines, row => Num.add(row.qty, Arr.count($.lines))),
+  Arr.any($.lines, row => Ord.gt(row.qty, Arr.count($.lines))),
 ]
 
 const stateOf = (draw: (below: number) => number): State => {
@@ -291,12 +309,10 @@ const inputOf = (draw: (below: number) => number): Input => ({
   ru: [0.2, 1, 'b', null][draw(4)],
 })
 
-/** An outcome as text: a value (an `Option` read as its value or null), or a refusal's reason. */
+/** An outcome as text: a value in the form it is given, or a refusal's reason. */
 const outcome = (read: () => unknown): string => {
   try {
-    const value = read()
-    const plain = Option.isOption(value) ? Option.getOrNull(value) : value
-    return JSON.stringify(plain, (_, v) => (Object.is(v, -0) ? '-0' : v))
+    return JSON.stringify(read(), (_, v) => (Object.is(v, -0) ? '-0' : v))
   } catch (error) {
     if (Node.isRefusal(error)) return `refused: ${error.reason}`
     throw error

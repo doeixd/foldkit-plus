@@ -113,6 +113,8 @@ export interface KeptMinSpec<Row> {
   readonly _tag: 'Min'
   readonly value: RowTerm<Row, number | null>
   readonly where?: RowTerm<Row, boolean | null> | undefined
+  /** Give the answer as `Arr.min` evaluates, a number or `null`, not an `Option`: what `Kept.fromExpr` builds. */
+  readonly nullable?: true | undefined
   readonly _out?: Option.Option<number>
 }
 
@@ -121,6 +123,8 @@ export interface KeptMaxSpec<Row> {
   readonly _tag: 'Max'
   readonly value: RowTerm<Row, number | null>
   readonly where?: RowTerm<Row, boolean | null> | undefined
+  /** Give the answer as `Arr.max` evaluates, a number or `null`, not an `Option`: what `Kept.fromExpr` builds. */
+  readonly nullable?: true | undefined
   readonly _out?: Option.Option<number>
 }
 

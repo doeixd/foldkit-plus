@@ -480,21 +480,29 @@ export const planPair = <R>(
     }
 
     // Kept from the row changes of its list, where every write changes the list row by row.
-    const delta = Option.flatMap(keptSource(derived), list =>
-      reaching.every(write => rowWise(write, list))
-        ? Option.some(
-            Plan.Update({
-              change: Change.Rows({ list }),
-              // An integer total is exact only for rows the Schema holds to integers.
-              receipt:
-                Node.$is('Rows')(derived) && derived.fold.id === 'sum'
-                  ? step.schemas
-                  : emptyReceipt,
-            }),
-          )
-        : Option.none(),
+    const source = Option.filter(keptSource(derived), ({ list }) =>
+      reaching.every(write => rowWise(write, list)),
     )
-    if (Option.isSome(delta)) return answer(delta.value, 'rules')
+    // A keeper asks a row term again only of the rows a change names, so a term that
+    // reads what the step writes outside its row (the list itself, through another
+    // fold) would answer for every other row from the state before the step.
+    if (Option.exists(source, ({ rowTerms }) => rowTerms.some(term => !unwritten(term))))
+      return evaluate(
+        Reason.Reaches({
+          detail:
+            "the fold asks each row about what the step writes outside the row, so one changed row can change every row's answer",
+        }),
+      )
+    if (Option.isSome(source))
+      return answer(
+        Plan.Update({
+          change: Change.Rows({ list: source.value.list }),
+          // An integer total is exact only for rows the Schema holds to integers.
+          receipt:
+            Node.$is('Rows')(derived) && derived.fold.id === 'sum' ? step.schemas : emptyReceipt,
+        }),
+        'rules',
+      )
 
     // The change of each written path carried through the value's operators.
     const shift = Option.flatMap(

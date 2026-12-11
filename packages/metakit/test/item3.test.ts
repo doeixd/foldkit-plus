@@ -10,6 +10,8 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import * as Change from '@doeixd/metakit/change'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Keyed from '@doeixd/metakit/keyed'
+import * as Kept from '@doeixd/metakit/kept'
+import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 
 const Small = Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 }))
@@ -91,6 +93,38 @@ const evaluationsAcross = <I, E>(
   })
   expect(next).toEqual(Expr.eval(derived, after))
   return { plan, evaluations }
+}
+
+/**
+ * `derived` after one step from `state`, following its plan as a runtime does:
+ * an update by rows moved by the keeper `Kept.fromExpr` builds, fed the
+ * step's row changes of `lines`.
+ */
+const followedByRows = <I, E>(
+  transition: Transition.Transition<State, I, E>,
+  derived: Expr.Expr<State, unknown>,
+  state: State,
+  input: I,
+): unknown => {
+  const stepped = Result.getOrThrow(Machine.stepObserved(transition, state, input))
+  return Change.next(planOf(transition, derived, ById), {
+    held: Expr.eval(derived, state),
+    before: { state, input },
+    evaluate: () => Expr.eval(derived, stepped.state),
+    rows: () => {
+      const { pipeline } = Kept.fromExpr(derived)
+      const entries = state.lines.toArray().map(line => [line.id, line] as const)
+      const deltas = Kept.deltasFromObserved(
+        ['lines'],
+        state.lines,
+        stepped.state.lines,
+        stepped.writes,
+      )
+      const start = Kept.initPipeline(pipeline, entries, state)
+      const out = Kept.pipelineOutcome(Kept.stepPipeline(start, deltas).state)
+      return out._tag === 'Value' ? out.value : out
+    },
+  })
 }
 
 const Bump = Transition.make({
@@ -593,6 +627,91 @@ describe('a total over keyed rows under a write to one row', () => {
       ),
     )
     expect(plan._tag).toBe('Evaluate')
+  })
+
+  it('evaluates a fold whose row terms read its own list outside the row', () => {
+    const Insert = Transition.make({
+      state: State,
+      input: ById,
+      apply: ({ state, input }) => [
+        Transition.insert(state.lines, { id: input.id, qty: 0, price: 0 }),
+      ],
+    })
+    const Remove = Transition.make({
+      state: State,
+      input: ById,
+      apply: ({ state, input }) => [Transition.remove(state.lines, input.id)],
+    })
+    const bars: State = {
+      ...s0,
+      lines: Keyed.make(Lines, [
+        { id: 'a', qty: 1, price: 1 },
+        { id: 'b', qty: 5, price: 1 },
+      ]),
+    }
+    const evaluated = <E>(
+      transition: Transition.Transition<State, { readonly id: string }, E>,
+      value: Expr.Expr<State, unknown>,
+    ) => {
+      expect(planOf(transition, value, ById), Expr.show(value)).toMatchObject({
+        _tag: 'Evaluate',
+        reason: { _tag: 'Reaches', detail: expect.stringContaining('outside the row') },
+      })
+      const after = Result.getOrThrow(Transition.step(transition, bars, { id: 'a' })).state
+      expect(followedByRows(transition, value, bars, { id: 'a' })).toEqual(Expr.eval(value, after))
+    }
+    const least = Arr.min($.lines, row => row.qty)
+    // A `keep` measuring each row against the least: one row's change moves the bar for all.
+    evaluated(Bump, Arr.count(Arr.keep($.lines, row => Ord.gt(row.qty, least))))
+    // The fold's own `where`, and its value.
+    evaluated(
+      Bump,
+      Arr.count($.lines, row => Ord.gt(row.qty, least)),
+    )
+    evaluated(
+      Remove,
+      Arr.max($.lines, row => Num.add(row.qty, Arr.count($.lines))),
+    )
+    evaluated(
+      Insert,
+      Arr.every($.lines, row => Ord.lt(row.qty, Arr.count($.lines))),
+    )
+    // A read of a list the step leaves alone stays an update by rows.
+    expect(
+      kind(
+        planOf(
+          Bump,
+          Arr.sum($.lines, row => Num.add(row.qty, $.a)),
+          ById,
+        ),
+      ),
+    ).toBe('Update Rows')
+  })
+
+  it('moves a least or greatest by its rows to what evaluating gives: a number, or null over no rows', () => {
+    const Remove = Transition.make({
+      state: State,
+      input: ById,
+      apply: ({ state, input }) => [Transition.remove(state.lines, input.id)],
+    })
+    const one: State = { ...s0, lines: Keyed.make(Lines, [{ id: 'a', qty: 3, price: 1 }]) }
+    const above = Arr.keep($.lines, row => Ord.gt(row.qty, 2))
+    for (const value of [
+      Arr.max($.lines, row => row.qty),
+      Arr.min($.lines, row => row.qty),
+      Arr.min(above, row => row.qty),
+    ]) {
+      expect(kind(planOf(Remove, value, ById)), Expr.show(value)).toBe('Update Rows')
+      for (const [state, id] of [
+        [s0, 'a'],
+        [one, 'a'],
+      ] as const) {
+        const after = Result.getOrThrow(Transition.step(Remove, state, { id })).state
+        expect(followedByRows(Remove, value, state, { id }), Expr.show(value)).toEqual(
+          Expr.eval(value, after),
+        )
+      }
+    }
   })
 
   it('answers recompute for a total of finite reals', () => {
