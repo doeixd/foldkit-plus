@@ -71,4 +71,20 @@ export default [
     survives:
       'pnpm mutate edits the modules a test imports, in memory; this test reads the source file from disk and so never sees the edit. Checked by hand on 2026-12-11: the same line written to compileRows.ts on disk turns "compileRows.ts reads no Schema for held forms itself" red',
   },
+  {
+    name: 'Machine.each holds a row field by a plan of its own, not the one its write carries',
+    edits: [
+      {
+        file: '../src/machineEachFold.ts',
+        find: 'own === undefined ? compileHoldPlan',
+        replace: 'true ? compileHoldPlan',
+      },
+      {
+        file: '../src/machineEachSubstitute.ts',
+        find: '    const hold = write.holds\n',
+        replace: '    const hold = undefined\n',
+      },
+    ],
+    tests,
+  },
 ]

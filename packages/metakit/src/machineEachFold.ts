@@ -8,7 +8,7 @@
  * - `eachPatchFold` preserves `id: 'patch'` (so `wayOf`, `stepObserved` and
  *   `oneWriter` see a keyed patch), evaluates write RHS expressions before
  *   checking nullable/union ancestors for exact `Unwritable` refusals, and
- *   applies the row Schema's hold plan to the resulting fields.
+ *   holds the resulting fields by their plans (`fieldHoldsOf`).
  *
  * Their names do not say their readings, so both are recorded with `ownFold`:
  * the node key names each by its identity, and no artifact carries them, since
@@ -25,9 +25,11 @@ import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
 import { isHeldList, readAt } from './pathStore.js'
 import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
+import type { HeldWrite } from './passes/held.js'
 import type * as Transition from './transitionShape.js'
 import { Refused, Why } from './transitionStep.js'
 import { holdWrite, type WriteHolds } from './writeHoldRun.js'
+import { containsKeyedOrSet } from './writeHolds.js'
 import { compileHoldPlan, type CompiledHold } from './writeHoldsOf.js'
 
 /** Symbol carrying the key field on `eachGuardFold` so `Compile` recognizes and lowers it faithfully. */
@@ -54,14 +56,29 @@ export interface EachPatchPlan {
   readonly emits: ReadonlyArray<EachEmitSpec>
 }
 
-/** Per-field compiled hold plans for `fields` of `rowAst`, built from the single Schema-driven hold plan. */
+/** The plan `write` carries, which the child's own step holds it by and the Held fact reports. */
+const carriedHold = (write: HeldWrite): Option.Option<CompiledHold> =>
+  Option.map(Option.fromUndefinedOr(write.holds ?? write.optionHold), writeHolds => ({
+    plan: writeHolds.held,
+    hasKeyedOrSet: containsKeyedOrSet(writeHolds.held),
+    writeHolds,
+  }))
+
+/**
+ * The hold plan of each of `fields`. A field the child writes whole is held
+ * by the plan its write carries, so the row and the child's step hold it by
+ * one plan. A field built from writes below it, or from a write of the whole
+ * row, has no write of its own: it is held by `rowAst`'s plan at the field.
+ */
 export const fieldHoldsOf = (
   rowAst: SchemaAST.AST,
   fields: ReadonlyArray<readonly [string, Node.Node]>,
+  writes: ReadonlyArray<HeldWrite>,
 ): ReadonlyMap<string, CompiledHold> => {
   const fieldHolds = new Map<string, CompiledHold>()
   for (const [field] of fields) {
-    const compiled = compileHoldPlan(rowAst, [field])
+    const own = writes.find(write => write.target.length === 1 && write.target[0] === field)
+    const compiled = own === undefined ? compileHoldPlan(rowAst, [field]) : carriedHold(own)
     if (Option.isSome(compiled)) {
       fieldHolds.set(field, compiled.value)
     }

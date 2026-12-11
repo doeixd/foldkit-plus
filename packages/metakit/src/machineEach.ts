@@ -323,7 +323,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
 
   const { fields, writeChecks, writeSteps, steppedFields, orderedWrites, needsWriteOrder } =
     substitute(transition, rowAst, binder, toElement, steppedField, tag)
-  const fieldHolds = fieldHoldsOf(rowAst, fields)
+  const fieldHolds = fieldHoldsOf(rowAst, fields, transition.writes)
 
   // The child's guard is asked only of the addressed row: `and` would pass on
   // a refusal of the guard on another row and refuse the whole step. A held

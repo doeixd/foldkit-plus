@@ -21,7 +21,6 @@ import { present } from './schemaAdmits.js'
 import type { Transition, VariantWrite } from './transitionShape.js'
 import { taggedUnion } from './variantWrite.js'
 import type { WriteHolds } from './writeHolds.js'
-import { compileHoldPlan } from './writeHoldsOf.js'
 
 /** A leaf write recorded in `Tree`, keeping its original index in `transition.writes`. */
 interface IndexedWrite {
@@ -348,11 +347,8 @@ export const substitute = <State>(
         }
       : undefined
     if (check !== undefined) writeChecks.push(check)
-    const compiled = compileHoldPlan(rowAst, write.target)
-    const hold =
-      Option.isSome(compiled) && compiled.value.hasKeyedOrSet
-        ? compiled.value.writeHolds
-        : undefined
+    // The keyed-or-set plan the child's own step holds this write by.
+    const hold = write.holds
     if (check !== undefined || hold !== undefined) {
       writeSteps.push({
         index: rhsIndex,

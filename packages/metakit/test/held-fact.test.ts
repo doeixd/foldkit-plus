@@ -333,6 +333,43 @@ describe('the Held fact of a transition', () => {
       }
     }
   })
+
+  it('holds a row field Machine.each writes by the plan the child write carries, not one of its own', () => {
+    const Row = Schema.Struct({ id: Schema.String, tags: Sets.of(Schema.String) })
+    const Rows = Schema.Struct({ rows: Arr.keyed(Row, each => each.id) })
+    const Tag = Transition.make({
+      state: Row,
+      input: Schema.Struct({ tags: Schema.Array(Schema.String) }),
+      apply: ({ state, input }) => [Transition.set(state.tags, input.tags)],
+    })
+    const [write] = Tag.writes
+    if (write?.holds === undefined) throw new Error('the write to a declared set carries no plan')
+    const carried = write.holds
+    let held = 0
+    const counted: typeof Tag = {
+      ...Tag,
+      writes: [
+        {
+          ...write,
+          holds: {
+            ...carried,
+            hold: (value, previous, state, absent) => {
+              held++
+              return carried.hold(value, previous, state, absent)
+            },
+          },
+        },
+      ],
+    }
+    const lifted = Machine.each(
+      Path.from(Rows).rows,
+      Machine.make({ state: Row, transitions: { Tag: counted } }),
+    ).transitions.Tag
+    const state = Schema.decodeUnknownSync(Rows)({ rows: [{ id: 'a', tags: new Set() }] })
+    const next = Transition.step(lifted, state, { id: 'a', tags: ['x'] })
+    expect(Result.isSuccess(next)).toBe(true)
+    expect(held).toBeGreaterThan(0)
+  })
 })
 
 describe('an annotated definition', () => {
