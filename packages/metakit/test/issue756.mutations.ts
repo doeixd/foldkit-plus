@@ -20,10 +20,14 @@ export default [
   },
   {
     name: 'a fold of its own is recorded as a kernel fold',
-    ...skip('../src/nodeTree.ts', '  owned.set(fold, owner)\n', '  built.add(fold)\n'),
+    ...skip(
+      '../src/nodeTree.ts',
+      'built.set(fold, Option.some(owner))',
+      'built.set(fold, Option.none())',
+    ),
   },
   {
     name: 'no fold has an owner',
-    ...skip('../src/nodeTree.ts', 'Option.fromUndefinedOr(owned.get(fold))', 'Option.none()'),
+    ...skip('../src/nodeTree.ts', 'built.get(fold) ?? Option.none()', 'Option.none()'),
   },
 ]

@@ -216,8 +216,8 @@ export const { Lit, Path, Call, If, Match, Opaque, $match, $is } = constructors
 
 const known: ReadonlySet<string> = new Set(rowsFolds) // state: `rowsFolds` as a set, built once and never written
 
-// state: the folds the kernel built, by identity; each is added once, where it is made, and none is removed.
-const built: WeakSet<Fold> = /* @__PURE__ */ new WeakSet()
+// state: the folds the kernel built, by identity, each with the owner of a reading of its own (none for a kernel fold); each is added once, where it is made, and none is removed.
+const built: WeakMap<Fold, Option.Option<string>> = /* @__PURE__ */ new WeakMap()
 
 /**
  * `fold`, recorded as one the kernel built, so `unknownFold` accepts it.
@@ -226,12 +226,9 @@ const built: WeakSet<Fold> = /* @__PURE__ */ new WeakSet()
  * table of folds.
  */
 export const kernelFold = <F extends Fold>(fold: F): F => {
-  built.add(fold)
+  built.set(fold, Option.none())
   return fold
 }
-
-// state: the folds built under a kernel name with a reading of their own, by identity, each with its owner; added once where made.
-const owned: WeakMap<Fold, string> = /* @__PURE__ */ new WeakMap()
 
 /**
  * `fold`, recorded as one `owner` built under a kernel name with a reading
@@ -240,13 +237,12 @@ const owned: WeakMap<Fold, string> = /* @__PURE__ */ new WeakMap()
  * identity and no artifact carries it (`ownerOf`).
  */
 export const ownFold = <F extends Fold>(owner: string, fold: F): F => {
-  owned.set(fold, owner)
+  built.set(fold, Option.some(owner))
   return fold
 }
 
 /** Who built `fold` with a reading of its own (`ownFold`); none for the kernel's folds. */
-export const ownerOf = (fold: Fold): Option.Option<string> =>
-  Option.fromUndefinedOr(owned.get(fold))
+export const ownerOf = (fold: Fold): Option.Option<string> => built.get(fold) ?? Option.none()
 
 /**
  * What every reader answers for a `Rows` node whose fold is not one the
@@ -272,7 +268,7 @@ export const unknownFold = (rows: Rows): Option.Option<Refusal> => {
       }),
     )
   }
-  return built.has(rows.fold) || owned.has(rows.fold)
+  return built.has(rows.fold)
     ? Option.none()
     : Option.some(
         new Refusal({
