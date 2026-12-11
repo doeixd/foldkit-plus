@@ -111,6 +111,7 @@ it('agrees across reference, prepared and residual evaluation on generated expre
     shapes.untakenBranch,
     shapes.partialList,
     shapes.partialRelated,
+    shapes.relatedBeyondAssumed,
   ])
   for (const { shapes: held } of pairs) drawn.drew(...held)
   expect(drawn.missing(), inspect(drawn.report())).toEqual([])
@@ -237,20 +238,26 @@ const partialOf = (index: number, env: Env) => {
   ])
 }
 
-const segment = Node.relatedSegment(Follows.name)
+const segments = Follows.map(follows => Node.relatedSegment(follows.name))
 
-/** `env`'s owner row with its related rows held without `rows`, without `whole`, or each without `n`, by `index`. */
+/** `env`'s owner row with each relation's rows held without `rows`, without `whole`, or each without `n`, by `index`. */
 const ownerInPart = (index: number, env: Env) => {
-  const slot = new Map(Object.entries(env.owner)).get(segment)
-  const record = new Map(slot !== null && typeof slot === 'object' ? Object.entries(slot) : [])
-  const rows = record.get('rows')
-  const held = [
-    { rows },
-    { whole: record.get('whole') },
-    { rows: Array.isArray(rows) ? rows.map(() => ({})) : rows, whole: record.get('whole') },
-    { rows: Array.isArray(rows) ? rows.slice(0, 1) : rows, whole: false },
-  ][index % 4]
-  return { ...(index % 2 === 0 ? { id: env.owner.id } : {}), [segment]: held }
+  const owner = new Map(Object.entries(env.owner))
+  const inPart = (segment: string) => {
+    const slot = owner.get(segment)
+    const record = new Map(slot !== null && typeof slot === 'object' ? Object.entries(slot) : [])
+    const rows = record.get('rows')
+    return [
+      { rows },
+      { whole: record.get('whole') },
+      { rows: Array.isArray(rows) ? rows.map(() => ({})) : rows, whole: record.get('whole') },
+      { rows: Array.isArray(rows) ? rows.slice(0, 1) : rows, whole: false },
+    ][index % 4]
+  }
+  return {
+    ...(index % 2 === 0 ? { id: env.owner.id } : {}),
+    ...Object.fromEntries(segments.map(segment => [segment, inPart(segment)])),
+  }
 }
 
 it('holds each True and False of Expr.judge over generated predicates to evaluation', () => {
@@ -266,6 +273,7 @@ it('holds each True and False of Expr.judge over generated predicates to evaluat
     shapes.untakenBranch,
     shapes.partialList,
     shapes.partialRelated,
+    shapes.relatedBeyondAssumed,
   ])
   const failures: Array<string> = []
   const counts = { true: 0, false: 0, refused: 0 }

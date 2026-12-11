@@ -5,9 +5,9 @@ import type { LowerCtx } from './lowerTerms.js'
 import { Unsupported, type Term } from './lowerTypes.js'
 
 /**
- * A count, `any` or `every` over the rows a relation reaches, read as integers the model chooses
- * within the relation's cardinality; a fold over a list, unrolled over its elements
- * (`lowerListFold`). Any other fold is undecided.
+ * A count, `any` or `every` over the rows a relation reaches, read as integers the model chooses,
+ * any number of rows whatever the relation's declared cardinality; a fold over a list, unrolled
+ * over its elements (`lowerListFold`). Any other fold is undecided.
  */
 export const lowerRows = (
   ctx: LowerCtx,
@@ -27,9 +27,9 @@ export const lowerRows = (
       total = z3.Int.const(baseKey)
       lengths.set(baseKey, total)
       opaque.set(baseKey, total)
+      // Only `total >= 0`: no Schema holds the related slot, so a declared
+      // cardinality bounds nothing evaluation sees (#755).
       solver.add(total.ge(0))
-      if (over.cardinality === 'one') solver.add(total.eq(1))
-      else if (over.cardinality === 'optional') solver.add(total.le(1))
     }
     const matching = Option.match(rows.where, {
       onNone: () => total,

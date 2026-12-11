@@ -249,6 +249,16 @@ export const shapes = {
       { rows: [{ n: 2 }], whole: false },
     ],
   },
+  /**
+   * The rows related to a row under a relation declared `'one'` or
+   * `'optional'`, held whole with several rows: no Schema describes the
+   * related slot, so a reader must not assume the label's bound (#755).
+   * A test draws a relation of each of `cardinalities`.
+   */
+  relatedBeyondAssumed: {
+    label: 'a related slot holding more rows than a reader assumes',
+    cardinalities: ['one', 'optional', 'many'],
+  },
 } as const
 
 /** One of the `shapes`. */

@@ -35,7 +35,11 @@ import {
 } from './ops/folds.js'
 import type { Expr } from './path.js'
 
-/** Cardinality of a relation from parent to child rows. */
+/**
+ * Cardinality of a relation from parent to child rows, as declared. No reader
+ * assumes it: evaluation, the prover, the judge and SQL read every related row
+ * the slot holds, however many the label allows (#755).
+ */
 export type Cardinality = 'one' | 'optional' | 'many'
 
 /** Referential action when the parent row is deleted. */
@@ -79,7 +83,7 @@ export interface Relation<Row> extends Pipeable.Pipeable {
   readonly name: string
   /** The Schema of a pointing row. */
   readonly row: Schema.Codec<Row>
-  /** Cardinality from parent row to pointing rows (`'one'`, `'optional'`, or `'many'`). */
+  /** Cardinality from parent row to pointing rows, as declared; no reader assumes it (`Cardinality`). */
   readonly cardinality?: Cardinality
   /** Foreign-key field(s) on the child row pointing to the parent. */
   readonly foreignKey?: string | ReadonlyArray<string>

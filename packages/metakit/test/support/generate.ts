@@ -36,10 +36,17 @@ export const Fixture = Schema.Struct({
   // A row holding the rows related to it, which the partial environment holds in part.
   owner: Schema.Struct({ id: Schema.Int }),
 })
-/** The rows pointing at `owner`, held under it. */
-export const Follows = Relation.make('follows', Schema.Struct({ n: Schema.Int }), {
-  cardinality: 'many',
-})
+const Follow = Schema.Struct({ n: Schema.Int })
+/**
+ * The rows pointing at `owner`, held under it, by a relation of each declared
+ * cardinality: every one holds the same rows, so a `'one'` or `'optional'`
+ * relation holds several (row 78's `relatedBeyondAssumed`, #755).
+ */
+export const Follows = shapes.relatedBeyondAssumed.cardinalities.map(cardinality =>
+  Relation.make(cardinality === 'many' ? 'follows' : `follows_${cardinality}`, Follow, {
+    cardinality,
+  }),
+)
 export type Env = typeof Fixture.Type
 type Numeric = Expr.Expr<Env, number | null>
 type Textual = Expr.Expr<Env, string | null>
@@ -92,15 +99,32 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
   const finiteLiterals = valuesForSchema(Schema.Finite, { seed: seed + 1, count: 16 }).values
   const textLiterals = valuesForSchema(Text.schema, { seed: seed + 2, count: 16 }).values
 
+  // How many related rows the current environment holds under each relation.
+  let heldRows = 0
   const environment = (): Env => {
     const picked = pick(envPool)
     const { rows } = pick(related)
+    heldRows = rows.length
     // A full environment holds the complete relation (`whole: true`); partial
     // environments (`whole: false`) are derived by `partialOf` in reader-agreement.
     return {
       ...picked,
-      owner: Relation.withRows(picked.owner, Follows, rows, { whole: true }),
+      owner: Follows.reduce(
+        (owner, follows) => Relation.withRows(owner, follows, rows, { whole: true }),
+        picked.owner,
+      ),
     }
+  }
+  /**
+   * The next relation of `Follows`, marking row 78's shape where it holds more
+   * rows than its label allows. Taken in turn, not drawn, so the seed's draws
+   * (and the corpus built from them) stay as they were.
+   */
+  let turn = 0
+  const follows = () => {
+    const relation = Follows[turn++ % Follows.length]!
+    mark(shapes.relatedBeyondAssumed, relation.cardinality !== 'many' && heldRows > 1)
+    return relation
   }
 
   // The environment and the shapes read of it, for the expression being drawn.
@@ -181,7 +205,7 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
       },
       () => {
         mark(shapes.partialRelated)
-        return Relation.count($.owner, Follows)
+        return Relation.count($.owner, follows())
       },
     ])()
   }
@@ -242,7 +266,7 @@ export const generate = (seed: number, count: number): ReadonlyArray<Generated> 
             () => {
               mark(shapes.partialRelated)
               // A body over related rows reads no other row (`Relation.any`), so not `numeric`.
-              return Relation.any($.owner, Follows, follow => Ord.lt(follow.n, $.int))
+              return Relation.any($.owner, follows(), follow => Ord.lt(follow.n, $.int))
             },
           ]
         : []),

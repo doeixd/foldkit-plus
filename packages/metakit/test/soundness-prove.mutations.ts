@@ -178,4 +178,17 @@ export default [
     '      if (!Number.isSafeInteger(size) || size < 0 || size > MAX_WITNESS_TEXT_LENGTH) {',
     '      if (!Number.isSafeInteger(size) || size < 0) {',
   ),
+  // #755: a declared cardinality bounds no related slot evaluation reads
+  {
+    name: '#755: Z3 lowerRows trusts a relation cardinality as a bound on its rows',
+    edits: [
+      {
+        file: '../src/prove/lowerRows.ts',
+        find: '      solver.add(total.ge(0))\n',
+        replace:
+          "      solver.add(total.ge(0))\n      if (over.cardinality === 'one') solver.add(total.eq(1))\n      else if (over.cardinality === 'optional') solver.add(total.le(1))\n",
+      },
+    ],
+    tests: ['packages/metakit/test/prove-related-cardinality.test.ts'],
+  },
 ]

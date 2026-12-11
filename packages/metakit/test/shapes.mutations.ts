@@ -514,13 +514,25 @@ export default [
     edits: [
       {
         file: './support/generate.ts',
-        find: '        mark(shapes.partialRelated)\n        return Relation.count($.owner, Follows)',
+        find: '        mark(shapes.partialRelated)\n        return Relation.count($.owner, follows())',
         replace: '        return Arr.count($.items)',
       },
       {
         file: './support/generate.ts',
         find: '              mark(shapes.partialRelated)\n',
         replace: '',
+      },
+    ],
+    tests: [test('reader-agreement')],
+  },
+  // #755: the prover took a 'one' or 'optional' relation to hold at most one row.
+  {
+    name: "reader agreement draws only the 'many' relation",
+    edits: [
+      {
+        file: './support/generate.ts',
+        find: '    const relation = Follows[turn++ % Follows.length]!',
+        replace: "    const relation = Follows.find(each => each.cardinality === 'many')!",
       },
     ],
     tests: [test('reader-agreement')],

@@ -146,6 +146,7 @@ export type RowsOver = Data.TaggedEnum<{
   Related: {
     readonly of: Node
     readonly relation: string
+    /** The relation's declared cardinality, kept through rewrites and artifacts; no reader bounds the rows by it (#755). */
     readonly cardinality?: 'one' | 'optional' | 'many'
   }
 }>
