@@ -6,9 +6,17 @@
  * needed), taking and returning a state whose keyed lists are keyed tables
  * (`Held`) and whose `Option`s are plain tagged objects.
  */
+import { Result } from 'effect'
 import type { Held } from './compileHeld.js'
-import { executeModule, printModule, type Module } from './compileJs.js'
-import { lowerExpression, lowerMachine, lowerTransition } from './compileLower.js'
+import { executeModule, type Module } from './compileJs.js'
+import {
+  jsExprPipeline,
+  jsMachineClientPipeline,
+  jsMachinePipeline,
+  printModulePass,
+  jsTransitionPipeline,
+  orThrowUnlowerable,
+} from './compileJsPipeline.js'
 import * as Lowered from './lowered.js'
 import * as LoweredStructured from './loweredStructured.js'
 import type {
@@ -18,6 +26,7 @@ import type {
   SuppliedOf,
   WireMessageOf,
 } from './machineTypes.js'
+import * as Pipeline from './passes/pipeline.js'
 import type { Expr } from './path.js'
 import type { Transition } from './transitionShape.js'
 
@@ -96,7 +105,7 @@ export const isCompiled = (value: unknown): value is Compiled =>
 export const source = (compiled: (...args: never) => unknown): string => {
   if (!isCompiled(compiled))
     throw new Error('[metakit] Compile.source: the function was not made by Compile')
-  return printModule(compiled[ProgramId])
+  return Result.getOrThrow(printModulePass.run(compiled[ProgramId]))
 }
 
 const withProgram = <F extends (...args: never) => unknown>(fn: F, program: Module): F =>
@@ -116,8 +125,7 @@ const withProgram = <F extends (...args: never) => unknown>(fn: F, program: Modu
 export const transition = <State, Input, Emit, Supplied>(
   definition: Transition<State, Input, Emit, Supplied>,
 ): Step<State, Input, Emit, Supplied> => {
-  // cast: the lowering reads a transition's parts whatever its types are
-  const program = lowerTransition(definition as Transition<unknown, unknown, unknown, unknown>)
+  const program = orThrowUnlowerable(Pipeline.runSync(jsTransitionPipeline, definition))
   // cast: executing `program` produces the transition's typed step over `Held` values
   const step = executeModule(program, Lowered, LoweredStructured) as Step<
     State,
@@ -139,7 +147,12 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
   definition: Machine<State, Transitions>,
 ): MachineStep<State, Transitions> => {
   // cast: the lowering reads a machine's parts whatever its types are
-  const program = lowerMachine(definition as Machine<unknown, Readonly<Record<string, unknown>>>)
+  const program = orThrowUnlowerable(
+    Pipeline.runSync(
+      jsMachinePipeline,
+      definition as Machine<unknown, Readonly<Record<string, unknown>>>,
+    ),
+  )
   // cast: executing `program` produces the machine's typed step over `Held` values
   const step = executeModule(program, Lowered, LoweredStructured) as MachineStep<State, Transitions>
   return withProgram(step, program)
@@ -155,9 +168,12 @@ export const machineClient = <State, Transitions extends Readonly<Record<string,
   definition: Machine<State, Transitions>,
 ): MachineStep<State, ClientTransitions<Transitions>> => {
   // cast: the lowering reads a machine's parts whatever its types are
-  const program = lowerMachine(definition as Machine<unknown, Readonly<Record<string, unknown>>>, {
-    clientOnly: true,
-  })
+  const program = orThrowUnlowerable(
+    Pipeline.runSync(
+      jsMachineClientPipeline,
+      definition as Machine<unknown, Readonly<Record<string, unknown>>>,
+    ),
+  )
   // cast: executing `program` produces the machine's client-only typed step over `Held` values
   const step = executeModule(program, Lowered, LoweredStructured) as MachineStep<
     State,
@@ -168,7 +184,7 @@ export const machineClient = <State, Transitions extends Readonly<Record<string,
 
 /** `expression` as a plain function of its environment: `{ ok: true, value }` or `{ ok: false, refusal }`. */
 export const expr = <Env, A>(expression: Expr<Env, A>): Evaluation<Env, A> => {
-  const program = lowerExpression(expression.node)
+  const program = orThrowUnlowerable(Pipeline.runSync(jsExprPipeline, expression.node))
   // cast: executing `program` evaluates the expression over `Held<Env>`
   const evaluate = executeModule(program, Lowered, LoweredStructured) as Evaluation<Env, A>
   return withProgram(evaluate, program)

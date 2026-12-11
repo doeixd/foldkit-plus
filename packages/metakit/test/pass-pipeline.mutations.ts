@@ -1,0 +1,109 @@
+const tests = ['packages/metakit/test/pass-pipeline.test.ts']
+const pipeline = '../src/passes/pipeline.ts'
+const laws = '../src/passes/laws.ts'
+const js = '../src/compileJsPipeline.ts'
+
+export default [
+  {
+    name: 'runSync goes on past a failing pass',
+    edits: [
+      {
+        file: pipeline,
+        find: 'if (Result.isFailure(output)) return Result.fail(output.failure)\n    current = output.success\n  }\n  return Result.succeed(current as Out)\n}\n\n/** `runSync`',
+        replace:
+          'current = Result.isFailure(output) ? current : output.success\n  }\n  return Result.succeed(current as Out)\n}\n\n/** `runSync`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an effectful trace fails the Effect instead of ending the trace',
+    edits: [
+      {
+        file: pipeline,
+        find: 'Effect.flatMap(Effect.result((pass.run as RunEffect<E, R>)(current)), record)',
+        replace:
+          'Effect.flatMap(Effect.map((pass.run as RunEffect<E, R>)(current), Result.succeed), record)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a synchronous pass after an effectful one loses the effect',
+    edits: [
+      {
+        file: pipeline,
+        find: 'allSync(passes) ? syncPipeline(passes) : effectPipeline(passes)',
+        replace: 'allSync(passes.slice(-1)) ? syncPipeline(passes) : effectPipeline(passes)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pipeline.after finds its anchor by name',
+    edits: [
+      {
+        file: pipeline,
+        find: 'const index = held.indexOf(anchor)',
+        replace:
+          'const index = held.findIndex(pass => pass.meta.id === anchor.meta.id && pass.meta.version === anchor.meta.version)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pipeline.identity leaves out the versions',
+    edits: [
+      {
+        file: pipeline,
+        find: 'pipeline.passes.map(pass => `${pass.meta.id}@${pass.meta.version}`)',
+        replace: 'pipeline.passes.map(pass => pass.meta.id)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a law passes a disagreement',
+    edits: [{ file: laws, find: 'if (Option.isSome(found)) {', replace: 'if (false) {' }],
+    tests,
+  },
+  {
+    name: 'a law does not count a declined case',
+    edits: [{ file: laws, find: '      declined++\n', replace: '' }],
+    tests,
+  },
+  {
+    name: 'agreement takes -0 for 0',
+    edits: [
+      { file: laws, find: 'if (Object.is(a, b)) return true', replace: 'if (a === b) return true' },
+    ],
+    tests,
+  },
+  {
+    name: 'Law.trace blames a stage whose witness belongs to another pass',
+    edits: [{ file: laws, find: 'if (witness.pass !== stage.pass) continue', replace: '' }],
+    tests,
+  },
+  {
+    name: 'the JavaScript lowering lets Unlowerable escape the pipeline',
+    edits: [
+      {
+        file: js,
+        find: 'if (!(error instanceof Unlowerable)) throw error',
+        replace: 'throw error',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the client pipeline lowers every arm',
+    edits: [
+      {
+        file: js,
+        find: 'definition => lowerMachine(definition, { clientOnly: true })',
+        replace: 'definition => lowerMachine(definition)',
+      },
+    ],
+    tests,
+  },
+]
