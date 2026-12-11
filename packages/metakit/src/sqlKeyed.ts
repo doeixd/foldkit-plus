@@ -21,6 +21,7 @@ import {
   type SqlDialect,
   type SqlUnsupportedError,
 } from './sqlPieces.js'
+import { foldRefusal } from './sqlRelatedRows.js'
 import { updateGuard } from './sqlStatements.js'
 import { defaultColumn, quoteIdent, renderer, type SqlFragment } from './sqlText.js'
 import { Refused, Why, type Transition } from './transition.js'
@@ -255,6 +256,8 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
   ) {
     return unsupported('a SQL keyed update needs a patch pinned by the structured key')
   }
+  const refused = foldRefusal(node)
+  if (Option.isSome(refused)) return unsupported(refused.value)
   const source = node.over.list
   const declared = table[plan]
   if (

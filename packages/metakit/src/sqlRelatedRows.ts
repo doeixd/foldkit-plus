@@ -14,6 +14,24 @@ import {
 } from './sqlPieces.js'
 import { falseIfNull } from './sqlBuilders.js'
 
+/**
+ * Why SQL lowers no fold of `rows`, where it lowers none: SQL names a fold by
+ * its id, so it takes only the kernel's own fold of that id. A fold the kernel
+ * did not build, and one built under a kernel name with a reading of its own
+ * (`Machine.each`'s guard, which refuses a repeated key, and its patch), are
+ * refused here, the one door every SQL fold path goes through.
+ */
+export const foldRefusal = (rows: Node.Rows): Option.Option<string> =>
+  Option.orElse(
+    Option.map(Node.unknownFold(rows), refusal => refusal.detail),
+    () =>
+      Option.map(
+        Node.ownerOf(rows.fold),
+        owner =>
+          `rows.${rows.fold.id} built by ${owner} has a reading of its own, not the kernel's "${rows.fold.id}"; SQL lowers only the kernel's folds`,
+      ),
+  )
+
 export const relatedRows = (
   rows: Node.Rows,
   rowPrefix: ReadonlyArray<string>,
@@ -21,8 +39,8 @@ export const relatedRows = (
   Pick<Extract<SqlPiece, { readonly _tag: 'Rows' }>, 'fold' | 'relation' | 'of' | 'op'>,
   SqlUnsupportedError
 > => {
-  const unknown = Node.unknownFold(rows)
-  if (Option.isSome(unknown)) return unsupported(unknown.value.detail)
+  const refused = foldRefusal(rows)
+  if (Option.isSome(refused)) return unsupported(refused.value)
   return Node.RowsOver.$match(rows.over, {
     List: () =>
       unsupported(

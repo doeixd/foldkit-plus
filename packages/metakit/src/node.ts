@@ -68,6 +68,7 @@ export {
   rowsBody,
   rowsFolds,
   rowsSource,
+  ownerOf,
   unbound,
   unknownFold,
 } from './nodeTree.js'
