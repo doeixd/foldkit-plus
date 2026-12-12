@@ -8,9 +8,7 @@ const shapes = 'packages/metakit/test/sql-shapes.test.ts'
 export default [
   {
     name: 'a number or boolean literal is bound with no cast',
-    edits: [
-      { file: '../src/sqlPieces.ts', find: '    castByValue(constant)\n', replace: '    false\n' },
-    ],
+    edits: [{ file: '../src/sqlPieces.ts', find: 'castByValue(value) ? ', replace: 'false ? ' }],
     tests: [review, shapes],
   },
   {

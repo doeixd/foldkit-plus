@@ -20,8 +20,8 @@ export default [
       },
       {
         file: '../src/sqlLowering.ts',
-        find: "lowerAt(node, 'value', refused.length > 0)",
-        replace: "lowerAt(node, 'value', false)",
+        find: "lowerAt(term, 'value', refused.length > 0)",
+        replace: "lowerAt(term, 'value', false)",
       },
     ],
     tests: [kept, sweep],

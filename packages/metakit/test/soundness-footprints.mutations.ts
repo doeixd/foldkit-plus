@@ -99,11 +99,11 @@ export default [
     'false',
   ),
 
-  // H7: compileNode.ts
+  // H7: the shared front (`passes/normalize.ts`), which Compile runs before it lowers
   edit(
     'H7: lowered Lit does not normalize -0 to 0',
-    '../src/compileNode.ts',
-    'Object.is(plain, -0) ? 0 : plain',
-    'plain',
+    '../src/passes/normalize.ts',
+    'if (Object.is(lit.value, -0)) return Node.Lit({ value: 0 })',
+    '',
   ),
 ]
