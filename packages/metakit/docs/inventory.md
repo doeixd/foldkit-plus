@@ -824,7 +824,7 @@ Entry source [src/sql.ts](../src/sql.ts).
 | `SqlLowerer` | Adapters and tooling | types a SQL reader for one operator | 0 | No | Yes, function over node arguments and SqlContext |
 | `SqlOptions` | Adapters and tooling | sets SQL dialect, row scope, mapping and foreign rendering | 0 | No | No, SQL reader configuration contract |
 | `SqlPiece` | Adapters and tooling | constructs tagged intermediate SQL for text, values and unresolved references | 1 · [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts) | No | No, SQL lowering representation |
-| `SqlUnsupportedError` | Adapters and tooling | reports the reason SQL lowering refused | 1 · [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts) | No | No, lowering diagnostic |
+| `LowerUnsupportedError` (`/pass`) | Adapters and tooling | the one refusal every target (`Compile.jsTarget`, `Sql.sqlTarget`, `Prove.z3Target`) gives for a part it cannot lower: target, pass, and each part with its places, term and detail | 1 · [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts) | No | No, lowering diagnostic |
 | `lowerNode` | Adapters and tooling | converts a raw node to SQL pieces with named refusals | 1 · [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts) | No | No, per-node target semantics and refusal checks |
 | `relatedSubquery` | Adapters and tooling | builds correlated subqueries with fold-specific null/empty semantics | 1 · [packages/remote-drizzle/src/render.ts](../../../packages/remote-drizzle/src/render.ts) | No | Yes, from SQL fold rules and target rendering combinators |
 | `sqlOps` | Adapters and tooling | indexes target lowering functions for all core operators | 0 | No | Yes, from the per-operator SQL lowerers |
@@ -955,6 +955,8 @@ Entry source [src/tooling.ts](../src/tooling.ts).
 | `semanticDiff` | Adapters and tooling | compares two manifests, by hash first, and names what a change affects | 0 | No | Yes, from the two manifests' hashes, references and canonical texts |
 
 ## Answering readers
+
+Three of these readers are targets, languages MetaKit lowers to: plain JavaScript (`Compile`), SQL (`Sql`, `Drizzle`) and the solver (`Prove`). What a target supplies, the one refusal they share and how each is held to the reference are in [targets](./targets.md).
 
 A reader answers when it returns `True`, a `False` with a witness, SQL, or a value it did not get by running the reference evaluator. Each one needs a test that generates inputs, compares its answer with the reference (`Expr.evalResult` for a term, `Transition.run` for a step), and can fail ([MetaKit plan, rule 24](../../../docs/design/metakit-PLAN.md#45-process)). The table lists every such export beside the test that holds it. **Held** means a generated or seeded test compares the answer with the reference over awkward inputs, and a mutation of the reader turns it red. **Partly** means a test of that kind exists but covers only part of what the reader answers: single operators rather than compound terms, or inputs a person chose. **By hand** means only hand-written cases hold it; such a cell is a defect until it is filled.
 

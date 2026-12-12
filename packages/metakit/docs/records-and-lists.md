@@ -94,7 +94,7 @@ The complete [tic-tac-toe machine](../../../examples/metakit/src/tictactoe/index
 | `Machine.dispatch` | Places mark, flips turn, enters `Won` or `Drawn`, refuses occupied cells | Resets board, turn, and winner from any phase |
 | `Transition.footprint` | Reads `state.board`, `input.cell`, `state.turn`, `state.phase` | Writes `state.board`, `state.turn`, `state.winner`, `state.phase` |
 | `Prove.machine` | Reports `undecided` (write into a list); allowlist via `allowUnknown` | `PROVED (z3)` plus `startChecked: true` |
-| `Sql.toUpdate` | `SqlUnsupportedError` naming `the transition "Play"` and `arr.at` | Emits an executable SQLite/Postgres `UPDATE` |
+| `Sql.toUpdate` | `LowerUnsupportedError` naming `the transition "Play"` and `arr.at` | Emits an executable SQLite/Postgres `UPDATE` |
 
 `For` also accepts `For.range(start, end)` for literal integer ranges, `For.fields(structPath)` for a struct's fields, and fixed `Schema.Tuple` paths, with `For.count`, `For.sum`, and `For.first`. Use `Arr` for variable-length `Schema.Array` lists.
 

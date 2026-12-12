@@ -1,0 +1,80 @@
+# Run one rule as JavaScript, SQL and a proof
+
+You write a rule once, say "an order may ship only when it is paid", and you want it in three places: as plain code on a page, as a `WHERE` clause in the database, and checked by a solver before you deploy. Each place speaks a different language, and each can meet a part of the rule it cannot say: a custom operation the database has no SQL for, a check the solver does not model. When that happens you want the same answer from all three: which part, which term, and which step of the translation gave up.
+
+MetaKit calls each of those languages a **target**, and translating a definition into one **lowering** it. A target is a value you can read: what kinds of definition it lowers, the steps it takes, and what its output needs when it runs. Every target refuses what it cannot lower with one error, `LowerUnsupportedError`.
+
+## The three targets
+
+A target is a `Target` (from `@doeixd/metakit/pass`). It has four parts:
+
+- `id`: its name, which its refusals carry.
+- `capabilities`: each kind of definition it lowers, as a pipeline of passes. A **pass** is one small step with a name and a version; a **pipeline** runs passes left to right (`Pipeline.runSync`, or `Pipeline.runEffect` once a pass is effectful). There are four capabilities: `lowerExpr` (an expression), `lowerStep` (a transition's step), `checkSchema` (a Schema's rules as the target's check) and `prove` (a question answered by a solver).
+- `endings`: passes that turn the target's tree (its syntax as data) into output.
+- `runtime`: the entries its output imports when it runs.
+
+| Target | From | `capabilities` | `endings` | `runtime` |
+| --- | --- | --- | --- | --- |
+| `Compile.jsTarget`, id `js` | `@doeixd/metakit/compile` | `lowerExpr`, `lowerStep` | `print`: the module as ES module source | `@doeixd/metakit/lowered`, `@doeixd/metakit/lowered/structured` |
+| `Sql.sqlTarget`, id `sql` | `@doeixd/metakit/sql` | `lowerExpr`, `lowerStep`, `checkSchema` | none: its lowering pass writes the text | none |
+| `Prove.z3Target`, id `z3` | `@doeixd/metakit/prove` | `prove` | none: its output is the solver's answer | none |
+
+The types say which capabilities a target has: `Compile.jsTarget.capabilities.checkSchema` is a type error, and `Target.CapabilitiesOf<typeof Sql.sqlTarget>` is `'lowerExpr' | 'lowerStep' | 'checkSchema'`.
+
+`Compile.expr`, `Compile.transition`, `Sql.toWhere`, `Sql.toValue`, `Sql.toUpdate` and `Sql.toCheckExact` run these pipelines. `Compile.machine` and `Compile.machineClient` run pipelines of their own that lower every arm of a machine; they are not capabilities.
+
+## Read a refusal
+
+The rule below calls a custom operation, `halve`, that takes an integer, on a field that holds any number. No target can lower it: JavaScript writes no custom operation, SQL cannot tell the argument is an integer, and the solver models no custom operation.
+
+```ts
+import { Result, Schema } from 'effect'
+import { Expr, Ord } from '@doeixd/metakit'
+import * as Compile from '@doeixd/metakit/compile'
+import * as Operation from '@doeixd/metakit/operation'
+import { Pipeline } from '@doeixd/metakit/pass'
+
+const halve = Operation.define({ id: 'shop.halve', version: 1, args: [Schema.Int], returns: Schema.Int })
+const Row = Schema.Struct({ n: Schema.Number })
+const positive = Expr.in({ row: Row }, ({ row }) => Ord.gt(halve(row.n), 0))
+
+const lowered = Pipeline.runSync(Compile.jsTarget.capabilities.lowerExpr, positive.node)
+if (Result.isFailure(lowered)) console.log(lowered.failure.message)
+// [js/metakit.js.lowerExpr@1] expression: the custom operation shop.halve@1 has no lowering
+```
+
+A `LowerUnsupportedError` holds:
+
+- `target`: the target's `id`.
+- `pass`: the name and version of the pass that refused, one of the passes of the pipeline that ran.
+- `parts`: every part it could not lower, at least one. A part has `at`, the places around it from the outermost (a machine's arm, then a write such as `the write to balance`), empty where the part is the whole definition; `node`, the term it refused, as `Option.some` of the very node your definition holds, where the refusal is of one term; `detail`, why; and an optional `fix`.
+
+Its `message` is `[target/pass@version]` and then each part's places and detail.
+
+How each door gives it to you:
+
+- `Compile.*` throws it.
+- `Sql.*` and `Drizzle.*` return it as the failure of a `Result`, beside `Transition.Refused` for an input the transition's input Schema refuses. Where the transition is a machine's arm, its parts are placed under `the transition "Name"`. `queryReadiness` (`@doeixd/metakit/graph/readiness`) reports it as `unsupported`.
+- `Prove.*` never fails with it: a goal the solver lowering cannot read is `Unknown`, its obligation of kind `unsupported`, its detail the parts' places and details. `Prove.z3Target`'s `prove` capability fails with the error itself.
+
+Each SQL refusal names the pass `metakit.sql.lower`, whether the lowering refused or the text was being written: which SQL a dialect has for a custom operation, which table a relation reads and which column a path names are all chosen where the pieces are written. The solver's refusals name `metakit.z3.lower`.
+
+## Stored SQL is keyed by its pipeline
+
+`@doeixd/metakit/sql/stored` keeps compiled statements in an `EvidenceStore`. A statement's key holds the package version and its pipeline's identity (`Pipeline.identity`: each pass's `id@version`, in order), so a `WHERE` is keyed by `metakit.front.sqlExpr@1->metakit.sql.lower@1`. A change to a pass that could change a statement's text bumps that pass's `version`, and every statement it wrote is compiled again.
+
+## What a target supplies, and what it must not do
+
+A target supplies:
+
+- a tree of its syntax as data (`J.Module` for JavaScript, SQL pieces for SQL, the solver's terms for Z3);
+- the passes that lower each capability to that tree, and the endings that write it out;
+- one refusal, `LowerUnsupportedError`, naming the part, its term and the pass;
+- the entries its output imports at run time, where it imports any;
+- a lowering for each operator it accepts, refusing the others by name.
+
+A target must not read a private field of a value module, and must not paste into its output a value it did not print itself.
+
+Each target is held to the reference evaluator by tests that generate inputs and compare answers. For JavaScript these are `Law.runs` and `Law.prints` from `@doeixd/metakit/pass/laws`. For SQL they are the conformance and parity tests, run on SQLite and Postgres. For the solver they are replayed counterexamples: a `True` is never contradicted by evaluation, and a `False` comes with a witness that replays. The laws are bound to a target's passes by reference, so the `Target` value carries no test code and stays safe to import where a page is built.
+
+No target runs outside the process yet. One that does answers each call's value or refusal as data, as a lowered JavaScript step answers `{ ok: false, why }`, and is held to the reference the same way.

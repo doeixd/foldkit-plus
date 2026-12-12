@@ -440,10 +440,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `PlainOption` | type |
 | `Refusal` | type |
 | `Step` | type |
-| `Unlowerable` | class |
 | `Why` | type |
 | `expr` | const |
 | `isCompiled` | const |
+| `jsTarget` | const |
 | `machine` | const |
 | `machineClient` | const |
 | `source` | const |
@@ -1545,6 +1545,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Pass` | namespace re-export |
 | `PassMeta` | interface |
 | `Pipeline` | namespace re-export |
+| `Target` | namespace re-export |
 | `UnsupportedPart` | interface |
 
 ## `@doeixd/metakit/pass/laws`
@@ -1647,6 +1648,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `policyImplies` | const |
 | `transition` | const |
 | `z3SolverLayer` | const |
+| `z3Target` | const |
 
 ## `@doeixd/metakit/rec`
 
@@ -1735,10 +1737,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SqlOptions` | interface |
 | `SqlParam` | type |
 | `SqlPiece` | const, type |
-| `SqlUnsupportedError` | class |
 | `lowerNode` | const |
 | `relatedSubquery` | const |
 | `sqlOps` | const |
+| `sqlTarget` | const |
 | `target` | const |
 | `toCheck` | const |
 | `toCheckExact` | const |

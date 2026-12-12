@@ -258,6 +258,7 @@ Keep SQL translation (lowering) in a server-only file so browser bundles import 
 import { Result } from 'effect'
 import * as LanguageSql from '@doeixd/metakit/language/sql'
 import { lowering, lowerings, piece, type SqlDialect } from '@doeixd/metakit/operation/sql'
+import type { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import * as Sql from '@doeixd/metakit/sql'
 
 const billingSql = lowerings(
@@ -280,7 +281,7 @@ const verified = Expr.RewritePolicy.verified([
 type PlanSqlLowerer = (
   expr: Kit.Expr<never, boolean | null>,
   dialect: SqlDialect,
-) => Result.Result<Sql.SqlFragment, Sql.SqlUnsupportedError>
+) => Result.Result<Sql.SqlFragment, LowerUnsupportedError>
 
 const SqlSlot = Kit.readerSlot<PlanSqlLowerer>()('billing/sql')
 const sqlPlan = Kit.carry(checkoutPlan, SqlSlot, (expr, dialect) =>
