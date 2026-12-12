@@ -19,6 +19,7 @@
   - `S.Any` and `S.Void` behave the same. When the field is `S.optionalKey`, `S.Option`, `S.NullOr` or `S.suspend(() => S.NullOr(…))`, the probe agrees: the witness moves to `obj_n`.
 - **Cause:** `packages/metakit/src/sqlPresence.ts:41`. `presence` skips a field only when `mayHoldNoValue(field.type)` is true. That reads `absenceOf(ast).mayBeAbsent` (`src/absence.ts:41-55`), which counts only explicit `Null`, `Undefined`, optional and `Option` members. An `Unknown`, `Any` or `Void` AST admits null or undefined but has none of those members.
 - **Fix:** take as a witness only a field whose Schema cannot hold null or undefined. Either make `absenceOf`'s `admitsNull` and `admitsUndefined` true for `Unknown`, `Any` and `Void` (and for any AST that admits them), or have `presence` require a positive kind (string, number, boolean, literal, struct) in place of "not marked absent".
+- **Fixed in `984f2a8f4`:** `presence` takes a field only where it is not marked absent and every member is a positive kind (string, number, boolean, bigint, literal, template literal, enum, list, struct). `absenceOf` is unchanged, so its other readers keep their answers. A struct with no such field is refused. Test: `test/soundness-sql6.test.ts` (H1); mutations in `soundness-sql6.mutations.ts`.
 
 ### H2. Two union tags that differ only by a lone surrogate: the step tells them apart, the database does not
 
@@ -29,6 +30,7 @@
   - Both dialects. Codex's first form of this case (tags `'�'` and `'\ud800'`) shows the same thing.
 - **Cause:** `src/transitionStep.ts:173` and `:189` compare tags with `Object.is` on raw code units. `src/sqlStatements.ts:243` (`emitTagWrite`) and `:262` (`emitAllowedTags`) compare in the database, which holds each lone surrogate as U+FFFD (`nodeText.ts:27`). Evaluation also reads text that way. Tags that collapse together under that mapping are one tag to SQL and two to the step.
 - **Fix:** make the step compare tags as evaluation and SQL do, through `Node.wellFormed` or `Node.textIdentity`. Alternatively, have every SQL write under a union whose tag literals are not all distinct after `wellFormed` refuse with `SqlUnsupportedError`. The first fix keeps every reader on one identity of text.
+- **Fixed in `984f2a8f4`, by the second fix:** a SQL write under a union whose string tags are one text after `Node.wellFormed` is refused (`SqlUnsupportedError` naming both tags), in `Sql.toUpdate` and `Drizzle.toUpdate`. The first fix is not sound: comparing by `wellFormed`, the step would write `'\ud800'` over a held `'\udc00'`, or `k` into the `'\udc00'` variant, and produce a state the Schema refuses. The tags are distinct values, so the step, Compile's lowered step (`loweredStep.ts`) and `Machine.each`'s step (`machineEachFold.ts`), which all compare with `Object.is`, stay as they are and agree. Where the tags stay distinct after `wellFormed`, a well-typed write's value is one of them, so raw and well-formed equality agree and SQL lowers as before.
 
 ### H3. A `Machine.each` fold in an emit is never lowered, so its refusal is lost (#756 bypass)
 
@@ -40,6 +42,7 @@
   - The same term in a write value, in `transition.when`, or in `Sql.toWhere`, `Sql.toValue` or `Drizzle.toWhere` (alone, or under `or`, `and`, `isNone`, `when` or `eq`) is refused by `foldRefusal` as #756 intends.
 - **Cause:** `lowerStep` (`src/sqlStatements.ts:712-738`) lowers an emit's fields and `when` only through `lowerRefusal`, which stops early where `mayRefuse` (`src/passes/shape.ts:101`) is false. `mayRefuse` first asks `cannotRefuse` (`src/ops/kind.ts:124`). For a `Rows` node, that asks `foldCannotRefuse` (`src/ops/kind.ts:263-268`), which reads only `rows.fold.id === 'any' | 'every'` and never the fold's owner. An owned `any` whose body cannot refuse is therefore "cannot refuse", and the term never reaches `relatedRows` and its `foldRefusal` (`src/sqlRelatedRows.ts:24`).
 - **Fix:** have `foldCannotRefuse` return false when `Node.ownerOf(rows.fold)` or `Node.unknownFold(rows)` is some. That fixes every reader of the Shape fact, not only SQL. As defence in depth, have `lowerStep` run `foldRefusal` over every `Rows` node in an emit's fields and `when`.
+- **Fixed in `984f2a8f4`:** `foldCannotRefuse` is false where `Node.ownerOf(rows.fold)` or `Node.unknownFold(rows)` is some, which also corrects `cannotRefuse` and the partial judge (`ops/judge.ts`). `lowerStep` runs `foldRefusalIn` (`sqlRelatedRows.ts`), `foldRefusal` over every `Rows` node of the guard, the writes and each emit's fields and `when`. Since the first change, the second refuses nothing the first does not (its mutation survives, declared).
 
 ### H4. A self-relation on a table named `__rel_0`: the subquery's alias hides the outer table
 
@@ -49,6 +52,12 @@
   - `Sql.toWhere` renders `(SELECT COUNT(*) FROM "__rel_0" AS "__rel_0" WHERE "__rel_0"."parent" = "__rel_0"."id") …`. That compares each child with itself, so it selects ids `[1, 2]`. `Drizzle.toWhere` does the same. Both dialects.
 - **Cause:** `src/sqlText.ts:166-167`: `const alias = selfRef ? `__rel_${aliasCount++}` : related.table`, with the outer table written as `quoteIdent(outer)` at `:186`. When the outer table's name equals the generated alias, the inner `FROM … AS` hides it. The Drizzle renderer names its alias the same way (`src/drizzle.ts:194`).
 - **Fix:** pick an alias that is not the outer table's name (and not any table named in the statement). Loop `aliasCount` until the name differs, or alias the outer table as well.
+- **Fixed in `984f2a8f4`:** `selfAliases` (`sqlRender.ts`) gives `__rel_0` on, skipping the outer table's name and every related table's, for both `sqlText.ts` and `drizzle.ts`.
+
+### H5. A CHECK wrote no rule for a literal type (the coordinator's decision to count it)
+
+- **Claim broken:** `Sql.toCheckExact` with `omitted: []` stands for the whole Schema. `S.Literals(['a', 'b'])`, `S.Literal` and `S.Enum` gave `CHECK (TRUE)` with `omitted: []` (see "Checks" below).
+- **Fixed in `984f2a8f4`:** `literalRules` (`sqlCheckExact.ts`) adds a rule for each column whose members are all literals of one kind: `Eq.in` of them, with null among them where the column may be null, written inline as `IN (...)` with CHECK's documented quoting. It names in `omitted` a literal it cannot write: one beside a member of another kind, of mixed kinds, or inside a list or a union of structs. `Sql.toCheck` and `Drizzle.toCheck` take the same rules (`toCheck` has no `omitted`; its literal columns are written, not left out).
 
 ## What held, and over how many cases
 
