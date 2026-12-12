@@ -175,6 +175,14 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'pairs.ts': {
     'Option.isOption': heldValue(1, 'reads the leaves of a held value, going inside an Option'),
   },
+  'passes/shapeSchema.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      "counts a list's required positions, and lists a struct key's values with its omission",
+    ),
+    'SchemaAST.isNull': nullNode(1, 'lists the one value a null member admits'),
+    'SchemaAST.isUndefined': undefinedNode(1, 'lists the one value an undefined member admits'),
+  },
   'path.ts': {
     'Option.isOption': heldValue(
       1,
@@ -199,8 +207,8 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'prove/shape.ts': {
     'SchemaAST.isOptional': keyOmitted(
-      3,
-      "counts a tuple's required positions and passes a key's omission to `readShape`, which merges it with `absenceOf`'s forms",
+      2,
+      "passes a key's omission to `readShape`, which merges it with `absenceOf`'s forms",
     ),
   },
   'transitionObserve.ts': {
@@ -398,13 +406,6 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
     'SchemaAST.isUndefined': undefinedNode(
       2,
       "finds a keyed list's declaration inside a union of it and undefined, and accepts undefined as a key's Schema",
-    ),
-  },
-  'ops/integerTerm.ts': {
-    'SchemaAST.isNull': nullNode(1, 'accepts a union of integers and null as an integer term'),
-    'SchemaAST.isUndefined': undefinedNode(
-      1,
-      'accepts a union of integers and undefined as an integer term',
     ),
   },
   'ops/reads.ts': {
