@@ -1,7 +1,8 @@
 import { integer, sqliteTable } from 'drizzle-orm/sqlite-core'
 import { Option, Result, Schema } from 'effect'
-import { expect, it } from 'vitest'
-import { Arr, Eq, Expr, Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { describe, expect, it } from 'vitest'
+import { Arr, Bool, Eq, Expr, Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Front, Normalize, Pass, Pipeline } from '@doeixd/metakit/kit'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import * as Drizzle from '@doeixd/metakit/drizzle'
@@ -60,6 +61,116 @@ it('points through specialization to the original parameter and call', () => {
   const env = { input: { qty: 3 } }
   refused(Sql.toWhere(predicate, { env }), call.node)
   refused(Drizzle.toWhere(predicate, table, { env }), call.node)
+})
+
+describe('a refusal under specialization names the refused operand', () => {
+  const Flat = Schema.Struct({ id: Schema.Int, qty: Schema.Number })
+  const Given = Schema.Struct({
+    yes: Schema.Boolean,
+    no: Schema.Boolean,
+    bad: Schema.Number,
+    one: Schema.Number,
+    zero: Schema.Number,
+  })
+  type Env = { readonly row: typeof Flat.Type; readonly input: typeof Given.Type }
+  const { row, input } = Path.forEnv({ row: Flat, input: Given })
+  const bad = input.bad
+  const env = { input: { yes: true, no: false, bad: Number.NaN, one: 1, zero: 0 } }
+
+  // A front whose pass builds a fresh node for every call and branch, as an author's rewrite may.
+  const rebuild = Pass.rewrite({
+    id: 'test.rebuild',
+    version: 1,
+    rewrite: Front.bottomUp(node =>
+      Node.$match(node, {
+        Call: call => Node.Call({ op: call.op, args: call.args }),
+        If: branch =>
+          Node.If({ cond: branch.cond, then: branch.then, otherwise: branch.otherwise }),
+        Lit: lit => lit,
+        Path: path => path,
+        Opaque: opaque => opaque,
+        Match: match => match,
+        Rows: rows => rows,
+      }),
+    ),
+  })
+  const fronts = [Front.standard, Front.standard.pipe(Pipeline.after(Normalize.pass, rebuild))]
+
+  it('when specialization folds the term around it into the shape of another', () => {
+    const lt = Ord.lt(row.qty, bad)
+    const gt = Ord.gt(row.id, 0)
+    for (const front of fronts) {
+      refused(Sql.toWhere(Bool.and(input.yes, Bool.and(lt, gt)), { env, front }), bad.node)
+      refused(Sql.toWhere(Bool.or(Expr.lit(false), Bool.or(lt, gt)), { env, front }), bad.node)
+    }
+  })
+
+  it('when an author pass hands back the refused child in place of its parent', () => {
+    const positive = Operation.define({
+      id: 'refusal.positive',
+      version: 1,
+      args: [Schema.Int],
+      returns: Schema.Boolean,
+    })
+    // `true and x` is `x`: the rule hands back a child, which must keep standing for itself.
+    const dropTrue = Pass.rewrite({
+      id: 'test.dropTrue',
+      version: 1,
+      rewrite: Front.bottomUp(node =>
+        Node.$is('Call')(node) &&
+        node.op.id === 'bool.and' &&
+        Node.$is('Lit')(node.args[0]!) &&
+        node.args[0].value === true
+          ? node.args[1]!
+          : node,
+      ),
+    })
+    const front = Front.standard.pipe(Pipeline.after(Normalize.pass, dropTrue))
+    const call = positive(row.id)
+    refused(Sql.toWhere(Bool.and(Expr.lit(true), call), { front }), call.node)
+    // The refused call itself rebuilt by an author pass.
+    refused(Sql.toWhere(Bool.and(Expr.lit(true), call), { front: fronts[1] }), call.node)
+  })
+
+  it('over generated terms, each refused part is the very node the definition holds', () => {
+    let seed = 0x5eed
+    const next = (n: number): number => {
+      seed = (Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) | 0
+      return ((seed >>> 0) % 1_000_003) % n
+    }
+    const leaves: ReadonlyArray<() => Expr.Expr<Env, boolean | null>> = [
+      () => Ord.lt(row.qty, bad),
+      () => Ord.gt(Num.add(input.zero, row.qty), bad),
+      () => input.yes,
+      () => input.no,
+      () => Expr.lit(true),
+      () => Expr.lit(false),
+      () => Ord.gt(row.id, 0),
+      () => Ord.lt(row.qty, input.one),
+      () => Ord.gt(Num.add(input.zero, row.qty), 0),
+    ]
+    const term = (depth: number): Expr.Expr<Env, boolean | null> => {
+      if (depth === 0 || next(4) === 0) return leaves[next(leaves.length)]!()
+      const pick = next(4)
+      if (pick === 0) return Bool.and(term(depth - 1), term(depth - 1))
+      if (pick === 1) return Bool.or(term(depth - 1), term(depth - 1))
+      if (pick === 2) return Bool.not(term(depth - 1))
+      return Expr.when(term(depth - 1), { then: term(depth - 1), else: term(depth - 1) })
+    }
+    let refusals = 0
+    for (let i = 0; i < 400; i++) {
+      const predicate = term(4)
+      for (const front of fronts) {
+        for (const dialect of ['sqlite', 'postgres'] as const) {
+          const result = Sql.toWhere(predicate, { env, front, dialect })
+          if (Result.isSuccess(result)) continue
+          refusals++
+          refused(result, bad.node)
+        }
+      }
+    }
+    expect(refusals).toBeGreaterThan(200)
+  })
 })
 
 it('names the second colliding read, including in Drizzle', () => {

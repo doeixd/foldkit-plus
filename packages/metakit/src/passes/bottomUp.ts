@@ -3,10 +3,13 @@
  * every node, children first, so it sees each child already rewritten. A
  * node whose children and rule changed nothing comes back as the same node,
  * a node shared by two parents is rewritten once and stays shared, and a
- * rebuilt node keeps the label its original carried.
+ * rebuilt node keeps the label its original carried. Each node it builds
+ * records the node it stands for (`originOf`), so a refusal of it names the
+ * author's node.
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import { madeFrom } from './origin.js'
 
 const same = (a: ReadonlyArray<Node.Node>, b: ReadonlyArray<Node.Node>): boolean =>
   a.every((node, index) => node === b[index])
@@ -68,7 +71,10 @@ export const bottomUp = (
   const rewrite = (node: Node.Node): Node.Node => {
     const found = known.get(node)
     if (found !== undefined) return found
-    const rewritten = relabelled(node, rule(children(node, rewrite)))
+    const ruled = rule(children(node, rewrite))
+    // A node already asked is a child of `node` the rule handed back; it stands for itself.
+    const kept = known.has(ruled) ? ruled : madeFrom(ruled, node)
+    const rewritten = madeFrom(relabelled(node, kept), kept)
     known.set(node, rewritten)
     return rewritten
   }

@@ -2,6 +2,7 @@
 import { Option } from 'effect'
 import * as Node from './node.js'
 import { LowerUnsupportedError, type UnsupportedPart } from './passes/error.js'
+import { hasOrigin, originOf } from './passes/origin.js'
 import type { Sql, SqlPiece } from './sqlPieces.js'
 
 /** Primitive emitters only see operands or SQL pieces. The enclosing term fills a missing site. */
@@ -12,9 +13,9 @@ export const atNode = (
 ): LowerUnsupportedError => {
   const locate = (part: UnsupportedPart): UnsupportedPart => {
     if (Option.isNone(part.node)) return { ...part, node: Option.some(node) }
-    if (node === written) return part
-    const source = originalNode(node, written, part.node.value)
-    return source === part.node.value ? part : { ...part, node: Option.some(source) }
+    const refused = part.node.value
+    const source = authorsNode(node, written, refused)
+    return source === refused ? part : { ...part, node: Option.some(source) }
   }
   const [first, ...rest] = error.parts
   const found = locate(first)
@@ -41,38 +42,41 @@ export const children = (node: Node.Node): ReadonlyArray<Node.Node> =>
     Rows: rows => [Node.rowsSource(rows.over), ...Node.rowsBody(rows)],
   })
 
-// Only on failure. A front may keep a child, rebuild its ancestors, or replace
-// a whole subtree. In the last case the original enclosing term owns the refusal.
-const originalNode = (original: Node.Node, written: Node.Node, refused: Node.Node): Node.Node => {
-  const seen = new Set<Node.Node>()
-  const contains = (term: Node.Node): boolean => {
-    if (term === refused) return true
-    if (seen.has(term)) return false
-    seen.add(term)
-    return children(term).some(contains)
+// Only on failure. The node a rewrite recorded `refused` as standing for (`originOf`), or
+// `refused` where it is the author's own. A node a rewrite built without recording one is
+// owned by the nearest node enclosing it in `written` that has an owner; never a sibling.
+const authorsNode = (original: Node.Node, written: Node.Node, refused: Node.Node): Node.Node => {
+  const authored = new Set<Node.Node>()
+  const collect = (term: Node.Node): void => {
+    if (authored.has(term)) return
+    authored.add(term)
+    children(term).forEach(collect)
   }
-  if (contains(original)) return refused
-  seen.clear()
-  const find = (before: Node.Node, after: Node.Node): Option.Option<Node.Node> => {
-    if (after === refused) return Option.some(before)
-    if (seen.has(after)) return Option.none()
-    seen.add(after)
-    const parts = children(after)
-    const prior = children(before)
-    if (
-      before._tag !== after._tag ||
-      prior.length !== parts.length ||
-      (Node.$is('Call')(before) && Node.$is('Call')(after) && before.op !== after.op)
-    ) {
-      return parts.some(contains) ? Option.some(before) : Option.none()
-    }
-    for (const [i, part] of parts.entries()) {
-      const found = find(prior[i]!, part)
-      if (Option.isSome(found)) return found
+  collect(original)
+  const owner = (term: Node.Node): Option.Option<Node.Node> =>
+    hasOrigin(term)
+      ? Option.some(originOf(term))
+      : authored.has(term)
+        ? Option.some(term)
+        : Option.none()
+  const seen = new Set<Node.Node>()
+  // Where `term` holds `refused`: the owner of the nearest term enclosing it that has one.
+  const find = (term: Node.Node): Option.Option<Option.Option<Node.Node>> => {
+    if (term === refused) return Option.some(owner(term))
+    if (seen.has(term)) return Option.none()
+    seen.add(term)
+    for (const child of children(term)) {
+      const below = find(child)
+      if (Option.isSome(below))
+        return Option.some(Option.isSome(below.value) ? below.value : owner(term))
     }
     return Option.none()
   }
-  return Option.getOrElse(find(original, written), () => original)
+  // Not in `written`: an inner site already named it.
+  return Option.match(find(written), {
+    onNone: () => originOf(refused),
+    onSome: owned => Option.getOrElse(owned, () => original),
+  })
 }
 
 // A renderer can be the first to refuse a column, related fold or custom call.

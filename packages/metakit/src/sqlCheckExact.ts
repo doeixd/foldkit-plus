@@ -12,6 +12,7 @@ import type * as Expr from './expr.js'
 import * as Node from './node.js'
 import { inOp } from './ops/eq.js'
 import type { LowerUnsupportedError } from './passes/error.js'
+import { madeFrom } from './passes/origin.js'
 import * as Path from './path.js'
 import { present } from './schemaAdmits.js'
 import {
@@ -69,7 +70,9 @@ export const withSchemaAst = (
   node: Node.Node,
   root: SchemaAST.AST,
   prefix: ReadonlyArray<string> = [],
-): Node.Node =>
+): Node.Node => madeFrom(attachAst(node, root, prefix), node)
+
+const attachAst = (node: Node.Node, root: SchemaAST.AST, prefix: ReadonlyArray<string>) =>
   Node.$match(node, {
     Lit: () => node,
     Opaque: () => node,

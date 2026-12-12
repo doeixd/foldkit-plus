@@ -49,6 +49,7 @@ import {
   type ObservedRewritePolicy,
   type Receipt,
 } from './factSource.js'
+import { madeFrom } from '../passes/origin.js'
 import { applyForeign } from './foreignCall.js'
 import { callCannotRefuse, cannotRefuse, isPortableRead, isSafeRead, kindOf } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
@@ -150,11 +151,25 @@ const runSpecialize = (
       onSome: value => Node.Lit({ value }),
     })
 
+  // The nodes this run was handed. A node `visit` returns that is not among them is one it built
+  // (or a child's rebuild, which `madeFrom` leaves with its own record).
+  const given = new Set<Node.Node>()
   const visit = (
     current: Node.Node,
     env: unknown,
     activeFacts: ReadonlyArray<FactSource>,
     inBranch = false,
+  ): Node.Node => {
+    given.add(current)
+    const made = visitOnce(current, env, activeFacts, inBranch)
+    return given.has(made) ? made : madeFrom(made, current)
+  }
+
+  const visitOnce = (
+    current: Node.Node,
+    env: unknown,
+    activeFacts: ReadonlyArray<FactSource>,
+    inBranch: boolean,
   ): Node.Node =>
     Node.$match(current, {
       Lit: lit =>

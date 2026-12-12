@@ -20,8 +20,8 @@ export default [
     edits: [
       {
         file: bottomUp,
-        find: 'relabelled(node, rule(children(node, rewrite)))',
-        replace: 'relabelled(node, children(node, rewrite))',
+        find: 'const ruled = rule(children(node, rewrite))',
+        replace: 'const ruled = children(node, rewrite)',
       },
     ],
     tests,
@@ -31,8 +31,8 @@ export default [
     edits: [
       {
         file: bottomUp,
-        find: 'relabelled(node, rule(children(node, rewrite)))',
-        replace: 'relabelled(node, children(rule(node), rewrite))',
+        find: 'const ruled = rule(children(node, rewrite))',
+        replace: 'const ruled = children(rule(node), rewrite)',
       },
     ],
     tests,
