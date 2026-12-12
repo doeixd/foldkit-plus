@@ -136,6 +136,7 @@ export default [
     'the guard of an admitted step is not told to the facts',
     '        conjuncts.reduce((told, conjunct) => told.narrow?.(conjunct, true) ?? told, source),',
     '        source,',
+    '../src/changeStep.ts',
   ),
   edit(
     'the receipt drops the Schemas it assumed',

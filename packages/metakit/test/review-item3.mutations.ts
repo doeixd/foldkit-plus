@@ -16,7 +16,7 @@ const edit = (name: string, find: string, replace: string, file: string) => ({
 
 const linear = '../src/passes/shapeExact.ts'
 const shapeSchema = '../src/passes/shapeSchema.ts'
-const plan = '../src/changePlan.ts'
+const step = '../src/changeStep.ts'
 
 export default [
   // A: exact means integer by positive Schema evidence.
@@ -42,33 +42,33 @@ export default [
     'the decider is told a guard conjunct over reals',
     '          .filter(conjunct => exact(conjunct) && !isTrue(conjunct))',
     '          .filter(conjunct => !isTrue(conjunct))',
-    plan,
+    step,
   ),
   // D: the budget counts every question, admission included.
   edit(
     'an admission question is asked past the budget',
     '    if (Option.isSome(over)) return Effect.succeed(Verdict.Unknown(over.value))',
     "    if (Option.isSome(over) && about === 'values') return Effect.succeed(Verdict.Unknown(over.value))",
-    plan,
+    step,
   ),
   edit(
     'the budget of milliseconds is never spent',
     '  if (budget.millis !== undefined && millis >= budget.millis)',
     '  if (false)',
-    plan,
+    step,
   ),
   edit(
     'an admission question is reported as one about the values',
     '    step.asked[about]++',
     '    step.asked.values++',
-    plan,
+    step,
   ),
   // D8: the decider reads supplied values.
   edit(
     'the decider is not told the supplied Schema',
     '      supplied: step.transition.suppliedSchema,',
     '      supplied: Option.none(),',
-    plan,
+    step,
   ),
   // E: a stored proof is keyed by every slice it reads.
   edit(

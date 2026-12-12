@@ -90,6 +90,7 @@ export const roles = {
   'change.ts': 'reader',
   'changeLinear.ts': 'reader',
   'changePlan.ts': 'reader',
+  'changeStep.ts': 'reader',
   'changeRows.ts': 'reader',
   'changeRules.ts': 'reader',
   'changeShape.ts': 'reader',

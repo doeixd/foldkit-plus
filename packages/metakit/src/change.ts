@@ -16,7 +16,8 @@
  * a step that was refused.
  */
 import { Effect, Option } from 'effect'
-import { planPair, stepOf, type Batch, type Budget, type Planning } from './changePlan.js'
+import { planPair } from './changePlan.js'
+import { stepOf, type Batch, type Budget, type Planning } from './changeStep.js'
 import { partKeys } from './changeRules.js'
 import {
   Admission,
@@ -35,7 +36,7 @@ import type { Expr } from './path.js'
 import type { Transition, TransitionEnv } from './transitionShape.js'
 
 export type { LinearForm } from './changeLinear.js'
-export type { Budget, Planning } from './changePlan.js'
+export type { Budget, Planning } from './changeStep.js'
 export {
   Admission,
   Change,

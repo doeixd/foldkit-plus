@@ -28,11 +28,13 @@ export default [
     'a guard the decider finds nothing passes is admitted',
     '      if (Verdict.isTrue(verdict))\n        found',
     '      if (false)\n        found',
+    '../src/changeStep.ts',
   ),
   edit(
     'a guard the facts show false is admitted',
     'facts.find(source => Verdict.isFalse(source.decide(guard)))',
     'facts.find(() => false)',
+    '../src/changeStep.ts',
   ),
   edit(
     'a part held by several values is not asked about apart',
@@ -48,6 +50,7 @@ export default [
     'the budget of questions is never spent',
     '  if (budget.questions !== undefined && questions >= budget.questions)',
     '  if (false)',
+    '../src/changeStep.ts',
   ),
   edit(
     "a custom operation's arguments decide its answer",
