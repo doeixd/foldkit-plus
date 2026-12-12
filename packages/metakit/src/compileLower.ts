@@ -44,6 +44,7 @@ import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Transition, TransitionWrite } from './transitionShape.js'
 import { portableCheck } from './valueCheck.js'
+import { StepOrder, unhandledStage, WriteOrder } from './writeStepOrder.js'
 
 const failure = (unit: Unit, why: Readonly<Record<string, unknown>>): J.Js =>
   hoist(unit, 'r', J.value({ ok: false, why }))
@@ -225,52 +226,132 @@ const lowerStep = (
         ]),
       )
     }
+    // `put` refuses a write under a parent that holds no value as it stores, so that check
+    // needs no statement of its own where it is the last before the write.
+    const missingParents =
+      WriteOrder.indexOf('MissingParent') + 1 === WriteOrder.indexOf('Mutate')
+        ? []
+        : write.target
+            .slice(1)
+            .map((_, k) =>
+              J.when(
+                J.binary(
+                  '===',
+                  J.invoke(use(unit, 'read'), [readInState(write.target.slice(0, k + 1))]),
+                  J.value(null),
+                ),
+                [
+                  J.run(
+                    J.invoke(use(unit, 'blocked'), [
+                      target,
+                      J.value(
+                        `is under "${Path.format(write.target.slice(0, k + 1))}", which holds no value: write the whole value`,
+                      ),
+                    ]),
+                  ),
+                ],
+              ),
+            )
+    const checks = {
+      Variant: variantChecks(unit, write, target, value),
+      InsideOption: insideOptions,
+      MissingParent: missingParents,
+    }
+    // The held value is worked out on its own line where a check stands between the hold and
+    // the write; otherwise inside the write, whose arguments are evaluated before it stores.
+    const between = WriteOrder.slice(WriteOrder.indexOf('Hold') + 1, WriteOrder.indexOf('Mutate'))
     const prepared =
-      insideOptions.length > 0 && stored !== value ? J.constant(`h${index}`, stored) : undefined
+      stored !== value &&
+      between.some(stage => stage !== 'Hold' && stage !== 'Mutate' && checks[stage].length > 0)
+        ? J.constant(`h${index}`, stored)
+        : undefined
     const heldValue = prepared === undefined ? stored : J.name(`h${index}`)
     const written =
       !heldByPlan && options[write.target.length]
         ? J.invoke(optSetHelper(unit), [readInState(write.target), heldValue])
         : heldValue
-    return [
-      ...variantChecks(unit, write, target, value),
-      ...(prepared === undefined ? [] : [prepared]),
-      ...insideOptions,
-      J.run(J.assign('n', J.invoke(use(unit, 'put'), [J.name('s'), target, written]))),
-      J.when(J.binary('!==', J.name('n'), J.name('s')), [
-        J.run(J.invoke(J.member(J.name('writes'), 'push'), [target])),
-        J.run(J.assign('s', J.name('n'))),
-      ]),
-    ]
+    return WriteOrder.flatMap((stage): ReadonlyArray<J.Statement> => {
+      switch (stage) {
+        case 'Variant':
+        case 'InsideOption':
+        case 'MissingParent':
+          return checks[stage]
+        case 'Hold':
+          return prepared === undefined ? [] : [prepared]
+        case 'Mutate':
+          return [
+            J.run(J.assign('n', J.invoke(use(unit, 'put'), [J.name('s'), target, written]))),
+            J.when(J.binary('!==', J.name('n'), J.name('s')), [
+              J.run(J.invoke(J.member(J.name('writes'), 'push'), [target])),
+              J.run(J.assign('s', J.name('n'))),
+            ]),
+          ]
+        default:
+          return unhandledStage(stage)
+      }
+    })
   })
-  return J.arrow(
-    ['state', 'input', 'supplied'],
-    [
-      J.constant(
-        'sp',
-        J.choose(
-          J.binary(
-            '||',
-            J.binary('===', J.name('supplied'), J.value(undefined)),
-            J.binary('===', J.name('supplied'), J.value(null)),
-          ),
-          J.record([]),
-          J.name('supplied'),
+  // Every statement from the first stage that evaluates without returning its refusal runs
+  // inside one `try`, which turns what it throws into the step's refusal.
+  const before: Array<J.Statement> = [
+    J.constant(
+      'sp',
+      J.choose(
+        J.binary(
+          '||',
+          J.binary('===', J.name('supplied'), J.value(undefined)),
+          J.binary('===', J.name('supplied'), J.value(null)),
         ),
+        J.record([]),
+        J.name('supplied'),
       ),
-      J.when(J.not(inputCheck), [J.returns(failure(unit, { _tag: 'Input' }))]),
-      J.when(J.not(suppliedCheck), [J.returns(failure(unit, { _tag: 'Supplied' }))]),
-      J.lets(temps),
-      ...guarded,
-      J.attempt(
-        [
-          ...values,
-          J.constant('emitted', J.list([])),
-          ...emits,
+    ),
+  ]
+  const attempted: Array<J.Statement> = []
+  let into = before
+  let declared = false
+  for (const stage of StepOrder) {
+    if (stage === 'WriteValues' || stage === 'EmitValues' || stage === 'Writes') into = attempted
+    // The temporaries every lowered expression shares are declared before the first one runs.
+    if (!declared && stage !== 'Input' && stage !== 'Supplied') {
+      into.push(J.lets(temps))
+      declared = true
+    }
+    switch (stage) {
+      case 'Input':
+        into.push(J.when(J.not(inputCheck), [J.returns(failure(unit, { _tag: 'Input' }))]))
+        break
+      case 'Supplied':
+        into.push(J.when(J.not(suppliedCheck), [J.returns(failure(unit, { _tag: 'Supplied' }))]))
+        break
+      case 'Guard':
+        into.push(...guarded)
+        break
+      case 'WriteValues':
+        into.push(...values)
+        break
+      case 'EmitValues':
+        into.push(J.constant('emitted', J.list([])), ...emits)
+        break
+      case 'Writes':
+        into.push(
           J.constant('writes', J.list([])),
           J.lets(['s', 'n']),
           J.run(J.assign('s', J.name('state'))),
           ...writes,
+        )
+        break
+      default:
+        unhandledStage(stage)
+    }
+  }
+  return J.arrow(
+    ['state', 'input', 'supplied'],
+    [
+      ...before,
+      J.attempt(
+        [
+          ...attempted,
           J.returns(
             J.record([
               ['ok', J.value(true)],
