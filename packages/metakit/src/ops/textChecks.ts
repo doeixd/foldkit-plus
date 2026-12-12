@@ -5,6 +5,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { declaresNoNul } from '../schemaAdmits.js'
+import { lengthIn } from '../passes/shapeSchema.js'
 import { readTextCheck, TextCheck } from '../schemaNumericChecks.js'
 
 /**
@@ -21,29 +22,19 @@ export interface TextChecks {
 }
 
 export const textChecksOf = (ast: SchemaAST.AST): TextChecks => {
-  let [minLength, maxLength, nulFree, modelled] = [0, Infinity, false, true]
+  let [nulFree, modelled] = [false, true]
   const read = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): void => {
     for (const check of checks) {
       if (check._tag === 'FilterGroup') {
         read(check.checks)
         continue
       }
-      const length = Option.flatMap(readTextCheck(check), text =>
-        TextCheck.$is('Length')(text) ? Option.some(text) : Option.none(),
-      )
       if (declaresNoNul(check)) nulFree = true
-      else if (Option.isSome(length)) {
-        minLength = Math.max(
-          minLength,
-          Option.getOrElse(length.value.min, () => 0),
-        )
-        maxLength = Math.min(
-          maxLength,
-          Option.getOrElse(length.value.max, () => Infinity),
-        )
-      } else modelled = false
+      // A length bound is modelled: the Schema half of the Shape fact reads it.
+      else if (!Option.exists(readTextCheck(check), TextCheck.$is('Length'))) modelled = false
     }
   }
   read(ast.checks ?? [])
-  return { minLength, maxLength, nulFree, modelled }
+  const length = Option.getOrElse(lengthIn(ast, 'utf16'), () => ({ min: 0, max: Infinity }))
+  return { minLength: length.min, maxLength: length.max, nulFree, modelled }
 }

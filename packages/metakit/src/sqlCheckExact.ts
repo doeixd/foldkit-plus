@@ -24,7 +24,7 @@ import {
   type SqlUnsupportedError,
 } from './sqlLowering.js'
 import { q } from './sqlPieces.js'
-import { mayBeNaN, mayHoldNul } from './sqlShapes.js'
+import { mayBeNaN, mayHoldNul } from './passes/shape.js'
 
 type BuiltinCheckKind = Data.TaggedEnum<{
   readonly Text: { readonly check: SqliteTextCheck }

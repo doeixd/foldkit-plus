@@ -2,12 +2,11 @@
  * Schema-driven value generation with row-78 adversarial shape injections
  * and explicit reporting of `Arbitrary` failures.
  */
-import { Effect, Option, Predicate, Result, Schema, SchemaAST } from 'effect'
+import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
-import { Facts } from './build.js'
 import { shapes } from './conformanceShapes.js'
 import { isHeldList, keyedListOf, optionInner } from './path.js'
-import { NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
+import { lengthsOf, numberShape } from './passes/shapeSchema.js'
 
 /** Options for {@link valuesForSchema}. */
 export interface ValuesOptions {
@@ -133,60 +132,22 @@ const stepIn = (bound: number, dir: 1 | -1, isInt: boolean): number =>
     : bound + dir * Math.max(Number.MIN_VALUE, Math.abs(bound) * Number.EPSILON * 2)
 
 /** Numeric boundary values read from standard check annotations on `ast`. */
-export const numericCheckBounds = (ast: SchemaAST.AST): ReadonlyArray<number> => {
-  const isInt = Facts.isInteger(ast)
-  const bounds: Array<number> = []
-  const visit = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): void => {
-    for (const check of checks) {
-      if (check._tag === 'FilterGroup') {
-        visit(check.checks)
-        continue
-      }
-      const numeric = readNumericCheck(check)
-      if (Option.isNone(numeric)) continue
-      NumericCheck.$match(numeric.value, {
-        Kind: () => undefined,
-        Bound: ({ comparison, value }) => {
-          bounds.push(
-            comparison === '>'
-              ? stepIn(value, 1, isInt)
-              : comparison === '<'
-                ? stepIn(value, -1, isInt)
-                : value,
-          )
-        },
-        Between: ({ min, max, exclusiveMin, exclusiveMax }) => {
-          bounds.push(exclusiveMin ? stepIn(min, 1, isInt) : min)
-          bounds.push(exclusiveMax ? stepIn(max, -1, isInt) : max)
-        },
-        Refused: () => undefined,
-      })
-    }
-  }
-  visit(checksOf(ast))
-  return bounds
-}
+export const numericCheckBounds = (ast: SchemaAST.AST): ReadonlyArray<number> =>
+  Option.match(numberShape(ast), {
+    onNone: () => [],
+    onSome: ({ min, max, integer }) => [
+      ...Option.toArray(
+        Option.map(min, ({ value, open }) => (open ? stepIn(value, 1, integer) : value)),
+      ),
+      ...Option.toArray(
+        Option.map(max, ({ value, open }) => (open ? stepIn(value, -1, integer) : value)),
+      ),
+    ],
+  })
 
-const minLengthOf = (ast: SchemaAST.AST): number => {
-  let minLen = 0
-  const visit = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): void => {
-    for (const check of checks) {
-      const rep = check.annotations?.representation
-      if (Predicate.isObject(rep) && Predicate.isObject(rep.payload)) {
-        const payload = rep.payload as Record<string, unknown>
-        for (const key of ['minLength', 'minCodePoints', 'minimum'] as const) {
-          const min = payload[key]
-          if (typeof min === 'number' && Number.isFinite(min) && min > minLen) minLen = min
-        }
-      }
-      if (check._tag === 'FilterGroup') {
-        visit(check.checks)
-      }
-    }
-  }
-  visit(checksOf(ast))
-  return minLen
-}
+/** The least length a text or list of `ast` has: UTF-16 units of text, positions of a list. */
+const minLengthOf = (ast: SchemaAST.AST): number =>
+  Math.max(0, ...lengthsOf(ast).map(length => length.min))
 
 /** The value a keyed list's Schema decodes from `rows`: none where the rows are no list it admits (a key two rows hold). */
 const heldOf = (ast: SchemaAST.AST, rows: unknown): Option.Option<unknown> =>

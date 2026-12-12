@@ -36,8 +36,6 @@ const over: Readonly<Record<string, string>> = {
     'split after fifth SQL soundness pass (the foreign result screen and checked operators)',
   'sqlLowering.ts':
     'split after fifth SQL soundness pass (checked operands, the foreign call and the reduce paths)',
-  'sqlShapes.ts':
-    'split after the fourth and fifth SQL soundness passes (operand kinds, NaN reading)',
   'sqlStatements.ts':
     'split after sql2/sql3 soundness passes (toCheckExact and variantRefusal CASE gating)',
   'transitionObserveSchema.ts':

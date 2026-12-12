@@ -168,7 +168,7 @@ export default [
     name: 'H6: astMayHoldNul ignores SchemaAST.isEnum members containing NUL',
     edits: [
       {
-        file: '../src/sqlShapes.ts',
+        file: '../src/passes/shape.ts',
         find: `      (SchemaAST.isEnum(member) &&
         member.enums.some(([, value]) => typeof value === 'string' && value.includes('\\u0000'))),`,
         replace: `      false,`,
@@ -214,7 +214,7 @@ export default [
     name: 'H7: foreignMayBeNaN trusts op.result without checking args.some(mayBeNaN)',
     edits: [
       {
-        file: '../src/sqlShapes.ts',
+        file: '../src/passes/shape.ts',
         find: `    !foreignCallArgsWithin(op, args) ||
     args.some(mayBeNaN))`,
         replace: `    !foreignCallArgsWithin(op, args))`,
@@ -242,7 +242,7 @@ export default [
     name: 'H8: integerDivisionSafe omits onZeroOk validation for num.div and num.rem',
     edits: [
       {
-        file: '../src/sqlShapes.ts',
+        file: '../src/passes/shape.ts',
         find: `  return modeOk && onZeroOk && zeroSafe`,
         replace: `  return modeOk && zeroSafe`,
       },

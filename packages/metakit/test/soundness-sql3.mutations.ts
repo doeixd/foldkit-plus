@@ -10,15 +10,9 @@ export default [
     name: 'H1: isIntAst omits safe-integer SchemaAST.Literal',
     edits: [
       {
-        file: '../src/ops/integerTerm.ts',
-        find: `    : isInteger(ast) ||
-        (SchemaAST.isLiteral(ast) &&
-          typeof ast.literal === 'number' &&
-          Number.isSafeInteger(ast.literal)) ||`,
-        replace: `    : isInteger(ast) ||
-        (false && SchemaAST.isLiteral(ast) &&
-          typeof ast.literal === 'number' &&
-          Number.isSafeInteger(ast.literal)) ||`,
+        file: '../src/passes/shapeSchema.ts',
+        find: '  integer: values.every(value => Number.isSafeInteger(value)),',
+        replace: '  integer: false,',
       },
     ],
     tests,

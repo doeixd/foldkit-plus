@@ -55,8 +55,8 @@ export default [
     name: 'SQL lowers a fold the kernel does not have',
     ...skip(
       '../src/sqlRelatedRows.ts',
-      'if (Option.isSome(unknown)) return unsupported(unknown.value.detail)',
-      'if (Option.isSome(unknown) && !unknown.value) return unsupported(unknown.value.detail)',
+      '    Option.map(Node.unknownFold(rows), refusal => refusal.detail),',
+      '    Option.none<string>(),',
     ),
   },
   {

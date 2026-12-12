@@ -347,9 +347,9 @@ export default [
   // M9: Facts.isIntegerTerm unwraps Schema.Option
   mutation(
     'M9: isIntAst omits optionInner unwrap',
-    'ops/integerTerm.ts',
+    'schemaAdmits.ts',
     `  const inner = optionInner(ast)
-  if (Option.isSome(inner)) return isIntAst(inner.value)`,
+  if (Option.isSome(inner)) return present(inner.value)`,
     ``,
   ),
   // M10: str.endsWithOp declares total: { over: 'text' }

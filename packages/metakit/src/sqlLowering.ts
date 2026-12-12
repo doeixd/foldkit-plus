@@ -37,13 +37,11 @@ import { isAlwaysInteger } from './ops/integerTerm.js'
 import { isInteger } from './schemaAdmits.js'
 import {
   astOperandKind,
-  elementKind,
   foreignCallArgsWithin,
-  matchAllowNull,
   operandKind,
   reduceInputWithin,
-  unwrapGuardBody,
-} from './sqlShapes.js'
+} from './passes/shapeKind.js'
+import { elementKind, matchAllowNull, unwrapGuardBody } from './sqlShapes.js'
 import { knownRefusal, absorb, matchTarget, eachRefusal } from './sqlRefusal.js'
 import {
   checkArgDomain,

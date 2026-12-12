@@ -9,7 +9,8 @@
  */
 import { Option, type SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
-import { exact, integral, linearForm, sameForm, type LinearForm } from './changeLinear.js'
+import { linearForm, sameForm, type LinearForm } from './changeLinear.js'
+import { exact, integral } from './passes/shapeExact.js'
 import { declaredKeyOfList } from './footprintWalk.js'
 import * as Node from './node.js'
 import { addOp } from './ops/arith.js'

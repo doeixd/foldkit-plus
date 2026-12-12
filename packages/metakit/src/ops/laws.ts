@@ -8,12 +8,9 @@
  * is written once and means one thing to both, and a page holds the laws of
  * the operators it calls and no others.
  */
-import { Option, SchemaAST } from 'effect'
-import { flatChecks } from '../flatChecks.js'
+import { Option } from 'effect'
 import * as Node from '../node.js'
-import { isIntCheck } from '../intCheck.js'
-import { present } from '../schemaAdmits.js'
-import { NumericCheck, readNumericCheck } from '../schemaNumericChecks.js'
+import { numberShape } from '../passes/shapeSchema.js'
 import { EARLIEST_DAY, LATEST_DAY } from './calendarRange.js'
 
 /**
@@ -126,34 +123,15 @@ export const rewrite = <T>(
         if (view.ast === undefined) return false
         const ast = view.ast(operand)
         if (Option.isNone(ast)) return false
-        const members = present(ast.value)
-        if (members.length === 0) return false
-        return members.every(member => {
-          if (!SchemaAST.isNumber(member)) return false
-          const checks = flatChecks(member.checks)
-          if (!checks.some(isIntCheck)) return false
-          if (over === 'integers') return true
-          let lo = -Infinity
-          let hi = Infinity
-          for (const c of checks) {
-            const numeric = readNumericCheck(c)
-            if (Option.isNone(numeric)) continue
-            // An exclusive bound is not read: a looser, inclusive one stands for it.
-            NumericCheck.$match(numeric.value, {
-              Kind: () => undefined,
-              Bound: ({ comparison, value }) => {
-                if (comparison === '>=') lo = Math.max(lo, value)
-                if (comparison === '<=') hi = Math.min(hi, value)
-              },
-              Between: ({ min, max }) => {
-                lo = Math.max(lo, min)
-                hi = Math.min(hi, max)
-              },
-              Refused: () => undefined,
-            })
-          }
-          return lo >= EARLIEST_DAY && hi <= LATEST_DAY
-        })
+        // An open end stands for the closed one at its value, which holds every value inside it.
+        return Option.exists(
+          numberShape(ast.value),
+          ({ integer, min, max }) =>
+            integer &&
+            (over === 'integers' ||
+              (Option.exists(min, end => end.value >= EARLIEST_DAY) &&
+                Option.exists(max, end => end.value <= LATEST_DAY))),
+        )
       }
       if ((side === 'left' || side === 'both') && isLit(left, value) && fitsIdentity(right)) {
         return Option.some({ operand: right })

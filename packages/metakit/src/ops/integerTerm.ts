@@ -4,25 +4,12 @@
  * meets, so `"n" + $1` with 0.5 is an error there and a number in SQLite), and
  * what a reader that must refuse as SQL does asks first.
  */
-import { Option, SchemaAST } from 'effect'
-import { optionInner } from '../absenceShape.js'
+import { Option, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { isInteger } from '../schemaAdmits.js'
+import { numberShape } from '../passes/shapeSchema.js'
 
-const isIntAst = (ast: SchemaAST.AST): boolean => {
-  const inner = optionInner(ast)
-  if (Option.isSome(inner)) return isIntAst(inner.value)
-  return SchemaAST.isUnion(ast)
-    ? ast.types.some(isIntAst) &&
-        ast.types.every(t => isIntAst(t) || SchemaAST.isNull(t) || SchemaAST.isUndefined(t))
-    : isInteger(ast) ||
-        (SchemaAST.isLiteral(ast) &&
-          typeof ast.literal === 'number' &&
-          Number.isSafeInteger(ast.literal)) ||
-        (SchemaAST.isEnum(ast) &&
-          ast.enums.length > 0 &&
-          ast.enums.every(([, value]) => typeof value === 'number' && Number.isSafeInteger(value)))
-}
+const isIntAst = (ast: SchemaAST.AST): boolean =>
+  Option.exists(numberShape(ast), shape => shape.integer)
 
 const INTEGER_OP_IDS: ReadonlyArray<Node.CoreOpId> = [
   'num.add',

@@ -4,7 +4,7 @@
  * `Kept.fromExpr` keeps and a threshold the step moves toward one answer.
  */
 import { Option } from 'effect'
-import { integral } from './changeLinear.js'
+import { integral } from './passes/shapeExact.js'
 import type { Written } from './changeRows.js'
 import { Plan } from './changeShape.js'
 import type { Reads } from './footprint.js'

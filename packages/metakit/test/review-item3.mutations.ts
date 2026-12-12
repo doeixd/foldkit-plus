@@ -14,7 +14,8 @@ const edit = (name: string, find: string, replace: string, file: string) => ({
   tests,
 })
 
-const linear = '../src/changeLinear.ts'
+const linear = '../src/passes/shapeExact.ts'
+const shapeSchema = '../src/passes/shapeSchema.ts'
 const plan = '../src/changePlan.ts'
 
 export default [
@@ -26,22 +27,16 @@ export default [
     linear,
   ),
   edit(
-    'a fraction literal is taken as an integer',
-    '      ? { integers: Number.isInteger(ast.literal), numbers: true }',
-    '      ? { integers: true, numbers: true }',
-    linear,
-  ),
-  edit(
-    'a fraction in an enum is taken as an integer',
-    "        typeof value === 'number' ? { integers: Number.isInteger(value), numbers: true } : noNumber,",
-    "        typeof value === 'number' ? { integers: true, numbers: true } : noNumber,",
-    linear,
+    'a fraction literal or a fraction in an enum is taken as an integer',
+    '  integer: values.every(value => Number.isSafeInteger(value)),',
+    '  integer: true,',
+    shapeSchema,
   ),
   edit(
     'an integer literal is not taken as one',
-    '      ? { integers: Number.isInteger(ast.literal), numbers: true }',
-    '      ? { integers: false, numbers: true }',
-    linear,
+    '  integer: values.every(value => Number.isSafeInteger(value)),',
+    '  integer: false,',
+    shapeSchema,
   ),
   edit(
     'the decider is told a guard conjunct over reals',

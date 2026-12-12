@@ -10,7 +10,8 @@ import {
   type LoweringContext,
   type SqlUnsupportedError,
 } from './sqlPieces.js'
-import { elementKind, operandKind, type OperandKind } from './sqlShapes.js'
+import { operandKind, type OperandKind } from './passes/shapeKind.js'
+import { elementKind } from './sqlShapes.js'
 
 declare const CheckedDomainBrand: unique symbol
 declare const CheckedOpArgsBrand: unique symbol

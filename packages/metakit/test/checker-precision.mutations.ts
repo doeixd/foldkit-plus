@@ -75,8 +75,8 @@ export default [
       precision,
       "a Schema's exclusive minimum is read as inclusive",
       fields,
-      'Interval.between(isInt ? Math.floor(m) + 1 : Interval.nextUp(m), Infinity)',
-      'Interval.between(isInt ? Math.floor(m) + 1 : m, Infinity)',
+      'open ? (integer ? Math.floor(value) + 1 : Interval.nextUp(value)) : value,',
+      'open ? (integer ? Math.floor(value) + 1 : value) : value,',
     ),
     survives:
       'the check is also read as a rule (`Expr.rulesOf`), which a strict comparison narrows as an assumption, so the wider interval is always met by the narrower one; reading too narrow is caught (the mutation below)',
@@ -85,8 +85,8 @@ export default [
     precision,
     "a Schema's exclusive minimum is read as two doubles above it",
     fields,
-    'Interval.between(isInt ? Math.floor(m) + 1 : Interval.nextUp(m), Infinity)',
-    'Interval.between(isInt ? Math.floor(m) + 1 : Interval.nextUp(Interval.nextUp(m)), Infinity)',
+    'open ? (integer ? Math.floor(value) + 1 : Interval.nextUp(value)) : value,',
+    'open ? (integer ? Math.floor(value) + 1 : Interval.nextUp(Interval.nextUp(value))) : value,',
   ),
 
   // A decrement written with a negation.

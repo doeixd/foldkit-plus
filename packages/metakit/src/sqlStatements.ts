@@ -37,7 +37,7 @@ import {
 } from './sqlLowering.js'
 import { checkArgDomain, describeOperand, sameKind, type SameKindProof } from './sqlOperandKinds.js'
 import { columnPiece, joined, literal, q, sqliteCollation, textPiece } from './sqlPieces.js'
-import { operandKind, type OperandKind } from './sqlShapes.js'
+import { operandKind, type OperandKind } from './passes/shapeKind.js'
 import { fieldsOf, mayHoldNoValue, presence } from './sqlPresence.js'
 import { Refused, Why, type Transition } from './transition.js'
 import { taggedUnion, variantChecks } from './variantWrite.js'

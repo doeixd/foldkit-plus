@@ -34,16 +34,15 @@ import {
   type LoweringContext,
 } from './sqlPieces.js'
 import {
-  integerArithmetic,
+  arithmeticOperators,
   integerDivisionSafe,
   isNullLit,
-  mayRefuse,
-  arithmeticOperators,
-  isBoundedSafe,
-  mayHoldNul,
+  isSafeBounded,
   mayBeNaN,
-  needleKind,
-} from './sqlShapes.js'
+  mayHoldNul,
+  mayRefuse,
+} from './passes/shape.js'
+import { integerArithmetic, needleKind } from './sqlShapes.js'
 import {
   type RefusalCheck,
   type RefusalChecks,
@@ -169,7 +168,7 @@ const arithmeticRefusal = (
   const scaled = node.op.id === 'num.mulScaled'
   const wide = scaled
     ? []
-    : operands.filter(([arg]) => !isBoundedSafe(arg)).map(([, sql]) => outsideSafe(sql))
+    : operands.filter(([arg]) => !isSafeBounded(arg)).map(([, sql]) => outsideSafe(sql))
   const absent =
     scaled || wide.length > 0
       ? operands

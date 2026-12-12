@@ -4,7 +4,7 @@ import { absentForms, type Absent } from '../abstract/readers.js'
 import { absenceOf } from '../absence.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger } from '../schemaAdmits.js'
-import { NumericCheck, readNumericCheck, readTextCheck, TextCheck } from '../schemaNumericChecks.js'
+import { lengthIn, numberShape, type End, type NumberShape } from '../passes/shapeSchema.js'
 import { textChecksOf, type TextChecks } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import { taggedUnion } from '../variantWrite.js'
@@ -84,21 +84,6 @@ export const positionSegments = (
   index: number,
 ): ReadonlyArray<string> => [...segments, String(index)]
 
-/** What the checks on a list say of its length: the tightest least and greatest. */
-const lengthChecks = (
-  checks: ReadonlyArray<SchemaAST.Check<unknown>>,
-  into: { min: number; max: number },
-): void => {
-  for (const check of checks) {
-    const text = readTextCheck(check)
-    if (Option.isSome(text) && TextCheck.$is('Length')(text.value)) {
-      if (Option.isSome(text.value.min)) into.min = Math.max(into.min, text.value.min.value)
-      if (Option.isSome(text.value.max)) into.max = Math.min(into.max, text.value.max.value)
-    }
-    if (check._tag === 'FilterGroup') lengthChecks(check.checks, into)
-  }
-}
-
 /**
  * The bounds of a list's length, where its Schema gives a greatest one of at
  * most `MAX_POSITIONS`: a tuple's is its positions, a rest's its checks'. A
@@ -110,10 +95,9 @@ const listBounds = (
   trackPositions: boolean,
 ): Option.Option<BoundedList> => {
   if (list.rest.length > 1) return Option.none()
-  const required = list.elements.filter(element => !SchemaAST.isOptional(element)).length
-  const into = { min: required, max: list.rest.length === 0 ? list.elements.length : Infinity }
-  lengthChecks(list.checks ?? [], into)
-  if (into.max > MAX_POSITIONS) return Option.none()
+  const length = lengthIn(list, 'positions')
+  if (Option.isNone(length) || length.value.max > MAX_POSITIONS) return Option.none()
+  const into = { min: length.value.min, max: length.value.max }
   const positionFlags: Array<readonly [index: number, flag: string]> = []
   if (trackPositions) {
     for (let index = into.min; index < into.max; index++) {
@@ -165,46 +149,21 @@ export interface Shape {
   readonly perRow: ReadonlySet<string>
 }
 
-interface Bounds {
-  min: Option.Option<number>
-  max: Option.Option<number>
-  exclusiveMin: Option.Option<number>
-  exclusiveMax: Option.Option<number>
-  int: boolean
-}
-
-const tighter = (
-  prior: Option.Option<number>,
-  value: number,
-  pick: (a: number, b: number) => number,
-): Option.Option<number> =>
-  Option.some(Option.match(prior, { onNone: () => value, onSome: p => pick(p, value) }))
-
-const readChecks = (checks: ReadonlyArray<SchemaAST.Check<unknown>>, bounds: Bounds): void => {
-  for (const check of checks) {
-    const numeric = readNumericCheck(check)
-    if (Option.isSome(numeric)) {
-      NumericCheck.$match(numeric.value, {
-        Kind: ({ kind }) => {
-          if (kind === 'int') bounds.int = true
-        },
-        Bound: ({ comparison, value }) => {
-          if (comparison === '>=') bounds.min = tighter(bounds.min, value, Math.max)
-          else if (comparison === '>')
-            bounds.exclusiveMin = tighter(bounds.exclusiveMin, value, Math.max)
-          else if (comparison === '<=') bounds.max = tighter(bounds.max, value, Math.min)
-          else bounds.exclusiveMax = tighter(bounds.exclusiveMax, value, Math.min)
-        },
-        Between: ({ min, max, exclusiveMin, exclusiveMax }) => {
-          if (exclusiveMin) bounds.exclusiveMin = tighter(bounds.exclusiveMin, min, Math.max)
-          else bounds.min = tighter(bounds.min, min, Math.max)
-          if (exclusiveMax) bounds.exclusiveMax = tighter(bounds.exclusiveMax, max, Math.min)
-          else bounds.max = tighter(bounds.max, max, Math.min)
-        },
-        Refused: () => {},
-      })
-    }
-    if (check._tag === 'FilterGroup') readChecks(check.checks, bounds)
+/** A number's range as the solver states it: each end inclusive or exclusive. */
+const boundsOf = (ast: SchemaAST.AST) => {
+  const shape = numberShape(ast)
+  const end = (pick: (shape: NumberShape) => Option.Option<End>, open: boolean) =>
+    Option.flatMap(shape, each =>
+      Option.flatMap(pick(each), end =>
+        end.open === open ? Option.some(end.value) : Option.none(),
+      ),
+    )
+  return {
+    min: end(each => each.min, false),
+    exclusiveMin: end(each => each.min, true),
+    max: end(each => each.max, false),
+    exclusiveMax: end(each => each.max, true),
+    int: Option.exists(shape, each => each.integer),
   }
 }
 
@@ -452,9 +411,7 @@ const readShape = (
   }
   if (present.length !== 1) return info('other', { nan: astMayHoldNaN(ast) })
   if (SchemaAST.isNumber(inner)) {
-    const bounds: Bounds = { ...noBounds, int: false }
-    readChecks(inner.checks ?? [], bounds)
-    const { int, ...declared } = bounds
+    const { int, ...declared } = boundsOf(inner)
     const is = Schema.is(Schema.make<Schema.Top>(inner))
     const nan = is(Number.NaN)
     return info(int ? 'int' : 'real', {

@@ -13,7 +13,7 @@ export {
   isSafeNumber,
   isSafeRead,
   kindOf,
-  maxAbsOfAst,
 } from './ops/kind.js'
+export { maxMagnitude as maxAbsOfAst } from './passes/shapeSchema.js'
 export { isFiniteNumber, isInteger, isText, present } from './schemaAdmits.js'
 export { textChecksOf, type TextChecks } from './ops/textChecks.js'

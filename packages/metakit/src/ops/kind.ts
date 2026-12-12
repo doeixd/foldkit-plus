@@ -8,7 +8,7 @@ import * as Node from '../node.js'
 import { isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
-import { NumericCheck, readNumericCheck } from '../schemaNumericChecks.js'
+import { maxMagnitude } from '../passes/shapeSchema.js'
 
 /** A value of `ast` is neither text holding a NUL character nor NaN. */
 const holdsNoNulText = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()): boolean => {
@@ -159,7 +159,7 @@ const refusalInputs = (node: Node.Node): ReadonlyArray<Node.Node> =>
 const maxAbsOf = (node: Node.Node): Option.Option<number> => {
   if (Node.$is('Lit')(node) && typeof node.value === 'number')
     return Option.some(Math.abs(node.value))
-  if (Node.$is('Path')(node)) return Option.flatMap(node.ast, maxAbsOfAst)
+  if (Node.$is('Path')(node)) return Option.flatMap(node.ast, maxMagnitude)
   return Option.none()
 }
 
@@ -305,50 +305,6 @@ export const holdsRead = (over: Node.RowsOver, path: Node.PathNode): boolean =>
     List: () => Option.exists(path.ast, ast => present(ast).every(SchemaAST.isArrays)),
     Related: () => false,
   })
-
-/** Max absolute value of a bounded numeric Schema AST, if both sides are finite. */
-export const maxAbsOfAst = (ast: SchemaAST.AST): Option.Option<number> => {
-  const members = present(ast)
-  if (members.length === 0) return Option.none()
-  let worst = 0
-  for (const member of members) {
-    if (
-      SchemaAST.isLiteral(member) &&
-      typeof member.literal === 'number' &&
-      Number.isFinite(member.literal)
-    ) {
-      worst = Math.max(worst, Math.abs(member.literal))
-      continue
-    }
-    if (!SchemaAST.isNumber(member)) return Option.none()
-    let lo = Number.NEGATIVE_INFINITY
-    let hi = Number.POSITIVE_INFINITY
-    const scan = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): void => {
-      for (const check of checks) {
-        const numeric = readNumericCheck(check)
-        if (Option.isSome(numeric)) {
-          NumericCheck.$match(numeric.value, {
-            Kind: () => undefined,
-            Bound: ({ comparison, value }) => {
-              if (comparison === '>' || comparison === '>=') lo = Math.max(lo, value)
-              else hi = Math.min(hi, value)
-            },
-            Between: ({ min, max }) => {
-              lo = Math.max(lo, min)
-              hi = Math.min(hi, max)
-            },
-            Refused: () => undefined,
-          })
-        }
-        if (check._tag === 'FilterGroup') scan(check.checks)
-      }
-    }
-    if (member.checks !== undefined) scan(member.checks)
-    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return Option.none()
-    worst = Math.max(worst, Math.abs(lo), Math.abs(hi))
-  }
-  return Option.some(worst)
-}
 
 /** Whether `num.add` / `num.sub` over two bounded numeric operands cannot overflow `±MAX_SAFE_INTEGER`. */
 export const safeBoundedSum = (

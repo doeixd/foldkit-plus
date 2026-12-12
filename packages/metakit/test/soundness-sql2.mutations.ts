@@ -4,6 +4,8 @@
  * `pnpm mutate packages/metakit/test/soundness-sql2.mutations.ts`.
  */
 const tests = ['packages/metakit/test/soundness-sql2.test.ts']
+// The Shape fact's own law draws these shapes (an untyped path, a foreign call) as well.
+const shapeTests = [...tests, 'packages/metakit/test/shape-fact.test.ts']
 
 export default [
   {
@@ -21,30 +23,34 @@ export default [
     name: 'H2: mayHoldNul returns false for untyped paths',
     edits: [
       {
-        file: '../src/sqlShapes.ts',
+        file: '../src/passes/shape.ts',
         find: 'Path: ({ ast }) => Option.match(ast, { onNone: () => true, onSome: astMayHoldNul }),',
         replace: 'Path: ({ ast }) => Option.exists(ast, astMayHoldNul),',
       },
     ],
-    tests,
+    tests: shapeTests,
   },
   {
     name: 'H2: mayHoldNul requires args.some(mayHoldNul) for foreign text ops',
+    survives:
+      'evaluation refuses a NUL a foreign call returns, so the Shape fact law sees a refusal, and this file draws no foreign text result wider than its arguments; owed to a SQLite case that stores one',
     edits: [
       {
-        file: '../src/sqlShapes.ts',
+        file: '../src/passes/shape.ts',
         find: "Node.isForeign(op)\n        ? foreignMayHoldNul(op, args)\n        : op.returns === 'operand' && args.some(mayHoldNul),",
         replace:
           "(op.returns === 'operand' || (Node.isForeign(op) && op.returns === 'text')) && args.some(mayHoldNul),",
       },
     ],
-    tests,
+    tests: shapeTests,
   },
   {
     name: 'H2: mayHoldNul skips Rows.reduce returning text',
+    survives:
+      'neither this file nor the Shape fact law draws a Rows.reduce over related rows holding a NUL; owed to that law once it draws related rows',
     edits: [
       {
-        file: '../src/sqlShapes.ts',
+        file: '../src/passes/shape.ts',
         find: "((fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul)) ||\n      (fold === 'reduce' &&\n        op !== undefined &&\n        op.returns === 'text' &&\n        (op.result === undefined ||\n          !astProvenNoNul(op.result.ast) ||\n          !reduceInputWithin(op, value) ||\n          Option.exists(value, mayHoldNul))),",
         replace: "(fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul),",
       },
@@ -55,29 +61,31 @@ export default [
     name: 'H3: mayBeNaN returns false for untyped paths',
     edits: [
       {
-        file: '../src/sqlShapes.ts',
+        file: '../src/passes/shape.ts',
         find: 'Path: ({ ast }) => Option.match(ast, { onNone: () => true, onSome: astMayBeNaN }),',
         replace: 'Path: ({ ast }) => Option.exists(ast, astMayBeNaN),',
       },
     ],
-    tests,
+    tests: shapeTests,
   },
   {
     name: 'H3: mayBeNaN returns false for foreign numeric ops',
     edits: [
       {
-        file: '../src/sqlShapes.ts',
+        file: '../src/passes/shape.ts',
         find: "Node.isForeign(op)\n        ? foreignMayBeNaN(op, args)\n        : op.returns === 'operand' && args.some(mayBeNaN),",
         replace: "!Node.isForeign(op) && op.returns === 'operand' && args.some(mayBeNaN),",
       },
     ],
-    tests,
+    tests: shapeTests,
   },
   {
     name: 'H3: mayBeNaN skips Rows.reduce returning number',
+    survives:
+      'neither this file nor the Shape fact law draws a Rows.reduce over related rows holding a non-finite number; owed to that law once it draws related rows',
     edits: [
       {
-        file: '../src/sqlShapes.ts',
+        file: '../src/passes/shape.ts',
         find: "((fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN)) ||\n      (fold === 'reduce' &&\n        op !== undefined &&\n        op.returns === 'number' &&\n        (op.result === undefined ||\n          !astProvenFinite(op.result.ast) ||\n          !reduceInputWithin(op, value) ||\n          Option.exists(value, mayBeNaN))),",
         replace:
           "(fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN),",

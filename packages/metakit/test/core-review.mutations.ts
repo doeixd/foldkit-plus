@@ -56,8 +56,8 @@ const checker = [
     soundness,
     'an exclusive minimum on a real is tightened as if it were an integer',
     fields,
-    'Interval.between(isInt ? Math.floor(m) + 1 : Interval.nextUp(m), Infinity)',
-    'Interval.between(Math.floor(m) + 1, Infinity)',
+    'open ? (integer ? Math.floor(value) + 1 : Interval.nextUp(value)) : value,',
+    'open ? Math.floor(value) + 1 : value,',
   ),
   mutation(
     soundness,

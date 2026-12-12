@@ -8,15 +8,15 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 export default [
   mutation(
     'a list with no greatest length is read at an assumed length',
-    '../src/prove/shape.ts',
+    '../src/passes/shapeSchema.ts',
     'max: list.rest.length === 0 ? list.elements.length : Infinity',
     'max: list.rest.length === 0 ? list.elements.length : 9',
   ),
   mutation(
     'a tuple with a rest is read at its fixed positions alone',
     '../src/prove/shape.ts',
-    'lengthChecks(list.checks ?? [], into)',
-    'into.max = list.elements.length',
+    '  const into = { min: length.value.min, max: length.value.max }',
+    '  const into = { min: length.value.min, max: list.elements.length }',
   ),
   mutation(
     "a position is read by the list's Schema, not its element's",

@@ -22,15 +22,9 @@ import {
   type SqlContext,
   type LoweringContext,
 } from './sqlPieces.js'
-import {
-  astOperandKind,
-  isBoundedSafe,
-  mayHoldNul,
-  mayBeNaN,
-  integerArithmetic,
-  needleKind,
-  operandKind,
-} from './sqlShapes.js'
+import { isSafeBounded, mayHoldNul, mayBeNaN } from './passes/shape.js'
+import { astOperandKind, operandKind } from './passes/shapeKind.js'
+import { integerArithmetic, needleKind } from './sqlShapes.js'
 import {
   astMatchesDomain,
   describeOperand,
@@ -143,7 +137,7 @@ const clampSafe = (dialect: SqlDialect, expr: Sql): Sql =>
     : q`NULLIF(NULLIF(max(min(${expr}, ${PAST_SAFE}), -${PAST_SAFE}), ${PAST_SAFE}), -${PAST_SAFE})`
 
 export const safeOperand = (dialect: SqlDialect, node: Node.Node, sql: Sql): Sql =>
-  isBoundedSafe(node) ? sql : clampSafe(dialect, sql)
+  isSafeBounded(node) ? sql : clampSafe(dialect, sql)
 
 /** Screen NUL and NaN at the operations that refuse them. Node keys deduplicate shared reads. */
 export const operandScreens = (

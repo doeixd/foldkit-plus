@@ -134,7 +134,7 @@ export default [
     name: 'sqlShapes does not unwrap declared sets inside Option via readerAst',
     edits: [
       {
-        file: '../src/sqlShapes.ts',
+        file: '../src/passes/shape.ts',
         find: 'const presentReader = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>\n  present(ast).map(readerAst)',
         replace:
           'const presentReader = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>\n  present(ast)',

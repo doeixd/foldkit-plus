@@ -45,7 +45,6 @@ import {
   isSafeRead,
   kindOf,
   kindOfValue,
-  maxAbsOfAst,
   safeBoundedSum,
   sameKind,
 } from './kind.js'
@@ -53,6 +52,7 @@ import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupPartial, lookupRead } from './partial.js'
 import { readsOfRows, type Read } from './reads.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
+import { maxMagnitude } from '../passes/shapeSchema.js'
 
 type Reads = Option.Option<ReadonlyArray<ReadonlyArray<string>>>
 
@@ -131,7 +131,7 @@ const view: Node.View<unknown> = {
 
 const maxAbsOfJudged = (judged: unknown): Option.Option<number> =>
   isLeftover(judged)
-    ? Option.flatMap(judged.ast, maxAbsOfAst)
+    ? Option.flatMap(judged.ast, maxMagnitude)
     : typeof judged === 'number' && Number.isFinite(judged)
       ? Option.some(Math.abs(judged))
       : Option.none()

@@ -2,7 +2,7 @@ import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
-import { NumericCheck, readNumericCheck } from '../schemaNumericChecks.js'
+import { numberShape, type NumberShape } from '../passes/shapeSchema.js'
 import * as Interval from './interval.js'
 import type { Slice } from './unordered.js'
 
@@ -32,46 +32,24 @@ export interface FieldInfo {
 export const pathKey = (segments: ReadonlyArray<string>): string =>
   Node.key(Node.Path({ segments, ast: Option.none() }))
 
-const boundOf = (
-  checks: ReadonlyArray<SchemaAST.Check<unknown>>,
-  isInt: boolean,
-  start: Interval.Interval,
-): Interval.Interval => {
-  let iv = start
-  for (const check of checks) {
-    const above = (m: number): Interval.Interval =>
-      Interval.between(isInt ? Math.floor(m) + 1 : Interval.nextUp(m), Infinity)
-    const below = (m: number): Interval.Interval =>
-      Interval.between(-Infinity, isInt ? Math.ceil(m) - 1 : Interval.nextDown(m))
-    const numeric = readNumericCheck(check)
-    if (Option.isSome(numeric)) {
-      const bound = NumericCheck.$match(numeric.value, {
-        Kind: () => Option.none<Interval.Interval>(),
-        Bound: ({ comparison, value }) =>
-          Option.some(
-            comparison === '>='
-              ? Interval.between(value, Infinity)
-              : comparison === '>'
-                ? above(value)
-                : comparison === '<='
-                  ? Interval.between(-Infinity, value)
-                  : below(value),
-          ),
-        Between: ({ min, max, exclusiveMin, exclusiveMax }) =>
-          Option.some(
-            Interval.meet(
-              exclusiveMin ? above(min) : Interval.between(min, Infinity),
-              exclusiveMax ? below(max) : Interval.between(-Infinity, max),
-            ),
-          ),
-        Refused: () => Option.none<Interval.Interval>(),
-      })
-      if (Option.isSome(bound)) iv = Interval.meet(iv, bound.value)
-    }
-    if (check._tag === 'FilterGroup') iv = boundOf(check.checks, isInt, iv)
-  }
-  return iv
-}
+/** The interval of a number's range; an open end steps to the next integer or double inside it. */
+const intervalOf = ({ min, max, integer }: NumberShape): Interval.Interval =>
+  Interval.meet(
+    // `Schema.Int` admits safe integers only.
+    integer ? Interval.SAFE : Interval.top,
+    Interval.between(
+      Option.match(min, {
+        onNone: () => -Infinity,
+        onSome: ({ value, open }) =>
+          open ? (integer ? Math.floor(value) + 1 : Interval.nextUp(value)) : value,
+      }),
+      Option.match(max, {
+        onNone: () => Infinity,
+        onSome: ({ value, open }) =>
+          open ? (integer ? Math.ceil(value) - 1 : Interval.nextDown(value)) : value,
+      }),
+    ),
+  )
 
 export const isPrimitive = (value: unknown): value is string | number | boolean =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
@@ -166,13 +144,12 @@ export const collectFields = (
     return
   }
   if (only !== undefined && SchemaAST.isNumber(only)) {
-    const isInt = isInteger(only)
+    const shape = numberShape(only)
     set({
       kind: 'number',
-      isInt,
+      isInt: isInteger(only),
       finite: isFiniteNumber(only),
-      // `Schema.Int` admits safe integers only.
-      interval: boundOf(only.checks ?? [], isInt, isInt ? Interval.SAFE : Interval.top),
+      interval: Option.match(shape, { onNone: () => Interval.top, onSome: intervalOf }),
     })
     return
   }

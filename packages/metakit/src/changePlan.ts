@@ -6,7 +6,8 @@
  * allows.
  */
 import { Duration, Effect, Option, type Schema } from 'effect'
-import { exact, integral, linearForm, sameForm } from './changeLinear.js'
+import { linearForm, sameForm } from './changeLinear.js'
+import { exact, integral } from './passes/shapeExact.js'
 import { keptByKeys } from './changeRows.js'
 import {
   call,

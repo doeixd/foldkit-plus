@@ -21,13 +21,8 @@ import {
   type LoweringContext,
   type SqlUnsupportedError,
 } from './sqlPieces.js'
-import {
-  holdsLists,
-  isLitBool,
-  isNullGuardDisjunction,
-  isNullLit,
-  needleKind,
-} from './sqlShapes.js'
+import { isNullLit } from './passes/shape.js'
+import { holdsLists, isLitBool, isNullGuardDisjunction, needleKind } from './sqlShapes.js'
 import { nullTestOf } from './sqlPresence.js'
 import { absorb } from './sqlRefusal.js'
 import { kindsOf, sameKind, type CheckedLowerer, type SameKindLowerer } from './sqlOperandKinds.js'

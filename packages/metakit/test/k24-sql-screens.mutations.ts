@@ -19,7 +19,7 @@ const mutation = (name: string, find: string, replace: string, files = tests) =>
 export default [
   mutation(
     'the arithmetic operand safe-range guard is dropped',
-    'const safeOperand = (dialect: SqlDialect, node: Node.Node, sql: Sql): Sql =>\n  isBoundedSafe(node) ? sql : clampSafe(dialect, sql)',
+    'const safeOperand = (dialect: SqlDialect, node: Node.Node, sql: Sql): Sql =>\n  isSafeBounded(node) ? sql : clampSafe(dialect, sql)',
     'const safeOperand = (_dialect: SqlDialect, _node: Node.Node, sql: Sql): Sql => sql',
   ),
   mutation(
