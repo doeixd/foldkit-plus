@@ -14,8 +14,8 @@ export default [
     edits: [
       {
         file: '../src/compileScope.ts',
-        find: '{ at: [scope.at], node })',
-        replace: '{ at: [scope.at] })',
+        find: 'node: node === undefined ? undefined : originOf(node),',
+        replace: 'node: undefined,',
       },
     ],
     tests: [shared],

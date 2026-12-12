@@ -214,7 +214,7 @@ export default [
     edits: [
       {
         file: lower,
-        find: '        const printed = printableHoldPlan(holdPlan, refuser(atScope), leaf)',
+        find: '        const printed = printableHoldPlan(holdPlan, refuser(atScope, write.value.node), leaf)',
         replace:
           "        const printed: import('./lowered.js').Plan = { _tag: 'Fields', fields: [] }",
       },
@@ -331,7 +331,7 @@ export default [
     edits: [
       {
         file: node,
-        find: "if (args.some(arg => keyedSourceOf(scope, arg).kind !== 'none'))\n    return refuse(scope, `${op.id} of a keyed list`)",
+        find: "if (args.some(arg => keyedSourceOf(scope, arg).kind !== 'none'))\n    return refuse(scope, `${op.id} of a keyed list`, call)",
         replace: '',
       },
     ],

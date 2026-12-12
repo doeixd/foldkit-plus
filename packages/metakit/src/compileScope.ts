@@ -9,6 +9,7 @@ import type * as Lowered from './lowered.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import type * as Node from './node.js'
 import { refusal, type PassMeta } from './passes/error.js'
+import { originOf } from './passes/origin.js'
 import type { Places, Walked } from './passes/heldAsts.js'
 
 /** The entry a lowered module imports its runtime from. */
@@ -40,7 +41,10 @@ export interface Scope {
   /** The Schema places of the rows each enclosing fold binds. */
   readonly elementAsts: ReadonlyMap<Node.Binder, Places>
   /** The value an unbound read starts from, and the segments it then reads. */
-  readonly root: (segments: ReadonlyArray<string>) => readonly [J.Js, ReadonlyArray<string>]
+  readonly root: (
+    segments: ReadonlyArray<string>,
+    path?: Node.PathNode,
+  ) => readonly [J.Js, ReadonlyArray<string>]
   /**
    * An unbound read as the definition's Held fact walks it: whether each
    * position from its root value to its leaf may hold an Option, and the
@@ -51,11 +55,11 @@ export interface Scope {
   readonly mayBeKeyed: (segments: ReadonlyArray<string>, path?: Node.PathNode) => boolean
 }
 
-/** Refusals of the Held fact's questions, as `scope`'s refusal. */
+/** Refusals of the Held fact's questions, as `scope`'s refusal, naming `node` where one term is asked about. */
 export const refuser =
-  (scope: Scope) =>
+  (scope: Scope, node?: Node.Node) =>
   (detail: string): never =>
-    refuse(scope, detail)
+    refuse(scope, detail, node)
 
 export const fresh = (unit: Unit, prefix: string): string => `${prefix}${unit.count++}`
 
@@ -247,7 +251,13 @@ export const temp = (scope: Scope): string => {
   return name
 }
 
-/** Throws the refusal of the part `scope` writes, naming `node` where one term is refused. */
+/**
+ * Throws the refusal of the part `scope` writes, naming `node` where one term is refused: the
+ * node the definition holds, which `node` stands for after the front's rewrites.
+ */
 export const refuse = (scope: Scope, detail: string, node?: Node.Node): never => {
-  throw refusal(jsTargetId, scope.unit.pass, detail, { at: [scope.at], node })
+  throw refusal(jsTargetId, scope.unit.pass, detail, {
+    at: [scope.at],
+    node: node === undefined ? undefined : originOf(node),
+  })
 }

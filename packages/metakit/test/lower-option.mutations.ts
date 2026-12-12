@@ -123,7 +123,7 @@ export default [
     edits: [
       {
         file: rows,
-        find: '  if (Option.isSome(declared) && keyedByOptionField(listAsts, declared.value))\n    return refuse(scope, `rows.${id} of a keyed list keyed by an Option field "${declared.value}"`)',
+        find: '  if (Option.isSome(declared) && keyedByOptionField(listAsts, declared.value))\n    return refuse(\n      scope,\n      `rows.${id} of a keyed list keyed by an Option field "${declared.value}"`,\n      rows,\n    )',
         replace: '  if (false) return refuse(scope, "disabled")',
       },
     ],

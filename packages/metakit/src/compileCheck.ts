@@ -47,6 +47,7 @@ const obeys = (unit: Unit, rule: Rule, value: J.Js): J.Js =>
     NoNul: () => J.not(J.invoke(J.member(value, 'includes'), [J.value('\u0000')])),
   })
 
+// A check is a Schema's, not a term of the definition: its refusals name no node.
 /** Whether `value` is one `check` admits, as `admits` answers, written as an expression. */
 export const admits = (scope: Scope, check: PortableCheck, value: J.Js): J.Js =>
   Match.valueTags(check, {

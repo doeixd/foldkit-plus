@@ -61,14 +61,14 @@ export default [
   edit(
     'H3: lowerExpression stubs the Option steps instead of walking root Schema',
     '../src/compileLower.ts',
-    '    read: (segments, path) => held.read(segments, path, refuser(scope)),',
-    '    read: (segments, path) => ({ ...held.read(segments, path, refuser(scope)), options: Array<boolean>(segments.length + 1).fill(false) }),',
+    '    read: (segments, path) => held.read(segments, path, refuser(scope, path)),',
+    '    read: (segments, path) => ({ ...held.read(segments, path, refuser(scope, path)), options: Array<boolean>(segments.length + 1).fill(false) }),',
   ),
   edit(
     'H3: lowerExpression stubs the read places instead of walking root Schema',
     '../src/compileLower.ts',
-    '    read: (segments, path) => held.read(segments, path, refuser(scope)),',
-    '    read: (segments, path) => ({ ...held.read(segments, path, refuser(scope)), leaf: [] }),',
+    '    read: (segments, path) => held.read(segments, path, refuser(scope, path)),',
+    '    read: (segments, path) => ({ ...held.read(segments, path, refuser(scope, path)), leaf: [] }),',
   ),
   edit(
     'H3: lowerExpression silently accepts unschematized paths instead of refusing them',

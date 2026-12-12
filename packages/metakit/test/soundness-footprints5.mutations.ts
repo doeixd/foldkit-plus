@@ -73,7 +73,7 @@ export default [
   edit(
     'H3: keyedSourceOf skips sourceAsts lookup on Path (breaks Record/Array keyed lists)',
     '../src/compileRows.ts',
-    'const fromAst = keyedFromAsts(refuser(scope), sourceAsts(scope, path))',
+    'const fromAst = keyedFromAsts(refuser(scope, path), sourceAsts(scope, path))',
     'const fromAst: KeyedSource = NONE_KEYED',
   ),
   edit(
@@ -111,7 +111,7 @@ export default [
   edit(
     'H5: compileNode structured arr.with skips rowHoldPlanOf',
     '../src/compileNode.ts',
-    'const rowHold = rowHoldPlanOf(scope, listAsts)\n      const holdArg',
+    'const rowHold = rowHoldPlanOf(scope, listAsts, call)\n      const holdArg',
     'const rowHold = undefined\n      const holdArg',
   ),
   edit(

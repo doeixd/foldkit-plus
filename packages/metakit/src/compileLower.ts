@@ -97,6 +97,7 @@ const lowerStep = (
   held: TransitionHeld,
 ): J.Js => {
   if (Option.isNone(held.state)) {
+    // The whole definition lacks a Schema, so no one term is refused.
     throw refusal(
       jsTargetId,
       unit.pass,
@@ -116,7 +117,7 @@ const lowerStep = (
       temps,
       elements: new Map(),
       elementAsts: new Map(),
-      root: segments =>
+      root: (segments, path) =>
         segments[0] === 'state'
           ? [J.name('state'), segments.slice(1)]
           : segments[0] === 'input'
@@ -126,13 +127,15 @@ const lowerStep = (
               : refuse(
                   current,
                   `a read of ${Path.format(segments)}, outside state, input and supplied`,
+                  path,
                 ),
-      read: segments => held.read(segments, refuser(current)),
-      mayBeKeyed: segments =>
-        segments[0] === 'state' && astMayBeKeyed(held.read(segments, refuser(current)).leaf),
+      read: (segments, path) => held.read(segments, refuser(current, path)),
+      mayBeKeyed: (segments, path) =>
+        segments[0] === 'state' && astMayBeKeyed(held.read(segments, refuser(current, path)).leaf),
     }
     return current
   }
+  // An input or supplied check is a Schema's, not a term of the definition: its refusals name no node.
   const checkOf = (at: string, portable: Option.Option<import('./valueCheck.js').PortableCheck>) =>
     Option.match(portable, {
       onNone: () => refuse(scope(at), 'a check that has no plain form'),
@@ -177,10 +180,10 @@ const lowerStep = (
     const target = hoist(unit, 'w', J.value(write.target))
     const value = J.name(`v${index}`)
     const atScope = scope(`the write to ${Path.format(write.target)}`)
-    const at = held.write(write, refuser(atScope))
-    if (at.insideKeyed) refuse(atScope, 'a write inside a keyed list')
+    const at = held.write(write, refuser(atScope, write.value.node))
+    if (at.insideKeyed) refuse(atScope, 'a write inside a keyed list', write.value.node)
     const { options, leaf } = at
-    if (at.holdsSet) refuse(atScope, 'a write to a declared set')
+    if (at.holdsSet) refuse(atScope, 'a write to a declared set', write.value.node)
     // Each keyed list and Option the written value holds is rebuilt by the plan the step itself
     // holds it by; a keyed list already held by the same key (and same row schema when rows hold
     // nested forms) needs no re-hold.
@@ -200,7 +203,7 @@ const lowerStep = (
           info.structured === holdPlan.structuredRef &&
           (Option.isNone(holdPlan.row) || sameStateList(write.value.node, write.target))
         if (alreadyHeldStructured) return value
-        const printed = printableHoldPlan(holdPlan, refuser(atScope), leaf)
+        const printed = printableHoldPlan(holdPlan, refuser(atScope, write.value.node), leaf)
         if (printed._tag === 'Keyed' && printed.row === undefined) {
           return J.invoke(holdKeyedHelper(unit), [value, J.value(printed.field)])
         }
@@ -421,6 +424,7 @@ export const lowerMachine = (
   )
   const arms = entries.map(([tag, transition]) => {
     if (!isTransition(transition))
+      // An arm that is no transition holds no term.
       throw refusal(jsTargetId, pass, 'the arm is not a transition', { at: [tag] })
     try {
       return [tag, hoist(unit, 'a', lowerStep(unit, transition, held.arm(transition)))] as const
@@ -459,8 +463,9 @@ export const lowerExpression = (annotated: Annotated<Node.Node>, pass: PassMeta)
     elements: new Map(),
     elementAsts: new Map(),
     root: segments => [J.name('env'), segments],
-    read: (segments, path) => held.read(segments, path, refuser(scope)),
-    mayBeKeyed: (segments, path) => astMayBeKeyed(held.read(segments, path, refuser(scope)).leaf),
+    read: (segments, path) => held.read(segments, path, refuser(scope, path)),
+    mayBeKeyed: (segments, path) =>
+      astMayBeKeyed(held.read(segments, path, refuser(scope, path)).leaf),
   }
   const lowered = lower(scope, annotated.definition)
   return moduleOf(

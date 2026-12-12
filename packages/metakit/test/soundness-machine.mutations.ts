@@ -29,7 +29,7 @@ export default [
     'H1: compileRows drops eachPatchFold refusal',
     'compileRows.ts',
     `  const eachPatchReason: unknown = Reflect.get(rows.fold, EACH_PATCH_KEY)
-  if (typeof eachPatchReason === 'string') return refuse(scope, eachPatchReason)`,
+  if (typeof eachPatchReason === 'string') return refuse(scope, eachPatchReason, rows)`,
     `  const eachPatchReason: unknown = Reflect.get(rows.fold, EACH_PATCH_KEY)
   void eachPatchReason`,
   ),
@@ -86,7 +86,7 @@ export default [
   mutation(
     'H2: compileLower drops astHoldsSet refusal check',
     'compileLower.ts',
-    `    if (at.holdsSet) refuse(atScope, 'a write to a declared set')`,
+    `    if (at.holdsSet) refuse(atScope, 'a write to a declared set', write.value.node)`,
     `    void at`,
     SET_REFUSED_BY_PLAN,
   ),

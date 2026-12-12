@@ -57,7 +57,12 @@ const mergeKeyedSources = (
     return first
   }
   if (active.some(({ source }) => source.kind === 'declared' && source.structured !== undefined)) {
-    return refuse(scope, 'a branch mixing a structured keyed list with another list')
+    return refuse(
+      scope,
+      'a branch mixing a structured keyed list with another list',
+      active.find(({ source }) => source.kind === 'declared' && source.structured !== undefined)!
+        .node,
+    )
   }
   return MAYBE_KEYED
 }
@@ -68,7 +73,7 @@ export const keyedSourceOf = (scope: Scope, node: Node.Node): KeyedSource =>
     Lit: (): KeyedSource => NONE_KEYED,
     Opaque: (): KeyedSource => NONE_KEYED,
     Path: (path): KeyedSource => {
-      const fromAst = keyedFromAsts(refuser(scope), sourceAsts(scope, path))
+      const fromAst = keyedFromAsts(refuser(scope, path), sourceAsts(scope, path))
       if (fromAst.kind !== 'none') return fromAst
       return path.bound === undefined && scope.mayBeKeyed(path.segments, path)
         ? MAYBE_KEYED
@@ -108,7 +113,7 @@ export const keyedSourceOf = (scope: Scope, node: Node.Node): KeyedSource =>
         return keyedSourceOf(scope, Node.rowsSource(rows.over))
       }
       if (rows.fold.id === 'find') {
-        return keyedFromAsts(refuser(scope), sourceAsts(scope, rows))
+        return keyedFromAsts(refuser(scope, rows), sourceAsts(scope, rows))
       }
       return NONE_KEYED
     },
@@ -127,7 +132,7 @@ export const sourceAsts = (scope: Scope, node: Node.Node): Places =>
       const element = scope.elementAsts.get(path.bound)
       return element === undefined
         ? ofPath(path)
-        : walkAstOptions(refuser(scope), element, path.segments).leaf
+        : walkAstOptions(refuser(scope, path), element, path.segments).leaf
     },
     If: ({ then, otherwise }) => [...sourceAsts(scope, then), ...sourceAsts(scope, otherwise)],
     Match: ({ cases, otherwise }) => [
@@ -200,21 +205,26 @@ export const lowerRows = (
 ): J.Js => {
   const unit = scope.unit
   const eachPatchReason: unknown = Reflect.get(rows.fold, EACH_PATCH_KEY)
-  if (typeof eachPatchReason === 'string') return refuse(scope, eachPatchReason)
+  if (typeof eachPatchReason === 'string') return refuse(scope, eachPatchReason, rows)
   const id = rows.fold.id
-  if (!isLoweredFold(id)) return refuse(scope, `the fold ${id} has no lowering`)
+  if (!isLoweredFold(id)) return refuse(scope, `the fold ${id} has no lowering`, rows)
   const source = Node.RowsOver.$match(rows.over, {
     List: ({ list }) => list,
-    Related: () => refuse(scope, 'a fold over related rows'),
+    Related: () => refuse(scope, 'a fold over related rows', rows),
   })
-  if (!Node.$is('Path')(source)) return refuse(scope, 'a fold over a list not read from the state')
+  if (!Node.$is('Path')(source))
+    return refuse(scope, 'a fold over a list not read from the state', rows)
   const keyedSource = keyedSourceOf(scope, source)
   const declared =
     keyedSource.kind === 'declared' ? Option.some(keyedSource.field) : Option.none<string>()
   const structured = keyedSource.kind === 'declared' ? keyedSource.structured : undefined
   const listAsts = sourceAsts(scope, source)
   if (Option.isSome(declared) && keyedByOptionField(listAsts, declared.value))
-    return refuse(scope, `rows.${id} of a keyed list keyed by an Option field "${declared.value}"`)
+    return refuse(
+      scope,
+      `rows.${id} of a keyed list keyed by an Option field "${declared.value}"`,
+      rows,
+    )
   const rowAsts = listElementAsts(listAsts)
   const keyed = keyedSource.kind !== 'none'
   const list = temp(scope)
@@ -260,17 +270,17 @@ export const lowerRows = (
                 rows.set.map(([field, value]) => {
                   const walked =
                     rowAsts.length > 0
-                      ? walkAstOptions(refuser(inner), rowAsts, [field])
+                      ? walkAstOptions(refuser(inner, value), rowAsts, [field])
                       : undefined
                   if (walked !== undefined && astHoldsSet(walked.leaf)) {
-                    return refuse(inner, 'a write to a declared set')
+                    return refuse(inner, 'a write to a declared set', value)
                   }
                   const lowered = lower(inner, value)
                   const fieldHold = planAt(rowAsts, [field])
                   if (Option.isSome(fieldHold)) {
                     const printed = printableHoldPlan(
                       fieldHold.value,
-                      refuser(inner),
+                      refuser(inner, value),
                       walked?.leaf ?? [],
                     )
                     return J.invoke(use(unit, 'hold'), [

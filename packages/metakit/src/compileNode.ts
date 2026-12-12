@@ -106,12 +106,16 @@ export const sameStateList = (node: Node.Node, target: ReadonlyArray<string>): b
   })
 
 /** Printable `HoldPlan` for a row element of `listAsts`, if any held form exists in the row Schema. */
-const rowHoldPlanOf = (scope: Scope, listAsts: Places): Lowered.Plan | undefined => {
+const rowHoldPlanOf = (
+  scope: Scope,
+  listAsts: Places,
+  call: Node.Call,
+): Lowered.Plan | undefined => {
   const rowAsts = listElementAsts(listAsts)
   const compiled = planAt(rowAsts, [])
   return Option.isNone(compiled)
     ? undefined
-    : printableHoldPlan(compiled.value, refuser(scope), rowAsts)
+    : printableHoldPlan(compiled.value, refuser(scope, call), rowAsts)
 }
 
 type StaticFieldSpec = readonly [string, boolean] | readonly [string, boolean, false]
@@ -294,20 +298,21 @@ const lowerRecordValues = (
         return refuse(
           scope,
           `rec.make with a keyed list keyed by an Option field "${holdMeta.field}"`,
+          arg,
         )
       }
       if (astHoldsSet(listElementAsts(argAsts)) || nodeHasSet(arg)) {
-        return refuse(scope, 'rec.make with a keyed list holding a declared set')
+        return refuse(scope, 'rec.make with a keyed list holding a declared set', arg)
       }
       if (holdMeta.kind === 'plan') {
-        const printed = printableHoldPlan(holdMeta.plan, refuser(scope), argAsts)
+        const printed = printableHoldPlan(holdMeta.plan, refuser(scope, arg), argAsts)
         return J.invoke(use(scope.unit, 'hold'), [
           lowered,
           hoist(scope.unit, 'h', J.value(printed)),
         ])
       }
       if (holdMeta.structured) {
-        return refuse(scope, 'rec.make with a structured keyed list field')
+        return refuse(scope, 'rec.make with a structured keyed list field', arg)
       }
       lowered = J.invoke(use(scope.unit, 'hold'), [
         lowered,
@@ -323,7 +328,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     return refuse(scope, `the custom operation ${Node.foreignName(op)} has no lowering`, call)
   const unit = scope.unit
   if (op.id === 'null.coalesce') {
-    if (args.length !== 2) return refuse(scope, 'null.coalesce of other than two operands')
+    if (args.length !== 2) return refuse(scope, 'null.coalesce of other than two operands', call)
     // A value decides whatever the fallback holds or refuses, so the fallback runs only for null.
     const held = temp(scope)
     return J.choose(
@@ -334,7 +339,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   }
   if (op.id === 'rec.make') {
     const spec = args.length > 0 ? fieldSpec(args[0]!) : undefined
-    if (spec === undefined) return refuse(scope, 'rec.make of fields not statically known')
+    if (spec === undefined) return refuse(scope, 'rec.make of fields not statically known', call)
     const plainSpec = spec.every(entry => entry.length === 2)
       ? lower(scope, args[0]!)
       : hoist(unit, 'k', J.value(spec.map(([name, option]) => [name, option] as const)))
@@ -344,7 +349,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     ])
   }
   if (op.id === 'arr.append') {
-    if (args.length < 2) return refuse(scope, 'arr.append without an element')
+    if (args.length < 2) return refuse(scope, 'arr.append without an element', call)
     const keyedSource = keyedSourceOf(scope, args[0]!)
     const declared =
       keyedSource.kind === 'declared' ? Option.some(keyedSource.field) : Option.none<string>()
@@ -359,9 +364,10 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       return refuse(
         scope,
         `arr.append of a keyed list keyed by an Option field "${declared.value}"`,
+        call,
       )
     if (astHoldsSet(listElementAsts(listAsts)) || args.some(nodeHasSet))
-      return refuse(scope, 'arr.append of a row holding a declared set')
+      return refuse(scope, 'arr.append of a row holding a declared set', call)
     const keyed = keyedSource.kind !== 'none'
     if (
       !keyed &&
@@ -369,12 +375,13 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       !Node.$is('Lit')(args[0]!) &&
       !(Node.$is('Call')(args[0]!) && args[0]!.op.id === 'arr.append')
     )
-      return refuse(scope, 'arr.append to a list that is not read from the state')
+      return refuse(scope, 'arr.append to a list that is not read from the state', call)
     let lowered: ReadonlyArray<J.Js>
     const rowAsts = listElementAsts(listAsts)
     if (args.length > 2) {
       const spec = fieldSpec(args[1]!)
-      if (spec === undefined) return refuse(scope, 'arr.append of fields not statically known')
+      if (spec === undefined)
+        return refuse(scope, 'arr.append of fields not statically known', call)
       lowered = [
         lower(scope, args[0]!),
         lower(scope, args[1]!),
@@ -387,15 +394,15 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
             return valueJs
           const printed = printableHoldPlan(
             fieldHold.value,
-            refuser(scope),
-            walkAstOptions(refuser(scope), rowAsts, [entry[0]]).leaf,
+            refuser(scope, call),
+            walkAstOptions(refuser(scope, call), rowAsts, [entry[0]]).leaf,
           )
           return J.invoke(use(unit, 'hold'), [valueJs, hoist(unit, 'h', J.value(printed))])
         }),
       ]
     } else {
       const rowJs = lower(scope, args[1]!)
-      const rowHold = rowHoldPlanOf(scope, listAsts)
+      const rowHold = rowHoldPlanOf(scope, listAsts, call)
       const heldRow =
         rowHold === undefined
           ? rowJs
@@ -421,14 +428,14 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       selector === undefined ||
       third === undefined
     ) {
-      return refuse(scope, `the operator ${op.id} has no lowering for this list`)
+      return refuse(scope, `the operator ${op.id} has no lowering for this list`, call)
     }
     if (op.id === 'arr.with' && args.length === 3) {
       const listAsts = sourceAsts(scope, list)
       if (nodeHasSet(third)) {
-        return refuse(scope, 'arr.with of a row holding a declared set')
+        return refuse(scope, 'arr.with of a row holding a declared set', call)
       }
-      const rowHold = rowHoldPlanOf(scope, listAsts)
+      const rowHold = rowHoldPlanOf(scope, listAsts, call)
       const holdArg: ReadonlyArray<J.Js> =
         rowHold === undefined
           ? []
@@ -469,15 +476,15 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
         lower(scope, fourth),
       ])
     }
-    return refuse(scope, `the operator ${op.id} does not use the declared structured key`)
+    return refuse(scope, `the operator ${op.id} does not use the declared structured key`, call)
   }
   const known = calls[op.id]
-  if (known === undefined) return refuse(scope, `the operator ${op.id} has no lowering`)
+  if (known === undefined) return refuse(scope, `the operator ${op.id} has no lowering`, call)
   // A page holds a keyed list as a table, which only a fold and `arr.append` read.
   if (args.some(arg => keyedSourceOf(scope, arg).kind !== 'none'))
-    return refuse(scope, `${op.id} of a keyed list`)
+    return refuse(scope, `${op.id} of a keyed list`, call)
   if (known.arity !== undefined && args.length !== known.arity)
-    return refuse(scope, `${op.id} of ${args.length} operands`)
+    return refuse(scope, `${op.id} of ${args.length} operands`, call)
   return J.invoke(
     use(unit, known.fn),
     args.map(arg => lower(scope, arg)),
@@ -487,11 +494,11 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
 const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
   const [base, segments] =
     path.bound === undefined
-      ? scope.root(path.segments)
+      ? scope.root(path.segments, path)
       : [
           J.name(
             scope.elements.get(path.bound) ??
-              refuse(scope, 'a read of an element outside the fold that binds it'),
+              refuse(scope, 'a read of an element outside the fold that binds it', path),
           ),
           path.segments,
         ]
@@ -502,7 +509,7 @@ const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
           const element = scope.elementAsts.get(path.bound)
           return element === undefined
             ? Array<boolean>(segments.length + 1).fill(false)
-            : walkAstOptions(refuser(scope), element, segments).options
+            : walkAstOptions(refuser(scope, path), element, segments).options
         })()
   const leafOption = (options[segments.length] ?? false) || isOptionAst(ofPath(path))
   const unwrap = (expr: J.Js, isOpt: boolean): J.Js =>
@@ -570,6 +577,6 @@ export const lower = (scope: Scope, node: Node.Node): J.Js =>
       )
       return J.sequence([J.assign(held, J.invoke(use(scope.unit, 'subject'), [given])), chosen])
     },
-    Opaque: opaque => refuse(scope, `the opaque term ${opaque.name}`),
+    Opaque: opaque => refuse(scope, `the opaque term ${opaque.name}`, opaque),
     Rows: rows => lowerRows(scope, rows, lower),
   })
