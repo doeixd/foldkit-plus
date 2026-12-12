@@ -94,7 +94,8 @@ describe('a refusal under specialization names the refused operand', () => {
       }),
     ),
   })
-  const fronts = [Front.standard, Front.standard.pipe(Pipeline.after(Normalize.pass, rebuild))]
+  const rebuilding = Front.standard.pipe(Pipeline.after(Normalize.pass, rebuild))
+  const fronts = [Front.standard, rebuilding]
 
   it('when specialization folds the term around it into the shape of another', () => {
     const lt = Ord.lt(row.qty, bad)
@@ -129,7 +130,7 @@ describe('a refusal under specialization names the refused operand', () => {
     const call = positive(row.id)
     refused(Sql.toWhere(Bool.and(Expr.lit(true), call), { front }), call.node)
     // The refused call itself rebuilt by an author pass.
-    refused(Sql.toWhere(Bool.and(Expr.lit(true), call), { front: fronts[1] }), call.node)
+    refused(Sql.toWhere(Bool.and(Expr.lit(true), call), { front: rebuilding }), call.node)
   })
 
   it('over generated terms, each refused part is the very node the definition holds', () => {
