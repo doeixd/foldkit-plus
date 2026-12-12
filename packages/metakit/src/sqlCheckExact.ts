@@ -5,9 +5,12 @@
  * `NaN` in Postgres, and string checks on NUL-admitting `Schema.String` in
  * SQLite).
  */
-import { Data, Match, Option, Result, SchemaAST } from 'effect'
+import { Data, Match, Option, Result, Schema, SchemaAST } from 'effect'
+import { absenceOf } from './build.js'
 import { structsOf } from './abstract/readers.js'
+import type * as Expr from './expr.js'
 import * as Node from './node.js'
+import { inOp } from './ops/eq.js'
 import * as Path from './path.js'
 import { present } from './schemaAdmits.js'
 import {
@@ -358,4 +361,108 @@ export const lowerPgNanUpperBound = (
     clause = q`(${guardSql.success} OR ${clause})`
   }
   return Result.succeed(clause)
+}
+
+const isLiteralMember = (ast: SchemaAST.AST): boolean =>
+  SchemaAST.isLiteral(ast) || SchemaAST.isEnum(ast)
+
+const literalValues = (ast: SchemaAST.AST): ReadonlyArray<unknown> =>
+  SchemaAST.isLiteral(ast)
+    ? [ast.literal]
+    : SchemaAST.isEnum(ast)
+      ? ast.enums.map(([, value]) => value)
+      : []
+
+/** The Schema of the kind a column of these literals holds, by `typeof`; a path read carries it. */
+const kindAsts: Readonly<Record<string, SchemaAST.AST>> = {
+  string: Schema.String.ast,
+  number: Schema.Number.ast,
+  boolean: Schema.Boolean.ast,
+}
+
+/** Whether `ast` holds a literal member anywhere a flattened column does not read it alone. */
+const containsLiteral = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  return absenceOf(ast).present.some(
+    member =>
+      isLiteralMember(member) ||
+      (SchemaAST.isObjects(member) &&
+        member.propertySignatures.some(prop => containsLiteral(prop.type, seen))) ||
+      (SchemaAST.isArrays(member) &&
+        [...member.elements, ...member.rest].some(element => containsLiteral(element, seen))),
+  )
+}
+
+/**
+ * The rules a Schema's literal members state, which `Expr.rulesOfExact` does
+ * not read since they are its type, not its checks: each column whose
+ * members are all literals of one kind is one of them (`Eq.in`, null among
+ * them where the column may be null), and a literal a column does not hold
+ * alone (inside a list, a union of structs, or beside members of another
+ * kind) is named in `omitted`.
+ */
+export const literalRules = (
+  root: SchemaAST.AST,
+): {
+  readonly rules: ReadonlyArray<readonly [at: ReadonlyArray<string>, rule: Node.Node]>
+  readonly omitted: ReadonlyArray<Expr.UnreadCheck>
+} => {
+  const rules: Array<readonly [ReadonlyArray<string>, Node.Node]> = []
+  const omitted: Array<Expr.UnreadCheck> = []
+  const omit = (at: ReadonlyArray<string>, describe: string) =>
+    omitted.push({ at, id: Option.none(), describe })
+  const walk = (ast: SchemaAST.AST, at: ReadonlyArray<string>, nullable: boolean): void => {
+    const info = absenceOf(ast)
+    const members = info.present
+    const mayBeNull = nullable || info.mayBeAbsent
+    const [only] = members
+    if (members.length === 1 && only !== undefined && SchemaAST.isObjects(only)) {
+      for (const prop of only.propertySignatures) {
+        if (typeof prop.name === 'string') walk(prop.type, [...at, prop.name], mayBeNull)
+      }
+      return
+    }
+    const literals = members.filter(isLiteralMember)
+    if (literals.length === 0) {
+      if (members.some(member => containsLiteral(member, new Set()))) {
+        omit(at, 'a literal inside a list or a union of structs: its column is not checked')
+      }
+      return
+    }
+    const values = literals.flatMap(literalValues)
+    const kinds = new Set(values.map(value => typeof value))
+    const others = members.filter(member => !isLiteralMember(member))
+    if (others.length > 0) {
+      // A literal beside the primitive of its own kind adds nothing to that primitive.
+      const subsumed = [...kinds].every(kind =>
+        others.some(
+          other =>
+            (kind === 'string' && SchemaAST.isString(other)) ||
+            (kind === 'number' && SchemaAST.isNumber(other)) ||
+            (kind === 'boolean' && SchemaAST.isBoolean(other)),
+        ),
+      )
+      if (!subsumed) omit(at, 'a union of literals and other members: its literals are not checked')
+      return
+    }
+    const [kind] = kinds
+    const kindAst = kinds.size === 1 && kind !== undefined ? kindAsts[kind] : undefined
+    if (kindAst === undefined) {
+      omit(at, 'a union of literals of more than one kind, or of a kind SQL holds no literal of')
+      return
+    }
+    rules.push([
+      at,
+      Node.Call({
+        op: inOp,
+        args: [
+          Node.Path({ segments: at, ast: Option.some(kindAst) }),
+          Node.Lit({ value: mayBeNull ? [...values, null] : values }),
+        ],
+      }),
+    ])
+  }
+  walk(root, [], false)
+  return { rules, omitted }
 }

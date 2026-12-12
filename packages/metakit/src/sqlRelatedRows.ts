@@ -32,6 +32,45 @@ export const foldRefusal = (rows: Node.Rows): Option.Option<string> =>
       ),
   )
 
+/**
+ * `foldRefusal` of the first `Rows` node anywhere in `root`, bodies and
+ * sources included: a statement checks every term it lowers whole, so no
+ * term reaches SQL past the door by a path that lowers it only in part
+ * (an emit's refusal is lowered only where the term may refuse).
+ */
+export const foldRefusalIn = (root: Node.Node): Option.Option<string> => {
+  const seen = new Set<Node.Node>()
+  const pending: Array<Node.Node> = [root]
+  while (pending.length > 0) {
+    const node = pending.pop()!
+    if (seen.has(node)) continue
+    seen.add(node)
+    const refused = Node.$match(node, {
+      Rows: rows => {
+        pending.push(Node.rowsSource(rows.over), ...Node.rowsBody(rows))
+        return foldRefusal(rows)
+      },
+      Call: ({ args }) => {
+        pending.push(...args)
+        return Option.none()
+      },
+      If: ({ cond, then, otherwise }) => {
+        pending.push(cond, then, otherwise)
+        return Option.none()
+      },
+      Match: ({ on, cases, otherwise }) => {
+        pending.push(on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise))
+        return Option.none()
+      },
+      Lit: () => Option.none(),
+      Path: () => Option.none(),
+      Opaque: () => Option.none(),
+    })
+    if (Option.isSome(refused)) return refused
+  }
+  return Option.none()
+}
+
 export const relatedRows = (
   rows: Node.Rows,
   rowPrefix: ReadonlyArray<string>,

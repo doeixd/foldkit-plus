@@ -13,6 +13,30 @@ import { taggedUnion } from './variantWrite.js'
 
 export const mayHoldNoValue = (ast: SchemaAST.AST): boolean => absenceOf(ast).mayBeAbsent
 
+/** A Schema each of whose values is a value of one of these kinds, never null nor undefined. */
+const holdsAValue = (ast: SchemaAST.AST): boolean =>
+  SchemaAST.isString(ast) ||
+  SchemaAST.isNumber(ast) ||
+  SchemaAST.isBoolean(ast) ||
+  SchemaAST.isBigInt(ast) ||
+  SchemaAST.isLiteral(ast) ||
+  SchemaAST.isTemplateLiteral(ast) ||
+  SchemaAST.isEnum(ast) ||
+  SchemaAST.isArrays(ast) ||
+  SchemaAST.isObjects(ast)
+
+/**
+ * Whether a field's column is null only where its struct holds no value: it
+ * is marked as never absent, and each of its members is a positive kind.
+ * `absenceOf` reads only the forms a Schema marks (null, undefined, a key
+ * left out, an `Option`), and `Schema.Unknown`, `Schema.Any` and
+ * `Schema.Void` admit null with none of them.
+ */
+const witnesses = (ast: SchemaAST.AST): boolean => {
+  const { mayBeAbsent, present: members } = absenceOf(ast)
+  return !mayBeAbsent && members.every(holdsAValue)
+}
+
 /** The fields of the one struct `ast` is, beside null and absence. */
 export const fieldsOf = (
   ast: SchemaAST.AST,
@@ -38,7 +62,7 @@ export const presence = (
     return Option.map(taggedUnion(present(ast)), ({ tag }) => [...at, tag])
   }
   for (const field of fields.value) {
-    if (typeof field.name !== 'string' || mayHoldNoValue(field.type)) continue
+    if (typeof field.name !== 'string' || !witnesses(field.type)) continue
     const segments = [...at, field.name]
     if (Option.isNone(fieldsOf(field.type)) && !present(field.type).some(SchemaAST.isObjects)) {
       return Option.some(segments)

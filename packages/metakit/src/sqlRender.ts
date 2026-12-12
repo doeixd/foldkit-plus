@@ -35,6 +35,20 @@ export const relationTables = <R>(
   return entries
 }
 
+/**
+ * The aliases of a statement's self-relations, `__rel_0` on, skipping any
+ * name in `tables`: an alias naming a table of the statement hides it.
+ */
+export const selfAliases = (tables: Iterable<string>): (() => string) => {
+  const taken = new Set(tables)
+  let count = 0
+  return () => {
+    let alias = `__rel_${count++}`
+    while (taken.has(alias)) alias = `__rel_${count++}`
+    return alias
+  }
+}
+
 /** The entry of `table` for a relation, refused by name where it has none. */
 export const relationSql = <R>(
   table: ReadonlyMap<string, R>,

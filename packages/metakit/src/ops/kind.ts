@@ -258,14 +258,21 @@ export const casesCoverRead = (cases: Node.Match['cases'], read: Node.PathNode):
  * (`holdsValue`, `holdsRead`) and whether its test cannot be refused. `any`
  * and `every` refuse only for a source that is not, or for a test refused
  * where no other element settles them (`ops/folds.ts`); every other fold
- * refuses for an answer it needs or a total past a range.
+ * refuses for an answer it needs or a total past a range. Only the kernel's
+ * own `any` and `every`: a fold with a reading of its own under that name
+ * (`Node.ownerOf`, `Machine.each`'s guard refuses a repeated key) or one the
+ * kernel did not build (`Node.unknownFold`) may refuse for its own reasons.
  */
 export const foldCannotRefuse = (
   rows: Node.Rows,
   sourceHolds: boolean,
   testCannotRefuse: boolean,
 ): boolean =>
-  (rows.fold.id === 'any' || rows.fold.id === 'every') && sourceHolds && testCannotRefuse
+  (rows.fold.id === 'any' || rows.fold.id === 'every') &&
+  Option.isNone(Node.ownerOf(rows.fold)) &&
+  Option.isNone(Node.unknownFold(rows)) &&
+  sourceHolds &&
+  testCannotRefuse
 
 const isRecordObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

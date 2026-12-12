@@ -1,0 +1,78 @@
+/**
+ * Mutations for the sixth SQL soundness pass (`docs/design/metakit/probes/soundness-sql6-2026-12-11.md`, H1 to H5).
+ *
+ * `pnpm mutate packages/metakit/test/soundness-sql6.mutations.ts`.
+ */
+const tests = ['packages/metakit/test/soundness-sql6.test.ts']
+const edit = (name: string, file: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file, find, replace }],
+  tests,
+})
+
+export default [
+  edit(
+    'H1: a field not marked absent is a presence column, whatever its kind',
+    '../src/sqlPresence.ts',
+    "if (typeof field.name !== 'string' || !witnesses(field.type)) continue",
+    "if (typeof field.name !== 'string' || mayHoldNoValue(field.type)) continue",
+  ),
+  edit(
+    'H1: Schema.Unknown counts as a kind that holds a value',
+    '../src/sqlPresence.ts',
+    '  SchemaAST.isString(ast) ||',
+    '  SchemaAST.isUnknown(ast) ||\n  SchemaAST.isString(ast) ||',
+  ),
+  edit(
+    'H2: a union whose tags the database stores as one is written',
+    '../src/sqlStatements.ts',
+    'if (Option.isSome(collapsed)) {',
+    'if (Option.isSome(collapsed) && false) {',
+  ),
+  edit(
+    'H2: tags are compared raw, as the step compares them',
+    '../src/sqlStatements.ts',
+    'const text = Node.wellFormed(tag)',
+    'const text = tag',
+  ),
+  edit(
+    'H3: an owned fold of the name any counts as one that cannot refuse',
+    '../src/ops/kind.ts',
+    '  Option.isNone(Node.ownerOf(rows.fold)) &&\n',
+    '',
+  ),
+  {
+    ...edit(
+      'H3: a statement does not check its emits for a fold SQL refuses',
+      '../src/sqlStatements.ts',
+      '    const refused = foldRefusalIn(node)\n    if (Option.isSome(refused)) return unsupported(refused.value)',
+      '    void node',
+    ),
+    survives:
+      'defence in depth, asked for by the round-6 fix: since foldCannotRefuse reads the fold owner, every emit term holding an owned fold may refuse, so lowerRefusal reaches relatedRows and its foldRefusal, which refuses with the same reason; the walker guards a future path that lowers a term only in part',
+  },
+  edit(
+    'H4: a self-relation is aliased __rel_0 whatever the tables are named',
+    '../src/sqlRender.ts',
+    'while (taken.has(alias)) alias',
+    'while (false) alias',
+  ),
+  edit(
+    'H5: a CHECK writes no literal set',
+    '../src/sqlStatements.ts',
+    'for (const [, rule] of literals.rules) {',
+    'for (const [, rule] of literals.rules.slice(0, 0)) {',
+  ),
+  edit(
+    'H5: a nullable literal column refuses null',
+    '../src/sqlCheckExact.ts',
+    'value: mayBeNull ? [...values, null] : values',
+    'value: values',
+  ),
+  edit(
+    'H5: a literal beside a member of another kind is not named in omitted',
+    '../src/sqlCheckExact.ts',
+    "if (!subsumed) omit(at, 'a union of literals and other members: its literals are not checked')",
+    'void subsumed',
+  ),
+]

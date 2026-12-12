@@ -22,6 +22,7 @@ import {
   relatedSubquery,
   relationSql,
   relationTables,
+  selfAliases,
   type RelationName,
 } from './sqlRender.js'
 
@@ -89,11 +90,14 @@ export const renderer = <D extends SqlDialect>(options: {
   readonly relations?: RelationTables | undefined
 }) => {
   const params: Array<SqlParam<D>> = []
-  let aliasCount = 0
   const column = columnNames(options.column)
   const relatedColumnNames = new Map<string, ReturnType<typeof columnNames>>()
   const foreign = options.foreign ?? lowerings()
   const relations = relationTables(options.relations ?? [])
+  const freshAlias = selfAliases([
+    ...(options.table === undefined ? [] : [options.table]),
+    ...Array.from(relations.values(), related => related.table),
+  ])
   const render = (
     sql: Sql,
     related?: {
@@ -164,7 +168,7 @@ export const renderer = <D extends SqlDialect>(options: {
     }
     return Result.flatMap(relationSql(relations, piece.relation), related => {
       const selfRef = related.table === outer
-      const alias = selfRef ? `__rel_${aliasCount++}` : related.table
+      const alias = selfRef ? freshAlias() : related.table
       const fkCols = Array.isArray(related.foreignKey) ? related.foreignKey : [related.foreignKey]
       const pkCols =
         related.key === undefined

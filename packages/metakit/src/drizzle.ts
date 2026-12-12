@@ -9,6 +9,7 @@
  */
 import {
   getTableColumns,
+  getTableName,
   sql,
   type AnyColumn,
   type SQL,
@@ -47,6 +48,7 @@ import {
   relatedSubquery,
   relationSql,
   relationTables,
+  selfAliases,
   type RelationName,
 } from './sqlRender.js'
 import type { Refused, Transition } from './transition.js'
@@ -119,7 +121,10 @@ const renderer = (
   const columns: Readonly<Record<string, SQLChunk>> = getTableColumns(table)
   const foreign = options.foreign ?? lowerings()
   const relations = relationTables(options.relations ?? [])
-  let aliasCount = 0
+  const freshAlias = selfAliases([
+    getTableName(table),
+    ...Array.from(relations.values(), related => getTableName(related.table)),
+  ])
   const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`
   const aliasedCol = (col: SQLChunk, alias: string): SQLChunk => {
     const colName = (col as { readonly name?: string }).name
@@ -191,7 +196,7 @@ const renderer = (
     }
     return Result.flatMap(relationSql(relations, piece.relation), related => {
       const selfRef = related.table === table
-      const alias = selfRef ? `__rel_${aliasCount++}` : undefined
+      const alias = selfRef ? freshAlias() : undefined
       const relCols: Readonly<Record<string, SQLChunk>> = getTableColumns(related.table)
       const fkColumns: ReadonlyArray<AnyColumn> = isColumns(related.foreignKey)
         ? related.foreignKey

@@ -18,6 +18,7 @@ import { present } from './schemaAdmits.js'
 import {
   astsAt,
   collectBuiltinChecks,
+  literalRules,
   lowerPgNanUpperBound,
   matchPgNanUpperBound,
   matchSqliteNulTextCheck,
@@ -36,7 +37,16 @@ import {
   type SqlDialect,
 } from './sqlLowering.js'
 import { checkArgDomain, describeOperand, sameKind, type SameKindProof } from './sqlOperandKinds.js'
-import { columnPiece, joined, literal, q, sqliteCollation, textPiece } from './sqlPieces.js'
+import {
+  columnPiece,
+  joined,
+  literal,
+  q,
+  sqliteCollation,
+  textPiece,
+  unsupported,
+} from './sqlPieces.js'
+import { foldRefusalIn } from './sqlRelatedRows.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
 import { fieldsOf, mayHoldNoValue, presence } from './sqlPresence.js'
 import { Refused, Why, type Transition } from './transition.js'
@@ -104,6 +114,13 @@ export const lowerCheckExact = (
       },
       'toCheck',
     )
+    if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
+    rules.push(lowered.success)
+  }
+  const literals = literalRules(schema.ast)
+  unread.push(...literals.omitted)
+  for (const [, rule] of literals.rules) {
+    const lowered = lowerPredicate(rule, { dialect, rowPrefix: wholeEnv, check: true }, 'toCheck')
     if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
     rules.push(lowered.success)
   }
@@ -231,6 +248,30 @@ const unionTagKind = (state: SchemaAST.AST, at: ReadonlyArray<string>): OperandK
   return only ?? 'unknown'
 }
 
+/**
+ * Two tags of the union at `at` that the database holds as one text: it
+ * stores each lone surrogate as U+FFFD (`Node.wellFormed`), so its tag column
+ * cannot tell apart variants the step does (`Object.is` on the tag held).
+ */
+const collapsedTags = (
+  state: SchemaAST.AST,
+  at: ReadonlyArray<string>,
+): Option.Option<readonly [string, string]> => {
+  for (const ast of astsAt(state, at)) {
+    const tagged = taggedUnion(present(ast))
+    if (Option.isNone(tagged)) continue
+    const stored = new Map<string, string>()
+    for (const tag of tagged.value.tags) {
+      if (typeof tag !== 'string') continue
+      const text = Node.wellFormed(tag)
+      const other = stored.get(text)
+      if (other !== undefined) return Option.some([other, tag])
+      stored.set(text, tag)
+    }
+  }
+  return Option.none()
+}
+
 /** Single emitter for a `tagWrite` refusal check: requires `SameKindProof` from `sameKind`. */
 const emitTagWrite = (
   at: ReadonlyArray<string>,
@@ -286,6 +327,17 @@ const variantRefusal = (
     )
   }
   const { checks, tagWrite } = walked.success
+  for (const { at } of [...Option.toArray(tagWrite), ...checks]) {
+    const collapsed = collapsedTags(state.value, at)
+    if (Option.isSome(collapsed)) {
+      const [one, other] = collapsed.value
+      return Result.fail(
+        new SqlUnsupportedError({
+          reason: `${operator}: the tags ${JSON.stringify(one)} and ${JSON.stringify(other)} of "${Path.format(at)}" are one text once each lone surrogate is U+FFFD, as the database stores it, so it stores as one the variants the step tells apart`,
+        }),
+      )
+    }
+  }
   const parts: Array<Sql> = []
   if (Option.isSome(tagWrite)) {
     if (Option.isNone(rhs)) {
@@ -613,6 +665,17 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
 ): Result.Result<LoweredUpdate, SqlUnsupportedError> => {
   // A step refuses where any value it computes does (`Transition.run`): each write's,
   // each emit's condition, and the fields of an emit whose condition holds.
+  for (const node of [
+    transition.when.node,
+    ...transition.writes.map(write => write.value.node),
+    ...transition.emits.flatMap(entry => [
+      ...entry.fields.map(([, field]) => field),
+      ...Option.toArray(entry.when),
+    ]),
+  ]) {
+    const refused = foldRefusalIn(node)
+    if (Option.isSome(refused)) return unsupported(refused.value)
+  }
   const refusals: Array<Sql> = []
   const sets: Array<readonly [ReadonlyArray<string>, Sql]> = []
   const state = Option.map(transition.stateSchema, schema => schema.ast)
