@@ -135,3 +135,4 @@ Work built without the review its kind needs. It is not counted as done until th
 - **Soundness pass, Interpreter and Pairs (first)**: 2026-12-11 by Codex gpt-6.3-astra, 21 Highs, [report linked](./probes/soundness-interp-pairs-2026-12-11.md).
 - Design review of row 215: 2026-12-12 by Codex gpt-6.3-astra, 8 Highs, [report linked](./probes/design-review-row215-2026-12-12.md). Answered 2026-12-12 in [row 215](./decisions/215.md) ("Answers to the review"): every High and Medium accepted in substance, two of H1's suggestions declined with reasons. A fresh design review of the revised row is owed before W12 item 66 starts.
 - Soundness pass, kept collections and change plans (fresh, after fixes): 2026-12-12 by Claude, 2 Highs, [report linked](./probes/soundness-kept-change-2026-12-12.md).
+- Soundness pass, the compiled path and pass pipeline (fresh, after items A to G): 2026-12-12 by Claude, 5 Highs, [report linked](./probes/soundness-compiled-2026-12-12.md).
