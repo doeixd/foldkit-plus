@@ -30,4 +30,16 @@ export default [
     name: 'no fold has an owner',
     ...skip('../src/nodeTree.ts', 'built.get(fold) ?? Option.none()', 'Option.none()'),
   },
+  {
+    name: 'a recorded fold is recorded again',
+    ...skip('../src/nodeTree.ts', 'if (Object.hasOwn(fold, BuiltKey))', 'if (false)'),
+  },
+  {
+    name: 'a spread of a recorded fold carries the record',
+    ...skip(
+      '../src/nodeTree.ts',
+      'Object.defineProperty(fold, BuiltKey, { value: owner })',
+      'Object.defineProperty(fold, BuiltKey, { value: owner, enumerable: true })',
+    ),
+  },
 ]

@@ -221,6 +221,7 @@ const kernelClasses = {
     knownVerdict: reader,
     matchArm: reader,
     normalizeRead: reader,
+    ownFold: `${formation}: bind`,
     readCheck: schemaChecks,
     readHeldValue: reader,
     readSegments: reader,

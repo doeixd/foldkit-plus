@@ -19,6 +19,8 @@
  * descriptor comes from its family's entry (`Str.ltOp` of `@doeixd/metakit/str`
  * is `str.lt`), so a bundle keeps only the descriptors it names.
  * `Facts` exposes what a reader can establish about a term, Schema or value.
+ * `ownFold` records a fold built under a kernel name with a reading of its
+ * own, as `Machine.each` builds its guard and patch.
  */
 export { absenceOf, type AbsenceForms, type AbsenceInfo, type NullWritePolicy } from './absence.js'
 export { HeldForm, heldFormOf, readHeldValue } from './heldForms.js'
@@ -49,6 +51,7 @@ export {
   type ForeignImplementations,
 } from './ops/eval.js'
 export { formatValue } from './ops/format.js'
+export { ownFold } from './nodeTree.js'
 export * as Facts from './facts.js'
 /** `knownVerdict` is the verdict a fully known value gives; `residualVerdict` reads it off a residual literal. */
 export { judgeNode, knownVerdict, settleNode, Settled } from './ops/judge.js'

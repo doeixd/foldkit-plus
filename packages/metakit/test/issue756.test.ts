@@ -9,11 +9,11 @@
  * and the codec refuses it as it refuses an `Opaque` node: a `Machine.each`
  * term has no portable artifact and no hash.
  */
-import { Effect, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { anyFold, Arr, Node, Path, patchFold, Sets, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
-import { evalNode, toNode, wrap } from '@doeixd/metakit/build'
+import { evalNode, ownFold, toNode, wrap } from '@doeixd/metakit/build'
 import * as Machine from '@doeixd/metakit/machine'
 
 // A declared set in the row makes the lifted patch hold it, so the patch is `Machine.each`'s own.
@@ -82,5 +82,16 @@ describe('Machine.each folds are not the kernel folds of their names (#756)', ()
     }
     const hashes = await Effect.runPromise(Effect.flip(Artifact.transitionHashes(lifted)))
     expect(hashes).toMatchObject({ _tag: 'Unhashable', reason: 'opaque' })
+  })
+
+  it('is recorded once: a recorded fold is not recorded again, and a copy of it is not recorded', () => {
+    expect(() => ownFold('again', anyFold)).toThrow('the fold "any" is already recorded')
+    expect(() => ownFold('again', guard.fold)).toThrow('already recorded')
+    expect(Node.ownerOf(guard.fold)).toEqual(Option.some('Machine.each'))
+    expect(Node.ownerOf(anyFold)).toEqual(Option.none())
+    expect(Node.ownerOf({ ...guard.fold })).toEqual(Option.none())
+    expect(() => Node.Rows({ ...guard, fold: { ...guard.fold } })).toThrow(
+      'was not built by the kernel',
+    )
   })
 })

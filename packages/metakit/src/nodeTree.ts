@@ -216,8 +216,28 @@ export const { Lit, Path, Call, If, Match, Opaque, $match, $is } = constructors
 
 const known: ReadonlySet<string> = new Set(rowsFolds) // state: `rowsFolds` as a set, built once and never written
 
-// state: the folds the kernel built, by identity, each with the owner of a reading of its own (none for a kernel fold); each is added once, where it is made, and none is removed.
-const built: WeakMap<Fold, Option.Option<string>> = /* @__PURE__ */ new WeakMap()
+const BuiltKey: unique symbol = Symbol.for('@doeixd/metakit/Fold.built') // global: a fold one copy of the package built is accepted by another, as when a page bundles two
+
+/**
+ * The record of the folds the kernel built, each with the owner of a reading
+ * of its own (none for a kernel fold). It is kept on the fold itself, under a
+ * key every copy of the package shares, so a term built by one copy is
+ * answered by another. The property is not enumerable, writable or
+ * configurable: it is set once where the fold is made, and a spread or
+ * `Object.assign` of a kernel fold with another reading does not carry it.
+ */
+const built = {
+  set: (fold: Fold, owner: Option.Option<string>): void => {
+    if (Object.hasOwn(fold, BuiltKey))
+      throw new Error(
+        `[metakit] the fold "${String(fold.id)}" is already recorded; build a new one`,
+      )
+    Object.defineProperty(fold, BuiltKey, { value: owner })
+  },
+  get: (fold: Fold): Option.Option<string> | undefined =>
+    (fold as Fold & { readonly [BuiltKey]?: Option.Option<string> })[BuiltKey],
+  has: (fold: Fold): boolean => Object.hasOwn(fold, BuiltKey),
+}
 
 /**
  * `fold`, recorded as one the kernel built, so `unknownFold` accepts it.
@@ -234,7 +254,11 @@ export const kernelFold = <F extends Fold>(fold: F): F => {
  * `fold`, recorded as one `owner` built under a kernel name with a reading
  * of its own (`Machine.each`'s guard and patch), so `unknownFold` accepts
  * it. Its name does not say its reading, so the node key names it by its
- * identity and no artifact carries it (`ownerOf`).
+ * identity, no artifact carries it and SQL refuses it (`ownerOf`). The
+ * prover and the other readers that read a fold by its id still read its
+ * `where` and its writes as the kernel fold's: its own reading must agree
+ * with the kernel's there. `@doeixd/metakit/build` exports it for a layer
+ * that builds such a fold; a fold it has already recorded throws.
  */
 export const ownFold = <F extends Fold>(owner: string, fold: F): F => {
   built.set(fold, Option.some(owner))

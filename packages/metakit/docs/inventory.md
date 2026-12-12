@@ -169,6 +169,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `knownVerdict` | base | Gives the verdict a fully known value has: held, false, or refused as evaluation refuses it. |
 | `matchArm` | base | Chooses the branch a `Match` takes for a value, or the null or refusal it gives instead. A second reader shares it. |
 | `normalizeRead` | base | Reads `-0` as `0`, as the reference reader does for every path read. |
+| `ownFold` | base | Records a fold built under a kernel name with a reading of its own (`Machine.each`'s guard and patch): `Node.key` names it by identity, no artifact carries it, SQL refuses it, and its reading must agree with the kernel fold's wherever a reader reads the fold by its id. |
 | `readCheck` | base | Classifies an Effect Schema check against `SCHEMA_CHECKS` into a kind, a MetaKit term, or a named refusal. |
 | `readHeldValue` | base | Converts an Effect host value of a `HeldForm` to its exact scalar or list representation without rounding. |
 | `readSegments` | base | Reads the value at a path's segments as the reference reader does: null where a step is absent, an `Option` as its value or null. A bundle's vectors read slots and writes through it. |
@@ -379,6 +380,7 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `judgeNode` | Kernel | converts partial boolean evaluation to a Verdict | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from settleNode and Verdict |
 | `matchArm` | Kernel | chooses the branch a `Match` takes, or the null or refusal it gives | 0 | No | No, reference arm rule |
 | `normalizeRead` | Kernel | reads `-0` as `0` as the reference reader does | 0 | No | No, reference read rule |
+| `ownFold` | Kernel | records a fold under a kernel name with a reading of its own, keyed by identity and carried by no artifact | 0 | Yes, a property set once on the fold | No, the kernel's record of the folds it accepts |
 | `readSegments` | Kernel | reads the value at a path's segments as the reference reader does | 0 | No | No, reference read rule |
 | `readsOfNode` | Kernel | gathers static read paths or reports unbounded reads | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from traversal of Nodes and opaque read declarations |
 | `residualizeNode` | Kernel | substitutes known inputs and applies permitted rewrites | 1 · [packages/remote-drizzle/src/lowering.ts](../../../packages/remote-drizzle/src/lowering.ts) | No | Yes, from the node evaluator, operator laws and substitutions |

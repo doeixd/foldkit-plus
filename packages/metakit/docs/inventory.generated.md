@@ -370,6 +370,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `knownVerdict` | const | boundary: reader |
 | `matchArm` | const | boundary: reader |
 | `normalizeRead` | const | boundary: reader |
+| `ownFold` | const | formation rule: bind |
 | `readCheck` | const | derived abstraction: checks read off a Schema |
 | `readHeldValue` | const | boundary: reader |
 | `readSegments` | const | boundary: reader |
