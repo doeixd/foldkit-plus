@@ -134,3 +134,4 @@ Work built without the review its kind needs. It is not counted as done until th
 - **Soundness pass, policy and authorization (first)**: 2026-12-11 by Claude, 1 High, report linked ([report](./probes/soundness-policy-2026-12-11.md)).
 - **Soundness pass, Interpreter and Pairs (first)**: 2026-12-11 by Codex gpt-6.3-astra, 21 Highs, [report linked](./probes/soundness-interp-pairs-2026-12-11.md).
 - Design review of row 215: 2026-12-12 by Codex gpt-6.3-astra, 8 Highs, [report linked](./probes/design-review-row215-2026-12-12.md).
+- Soundness pass, kept collections and change plans (fresh, after fixes): 2026-12-12 by Claude, 2 Highs, [report linked](./probes/soundness-kept-change-2026-12-12.md).
