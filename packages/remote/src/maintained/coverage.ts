@@ -27,7 +27,7 @@ const readInputPath = (
 
 const rowToState = (
   node: Node.Node,
-  inputNamespace: 'heldInput' | 'askedInput',
+  inputNamespace: 'held' | 'asked',
   input?: Readonly<Record<string, unknown>>,
 ): Node.Node =>
   Node.substitutePaths(node, segments => {
@@ -43,14 +43,19 @@ const rowToState = (
           return Option.some(Node.Lit({ value: bound.value as Node.Lit['value'] }))
         }
       }
-      // Keep unbound input parameters in distinct namespaces so held.input.x
-      // and asked.input.x never alias each other when left unbound.
+      // Keep unbound input parameters in distinct namespaces of the check's input
+      // (input.held.x, input.asked.x) so they never alias each other when left unbound.
       return Option.some(
-        Node.Path({ segments: [inputNamespace, ...segments.slice(1)], ast: Option.none() }),
+        Node.Path({
+          segments: ['input', inputNamespace, ...segments.slice(1)],
+          ast: Option.none(),
+        }),
       )
     }
     return Option.none()
   })
+
+const unboundInput = Schema.Record(Schema.String, Schema.Unknown)
 
 const conjoinNodes = (nodes: ReadonlyArray<Node.Node>): Expr.Expr<any, boolean | null> => {
   if (nodes.length === 0) return wrap<any, boolean | null>(Node.Lit({ value: true }))
@@ -90,8 +95,8 @@ export const covers = (
     return Verdict.True()
   }
 
-  const heldNodes = held.where.map(p => rowToState(p.node, 'heldInput', options?.heldInput))
-  const askedNodes = asked.where.map(p => rowToState(p.node, 'askedInput', options?.askedInput))
+  const heldNodes = held.where.map(p => rowToState(p.node, 'held', options?.heldInput))
+  const askedNodes = asked.where.map(p => rowToState(p.node, 'asked', options?.askedInput))
 
   const heldExpr = conjoinNodes(heldNodes)
   const askedExpr = conjoinNodes(askedNodes)
@@ -99,7 +104,8 @@ export const covers = (
   const stateSchema = held.entity.schema
   const noop = Transition.make({
     state: stateSchema,
-    input: Schema.Struct({}),
+    // An unbound parameter may hold anything: the checker reads it as unknown.
+    input: Schema.Struct({ held: unboundInput, asked: unboundInput }),
     when: () => askedExpr,
     apply: () => [],
   })
