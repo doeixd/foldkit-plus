@@ -126,6 +126,8 @@ Use that same predicate in an unconditional write setting `x` to 1 when true and
 
 `transitionWrites.ts:130` and `footprint.ts:343–344` retain only paths starting with `state`. Map the empty environment path to the entire state in both projections. This also covers a declared root read on an opaque guard.
 
+Fixed in dc038e927: `footprint.ts`'s move to the state and `stateReads` keep the empty path as a read of the whole state, so `Temporal.obligations`, `Pairs.pairs`, `commutes` and `idempotent` see it.
+
 ### High 18. The walk calls unequal outcomes equal
 
 Make a machine `m` with `x` declared by `Sets.of(Schema.Literal('x'))`. Give both arms empty input structs and no supplied fields. A uses `Transition.include(state.x,'x')` and B uses `Transition.exclude(state.x,'x')`. `Pairs.walkPair(m,[m.transitions.A,m.transitions.B],{seed:1,runs:1})` draws the empty set and says `Held`. A/B leaves it empty and B/A leaves a singleton.
@@ -134,11 +136,15 @@ With `x` declared by `Schema.NullOr(Schema.Number)`, let A set it to NaN and B t
 
 `pairs.ts:136–142,321` compares JSON. Every Set prints as `{}` and NaN prints as null. Use a comparison preserving held values, numeric distinctions and missing keys for states, emitted records and refused steps. Keep diagnostic formatting separate.
 
+Fixed in dc038e927: `pairsOutcome.ts` compares by `sameValue` (held lists, Options, `Object.is` on numbers, own keys, `Equal` for Sets), with emitted records and refused steps as bags; `show` formats separately. The `same-literal` rule uses `sameValue` too.
+
 ### High 19. Reporting a changed variant throws
 
 Use a state union with variant A requiring integer `a` and B requiring integer `b`. Replace the whole state with A carrying 0 or B carrying 0. The two orders end in different variants for every start. With seed 1 and one run the walk throws a TypeError reading `length` instead of returning `Broken`.
 
 `pairs.ts:205–214` passes the JSON of a missing field, undefined, to `clip`. Format absence explicitly before clipping. Compare own keys separately from field values.
+
+Fixed in dc038e927: a field one side lacks shows as `<missing>`, and own keys are compared before values.
 
 ### High 20. Settlement runs without the requested operation
 
@@ -146,11 +152,15 @@ A writes `x = f(0)` and B writes `x = 0` on an integer state field. Give `Pairs.
 
 `pairs.ts:387,400,414` forwards only the seed and run count. Dispatch at line 279 receives only supplied values, so A always refuses. Pass the effective foreign table into both orders of every walk, including checks of decided pairs.
 
+Fixed in dc038e927: `walkPair` takes `foreign` and dispatches both orders with it; `settle` passes the caller's table to every walk, decided pairs' checks included.
+
 ### High 21. Distinct pairs collide in the evidence
 
 Name three arms `a`, `a/a` and `a/a/a`, all setting the same integer field to 1. The first and third together and the middle paired with itself both become `a/a/a/a`. `Pairs.declare` throws that the name was listed twice.
 
 `pairs.ts:97` and `temporalObligations.ts:152` join the two tags with a slash. Encode the ordered tuple unambiguously for evidence and retain the original tags for display.
+
+Fixed in dc038e927: `Temporal.obligations` names a pair by its two tags with `~` and `/` escaped as JSON Pointer does, and `over` keeps the tags. `Pairs.declare` and `Pairs.settle` return an evidence key per pair over both contracts, the state Schema, the operation (with a walk's seed and runs) and `EVALUATION_VERSION`, through the `proofKey` the prover uses; none while a foreign table or rewrite policy is given.
 
 ## What held
 
