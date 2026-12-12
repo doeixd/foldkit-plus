@@ -127,6 +127,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 
 | Export | Status | Reason |
 | --- | --- | --- |
+| `ARRAY_INDEX` | base | The path segment that names a list's element: an index counted from 0, with no leading zero. A decoder names list elements by it, as a path does. |
 | `AbsenceForms` | base | Records which absence representations a Schema AST admits (`null`, `undefined`, `omitted`, `none`). |
 | `AbsenceInfo` | base | Canonical absence classification of a Schema AST from `absenceOf`, including `nullWrite` policy, the unwrapped `inner` AST and the `present` members of it. |
 | `CheckKind` | base | Kind classification (`int`, `finite`, `noNul`) for Schema checks that narrow a field's type rather than adding a term. |
@@ -160,18 +161,22 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `declaresNoNul` | base | Says whether a Schema check refuses text holding a NUL; a bundle's text slot may carry it. |
 | `discriminantOf` | base | Finds the unique string-literal discriminant key (preferring `_tag`) and variants of a union Schema AST. |
 | `discriminantOfSchema` | base | Convenience wrapper calling `discriminantOf(schema.ast)`. |
+| `emitFieldsProblem` | base | Says why an emitted record cannot hold the field names given (`_tag`, a name twice), as `Transition.emit` checks them; a decoder applies the builder's check through it. |
 | `evalNode` | base | Runs the reference expression evaluator. |
 | `foreignArgsWithin` | base | Says whether each argument of a custom operation's call is known to be within its argument Schema; SQL reads a `total` claim only where it is. |
 | `formatValue` | base | Writes a value into a refusal's detail even when it has no JSON form. |
 | `heldFormOf` | base | Looks up the kernel `HeldForm` for a Schema AST (`Option.none()` for ordinary scalars, structs, arrays, and unions). |
 | `isCoreOpId` | base | Says whether a string names a core operator. |
 | `isExpr` | base | Recognizes a typed expression when a constructor accepts expressions and literals. |
+| `isPlainObject` | base | Says whether a value is a plain record (made by `{}` or `Object.create(null)`), not an array or class instance; a reader walks only such a value as fields. |
 | `judgeNode` | base | Answers a predicate with a verdict from a partial environment. |
 | `knownVerdict` | base | Gives the verdict a fully known value has: held, false, or refused as evaluation refuses it. |
 | `matchArm` | base | Chooses the branch a `Match` takes for a value, or the null or refusal it gives instead. A second reader shares it. |
 | `normalizeRead` | base | Reads `-0` as `0`, as the reference reader does for every path read. |
 | `ownFold` | base | Records a fold built under a kernel name with a reading of its own (`Machine.each`'s guard and patch): `Node.key` names it by identity, no artifact carries it, SQL refuses it, and its reading must agree with the kernel fold's wherever a reader reads the fold by its id. |
+| `pathReadOf` | base | What a path's reads and writes need of a Schema, as `Path.make` records it; a decoder rebuilds a path through it. |
 | `readCheck` | base | Classifies an Effect Schema check against `SCHEMA_CHECKS` into a kind, a MetaKit term, or a named refusal. |
+| `readHeld` | base | A held value as a read gives it: an `Option` unwrapped, `undefined` as null, `-0` as `0`, a `Set` through the canonical reader. A second reader shares it. |
 | `readHeldValue` | base | Converts an Effect host value of a `HeldForm` to its exact scalar or list representation without rounding. |
 | `readSegment` | base | One step of a path read as the reference reader takes it: a held list's row by index, else an own property, null where absent. A second reader shares it. |
 | `readSegments` | base | Reads the value at a path's segments as the reference reader does: null where a step is absent, an `Option` as its value or null. A bundle's vectors read slots and writes through it. |
@@ -182,7 +187,9 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `sameAnswer` | base | Compares two reference answers, including refusals by reason. |
 | `settleNode` | base | Reports whether partial evaluation settled a node's value. |
 | `toNode` | base | Extracts an expression's node or constructs a literal node. |
+| `valueOf` | base | What a literal or an opaque term's result reads as: `undefined` is null, `-0` is `0`. A second reader shares it. |
 | `wrap` | base | Exposes a node as a typed expression. |
+| `writeTargetsProblem` | base | Says why one step cannot write the targets given (one written twice, or one under another), as `Transition.make` checks them; a decoder applies the builder's check through it. |
 
 ### Names the base gained inside a namespace
 
@@ -360,6 +367,7 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 
 | Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
 | --- | --- | --- | --- | --- | --- |
+| `ARRAY_INDEX` | Kernel | names a list's element in a path segment | 0 | No | No, the path segment rule |
 | `EnvOfInput` | Kernel | gives the environment an expression or literal argument needs | 0 | No | Yes, conditional type over Expression |
 | `ExprInput` | Kernel | lets builders accept a literal or an expression | 0 | No | Yes, union of the result type and Expression |
 | `ForeignImplementation` | Kernel | types the evaluator hook for a foreign operation | 0 | No | No, reader implementation contract |
@@ -373,22 +381,28 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `coreArity` | Kernel | gives the argument count of each core operator | 0 | No | Yes, from the core operator table |
 | `coreOps` | Kernel | indexes descriptors for every primitive operator | 0 | No | Yes, from the built-in operator descriptors |
 | `declaresNoNul` | Kernel | says whether a Schema check refuses text holding a NUL | 0 | No | Yes, from the `metakit/domain` annotation |
+| `emitFieldsProblem` | Kernel | says why an emitted record cannot hold the field names given | 0 | No | No, the builder's emit rule |
 | `evalNode` | Kernel | runs any raw node against a concrete environment | 3 · [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts) | No | No, reference expression evaluator |
 | `foreignArgsWithin` | Kernel | says whether each argument of a custom call is known to be within its argument Schema | 0 | No | Yes, from the operation's argument Schemas and each argument's value or Schema |
 | `formatValue` | Kernel | writes any value into a refusal's detail | 0 | No | No, reference formatting rule |
 | `Facts` | Kernel | exposes static facts about terms, Schemas and values | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from node and Schema traversal |
 | `isCoreOpId` | Kernel | says whether a string names a core operator | 0 | No | Yes, from the core operator table |
 | `isExpr` | Kernel | recognizes the expression brand | 5 · [packages/entity/src/expr/dependencies.ts](../../../packages/entity/src/expr/dependencies.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts), [packages/entity/src/expr/show.ts](../../../packages/entity/src/expr/show.ts), [packages/entity/src/sets.ts](../../../packages/entity/src/sets.ts) | No | Yes, from Path.ExprTypeId |
+| `isPlainObject` | Kernel | says whether a value is a plain record | 0 | No | Yes, from the value's prototype |
 | `judgeNode` | Kernel | converts partial boolean evaluation to a Verdict | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from settleNode and Verdict |
 | `matchArm` | Kernel | chooses the branch a `Match` takes, or the null or refusal it gives | 0 | No | No, reference arm rule |
 | `normalizeRead` | Kernel | reads `-0` as `0` as the reference reader does | 0 | No | No, reference read rule |
 | `ownFold` | Kernel | records a fold under a kernel name with a reading of its own, keyed by identity and carried by no artifact | 0 | Yes, a property set once on the fold | No, the kernel's record of the folds it accepts |
+| `pathReadOf` | Kernel | gives what a path's reads and writes need of a Schema | 0 | No | No, the path's record of its Schema |
+| `readHeld` | Kernel | gives a held value as a read gives it | 0 | No | No, reference read rule |
 | `readSegments` | Kernel | reads the value at a path's segments as the reference reader does | 0 | No | No, reference read rule |
 | `readsOfNode` | Kernel | gathers static read paths or reports unbounded reads | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from traversal of Nodes and opaque read declarations |
 | `residualizeNode` | Kernel | substitutes known inputs and applies permitted rewrites | 1 · [packages/remote-drizzle/src/lowering.ts](../../../packages/remote-drizzle/src/lowering.ts) | No | Yes, from the node evaluator, operator laws and substitutions |
 | `settleNode` | Kernel | evaluates known parts and reports what leaves the rest open | 2 · [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from partial evaluation and remaining node reads |
 | `toNode` | Kernel | converts a literal or expression to a raw node | 0 | No | Yes, from isExpr and the literal node constructor |
+| `valueOf` | Kernel | gives what a literal or opaque result reads as | 0 | No | No, reference read rule |
 | `wrap` | Kernel | gives a raw node the typed expression wrapper | 7 · [packages/entity/src/context.ts](../../../packages/entity/src/context.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/value.ts](../../../packages/entity/src/expr/value.ts), [packages/guard/src/check.ts](../../../packages/guard/src/check.ts), [packages/remote-drizzle/src/compile.ts](../../../packages/remote-drizzle/src/compile.ts), [packages/remote-drizzle/src/index.ts](../../../packages/remote-drizzle/src/index.ts), [packages/remote/src/maintained/coverage.ts](../../../packages/remote/src/maintained/coverage.ts) | No | Yes, from Path.ExprTypeId and the expression shape |
+| `writeTargetsProblem` | Kernel | says why one step cannot write the targets given | 0 | No | No, the builder's write rule |
 
 ## `@doeixd/metakit/conformance`
 

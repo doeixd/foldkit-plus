@@ -14,7 +14,14 @@
  * and `formatValue` (a value in a refusal's detail); a reader that prepares
  * its evaluation ahead of the call also shares `applyCallOp` (a core call's
  * values, with its argument nodes for Schema-aware builders) and `readSegment`
- * (one step of a path read), so it cannot drift from evaluation; a decoder applies the
+ * (one step of a path read), `valueOf` (what a literal or an opaque result
+ * reads as) and `readHeld` (a held value as a read gives it), so it cannot
+ * drift from evaluation. A decoder rebuilds what a builder makes through
+ * `pathReadOf` (what a path's reads and writes need of its Schema), refuses
+ * what a builder refuses through `emitFieldsProblem` and `writeTargetsProblem`
+ * (an emitted record's field names, one step's write targets), and names a
+ * list's element by `ARRAY_INDEX`; `isPlainObject` says whether a value is a
+ * record a reader may walk as fields. A decoder also applies the
  * builder's checks through `caseProblem` (a `Match`'s case labels) and
  * `declaresNoNul` (a check that refuses text holding a NUL). `coreOps` holds the
  * descriptor of every core operator by id, `coreArity` its argument count and
@@ -52,9 +59,15 @@ export {
   normalizeRead,
   readSegment,
   readSegments,
+  valueOf,
   type ForeignImplementation,
   type ForeignImplementations,
 } from './ops/eval.js'
+export { readHeld } from './nodeText.js'
+export { isPlainObject } from './plain.js'
+export { ARRAY_INDEX } from './pathStore.js'
+export { readOf as pathReadOf } from './pathSchema.js'
+export { emitFieldsProblem, writeTargetsProblem } from './transitionMake.js'
 export { formatValue } from './ops/format.js'
 export { ownFold } from './nodeTree.js'
 export * as Facts from './facts.js'
