@@ -48,7 +48,7 @@ describe('the document', () => {
   it('has exactly the sections these claims files cover, so a section added to semantics.md fails here until it has cases', () => {
     const doc = readFileSync(new URL('../docs/semantics.md', import.meta.url), 'utf8')
     const sections = [...doc.matchAll(/^## (\d+)\. /gm)].map(([, number]) => number)
-    expect(sections).toEqual(['1', '2', '3', '4', '5', '6', '7'])
+    expect(sections).toEqual(['1', '2', '3', '4', '5', '6', '7', '8'])
   })
 })
 
