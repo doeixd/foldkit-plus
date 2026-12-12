@@ -29,3 +29,10 @@ The design's answer is "largely yes, in three layers". Schema is already gone fr
 *Reviewed* ([kinds](../../reviews.md)): bout, mutations and Jev; a design review of the note and the seven laws; (c) and (f) by the other family, as the tier says.
 
 *A note for W7 (2026-12-11, no schedule; `#750`, Spock comment §11; row 210 F):* when the runner's contract is written, write it as a MetaKit machine and walk it with item 16: the project's own tool on the project's own protocol, with no outside checker.
+
+**Sharpened (2026-12-11, the comment on `#739`; row 216 C and E).**
+- *Part (d):* a schedule may stop the process at three points: before a member starts, after the other side succeeded and before the answer is committed, and after the answer is committed and before it is acknowledged. A runner is then started again from the committed state alone.
+- *Part (c), an eighth law:* a runner started from a committed state starts exactly that state's demand, each member with its state's id, and an answer delivered a second time changes nothing and returns the recorded outcome.
+- *Part (a):* a timer that must survive a restart states its deadline as an instant the state holds, written from the supplied time on entry. `Timer.after` with a bare duration starts again on a restart, and its docs say so.
+- *Added to the done-when:* each runner passes the schedule with a stop at each of the three points, with one action at the other side and one committed answer; the approval and the timeout of one wait race in the schedule, the first commit leaves the state and the second is refused.
+- *For stage 2:* a durable runner on Effect Workflow, one workflow per member of the demand, is a third runner under this contract (W7's note of the same date).
