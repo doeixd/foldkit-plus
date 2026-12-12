@@ -12,7 +12,8 @@ import { everyFold } from '../ops/folds.js'
 import { coalesceOp } from '../ops/optOps.js'
 import * as Path from '../path.js'
 import { readsList, readsTargetOf } from '../transitionPatch.js'
-import { readName, type Unsupported } from './lower.js'
+import type { LowerUnsupportedError } from '../passes/error.js'
+import { readName } from './lower.js'
 import { bind } from './lowerLists.js'
 import { shapeOf, type PathInfo, type Shape } from './shape.js'
 
@@ -52,7 +53,7 @@ export interface PatchedField {
   readonly shape: Shape
 }
 
-/** What a field a patch sets asks of the value written to it, as goals; throws `Unsupported` where no goal can say it. */
+/** What a field a patch sets asks of the value written to it, as goals; throws the lowering's refusal where no goal can say it. */
 export type FieldFits = (field: PatchedField) => ReadonlyArray<Node.Node>
 
 /**
@@ -73,7 +74,7 @@ export const patchFits = (
   rows: Rows,
   shape: Shape,
   fieldFits: FieldFits,
-  undecided: () => Unsupported,
+  undecided: () => LowerUnsupportedError,
 ): ReadonlyArray<Node.Node> => {
   const over = rows.over
   const base = Node.RowsOver.$is('List')(over) ? over.list : undefined

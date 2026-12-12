@@ -2,7 +2,7 @@ import { Option } from 'effect'
 import * as Node from '../node.js'
 import { lowerListFold } from './lowerLists.js'
 import type { LowerCtx } from './lowerTerms.js'
-import { Unsupported, type Term } from './lowerTypes.js'
+import { unsupported, type Term } from './lowerTypes.js'
 
 /**
  * A count, `any` or `every` over the rows a relation reaches, read as integers the model chooses,
@@ -66,5 +66,5 @@ export const lowerRows = (
     return strict('bool', operands, matching.eq(total), slotRefused)
   }
   if (Node.RowsOver.$is('List')(over)) return lowerListFold(ctx, lower, rows, over.list)
-  throw new Unsupported(`the fold rows.${rows.fold.id}`)
+  throw unsupported(`the fold rows.${rows.fold.id}`)
 }

@@ -8,7 +8,7 @@ import {
   listWrite,
   readName,
   rows,
-  Unsupported,
+  unsupported,
   type Kind,
   type Lowerer,
   type Term,
@@ -56,7 +56,7 @@ export const setReading = (ctx: LowerCtx) => {
     if (elements.some(([element]) => element?.flags.length !== info.flags.length)) return
     const values = elements.map(([, value]) => {
       if (value === undefined || !z3.isArith(value)) {
-        throw new Unsupported(`the elements of "${Path.format(info.segments)}"`)
+        throw unsupported(`the elements of "${Path.format(info.segments)}"`)
       }
       return value
     })
@@ -124,12 +124,12 @@ export const setReading = (ctx: LowerCtx) => {
 
   const requireSet = (id: Node.CoreOpId, term: Term, node: Node.Node): SetTerm =>
     Option.getOrElse(trySetOf(term, node), () => {
-      throw new Unsupported(`${id} on an operand the solver does not read as a scalar set`)
+      throw unsupported(`${id} on an operand the solver does not read as a scalar set`)
     })
 
   const compatibleSetSort = (id: Node.CoreOpId, a: SetTerm, b: SetTerm): 'int' | 'text' | 'any' => {
     if (a.elemSort !== 'any' && b.elemSort !== 'any' && a.elemSort !== b.elemSort) {
-      throw new Unsupported(`${id} across mixed element kinds`)
+      throw unsupported(`${id} across mixed element kinds`)
     }
     return a.elemSort !== 'any' ? a.elemSort : b.elemSort
   }
@@ -141,11 +141,11 @@ export const setReading = (ctx: LowerCtx) => {
   ): { readonly elem: ZArith; readonly bad: ZBool; readonly sort: 'int' | 'text' } => {
     const val = term.value
     if (!z3.isArith(val) || !z3.isInt(val) || term.kind === 'bool' || term.kind === 'set') {
-      throw new Unsupported(`${id} element is not an integer or text`)
+      throw unsupported(`${id} element is not an integer or text`)
     }
     const sort: 'int' | 'text' = term.kind === 'text' ? 'text' : 'int'
     if (expected !== 'any' && expected !== sort) {
-      throw new Unsupported(`${id} element kind does not match the set`)
+      throw unsupported(`${id} element kind does not match the set`)
     }
     return { elem: val, bad: sort === 'int' ? unsafe(val) : never, sort }
   }

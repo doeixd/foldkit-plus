@@ -3,7 +3,7 @@ import * as Node from '../node.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import * as Path from '../path.js'
 import type { LowerCtx } from './lowerTerms.js'
-import { readName, Unsupported, type Term, type ZArith, type ZBool } from './lowerTypes.js'
+import { readName, unsupported, type Term, type ZArith, type ZBool } from './lowerTypes.js'
 import { MAX_POSITIONS, positionSegments, type PathInfo } from './shape.js'
 
 /** A list's count as the solver holds it, the one `arr.count` reads (`measure`). */
@@ -36,9 +36,7 @@ const distinctKeys = (ctx: LowerCtx, info: PathInfo, count: ZArith): void => {
         const [b, bInfo] = keys[later]![part]!
         if (a === undefined || b === undefined || aInfo === undefined || bInfo === undefined) {
           if (structured !== undefined) {
-            throw new Unsupported(
-              `the structured key part "${fields[part]}" has no scalar solver term`,
-            )
+            throw unsupported(`the structured key part "${fields[part]}" has no scalar solver term`)
           }
           return
         }
@@ -88,7 +86,7 @@ const inside = (value: unknown, segments: ReadonlyArray<string>): unknown => {
   for (const segment of segments) {
     if (current === null || current === undefined) return null
     if (!isPlainRecord(current) && !Array.isArray(current)) {
-      throw new Unsupported('a read inside a literal element that holds no fields')
+      throw unsupported('a read inside a literal element that holds no fields')
     }
     current = Object.hasOwn(current, segment)
       ? (current as Readonly<Record<string, unknown>>)[segment]
@@ -115,7 +113,7 @@ const elementsOf = (ctx: LowerCtx, fold: string, list: Node.Node): ReadonlyArray
     const name = readName(list)
     const info = ctx.shape.paths.get(name)
     if (info?.positions === undefined) {
-      throw new Unsupported(
+      throw unsupported(
         `the fold rows.${fold} over "${name}", whose Schema sets no greatest length of ${MAX_POSITIONS} or less (a tuple, or isMaxLength)`,
       )
     }
@@ -129,7 +127,7 @@ const elementsOf = (ctx: LowerCtx, fold: string, list: Node.Node): ReadonlyArray
         }),
     }))
   }
-  throw new Unsupported(`the fold rows.${fold} over a list the solver holds no elements of`)
+  throw unsupported(`the fold rows.${fold} over a list the solver holds no elements of`)
 }
 
 /** `node` with each read of `binder`'s element given by `read`; a subterm shared stays shared. */
@@ -191,7 +189,7 @@ export const lowerListFold = (
 ): Term => {
   const { z3, holds, never, number, aligned, unsafe } = ctx
   const fold = rows.fold.id
-  if (!unrolled.has(fold)) throw new Unsupported(`the fold rows.${fold}`)
+  if (!unrolled.has(fold)) throw unsupported(`the fold rows.${fold}`)
   const source = lower(list)
   const each = elementsOf(ctx, fold, list).map(({ held, read }) => {
     const at = (node: Node.Node) => lower(bind(node, rows.binder, read))
@@ -212,11 +210,11 @@ export const lowerListFold = (
   const testRefused = anyOf(each.map(element => element.refused))
   const values = (): ReadonlyArray<{ readonly passes: ZBool; readonly term: Term }> =>
     each.map(({ passes, value }) => {
-      const term = Option.getOrThrowWith(value, () => new Unsupported(`rows.${fold} with no value`))
+      const term = Option.getOrThrowWith(value, () => unsupported(`rows.${fold} with no value`))
       if (term.kind !== 'num' && term.kind !== 'null') {
-        throw new Unsupported(`rows.${fold} of a ${term.kind}`)
+        throw unsupported(`rows.${fold} of a ${term.kind}`)
       }
-      if (z3.isFP(term.value)) throw new Unsupported(`rows.${fold} of floating-point values`)
+      if (z3.isFP(term.value)) throw unsupported(`rows.${fold} of floating-point values`)
       return { passes, term }
     })
   const folded = ((): Folded => {
@@ -248,7 +246,7 @@ export const lowerListFold = (
         let total: ZArith = z3.Int.val(0)
         for (const { passes, term } of read) {
           const value = number(term)
-          if (!z3.isInt(value)) throw new Unsupported('rows.sum of values that may be fractions')
+          if (!z3.isInt(value)) throw unsupported('rows.sum of values that may be fractions')
           total = total.add(z3.If(z3.And(passes, z3.Not(term.isNull)), value, z3.Int.val(0)))
         }
         const refused = z3.Or(
@@ -277,7 +275,7 @@ export const lowerListFold = (
         return { value: best, isNull: z3.And(z3.Not(refused), z3.Not(found)), refused, kind: 'num' }
       }
       default:
-        throw new Unsupported(`the fold rows.${fold}`)
+        throw unsupported(`the fold rows.${fold}`)
     }
   })()
   // A refused list is the answer, then a null one; then what the fold gave.

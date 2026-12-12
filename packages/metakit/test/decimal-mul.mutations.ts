@@ -197,8 +197,8 @@ export default [
   mutation(
     'the solver reads a fraction as an integer',
     '../src/prove/lowerOpsNum.ts',
-    "if (!z3.isInt(left) || !z3.isInt(right)) {\n        throw new Unsupported('num.mulScaled of an operand the solver does not read as an integer')",
-    "if (false) {\n        throw new Unsupported('num.mulScaled of an operand the solver does not read as an integer')",
+    "if (!z3.isInt(left) || !z3.isInt(right)) {\n        throw unsupported('num.mulScaled of an operand the solver does not read as an integer')",
+    "if (false) {\n        throw unsupported('num.mulScaled of an operand the solver does not read as an integer')",
     unit,
   ),
   // Aggregates

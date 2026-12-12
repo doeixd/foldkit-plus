@@ -10,7 +10,7 @@ import { Option } from 'effect'
 import * as Node from '../node.js'
 import * as Str from '../ops/str.js'
 import type { Kind, Lowerer, Term, Z3, ZArith, ZBool, ZExpr } from './lower.js'
-import { Unsupported } from './lowerTypes.js'
+import { unsupported } from './lowerTypes.js'
 import type { Shape } from './shape.js'
 
 /** What the text rows take from the lowering they belong to. */
@@ -112,7 +112,7 @@ export const textReading = (kit: TextKit) => {
         (text!.kind !== 'text' && text!.kind !== 'null') ||
         (part!.kind !== 'text' && part!.kind !== 'null')
       ) {
-        throw new Unsupported(`${op.id} on non-text operand (${text!.kind}, ${part!.kind})`)
+        throw unsupported(`${op.id} on non-text operand (${text!.kind}, ${part!.kind})`)
       }
       const a = knownText(textNode!)
       const b = knownText(partNode!)
@@ -181,7 +181,7 @@ export const textReading = (kit: TextKit) => {
         (left!.kind !== 'text' && left!.kind !== 'null') ||
         (right!.kind !== 'text' && right!.kind !== 'null')
       ) {
-        throw new Unsupported(`${op.id} on non-text operand (${left!.kind}, ${right!.kind})`)
+        throw unsupported(`${op.id} on non-text operand (${left!.kind}, ${right!.kind})`)
       }
       const x = choicesOf(a!)
       const y = choicesOf(b!)

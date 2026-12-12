@@ -30,7 +30,8 @@ import * as Transition from '../transition.js'
 import { takesExactly, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { literalKind, makesFinite, unionFits, writtenFits, writtenKind } from './fits.js'
-import { readName, Unsupported } from './lower.js'
+import { LowerUnsupportedError } from '../passes/error.js'
+import { detailOf, readName, unsupported } from './lower.js'
 import { nextAsState, rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'
 import { beforeSolver, refute, type Proof, type SolverUnavailableError } from './solve.js'
@@ -40,7 +41,7 @@ export { writtenFits } from './fits.js'
 
 /** The prover's policy for a read it cannot follow after the writes: the proof is undecided. */
 export const refuseUnfollowable: Unfollowable = (_, reason) => {
-  throw new Unsupported(reason)
+  throw unsupported(reason)
 }
 
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
@@ -80,7 +81,7 @@ export const copyFits = (
 ): ReadonlyArray<Node.Node> => {
   if (root.sort !== 'struct' || !Node.$is('Path')(value)) return []
   const unlike = () =>
-    new Unsupported(
+    unsupported(
       `a struct copied from "${Path.format(value.segments)}" whose fields are not the ones "${Path.format(root.segments)}" takes`,
     )
   // An `Option` copied where none is stored, or the reverse, is the wrong value held or not.
@@ -199,25 +200,25 @@ const recordFits = (
   shape: Shape,
 ): Node.Node => {
   if (hasWrapperChecks(held)) {
-    throw new Unsupported(`a check on "${Path.format(target)}" written whole`)
+    throw unsupported(`a check on "${Path.format(target)}" written whole`)
   }
   const acceptsNull = absenceOf(held).nullWrite === 'fits'
   return readRecordWrite(held, target, value, {
     record: (member, given) => {
       if ((member.checks ?? []).length > 0) {
-        throw new Unsupported(`a check on a variant of "${Path.format(target)}" written whole`)
+        throw unsupported(`a check on a variant of "${Path.format(target)}" written whole`)
       }
       const memberSchema = Schema.make<Schema.Top>(member)
       const { rules, unread } = Expr.rulesOfExact(memberSchema)
       if (unread.some(check => check.at.length === 0)) {
-        throw new Unsupported(`a check on a variant of "${Path.format(target)}" written whole`)
+        throw unsupported(`a check on a variant of "${Path.format(target)}" written whole`)
       }
       const own = shapeOf([[['state', ...target], memberSchema]])
       const goals = given.flatMap(([name, field]) => {
         const at = [...target, name]
         const info = own.paths.get(Path.format(['state', ...at]))
         if (info === undefined) {
-          throw new Unsupported(
+          throw unsupported(
             `a write to "${Path.format(at)}", whose Schema the solver does not read`,
           )
         }
@@ -234,20 +235,20 @@ const recordFits = (
         }
         if (present.sort === 'struct') {
           if (fieldUnread.length > 0 || !Node.$is('Path')(field)) {
-            throw new Unsupported(`a write to "${Path.format(at)}" no goal says, written whole`)
+            throw unsupported(`a write to "${Path.format(at)}" no goal says, written whole`)
           }
           return [...writtenFits(present, field, shape), ...copyFits(own, present, field, shape)]
         }
         if (presentMembers(info.ast).some(SchemaAST.isArrays)) {
           if (!isArrayExpr(field, shape)) {
-            throw new Unsupported(`a non-array write to "${Path.format(at)}" written whole`)
+            throw unsupported(`a non-array write to "${Path.format(at)}" written whole`)
           }
           return writtenFits(present, field, shape)
         }
         if (SchemaAST.isUnion(info.ast)) {
           if (present.literals.length > 0 && present.sort !== 'other') {
             if (fieldUnread.length > 0) {
-              throw new Unsupported(`a check on "${Path.format(at)}" no goal says, written whole`)
+              throw unsupported(`a check on "${Path.format(at)}" no goal says, written whole`)
             }
             const ok =
               (Node.$is('Path')(field) && shape.paths.get(readName(field))?.ast === info.ast) ||
@@ -259,7 +260,7 @@ const recordFits = (
                   ((present.sort === 'int' || present.sort === 'real') && kind === 'number'),
               )
             if (!ok) {
-              throw new Unsupported(`a write to "${Path.format(at)}" of incompatible type`)
+              throw unsupported(`a write to "${Path.format(at)}" of incompatible type`)
             }
             return writtenFits(present, field, shape)
           }
@@ -268,7 +269,7 @@ const recordFits = (
         const saidUnread = (check: Expr.UnreadCheck) =>
           check.at.length === 1 && (present.sort === 'text' || Option.exists(check.id, makesFinite))
         if (!fieldUnread.every(saidUnread) || !fitsScalarType(info.ast, field, shape)) {
-          throw new Unsupported(`a write to "${Path.format(at)}" no goal says, written whole`)
+          throw unsupported(`a write to "${Path.format(at)}" no goal says, written whole`)
         }
         return writtenFits(present, field, shape)
       })
@@ -282,7 +283,7 @@ const recordFits = (
     whole: literal =>
       lit(Option.match(literal, { onNone: () => true, onSome: each => takesExactly(held, each) })),
     stray: () => {
-      throw new Unsupported(`a record of no member of "${Path.format(target)}" is written`)
+      throw unsupported(`a record of no member of "${Path.format(target)}" is written`)
     },
     branch: ({ cond }, then, otherwise) => {
       const body = Node.If({ cond, then, otherwise })
@@ -432,7 +433,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
       const info = shape.paths.get(named)
       // No goal would say what the Schema asks of a field the solver does not read.
       if (info === undefined) {
-        throw new Unsupported(`a write to "${named}", whose Schema the solver does not read`)
+        throw unsupported(`a write to "${named}", whose Schema the solver does not read`)
       }
       if (isRecordWrite(write.value, write.target)) {
         return [recordFits(info.ast, write.target, write.value, shape)]
@@ -449,7 +450,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
     writes.flatMap(({ target, value }) => {
       const walked = variantChecks(stateSchema.ast, target)
       if (Result.isFailure(walked)) {
-        throw new Unsupported(`"${Path.format(target)}" ${walked.failure}`)
+        throw unsupported(`"${Path.format(target)}" ${walked.failure}`)
       }
       const tagOf = (at: ReadonlyArray<string>, tag: string) =>
         Node.Path({ segments: ['state', ...at, tag], ast: Option.none() })
@@ -532,12 +533,10 @@ const solveTransition = <State, Input, Emit, Supplied>(
         : []),
     ]
   } catch (error) {
-    if (!(error instanceof Unsupported)) throw error
+    if (!(error instanceof LowerUnsupportedError)) throw error
+    const detail = detailOf(error)
     return Effect.succeed({
-      verdict: Verdict.Unknown(
-        error.message,
-        Option.some({ kind: 'unsupported', detail: error.message }),
-      ),
+      verdict: Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail })),
       replay: Option.none(),
     })
   }

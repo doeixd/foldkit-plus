@@ -1,11 +1,11 @@
 import * as Node from '../node.js'
 import type { LowerCtx } from './lowerTerms.js'
-import { rows, Unsupported } from './lowerTypes.js'
+import { rows, unsupported } from './lowerTypes.js'
 
 /** A candidate list written as a literal, as SQL's `in` takes one. */
 const candidatesOf = (id: string, list: Node.Node): ReadonlyArray<unknown> => {
   if (!Node.$is('Lit')(list) || !Array.isArray(list.value)) {
-    throw new Unsupported(`${id} of candidates that are not a literal array`)
+    throw unsupported(`${id} of candidates that are not a literal array`)
   }
   return list.value
 }

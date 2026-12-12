@@ -34,6 +34,7 @@ export {
   Solver,
   SolverAnswer,
   z3SolverLayer,
+  z3Target,
   type SolverBackend,
   type SolverProblem,
 } from './prove/solve.js'

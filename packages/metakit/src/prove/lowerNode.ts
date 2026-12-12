@@ -8,7 +8,7 @@ import type { LowerCtx } from './lowerTerms.js'
 import {
   readName,
   sortKind,
-  Unsupported,
+  unsupported,
   type Lowerer,
   type Term,
   type ZBool,
@@ -48,14 +48,14 @@ export const nodeLowering = (
         }
         // Text codes and numbers share the solver's integers: "a" could meet 1.
         if (info.sort === 'other' && info.literals.length > 0) {
-          throw new Unsupported(`mixed literal types at ${name} require a tagged solver sort`)
+          throw unsupported(`mixed literal types at ${name} require a tagged solver sort`)
         }
         if (info.nan) nanReads.add(name)
         return { ...present(vars.get(name)!, sortKind[info.sort]), isNull: anyOf(info.flags) }
       },
       Call: ({ op, args }) => {
         if (Node.isForeign(op)) {
-          throw new Unsupported(`the foreign operation ${op.id}@${op.version}`)
+          throw unsupported(`the foreign operation ${op.id}@${op.version}`, node)
         }
         // The solver reads no list a write makes, but the count of an appended list is the count of
         // the list and one: null where the list is null, refused where the element is.
@@ -99,7 +99,7 @@ export const nodeLowering = (
       Match: ({ on, cases, otherwise }) => {
         const target = lower(on)
         if (!z3.isArith(target.value) || target.kind === 'num' || target.kind === 'bool') {
-          throw new Unsupported(`a match on a ${target.kind}`)
+          throw unsupported(`a match on a ${target.kind}`)
         }
         const code = target.value
         const takes = (value: string): ZBool =>

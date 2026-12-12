@@ -3,7 +3,7 @@ import * as Str from '../ops/str.js'
 import type { BaseContext } from './lowerContext.js'
 import {
   readName,
-  Unsupported,
+  unsupported,
   type Kind,
   type Term,
   type ZArith,
@@ -47,7 +47,7 @@ export const termContext = (base: BaseContext) => {
       )
     }
     if (typeof value === 'string') return present(z3.Int.val(codeOf(value)), 'text')
-    throw new Unsupported(`a literal of type ${Array.isArray(value) ? 'array' : typeof value}`)
+    throw unsupported(`a literal of type ${Array.isArray(value) ? 'array' : typeof value}`)
   }
 
   const mergeKind = (a: Kind, b: Kind): Kind => {
@@ -77,7 +77,7 @@ export const termContext = (base: BaseContext) => {
     if (z3.isFP(value)) return value
     if (z3.isIntVal(value)) return z3.Float.val(Number(value.value()), f64)
     if (z3.isRealVal(value)) return z3.Float.val(value.asNumber(), f64)
-    throw new Unsupported('mixed integer and floating-point arithmetic in the solver')
+    throw unsupported('mixed integer and floating-point arithmetic in the solver')
   }
   const fpPair = (a: ZExpr, b: ZExpr): readonly [ZFP, ZFP] => [toFp(a), toFp(b)]
   const isFpPair = (a: Term, b: Term): boolean => z3.isFP(a.value) || z3.isFP(b.value)
@@ -108,7 +108,7 @@ export const termContext = (base: BaseContext) => {
     // compared with text alone, and a term of no known sort is read as a number.
     const sorted = (kind: Kind) => (kind === 'other' ? 'num' : kind)
     if (a.kind !== 'null' && b.kind !== 'null' && sorted(a.kind) !== sorted(b.kind)) {
-      throw new Unsupported(`eq.is of a ${a.kind} and a ${b.kind}`)
+      throw unsupported(`eq.is of a ${a.kind} and a ${b.kind}`)
     }
     if (z3.isBool(a.value) && z3.isBool(b.value)) return a.value.eq(b.value)
     if (a.kind === 'set' && b.kind === 'set') {
@@ -123,7 +123,7 @@ export const termContext = (base: BaseContext) => {
       const [left, right] = aligned(a.value, b.value)
       return left.eq(right)
     }
-    throw new Unsupported('eq.is of terms of two solver sorts')
+    throw unsupported('eq.is of terms of two solver sorts')
   }
   const is = (a: Term, b: Term): ZBool =>
     z3.Or(z3.And(a.isNull, b.isNull), z3.And(z3.Not(a.isNull), z3.Not(b.isNull), sameValue(a, b)))

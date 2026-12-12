@@ -17,7 +17,11 @@ import type { Slice } from '../abstract/check.js'
 import { withinTime } from '../abstract/readers.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
-import { lowering, Unsupported, type Term, type Z3 } from './lower.js'
+import { LowerUnsupportedError } from '../passes/error.js'
+import * as Pass from '../passes/pass.js'
+import * as Pipeline from '../passes/pipeline.js'
+import * as Target from '../passes/target.js'
+import { detailOf, lowering, z3LowerPass, z3TargetId, type Term, type Z3 } from './lower.js'
 import { shapeOf } from './shape.js'
 import { holdsOf, readModel, valid } from './witness.js'
 
@@ -134,17 +138,11 @@ const solve = async (
   const lowered = lowering(z3, solver, shape)
   const { lower, holds, fails, opaque, nanReads } = lowered
 
-  let goals: ReadonlyArray<Term>
-  try {
-    for (const rule of problem.given) solver.add(holds(lower(rule)))
-    if (problem.goals.length === 0) return SolverAnswer.Unsat()
-    goals = problem.goals.map(lower)
-    solver.add(z3.Or(...goals.map(goal => z3.Not(holds(goal)))))
-  } catch (error) {
-    if (!(error instanceof Unsupported)) throw error
-    const detail = error.message
-    return undecided(`z3 lowering unsupported: ${detail}`, 'unsupported', detail)
-  }
+  // A term the lowering cannot read throws its refusal, which `z3Solve` fails with.
+  for (const rule of problem.given) solver.add(holds(lower(rule)))
+  if (problem.goals.length === 0) return SolverAnswer.Unsat()
+  const goals: ReadonlyArray<Term> = problem.goals.map(lower)
+  solver.add(z3.Or(...goals.map(goal => z3.Not(holds(goal)))))
 
   let status = await solver.check()
   signal.throwIfAborted()
@@ -293,79 +291,119 @@ const z3Version = Effect.tryPromise({
   catch: cause => new SolverUnavailableError({ cause }),
 })
 
+/**
+ * One problem asked of the shared Z3 context: the answer, or the refusal of a
+ * term its lowering cannot read.
+ */
+const z3Solve = (
+  problem: SolverProblem,
+): Effect.Effect<SolverAnswer, LowerUnsupportedError | SolverUnavailableError> =>
+  Effect.gen(function* () {
+    const clock = yield* Clock.Clock
+    const now = () => clock.currentTimeMillisUnsafe()
+    let found: Option.Option<SolverAnswer> = Option.none()
+    const spentMs = problem.spentMs ?? 0
+    const session: Session = {
+      startedAt: now() - spentMs,
+      now,
+      found: answer => {
+        found = Option.some(answer)
+      },
+    }
+    // The session runs on a fiber of its own, so the caller can answer at its bound while the
+    // session keeps the permit until its native call returns: a check runs on a WASM thread,
+    // a Z3 context is not safe to use from two threads, and so the next solve may not lower
+    // or ask on the shared context before it. Z3 does not always stop at its timeout or at the
+    // first interrupt (a long tactic, a cold worker), so that can be after the bound; the
+    // interrupt is retried until the call returns, and what it returns goes to no one.
+    const owned = yield* Effect.forkDetach(
+      z3Gate.withPermit(
+        Effect.gen(function* () {
+          const z3 = yield* loadZ3
+          let running: Promise<SolverAnswer> | undefined
+          return yield* Effect.tryPromise({
+            try: signal => {
+              const solver = new z3.Solver()
+              let retry: ReturnType<typeof setInterval> | undefined
+              const interrupt = () => {
+                z3.interrupt()
+                // A cold WASM worker can enter check after the first interrupt.
+                retry = setInterval(() => z3.interrupt(), 25)
+              }
+              signal.addEventListener('abort', interrupt, { once: true })
+              running = solve(z3, solver, problem, signal, session).finally(() => {
+                signal.removeEventListener('abort', interrupt)
+                clearInterval(retry)
+                solver.release()
+              })
+              return running
+            },
+            catch: cause => cause,
+          }).pipe(
+            Effect.catch(cause => {
+              if (cause instanceof LowerUnsupportedError) return Effect.fail(cause)
+              const reason = cause instanceof Error ? cause.message : String(cause)
+              return Effect.succeed(undecided(`z3 solver failed: ${reason}`, 'unsupported', reason))
+            }),
+            Effect.ensuring(
+              Effect.promise(async () => {
+                // Do not let the next context start until the interrupted call has returned.
+                await running?.catch(() => undefined)
+              }),
+            ),
+          )
+        }),
+      ),
+    )
+    // The bound starts before the gate, so a wait for another solve's turn counts against it.
+    return yield* Fiber.join(owned).pipe(
+      Effect.timeoutOrElse({
+        duration: Math.max(0, problem.timeoutMs - spentMs),
+        // A counterexample read before the last ask still stands.
+        orElse: () => Effect.succeed(Option.getOrElse(found, () => timedOut(problem.timeoutMs))),
+      }),
+      // Stop the session without waiting for it: a timed-out or interrupted caller returns now.
+      Effect.ensuring(Effect.forkDetach(Fiber.interrupt(owned))),
+    )
+  })
+
 const z3Backend: SolverBackend = {
   name: 'z3',
   encoding: 'metakit-smt-v1',
   version: z3Version,
   solve: problem =>
-    Effect.gen(function* () {
-      const clock = yield* Clock.Clock
-      const now = () => clock.currentTimeMillisUnsafe()
-      let found: Option.Option<SolverAnswer> = Option.none()
-      const spentMs = problem.spentMs ?? 0
-      const session: Session = {
-        startedAt: now() - spentMs,
-        now,
-        found: answer => {
-          found = Option.some(answer)
-        },
-      }
-      // The session runs on a fiber of its own, so the caller can answer at its bound while the
-      // session keeps the permit until its native call returns: a check runs on a WASM thread,
-      // a Z3 context is not safe to use from two threads, and so the next solve may not lower
-      // or ask on the shared context before it. Z3 does not always stop at its timeout or at the
-      // first interrupt (a long tactic, a cold worker), so that can be after the bound; the
-      // interrupt is retried until the call returns, and what it returns goes to no one.
-      const owned = yield* Effect.forkDetach(
-        z3Gate.withPermit(
-          Effect.gen(function* () {
-            const z3 = yield* loadZ3
-            let running: Promise<SolverAnswer> | undefined
-            return yield* Effect.tryPromise({
-              try: signal => {
-                const solver = new z3.Solver()
-                let retry: ReturnType<typeof setInterval> | undefined
-                const interrupt = () => {
-                  z3.interrupt()
-                  // A cold WASM worker can enter check after the first interrupt.
-                  retry = setInterval(() => z3.interrupt(), 25)
-                }
-                signal.addEventListener('abort', interrupt, { once: true })
-                running = solve(z3, solver, problem, signal, session).finally(() => {
-                  signal.removeEventListener('abort', interrupt)
-                  clearInterval(retry)
-                  solver.release()
-                })
-                return running
-              },
-              catch: cause => {
-                const reason = cause instanceof Error ? cause.message : String(cause)
-                return undecided(`z3 solver failed: ${reason}`, 'unsupported', reason)
-              },
-            }).pipe(
-              Effect.catch(answer => Effect.succeed(answer)),
-              Effect.ensuring(
-                Effect.promise(async () => {
-                  // Do not let the next context start until the interrupted call has returned.
-                  await running?.catch(() => undefined)
-                }),
-              ),
-            )
-          }),
-        ),
-      )
-      // The bound starts before the gate, so a wait for another solve's turn counts against it.
-      return yield* Fiber.join(owned).pipe(
-        Effect.timeoutOrElse({
-          duration: Math.max(0, problem.timeoutMs - spentMs),
-          // A counterexample read before the last ask still stands.
-          orElse: () => Effect.succeed(Option.getOrElse(found, () => timedOut(problem.timeoutMs))),
-        }),
-        // Stop the session without waiting for it: a timed-out or interrupted caller returns now.
-        Effect.ensuring(Effect.forkDetach(Fiber.interrupt(owned))),
-      )
-    }),
+    z3Solve(problem).pipe(
+      Effect.catchTag('LowerUnsupportedError', error => {
+        const detail = detailOf(error)
+        return Effect.succeed(
+          undecided(`z3 lowering unsupported: ${detail}`, 'unsupported', detail),
+        )
+      }),
+    ),
 }
+
+/** Lowers a problem's goals to the solver's terms and asks Z3; a term it cannot read fails it. */
+export const z3ProvePass = Pass.effect<
+  SolverProblem,
+  SolverAnswer,
+  LowerUnsupportedError | SolverUnavailableError
+>({
+  ...z3LowerPass,
+  kind: 'lower',
+  run: z3Solve,
+})
+
+/**
+ * The solver target: a problem's goals lowered to Z3's terms and asked of
+ * the solver, the answer being its output. A proof (`Prove.*`) reads a
+ * refusal as an undecided goal, of the kind `unsupported`.
+ */
+export const z3Target = Target.make({
+  id: z3TargetId,
+  capabilities: { prove: Pipeline.start(z3ProvePass) },
+  endings: {},
+  runtime: [],
+})
 
 /** The solver used for escalation. Supply another backend with `Layer.succeed`. */
 export const Solver = Context.Reference<SolverBackend>('metakit/prove/Solver', {

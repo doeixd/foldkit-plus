@@ -3,7 +3,7 @@ import type { Solver } from 'z3-solver'
 import * as Node from '../node.js'
 import type { PathInfo, Shape } from './shape.js'
 import {
-  Unsupported,
+  unsupported,
   type Term,
   type Z3,
   type ZArith,
@@ -42,17 +42,17 @@ export const baseContext = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => 
 
   const bool = (term: Term): ZBool => {
     if (z3.isBool(term.value) && term.kind !== 'num' && term.kind !== 'text') return term.value
-    throw new Unsupported(`expected a boolean, got ${term.kind}`)
+    throw unsupported(`expected a boolean, got ${term.kind}`)
   }
   const number = (term: Term): ZArith => {
     if (z3.isArith(term.value) && (term.kind === 'num' || term.kind === 'null')) return term.value
-    throw new Unsupported(`expected a number, got ${term.kind}`)
+    throw unsupported(`expected a number, got ${term.kind}`)
   }
   const expr = (value: unknown): ZExpr => {
     if (z3.isBool(value) || z3.isArith(value) || z3.isFP(value) || z3.isArray(value)) {
       return value as ZExpr
     }
-    throw new Unsupported('a term of no solver sort')
+    throw unsupported('a term of no solver sort')
   }
   /** Two numbers in one sort: an integer beside a fraction is read as a real, which loses nothing. */
   const aligned = (a: ZArith, b: ZArith): readonly [ZArith, ZArith] => {

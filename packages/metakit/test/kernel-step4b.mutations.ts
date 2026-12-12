@@ -302,7 +302,7 @@ export default [
     step,
     'the solver fits text to a check it does not model',
     '../src/prove/fits.ts',
-    "  if (!checks.modelled) {\n    const id = unmodelledTextCheckId(info.ast)\n    throw new Unsupported(\n      id !== undefined\n        ? `a check on text (${id}) the solver does not model`\n        : 'a check on text the solver does not model',\n    )\n  }\n",
+    "  if (!checks.modelled) {\n    const id = unmodelledTextCheckId(info.ast)\n    throw unsupported(\n      id !== undefined\n        ? `a check on text (${id}) the solver does not model`\n        : 'a check on text the solver does not model',\n    )\n  }\n",
     '',
   ),
   mutation(

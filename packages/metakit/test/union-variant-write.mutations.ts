@@ -106,9 +106,9 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '      if (info === undefined) {\n        throw new Unsupported(`a write to "${named}"',
+        find: '      if (info === undefined) {\n        throw unsupported(`a write to "${named}"',
         replace:
-          '      if (info === undefined) return []\n      if (info === undefined) {\n        throw new Unsupported(`a write to "${named}"',
+          '      if (info === undefined) return []\n      if (info === undefined) {\n        throw unsupported(`a write to "${named}"',
       },
     ],
     tests: [test, sweep],

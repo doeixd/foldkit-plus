@@ -14,7 +14,8 @@ import { lenOp } from '../ops/str.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import { takesExactly } from '../variantWrite.js'
-import { readName, Unsupported } from './lower.js'
+import { LowerUnsupportedError } from '../passes/error.js'
+import { readName, unsupported } from './lower.js'
 import { patchFits, type FieldFits } from './patchRows.js'
 import { shapeOf, type NullWrite, type PathInfo, type Shape, type Sort } from './shape.js'
 
@@ -26,8 +27,8 @@ const SELF = Node.Path({ segments: [], ast: Option.none() })
 /** The checks that make a number an integer or finite (`Schema.Int`, `Schema.Finite`). */
 export const makesFinite = (id: string): boolean => Option.isSome(numericKindOfId(id))
 
-const listUndecided = (): Unsupported =>
-  new Unsupported('a write into a list whose checks or elements’ checks the solver does not model')
+const listUndecided = (): LowerUnsupportedError =>
+  unsupported('a write into a list whose checks or elements’ checks the solver does not model')
 
 const unmodelledTextCheckId = (ast: SchemaAST.AST): string | undefined => {
   const find = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): string | undefined => {
@@ -61,7 +62,7 @@ const textFits = (info: PathInfo, value: Node.Node): ReadonlyArray<Node.Node> =>
   const checks = info.text
   if (!checks.modelled) {
     const id = unmodelledTextCheckId(info.ast)
-    throw new Unsupported(
+    throw unsupported(
       id !== undefined
         ? `a check on text (${id}) the solver does not model`
         : 'a check on text the solver does not model',
@@ -69,7 +70,7 @@ const textFits = (info: PathInfo, value: Node.Node): ReadonlyArray<Node.Node> =>
   }
   const made = Node.$is('Call')(value) && value.op.returns === 'text'
   if (checks.nulFree && !made && !isPortableRead(value)) {
-    throw new Unsupported('text that may hold a NUL written to a field that refuses one')
+    throw unsupported('text that may hold a NUL written to a field that refuses one')
   }
   const length = call(lenOp, value)
   return [
@@ -441,7 +442,7 @@ export const unionFits = (
     Rows: () => false,
   })
   if (admitted) return []
-  const undecided = new Unsupported(
+  const undecided = unsupported(
     `a write into the union "${Path.format(info.segments)}" that no member the solver says takes`,
   )
   const kind = Option.getOrThrowWith(writtenKind(value, shape), () => undecided)
@@ -452,7 +453,7 @@ export const unionFits = (
       const goals = writtenFits(memberInfo, value, shape)
       return [goals.length === 0 ? lit(true) : goals.reduce((all, goal) => call(andOp, all, goal))]
     } catch (error) {
-      if (error instanceof Unsupported) return []
+      if (error instanceof LowerUnsupportedError) return []
       throw error
     }
   }
