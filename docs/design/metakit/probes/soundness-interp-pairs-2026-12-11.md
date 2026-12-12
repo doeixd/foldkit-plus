@@ -10,11 +10,15 @@ A prepared expression should give the same value or refusal as `Expr.evalResult`
 
 `interpreterPrepare.ts:50–52` unwraps an Option and normalizes numbers but skips set conversion. Finish every path with `readHeld` from `nodeText.ts:214–219`.
 
+Fixed in 65f1a329d: a prepared path reads each step with evaluation's `readSegment` and its leaf with `readHeld`.
+
 ### High 2. A prepared path misses a keyed row
 
 For a list `rows` keyed by `Key.by(r => [r.a, r.b])`, hold just `{a:1,b:0}` with `Keyed.make`. The path `Path.make(['rows','0','a'])` reads 1 in the reference and null in the plan.
 
 `interpreterPrepare.ts:36–47` looks for an own property named `0`. Use the held-list branch of `ops/eval.ts:21–28`, which calls `rowAtSegment`, for each segment.
+
+Fixed in 65f1a329d: the same shared `readSegment` indexes a held list's rows.
 
 ### High 3. A prepared list write accepts duplicate keys
 
@@ -22,11 +26,15 @@ Let `groups` be an array of keyed lists of integer IDs. Replace position 0 of an
 
 `interpreterPrepare.ts:113–123` calls `Node.apply` without the argument nodes. Use `applyCallOp` from `ops/eval.ts:109–117` so `arr.with` and `arr.append` rebuild and check the element using its Schema.
 
+Fixed in 65f1a329d: every prepared core call goes through `applyCallOp` with its argument nodes.
+
 ### High 4. Prepared literals and opaque results preserve negative zero
 
 `Expr.lit(-0)` and an `Expr.opaque` returning `-0` both evaluate to positive zero on an empty environment. Both prepared evaluators give negative zero, distinguishable by `Object.is`.
 
 Apply `normalizeRead` at `interpreterPrepare.ts:95,170` as `ops/eval.ts:137,154` does after handling undefined.
+
+Fixed in 65f1a329d: a literal and an `Opaque` result go through `valueOf`, which `evalNode` uses too.
 
 ### High 5. The same evidence key names plans with different answers
 
@@ -36,11 +44,15 @@ Even a direct call `f(1)` with a fixed identity and implementation gives 2 on th
 
 `interpreterPrepare.ts:207–221` uses the backend name and the operations listed by `languageReadiness.ts:212–213,320`. Follow derived dependencies and check the effective table after filtering. Return no key when any required implementation is missing or unidentified.
 
+Fixed in 65f1a329d: the key names every foreign operation evaluation can run, following derived definitions, and is given only when each is in the backend's effective table and identified; its reader version is `EVALUATION_VERSION`.
+
 ### High 6. A private fold is labeled portable
 
 Place a child with a no-write arm over rows keyed by integer `id` using `Machine.each`. Preparing that arm's guard reports `portable: true`. Encoding the same guard fails with `UnsupportedNodeError` for `Opaque`. The guard's fold runs the placement's own code.
 
 `interpreterPrepare.ts:235` copies readiness. Make the Rows branch in `languageReadiness.ts:389` recognize an owned fold as nonportable, as `artifactTable.ts:281–285` does. Keep local hybrid evaluation.
+
+Fixed in 65f1a329d: `readiness` calls a fold recorded by `ownFold` nonportable (and unsupported off the `js` target); the plan stays hybrid.
 
 ### High 7. A held collection fails its own wire round trip
 
