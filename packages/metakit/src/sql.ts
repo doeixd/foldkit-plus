@@ -47,20 +47,22 @@ export { sqlTarget, type SqlOptions } from './sqlPipeline.js'
  * of a transition what `toUpdate` asks, through its own lowering, with every
  * path read as a column of its Schema so the answer holds of every input:
  * a transition whose `UPDATE` `toUpdate` refuses is reported at the path
- * `update` with `toUpdate`'s reason. `lowerings`, `rewritePolicy` and
+ * `update` with `toUpdate`'s reason. `front`, `lowerings`, `rewritePolicy` and
  * `implementations` are what `toUpdate` would be given.
  */
 export const readiness = (
   dialect: SqlDialect,
-  options?: { readonly lowerings?: ForeignLowerings } & ClaimOptions,
+  options?: { readonly lowerings?: ForeignLowerings; readonly front?: Front.Front } & ClaimOptions,
 ): ReadinessTarget => {
   const total = totalUnder(options?.rewritePolicy, options?.implementations)
+  const front = options?.front ?? Front.standard
   return {
     _tag: 'sql',
+    front,
     dialect,
     ...(options?.lowerings === undefined ? {} : { lowerings: options.lowerings }),
     update: transition =>
-      Option.map(updateProblem(transition, dialect, total), error => error.message),
+      Option.map(updateProblem(transition, dialect, total, front), error => error.message),
   }
 }
 

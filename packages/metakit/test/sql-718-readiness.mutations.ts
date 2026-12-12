@@ -35,9 +35,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '    lowerStep(transition, defaultFront, {\n      dialect,\n      rowPrefix: wholeEnv,\n',
-        replace:
-          '    lowerStep(transition, defaultFront, {\n      dialect,\n      rowPrefix: stateRow,\n',
+        find: '    lowerStep(transition, front, {\n      dialect,\n      rowPrefix: wholeEnv,\n',
+        replace: '    lowerStep(transition, front, {\n      dialect,\n      rowPrefix: stateRow,\n',
       },
     ],
     tests: [test],

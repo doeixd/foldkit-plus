@@ -56,4 +56,6 @@ test('a rewrite that does not fit the front is an error where it is placed', () 
   const rule = Ord.gt(Path.from(Schema.Struct({ n: Schema.Number })).n, 0)
   // @ts-expect-error a front cannot fail, so a pipeline holding a pass that may is not one
   Compile.expr(rule, { front: mayFail })
+  // @ts-expect-error readiness also needs a front whose passes cannot fail
+  Sql.readiness('postgres', { front: mayFail })
 })

@@ -8,13 +8,13 @@ import type { Keyed } from './keyed.js'
 import { pinOf } from './keyedPin.js'
 import * as Node from './node.js'
 import { keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
-import { run as runFront } from './passes/front.js'
+import { run as runFront, standard, type Front } from './passes/front.js'
 import { specializingFront } from './passes/specialize.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import { isInteger, present } from './schemaAdmits.js'
-import { defaultRowPrefix, lowerKept, lowerPredicate } from './sqlLowering.js'
-import { joined, literal, q, unsupported, type Sql, type SqlDialect } from './sqlPieces.js'
+import { defaultRowPrefix, lowerKept, lowerNode, lowerPredicate } from './sqlLowering.js'
+import { joined, q, unsupported, type Sql, type SqlDialect } from './sqlPieces.js'
 import { foldRefusal } from './sqlRelatedRows.js'
 import { updateGuard } from './sqlStatements.js'
 import { defaultColumn, quoteIdent, renderer, type SqlFragment } from './sqlText.js'
@@ -201,30 +201,40 @@ export const toKeyedTable = <Row, Q extends Selection, D extends SqlDialect>(
 const predicate = <Q extends Selection, D extends SqlDialect>(
   table: KeyedSqlTable<Q, D>,
   key: unknown,
+  front: Front = standard,
 ): Outcome<Sql> => {
   const declared = table[plan]
   if (declared.key.encode(key) === undefined)
     return unsupported('the pin has no value admitted by the structured key')
   const tests: Sql[] = []
   for (const [path, column] of declared.keyColumns) {
-    const term = literal(Option.getOrNull(Path.get(Path.make(path), key)))
+    const part = Node.Lit({ value: Option.getOrNull(Path.get(Path.make(path), key)) })
+    const term = lowerNode(runFront(front, part), {
+      dialect: declared.dialect,
+      rowPrefix: defaultRowPrefix,
+      observe: 'value',
+    })
     if (Result.isFailure(term)) return term
     tests.push(q`${column} = ${term.success}`)
   }
   return Result.succeed(joined(tests, ' AND '))
 }
 
-/** An equality on each primary key column, with the key's parts as parameters. */
+/** Equality on each primary key column, running the front on each scalar key part. */
 export const toKeyWhere = <Q extends Selection, D extends SqlDialect>(
   table: KeyedSqlTable<Q, D>,
   key: NoInfer<SelectedKey<Q>>,
+  options?: { readonly front?: Front },
 ): Outcome<SqlFragment<D>> => {
   const { render, params } = renderer({
     dialect: table[plan].dialect,
     column: defaultColumn,
     inline: false,
   })
-  return Result.map(Result.flatMap(predicate(table, key), render), text => ({ text, params }))
+  return Result.map(Result.flatMap(predicate(table, key, options?.front), render), text => ({
+    text,
+    params,
+  }))
 }
 
 /** Lower a transition's one pinned patch of this list to an indexed `UPDATE`. */
@@ -232,6 +242,7 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
   table: KeyedSqlTable<Q, D>,
   transition: Transition<State, Input, Emit>,
   input: Input,
+  options?: { readonly front?: Front },
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
   if (Option.isSome(transition.inputSchema) && !Schema.is(transition.inputSchema.value)(input)) {
     return Result.fail(new Refused({ why: Why.Input() }))
@@ -270,15 +281,15 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
   if (Option.isNone(pin) || !pin.value.exact || pin.value.negated) {
     return unsupported('a SQL keyed update needs equality on every part of the structured key')
   }
-  const front = specializingFront({ partial: { input, supplied: {} } })
+  const front = specializingFront({ partial: { input, supplied: {} } }, options?.front)
   const held = runFront(front, pin.value.value)
   if (!Node.$is('Lit')(held) || Node.isRefusal(held.value)) {
     return unsupported('a SQL keyed update needs a key computable from the input')
   }
   const match = predicate(table, held.value)
   if (Result.isFailure(match)) return Result.fail(match.failure)
-  const options = { dialect: declared.dialect, rowPrefix: defaultRowPrefix }
-  const guard = lowerPredicate(runFront(front, transition.when.node), options, 'transition.when')
+  const at = { dialect: declared.dialect, rowPrefix: defaultRowPrefix }
+  const guard = lowerPredicate(runFront(front, transition.when.node), at, 'transition.when')
   if (Result.isFailure(guard)) return Result.fail(guard.failure)
   const { render, params } = renderer({
     dialect: declared.dialect,
@@ -318,7 +329,7 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
         `the keyed write of ${column} must be known from the input or copied from a column of the same Schema`,
       )
     }
-    const kept = lowerKept(term, options, `the keyed write of ${column}`)
+    const kept = lowerKept(term, at, `the keyed write of ${column}`)
     if (Result.isFailure(kept)) return Result.fail(kept.failure)
     const value = render(kept.success.value)
     if (Result.isFailure(value)) return Result.fail(value.failure)

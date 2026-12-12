@@ -37,12 +37,14 @@ import type { Expr } from './path.js'
 import { combineChecks, nonFiniteScreens } from './sqlBuilders.js'
 import type { Sql as Pieces } from './sqlLowering.js'
 import type { LowerUnsupportedError } from './passes/error.js'
-import { lowerRefusal, type SqlDialect } from './sqlLowering.js'
+import { lowerNode, lowerRefusal, type SqlDialect } from './sqlLowering.js'
 import { joined, unsupportedError } from './sqlPieces.js'
-import { lowerWhere } from './sqlStatements.js'
+import * as Front from './passes/front.js'
 import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
 
 export interface AggregateSqlOptions {
+  /** Rewrites shared by the value and the test of refusal. */
+  readonly front?: Front.Front
   readonly dialect?: SqlDialect
   readonly column?: ColumnName
   /** Required for SQLite sums. The caller must enforce both bounds per aggregate group. */
@@ -106,16 +108,17 @@ export const toSql = <Row>(
     reading: { readonly numeric?: true; readonly settles?: (x: string) => string } = {},
   ): Result.Result<AggregateSql, LowerUnsupportedError> => {
     const at = { dialect, rowPrefix: Path.root() }
-    const lowered = lowerWhere(expr, { ...at, observe: 'truth' })
+    const node = Front.run(options?.front ?? Front.standard, expr.node)
+    const lowered = lowerNode(node, at)
     if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
     const x = rendered(lowered.success)
     if (Result.isFailure(x)) return Result.fail(x.failure)
     const { value, outside } = shape(x.success)
-    const check = lowerRefusal(expr.node, at, `Rows.${fold}`)
+    const check = lowerRefusal(node, at, `Rows.${fold}`)
     if (Result.isFailure(check)) return Result.fail(check.failure)
     // `numberOf` in `ops/folds.ts`: NaN (Postgres; SQLite stores it as NULL) and an infinity.
     const nonFinite = reading.numeric
-      ? combineChecks(nonFiniteScreens(dialect, [[expr.node, lowered.success]]))
+      ? combineChecks(nonFiniteScreens(dialect, [[node, lowered.success]]))
       : []
     const refusal = joined(
       [check.success, nonFinite].filter(part => part.length > 0),

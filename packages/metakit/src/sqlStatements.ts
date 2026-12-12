@@ -141,7 +141,7 @@ export const lowerCheck = (schema: Schema.Top, dialect: SqlDialect): Lowered =>
   Result.map(lowerCheckExact(schema, dialect), ({ sql }) => sql)
 
 /** The front of a `WHERE`: specializing under its parameters where it has any, then `front`. */
-export const frontFor = (
+const frontFor = (
   env: Readonly<Record<string, unknown>> | undefined,
   front: Front = defaultFront,
 ): Front => (env === undefined ? front : specializingFront({ partial: env }, front))
@@ -163,22 +163,6 @@ export const lowerWherePredicate = <Env>(
     },
     'toWhere',
   )
-
-export const lowerWhere = <Env>(
-  expr: Expr.Expr<Env, unknown>,
-  options: {
-    readonly dialect: SqlDialect
-    readonly rowPrefix: Path.AnyPath
-    readonly env?: Readonly<Record<string, unknown>> | undefined
-    /** `value` keeps null apart from false, for a `SELECT` list; default `truth`, for a `WHERE`. */
-    readonly observe?: 'truth' | 'value'
-  },
-): Lowered =>
-  lowerNode(runFront(frontFor(options.env), expr.node), {
-    dialect: options.dialect,
-    rowPrefix: options.rowPrefix,
-    observe: options.observe ?? 'truth',
-  })
 
 /**
  * A transition for one input: what each written column becomes, the guard,
@@ -662,10 +646,11 @@ export const updateProblem = <State, Input, Emit, Supplied, InputServices>(
   transition: Transition<State, Input, Emit, Supplied, InputServices>,
   dialect: SqlDialect,
   total?: (op: Node.ForeignOp) => boolean,
+  front: Front = defaultFront,
 ): Option.Option<LowerUnsupportedError> => {
   if (transition.writes.length === 0) return Option.some(noWrites())
   return Result.match(
-    lowerStep(transition, defaultFront, {
+    lowerStep(transition, front, {
       dialect,
       rowPrefix: wholeEnv,
       ...(total === undefined ? {} : { total }),

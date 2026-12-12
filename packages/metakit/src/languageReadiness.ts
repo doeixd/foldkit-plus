@@ -1,6 +1,7 @@
 import { Match, Option } from 'effect'
 import { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 import * as Node from './node.js'
+import * as Front from './passes/front.js'
 import type { OperationImplementations } from './operation.js'
 import type { Transition } from './transitionShape.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
@@ -35,6 +36,8 @@ export type ReadinessTarget =
       readonly _tag: 'sql'
       readonly dialect: SqlDialect
       readonly lowerings?: ForeignLowerings
+      /** Rewrites to run before listing the operations SQL needs. */
+      readonly front?: Front.Front
       /**
        * Why `Sql.toUpdate` refuses a transition's `UPDATE`, asked by its own
        * lowering, which `Tooling.explain` reports at the path `update`. Set by
@@ -452,7 +455,9 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
     })
   }
 
-  visit(expr.node, '$', 0)
+  let root = expr.node
+  if (target._tag === 'sql' && target.front !== undefined) root = Front.run(target.front, root)
+  visit(root, '$', 0)
 
   return {
     portable,
