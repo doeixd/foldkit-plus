@@ -85,11 +85,11 @@ export default [
     tests,
   },
   {
-    name: 'the JavaScript lowering lets Unlowerable escape the pipeline',
+    name: 'the JavaScript lowering lets its refusal escape the pipeline',
     edits: [
       {
         file: js,
-        find: 'if (!(error instanceof Unlowerable)) throw error',
+        find: 'if (!(error instanceof LowerUnsupportedError)) throw error',
         replace: 'throw error',
       },
     ],
@@ -100,8 +100,8 @@ export default [
     edits: [
       {
         file: js,
-        find: 'annotated => lowerMachine(annotated, { clientOnly: true })',
-        replace: 'annotated => lowerMachine(annotated)',
+        find: 'lowerMachine(annotated, pass, { clientOnly: true })',
+        replace: 'lowerMachine(annotated, pass)',
       },
     ],
     tests,

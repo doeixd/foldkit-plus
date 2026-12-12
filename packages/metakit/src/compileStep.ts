@@ -15,7 +15,6 @@ import {
   jsMachinePipeline,
   printModulePass,
   jsTransitionPipeline,
-  orThrowUnlowerable,
 } from './compileJsPipeline.js'
 import * as Lowered from './lowered.js'
 import * as LoweredStructured from './loweredStructured.js'
@@ -116,7 +115,8 @@ const withProgram = <F extends (...args: never) => unknown>(fn: F, program: Modu
  * `{ ok: true, state, emitted, writes }` or `{ ok: false, why }`. Its module
  * (`source`) imports no Effect, no Schema and no evaluator; a `*.loadable.ts`
  * module exporting it puts that module on a page (`loadables()`). Throws
- * `Unlowerable`, naming the part, where the definition has a part no plain
+ * a `LowerUnsupportedError` (`@doeixd/metakit/pass`) naming the part, the
+ * term where it is one, and the pass, where the definition has a part no plain
  * code is written for: an opaque term, a custom operation, an operator or a
  * fold with no lowering, an input check with no plain form. A transition with
  * no state Schema (one `Machine.each` placed) is lowered through the machine it
@@ -125,7 +125,7 @@ const withProgram = <F extends (...args: never) => unknown>(fn: F, program: Modu
 export const transition = <State, Input, Emit, Supplied>(
   definition: Transition<State, Input, Emit, Supplied>,
 ): Step<State, Input, Emit, Supplied> => {
-  const program = orThrowUnlowerable(Pipeline.runSync(jsTransitionPipeline, definition))
+  const program = Result.getOrThrow(Pipeline.runSync(jsTransitionPipeline, definition))
   // cast: executing `program` produces the transition's typed step over `Held` values
   const step = executeModule(program, Lowered, LoweredStructured) as Step<
     State,
@@ -147,7 +147,7 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
   definition: Machine<State, Transitions>,
 ): MachineStep<State, Transitions> => {
   // cast: the lowering reads a machine's parts whatever its types are
-  const program = orThrowUnlowerable(
+  const program = Result.getOrThrow(
     Pipeline.runSync(
       jsMachinePipeline,
       definition as Machine<unknown, Readonly<Record<string, unknown>>>,
@@ -168,7 +168,7 @@ export const machineClient = <State, Transitions extends Readonly<Record<string,
   definition: Machine<State, Transitions>,
 ): MachineStep<State, ClientTransitions<Transitions>> => {
   // cast: the lowering reads a machine's parts whatever its types are
-  const program = orThrowUnlowerable(
+  const program = Result.getOrThrow(
     Pipeline.runSync(
       jsMachineClientPipeline,
       definition as Machine<unknown, Readonly<Record<string, unknown>>>,
@@ -184,7 +184,7 @@ export const machineClient = <State, Transitions extends Readonly<Record<string,
 
 /** `expression` as a plain function of its environment: `{ ok: true, value }` or `{ ok: false, refusal }`. */
 export const expr = <Env, A>(expression: Expr<Env, A>): Evaluation<Env, A> => {
-  const program = orThrowUnlowerable(Pipeline.runSync(jsExprPipeline, expression.node))
+  const program = Result.getOrThrow(Pipeline.runSync(jsExprPipeline, expression.node))
   // cast: executing `program` evaluates the expression over `Held<Env>`
   const evaluate = executeModule(program, Lowered, LoweredStructured) as Evaluation<Env, A>
   return withProgram(evaluate, program)

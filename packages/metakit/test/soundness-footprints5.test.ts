@@ -29,6 +29,7 @@ import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as LoweredStructured from '@doeixd/metakit/lowered/structured'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
+import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import { isHeldList } from '../src/pathStore.js'
 import { evaluateStep } from '../src/transitionRun.js'
 import { observedPlanOf } from '../src/transitionObservePlan.js'
@@ -765,14 +766,14 @@ describe('H3, H4, H5: unified Compile lowering agrees with Compile.source and Tr
       when: ({ state }) => Eq.equals((state.dict as any).a, []),
       apply: () => [],
     })
-    expect(() => Compile.transition(TCompare)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(TCompare)).toThrow(LowerUnsupportedError)
 
     const TInside = Transition.make({
       state: StateRec,
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set((state.dict as any).a[0].v, 9)],
     })
-    expect(() => Compile.transition(TInside)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(TInside)).toThrow(LowerUnsupportedError)
   })
 
   it('H4 witness: Compile.expr over KeyedTable agrees with Compile.source and Expr.evaluate', () => {
@@ -917,7 +918,7 @@ describe('H3, H4, H5: unified Compile lowering agrees with Compile.source and Tr
       }),
       apply: ({ state, input }) => [Transition.setAt(state.rows, 0, input.row as never)],
     })
-    expect(() => Compile.transition(TSetRow)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(TSetRow)).toThrow(LowerUnsupportedError)
   })
 
   it('seeded property: in-process Compile, Compile.source, and Transition.step agree across keyed lists in Tuple, Array, Record, Option, and nested rows', () => {

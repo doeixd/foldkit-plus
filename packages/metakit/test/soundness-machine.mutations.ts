@@ -21,12 +21,12 @@ const mutation = (
 })
 
 const SET_REFUSED_BY_PLAN =
-  "a write whose value holds a declared set has a hold plan holding a Set, and printableHoldPlan refuses a Set plan with the same Unlowerable ('a write to a declared set'), so dropping this earlier check changes no outcome"
+  "a write whose value holds a declared set has a hold plan holding a Set, and printableHoldPlan refuses a Set plan with the same refusal ('a write to a declared set'), so dropping this earlier check changes no outcome"
 
 export default [
   // H1: Compile lowers eachGuardFold faithfully and refuses eachPatchFold
   mutation(
-    'H1: compileRows drops eachPatchFold Unlowerable refusal',
+    'H1: compileRows drops eachPatchFold refusal',
     'compileRows.ts',
     `  const eachPatchReason: unknown = Reflect.get(rows.fold, EACH_PATCH_KEY)
   if (typeof eachPatchReason === 'string') return refuse(scope, eachPatchReason)`,

@@ -1,14 +1,14 @@
 /**
  * What a lowering keeps while it writes a module: the runtime names the
  * module imports, its constants, the temporaries of the function being
- * written, and `Unlowerable`, the refusal of a part no plain code is written
- * for.
+ * written, and `refuse`, which throws the `LowerUnsupportedError` of a part
+ * no plain code is written for.
  */
-import { Data } from 'effect'
 import * as J from './compileJs.js'
 import type * as Lowered from './lowered.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import type * as Node from './node.js'
+import { refusal, type PassMeta } from './passes/error.js'
 import type { Places, Walked } from './passes/heldAsts.js'
 
 /** The entry a lowered module imports its runtime from. */
@@ -17,18 +17,13 @@ export const runtime = '@doeixd/metakit/lowered'
 /** The entry a lowered module imports its structured-key runtime from. */
 export const structuredRuntime = '@doeixd/metakit/lowered/structured'
 
-/** A part of a definition no lowering writes as plain code: `at` names the part, `detail` why. */
-export class Unlowerable extends Data.TaggedError('Unlowerable')<{
-  readonly at: string
-  readonly detail: string
-}> {
-  override get message(): string {
-    return `${this.at}: ${this.detail}`
-  }
-}
+/** The name the JavaScript target's refusals carry (`LowerUnsupportedError.target`). */
+export const jsTargetId = 'js'
 
 /** The module being written: the runtime names it calls, and its constants. */
 export interface Unit {
+  /** The pass writing it, which its refusals name. */
+  readonly pass: PassMeta
   readonly imports: Set<string>
   readonly structuredImports: Set<string>
   readonly constants: Array<readonly [string, J.Js]>
@@ -56,7 +51,7 @@ export interface Scope {
   readonly mayBeKeyed: (segments: ReadonlyArray<string>, path?: Node.PathNode) => boolean
 }
 
-/** Refusals of the Held fact's questions, as `scope`'s `Unlowerable`. */
+/** Refusals of the Held fact's questions, as `scope`'s refusal. */
 export const refuser =
   (scope: Scope) =>
   (detail: string): never =>
@@ -252,6 +247,7 @@ export const temp = (scope: Scope): string => {
   return name
 }
 
-export const refuse = (scope: Scope, detail: string): never => {
-  throw new Unlowerable({ at: scope.at, detail })
+/** Throws the refusal of the part `scope` writes, naming `node` where one term is refused. */
+export const refuse = (scope: Scope, detail: string, node?: Node.Node): never => {
+  throw refusal(jsTargetId, scope.unit.pass, detail, { at: [scope.at], node })
 }

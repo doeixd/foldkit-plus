@@ -71,7 +71,7 @@ export default [
     '    read: (segments, path) => ({ ...held.read(segments, path, refuser(scope)), leaf: [] }),',
   ),
   edit(
-    'H3: lowerExpression silently accepts unschematized paths instead of refusing Unlowerable',
+    'H3: lowerExpression silently accepts unschematized paths instead of refusing them',
     '../src/passes/held.ts',
     '        return refuse(\n          `the path "${Path.format(segments)}" has no root Schema; build it with Path.from or Expr.in`,\n        )',
     '        result = { options: Array<boolean>(segments.length + 1).fill(false), leaf: [] }',

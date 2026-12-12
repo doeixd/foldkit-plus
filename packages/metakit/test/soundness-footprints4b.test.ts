@@ -32,6 +32,7 @@ import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Node from '@doeixd/metakit/node'
 import * as Pairs from '@doeixd/metakit/pairs'
+import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import { appendOp } from '../src/ops/arrOps.js'
 import { toNode, wrap } from '../src/ops/core.js'
 import { evalNode } from '../src/ops/eval.js'
@@ -193,7 +194,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
       setKeyed: Keyed.empty(ItemsSet),
     }
     expect(Result.isSuccess(Transition.step(T, s0, {}))).toBe(true)
-    expect(() => Compile.transition(T)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(T)).toThrow(LowerUnsupportedError)
 
     // Even an empty literal on an Option-keyed Rec.make field is refused directly from its HoldPlan.
     const TEmpty = Transition.make({
@@ -202,7 +203,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
       apply: ({ state }) => [Transition.set(state.x, 1)],
       emits: () => [Transition.emit('Built', { box: Rec.make(BoxOpt, { items: [] }) })],
     })
-    expect(() => Compile.transition(TEmpty)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(TEmpty)).toThrow(LowerUnsupportedError)
   })
 
   it('refuses every other non-Path expression shape carrying an Option key in Rec.make', () => {
@@ -339,7 +340,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
     ] as const
 
     for (const c of cases) {
-      expect(() => Compile.transition(c.tx), c.name).toThrow(Compile.Unlowerable)
+      expect(() => Compile.transition(c.tx), c.name).toThrow(LowerUnsupportedError)
     }
 
     const p = Path.from(State)
@@ -349,7 +350,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
           items: Expr.when(p.flag, { then: p.raw, else: [] }),
         }),
       ),
-    ).toThrow(Compile.Unlowerable)
+    ).toThrow(LowerUnsupportedError)
   })
 
   it('refuses non-Path Set-holding lists in Rec.make and chained arr.append over Option-keyed or Set-holding lists', () => {
@@ -365,7 +366,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TSetWhen)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(TSetWhen)).toThrow(LowerUnsupportedError)
 
     // Expression-level AST checks (sourceAsts) also catch Set-holding source lists flowing through
     // If, Match, null.coalesce, Rows (keep/find), and arr.append even when the target schema is plain.
@@ -466,7 +467,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
       },
     ] as const
     for (const c of setSourceCases) {
-      expect(() => Compile.transition(c.tx), c.name).toThrow(Compile.Unlowerable)
+      expect(() => Compile.transition(c.tx), c.name).toThrow(LowerUnsupportedError)
     }
 
     const TAppendOptIntoPlainBox = Transition.make({
@@ -486,7 +487,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TAppendOptIntoPlainBox)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(TAppendOptIntoPlainBox)).toThrow(LowerUnsupportedError)
 
     const TSetLitWhen = Transition.make({
       state: State,
@@ -506,7 +507,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TSetLitWhen)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(TSetLitWhen)).toThrow(LowerUnsupportedError)
 
     const TOptLitPlainBox = Transition.make({
       state: State,
@@ -526,7 +527,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TOptLitPlainBox)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(TOptLitPlainBox)).toThrow(LowerUnsupportedError)
 
     const TOptAppendRecPlainBox = Transition.make({
       state: State,
@@ -545,7 +546,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TOptAppendRecPlainBox)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(TOptAppendRecPlainBox)).toThrow(LowerUnsupportedError)
 
     const TChainedOptAppend = Transition.make({
       state: State,
@@ -568,7 +569,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TChainedOptAppend)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(TChainedOptAppend)).toThrow(LowerUnsupportedError)
 
     const TChainedSetAppend = Transition.make({
       state: State,
@@ -591,7 +592,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TChainedSetAppend)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(TChainedSetAppend)).toThrow(LowerUnsupportedError)
   })
 
   it('continues lowering valid non-Path Rec.make keyed fields (including Option on non-key fields) with full agreement', async () => {

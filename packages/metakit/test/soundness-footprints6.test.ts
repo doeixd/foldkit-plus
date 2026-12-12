@@ -29,6 +29,7 @@ import * as LoweredStructured from '../src/loweredStructured.js'
 import * as Machine from '../src/machine.js'
 import * as Node from '../src/node.js'
 import * as Pairs from '../src/pairs.js'
+import { LowerUnsupportedError } from '../src/pass.js'
 import { isHeldList } from '../src/pathStore.js'
 import { observedPlanOf } from '../src/transitionObserve.js'
 import { evaluateStep } from '../src/transitionRun.js'
@@ -789,9 +790,9 @@ describe('H3: Compile.expr follows root Schema for Option ancestors and Record/A
     expect(compiled(toCompilePage(env) as never)).toEqual({ ok: true, value: true })
     expect(fromSrc(toCompilePage(env))).toEqual({ ok: true, value: true })
 
-    // Unschematized Path.of has no root Schema to determine Option/Keyed positions -> Unlowerable.
+    // Unschematized Path.of has no root Schema to determine Option/Keyed positions -> LowerUnsupportedError.
     const unschematized = Num.add(Path.of<{ box: { x: number } }>().box.x, 1)
-    expect(() => Compile.expr(unschematized)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.expr(unschematized)).toThrow(LowerUnsupportedError)
   })
 })
 

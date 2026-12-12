@@ -28,6 +28,7 @@ import * as Lowered from '@doeixd/metakit/lowered'
 import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Node from '@doeixd/metakit/node'
+import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import * as Pairs from '@doeixd/metakit/pairs'
 import * as Sets from '@doeixd/metakit/sets'
 import { wrap } from '../src/ops/core.js'
@@ -457,7 +458,7 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
     expect(rDupOut.ok).toBe(false)
   })
 
-  it('refuses structured-keyed Rec.make fields with Unlowerable', () => {
+  it('refuses structured-keyed Rec.make fields with LowerUnsupportedError', () => {
     const StructItems = Arr.keyed(
       Item,
       Key.by(i => [i.id, i.v]),
@@ -474,10 +475,10 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
         }),
       ],
     })
-    expect(() => Compile.transition(T)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(T)).toThrow(LowerUnsupportedError)
   })
 
-  it('refuses Option-keyed Rec.make fields with Unlowerable', () => {
+  it('refuses Option-keyed Rec.make fields with LowerUnsupportedError', () => {
     const OptRow = Schema.Struct({ id: Schema.Option(Text.wellFormed), v: Schema.Int })
     const OptItems = Arr.keyed(OptRow, i => i.id)
     const OptBox = Schema.Struct({ items: OptItems })
@@ -492,7 +493,7 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
         }),
       ],
     })
-    expect(() => Compile.transition(T)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(T)).toThrow(LowerUnsupportedError)
   })
 })
 

@@ -1033,13 +1033,15 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
 
     // Good arm over the same Option-bearing state lowers cleanly.
     expect(() => Compile.transition(GoodArm)).not.toThrow()
-    // Unlowerable operator names the operator, never "holds an Option".
+    // An unlowerable operator names the operator, never "holds an Option".
     expect(() => Compile.transition(DivArm)).toThrow(/num\.div has no lowering/)
     expect(() => Compile.transition(SumArm)).toThrow(/the fold sum has no lowering/)
     expect(() => Compile.transition(ForeignArm)).toThrow(/test\.optTwice@1 has no lowering/)
     expect(() =>
       Compile.machine(Machine.make({ state: State, transitions: { Good: GoodArm, Div: DivArm } })),
-    ).toThrow(/^Div, the write to n: the operator num\.div has no lowering$/)
+    ).toThrow(
+      /^\[js\/metakit\.js\.lowerMachine@1\] Div, the write to n: the operator num\.div has no lowering$/,
+    )
 
     // Ambiguous union mixing Option with a struct tagged Some or None is refused cleanly.
     const AmbiguousState = Schema.Struct({

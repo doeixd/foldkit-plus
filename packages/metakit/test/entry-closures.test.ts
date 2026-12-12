@@ -49,7 +49,10 @@ const entries = [
   // Lowering runs where the build runs: no SQL, solver or law checks.
   { entry: './compile', excludes: [...inMemory, lawChecks, checker] },
   // Passes and pipelines are values (rule 26): their own modules and Effect, no MetaKit reader.
-  { entry: './pass', excludes: [/^(?!(?:pass|passes\/(?:pass|pipeline|error))\.ts$|effect$)/] },
+  {
+    entry: './pass',
+    excludes: [/^(?!(?:pass|passes\/(?:pass|pipeline|error|target))\.ts$|effect$)/],
+  },
   // The laws take their oracles from the caller: their own modules and Effect, nothing else.
   { entry: './pass/laws', excludes: [/^(?!(?:passLaws|passes\/laws)\.ts$|effect$)/] },
   // What a lowered step calls on a page: its own modules and the keyed table, not even Effect.

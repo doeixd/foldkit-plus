@@ -320,7 +320,7 @@ const lowerRecordValues = (
 const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   const { op, args } = call
   if (Node.isForeign(op))
-    return refuse(scope, `the custom operation ${Node.foreignName(op)} has no lowering`)
+    return refuse(scope, `the custom operation ${Node.foreignName(op)} has no lowering`, call)
   const unit = scope.unit
   if (op.id === 'null.coalesce') {
     if (args.length !== 2) return refuse(scope, 'null.coalesce of other than two operands')

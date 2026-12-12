@@ -5,7 +5,7 @@
  * Each test reproduces a minimal counterexample and asserts agreement across
  * every stepping path (Transition.step, Machine.dispatch, Machine.update,
  * Machine.dispatchClient, Machine.stepObserved, Machine.intent, and Compile's
- * printed lowered module where it lowers, or Unlowerable where it cannot).
+ * printed lowered module where it lowers, or LowerUnsupportedError where it cannot).
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,6 +17,7 @@ import * as Compile from '../src/compile.js'
 import * as Keyed from '../src/keyed.js'
 import * as Lowered from '../src/lowered.js'
 import * as Machine from '../src/machine.js'
+import { LowerUnsupportedError } from '../src/pass.js'
 
 const folder = join(import.meta.dirname, `.soundness-machine-${process.pid}`)
 mkdirSync(folder, { recursive: true })
@@ -151,7 +152,7 @@ describe('H1: Compile lowered step for Machine.each preserves eachGuardFold and 
     }
   })
 
-  it('3: Compile refuses Machine.each write under nullable parent with Unlowerable', () => {
+  it('3: Compile refuses Machine.each write under nullable parent with LowerUnsupportedError', () => {
     const NoSetRow = Schema.Struct({
       id: Schema.String,
       sub: Schema.NullOr(Sub),
@@ -173,10 +174,10 @@ describe('H1: Compile lowered step for Machine.each preserves eachGuardFold and 
       transitions: {},
       children: { E: Machine.each(Path.from(NoSetOuter).items, child) },
     })
-    expect(() => Compile.machine(outer)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.machine(outer)).toThrow(LowerUnsupportedError)
   })
 
-  it('4: Compile refuses Machine.each write to union variant field with Unlowerable', () => {
+  it('4: Compile refuses Machine.each write to union variant field with LowerUnsupportedError', () => {
     const PhaseRow = Schema.Struct({
       id: Schema.String,
       phase: Phase,
@@ -208,10 +209,10 @@ describe('H1: Compile lowered step for Machine.each preserves eachGuardFold and 
       transitions: {},
       children: { E: Machine.each(Path.from(PhaseOuter).items, child) },
     })
-    expect(() => Compile.machine(outer)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.machine(outer)).toThrow(LowerUnsupportedError)
   })
 
-  it('5: Compile refuses Machine.each writes to row Sets.of or nested Arr.keyed with Unlowerable', () => {
+  it('5: Compile refuses Machine.each writes to row Sets.of or nested Arr.keyed with LowerUnsupportedError', () => {
     const childSet = Machine.make({
       state: Row,
       transitions: {
@@ -227,7 +228,7 @@ describe('H1: Compile lowered step for Machine.each preserves eachGuardFold and 
       transitions: {},
       children: { E: Machine.each(Path.from(Outer).items, childSet) },
     })
-    expect(() => Compile.machine(outerSet)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.machine(outerSet)).toThrow(LowerUnsupportedError)
 
     const NestedRow = Schema.Struct({ id: Schema.String, nested: Inners })
     const NestedRows = Arr.keyed(NestedRow, r => r.id)
@@ -247,7 +248,7 @@ describe('H1: Compile lowered step for Machine.each preserves eachGuardFold and 
       transitions: {},
       children: { E: Machine.each(Path.from(NestedOuter).items, childNested) },
     })
-    expect(() => Compile.machine(outerNested)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.machine(outerNested)).toThrow(LowerUnsupportedError)
   })
 })
 
@@ -259,7 +260,7 @@ describe('H2: Compile refuses whole-struct writes carrying both Keyed and Sets.o
     tags: Sets.of(Schema.String),
   })
 
-  it('throws Unlowerable instead of silently dropping the declared Set', () => {
+  it('throws LowerUnsupportedError instead of silently dropping the declared Set', () => {
     const t = Transition.make({
       state: S,
       input: Schema.Struct({}),
@@ -277,7 +278,7 @@ describe('H2: Compile refuses whole-struct writes carrying both Keyed and Sets.o
       expect(direct.success.state.tags).toBeInstanceOf(Set)
       expect(Keyed.isKeyed(direct.success.state.items)).toBe(true)
     }
-    expect(() => Compile.transition(t)).toThrow(Compile.Unlowerable)
+    expect(() => Compile.transition(t)).toThrow(LowerUnsupportedError)
   })
 
   it('still lowers writes to fields that do not contain a declared Set', async () => {

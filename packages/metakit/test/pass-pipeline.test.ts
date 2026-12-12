@@ -20,6 +20,7 @@ import {
   jsMachinePipeline,
   jsTransitionPipeline,
   lowerExprPass,
+  lowerMachinePass,
   lowerTransitionPass,
   printModulePass,
 } from '../src/compileJsPipeline.js'
@@ -66,8 +67,13 @@ describe('Pipeline', () => {
             target: 'js',
             pass: { id: 'test.refuse', version: 1 },
             parts: [
-              { at: 'when', detail: 'an opaque term', fix: 'write it as an expression' },
-              { at: 'writes[0]', detail: 'a custom operator' },
+              {
+                at: ['when'],
+                node: Option.none(),
+                detail: 'an opaque term',
+                fix: 'write it as an expression',
+              },
+              { at: ['writes[0]'], node: Option.none(), detail: 'a custom operator' },
             ],
           }),
         ),
@@ -314,7 +320,7 @@ describe('the JavaScript pipeline holds its laws', () => {
     expect(outcome).toEqual(Result.succeed({ checked: pairs.length, declined: 0 }))
   })
 
-  it('a part the JavaScript target cannot lower is a LowerUnsupportedError inside, Compile.Unlowerable outside', () => {
+  it('a part the JavaScript target cannot lower is one LowerUnsupportedError, failed by the pipeline and thrown by Compile', () => {
     const Item = Schema.Struct({ id: Text.wellFormed, v: Schema.Int })
     const Box = Schema.Struct({
       items: Arr.keyed(
@@ -335,7 +341,15 @@ describe('the JavaScript pipeline holds its laws', () => {
       'js',
       lowerTransitionPass.meta,
     ])
-    expect(() => Compile.transition(Unlowerable)).toThrow(Compile.Unlowerable)
+    const thrown = (() => {
+      try {
+        Compile.transition(Unlowerable)
+      } catch (error) {
+        return error
+      }
+    })()
+    expect(thrown).toBeInstanceOf(LowerUnsupportedError)
+    expect(Result.isFailure(outcome) && outcome.failure).toEqual(thrown)
   })
 })
 
@@ -485,7 +499,7 @@ describe('Compile through the pipeline', () => {
       for (let n = 0; n < 5; n++) run()
       return performance.now() - start
     }
-    const direct = () => lowerMachine(Pass.annotate(Cart))
+    const direct = () => lowerMachine(Pass.annotate(Cart), lowerMachinePass.meta)
     const piped = () => Pipeline.runSync(jsMachinePipeline, Cart)
     const best = { direct: Number.POSITIVE_INFINITY, piped: Number.POSITIVE_INFINITY }
     // Rounds alternate and each side keeps its fastest, so warm-up, a collection or a loaded

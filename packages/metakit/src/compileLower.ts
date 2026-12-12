@@ -8,8 +8,9 @@
  * recorded of its input Schema; the guard, the writes and the emitted
  * records as ordinary code (`compileNode.ts`).
  *
- * A definition this cannot write as such code is refused with `Unlowerable`,
- * naming the part, and is never interpreted in its place.
+ * A definition this cannot write as such code is refused with a
+ * `LowerUnsupportedError` naming the part, and is never interpreted in its
+ * place.
  */
 import { Option, Result } from 'effect'
 import { admits } from './compileCheck.js'
@@ -19,12 +20,12 @@ import {
   hoist,
   holdKeyedHelper,
   isOptHelper,
+  jsTargetId,
   optSetHelper,
   refuse,
   refuser,
   runtime,
   structuredRuntime,
-  Unlowerable,
   use,
   type Scope,
   type Unit,
@@ -38,6 +39,7 @@ import {
   printableHoldPlan,
   type TransitionHeld,
 } from './passes/held.js'
+import { LowerUnsupportedError, refusal, within, type PassMeta } from './passes/error.js'
 import { astMayBeKeyed } from './passes/heldAsts.js'
 import type { Annotated } from './passes/pass.js'
 import * as Path from './path.js'
@@ -95,10 +97,14 @@ const lowerStep = (
   held: TransitionHeld,
 ): J.Js => {
   if (Option.isNone(held.state)) {
-    throw new Unlowerable({
-      at: 'state',
-      detail: 'the transition has no state Schema; lower the machine it is placed in',
-    })
+    throw refusal(
+      jsTargetId,
+      unit.pass,
+      'the transition has no state Schema; lower the machine it is placed in',
+      {
+        at: ['state'],
+      },
+    )
   }
   const inputPortable = portableCheck(transition.accepts.input)
   const suppliedPortable = portableCheck(transition.accepts.supplied)
@@ -368,8 +374,9 @@ const lowerStep = (
   )
 }
 
-const unitOf = (): Unit => {
+const unitOf = (pass: PassMeta): Unit => {
   const unit: Unit = {
+    pass,
     imports: new Set(),
     structuredImports: new Set(),
     constants: [],
@@ -394,17 +401,18 @@ type AnyTransition = Transition<any, any, any, any>
 type AnyMachine = Machine<unknown, Readonly<Record<string, unknown>>>
 
 /** The module whose default export is `transition`'s step, read against its state Schema. */
-export const lowerTransition = (annotated: Annotated<AnyTransition>): J.Module => {
-  const unit = unitOf()
+export const lowerTransition = (annotated: Annotated<AnyTransition>, pass: PassMeta): J.Module => {
+  const unit = unitOf(pass)
   return moduleOf(unit, lowerStep(unit, annotated.definition, annotated.fact(heldOfTransition)))
 }
 
 /** The module whose default export steps `machine` by a wire message `{ _tag, input }` and optional host `{ supplied }`. */
 export const lowerMachine = (
   annotated: Annotated<AnyMachine>,
+  pass: PassMeta,
   options?: { readonly clientOnly?: boolean },
 ): J.Module => {
-  const unit = unitOf()
+  const unit = unitOf(pass)
   const machine = annotated.definition
   const held = annotated.fact(heldOfMachine)
   const clientOnly = options?.clientOnly === true
@@ -413,12 +421,11 @@ export const lowerMachine = (
   )
   const arms = entries.map(([tag, transition]) => {
     if (!isTransition(transition))
-      throw new Unlowerable({ at: tag, detail: 'the arm is not a transition' })
+      throw refusal(jsTargetId, pass, 'the arm is not a transition', { at: [tag] })
     try {
       return [tag, hoist(unit, 'a', lowerStep(unit, transition, held.arm(transition)))] as const
     } catch (error) {
-      if (error instanceof Unlowerable)
-        throw new Unlowerable({ at: `${tag}, ${error.at}`, detail: error.detail })
+      if (error instanceof LowerUnsupportedError) throw within(error, tag)
       throw error
     }
   })
@@ -442,8 +449,8 @@ export const lowerMachine = (
 }
 
 /** The module whose default export evaluates `node` against an environment: `{ ok, value }` or `{ ok: false, refusal }`. */
-export const lowerExpression = (annotated: Annotated<Node.Node>): J.Module => {
-  const unit = unitOf()
+export const lowerExpression = (annotated: Annotated<Node.Node>, pass: PassMeta): J.Module => {
+  const unit = unitOf(pass)
   const held = annotated.fact(heldOfExpr)
   const scope: Scope = {
     unit,
