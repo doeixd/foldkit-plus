@@ -335,6 +335,7 @@ export const roles = {
   'passLaws.ts': 'reader',
   'passes/error.ts': 'value',
   'passes/held.ts': 'reader',
+  'passes/heldAsts.ts': 'reader',
   'passes/laws.ts': 'reader',
   'passes/pass.ts': 'reader',
   'passes/pipeline.ts': 'reader',

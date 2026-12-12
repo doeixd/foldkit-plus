@@ -32,13 +32,13 @@ import {
 import { isClientArm, type Machine } from './machineTypes.js'
 import * as Node from './node.js'
 import {
-  astMayBeKeyed,
   heldOfExpr,
   heldOfMachine,
   heldOfTransition,
   printableHoldPlan,
   type TransitionHeld,
 } from './passes/held.js'
+import { astMayBeKeyed } from './passes/heldAsts.js'
 import type { Annotated } from './passes/pass.js'
 import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'

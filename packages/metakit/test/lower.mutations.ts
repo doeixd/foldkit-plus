@@ -247,7 +247,7 @@ export default [
     name: 'a fold or an append through a union field reads an array',
     edits: [
       {
-        file: '../src/passes/held.ts',
+        file: '../src/passes/heldAsts.ts',
         find: "  if (found.some(decl => decl.structured !== undefined)) {\n    return refuse('a union mixing a structured keyed list with another list')\n  }\n  return MAYBE_KEYED",
         replace:
           "  if (found.some(decl => decl.structured !== undefined)) {\n    return refuse('a union mixing a structured keyed list with another list')\n  }\n  return NONE_KEYED",

@@ -78,7 +78,7 @@ export default [
   ),
   edit(
     'H3: refuseInsideKeyed skips indexSignatures on Record',
-    '../src/passes/held.ts',
+    '../src/passes/heldAsts.ts',
     '          for (const sig of current.indexSignatures) {\n            if (!SchemaAST.isSymbol(resolved(sig.parameter))) next.push(sig.type)\n          }',
     '',
   ),

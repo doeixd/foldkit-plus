@@ -92,7 +92,7 @@ export default [
   ),
   mutation(
     'H2: astHoldsSet fails to detect setListOf declarations',
-    'passes/held.ts',
+    'passes/heldAsts.ts',
     `    if (Option.isSome(setListOf(ast))) return true`,
     `    if (Option.isSome(setListOf(ast))) return false`,
     SET_REFUSED_BY_PLAN,

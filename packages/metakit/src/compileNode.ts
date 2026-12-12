@@ -26,6 +26,7 @@ import {
 import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import * as Node from './node.js'
+import { planAt, printableHoldPlan } from './passes/held.js'
 import {
   astHoldsSet,
   fieldAstsOf,
@@ -33,11 +34,9 @@ import {
   keyedByOptionField,
   listElementAsts,
   ofPath,
-  planAt,
-  printableHoldPlan,
   walkAstOptions,
   type Places,
-} from './passes/held.js'
+} from './passes/heldAsts.js'
 import { isPlainOptionPlan, type HoldPlan } from './writeHolds.js'
 
 /** The runtime function of each core operator a lowering writes as one call, by id. */

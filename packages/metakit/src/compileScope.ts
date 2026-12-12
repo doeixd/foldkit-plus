@@ -9,7 +9,7 @@ import * as J from './compileJs.js'
 import type * as Lowered from './lowered.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import type * as Node from './node.js'
-import type { Places, Walked } from './passes/held.js'
+import type { Places, Walked } from './passes/heldAsts.js'
 
 /** The entry a lowered module imports its runtime from. */
 export const runtime = '@doeixd/metakit/lowered'

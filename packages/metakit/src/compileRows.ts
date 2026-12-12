@@ -20,6 +20,7 @@ import {
 import { pinOf } from './keyedPin.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import * as Node from './node.js'
+import { planAt, printableHoldPlan } from './passes/held.js'
 import {
   astHoldsSet,
   keyedByOptionField,
@@ -28,12 +29,10 @@ import {
   MAYBE_KEYED,
   NONE_KEYED,
   ofPath,
-  planAt,
-  printableHoldPlan,
   walkAstOptions,
   type KeyedSource,
   type Places,
-} from './passes/held.js'
+} from './passes/heldAsts.js'
 
 const mergeKeyedSources = (
   scope: Scope,

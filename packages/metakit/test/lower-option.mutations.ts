@@ -7,6 +7,7 @@ const check = '../src/compileCheck.ts'
 const held = '../src/compileHeld.ts'
 const scope = '../src/compileScope.ts'
 const heldFact = '../src/passes/held.ts'
+const heldAsts = '../src/passes/heldAsts.ts'
 const node = '../src/compileNode.ts'
 const rows = '../src/compileRows.ts'
 const lower = '../src/compileLower.ts'
@@ -72,7 +73,7 @@ export default [
     name: 'walkAstOptions allows an ambiguous union mixing Option with a Some/None struct',
     edits: [
       {
-        file: heldFact,
+        file: heldAsts,
         find: '    if (\n      hasOpt &&\n      others.some(member => SchemaAST.isObjects(member) && structAdmitsOptionTag(member))\n    ) {',
         replace: '    if (false) {',
       },
