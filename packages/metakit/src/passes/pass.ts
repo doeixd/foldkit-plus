@@ -16,6 +16,8 @@ export interface SyncPass<in In, out Out, out E = never, Id extends string = str
   readonly meta: PassMeta<Id>
   readonly kind: PassKind
   readonly run: (input: In) => Result.Result<Out, E>
+  /** Set where `lift` made the pass: what it lifts. */
+  readonly lifting?: Lifting
 }
 
 /** A pass that returns an `Effect`, for one that asks a service (a decider, a store). */
@@ -30,6 +32,8 @@ export interface EffectPass<
   readonly meta: PassMeta<Id>
   readonly kind: PassKind
   readonly run: (input: In) => Effect.Effect<Out, E, R>
+  /** Never set on an effectful pass; here so a trace reads a stage's lifting without telling the two apart. */
+  readonly lifting?: Lifting
 }
 
 /** A synchronous or an effectful pass. */
@@ -119,8 +123,6 @@ export interface Lifting {
   readonly terms: (definition: unknown) => ReadonlyArray<unknown>
 }
 
-const liftings = new WeakMap<object, Lifting>() // state: each lifted rewrite's source, filled as a target builds its pipelines
-
 /**
  * `from`, a rewrite of one term, lifted to a rewrite of the definitions that
  * hold terms: `rewrite` runs it over each term `terms` reads, keeping `from`'s
@@ -132,17 +134,15 @@ export const lift = <Def, T>(spec: {
   readonly terms: (definition: Def) => ReadonlyArray<T>
   readonly rewrite: (definition: Def) => Def
 }): SyncPass<Def, Def, never> => {
-  const lifted = rewrite<Def>({ ...spec.from.meta, rewrite: spec.rewrite })
-  liftings.set(lifted, {
-    pass: spec.from,
-    // cast: `trace` reads terms only of a stage this pass ran, whose input and output are definitions
-    terms: spec.terms as Lifting['terms'],
-  })
-  return lifted
+  return {
+    ...rewrite<Def>({ ...spec.from.meta, rewrite: spec.rewrite }),
+    lifting: {
+      pass: spec.from,
+      // cast: `trace` reads terms only of a stage this pass ran, whose input and output are definitions
+      terms: spec.terms as Lifting['terms'],
+    },
+  }
 }
-
-/** What `pass` is a lifting of, where `lift` made it. */
-export const liftingOf = (pass: object): Lifting | undefined => liftings.get(pass)
 
 /**
  * A rewrite: a pass from a definition to one of the same type that cannot

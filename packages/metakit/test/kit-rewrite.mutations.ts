@@ -158,7 +158,7 @@ export default [
     edits: [
       {
         file: prove,
-        find: 'const goal = Front.expr(options?.front ?? Front.standard, given)',
+        find: 'const goal = fronted(frontPipelines(options?.front ?? Front.standard).invariant, given)',
         replace: 'const goal = given',
       },
     ],
@@ -169,8 +169,8 @@ export default [
     edits: [
       {
         file: proveTransition,
-        find: 'const tr = Front.transition(options?.front ?? Front.standard, given)',
-        replace: 'const tr = given',
+        find: 'frontPipelines(options?.front ?? Front.standard).transition,',
+        replace: 'frontPipelines(Front.standard).transition,',
       },
     ],
     tests,

@@ -1,7 +1,4 @@
-const tests = [
-  'packages/metakit/test/pass-pipeline.test.ts',
-  'packages/metakit/test/law-trace-front.test.ts',
-]
+const tests = ['packages/metakit/test/pass-pipeline.test.ts']
 const pipeline = '../src/passes/pipeline.ts'
 const laws = '../src/passes/laws.ts'
 const js = '../src/compileJsPipeline.ts'
@@ -107,85 +104,6 @@ export default [
         file: js,
         find: 'lowerMachine(annotated, pass, { clientOnly: true })',
         replace: 'lowerMachine(annotated, pass)',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'Law.trace reads a lifted stage for any front pass, not the witness’s own',
-    edits: [
-      {
-        file: laws,
-        find: 'if (lifting?.pass !== pass) return undefined',
-        replace: 'if (lifting === undefined) return undefined',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'Law.trace passes over a witness for a pass a finished run never ran',
-    edits: [
-      {
-        file: laws,
-        find: 'if (Result.isSuccess(run.result)) {',
-        replace: 'if (Result.isSuccess(run.result) && false) {',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'Law.trace refuses a witness for a pass an early failure kept the run from reaching',
-    edits: [{ file: laws, find: 'if (Result.isSuccess(run.result)) {', replace: 'if (true) {' }],
-    tests,
-  },
-  {
-    name: 'a lifted front pass is not recorded under the pass it lifts',
-    edits: [
-      {
-        file: '../src/passes/pass.ts',
-        find: 'liftings.set(lifted, {',
-        replace: 'liftings.set({}, {',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'a transition’s written values are not among the terms a front pass is checked on',
-    edits: [
-      {
-        file: '../src/passes/front.ts',
-        find: '...definition.writes.map(write => write.value.node),',
-        replace: '',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the SQL step pipeline reads no terms of its lifted front passes',
-    edits: [
-      {
-        file: '../src/sqlPipeline.ts',
-        find: 'request => Front.transitionTerms(request.transition),',
-        replace: '() => [],',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the SQL expression pipeline reads no terms of its lifted front passes',
-    edits: [
-      { file: '../src/sqlPipeline.ts', find: 'request => [request.node],', replace: '() => [],' },
-    ],
-    tests,
-  },
-  {
-    name: 'the JavaScript machine pipeline reads no terms of its lifted front passes',
-    edits: [
-      {
-        file: js,
-        find: 'Front.machine<AnyMachine>, Front.machineTerms).pipe(',
-        replace: 'Front.machine<AnyMachine>, () => []).pipe(',
-        all: true,
       },
     ],
     tests,

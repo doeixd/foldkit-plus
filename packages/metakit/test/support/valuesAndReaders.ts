@@ -377,6 +377,7 @@ export const roles = {
   'prove/evidence.ts': 'reader',
   'prove/fits.ts': 'reader',
   'prove/fn.ts': 'reader',
+  'prove/frontPipelines.ts': 'reader',
   'prove/lower.ts': 'reader',
   'prove/lowerContext.ts': 'reader',
   'prove/lowerLists.ts': 'reader',

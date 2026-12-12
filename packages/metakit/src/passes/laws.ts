@@ -7,7 +7,7 @@
  */
 import { Data, Option, Result } from 'effect'
 import type { PassMeta } from './error.js'
-import { liftingOf, type Annotated, type Pass, type SyncPass } from './pass.js'
+import type { Annotated, Pass, SyncPass } from './pass.js'
 import type { Stage, Trace } from './pipeline.js'
 
 /** Which law a check holds a pass to. */
@@ -233,7 +233,7 @@ export class UnplacedWitness extends Data.TaggedError('UnplacedWitness')<{
  */
 const readings = (stage: Stage, pass: Witness['pass']): ReadonlyArray<Stage> | undefined => {
   if (stage.pass === pass) return [stage]
-  const lifting = liftingOf(stage.pass)
+  const lifting = stage.pass.lifting
   if (lifting?.pass !== pass) return undefined
   const given = lifting.terms(stage.input)
   const gave = Result.isSuccess(stage.output) ? lifting.terms(stage.output.success) : []
