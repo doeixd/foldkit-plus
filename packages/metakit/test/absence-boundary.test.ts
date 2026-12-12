@@ -175,6 +175,9 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'pairs.ts': {
     'Option.isOption': heldValue(1, 'reads the leaves of a held value, going inside an Option'),
   },
+  'pairsOutcome.ts': {
+    'Option.isOption': heldValue(2, 'compares the values held by two Options in either order of a pair'),
+  },
   'passes/shapeSchema.ts': {
     'SchemaAST.isOptional': keyOmitted(
       2,

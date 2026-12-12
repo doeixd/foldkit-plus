@@ -48,9 +48,9 @@ export default [
     name: "a kept proof's key leaves out the evaluator's version",
     edits: [
       {
-        file: '../src/prove/evidence.ts',
-        find: '      assumptions: { ...subject.assumptions, evaluation: EVALUATION_VERSION },',
-        replace: '      assumptions: subject.assumptions,',
+        file: '../src/proofKey.ts',
+        find: '    assumptions: { ...subject.assumptions, evaluation: EVALUATION_VERSION },',
+        replace: '    assumptions: subject.assumptions,',
       },
     ],
     tests,

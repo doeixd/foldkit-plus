@@ -16,7 +16,7 @@ import type { ForeignClaimKind } from './ops/rewritePolicy.js'
 import { readsOfNode, readsOfTerm } from './ops/reads.js'
 import * as Path from './path.js'
 import type { CommuteCondition } from './properties.js'
-import { sameAnswer } from './ops/sameAnswer.js'
+import { sameValue } from './pairsOutcome.js'
 import type { Transition, WriteEquation } from './transition.js'
 import { Way, wayOf } from './transitionWay.js'
 import { variantReads } from './variantWrite.js'
@@ -127,7 +127,10 @@ export const stateReads = (
     ),
     ...writes.flatMap(ownReadsLeft),
     ...variantReads(transition),
-  ].flatMap(segments => (segments[0] === 'state' ? [segments.slice(1)] : []))
+  ].flatMap(segments => {
+    if (segments.length === 0) return [segments]
+    return segments[0] === 'state' ? [segments.slice(1)] : []
+  })
 
 /** The interval of an integer the transition reads, where its Schema bounds it; none otherwise. */
 const integerOf = (
@@ -439,11 +442,7 @@ export const holds = (
         return Option.isSome(kx) && Option.isSome(ky) && kx.value === ky.value
       })
     case 'same-literal':
-      return Option.exists(
-        literals(wa, wb),
-        ([x, y]) =>
-          sameAnswer(x, y) && !(typeof x === 'number' && typeof y === 'number' && !Object.is(x, y)),
-      )
+      return Option.exists(literals(wa, wb), ([x, y]) => sameValue(x, y))
     case 'different-literals':
       return Option.exists(literals(wa, wb), ([x, y]) => differ(x, y))
     case 'in-range':

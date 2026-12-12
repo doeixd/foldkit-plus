@@ -41,25 +41,25 @@ export default [
   mutation(
     'the walk drops supplied values when dispatching a step',
     pairs,
-    'const result = dispatch(at, step.message, { supplied: step.supplied })',
-    'const result = dispatch(at, step.message, { supplied: {} })',
+    'supplied: step.supplied,',
+    'supplied: {},',
   ),
   mutation(
     'the walk never reports a difference',
     pairs,
-    'if (canonical(forward) !== canonical(backward)) {',
-    "if (canonical(forward) === 'never') {",
+    'if (difference.length > 0) {',
+    'if (false) {',
   ),
   mutation(
     'the records emitted are not compared',
     pairs,
-    'return { state: at, emitted: emitted.sort(), refused: refused.sort() }',
-    'return { state: at, emitted: [], refused: refused.sort() }',
+    'return { state: at, emitted, refused }',
+    'return { state: at, emitted: [], refused }',
   ),
   mutation(
     'a refusal is not told by which Message was refused',
     pairs,
-    'refused.push(canonical(step))',
+    'refused.push(step)',
     "refused.push('')",
   ),
   mutation(

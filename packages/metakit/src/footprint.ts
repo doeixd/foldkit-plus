@@ -341,7 +341,11 @@ export const writePaths = (writes: Writes<Root>): ReadonlyArray<ReadonlyArray<st
   unique([...writes.must, ...writes.may])
 
 const under = (places: ReadonlyArray<Place>): ReadonlyArray<Place> =>
-  places.flatMap(([root, ...rest]) => (root === 'state' ? [rest] : []))
+  places.flatMap(place => {
+    // The empty place is the whole environment, so it holds the whole state.
+    if (place.length === 0) return [place]
+    return place[0] === 'state' ? [place.slice(1)] : []
+  })
 
 /**
  * Restrict the footprint to the state and express places relative to it: the

@@ -21,22 +21,26 @@ import type { ReaderOptions } from './expr.js'
 import type { ArmOf, Machine } from './machine.js'
 import { dispatch as dispatchMessage } from './machineRun.js'
 import { memberName } from './member.js'
+import { evidenceKeys, type PairEvidence } from './pairsEvidence.js'
+import { differences, show, type Outcome } from './pairsOutcome.js'
 import * as Path from './path.js'
+import { isPlainObject } from './plain.js'
 import { writeProperties, type CommuteCondition } from './properties.js'
 import * as Temporal from './temporal.js'
-import * as Transition from './transition.js'
+import type { PairName } from './temporalObligations.js'
+import type * as Transition from './transition.js'
 import { commutes } from './transitionCommutes.js'
 import { wayOf } from './transitionWay.js'
 import * as Verdict from './verdict.js'
 
 export { commutes, idempotent } from './transitionCommutes.js'
 
-type Segments = ReadonlyArray<string>
 type AnyTransition = Transition.Transition<unknown, unknown, unknown, unknown>
 
 /** One pair of transitions whose footprints overlap, and what `Pairs.commutes` says of it. */
 export interface Pair<Tag extends string = string> {
-  readonly name: `${Tag}/${Tag}`
+  /** The two tags separated by a slash, escaping `~` as `~0` and `/` as `~1`. `over` holds the original tags. */
+  readonly name: PairName<Tag>
   readonly over: readonly [Tag, Tag]
   readonly verdict: Verdict.Verdict<never>
   /** For a `True` pair the rule that decided it; for an `Unknown` one, why it does not decide. */
@@ -85,7 +89,7 @@ export const pairs = <State, Transitions extends Readonly<Record<string, unknown
   machine: Machine<State, Transitions>,
   options?: ReaderOptions,
 ): ReadonlyArray<Pair<keyof Transitions & string>> =>
-  Temporal.obligations(machine).map(({ over }) => {
+  Temporal.obligations(machine).map(({ name, over }) => {
     const [first, second] = over as readonly [
       keyof Transitions & string,
       keyof Transitions & string,
@@ -94,7 +98,7 @@ export const pairs = <State, Transitions extends Readonly<Record<string, unknown
     const b = machine.transitions[second] as AnyTransition
     const verdict = commutes(a, b, options)
     return {
-      name: `${first}/${second}` as const,
+      name,
       over: [first, second] as const,
       verdict,
       why: Verdict.match(verdict, {
@@ -110,15 +114,12 @@ export const owed = <State, Transitions extends Readonly<Record<string, unknown>
   machine: Machine<State, Transitions>,
   options?: ReaderOptions,
 ): ReadonlyArray<
-  Temporal.WalkObligation<
-    `${keyof Transitions & string}/${keyof Transitions & string}`,
-    keyof Transitions & string
-  >
+  Temporal.WalkObligation<PairName<keyof Transitions & string>, keyof Transitions & string>
 > => owedOf(pairs(machine, options))
 
 const owedOf = <Tag extends string>(
   all: ReadonlyArray<Pair<Tag>>,
-): ReadonlyArray<Temporal.WalkObligation<`${Tag}/${Tag}`, Tag>> =>
+): ReadonlyArray<Temporal.WalkObligation<PairName<Tag>, Tag>> =>
   all.flatMap(pair =>
     Verdict.isTrue(pair.verdict)
       ? []
@@ -132,27 +133,13 @@ const owedOf = <Tag extends string>(
         ],
   )
 
-/** Sorted keys, so two states that are equal print alike. */
-const canonical = (value: unknown): string =>
-  JSON.stringify(value, (_, inner: unknown) =>
-    typeof inner === 'object' && inner !== null && !Array.isArray(inner)
-      ? Object.fromEntries(Object.entries(inner).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)))
-      : inner,
-  )
-
-const isPlain = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (typeof value !== 'object' || value === null) return false
-  const prototype = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
-}
-
 /** The strings and numbers inside `value`, through plain objects, arrays and an `Option`'s value. */
 const leavesOf = (value: unknown): ReadonlyArray<string | number> => {
   if (typeof value === 'string' || typeof value === 'number') return [value]
   if (Option.isOption(value)) return Option.isSome(value) ? leavesOf(value.value) : []
   if (Path.isHeldList(value)) return value.toArray().flatMap(leavesOf)
   if (Array.isArray(value)) return value.flatMap(leavesOf)
-  return isPlain(value) ? Object.values(value).flatMap(leavesOf) : []
+  return isPlainObject(value) ? Object.values(value).flatMap(leavesOf) : []
 }
 
 /** `value` with the `at`th string or number (in `leavesOf`'s order) replaced. */
@@ -164,7 +151,8 @@ const withLeaf = (value: unknown, at: number, next: string | number): unknown =>
       return seen === at ? next : inner
     }
     if (Array.isArray(inner)) return inner.map(go)
-    if (isPlain(inner)) return Object.fromEntries(Object.entries(inner).map(([k, v]) => [k, go(v)]))
+    if (isPlainObject(inner))
+      return Object.fromEntries(Object.entries(inner).map(([k, v]) => [k, go(v)]))
     return inner
   }
   return go(value)
@@ -196,34 +184,6 @@ const meeting = (
   return current
 }
 
-interface Outcome {
-  readonly state: unknown
-  readonly emitted: ReadonlyArray<string>
-  readonly refused: ReadonlyArray<string>
-}
-
-const clip = (text: string): string => (text.length > 60 ? `${text.slice(0, 59)}…` : text)
-
-/** Where two outcomes differ: each state field, the records emitted, the steps refused. */
-const differences = (forward: Outcome, backward: Outcome): string => {
-  const [x, y] = [forward.state, backward.state]
-  const fields =
-    isPlain(x) && isPlain(y)
-      ? [...new Set([...Object.keys(x), ...Object.keys(y)])]
-          .filter(key => canonical(x[key]) !== canonical(y[key]))
-          .map(key => `${key} (${clip(canonical(x[key]))} or ${clip(canonical(y[key]))})`)
-      : canonical(x) === canonical(y)
-        ? []
-        : ['the state']
-  return [
-    ...fields,
-    ...(canonical(forward.emitted) === canonical(backward.emitted) ? [] : ['the records emitted']),
-    ...(canonical(forward.refused) === canonical(backward.refused)
-      ? []
-      : ['which step was refused']),
-  ].join(', ')
-}
-
 interface WalkStep {
   readonly message: { readonly _tag: string; readonly input: unknown }
   readonly supplied: unknown
@@ -232,7 +192,7 @@ interface WalkStep {
 type Dispatch = (
   state: unknown,
   message: { readonly _tag: string; readonly input: unknown },
-  options: { readonly supplied: unknown },
+  options: { readonly supplied: unknown } & Pick<ReaderOptions, 'foreign'>,
 ) => Result.Result<{ readonly state: unknown; readonly emitted: ReadonlyArray<unknown> }, unknown>
 
 /**
@@ -242,12 +202,13 @@ type Dispatch = (
  * `runs: 1` runs the same case again. `interleaving` is the order that
  * differed from `a` then `b`, and `minimal` the same: a pair has no shorter one.
  *
+ * Pass `foreign` to run custom operations in both orders. Without it those calls refuse.
  * Throws for an arm that is not one of `machine.transitions`.
  */
 export const walkPair = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   over: readonly [NoInfer<ArmOf<Transitions>>, NoInfer<ArmOf<Transitions>>],
-  options?: Temporal.WalkOptions,
+  options?: Temporal.WalkOptions & Pick<ReaderOptions, 'foreign'>,
 ): Temporal.WalkResult<keyof Transitions & string> => {
   const [first, second] = over.map(arm =>
     memberName(machine.transitions, arm, 'Pairs.walkPair', 'transition'),
@@ -273,19 +234,22 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
   /** What running `steps` in order leaves: the state, the records emitted and the steps refused. */
   const outcome = (state: unknown, steps: ReadonlyArray<WalkStep>): Outcome => {
     let at = state
-    const emitted: Array<string> = []
-    const refused: Array<string> = []
+    const emitted: Array<unknown> = []
+    const refused: Array<WalkStep> = []
     for (const step of steps) {
-      const result = dispatch(at, step.message, { supplied: step.supplied })
+      const result = dispatch(at, step.message, {
+        supplied: step.supplied,
+        foreign: options?.foreign,
+      })
       if (Result.isSuccess(result)) {
         at = result.success.state
-        emitted.push(...result.success.emitted.map(canonical))
+        emitted.push(...result.success.emitted)
       } else {
         // By the Message and supplied values, not its place: two equal steps swap without a trace.
-        refused.push(canonical(step))
+        refused.push(step)
       }
     }
-    return { state: at, emitted: emitted.sort(), refused: refused.sort() }
+    return { state: at, emitted, refused }
   }
 
   const firstSeed = options?.seed ?? 1
@@ -318,12 +282,13 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
       outcome(drawn.state, [stepA, stepB]),
       outcome(drawn.state, [stepB, stepA]),
     ]
-    if (canonical(forward) !== canonical(backward)) {
+    const difference = differences(forward, backward)
+    if (difference.length > 0) {
       return Temporal.WalkResult.Broken({
         seed,
         interleaving: [second, first],
         minimal: [second, first],
-        reason: `with ${first} ${clip(canonical(stepA.message.input))} and ${second} ${clip(canonical(stepB.message.input))}, ${first} first and ${second} first differ in ${differences(forward, backward)}`,
+        reason: `with ${first} ${show(stepA.message.input)} and ${second} ${show(stepB.message.input)}, ${first} first and ${second} first differ in ${difference}`,
       })
     }
   }
@@ -362,14 +327,15 @@ export interface SettleOptions extends DeclareOptions {
 export const declare = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   options: DeclareOptions,
-): Temporal.Evidence => {
+): PairEvidence<keyof Transitions & string> => {
   const all = pairs(machine, options)
-  return Temporal.evidence(options, {
+  const account = Temporal.evidence(options, {
     owed: owedOf(all),
     decided: all
       .filter(({ verdict }) => Verdict.isTrue(verdict))
       .map(({ name, why }) => ({ name, reason: why })),
   })
+  return { ...account, evidenceKeys: evidenceKeys(machine, all, options) }
 }
 
 /**
@@ -383,8 +349,11 @@ export const declare = <State, Transitions extends Readonly<Record<string, unkno
 export const settle = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   options: SettleOptions,
-): Temporal.Evidence => {
-  const walking = { seed: options.seed ?? 1 }
+): PairEvidence<keyof Transitions & string> => {
+  const walking = ({ verdict }: Pair) => ({
+    seed: options.seed ?? 1,
+    runs: Verdict.isTrue(verdict) ? (options.checks ?? 40) : (options.runs ?? 100),
+  })
   const armsAt = (over: readonly [string, string]) =>
     // cast: map over a tuple returns an array and the record index is the wide Transitions member type; the tags were checked by the caller
     over.map(tag => machine.transitions[tag]) as unknown as readonly [
@@ -392,26 +361,29 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
       ArmOf<Transitions>,
     ]
   const all = pairs(machine, options)
-  return Temporal.evidence(options, {
+  const check = (pair: Pair<keyof Transitions & string>) =>
+    walkPair(machine, armsAt(pair.over), { ...walking(pair), foreign: options.foreign })
+  const account = Temporal.evidence(options, {
     owed: owedOf(all),
     discharges: all
       .filter(({ verdict }) => !Verdict.isTrue(verdict))
-      .map(({ name, over }) => {
-        const result = walkPair(machine, armsAt(over), { ...walking, runs: options.runs ?? 100 })
+      .map(pair => {
+        const result = check(pair)
         // A walk that sampled nothing answers nothing: it stays open.
         const answers = Temporal.WalkResult.$is('Broken')(result) && result.reason !== unsampled
         return {
-          obligation: name,
+          obligation: pair.name,
           result,
           ...(answers ? { answer: 'order-matters' as const } : {}),
         }
       }),
     decided: all
       .filter(({ verdict }) => Verdict.isTrue(verdict))
-      .map(({ name, why, over }) => ({
-        name,
-        reason: why,
-        checked: walkPair(machine, armsAt(over), { ...walking, runs: options.checks ?? 40 }),
+      .map(pair => ({
+        name: pair.name,
+        reason: pair.why,
+        checked: check(pair),
       })),
   })
+  return { ...account, evidenceKeys: evidenceKeys(machine, all, options, walking) }
 }

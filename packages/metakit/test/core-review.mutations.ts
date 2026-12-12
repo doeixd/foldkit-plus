@@ -244,8 +244,8 @@ const transitions = [
     edges,
     'the reads of the state keep their root',
     '../src/footprint.ts',
-    "places.flatMap(([root, ...rest]) => (root === 'state' ? [rest] : []))",
-    "places.flatMap(place => (place[0] === 'state' ? [place] : []))",
+    "return place[0] === 'state' ? [place.slice(1)] : []",
+    "return place[0] === 'state' ? [place] : []",
   ),
   mutation(
     edges,

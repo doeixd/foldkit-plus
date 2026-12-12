@@ -6,10 +6,10 @@
  * on the next run.
  */
 import { Effect, Option, Schema } from 'effect'
-import { evidenceKey, type EvidenceKey } from '../artifactEvidence.js'
+import type { EvidenceKey } from '../artifactEvidence.js'
 import { EvidenceStore, keep, PACKAGE_VERSION, recall } from '../evidenceStore.js'
 import type { Digest } from '../hash.js'
-import { EVALUATION_VERSION } from '../ops/eval.js'
+import { proofKey } from '../proofKey.js'
 import { schemaFingerprint } from '../schemaInterface.js'
 import * as Verdict from '../verdict.js'
 import { Solver, type Proof } from './solve.js'
@@ -35,7 +35,7 @@ export interface ProofSubject {
 }
 
 /** The key of a proof of `subject`; none where it has no hash or the solver names no version. */
-const proofKey = (subject: ProofSubject): Effect.Effect<Option.Option<EvidenceKey>> =>
+const solverKey = (subject: ProofSubject): Effect.Effect<Option.Option<EvidenceKey>> =>
   Effect.gen(function* () {
     const backend = yield* Solver
     if (backend.version === undefined) return Option.none()
@@ -45,13 +45,12 @@ const proofKey = (subject: ProofSubject): Effect.Effect<Option.Option<EvidenceKe
       onNone: () => Effect.succeed(undefined),
       onSome: schemaFingerprint,
     })
-    return yield* evidenceKey({
+    return yield* proofKey({
       fingerprint: contract,
       reader: PROVER,
       profile: `${backend.name}/${backend.encoding}@${version}`,
       ...(schema === undefined ? {} : { schemaFingerprint: schema }),
-      // Every kept proof is of outcomes evaluation gives, so none is served for another evaluator.
-      assumptions: { ...subject.assumptions, evaluation: EVALUATION_VERSION },
+      assumptions: subject.assumptions,
     })
     // A definition with no hash, or a solver whose version cannot be read, keeps no proof.
   }).pipe(Effect.catch(() => Effect.succeed(Option.none<EvidenceKey>())))
@@ -71,7 +70,7 @@ export const throughStore = <A, E>(
   Effect.gen(function* () {
     const store = yield* Effect.serviceOption(EvidenceStore)
     if (Option.isNone(store)) return { value: yield* prove, reused: false }
-    const key = yield* proofKey(subject)
+    const key = yield* solverKey(subject)
     if (Option.isNone(key)) return { value: yield* prove, reused: false }
     const kept = yield* recall(store.value, key.value, StoredProof)
     if (Option.isSome(kept)) {

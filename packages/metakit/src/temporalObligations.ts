@@ -125,6 +125,24 @@ const disturbs = (writer: Footprint, other: Footprint): boolean =>
       }),
   )
 
+// JSON Pointer's escapes (`~` as `~0`, `/` as `~1`) keep plain tags readable
+// and the slash between two tags unambiguous.
+type Escape<S extends string> = S extends `${infer Head}~${infer Tail}`
+  ? `${Escape<Head>}~0${Escape<Tail>}`
+  : S extends `${infer Head}/${infer Tail}`
+    ? `${Head}~1${Escape<Tail>}`
+    : S
+
+/** The name of the ordered pair of two tags: each escaped, joined by a slash. */
+export type PairName<Tag extends string> = `${Escape<Tag>}/${Escape<Tag>}`
+
+const escape = <S extends string>(tag: S) =>
+  // cast: the replacements are the ones `Escape` spells
+  tag.replaceAll('~', '~0').replaceAll('/', '~1') as Escape<S>
+
+export const pairName = <Tag extends string>(first: Tag, second: Tag): PairName<Tag> =>
+  `${escape(first)}/${escape(second)}`
+
 /**
  * One walk obligation for each pair of `machine`'s transitions whose order
  * matters: one writes what the other reads or writes (a transition that writes
@@ -132,14 +150,14 @@ const disturbs = (writer: Footprint, other: Footprint): boolean =>
  * state's rules; what no step proves is that answers arriving in another order
  * than the steps were sent leave the same state. Transitions that touch
  * disjoint state commute and get none.
+ *
+ * The name joins the two tags with a slash, writing `~` in a tag as `~0` and
+ * `/` as `~1`; `over` holds the tags as they are.
  */
 export const obligations = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
 ): ReadonlyArray<
-  WalkObligation<
-    `${keyof Transitions & string}/${keyof Transitions & string}`,
-    keyof Transitions & string
-  >
+  WalkObligation<PairName<keyof Transitions & string>, keyof Transitions & string>
 > => {
   type Tag = keyof Transitions & string
   const prints = Object.entries(footprintsOf(machine)) as ReadonlyArray<readonly [Tag, Footprint]>
@@ -149,7 +167,7 @@ export const obligations = <State, Transitions extends Readonly<Record<string, u
       .filter(([, b]) => disturbs(a, b) || disturbs(b, a))
       .map(([second]) => ({
         kind: 'walk' as const,
-        name: `${first}/${second}` as const,
+        name: pairName(first, second),
         detail: `answers to ${first} and ${second} arriving in either order leave the state their sending order leaves`,
         over: [first, second],
         eitherOrder: true as const,
