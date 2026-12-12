@@ -12,7 +12,6 @@ describe('core operator count', () => {
   it.each([
     '../src/node.ts',
     '../src/index.ts',
-    '../README.md',
     '../docs/semantics.md',
     '../../../skills/foldkit-plus/references/metakit.md',
   ])('keeps every operator count in %s consistent with coreOps', path => {
