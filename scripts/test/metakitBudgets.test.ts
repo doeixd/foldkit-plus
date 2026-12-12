@@ -326,7 +326,9 @@ const ceilings: Record<string, number> = {
   // `passes/shapeKind`; `1edb7c8e0`).
   './syntax': 70100,
   // 5,300 bytes measured on 2026-12-07, plus 3% (W12 item 59): browser-safe DSL kit (refs, carriers, staged builders, dual).
-  './kit': 5500,
+  // 10,277 on 2026-12-12, plus 3% (compile-passes item G): `Pass`, `Pipeline`, `Front` and `Normalize`, whose
+  // fronts read terms through `node` and `path`; a page building terms already holds those from the root entry.
+  './kit': 10600,
   // 54,005 bytes measured on 2026-11-29.
   // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 56,221 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
@@ -405,7 +407,9 @@ const ceilings: Record<string, number> = {
   // list, one row standing for every row (`prove/patchRows`, W12 item 30).
   // 103,600 on 2026-12-06, plus 3%: machine core fixes (`20a4cce95`..`cdd8bb7d1`) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
   // 112,182 on 2026-12-07, plus 3%: prover soundness H1-H16 (`89f3862d7`..`c7adb5e3d`, `e59174043`), expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
-  './prove': 115600,
+  // 115,848 on 2026-12-12, plus 1%: the prover runs a goal through the front it is given (`passes/front`,
+  // `passes/bottomUp`; compile-passes item G).
+  './prove': 117100,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.

@@ -431,6 +431,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | Export | Kind |
 | --- | --- |
 | `Answer` | type |
+| `CompileOptions` | interface |
 | `CompiledStepArgs` | type |
 | `CompiledStepOptions` | interface |
 | `Evaluation` | type |
@@ -997,6 +998,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Field` | interface |
 | `Fields` | type |
 | `Fn` | interface |
+| `Front` | namespace re-export |
 | `GenericOperation` | type |
 | `GenericSignature` | interface |
 | `Implementable` | type |
@@ -1008,6 +1010,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `NoCollisions` | type |
 | `NoInferEach` | type |
 | `NoSupplied` | type |
+| `Normalize` | namespace re-export |
 | `NotCore` | type |
 | `NullOf` | type |
 | `NullOfAll` | type |
@@ -1018,8 +1021,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ParamSchemas` | type |
 | `ParamValues` | type |
 | `PartialEnv` | type |
+| `Pass` | namespace re-export |
 | `Path` | interface |
 | `PathAccessor` | type |
+| `Pipeline` | namespace re-export |
 | `Policy` | interface |
 | `PolicyEnv` | interface |
 | `Read` | type |

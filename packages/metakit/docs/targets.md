@@ -23,6 +23,8 @@ The types say which capabilities a target has: `Compile.jsTarget.capabilities.ch
 
 You rarely run a pipeline yourself: `Compile.expr`, `Compile.transition`, `Sql.toWhere`, `Sql.toValue`, `Sql.toUpdate` and `Sql.toCheckExact` run these. `Compile.machine` and `Compile.machineClient` run pipelines of their own that lower every arm of a machine; they are not capabilities.
 
+Every pipeline that lowers a term begins with the **front**: the rewrites each target runs a term through first, so JavaScript, SQL and the solver read the same term. The standard front, `Front.standard` (from `@doeixd/metakit/kit`), holds one pass, `Normalize.pass`, which writes a literal `-0` as `0` and `undefined` as `null`. A language adds its own rewrite after it and passes the front as the `front` option of `Compile.*`, `Sql.*`, `Drizzle.*` and `Prove.invariant`, `Prove.transition` and `Prove.machine`; [Write your own typed language](../../../docs/guides/write-a-language.md#rewrite-your-terms-once-for-every-target) shows one.
+
 ## Read a refusal
 
 The rule below calls a custom operation, `halve`, declared to take an integer, on a field that holds any number. No target can lower it: JavaScript writes no custom operation, SQL cannot tell the argument is an integer, and the solver models no custom operation. Here the JavaScript target refuses it.
@@ -74,7 +76,7 @@ Every SQL refusal names the pass `metakit.sql.lower`, including one that comes w
 
 ## Stored SQL is keyed by its pipeline
 
-`@doeixd/metakit/sql/stored` keeps compiled statements in an `EvidenceStore`, a store you provide that keeps a value under a key, so a statement compiled once is read back the next time. A statement's key holds the package version and its pipeline's identity (`Pipeline.identity`: each pass's `id@version`, in order), so a `WHERE` is keyed by `metakit.front.sqlExpr@1->metakit.sql.lower@1`. A change to a pass that could change a statement's text bumps that pass's `version`, and every statement it wrote is compiled again.
+`@doeixd/metakit/sql/stored` keeps compiled statements in an `EvidenceStore`, a store you provide that keeps a value under a key, so a statement compiled once is read back the next time. A statement's key holds the package version and its pipeline's identity (`Pipeline.identity`: each pass's `id@version`, in order), so a `WHERE` is keyed by `metakit.specialize@1->metakit.normalize@1->metakit.sql.lower@1`: the term is specialized under the parameters you give, run through the front's one pass, then lowered. Given a front holding a pass of your own, the key names that pass too. A change to a pass that could change a statement's text bumps that pass's `version`, and every statement it wrote is compiled again.
 
 ## What a target supplies, and what it must not do
 

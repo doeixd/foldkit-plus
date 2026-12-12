@@ -347,6 +347,37 @@ const total = Kit.readerOf(plan, EvalSlot)(plan.refs.net.def, { subtotal: 5000, 
 void [PrimaryKey.value(Coupons.vip), Kit.lookup(Labels, Coupons.vip), total]
 ```
 
+- A language's own rewrite, run by every target: `Pass.rewrite({ id, version, rewrite })` from `@doeixd/metakit/kit` declares one (it cannot fail; bump `version` when what it writes changes, since stored SQL is keyed by each pass's `id@version`), `Front.bottomUp(rule)` writes `rewrite` from a rule about one node (children first, the same node back where nothing changes), and `Front.standard.pipe(Pipeline.after(Normalize.pass, yours))` is the front to pass as `front` to `Compile.*`, `Sql.toWhere`/`toValue`/`toUpdate`, `Drizzle.toWhere`/`toUpdate`, `/sql/stored` and `Prove.invariant`/`transition`/`machine`. Compare `node.op` with an operation's `descriptor`, never its id. SQL specializes under `env` or the step's input before your rewrite runs. Hold it to `Law.same` (`@doeixd/metakit/pass/laws`) over generated terms of your language; see [the guide](https://github.com/doeixd/foldkit-plus/blob/main/docs/guides/write-a-language.md#rewrite-your-terms-once-for-every-target).
+
+```ts standalone
+import { Schema } from 'effect'
+import { Node, Ord, Path } from '@doeixd/metakit'
+import * as Compile from '@doeixd/metakit/compile'
+import { Front, Normalize, Pass, Pipeline } from '@doeixd/metakit/kit'
+import * as Operation from '@doeixd/metakit/operation'
+
+const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
+const twice = Operation.define({ id: 'shop.twice', version: 1, args: [Small], returns: Schema.Int })
+
+const foldTwice = Pass.rewrite({
+  id: 'shop.foldTwice',
+  version: 1,
+  rewrite: Front.bottomUp(node => {
+    if (!Node.$is('Call')(node) || node.op !== twice.descriptor) return node
+    const [arg] = node.args
+    return arg !== undefined && Node.$is('Lit')(arg) && Schema.is(Small)(arg.value)
+      ? Node.Lit({ value: arg.value * 2 })
+      : node
+  }),
+})
+const front = Front.standard.pipe(Pipeline.after(Normalize.pass, foldTwice))
+
+const Row = Schema.Struct({ n: Schema.Int })
+// Without `front`, Compile throws: a custom operation has no plain code.
+const atLeastSix = Compile.expr(Ord.gte(Path.from(Row).n, twice(3)), { front })
+void atLeastSix({ n: 6 }) // { ok: true, value: true }
+```
+
 - `@doeixd/metakit/syntax`: test-time conformance harness (`Syntax.testCase`, `Syntax.testLanguage`) plus `Syntax.dual` and `Syntax.dualLanguage` (prefer `@doeixd/metakit/kit` for `dual`/`dualLanguage` in browser code).
 - `@doeixd/metakit/tooling`: standalone Effect `SemanticIndex` service (`Definition.expr`, `.transition`, `.fn`, `.operation`, `.machine`, whose `dependsOn` lists the entries they returned, `makeIndex`, `layer`, `references`, `dependencies`, `impact`, `diagnostics`, `explain`, `toMermaid`). `manifest(entries)` describes the same entries as one deterministic value: each definition's executable and contract hashes, kind, references (the derived operations it calls, a machine's transitions, taken from the definitions, not `dependsOn`) and canonical text, and a name table; a referred definition no entry names is listed as `id@version` or `<machine>.<tag>`. `semanticDiff(before, after)` compares two manifests and returns `{ renamed, changed, affected, added, removed, unchanged, unhashable }`: one hash under a gone name and a new one is a rename, and a definition whose hash moved only because something it calls changed (directly or transitively) is `affected`.
 - Group related operations with `Language.make` from `@doeixd/metakit/language`. For a registered operation that always returns a value, `claims: { total: true }` lets `Expr.judge` fold a conjunction with `false` when the arguments fit their Schemas and the rewrite policy permits it.

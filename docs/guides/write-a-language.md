@@ -298,6 +298,83 @@ const pgWhere = Kit.readerOf(sqlPlan, SqlSlot)(sqlPlan.refs.freeShipping.def, 'p
 
 `pgLowerings` confirms every operation in `BillingLanguage` has a Postgres lowering, and `pgWhere` returns a `Result.succeed` holding a `SqlFragment` (`{ text, params }`) using `LEAST(10000, ...)` and parameterized placeholders (`$1`, `$2`, ...). `rowPrefix: Path.root()` tells `Sql.toWhere` that fields like `subtotal` live directly on the table row, and `rewritePolicy: verified` passes the conformance evidence proving `stackDiscounts` and `applyBps` never throw on valid inputs.
 
+## Rewrite your terms once for every target
+
+A rule such as "the promotion is at least the welcome and bulk coupons stacked" calls `stackDiscounts(1000, 500)` on every row the database reads, though its answer is always `1500`. Worse, the other places a rule runs cannot read a custom operation at all: `Compile` (`@doeixd/metakit/compile`, which turns a rule into a plain JavaScript function) has no code for it and throws, and the prover (`@doeixd/metakit/prove`, which checks a rule holds for every value a Schema accepts) leaves any goal that calls it undecided.
+
+Write the rewrite once and hand it to each **target**, each place MetaKit translates a rule into: JavaScript, SQL and the prover. Every target runs a rule's **term** (its tree of nodes, `expr.node`) through a **front** before it translates it. A front is a pipeline of **passes**, each a small step from a term to a term with a name (`id`) and a `version`. The standard front, `Kit.Front.standard`, holds one pass: `Kit.Normalize.pass`, MetaKit's own, which writes a literal `-0` as `0` and `undefined` as `null`. You add your pass after it, and give the resulting front to every target as its `front` option.
+
+Declare the pass with `Kit.Pass.rewrite({ id, version, rewrite })`, where `rewrite` takes a term and returns one. `Kit.Front.bottomUp(rule)` builds that function from a rule about one node: the rule is asked of every node, children first, and returns the node it was given where it has nothing to change. A node is one of a few kinds: `Node.$is('Call')(node)` tests for a call, whose `op` is the operation called and `args` its argument nodes, and `Node.Lit({ value })` builds a literal. Test which operation a call is by comparing `node.op` with the operation's own `descriptor` (every `Operation.define` result has one), never its id as a string. `Kit.Pipeline.after(Kit.Normalize.pass, yours)` places your pass right after the pass you name, found by value:
+
+```ts
+import { Node } from '@doeixd/metakit'
+import * as Compile from '@doeixd/metakit/compile'
+
+const isBps = Schema.is(Bps)
+
+const foldStacked = Kit.Pass.rewrite({
+  id: 'billing.foldStacked',
+  version: 1,
+  rewrite: Kit.Front.bottomUp(node => {
+    if (!Node.$is('Call')(node) || node.op !== stackDiscounts.descriptor) return node
+    const [a, b] = node.args
+    return a !== undefined && b !== undefined && Node.$is('Lit')(a) && Node.$is('Lit')(b) &&
+      isBps(a.value) && isBps(b.value)
+      ? Node.Lit({ value: Math.min(10_000, a.value + b.value) })
+      : node
+  }),
+})
+
+const billingFront = Kit.Front.standard.pipe(Kit.Pipeline.after(Kit.Normalize.pass, foldStacked))
+
+const bigPromo = Ord.gte($order.promoBps, Billing.billing.stackDiscounts(1000, 500))
+const bigPromoCheck = Compile.expr(bigPromo, { front: billingFront })
+const bigPromoAnswer = bigPromoCheck(sampleOrder)
+const bigPromoWhere = Sql.toWhere(bigPromo, {
+  dialect: 'postgres',
+  rowPrefix: Path.root(),
+  foreign: pgLowerings,
+  front: billingFront,
+})
+```
+
+`bigPromoAnswer` is `{ ok: true, value: true }`. Without `front`, `Compile.expr(bigPromo)` throws a `LowerUnsupportedError` (the error every target gives for a part it cannot translate) saying `the custom operation billing.stackDiscounts@1 has no lowering`. `bigPromoWhere` is `Result.succeed({ text: '("promoBps" >= $1::bigint)', params: [1500] })`; without the front, its text adds `1000` and `500` with `LEAST(10000, …)`, the Postgres lowering above, on every row.
+
+The prover takes the same option. `Prove.invariant(Order, Ord.lte($order.promoBps, Billing.billing.stackDiscounts(9_000, 1_000)), { front: billingFront })` proves the goal, which it leaves undecided without the front. `Sql.toValue`, `Sql.toUpdate`, `Compile.transition` and `Compile.machine` take `front` too. Where SQL is given values in advance (the `env` option, or a step's input), it fills them in before your pass runs, so your pass also folds the constants they make.
+
+`foldStacked` folds only arguments `Bps` accepts. A literal it refuses, such as `10_001`, is left in the term, and evaluation refuses it as it would have.
+
+### Hold the rewrite to the same answers
+
+A rewrite must change no answer, and the place to check that is a test. `Law.same` from `@doeixd/metakit/pass/laws` takes your pass and a list of `cases`, each a term (`input`) and the environments (`envs`) to evaluate it under. It runs the pass on each term, evaluates the term before (`evaluateInput`) and after (`evaluateOutput`) under each environment, and fails on the first disagreement. An answer is a value, `null`, or a refusal: evaluation's reason for not giving a value, such as an argument its Schema does not accept. Here `evaluate` turns a refusal into text, so a refusal must match a refusal (`Result` and `Expr` are imported above):
+
+```ts
+import { Law } from '@doeixd/metakit/pass/laws'
+
+const evaluate = (node: Node.Node, order: typeof Order.Type) =>
+  Result.match(
+    Expr.evalResult(Expr.fromNode<typeof Order.Type, unknown>(node), order, {
+      foreign: checkedImpls,
+    }),
+    { onSuccess: value => value, onFailure: refusal => `refused: ${refusal.reason}` },
+  )
+
+const stackedTerms = [0, 500, 10_000, 10_001, -1].flatMap(a =>
+  [0, 500, 9_999].map(b => stackDiscounts(a, b).node),
+)
+
+const foldLaw = Law.same({
+  pass: foldStacked,
+  cases: stackedTerms.map(input => ({ input, envs: [sampleOrder] })),
+  evaluateInput: evaluate,
+  evaluateOutput: evaluate,
+})
+```
+
+`foldLaw` is `Result.succeed({ checked: 15, declined: 0 })`: all 15 terms, those with `10_001` and `-1` included, gave the same answer before and after (`declined` counts terms a pass failed on, which a rewrite never does). Had `foldStacked` dropped the `Math.min` cap, the law would fail with `[billing.foldStacked@1] breaks same: case 5 disagrees with the reference`: case 5 is `stackDiscounts(500, 9_999)`, which the broken pass folds to `10499` where evaluation gives `10000`. Draw your terms from your own language's operations, with literals inside and outside their Schemas, so the law sees every kind of answer. The billing example's test does this with a seeded generator ([`examples/metakit/test/billing-rewrite.test.ts`](../../examples/metakit/test/billing-rewrite.test.ts)).
+
+Change `version` whenever you change what the pass writes. `@doeixd/metakit/sql/stored` keeps SQL it compiled in a store you provide, keyed by each pass's `id@version` (here `metakit.specialize@1->metakit.normalize@1->billing.foldStacked@1->metakit.sql.lower@1`), so a new version compiles the statement again instead of serving the old text.
+
 ## Test the whole language with one harness
 
 Run `Syntax.testLanguage` from `@doeixd/metakit/syntax` in your test suite to check four things in one pass: portable JSON encoding/decoding of expressions (artifacts), deterministic SHA-256 content hashes (fingerprints), agreement between original and decoded evaluation on sample inputs (differential evaluation), and JavaScript plus SQL dialect readiness:
