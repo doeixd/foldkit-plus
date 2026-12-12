@@ -205,7 +205,7 @@ export const placeGiving = <Row, K extends string>(
   from: number,
   to: number,
   deltas: Array<RowDelta<Row, unknown>>,
-): KeyedTable<Row, K> => {
+): void => {
   let current = working
   for (let i = from; i <= to; i++) {
     const [, k, afterRow] = entryAt(after, i)
@@ -229,7 +229,6 @@ export const placeGiving = <Row, K extends string>(
       current = withParts(without, insertedAt(without, i, k, row))
     }
   }
-  return current
 }
 
 /**
