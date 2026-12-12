@@ -256,7 +256,10 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // `ops/laws` now read through; before W12 item 28 they named the identities inline in those modules.
   // `pathSchema` exports `readerAst`, which `ops/partial` calls (f4f50610f, residualize R-H4/R-H5)
   // to unwrap keyed/set declaration ASTs when deciding whether a partial value is whole.
-  /^(node(Key|Ops|Paths|Text|Tree)?|plain|verdict|path|pathSchema|pathStore|flatChecks|absenceShape|schemaAdmits|schemaNumericChecks|intCheck)$/,
+  // `passes/shapeSchema` is what a Schema bounds (a number's range and integrality): `ops/kind`,
+  // `ops/judge` and `ops/laws` read it since compile-passes item C, where they read the checks
+  // themselves, so a page keeps it as it kept that code in `ops/`.
+  /^(node(Key|Ops|Paths|Text|Tree)?|plain|verdict|path|pathSchema|pathStore|flatChecks|absenceShape|schemaAdmits|schemaNumericChecks|intCheck|passes\/shapeSchema)$/,
   /^ops\/(?!(residualize|lawEquations|textChecks)$)[^/]+$/,
   /^graph\/match$/,
   /^domain\/[^/]+$/,
