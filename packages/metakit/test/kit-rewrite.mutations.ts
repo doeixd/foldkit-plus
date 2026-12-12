@@ -66,7 +66,14 @@ export default [
   },
   {
     name: 'a target names a front pass by a name of its own',
-    edits: [{ file: frontOver, find: '{ ...pass.meta,', replace: "{ id: 'lifted', version: 1," }],
+    edits: [
+      {
+        file: frontOver,
+        find: 'Pass.lift({ from,',
+        replace:
+          "Pass.lift({ from: Pass.rewrite({ id: 'lifted', version: 1, rewrite: node => node }),",
+      },
+    ],
     tests,
   },
   {

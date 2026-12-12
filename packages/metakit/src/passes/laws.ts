@@ -7,7 +7,7 @@
  */
 import { Data, Option, Result } from 'effect'
 import type { PassMeta } from './error.js'
-import type { Annotated, Pass, SyncPass } from './pass.js'
+import { liftingOf, type Annotated, type Pass, type SyncPass } from './pass.js'
 import type { Stage, Trace } from './pipeline.js'
 
 /** Which law a check holds a pass to. */
@@ -217,27 +217,69 @@ export interface StageFailure {
   readonly failure: LawFailure
 }
 
-/** Check each stage of `run` against the witnesses for its pass; the first failure names the pass at fault. */
+/** A witness names a pass the run never ran: the pipeline does not hold it, by value. */
+export class UnplacedWitness extends Data.TaggedError('UnplacedWitness')<{
+  readonly pass: PassMeta
+  readonly law: LawKind
+}> {
+  override get message(): string {
+    return `[${this.pass.id}@${this.pass.version}] has a ${this.law} witness, but the run did not run that pass`
+  }
+}
+
+/**
+ * What `stage` ran of `pass`: the stage itself, or, for a pass of a front lifted
+ * over a definition (`Pass.lift`), each term it was given and gave back.
+ */
+const readings = (stage: Stage, pass: Witness['pass']): ReadonlyArray<Stage> | undefined => {
+  if (stage.pass === pass) return [stage]
+  const lifting = liftingOf(stage.pass)
+  if (lifting?.pass !== pass) return undefined
+  const given = lifting.terms(stage.input)
+  const gave = Result.isSuccess(stage.output) ? lifting.terms(stage.output.success) : []
+  return given.map((input, index) => ({
+    pass,
+    input,
+    output: Result.isSuccess(stage.output) ? Result.succeed(gave[index]) : stage.output,
+  }))
+}
+
+/**
+ * Check each stage of `run` against the witnesses for its pass; the first failure
+ * names the pass at fault. A pass of a front placed in a target's pipeline is
+ * found by the pass value, and checked on each term the target gave it. A witness
+ * for a pass a finished run never ran is refused, not passed over.
+ */
 export const trace = (
   run: Trace<unknown, unknown>,
   witnesses: ReadonlyArray<Witness>,
-): Option.Option<StageFailure> => {
-  for (const [index, stage] of run.stages.entries()) {
+): Result.Result<Option.Option<StageFailure>, UnplacedWitness> => {
+  if (Result.isSuccess(run.result)) {
     for (const witness of witnesses) {
-      if (witness.pass !== stage.pass) continue
-      const violation = witness.check(stage)
-      if (Option.isSome(violation)) {
-        return Option.some({
-          stage: index,
-          failure: new LawFailure({
-            pass: stage.pass.meta,
-            law: witness.law,
-            detail: violation.value,
-            counterexample: { input: stage.input, output: stage.output },
-          }),
-        })
+      if (!run.stages.some(stage => readings(stage, witness.pass) !== undefined)) {
+        return Result.fail(new UnplacedWitness({ pass: witness.pass.meta, law: witness.law }))
       }
     }
   }
-  return Option.none()
+  for (const [index, stage] of run.stages.entries()) {
+    for (const witness of witnesses) {
+      for (const reading of readings(stage, witness.pass) ?? []) {
+        const violation = witness.check(reading)
+        if (Option.isSome(violation)) {
+          return Result.succeed(
+            Option.some({
+              stage: index,
+              failure: new LawFailure({
+                pass: stage.pass.meta,
+                law: witness.law,
+                detail: violation.value,
+                counterexample: { input: reading.input, output: reading.output },
+              }),
+            }),
+          )
+        }
+      }
+    }
+  }
+  return Result.succeed(Option.none())
 }

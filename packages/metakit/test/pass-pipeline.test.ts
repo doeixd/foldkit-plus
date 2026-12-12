@@ -451,11 +451,11 @@ describe('Law.same, Law.sound and Law.trace', () => {
             : Option.some(`changed ${input}`),
       })
     const run = Pipeline.runSyncWithTrace(pipeline, 10)
-    const blamed = Law.trace(run, [keeps(identity), keeps(planted)])
+    const blamed = Result.getOrThrow(Law.trace(run, [keeps(identity), keeps(planted)]))
     expect(
       Option.map(blamed, ({ stage, failure }) => [stage, failure.pass, failure.detail]),
     ).toEqual(Option.some([1, planted.meta, 'changed 10']))
-    expect(Law.trace(run, [keeps(identity)])).toEqual(Option.none())
+    expect(Law.trace(run, [keeps(identity)])).toEqual(Result.succeed(Option.none()))
   })
 })
 

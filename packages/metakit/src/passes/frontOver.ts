@@ -3,6 +3,8 @@
  * under its own name and version, run over every term the definition holds.
  * A target's pipeline holds these, so its identity (`Pipeline.identity`)
  * names each rewrite its terms went through, a language's own included.
+ * `terms` reads a definition's terms, so `Law.trace` can check a pass of the
+ * front on each term it was given and gave back.
  */
 import type * as Node from '../node.js'
 import type { Front } from './front.js'
@@ -12,18 +14,24 @@ import * as Pipeline from './pipeline.js'
 const lifted = <Def>(
   front: Front,
   through: (front: Front, definition: Def) => Def,
+  terms: (definition: Def) => ReadonlyArray<Node.Node>,
 ): ReadonlyArray<Pass.SyncPass<Def, Def>> =>
   front.passes.map(pass => {
     // cast: every pass of a front rewrites a term to a term and cannot fail (`Front`)
-    const alone: Front = Pipeline.start(pass as Pass.SyncPass<Node.Node, Node.Node>)
-    return Pass.rewrite<Def>({ ...pass.meta, rewrite: definition => through(alone, definition) })
+    const from = pass as Pass.SyncPass<Node.Node, Node.Node>
+    const alone: Front = Pipeline.start(from)
+    return Pass.lift({ from, terms, rewrite: definition => through(alone, definition) })
   })
 
 /** `pipeline` followed by each of `front`'s passes, run by `through` over a definition's terms. */
 export const thenOver =
-  <Def>(front: Front, through: (front: Front, definition: Def) => Def) =>
+  <Def>(
+    front: Front,
+    through: (front: Front, definition: Def) => Def,
+    terms: (definition: Def) => ReadonlyArray<Node.Node>,
+  ) =>
   <In, E>(pipeline: Pipeline.SyncPipeline<In, Def, E>): Pipeline.SyncPipeline<In, Def, E> =>
-    lifted(front, through).reduce<Pipeline.SyncPipeline<In, Def, E>>(
+    lifted(front, through, terms).reduce<Pipeline.SyncPipeline<In, Def, E>>(
       (sofar, pass) => sofar.pipe(Pipeline.andThen(pass)),
       pipeline,
     )
@@ -32,8 +40,9 @@ export const thenOver =
 export const over = <Def>(
   front: Front,
   through: (front: Front, definition: Def) => Def,
+  terms: (definition: Def) => ReadonlyArray<Node.Node>,
 ): Pipeline.SyncPipeline<Def, Def> => {
-  const [first, ...rest] = lifted(front, through)
+  const [first, ...rest] = lifted(front, through, terms)
   return rest.reduce<Pipeline.SyncPipeline<Def, Def>>(
     (sofar, pass) => sofar.pipe(Pipeline.andThen(pass)),
     Pipeline.start(first!),

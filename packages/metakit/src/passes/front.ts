@@ -88,6 +88,23 @@ export const transition = <T extends AnyTransition>(front: Front, definition: T)
   }) as T
 }
 
+/** The terms `transition` runs through a front, in the order it reads them: the same count and places before and after. */
+export const transitionTerms = (definition: AnyTransition): ReadonlyArray<Node.Node> => [
+  definition.when.node,
+  ...definition.writes.map(write => write.value.node),
+  ...definition.emits.flatMap(entry => [
+    ...entry.fields.map(field => field[1]),
+    ...Option.toArray(entry.when),
+  ]),
+  ...Option.toArray(Option.map(definition.ensures, post => post.node)),
+]
+
+/** The terms `machine` runs through a front: each arm's, in the arms' order. */
+export const machineTerms = (definition: AnyMachine): ReadonlyArray<Node.Node> =>
+  Object.values(definition.transitions).flatMap(arm =>
+    isTransition(arm) ? transitionTerms(arm) : [],
+  )
+
 /** `definition` with each arm run through `front` as `transition` runs one. */
 export const machine = <M extends AnyMachine>(front: Front, definition: M): M => {
   const arms = Object.entries(definition.transitions).flatMap(([tag, arm]) => {

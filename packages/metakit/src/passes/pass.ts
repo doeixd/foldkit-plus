@@ -113,6 +113,37 @@ export const effect = <In, Out, E = never, R = never, const Id extends string = 
   run: spec.run,
 })
 
+/** What a lifted rewrite stands for: the pass it runs over each term, and the terms of a definition. */
+export interface Lifting {
+  readonly pass: Pass<never, unknown, unknown, unknown>
+  readonly terms: (definition: unknown) => ReadonlyArray<unknown>
+}
+
+const liftings = new WeakMap<object, Lifting>() // state: each lifted rewrite's source, filled as a target builds its pipelines
+
+/**
+ * `from`, a rewrite of one term, lifted to a rewrite of the definitions that
+ * hold terms: `rewrite` runs it over each term `terms` reads, keeping `from`'s
+ * name and version so a pipeline's identity names it. `Law.trace` finds the
+ * lifted stage by `from` and checks the witness on each term's input and output.
+ */
+export const lift = <Def, T>(spec: {
+  readonly from: SyncPass<T, T, never>
+  readonly terms: (definition: Def) => ReadonlyArray<T>
+  readonly rewrite: (definition: Def) => Def
+}): SyncPass<Def, Def, never> => {
+  const lifted = rewrite<Def>({ ...spec.from.meta, rewrite: spec.rewrite })
+  liftings.set(lifted, {
+    pass: spec.from,
+    // cast: `trace` reads terms only of a stage this pass ran, whose input and output are definitions
+    terms: spec.terms as Lifting['terms'],
+  })
+  return lifted
+}
+
+/** What `pass` is a lifting of, where `lift` made it. */
+export const liftingOf = (pass: object): Lifting | undefined => liftings.get(pass)
+
 /**
  * A rewrite: a pass from a definition to one of the same type that cannot
  * fail. It must change no answer: hold it to `Law.same`

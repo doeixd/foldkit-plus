@@ -227,15 +227,21 @@ const lowerCheckPass = Pass.sync<
 
 const pipelinesFor = (front: Front.Front) => ({
   expr: Pipeline.start(specializeExprPass).pipe(
-    thenOver(front, (alone, request: ExprRequest) =>
-      withNode(request, Front.run(alone, request.node)),
+    thenOver(
+      front,
+      (alone, request: ExprRequest) => withNode(request, Front.run(alone, request.node)),
+      request => [request.node],
     ),
     Pipeline.andThen(lowerExprPass),
   ),
-  step: over(front, (alone, request: StepRequest) => {
-    const transition = Front.transition(alone, request.transition)
-    return transition === request.transition ? request : { ...request, transition }
-  }).pipe(Pipeline.andThen(lowerStepPass)),
+  step: over(
+    front,
+    (alone, request: StepRequest) => {
+      const transition = Front.transition(alone, request.transition)
+      return transition === request.transition ? request : { ...request, transition }
+    },
+    request => Front.transitionTerms(request.transition),
+  ).pipe(Pipeline.andThen(lowerStepPass)),
 })
 
 const built = new WeakMap<Front.Front, ReturnType<typeof pipelinesFor>>() // state: each front's pipelines, built on its first use

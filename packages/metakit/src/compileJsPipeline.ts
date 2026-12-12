@@ -83,15 +83,15 @@ export const printModulePass = Pass.sync<Module, string>({
  * so a front used for many definitions builds its pipelines once.
  */
 const pipelinesFor = (front: Front.Front) => ({
-  transition: over(front, Front.transition<AnyTransition>).pipe(
+  transition: over(front, Front.transition<AnyTransition>, Front.transitionTerms).pipe(
     Pipeline.andThen(annotateTransitionPass),
     Pipeline.andThen(lowerTransitionPass),
   ),
-  machine: over(front, Front.machine<AnyMachine>).pipe(
+  machine: over(front, Front.machine<AnyMachine>, Front.machineTerms).pipe(
     Pipeline.andThen(annotateMachinePass),
     Pipeline.andThen(lowerMachinePass),
   ),
-  machineClient: over(front, Front.machine<AnyMachine>).pipe(
+  machineClient: over(front, Front.machine<AnyMachine>, Front.machineTerms).pipe(
     Pipeline.andThen(annotateMachinePass),
     Pipeline.andThen(lowerMachineClientPass),
   ),
