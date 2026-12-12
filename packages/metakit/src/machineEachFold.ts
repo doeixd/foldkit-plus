@@ -20,16 +20,20 @@ import { uncertainAncestorPrefixes } from './footprint.js'
 import * as Node from './node.js'
 import { ownFold } from './nodeTree.js'
 import { anyFold, patchFold } from './ops/folds.js'
-import { formatValue } from './ops/format.js'
 import { makeOp } from './ops/rec.js'
-import * as Path from './path.js'
 import { isHeldList, readAt } from './pathStore.js'
 import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type { HeldWrite } from './passes/held.js'
 import type * as Transition from './transitionShape.js'
-import { Refused, Why } from './transitionStep.js'
-import { holdWrite, type WriteHolds } from './writeHoldRun.js'
+import {
+  insideOptionRefusal,
+  missingParentRefusal,
+  type Refused,
+  variantRefusal,
+} from './transitionStep.js'
+import { holdWrite } from './writeHoldRun.js'
 import { containsKeyedOrSet } from './writeHolds.js'
+import { runsBefore, StepOrder, unhandledStage, WriteOrder } from './writeStepOrder.js'
 import { compileHoldPlan, type CompiledHold } from './writeHoldsOf.js'
 
 /** Symbol carrying the key field on `eachGuardFold` so `Compile` recognizes and lowers it faithfully. */
@@ -84,95 +88,6 @@ export const fieldHoldsOf = (
     }
   }
   return fieldHolds
-}
-
-const heldTag = (before: unknown, { at, tag }: Transition.TagWrite): Option.Option<unknown> =>
-  Option.flatMap(readAt(at, before, false), union =>
-    union === null || union === undefined
-      ? Option.none()
-      : Option.some(
-          typeof union === 'object' && Object.hasOwn(union, tag)
-            ? (union as Readonly<Record<string, unknown>>)[tag]
-            : undefined,
-        ),
-  )
-
-const variantRefusal = (
-  before: unknown,
-  target: ReadonlyArray<string>,
-  value: unknown,
-  walked: Result.Result<Transition.VariantWrite, string>,
-): Option.Option<Refused> => {
-  if (Result.isFailure(walked)) {
-    return Option.some(new Refused({ why: Why.Unwritable({ target, detail: walked.failure }) }))
-  }
-  const { checks, tagWrite } = walked.success
-  if (Option.isSome(tagWrite)) {
-    const held = heldTag(before, tagWrite.value)
-    if (Option.isSome(held) && !Object.is(held.value, value)) {
-      return Option.some(
-        new Refused({
-          why: Why.Unwritable({
-            target,
-            detail: `changes the variant of "${Path.format(tagWrite.value.at)}" from ${formatValue(held.value)} to ${formatValue(value)}: write the whole value`,
-          }),
-        }),
-      )
-    }
-  }
-  for (const check of checks) {
-    const { at, allowed } = check
-    const held = heldTag(before, check)
-    if (Option.isNone(held)) continue
-    const variant = held.value
-    if (allowed.some(each => Object.is(each, variant))) continue
-    const owners =
-      allowed.length === 0
-        ? 'a field of no variant'
-        : `a field of the variant${allowed.length > 1 ? 's' : ''} ${allowed.map(each => JSON.stringify(each)).join(', ')} only`
-    return Option.some(
-      new Refused({
-        why: Why.Unwritable({
-          target,
-          detail: `is ${owners}, and "${Path.format(at)}" holds the variant ${JSON.stringify(variant)}: write the whole value`,
-        }),
-      }),
-    )
-  }
-  return Option.none()
-}
-
-const unwritableAt = (state: unknown, target: ReadonlyArray<string>): Option.Option<Refused> => {
-  const inside = target
-    .slice(0, -1)
-    .findIndex((_, index) =>
-      Option.exists(readAt(target.slice(0, index + 1), state, false), Option.isOption),
-    )
-  if (inside !== -1) {
-    return Option.some(
-      new Refused({
-        why: Why.Unwritable({
-          target,
-          detail: `is inside the Option at "${Path.format(target.slice(0, inside + 1))}": write the whole value`,
-        }),
-      }),
-    )
-  }
-  const missing = target.slice(0, -1).findIndex((_, index) => {
-    const held = readAt(target.slice(0, index + 1), state, false)
-    return Option.isNone(held) || held.value === null || held.value === undefined
-  })
-  if (missing !== -1) {
-    return Option.some(
-      new Refused({
-        why: Why.Unwritable({
-          target,
-          detail: `is under "${Path.format(target.slice(0, missing + 1))}", which holds no value: write the whole value`,
-        }),
-      }),
-    )
-  }
-  return Option.none()
 }
 
 /** Wrap a `Refused` in a `Node.Refusal` carrying `cause` so `stepWith` recovers it. */
@@ -425,6 +340,76 @@ export const packEachPatch = (
   }
 }
 
+const emitsBeforeWrites = runsBefore(StepOrder, 'EmitValues', 'Writes')
+
+/**
+ * The refusal of one write of the child on `element`, its checks in
+ * `WriteOrder`, or undefined; a field the write holds goes into `preHeld`.
+ * Every row field is put after every write's checks (`writeRowFields`): no
+ * write goes under another, so no check reads what another write puts.
+ */
+const writeStepRefusal = (
+  step: WriteStep,
+  element: Readonly<Record<string, unknown>>,
+  rhsValues: ReadonlyArray<unknown>,
+  entryValues: ReadonlyMap<string, unknown>,
+  preHeld: Map<string, unknown>,
+): Node.Refusal | undefined => {
+  const { check, hold, target } = step
+  const nested = check !== undefined && target.length > 1
+  for (const stage of WriteOrder) {
+    switch (stage) {
+      case 'Variant': {
+        if (check === undefined) break
+        const variant = variantRefusal(
+          element,
+          check.target,
+          rhsValues[check.rhsIndex],
+          check.variant,
+        )
+        if (Option.isSome(variant)) return wrapRefused(variant.value)
+        break
+      }
+      case 'Hold': {
+        if (hold === undefined) break
+        if (target.length === 1) {
+          const field = target[0]!
+          const value = entryValues.get(field)
+          const owned = Object.hasOwn(element, field)
+          if ((owned || value !== null) && value !== Absent) {
+            const held = owned ? Option.some(element[field]) : Option.none()
+            const kept = holdWrite(value, held, element, hold)
+            if (Node.isRefusal(kept)) return kept
+            preHeld.set(field, kept)
+          }
+        } else {
+          const raw = rhsValues[step.index]
+          if (raw !== Absent) {
+            const kept = holdWrite(raw, readAt(target, element, false), element, hold)
+            if (Node.isRefusal(kept)) return kept
+          }
+        }
+        break
+      }
+      case 'InsideOption': {
+        const inside = nested ? insideOptionRefusal(element, check.target) : Option.none()
+        if (Option.isSome(inside)) return wrapRefused(inside.value)
+        break
+      }
+      case 'MissingParent': {
+        const missing = nested ? missingParentRefusal(element, check.target) : Option.none()
+        if (Option.isSome(missing)) return wrapRefused(missing.value)
+        break
+      }
+      case 'Mutate':
+        break
+      default:
+        return unhandledStage(stage)
+    }
+  }
+  return undefined
+}
+
 /** Patch fold for `Machine.each`: see module documentation. */
 export const eachPatchFold = (
   plan: EachPatchPlan,
@@ -464,57 +449,15 @@ export const eachPatchFold = (
     }
     const entryValues = new Map(entries)
     const preHeld = new Map<string, unknown>()
-    if (plan.writeSteps.length > 0) {
-      for (const step of plan.writeSteps) {
-        if (step.check !== undefined) {
-          const variant = variantRefusal(
-            element,
-            step.check.target,
-            rhsValues[step.check.rhsIndex],
-            step.check.variant,
-          )
-          if (Option.isSome(variant)) {
-            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)
-          }
-        }
-        if (step.hold !== undefined) {
-          if (step.target.length === 1) {
-            const field = step.target[0]!
-            const value = entryValues.get(field)
-            const owned = Object.hasOwn(element, field)
-            if (owned || (value !== null && value !== Absent)) {
-              if (value !== Absent) {
-                const held = owned ? Option.some(element[field]) : Option.none()
-                const kept = holdWrite(value, held, element, step.hold)
-                if (Node.isRefusal(kept)) {
-                  return firstEmitRefusal(packed, plan, rowEnv, run) ?? kept
-                }
-                preHeld.set(field, kept)
-              }
-            }
-          } else {
-            const raw = rhsValues[step.index]
-            if (raw !== Absent) {
-              const kept = holdWrite(raw, readAt(step.target, element, false), element, step.hold)
-              if (Node.isRefusal(kept)) {
-                return firstEmitRefusal(packed, plan, rowEnv, run) ?? kept
-              }
-            }
-          }
-        }
-        if (step.check !== undefined && step.target.length > 1) {
-          const unwritable = unwritableAt(element, step.check.target)
-          if (Option.isSome(unwritable)) {
-            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)
-          }
-        }
-      }
+    // An emit refusal comes before a write's, as the step evaluates every emit before it writes.
+    const refuse = (refusal: Node.Refusal): Node.Refusal =>
+      (emitsBeforeWrites ? firstEmitRefusal(packed, plan, rowEnv, run) : undefined) ?? refusal
+    for (const step of plan.writeSteps) {
+      const refused = writeStepRefusal(step, element, rhsValues, entryValues, preHeld)
+      if (refused !== undefined) return refuse(refused)
     }
     const written = writeRowFields(element, entries, fieldHolds, plan.steppedFields, preHeld)
-    if (Node.isRefusal(written)) {
-      return firstEmitRefusal(packed, plan, rowEnv, run) ?? written
-    }
-    return written
+    return Node.isRefusal(written) ? refuse(written) : written
   }
 
   return ownFold(

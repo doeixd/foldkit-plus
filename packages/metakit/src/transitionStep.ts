@@ -15,11 +15,13 @@ import type {
   TagWrite,
   Transition,
   TransitionEnv,
+  TransitionWrite,
   VariantWrite,
   WriteEquation,
 } from './transitionShape.js'
 import { admits } from './valueCheck.js'
 import { holdWrite } from './writeHoldRun.js'
+import { StepOrder, unhandledStage, WriteOrder } from './writeStepOrder.js'
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
 export type Why = Data.TaggedEnum<{
@@ -80,67 +82,142 @@ export const stepWith = <State, Input, Emit, Supplied>(
 ): Result.Result<StepResult<State, Emit>, Refused> => {
   const given = supplied ?? ({} as Supplied)
   const env: TransitionEnv<State, Input, Supplied> = { state, input, supplied: given }
-  if (!admits(transition.accepts.input, input)) {
-    return Result.fail(new Refused({ why: Why.Input() }))
-  }
-  if (!admits(transition.accepts.supplied, given)) {
-    return Result.fail(new Refused({ why: Why.Supplied() }))
-  }
-  const answer = evaluate(transition.when.node, env)
-  if (answer !== true) {
-    if (answer === false || answer === null || answer === undefined) {
-      return Result.fail(new Refused({ why: Why.Guard({ answer: answer ?? null }) }))
-    }
-    const refusal = Node.isRefusal(answer)
-      ? answer
-      : Node.illTyped('transition guard', 'a boolean', answer)
-    return Result.fail(new Refused({ why: Why.GuardRefused({ refusal }) }))
-  }
   const refusals: Array<Node.Refusal> = []
   const valueOf = (node: Node.Node): unknown => {
     const value = evaluate(node, env)
     if (Node.isRefusal(value)) refusals.push(value)
     return value
   }
-  const computed = transition.writes.map(eq => valueOf(eq.value.node))
+  let computed: ReadonlyArray<unknown> = []
   const emitted: Array<Emit> = []
-  for (const entry of transition.emits) {
-    const fires = Option.match(entry.when, { onNone: () => true, onSome: valueOf })
-    if (fires !== true) continue
-    emitted.push({
-      _tag: entry.tag,
-      ...Object.fromEntries(entry.fields.map(([name, node]) => [name, valueOf(node)])),
-    } as Emit)
-  }
-  const refusal = refusals[0]
-  if (refusal !== undefined) {
-    if (refusal.cause instanceof Refused) return Result.fail(refusal.cause)
-    return Result.fail(new Refused({ why: Why.Evaluation({ refusal }) }))
-  }
   let nextState = state
-  for (const [index, computedValue] of computed.entries()) {
-    const write = transition.writes[index]!
-    const { target } = write
-    const variant = variantRefusal(state, target, computedValue, write.variant)
-    if (Option.isSome(variant)) return Result.fail(variant.value)
-    const writerHolds = write.holds ?? write.optionHold
-    const value =
-      computedValue === Absent
-        ? computedValue
-        : holdWrite(computedValue, readAt(target, nextState, false), nextState, writerHolds)
-    if (Node.isRefusal(value)) {
-      return Result.fail(new Refused({ why: Why.Evaluation({ refusal: value }) }))
+  for (const stage of StepOrder) {
+    switch (stage) {
+      case 'Input':
+        if (!admits(transition.accepts.input, input)) {
+          return Result.fail(new Refused({ why: Why.Input() }))
+        }
+        break
+      case 'Supplied':
+        if (!admits(transition.accepts.supplied, given)) {
+          return Result.fail(new Refused({ why: Why.Supplied() }))
+        }
+        break
+      case 'Guard': {
+        const refused = guardRefusal(evaluate(transition.when.node, env))
+        if (Option.isSome(refused)) return Result.fail(refused.value)
+        break
+      }
+      case 'WriteValues':
+        computed = transition.writes.map(eq => valueOf(eq.value.node))
+        break
+      case 'EmitValues':
+        for (const entry of transition.emits) {
+          const fires = Option.match(entry.when, { onNone: () => true, onSome: valueOf })
+          if (fires !== true) continue
+          emitted.push({
+            _tag: entry.tag,
+            ...Object.fromEntries(entry.fields.map(([name, node]) => [name, valueOf(node)])),
+          } as Emit)
+        }
+        break
+      case 'Writes': {
+        // A value refused, the first refusal refuses the step and no write is made.
+        const refusal = refusals[0]
+        if (refusal !== undefined) {
+          if (refusal.cause instanceof Refused) return Result.fail(refusal.cause)
+          return Result.fail(new Refused({ why: Why.Evaluation({ refusal }) }))
+        }
+        for (const [index, computedValue] of computed.entries()) {
+          const write = transition.writes[index]!
+          const written = writeOne(state, nextState, write, computedValue)
+          if (Result.isFailure(written)) return Result.fail(written.failure)
+          if (onWrite !== undefined && !Object.is(nextState, written.success))
+            onWrite(write, nextState, written.success)
+          nextState = written.success
+        }
+        break
+      }
+      default:
+        return unhandledStage(stage)
     }
-    const written = writeAt(nextState, target, value)
-    if (Result.isFailure(written)) return Result.fail(written.failure)
-    if (onWrite !== undefined && !Object.is(nextState, written.success))
-      onWrite(write, nextState, written.success)
-    nextState = written.success
   }
   return Result.succeed({ state: nextState, emitted })
 }
 
-/** The tag the union at `at` holds in `before`; none where the union holds no value, which `writeAt` refuses. */
+/** The refusal of a guard's answer that is not exactly `true`. */
+const guardRefusal = (answer: unknown): Option.Option<Refused> => {
+  if (answer === true) return Option.none()
+  if (answer === false || answer === null || answer === undefined) {
+    return Option.some(new Refused({ why: Why.Guard({ answer: answer ?? null }) }))
+  }
+  const refusal = Node.isRefusal(answer)
+    ? answer
+    : Node.illTyped('transition guard', 'a boolean', answer)
+  return Option.some(new Refused({ why: Why.GuardRefused({ refusal }) }))
+}
+
+/**
+ * One write of `computedValue` into `current`, its checks in `WriteOrder`:
+ * the variant against the state `before` the step, the rest against the
+ * state the earlier writes left.
+ */
+const writeOne = <State>(
+  before: State,
+  current: State,
+  write: Pick<
+    TransitionWrite<unknown, unknown, unknown, unknown>,
+    'target' | 'variant' | 'holds' | 'optionHold'
+  >,
+  computedValue: unknown,
+): Result.Result<State, Refused> => {
+  const { target } = write
+  let value = computedValue
+  let next = current
+  for (const stage of WriteOrder) {
+    switch (stage) {
+      case 'Variant': {
+        const variant = variantRefusal(before, target, computedValue, write.variant)
+        if (Option.isSome(variant)) return Result.fail(variant.value)
+        break
+      }
+      case 'Hold':
+        if (value !== Absent) {
+          value = holdWrite(
+            value,
+            readAt(target, current, false),
+            current,
+            write.holds ?? write.optionHold,
+          )
+          if (Node.isRefusal(value)) {
+            return Result.fail(new Refused({ why: Why.Evaluation({ refusal: value }) }))
+          }
+        }
+        break
+      case 'InsideOption': {
+        const inside = insideOptionRefusal(current, target)
+        if (Option.isSome(inside)) return Result.fail(inside.value)
+        break
+      }
+      case 'MissingParent': {
+        const missing = missingParentRefusal(current, target)
+        if (Option.isSome(missing)) return Result.fail(missing.value)
+        break
+      }
+      case 'Mutate': {
+        const put = putAt(current, target, value)
+        if (Result.isFailure(put)) return put
+        next = put.success
+        break
+      }
+      default:
+        return unhandledStage(stage)
+    }
+  }
+  return Result.succeed(next)
+}
+
+/** The tag the union at `at` holds in `before`; none where the union holds no value, which `missingParentRefusal` refuses. */
 const heldTag = (before: unknown, { at, tag }: TagWrite): Option.Option<unknown> =>
   Option.flatMap(readAt(at, before, false), union =>
     union === null || union === undefined
@@ -156,9 +233,9 @@ const heldTag = (before: unknown, { at, tag }: TagWrite): Option.Option<unknown>
  * The refusal of a write to `target` under a union whose member, in the state
  * `before` the step, does not declare the field written, or of `value`
  * written to the tag where it is not the tag held (`variantChecks`). A union
- * that holds no value is left to `writeAt`, which refuses that too.
+ * that holds no value is left to `missingParentRefusal`, which refuses that too.
  */
-const variantRefusal = (
+export const variantRefusal = (
   before: unknown,
   target: ReadonlyArray<string>,
   value: unknown,
@@ -203,17 +280,11 @@ const variantRefusal = (
   return Option.none()
 }
 
-/**
- * Store the value prepared by `holdWrite`. Writes inside an `Option` or
- * under a null or absent parent are refused because they require replacing
- * the parent. Null written onto an absent key leaves it absent, and an
- * opaque write's `Absent` deletes the key.
- */
-const writeAt = <State>(
-  state: State,
+/** The refusal of a write under an `Option` the state holds above `target`: it must replace the Option whole. */
+export const insideOptionRefusal = (
+  state: unknown,
   target: ReadonlyArray<string>,
-  value: unknown,
-): Result.Result<State, Refused> => {
+): Option.Option<Refused> => {
   const inside = target
     .slice(0, -1)
     .findIndex((_, index) =>
@@ -221,30 +292,49 @@ const writeAt = <State>(
         Option.isOption(held),
       ),
     )
-  if (inside !== -1) {
-    return Result.fail(
-      new Refused({
-        why: Why.Unwritable({
-          target,
-          detail: `is inside the Option at "${Path.format(target.slice(0, inside + 1))}": write the whole value`,
+  return inside === -1
+    ? Option.none()
+    : Option.some(
+        new Refused({
+          why: Why.Unwritable({
+            target,
+            detail: `is inside the Option at "${Path.format(target.slice(0, inside + 1))}": write the whole value`,
+          }),
         }),
-      }),
-    )
-  }
+      )
+}
+
+/** The refusal of a write under a null or absent parent of `target`: it must replace the parent whole. */
+export const missingParentRefusal = (
+  state: unknown,
+  target: ReadonlyArray<string>,
+): Option.Option<Refused> => {
   const missing = target.slice(0, -1).findIndex((_, index) => {
     const held = readAt(target.slice(0, index + 1), state, false)
     return Option.isNone(held) || held.value === null || held.value === undefined
   })
-  if (missing !== -1) {
-    return Result.fail(
-      new Refused({
-        why: Why.Unwritable({
-          target,
-          detail: `is under "${Path.format(target.slice(0, missing + 1))}", which holds no value: write the whole value`,
+  return missing === -1
+    ? Option.none()
+    : Option.some(
+        new Refused({
+          why: Why.Unwritable({
+            target,
+            detail: `is under "${Path.format(target.slice(0, missing + 1))}", which holds no value: write the whole value`,
+          }),
         }),
-      }),
-    )
-  }
+      )
+}
+
+/**
+ * Store the value prepared by `holdWrite`, once `target`'s parents are
+ * checked. Null written onto an absent key leaves it absent, and an opaque
+ * write's `Absent` deletes the key.
+ */
+const putAt = <State>(
+  state: State,
+  target: ReadonlyArray<string>,
+  value: unknown,
+): Result.Result<State, Refused> => {
   // An absent key reads as null, so null written onto one, or a deletion, leaves it absent.
   if ((value === null || value === Absent) && Option.isNone(readAt(target, state, false))) {
     return Result.succeed(state)
@@ -268,7 +358,7 @@ const writeAt = <State>(
   }
 }
 
-/** `current` without the key at `target` from `index` on, copied along the spine; `writeAt` has checked every parent holds a record. */
+/** `current` without the key at `target` from `index` on, copied along the spine; the parent checks found every parent holds a record. */
 const removeAt = (current: unknown, target: ReadonlyArray<string>, index: number): unknown => {
   const key = target[index]!
   if (isHeldList(current)) {
