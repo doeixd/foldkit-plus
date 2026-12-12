@@ -6,7 +6,7 @@ This file is the core every agent must know. Area-specific hazards live in `docs
 
 Read [`docs/direction.md`](./docs/direction.md) before planning any work. Upstream Foldkit has stopped and become Effect UI; this project takes its own route in three stages, each the foundation of the next:
 
-1. **MetaKit** (`packages/metakit`): a framework for small typed languages and correct software in TypeScript and Effect. Its whole plan is [`docs/design/metakit-PLAN.md`](./docs/design/metakit-PLAN.md).
+1. **MetaKit** (`packages/metakit`): a toolkit for building correct, declarative DSLs (small typed languages) in TypeScript and Effect. Its whole plan is [`docs/design/metakit-PLAN.md`](./docs/design/metakit-PLAN.md).
 2. **A successor to Foldkit and Effect UI**, with its own runtime on MetaKit and Effect: checked transitions, best-in-class performance, resumability, incremental view maintenance, sync, and TypeScript that infers well. The design on record is issue #612.
 3. **Foldkit Plus rebuilt on the successor.**
 
