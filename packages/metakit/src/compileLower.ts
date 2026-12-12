@@ -44,7 +44,7 @@ import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Transition, TransitionWrite } from './transitionShape.js'
 import { portableCheck } from './valueCheck.js'
-import { StepOrder, unhandledStage, WriteOrder } from './writeStepOrder.js'
+import { StepOrder, WriteOrder } from './writeStepOrder.js'
 
 const failure = (unit: Unit, why: Readonly<Record<string, unknown>>): J.Js =>
   hoist(unit, 'r', J.value({ ok: false, why }))
@@ -287,7 +287,7 @@ const lowerStep = (
             ]),
           ]
         default:
-          return unhandledStage(stage)
+          return stage satisfies never
       }
     })
   })
@@ -342,7 +342,7 @@ const lowerStep = (
         )
         break
       default:
-        unhandledStage(stage)
+        stage satisfies never
     }
   }
   return J.arrow(

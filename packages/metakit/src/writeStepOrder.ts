@@ -3,8 +3,8 @@
  * `Transition.step`, `Machine.each`'s row patch, `Compile`'s lowered step and
  * SQL's update each walk these lists rather than spell the order out, so the
  * first refusal of a step is the same whichever of them runs it. A new stage
- * goes into a list here, and every reader's exhaustive `switch` over it stops
- * compiling until the reader handles it.
+ * goes into a list here, and every reader's `switch` over it, which ends in
+ * `stage satisfies never`, stops compiling until the reader handles it.
  */
 
 /**
@@ -39,8 +39,3 @@ export type WriteStage = (typeof WriteOrder)[number]
 /** Whether stage `a` runs before stage `b`, for a reader that runs two stages as one. */
 export const runsBefore = <S extends string>(order: ReadonlyArray<S>, a: S, b: S): boolean =>
   order.indexOf(a) < order.indexOf(b)
-
-/** A stage no reader handles: the `switch` over an order's stages is not exhaustive. */
-export const unhandledStage = (stage: never): never => {
-  throw new Error(`[metakit] a step stage no reader handles: ${String(stage)}`)
-}

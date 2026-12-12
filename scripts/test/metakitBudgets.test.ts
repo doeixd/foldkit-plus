@@ -423,7 +423,8 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 48,516.
   // 50,521 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`: `heldForms`, `nodeText`, `path`).
   // 57,225 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) and expr3 kernel fixes (`a72d5d4d5`, `35c0d0e61`).
-  './build': 59000,
+  // 59,100 on 2026-12-11, plus 2%: base exports `valueOf`, `readHeld`, `isPlainObject`, `ARRAY_INDEX`, `pathReadOf`, `emitFieldsProblem`, `writeTargetsProblem` (`66ac8b48d`).
+  './build': 60300,
   // 14,965 bytes measured on 2026-11-29.
   // 15,523 on 2026-12-01, after 697c7dff3 gives a path the Schema of a field every member of a union declares (#712).
   // 16,790 on 2026-12-02: W12 items 25/27/28/29/32/35 (`absence`, `unionDiscriminant`, #724) and #729/#730.
@@ -465,7 +466,8 @@ const ceilings: Record<string, number> = {
   // 53,756 on 2026-12-06, plus 3%: `604e5ceb4` (`guardExplainRedact`/`guardExplainReadings`), machine core fixes
   // (`20a4cce95` `footprintWalk`, `cdd8bb7d1` `variantWrite`), and expr core fixes (`7fea1e6fd`..`45cc248f1`).
   // 59,757 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`, minus `writeHoldsCodec`) and footprint4 (`258ccbb3a`, `3c71b3033`).
-  './transition': 61600,
+  // 62,046 on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
+  './transition': 63300,
   // 6,654 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 7,181 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   './bool': 7400,
@@ -525,7 +527,8 @@ const ceilings: Record<string, number> = {
   // 31,581 on 2026-12-06, plus 3%: `compileHeld`/`compileRows`/`compileLower` updates (`d7483f765`, CI 31,296)
   // and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 36,731 on 2026-12-07, plus 3%: footprint4 H2 (`3762c1cf2`: `compileNode`/`compileScope` HoldPlan walk) and expr3 (`76a8ee9bb`).
-  './compile': 37900,
+  // 38,244 on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`); the printed module is unchanged.
+  './compile': 39000,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
@@ -593,7 +596,8 @@ const coldStepCeiling = 41_100
 // 11,742 on 2026-12-06, plus 3%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
 // 15,200 share ceiling on 2026-12-07: unified HoldPlan in `transitionAssemble` (`3e6ebbf07`, `76a8ee9bb`, minus `writeHoldsCodec`).
 // 15,682 on 2026-12-07, plus 3%: machine3 H1/H2/H6/H7/H12-H15 (`fb9346e12`, `f88650894`, `c5d2eeae5`: `transitionStep` Keyed refusal/removeAt, `writeHoldsOf` structural `agreedHoldPlan`, `writeHoldRun` `plainHeld`).
-const coldStepShareCeiling = 16_200
+// 16,358 on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
+const coldStepShareCeiling = 16_700
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -931,6 +935,8 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'writeHoldRun',
       'writeHolds',
       'writeHoldsOf',
+      'writeStepChecks',
+      'writeStepOrder',
     ],
     // 102,533 / 366,376 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: a page that builds its definition now also reads
     // the input check and each write's variant record from the Schemas (`checkOf`,
@@ -993,6 +999,8 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       'writeHoldRun',
       'writeHolds',
       'writeHoldsOf',
+      'writeStepChecks',
+      'writeStepOrder',
     ],
     // 102,624 / 366,620 on 2026-12-05, plus 2%: W12 item 41 (g)'s counter, its definition built
     // in the page (95,425 in Rolldown at its first number, before the step's records).
@@ -1067,6 +1075,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'writeHoldRun',
       'writeHolds',
       'writeHoldsOf',
+      'writeStepChecks',
+      'writeStepOrder',
     ],
     // 113,076 / 374,931 on 2026-12-05, plus 2%: W12 item 41 (g)'s cart `AddItem` shape, its
     // definition built in the page (105,403 in Rolldown at its first number).
@@ -1095,6 +1105,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'transitionStep',
       'valueCheck',
       'writeHoldRun',
+      'writeStepChecks',
+      'writeStepOrder',
     ],
     // 25,498 / 33,484 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: the step reads its transition's records (`admits`,
     // each write's `variant`) and storage by segments (`pathStore`), and no Schema (W12 item 41 i).
@@ -1137,6 +1149,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'transitionStep',
       'valueCheck',
       'writeHoldRun',
+      'writeStepChecks',
+      'writeStepOrder',
     ],
     // 32,555 / 43,256 on 2026-12-05, plus 2%: `stepAlone`'s modules, the loader
     // (`interpreterLoad`, `transitionRecorded`), the two operators (`ops/eq`, `ops/arith` with
@@ -1146,7 +1160,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 33,083 / 43,940 later on 2026-12-05, plus 2%: no `writeHolds` (W12 item 44).
     // 36,770 / 47,729 on 2026-12-07 (Brotli 11,670 / 15,225), plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
     // 37,781 / 48,795 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
-    ceilings: { rolldown: 38_600, esbuild: 49_800 },
+    // 38,645 in Rolldown on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
+    ceilings: { rolldown: 39_400, esbuild: 49_800 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -1176,12 +1191,15 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'transitionStep',
       'valueCheck',
       'writeHoldRun',
+      'writeStepChecks',
+      'writeStepOrder',
     ],
     // 31,515 / 42,298 on 2026-12-05 (Brotli 10,291 / 13,867), plus 2%.
     // 32,173 in Rolldown on 2026-12-06, plus 2%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
     // 35,208 / 46,100 on 2026-12-07 (Brotli 11,289 / 14,902), plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
     // 36,219 / 47,166 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
-    ceilings: { rolldown: 36_950, esbuild: 48_150 },
+    // 37,083 in Rolldown on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
+    ceilings: { rolldown: 37_800, esbuild: 48_150 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
   // holds the printed step and the runtime functions it calls, and no Effect.
@@ -1292,6 +1310,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'writeHoldRun',
       'writeHolds',
       'writeHoldsOf',
+      'writeStepChecks',
+      'writeStepOrder',
     ],
     // 111,385 / 372,427 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: building records as `step` does (W12 item 41 i).
     // 126,420 / 387,973 on 2026-12-05 with `Machine.make({ states })`'s lowering in every machine.
@@ -1307,7 +1327,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // 2026-12-07: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) in `transitionAssemble` (without `writeHoldsCodec`).
     // 139,139 / 402,561 on 2026-12-07, plus 2%: machine3 H1/H2/H6/H7/H12-H15 (`fb9346e12`, `f88650894`, `c5d2eeae5`: `machineMake` `oneWriter` `absenceOf` & ancestor checks).
     // 145,317 in Rolldown on 2026-12-07, plus 2%: third design review H4 (`56a988e92`: `machineMake` accepts row 179's initial `Machine.each` rows on state entry and checks appended rows against the start state) and H1 ('internal' origin, multi-edge answer validation).
-    ceilings: { rolldown: 148_200, esbuild: 411_000 },
+    // 411,320 in esbuild on 2026-12-11, plus 1%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
+    ceilings: { rolldown: 148_200, esbuild: 415_400 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -1374,6 +1395,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'writeHoldRun',
       'writeHolds',
       'writeHoldsOf',
+      'writeStepChecks',
+      'writeStepOrder',
     ],
     // 127,473 / 440,798 on 2026-12-05, plus 2%: `step`'s modules, the keyed list (`keyedList`,
     // over the table `keyedTable` with its own index, where Effect's `HashMap` was; esbuild keeps

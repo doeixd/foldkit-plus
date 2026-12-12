@@ -51,7 +51,7 @@ import { operandKind, type OperandKind } from './passes/shapeKind.js'
 import { fieldsOf, mayHoldNoValue, presence } from './sqlPresence.js'
 import { Refused, Why, type Transition } from './transition.js'
 import { taggedUnion, variantChecks } from './variantWrite.js'
-import { StepOrder, unhandledStage } from './writeStepOrder.js'
+import { StepOrder } from './writeStepOrder.js'
 
 type Lowered = Result.Result<Sql, SqlUnsupportedError>
 
@@ -639,7 +639,7 @@ export const lowerUpdate = <State, Input, Emit>(
       case 'Writes':
         break
       default:
-        return unhandledStage(stage)
+        return stage satisfies never
     }
   }
   return lowerStep(transition, node => residualizeNode(node, { input, supplied: {} }), {

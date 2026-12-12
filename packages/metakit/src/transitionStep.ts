@@ -19,7 +19,7 @@ import type {
 import { admits } from './valueCheck.js'
 import { holdWrite } from './writeHoldRun.js'
 import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
-import { StepOrder, unhandledStage, WriteOrder } from './writeStepOrder.js'
+import { StepOrder, WriteOrder } from './writeStepOrder.js'
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
 export type Why = Data.TaggedEnum<{
@@ -137,7 +137,7 @@ export const stepWith = <State, Input, Emit, Supplied>(
         break
       }
       default:
-        return unhandledStage(stage)
+        return stage satisfies never
     }
   }
   return Result.succeed({ state: nextState, emitted })
@@ -209,7 +209,7 @@ const writeOne = <State>(
         break
       }
       default:
-        return unhandledStage(stage)
+        return stage satisfies never
     }
   }
   return Result.succeed(next)

@@ -29,7 +29,7 @@ import { Refused, Why } from './transitionStep.js'
 import { holdWrite } from './writeHoldRun.js'
 import { containsKeyedOrSet } from './writeHolds.js'
 import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
-import { runsBefore, StepOrder, unhandledStage, WriteOrder } from './writeStepOrder.js'
+import { runsBefore, StepOrder, WriteOrder } from './writeStepOrder.js'
 import { compileHoldPlan, type CompiledHold } from './writeHoldsOf.js'
 
 /** Symbol carrying the key field on `eachGuardFold` so `Compile` recognizes and lowers it faithfully. */
@@ -398,7 +398,7 @@ const writeStepRefusal = (
       case 'Mutate':
         break
       default:
-        return unhandledStage(stage)
+        return stage satisfies never
     }
   }
   return undefined
