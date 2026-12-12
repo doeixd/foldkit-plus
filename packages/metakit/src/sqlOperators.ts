@@ -5,6 +5,7 @@ import { isShift } from './ops/num.js'
 import { lowerHas } from './sqlHas.js'
 import { lowerDiv, lowerRem } from './sqlIntegerDivision.js'
 import { mulScaledChunks } from './sqlMulScaled.js'
+import type { LowerUnsupportedError } from './passes/error.js'
 import * as Node from './node.js'
 import {
   type Sql,
@@ -19,7 +20,6 @@ import {
   sqliteCollation,
   withSqliteBinary,
   type LoweringContext,
-  type SqlUnsupportedError,
 } from './sqlPieces.js'
 import { isNullLit } from './passes/shape.js'
 import { holdsLists, isLitBool, isNullGuardDisjunction, needleKind } from './sqlShapes.js'
@@ -73,7 +73,7 @@ const listOfCells = (
   id: Node.CoreOpId,
   list: Node.Node,
   ctx: LoweringContext,
-): Result.Result<void, SqlUnsupportedError> =>
+): Result.Result<void, LowerUnsupportedError> =>
   ctx.dialect === 'postgres' && holdsLists(list)
     ? unsupported(
         `${id}: Postgres arrays drop empty inner lists (a list of empty lists is stored as {}), so the length of a list of lists is not what evaluation gives; use SQLite or a list of cells`,

@@ -22,6 +22,7 @@ import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '@doeixd/metakit/operation'
 import * as OperationSql from '@doeixd/metakit/operation/sql'
 import * as Sql from '@doeixd/metakit/sql'
+import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 
 const MAX = Number.MAX_SAFE_INTEGER
 const dialects = ['postgres', 'sqlite'] as const
@@ -358,10 +359,10 @@ describe('an operation that handles null itself is NULL over a refused argument'
       }),
     )
     const reasonOf = (
-      lowered: Result.Result<unknown, Sql.SqlUnsupportedError | Transition.Refused>,
+      lowered: Result.Result<unknown, LowerUnsupportedError | Transition.Refused>,
     ) =>
-      Result.isFailure(lowered) && lowered.failure._tag === 'SqlUnsupportedError'
-        ? lowered.failure.reason
+      Result.isFailure(lowered) && lowered.failure._tag === 'LowerUnsupportedError'
+        ? lowered.failure.message
         : 'lowered'
     const Twice = Transition.make({
       state: Row,

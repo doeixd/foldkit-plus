@@ -1,9 +1,10 @@
 /**
  * SQL kept in an `EvidenceStore`: a statement is keyed by the
  * executable hash of what it is compiled from, the compiler's identity (the
- * package version and the SQL format), the dialect and every option that
- * changes its text, so a changed definition, compiler or option is compiled
- * again and never served what was kept for another.
+ * package version and the identity of the pipeline that compiles the
+ * statement), the dialect and every option that changes its text, so a
+ * changed definition, compiler, pass or option is compiled again and never
+ * served what was kept for another.
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { fingerprint } from './artifactCanonical.js'
@@ -18,9 +19,12 @@ import * as Node from './node.js'
 import { namedBy } from './operationImplementations.js'
 import type { ForeignLowerings } from './operationSql.js'
 import type * as Path from './path.js'
+import * as Pipeline from './passes/pipeline.js'
 import { schemaFingerprint } from './schemaInterface.js'
+import { sqlCheckPipeline, sqlExprPipeline, sqlStepPipeline } from './sqlPipeline.js'
 import { toCheck, toUpdate, toValue, toWhere, type SqlOptions } from './sql.js'
-import type { SqlDialect, SqlUnsupportedError } from './sqlLowering.js'
+import type { LowerUnsupportedError } from './passes/error.js'
+import type { SqlDialect } from './sqlLowering.js'
 import type { SqlFragment } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
 import { transitionFingerprint } from './transitionHash.js'
@@ -31,11 +35,34 @@ export interface SqlCompiler {
   readonly version: string
 }
 
-/** Bump the `sql@` part where a change to the lowering could change a statement's text. */
+/**
+ * The package's SQL compiler. A statement's key also holds the identity of
+ * the pipeline that compiles it (`Pipeline.identity`): where a change to a
+ * pass could change a statement's text, bump that pass's `version`
+ * (`sqlLowerPass` for the lowering, a front pass for the front).
+ */
 export const sqlCompiler: SqlCompiler = {
   id: '@doeixd/metakit/sql',
-  version: `${PACKAGE_VERSION}+sql@1`,
+  version: PACKAGE_VERSION,
 }
+
+type Statement = 'check' | 'where' | 'value' | 'update'
+
+const pipelineOf: Readonly<Record<Statement, Pipeline.Pipeline<never, unknown, unknown>>> = {
+  check: sqlCheckPipeline,
+  where: sqlExprPipeline,
+  value: sqlExprPipeline,
+  update: sqlStepPipeline,
+}
+
+/** Who compiles `statement`: `compiler` and the identity of the pipeline it runs. */
+export const readerOf = (
+  compiler: SqlCompiler,
+  statement: Statement,
+): { readonly id: string; readonly version: string } => ({
+  id: compiler.id,
+  version: `${compiler.version}+${Pipeline.identity(pipelineOf[statement])}`,
+})
 
 /** A statement and whether it was taken from the store instead of compiled. */
 export interface StoredSql<A> {
@@ -99,14 +126,14 @@ const keyOf = (
   compiler: SqlCompiler,
   definition: Digest,
   dialect: SqlDialect,
-  statement: string,
+  statement: Statement,
   options: Readonly<Record<string, unknown>>,
   extra: Pick<EvidenceKeyInput, 'foreignIdentities' | 'schemaFingerprint'>,
 ): Effect.Effect<EvidenceKey, Unhashable> =>
   Effect.gen(function* () {
     const key = yield* evidenceKey({
       fingerprint: definition,
-      reader: { id: compiler.id, version: compiler.version },
+      reader: readerOf(compiler, statement),
       profile: dialect,
       ...extra,
       assumptions: { statement, options: yield* canonicalOf(options, statement) },
@@ -170,7 +197,7 @@ export const storedWith = (compiler: SqlCompiler) => ({
   toCheck: <S extends Schema.Top>(
     schema: S,
     options?: { readonly dialect?: SqlDialect },
-  ): Effect.Effect<StoredSql<string>, SqlUnsupportedError | KeyFailure, EvidenceStore> =>
+  ): Effect.Effect<StoredSql<string>, LowerUnsupportedError | KeyFailure, EvidenceStore> =>
     Effect.gen(function* () {
       const dialect = options?.dialect ?? 'postgres'
       const key = yield* keyOf(compiler, yield* schemaFingerprint(schema), dialect, 'check', {}, {})
@@ -183,7 +210,7 @@ export const storedWith = (compiler: SqlCompiler) => ({
   toWhere: <Env, D extends SqlDialect = 'postgres'>(
     expr: Expr.Expr<Env, boolean | null>,
     options?: StoredSqlOptions<D>,
-  ): Effect.Effect<StoredSql<SqlFragment<D>>, SqlUnsupportedError | KeyFailure, EvidenceStore> =>
+  ): Effect.Effect<StoredSql<SqlFragment<D>>, LowerUnsupportedError | KeyFailure, EvidenceStore> =>
     Effect.flatMap(fragmentKey(compiler, 'where', expr, options), key =>
       through(key, fragmentOf<D>(), () => toWhere(expr, options)),
     ),
@@ -191,7 +218,7 @@ export const storedWith = (compiler: SqlCompiler) => ({
   toValue: <Env, D extends SqlDialect = 'postgres'>(
     expr: Expr.Expr<Env, unknown>,
     options?: StoredSqlOptions<D>,
-  ): Effect.Effect<StoredSql<SqlFragment<D>>, SqlUnsupportedError | KeyFailure, EvidenceStore> =>
+  ): Effect.Effect<StoredSql<SqlFragment<D>>, LowerUnsupportedError | KeyFailure, EvidenceStore> =>
     Effect.flatMap(fragmentKey(compiler, 'value', expr, options), key =>
       through(key, fragmentOf<D>(), () => toValue(expr, options)),
     ),
@@ -215,7 +242,7 @@ export const storedWith = (compiler: SqlCompiler) => ({
     } & StoredOptions,
   ): Effect.Effect<
     StoredSql<SqlFragment<D>>,
-    SqlUnsupportedError | Refused | KeyFailure,
+    LowerUnsupportedError | Refused | KeyFailure,
     EvidenceStore
   > =>
     Effect.gen(function* () {

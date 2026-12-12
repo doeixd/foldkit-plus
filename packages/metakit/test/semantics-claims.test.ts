@@ -697,7 +697,7 @@ describe('SQL and refusal', () => {
       OperationSql.lowering(twice, { sqlite: n => OperationSql.piece`(2 * ${n})` }),
     )
     const update = Sql.toUpdate('t', Doubled, {}, { dialect: 'sqlite', foreign })
-    expect(Result.isFailure(update) && update.failure._tag).toBe('SqlUnsupportedError')
+    expect(Result.isFailure(update) && update.failure._tag).toBe('LowerUnsupportedError')
   })
 })
 

@@ -218,6 +218,6 @@ it('reports invalid SQL input as a transition input refusal', () => {
   expect(Result.isFailure(outcome)).toBe(true)
   const failure = Result.getOrThrow(Result.flip(outcome))
   expect(failure).toEqual(new Transition.Refused({ why: Transition.Why.Input() }))
-  expect(failure.reason).toBe(inputReason)
+  expect(failure.message).toBe(inputReason)
   expect(failure.message).toBe(inputReason)
 })

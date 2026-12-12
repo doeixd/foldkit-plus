@@ -319,7 +319,7 @@ describe('a fold over a list, read statically', () => {
       Arr.any(state.items, each => each.done),
       { rowPrefix: Path.of<{ readonly state: object }>().state },
     )
-    expect(Result.isFailure(refused) && refused.failure.reason).toContain('rows.any over a list')
+    expect(Result.isFailure(refused) && refused.failure.message).toContain('rows.any over a list')
   })
 
   it('the checker leaves a fold Unknown, naming it', () => {

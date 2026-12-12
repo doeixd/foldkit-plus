@@ -194,7 +194,7 @@ describe('a product of floats is the reference product, never an underflow', () 
       Expr.refine($ => Ord.gte(Num.mul($.l, $.r), 0)),
     )
     const check = Sql.toCheck(Checked)
-    expect(Result.isFailure(check) && check.failure.reason).toMatch(/CHECK/)
+    expect(Result.isFailure(check) && check.failure.message).toMatch(/CHECK/)
     expect(Result.isSuccess(Sql.toCheck(Checked, { dialect: 'sqlite' }))).toBe(true)
   })
 })
@@ -215,7 +215,7 @@ describe('a conditional whose arms differ in kind is refused by name', () => {
     for (const [name, expr] of Object.entries(cases)) {
       it(`${dialect}: ${name}`, () => {
         const lowered = Sql.toValue(expr, { dialect })
-        expect(Result.isFailure(lowered) && lowered.failure.reason).toMatch(/kinds of value/)
+        expect(Result.isFailure(lowered) && lowered.failure.message).toMatch(/kinds of value/)
       })
     }
   }
@@ -240,7 +240,7 @@ describe('a related sum over a field that may hold a fraction is refused', () =>
         Relation.sum(owner, Parts, each => each.f),
         { dialect, ...options },
       )
-      expect(Result.isFailure(lowered) && lowered.failure.reason).toMatch(/order/)
+      expect(Result.isFailure(lowered) && lowered.failure.message).toMatch(/order/)
     })
     it(`${dialect}: an integer field still lowers`, () => {
       const lowered = Sql.toValue(
@@ -401,8 +401,8 @@ describe('a write under a parent that holds no value refuses the step', () => {
     const lowered = Sql.toUpdate('held', write, {})
     expect(
       Result.isFailure(lowered) &&
-        lowered.failure._tag === 'SqlUnsupportedError' &&
-        lowered.failure.reason,
+        lowered.failure._tag === 'LowerUnsupportedError' &&
+        lowered.failure.message,
     ).toMatch(/inside the Option/)
   })
   it('a struct whose every field may be null gives no column to tell it is null by, and is refused', () => {
@@ -417,8 +417,8 @@ describe('a write under a parent that holds no value refuses the step', () => {
     const lowered = Sql.toUpdate('loose', write, {})
     expect(
       Result.isFailure(lowered) &&
-        lowered.failure._tag === 'SqlUnsupportedError' &&
-        lowered.failure.reason,
+        lowered.failure._tag === 'LowerUnsupportedError' &&
+        lowered.failure.message,
     ).toMatch(/holds no value/)
   })
 })

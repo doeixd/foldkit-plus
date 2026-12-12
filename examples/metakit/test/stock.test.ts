@@ -143,7 +143,7 @@ describe('stock: SQL agrees with evaluation', () => {
       lowering(roundUp, { sqlite: (qty, pack) => piece`(${qty} + ${pack})` }),
     )
     const reasonOf = (result: ReturnType<typeof update>) =>
-      Result.isFailure(result) ? result.failure.reason : ''
+      Result.isFailure(result) ? result.failure.message : ''
     expect(
       reasonOf(
         Sql.toUpdate(
@@ -177,7 +177,7 @@ describe('stock: SQL agrees with evaluation', () => {
       { qty: 7 },
       { dialect: 'sqlite', foreign: stockSql },
     )
-    expect(Result.isFailure(written) ? written.failure.reason : '').toContain(
+    expect(Result.isFailure(written) ? written.failure.message : '').toContain(
       'the write of reserved: operand "num.add" may refuse',
     )
     // The same operation inside the guard is read.
@@ -250,7 +250,7 @@ describe('stock: what an agent is told', () => {
       { dialect: 'sqlite', foreign: stockSql },
     )
     expect(packs?.refusedBy['sqlite']).toEqual([
-      Result.isFailure(written) ? written.failure.reason : '',
+      Result.isFailure(written) ? written.failure.message : '',
     ])
   })
 })

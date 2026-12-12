@@ -19,6 +19,7 @@ import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '@doeixd/metakit/operation'
 import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
 import * as Sql from '@doeixd/metakit/sql'
+import { reasonOf } from './support/refusal.js'
 
 const Units = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))
 const Quantity = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 }))
@@ -63,9 +64,6 @@ const sql = (op: typeof roundUp | typeof unclaimed) =>
       postgres: (qty, pack) => piece`((${qty} + ${pack} - 1) / ${pack} * ${pack})`,
     }),
   )
-
-const reasonOf = <A>(result: Result.Result<A, { readonly reason: string }>): string =>
-  Result.isFailure(result) ? result.failure.reason : ''
 
 describe('without a policy, a written custom call is refused and the refusal says how to allow it', () => {
   it('names the operation and the policy where it claims total', () => {

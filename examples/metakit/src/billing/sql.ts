@@ -8,6 +8,7 @@ import { type Expr, Path } from '@doeixd/metakit'
 import * as Kit from '@doeixd/metakit/kit'
 import * as LanguageSql from '@doeixd/metakit/language/sql'
 import { lowering, lowerings, piece, type SqlDialect } from '@doeixd/metakit/operation/sql'
+import type { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import * as Sql from '@doeixd/metakit/sql'
 import { applyBps, BillingLanguage, stackDiscounts } from './index.js'
 
@@ -30,7 +31,7 @@ export const billingSqlFor = (dialect: SqlDialect) =>
 export type PlanSqlLowerer = (
   expr: Kit.Expr<never, boolean | null>,
   dialect: SqlDialect,
-) => Result.Result<Sql.SqlFragment, Sql.SqlUnsupportedError>
+) => Result.Result<Sql.SqlFragment, LowerUnsupportedError>
 
 /** Server-only reader slot carrying SQL predicate lowering on a built billing plan. */
 export const SqlSlot = Kit.readerSlot<PlanSqlLowerer>()('billing/sql')

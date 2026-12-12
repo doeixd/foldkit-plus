@@ -3,6 +3,7 @@ import { Option, Result } from 'effect'
 import { guardOf } from './fnGuard.js'
 import { isShift } from './ops/num.js'
 import { mulScaledRefusalChunks } from './sqlMulScaled.js'
+import type { LowerUnsupportedError } from './passes/error.js'
 import * as Node from './node.js'
 import { foreignArgsWithin } from './build.js'
 import {
@@ -21,7 +22,6 @@ import {
   relatedRows,
 } from './sqlRelatedRows.js'
 import {
-  SqlUnsupportedError,
   type Sql,
   type Lowered,
   unsupported,
@@ -70,7 +70,7 @@ export const knownRefusal = (
   operator: string,
   operand: Node.Node,
   ctx: LoweringContext,
-): Result.Result<RefusalChecks, SqlUnsupportedError> => {
+): Result.Result<RefusalChecks, LowerUnsupportedError> => {
   const checks = refusalChecks(operand, ctx)
   if (Option.isSome(checks)) return Result.succeed(checks.value)
   // Report a more specific refusal from a nested absorbing position if it has one.

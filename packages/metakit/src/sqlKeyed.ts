@@ -10,24 +10,17 @@ import * as Node from './node.js'
 import { keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
 import { run as runFront } from './passes/front.js'
 import { specializingFront } from './passes/specialize.js'
+import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import { isInteger, present } from './schemaAdmits.js'
 import { defaultRowPrefix, lowerKept, lowerPredicate } from './sqlLowering.js'
-import {
-  joined,
-  literal,
-  q,
-  unsupported,
-  type Sql,
-  type SqlDialect,
-  type SqlUnsupportedError,
-} from './sqlPieces.js'
+import { joined, literal, q, unsupported, type Sql, type SqlDialect } from './sqlPieces.js'
 import { foldRefusal } from './sqlRelatedRows.js'
 import { updateGuard } from './sqlStatements.js'
 import { defaultColumn, quoteIdent, renderer, type SqlFragment } from './sqlText.js'
 import { Refused, Why, type Transition } from './transition.js'
 
-type Outcome<A> = Result.Result<A, SqlUnsupportedError>
+type Outcome<A> = Result.Result<A, LowerUnsupportedError>
 
 interface Column {
   readonly path: ReadonlyArray<string>
@@ -239,7 +232,7 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
   table: KeyedSqlTable<Q, D>,
   transition: Transition<State, Input, Emit>,
   input: Input,
-): Result.Result<SqlFragment<D>, SqlUnsupportedError | Refused> => {
+): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
   if (Option.isSome(transition.inputSchema) && !Schema.is(transition.inputSchema.value)(input)) {
     return Result.fail(new Refused({ why: Why.Input() }))
   }

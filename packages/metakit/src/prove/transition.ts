@@ -30,8 +30,8 @@ import * as Transition from '../transition.js'
 import { takesExactly, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { literalKind, makesFinite, unionFits, writtenFits, writtenKind } from './fits.js'
-import { LowerUnsupportedError } from '../passes/error.js'
-import { detailOf, readName, unsupported } from './lower.js'
+import { explain, LowerUnsupportedError } from '../passes/error.js'
+import { readName, unsupported } from './lower.js'
 import { nextAsState, rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'
 import { beforeSolver, refute, type Proof, type SolverUnavailableError } from './solve.js'
@@ -534,7 +534,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
     ]
   } catch (error) {
     if (!(error instanceof LowerUnsupportedError)) throw error
-    const detail = detailOf(error)
+    const detail = explain(error)
     return Effect.succeed({
       verdict: Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail })),
       replay: Option.none(),

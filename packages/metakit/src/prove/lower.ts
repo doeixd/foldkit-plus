@@ -12,7 +12,6 @@ import { textReading } from './text.js'
 import type * as Node from '../node.js'
 
 export {
-  detailOf,
   readName,
   unsupported,
   z3LowerPass,

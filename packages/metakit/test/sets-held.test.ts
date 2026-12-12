@@ -598,7 +598,7 @@ describe('declared sets: SQL matches list lowering and refusals', () => {
         expect(Result.isFailure(setRes)).toBe(true)
         expect(Result.isFailure(arrRes)).toBe(true)
         if (Result.isFailure(setRes) && Result.isFailure(arrRes)) {
-          expect(setRes.failure.reason).toBe(arrRes.failure.reason)
+          expect(setRes.failure.message).toBe(arrRes.failure.message)
         }
       }
 
@@ -613,7 +613,7 @@ describe('declared sets: SQL matches list lowering and refusals', () => {
         expect(Result.isFailure(setRes)).toBe(true)
         expect(Result.isFailure(arrRes)).toBe(true)
         if (Result.isFailure(setRes) && Result.isFailure(arrRes)) {
-          expect(setRes.failure.reason).toBe(arrRes.failure.reason)
+          expect(setRes.failure.message).toBe(arrRes.failure.message)
         }
       }
 

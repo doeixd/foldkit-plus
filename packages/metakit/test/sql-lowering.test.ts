@@ -11,6 +11,7 @@ import { Bool, Eq, Expr, Node, Num, Ord, Path, Str, Transition } from '@doeixd/m
 import { coreOps } from '@doeixd/metakit/build'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
+import { reasonOf } from './support/refusal.js'
 
 const Account = Schema.Struct({ id: Schema.String, balance: Schema.Int })
 const Withdraw = Transition.make({
@@ -21,9 +22,6 @@ const Withdraw = Transition.make({
     Transition.set(state.balance, Num.sub(state.balance, input.amount)),
   ],
 })
-
-const reasonOf = (result: Result.Result<unknown, { readonly reason: string }>): string =>
-  Result.isFailure(result) ? result.failure.reason : 'lowered'
 
 const sqliteRows = (db: DatabaseSync, fragment: Sql.SqlFragment, select: string) =>
   db.prepare(`${select} WHERE ${fragment.text}`).all(...(fragment.params as Array<SQLInputValue>))
@@ -257,7 +255,7 @@ describe('what the lowering refuses', () => {
       const same = Expr.in({ row: Kinds }, ({ row }) =>
         Bool.and(Eq.is(row.maybe, null), Eq.among(row.n, [1, null])),
       )
-      expect(reasonOf(Sql.toWhere(same))).toBe('lowered')
+      expect(Result.isSuccess(Sql.toWhere(same))).toBe(true)
     })
   })
 

@@ -233,7 +233,7 @@ describe('arithmetic over two literals is folded, and refused past the safe rang
       Num.sub(Expr.lit(-MAX), Expr.lit(1)),
     ]) {
       const lowered = Sql.toValue(expr, { dialect })
-      expect(Result.isFailure(lowered) && lowered.failure.reason).toContain('unsafe-integer')
+      expect(Result.isFailure(lowered) && lowered.failure.message).toContain('unsafe-integer')
     }
   })
 
@@ -316,7 +316,7 @@ describe('a refused input or environment value is not bound', () => {
   it.each(dialects)('%s refuses the update, naming the refusal', dialect => {
     const lowered = Sql.toUpdate('items', Relabel, { s: ' a\u0000 ' }, { dialect })
     const failure = Result.isFailure(lowered) ? lowered.failure : undefined
-    expect(failure?._tag === 'SqlUnsupportedError' && failure.reason).toContain(
+    expect(failure?._tag === 'LowerUnsupportedError' && failure.message).toContain(
       'a refused value (unportable, str.trim:',
     )
   })
@@ -327,7 +327,7 @@ describe('a refused input or environment value is not bound', () => {
       dialect,
       env: { ctx: { s: ' a\u0000 ' } },
     })
-    expect(Result.isFailure(lowered) && lowered.failure.reason).toContain(
+    expect(Result.isFailure(lowered) && lowered.failure.message).toContain(
       'a refused value (unportable, str.trim:',
     )
   })

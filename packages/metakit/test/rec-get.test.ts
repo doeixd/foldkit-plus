@@ -278,7 +278,7 @@ describe('Rec.get readers', () => {
       const lowered = Sql.toWhere(pred, { dialect })
       expect(Result.isFailure(lowered)).toBe(true)
       if (Result.isFailure(lowered)) {
-        expect(lowered.failure.reason).toContain('rec.get')
+        expect(lowered.failure.message).toContain('rec.get')
       }
     }
   })

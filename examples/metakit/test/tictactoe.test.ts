@@ -283,10 +283,10 @@ describe('tictactoe: Sql.toUpdate on node:sqlite', () => {
     expect(Result.isFailure(playSql)).toBe(true)
     if (Result.isFailure(playSql)) {
       const err = playSql.failure
-      expect(err._tag).toBe('SqlUnsupportedError')
-      if (err._tag === 'SqlUnsupportedError') {
-        expect(err.reason).toContain('the transition "Play"')
-        expect(err.reason).toContain('arr.at')
+      expect(err._tag).toBe('LowerUnsupportedError')
+      if (err._tag === 'LowerUnsupportedError') {
+        expect(err.parts[0].at).toEqual(['the transition "Play"'])
+        expect(err.parts[0].detail).toContain('arr.at')
       }
     }
   })

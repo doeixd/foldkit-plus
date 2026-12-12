@@ -11,6 +11,7 @@ import { structsOf } from './abstract/readers.js'
 import type * as Expr from './expr.js'
 import * as Node from './node.js'
 import { inOp } from './ops/eq.js'
+import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import { present } from './schemaAdmits.js'
 import {
@@ -19,13 +20,7 @@ import {
   readSqliteTextCheck,
   SqliteTextCheck,
 } from './schemaNumericChecks.js'
-import {
-  literal,
-  lowerNode,
-  type Sql,
-  type SqlDialect,
-  type SqlUnsupportedError,
-} from './sqlLowering.js'
+import { literal, lowerNode, type Sql, type SqlDialect } from './sqlLowering.js'
 import { q } from './sqlPieces.js'
 import { mayBeNaN, mayHoldNul } from './passes/shape.js'
 
@@ -338,7 +333,7 @@ export const lowerPgNanUpperBound = (
   upper: { readonly subject: Node.PathNode; readonly op: '<' | '<='; readonly bound: number },
   guards: ReadonlyArray<Node.Node>,
   dialect: SqlDialect,
-): Result.Result<Sql, SqlUnsupportedError> => {
+): Result.Result<Sql, LowerUnsupportedError> => {
   const { subject, op, bound } = upper
   const loweredSubject = lowerNode(subject, {
     dialect,

@@ -47,7 +47,7 @@ let db: PGlite
 beforeAll(async () => {
   db = new PGlite()
   const check = Sql.toCheck(Booking)
-  if (Result.isFailure(check)) throw new Error(check.failure.reason)
+  if (Result.isFailure(check)) throw new Error(check.failure.message)
   await db.exec(`
     CREATE TABLE "bookings" (
       "id" TEXT PRIMARY KEY,

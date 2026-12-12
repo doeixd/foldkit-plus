@@ -28,7 +28,7 @@
  * A row whose predicate refuses refuses `any` only where no row holds, and
  * `every` only where no row fails, as `evaluate` settles them.
  * A contribution whose refusal it cannot test (a custom operation's own) is
- * `SqlUnsupportedError`.
+ * `LowerUnsupportedError`.
  */
 import { Match, Option, Result } from 'effect'
 import type { Aggregate } from './aggregates.js'
@@ -36,8 +36,9 @@ import * as Path from './path.js'
 import type { Expr } from './path.js'
 import { combineChecks, nonFiniteScreens } from './sqlBuilders.js'
 import type { Sql as Pieces } from './sqlLowering.js'
-import { lowerRefusal, SqlUnsupportedError, type SqlDialect } from './sqlLowering.js'
-import { joined } from './sqlPieces.js'
+import type { LowerUnsupportedError } from './passes/error.js'
+import { lowerRefusal, type SqlDialect } from './sqlLowering.js'
+import { joined, unsupportedError } from './sqlPieces.js'
 import { lowerWhere } from './sqlStatements.js'
 import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
 
@@ -76,7 +77,7 @@ const MAX_SAFE = Number.MAX_SAFE_INTEGER
 export const toSql = <Row>(
   aggregate: Aggregate<Row>,
   options?: AggregateSqlOptions,
-): Result.Result<AggregateSql, SqlUnsupportedError> => {
+): Result.Result<AggregateSql, LowerUnsupportedError> => {
   const dialect = options?.dialect ?? 'postgres'
   const postgres = dialect === 'postgres'
   const { params, render } = renderer({
@@ -85,7 +86,7 @@ export const toSql = <Row>(
     inline: false,
   })
   // One renderer for both fragments, so Postgres numbers their parameters apart.
-  const rendered = (sql: Pieces): Result.Result<SqlFragment, SqlUnsupportedError> => {
+  const rendered = (sql: Pieces): Result.Result<SqlFragment, LowerUnsupportedError> => {
     const start = params.length
     return Result.map(render(sql), text => ({ text, params: params.slice(start) }))
   }
@@ -103,7 +104,7 @@ export const toSql = <Row>(
       readonly outside?: SqlFragment
     },
     reading: { readonly numeric?: true; readonly settles?: (x: string) => string } = {},
-  ): Result.Result<AggregateSql, SqlUnsupportedError> => {
+  ): Result.Result<AggregateSql, LowerUnsupportedError> => {
     const at = { dialect, rowPrefix: Path.root() }
     const lowered = lowerWhere(expr, { ...at, observe: 'truth' })
     if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
@@ -174,10 +175,9 @@ export const toSql = <Row>(
           BigInt(bounds.maxRows) * BigInt(bounds.maxAbsContribution) > SQLITE_MAX_INTEGER
         ) {
           return Result.fail(
-            new SqlUnsupportedError({
-              reason:
-                'SQLite sum needs sqliteSum bounds whose product fits a signed 64-bit integer',
-            }),
+            unsupportedError(
+              'SQLite sum needs sqliteSum bounds whose product fits a signed 64-bit integer',
+            ),
           )
         }
       }

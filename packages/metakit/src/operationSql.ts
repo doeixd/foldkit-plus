@@ -9,7 +9,8 @@
 import { Result, type Schema } from 'effect'
 import * as Node from './node.js'
 import { bindingKey, type ArgsOf, type Implementable } from './operationImplementations.js'
-import { SqlUnsupportedError } from './sqlLowering.js'
+import type { LowerUnsupportedError } from './passes/error.js'
+import { unsupportedError } from './sqlPieces.js'
 
 const PIECE_TAG = Symbol('metakit/operation/sqlPiece')
 const RAW_TAG = Symbol('metakit/operation/sqlRaw')
@@ -161,12 +162,12 @@ export interface ForeignLowerings {
   readonly forDialect: (
     dialect: SqlDialect,
     op: Node.ForeignOp,
-  ) => Result.Result<(...args: ReadonlyArray<SqlPiece>) => SqlPiece, SqlUnsupportedError>
+  ) => Result.Result<(...args: ReadonlyArray<SqlPiece>) => SqlPiece, LowerUnsupportedError>
   /** Look up the aggregate lowering for `op` on `dialect`, or fail with an actionable message. */
   readonly aggregateForDialect: (
     dialect: SqlDialect,
     op: Node.ForeignOp,
-  ) => Result.Result<(arg: SqlPiece) => SqlPiece, SqlUnsupportedError>
+  ) => Result.Result<(arg: SqlPiece) => SqlPiece, LowerUnsupportedError>
   /**
    * Render a scalar call lowering into `S` for `dialect`, in parentheses, or
    * fail with an actionable message. Each argument is rendered by `render` where the
@@ -177,9 +178,9 @@ export interface ForeignLowerings {
     dialect: SqlDialect,
     op: Node.ForeignOp,
     args: ReadonlyArray<A>,
-    render: (arg: A) => Result.Result<S, SqlUnsupportedError>,
+    render: (arg: A) => Result.Result<S, LowerUnsupportedError>,
     combine: (parts: ReadonlyArray<string | S>) => S,
-  ) => Result.Result<S, SqlUnsupportedError>
+  ) => Result.Result<S, LowerUnsupportedError>
   /**
    * Render an aggregate lowering into `S` for `dialect`, in parentheses, or
    * fail with an actionable message. The argument is rendered by `render` where the
@@ -189,9 +190,9 @@ export interface ForeignLowerings {
     dialect: SqlDialect,
     op: Node.ForeignOp,
     arg: A,
-    render: (arg: A) => Result.Result<S, SqlUnsupportedError>,
+    render: (arg: A) => Result.Result<S, LowerUnsupportedError>,
     combine: (parts: ReadonlyArray<string | S>) => S,
-  ) => Result.Result<S, SqlUnsupportedError>
+  ) => Result.Result<S, LowerUnsupportedError>
 }
 
 /** Collect SQL lowerings, refusing duplicates for one `id@version`. */
@@ -209,14 +210,14 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
   const forDialect = (
     dialect: SqlDialect,
     op: Node.ForeignOp,
-  ): Result.Result<(...args: ReadonlyArray<SqlPiece>) => SqlPiece, SqlUnsupportedError> => {
+  ): Result.Result<(...args: ReadonlyArray<SqlPiece>) => SqlPiece, LowerUnsupportedError> => {
     const name = Node.foreignName(op)
     const entry = entries.get(name)?.[dialect]
     if (entry === undefined) {
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `[metakit/sql] no ${dialect} lowering of "${name}"; declare one with lowering(${op.id}, { ${dialect} }) from metakit/operation/sql.`,
-        }),
+        unsupportedError(
+          `no ${dialect} lowering of "${name}"; declare one with lowering(${op.id}, { ${dialect} }) from metakit/operation/sql.`,
+        ),
       )
     }
     return Result.succeed(entry)
@@ -225,14 +226,14 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
   const aggregateForDialect = (
     dialect: SqlDialect,
     op: Node.ForeignOp,
-  ): Result.Result<(arg: SqlPiece) => SqlPiece, SqlUnsupportedError> => {
+  ): Result.Result<(arg: SqlPiece) => SqlPiece, LowerUnsupportedError> => {
     const name = Node.foreignName(op)
     const entry = entries.get(name)?.aggregate?.[dialect]
     if (entry === undefined) {
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `[metakit/sql] Arr.reduce over "${name}" has no ${dialect} aggregate; declare lowering(${op.id}, { aggregate: { ${dialect} } }) or read the rows into memory.`,
-        }),
+        unsupportedError(
+          `Arr.reduce over "${name}" has no ${dialect} aggregate; declare lowering(${op.id}, { aggregate: { ${dialect} } }) or read the rows into memory.`,
+        ),
       )
     }
     return Result.succeed(entry)
@@ -241,18 +242,18 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
   // A lowering's text is written in parentheses, so an `OR` in it cannot bind
   // to the `AND` a guard or `whereId` writes beside it.
   const parenthesized = <S>(
-    rendered: Result.Result<S, SqlUnsupportedError>,
+    rendered: Result.Result<S, LowerUnsupportedError>,
     combine: (parts: ReadonlyArray<string | S>) => S,
-  ): Result.Result<S, SqlUnsupportedError> =>
+  ): Result.Result<S, LowerUnsupportedError> =>
     Result.map(rendered, inner => combine(['(', inner, ')']))
 
   const renderCall = <A, S>(
     dialect: SqlDialect,
     op: Node.ForeignOp,
     args: ReadonlyArray<A>,
-    render: (arg: A) => Result.Result<S, SqlUnsupportedError>,
+    render: (arg: A) => Result.Result<S, LowerUnsupportedError>,
     combine: (parts: ReadonlyArray<string | S>) => S,
-  ): Result.Result<S, SqlUnsupportedError> =>
+  ): Result.Result<S, LowerUnsupportedError> =>
     Result.flatMap(forDialect(dialect, op), fn =>
       parenthesized(
         renderPieceWith(fn(...args.map(rawPiece)), raw => render(raw as A), combine),
@@ -264,9 +265,9 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
     dialect: SqlDialect,
     op: Node.ForeignOp,
     arg: A,
-    render: (arg: A) => Result.Result<S, SqlUnsupportedError>,
+    render: (arg: A) => Result.Result<S, LowerUnsupportedError>,
     combine: (parts: ReadonlyArray<string | S>) => S,
-  ): Result.Result<S, SqlUnsupportedError> =>
+  ): Result.Result<S, LowerUnsupportedError> =>
     Result.flatMap(aggregateForDialect(dialect, op), fn =>
       parenthesized(
         renderPieceWith(fn(rawPiece(arg)), raw => render(raw as A), combine),

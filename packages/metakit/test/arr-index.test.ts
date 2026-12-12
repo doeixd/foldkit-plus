@@ -30,6 +30,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
+import { reasonOf } from './support/refusal.js'
 import { shapeCounts, shapes } from './support/shapes.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
@@ -157,7 +158,7 @@ describe('a tuple (row 120)', () => {
     dialect => {
       for (const read of [Arr.at(row.pair, 0), row.pair[0]]) {
         const lowered = Sql.toValue(read, { dialect, rowPrefix: row })
-        expect(Result.isFailure(lowered) && lowered.failure.reason).toMatch(/^arr\.at: /)
+        expect(reasonOf(lowered)).toMatch(/^arr\.at: /)
       }
     },
   )
@@ -335,9 +336,9 @@ describe('the static readers', () => {
 
   it.each(['sqlite', 'postgres'] as const)('%s refuses both by name', dialect => {
     const at = Sql.toValue(Arr.at($.list, $.index), { dialect })
-    expect(Result.isFailure(at) && at.failure.reason).toMatch(/^arr\.at: /)
+    expect(reasonOf(at)).toMatch(/^arr\.at: /)
     const compared = Sql.toWhere(Eq.is(Arr.at($.list, $.index), 'a'), { dialect })
-    expect(Result.isFailure(compared) && compared.failure.reason).toContain('"arr.at"')
+    expect(reasonOf(compared)).toContain('"arr.at"')
     const written = Sql.toUpdate('games', play, moveX, { dialect })
     expect(Result.isFailure(written) && JSON.stringify(written.failure)).toMatch(/arr\.(at|with)/)
     const blind = Transition.make({
@@ -346,7 +347,7 @@ describe('the static readers', () => {
       apply: ({ state, input }) => [Transition.setAt(state.board, input.cell, input.player)],
     })
     const update = Sql.toUpdate('games', blind, moveX, { dialect })
-    expect(Result.isFailure(update) && update.failure.reason).toMatch(/arr\.with: /)
+    expect(reasonOf(update)).toMatch(/arr\.with: /)
   })
 
   it("SQL refuses by name at each of row 78's computed indexes, read, compared and written", () => {
@@ -368,7 +369,7 @@ describe('the static readers', () => {
           }),
         ]
         for (const read of reads) {
-          expect(Result.isFailure(read) && read.failure.reason).toMatch(/arr\.(at|with)/)
+          expect(reasonOf(read)).toMatch(/arr\.(at|with)/)
         }
       }
     }

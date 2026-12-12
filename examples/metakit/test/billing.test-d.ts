@@ -1,6 +1,7 @@
 import type { Result } from 'effect'
 import { describe, expectTypeOf, it } from 'vitest'
 import * as Kit from '@doeixd/metakit/kit'
+import type { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import type * as Sql from '@doeixd/metakit/sql'
 import {
   checkoutPlan,
@@ -44,7 +45,7 @@ describe('examples/metakit billing DSL types (zero annotations, zero casts)', ()
 
     const sqlPlan = withSql(checkoutPlan)
     expectTypeOf(lowerPredicate(sqlPlan, sqlPlan.refs.freeShipping, 'postgres')).toEqualTypeOf<
-      Result.Result<Sql.SqlFragment, Sql.SqlUnsupportedError>
+      Result.Result<Sql.SqlFragment, LowerUnsupportedError>
     >()
 
     // Non-boolean field cannot be lowered as a WHERE predicate

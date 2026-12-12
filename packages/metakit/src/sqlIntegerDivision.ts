@@ -3,7 +3,8 @@ import { Result } from 'effect'
 import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { isOnZero, isRoundingMode, type OnZero } from './ops/num.js'
 import * as Node from './node.js'
-import { q, unsupported, type SqlUnsupportedError } from './sqlPieces.js'
+import type { LowerUnsupportedError } from './passes/error.js'
+import { q, unsupported } from './sqlPieces.js'
 import type { CheckedLowerer } from './sqlOperandKinds.js'
 import { both } from './sqlBuilders.js'
 
@@ -11,7 +12,7 @@ const readOnZero = (
   id: 'num.div' | 'num.rem',
   onZeroNode: Node.Node | undefined,
   allowOmitted: boolean,
-): Result.Result<OnZero, SqlUnsupportedError> => {
+): Result.Result<OnZero, LowerUnsupportedError> => {
   if (allowOmitted && onZeroNode === undefined) return Result.succeed('refuse')
   if (Node.$is('Lit')(onZeroNode) && isOnZero(onZeroNode.value)) {
     return Result.succeed(onZeroNode.value)

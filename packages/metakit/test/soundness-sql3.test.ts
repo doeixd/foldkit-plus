@@ -909,7 +909,7 @@ describe('H6 & H7: SQLite COLLATE BINARY on relatedSubquery joins, untyped Match
   })
 })
 
-describe('H8: related-row Each paths refuse tuple/list positions with SqlUnsupportedError', () => {
+describe('H8: related-row Each paths refuse tuple/list positions with LowerUnsupportedError', () => {
   const Parent = Schema.Struct({ id: Schema.String })
   const Child = Schema.Struct({
     id: Schema.String,
@@ -938,8 +938,8 @@ describe('H8: related-row Each paths refuse tuple/list positions with SqlUnsuppo
       })
       expect(Result.isFailure(sqlRes), `Sql ${dialect}`).toBe(true)
       if (Result.isFailure(sqlRes)) {
-        expect(sqlRes.failure._tag).toBe('SqlUnsupportedError')
-        expect(sqlRes.failure.reason, `Sql ${dialect}`).toContain('reads a position')
+        expect(sqlRes.failure._tag).toBe('LowerUnsupportedError')
+        expect(sqlRes.failure.message, `Sql ${dialect}`).toContain('reads a position')
       }
 
       const drRes = Drizzle.toWhere(pred, sqP, {
@@ -948,8 +948,8 @@ describe('H8: related-row Each paths refuse tuple/list positions with SqlUnsuppo
       })
       expect(Result.isFailure(drRes), `Drizzle ${dialect}`).toBe(true)
       if (Result.isFailure(drRes)) {
-        expect(drRes.failure._tag).toBe('SqlUnsupportedError')
-        expect(drRes.failure.reason, `Drizzle ${dialect}`).toContain('reads a position')
+        expect(drRes.failure._tag).toBe('LowerUnsupportedError')
+        expect(drRes.failure.message, `Drizzle ${dialect}`).toContain('reads a position')
       }
     }
   })
@@ -1024,7 +1024,7 @@ describe('H9: core operators validate operand kinds against path Schemas before 
       for (const dialect of ['sqlite', 'postgres'] as const) {
         const res = Sql.toValue(expr, { dialect })
         expect(Result.isFailure(res), `Sql.toValue(${dialect}) should refuse ${label}`).toBe(true)
-        if (Result.isFailure(res)) expect(res.failure._tag).toBe('SqlUnsupportedError')
+        if (Result.isFailure(res)) expect(res.failure._tag).toBe('LowerUnsupportedError')
       }
     }
   })
@@ -1036,7 +1036,7 @@ describe('H9: core operators validate operand kinds against path Schemas before 
     ])
     const res = Sql.toValue(listBelowNumber, { dialect: 'postgres' })
     expect(Result.isFailure(res)).toBe(true)
-    if (Result.isFailure(res)) expect(res.failure.reason).toContain('has kind list')
+    if (Result.isFailure(res)) expect(res.failure.message).toContain('has kind list')
   })
 })
 

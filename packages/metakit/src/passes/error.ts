@@ -30,17 +30,20 @@ export class LowerUnsupportedError extends Data.TaggedError('LowerUnsupportedErr
   readonly parts: readonly [UnsupportedPart, ...ReadonlyArray<UnsupportedPart>]
 }> {
   override get message(): string {
-    const parts = this.parts
-      .map(part => {
-        const where = part.at.length === 0 ? '' : `${part.at.join(', ')}: `
-        return part.fix === undefined
-          ? `${where}${part.detail}`
-          : `${where}${part.detail} (${part.fix})`
-      })
-      .join('; ')
-    return `[${this.target}/${this.pass.id}@${this.pass.version}] ${parts}`
+    return `[${this.target}/${this.pass.id}@${this.pass.version}] ${explain(this)}`
   }
 }
+
+/** Each part of `error` as a reader names it, without the target and pass: a verdict's reason. */
+export const explain = (error: LowerUnsupportedError): string =>
+  error.parts
+    .map(part => {
+      const where = part.at.length === 0 ? '' : `${part.at.join(', ')}: `
+      return part.fix === undefined
+        ? `${where}${part.detail}`
+        : `${where}${part.detail} (${part.fix})`
+    })
+    .join('; ')
 
 /** The refusal of one part by `target`'s `pass`: `node` is the term refused, `at` the places around it. */
 export const refusal = (

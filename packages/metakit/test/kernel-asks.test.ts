@@ -264,7 +264,7 @@ describe('the same total in SQL', () => {
   it('requires SQLite bounds that rule out intermediate integer overflow', () => {
     for (const sqliteSum of [undefined, { maxRows: 2050, maxAbsContribution: MAX }]) {
       const lowered = RowsSql.toSql(Total, { dialect: 'sqlite', ...(sqliteSum && { sqliteSum }) })
-      expect(Result.isFailure(lowered) && lowered.failure.reason).toContain('signed 64-bit')
+      expect(Result.isFailure(lowered) && lowered.failure.message).toContain('signed 64-bit')
     }
   })
 

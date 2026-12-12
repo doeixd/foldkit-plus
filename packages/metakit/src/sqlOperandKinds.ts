@@ -2,14 +2,10 @@
 import { Option, Result, SchemaAST } from 'effect'
 import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
+import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import { present } from './schemaAdmits.js'
-import {
-  unsupported,
-  type Lowered,
-  type LoweringContext,
-  type SqlUnsupportedError,
-} from './sqlPieces.js'
+import { unsupported, type Lowered, type LoweringContext } from './sqlPieces.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
 import { elementKind } from './sqlShapes.js'
 
@@ -89,7 +85,7 @@ export const describeOperand = (node: Node.Node): string => {
 export const refuseAbsorbed = (
   operator: string,
   operand: Node.Node,
-): Result.Result<never, SqlUnsupportedError> =>
+): Result.Result<never, LowerUnsupportedError> =>
   unsupported(
     `${operator}: operand "${describeOperand(operand)}" may refuse, which SQL would read as NULL; bound its operands or use f.bare`,
   )
@@ -102,7 +98,7 @@ export const refuseAbsorbed = (
 export const sameKind = (
   operator: string,
   operands: ReadonlyArray<readonly [operand: string, kind: OperandKind]>,
-): Result.Result<SameKindProof, SqlUnsupportedError> => {
+): Result.Result<SameKindProof, LowerUnsupportedError> => {
   const kinds = new Set(operands.map(([, kind]) => kind).filter(kind => kind !== 'null'))
   if (!kinds.has('unknown') && kinds.size <= 1) return Result.succeed(SAME_KIND_PROOF)
   const listed = operands.map(([operand, kind]) => `"${operand}" (${kind})`).join(', ')
@@ -213,7 +209,7 @@ export const checkArgDomain = <D extends ExpectedDomain>(
   operator: string,
   arg: Node.Node,
   domain: D,
-): Result.Result<CheckedNode<D>, SqlUnsupportedError> => {
+): Result.Result<CheckedNode<D>, LowerUnsupportedError> => {
   const fail = (got: string) =>
     unsupported(
       `${operator}: operand "${describeOperand(arg)}" has kind ${got}, which evaluation refuses as ill-typed (expected ${domain})`,
@@ -315,7 +311,7 @@ const OPERATOR_DOMAINS: Partial<Record<Node.CoreOpId, DomainSpec>> = {
 export const checkOperandKinds = <Id extends Node.CoreOpId>(
   id: Id,
   args: ReadonlyArray<Node.Node>,
-): Result.Result<CheckedOpArgs<Id>, SqlUnsupportedError> => {
+): Result.Result<CheckedOpArgs<Id>, LowerUnsupportedError> => {
   const spec = OPERATOR_DOMAINS[id]
   if (spec === undefined) return Result.succeed(checkedOpArgs(args))
   if ('all' in spec) {

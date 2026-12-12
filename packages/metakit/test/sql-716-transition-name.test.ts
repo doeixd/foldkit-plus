@@ -13,6 +13,7 @@ import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Sql from '@doeixd/metakit/sql'
+import { reasonOf } from './support/refusal.js'
 
 const Units = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
 const fits = Operation.define({
@@ -37,9 +38,6 @@ const Accounts = Machine.compose({
   transitions: {},
   children: { Api: Machine.lift(Path.from(Account).api, Meters) },
 })
-
-const reasonOf = <A>(result: Result.Result<A, { readonly reason: string }>): string =>
-  Result.isFailure(result) ? result.failure.reason : ''
 
 describe('a SQL refusal names the transition (#716)', () => {
   it('names a machine’s arm beside the operator and the dialect', () => {

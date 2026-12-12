@@ -124,14 +124,14 @@ it('refuses a key column with a collation that equates distinct keys', () => {
     dialect: 'sqlite',
     collation: { warehouse: 'NOCASE' },
   })
-  expect(Result.isFailure(rejectedSqlite) && rejectedSqlite.failure.reason).toMatch(
+  expect(Result.isFailure(rejectedSqlite) && rejectedSqlite.failure.message).toMatch(
     /warehouse.*collation.*NOCASE/,
   )
   const rejectedPostgres = Sql.toKeyedTable('inventory', Rows, {
     dialect: 'postgres',
     collation: { warehouse: 'en_US' },
   })
-  expect(Result.isFailure(rejectedPostgres) && rejectedPostgres.failure.reason).toMatch(
+  expect(Result.isFailure(rejectedPostgres) && rejectedPostgres.failure.message).toMatch(
     /warehouse.*collation.*en_US/,
   )
 })
@@ -183,7 +183,7 @@ it.each(['sqlite', 'postgres'] as const)(
     expect(items.create).toContain('REFERENCES "locations" ("warehouse", "shelf")')
     const lowered = Sql.toKeyedUpdate(locations, MoveShelf, input)
     expect(Result.isFailure(lowered) && lowered.failure).toMatchObject({
-      reason: expect.stringMatching(/keyed write of "shelf" writes a part of the key/),
+      parts: [{ detail: expect.stringMatching(/keyed write of "shelf" writes a part of the key/) }],
     })
   },
 )

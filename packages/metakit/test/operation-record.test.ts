@@ -265,7 +265,7 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
     const sqlOpResult = Sql.toWhere(Eq.is(routeHref(null), '/'), { dialect: 'sqlite' })
     expect(Result.isFailure(sqlOpResult)).toBe(true)
     if (Result.isFailure(sqlOpResult)) {
-      expect(sqlOpResult.failure.reason).toContain('route.href@1')
+      expect(sqlOpResult.failure.message).toContain('route.href@1')
     }
 
     const SqlEnv = Schema.Struct({ row: State })
@@ -273,7 +273,7 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
     const sqlPathResult = Sql.toWhere(Eq.is(routeHref($sql.row.route), '/'), { dialect: 'sqlite' })
     expect(Result.isFailure(sqlPathResult)).toBe(true)
     if (Result.isFailure(sqlPathResult)) {
-      expect(sqlPathResult.failure.reason).toContain('row.route')
+      expect(sqlPathResult.failure.message).toContain('row.route')
     }
   })
 

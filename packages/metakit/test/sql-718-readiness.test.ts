@@ -50,15 +50,13 @@ const explain = (id: string, target: Language.ReadinessTarget) =>
     }).pipe(Effect.provide(Tooling.layer(entries))),
   )
 
-const reasonOf = <A>(result: Result.Result<A, { readonly reason: string }>): string =>
-  Result.isFailure(result) ? result.failure.reason : ''
-
 describe('a SQL target asks of a transition what Sql.toUpdate asks (#718)', () => {
   it.each(['sqlite', 'postgres'] as const)(
     'reports the refused write with toUpdate’s own reason, on %s',
     async dialect => {
       const report = await explain('WritesCall', Sql.target(dialect, { lowerings: sql }))
-      const refused = reasonOf(Sql.toUpdate('t', WritesCall, { by: 3 }, { dialect, foreign: sql }))
+      const lowered = Sql.toUpdate('t', WritesCall, { by: 3 }, { dialect, foreign: sql })
+      const refused = Result.isFailure(lowered) ? lowered.failure.message : ''
       expect(refused).toContain('may refuse where "ready718.twice@1" does')
       expect(report.supported).toBe(false)
       expect(report.unsupportedNodes).toEqual([

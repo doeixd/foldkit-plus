@@ -17,11 +17,11 @@ import type { Slice } from '../abstract/check.js'
 import { withinTime } from '../abstract/readers.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
-import { LowerUnsupportedError } from '../passes/error.js'
+import { explain, LowerUnsupportedError } from '../passes/error.js'
 import * as Pass from '../passes/pass.js'
 import * as Pipeline from '../passes/pipeline.js'
 import * as Target from '../passes/target.js'
-import { detailOf, lowering, z3LowerPass, z3TargetId, type Term, type Z3 } from './lower.js'
+import { lowering, z3LowerPass, z3TargetId, type Term, type Z3 } from './lower.js'
 import { shapeOf } from './shape.js'
 import { holdsOf, readModel, valid } from './witness.js'
 
@@ -374,7 +374,7 @@ const z3Backend: SolverBackend = {
   solve: problem =>
     z3Solve(problem).pipe(
       Effect.catchTag('LowerUnsupportedError', error => {
-        const detail = detailOf(error)
+        const detail = explain(error)
         return Effect.succeed(
           undecided(`z3 lowering unsupported: ${detail}`, 'unsupported', detail),
         )

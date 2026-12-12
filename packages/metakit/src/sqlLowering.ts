@@ -12,6 +12,7 @@ import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
 import { defaultFront, run as runFront } from './passes/front.js'
 import { present } from './schemaAdmits.js'
+import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import {
   type SqlDialect,
@@ -31,7 +32,6 @@ import {
   postgresArrayType,
   type SqlObserve,
   type SqlLowerer,
-  type SqlUnsupportedError,
   type LoweringContext,
 } from './sqlPieces.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
@@ -70,7 +70,6 @@ import { internalOps } from './sqlOperators.js'
 
 export {
   literal,
-  SqlUnsupportedError,
   type RelatedFold,
   type Sql,
   type SqlContext,
@@ -149,7 +148,7 @@ export const lowerPredicate = (
 /**
  * The SQL true where `node` refuses, for a place that would use the NULL a
  * refusal lowers to as a value (an aggregate, an `UPDATE`, an operation that
- * handles null itself): empty where it cannot refuse, and `SqlUnsupportedError`
+ * handles null itself): empty where it cannot refuse, and `LowerUnsupportedError`
  * naming it under `operator` where the lowering cannot tell.
  */
 export const lowerRefusal = (
@@ -167,7 +166,7 @@ export const lowerKept = (
   node: Node.Node,
   options: LoweringOptions,
   operator: string,
-): Result.Result<{ readonly value: Sql; readonly refused: Sql }, SqlUnsupportedError> => {
+): Result.Result<{ readonly value: Sql; readonly refused: Sql }, LowerUnsupportedError> => {
   const term = fronted(node)
   return Result.flatMap(lowerRefusal(term, options, operator), refused =>
     Result.map(
@@ -196,7 +195,7 @@ const isStructPath = (node: Node.Node): boolean =>
 const oneKind = (
   operator: string,
   arms: ReadonlyArray<Node.Node>,
-): Result.Result<void, SqlUnsupportedError> => {
+): Result.Result<void, LowerUnsupportedError> => {
   const nonNull = arms.map(armKind).filter(kind => kind !== 'null')
   const hasList = nonNull.some(kind => kind.startsWith('list:'))
   const kinds = new Set(
@@ -404,10 +403,10 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
       Path: ({ segments, bound, ast }) => {
         if (bound !== undefined) {
           if (!Option.exists(body, binder => binder === bound)) {
-            return unsupported('a read of an element bound outside the body being lowered')
+            return unsupported('a read of an element bound outside the body being lowered', current)
           }
           if (segments.length === 0) {
-            return unsupported('cannot lower a whole related row to a single SQL column')
+            return unsupported('cannot lower a whole related row to a single SQL column', current)
           }
           if (segments.some(segment => POSITION.test(segment))) {
             return unsupported(
@@ -415,7 +414,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
             )
           }
           return Option.exists(ast, holdsStruct)
-            ? unsupported(structRead(segments))
+            ? unsupported(structRead(segments), current)
             : Result.succeed(eachPiece(segments))
         }
         const rowPrefix = options.rowPrefix.segments
@@ -431,7 +430,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
         }
         const rel = segments.slice(rowPrefix.length)
         if (rel.length === 0)
-          return unsupported('cannot lower the whole row to a single SQL column')
+          return unsupported('cannot lower the whole row to a single SQL column', current)
         // A tuple's position (`pair.0`): the tuple is one column, held as a list is.
         if (rel.some(segment => POSITION.test(segment))) {
           return unsupported(
@@ -439,7 +438,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           )
         }
         return Option.exists(ast, holdsStruct)
-          ? unsupported(structRead(segments))
+          ? unsupported(structRead(segments), current)
           : Result.succeed(columnPiece(rel))
       },
       Call: ({ op, args }) => {
@@ -447,6 +446,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
         if (!foreignCallArgsWithin(op, args)) {
           return unsupported(
             `${Node.foreignName(op)}: an argument of it is not known to be within its argument Schema`,
+            current,
           )
         }
         const call = (inner: LoweringContext): Lowered => {
@@ -505,10 +505,10 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           lowerMatch(checkedOn, cases, otherwise, observe, ctx),
         )
       },
-      Opaque: ({ name }) => unsupported(`cannot lower opaque term "${name}" to SQL`),
+      Opaque: ({ name }) => unsupported(`cannot lower opaque term "${name}" to SQL`, current),
       Rows: rows =>
         Option.isSome(body)
-          ? unsupported('nested rows are not lowered to SQL')
+          ? unsupported('nested rows are not lowered to SQL', current)
           : lowerRows(rows, ctx),
     })
   }
@@ -559,7 +559,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   }
   const checkedWhereResult: Result.Result<
     Option.Option<CheckedNode<'boolean'>>,
-    SqlUnsupportedError
+    LowerUnsupportedError
   > = Option.match(rows.where, {
     onNone: () => Result.succeed(Option.none()),
     onSome: where => Result.map(checkArgDomain('rows.where', where, 'boolean'), Option.some),
@@ -621,10 +621,10 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
     )
   }
   return Result.flatMap(lowerPart(rows.value, 'value', valueCheck.success), rawValue => {
-    const normalizedValue: Result.Result<Option.Option<Sql>, SqlUnsupportedError> = related.fold ===
-      'reduce' &&
-    Option.isSome(rows.value) &&
-    Option.isSome(rawValue)
+    const normalizedValue: Result.Result<
+      Option.Option<Sql>,
+      LowerUnsupportedError
+    > = related.fold === 'reduce' && Option.isSome(rows.value) && Option.isSome(rawValue)
       ? Result.map(
           normalizeNegativeZero(ctx.dialect, rows.value.value, rawValue.value, {
             targetAst: Option.fromUndefinedOr(related.op?.args?.[1]?.ast),

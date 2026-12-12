@@ -45,10 +45,6 @@ export const z3LowerPass: PassMeta = { id: 'metakit.z3.lower', version: 1 }
 export const unsupported = (detail: string, node?: Node.Node): LowerUnsupportedError =>
   refusal(z3TargetId, z3LowerPass, detail, { node })
 
-/** What the refusal says, as an undecided proof's reason gives it. */
-export const detailOf = (error: LowerUnsupportedError): string =>
-  error.parts.map(part => part.detail).join('; ')
-
 /** The solver's name for a read of the environment; a read of a fold's element is not lowered. */
 export const readName = (path: Node.PathNode): string => {
   if (path.bound !== undefined) throw unsupported("a read of a fold's element", path)

@@ -9,6 +9,7 @@ import * as Operation from '@doeixd/metakit/operation'
 import * as OperationSql from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
+import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 
 const MAX = Number.MAX_SAFE_INTEGER
 const PAST_SAFE = MAX + 1
@@ -237,9 +238,9 @@ describe('SQL refusal at absorbing positions', () => {
     dialect => {
       const expr = Eq.is(Opt.getOrElse(addForeign(r.n, 1), 0), 0)
       const error = Result.getOrThrow(Result.flip(Sql.toWhere(expr, relationOpts(dialect))))
-      expect(error).toBeInstanceOf(Sql.SqlUnsupportedError)
-      expect(error.reason).toContain('null.coalesce')
-      expect(error.reason).toContain('test.d24.add@1')
+      expect(error).toBeInstanceOf(LowerUnsupportedError)
+      expect(error.message).toContain('null.coalesce')
+      expect(error.message).toContain('test.d24.add@1')
     },
   )
   it('keeps UPDATE SET in value context (does not refuse SET itself) while guarding UPDATE when', () => {

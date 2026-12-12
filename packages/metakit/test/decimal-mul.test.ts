@@ -424,7 +424,9 @@ describe('SQL lowering refuses by name what it cannot state exactly', () => {
     const loose = Sql.toWhere(
       Expr.in({ row: Loose }, ({ row }) => Ord.gt(Num.mulScaled(row.a, row.b, { shift: 2 }), 0)),
     )
-    expect(Result.isFailure(loose) && loose.failure.reason).toMatch(/num\.mulScaled needs operands/)
+    expect(Result.isFailure(loose) && loose.failure.message).toMatch(
+      /num\.mulScaled needs operands/,
+    )
   })
 
   it('lowers a product of products', () => {
@@ -440,7 +442,7 @@ describe('SQL lowering refuses by name what it cannot state exactly', () => {
     const bad = Sql.toWhere(
       Ord.gt(withShift(Node.Path({ segments: ['a'], ast: Option.none() })), 0),
     )
-    expect(Result.isFailure(bad) && bad.failure.reason).toMatch(/shift is not a literal/)
+    expect(Result.isFailure(bad) && bad.failure.message).toMatch(/shift is not a literal/)
   })
 })
 

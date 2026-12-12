@@ -192,11 +192,12 @@ describe('Machine.each is substitution', () => {
       const input = { id: 'a', name: 'n', note: 'x' }
       const lifted = Sql.toUpdate('carts', placed[tag] as never, input as never)
       const hand = Sql.toUpdate('carts', HandCart.transitions[tag] as never, input as never)
-      // Both are answered alike: by the same statement, or by the same reason it cannot be written.
+      // Both are answered alike: by the same statement, or both refused. The refusals may name
+      // different parts: `Add`'s lifted fold is refused before the keyed list it writes.
       expect(
-        Result.match(lifted, { onSuccess: sql => sql, onFailure: error => error.message }),
+        Result.match(lifted, { onSuccess: sql => sql, onFailure: error => error._tag }),
         tag,
-      ).toEqual(Result.match(hand, { onSuccess: sql => sql, onFailure: error => error.message }))
+      ).toEqual(Result.match(hand, { onSuccess: sql => sql, onFailure: error => error._tag }))
       const [proved, written] = await Effect.runPromise(
         Effect.all([
           Prove.transition(Cart, placed[tag] as never),

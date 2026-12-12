@@ -438,7 +438,7 @@ describe('H3: Postgres -0 normalization covers updates, whole-struct writes, rel
     const phaseFUntyped = Path.compose(P.phase, Path.make<StateType['phase'], number | null>(['f']))
     const untypedRes = Sql.toValue(phaseFUntyped, { dialect: 'postgres' })
     expect(Result.isFailure(untypedRes)).toBe(true)
-    if (Result.isFailure(untypedRes)) expect(untypedRes.failure._tag).toBe('SqlUnsupportedError')
+    if (Result.isFailure(untypedRes)) expect(untypedRes.failure._tag).toBe('LowerUnsupportedError')
 
     // Untyped Path.of -> refused on Postgres Sql.toValue
     const bareUntyped = Path.of<{ readonly row: { readonly f: number } }>().row.f

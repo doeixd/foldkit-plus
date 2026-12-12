@@ -4,15 +4,10 @@
  * `@doeixd/metakit/aggregates/sql` write.
  */
 import { Option, Result } from 'effect'
+import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
-import {
-  literal,
-  SqlUnsupportedError,
-  type Sql,
-  type SqlDialect,
-  type SqlPiece,
-} from './sqlLowering.js'
-import { matchSqlPiece, sqliteCollation, unsupported } from './sqlPieces.js'
+import { literal, type Sql, type SqlDialect, type SqlPiece } from './sqlLowering.js'
+import { matchSqlPiece, sqliteCollation, unsupported, unsupportedError } from './sqlPieces.js'
 import {
   bound,
   columnNames,
@@ -104,7 +99,7 @@ export const renderer = <D extends SqlDialect>(options: {
       readonly alias: string
       readonly column: ReturnType<typeof columnNames>
     },
-  ): Result.Result<string, SqlUnsupportedError> => {
+  ): Result.Result<string, LowerUnsupportedError> => {
     let text = ''
     for (const piece of sql) {
       const part = matchSqlPiece(piece, {
@@ -130,9 +125,7 @@ export const renderer = <D extends SqlDialect>(options: {
           ),
         Each: ({ segments }) =>
           related === undefined
-            ? Result.fail(
-                new SqlUnsupportedError({ reason: 'a related row is read outside its rows' }),
-              )
+            ? Result.fail(unsupportedError('a related row is read outside its rows'))
             : Result.map(related.column(segments), col => `${quoteIdent(related.alias)}.${col}`),
         Rows: piece => renderRows(piece, render),
       })
@@ -149,21 +142,17 @@ export const renderer = <D extends SqlDialect>(options: {
         readonly alias: string
         readonly column: ReturnType<typeof columnNames>
       },
-    ) => Result.Result<string, SqlUnsupportedError>,
-  ): Result.Result<string, SqlUnsupportedError> => {
+    ) => Result.Result<string, LowerUnsupportedError>,
+  ): Result.Result<string, LowerUnsupportedError> => {
     const outer = options.table
     if (piece.of.length > 0) {
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `rows related to a row reached through "${piece.of.join('.')}"`,
-        }),
+        unsupportedError(`rows related to a row reached through "${piece.of.join('.')}"`),
       )
     }
     if (outer === undefined) {
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `rows related through ${piece.relation} need the table they point at`,
-        }),
+        unsupportedError(`rows related through ${piece.relation} need the table they point at`),
       )
     }
     return Result.flatMap(relationSql(relations, piece.relation), related => {
@@ -178,9 +167,9 @@ export const renderer = <D extends SqlDialect>(options: {
             : [related.key]
       if (fkCols.length !== pkCols.length) {
         return Result.fail(
-          new SqlUnsupportedError({
-            reason: `relation ${piece.relation} foreignKey (${fkCols.length}) and key (${pkCols.length}) column counts differ`,
-          }),
+          unsupportedError(
+            `relation ${piece.relation} foreignKey (${fkCols.length}) and key (${pkCols.length}) column counts differ`,
+          ),
         )
       }
       const eqOp = `${sqliteCollation(options.dialect)} = `
@@ -205,7 +194,7 @@ export const renderer = <D extends SqlDialect>(options: {
       // parameters in left-to-right text order, matching `(SELECT CASE WHEN COUNT("v") = 0 THEN
       // id ELSE agg("v") END FROM (SELECT value AS "v" FROM ... WHERE filter) AS "__reduce")`.
       const reduced = piece.fold === 'reduce'
-      const aggregate = (): Result.Result<Option.Option<string>, SqlUnsupportedError> => {
+      const aggregate = (): Result.Result<Option.Option<string>, LowerUnsupportedError> => {
         const op = piece.op
         if (!reduced || op === undefined) return Result.succeed(Option.none())
         if (Option.isNone(piece.value)) {

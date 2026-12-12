@@ -93,7 +93,7 @@ describe("SQL's update refuses and writes as the step does", () => {
         const why = Result.match(lowered, {
           onSuccess: () => 'lowered',
           onFailure: failure =>
-            failure instanceof Transition.Refused ? failure.why._tag : failure.reason,
+            failure instanceof Transition.Refused ? failure.why._tag : failure.message,
         })
         expect({ name, why }).toEqual({ name, why: atLowering })
         continue

@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Eq, Expr, Opt, Path } from '@doeixd/metakit'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
+import { reasonOf } from './support/refusal.js'
 
 const Row = Schema.Struct({
   id: Schema.Int,
@@ -70,9 +71,6 @@ const idsWhere = async (
       : (lite.prepare(text).all(...(lowered.params as Array<never>)) as Array<{ id: number }>)
   return found.map(each => each.id)
 }
-
-const reasonOf = (lowered: Result.Result<unknown, { readonly reason: string }>): string =>
-  Result.isFailure(lowered) ? lowered.failure.reason : ''
 
 describe('a struct-valued path in SQL (#710)', () => {
   describe.each(dialects)('%s', dialect => {

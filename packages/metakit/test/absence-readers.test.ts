@@ -178,7 +178,7 @@ describe('Sql presence and Option fields', () => {
     const unsupportedWhere = Sql.toWhere(unsupportedPred)
     expect(Result.isFailure(unsupportedWhere)).toBe(true)
     if (Result.isFailure(unsupportedWhere)) {
-      expect(unsupportedWhere.failure._tag).toBe('SqlUnsupportedError')
+      expect(unsupportedWhere.failure._tag).toBe('LowerUnsupportedError')
     }
   })
 
@@ -215,8 +215,8 @@ describe('Sql presence and Option fields', () => {
     const refusedUpd = Sql.toUpdate('items', WriteInsideOption, { n: 5 })
     expect(Result.isFailure(refusedUpd)).toBe(true)
     if (Result.isFailure(refusedUpd)) {
-      expect(refusedUpd.failure._tag).toBe('SqlUnsupportedError')
-      expect(refusedUpd.failure.reason).toContain('inside the Option')
+      expect(refusedUpd.failure._tag).toBe('LowerUnsupportedError')
+      expect(refusedUpd.failure.message).toContain('inside the Option')
     }
   })
 })

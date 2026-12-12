@@ -8,7 +8,8 @@ import { absenceOf } from './build.js'
 import * as Node from './node.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
-import { unsupported, type SqlUnsupportedError } from './sqlPieces.js'
+import type { LowerUnsupportedError } from './passes/error.js'
+import { unsupported } from './sqlPieces.js'
 import { taggedUnion } from './variantWrite.js'
 
 export const mayHoldNoValue = (ast: SchemaAST.AST): boolean => absenceOf(ast).mayBeAbsent
@@ -77,7 +78,7 @@ export const presence = (
  * What `isNull` reads of `node`: a struct's presence column where `node` reads
  * a struct, since the row has no column of the struct; `node` itself otherwise.
  */
-export const nullTestOf = (node: Node.Node): Result.Result<Node.Node, SqlUnsupportedError> => {
+export const nullTestOf = (node: Node.Node): Result.Result<Node.Node, LowerUnsupportedError> => {
   if (!Node.$is('Path')(node) || Option.isNone(node.ast)) return Result.succeed(node)
   const ast = node.ast.value
   if (Option.isNone(fieldsOf(ast)) && !present(ast).some(SchemaAST.isObjects)) {

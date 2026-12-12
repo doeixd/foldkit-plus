@@ -120,8 +120,8 @@ describe('W2 r4 finding A: SQL empty-list eq.among with a refusing needle', () =
       const lowered = Sql.toWhere(expr, { dialect })
       expect(Result.isFailure(lowered)).toBe(true)
       if (Result.isFailure(lowered)) {
-        expect(lowered.failure.reason).toContain('eq.among')
-        expect(lowered.failure.reason).toContain('w2r4.custom')
+        expect(lowered.failure.message).toContain('eq.among')
+        expect(lowered.failure.message).toContain('w2r4.custom')
       }
     }
   })

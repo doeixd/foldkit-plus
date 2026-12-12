@@ -84,7 +84,7 @@ describe('H6: Sql.toUpdate and Drizzle.toUpdate refuse writes inside NullOr/Unde
       const sqlRes = Sql.toUpdate('h6_tbl', WriteNullOrOpt, { v: 99 }, { dialect })
       expect(Result.isFailure(sqlRes)).toBe(true)
       if (Result.isFailure(sqlRes)) {
-        expect(sqlRes.failure._tag).toBe('SqlUnsupportedError')
+        expect(sqlRes.failure._tag).toBe('LowerUnsupportedError')
       }
       const drRes = Drizzle.toUpdate(
         WriteNullOrOpt,
@@ -94,7 +94,7 @@ describe('H6: Sql.toUpdate and Drizzle.toUpdate refuse writes inside NullOr/Unde
       )
       expect(Result.isFailure(drRes)).toBe(true)
       if (Result.isFailure(drRes)) {
-        expect(drRes.failure._tag).toBe('SqlUnsupportedError')
+        expect(drRes.failure._tag).toBe('LowerUnsupportedError')
       }
     }
   })
@@ -114,7 +114,7 @@ describe('H6: Sql.toUpdate and Drizzle.toUpdate refuse writes inside NullOr/Unde
       const sqlRes = Sql.toUpdate('h6_tbl', WriteUndefinedOrOpt, { v: 99 }, { dialect })
       expect(Result.isFailure(sqlRes)).toBe(true)
       if (Result.isFailure(sqlRes)) {
-        expect(sqlRes.failure._tag).toBe('SqlUnsupportedError')
+        expect(sqlRes.failure._tag).toBe('LowerUnsupportedError')
       }
       const drRes = Drizzle.toUpdate(
         WriteUndefinedOrOpt,
@@ -124,7 +124,7 @@ describe('H6: Sql.toUpdate and Drizzle.toUpdate refuse writes inside NullOr/Unde
       )
       expect(Result.isFailure(drRes)).toBe(true)
       if (Result.isFailure(drRes)) {
-        expect(drRes.failure._tag).toBe('SqlUnsupportedError')
+        expect(drRes.failure._tag).toBe('LowerUnsupportedError')
       }
     }
   })
@@ -283,14 +283,14 @@ describe('H8: wholeColumns refuses union shared struct fields with variant-speci
         const sqlRes = Sql.toUpdate('h8_tbl', transition, {}, { dialect })
         expect(Result.isFailure(sqlRes)).toBe(true)
         if (Result.isFailure(sqlRes)) {
-          expect(sqlRes.failure._tag).toBe('SqlUnsupportedError')
+          expect(sqlRes.failure._tag).toBe('LowerUnsupportedError')
         }
         const drRes = Drizzle.toUpdate(transition, {}, dialect === 'postgres' ? pgTbl : sqTbl, {
           dialect,
         })
         expect(Result.isFailure(drRes)).toBe(true)
         if (Result.isFailure(drRes)) {
-          expect(drRes.failure._tag).toBe('SqlUnsupportedError')
+          expect(drRes.failure._tag).toBe('LowerUnsupportedError')
         }
       }
     }
@@ -1184,7 +1184,7 @@ describe('H11: oneKind refuses all-empty-list conditionals whose element type SQ
         const res = Sql.toValue(expr, { dialect })
         expect(Result.isFailure(res)).toBe(true)
         if (Result.isFailure(res)) {
-          expect(res.failure._tag).toBe('SqlUnsupportedError')
+          expect(res.failure._tag).toBe('LowerUnsupportedError')
         }
       }
       expect(Result.isSuccess(Sql.toValue(typedIf, { dialect }))).toBe(true)

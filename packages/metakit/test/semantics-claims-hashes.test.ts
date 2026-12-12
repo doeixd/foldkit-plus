@@ -1633,8 +1633,8 @@ describe('§5 kept evidence', () => {
             Effect.provide(Layer.provide(Artifact.EvidenceStore.layer, store)),
           ),
         )
-      expect(await attempt()).toMatchObject({ _tag: 'SqlUnsupportedError' })
-      expect(await attempt()).toMatchObject({ _tag: 'SqlUnsupportedError' })
+      expect(await attempt()).toMatchObject({ _tag: 'LowerUnsupportedError' })
+      expect(await attempt()).toMatchObject({ _tag: 'LowerUnsupportedError' })
       expect(written).toEqual([])
     })
 

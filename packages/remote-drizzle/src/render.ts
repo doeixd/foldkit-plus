@@ -17,13 +17,8 @@ import {
 } from 'foldkit-entity'
 import { type Reading, type RelatedSlot } from 'foldkit-entity/lowering'
 import { Node, Path } from '@doeixd/metakit'
-import {
-  lowerNode,
-  relatedSubquery,
-  SqlPiece,
-  type Sql,
-  type SqlUnsupportedError,
-} from '@doeixd/metakit/sql'
+import type { LowerUnsupportedError } from '@doeixd/metakit/pass'
+import { lowerNode, relatedSubquery, SqlPiece, type Sql } from '@doeixd/metakit/sql'
 import { collatedColumn } from './cursor.js'
 import { collated, collatedInfo, columnFirst, pastRow, typed, typedNumber } from './rewrites.js'
 import { walk, rewrite } from './nodes.js'
@@ -61,9 +56,9 @@ export interface Frame {
 
 type ValueCast = Extract<SqlPiece, { readonly _tag: 'Value' }>['cast']
 
-const unwrap = <A>(result: Result.Result<A, SqlUnsupportedError>, subject: string): A => {
+const unwrap = <A>(result: Result.Result<A, LowerUnsupportedError>, subject: string): A => {
   if (Result.isFailure(result)) {
-    throw new QueryCompileError(`${subject}: ${result.failure.reason}`)
+    throw new QueryCompileError(`${subject}: ${result.failure.message}`)
   }
   return result.success
 }

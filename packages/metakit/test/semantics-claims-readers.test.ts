@@ -431,9 +431,9 @@ describe('§2 the reader matrix', () => {
   it('Arr & Sets ops: an unsupported one is refused loudly, in both dialects', () => {
     for (const dialect of ['postgres', 'sqlite'] as const) {
       const refused = Sql.toValue(Arr.at(lists.xs, 0), { dialect })
-      expect(Result.isFailure(refused) && refused.failure._tag).toBe('SqlUnsupportedError')
+      expect(Result.isFailure(refused) && refused.failure._tag).toBe('LowerUnsupportedError')
       const union = Sql.toWhere(Ord.gt(Arr.count(Sets.union(lists.xs, lists.ys)), 1), { dialect })
-      expect(Result.isFailure(union) && union.failure._tag).toBe('SqlUnsupportedError')
+      expect(Result.isFailure(union) && union.failure._tag).toBe('LowerUnsupportedError')
     }
   })
 
@@ -485,7 +485,7 @@ describe('§2 the reader matrix', () => {
         Arr.any(lists.xs, x => Ord.gt(x, 1)),
         { dialect },
       )
-      expect(Result.isFailure(refused) && refused.failure._tag).toBe('SqlUnsupportedError')
+      expect(Result.isFailure(refused) && refused.failure._tag).toBe('LowerUnsupportedError')
     }
   })
 
@@ -547,7 +547,7 @@ describe('§2 the reader matrix', () => {
       })
       expect(Result.isSuccess(lowered)).toBe(true)
       const bare = Sql.toWhere(Ord.gt(Pure(n), 1), { dialect, rowPrefix: Path.root() })
-      expect(Result.isFailure(bare) && bare.failure._tag).toBe('SqlUnsupportedError')
+      expect(Result.isFailure(bare) && bare.failure._tag).toBe('LowerUnsupportedError')
     }
   })
 
@@ -570,7 +570,7 @@ describe('§2 the reader matrix', () => {
   it('Opaque: PostgreSQL and SQLite refuse it as not portable', () => {
     for (const dialect of ['postgres', 'sqlite'] as const) {
       const refused = Sql.toWhere(opaque, { dialect, rowPrefix: Path.root() })
-      expect(Result.isFailure(refused) && refused.failure._tag).toBe('SqlUnsupportedError')
+      expect(Result.isFailure(refused) && refused.failure._tag).toBe('LowerUnsupportedError')
     }
   })
 

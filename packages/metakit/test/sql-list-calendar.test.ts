@@ -215,7 +215,7 @@ describe('a list of lists counts its lists, not their cells', () => {
       const lowered = Sql.toValue(expr, { dialect: 'postgres' })
       expect(Result.isFailure(lowered), Expr.show(expr)).toBe(true)
       if (Result.isFailure(lowered)) {
-        expect(lowered.failure.reason).toContain('Postgres arrays drop empty inner lists')
+        expect(lowered.failure.message).toContain('Postgres arrays drop empty inner lists')
       }
     }
   })

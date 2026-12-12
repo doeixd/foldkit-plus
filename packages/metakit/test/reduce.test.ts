@@ -251,7 +251,7 @@ describe('Arr.reduce', () => {
     })
     expect(Result.isFailure(sqlite)).toBe(true)
     if (Result.isFailure(sqlite)) {
-      expect(sqlite.failure.reason).toContain(
+      expect(sqlite.failure.message).toContain(
         'Arr.reduce over "flags.or@1" has no sqlite aggregate',
       )
     }

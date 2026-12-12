@@ -3,51 +3,34 @@
  * `CHECK`, a boolean expression as a `WHERE` predicate with its parameters,
  * and a transition as a guarded `UPDATE`.
  *
- * The lowering itself is `sqlLowering.ts`, which `@doeixd/metakit/drizzle` renders
- * too; this module renders its pieces as text.
+ * Each runs one of the SQL target's pipelines (`sqlPipeline.ts`, `sqlTarget`):
+ * the lowering itself is `sqlLowering.ts`, which `@doeixd/metakit/drizzle`
+ * renders too. A part SQL cannot lower is a `LowerUnsupportedError`
+ * (`@doeixd/metakit/pass`).
  */
 import { Data, Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
 import { fieldOf } from './fieldSelector.js'
-import type * as Path from './path.js'
-import type { ForeignLowerings } from './operationSql.js'
-import {
-  defaultRowPrefix,
-  literal,
-  type Sql,
-  type SqlDialect,
-  type SqlPiece as SqlPieceType,
-  type SqlUnsupportedError,
-} from './sqlLowering.js'
-import { normalizeNegativeZero } from './sqlBuilders.js'
-import { castPostgresArrayValue, columnPiece, q, sqliteCollation } from './sqlPieces.js'
-import {
-  lowerCheckExact,
-  lowerUpdate,
-  lowerWhere,
-  lowerWherePredicate,
-  namingTransition,
-  totalUnder,
-  updateGuard,
-  updateProblem,
-  type ClaimOptions,
-} from './sqlStatements.js'
 import type { ReadinessTarget } from './languageReadiness.js'
+import type { ForeignLowerings } from './operationSql.js'
+import type { LowerUnsupportedError } from './passes/error.js'
+import * as Pipeline from './passes/pipeline.js'
+import type * as Path from './path.js'
+import type { SqlDialect, SqlPiece as SqlPieceType } from './sqlLowering.js'
 import {
-  defaultColumn,
-  quoteIdent,
-  renderer,
-  type ColumnName,
-  type RelationTables,
-  type SqlFragment,
-} from './sqlText.js'
+  sqlCheckPipeline,
+  sqlExprPipeline,
+  sqlStepPipeline,
+  type SqlOptions,
+} from './sqlPipeline.js'
+import { totalUnder, updateProblem, type ClaimOptions } from './sqlStatements.js'
+import { defaultColumn, type ColumnName, type SqlFragment } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
 
 export {
   lowerNode,
   sqlOps,
-  SqlUnsupportedError,
   type RelatedFold,
   type Sql,
   type SqlContext,
@@ -61,35 +44,7 @@ export { relatedSubquery } from './sqlRender.js'
 export type { ColumnName, RelationTable, RelationTables, SqlFragment, SqlParam } from './sqlText.js'
 export type { ClaimOptions } from './sqlStatements.js'
 export { toKeyedTable, toKeyedUpdate, toKeyWhere, type KeyedSqlTable } from './sqlKeyed.js'
-
-/**
- * The dialect `options` names, `postgres` where it names none.
- * cast: `D` is inferred from `options.dialect`, and defaults to `postgres` where it is absent.
- */
-const dialectOf = <D extends SqlDialect>(options?: { readonly dialect?: D }): D =>
-  (options?.dialect ?? 'postgres') as D
-
-export interface SqlOptions<D extends SqlDialect = SqlDialect> {
-  /** Default `postgres`; it also types what the statement binds (`SqlParam`). */
-  readonly dialect?: D
-  /**
-   * The slice of the environment that is the row: a path under it is a
-   * column, any other must be given in `env`. Default `row`; `Path.root()`
-   * reads every path as a column.
-   */
-  readonly rowPrefix?: Path.AnyPath
-  readonly column?: ColumnName
-  readonly env?: Readonly<Record<string, unknown>>
-  /**
-   * The SQL of each foreign operation called, from `lowerings(...)` in
-   * `@doeixd/metakit/operation/sql`; a call it has no lowering of for the
-   * dialect is refused by its `id@version`.
-   */
-  readonly foreign?: ForeignLowerings
-  /** The table of the row the predicate is asked of, which a subquery over its related rows names. */
-  readonly table?: string
-  readonly relations?: RelationTables
-}
+export { sqlTarget, type SqlOptions } from './sqlPipeline.js'
 
 /**
  * A SQL target for `Language.readiness` and `Tooling.explain` that also asks
@@ -109,7 +64,7 @@ export const target = (
     dialect,
     ...(options?.lowerings === undefined ? {} : { lowerings: options.lowerings }),
     update: transition =>
-      Option.map(updateProblem(transition, dialect, total), ({ reason }) => reason),
+      Option.map(updateProblem(transition, dialect, total), error => error.message),
   }
 }
 
@@ -129,17 +84,12 @@ export interface SqlCheck {
 export const toCheckExact = <S extends Schema.Top>(
   schema: S,
   options?: { readonly dialect?: SqlDialect; readonly column?: ColumnName },
-): Result.Result<SqlCheck, SqlUnsupportedError> => {
-  const dialect = options?.dialect ?? 'postgres'
-  const { render } = renderer({
-    dialect,
+): Result.Result<SqlCheck, LowerUnsupportedError> =>
+  Pipeline.runSync(sqlCheckPipeline, {
+    schema,
+    dialect: options?.dialect ?? 'postgres',
     column: options?.column ?? defaultColumn,
-    inline: true,
   })
-  return Result.flatMap(lowerCheckExact(schema, dialect), ({ sql, omitted }) =>
-    Result.map(render(sql), clause => ({ sql: `CHECK (${clause})`, omitted })),
-  )
-}
 
 /**
  * Every rule of `schema` as a SQL `CHECK (...)` clause. The check fails where
@@ -149,18 +99,18 @@ export const toCheckExact = <S extends Schema.Top>(
 export const toCheck = <S extends Schema.Top>(
   schema: S,
   options?: { readonly dialect?: SqlDialect; readonly column?: ColumnName },
-): Result.Result<string, SqlUnsupportedError> =>
+): Result.Result<string, LowerUnsupportedError> =>
   Result.map(toCheckExact(schema, options), ({ sql }) => sql)
 
 /**
  * A boolean `Expr` as a parameterized SQL `WHERE` predicate. Only true keeps
  * a row. Where an enclosing operator could read refusal as a value, lowering
- * tests for refusal or names the operand in `SqlUnsupportedError`.
+ * tests for refusal or names the operand in `LowerUnsupportedError`.
  */
 export const toWhere = <Env, D extends SqlDialect = 'postgres'>(
   expr: Expr.Expr<Env, boolean | null>,
   options?: SqlOptions<D>,
-): Result.Result<SqlFragment<D>, SqlUnsupportedError> => fragment(expr, options, 'truth')
+): Result.Result<SqlFragment<D>, LowerUnsupportedError> => fragment(expr, options, 'truth')
 
 /**
  * An `Expr` as a parameterized SQL value, for a `SELECT` list: null is
@@ -176,47 +126,18 @@ export const toWhere = <Env, D extends SqlDialect = 'postgres'>(
 export const toValue = <Env, D extends SqlDialect = 'postgres'>(
   expr: Expr.Expr<Env, unknown>,
   options?: SqlOptions<D>,
-): Result.Result<SqlFragment<D>, SqlUnsupportedError> => fragment(expr, options, 'value')
+): Result.Result<SqlFragment<D>, LowerUnsupportedError> => fragment(expr, options, 'value')
 
+// cast: the pipeline binds the parameters of `options.dialect`, which is `D` (`postgres` where absent).
 const fragment = <Env, D extends SqlDialect>(
   expr: Expr.Expr<Env, unknown>,
   options: SqlOptions<D> | undefined,
   observe: 'truth' | 'value',
-): Result.Result<SqlFragment<D>, SqlUnsupportedError> => {
-  const dialect = dialectOf(options)
-  const { params, render } = renderer({
-    dialect,
-    column: options?.column ?? defaultColumn,
-    inline: false,
-    foreign: options?.foreign,
-    table: options?.table,
-    relations: options?.relations,
-  })
-  const lowered =
-    observe === 'truth'
-      ? lowerWherePredicate(expr, {
-          dialect,
-          rowPrefix: options?.rowPrefix ?? defaultRowPrefix,
-          env: options?.env,
-        })
-      : lowerWhere(expr, {
-          dialect,
-          rowPrefix: options?.rowPrefix ?? defaultRowPrefix,
-          env: options?.env,
-          observe,
-        })
-  const finalized = Result.flatMap(lowered, sql => {
-    if (observe !== 'value' || dialect !== 'postgres') return Result.succeed(sql)
-    const arrayCast = castPostgresArrayValue(sql)
-    if (Option.isSome(arrayCast)) return arrayCast.value
-    // Postgres `DOUBLE PRECISION` keeps `-0.0`; normalize non-integer numeric values and refuse unknown kinds.
-    return normalizeNegativeZero(dialect, expr.node, sql, { context: 'Sql.toValue' })
-  })
-  return Result.map(
-    Result.flatMap(finalized, sql => render(sql)),
-    text => ({ text, params }),
-  )
-}
+): Result.Result<SqlFragment<D>, LowerUnsupportedError> =>
+  Pipeline.runSync(sqlExprPipeline, { node: expr.node, options, observe }) as Result.Result<
+    SqlFragment<D>,
+    LowerUnsupportedError
+  >
 
 /**
  * A `Transition` and one `input` as a guarded, parameterized SQL `UPDATE` of
@@ -227,13 +148,13 @@ const fragment = <Env, D extends SqlDialect>(
  * value }`, a null value the row whose key is null), written as the column
  * `column` names for it. A write under a struct that may hold null refuses the
  * step where it does, told by a field under it that is never null otherwise;
- * a struct with no such field, or a write inside an `Option`, is
- * `SqlUnsupportedError`. An input the transition's input Schema refuses is
+ * a struct with no such field, or a write inside an `Option`, is a
+ * `LowerUnsupportedError`. An input the transition's input Schema refuses is
  * `Refused`. A written value that calls a custom operation is refused, since
  * SQL cannot tell where the operation refuses, unless `rewritePolicy` lets
  * the lowering read the operation's `total` claim (`ClaimOptions`).
- * Where `transition` is a machine's arm, a `SqlUnsupportedError`
- * names it: `the transition "ApiSpend": [metakit/sql] no sqlite lowering of …`.
+ * Where `transition` is a machine's arm, each part of the refusal is placed
+ * under it: `the transition "ApiSpend": no sqlite lowering of …`.
  */
 export const toUpdate = <
   State,
@@ -255,8 +176,7 @@ export const toUpdate = <
     }
     readonly foreign?: ForeignLowerings
   } & ClaimOptions,
-): Result.Result<SqlFragment<D>, SqlUnsupportedError | Refused> => {
-  const dialect = dialectOf(options)
+): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
   const key = Option.map(Option.fromUndefinedOr(options?.whereId), ({ field, value }) => ({
     field: fieldOf(
       Option.map(transition.stateSchema, schema => schema.ast),
@@ -265,42 +185,12 @@ export const toUpdate = <
     ),
     value,
   }))
-  const { params, column, render } = renderer({
-    dialect,
-    column: options?.column ?? defaultColumn,
-    inline: false,
-    foreign: options?.foreign,
-  })
-  const total = totalUnder(options?.rewritePolicy, options?.implementations)
-  const lowered = Result.flatMap(lowerUpdate(transition, input, dialect, total), update => {
-    const when = updateGuard(update)
-    const assignments: Array<string> = []
-    for (const [target, value] of update.sets) {
-      const name = column(target)
-      if (Result.isFailure(name)) return Result.fail(name.failure)
-      const rhs = render(value)
-      if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
-      assignments.push(`${name.success} = ${rhs.success}`)
-    }
-    const where: Result.Result<Sql, SqlUnsupportedError> = Option.match(key, {
-      onNone: () => Result.succeed(when),
-      // A key that holds null is the row's key as evaluation compares it, where null equals null.
-      onSome: ({ field, value }) =>
-        Result.map(
-          value === null || value === undefined
-            ? Result.succeed(q` IS NULL`)
-            : Result.map(
-                literal(value),
-                bound => q`${sqliteCollation(dialect, typeof value === 'string')} = ${bound}`,
-              ),
-          test => q`${columnPiece([field])}${test} AND ${when}`,
-        ),
-    })
-    if (Result.isFailure(where)) return Result.fail(where.failure)
-    return Result.map(render(where.success), predicate => ({
-      text: `UPDATE ${quoteIdent(table)} SET ${assignments.join(', ')} WHERE ${predicate}`,
-      params,
-    }))
-  })
-  return namingTransition(transition, lowered)
+  // cast: the pipeline binds the parameters of `options.dialect`, which is `D` (`postgres` where absent).
+  return Pipeline.runSync(sqlStepPipeline, {
+    table,
+    transition,
+    input,
+    key,
+    options,
+  }) as Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused>
 }

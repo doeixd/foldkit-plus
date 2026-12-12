@@ -293,7 +293,7 @@ describe('SQL', () => {
       nulls: 'strict',
     })
     const none = Sql.toWhere(isBig, { dialect: 'sqlite' })
-    expect(Result.isFailure(none) && none.failure.reason).toContain('app.double@1')
+    expect(Result.isFailure(none) && none.failure.message).toContain('app.double@1')
     const tables = [
       lowerings(),
       lowerings(lowering(DoubleNine, { sqlite: n => n })),
@@ -301,9 +301,9 @@ describe('SQL', () => {
     ]
     for (const foreign of tables) {
       const where = Sql.toWhere(isBig, { dialect: 'sqlite', foreign })
-      expect(Result.isFailure(where) && where.failure.reason).toContain('app.double@1')
+      expect(Result.isFailure(where) && where.failure.message).toContain('app.double@1')
       const drizzleWhere = Drizzle.toWhere(isBig, rows, { dialect: 'sqlite', foreign })
-      expect(Result.isFailure(drizzleWhere) && drizzleWhere.failure.reason).toContain(
+      expect(Result.isFailure(drizzleWhere) && drizzleWhere.failure.message).toContain(
         'app.double@1',
       )
     }

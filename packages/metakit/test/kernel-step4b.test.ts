@@ -129,7 +129,7 @@ describe('eq.equals and eq.among refuse NaN', () => {
   it.each(['postgres', 'sqlite'] as const)('and %s refuses to bind NaN', dialect => {
     for (const predicate of [Eq.equals($.x, NaN), Eq.among($.x, [NaN])]) {
       const where = Sql.toWhere(predicate, { dialect, rowPrefix: Path.root() })
-      expect(Result.isFailure(where) && where.failure.reason).toContain('non-finite')
+      expect(Result.isFailure(where) && where.failure.message).toContain('non-finite')
     }
   })
 })

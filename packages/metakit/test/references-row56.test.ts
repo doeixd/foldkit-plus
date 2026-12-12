@@ -54,9 +54,9 @@ describe('foreign lowerings', () => {
   it('refuse a call whose version only another version lowers', () => {
     const foreign = lowerings(lowering(doubleTwo, doubled))
     const where = Sql.toWhere(isBig, { dialect: 'sqlite', foreign })
-    expect(Result.isFailure(where) && where.failure.reason).toContain('app.double@1')
+    expect(Result.isFailure(where) && where.failure.message).toContain('app.double@1')
     const drizzleWhere = Drizzle.toWhere(isBig, rows, { dialect: 'sqlite', foreign })
-    expect(Result.isFailure(drizzleWhere) && drizzleWhere.failure.reason).toContain('app.double@1')
+    expect(Result.isFailure(drizzleWhere) && drizzleWhere.failure.message).toContain('app.double@1')
   })
 })
 

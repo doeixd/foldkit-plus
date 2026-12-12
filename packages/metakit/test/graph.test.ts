@@ -2,7 +2,7 @@ import { Option, Result, Schema } from 'effect'
 import { Eq, Expr, Opt, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
-import { queryReadiness } from '@doeixd/metakit/graph/readiness'
+import { queryReadiness, type QueryReadiness } from '@doeixd/metakit/graph/readiness'
 import * as Machine from '@doeixd/metakit/machine'
 import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
@@ -62,6 +62,12 @@ const AccountMachine = Machine.make({
     }),
   },
 })
+
+/** What each part of a readiness's refusal says, where it is not ready for one. */
+const details = <Env, A>(readiness: QueryReadiness<Env, A>) =>
+  readiness.ready
+    ? Option.none()
+    : Option.map(readiness.unsupported, error => error.parts.map(part => part.detail))
 
 describe('metakit/graph', () => {
   it('Graph.analyze computes exact affectedBy, deadBindings, and liveModelPaths without duplicates', () => {
@@ -256,12 +262,8 @@ describe('metakit/graph', () => {
         Expr.opaque({ name: 'custom', reads: [row.id] }, () => true),
       )
       const readiness = queryReadiness(custom, {})
-      expect(readiness).toEqual({
-        ready: false,
-        missing: Option.some([]),
-        unsupported: Option.some('cannot lower opaque term "custom" to SQL'),
-        residual: readiness.residual,
-      })
+      expect(readiness).toMatchObject({ ready: false, missing: Option.some([]) })
+      expect(details(readiness)).toEqual(Option.some(['cannot lower opaque term "custom" to SQL']))
       expect(Result.isFailure(Sql.toWhere(custom))).toBe(true)
     })
 
@@ -272,10 +274,10 @@ describe('metakit/graph', () => {
       const whole = queryReadiness(above, { params: { floor: 2 } })
       expect(whole.ready).toBe(true)
       const fraction = queryReadiness(above, { params: { floor: 2.5 } })
-      expect(!fraction.ready && fraction.unsupported).toEqual(
-        Option.some(
+      expect(details(fraction)).toEqual(
+        Option.some([
           'a fraction beside an integer column: declare the column a non-integer number, or scale the constant to an integer',
-        ),
+        ]),
       )
       expect(Result.isFailure(Sql.toWhere(above, { env: { params: { floor: 2.5 } } }))).toBe(true)
     })
@@ -308,11 +310,8 @@ describe('metakit/graph', () => {
         unsupported: Option.none(),
       })
       const unsupported = queryReadiness(filter, bound, { prepare: Sql.toWhere })
-      expect(unsupported).toMatchObject({
-        ready: false,
-        missing: Option.some([]),
-        unsupported: Option.some(expect.stringContaining('test.ahead@1')),
-      })
+      expect(unsupported).toMatchObject({ ready: false, missing: Option.some([]) })
+      expect(details(unsupported)).toEqual(Option.some([expect.stringContaining('test.ahead@1')]))
       expect(
         queryReadiness(filter, bound, {
           prepare: residual =>
@@ -338,11 +337,8 @@ describe('metakit/graph', () => {
           prepare: residual => Sql.toWhere(residual, { table: 'parents' }),
         },
       )
-      expect(noMapping).toMatchObject({
-        ready: false,
-        missing: Option.some([]),
-        unsupported: Option.some(expect.stringContaining('Child.parentId')),
-      })
+      expect(noMapping).toMatchObject({ ready: false, missing: Option.some([]) })
+      expect(details(noMapping)).toEqual(Option.some([expect.stringContaining('Child.parentId')]))
       expect(
         queryReadiness(
           filter,

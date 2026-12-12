@@ -137,8 +137,8 @@ describe('a write lifted along a path with no Schema is refused', () => {
     const lowered = Sql.toUpdate('lifted', lifted, { by: 5 })
     expect(
       Result.isFailure(lowered) &&
-        lowered.failure._tag === 'SqlUnsupportedError' &&
-        lowered.failure.reason,
+        lowered.failure._tag === 'LowerUnsupportedError' &&
+        lowered.failure.message,
     ).toMatch(/does not say whether "child" may hold no value/)
   })
 })
@@ -158,8 +158,8 @@ describe('whether a struct holds a value is read from a field under it', () => {
     const lowered = Sql.toValue(Opt.isNone(row.child))
     expect(
       Result.isFailure(lowered) &&
-        lowered.failure._tag === 'SqlUnsupportedError' &&
-        lowered.failure.reason,
+        lowered.failure._tag === 'LowerUnsupportedError' &&
+        lowered.failure.message,
     ).toMatch(/whether "row.child" holds no value/)
   })
 })

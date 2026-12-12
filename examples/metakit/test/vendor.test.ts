@@ -69,7 +69,7 @@ describe('a vendor operator in a lifted transition', () => {
 describe('compiled for SQLite', () => {
   const refusal = () => {
     const result = toUpdate('a', 2)
-    return Result.isFailure(result) ? result.failure.reason : ''
+    return Result.isFailure(result) ? result.failure.message : ''
   }
 
   it('is refused without the lowering, naming the operator and the target', () => {

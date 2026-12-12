@@ -1,6 +1,7 @@
 /** The SQL lowering of a fold over related rows: which relation it reads, and the status that carries a refusal out of it. */
 import { Option, Result } from 'effect'
 import * as Node from './node.js'
+import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import {
   isRelatedFold,
@@ -9,7 +10,6 @@ import {
   q,
   type Sql,
   type SqlPiece,
-  type SqlUnsupportedError,
   type LoweringContext,
 } from './sqlPieces.js'
 import { falseIfNull } from './sqlBuilders.js'
@@ -76,7 +76,7 @@ export const relatedRows = (
   rowPrefix: ReadonlyArray<string>,
 ): Result.Result<
   Pick<Extract<SqlPiece, { readonly _tag: 'Rows' }>, 'fold' | 'relation' | 'of' | 'op'>,
-  SqlUnsupportedError
+  LowerUnsupportedError
 > => {
   const refused = foldRefusal(rows)
   if (Option.isSome(refused)) return unsupported(refused.value)

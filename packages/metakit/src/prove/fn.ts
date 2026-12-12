@@ -16,8 +16,7 @@ import { coalesceOp, isNullOp } from '../ops/optOps.js'
 import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
-import { LowerUnsupportedError } from '../passes/error.js'
-import { detailOf } from './lower.js'
+import { explain, LowerUnsupportedError } from '../passes/error.js'
 import { shapeOf } from './shape.js'
 import { throughStore } from './evidence.js'
 import { DEFAULT_TIMEOUT_MS, refute, type Proof, type SolverUnavailableError } from './solve.js'
@@ -187,7 +186,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
     }
   } catch (error) {
     if (!(error instanceof LowerUnsupportedError)) throw error
-    const detail = detailOf(error)
+    const detail = explain(error)
     return Effect.succeed<Proof>(
       Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail })),
     )

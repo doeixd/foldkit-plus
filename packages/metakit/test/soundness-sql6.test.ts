@@ -172,7 +172,7 @@ describe('H2: SQL refuses a write under a union whose tags the database stores a
         ).toBe(true)
         const sql = Sql.toUpdate('r6_h2', tr, {}, { dialect })
         expect(Result.isFailure(sql), `Sql.toUpdate ${label}`).toBe(true)
-        if (Result.isFailure(sql)) expect(sql.failure.reason).toMatch(/stores as one/)
+        if (Result.isFailure(sql)) expect(sql.failure.message).toMatch(/stores as one/)
         expect(
           Result.isFailure(Drizzle.toUpdate(tr, {}, t, { dialect })),
           `Drizzle.toUpdate ${label}`,
@@ -231,7 +231,7 @@ describe('H3: an owned fold in an emit is refused, as everywhere else SQL meets 
         expect(Result.isFailure(Transition.step(tr, value, {})), `step ${label}`).toBe(true)
         const sql = Sql.toUpdate('r6_h3', tr, {}, { dialect })
         expect(Result.isFailure(sql), `Sql.toUpdate ${label}`).toBe(true)
-        if (Result.isFailure(sql)) expect(sql.failure.reason).toMatch(/Machine\.each/)
+        if (Result.isFailure(sql)) expect(sql.failure.message).toMatch(/Machine\.each/)
         expect(
           Result.isFailure(Drizzle.toUpdate(tr, {}, t, { dialect })),
           `Drizzle.toUpdate ${label}`,

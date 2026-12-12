@@ -14,7 +14,7 @@ import * as Relation from '../src/relation.js'
 import { lowering, lowerings, piece } from '../src/operationSql.js'
 import * as Sql from '../src/sql.js'
 import * as SqlStored from '../src/sqlStored.js'
-import { sqlCompiler, storedWith } from '../src/sqlStoredCompile.js'
+import { readerOf, sqlCompiler, storedWith } from '../src/sqlStoredCompile.js'
 
 const Account = Schema.Struct({
   id: Schema.String,
@@ -148,12 +148,22 @@ describe('SqlStored', () => {
     expect(results).toEqual([false, false, false, false, false, false])
   })
 
-  it('names the compiler by the package version', () => {
+  it('names the compiler by the package version, and each statement by its pipeline', () => {
     const pkg: { readonly version: string } = JSON.parse(
       readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
     )
     expect(PACKAGE_VERSION).toBe(pkg.version)
-    expect(sqlCompiler.version).toBe(`${pkg.version}+sql@1`)
+    expect(sqlCompiler.version).toBe(pkg.version)
+    expect(
+      (['check', 'where', 'value', 'update'] as const).map(
+        statement => readerOf(sqlCompiler, statement).version,
+      ),
+    ).toEqual([
+      `${pkg.version}+metakit.sql.lower@1`,
+      `${pkg.version}+metakit.front.sqlExpr@1->metakit.sql.lower@1`,
+      `${pkg.version}+metakit.front.sqlExpr@1->metakit.sql.lower@1`,
+      `${pkg.version}+metakit.sql.lower@1`,
+    ])
   })
 
   describe('a custom operation lowering', () => {

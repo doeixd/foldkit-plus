@@ -218,7 +218,7 @@ describe('queryReadiness conformance', () => {
         if (!onlyRow) failures.push(`${label}\nready, yet the residual reads ${show(reads)}`)
         const lowered = Sql.toWhere(answer.residual)
         if (Result.isFailure(lowered)) {
-          failures.push(`${label}\nready, yet lowering refuses: ${lowered.failure.reason}`)
+          failures.push(`${label}\nready, yet lowering refuses: ${lowered.failure.message}`)
         }
         // The residual reads no parameter, so any value of one it was not given is as good.
         const filled = { ...drawParams(random), ...given }

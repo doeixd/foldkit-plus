@@ -210,7 +210,7 @@ it('keeps a call with an integer or custom check that rulesOfExact cannot discha
   expect(expanded.node).toEqual(call.node)
   expect(Node.$is('Call')(expanded.node)).toBe(true)
   expect(Sql.toWhere(Ord.gt(expanded, 0))).toMatchObject({
-    failure: { reason: expect.stringContaining('test.fraction') },
+    failure: { parts: [{ detail: expect.stringContaining('test.fraction') }] },
   })
 
   const Even = Schema.Int.check(Schema.makeFilter(n => (n % 2 === 0 ? undefined : 'must be even')))
@@ -227,7 +227,7 @@ it('keeps a call with an integer or custom check that rulesOfExact cannot discha
   const evenExpanded = Operation.expandDerived(evenCall, [AddEven])
   expect(evenExpanded.node).toEqual(evenCall.node)
   expect(Sql.toWhere(Ord.gt(evenExpanded, 0))).toMatchObject({
-    failure: { reason: expect.stringContaining('test.addEven@1') },
+    failure: { parts: [{ detail: expect.stringContaining('test.addEven@1') }] },
   })
   expect(Fn.runChecked(AddEven.definition, { a: 1, b: 2 })).toMatchObject({
     failure: { phase: 'returns' },

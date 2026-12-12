@@ -21,6 +21,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
+import { reasonOf } from './support/refusal.js'
 import { under } from './support/witness.js'
 
 const Closed = Schema.TaggedStruct('Closed', {})
@@ -448,7 +449,7 @@ describe('Sql.toUpdate', () => {
       apply: ({ state }) => [Transition.set(state.a, state.b)],
     })
     const lowered = Sql.toUpdate('t', copy, {}, { dialect: 'sqlite' })
-    expect(Result.isFailure(lowered) && lowered.failure.reason).toBe(
+    expect(reasonOf(lowered)).toBe(
       'the write of a: "state.b" is copied whole, and a struct read whole has no column',
     )
   })

@@ -5,6 +5,8 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
+import { reasonOf } from './support/refusal.js'
+import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 
 const Research = Schema.Struct({ id: Schema.String, era: Schema.Int })
 const Era = Schema.Struct({ id: Schema.String, ordinal: Schema.Int })
@@ -113,38 +115,38 @@ describe('nested list folds: evaluation (Expr.eval and Expr.holds)', () => {
 describe('nested list folds: SQL (metakit/sql)', () => {
   const expectedReason = 'rows.every over a list: a list held in a column is not lowered to SQL'
 
-  it('Sql.toCheck and Sql.toWhere refuse the cross-list nested fold with SqlUnsupportedError, naming rows.every and the list', () => {
+  it('Sql.toCheck and Sql.toWhere refuse the cross-list nested fold with LowerUnsupportedError, naming rows.every and the list', () => {
     for (const dialect of ['postgres', 'sqlite'] as const) {
       const check = Sql.toCheck(CatalogCrossList, { dialect })
       expect(Result.isFailure(check)).toBe(true)
       if (Result.isFailure(check)) {
-        expect(check.failure).toBeInstanceOf(Sql.SqlUnsupportedError)
-        expect(check.failure.reason).toBe(expectedReason)
+        expect(check.failure).toBeInstanceOf(LowerUnsupportedError)
+        expect(reasonOf(check)).toBe(expectedReason)
       }
 
       const where = Sql.toWhere(crossListExpr, { dialect, rowPrefix: Path.root() })
       expect(Result.isFailure(where)).toBe(true)
       if (Result.isFailure(where)) {
-        expect(where.failure).toBeInstanceOf(Sql.SqlUnsupportedError)
-        expect(where.failure.reason).toBe(expectedReason)
+        expect(where.failure).toBeInstanceOf(LowerUnsupportedError)
+        expect(reasonOf(where)).toBe(expectedReason)
       }
     }
   })
 
-  it('Sql.toCheck and Sql.toWhere refuse the uniqueness nested fold with SqlUnsupportedError, naming rows.every and the list', () => {
+  it('Sql.toCheck and Sql.toWhere refuse the uniqueness nested fold with LowerUnsupportedError, naming rows.every and the list', () => {
     for (const dialect of ['postgres', 'sqlite'] as const) {
       const check = Sql.toCheck(CatalogUnique, { dialect })
       expect(Result.isFailure(check)).toBe(true)
       if (Result.isFailure(check)) {
-        expect(check.failure).toBeInstanceOf(Sql.SqlUnsupportedError)
-        expect(check.failure.reason).toBe(expectedReason)
+        expect(check.failure).toBeInstanceOf(LowerUnsupportedError)
+        expect(reasonOf(check)).toBe(expectedReason)
       }
 
       const where = Sql.toWhere(uniqueIdExpr, { dialect, rowPrefix: Path.root() })
       expect(Result.isFailure(where)).toBe(true)
       if (Result.isFailure(where)) {
-        expect(where.failure).toBeInstanceOf(Sql.SqlUnsupportedError)
-        expect(where.failure.reason).toBe(expectedReason)
+        expect(where.failure).toBeInstanceOf(LowerUnsupportedError)
+        expect(reasonOf(where)).toBe(expectedReason)
       }
     }
   })

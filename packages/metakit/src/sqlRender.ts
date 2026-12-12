@@ -7,11 +7,14 @@
 import { Option, Result } from 'effect'
 import * as Path from './path.js'
 import type { Relation } from './relation.js'
-import { SqlUnsupportedError, type RelatedFold, type SqlDialect } from './sqlLowering.js'
-import { postgresArrayType, postgresScalarType, type ParameterCast } from './sqlPieces.js'
-
-const unsupported = (reason: string): Result.Result<never, SqlUnsupportedError> =>
-  Result.fail(new SqlUnsupportedError({ reason }))
+import type { LowerUnsupportedError } from './passes/error.js'
+import type { RelatedFold, SqlDialect } from './sqlLowering.js'
+import {
+  postgresArrayType,
+  postgresScalarType,
+  unsupported,
+  type ParameterCast,
+} from './sqlPieces.js'
 
 /** A relation as a table of relations names it: the `Relation` value, by its name. */
 export type RelationName = Pick<Relation<unknown>, '_tag' | 'name'>
@@ -53,7 +56,7 @@ export const selfAliases = (tables: Iterable<string>): (() => string) => {
 export const relationSql = <R>(
   table: ReadonlyMap<string, R>,
   relation: string,
-): Result.Result<R, SqlUnsupportedError> => {
+): Result.Result<R, LowerUnsupportedError> => {
   const entry = table.get(relation)
   return entry === undefined
     ? unsupported(`no table is given for the rows related through ${relation}`)
@@ -61,7 +64,7 @@ export const relationSql = <R>(
 }
 
 /** A literal written into SQL text, for DDL, which takes no parameters. */
-export const inlineLiteral = (value: unknown): Result.Result<string, SqlUnsupportedError> => {
+export const inlineLiteral = (value: unknown): Result.Result<string, LowerUnsupportedError> => {
   if (typeof value === 'boolean') return Result.succeed(value ? 'TRUE' : 'FALSE')
   if (typeof value === 'number') return Result.succeed(String(value))
   if (typeof value === 'string') return Result.succeed(`'${value.replaceAll("'", "''")}'`)
@@ -115,7 +118,7 @@ export const listParameter = (value: unknown, dialect: SqlDialect): boolean =>
  */
 export const columnNames = (
   name: (segments: ReadonlyArray<string>) => string,
-): ((segments: ReadonlyArray<string>) => Result.Result<string, SqlUnsupportedError>) => {
+): ((segments: ReadonlyArray<string>) => Result.Result<string, LowerUnsupportedError>) => {
   const paths = new Map<string, string>()
   return segments => {
     const column = name(segments)
@@ -203,7 +206,7 @@ export const relatedSubquery = <S>(
   },
   text: (sql: string) => S,
   join: (chunks: ReadonlyArray<S>) => S,
-): Result.Result<S, SqlUnsupportedError> => {
+): Result.Result<S, LowerUnsupportedError> => {
   const { from, matches, where } = parts
   const passes = Option.match(where, {
     onNone: () => [],
@@ -220,7 +223,7 @@ export const relatedSubquery = <S>(
       ...passes,
       text(')'),
     ])
-  const ofValue = (shape: (value: S) => S): Result.Result<S, SqlUnsupportedError> =>
+  const ofValue = (shape: (value: S) => S): Result.Result<S, LowerUnsupportedError> =>
     Option.match(parts.value, {
       onNone: () => unsupported(`rows.${fold} over related rows has no value to fold`),
       onSome: value => Result.succeed(shape(value)),

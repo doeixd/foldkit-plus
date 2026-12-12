@@ -371,7 +371,7 @@ describe('Sql.toUpdate', () => {
 
   it('refuses a write under a union no literal field tells apart', () => {
     const lowered = Sql.toUpdate('dialogs', untaggedWrite, { value: 'x' }, { dialect: 'sqlite' })
-    expect(Result.isFailure(lowered) && lowered.failure.reason).toContain(
+    expect(Result.isFailure(lowered) && lowered.failure.message).toContain(
       'no literal field tells apart',
     )
   })

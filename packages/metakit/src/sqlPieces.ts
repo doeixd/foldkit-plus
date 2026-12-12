@@ -2,12 +2,26 @@
 import { Data, Option, Result } from 'effect'
 import { isFraction, isIntegerTerm } from './ops/integerTerm.js'
 import * as Node from './node.js'
+import { refusal, type LowerUnsupportedError, type PassMeta } from './passes/error.js'
 
 export type SqlDialect = 'postgres' | 'sqlite'
 
-export class SqlUnsupportedError extends Data.TaggedError('SqlUnsupportedError')<{
-  readonly reason: string
-}> {}
+/** The name the SQL target's refusals carry (`LowerUnsupportedError.target`). */
+export const sqlTargetId = 'sql'
+
+/**
+ * The SQL lowering, which every SQL refusal names: from a term, a step or a
+ * Schema to pieces, and the pieces to text or Drizzle `SQL`, since a
+ * dialect's lowering of a custom operation, a relation's table and a column's
+ * name are chosen where the pieces are written. Bump `version` where a change
+ * could change a statement's text: a stored statement is keyed by it
+ * (`sqlStoredCompile.ts`).
+ */
+export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 1 }
+
+/** The refusal of a part SQL cannot lower, naming `node` where one term is refused. */
+export const unsupportedError = (detail: string, node?: Node.Node): LowerUnsupportedError =>
+  refusal(sqlTargetId, sqlLowerPass, detail, { node })
 
 /** One piece of lowered SQL. */
 export type SqlPiece = Data.TaggedEnum<{
@@ -85,10 +99,12 @@ export const isSqlPiece = Piece.$is
 /** Lowered SQL: its pieces in the order they are written. */
 export type Sql = ReadonlyArray<SqlPiece>
 
-export type Lowered = Result.Result<Sql, SqlUnsupportedError>
+export type Lowered = Result.Result<Sql, LowerUnsupportedError>
 
-export const unsupported = (reason: string): Result.Result<never, SqlUnsupportedError> =>
-  Result.fail(new SqlUnsupportedError({ reason }))
+export const unsupported = (
+  detail: string,
+  node?: Node.Node,
+): Result.Result<never, LowerUnsupportedError> => Result.fail(unsupportedError(detail, node))
 
 /** Static SQL text piece (keywords and punctuation only; never runtime values). */
 export const textPiece = (text: string): Sql => (text === '' ? [] : [Piece.Text({ text })])
@@ -263,7 +279,7 @@ export const literal = (value: unknown): Lowered => {
  * column it meets, so `"n" + $1` with 0.5 is an error there and a number in
  * SQLite; a conversion would have to name a rounding, and none is declared.
  */
-export const fractionBesideInteger = (): Result.Result<never, SqlUnsupportedError> =>
+export const fractionBesideInteger = (): Result.Result<never, LowerUnsupportedError> =>
   unsupported(
     'a fraction beside an integer column: declare the column a non-integer number, or scale the constant to an integer',
   )
@@ -271,7 +287,7 @@ export const fractionBesideInteger = (): Result.Result<never, SqlUnsupportedErro
 export const noFractionBesideInteger = (
   left: Node.Node,
   right: Node.Node,
-): Result.Result<void, SqlUnsupportedError> => {
+): Result.Result<void, LowerUnsupportedError> => {
   const mixed = (term: Node.Node, other: Node.Node) =>
     isIntegerTerm(term) && Node.$is('Lit')(other) && isFraction(other.value)
   return mixed(left, right) || mixed(right, left)

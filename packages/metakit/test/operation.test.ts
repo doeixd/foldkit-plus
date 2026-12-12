@@ -311,13 +311,13 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
     const missingDialect = server.forDialect('postgres', flagsClamp.descriptor)
     expect(Result.isFailure(missingDialect)).toBe(true)
     if (Result.isFailure(missingDialect)) {
-      expect(missingDialect.failure.reason).toContain('no postgres lowering of "flags.clamp@1"')
+      expect(missingDialect.failure.message).toContain('no postgres lowering of "flags.clamp@1"')
     }
 
     const missingAgg = server.aggregateForDialect('sqlite', flagsOr.descriptor)
     expect(Result.isFailure(missingAgg)).toBe(true)
     if (Result.isFailure(missingAgg)) {
-      expect(missingAgg.failure.reason).toContain(
+      expect(missingAgg.failure.message).toContain(
         'Arr.reduce over "flags.or@1" has no sqlite aggregate',
       )
     }

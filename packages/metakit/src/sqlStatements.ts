@@ -12,6 +12,7 @@ import { recordFields } from './ops/rec.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import * as RewritePolicy from './ops/rewritePolicy.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
+import { LowerUnsupportedError, within } from './passes/error.js'
 import { defaultFront, run as runFront, type Front } from './passes/front.js'
 import { specializingFront } from './passes/specialize.js'
 import * as Path from './path.js'
@@ -33,7 +34,6 @@ import {
   lowerNode,
   lowerPredicate,
   lowerRefusal,
-  SqlUnsupportedError,
   type Sql,
   type SqlDialect,
 } from './sqlLowering.js'
@@ -46,6 +46,7 @@ import {
   sqliteCollation,
   textPiece,
   unsupported,
+  unsupportedError,
 } from './sqlPieces.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
@@ -54,7 +55,7 @@ import { Refused, Why, type Transition } from './transition.js'
 import { taggedUnion, variantChecks } from './variantWrite.js'
 import { StepOrder } from './writeStepOrder.js'
 
-type Lowered = Result.Result<Sql, SqlUnsupportedError>
+type Lowered = Result.Result<Sql, LowerUnsupportedError>
 
 const wholeEnv = Path.root()
 const stateRow = Path.of<{ readonly state: object }>().state
@@ -73,7 +74,7 @@ export interface LoweredCheckExact {
 export const lowerCheckExact = (
   schema: Schema.Top,
   dialect: SqlDialect,
-): Result.Result<LoweredCheckExact, SqlUnsupportedError> => {
+): Result.Result<LoweredCheckExact, LowerUnsupportedError> => {
   const { rules: schemaRules, unread: baseUnread } = Expr.rulesOfExact(schema)
   const unread: Array<Expr.UnreadCheck> = [...baseUnread]
   const builtins = collectBuiltinChecks(schema.ast)
@@ -140,7 +141,7 @@ export const lowerCheck = (schema: Schema.Top, dialect: SqlDialect): Lowered =>
   Result.map(lowerCheckExact(schema, dialect), ({ sql }) => sql)
 
 /** The front of a `WHERE`: specializing under its parameters where it has any. */
-const frontFor = (env: Readonly<Record<string, unknown>> | undefined): Front =>
+export const frontFor = (env: Readonly<Record<string, unknown>> | undefined): Front =>
   env === undefined ? defaultFront : specializingFront({ partial: env })
 
 export const lowerWherePredicate = <Env>(
@@ -206,25 +207,25 @@ const parentRefusal = (
     )
     if (Option.isNone(ast)) {
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `${operator}: the Schema does not say whether "${Path.format(at)}" may hold no value`,
-        }),
+        unsupportedError(
+          `${operator}: the Schema does not say whether "${Path.format(at)}" may hold no value`,
+        ),
       )
     }
     if (absenceOf(ast.value).forms.none) {
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `${operator} is inside the Option at "${Path.format(at)}", which the step refuses`,
-        }),
+        unsupportedError(
+          `${operator} is inside the Option at "${Path.format(at)}", which the step refuses`,
+        ),
       )
     }
     if (!mayHoldNoValue(ast.value)) continue
     const column = presence(ast.value, at)
     if (Option.isNone(column)) {
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `${operator}: "${Path.format(at)}" may hold no value, which refuses the step, and no field under it says when it holds no value`,
-        }),
+        unsupportedError(
+          `${operator}: "${Path.format(at)}" may hold no value, which refuses the step, and no field under it says when it holds no value`,
+        ),
       )
     }
     checks.push(q`${columnPiece(column.value)} IS NULL`)
@@ -326,11 +327,7 @@ const variantRefusal = (
   const operator = `the write of ${Path.format(target)}`
   const walked = variantChecks(state.value, target)
   if (Result.isFailure(walked)) {
-    return Result.fail(
-      new SqlUnsupportedError({
-        reason: `${operator}: "${Path.format(target)}" ${walked.failure}`,
-      }),
-    )
+    return Result.fail(unsupportedError(`${operator}: "${Path.format(target)}" ${walked.failure}`))
   }
   const { checks, tagWrite } = walked.success
   for (const { at } of [...Option.toArray(tagWrite), ...checks]) {
@@ -338,20 +335,16 @@ const variantRefusal = (
     if (Option.isSome(collapsed)) {
       const [one, other] = collapsed.value
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `${operator}: the tags ${JSON.stringify(one)} and ${JSON.stringify(other)} of "${Path.format(at)}" are one text once each lone surrogate is U+FFFD, as the database stores it, so it stores as one the variants the step tells apart`,
-        }),
+        unsupportedError(
+          `${operator}: the tags ${JSON.stringify(one)} and ${JSON.stringify(other)} of "${Path.format(at)}" are one text once each lone surrogate is U+FFFD, as the database stores it, so it stores as one the variants the step tells apart`,
+        ),
       )
     }
   }
   const parts: Array<Sql> = []
   if (Option.isSome(tagWrite)) {
     if (Option.isNone(rhs)) {
-      return Result.fail(
-        new SqlUnsupportedError({
-          reason: `${operator}: tag write missing RHS expression`,
-        }),
-      )
+      return Result.fail(unsupportedError(`${operator}: tag write missing RHS expression`))
     }
     const { at, tag } = tagWrite.value
     const [rhsNode, rhsSql] = rhs.value
@@ -556,21 +549,19 @@ const columnOf = (
 }
 
 /**
- * `result` with its `SqlUnsupportedError` naming `transition` where it is a
- * machine's arm, which carries the tag it was registered under as `name`
- * (`Machine.make`, `compose`, `lift`): in a machine of many arms the reason
- * then says which one SQL cannot lower, not only which term.
+ * `result` with its `LowerUnsupportedError` placed under `transition` where it
+ * is a machine's arm, which carries the tag it was registered under as `name`
+ * (`Machine.make`, `compose`, `lift`): in a machine of many arms each part
+ * then says which arm SQL cannot lower, not only which term.
  */
-export const namingTransition = <A, E extends SqlUnsupportedError | Refused>(
+export const namingTransition = <A, E extends LowerUnsupportedError | Refused>(
   transition: object,
   result: Result.Result<A, E>,
-): Result.Result<A, E | SqlUnsupportedError> => {
+): Result.Result<A, E | LowerUnsupportedError> => {
   if (!('name' in transition) || typeof transition.name !== 'string') return result
   const name = transition.name
-  return Result.mapError(result, (error): E | SqlUnsupportedError =>
-    error instanceof SqlUnsupportedError
-      ? new SqlUnsupportedError({ reason: `the transition "${name}": ${error.reason}` })
-      : error,
+  return Result.mapError(result, (error): E | LowerUnsupportedError =>
+    error instanceof LowerUnsupportedError ? within(error, `the transition "${name}"`) : error,
   )
 }
 
@@ -619,7 +610,7 @@ export const lowerUpdate = <State, Input, Emit>(
   input: Input,
   dialect: SqlDialect,
   total?: (op: Node.ForeignOp) => boolean,
-): Result.Result<LoweredUpdate, SqlUnsupportedError | Refused> => {
+): Result.Result<LoweredUpdate, LowerUnsupportedError | Refused> => {
   if (transition.writes.length === 0) return Result.fail(noWrites())
   for (const stage of StepOrder) {
     switch (stage) {
@@ -654,8 +645,7 @@ export const lowerUpdate = <State, Input, Emit>(
   })
 }
 
-const noWrites = () =>
-  new SqlUnsupportedError({ reason: 'cannot lower a transition with no writes to a SQL UPDATE' })
+const noWrites = () => unsupportedError('cannot lower a transition with no writes to a SQL UPDATE')
 
 /**
  * Why `lowerUpdate` refuses `transition` for some input, asked by the same
@@ -668,7 +658,7 @@ export const updateProblem = <State, Input, Emit, Supplied, InputServices>(
   transition: Transition<State, Input, Emit, Supplied, InputServices>,
   dialect: SqlDialect,
   total?: (op: Node.ForeignOp) => boolean,
-): Option.Option<SqlUnsupportedError> => {
+): Option.Option<LowerUnsupportedError> => {
   if (transition.writes.length === 0) return Option.some(noWrites())
   return Result.match(
     lowerStep(transition, defaultFront, {
@@ -688,7 +678,7 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     readonly rowPrefix: Path.AnyPath
     readonly total?: (op: Node.ForeignOp) => boolean
   },
-): Result.Result<LoweredUpdate, SqlUnsupportedError> => {
+): Result.Result<LoweredUpdate, LowerUnsupportedError> => {
   // A step refuses where any value it computes does (`Transition.run`): each write's,
   // each emit's condition, and the fields of an emit whose condition holds.
   for (const node of [
@@ -714,9 +704,9 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
   for (const write of transition.writes) {
     if (write.holds !== undefined) {
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `the write of ${Path.format(write.target)}: a declared set or keyed list column is not written by SQL`,
-        }),
+        unsupportedError(
+          `the write of ${Path.format(write.target)}: a declared set or keyed list column is not written by SQL`,
+        ),
       )
     }
     const parents = parentRefusal(state, write.target)
@@ -726,9 +716,9 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     const operator = `the write of ${Path.format(write.target)}`
     if (Option.isSome(state) && astsAt(state.value, write.target).some(hasEmptyStruct)) {
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `${operator}: an empty struct has no SQL column and cannot be written by SQL`,
-        }),
+        unsupportedError(
+          `${operator}: an empty struct has no SQL column and cannot be written by SQL`,
+        ),
       )
     }
     const columns = wholeColumns(state, write.target)
@@ -738,17 +728,15 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
       isHeterogeneousStruct(state.value, write.target)
     ) {
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `${operator}: distinct struct Schemas across union variants are not written whole by SQL`,
-        }),
+        unsupportedError(
+          `${operator}: distinct struct Schemas across union variants are not written whole by SQL`,
+        ),
       )
     }
     if (Option.isSome(columns)) {
       const fieldsValid = checkWholeRecordFields(value, columns.value)
       if (Result.isFailure(fieldsValid)) {
-        return Result.fail(
-          new SqlUnsupportedError({ reason: `${operator}: ${fieldsValid.failure}` }),
-        )
+        return Result.fail(unsupportedError(`${operator}: ${fieldsValid.failure}`))
       }
       // A struct or variant written whole: each column of the row under it, from its field.
       const variant = variantRefusal(state, write.target, Option.none(), options.dialect)
@@ -757,7 +745,7 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
       for (const rest of columns.value) {
         const part = columnOf(value, rest, write.target)
         if (Result.isFailure(part)) {
-          return Result.fail(new SqlUnsupportedError({ reason: `${operator}: ${part.failure}` }))
+          return Result.fail(unsupportedError(`${operator}: ${part.failure}`))
         }
         const fieldNode = Option.isSome(state)
           ? withSchemaAst(part.success, state.value, options.rowPrefix.segments)

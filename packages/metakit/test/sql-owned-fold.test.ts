@@ -38,8 +38,8 @@ describe('SQL and a fold with a reading of its own', () => {
   it('refuses the owned fold, naming its owner', () => {
     expect(Node.$is('Rows')(owned)).toBe(true)
     const lowered = lower(owned)
-    expect(Result.isFailure(lowered) ? Option.some(lowered.failure.reason) : Option.none()).toEqual(
-      Option.some(expect.stringMatching(/rows\.any.*Machine\.each/)),
-    )
+    expect(
+      Result.isFailure(lowered) ? Option.some(lowered.failure.message) : Option.none(),
+    ).toEqual(Option.some(expect.stringMatching(/rows\.any.*Machine\.each/)))
   })
 })

@@ -990,8 +990,8 @@ describe('composition table: Machine.lift, Machine.each, Transition.lift', () =>
     const written = Sql.toUpdate('outer', at(BumpForeign), { by: 5 }, { foreign: addLowerings })
     expect(
       Result.isFailure(written) &&
-        written.failure._tag === 'SqlUnsupportedError' &&
-        written.failure.reason,
+        written.failure._tag === 'LowerUnsupportedError' &&
+        written.failure.message,
     ).toContain('may refuse')
   })
 })

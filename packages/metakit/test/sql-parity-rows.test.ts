@@ -254,7 +254,7 @@ describe('SQLite answers as Expr.eval does over related rows', () => {
 describe('what SQL refuses of rows, by name', () => {
   it('a relation no table is given for', () => {
     const refused = Sql.toWhere(Eq.is(Relation.count(row, Lines), 1), { table: 'owners' })
-    expect(Result.isFailure(refused) && refused.failure.reason).toContain('Line.owner')
+    expect(Result.isFailure(refused) && refused.failure.message).toContain('Line.owner')
   })
 
   it.each([
@@ -265,7 +265,7 @@ describe('what SQL refuses of rows, by name', () => {
       dialect: 'sqlite',
       relations: [[Lines, { table: sqliteLines, ...columns }]],
     })
-    expect(Result.isFailure(refused) && refused.failure.reason).toContain(
+    expect(Result.isFailure(refused) && refused.failure.message).toContain(
       `${name} "id" is not a column of its table`,
     )
   })
@@ -290,7 +290,7 @@ describe('what SQL refuses of rows, by name', () => {
   ] as const)('%s, on both dialects', (name, predicate) => {
     for (const dialect of ['postgres', 'sqlite'] as const) {
       const refused = Sql.toWhere(predicate, { dialect })
-      expect(Result.isFailure(refused) && refused.failure.reason).toContain(name)
+      expect(Result.isFailure(refused) && refused.failure.message).toContain(name)
     }
   })
 
@@ -301,7 +301,7 @@ describe('what SQL refuses of rows, by name', () => {
         relations: [[Lines, { table: 'lines', foreignKey: 'owner' }]],
       },
     )
-    expect(Result.isFailure(refused) && refused.failure.reason).toContain('need the table')
+    expect(Result.isFailure(refused) && refused.failure.message).toContain('need the table')
   })
 })
 

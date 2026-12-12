@@ -24,6 +24,7 @@ import {
 } from '@doeixd/metakit/build'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
+import { reasonOf } from './support/refusal.js'
 import { folds } from '../src/ops/folds.js'
 
 const Item = Schema.Struct({ ok: Schema.Boolean })
@@ -145,12 +146,12 @@ describe.each(cases)('$name (#746)', ({ fold, id, says }) => {
       dialect: 'sqlite',
       rowPrefix: Path.root(),
     })
-    expect(Result.isFailure(lowered) && lowered.failure.reason).toBe(detail)
+    expect(reasonOf(lowered)).toBe(detail)
     const overAList = Sql.toValue(wrap<typeof Env.Type, boolean>(overList), {
       dialect: 'sqlite',
       rowPrefix: Path.root(),
     })
-    expect(Result.isFailure(overAList) && overAList.failure.reason).toBe(detail)
+    expect(reasonOf(overAList)).toBe(detail)
     expect(ran).toBe(0)
   })
 })

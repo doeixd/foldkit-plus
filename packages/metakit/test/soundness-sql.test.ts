@@ -702,7 +702,7 @@ describe('H5: Sql.toCheck and Drizzle.toCheck resolve flattened struct presence 
     }
   })
 
-  it('refuses with SqlUnsupportedError when a nullable struct has no presence column', () => {
+  it('refuses with LowerUnsupportedError when a nullable struct has no presence column', () => {
     const AllNullable = Schema.Struct({
       addr: Schema.NullOr(
         Schema.Struct({ zip: Schema.NullOr(Schema.Int.check(Schema.isGreaterThan(0))) }),
@@ -1178,7 +1178,7 @@ describe('H13: Sql.toUpdate and Drizzle.toUpdate refuse writes to declared Sets.
   const pgTbl = pgTable('h13_sets', { id: pgText('id').primaryKey(), tags: pgText('tags').array() })
   const sqTbl = sqliteTable('h13_sets', { id: sqText('id').primaryKey(), tags: sqText('tags') })
 
-  it('refuses with SqlUnsupportedError on SQLite and Postgres rather than writing uncanonicalized arrays', () => {
+  it('refuses with LowerUnsupportedError on SQLite and Postgres rather than writing uncanonicalized arrays', () => {
     const stepped = Result.getOrThrow(
       Transition.step(writeSet, { id: 'a', tags: new Set(['z']) }, { tags: ['b', 'a', 'a'] }),
     )
@@ -1188,7 +1188,7 @@ describe('H13: Sql.toUpdate and Drizzle.toUpdate refuse writes to declared Sets.
       const sqlUpd = Sql.toUpdate('h13_sets', writeSet, { tags: ['b', 'a', 'a'] }, { dialect })
       expect(Result.isFailure(sqlUpd), `Sql.toUpdate ${dialect}`).toBe(true)
       if (Result.isFailure(sqlUpd)) {
-        expect(sqlUpd.failure._tag).toBe('SqlUnsupportedError')
+        expect(sqlUpd.failure._tag).toBe('LowerUnsupportedError')
       }
 
       const drUpd = Drizzle.toUpdate(
@@ -1199,7 +1199,7 @@ describe('H13: Sql.toUpdate and Drizzle.toUpdate refuse writes to declared Sets.
       )
       expect(Result.isFailure(drUpd), `Drizzle.toUpdate ${dialect}`).toBe(true)
       if (Result.isFailure(drUpd)) {
-        expect(drUpd.failure._tag).toBe('SqlUnsupportedError')
+        expect(drUpd.failure._tag).toBe('LowerUnsupportedError')
       }
     }
   })

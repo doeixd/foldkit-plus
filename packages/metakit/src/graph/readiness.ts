@@ -6,6 +6,7 @@
  */
 import { Option, Result } from 'effect'
 import * as Expr from '../expr.js'
+import type { LowerUnsupportedError } from '../passes/error.js'
 import * as Path from '../path.js'
 import { defaultRowPrefix, lowerNode } from '../sqlLowering.js'
 import { minimizePaths } from './match.js'
@@ -20,7 +21,7 @@ export type QueryReadiness<Env, A> =
       /** The parameter paths still unbound; none when an opaque term declares no reads. */
       readonly missing: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
       /** Why preparation failed after every parameter was bound. */
-      readonly unsupported: Option.Option<string>
+      readonly unsupported: Option.Option<LowerUnsupportedError>
       readonly residual: Expr.Expr<Env, A>
     }
 
@@ -37,7 +38,7 @@ export const queryReadiness = <Env, A>(
     /** The selected backend's preparation, called after all parameters are bound. */
     readonly prepare?: (
       residual: Expr.Expr<Env, A>,
-    ) => Result.Result<unknown, { readonly reason: string }>
+    ) => Result.Result<unknown, LowerUnsupportedError>
   },
 ): QueryReadiness<Env, A> => {
   const rowPrefix = options?.rowPrefix ?? defaultRowPrefix
@@ -58,10 +59,10 @@ export const queryReadiness = <Env, A>(
       : options.prepare(residual)
   return Result.match(prepared, {
     onSuccess: (): QueryReadiness<Env, A> => ({ ready: true, residual }),
-    onFailure: ({ reason }) => ({
+    onFailure: error => ({
       ready: false,
       missing: Option.some([]),
-      unsupported: Option.some(reason),
+      unsupported: Option.some(error),
       residual,
     }),
   })
