@@ -51,6 +51,7 @@ import { operandKind, type OperandKind } from './passes/shapeKind.js'
 import { fieldsOf, mayHoldNoValue, presence } from './sqlPresence.js'
 import { Refused, Why, type Transition } from './transition.js'
 import { taggedUnion, variantChecks } from './variantWrite.js'
+import { StepOrder, unhandledStage } from './writeStepOrder.js'
 
 type Lowered = Result.Result<Sql, SqlUnsupportedError>
 
@@ -615,11 +616,31 @@ export const lowerUpdate = <State, Input, Emit>(
   total?: (op: Node.ForeignOp) => boolean,
 ): Result.Result<LoweredUpdate, SqlUnsupportedError | Refused> => {
   if (transition.writes.length === 0) return Result.fail(noWrites())
-  if (Option.isSome(transition.inputSchema) && !Schema.is(transition.inputSchema.value)(input)) {
-    return Result.fail(new Refused({ why: Why.Input() }))
-  }
-  if (Option.exists(transition.suppliedSchema, schema => !Schema.is(schema)({}))) {
-    return Result.fail(new Refused({ why: Why.Supplied() }))
+  for (const stage of StepOrder) {
+    switch (stage) {
+      case 'Input':
+        if (
+          Option.isSome(transition.inputSchema) &&
+          !Schema.is(transition.inputSchema.value)(input)
+        ) {
+          return Result.fail(new Refused({ why: Why.Input() }))
+        }
+        break
+      case 'Supplied':
+        if (Option.exists(transition.suppliedSchema, schema => !Schema.is(schema)({}))) {
+          return Result.fail(new Refused({ why: Why.Supplied() }))
+        }
+        break
+      // Decided per row by the update's screen (`updateGuard`), which leaves a row unwritten
+      // where any of them refuses: their order picks only which refusal is first.
+      case 'Guard':
+      case 'WriteValues':
+      case 'EmitValues':
+      case 'Writes':
+        break
+      default:
+        return unhandledStage(stage)
+    }
   }
   return lowerStep(transition, node => residualizeNode(node, { input, supplied: {} }), {
     dialect,
