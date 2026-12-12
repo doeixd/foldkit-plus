@@ -37,6 +37,8 @@ Both nodes belong to the definition, but neither is the term that was refused. A
 
 Add the two terms above to `sql-refusal-node.test.ts`.
 
+**Fixed in** `716002d15` (with `7f04d1dd8`, `d0d8aa579`). `passes/origin.ts` keeps a `WeakMap` from each node a rewrite builds to the author's node it stands for. `Front.bottomUp`, the specializer (`runSpecialize`) and `withSchemaAst` fill it where they build the node. A record composes, so a node rebuilt by two passes names the first pass's input. `atNode` reads the record, and the shape match is gone. A node built with no record is owned by the nearest node around it that has an owner. `sql-refusal-node.test.ts` adds the two terms above, an author pass that hands back the refused child, and a generated search: 400 terms, each under the standard front and under an author front that rebuilds every node, in both dialects. Every part of every refusal is `===` the definition's refused node. `sql-refusal-node.mutations.ts` holds 6 mutations, all killed.
+
 ### H2. Stored SQL serves an `UPDATE` for an input that a fresh compile refuses
 
 **Claim.** `/sql/stored` returns a kept statement only for the same definition, dialect, options and compiler (`sqlStored.ts`'s header). A refusal is never kept, so a hit stands for a statement a fresh compile would produce.
@@ -63,6 +65,8 @@ The reverse case also holds: with a required `Schema.UndefinedOr` field, `{ x: u
 
 **Fix.** Check the input against the transition's `accepts.input` before the store is consulted, in `storedWith.toUpdate`, so that a hit can never skip the check. Also key on the decoded-and-encoded input, or refuse a key that holds `undefined` as `Unhashable`, so that two inputs a Schema tells apart never share a key. `toWhere`'s `env` has the same conflation, but `{}` and `{ x: undefined }` lower the same way today (S2: both refused), so no wrong answer was found there.
 
+**Fixed in** `7696f5bf3`. `stepAdmits` (`sqlStatements.ts`) holds the checks `Sql.toUpdate` runs before it lowers anything: that there is a write, that the input fits its Schema, and that the supplied values do. `lowerUpdate` calls it, and `SqlStored.toUpdate` now runs it before the store, so a hit can no longer skip a check. The key is unchanged. After the check, the only inputs `canonical` joins are `{}` and `{ x: undefined }`, both valid under a `Schema.optional` field. The specializer reads those two alike, since `lookupPartial` reads a key holding `undefined` as absent (`ops/partial.ts`), and a probe gave the same result for both. `toWhere` and `toValue` have no input check that a hit could skip. `toCheck` takes no input. `c6-compile-cache.test.ts` covers both directions above, and its new mutation is killed.
+
 ### H3. Shape `mayRefuse` says a `num.div` or `num.rem` with a fractional literal operand cannot refuse
 
 **Claim.** `shapeOfExpr`'s `mayRefuse(node) === false` means that evaluating `node` never refuses, on any environment the Schemas admit (shape.ts's header: "may say less than is true, never more").
@@ -82,6 +86,8 @@ Num.div(0.5, row.ni, { rounding: 'floor', onZero: 'null' }) // mayRefuse false; 
 
 **Fix.** In the `num.div` and `num.rem` branch, require integer operands: a literal must satisfy `Number.isSafeInteger`, or the operand must pass `isAlwaysInteger`, in place of `isSafeRead`.
 
+**Fixed in** `d99015d0a`. The branch takes an operand through `isIntegerRead`: a literal safe integer, or a path whose Schema admits only integers. `isSafeRead` checks only the bounds, which is what its other readers need: the guards of the numeric laws (`ops/residualize.ts`, and `ops/judge.ts` through `isSafeNumber`) and `isSafeBounded`. Its doc now says it says nothing about integers. The Shape law draws each of the three terms above.
+
 ### H4. Shape `linearIntegral` and `exactDomain` say an unsafe-integer literal is integral
 
 **Claim.** Row 219.5: "Integral means a safe integer throughout." `NodeShape.linearIntegral` "gives only integers or null", and `exactDomain` computes over integers only.
@@ -97,6 +103,8 @@ The generated search found 561 such subterms over two seeds, every one rooted at
 **Consumer.** The change planner (`changePlan.ts:159`, `:293`; `changeRules.ts:199`) reads `integral` to accept linear forms and shifts. Its `rangedBy` receipt may still stop a wrong plan, but that was not shown here.
 
 **Fix.** Use `Number.isSafeInteger` in both `Lit` cases.
+
+**Fixed in** `d99015d0a`. The Shape law now checks `linearIntegral` and `exactDomain` against safe integers, as row 219.5 defines integral.
 
 ### H5. Shape `mayHoldNul`, `mayBeNaN` and `isSafeBounded` misread literals
 
@@ -118,6 +126,8 @@ The generated search found 561 such subterms over two seeds, every one rooted at
 - `isSafeBounded`: `v === null || isSafeNumber(v)`.
 
 SQL keeps its own literal screen as the target's rule.
+
+**Fixed in** `d99015d0a`. `isSafeBounded` takes a literal that is not a number, or a number within ±(2^53−1). `mayBeNaN` answers true for any literal that is not finite, which is how `astMayBeNaN` already read a Schema; the law now checks finiteness. `shape-fact.test.ts` draws literals with fractions, ±2^53−1, ±2^53, 2^53+2, `1e300`, NaN, ±Infinity and text holding a NUL. Each appears alone, in an arm, as a fallback, in a sum, as either operand of `num.div` and as the divisor of `num.rem`, so a false literal answer fails the law. `shape-fact.mutations.ts` adds 7 mutations, one for each answer fixed in H3 to H5, and all are killed.
 
 ## What held, and over how many cases
 
