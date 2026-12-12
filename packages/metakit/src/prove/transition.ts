@@ -31,6 +31,7 @@ import { takesExactly, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { literalKind, makesFinite, unionFits, writtenFits, writtenKind } from './fits.js'
 import { explain, LowerUnsupportedError } from '../passes/error.js'
+import * as Front from '../passes/front.js'
 import { readName, unsupported } from './lower.js'
 import { nextAsState, rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'
@@ -302,7 +303,7 @@ const recordFits = (
 
 export const proveTransition = <State, Input, Emit, Supplied>(
   stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
-  tr: Transition.Transition<State, Input, Emit, Supplied>,
+  given: Transition.Transition<State, Input, Emit, Supplied>,
   options: ProveOptions | undefined,
 ): Effect.Effect<
   { readonly verdict: Proof; readonly replay: Option.Option<Replay> },
@@ -310,6 +311,7 @@ export const proveTransition = <State, Input, Emit, Supplied>(
 > =>
   // Tier 3 runs when the proof does, within its `timeoutMs`, and the solver has what is left.
   Effect.suspend(() => {
+    const tr = Front.transition(options?.front ?? Front.standard, given)
     const slices: Array<Slice> = [[['state'], stateSchema]]
     if (Option.isSome(tr.inputSchema)) slices.push([['input'], tr.inputSchema.value])
     // A supplied value is any its Schema admits: the proof holds for every time and id.

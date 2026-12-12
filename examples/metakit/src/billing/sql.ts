@@ -10,7 +10,7 @@ import * as LanguageSql from '@doeixd/metakit/language/sql'
 import { lowering, lowerings, piece, type SqlDialect } from '@doeixd/metakit/operation/sql'
 import type { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import * as Sql from '@doeixd/metakit/sql'
-import { applyBps, BillingLanguage, stackDiscounts } from './index.js'
+import { applyBps, billingFront, BillingLanguage, stackDiscounts } from './index.js'
 
 /** SQL lowerings for the Billing DSL's primitive operations on SQLite and Postgres. */
 export const billingSql = lowerings(
@@ -46,6 +46,7 @@ export const withSql = <P extends object>(
       dialect,
       rowPrefix: Path.root(),
       foreign: billingSqlFor(dialect),
+      front: billingFront,
       ...(options?.rewritePolicy === undefined ? {} : { rewritePolicy: options.rewritePolicy }),
     }),
   )

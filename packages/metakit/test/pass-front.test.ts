@@ -217,9 +217,7 @@ describe('Specialize', () => {
     const residual = Expr.fromNode<Env, unknown>(Front.run(front, Num.add($.x, $.n).node))
     expect(Expr.isSpecialized(residual)).toBe(true)
     // Normalizing again, or inside a larger term holding a -0, keeps the mark.
-    expect(Expr.isSpecialized(Expr.fromNode(Front.run(Front.defaultFront, residual.node)))).toBe(
-      true,
-    )
+    expect(Expr.isSpecialized(Expr.fromNode(Front.run(Front.standard, residual.node)))).toBe(true)
     const larger = Node.Call({ op: ops[0]!, args: [residual.node, lit(-0)] })
     expect(Expr.isSpecialized(Expr.fromNode(normalize(larger)))).toBe(true)
     // A term no specializer touched is not marked.
@@ -265,9 +263,9 @@ describe('Compile and SQL see the one front', () => {
       input: None,
       apply: ({ state }) => [Transition.set(state.x, 1)],
     })
-    expect(Front.transition(Front.defaultFront, Same)).toBe(Same)
+    expect(Front.transition(Front.standard, Same)).toBe(Same)
     const definition = Machine.make({ state: State, transitions: { Zero, Same } })
-    const fronted = Front.machine(Front.defaultFront, definition)
+    const fronted = Front.machine(Front.standard, definition)
     expect(fronted).not.toBe(definition)
     expect(Reflect.ownKeys(fronted)).toEqual(Reflect.ownKeys(definition))
     expect(Object.getPrototypeOf(fronted)).toBe(Object.getPrototypeOf(definition))

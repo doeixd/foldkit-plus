@@ -5,12 +5,11 @@
  * are assumed too. Either records the nodes it builds, so a term this pass
  * gave back answers `Expr.isSpecialized` after the whole front.
  */
-import { Result } from 'effect'
 import { residualize, specialize, type PartialEnv } from '../exprRead.js'
 import type * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
 import type { FactSources } from '../ops/factSource.js'
-import { pass as normalizePass } from './normalize.js'
+import { standard, type Front } from './front.js'
 import * as Pass from './pass.js'
 import * as Pipeline from './pipeline.js'
 
@@ -31,16 +30,23 @@ export const under = <Env>(options: Options<Env>) =>
   Pass.rewrite<Node.Node>({
     id: 'metakit.specialize',
     version: 1,
-    run: node => {
+    rewrite: node => {
       const term = wrap<Env, unknown>(node)
-      return Result.succeed(
-        options.assumptions === undefined
-          ? residualize(term, options.partial).node
-          : specialize(term, options.partial, { facts: options.assumptions }).expr.node,
-      )
+      return options.assumptions === undefined
+        ? residualize(term, options.partial).node
+        : specialize(term, options.partial, { facts: options.assumptions }).expr.node
     },
   })
 
-/** The front of a target that knows part of the environment: specialize under `options`, then normalize. */
-export const specializingFront = <Env>(options: Options<Env>) =>
-  Pipeline.start(under(options)).pipe(Pipeline.andThen(normalizePass))
+/**
+ * The front of a target that knows part of the environment: specialize under
+ * `options`, then `front` (the standard front where none is given), so a
+ * language's rewrites also see what specializing left.
+ */
+export const specializingFront = <Env>(options: Options<Env>, front: Front = standard): Front =>
+  front.passes.reduce<Front>(
+    // cast: every pass of a front rewrites a term to a term and cannot fail (`Front`)
+    (pipeline, pass) =>
+      pipeline.pipe(Pipeline.andThen(pass as Pass.SyncPass<Node.Node, Node.Node>)),
+    Pipeline.start(under(options)),
+  )

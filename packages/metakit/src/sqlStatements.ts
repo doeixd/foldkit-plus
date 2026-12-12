@@ -13,7 +13,7 @@ import type { ForeignImplementations } from './ops/eval.js'
 import * as RewritePolicy from './ops/rewritePolicy.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import { LowerUnsupportedError, within } from './passes/error.js'
-import { defaultFront, run as runFront, type Front } from './passes/front.js'
+import { run as runFront, standard as defaultFront, type Front } from './passes/front.js'
 import { specializingFront } from './passes/specialize.js'
 import * as Path from './path.js'
 import { present } from './schemaAdmits.js'
@@ -140,9 +140,11 @@ export const lowerCheckExact = (
 export const lowerCheck = (schema: Schema.Top, dialect: SqlDialect): Lowered =>
   Result.map(lowerCheckExact(schema, dialect), ({ sql }) => sql)
 
-/** The front of a `WHERE`: specializing under its parameters where it has any. */
-export const frontFor = (env: Readonly<Record<string, unknown>> | undefined): Front =>
-  env === undefined ? defaultFront : specializingFront({ partial: env })
+/** The front of a `WHERE`: specializing under its parameters where it has any, then `front`. */
+export const frontFor = (
+  env: Readonly<Record<string, unknown>> | undefined,
+  front: Front = defaultFront,
+): Front => (env === undefined ? front : specializingFront({ partial: env }, front))
 
 export const lowerWherePredicate = <Env>(
   expr: Expr.Expr<Env, unknown>,
@@ -150,10 +152,11 @@ export const lowerWherePredicate = <Env>(
     readonly dialect: SqlDialect
     readonly rowPrefix: Path.AnyPath
     readonly env?: Readonly<Record<string, unknown>> | undefined
+    readonly front?: Front | undefined
   },
 ): Lowered =>
   lowerPredicate(
-    runFront(frontFor(options.env), expr.node),
+    runFront(frontFor(options.env, options.front), expr.node),
     {
       dialect: options.dialect,
       rowPrefix: options.rowPrefix,
@@ -610,6 +613,7 @@ export const lowerUpdate = <State, Input, Emit>(
   input: Input,
   dialect: SqlDialect,
   total?: (op: Node.ForeignOp) => boolean,
+  front: Front = defaultFront,
 ): Result.Result<LoweredUpdate, LowerUnsupportedError | Refused> => {
   if (transition.writes.length === 0) return Result.fail(noWrites())
   for (const stage of StepOrder) {
@@ -638,7 +642,7 @@ export const lowerUpdate = <State, Input, Emit>(
         return stage satisfies never
     }
   }
-  return lowerStep(transition, specializingFront({ partial: { input, supplied: {} } }), {
+  return lowerStep(transition, specializingFront({ partial: { input, supplied: {} } }, front), {
     dialect,
     rowPrefix: stateRow,
     ...(total === undefined ? {} : { total }),

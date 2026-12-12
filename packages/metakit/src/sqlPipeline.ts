@@ -10,8 +10,10 @@ import type * as Expr from './expr.js'
 import type * as Node from './node.js'
 import type { ForeignLowerings } from './operationSql.js'
 import type { LowerUnsupportedError } from './passes/error.js'
-import { run as runFront } from './passes/front.js'
+import * as Front from './passes/front.js'
+import { over, thenOver } from './passes/frontOver.js'
 import * as Pass from './passes/pass.js'
+import { under } from './passes/specialize.js'
 import * as Pipeline from './passes/pipeline.js'
 import * as Target from './passes/target.js'
 import type * as Path from './path.js'
@@ -27,7 +29,6 @@ import {
   type SqlDialect,
 } from './sqlPieces.js'
 import {
-  frontFor,
   lowerCheckExact,
   lowerUpdate,
   namingTransition,
@@ -65,6 +66,12 @@ export interface SqlOptions<D extends SqlDialect = SqlDialect> {
   /** The table of the row the predicate is asked of, which a subquery over its related rows names. */
   readonly table?: string
   readonly relations?: RelationTables
+  /**
+   * The rewrites the term goes through before it is lowered, after it is
+   * specialized under `env` (`Front` from `@doeixd/metakit/kit`); default
+   * `Front.standard`. A stored statement's key names each of its passes.
+   */
+  readonly front?: Front.Front
 }
 
 /** An expression to lower: its term, the options, and whether it is a `WHERE` (`truth`) or a value. */
@@ -87,6 +94,7 @@ export interface StepRequest {
         readonly dialect?: SqlDialect
         readonly column?: ColumnName
         readonly foreign?: ForeignLowerings
+        readonly front?: Front.Front
       } & ClaimOptions)
     | undefined
 }
@@ -98,13 +106,18 @@ export interface CheckRequest {
   readonly column: ColumnName
 }
 
-/** The shared front over the term, specializing under `env` where it is given. */
-const frontExprPass = Pass.rewrite<ExprRequest>({
-  id: 'metakit.front.sqlExpr',
+const withNode = (request: ExprRequest, node: Node.Node): ExprRequest =>
+  node === request.node ? request : { ...request, node }
+
+/** Specialize the term under `env` where it is given, before the front's own rewrites. */
+const specializeExprPass = Pass.rewrite<ExprRequest>({
+  id: 'metakit.specialize',
   version: 1,
-  run: request => {
-    const node = runFront(frontFor(request.options?.env), request.node)
-    return Result.succeed(node === request.node ? request : { ...request, node })
+  rewrite: request => {
+    const env = request.options?.env
+    return env === undefined
+      ? request
+      : withNode(request, Front.run(Pipeline.start(under({ partial: env })), request.node))
   },
 })
 
@@ -157,7 +170,9 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
       foreign: options?.foreign,
     })
     const total = totalUnder(options?.rewritePolicy, options?.implementations)
-    const lowered = Result.flatMap(lowerUpdate(transition, input, dialect, total), update => {
+    const front = options?.front ?? Front.standard
+    const updated = lowerUpdate(transition, input, dialect, total, front)
+    const lowered = Result.flatMap(updated, update => {
       const when = updateGuard(update)
       const assignments: Array<string> = []
       for (const [target, value] of update.sets) {
@@ -207,8 +222,36 @@ const lowerCheckPass = Pass.sync<
   },
 })
 
-export const sqlExprPipeline = Pipeline.start(frontExprPass).pipe(Pipeline.andThen(lowerExprPass))
-export const sqlStepPipeline = Pipeline.start(lowerStepPass)
+const pipelinesFor = (front: Front.Front) => ({
+  expr: Pipeline.start(specializeExprPass).pipe(
+    thenOver(front, (alone, request: ExprRequest) =>
+      withNode(request, Front.run(alone, request.node)),
+    ),
+    Pipeline.andThen(lowerExprPass),
+  ),
+  step: over(front, (alone, request: StepRequest) => {
+    const transition = Front.transition(alone, request.transition)
+    return transition === request.transition ? request : { ...request, transition }
+  }).pipe(Pipeline.andThen(lowerStepPass)),
+})
+
+const built = new WeakMap<Front.Front, ReturnType<typeof pipelinesFor>>() // state: each front's pipelines, built on its first use
+
+/**
+ * The expression and step pipelines for `front`: the term specialized under
+ * the parameters it is given (an expression) and then run through each of
+ * `front`'s passes, which a stored statement's key names, then lowered.
+ */
+export const sqlPipelines = (front: Front.Front): ReturnType<typeof pipelinesFor> => {
+  const found = built.get(front)
+  if (found !== undefined) return found
+  const pipelines = pipelinesFor(front)
+  built.set(front, pipelines)
+  return pipelines
+}
+
+export const sqlExprPipeline = sqlPipelines(Front.standard).expr
+export const sqlStepPipeline = sqlPipelines(Front.standard).step
 export const sqlCheckPipeline = Pipeline.start(lowerCheckPass)
 
 /**

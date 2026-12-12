@@ -142,14 +142,14 @@ describe('Pipeline', () => {
     const plusTen = Pass.rewrite({
       id: 'test.plusTen',
       version: 1,
-      run: (n: number) => Result.succeed(n + 10),
+      rewrite: (n: number) => n + 10,
     })
     const base = Pipeline.start(increment).pipe(Pipeline.andThen(double))
     const extended = base.pipe(Pipeline.after(increment, plusTen))
     expect(Pipeline.identity(extended)).toBe('test.increment@3->test.plusTen@1->test.double@1')
     expect(Pipeline.runSync(extended, 1)).toEqual(Result.succeed(24))
 
-    const sameName = Pass.rewrite({ ...increment.meta, run: (n: number) => Result.succeed(n) })
+    const sameName = Pass.rewrite({ ...increment.meta, rewrite: (n: number) => n })
     expect(() => base.pipe(Pipeline.after(sameName, plusTen))).toThrow(
       /does not hold the anchor pass 'test\.increment@3'/,
     )
@@ -357,12 +357,12 @@ describe('Law.same, Law.sound and Law.trace', () => {
   const identity = Pass.rewrite({
     id: 'test.identity',
     version: 1,
-    run: (n: number) => Result.succeed(n),
+    rewrite: (n: number) => n,
   })
   const planted = Pass.rewrite({
     id: 'test.planted',
     version: 1,
-    run: (n: number) => Result.succeed(n + 1),
+    rewrite: (n: number) => n + 1,
   })
   const annotate = Pass.sync({
     id: 'test.annotate',
@@ -400,9 +400,10 @@ describe('Law.same, Law.sound and Law.trace', () => {
   })
 
   it('a law counts the cases a pass declined instead of passing them silently', () => {
-    const declining = Pass.rewrite({
+    const declining = Pass.sync({
       id: 'test.declining',
       version: 1,
+      kind: 'rewrite',
       run: (n: number) => (n < 0 ? Result.fail('negative') : Result.succeed(n)),
     })
     expect(

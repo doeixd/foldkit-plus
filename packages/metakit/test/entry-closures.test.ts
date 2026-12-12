@@ -37,8 +37,9 @@ const entries = [
   { entry: './interpreter', excludes: [...inMemory, lawChecks] },
   // Kept collections run where a page runs: no SQL, solver, store checker or law checks.
   { entry: './kept', excludes: [...inMemory, checker, lawChecks] },
-  // The authoring kit builds definitions where the build runs: no SQL, solver or law checks.
-  { entry: './kit', excludes: [...inMemory, checker, lawChecks] },
+  // The authoring kit builds definitions where the build runs: no SQL, solver or law checks. Its
+  // fronts rewrite terms with no evaluator: specializing, which needs one, stays with its targets.
+  { entry: './kit', excludes: [...inMemory, checker, lawChecks, /^ops\//, /^expr\w*\.ts$/] },
   // The index of definitions a build wrote, as a page has it without the plugin: no MetaKit and no Effect.
   { entry: './loadables', excludes: [/^(?!loadables\.ts$)/] },
   // The build step: it reads MetaKit through the server it evaluates definitions with, never by import.

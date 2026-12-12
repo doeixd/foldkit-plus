@@ -15,7 +15,7 @@ import type { Machine } from './machineTypes.js'
 import type { Node } from './node.js'
 import { LowerUnsupportedError, type PassMeta } from './passes/error.js'
 import * as Front from './passes/front.js'
-import { pass as normalizePass } from './passes/normalize.js'
+import { over } from './passes/frontOver.js'
 import * as Pass from './passes/pass.js'
 import * as Pipeline from './passes/pipeline.js'
 import * as Target from './passes/target.js'
@@ -77,34 +77,42 @@ export const printModulePass = Pass.sync<Module, string>({
   run: program => Result.succeed(printModule(program)),
 })
 
-/** The shared front (`passes/front.ts`) over each kind of definition `Compile` lowers. */
-export const frontTransitionPass = Pass.rewrite<AnyTransition>({
-  id: 'metakit.front.transition',
-  version: 1,
-  run: definition => Result.succeed(Front.transition(Front.defaultFront, definition)),
-})
-export const frontMachinePass = Pass.rewrite<AnyMachine>({
-  id: 'metakit.front.machine',
-  version: 1,
-  run: definition => Result.succeed(Front.machine(Front.defaultFront, definition)),
+/**
+ * Each pipeline `Compile` runs, for the front it is given: the front's
+ * passes over the definition's terms, annotate, then lower. Kept per front,
+ * so a front used for many definitions builds its pipelines once.
+ */
+const pipelinesFor = (front: Front.Front) => ({
+  transition: over(front, Front.transition<AnyTransition>).pipe(
+    Pipeline.andThen(annotateTransitionPass),
+    Pipeline.andThen(lowerTransitionPass),
+  ),
+  machine: over(front, Front.machine<AnyMachine>).pipe(
+    Pipeline.andThen(annotateMachinePass),
+    Pipeline.andThen(lowerMachinePass),
+  ),
+  machineClient: over(front, Front.machine<AnyMachine>).pipe(
+    Pipeline.andThen(annotateMachinePass),
+    Pipeline.andThen(lowerMachineClientPass),
+  ),
+  expr: front.pipe(Pipeline.andThen(annotateExprPass), Pipeline.andThen(lowerExprPass)),
 })
 
-export const jsTransitionPipeline = Pipeline.start(frontTransitionPass).pipe(
-  Pipeline.andThen(annotateTransitionPass),
-  Pipeline.andThen(lowerTransitionPass),
-)
-export const jsMachinePipeline = Pipeline.start(frontMachinePass).pipe(
-  Pipeline.andThen(annotateMachinePass),
-  Pipeline.andThen(lowerMachinePass),
-)
-export const jsMachineClientPipeline = Pipeline.start(frontMachinePass).pipe(
-  Pipeline.andThen(annotateMachinePass),
-  Pipeline.andThen(lowerMachineClientPass),
-)
-export const jsExprPipeline = Pipeline.start(normalizePass).pipe(
-  Pipeline.andThen(annotateExprPass),
-  Pipeline.andThen(lowerExprPass),
-)
+const built = new WeakMap<Front.Front, ReturnType<typeof pipelinesFor>>() // state: each front's pipelines, built on its first use
+
+export const jsPipelines = (front: Front.Front): ReturnType<typeof pipelinesFor> => {
+  const found = built.get(front)
+  if (found !== undefined) return found
+  const pipelines = pipelinesFor(front)
+  built.set(front, pipelines)
+  return pipelines
+}
+
+const standardPipelines = jsPipelines(Front.standard)
+export const jsTransitionPipeline = standardPipelines.transition
+export const jsMachinePipeline = standardPipelines.machine
+export const jsMachineClientPipeline = standardPipelines.machineClient
+export const jsExprPipeline = standardPipelines.expr
 
 /**
  * The JavaScript target: an expression and a transition's step lowered to a

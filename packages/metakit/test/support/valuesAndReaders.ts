@@ -340,8 +340,10 @@ export const roles = {
   // The pass pipeline is build-side: a page imports none of it (rules 26 to 29).
   'pass.ts': 'reader',
   'passLaws.ts': 'reader',
+  'passes/bottomUp.ts': 'reader',
   'passes/error.ts': 'value',
   'passes/front.ts': 'reader',
+  'passes/frontOver.ts': 'reader',
   'passes/held.ts': 'reader',
   'passes/heldAsts.ts': 'reader',
   'passes/laws.ts': 'reader',

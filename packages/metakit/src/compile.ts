@@ -16,6 +16,7 @@ export {
   machineClient,
   source,
   transition,
+  type CompileOptions,
   type CompiledStepArgs,
   type CompiledStepOptions,
   type Evaluation,

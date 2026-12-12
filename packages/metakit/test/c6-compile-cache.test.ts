@@ -5,7 +5,8 @@
 import { readFileSync } from 'node:fs'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Num, Ord, Path, Transition } from '../src/index.js'
+import { Node, Num, Ord, Path, Transition } from '../src/index.js'
+import { Front, Normalize, Pass, Pipeline } from '../src/kit.js'
 import * as Artifact from '../src/artifact.js'
 import { PACKAGE_VERSION } from '../src/packageVersion.js'
 import * as Expr from '../src/expr.js'
@@ -160,10 +161,21 @@ describe('SqlStored', () => {
       ),
     ).toEqual([
       `${pkg.version}+metakit.sql.lower@1`,
-      `${pkg.version}+metakit.front.sqlExpr@1->metakit.sql.lower@1`,
-      `${pkg.version}+metakit.front.sqlExpr@1->metakit.sql.lower@1`,
-      `${pkg.version}+metakit.sql.lower@1`,
+      `${pkg.version}+metakit.specialize@1->metakit.normalize@1->metakit.sql.lower@1`,
+      `${pkg.version}+metakit.specialize@1->metakit.normalize@1->metakit.sql.lower@1`,
+      `${pkg.version}+metakit.normalize@1->metakit.sql.lower@1`,
     ])
+  })
+
+  it('names each pass of the front it was given, so a language’s own rewrite changes the key', () => {
+    const own = Pass.rewrite({ id: 'test.own', version: 2, rewrite: (node: Node.Node) => node })
+    const front = Front.standard.pipe(Pipeline.after(Normalize.pass, own))
+    expect(readerOf(sqlCompiler, 'where', front).version).toMatch(
+      /\+metakit\.specialize@1->metakit\.normalize@1->test\.own@2->metakit\.sql\.lower@1$/,
+    )
+    expect(readerOf(sqlCompiler, 'update', front).version).toMatch(
+      /\+metakit\.normalize@1->test\.own@2->metakit\.sql\.lower@1$/,
+    )
   })
 
   describe('a custom operation lowering', () => {

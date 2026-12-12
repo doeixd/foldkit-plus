@@ -69,7 +69,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStoredCompile.ts',
-        find: 'version: `${compiler.version}+${Pipeline.identity(pipelineOf[statement])}`,',
+        find: 'version: `${compiler.version}+${Pipeline.identity(pipelineOf(statement, front))}`,',
         replace: 'version: compiler.version,',
       },
     ],

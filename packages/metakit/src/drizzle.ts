@@ -22,6 +22,7 @@ import type * as Expr from './expr.js'
 import type * as Path from './path.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
+import type { Front } from './passes/front.js'
 import {
   defaultRowPrefix,
   literal,
@@ -79,6 +80,8 @@ export interface DrizzleOptions {
   /** As `SqlOptions.foreign`: the lowerings of the foreign operations called. */
   readonly foreign?: ForeignLowerings
   readonly relations?: DrizzleRelations
+  /** As `SqlOptions.front`: the rewrites the term goes through before it is lowered. */
+  readonly front?: Front
 }
 
 const columnOf = (
@@ -329,6 +332,7 @@ export const toWhere = <Env>(
       dialect,
       rowPrefix: options?.rowPrefix ?? defaultRowPrefix,
       env: options?.env,
+      front: options?.front,
     }),
     pieces => render(pieces),
   )
@@ -348,6 +352,8 @@ export const toUpdate = <State, Input, Emit>(
   options?: {
     readonly dialect?: SqlDialect
     readonly foreign?: ForeignLowerings
+    /** As `Sql.toUpdate`'s `front`. */
+    readonly front?: Front
   } & ClaimOptions,
 ): Result.Result<
   { readonly set: Readonly<Record<string, SQL>>; readonly where: SQL },
@@ -360,16 +366,19 @@ export const toUpdate = <State, Input, Emit>(
     foreign: options?.foreign,
   })
   const total = totalUnder(options?.rewritePolicy, options?.implementations)
-  const lowered = Result.flatMap(lowerUpdate(transition, input, dialect, total), update => {
-    const set: Record<string, SQL> = {}
-    for (const [target, value] of update.sets) {
-      const name = column(target)
-      if (Result.isFailure(name)) return Result.fail(name.failure)
-      const rhs = render(value)
-      if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
-      set[name.success] = rhs.success
-    }
-    return Result.map(render(updateGuard(update)), where => ({ set, where }))
-  })
+  const lowered = Result.flatMap(
+    lowerUpdate(transition, input, dialect, total, options?.front),
+    update => {
+      const set: Record<string, SQL> = {}
+      for (const [target, value] of update.sets) {
+        const name = column(target)
+        if (Result.isFailure(name)) return Result.fail(name.failure)
+        const rhs = render(value)
+        if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
+        set[name.success] = rhs.success
+      }
+      return Result.map(render(updateGuard(update)), where => ({ set, where }))
+    },
+  )
   return namingTransition(transition, lowered)
 }

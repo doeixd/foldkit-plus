@@ -23,8 +23,8 @@ export default [
     edits: [
       {
         file,
-        find: '  version: `${compiler.version}+${Pipeline.identity(pipelineOf[statement])}`,',
-        replace: '  version: `${Pipeline.identity(pipelineOf[statement])}`,',
+        find: '  version: `${compiler.version}+${Pipeline.identity(pipelineOf(statement, front))}`,',
+        replace: '  version: `${Pipeline.identity(pipelineOf(statement, front))}`,',
       },
     ],
     tests,

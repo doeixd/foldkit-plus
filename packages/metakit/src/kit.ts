@@ -10,7 +10,14 @@
  * - Staged builders (`staged`, `NoCollisions`, `ExactKeys`) for dependency-ordered
  *   definitions with zero-annotation inference
  * - Pipeable combinators (`dual`, `dualLanguage`) and curated DSL utility types
+ * - Rewrites every target runs (`Pass.rewrite`, `Pipeline.after`, `Front`,
+ *   `Normalize`): a language's own rewrite of its terms, placed after
+ *   `Normalize.pass` in a front handed to `Compile`, SQL and the prover
  */
+export * as Front from './passes/front.js'
+export * as Normalize from './passes/normalize.js'
+export * as Pass from './passes/pass.js'
+export * as Pipeline from './passes/pipeline.js'
 export {
   carry,
   CarrierTypeId,

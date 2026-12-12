@@ -11,7 +11,8 @@
  */
 import { Effect, Result, Schema } from 'effect'
 import * as AbstractCheck from './abstract/check.js'
-import * as Expr from './expr.js'
+import type * as Expr from './expr.js'
+import * as Front from './passes/front.js'
 import { beforeSolver, refute, SolverUnavailableError, type Proof } from './prove/solve.js'
 import { proveTransition } from './prove/transition.js'
 import { holdsOf } from './prove/witness.js'
@@ -49,6 +50,13 @@ export interface ProveOptions {
    * at 2 s whatever this is.
    */
   readonly timeoutMs?: number
+  /**
+   * The rewrites the goal's or the transition's terms go through before
+   * anything is proved of them (`Front` from `@doeixd/metakit/kit`); default
+   * `Front.standard`. Each rewrite changes no answer, so a proof of the
+   * rewritten terms is a proof of the terms given.
+   */
+  readonly front?: Front.Front
 }
 
 /**
@@ -59,11 +67,12 @@ export interface ProveOptions {
  */
 export const invariant = <S extends Schema.Top>(
   schema: S,
-  goal: Expr.Expr<S['Type'], boolean | null>,
+  given: Expr.Expr<S['Type'], boolean | null>,
   options?: ProveOptions,
 ): Effect.Effect<Proof, SolverUnavailableError> =>
   // Tier 3 runs when the proof does, within its `timeoutMs`, and the solver has what is left.
   Effect.suspend(() => {
+    const goal = Front.expr(options?.front ?? Front.standard, given)
     const checked = beforeSolver(options, () => AbstractCheck.checkInvariant(schema, goal))
     if (Result.isFailure(checked)) return Effect.succeed(checked.failure)
     const { value: tier3, spentMs } = checked.success

@@ -4,7 +4,7 @@
  * A pass carries no law, evaluator or generator: the laws that hold a pass to
  * the reference live in `@doeixd/metakit/pass/laws` and name it by value.
  */
-import type { Effect, Result } from 'effect'
+import { type Effect, Result } from 'effect'
 import type { PassMeta } from './error.js'
 
 /** The phase a pass belongs to, in pipeline order. */
@@ -113,9 +113,20 @@ export const effect = <In, Out, E = never, R = never, const Id extends string = 
   run: spec.run,
 })
 
-/** A rewrite: a synchronous pass from a definition to one of the same type. */
-export const rewrite = <T, E = never, const Id extends string = string>(spec: {
+/**
+ * A rewrite: a pass from a definition to one of the same type that cannot
+ * fail. It must change no answer: hold it to `Law.same`
+ * (`@doeixd/metakit/pass/laws`) over generated terms. Bump `version` when
+ * what it writes changes, since a stored statement is keyed by it.
+ */
+export const rewrite = <T, const Id extends string = string>(spec: {
   readonly id: Id
   readonly version: number
-  readonly run: (input: T) => Result.Result<T, E>
-}): SyncPass<T, T, E, Id> => sync({ ...spec, kind: 'rewrite' })
+  readonly rewrite: (input: T) => T
+}): SyncPass<T, T, never, Id> =>
+  sync({
+    id: spec.id,
+    version: spec.version,
+    kind: 'rewrite',
+    run: input => Result.succeed(spec.rewrite(input)),
+  })

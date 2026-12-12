@@ -9,13 +9,7 @@
 import { Result } from 'effect'
 import type { Held } from './compileHeld.js'
 import { executeModule, type Module } from './compileJs.js'
-import {
-  jsExprPipeline,
-  jsMachineClientPipeline,
-  jsMachinePipeline,
-  printModulePass,
-  jsTransitionPipeline,
-} from './compileJsPipeline.js'
+import { jsPipelines, printModulePass } from './compileJsPipeline.js'
 import * as Lowered from './lowered.js'
 import * as LoweredStructured from './loweredStructured.js'
 import type {
@@ -25,6 +19,7 @@ import type {
   SuppliedOf,
   WireMessageOf,
 } from './machineTypes.js'
+import * as Front from './passes/front.js'
 import * as Pipeline from './passes/pipeline.js'
 import type { Expr } from './path.js'
 import type { Transition } from './transitionShape.js'
@@ -92,6 +87,19 @@ export type Evaluation<Env, A> = (env: Held<Env>) => Lowered.Answer<Held<A>>
 
 type Compiled = ((...args: never) => unknown) & { readonly [ProgramId]: Module }
 
+/** What every `Compile` function takes besides its definition. */
+export interface CompileOptions {
+  /**
+   * The rewrites the definition's terms go through before they are lowered
+   * (`Front` from `@doeixd/metakit/kit`); default `Front.standard`. Give the
+   * same front to SQL and the prover, and each sees the same terms.
+   */
+  readonly front?: Front.Front
+}
+
+const pipelinesOf = (options: CompileOptions | undefined) =>
+  jsPipelines(options?.front ?? Front.standard)
+
 /** Whether `value` is a function `Compile` made, whose module `source` prints. */
 export const isCompiled = (value: unknown): value is Compiled =>
   typeof value === 'function' && ProgramId in value
@@ -124,8 +132,9 @@ const withProgram = <F extends (...args: never) => unknown>(fn: F, program: Modu
  */
 export const transition = <State, Input, Emit, Supplied>(
   definition: Transition<State, Input, Emit, Supplied>,
+  options?: CompileOptions,
 ): Step<State, Input, Emit, Supplied> => {
-  const program = Result.getOrThrow(Pipeline.runSync(jsTransitionPipeline, definition))
+  const program = Result.getOrThrow(Pipeline.runSync(pipelinesOf(options).transition, definition))
   // cast: executing `program` produces the transition's typed step over `Held` values
   const step = executeModule(program, Lowered, LoweredStructured) as Step<
     State,
@@ -145,11 +154,12 @@ export const transition = <State, Input, Emit, Supplied>(
  */
 export const machine = <State, Transitions extends Readonly<Record<string, unknown>>>(
   definition: Machine<State, Transitions>,
+  options?: CompileOptions,
 ): MachineStep<State, Transitions> => {
   // cast: the lowering reads a machine's parts whatever its types are
   const program = Result.getOrThrow(
     Pipeline.runSync(
-      jsMachinePipeline,
+      pipelinesOf(options).machine,
       definition as Machine<unknown, Readonly<Record<string, unknown>>>,
     ),
   )
@@ -166,11 +176,12 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
  */
 export const machineClient = <State, Transitions extends Readonly<Record<string, unknown>>>(
   definition: Machine<State, Transitions>,
+  options?: CompileOptions,
 ): MachineStep<State, ClientTransitions<Transitions>> => {
   // cast: the lowering reads a machine's parts whatever its types are
   const program = Result.getOrThrow(
     Pipeline.runSync(
-      jsMachineClientPipeline,
+      pipelinesOf(options).machineClient,
       definition as Machine<unknown, Readonly<Record<string, unknown>>>,
     ),
   )
@@ -183,8 +194,11 @@ export const machineClient = <State, Transitions extends Readonly<Record<string,
 }
 
 /** `expression` as a plain function of its environment: `{ ok: true, value }` or `{ ok: false, refusal }`. */
-export const expr = <Env, A>(expression: Expr<Env, A>): Evaluation<Env, A> => {
-  const program = Result.getOrThrow(Pipeline.runSync(jsExprPipeline, expression.node))
+export const expr = <Env, A>(
+  expression: Expr<Env, A>,
+  options?: CompileOptions,
+): Evaluation<Env, A> => {
+  const program = Result.getOrThrow(Pipeline.runSync(pipelinesOf(options).expr, expression.node))
   // cast: executing `program` evaluates the expression over `Held<Env>`
   const evaluate = executeModule(program, Lowered, LoweredStructured) as Evaluation<Env, A>
   return withProgram(evaluate, program)

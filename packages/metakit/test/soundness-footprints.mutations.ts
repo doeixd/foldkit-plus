@@ -103,7 +103,7 @@ export default [
   edit(
     'H7: lowered Lit does not normalize -0 to 0',
     '../src/passes/normalize.ts',
-    'if (Object.is(lit.value, -0)) return Node.Lit({ value: 0 })',
+    'if (Object.is(node.value, -0)) return Node.Lit({ value: 0 })',
     '',
   ),
 ]

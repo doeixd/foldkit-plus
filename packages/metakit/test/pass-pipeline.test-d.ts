@@ -10,7 +10,7 @@ class Store extends Context.Service<Store, { readonly has: (key: string) => bool
 const rewrite = Pass.rewrite({
   id: 'num.rewrite',
   version: 1,
-  run: (n: number) => Result.succeed(n),
+  rewrite: (n: number) => n,
 })
 const annotate = Pass.sync({
   id: 'num.annotate',
@@ -79,7 +79,7 @@ test('a stage that does not fit is an error on its own line', () => {
   // @ts-expect-error a pipeline takes the input of its first pass
   Pipeline.runSync(annotated, 'one')
 
-  const text = Pass.rewrite({ id: 'text', version: 1, run: (s: string) => Result.succeed(s) })
+  const text = Pass.rewrite({ id: 'text', version: 1, rewrite: (s: string) => s })
   // @ts-expect-error the inserted pass must take and give the anchor's output type
   Pipeline.start(rewrite).pipe(Pipeline.after(rewrite, text))
 })

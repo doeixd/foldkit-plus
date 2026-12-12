@@ -10,7 +10,7 @@
 import { Option, Result, SchemaAST } from 'effect'
 import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
-import { defaultFront, run as runFront } from './passes/front.js'
+import { run as runFront, standard as defaultFront } from './passes/front.js'
 import { present } from './schemaAdmits.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'

@@ -2,6 +2,8 @@ const tests = ['packages/metakit/test/pass-front.test.ts']
 const normalize = '../src/passes/normalize.ts'
 const specialize = '../src/passes/specialize.ts'
 const front = '../src/passes/front.ts'
+const bottomUp = '../src/passes/bottomUp.ts'
+const sqlPipeline = '../src/sqlPipeline.ts'
 const sqlLowering = '../src/sqlLowering.ts'
 const sqlStatements = '../src/sqlStatements.ts'
 const js = '../src/compileJsPipeline.ts'
@@ -12,7 +14,7 @@ export default [
     edits: [
       {
         file: normalize,
-        find: 'if (Object.is(lit.value, -0)) return Node.Lit({ value: 0 })',
+        find: 'if (Object.is(node.value, -0)) return Node.Lit({ value: 0 })',
         replace: '',
       },
     ],
@@ -23,7 +25,7 @@ export default [
     edits: [
       {
         file: normalize,
-        find: 'if (lit.value === undefined) return Node.Lit({ value: null })',
+        find: 'if (node.value === undefined) return Node.Lit({ value: null })',
         replace: '',
       },
     ],
@@ -44,8 +46,8 @@ export default [
     name: 'Normalize does not look inside a call',
     edits: [
       {
-        file: normalize,
-        find: 'const args = call.args.map(normalize)',
+        file: bottomUp,
+        find: 'const args = call.args.map(each)',
         replace: 'const args = call.args',
       },
     ],
@@ -53,7 +55,7 @@ export default [
   },
   {
     name: 'Normalize drops a label',
-    edits: [{ file: normalize, find: 'from.label === undefined ||', replace: 'true ||' }],
+    edits: [{ file: bottomUp, find: 'from.label === undefined ||', replace: 'true ||' }],
     tests,
   },
   {
@@ -72,7 +74,7 @@ export default [
     edits: [
       {
         file: front,
-        find: 'const value = term(front, write.value)',
+        find: 'const value = expr(front, write.value)',
         replace: 'const value = write.value',
       },
     ],
@@ -105,9 +107,8 @@ export default [
     edits: [
       {
         file: js,
-        find: 'export const jsExprPipeline = Pipeline.start(normalizePass).pipe(\n  Pipeline.andThen(annotateExprPass),\n  Pipeline.andThen(lowerExprPass),\n)',
-        replace:
-          'export const jsExprPipeline = Pipeline.start(annotateExprPass).pipe(\n  Pipeline.andThen(lowerExprPass),\n)',
+        find: 'expr: front.pipe(Pipeline.andThen(annotateExprPass), Pipeline.andThen(lowerExprPass)),',
+        replace: 'expr: Pipeline.start(annotateExprPass).pipe(Pipeline.andThen(lowerExprPass)),',
       },
     ],
     tests,
@@ -127,9 +128,9 @@ export default [
     name: 'a WHERE with parameters does not specialize',
     edits: [
       {
-        file: sqlStatements,
-        find: 'env === undefined ? defaultFront : specializingFront({ partial: env })',
-        replace: 'defaultFront',
+        file: sqlPipeline,
+        find: 'return env === undefined\n      ? request',
+        replace: 'return true\n      ? request',
       },
     ],
     tests,

@@ -18,12 +18,8 @@ import type { LowerUnsupportedError } from './passes/error.js'
 import * as Pipeline from './passes/pipeline.js'
 import type * as Path from './path.js'
 import type { SqlDialect, SqlPiece as SqlPieceType } from './sqlLowering.js'
-import {
-  sqlCheckPipeline,
-  sqlExprPipeline,
-  sqlStepPipeline,
-  type SqlOptions,
-} from './sqlPipeline.js'
+import * as Front from './passes/front.js'
+import { sqlCheckPipeline, sqlPipelines, type SqlOptions } from './sqlPipeline.js'
 import { totalUnder, updateProblem, type ClaimOptions } from './sqlStatements.js'
 import { defaultColumn, type ColumnName, type SqlFragment } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
@@ -134,10 +130,11 @@ const fragment = <Env, D extends SqlDialect>(
   options: SqlOptions<D> | undefined,
   observe: 'truth' | 'value',
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> =>
-  Pipeline.runSync(sqlExprPipeline, { node: expr.node, options, observe }) as Result.Result<
-    SqlFragment<D>,
-    LowerUnsupportedError
-  >
+  Pipeline.runSync(sqlPipelines(options?.front ?? Front.standard).expr, {
+    node: expr.node,
+    options,
+    observe,
+  }) as Result.Result<SqlFragment<D>, LowerUnsupportedError>
 
 /**
  * A `Transition` and one `input` as a guarded, parameterized SQL `UPDATE` of
@@ -175,6 +172,11 @@ export const toUpdate = <
       readonly value: NoInfer<State[K]>
     }
     readonly foreign?: ForeignLowerings
+    /**
+     * The rewrites the step's terms go through, after they are specialized
+     * under `input` (`Front` from `@doeixd/metakit/kit`); default `Front.standard`.
+     */
+    readonly front?: Front.Front
   } & ClaimOptions,
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
   const key = Option.map(Option.fromUndefinedOr(options?.whereId), ({ field, value }) => ({
@@ -186,7 +188,7 @@ export const toUpdate = <
     value,
   }))
   // cast: the pipeline binds the parameters of `options.dialect`, which is `D` (`postgres` where absent).
-  return Pipeline.runSync(sqlStepPipeline, {
+  return Pipeline.runSync(sqlPipelines(options?.front ?? Front.standard).step, {
     table,
     transition,
     input,

@@ -6,7 +6,7 @@
  * in `./sql.js` and attach via `Kit.carry`.
  */
 import { Function, Schema } from 'effect'
-import { Expr, Num, Ord, Path } from '@doeixd/metakit'
+import { Expr, Node, Num, Ord, Path } from '@doeixd/metakit'
 import { Money, OrderedEnum } from '@doeixd/metakit/domain'
 import * as Kit from '@doeixd/metakit/kit'
 import * as Language from '@doeixd/metakit/language'
@@ -73,12 +73,16 @@ export const BillingLanguage = Language.make({
   },
 })
 
+const stack = (a: number, b: number): number => Math.min(10_000, a + b)
+const discount = (amount: number, bps: number): number =>
+  amount - Math.trunc((amount * bps) / 10_000)
+
 export const billingImpls = Language.complete(
   BillingLanguage,
   Operation.implementations(
     'billing-js',
-    Operation.implement(stackDiscounts, (a, b) => Math.min(10_000, a + b)),
-    Operation.implement(applyBps, (amount, bps) => amount - Math.trunc((amount * bps) / 10_000)),
+    Operation.implement(stackDiscounts, stack),
+    Operation.implement(applyBps, discount),
   ),
 )
 
@@ -111,7 +115,43 @@ export const capAt: {
 )
 
 // ---------------------------------------------------------------------------
-// 4. Typed references & exhaustive RefTable (Address PrimaryKey)
+// 4. A rewrite every target runs (`Pass.rewrite`, `Pipeline.after`, `Front`)
+// ---------------------------------------------------------------------------
+
+const isBps = Schema.is(Bps)
+const isCents = Schema.is(Cents)
+
+/**
+ * Folds a billing call whose arguments are literals its Schemas accept into
+ * the literal it computes: `stackDiscounts(1000, 500)` becomes `1500`. A
+ * literal outside the Schemas is left for evaluation to refuse.
+ */
+export const foldDiscounts = Kit.Pass.rewrite({
+  id: 'billing.foldDiscounts',
+  version: 1,
+  rewrite: Kit.Front.bottomUp(node => {
+    if (!Node.$is('Call')(node)) return node
+    const [a, b] = node.args
+    if (a === undefined || b === undefined || !Node.$is('Lit')(a) || !Node.$is('Lit')(b)) {
+      return node
+    }
+    if (node.op === stackDiscounts.descriptor && isBps(a.value) && isBps(b.value)) {
+      return Node.Lit({ value: stack(a.value, b.value) })
+    }
+    if (node.op === applyBps.descriptor && isCents(a.value) && isBps(b.value)) {
+      return Node.Lit({ value: discount(a.value, b.value) })
+    }
+    return node
+  }),
+})
+
+/** The front to hand `Compile`, SQL and the prover: the standard one, then `foldDiscounts`. */
+export const billingFront = Kit.Front.standard.pipe(
+  Kit.Pipeline.after(Kit.Normalize.pass, foldDiscounts),
+)
+
+// ---------------------------------------------------------------------------
+// 5. Typed references & exhaustive RefTable (Address PrimaryKey)
 // ---------------------------------------------------------------------------
 
 /** Named promotional coupons referenced by value, never by raw string. */
@@ -139,7 +179,7 @@ export const couponBps = (
 }
 
 // ---------------------------------------------------------------------------
-// 5. Staged builder whose sealed plan carries its own evaluator
+// 6. Staged builder whose sealed plan carries its own evaluator
 // ---------------------------------------------------------------------------
 
 export type PlanEvaluator = <Env, A>(expr: Kit.Expr<Env, A>, env: Env) => A

@@ -21,7 +21,8 @@ import type { ForeignLowerings } from './operationSql.js'
 import type * as Path from './path.js'
 import * as Pipeline from './passes/pipeline.js'
 import { schemaFingerprint } from './schemaInterface.js'
-import { sqlCheckPipeline, sqlExprPipeline, sqlStepPipeline } from './sqlPipeline.js'
+import * as Front from './passes/front.js'
+import { sqlCheckPipeline, sqlPipelines } from './sqlPipeline.js'
 import { toCheck, toUpdate, toValue, toWhere, type SqlOptions } from './sql.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import type { SqlDialect } from './sqlLowering.js'
@@ -48,20 +49,32 @@ export const sqlCompiler: SqlCompiler = {
 
 type Statement = 'check' | 'where' | 'value' | 'update'
 
-const pipelineOf: Readonly<Record<Statement, Pipeline.Pipeline<never, unknown, unknown>>> = {
-  check: sqlCheckPipeline,
-  where: sqlExprPipeline,
-  value: sqlExprPipeline,
-  update: sqlStepPipeline,
+const pipelineOf = (
+  statement: Statement,
+  front: Front.Front,
+): Pipeline.Pipeline<never, unknown, unknown> => {
+  switch (statement) {
+    case 'check':
+      return sqlCheckPipeline
+    case 'where':
+    case 'value':
+      return sqlPipelines(front).expr
+    case 'update':
+      return sqlPipelines(front).step
+  }
 }
 
-/** Who compiles `statement`: `compiler` and the identity of the pipeline it runs. */
+/**
+ * Who compiles `statement`: `compiler` and the identity of the pipeline it
+ * runs, which names each pass of `front`.
+ */
 export const readerOf = (
   compiler: SqlCompiler,
   statement: Statement,
+  front: Front.Front = Front.standard,
 ): { readonly id: string; readonly version: string } => ({
   id: compiler.id,
-  version: `${compiler.version}+${Pipeline.identity(pipelineOf[statement])}`,
+  version: `${compiler.version}+${Pipeline.identity(pipelineOf(statement, front))}`,
 })
 
 /** A statement and whether it was taken from the store instead of compiled. */
@@ -129,11 +142,12 @@ const keyOf = (
   statement: Statement,
   options: Readonly<Record<string, unknown>>,
   extra: Pick<EvidenceKeyInput, 'foreignIdentities' | 'schemaFingerprint'>,
+  front?: Front.Front,
 ): Effect.Effect<EvidenceKey, Unhashable> =>
   Effect.gen(function* () {
     const key = yield* evidenceKey({
       fingerprint: definition,
-      reader: readerOf(compiler, statement),
+      reader: readerOf(compiler, statement, front),
       profile: dialect,
       ...extra,
       assumptions: { statement, options: yield* canonicalOf(options, statement) },
@@ -181,6 +195,7 @@ const fragmentKey = <D extends SqlDialect>(
         relations: relations?.map(([relation, table]) => [relation.name, table]) ?? null,
       },
       lowerings(options?.foreign, options?.loweringIdentities),
+      options?.front,
     )
   })
 
@@ -239,6 +254,7 @@ export const storedWith = (compiler: SqlCompiler) => ({
         readonly value: NoInfer<State[K]>
       }
       readonly foreign?: ForeignLowerings
+      readonly front?: Front.Front
     } & StoredOptions,
   ): Effect.Effect<
     StoredSql<SqlFragment<D>>,
@@ -272,6 +288,7 @@ export const storedWith = (compiler: SqlCompiler) => ({
           ...lowerings(options?.foreign, options?.loweringIdentities),
           ...(state === undefined ? {} : { schemaFingerprint: state }),
         },
+        options?.front,
       )
       return yield* through(key, fragmentOf<D>(), () => toUpdate(table, transition, input, options))
     }),
