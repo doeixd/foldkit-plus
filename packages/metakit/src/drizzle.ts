@@ -7,6 +7,7 @@
  * this module renders its pieces with the table's own columns and Drizzle's
  * parameters.
  */
+import { atNode, atPiece } from './sqlSource.js'
 import {
   getTableColumns,
   getTableName,
@@ -22,9 +23,10 @@ import type * as Expr from './expr.js'
 import type * as Path from './path.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
-import type { Front } from './passes/front.js'
+import { run as runFront, type Front } from './passes/front.js'
 import {
   defaultRowPrefix,
+  lowerPredicate,
   literal,
   type Sql,
   type SqlDialect,
@@ -34,7 +36,7 @@ import { matchSqlPiece, sqliteCollation, unsupported, unsupportedError } from '.
 import {
   lowerCheck,
   lowerUpdate,
-  lowerWherePredicate,
+  frontFor,
   namingTransition,
   totalUnder,
   updateGuard,
@@ -180,7 +182,7 @@ const renderer = (
               ),
         Rows: piece => renderRows(piece),
       })
-      if (Result.isFailure(chunk)) return Result.fail(chunk.failure)
+      if (Result.isFailure(chunk)) return Result.fail(atPiece(chunk.failure, piece))
       chunks.push(chunk.success)
     }
     return Result.succeed(sql.join(chunks))
@@ -327,14 +329,11 @@ export const toWhere = <Env>(
     foreign: options?.foreign,
     relations: options?.relations,
   })
-  return Result.flatMap(
-    lowerWherePredicate(expr, {
-      dialect,
-      rowPrefix: options?.rowPrefix ?? defaultRowPrefix,
-      env: options?.env,
-      front: options?.front,
-    }),
-    pieces => render(pieces),
+  const node = runFront(frontFor(options?.env, options?.front), expr.node)
+  const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix }
+  return Result.mapError(
+    Result.flatMap(lowerPredicate(node, at, 'toWhere'), pieces => render(pieces)),
+    error => atNode(error, expr.node, node),
   )
 }
 
@@ -370,9 +369,9 @@ export const toUpdate = <State, Input, Emit>(
     lowerUpdate(transition, input, dialect, total, options?.front),
     update => {
       const set: Record<string, SQL> = {}
-      for (const [target, value] of update.sets) {
+      for (const [target, value, source] of update.sets) {
         const name = column(target)
-        if (Result.isFailure(name)) return Result.fail(name.failure)
+        if (Result.isFailure(name)) return Result.fail(atNode(name.failure, source))
         const rhs = render(value)
         if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
         set[name.success] = rhs.success

@@ -88,6 +88,7 @@ export const refuseAbsorbed = (
 ): Result.Result<never, LowerUnsupportedError> =>
   unsupported(
     `${operator}: operand "${describeOperand(operand)}" may refuse, which SQL would read as NULL; bound its operands or use f.bare`,
+    operand,
   )
 
 /**
@@ -213,9 +214,10 @@ export const checkArgDomain = <D extends ExpectedDomain>(
   const fail = (got: string) =>
     unsupported(
       `${operator}: operand "${describeOperand(arg)}" has kind ${got}, which evaluation refuses as ill-typed (expected ${domain})`,
+      arg,
     )
   if (Node.$is('Opaque')(arg)) {
-    return unsupported(`cannot lower opaque term "${arg.name}" to SQL`)
+    return unsupported(`cannot lower opaque term "${arg.name}" to SQL`, arg)
   }
   if (Node.$is('Lit')(arg)) {
     const v = arg.value
@@ -240,6 +242,7 @@ export const checkArgDomain = <D extends ExpectedDomain>(
   if (kind === 'unknown') {
     return unsupported(
       `${operator}: the kind of operand "${describeOperand(arg)}" is not known from its Schema, which SQL needs to check as evaluation does (expected ${domain})`,
+      arg,
     )
   }
   if (kind !== domain) return fail(kind)

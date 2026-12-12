@@ -42,7 +42,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: 'q`((${fires.success}) IS TRUE AND COALESCE((${fieldsRefused}), FALSE))`',
+        find: 'q`((${sourced(fires.success, entry.when.value, when)}) IS TRUE AND COALESCE((${fieldsRefused}), FALSE))`',
         replace: 'q`(COALESCE((${fieldsRefused}), FALSE))`',
       },
     ],

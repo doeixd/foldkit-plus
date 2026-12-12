@@ -79,6 +79,7 @@ export const normalizeNegativeZero = (
   }
   return unsupported(
     `${options?.context ?? 'toValue'}: "${describeOperand(node)}" has unknown kind on Postgres, so SQL cannot tell whether to normalize -0; provide a Schema-typed Path`,
+    node,
   )
 }
 
@@ -376,7 +377,10 @@ export const exact =
       }
       return typeof left.value === 'number' && typeof right.value === 'number'
         ? literal(arithmetic[operator].evaluate([left.value, right.value]))
-        : unsupported(`num.${operator}: non-numeric literal operand`)
+        : unsupported(
+            `num.${operator}: non-numeric literal operand`,
+            typeof left.value === 'number' ? right : left,
+          )
     }
     const integers = integerArithmetic(args)
     if (integers) {

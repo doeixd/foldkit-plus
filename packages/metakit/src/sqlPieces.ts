@@ -3,6 +3,7 @@ import { Data, Option, Result } from 'effect'
 import { isFraction, isIntegerTerm } from './ops/integerTerm.js'
 import * as Node from './node.js'
 import { refusal, type LowerUnsupportedError, type PassMeta } from './passes/error.js'
+import { copySite, sourced } from './sqlSource.js'
 
 export type SqlDialect = 'postgres' | 'sqlite'
 
@@ -120,14 +121,18 @@ export const foreignPiece = (op: Node.ForeignOp, args: ReadonlyArray<Sql>): Sql 
   markUntyped([Piece.Foreign({ op, args })])
 
 /** A correlated subquery piece over related rows. */
-export const rowsPiece = (spec: {
+export const rowsPiece = ({
+  node,
+  ...spec
+}: {
+  readonly node: Node.Rows
   readonly fold: RelatedFold
   readonly relation: string
   readonly of: ReadonlyArray<string>
   readonly where: Option.Option<Sql>
   readonly value: Option.Option<Sql>
   readonly op?: Node.ForeignOp | undefined
-}): Sql => [Piece.Rows(spec)]
+}): Sql => sourced([Piece.Rows(spec)], node)
 
 /** Lowered SQL from a template whose holes are lowered SQL or plain text. */
 export const q = (strings: TemplateStringsArray, ...holes: ReadonlyArray<Sql | string>): Sql => {
@@ -160,8 +165,10 @@ const castValues = (sql: Sql): Sql =>
       Column: each => each,
       Each: each => each,
       Rows: each => each,
-      Value: ({ value, cast }) => Piece.Value({ value, cast: cast ?? 'operand' }),
-      Foreign: ({ op, args }) => Piece.Foreign({ op, args: args.map(castValues) }),
+      Value: piece =>
+        copySite(piece, Piece.Value({ value: piece.value, cast: piece.cast ?? 'operand' })),
+      Foreign: piece =>
+        copySite(piece, Piece.Foreign({ op: piece.op, args: piece.args.map(castValues) })),
     }),
   )
 
@@ -175,11 +182,14 @@ const castValues = (sql: Sql): Sql =>
 export const markArgument = (sql: Sql): Sql =>
   sql.map(piece =>
     Piece.$is('Value')(piece)
-      ? Array.isArray(piece.value)
-        ? Option.isSome(postgresArrayType(piece.value))
-          ? Piece.Value({ value: piece.value, cast: 'operand' })
-          : Piece.Value({ value: piece.value })
-        : Piece.Value({ value: piece.value, cast: 'argument' })
+      ? copySite(
+          piece,
+          Array.isArray(piece.value)
+            ? Option.isSome(postgresArrayType(piece.value))
+              ? Piece.Value({ value: piece.value, cast: 'operand' })
+              : Piece.Value({ value: piece.value })
+            : Piece.Value({ value: piece.value, cast: 'argument' }),
+        )
       : piece,
   )
 
@@ -263,6 +273,7 @@ const castByValue = (value: unknown): boolean =>
  * front (`passes/front.ts`), which has already read a `-0` as `0` and an
  * `undefined` as `null`.
  */
+// Raw bindings (including whereId) have no term. lowerAt supplies it for a literal in a definition.
 export const literal = (value: unknown): Lowered => {
   if (value === null) return Result.succeed(q`NULL`)
   const why = Array.isArray(value)

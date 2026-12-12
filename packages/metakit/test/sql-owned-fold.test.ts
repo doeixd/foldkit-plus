@@ -11,6 +11,7 @@ import { anyFold, Node, Path } from '@doeixd/metakit'
 import { wrap } from '@doeixd/metakit/build'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
+import { expectRefusedNode } from './support/refusal.js'
 import { ownFold } from '../src/nodeTree.js'
 
 const Owner = Schema.Struct({ id: Schema.String })
@@ -38,6 +39,7 @@ describe('SQL and a fold with a reading of its own', () => {
   it('refuses the owned fold, naming its owner', () => {
     expect(Node.$is('Rows')(owned)).toBe(true)
     const lowered = lower(owned)
+    expectRefusedNode(lowered, owned)
     expect(
       Result.isFailure(lowered) ? Option.some(lowered.failure.message) : Option.none(),
     ).toEqual(Option.some(expect.stringMatching(/rows\.any.*Machine\.each/)))

@@ -17,13 +17,13 @@ const readOnZero = (
   if (Node.$is('Lit')(onZeroNode) && isOnZero(onZeroNode.value)) {
     return Result.succeed(onZeroNode.value)
   }
-  return unsupported(`${id}: onZero policy is not a literal`)
+  return unsupported(`${id}: onZero policy is not a literal`, onZeroNode)
 }
 
 export const lowerDiv: CheckedLowerer<'num.div'> = ({ args }, ctx) => {
   const [nNode, dNode, modeNode, onZeroNode] = args
   if (!Node.$is('Lit')(modeNode) || !isRoundingMode(modeNode.value)) {
-    return unsupported('num.div: rounding mode is not a literal')
+    return unsupported('num.div: rounding mode is not a literal', modeNode)
   }
   const onZeroResult = readOnZero('num.div', onZeroNode, false)
   if (Result.isFailure(onZeroResult)) return Result.fail(onZeroResult.failure)
@@ -39,7 +39,10 @@ export const lowerDiv: CheckedLowerer<'num.div'> = ({ args }, ctx) => {
       ? dNode.value
       : undefined
   if (onZero === 'refuse' && (literalDivisor === undefined || literalDivisor === 0)) {
-    return unsupported('num.div with a non-literal divisor requires { onZero: "null" } in SQL')
+    return unsupported(
+      'num.div with a non-literal divisor requires { onZero: "null" } in SQL',
+      dNode,
+    )
   }
   return both([nNode!, dNode!], ctx, (rawN, rawD) => {
     const wideN = ctx.dialect === 'postgres' ? q`CAST(${rawN} AS bigint)` : rawN
@@ -84,7 +87,10 @@ export const lowerRem: CheckedLowerer<'num.rem'> = ({ args }, ctx) => {
       ? dNode.value
       : undefined
   if (onZero === 'refuse' && (literalDivisor === undefined || literalDivisor === 0)) {
-    return unsupported('num.rem with a non-literal divisor requires { onZero: "null" } in SQL')
+    return unsupported(
+      'num.rem with a non-literal divisor requires { onZero: "null" } in SQL',
+      dNode,
+    )
   }
   return both([nNode!, dNode!], ctx, (left, right) =>
     literalDivisor !== undefined && literalDivisor !== 0

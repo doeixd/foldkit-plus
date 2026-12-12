@@ -78,15 +78,19 @@ export const knownRefusal = (
   if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
   return Option.match(unknownForeign(operand, ctx), {
     onNone: () => refuseAbsorbed(operator, operand),
-    onSome: op =>
+    onSome: ({ op, call }) =>
       unsupported(
         `${operator}: operand "${describeOperand(operand)}" may refuse where "${Node.foreignName(op)}" does, which SQL would read as NULL; ${totalAdvice(op, ctx)}`,
+        call,
       ),
   })
 }
 
 /** The first call of a custom operation in `node` whose refusal the lowering cannot tell. */
-const unknownForeign = (node: Node.Node, ctx: LoweringContext): Option.Option<Node.ForeignOp> => {
+const unknownForeign = (
+  node: Node.Node,
+  ctx: LoweringContext,
+): Option.Option<{ op: Node.ForeignOp; call: Node.Call }> => {
   const first = (nodes: ReadonlyArray<Node.Node>) =>
     Option.firstSomeOf(nodes.map(each => unknownForeign(each, ctx)))
   return Node.$match(node, {
@@ -99,7 +103,7 @@ const unknownForeign = (node: Node.Node, ctx: LoweringContext): Option.Option<No
       first([on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)]),
     Call: call =>
       Node.isForeign(call.op) && Option.isNone(refusalChecks(call, ctx))
-        ? Option.some(call.op)
+        ? Option.some({ op: call.op, call })
         : first(call.args),
   })
 }

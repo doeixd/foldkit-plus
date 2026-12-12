@@ -88,6 +88,7 @@ export const nullTestOf = (node: Node.Node): Result.Result<Node.Node, LowerUnsup
     onNone: () =>
       unsupported(
         `whether "${Path.format(node.segments)}" holds no value: no field under it says when it holds no value`,
+        node,
       ),
     onSome: segments =>
       Result.succeed(

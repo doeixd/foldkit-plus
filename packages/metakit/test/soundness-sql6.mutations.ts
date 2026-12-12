@@ -45,7 +45,7 @@ export default [
     ...edit(
       'H3: a statement does not check its emits for a fold SQL refuses',
       '../src/sqlStatements.ts',
-      '    const refused = foldRefusalIn(node)\n    if (Option.isSome(refused)) return unsupported(refused.value)',
+      '    const refused = foldRefusalIn(node)\n    if (Option.isSome(refused)) return Result.fail(refused.value)',
       '    void node',
     ),
     survives:

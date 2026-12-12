@@ -3,6 +3,7 @@
  * one condition, a predicate as a `WHERE`, and a transition for one input as
  * the columns it sets and its guard.
  */
+import { atNode, sourced } from './sqlSource.js'
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf, readSegments } from './build.js'
 import * as Expr from './expr.js'
@@ -45,7 +46,6 @@ import {
   q,
   sqliteCollation,
   textPiece,
-  unsupported,
   unsupportedError,
 } from './sqlPieces.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
@@ -102,14 +102,15 @@ export const lowerCheckExact = (
         const upper = matchPgNanUpperBound(core, rule.at, entries)
         if (Option.isSome(upper)) {
           const nanSafe = lowerPgNanUpperBound(upper.value, guards, dialect)
-          if (Result.isFailure(nanSafe)) return Result.fail(nanSafe.failure)
-          rules.push(nanSafe.success)
+          if (Result.isFailure(nanSafe))
+            return Result.fail(atNode(nanSafe.failure, rule.expr.node, annotated))
+          rules.push(sourced(nanSafe.success, rule.expr.node, annotated))
           continue
         }
       }
     }
     const lowered = lowerPredicate(
-      withSchemaAst(rule.expr.node, schema.ast),
+      annotated,
       {
         dialect,
         rowPrefix: wholeEnv,
@@ -117,8 +118,9 @@ export const lowerCheckExact = (
       },
       'toCheck',
     )
-    if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
-    rules.push(lowered.success)
+    if (Result.isFailure(lowered))
+      return Result.fail(atNode(lowered.failure, rule.expr.node, annotated))
+    rules.push(sourced(lowered.success, rule.expr.node, annotated))
   }
   const literals = literalRules(schema.ast)
   unread.push(...literals.omitted)
@@ -141,35 +143,19 @@ export const lowerCheck = (schema: Schema.Top, dialect: SqlDialect): Lowered =>
   Result.map(lowerCheckExact(schema, dialect), ({ sql }) => sql)
 
 /** The front of a `WHERE`: specializing under its parameters where it has any, then `front`. */
-const frontFor = (
+export const frontFor = (
   env: Readonly<Record<string, unknown>> | undefined,
   front: Front = defaultFront,
 ): Front => (env === undefined ? front : specializingFront({ partial: env }, front))
-
-export const lowerWherePredicate = <Env>(
-  expr: Expr.Expr<Env, unknown>,
-  options: {
-    readonly dialect: SqlDialect
-    readonly rowPrefix: Path.AnyPath
-    readonly env?: Readonly<Record<string, unknown>> | undefined
-    readonly front?: Front | undefined
-  },
-): Lowered =>
-  lowerPredicate(
-    runFront(frontFor(options.env, options.front), expr.node),
-    {
-      dialect: options.dialect,
-      rowPrefix: options.rowPrefix,
-    },
-    'toWhere',
-  )
 
 /**
  * A transition for one input: what each written column becomes, the guard,
  * and the SQL true where the step refuses (empty where it cannot).
  */
 export interface LoweredUpdate {
-  readonly sets: ReadonlyArray<readonly [target: ReadonlyArray<string>, value: Sql]>
+  readonly sets: ReadonlyArray<
+    readonly [target: ReadonlyArray<string>, value: Sql, source: Node.Node]
+  >
   readonly when: Sql
   readonly refused: Sql
 }
@@ -633,6 +619,7 @@ export const lowerUpdate = <State, Input, Emit>(
   })
 }
 
+// No write exists to name. A guard is not the missing assignment.
 const noWrites = () => unsupportedError('cannot lower a transition with no writes to a SQL UPDATE')
 
 /**
@@ -679,10 +666,10 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     ]),
   ]) {
     const refused = foldRefusalIn(node)
-    if (Option.isSome(refused)) return unsupported(refused.value)
+    if (Option.isSome(refused)) return Result.fail(refused.value)
   }
   const refusals: Array<Sql> = []
-  const sets: Array<readonly [ReadonlyArray<string>, Sql]> = []
+  const sets: Array<LoweredUpdate['sets'][number]> = []
   const state = Option.map(transition.stateSchema, schema => schema.ast)
   const prepare = (node: Node.Node): Node.Node => {
     const folded = runFront(front, node)
@@ -691,22 +678,27 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
       : folded
   }
   for (const write of transition.writes) {
+    const source = write.value.node
     if (write.holds !== undefined) {
       return Result.fail(
         unsupportedError(
           `the write of ${Path.format(write.target)}: a declared set or keyed list column is not written by SQL`,
+          source,
         ),
       )
     }
     const parents = parentRefusal(state, write.target)
-    if (Result.isFailure(parents)) return Result.fail(parents.failure)
-    refusals.push(parents.success)
-    const value = prepare(write.value.node)
+    if (Result.isFailure(parents)) return Result.fail(atNode(parents.failure, source))
+    refusals.push(sourced(parents.success, source))
+    const value = prepare(source)
+    const fromWrite = (sql: Sql) => sourced(sql, source, value)
+    const failed = (error: LowerUnsupportedError) => Result.fail(atNode(error, source, value))
     const operator = `the write of ${Path.format(write.target)}`
     if (Option.isSome(state) && astsAt(state.value, write.target).some(hasEmptyStruct)) {
       return Result.fail(
         unsupportedError(
           `${operator}: an empty struct has no SQL column and cannot be written by SQL`,
+          source,
         ),
       )
     }
@@ -719,69 +711,73 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
       return Result.fail(
         unsupportedError(
           `${operator}: distinct struct Schemas across union variants are not written whole by SQL`,
+          source,
         ),
       )
     }
     if (Option.isSome(columns)) {
       const fieldsValid = checkWholeRecordFields(value, columns.value)
       if (Result.isFailure(fieldsValid)) {
-        return Result.fail(unsupportedError(`${operator}: ${fieldsValid.failure}`))
+        return Result.fail(unsupportedError(`${operator}: ${fieldsValid.failure}`, source))
       }
       // A struct or variant written whole: each column of the row under it, from its field.
       const variant = variantRefusal(state, write.target, Option.none(), options.dialect)
-      if (Result.isFailure(variant)) return Result.fail(variant.failure)
-      refusals.push(variant.success)
+      if (Result.isFailure(variant)) return failed(variant.failure)
+      refusals.push(fromWrite(variant.success))
       for (const rest of columns.value) {
         const part = columnOf(value, rest, write.target)
         if (Result.isFailure(part)) {
-          return Result.fail(unsupportedError(`${operator}: ${part.failure}`))
+          return Result.fail(unsupportedError(`${operator}: ${part.failure}`, source))
         }
         const fieldNode = Option.isSome(state)
           ? withSchemaAst(part.success, state.value, options.rowPrefix.segments)
           : part.success
         const kept = lowerKept(fieldNode, options, operator)
-        if (Result.isFailure(kept)) return Result.fail(kept.failure)
+        if (Result.isFailure(kept)) return failed(kept.failure)
         const targetPath = [...write.target, ...rest]
         const normalized = normalizeNegativeZero(options.dialect, fieldNode, kept.success.value, {
           targetAst: singleAstAt(state, targetPath),
           context: operator,
         })
-        if (Result.isFailure(normalized)) return Result.fail(normalized.failure)
-        sets.push([targetPath, normalized.success])
-        refusals.push(kept.success.refused)
+        if (Result.isFailure(normalized)) return failed(normalized.failure)
+        sets.push([targetPath, fromWrite(normalized.success), source])
+        refusals.push(fromWrite(kept.success.refused))
       }
       continue
     }
     const kept = lowerKept(value, options, operator)
-    if (Result.isFailure(kept)) return Result.fail(kept.failure)
+    if (Result.isFailure(kept)) return failed(kept.failure)
     const normalized = normalizeNegativeZero(options.dialect, value, kept.success.value, {
       targetAst: singleAstAt(state, write.target),
       context: operator,
     })
-    if (Result.isFailure(normalized)) return Result.fail(normalized.failure)
+    if (Result.isFailure(normalized)) return failed(normalized.failure)
     const variant = variantRefusal(
       state,
       write.target,
       Option.some([value, normalized.success] as const),
       options.dialect,
     )
-    if (Result.isFailure(variant)) return Result.fail(variant.failure)
+    if (Result.isFailure(variant)) return failed(variant.failure)
     // `kept.success.value` is lowered with `covered = true`, so `kept.success.refused`
     // must gate `variant.success` inside CASE rather than sitting beside it in OR.
     if (variant.success.length > 0 && kept.success.refused.length > 0) {
-      refusals.push(q`(CASE WHEN ${kept.success.refused} THEN TRUE ELSE ${variant.success} END)`)
+      refusals.push(
+        fromWrite(q`(CASE WHEN ${kept.success.refused} THEN TRUE ELSE ${variant.success} END)`),
+      )
     } else {
-      refusals.push(variant.success, kept.success.refused)
+      refusals.push(fromWrite(variant.success), fromWrite(kept.success.refused))
     }
-    sets.push([write.target, normalized.success])
+    sets.push([write.target, fromWrite(normalized.success), source])
   }
   for (const entry of transition.emits) {
     const operator = `the emit of "${entry.tag}"`
     const fields: Array<Sql> = []
     for (const [, field] of entry.fields) {
-      const refused = lowerRefusal(prepare(field), options, operator)
-      if (Result.isFailure(refused)) return Result.fail(refused.failure)
-      fields.push(refused.success)
+      const term = prepare(field)
+      const refused = lowerRefusal(term, options, operator)
+      if (Result.isFailure(refused)) return Result.fail(atNode(refused.failure, field, term))
+      fields.push(sourced(refused.success, field, term))
     }
     const fieldsRefused = joined(
       fields.filter(each => each.length > 0),
@@ -793,24 +789,29 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     }
     const when = prepare(entry.when.value)
     const whenDomain = checkArgDomain(operator, when, 'boolean')
-    if (Result.isFailure(whenDomain)) return Result.fail(whenDomain.failure)
+    if (Result.isFailure(whenDomain))
+      return Result.fail(atNode(whenDomain.failure, entry.when.value, when))
     const whenRefused = lowerRefusal(when, options, operator)
-    if (Result.isFailure(whenRefused)) return Result.fail(whenRefused.failure)
-    refusals.push(whenRefused.success)
+    if (Result.isFailure(whenRefused))
+      return Result.fail(atNode(whenRefused.failure, entry.when.value, when))
+    refusals.push(sourced(whenRefused.success, entry.when.value, when))
     if (fieldsRefused.length === 0) continue
     const fires = lowerNode(when, { ...options, observe: 'value' })
-    if (Result.isFailure(fires)) return Result.fail(fires.failure)
-    refusals.push(q`((${fires.success}) IS TRUE AND COALESCE((${fieldsRefused}), FALSE))`)
+    if (Result.isFailure(fires)) return Result.fail(atNode(fires.failure, entry.when.value, when))
+    refusals.push(
+      q`((${sourced(fires.success, entry.when.value, when)}) IS TRUE AND COALESCE((${fieldsRefused}), FALSE))`,
+    )
   }
-  return Result.map(
-    lowerPredicate(prepare(transition.when.node), options, 'transition.when'),
-    when => ({
-      sets,
-      when,
-      refused: joined(
-        refusals.filter(each => each.length > 0),
-        ' OR ',
-      ),
-    }),
-  )
+  const guard = prepare(transition.when.node)
+  const lowered = lowerPredicate(guard, options, 'transition.when')
+  if (Result.isFailure(lowered))
+    return Result.fail(atNode(lowered.failure, transition.when.node, guard))
+  return Result.succeed({
+    sets,
+    when: sourced(lowered.success, transition.when.node, guard),
+    refused: joined(
+      refusals.filter(each => each.length > 0),
+      ' OR ',
+    ),
+  })
 }

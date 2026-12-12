@@ -50,7 +50,7 @@ export default [
     edits: [
       {
         file: '../src/aggregatesSql.ts',
-        find: '? combineChecks(nonFiniteScreens(dialect, [[expr.node, lowered.success]]))',
+        find: '? combineChecks(nonFiniteScreens(dialect, [[node, lowered.success]]))',
         replace: '? []',
       },
     ],

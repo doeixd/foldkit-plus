@@ -1,4 +1,5 @@
 /** A structured keyed list held as one SQL table, with an indexed equality per key column. */
+import { atNode } from './sqlSource.js'
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { kindOfAst } from './artifactKinds.js'
@@ -35,6 +36,7 @@ interface IdColumns {
   readonly entity: string
 }
 
+// Keyed DDL checks the table declaration and its Schemas, which have no expression nodes.
 const columnsOf = (
   ast: SchemaAST.AST,
   path: ReadonlyArray<string>,
@@ -198,6 +200,7 @@ export const toKeyedTable = <Row, Q extends Selection, D extends SqlDialect>(
   })
 }
 
+// A direct lookup takes a runtime key. Only a pinned update has a source term for it.
 const predicate = <Q extends Selection, D extends SqlDialect>(
   table: KeyedSqlTable<Q, D>,
   key: unknown,
@@ -247,6 +250,7 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
   if (Option.isSome(transition.inputSchema) && !Schema.is(transition.inputSchema.value)(input)) {
     return Result.fail(new Refused({ why: Why.Input() }))
   }
+  // Write count, emissions and supplied input are properties of the step as a whole.
   if (transition.emits.length > 0 || transition.writes.length !== 1) {
     return unsupported('a SQL keyed update needs one write with no emitted records')
   }
@@ -259,10 +263,10 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
     node.fold.id !== 'patch' ||
     !Node.RowsOver.$is('List')(node.over)
   ) {
-    return unsupported('a SQL keyed update needs a patch pinned by the structured key')
+    return unsupported('a SQL keyed update needs a patch pinned by the structured key', node)
   }
   const refused = foldRefusal(node)
-  if (Option.isSome(refused)) return unsupported(refused.value)
+  if (Option.isSome(refused)) return unsupported(refused.value, node)
   const source = node.over.list
   const declared = table[plan]
   if (
@@ -273,24 +277,28 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
     source.segments.length !== target.length + 1 ||
     keyDeclarationOfNode(source)?.structured !== declared.key
   ) {
-    return unsupported('a SQL keyed update must patch the table’s declared list in place')
+    return unsupported('a SQL keyed update must patch the table’s declared list in place', source)
   }
   if (target.length !== 1)
-    return unsupported('a SQL keyed update needs a list directly in the state')
+    return unsupported('a SQL keyed update needs a list directly in the state', source)
   const pin = pinOf(node, declared.key)
   if (Option.isNone(pin) || !pin.value.exact || pin.value.negated) {
-    return unsupported('a SQL keyed update needs equality on every part of the structured key')
+    return unsupported(
+      'a SQL keyed update needs equality on every part of the structured key',
+      node,
+    )
   }
   const front = specializingFront({ partial: { input, supplied: {} } }, options?.front)
   const held = runFront(front, pin.value.value)
   if (!Node.$is('Lit')(held) || Node.isRefusal(held.value)) {
-    return unsupported('a SQL keyed update needs a key computable from the input')
+    return unsupported('a SQL keyed update needs a key computable from the input', pin.value.value)
   }
   const match = predicate(table, held.value)
-  if (Result.isFailure(match)) return Result.fail(match.failure)
+  if (Result.isFailure(match)) return Result.fail(atNode(match.failure, pin.value.value, held))
   const at = { dialect: declared.dialect, rowPrefix: defaultRowPrefix }
-  const guard = lowerPredicate(runFront(front, transition.when.node), at, 'transition.when')
-  if (Result.isFailure(guard)) return Result.fail(guard.failure)
+  const when = runFront(front, transition.when.node)
+  const guard = lowerPredicate(when, at, 'transition.when')
+  if (Result.isFailure(guard)) return Result.fail(atNode(guard.failure, transition.when.node, when))
   const { render, params } = renderer({
     dialect: declared.dialect,
     column: defaultColumn,
@@ -305,12 +313,13 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
     if (declared.key.fields.includes(field)) {
       return unsupported(
         `the keyed write of "${field}" writes a part of the key, which SQL cannot move as the step does`,
+        body,
       )
     }
     const column = defaultColumn([field])
     const destination = declared.columns.get(column)
     if (destination === undefined)
-      return unsupported(`the patch field "${field}" has no scalar SQL column`)
+      return unsupported(`the patch field "${field}" has no scalar SQL column`, body)
     const term = Node.mapPaths(runFront(front, body), path =>
       path.bound === node.binder
         ? Node.Path({ segments: ['row', ...path.segments], ast: path.ast })
@@ -318,7 +327,7 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
     )
     if (Node.$is('Lit')(term)) {
       if (!Schema.is(Schema.make(destination.ast))(term.value)) {
-        return unsupported(`the keyed write of ${column} does not fit its SQL column`)
+        return unsupported(`the keyed write of ${column} does not fit its SQL column`, body)
       }
     } else if (
       !Node.$is('Path')(term) ||
@@ -327,12 +336,13 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
     ) {
       return unsupported(
         `the keyed write of ${column} must be known from the input or copied from a column of the same Schema`,
+        body,
       )
     }
     const kept = lowerKept(term, at, `the keyed write of ${column}`)
-    if (Result.isFailure(kept)) return Result.fail(kept.failure)
+    if (Result.isFailure(kept)) return Result.fail(atNode(kept.failure, body, term))
     const value = render(kept.success.value)
-    if (Result.isFailure(value)) return Result.fail(value.failure)
+    if (Result.isFailure(value)) return Result.fail(atNode(value.failure, body, term))
     assignments.push(`${column} = ${value.success}`)
     if (kept.success.refused.length > 0) refusal.push(kept.success.refused)
   }
@@ -341,8 +351,11 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
     refused: joined(refusal, ' OR '),
     sets: [],
   })
-  return Result.map(render(where), text => ({
-    text: `UPDATE ${quoteIdent(declared.table)} SET ${assignments.join(', ')} WHERE ${text}`,
-    params,
-  }))
+  return Result.map(
+    Result.mapError(render(where), error => atNode(error, transition.when.node, when)),
+    text => ({
+      text: `UPDATE ${quoteIdent(declared.table)} SET ${assignments.join(', ')} WHERE ${text}`,
+      params,
+    }),
+  )
 }

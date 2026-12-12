@@ -77,6 +77,7 @@ const listOfCells = (
   ctx.dialect === 'postgres' && holdsLists(list)
     ? unsupported(
         `${id}: Postgres arrays drop empty inner lists (a list of empty lists is stored as {}), so the length of a list of lists is not what evaluation gives; use SQLite or a list of cells`,
+        list,
       )
     : Result.succeed(undefined)
 
@@ -131,7 +132,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
   'eq.in': oneKind('eq.in', ({ args }, _proof, ctx) => {
     const list = args[1]!
     if (!Node.$is('Lit')(list) || !Array.isArray(list.value)) {
-      return unsupported('eq.in requires a literal array of candidates in SQL')
+      return unsupported('eq.in requires a literal array of candidates in SQL', list)
     }
     const candidates: ReadonlyArray<unknown> = list.value
     const present = candidates.filter(item => item !== null && item !== undefined)
@@ -171,7 +172,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
   'eq.among': oneKind('eq.among', ({ args }, _proof, ctx) => {
     const list = args[1]!
     if (!Node.$is('Lit')(list) || !Array.isArray(list.value)) {
-      return unsupported('eq.among requires a literal array of candidates in SQL')
+      return unsupported('eq.among requires a literal array of candidates in SQL', list)
     }
     const candidates: ReadonlyArray<unknown> = list.value
     if (candidates.length === 0) {
@@ -292,7 +293,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
   'num.mulScaled': ({ args }, ctx) => {
     const shift = args[2]
     if (!Node.$is('Lit')(shift) || !isShift(shift.value)) {
-      return unsupported('num.mulScaled: the shift is not a literal number of places')
+      return unsupported('num.mulScaled: the shift is not a literal number of places', shift)
     }
     const places = shift.value
     if (![args[0]!, args[1]!].every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))) {

@@ -19,7 +19,7 @@ import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '@doeixd/metakit/operation'
 import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
 import * as Sql from '@doeixd/metakit/sql'
-import { reasonOf } from './support/refusal.js'
+import { expectRefusedNode } from './support/refusal.js'
 
 const Units = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))
 const Quantity = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 }))
@@ -67,21 +67,24 @@ const sql = (op: typeof roundUp | typeof unclaimed) =>
 
 describe('without a policy, a written custom call is refused and the refusal says how to allow it', () => {
   it('names the operation and the policy where it claims total', () => {
-    const reason = reasonOf(
+    const reason = expectRefusedNode(
       Sql.toUpdate('items', ReservePacks, { qty: 7 }, { dialect: 'sqlite', foreign: sql(roundUp) }),
+      ReservePacks.writes[0]!.value.node,
     )
     expect(reason).toContain('may refuse where "packs717.roundUp@1" does')
     expect(reason).toContain('to let SQL read its total claim, pass rewritePolicy')
   })
 
   it('names the claim to declare where it claims nothing, even under a policy', () => {
-    const reason = reasonOf(
+    const unclaimedWrite = reservePacks(unclaimed)
+    const reason = expectRefusedNode(
       Sql.toUpdate(
         'items',
-        reservePacks(unclaimed),
+        unclaimedWrite,
         { qty: 7 },
         { dialect: 'sqlite', foreign: sql(unclaimed), rewritePolicy: Expr.RewritePolicy.trusted },
       ),
+      unclaimedWrite.writes[0]!.value.node,
     )
     expect(reason).toContain('declare claims: { total: true } on it')
   })
@@ -90,7 +93,7 @@ describe('without a policy, a written custom call is refused and the refusal say
     const other = implement(roundUp)
     const { evidence } = Conformance.checkOperation(roundUp, other)
     expect(evidence.length).toBeGreaterThan(0)
-    const reason = reasonOf(
+    const reason = expectRefusedNode(
       Sql.toUpdate(
         'items',
         ReservePacks,
@@ -102,6 +105,7 @@ describe('without a policy, a written custom call is refused and the refusal say
           implementations: js,
         },
       ),
+      ReservePacks.writes[0]!.value.node,
     )
     expect(reason).toContain('to let SQL read its total claim')
   })
@@ -115,13 +119,14 @@ describe('without a policy, a written custom call is refused and the refusal say
         Transition.set(state.reserved, Num.add(state.reserved, roundUp(input.qty, state.pack))),
       ],
     })
-    const reason = reasonOf(
+    const reason = expectRefusedNode(
       Sql.toUpdate(
         'items',
         loose,
         { qty: 7 },
         { dialect: 'sqlite', foreign: sql(roundUp), rewritePolicy: Expr.RewritePolicy.trusted },
       ),
+      loose.writes[0]!.value.node,
     )
     expect(reason).toContain('an argument of it is not known to be within its argument Schema')
   })
@@ -152,7 +157,10 @@ it('Drizzle.toUpdate reads the claim under a policy too', () => {
     pack: integer('pack'),
   })
   const options = { dialect: 'sqlite', foreign: sql(roundUp) } as const
-  expect(Result.isFailure(Drizzle.toUpdate(ReservePacks, { qty: 7 }, table, options))).toBe(true)
+  expectRefusedNode(
+    Drizzle.toUpdate(ReservePacks, { qty: 7 }, table, options),
+    ReservePacks.writes[0]!.value.node,
+  )
   expect(
     Result.isSuccess(
       Drizzle.toUpdate(ReservePacks, { qty: 7 }, table, { ...options, ...policies.trusted }),

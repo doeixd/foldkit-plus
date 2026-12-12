@@ -207,6 +207,7 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
     entries.set(item.key, item)
   }
 
+  // Only descriptors are available here. Renderers attach the call or fold at its SQL piece.
   const forDialect = (
     dialect: SqlDialect,
     op: Node.ForeignOp,

@@ -11,7 +11,7 @@ import { Bool, Eq, Expr, Node, Num, Ord, Path, Str, Transition } from '@doeixd/m
 import { coreOps } from '@doeixd/metakit/build'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
-import { reasonOf } from './support/refusal.js'
+import { reasonOf, expectRefusedNode } from './support/refusal.js'
 
 const Account = Schema.Struct({ id: Schema.String, balance: Schema.Int })
 const Withdraw = Transition.make({
@@ -150,34 +150,39 @@ describe('what the lowering refuses', () => {
     ['Infinity', Number.POSITIVE_INFINITY],
     ['-Infinity', Number.NEGATIVE_INFINITY],
   ])('refuses %s as a parameter and as an inlined literal', (name, value) => {
-    const where = Sql.toWhere(Expr.in({ row: Row }, ({ row }) => Ord.lt(row.x, value)))
+    const predicate = Expr.in({ row: Row }, ({ row }) => Ord.lt(row.x, value))
+    const where = Sql.toWhere(predicate)
+    expectRefusedNode(where, predicate.node)
     expect(reasonOf(where)).toBe(`non-finite number literal: ${name}`)
     const checked = Row.pipe(Expr.refine($ => Ord.lt($.x, value)))
-    expect(reasonOf(Sql.toCheck(checked))).toBe(`non-finite number literal: ${name}`)
+    const check = Sql.toCheck(checked)
+    expectRefusedNode(check, Expr.rulesOf(checked)[0]!.expr.node)
+    expect(reasonOf(check)).toBe(`non-finite number literal: ${name}`)
   })
 
   it('refuses a NUL in text, which Postgres cannot hold', () => {
-    const where = Sql.toWhere(Expr.in({ row: Row }, ({ row }) => Eq.is(row.s, 'a\u0000b')))
+    const predicate = Expr.in({ row: Row }, ({ row }) => Eq.is(row.s, 'a\u0000b'))
+    const where = Sql.toWhere(predicate)
+    expectRefusedNode(where, predicate.node)
     expect(reasonOf(where)).toBe('text literal holds a NUL character')
   })
 
   it('refuses two paths that come to one column name', () => {
-    const where = Sql.toWhere(Expr.in({ row: Row }, ({ row }) => Ord.lt(row.a_b, row.a.b)))
+    const predicate = Expr.in({ row: Row }, ({ row }) => Ord.lt(row.a_b, row.a.b))
+    const where = Sql.toWhere(predicate)
+    expectRefusedNode(where, predicate.node)
     expect(reasonOf(where)).toBe('paths "a_b" and "a.b" both name the column "a_b"')
     const table = pgTable('t', { a_b: integer('a_b') })
-    const drizzled = Drizzle.toWhere(
-      Expr.in({ row: Row }, ({ row }) => Ord.lt(row.a_b, row.a.b)),
-      table,
-    )
+    const drizzled = Drizzle.toWhere(predicate, table)
+    expectRefusedNode(drizzled, predicate.node)
     expect(reasonOf(drizzled)).toBe('paths "a_b" and "a.b" both name the column a_b')
   })
 
   it('refuses the field "a.b" and the field b of a, which a naming by dots gives one column', () => {
     const Dotted = Schema.Struct({ 'a.b': Schema.Int, a: Schema.Struct({ b: Schema.Int }) })
-    const where = Sql.toWhere(
-      Expr.in({ row: Dotted }, ({ row }) => Ord.lt(row['a.b'], row.a.b)),
-      { column: segments => `"${segments.join('.')}"` },
-    )
+    const predicate = Expr.in({ row: Dotted }, ({ row }) => Ord.lt(row['a.b'], row.a.b))
+    const where = Sql.toWhere(predicate, { column: segments => `"${segments.join('.')}"` })
+    expectRefusedNode(where, predicate.node)
     expect(reasonOf(where)).toBe('paths "a\\.b" and "a.b" both name the column "a.b"')
   })
 
@@ -189,7 +194,9 @@ describe('what the lowering refuses', () => {
     ['among candidates', Expr.in({ row: Row }, ({ row }) => Eq.oneOf(row.n, [1, 0.5]))],
     ['beside a length', Expr.in({ row: Row }, ({ row }) => Ord.gt(Str.len(row.s), 0.5))],
   ])('refuses a fraction %s to an integer term', (_, predicate) => {
-    expect(reasonOf(Sql.toWhere(predicate))).toMatch(/^a fraction beside an integer column/)
+    const where = Sql.toWhere(predicate)
+    expectRefusedNode(where, predicate.node)
+    expect(reasonOf(where)).toMatch(/^a fraction beside an integer column/)
   })
 
   describe('operands of different kinds, which evaluation tells apart', () => {
@@ -247,7 +254,9 @@ describe('what the lowering refuses', () => {
       ],
     ])('refuses %s, naming each operand and its kind', (_, node, reason) => {
       for (const dialect of ['sqlite', 'postgres'] as const) {
-        expect(reasonOf(Sql.lowerNode(node, { dialect, rowPrefix: row }))).toBe(reason)
+        const lowered = Sql.lowerNode(node, { dialect, rowPrefix: row })
+        expectRefusedNode(lowered, node)
+        expect(reasonOf(lowered)).toBe(reason)
       }
     })
 
@@ -272,9 +281,9 @@ describe('what the lowering refuses', () => {
 
   it('names the column a Drizzle table lacks', () => {
     const table = pgTable('acc', { id: text('id') })
-    expect(reasonOf(Drizzle.toUpdate(Withdraw, { amount: 10 }, table))).toBe(
-      'table has no column "balance"',
-    )
+    const update = Drizzle.toUpdate(Withdraw, { amount: 10 }, table)
+    expectRefusedNode(update, Withdraw.writes[0]!.value.node)
+    expect(reasonOf(update)).toBe('table has no column "balance"')
   })
 })
 

@@ -1,10 +1,12 @@
 /** The SQL lowering of a fold over related rows: which relation it reads, and the status that carries a refusal out of it. */
+import { children } from './sqlSource.js'
 import { Option, Result } from 'effect'
 import * as Node from './node.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import {
   isRelatedFold,
+  unsupportedError,
   rowsPiece,
   unsupported,
   q,
@@ -38,35 +40,18 @@ export const foldRefusal = (rows: Node.Rows): Option.Option<string> =>
  * term reaches SQL past the door by a path that lowers it only in part
  * (an emit's refusal is lowered only where the term may refuse).
  */
-export const foldRefusalIn = (root: Node.Node): Option.Option<string> => {
+export const foldRefusalIn = (root: Node.Node): Option.Option<LowerUnsupportedError> => {
   const seen = new Set<Node.Node>()
   const pending: Array<Node.Node> = [root]
   while (pending.length > 0) {
     const node = pending.pop()!
     if (seen.has(node)) continue
     seen.add(node)
-    const refused = Node.$match(node, {
-      Rows: rows => {
-        pending.push(Node.rowsSource(rows.over), ...Node.rowsBody(rows))
-        return foldRefusal(rows)
-      },
-      Call: ({ args }) => {
-        pending.push(...args)
-        return Option.none()
-      },
-      If: ({ cond, then, otherwise }) => {
-        pending.push(cond, then, otherwise)
-        return Option.none()
-      },
-      Match: ({ on, cases, otherwise }) => {
-        pending.push(on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise))
-        return Option.none()
-      },
-      Lit: () => Option.none(),
-      Path: () => Option.none(),
-      Opaque: () => Option.none(),
-    })
-    if (Option.isSome(refused)) return refused
+    if (Node.$is('Rows')(node)) {
+      const refused = foldRefusal(node)
+      if (Option.isSome(refused)) return Option.some(unsupportedError(refused.value, node))
+    }
+    pending.push(...children(node))
   }
   return Option.none()
 }
@@ -75,27 +60,35 @@ export const relatedRows = (
   rows: Node.Rows,
   rowPrefix: ReadonlyArray<string>,
 ): Result.Result<
-  Pick<Extract<SqlPiece, { readonly _tag: 'Rows' }>, 'fold' | 'relation' | 'of' | 'op'>,
+  Pick<Extract<SqlPiece, { readonly _tag: 'Rows' }>, 'fold' | 'relation' | 'of' | 'op'> & {
+    readonly node: Node.Rows
+  },
   LowerUnsupportedError
 > => {
   const refused = foldRefusal(rows)
-  if (Option.isSome(refused)) return unsupported(refused.value)
+  if (Option.isSome(refused)) return unsupported(refused.value, rows)
   return Node.RowsOver.$match(rows.over, {
     List: () =>
       unsupported(
         `rows.${rows.fold.id} over a list: a list held in a column is not lowered to SQL`,
+        rows,
       ),
     Related: ({ of, relation }) => {
       const fold = rows.fold.id
       if (!isRelatedFold(fold)) {
         return unsupported(
           `rows.${fold} over related rows: SQL has no order or list for its answer`,
+          rows,
         )
       }
       if (!Node.$is('Path')(of) || !Path.isPrefix(rowPrefix, of.segments)) {
-        return unsupported(`rows.${fold} over related rows of a row that is not the one asked of`)
+        return unsupported(
+          `rows.${fold} over related rows of a row that is not the one asked of`,
+          of,
+        )
       }
       return Result.succeed({
+        node: rows,
         fold,
         relation,
         of: of.segments.slice(rowPrefix.length),

@@ -70,7 +70,7 @@ export default [
     edits: [
       {
         file: aggregatesSql,
-        find: '? combineChecks(nonFiniteScreens(dialect, [[expr.node, lowered.success]]))',
+        find: '? combineChecks(nonFiniteScreens(dialect, [[node, lowered.success]]))',
         replace: '? []',
       },
     ],

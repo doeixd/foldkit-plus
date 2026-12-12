@@ -283,7 +283,8 @@ const ceilings: Record<string, number> = {
   // 49,458 on 2026-12-07, plus 3%: SQL2/SQL3 lowering fixes (`44feee797`, `9ee1be5aa`) and expr3 kernel fixes.
   // 51,054 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
   // 54,001 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
-  './graph/readiness': 55100,
+  // 55,193 on 2026-12-12, plus 2%: each SQL refusal carries the term it refused (`sqlSource`, row 222).
+  './graph/readiness': 56300,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
@@ -307,7 +308,8 @@ const ceilings: Record<string, number> = {
   // 27,804 bytes measured on 2026-11-29.
   // 32,203 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // Effect 4.2: 31,348.
-  './language': 32300,
+  // 32,716 on 2026-12-12, plus 2%: readiness runs a language's front before it lists operations (`d6aea92ee`, row 223).
+  './language': 33400,
   // 5,940 bytes measured on 2026-11-30 (17,104 on 2026-11-29; lowered to keep the drop).
   // 6,473 on 2026-12-12, plus 2%: as `./operation/sql`, the one LowerUnsupportedError (compile-passes item F).
   './language/sql': 6600,
@@ -377,7 +379,8 @@ const ceilings: Record<string, number> = {
   // 64,605 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
   // 67,334 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 69,385 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
-  './sql': 70800,
+  // 70,920 on 2026-12-12, plus 2%: fronts on the keyed and aggregate doors (`d6aea92ee`) and each refusal's term (`sqlSource`, row 222).
+  './sql': 72300,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.

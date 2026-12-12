@@ -30,6 +30,7 @@
  * A contribution whose refusal it cannot test (a custom operation's own) is
  * `LowerUnsupportedError`.
  */
+import { atNode } from './sqlSource.js'
 import { Match, Option, Result } from 'effect'
 import type { Aggregate } from './aggregates.js'
 import * as Path from './path.js'
@@ -109,13 +110,14 @@ export const toSql = <Row>(
   ): Result.Result<AggregateSql, LowerUnsupportedError> => {
     const at = { dialect, rowPrefix: Path.root() }
     const node = Front.run(options?.front ?? Front.standard, expr.node)
+    const locate = (error: LowerUnsupportedError) => atNode(error, expr.node, node)
     const lowered = lowerNode(node, at)
-    if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
+    if (Result.isFailure(lowered)) return Result.fail(locate(lowered.failure))
     const x = rendered(lowered.success)
-    if (Result.isFailure(x)) return Result.fail(x.failure)
+    if (Result.isFailure(x)) return Result.fail(locate(x.failure))
     const { value, outside } = shape(x.success)
     const check = lowerRefusal(node, at, `Rows.${fold}`)
-    if (Result.isFailure(check)) return Result.fail(check.failure)
+    if (Result.isFailure(check)) return Result.fail(locate(check.failure))
     // `numberOf` in `ops/folds.ts`: NaN (Postgres; SQLite stores it as NULL) and an infinity.
     const nonFinite = reading.numeric
       ? combineChecks(nonFiniteScreens(dialect, [[node, lowered.success]]))
@@ -127,7 +129,7 @@ export const toSql = <Row>(
     if (refusal.length === 0) {
       return Result.succeed({ value, refused: Option.fromUndefinedOr(outside) })
     }
-    return Result.map(rendered(refusal), r => {
+    return Result.map(Result.mapError(rendered(refusal), locate), r => {
       const { settles } = reading
       // 1 where some row refuses, and, for `any` and `every`, 2 where a row decides
       // the fold, which a refused row then does not change (`quantifiedStatus`).
@@ -180,6 +182,7 @@ export const toSql = <Row>(
           return Result.fail(
             unsupportedError(
               'SQLite sum needs sqliteSum bounds whose product fits a signed 64-bit integer',
+              contribution.node,
             ),
           )
         }

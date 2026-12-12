@@ -13,7 +13,7 @@ import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Sql from '@doeixd/metakit/sql'
-import { reasonOf } from './support/refusal.js'
+import { expectRefusedNode, reasonOf } from './support/refusal.js'
 
 const Units = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
 const fits = Operation.define({
@@ -41,21 +41,23 @@ const Accounts = Machine.compose({
 
 describe('a SQL refusal names the transition (#716)', () => {
   it('names a machine’s arm beside the operator and the dialect', () => {
-    const reason = reasonOf(
+    const reason = expectRefusedNode(
       Sql.toUpdate('meters', Meters.transitions.Spend, { amount: 1 }, { dialect: 'sqlite' }),
+      Meters.transitions.Spend.when.node,
     )
     expect(reason).toContain('the transition "Spend"')
     expect(reason).toContain('no sqlite lowering of "name716.fits@1"')
   })
 
   it('names an arm lifted into a parent by the parent’s tag', () => {
-    const reason = reasonOf(
+    const reason = expectRefusedNode(
       Sql.toUpdate(
         'accounts',
         Accounts.transitions.ApiSpend,
         { amount: 1 },
         { dialect: 'postgres', whereId: { field: state => state.id, value: 'a' } },
       ),
+      Accounts.transitions.ApiSpend.when.node,
     )
     expect(reason.startsWith('the transition "ApiSpend": ')).toBe(true)
     expect(reason).toContain('no postgres lowering of "name716.fits@1"')
@@ -71,14 +73,18 @@ describe('a SQL refusal names the transition (#716)', () => {
 
   it('names the arm in Drizzle.toUpdate too', () => {
     const table = sqliteTable('meters', { id: text('id').primaryKey(), used: integer('used') })
-    const reason = reasonOf(
+    const reason = expectRefusedNode(
       Drizzle.toUpdate(Meters.transitions.Spend, { amount: 1 }, table, { dialect: 'sqlite' }),
+      Meters.transitions.Spend.when.node,
     )
     expect(reason).toContain('the transition "Spend"')
   })
 
   it('names nothing for a transition no machine registered, and passes an input refusal on as it is', () => {
-    const reason = reasonOf(Sql.toUpdate('meters', Spend, { amount: 1 }, { dialect: 'sqlite' }))
+    const reason = expectRefusedNode(
+      Sql.toUpdate('meters', Spend, { amount: 1 }, { dialect: 'sqlite' }),
+      Spend.when.node,
+    )
     expect(reason).toContain('no sqlite lowering of "name716.fits@1"')
     expect(reason).not.toContain('the transition')
     const refused = Sql.toUpdate('meters', Meters.transitions.Spend, { amount: -1 })

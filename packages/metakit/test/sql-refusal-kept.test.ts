@@ -22,7 +22,7 @@ import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '@doeixd/metakit/operation'
 import * as OperationSql from '@doeixd/metakit/operation/sql'
 import * as Sql from '@doeixd/metakit/sql'
-import { LowerUnsupportedError } from '@doeixd/metakit/pass'
+import { expectRefusedNode } from './support/refusal.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
 const dialects = ['postgres', 'sqlite'] as const
@@ -358,28 +358,26 @@ describe('an operation that handles null itself is NULL over a refused argument'
         sqlite: n => OperationSql.piece`(2 * ${n})`,
       }),
     )
-    const reasonOf = (
-      lowered: Result.Result<unknown, LowerUnsupportedError | Transition.Refused>,
-    ) =>
-      Result.isFailure(lowered) && lowered.failure._tag === 'LowerUnsupportedError'
-        ? lowered.failure.message
-        : 'lowered'
     const Twice = Transition.make({
       state: Row,
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.r, twice(state.a))],
     })
-    expect(reasonOf(Sql.toValue(isNone(twice(row.a)), { foreign: both }))).toContain('app.twice')
-    expect(reasonOf(Sql.toUpdate('rows', Twice, {}, { foreign: both }))).toContain('app.twice')
+    const call = twice(row.a)
+    expect(expectRefusedNode(Sql.toValue(isNone(call), { foreign: both }), call.node)).toContain(
+      'app.twice',
+    )
     expect(
-      reasonOf(
-        RowsSql.toSql(
-          Rows.max(Schema.Struct({ a: Schema.Int }), $ => twice($.a)),
-          { dialect: 'postgres' },
-        ),
+      expectRefusedNode(
+        Sql.toUpdate('rows', Twice, {}, { foreign: both }),
+        Twice.writes[0]!.value.node,
       ),
     ).toContain('app.twice')
+    const maximum = Rows.max(Schema.Struct({ a: Schema.Int }), $ => twice($.a))
+    expect(
+      expectRefusedNode(RowsSql.toSql(maximum, { dialect: 'postgres' }), maximum.expr.node),
+    ).toContain('app.twice')
     // Where the NULL is the answer, the call is lowered as declared.
-    expect(reasonOf(Sql.toValue(twice(row.a), { foreign: both }))).toBe('lowered')
+    expect(Result.isSuccess(Sql.toValue(call, { foreign: both }))).toBe(true)
   })
 })

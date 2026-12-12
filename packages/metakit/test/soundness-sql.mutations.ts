@@ -59,7 +59,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '    const lowered = lowerPredicate(\n      withSchemaAst(rule.expr.node, schema.ast),',
+        find: '    const lowered = lowerPredicate(\n      annotated,',
         replace: '    const lowered = lowerPredicate(\n      rule.expr.node,',
       },
     ],

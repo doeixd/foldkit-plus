@@ -7,6 +7,7 @@
  * placeholder can never part from its parameter. A reader renders the pieces
  * with its own column and bind strategy.
  */
+import { atNode, sourced } from './sqlSource.js'
 import { Option, Result, SchemaAST } from 'effect'
 import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
@@ -79,6 +80,8 @@ export {
   type SqlPiece,
 } from './sqlPieces.js'
 
+// Primitive lowerers receive arguments, never the call node. lowerAt supplies it
+// for failures of the operation as a whole, preserving a more specific operand.
 const lowerCoreOp = <Id extends Node.CoreOpId>(
   id: Id,
   args: ReadonlyArray<Node.Node>,
@@ -121,7 +124,11 @@ export const lowerNode = (
     /** Which custom operations' `total` claim the caller's policy lets the lowering read. */
     readonly total?: (op: Node.ForeignOp) => boolean
   },
-): Lowered => lowerExpression(fronted(node), options, Option.none())
+): Lowered => {
+  const term = fronted(node)
+  const result = lowerExpression(term, options, Option.none())
+  return Result.isFailure(result) ? Result.fail(atNode(result.failure, node, term)) : result
+}
 
 type LoweringOptions = Omit<Parameters<typeof lowerNode>[1], 'observe'>
 
@@ -398,8 +405,8 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
   })
   const lowerAt = (current: Node.Node, observe: SqlObserve, covered?: boolean): Lowered => {
     const ctx = contextAt(observe, covered)
-    return Node.$match(current, {
-      Lit: ({ value }) => literal(value),
+    const result = Node.$match(current, {
+      Lit: ({ value }) => Result.map(literal(value), sql => sourced(sql, current)),
       Path: ({ segments, bound, ast }) => {
         if (bound !== undefined) {
           if (!Option.exists(body, binder => binder === bound)) {
@@ -415,7 +422,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           }
           return Option.exists(ast, holdsStruct)
             ? unsupported(structRead(segments), current)
-            : Result.succeed(eachPiece(segments))
+            : Result.succeed(sourced(eachPiece(segments), current))
         }
         const rowPrefix = options.rowPrefix.segments
         if (Option.isSome(body) && Path.isPrefix(rowPrefix, segments)) {
@@ -439,7 +446,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
         }
         return Option.exists(ast, holdsStruct)
           ? unsupported(structRead(segments), current)
-          : Result.succeed(columnPiece(rel))
+          : Result.succeed(sourced(columnPiece(rel), current))
       },
       Call: ({ op, args }) => {
         if (!Node.isForeign(op)) return lowerCoreOp(op.id, args, ctx)
@@ -467,6 +474,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
                   if (Option.isNone(pgType)) {
                     return unsupported(
                       `${Node.foreignName(op)}: cannot type an empty or all-null array literal argument on Postgres`,
+                      arg,
                     )
                   }
                   marked = q`CAST(${marked} AS ${pgType.value})`
@@ -482,7 +490,9 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
               lowered.push(normalized.success)
             }
           }
-          return Result.succeed(screenForeignResult(ctx, op, foreignPiece(op, lowered)))
+          return Result.succeed(
+            screenForeignResult(ctx, op, sourced(foreignPiece(op, lowered), current)),
+          )
         }
         // An operation that handles null itself would read a refused argument's NULL as null.
         return op.nulls === 'own' ? absorb(Node.foreignName(op), args, ctx, call) : call(ctx)
@@ -511,6 +521,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           ? unsupported('nested rows are not lowered to SQL', current)
           : lowerRows(rows, ctx),
     })
+    return Result.isFailure(result) ? Result.fail(atNode(result.failure, current)) : result
   }
   return { lowerAt, contextAt }
 }
@@ -519,7 +530,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
 const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   const { lowerEach, rowPrefix } = ctx
   if (lowerEach === undefined || rowPrefix === undefined)
-    return unsupported('missing related row scope')
+    return unsupported('missing related row scope', rows)
   const result = relatedRows(rows, rowPrefix)
   if (Result.isFailure(result)) return Result.fail(result.failure)
   const related = result.success
@@ -528,6 +539,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   if (related.fold === 'sum' && Option.exists(rows.value, value => !isAlwaysInteger(value))) {
     return unsupported(
       'rows.sum over related rows of a value that may hold a fraction: its total depends on the order of the rows, which SQL does not keep',
+      rows,
     )
   }
   if ((related.fold === 'min' || related.fold === 'max') && Option.isSome(rows.value)) {
@@ -535,6 +547,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
     if (kind !== 'number' && kind !== 'null') {
       return unsupported(
         `rows.${related.fold} over related rows requires a numeric value, got ${kind}`,
+        rows.value.value,
       )
     }
   }
@@ -549,11 +562,13 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
     ) {
       return unsupported(
         'rows.reduce over related rows requires an operation claiming commutative, associative, and a two-sided identity',
+        rows,
       )
     }
     if (Option.isSome(rows.value) && !reduceInputWithin(related.op, rows.value)) {
       return unsupported(
         `rows.reduce over "${Node.foreignName(related.op)}": element "${describeOperand(rows.value.value)}" is not proven within its declared argument Schema`,
+        rows.value.value,
       )
     }
   }

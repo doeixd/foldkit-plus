@@ -18,8 +18,9 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '    rules.push(lowered.success)\n  }\n  const literals',
-        replace: '    if (rules.length === 0) rules.push(lowered.success)\n  }\n  const literals',
+        find: '    rules.push(sourced(lowered.success, rule.expr.node, annotated))\n  }\n  const literals',
+        replace:
+          '    if (rules.length === 0) rules.push(sourced(lowered.success, rule.expr.node, annotated))\n  }\n  const literals',
       },
     ],
     tests,

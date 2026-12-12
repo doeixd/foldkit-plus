@@ -3,6 +3,7 @@
  * (`?`) parameters: what `@doeixd/metakit/sql` and
  * `@doeixd/metakit/aggregates/sql` write.
  */
+import { atPiece } from './sqlSource.js'
 import { Option, Result } from 'effect'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
@@ -129,7 +130,7 @@ export const renderer = <D extends SqlDialect>(options: {
             : Result.map(related.column(segments), col => `${quoteIdent(related.alias)}.${col}`),
         Rows: piece => renderRows(piece, render),
       })
-      if (Result.isFailure(part)) return part
+      if (Result.isFailure(part)) return Result.fail(atPiece(part.failure, piece))
       text += part.success
     }
     return Result.succeed(text)

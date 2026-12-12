@@ -126,7 +126,13 @@ export default [
   },
   {
     name: 'Drizzle’s WHERE ignores the front',
-    edits: [{ file: drizzle, find: 'front: options?.front,', replace: '' }],
+    edits: [
+      {
+        file: drizzle,
+        find: 'frontFor(options?.env, options?.front)',
+        replace: 'frontFor(options?.env)',
+      },
+    ],
     tests,
   },
   {

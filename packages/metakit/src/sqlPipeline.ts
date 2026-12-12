@@ -5,6 +5,7 @@
  * `toValue`, `toUpdate` and `toCheckExact` run them, and a stored statement is
  * keyed by their identity (`sqlStoredCompile.ts`).
  */
+import { atNode } from './sqlSource.js'
 import { Option, Result, type Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type * as Node from './node.js'
@@ -106,8 +107,9 @@ export interface CheckRequest {
   readonly column: ColumnName
 }
 
-const withNode = (request: ExprRequest, node: Node.Node): ExprRequest =>
-  node === request.node ? request : { ...request, node }
+type Rewritten = ExprRequest & { readonly original?: Node.Node }
+const withNode = (request: Rewritten, node: Node.Node): Rewritten =>
+  node === request.node ? request : { ...request, node, original: request.original ?? request.node }
 
 /** Specialize the term under `env` where it is given, before the front's own rewrites. */
 const specializeExprPass = Pass.rewrite<ExprRequest>({
@@ -124,7 +126,7 @@ const specializeExprPass = Pass.rewrite<ExprRequest>({
 const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>({
   ...sqlLowerPass,
   kind: 'lower',
-  run: ({ node, options, observe }) => {
+  run: ({ node, original = node, options, observe }: Rewritten) => {
     const dialect = options?.dialect ?? 'postgres'
     const { params, render } = renderer({
       dialect,
@@ -146,10 +148,10 @@ const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>
       // Postgres `DOUBLE PRECISION` keeps `-0.0`; normalize non-integer numeric values and refuse unknown kinds.
       return normalizeNegativeZero(dialect, node, sql, { context: 'Sql.toValue' })
     })
-    return Result.map(
-      Result.flatMap(finalized, sql => render(sql)),
-      text => ({ text, params }),
-    )
+    const rendered = Result.flatMap(finalized, sql => render(sql))
+    return Result.isFailure(rendered)
+      ? Result.fail(atNode(rendered.failure, original, node))
+      : Result.succeed({ text: rendered.success, params })
   },
 })
 
@@ -175,13 +177,14 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
     const lowered = Result.flatMap(updated, update => {
       const when = updateGuard(update)
       const assignments: Array<string> = []
-      for (const [target, value] of update.sets) {
+      for (const [target, value, source] of update.sets) {
         const name = column(target)
-        if (Result.isFailure(name)) return Result.fail(name.failure)
+        if (Result.isFailure(name)) return Result.fail(atNode(name.failure, source))
         const rhs = render(value)
         if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
         assignments.push(`${name.success} = ${rhs.success}`)
       }
+      // whereId is a selector and a runtime key, with no expression node.
       const where: Result.Result<Sql, LowerUnsupportedError> = Option.match(key, {
         onNone: () => Result.succeed(when),
         // A key that holds null is the row's key as evaluation compares it, where null equals null.

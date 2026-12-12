@@ -32,12 +32,13 @@ export default [
     tests: [lower],
   },
   {
-    name: 'the SQL refusal of a custom operation drops the term it refuses',
+    name: 'the SQL refusal of a custom operation names its first argument',
     edits: [
       {
         file: '../src/sqlLowering.ts',
         find: 'an argument of it is not known to be within its argument Schema`,\n            current,\n',
-        replace: 'an argument of it is not known to be within its argument Schema`,\n',
+        replace:
+          'an argument of it is not known to be within its argument Schema`,\n            args[0],\n',
       },
     ],
     tests: [shared],

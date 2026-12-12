@@ -34,8 +34,8 @@ export default [
   edit(
     'H4: a Postgres array literal argument of a foreign call is left untyped',
     '../src/sqlPieces.ts',
-    "? Piece.Value({ value: piece.value, cast: 'operand' })\n          : Piece.Value({ value: piece.value })",
-    '? Piece.Value({ value: piece.value })\n          : Piece.Value({ value: piece.value })',
+    "? Piece.Value({ value: piece.value, cast: 'operand' })\n              : Piece.Value({ value: piece.value })",
+    '? Piece.Value({ value: piece.value })\n              : Piece.Value({ value: piece.value })',
   ),
   edit(
     'H5: a number a foreign call returns is not screened on Postgres',

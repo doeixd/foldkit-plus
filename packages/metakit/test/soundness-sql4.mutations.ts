@@ -49,7 +49,7 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: '  return unsupported(\n    `${options?.context ?? \'toValue\'}: "${describeOperand(node)}" has unknown kind on Postgres, so SQL cannot tell whether to normalize -0; provide a Schema-typed Path`,\n  )',
+        find: '  return unsupported(\n    `${options?.context ?? \'toValue\'}: "${describeOperand(node)}" has unknown kind on Postgres, so SQL cannot tell whether to normalize -0; provide a Schema-typed Path`,\n    node,\n  )',
         replace: '  return Result.succeed(sql)',
       },
     ],
@@ -128,7 +128,8 @@ export default [
       {
         file: '../src/sqlStatements.ts',
         find: `    const whenDomain = checkArgDomain(operator, when, 'boolean')
-    if (Result.isFailure(whenDomain)) return Result.fail(whenDomain.failure)`,
+    if (Result.isFailure(whenDomain))
+      return Result.fail(atNode(whenDomain.failure, entry.when.value, when))`,
         replace: `    void when`,
       },
     ],
@@ -142,6 +143,7 @@ export default [
         find: `  if (kind === 'unknown') {
     return unsupported(
       \`\${operator}: the kind of operand "\${describeOperand(arg)}" is not known from its Schema, which SQL needs to check as evaluation does (expected \${domain})\`,
+      arg,
     )
   }`,
         replace: `  if (kind === 'unknown') return Result.succeed(undefined)`,
@@ -202,6 +204,7 @@ export default [
         find: `    if (Option.isSome(rows.value) && !reduceInputWithin(related.op, rows.value)) {
       return unsupported(
         \`rows.reduce over "\${Node.foreignName(related.op)}": element "\${describeOperand(rows.value.value)}" is not proven within its declared argument Schema\`,
+        rows.value.value,
       )
     }`,
         replace: `    if (false && Option.isSome(rows.value) && !reduceInputWithin(related.op, rows.value)) {

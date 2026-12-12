@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Eq, Expr, Opt, Path } from '@doeixd/metakit'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
-import { reasonOf } from './support/refusal.js'
+import { reasonOf, expectRefusedNode } from './support/refusal.js'
 
 const Row = Schema.Struct({
   id: Schema.Int,
@@ -99,7 +99,7 @@ describe('a struct-valued path in SQL (#710)', () => {
       ],
     ])('refuses %s by name', (_name, expr) => {
       const lowered = Sql.toWhere(expr, { dialect })
-      expect(Result.isFailure(lowered)).toBe(true)
+      expectRefusedNode(lowered, expr.node)
       expect(reasonOf(lowered)).toMatch(/"row\.(child|outer\.inner|other)"/)
     })
 
@@ -113,7 +113,7 @@ describe('a struct-valued path in SQL (#710)', () => {
       ['a struct as a match arm', Expr.matchOrElse(row.tag, { a: row.child }, row.other)],
     ])('refuses %s by naming the struct', (_name, expr) => {
       const lowered = Sql.toValue(expr, { dialect })
-      expect(Result.isFailure(lowered)).toBe(true)
+      expectRefusedNode(lowered, expr.node)
       expect(reasonOf(lowered)).toMatch(/the struct "row\.(child|outer\.inner|other)"/)
     })
   })
@@ -132,12 +132,11 @@ describe('a struct of a related row (#710)', () => {
     relations: [[Parts, { table: 'parts', foreignKey: 'owner' }]] as const,
   }
   it.each(dialects)('%s: a struct read in a body refuses, a field of it lowers', dialect => {
-    const whole = Sql.toValue(
-      Relation.count(owner, Parts, each =>
-        Opt.isNone(Expr.when(Eq.is(each.box.w, 1), { then: each.box, else: each.box })),
-      ),
-      { dialect, ...options },
+    const count = Relation.count(owner, Parts, each =>
+      Opt.isNone(Expr.when(Eq.is(each.box.w, 1), { then: each.box, else: each.box })),
     )
+    const whole = Sql.toValue(count, { dialect, ...options })
+    expectRefusedNode(whole, count.node)
     expect(reasonOf(whole)).toMatch(/the struct "[^"]*box"/)
     const field = Sql.toValue(
       Relation.count(owner, Parts, each => Eq.is(each.box.w, 1)),
