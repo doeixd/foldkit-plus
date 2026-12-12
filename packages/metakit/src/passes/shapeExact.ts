@@ -117,7 +117,7 @@ export const exact = (node: Node.Node): boolean => {
   // and runs here on every term and guard conjunct a plan checks.
   switch (node._tag) {
     case 'Lit':
-      return typeof node.value !== 'number' || Number.isInteger(node.value)
+      return typeof node.value !== 'number' || Number.isSafeInteger(node.value)
     case 'Path':
       return readOf(node.ast).integers
     case 'Call':
@@ -145,7 +145,7 @@ export const exact = (node: Node.Node): boolean => {
 export const integral = (node: Node.Node): boolean => {
   switch (node._tag) {
     case 'Lit':
-      return typeof node.value === 'number' && Number.isInteger(node.value)
+      return typeof node.value === 'number' && Number.isSafeInteger(node.value)
     case 'Path': {
       const read = readOf(node.ast)
       return read.integers && read.numbers

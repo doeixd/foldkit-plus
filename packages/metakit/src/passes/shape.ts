@@ -13,7 +13,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
-import { cannotRefuse, isSafeRead, kindOf } from '../ops/kind.js'
+import { cannotRefuse, isSafeNumber, isSafeRead, kindOf } from '../ops/kind.js'
 import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
 import { isOnZero, isRoundingMode } from '../ops/num.js'
 import { readerAst } from '../pathSchema.js'
@@ -65,11 +65,14 @@ export const isNullLit = (node: Node.Node): boolean =>
 const isNullOrKind = (node: Node.Node, expected: Node.ValueKind): boolean =>
   isNullLit(node) || Option.exists(kindOf(node), kind => kind === expected)
 
-const isSafeIntReadOrNull = (node: Node.Node): boolean =>
-  isNullLit(node) ||
-  (Node.$is('Lit')(node)
+// A literal safe integer, or a path whose Schema admits only integers. `isSafeRead` alone
+// takes a literal `0.5`, which an integer division refuses.
+const isIntegerRead = (node: Node.Node): boolean =>
+  Node.$is('Lit')(node)
     ? typeof node.value === 'number' && Number.isSafeInteger(node.value)
-    : Node.$is('Path')(node) && isSafeRead(node))
+    : Node.$is('Path')(node) && isSafeRead(node)
+
+const isSafeIntReadOrNull = (node: Node.Node): boolean => isNullLit(node) || isIntegerRead(node)
 
 /** Whether a `num.div` or `num.rem` call has valid literal policy arguments and cannot divide by zero. */
 export const integerDivisionSafe = (
@@ -154,8 +157,8 @@ export const mayRefuse = (node: Node.Node): boolean => {
           integerDivisionSafe(op.id, args) &&
           nNode !== undefined &&
           dNode !== undefined &&
-          isSafeRead(nNode) &&
-          isSafeRead(dNode)
+          isIntegerRead(nNode) &&
+          isIntegerRead(dNode)
         )
       }
       return true
@@ -216,11 +219,12 @@ export const arithmeticOperators: ReadonlyMap<string, '+' | '-' | '*'> = new Map
 
 /**
  * Whether `node` is already proven within ±(2^53−1) (or null): a literal
- * (screened by `literal`), a safe-integer path (`Schema.Int`, `Money`,
- * `Decimal`), a bounded numeric path, or an already-clamped arithmetic call.
+ * that is not a number or is one within them, a safe-integer path
+ * (`Schema.Int`, `Money`, `Decimal`), a bounded numeric path, or an
+ * already-clamped arithmetic call.
  */
 export const isSafeBounded = (node: Node.Node): boolean =>
-  Node.$is('Lit')(node) ||
+  (Node.$is('Lit')(node) && (typeof node.value !== 'number' || isSafeNumber(node.value))) ||
   isSafeRead(node) ||
   (Node.$is('Path')(node) &&
     Option.exists(node.ast, ast =>
@@ -310,7 +314,7 @@ const foreignMayBeNaN = (op: Node.ForeignOp, args: ReadonlyArray<Node.Node>): bo
 /** Whether `node` can evaluate to text holding a NUL character on SQLite. */
 export const mayHoldNul = (node: Node.Node): boolean =>
   Node.$match(node, {
-    Lit: () => false,
+    Lit: ({ value }) => typeof value === 'string' && value.includes('\u0000'),
     Path: ({ ast }) => Option.match(ast, { onNone: () => true, onSome: astMayHoldNul }),
     Call: ({ op, args }) =>
       Node.isForeign(op)
@@ -331,10 +335,10 @@ export const mayHoldNul = (node: Node.Node): boolean =>
           Option.exists(value, mayHoldNul))),
   })
 
-/** Whether `node` can evaluate to NaN on Postgres. */
+/** Whether `node` can evaluate to NaN or an infinity, which Postgres can turn into NaN. */
 export const mayBeNaN = (node: Node.Node): boolean =>
   Node.$match(node, {
-    Lit: () => false,
+    Lit: ({ value }) => typeof value === 'number' && !Number.isFinite(value),
     Path: ({ ast }) => Option.match(ast, { onNone: () => true, onSome: astMayBeNaN }),
     Call: ({ op, args }) =>
       Node.isForeign(op)

@@ -50,7 +50,8 @@ export const isSafeNumber = (value: unknown): boolean =>
 /**
  * A literal or a path that, whenever it holds a number, holds one within
  * ±(2^53−1): a path whose Schema admits only integers (`Schema.Int` takes
- * only safe ones). The guard of a numeric law that returns an operand.
+ * only safe ones). The guard of a numeric law that returns an operand. It
+ * says nothing of integrality: a literal `0.5` is safe.
  */
 export const isSafeRead = (node: Node.Node): boolean =>
   Node.$is('Lit')(node)

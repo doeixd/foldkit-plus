@@ -10,7 +10,7 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Node, Num, Ord, Path, Str } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Num, Opt, Ord, Path, Str } from '@doeixd/metakit'
 import { valuesForSchema } from '@doeixd/metakit/conformance'
 import * as Domain from '@doeixd/metakit/domain'
 import * as Operation from '@doeixd/metakit/operation'
@@ -306,6 +306,25 @@ describe('the node queries', () => {
     Echo($.t),
     Echo(read<string>($.s.node)),
     Mark($.t),
+    // Literals whose value a query must answer from: a fraction, the safe ends and past them,
+    // a huge finite number, the non-finite ones and text holding a NUL, alone, in an arm, as a
+    // fallback and as each operand of an integer division.
+    ...[0.5, -2.5, 2 ** 53 - 1, -(2 ** 53 - 1), 2 ** 53, -(2 ** 53), 2 ** 53 + 2, 1e300]
+      .concat([Number.NaN, Infinity, -Infinity])
+      .flatMap(n => [
+        Expr.lit(n),
+        Expr.when($.b, { then: $.i, else: n }),
+        Opt.getOrElse(Expr.lit(n), $.i),
+        Num.add($.small, n),
+        Num.div($.ni, n, { rounding: 'floor', onZero: 'null' }),
+        Num.div(n, $.ni, { rounding: 'floor', onZero: 'null' }),
+        Num.rem($.ni, n, { onZero: 'null' }),
+      ]),
+    ...['\u0000', 'a\u0000b'].flatMap(text => [
+      Expr.lit(text),
+      Expr.when($.b, { then: text, else: '' }),
+      Str.concat($.t, text),
+    ]),
   ]
 
   const annotateExpr = Pass.sync({
@@ -331,8 +350,9 @@ describe('the node queries', () => {
     ],
     [
       'mayBeNaN',
+      // What Postgres reads as NaN's kin: any number that is not finite (`astMayBeNaN`).
       (shape, node) => !shape.mayBeNaN(node),
-      value => typeof value !== 'number' || !Number.isNaN(value),
+      value => typeof value !== 'number' || Number.isFinite(value),
     ],
     [
       'isSafeBounded',
@@ -346,13 +366,14 @@ describe('the node queries', () => {
     ],
     [
       'linearIntegral',
+      // Row 219.5: integral means a safe integer throughout.
       (shape, node) => shape.linearIntegral(node),
-      value => value === null || Node.isRefusal(value) || Number.isInteger(value),
+      value => value === null || Node.isRefusal(value) || Number.isSafeInteger(value),
     ],
     [
       'exactDomain',
       (shape, node) => shape.exactDomain(node),
-      value => typeof value !== 'number' || Number.isInteger(value),
+      value => typeof value !== 'number' || Number.isSafeInteger(value),
     ],
   ]
 

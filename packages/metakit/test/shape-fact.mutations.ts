@@ -1,8 +1,75 @@
 const tests = ['packages/metakit/test/shape-fact.test.ts']
 const schemaHalf = '../src/passes/shapeSchema.ts'
 const shape = '../src/passes/shape.ts'
+const exactHalf = '../src/passes/shapeExact.ts'
 
 export default [
+  // Compiled-path soundness H3 to H5: a literal's answer read from its value.
+  {
+    name: 'an integer division takes a fractional dividend as one that cannot refuse',
+    edits: [{ file: shape, find: 'isIntegerRead(nNode) &&', replace: 'isSafeRead(nNode) &&' }],
+    tests,
+  },
+  {
+    name: 'an integer division takes a fractional divisor as one that cannot refuse',
+    edits: [{ file: shape, find: 'isIntegerRead(dNode)', replace: 'isSafeRead(dNode)' }],
+    tests,
+  },
+  {
+    name: 'exact takes an unsafe integer literal',
+    edits: [
+      {
+        file: exactHalf,
+        find: "typeof node.value !== 'number' || Number.isSafeInteger(node.value)",
+        replace: "typeof node.value !== 'number' || Number.isInteger(node.value)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'integral takes an unsafe integer literal',
+    edits: [
+      {
+        file: exactHalf,
+        find: "typeof node.value === 'number' && Number.isSafeInteger(node.value)",
+        replace: "typeof node.value === 'number' && Number.isInteger(node.value)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'every literal is safe bounded',
+    edits: [
+      {
+        file: shape,
+        find: "(Node.$is('Lit')(node) && (typeof node.value !== 'number' || isSafeNumber(node.value)))",
+        replace: "Node.$is('Lit')(node)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'no literal holds a NUL',
+    edits: [
+      {
+        file: shape,
+        find: "Lit: ({ value }) => typeof value === 'string' && value.includes('\\u0000'),",
+        replace: 'Lit: () => false,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'no literal is NaN',
+    edits: [
+      {
+        file: shape,
+        find: "Lit: ({ value }) => typeof value === 'number' && !Number.isFinite(value),",
+        replace: 'Lit: () => false,',
+      },
+    ],
+    tests,
+  },
   {
     name: 'a closed end beats an open one at the same value',
     edits: [
