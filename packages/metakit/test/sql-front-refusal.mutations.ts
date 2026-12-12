@@ -95,8 +95,8 @@ export default [
     edits: [
       {
         file: '../src/sqlSource.ts',
-        find: 'originalNode(node, written, part.node.value)',
-        replace: 'part.node.value',
+        find: 'authorsNode(node, written, refused)',
+        replace: 'refused',
       },
     ],
     tests: refusal,
