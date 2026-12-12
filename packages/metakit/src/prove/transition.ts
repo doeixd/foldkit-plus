@@ -32,6 +32,7 @@ import * as Verdict from '../verdict.js'
 import { literalKind, makesFinite, unionFits, writtenFits, writtenKind } from './fits.js'
 import { explain, LowerUnsupportedError } from '../passes/error.js'
 import * as Front from '../passes/front.js'
+import { frontPipelines, fronted } from './frontPipelines.js'
 import { readName, unsupported } from './lower.js'
 import { nextAsState, rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'
@@ -311,7 +312,11 @@ export const proveTransition = <State, Input, Emit, Supplied>(
 > =>
   // Tier 3 runs when the proof does, within its `timeoutMs`, and the solver has what is left.
   Effect.suspend(() => {
-    const tr = Front.transition(options?.front ?? Front.standard, given)
+    // cast: the front's transition keeps the types of the one it was given (`Front.transition`)
+    const tr = fronted(
+      frontPipelines(options?.front ?? Front.standard).transition,
+      given,
+    ) as typeof given
     const slices: Array<Slice> = [[['state'], stateSchema]]
     if (Option.isSome(tr.inputSchema)) slices.push([['input'], tr.inputSchema.value])
     // A supplied value is any its Schema admits: the proof holds for every time and id.

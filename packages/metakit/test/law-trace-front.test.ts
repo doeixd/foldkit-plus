@@ -1,12 +1,13 @@
-import { Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Node, Transition } from '@doeixd/metakit'
+import { Node, Num, Path, Transition } from '@doeixd/metakit'
 import { Front, Normalize, Pass, Pipeline } from '@doeixd/metakit/kit'
-import * as Operation from '@doeixd/metakit/operation'
 import * as Prove from '@doeixd/metakit/prove'
+import * as Operation from '@doeixd/metakit/operation'
 import { Law } from '@doeixd/metakit/pass/laws'
 import { jsPipelines } from '../src/compileJsPipeline.js'
 import { sqlPipelines } from '../src/sqlPipeline.js'
+import { frontPipelines } from '../src/prove/frontPipelines.js'
 import * as Machine from '@doeixd/metakit/machine'
 
 const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
@@ -95,6 +96,16 @@ describe('Law.trace finds an author’s front pass inside a target’s pipeline 
           options: undefined,
         }),
     },
+    {
+      name: 'the prover’s goal pipeline',
+      terms: 1,
+      run: () => Pipeline.runSyncWithTrace(frontPipelines(front).invariant, twice(3)),
+    },
+    {
+      name: 'the prover’s transition pipeline',
+      terms: 2,
+      run: () => Pipeline.runSyncWithTrace(frontPipelines(front).transition, Bump),
+    },
   ]
 
   for (const { name, run, terms } of runs) {
@@ -136,21 +147,6 @@ describe('Law.trace finds an author’s front pass inside a target’s pipeline 
     })
   }
 
-  it('does not hold the front in the solver target’s pipeline, since the prover runs the front before the problem is built', () => {
-    const pipeline = Prove.z3Target.capabilities.prove
-    expect(Pipeline.identity(pipeline)).not.toContain('foldTwice')
-    const run = {
-      stages: pipeline.passes.map(pass => ({
-        pass,
-        input: undefined,
-        output: Result.succeed(undefined),
-      })),
-      result: Result.succeed(undefined),
-    }
-    const refused = Law.trace(run, [recording().witness])
-    expect(Result.isFailure(refused) && refused.failure._tag).toBe('UnplacedWitness')
-  })
-
   it('does not refuse a witness whose pass the run did not reach because an earlier pass failed', () => {
     const failing = Pass.sync({
       id: 'test.failing',
@@ -163,5 +159,17 @@ describe('Law.trace finds an author’s front pass inside a target’s pipeline 
       twice(3).node,
     )
     expect(Law.trace(run, [recording().witness])).toEqual(Result.succeed(Option.none()))
+  })
+
+  it('runs the prover’s front as its passes, answering as a proof of the definition already fronted', async () => {
+    const withFront = await Effect.runPromise(Prove.transition(Row, Bump, { front }))
+    const folded = Front.transition(front, Bump)
+    expect(folded).not.toBe(Bump)
+    expect(withFront).toEqual(await Effect.runPromise(Prove.transition(Row, folded)))
+    expect(withFront._tag).toBe('True')
+    const goal = Num.lte(Path.forSchema(Row).n, twice(100))
+    expect(await Effect.runPromise(Prove.invariant(Row, goal, { front }))).toEqual(
+      await Effect.runPromise(Prove.invariant(Row, Front.expr(front, goal))),
+    )
   })
 })

@@ -14,6 +14,7 @@ import * as AbstractCheck from './abstract/check.js'
 import type * as Expr from './expr.js'
 import * as Front from './passes/front.js'
 import { beforeSolver, refute, SolverUnavailableError, type Proof } from './prove/solve.js'
+import { frontPipelines, fronted } from './prove/frontPipelines.js'
 import { proveTransition } from './prove/transition.js'
 import { holdsOf } from './prove/witness.js'
 import type * as Transition from './transition.js'
@@ -72,7 +73,7 @@ export const invariant = <S extends Schema.Top>(
 ): Effect.Effect<Proof, SolverUnavailableError> =>
   // Tier 3 runs when the proof does, within its `timeoutMs`, and the solver has what is left.
   Effect.suspend(() => {
-    const goal = Front.expr(options?.front ?? Front.standard, given)
+    const goal = fronted(frontPipelines(options?.front ?? Front.standard).invariant, given)
     const checked = beforeSolver(options, () => AbstractCheck.checkInvariant(schema, goal))
     if (Result.isFailure(checked)) return Effect.succeed(checked.failure)
     const { value: tier3, spentMs } = checked.success
