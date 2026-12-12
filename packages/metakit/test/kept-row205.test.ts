@@ -1,4 +1,4 @@
-import { Schema } from 'effect'
+import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Ord, Rec } from '@doeixd/metakit'
 import * as Kept from '@doeixd/metakit/kept'
@@ -160,6 +160,66 @@ describe('Kept.join over a composite key', () => {
       ],
     )
     expect(valueOf(Kept.joinEntries(state))).toEqual([['p', { parent, children: [numberChild] }]])
+  })
+
+  it('reads a key part held as an Option as its value, and a none as null', () => {
+    // A keyed list holds a `Schema.Option` field as an Effect Option; every other reader
+    // reads `Some(x)` as x and `None` as null, and null pairs with nothing.
+    const Desk = Schema.Struct({ id: Schema.String, tenant: Schema.String, code: Schema.Int })
+    const Seat = Schema.Struct({
+      id: Schema.String,
+      tenant: Schema.Option(Schema.String),
+      desk: Schema.Int,
+    })
+    type Seat = typeof Seat.Type
+    const composite = Relation.define({
+      name: 'Seat.desk',
+      parent: Desk,
+      child: Seat,
+      foreignKey: s => [s.tenant, s.desk],
+      parentKey: d => [d.tenant, d.code],
+    })
+    const single = Relation.define({
+      name: 'Seat.tenant',
+      parent: Desk,
+      child: Seat,
+      foreignKey: s => s.tenant,
+    })
+    const desk = { id: 'acme', tenant: 'acme', code: 1 }
+    const held: Seat = { id: 's1', tenant: Option.some('acme'), desk: 1 }
+    const none: Seat = { id: 's2', tenant: Option.none(), desk: 1 }
+    const seats = [
+      ['s1', held],
+      ['s2', none],
+    ] as const
+    for (const rel of [composite, single]) {
+      const op = Kept.join<typeof Desk.Type, Seat>(rel)
+      expect(valueOf(Kept.evaluateJoin(op, [['d', desk]], seats))).toEqual([
+        ['d', { parent: desk, children: [held] }],
+      ])
+      const state = Kept.initJoin(op, [['d', desk]], seats)
+      expect(valueOf(Kept.joinEntries(state))).toEqual([['d', { parent: desk, children: [held] }]])
+      // Kept: the held seat's tenant becomes none and the other's becomes the desk's.
+      const cleared: Seat = { ...held, tenant: Option.none() }
+      const claimed: Seat = { ...none, tenant: Option.some('acme') }
+      const stepped = Kept.stepJoin(
+        state,
+        [],
+        [Kept.updatedDelta('s1', held, cleared), Kept.updatedDelta('s2', none, claimed)],
+      )
+      expect(valueOf(Kept.joinEntries(stepped.state))).toEqual([
+        ['d', { parent: desk, children: [claimed] }],
+      ])
+    }
+    // The same field through `Kept.distinct`: the value, and null for a none.
+    expect(
+      valueOf(
+        Kept.evaluateOperator(
+          Kept.distinct(Seat, $ => $.tenant),
+          seats,
+        ),
+      ).map(([, value]) => value),
+    ).toEqual([null, 'acme'])
   })
 
   it('refuses by name a relation whose key parts do not pair up', () => {

@@ -3,8 +3,10 @@
 // placed against the rows the same commit moved, and H2, a join key read as every other
 // reader reads it.
 const joinFile = '../src/keptJoin.ts'
+const joinState = '../src/keptJoinState.ts'
 
 const laws = 'packages/metakit/test/kept-laws.test.ts'
+const row205 = 'packages/metakit/test/kept-row205.test.ts'
 
 export default [
   {
@@ -28,5 +30,17 @@ export default [
       },
     ],
     tests: [laws],
+  },
+  {
+    name: 'a join reads a key part held as an Option raw, not as its value',
+    edits: [
+      {
+        file: joinState,
+        find: '  const raw = readSegments(row, [field])',
+        replace:
+          '  const raw = (Object.hasOwn(row as object, field) ? (row as Record<string, unknown>)[field] : undefined) ?? null',
+      },
+    ],
+    tests: [row205],
   },
 ]

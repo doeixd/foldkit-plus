@@ -10,13 +10,9 @@ import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './kept
 import { emptyMap, type PersistentMap } from './keptMap.js'
 import { emptyAuxTable, entriesOfTable, makePositions, setAuxAt } from './keptPositions.js'
 import * as Node from './node.js'
+import { readSegments } from './ops/eval.js'
 
 const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
-
-const readField = (row: unknown, field: string): unknown =>
-  typeof row === 'object' && row !== null && Object.hasOwn(row, field)
-    ? (row as Readonly<Record<string, unknown>>)[field]
-    : undefined
 
 type JoinKey =
   | { readonly ok: true; readonly key: unknown }
@@ -41,8 +37,10 @@ export const readJoinKey = (row: unknown, fields: ReadonlyArray<string>, at: str
 }
 
 const readJoinPart = (row: unknown, field: string, at: string): JoinKey => {
-  const raw = readField(row, field)
-  if (raw === null || raw === undefined) return { ok: true, key: null }
+  // Read as a path in a row term reads it (`distinct`, `group` and `sort` read their keys so):
+  // an `Option`'s value, null for a none or a missing field.
+  const raw = readSegments(row, [field])
+  if (raw === null) return { ok: true, key: null }
   const refused = Node.refusedForEquality(at, raw)
   if (refused !== undefined) return { ok: false, refusal: refused }
   if (typeof raw === 'string') return { ok: true, key: Node.wellFormed(raw) }
