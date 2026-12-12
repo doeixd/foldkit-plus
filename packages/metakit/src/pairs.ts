@@ -21,8 +21,8 @@ import type { ReaderOptions } from './expr.js'
 import type { ArmOf, Machine } from './machine.js'
 import { dispatch as dispatchMessage } from './machineRun.js'
 import { memberName } from './member.js'
-import { evidenceKeys, type PairEvidence } from './pairsEvidence.js'
 import { differences, show, type Outcome } from './pairsOutcome.js'
+import { settleWalk } from './pairsWalk.js'
 import * as Path from './path.js'
 import { isPlainObject } from './plain.js'
 import { writeProperties, type CommuteCondition } from './properties.js'
@@ -327,15 +327,14 @@ export interface SettleOptions extends DeclareOptions {
 export const declare = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   options: DeclareOptions,
-): PairEvidence<keyof Transitions & string> => {
+): Temporal.Evidence => {
   const all = pairs(machine, options)
-  const account = Temporal.evidence(options, {
+  return Temporal.evidence(options, {
     owed: owedOf(all),
     decided: all
       .filter(({ verdict }) => Verdict.isTrue(verdict))
       .map(({ name, why }) => ({ name, reason: why })),
   })
-  return { ...account, evidenceKeys: evidenceKeys(machine, all, options) }
 }
 
 /**
@@ -349,11 +348,8 @@ export const declare = <State, Transitions extends Readonly<Record<string, unkno
 export const settle = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   options: SettleOptions,
-): PairEvidence<keyof Transitions & string> => {
-  const walking = ({ verdict }: Pair) => ({
-    seed: options.seed ?? 1,
-    runs: Verdict.isTrue(verdict) ? (options.checks ?? 40) : (options.runs ?? 100),
-  })
+): Temporal.Evidence => {
+  const walking = settleWalk(options)
   const armsAt = (over: readonly [string, string]) =>
     // cast: map over a tuple returns an array and the record index is the wide Transitions member type; the tags were checked by the caller
     over.map(tag => machine.transitions[tag]) as unknown as readonly [
@@ -363,7 +359,7 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
   const all = pairs(machine, options)
   const check = (pair: Pair<keyof Transitions & string>) =>
     walkPair(machine, armsAt(pair.over), { ...walking(pair), foreign: options.foreign })
-  const account = Temporal.evidence(options, {
+  return Temporal.evidence(options, {
     owed: owedOf(all),
     discharges: all
       .filter(({ verdict }) => !Verdict.isTrue(verdict))
@@ -385,5 +381,4 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
         checked: check(pair),
       })),
   })
-  return { ...account, evidenceKeys: evidenceKeys(machine, all, options, walking) }
 }

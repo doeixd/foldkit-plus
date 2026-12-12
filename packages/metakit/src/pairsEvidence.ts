@@ -1,33 +1,42 @@
 import { Effect, Option } from 'effect'
 import type { EvidenceKey } from './artifactEvidence.js'
-import { PACKAGE_VERSION } from './evidenceStore.js'
 import type { ReaderOptions } from './expr.js'
 import type { Digest } from './hash.js'
 import type { Machine } from './machine.js'
+import { PACKAGE_VERSION } from './packageVersion.js'
 import type { Pair } from './pairs.js'
+import { settleWalk, type SettleWalks } from './pairsWalk.js'
 import { proofKey } from './proofKey.js'
 import { schemaFingerprint } from './schemaInterface.js'
-import type { Evidence, WalkOptions } from './temporal.js'
+import type { PairName } from './temporalObligations.js'
 import { transitionHashes, type TransitionDefinition } from './transitionHash.js'
 
 const reader = { id: '@doeixd/metakit/pairs', version: `${PACKAGE_VERSION}+pairs@1` }
 
-export interface PairEvidence<Tag extends string> extends Evidence {
-  /** By pair name. None for unhashable definitions and unversioned implementations or policies. */
-  readonly evidenceKeys: Readonly<Partial<Record<Pair<Tag>['name'], Option.Option<EvidenceKey>>>>
+/** The reader options `Pairs.pairs` was given, and the walks `Pairs.settle` ran. */
+export interface PairKeyOptions extends ReaderOptions {
+  /** The options `Pairs.settle` was given; left out, the key is of `Pairs.declare`'s answer, which walks nothing. */
+  readonly settled?: SettleWalks
 }
 
-export const evidenceKeys = <State, Transitions extends Readonly<Record<string, unknown>>>(
+/**
+ * The evidence key of what `Pairs.declare` or `Pairs.settle` answered for each
+ * of `pairs` (`Pairs.pairs(machine, options)`), by pair name: over both
+ * transitions' contracts, the state Schema, the question asked (with a walk's
+ * seed and runs) and the evaluator's version. None for a definition that does
+ * not hash, and for every pair while `foreign` or a `rewritePolicy` is given,
+ * since table names identify neither the closures nor what they call.
+ */
+export const pairKeys = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
-  all: ReadonlyArray<Pair<keyof Transitions & string>>,
-  options: ReaderOptions,
-  walk?: (pair: Pair<keyof Transitions & string>) => Required<WalkOptions>,
-): PairEvidence<keyof Transitions & string>['evidenceKeys'] => {
+  pairs: ReadonlyArray<Pair<keyof Transitions & string>>,
+  options: PairKeyOptions = {},
+): Readonly<Partial<Record<PairName<keyof Transitions & string>, Option.Option<EvidenceKey>>>> => {
   type Tag = keyof Transitions & string
-  // Table names identify neither the closures nor their transitive dependencies.
   const identified = options.foreign === undefined && options.rewritePolicy === undefined
+  const walk = options.settled === undefined ? undefined : settleWalk(options.settled)
   const schema =
-    identified && all.length > 0
+    identified && pairs.length > 0
       ? Effect.runSync(Effect.option(schemaFingerprint(machine.stateSchema)))
       : Option.none()
   const contracts = new Map<Tag, Option.Option<Digest>>()
@@ -39,8 +48,8 @@ export const evidenceKeys = <State, Transitions extends Readonly<Record<string, 
     contracts.set(tag, hash)
     return hash
   }
-  const keys: Partial<Record<Pair<Tag>['name'], Option.Option<EvidenceKey>>> = {}
-  for (const pair of all) {
+  const keys: Partial<Record<PairName<Tag>, Option.Option<EvidenceKey>>> = {}
+  for (const pair of pairs) {
     const [first, second] = pair.over
     keys[pair.name] = Option.gen(function* () {
       const state = yield* schema

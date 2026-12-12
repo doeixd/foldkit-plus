@@ -49,6 +49,7 @@ export { canonicalJson, fingerprint, type ArtifactFingerprint } from './artifact
 export { operationFingerprint, type OperationFingerprint } from './artifactCalls.js'
 export { evidenceKey, type EvidenceKey, type EvidenceKeyInput } from './artifactEvidence.js'
 export { EvidenceStore } from './evidenceStore.js'
+export { pairKeys, type PairKeyOptions } from './pairsEvidence.js'
 export {
   schemaFingerprint,
   schemaInterface,

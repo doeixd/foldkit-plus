@@ -8,13 +8,6 @@ import { KeyValueStore } from 'effect/persistence'
 import type { EvidenceKey } from './artifactEvidence.js'
 
 /**
- * The package's version, which the identity of each reader that keeps
- * evidence holds, so an upgrade never serves what an older release wrote.
- * `c6-compile-cache.test.ts` holds it to `package.json`.
- */
-export const PACKAGE_VERSION = '0.1.0'
-
-/**
  * A key-value store of evidence. `Prove.machine` and `Prove.fn` read it where
  * it is provided and prove as before where it is not;
  * `@doeixd/metakit/sql/stored` needs it. A key is

@@ -164,7 +164,9 @@ const ceilings: Record<string, number> = {
   // 69,169 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partialRows`, `nodeKey`).
   // 70,821 on 2026-12-06, plus 3%: machine core fixes (`20a4cce95`..`cdd8bb7d1`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 76,091 on 2026-12-07, plus 3%: expr3 HoldPlan artifact wire codec (`76a8ee9bb`, split into `writeHoldsCodec`) and machine2/footprint4 fixes.
-  './artifact': 78400,
+  // 80,710 on 2026-12-11, plus 2%: a decoded term's values are proven to fit the result Schema (`artifactResult`, with
+  // `passes/shapeKind`'s fit questions; `1edb7c8e0`), and `Artifact.pairKeys`, which `Pairs.declare` and `settle` no longer compute.
+  './artifact': 82400,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -316,7 +318,9 @@ const ceilings: Record<string, number> = {
   // `artifactCalls` (3,053) and `hashSha256` (2,560) join what `artifactDecode` (10,013) already kept; `Expr.fingerprint` hashes each node.
   // Effect 4.2: 57,987.
   // 64,852 on 2026-12-07, plus 3%: expr3 HoldPlan artifact codec (`76a8ee9bb`) and kernel fixes (`a72d5d4d5`, `35c0d0e61`).
-  './syntax': 66800,
+  // 68,647 on 2026-12-11, plus 2%: `decodeExpr` proves a decoded term's values fit the result Schema (`artifactResult`,
+  // `passes/shapeKind`; `1edb7c8e0`).
+  './syntax': 70100,
   // 5,300 bytes measured on 2026-12-07, plus 3% (W12 item 59): browser-safe DSL kit (refs, carriers, staged builders, dual).
   './kit': 5500,
   // 54,005 bytes measured on 2026-11-29.
@@ -328,7 +332,10 @@ const ceilings: Record<string, number> = {
   // 62,145 on 2026-12-05: the step holds a list written where a keyed list is declared (W12 item 44).
   // 63,700 on 2026-12-06, plus 3%: `604e5ceb4`/`0d7effc6e` (`dispatch` options with `supplied`), machine core fixes (`20a4cce95`..`cdd8bb7d1`), and expr core fixes (`7fea1e6fd`..`45cc248f1`).
   // 68,961 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) and footprint4 (`3c71b3033`).
-  './pairs': 71100,
+  // 71,128 on 2026-12-11, plus 2%: outcomes compared by value (`pairsOutcome`, `dc038e927`) and the step's stage order
+  // (compile-passes item D). A pair's evidence key moved to `Artifact.pairKeys`: in `declare` and `settle` its
+  // hashes (the Schema interface, the artifact table) and `EvidenceStore`'s layers made 85,301.
+  './pairs': 72600,
   // 28,539 bytes measured on 2026-11-29.
   // 29,921 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // Effect 4.2: 30,939.

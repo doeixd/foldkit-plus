@@ -2,7 +2,7 @@ import { Arbitrary, Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Bool, Eq, Expr, Path, Sets, Transition as T, Verdict } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
-import { PACKAGE_VERSION } from '../src/evidenceStore.js'
+import { PACKAGE_VERSION } from '../src/packageVersion.js'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Pairs from '@doeixd/metakit/pairs'
@@ -145,7 +145,8 @@ it('runs the supplied operation in both orders of a settlement', () => {
   const A = T.make({ state, input, apply: ({ state }) => [T.set(state.x, f(0))] })
   const m = Machine.make({ state, transitions: { A, B: set(0) } })
   const account = Pairs.settle(m, { ...options, foreign })
-  expect(account.evidenceKeys['A/B']).toEqual(Option.none())
+  const keys = Artifact.pairKeys(m, Pairs.pairs(m, { foreign }), { foreign, settled: options })
+  expect(keys['A/B']).toEqual(Option.none())
   expect(Pairs.walkPair(m, [m.transitions.A, m.transitions.B], { ...once, foreign })._tag).toBe(
     'Broken',
   )
@@ -184,11 +185,10 @@ it('keeps each ordered tuple distinct even when tags contain separators and esca
   expect(all.map(p => p.over)).toContainEqual(['a', 'a/a/a'])
   expect(all.map(p => p.over)).toContainEqual(['a/a', 'a/a'])
   const declared = Pairs.declare(m, options)
-  expectTypeOf(declared.evidenceKeys).toHaveProperty('a/a~1a~1a')
-  expectTypeOf(declared.evidenceKeys).not.toHaveProperty('a/a/a/a')
-  expect(
-    new Set(Object.values(declared.evidenceKeys).map(key => Option.getOrThrow(key))).size,
-  ).toBe(10)
+  const keys = Artifact.pairKeys(m, all)
+  expectTypeOf(keys).toHaveProperty('a/a~1a~1a')
+  expectTypeOf(keys).not.toHaveProperty('a/a/a/a')
+  expect(new Set(Object.values(keys).map(key => Option.getOrThrow(key))).size).toBe(10)
   expect(declared.decided).toHaveLength(7)
   expect(Temporal.report(Pairs.settle(m, options)).discharged).toHaveLength(3)
 })
@@ -214,13 +214,13 @@ it('binds the evidence to both ordered contracts, the machine Schema, operation 
     }),
   )
   expect(Option.isSome(expected)).toBe(true)
-  const declared = Pairs.declare(m, options)
-  expect(declared.evidenceKeys['A/B']).toEqual(expected)
-  const walked = Pairs.settle(m, options).evidenceKeys['A/B']
-  expect(Option.isSome(walked!)).toBe(true)
-  expect(walked).not.toEqual(expected)
-  expect(Pairs.settle(m, { ...options, seed: 2 }).evidenceKeys['A/B']).not.toEqual(walked)
-  expect(Pairs.settle(m, { ...options, runs: 2 }).evidenceKeys['A/B']).not.toEqual(walked)
+  const all = Pairs.pairs(m)
+  expect(Artifact.pairKeys(m, all)['A/B']).toEqual(expected)
+  const walked = (settled: Pairs.SettleOptions) => Artifact.pairKeys(m, all, { settled })['A/B']
+  expect(Option.isSome(walked(options)!)).toBe(true)
+  expect(walked(options)).not.toEqual(expected)
+  expect(walked({ ...options, seed: 2 })).not.toEqual(walked(options))
+  expect(walked({ ...options, runs: 2 })).not.toEqual(walked(options))
 })
 
 it('checks both orders, omissions, repeat deliveries and walked outcomes on generated pairs', () => {

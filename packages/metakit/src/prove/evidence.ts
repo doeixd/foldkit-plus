@@ -7,8 +7,9 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import type { EvidenceKey } from '../artifactEvidence.js'
-import { EvidenceStore, keep, PACKAGE_VERSION, recall } from '../evidenceStore.js'
+import { EvidenceStore, keep, recall } from '../evidenceStore.js'
 import type { Digest } from '../hash.js'
+import { PACKAGE_VERSION } from '../packageVersion.js'
 import { proofKey } from '../proofKey.js'
 import { schemaFingerprint } from '../schemaInterface.js'
 import * as Verdict from '../verdict.js'

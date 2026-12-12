@@ -76,6 +76,7 @@ export const roles = {
   'artifactLimits.ts': 'shared',
   'artifactOpRef.ts': 'reader',
   'artifactRegistry.ts': 'reader',
+  'artifactResult.ts': 'reader',
   'artifactSchema.ts': 'reader',
   'artifactTable.ts': 'reader',
   'artifactWire.ts': 'reader',
@@ -329,7 +330,13 @@ export const roles = {
   'ops/time.ts': 'value',
   'ops/traits.ts': 'value',
   'ops/ways.ts': 'value',
+  // The package version an evidence key's reader identity holds.
+  'packageVersion.ts': 'shared',
   'pairs.ts': 'reader',
+  'pairsEvidence.ts': 'reader',
+  // Compares two orders' outcomes: what `walkPair` and the same-literal rule of `commutes` read.
+  'pairsOutcome.ts': 'reader',
+  'pairsWalk.ts': 'reader',
   // The pass pipeline is build-side: a page imports none of it (rules 26 to 29).
   'pass.ts': 'reader',
   'passLaws.ts': 'reader',
@@ -356,6 +363,7 @@ export const roles = {
   'policyRun.ts': 'reader',
   'properties.ts': 'value',
   'propertyChecks.ts': 'reader',
+  'proofKey.ts': 'reader',
   'prove.ts': 'reader',
   'prove/change.ts': 'reader',
   'prove/evidence.ts': 'reader',
