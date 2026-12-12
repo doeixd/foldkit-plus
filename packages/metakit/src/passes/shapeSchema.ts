@@ -76,9 +76,14 @@ export const Values = /* @__PURE__ */ Data.taggedEnum<Values>()
 const everyCheck = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
 ): ReadonlyArray<SchemaAST.Check<unknown>> =>
-  (checks ?? []).flatMap(check =>
-    check._tag === 'FilterGroup' ? [check, ...everyCheck(check.checks)] : [check],
-  )
+  (checks ?? []).flatMap(check => {
+    switch (check._tag) {
+      case 'FilterGroup':
+        return [check, ...everyCheck(check.checks)]
+      case 'Filter':
+        return [check]
+    }
+  })
 
 const closed = (value: number): End => ({ value, open: false })
 

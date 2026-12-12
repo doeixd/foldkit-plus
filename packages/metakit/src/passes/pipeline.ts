@@ -187,12 +187,17 @@ export const runEffect = <In, Out, E, R>(
     const from = (index: number, current: unknown): Effect.Effect<Out, E, R> => {
       const pass = passes[index]
       if (pass === undefined) return Effect.succeed(current as Out)
-      if (pass._tag === 'SyncPass') {
-        const output = (pass.run as RunSync<E>)(current)
-        if (Result.isFailure(output)) return Effect.fail(output.failure)
-        return from(index + 1, output.success)
+      switch (pass._tag) {
+        case 'SyncPass': {
+          const output = (pass.run as RunSync<E>)(current)
+          if (Result.isFailure(output)) return Effect.fail(output.failure)
+          return from(index + 1, output.success)
+        }
+        case 'EffectPass':
+          return Effect.flatMap((pass.run as RunEffect<E, R>)(current), next =>
+            from(index + 1, next),
+          )
       }
-      return Effect.flatMap((pass.run as RunEffect<E, R>)(current), next => from(index + 1, next))
     }
     return from(0, input)
   })
@@ -218,8 +223,12 @@ export const runEffectWithTrace = <In, Out, E, R>(
         }
         return from(index + 1, output.success)
       }
-      if (pass._tag === 'SyncPass') return record((pass.run as RunSync<E>)(current))
-      return Effect.flatMap(Effect.result((pass.run as RunEffect<E, R>)(current)), record)
+      switch (pass._tag) {
+        case 'SyncPass':
+          return record((pass.run as RunSync<E>)(current))
+        case 'EffectPass':
+          return Effect.flatMap(Effect.result((pass.run as RunEffect<E, R>)(current)), record)
+      }
     }
     return from(0, input)
   })
