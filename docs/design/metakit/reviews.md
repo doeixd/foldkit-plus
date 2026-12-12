@@ -131,3 +131,5 @@ Work built without the review its kind needs. It is not counted as done until th
 - **Soundness pass, the provers and Abstract round 2 (fresh, after fixes)**: 2026-12-11 by Claude, 1 High, report linked ([report](./probes/soundness-prove2-2026-12-11.md)).
 - **W12 item 14, cross-family reader and security review** (`59750e746`): 2026-12-11 by Claude, 0 Highs (2 Medium, 3 Low) ([report](./probes/review-item14-2026-12-11.md)).
 - **Soundness pass, the SQL and Drizzle readers, round 6 (fresh, after fixes)**: 2026-12-11 by Codex gpt-6.3-astra and Claude, 4 Highs, report linked ([report](./probes/soundness-sql6-2026-12-11.md)).
+- **Soundness pass, policy and authorization (first)**: 2026-12-11 by Claude, 1 High, report linked ([report](./probes/soundness-policy-2026-12-11.md)).
+- **Soundness pass, Interpreter and Pairs (first)**: 2026-12-11 by Codex gpt-6.3-astra, 21 Highs, [report linked](./probes/soundness-interp-pairs-2026-12-11.md).
