@@ -40,7 +40,9 @@ import {
  * Attach an author-declared public label to a guard expression (or clause).
  * `Transition.refusal` includes this label in wire-safe client refusals when
  * the clause fails, without exposing internal state places or values. All
- * other readers (evaluation, SQL, prover, hashes) ignore it.
+ * other readers (evaluation, SQL, prover, hashes) ignore it. A label on a
+ * clause that branches on state reveals which branch was taken: the input
+ * fields reported under it are those of the branch state chose.
  */
 export const label = <E extends ExprType<never, boolean | null>>(expr: E, text: string): E => {
   if (text.trim().length === 0) {
