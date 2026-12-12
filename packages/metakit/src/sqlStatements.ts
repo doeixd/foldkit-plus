@@ -584,7 +584,24 @@ export const lowerUpdate = <State, Input, Emit>(
   dialect: SqlDialect,
   total?: (op: Node.ForeignOp) => boolean,
   front: Front = defaultFront,
-): Result.Result<LoweredUpdate, LowerUnsupportedError | Refused> => {
+): Result.Result<LoweredUpdate, LowerUnsupportedError | Refused> =>
+  Result.flatMap(stepAdmits(transition, input), () =>
+    lowerStep(transition, specializingFront({ partial: { input, supplied: {} } }, front), {
+      dialect,
+      rowPrefix: stateRow,
+      ...(total === undefined ? {} : { total }),
+    }),
+  )
+
+/**
+ * What the step's `UPDATE` checks before it lowers anything: a write to make,
+ * the input against its Schema and the supplied values. Stored SQL runs it
+ * before the store, so a kept statement never answers an input this refuses.
+ */
+export const stepAdmits = <State, Input, Emit>(
+  transition: Transition<State, Input, Emit>,
+  input: Input,
+): Result.Result<void, LowerUnsupportedError | Refused> => {
   if (transition.writes.length === 0) return Result.fail(noWrites())
   for (const stage of StepOrder) {
     switch (stage) {
@@ -612,11 +629,7 @@ export const lowerUpdate = <State, Input, Emit>(
         return stage satisfies never
     }
   }
-  return lowerStep(transition, specializingFront({ partial: { input, supplied: {} } }, front), {
-    dialect,
-    rowPrefix: stateRow,
-    ...(total === undefined ? {} : { total }),
-  })
+  return Result.void
 }
 
 // No write exists to name. A guard is not the missing assignment.

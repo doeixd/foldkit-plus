@@ -8,6 +8,17 @@ const file = '../src/sqlStoredCompile.ts'
 
 export default [
   {
+    name: 'a kept update is served without checking the input (compiled-path soundness H2)',
+    edits: [
+      {
+        file,
+        find: 'yield* Effect.fromResult(namingTransition(transition, stepAdmits(transition, input)))',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a statement is keyed without its definition, so a changed one is served stale SQL',
     edits: [
       {

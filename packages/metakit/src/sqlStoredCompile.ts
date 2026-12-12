@@ -26,6 +26,7 @@ import { sqlCheckPipeline, sqlPipelines } from './sqlPipeline.js'
 import { toCheck, toUpdate, toValue, toWhere, type SqlOptions } from './sql.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import type { SqlDialect } from './sqlLowering.js'
+import { namingTransition, stepAdmits } from './sqlStatements.js'
 import type { SqlFragment } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
 import { transitionFingerprint } from './transitionHash.js'
@@ -262,6 +263,9 @@ export const storedWith = (compiler: SqlCompiler) => ({
     EvidenceStore
   > =>
     Effect.gen(function* () {
+      // Before the store: the key holds the input by `canonical`, which leaves out a key holding
+      // `undefined`, so a kept statement may have been compiled for an input this one is not.
+      yield* Effect.fromResult(namingTransition(transition, stepAdmits(transition, input)))
       const dialect = dialectOf(options)
       const state = yield* Option.match(transition.stateSchema, {
         onNone: () => Effect.succeed(undefined),

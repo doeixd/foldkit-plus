@@ -15,6 +15,7 @@ import * as Relation from '../src/relation.js'
 import { lowering, lowerings, piece } from '../src/operationSql.js'
 import * as Sql from '../src/sql.js'
 import * as SqlStored from '../src/sqlStored.js'
+import { Refused } from '../src/transition.js'
 import { readerOf, sqlCompiler, storedWith } from '../src/sqlStoredCompile.js'
 
 const Account = Schema.Struct({
@@ -134,6 +135,42 @@ describe('SqlStored', () => {
       true,
       false,
     ])
+  })
+
+  it('refuses an input a fresh compile refuses, though a valid one with the same key was kept', async () => {
+    const Row = Schema.Struct({ id: Schema.Int, qty: Schema.Int })
+    const bump = <I extends Schema.Top>(input: I) =>
+      Transition.make({
+        state: Row,
+        input,
+        apply: ({ state }) => [Transition.set(state.qty, Num.add(state.qty, 1))],
+      })
+    const outcome = (effect: Effect.Effect<unknown, unknown, Artifact.EvidenceStore>) =>
+      Effect.result(effect).pipe(
+        Effect.map(result =>
+          Result.isSuccess(result)
+            ? 'compiled'
+            : result.failure instanceof Refused
+              ? 'refused'
+              : 'failed',
+        ),
+      )
+    // Inputs from outside the checker: one missing a required key, one holding `undefined` at an optional one.
+    const missing: { readonly x: number | undefined } = JSON.parse('{}')
+    const holding: { readonly x?: number } = {}
+    Object.defineProperty(holding, 'x', { value: undefined, enumerable: true })
+    // `{}` and `{ x: undefined }` write one key; each Schema admits only one of them.
+    const absent = bump(Schema.Struct({ x: Schema.optionalKey(Schema.Int) }))
+    expect(Sql.toUpdate('t', absent, holding).pipe(Result.isFailure)).toBe(true)
+    const required = bump(Schema.Struct({ x: Schema.UndefinedOr(Schema.Int) }))
+    expect(
+      await inOneStore([
+        outcome(SqlStored.toUpdate('t', absent, {})),
+        outcome(SqlStored.toUpdate('t', absent, holding)),
+        outcome(SqlStored.toUpdate('t', required, { x: undefined })),
+        outcome(SqlStored.toUpdate('t', required, missing)),
+      ]),
+    ).toEqual(['compiled', 'refused', 'compiled', 'refused'])
   })
 
   it('compiles again for another compiler', async () => {
