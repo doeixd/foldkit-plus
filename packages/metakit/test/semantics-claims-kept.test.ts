@@ -6,7 +6,7 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Expr, Ord } from '@doeixd/metakit'
+import { Arr, Expr, Ord, Rec } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -22,6 +22,7 @@ const Item = Schema.Struct({
   flag: Schema.Boolean,
 })
 type Item = typeof Item.Type
+const Items = Schema.Array(Item)
 const item = (id: string, fields: Partial<Omit<Item, 'id'>> = {}): Item => ({
   id,
   n: 0,
@@ -63,14 +64,14 @@ describe('the clauses of the law', () => {
 
   it('a kept operator answers what evaluateOperator answers, a refusal and its reason included, in the same order', () => {
     const op = Kept.sort(Item, [{ by: $ => $.x, direction: 'desc' }])
-    let state = Kept.initOperator(op, entries([a, b]))
+    let state = Kept.initOperator(Items, op, entries([a, b]))
     state = Kept.stepOperator(state, deltasOf([a, b], [a, b, nan])).state
     const kept = Kept.operatorEntries(state)
     expect(reasonOf(kept)).toBe('non-finite')
-    expect(kept).toEqual(Kept.evaluateOperator(op, entries([a, b, nan])))
+    expect(kept).toEqual(Kept.evaluateOperator(Items, op, entries([a, b, nan])))
     state = Kept.stepOperator(state, deltasOf([a, b, nan], [a, b])).state
     expect(keysOf(Kept.operatorEntries(state))).toEqual(['b', 'a'])
-    expect(Kept.operatorEntries(state)).toEqual(Kept.evaluateOperator(op, entries([a, b])))
+    expect(Kept.operatorEntries(state)).toEqual(Kept.evaluateOperator(Items, op, entries([a, b])))
   })
 
   it('a kept fold answers what evaluateFold answers, a refusal and its reason included', () => {
@@ -107,6 +108,7 @@ describe('the clauses of the law', () => {
 
   it('a kept pipeline answers what evaluatePipeline answers, a refusal and its reason included, in the same order', () => {
     const pipeline = Kept.pipe(
+      Items,
       Kept.filter(Item, $ => Ord.gt($.n, 0)),
       Kept.sort(Item, [{ by: $ => $.x }]),
     )
@@ -126,16 +128,21 @@ describe('the clauses of the law', () => {
     // Each state is then stepped by one change: a state that only reads right is not enough.
     const op = Kept.distinct(Item, $ => $.tag)
     const fold = Kept.min(Item, $ => $.x)
-    const pipeline = Kept.pipe(Kept.filter(Item, $ => Ord.gt($.n, 1)))
+    const pipeline = Kept.pipe(
+      Items,
+      Kept.filter(Item, $ => Ord.gt($.n, 1)),
+    )
     const rows = [a, b, item('z', { n: 9, x: -4, tag: 'z' })]
     const more = [...rows, item('y', { n: 7, x: -9, tag: 'y' })]
     const added = deltasOf(rows, more)
-    expect(Kept.operatorEntries(Kept.initOperator(op, entries(rows)))).toEqual(
-      Kept.evaluateOperator(op, entries(rows)),
+    expect(Kept.operatorEntries(Kept.initOperator(Items, op, entries(rows)))).toEqual(
+      Kept.evaluateOperator(Items, op, entries(rows)),
     )
     expect(
-      Kept.operatorEntries(Kept.stepOperator(Kept.initOperator(op, entries(rows)), added).state),
-    ).toEqual(Kept.evaluateOperator(op, entries(more)))
+      Kept.operatorEntries(
+        Kept.stepOperator(Kept.initOperator(Items, op, entries(rows)), added).state,
+      ),
+    ).toEqual(Kept.evaluateOperator(Items, op, entries(more)))
     expect(Kept.foldOutcome(Kept.initFold(fold, entries(rows)))).toEqual(
       Kept.keptValue(Option.some(-4)),
     )
@@ -174,10 +181,10 @@ describe('the clauses of the law', () => {
       Kept.filter(Item, $ => Ord.gt($.n, 1)),
     ]
     for (const op of ops) {
-      let state = Kept.initOperator(op, entries(first))
+      let state = Kept.initOperator(Items, op, entries(first))
       for (let i = 1; i < trace.length; i++) {
         state = Kept.stepOperator(state, deltasOf(trace[i - 1]!, trace[i]!)).state
-        expect(keptView(state)).toEqual(keptView(Kept.initOperator(op, entries(trace[i]!))))
+        expect(keptView(state)).toEqual(keptView(Kept.initOperator(Items, op, entries(trace[i]!))))
       }
     }
     // The index a least value needs after its row leaves.
@@ -191,7 +198,10 @@ describe('the clauses of the law', () => {
   })
 
   it('clause 2 leaves out a pipeline marked with markUnknown, which is rebuilt from its source at its first read', () => {
-    const pipeline = Kept.pipe(Kept.filter(Item, $ => Ord.gt($.n, 1)))
+    const pipeline = Kept.pipe(
+      Items,
+      Kept.filter(Item, $ => Ord.gt($.n, 1)),
+    )
     let resumable = Kept.markUnknown(Kept.initPipeline(pipeline, entries([a, b])))
     const z = item('z', { n: 9 })
     resumable = Kept.stepResumable(resumable, [Kept.addedDelta('z', z)])
@@ -215,7 +225,7 @@ describe('the clauses of the law', () => {
       [item('c', { n: 4 })],
     ]
     for (const op of ops) {
-      let state = Kept.initOperator(op, entries(trace[0]!))
+      let state = Kept.initOperator(Items, op, entries(trace[0]!))
       let shadow = Kept.tableFromEntries(
         'id',
         valueOf(Kept.operatorEntries(state)) as ReadonlyArray<readonly [string, unknown]>,
@@ -224,7 +234,7 @@ describe('the clauses of the law', () => {
         const stepped = Kept.stepOperator(state, deltasOf(trace[i - 1]!, trace[i]!))
         state = stepped.state
         shadow = Kept.applyDeltas(shadow, stepped.deltas)
-        const expected = valueOf(Kept.evaluateOperator(op, entries(trace[i]!)))
+        const expected = valueOf(Kept.evaluateOperator(Items, op, entries(trace[i]!)))
         expect(shadow.toArray()).toEqual(expected.map(([, row]) => row))
       }
     }
@@ -232,6 +242,7 @@ describe('the clauses of the law', () => {
 
   it('where each operator of a pipeline keeps the law, the pipeline does, three operators deep', () => {
     const pipeline = Kept.pipe(
+      Items,
       Kept.filter(Item, $ => Ord.gt($.n, 0)),
       Kept.sort(Item, [{ by: $ => $.x, direction: 'desc' }]),
       Kept.map(Item, $ => $.n),
@@ -266,12 +277,18 @@ describe('order', () => {
     const filter = Kept.filter(Item, $ => Ord.gt($.n, 1))
     const map = Kept.map(Item, $ => $.n)
     const head = rows.slice(0, 2)
-    const kept = Kept.stepOperator(Kept.initOperator(filter, entries(head)), deltasOf(head, rows))
-    const mapped = Kept.stepOperator(Kept.initOperator(map, entries(head)), deltasOf(head, rows))
+    const kept = Kept.stepOperator(
+      Kept.initOperator(Items, filter, entries(head)),
+      deltasOf(head, rows),
+    )
+    const mapped = Kept.stepOperator(
+      Kept.initOperator(Items, map, entries(head)),
+      deltasOf(head, rows),
+    )
     expect(keysOf(Kept.operatorEntries(kept.state))).toEqual(['b', 'a', 'c'])
     expect(keysOf(Kept.operatorEntries(mapped.state))).toEqual(['b', 'a', 'c'])
-    expect(keysOf(Kept.evaluateOperator(filter, entries(rows)))).toEqual(['b', 'a', 'c'])
-    expect(keysOf(Kept.evaluateOperator(map, entries(rows)))).toEqual(['b', 'a', 'c'])
+    expect(keysOf(Kept.evaluateOperator(Items, filter, entries(rows)))).toEqual(['b', 'a', 'c'])
+    expect(keysOf(Kept.evaluateOperator(Items, map, entries(rows)))).toEqual(['b', 'a', 'c'])
   })
 
   it('join keeps the source order, the parents as the list holds them', () => {
@@ -310,33 +327,46 @@ describe('order', () => {
     d._tag === 'Added' ? [[d.key, d.row] as const] : [],
   )
   const bins = (op: Kept.SortOp<Line>) => {
-    const fresh = valueOf(Kept.evaluateOperator(op, listEntries)).map(([, row]) => row.bin)
-    const kept = valueOf(Kept.operatorEntries(Kept.initOperator(op, listEntries))).map(
+    const fresh = valueOf(Kept.evaluateOperator(lines, op, listEntries)).map(([, row]) => row.bin)
+    const kept = valueOf(Kept.operatorEntries(Kept.initOperator(lines, op, listEntries))).map(
       ([, row]) => row.bin,
     )
     expect(kept).toEqual(fresh)
     return fresh
   }
 
-  it('sort orders by its clauses, then the rows they tie by the list key, part by part by Key.order where given the Arr.keyed Schema as key', () => {
-    expect(bins(Kept.sort(Line, [{ by: $ => $.qty }], { key: lines }))).toEqual([9, 2, 10])
+  it('sort orders by its clauses, then the rows they tie by the key the source list declares, part by part by Key.order for Key.by', () => {
+    expect(bins(Kept.sort(Line, [{ by: $ => $.qty }]))).toEqual([9, 2, 10])
+    // Past a map that drops the key's fields, the key still orders the ties.
+    const Qty = Schema.Struct({ qty: Schema.Int, bin: Schema.Int })
+    const mapped = Kept.pipe(
+      lines,
+      Kept.map(Line, $ => Rec.make(Qty, { qty: $.qty, bin: $.bin })),
+      Kept.sort(Qty, [{ by: $ => $.qty }]),
+    )
+    expect(Kept.evaluatePipeline(mapped, listEntries)).toEqual(
+      Kept.keptValue([
+        { qty: 0, bin: 9 },
+        { qty: 1, bin: 2 },
+        { qty: 1, bin: 10 },
+      ]),
+    )
   })
 
-  it('sort ties as the list holds the key where it is not given one, which for Key.by is its encoded text', () => {
-    expect(bins(Kept.sort(Line, [{ by: $ => $.qty }]))).toEqual([9, 10, 2])
-    // A key the list holds as a number is ordered as a number, not as text.
+  it('sort ties as scalars where the source is a plain array, keyed as the host hands its rows in', () => {
+    // A key the host hands in as a number is ordered as a number, not as text.
     const numbered = [10, 2, 33].map(n => [n, item(`r${n}`)] as const)
-    expect(keysOf(Kept.evaluateOperator(Kept.sort(Item, [{ by: $ => $.n }]), numbered))).toEqual([
-      2, 10, 33,
-    ])
+    expect(
+      keysOf(Kept.evaluateOperator(Items, Kept.sort(Item, [{ by: $ => $.n }]), numbered)),
+    ).toEqual([2, 10, 33])
   })
 
   const groupKeys = <K extends string | number | boolean | null>(
     op: Kept.GroupOp<Item, K, Kept.GroupBucket<K, Item>>,
     rows: ReadonlyArray<Item>,
   ) => {
-    const kept = valueOf(Kept.operatorEntries(Kept.initOperator(op, entries(rows))))
-    expect(kept).toEqual(valueOf(Kept.evaluateOperator(op, entries(rows))))
+    const kept = valueOf(Kept.operatorEntries(Kept.initOperator(Items, op, entries(rows))))
+    expect(kept).toEqual(valueOf(Kept.evaluateOperator(Items, op, entries(rows))))
     return kept.map(([, bucket]) => bucket.key)
   }
   const tagged = (...tags: ReadonlyArray<string | null>) =>
@@ -380,8 +410,8 @@ describe('order', () => {
   })
 
   const distinctValues = <Out>(op: Kept.DistinctOp<Item, Out>, rows: ReadonlyArray<Item>) => {
-    const kept = valueOf(Kept.operatorEntries(Kept.initOperator(op, entries(rows))))
-    expect(kept).toEqual(valueOf(Kept.evaluateOperator(op, entries(rows))))
+    const kept = valueOf(Kept.operatorEntries(Kept.initOperator(Items, op, entries(rows))))
+    expect(kept).toEqual(valueOf(Kept.evaluateOperator(Items, op, entries(rows))))
     return kept.map(([, value]) => value)
   }
 
@@ -520,7 +550,7 @@ describe('distinct', () => {
 
   it('distinct keeps a value while at least one row projects to it', () => {
     const rows = [item('a', { n: 7 }), item('b', { n: 7 })]
-    let state = Kept.initOperator(byN, entries(rows))
+    let state = Kept.initOperator(Items, byN, entries(rows))
     expect(values(state)).toEqual([7])
     state = Kept.stepOperator(state, deltasOf(rows, [rows[1]!])).state
     expect(values(state)).toEqual([7])
@@ -531,7 +561,7 @@ describe('distinct', () => {
   it('distinct gives a change only when a value comes or goes: a second row with the same value gives none', () => {
     const first = [item('a', { n: 7 })]
     const both = [item('a', { n: 7 }), item('b', { n: 7 })]
-    const added = Kept.stepOperator(Kept.initOperator(byN, []), deltasOf([], first))
+    const added = Kept.stepOperator(Kept.initOperator(Items, byN, []), deltasOf([], first))
     expect(added.deltas.map(d => d._tag)).toEqual(['Added'])
     const second = Kept.stepOperator(added.state, deltasOf(first, both))
     expect(second.deltas).toEqual([])
@@ -544,14 +574,14 @@ describe('distinct', () => {
   it('distinct gives no change for a row that changes and keeps its value, and one when its value changes', () => {
     const before = [item('a', { n: 7, x: 1 })]
     const after = [item('a', { n: 7, x: 2 })]
-    const state = Kept.initOperator(byN, entries(before))
+    const state = Kept.initOperator(Items, byN, entries(before))
     expect(Kept.stepOperator(state, deltasOf(before, after)).deltas).toEqual([])
     const changed = Kept.stepOperator(state, deltasOf(before, [item('a', { n: 8 })]))
     expect(changed.deltas.map(d => d._tag)).toEqual(['Removed', 'Added'])
   })
 
   const outcomeOf = <Out>(op: Kept.DistinctOp<Item, Out>, rows: ReadonlyArray<Item>) =>
-    Kept.operatorOutcome(Kept.initOperator(op, entries(rows)))
+    Kept.operatorOutcome(Kept.initOperator(Items, op, entries(rows)))
 
   it('distinct takes a scalar, or a tuple or record of scalars, as a value', () => {
     const rows = [item('a', { n: 1, tag: 'x' })]

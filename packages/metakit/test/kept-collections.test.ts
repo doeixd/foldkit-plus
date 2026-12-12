@@ -25,6 +25,7 @@ const RowSchema = Schema.Struct({
   tag: Schema.NullOr(Schema.String),
 })
 type Row = typeof RowSchema.Type
+const RowList = Schema.Array(RowSchema)
 
 const sameOutcome = <A>(a: Kept.KeptOutcome<A>, b: Kept.KeptOutcome<A>): boolean => {
   if (a._tag !== b._tag) return false
@@ -176,11 +177,11 @@ describe('Kept collections over 1,000 generated rows (soundness against recomput
       { limit: 15 },
     )
 
-    let filterState = Kept.initOperator(filterOp, initialEntries)
-    let mapState = Kept.initOperator(mapOp, initialEntries)
-    let groupRawState = Kept.initOperator(groupRawOp, initialEntries)
-    let groupSumState = Kept.initOperator(groupSumOp, initialEntries)
-    let sortState = Kept.initOperator(sortOp, initialEntries)
+    let filterState = Kept.initOperator(RowList, filterOp, initialEntries)
+    let mapState = Kept.initOperator(RowList, mapOp, initialEntries)
+    let groupRawState = Kept.initOperator(RowList, groupRawOp, initialEntries)
+    let groupSumState = Kept.initOperator(RowList, groupSumOp, initialEntries)
+    let sortState = Kept.initOperator(RowList, sortOp, initialEntries)
 
     // Maintenance law clause 3: verify delta-output law on filter & sort.
     let filterShadow = Kept.tableFromEntries(
@@ -225,7 +226,7 @@ describe('Kept collections over 1,000 generated rows (soundness against recomput
       sortShadow = Kept.applyDeltas(sortShadow, sRes.deltas)
 
       const fKept = Kept.operatorEntries(filterState)
-      const fRef = Kept.evaluateOperator(filterOp, currentEntries)
+      const fRef = Kept.evaluateOperator(RowList, filterOp, currentEntries)
       expectOutcomeEqual(fKept, fRef)
       if (fKept._tag === 'Refused') sawRefusal = true
       if (sawRefusal && fKept._tag === 'Value') sawRecovery = true
@@ -235,18 +236,18 @@ describe('Kept collections over 1,000 generated rows (soundness against recomput
 
       expectOutcomeEqual(
         Kept.operatorEntries(mapState),
-        Kept.evaluateOperator(mapOp, currentEntries),
+        Kept.evaluateOperator(RowList, mapOp, currentEntries),
       )
       expectOutcomeEqual(
         Kept.operatorEntries(groupRawState),
-        Kept.evaluateOperator(groupRawOp, currentEntries),
+        Kept.evaluateOperator(RowList, groupRawOp, currentEntries),
       )
       expectOutcomeEqual(
         Kept.operatorEntries(groupSumState),
-        Kept.evaluateOperator(groupSumOp, currentEntries),
+        Kept.evaluateOperator(RowList, groupSumOp, currentEntries),
       )
       const sKept = Kept.operatorEntries(sortState)
-      expectOutcomeEqual(sKept, Kept.evaluateOperator(sortOp, currentEntries))
+      expectOutcomeEqual(sKept, Kept.evaluateOperator(RowList, sortOp, currentEntries))
       if (sKept._tag === 'Value') {
         expect(sortShadow.toArray()).toEqual(sKept.value.map(([, r]) => r))
       }
@@ -423,6 +424,7 @@ describe('Named pipeline, joins with cross term, fallback report, atomicity, and
     const buildPipeline = (complete: boolean) =>
       Kept.pipeFold(
         Kept.pipe(
+          Schema.Array(Event),
           Kept.group(Event, $ => $.key, Kept.count()),
           Kept.sort(
             CountEntry,
@@ -474,6 +476,7 @@ describe('Named pipeline, joins with cross term, fallback report, atomicity, and
     // 4. Product past safe range refuses 'unsafe-integer' (3 groups of 2,097,152 -> 2^63 > 2^53-1).
     const bigPipe = Kept.pipeFold(
       Kept.pipe(
+        Schema.Array(CountEntry),
         Kept.sort(
           CountEntry,
           [
@@ -598,11 +601,14 @@ describe('Named pipeline, joins with cross term, fallback report, atomicity, and
       { id: 'x1', kind: 'parent', parentId: '', amount: 0 },
       { id: 'x2', kind: 'child', parentId: 'x1', amount: 10 },
     ]
+    const Items = Schema.Array(Item)
     let leftState = Kept.initOperator(
+      Items,
       leftFilter,
       source.map(r => [r.id, r] as const),
     )
     let rightState = Kept.initOperator(
+      Items,
       rightFilter,
       source.map(r => [r.id, r] as const),
     )
@@ -649,6 +655,7 @@ describe('Named pipeline, joins with cross term, fallback report, atomicity, and
     const Doubled = Schema.Struct({ id: Schema.String, doubled: Schema.Int })
     const pipeline = Kept.pipeFold(
       Kept.pipe(
+        RowList,
         Kept.filter(RowSchema, $ => $.active),
         fbOp,
       ),
@@ -726,14 +733,17 @@ describe('Named pipeline, joins with cross term, fallback report, atomicity, and
     const entries = rows.map(r => [r.id, r] as const)
 
     let fState = Kept.initOperator(
+      RowList,
       Kept.filter(RowSchema, $ => $.active),
       entries,
     )
     let sState = Kept.initOperator(
+      RowList,
       Kept.sort(RowSchema, [{ by: $ => $.price, direction: 'asc' }]),
       entries,
     )
     let gState = Kept.initOperator(
+      RowList,
       Kept.group(
         RowSchema,
         $ => $.group,

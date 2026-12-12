@@ -6,6 +6,7 @@
 import { Match } from 'effect'
 import { entryAt, type KeyedTable } from './keyedTable.js'
 import { addedDelta, removedDelta, type RowDelta } from './keptDelta.js'
+import type { KeyOrder } from './keptKeyOrder.js'
 import type { DistinctOp } from './keptMake.js'
 import { keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import { compareCanonicalKey, compareCodePoint, emptyMap, type PersistentMap } from './keptMap.js'
@@ -120,6 +121,13 @@ const compareDistinct = (a: unknown, b: unknown): number => {
     if (c !== 0) return c
   }
   return xs.length - ys.length
+}
+
+/** The order of a distinct's output keys: each is its value's text, read back and compared part by part. */
+export const distinctKeyOrder: KeyOrder = {
+  // cast: a distinct's output key is the `JSON.stringify` text `project` wrote.
+  of: key => JSON.parse(key as string),
+  compare: compareDistinct,
 }
 
 /** Initialize a persistent `DistinctState`. */

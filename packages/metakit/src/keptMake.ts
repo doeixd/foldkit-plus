@@ -4,7 +4,7 @@
  * extraction (`fromExpr`). Imports no reader.
  */
 import { Option } from 'effect'
-import type { Schema } from 'effect'
+import type { Schema, SchemaAST } from 'effect'
 import type * as Expr from './expr.js'
 import {
   isIntegerNode,
@@ -13,11 +13,9 @@ import {
   type FoldSpec,
   type RowTerm,
 } from './keptMakeFolds.js'
-import type { StructuredKey } from './keySelection.js'
 import type { Keyed } from './keyedList.js'
 import * as Node from './node.js'
 import type { ExprInput } from './ops/core.js'
-import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import type { PathAccessor } from './path.js'
 import type { Relation } from './relation.js'
@@ -51,8 +49,6 @@ export interface SortOp<Row> {
   readonly orderBy: ReadonlyArray<OrderSpec<Row>>
   readonly limit?: number | undefined
   readonly complete: boolean
-  /** The source list's structured key, which orders rows the clauses tie by `Key.order`. */
-  readonly key?: Pick<StructuredKey, 'read' | 'order'> | undefined
   readonly _in?: Row
   readonly _out?: Row
 }
@@ -149,39 +145,22 @@ export interface OrderClause<Row> {
 }
 
 /** Options for `Kept.sort`. */
-export interface SortOptions<Row> {
+export interface SortOptions {
   /** Keep only the first `limit` entries (bounded window). */
   readonly limit?: number
   /** Whether the source collection is complete (default `true`). Over `false`, a `limit` reports `Incomplete`. */
   readonly complete?: boolean
-  /**
-   * The source list's `Arr.keyed` Schema. Rows the clauses tie are ordered by
-   * their key: a scalar key as text, number or boolean, and a `Key.by` key by
-   * `Key.order`, part by part. Pass it whenever the list is keyed by `Key.by`:
-   * its rows reach the sort keyed by their encoded text, whose order is not the
-   * parts' (`["a",10]` before `["a",2]`).
-   */
-  readonly key?: Schema.Top & { readonly Type: Keyed<Row, string, unknown> }
 }
 
-const structuredOf = (list: Schema.Top): StructuredKey | undefined => {
-  // cast: `Arr.keyed` annotates its declaration with the key it declares.
-  const declared = (
-    list.ast.annotations as
-      | { readonly [KEYED_ANNOTATION_KEY]?: { readonly structured: StructuredKey | undefined } }
-      | undefined
-  )?.[KEYED_ANNOTATION_KEY]
-  if (declared === undefined) {
-    throw new Error('[metakit] Kept.sort: key must be a list Schema declared with Arr.keyed')
-  }
-  return declared.structured
-}
-
-/** Define a kept `sort` operator backed by a persistent 32-way order-statistic B-tree. */
+/**
+ * Define a kept `sort` operator backed by a persistent 32-way order-statistic
+ * B-tree. Rows the clauses tie are ordered by their key, as the pipeline's
+ * source list declares it: a `Key.by` key by `Key.order`, part by part.
+ */
 export const sort = <S extends Schema.Top>(
   rowSchema: S,
   orderBy: ReadonlyArray<OrderClause<S['Type']>>,
-  options?: SortOptions<S['Type']>,
+  options?: SortOptions,
 ): SortOp<S['Type']> => {
   if (orderBy.length === 0) {
     throw new Error('[metakit] Kept.sort: orderBy must contain at least one clause')
@@ -189,7 +168,6 @@ export const sort = <S extends Schema.Top>(
   if (options?.limit !== undefined && (!Number.isInteger(options.limit) || options.limit < 0)) {
     throw new Error('[metakit] Kept.sort: limit must be a non-negative integer')
   }
-  const key = options?.key === undefined ? undefined : structuredOf(options.key)
   return {
     _tag: 'Sort',
     orderBy: orderBy.map(clause => ({
@@ -199,7 +177,6 @@ export const sort = <S extends Schema.Top>(
     })),
     ...(options?.limit === undefined ? {} : { limit: options.limit }),
     complete: options?.complete ?? true,
-    ...(key === undefined ? {} : { key: { read: key.read, order: key.order } }),
   }
 }
 
@@ -307,9 +284,33 @@ export function join<Parent, Child>(
   }
 }
 
+/**
+ * The Schema of the list a pipeline's rows come from: `Arr.keyed(Row, key)`,
+ * whose key orders the rows a sort's clauses tie, or `Schema.Array(Row)` for
+ * rows keyed as the host hands them in, ordered as scalars.
+ */
+export type SourceList = Schema.Top & {
+  readonly Type: Keyed<any, string, unknown> | ReadonlyArray<any>
+}
+
+/** What a pipeline keeps of its `SourceList`: the declaration, which `Kept.fromExpr` reads from the expression's path. */
+export interface KeptSource {
+  readonly ast: SchemaAST.AST
+}
+
+/** The row type of a `SourceList`. */
+export type RowOf<S extends SourceList> =
+  S['Type'] extends Keyed<infer Row, string, unknown>
+    ? Row
+    : S['Type'] extends ReadonlyArray<infer Row>
+      ? Row
+      : never
+
 /** A pipeline of kept collection operators returning a kept collection. */
 export interface CollectionPipeline<In, Out> {
   readonly _tag: 'CollectionPipeline'
+  /** The list the rows come from, whose declared key orders the rows a sort's clauses tie. */
+  readonly source: KeptSource
   readonly operators: ReadonlyArray<CollectionOp<any, any>>
   readonly _in?: In
   readonly _out?: Out
@@ -318,6 +319,8 @@ export interface CollectionPipeline<In, Out> {
 /** A pipeline of kept collection operators terminating in a kept fold. */
 export interface FoldPipeline<In, Out> {
   readonly _tag: 'FoldPipeline'
+  /** The list the rows come from, whose declared key orders the rows a sort's clauses tie. */
+  readonly source: KeptSource
   readonly operators: ReadonlyArray<CollectionOp<any, any>>
   readonly fold: FoldSpec<any, any>
   readonly _in?: In
@@ -327,27 +330,34 @@ export interface FoldPipeline<In, Out> {
 /** Either a collection pipeline or a fold pipeline. */
 export type KeptPipeline<In, Out> = CollectionPipeline<In, Out> | FoldPipeline<In, Out>
 
-/** Compose kept collection operators into a `CollectionPipeline`. */
-export function pipe<A, B>(op1: CollectionOp<A, B>): CollectionPipeline<A, B>
-export function pipe<A, B, C>(
-  op1: CollectionOp<A, B>,
+/** Compose kept collection operators over the rows of the list `source` declares into a `CollectionPipeline`. */
+export function pipe<S extends SourceList, B>(
+  source: S,
+  op1: CollectionOp<RowOf<S>, B>,
+): CollectionPipeline<RowOf<S>, B>
+export function pipe<S extends SourceList, B, C>(
+  source: S,
+  op1: CollectionOp<RowOf<S>, B>,
   op2: CollectionOp<B, C>,
-): CollectionPipeline<A, C>
-export function pipe<A, B, C, D>(
-  op1: CollectionOp<A, B>,
+): CollectionPipeline<RowOf<S>, C>
+export function pipe<S extends SourceList, B, C, D>(
+  source: S,
+  op1: CollectionOp<RowOf<S>, B>,
   op2: CollectionOp<B, C>,
   op3: CollectionOp<C, D>,
-): CollectionPipeline<A, D>
-export function pipe<A, B, C, D, E>(
-  op1: CollectionOp<A, B>,
+): CollectionPipeline<RowOf<S>, D>
+export function pipe<S extends SourceList, B, C, D, E>(
+  source: S,
+  op1: CollectionOp<RowOf<S>, B>,
   op2: CollectionOp<B, C>,
   op3: CollectionOp<C, D>,
   op4: CollectionOp<D, E>,
-): CollectionPipeline<A, E>
+): CollectionPipeline<RowOf<S>, E>
 export function pipe(
+  source: SourceList,
   ...operators: ReadonlyArray<CollectionOp<any, any>>
 ): CollectionPipeline<any, any> {
-  return { _tag: 'CollectionPipeline', operators }
+  return { _tag: 'CollectionPipeline', source, operators }
 }
 
 /** Attach a terminal `FoldSpec` to a `CollectionPipeline`. */
@@ -356,6 +366,7 @@ export const pipeFold = <In, Mid, F extends FoldSpec<Mid, unknown>>(
   fold: F,
 ): FoldPipeline<In, FoldOutput<F>> => ({
   _tag: 'FoldPipeline',
+  source: pipeline.source,
   operators: pipeline.operators,
   fold,
 })
@@ -382,7 +393,9 @@ export const fromExpr = <Env, Out>(
   const filters: Array<FilterOp<unknown>> = []
   const current: Node.Node = expr.node
 
-  const unwindSource = (node: Node.Node): ReadonlyArray<string> => {
+  const unwindSource = (
+    node: Node.Node,
+  ): { readonly sourcePath: ReadonlyArray<string>; readonly source: KeptSource } => {
     let cur = node
     while (Node.$is('Rows')(cur) && cur.fold.id === 'keep' && Node.RowsOver.$is('List')(cur.over)) {
       if (Option.isSome(cur.where)) {
@@ -393,18 +406,26 @@ export const fromExpr = <Env, Out>(
       }
       cur = cur.over.list
     }
-    if (Node.$is('Path')(cur)) return cur.segments
+    if (Node.$is('Path')(cur)) {
+      if (Option.isNone(cur.ast)) {
+        throw new Error(
+          '[metakit] Kept.fromExpr: the list path carries no Schema; read it through a Schema path accessor',
+        )
+      }
+      return { sourcePath: cur.segments, source: { ast: cur.ast.value } }
+    }
     throw new Error(
       '[metakit] Kept.fromExpr: source must be a list path (optionally wrapped in Arr.keep)',
     )
   }
 
   if (Node.$is('Call')(current) && !Node.isForeign(current.op) && current.op.id === 'arr.count') {
-    const sourcePath = unwindSource(current.args[0]!)
+    const { sourcePath, source } = unwindSource(current.args[0]!)
     return {
       sourcePath,
       pipeline: {
         _tag: 'FoldPipeline',
+        source,
         operators: filters,
         fold: { _tag: 'Count' },
       } as KeptPipeline<unknown, Out>,
@@ -418,14 +439,17 @@ export const fromExpr = <Env, Out>(
   }
 
   if (current.fold.id === 'keep') {
-    const sourcePath = unwindSource(current)
+    const { sourcePath, source } = unwindSource(current)
     return {
       sourcePath,
-      pipeline: { _tag: 'CollectionPipeline', operators: filters } as KeptPipeline<unknown, Out>,
+      pipeline: { _tag: 'CollectionPipeline', source, operators: filters } as KeptPipeline<
+        unknown,
+        Out
+      >,
     }
   }
 
-  const sourcePath = unwindSource(current.over.list)
+  const { sourcePath, source } = unwindSource(current.over.list)
   const whereTerm = Option.isSome(current.where)
     ? ({ node: current.where.value, binder: current.binder } as RowTerm<unknown, boolean | null>)
     : undefined
@@ -500,6 +524,7 @@ export const fromExpr = <Env, Out>(
     sourcePath,
     pipeline: {
       _tag: 'FoldPipeline',
+      source,
       operators: filters,
       fold,
     } as KeptPipeline<unknown, Out>,

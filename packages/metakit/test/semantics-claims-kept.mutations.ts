@@ -108,23 +108,23 @@ export default [
     tests,
   },
   {
-    name: 'sort ties by the encoded text where it is given the list Schema as key',
+    name: 'sort ties a Key.by key by its encoded text, ignoring the source list declaration',
     edits: [
       {
-        file: sort,
-        find: '    return key === undefined ? 0 : key.order(a[orderBy.length], b[orderBy.length])',
-        replace: '    return 0',
+        file: '../src/keptKeyOrder.ts',
+        find: '  return structured === undefined ? canonicalKeyOrder : structuredKeyOrder(structured)',
+        replace: '  return canonicalKeyOrder',
       },
     ],
     tests,
   },
   {
-    name: 'sort ties by the key text where it is given no key',
+    name: 'sort ties by the key text where the source is a plain array',
     edits: [
       {
         file: sort,
-        find: '    return primary !== 0 ? primary : compareCanonicalKey(a.key, b.key)',
-        replace: '    return primary !== 0 ? primary : String(a.key) < String(b.key) ? -1 : 1',
+        find: '    return keyOrder.compare(a[orderBy.length], b[orderBy.length])',
+        replace: '    return String(a[orderBy.length]) < String(b[orderBy.length]) ? -1 : 1',
       },
     ],
     tests,

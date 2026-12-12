@@ -18,7 +18,7 @@
  * key Schema, and a Schema TypeScript can already see is not one (a part
  * that may be null, a bigint, a list of any length) is a type error there.
  */
-import { Hash, Schema, SchemaAST } from 'effect'
+import { Hash, Result, Schema, SchemaAST } from 'effect'
 import type { Equivalence, Order } from 'effect'
 import {
   admitted,
@@ -92,6 +92,7 @@ export const by = <Each, const Chosen extends Selection>(
       }
       const admittedKey = admitted(keySchema)
       const write = textEncoder(admittedKey)
+      const readText = textDecoder(admittedKey)
       const id = JSON.stringify(shape)
       const encode = (value: unknown): string | undefined => {
         try {
@@ -127,6 +128,11 @@ export const by = <Each, const Chosen extends Selection>(
           observeStructured(structured, path, node, prior, next, valueOf),
         replay: (list, write) => replayStructured(structured, list, write),
         encode,
+        decode: text => {
+          if (typeof text !== 'string') return undefined
+          const decoded = readText(text)
+          return Result.isSuccess(decoded) ? decoded.success : undefined
+        },
         // cast: `read` returns this Schema's keys, which `orderForAst` compares part by part.
         order: orderForAst(admittedKey.ast) as (a: unknown, b: unknown) => number,
       }

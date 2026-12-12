@@ -215,6 +215,7 @@ describe('Kept.join over a composite key', () => {
     expect(
       valueOf(
         Kept.evaluateOperator(
+          Schema.Array(Seat),
           Kept.distinct(Seat, $ => $.tenant),
           seats,
         ),
@@ -237,6 +238,7 @@ describe('Kept.distinct', () => {
     title: Schema.String,
   })
   type Edge = typeof Edge.Type
+  const Edges = Schema.Array(Edge)
   const Pair = Schema.Struct({ person: Schema.String, company: Schema.Int })
   const pairs = Kept.distinct(Edge, $ => Rec.make(Pair, { person: $.person, company: $.company }))
 
@@ -256,7 +258,7 @@ describe('Kept.distinct', () => {
     const people = ['a', 'Z', 'ab'] as const
     const companies = [2, 10, -1] as const
     let edges: Array<Edge> = []
-    let state = Kept.initOperator(pairs, [])
+    let state = Kept.initOperator(Edges, pairs, [])
     let shadow = Kept.tableFromEntries('id', [])
     let silentSteps = 0
     for (let step = 0; step < 400; step++) {
@@ -297,6 +299,7 @@ describe('Kept.distinct', () => {
       expect(Kept.operatorOutcome(state)).toEqual(Kept.keptValue(expected))
       expect(
         Kept.evaluateOperator(
+          Edges,
           pairs,
           edges.map(e => [e.id, e] as const),
         ),
@@ -310,7 +313,7 @@ describe('Kept.distinct', () => {
   it('gives no change while a second edge holds the pair, and one when the last goes', () => {
     const first: Edge = { id: 'e1', person: 'ann', company: 7, title: 'engineer' }
     const second: Edge = { id: 'e2', person: 'ann', company: 7, title: 'advisor' }
-    let state = Kept.initOperator(pairs, [
+    let state = Kept.initOperator(Edges, pairs, [
       ['e1', first],
       ['e2', second],
     ])
@@ -332,7 +335,7 @@ describe('Kept.distinct', () => {
     const Row = Schema.Struct({ id: Schema.String, n: Schema.Int })
     const ns = Kept.distinct(Row, $ => $.n)
     const rows = [10, 2, -1, 2, -10].map((n, i) => [`r${i}`, { id: `r${i}`, n }] as const)
-    expect(Kept.operatorOutcome(Kept.initOperator(ns, rows))).toEqual(
+    expect(Kept.operatorOutcome(Kept.initOperator(Schema.Array(Row), ns, rows))).toEqual(
       Kept.keptValue([-10, -1, 2, 10]),
     )
   })
@@ -341,7 +344,7 @@ describe('Kept.distinct', () => {
     const Row = Schema.Struct({ id: Schema.String, x: Schema.Number })
     const xs = Kept.distinct(Row, $ => $.x)
     const rows = [1, Number.NaN, 1].map((x, i) => [`r${i}`, { id: `r${i}`, x }] as const)
-    let state = Kept.initOperator(xs, rows)
+    let state = Kept.initOperator(Schema.Array(Row), xs, rows)
     expect(Kept.operatorOutcome(state)._tag).toBe('Refused')
     state = Kept.stepOperator(state, [Kept.removedDelta('r1', rows[1]![1], 1)]).state
     expect(Kept.operatorOutcome(state)).toEqual(Kept.keptValue([1]))
@@ -352,7 +355,7 @@ describe('Kept.distinct', () => {
     const Wrapped = Schema.Struct({ s: Schema.String })
     const reason = <Out>(op: Kept.DistinctOp<typeof Row.Type, Out>) => {
       const outcome = Kept.operatorOutcome(
-        Kept.initOperator(op, [['r', { id: 'r', s: 'a\u0000b' }]]),
+        Kept.initOperator(Schema.Array(Row), op, [['r', { id: 'r', s: 'a\u0000b' }]]),
       )
       return outcome._tag === 'Refused' && outcome.refusal.reason
     }
@@ -362,7 +365,13 @@ describe('Kept.distinct', () => {
 
   it('counts distinct values downstream (a distinct count)', () => {
     const Row = Schema.Struct({ id: Schema.String, n: Schema.Int })
-    const distinctCount = Kept.pipeFold(Kept.pipe(Kept.distinct(Row, $ => $.n)), Kept.count())
+    const distinctCount = Kept.pipeFold(
+      Kept.pipe(
+        Schema.Array(Row),
+        Kept.distinct(Row, $ => $.n),
+      ),
+      Kept.count(),
+    )
     const rows = [3, 3, 4].map((n, i) => [`r${i}`, { id: `r${i}`, n }] as const)
     let state = Kept.initPipeline(distinctCount, rows)
     expect(Kept.pipelineOutcome(state)).toEqual(Kept.keptValue(2))
@@ -379,6 +388,7 @@ describe('a threshold kept over a grouped count (#752 §6)', () => {
     type Account = typeof Account.Type
     const CountEntry = Schema.Struct({ key: Schema.String, value: Schema.Int })
     const premium = Kept.pipe(
+      Schema.Array(Account),
       Kept.group(Account, $ => $.customer, Kept.count()),
       Kept.filter(CountEntry, $ => Ord.gte($.value, 3)),
       Kept.map(CountEntry, $ => $.key),

@@ -39,13 +39,11 @@ const holdsToKeyOrder = <Q>(
   const tenants = ['a', 'b', 'ab'] as const
   let rows: Array<Row> = []
   let table = Keyed.make(list, [])
-  const whole = Kept.sort(Row, [{ by: $ => $.qty }], { key: list })
-  const firstFive = Kept.sort(Row, [{ by: $ => $.qty, direction: 'desc' }], {
-    key: list,
-    limit: 5,
-  })
-  let wholeState = Kept.initOperator(whole, [])
-  let firstState = Kept.initOperator(firstFive, [])
+  // No key is passed to the sort: the order of its ties comes from the source list (row 218).
+  const whole = Kept.sort(Row, [{ by: $ => $.qty }])
+  const firstFive = Kept.sort(Row, [{ by: $ => $.qty, direction: 'desc' }], { limit: 5 })
+  let wholeState = Kept.initOperator(list, whole, [])
+  let firstState = Kept.initOperator(list, firstFive, [])
   let ties = 0
 
   for (let step = 0; step < 200; step++) {
@@ -76,7 +74,7 @@ const holdsToKeyOrder = <Q>(
       descending.slice(0, 5),
     )
     expect(
-      valueOf(Kept.evaluateOperator(whole, valueOf(Kept.operatorEntries(wholeState)))),
+      valueOf(Kept.evaluateOperator(list, whole, valueOf(Kept.operatorEntries(wholeState)))),
     ).toEqual(valueOf(Kept.operatorEntries(wholeState)))
     ties += ascending.filter((row, i) => i > 0 && ascending[i - 1]!.qty === row.qty).length
   }
@@ -107,12 +105,40 @@ describe('kept sort over a structured key', () => {
     )
   })
 
-  it('refuses a key that is not a list declared with Arr.keyed, by name', () => {
-    const Undeclared = Schema.declare((input: unknown): input is Keyed.Keyed<Row> =>
-      Keyed.isKeyed(input),
+  // Row 218's case: a sort given no `key` tied these rows by their encoded text,
+  // `["a",10]` before `["a",2]`. The pipeline's source now orders them.
+  it('orders rows a sort with no key ties by the declared key, not the encoded text', () => {
+    const lines = Arr.keyed(
+      Row,
+      Key.by(each => [each.tenant, each.bin]),
     )
-    expect(() => Kept.sort(Row, [{ by: $ => $.qty }], { key: Undeclared })).toThrow(
-      /Kept.sort: key must be a list Schema declared with Arr.keyed/,
+    const rows: ReadonlyArray<Row> = [
+      { tenant: 'a', bin: 10, qty: 1 },
+      { tenant: 'a', bin: 2, qty: 1 },
+      { tenant: 'a', bin: -3, qty: 1 },
+    ]
+    const entries = Kept.diffTables(Keyed.make(lines, []), Keyed.make(lines, rows)).flatMap(d =>
+      d._tag === 'Added' ? [[d.key, d.row] as const] : [],
     )
+    // The encoded texts order 10 before 2 and -3 before both.
+    expect(entries.map(([key]) => key)).toEqual(['["a",10]', '["a",2]', '["a",-3]'])
+    const byQty = Kept.pipe(lines, Kept.sort(Row, [{ by: $ => $.qty }]))
+    expect(Kept.pipelineOutcome(Kept.initPipeline(byQty, entries))).toEqual(
+      Kept.keptValue([rows[2], rows[1], rows[0]]),
+    )
+    expect(Kept.evaluatePipeline(byQty, entries)).toEqual(
+      Kept.keptValue([rows[2], rows[1], rows[0]]),
+    )
+  })
+
+  it('refuses by name a key the source list declaration does not write', () => {
+    const lines = Arr.keyed(
+      Row,
+      Key.by(each => [each.tenant, each.bin]),
+    )
+    const byQty = Kept.sort(Row, [{ by: $ => $.qty }])
+    expect(() =>
+      Kept.initOperator(lines, byQty, [['a|10', { tenant: 'a', bin: 10, qty: 1 }]]),
+    ).toThrow(/Kept: the key "a\|10" is not one the source list's Key.by declaration writes/)
   })
 })

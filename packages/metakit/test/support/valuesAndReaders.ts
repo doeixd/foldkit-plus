@@ -202,6 +202,7 @@ export const roles = {
   'keptGroup.ts': 'reader',
   'keptJoin.ts': 'reader',
   'keptJoinState.ts': 'reader',
+  'keptKeyOrder.ts': 'reader',
   'keptMake.ts': 'value',
   'keptMakeFolds.ts': 'value',
   'keptMap.ts': 'shared',

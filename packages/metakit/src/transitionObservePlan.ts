@@ -167,6 +167,9 @@ const structuredKeyFor = (
     pins: new WeakMap(),
     read,
     encode: canonicalKey,
+    decode: () => {
+      throw new Error('[metakit] applyObserved: a lowered plan carries no key Schema to decode by')
+    },
     order: () => {
       throw new Error('[metakit] applyObserved: a lowered plan carries no key Schema to order by')
     },

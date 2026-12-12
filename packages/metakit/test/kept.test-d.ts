@@ -45,11 +45,16 @@ test('Kept constructors infer input and output types without annotation', () => 
   const minSpec = Kept.min(Line, $ => $.price)
   expectTypeOf(minSpec).toEqualTypeOf<Kept.KeptMinSpec<Line>>()
 
-  const chained = Kept.pipeFold(Kept.pipe(f, s), sumSpec)
+  // The source list types the rows: a keyed list and a plain array alike.
+  const Lines = Arr.keyed(Line, each => each.id)
+  const chained = Kept.pipeFold(Kept.pipe(Lines, f, s), sumSpec)
   expectTypeOf(chained).toEqualTypeOf<Kept.FoldPipeline<Line, number>>()
 
-  const chainedMin = Kept.pipeFold(Kept.pipe(f), minSpec)
+  const chainedMin = Kept.pipeFold(Kept.pipe(Schema.Array(Line), f), minSpec)
   expectTypeOf(chainedMin).toEqualTypeOf<Kept.FoldPipeline<Line, Option.Option<number>>>()
+
+  // @ts-expect-error the source's rows are Orders, the operator's Lines
+  Kept.pipe(Schema.Array(Order), f)
 
   const LinesRel = Relation.define({
     name: 'OrderLine.orderId',

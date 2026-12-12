@@ -27,7 +27,8 @@ import {
   stepDistinctOne,
   type DistinctState,
 } from './keptDistinct.js'
-import type { CollectionOp, FallbackOp, FilterOp, MapOp } from './keptMake.js'
+import { sourceKeyOrder, type KeyOrder } from './keptKeyOrder.js'
+import type { CollectionOp, FallbackOp, FilterOp, MapOp, RowOf, SourceList } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import {
   emptyAuxTable,
@@ -141,8 +142,21 @@ export const operatorOutcome = <In, Out>(
     Incomplete: ({ reason }) => keptIncomplete(reason),
   })
 
-/** Initialize a persistent `OperatorState` from initial `[key, row]` entries. */
-export const initOperator = <In, Out>(
+/**
+ * Initialize a persistent `OperatorState` from the `[key, row]` entries of the
+ * list `source` declares (`Arr.keyed(Row, key)`, or `Schema.Array(Row)` for
+ * rows keyed as the host hands them in).
+ */
+export const initOperator = <S extends SourceList, Out>(
+  source: S,
+  spec: CollectionOp<RowOf<S>, Out>,
+  entries: ReadonlyArray<readonly [unknown, RowOf<S>]>,
+  outerEnv?: unknown,
+): OperatorState<RowOf<S>, Out> => initOperatorOver(sourceKeyOrder(source), spec, entries, outerEnv)
+
+/** Initialize an operator whose input keys are ordered by `keyOrder`. */
+export const initOperatorOver = <In, Out>(
+  keyOrder: KeyOrder,
   spec: CollectionOp<In, Out>,
   entries: ReadonlyArray<readonly [unknown, In]>,
   outerEnv?: unknown,
@@ -176,7 +190,7 @@ export const initOperator = <In, Out>(
         Out
       >
     },
-    Sort: s => initSort(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
+    Sort: s => initSort(s, keyOrder, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
     Group: s => initGroup(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
     Distinct: s => initDistinct(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
     Fallback: s => {
@@ -427,8 +441,18 @@ export const stepOperator = <In, Out>(
   }) as OperatorStepResult<In, Out>
 }
 
-/** Evaluate a single collection operator afresh over `entries` (the reference semantics). */
-export const evaluateOperator = <In, Out>(
+/** Evaluate a single collection operator afresh over the entries of the list `source` declares (the reference semantics). */
+export const evaluateOperator = <S extends SourceList, Out>(
+  source: S,
+  spec: CollectionOp<RowOf<S>, Out>,
+  entries: ReadonlyArray<readonly [unknown, RowOf<S>]>,
+  outerEnv?: unknown,
+): KeptOutcome<ReadonlyArray<readonly [unknown, Out]>> =>
+  evaluateOperatorOver(sourceKeyOrder(source), spec, entries, outerEnv)
+
+/** Evaluate an operator whose input keys are ordered by `keyOrder`. */
+export const evaluateOperatorOver = <In, Out>(
+  keyOrder: KeyOrder,
   spec: CollectionOp<In, Out>,
   entries: ReadonlyArray<readonly [unknown, In]>,
   outerEnv?: unknown,
@@ -453,7 +477,7 @@ export const evaluateOperator = <In, Out>(
       }
       return keptValue(out)
     },
-    Sort: s => evaluateSort(s, entries, outerEnv),
+    Sort: s => evaluateSort(s, keyOrder, entries, outerEnv),
     Group: s => evaluateGroup(s, entries, outerEnv),
     Distinct: s => evaluateDistinct(s, entries, outerEnv),
     Fallback: s => {

@@ -94,11 +94,14 @@ export {
   type JoinedFoldEntry,
   type JoinOp,
   type KeptPipeline,
+  type KeptSource,
   type MapOp,
   type OrderClause,
   type OrderSpec,
+  type RowOf,
   type SortOp,
   type SortOptions,
+  type SourceList,
 } from './keptMake.js'
 export { evaluateFold, foldOutcome, initFold, stepFold, type FoldState } from './keptFolds.js'
 export {

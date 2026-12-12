@@ -8,6 +8,7 @@ import { entryAt, type KeyedTable } from './keyedTable.js'
 import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
 import type { SortOp } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
+import type { KeyOrder } from './keptKeyOrder.js'
 import { compareCanonicalKey, compareCodePoint } from './keptMap.js'
 import { emptyOrderIndex, OrderIndex, orderIndexFromEntries } from './keptOrderTree.js'
 import {
@@ -24,13 +25,15 @@ import * as Node from './node.js'
 const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
 const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || Equal.equals(a, b)
 
-/** The clauses' values, then the row's structured key where the sort has one (`SortOp.key`). */
+/** The clauses' values, then the row's key as its stage's `KeyOrder` reads it. */
 type SortTuple = ReadonlyArray<unknown>
 
 /** Persistent state of a kept `SortOp`. */
 export interface SortState<Row> {
   readonly _tag: 'Sort'
   readonly spec: SortOp<Row>
+  /** How the rows the clauses tie are ordered: the input's keys, as the pipeline's source declares them. */
+  readonly keyOrder: KeyOrder
   readonly positions: KeyedTable<undefined, string>
   readonly index: OrderIndex<unknown, SortTuple, Row>
   readonly refusals: KeyedTable<Node.Refusal, string>
@@ -38,13 +41,15 @@ export interface SortState<Row> {
 }
 
 const evalSortKey = <Row>(
-  { orderBy, key }: SortOp<Row>,
+  { orderBy }: SortOp<Row>,
+  keyOrder: KeyOrder,
+  key: unknown,
   row: Row,
   outerEnv?: unknown,
 ):
   | { readonly ok: true; readonly key: SortTuple }
   | { readonly ok: false; readonly refusal: Node.Refusal } => {
-  const parts = new Array<unknown>(orderBy.length)
+  const parts = new Array<unknown>(orderBy.length + 1)
   for (let i = 0; i < orderBy.length; i++) {
     const raw = evalRowTerm(orderBy[i]!.term, row, outerEnv)
     if (Node.isRefusal(raw)) return { ok: false, refusal: raw }
@@ -84,12 +89,12 @@ const evalSortKey = <Row>(
       ),
     }
   }
-  if (key !== undefined) parts.push(key.read(row))
+  parts[orderBy.length] = keyOrder.of(key)
   return { ok: true, key: parts }
 }
 
 const makeTupleComparator =
-  <Row>({ orderBy, key }: SortOp<Row>) =>
+  <Row>({ orderBy }: SortOp<Row>, keyOrder: KeyOrder) =>
   (a: SortTuple, b: SortTuple): number => {
     for (let i = 0; i < orderBy.length; i++) {
       const clause = orderBy[i]!
@@ -110,18 +115,19 @@ const makeTupleComparator =
       }
       if (cmp !== 0) return clause.direction === 'desc' ? -cmp : cmp
     }
-    return key === undefined ? 0 : key.order(a[orderBy.length], b[orderBy.length])
+    return keyOrder.compare(a[orderBy.length], b[orderBy.length])
   }
 
 /** Initialize a persistent `SortState`. */
 export const initSort = <Row>(
   spec: SortOp<Row>,
+  keyOrder: KeyOrder,
   keys: ReadonlyArray<unknown>,
   entries: ReadonlyArray<readonly [unknown, Row]>,
   positions: KeyedTable<undefined, string>,
   outerEnv?: unknown,
 ): SortState<Row> => {
-  const cmp = makeTupleComparator(spec)
+  const cmp = makeTupleComparator(spec, keyOrder)
   const orderEntries: Array<{
     readonly key: unknown
     readonly sortKey: SortTuple
@@ -129,7 +135,7 @@ export const initSort = <Row>(
   }> = []
   let refusals = emptyAuxTable<Node.Refusal>()
   for (let i = 0; i < entries.length; i++) {
-    const res = evalSortKey(spec, entries[i]![1], outerEnv)
+    const res = evalSortKey(spec, keyOrder, keys[i]!, entries[i]![1], outerEnv)
     if (!res.ok) refusals = setAuxAt(refusals, keys[i]!, i, res.refusal)
     else orderEntries.push({ key: keys[i]!, sortKey: res.key, value: entries[i]![1] })
   }
@@ -137,7 +143,7 @@ export const initSort = <Row>(
     orderEntries.length === 0
       ? emptyOrderIndex<unknown, SortTuple, Row>(cmp)
       : orderIndexFromEntries(orderEntries, cmp)
-  return { _tag: 'Sort', spec, positions, index, refusals, outerEnv }
+  return { _tag: 'Sort', spec, keyOrder, positions, index, refusals, outerEnv }
 }
 
 const emitWindowUpsert = <Row>(
@@ -223,7 +229,7 @@ export const stepSortOne = <Row>(
   Match.valueTags(delta, {
     Added: ({ row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
-      const res = evalSortKey(state.spec, row, state.outerEnv)
+      const res = evalSortKey(state.spec, state.keyOrder, k, row, state.outerEnv)
       if (!res.ok) {
         refusals = setAuxAt(refusals, k, sync.newOrd, res.refusal)
         return
@@ -255,7 +261,7 @@ export const stepSortOne = <Row>(
     Updated: ({ after }) => {
       if (sync.oldOrd === undefined || sync.newOrd === undefined) return
       refusals = removeAuxKey(refusals, k)
-      const res = evalSortKey(state.spec, after, state.outerEnv)
+      const res = evalSortKey(state.spec, state.keyOrder, k, after, state.outerEnv)
       if (!res.ok) {
         const rem = index.remove(k)
         index = rem.index
@@ -304,6 +310,7 @@ export const sortEntries = <Row>(
 /** Evaluate a `SortOp` afresh over `entries` (the reference semantics). */
 export const evaluateSort = <Row>(
   spec: SortOp<Row>,
+  keyOrder: KeyOrder,
   entries: ReadonlyArray<readonly [unknown, Row]>,
   outerEnv?: unknown,
 ): KeptOutcome<ReadonlyArray<readonly [unknown, Row]>> => {
@@ -313,18 +320,17 @@ export const evaluateSort = <Row>(
     readonly row: Row
   }> = []
   for (const [k, row] of entries) {
-    const res = evalSortKey(spec, row, outerEnv)
+    const key = normKey(k)
+    const res = evalSortKey(spec, keyOrder, key, row, outerEnv)
     if (!res.ok) return keptRefused(res.refusal)
-    decorated.push({ key: normKey(k), sortKey: res.key, row })
+    decorated.push({ key, sortKey: res.key, row })
   }
   if (spec.limit !== undefined && !spec.complete) {
     return keptIncomplete('cannot answer a bounded sort over an incomplete collection')
   }
-  const cmp = makeTupleComparator(spec)
-  decorated.sort((a, b) => {
-    const primary = cmp(a.sortKey, b.sortKey)
-    return primary !== 0 ? primary : compareCanonicalKey(a.key, b.key)
-  })
+  // The tuple ends with the row's key, so it ties only a row with itself.
+  const cmp = makeTupleComparator(spec, keyOrder)
+  decorated.sort((a, b) => cmp(a.sortKey, b.sortKey))
   const sliced = spec.limit === undefined ? decorated : decorated.slice(0, spec.limit)
   return keptValue(sliced.map(e => [e.key, e.row] as const))
 }

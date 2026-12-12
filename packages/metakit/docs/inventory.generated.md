@@ -828,6 +828,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `KeptPipeline` | type |
 | `KeptReduceOptions` | interface |
 | `KeptReduceSpec` | interface |
+| `KeptSource` | interface |
 | `KeptSumSpec` | interface |
 | `MapOp` | interface |
 | `MovedDelta` | interface |
@@ -847,9 +848,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `RescanReportEntry` | interface |
 | `ResumablePipeline` | type |
 | `RowDelta` | type |
+| `RowOf` | type |
 | `RowTerm` | interface |
 | `SortOp` | interface |
 | `SortOptions` | interface |
+| `SourceList` | type |
 | `UpdatedDelta` | interface |
 | `addedDelta` | const |
 | `any` | const |

@@ -9,9 +9,10 @@ import type { RowDelta } from './keptDelta.js'
 import { evaluateFold, foldOutcome, initFold, stepFold, type FoldState } from './keptFolds.js'
 import type { KeptPipeline } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
+import { outputKeyOrder, sourceKeyOrder } from './keptKeyOrder.js'
 import {
-  evaluateOperator,
-  initOperator,
+  evaluateOperatorOver,
+  initOperatorOver,
   operatorEntries,
   operatorHeldEntries,
   stepOperator,
@@ -44,10 +45,12 @@ export const initPipeline = <In, Out>(
 ): PipelineState<In, Out> => {
   const stages: Array<OperatorState<any, any>> = []
   let currentEntries: ReadonlyArray<readonly [unknown, any]> = entries
+  let keyOrder = sourceKeyOrder(spec.source)
   for (const op of spec.operators) {
-    const stageState = initOperator(op, currentEntries, outerEnv)
+    const stageState = initOperatorOver(keyOrder, op, currentEntries, outerEnv)
     stages.push(stageState)
     currentEntries = operatorHeldEntries(stageState)
+    keyOrder = outputKeyOrder(op, keyOrder)
   }
   return Match.valueTags(spec, {
     FoldPipeline: fp => ({
@@ -122,8 +125,10 @@ export const evaluatePipeline = <In, Out>(
   outerEnv?: unknown,
 ): KeptOutcome<Out> => {
   let current: ReadonlyArray<readonly [unknown, any]> = entries
+  let keyOrder = sourceKeyOrder(spec.source)
   for (const op of spec.operators) {
-    const outcome = evaluateOperator(op, current, outerEnv)
+    const outcome = evaluateOperatorOver(keyOrder, op, current, outerEnv)
+    keyOrder = outputKeyOrder(op, keyOrder)
     const stopped = Match.valueTags(outcome, {
       Value: ({ value }) => {
         current = value

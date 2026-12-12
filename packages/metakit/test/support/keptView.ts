@@ -2,7 +2,7 @@ import { entryAt, KeyedTable } from '../../src/keyedTable.js'
 import { OrderIndex, PersistentMap } from '@doeixd/metakit/kept'
 
 /** Fields a kept state holds that are its definition or its read-time cache, not its kept state. */
-const notState: ReadonlySet<string> = new Set(['spec', 'outerEnv', 'current', 'dirty'])
+const notState: ReadonlySet<string> = new Set(['spec', 'keyOrder', 'outerEnv', 'current', 'dirty'])
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 

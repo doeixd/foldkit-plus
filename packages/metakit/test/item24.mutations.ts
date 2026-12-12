@@ -187,8 +187,8 @@ export default [
     edits: [
       {
         file: sortFile,
-        find: 'return key === undefined ? 0 : key.order(a[orderBy.length], b[orderBy.length])',
-        replace: 'return 0',
+        find: 'return keyOrder.compare(a[orderBy.length], b[orderBy.length])',
+        replace: 'return String(a[orderBy.length]) < String(b[orderBy.length]) ? -1 : 1',
       },
     ],
     tests: ['packages/metakit/test/kept-structured-key.test.ts'],
