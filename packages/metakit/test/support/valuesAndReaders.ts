@@ -348,6 +348,8 @@ export const roles = {
   'passes/heldAsts.ts': 'reader',
   'passes/laws.ts': 'reader',
   'passes/normalize.ts': 'reader',
+  // Which author's node a rewritten node stands for, written and read by rewrites and targets.
+  'passes/origin.ts': 'reader',
   'passes/pass.ts': 'reader',
   'passes/pipeline.ts': 'reader',
   'passes/shape.ts': 'reader',
@@ -418,6 +420,7 @@ export const roles = {
   'sqlRelatedRows.ts': 'reader',
   'sqlRender.ts': 'reader',
   'sqlShapes.ts': 'reader',
+  'sqlSource.ts': 'reader',
   'sqlPipeline.ts': 'reader',
   'sqlStatements.ts': 'reader',
   'sqlStored.ts': 'reader',
