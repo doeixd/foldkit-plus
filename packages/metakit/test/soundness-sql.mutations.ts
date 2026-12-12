@@ -195,7 +195,7 @@ export default [
     name: 'H15: whereId omits COLLATE BINARY on SQLite',
     edits: [
       {
-        file: '../src/sql.ts',
+        file: '../src/sqlPipeline.ts',
         find: "bound => q`${sqliteCollation(dialect, typeof value === 'string')} = ${bound}`,",
         replace: 'bound => q` = ${bound}`,',
       },

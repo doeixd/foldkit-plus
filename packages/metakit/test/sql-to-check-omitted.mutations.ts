@@ -80,7 +80,7 @@ export default [
     name: 'Sql.toCheckExact drops omitted checks when rendering',
     edits: [
       {
-        file: '../src/sql.ts',
+        file: '../src/sqlPipeline.ts',
         find: 'Result.map(render(sql), clause => ({ sql: `CHECK (${clause})`, omitted })),',
         replace: 'Result.map(render(sql), clause => ({ sql: `CHECK (${clause})`, omitted: [] })),',
       },

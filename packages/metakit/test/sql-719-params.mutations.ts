@@ -10,9 +10,10 @@ export default [
     name: 'a whereId key is bound without the check a literal passes',
     edits: [
       {
-        file: '../src/sql.ts',
-        find: 'Result.map(\n                literal(value),',
-        replace: 'Result.map(\n                Result.succeed([SqlPiece.Value({ value })]),',
+        file: '../src/sqlPipeline.ts',
+        find: 'Result.map(\n                  literal(value),',
+        replace:
+          "Result.map(\n                  Result.succeed([{ _tag: 'Value' as const, value }]),",
       },
     ],
     tests: [test],

@@ -215,9 +215,9 @@ export default [
     name: 'H10: Sql.toValue omits normalizeNegativeZero for Postgres float values',
     edits: [
       {
-        file: '../src/sql.ts',
-        find: `    return normalizeNegativeZero(dialect, expr.node, sql, { context: 'Sql.toValue' })`,
-        replace: `    return Result.succeed(sql)`,
+        file: '../src/sqlPipeline.ts',
+        find: `      return normalizeNegativeZero(dialect, node, sql, { context: 'Sql.toValue' })`,
+        replace: `      return Result.succeed(sql)`,
       },
     ],
     tests,

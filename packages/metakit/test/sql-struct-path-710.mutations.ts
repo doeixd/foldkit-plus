@@ -10,9 +10,9 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: 'return Option.exists(ast, holdsStruct)\n          ? unsupported(structRead(segments))\n          : Result.succeed(columnPiece(rel))',
+        find: 'return Option.exists(ast, holdsStruct)\n          ? unsupported(structRead(segments), current)\n          : Result.succeed(columnPiece(rel))',
         replace:
-          'return false\n          ? unsupported(structRead(segments))\n          : Result.succeed(columnPiece(rel))',
+          'return false\n          ? unsupported(structRead(segments), current)\n          : Result.succeed(columnPiece(rel))',
       },
     ],
     tests,
@@ -22,9 +22,9 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: 'return Option.exists(ast, holdsStruct)\n            ? unsupported(structRead(segments))\n            : Result.succeed(eachPiece(segments))',
+        find: 'return Option.exists(ast, holdsStruct)\n            ? unsupported(structRead(segments), current)\n            : Result.succeed(eachPiece(segments))',
         replace:
-          'return false\n            ? unsupported(structRead(segments))\n            : Result.succeed(eachPiece(segments))',
+          'return false\n            ? unsupported(structRead(segments), current)\n            : Result.succeed(eachPiece(segments))',
       },
     ],
     tests,

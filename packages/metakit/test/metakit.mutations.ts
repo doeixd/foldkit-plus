@@ -204,7 +204,7 @@ export default [
     edits: [
       {
         file: sql,
-        find: 'Opaque: ({ name }) => unsupported(`cannot lower opaque term "${name}" to SQL`),',
+        find: 'Opaque: ({ name }) => unsupported(`cannot lower opaque term "${name}" to SQL`, current),',
         replace: 'Opaque: () => unsupported("wrong"),',
       },
     ],

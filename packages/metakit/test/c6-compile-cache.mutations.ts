@@ -23,8 +23,8 @@ export default [
     edits: [
       {
         file,
-        find: '      reader: { id: compiler.id, version: compiler.version },',
-        replace: "      reader: { id: compiler.id, version: '' },",
+        find: '  version: `${compiler.version}+${Pipeline.identity(pipelineOf[statement])}`,',
+        replace: '  version: `${Pipeline.identity(pipelineOf[statement])}`,',
       },
     ],
     tests,

@@ -162,8 +162,8 @@ export default [
   mutation(
     'a query is ready although SQL cannot lower it',
     readiness,
-    'onFailure: ({ reason }) => ({',
-    'onFailure: ({ reason }): QueryReadiness<Env, A> => ({ ready: true, residual }) ?? ({',
+    'onFailure: error => ({',
+    'onFailure: (error): QueryReadiness<Env, A> => ({ ready: true, residual }) ?? ({',
     graphTests,
   ),
   mutation(

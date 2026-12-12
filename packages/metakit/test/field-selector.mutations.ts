@@ -54,7 +54,7 @@ export default [
   ),
   mutation(
     'Sql.toUpdate writes the key column as id',
-    '../src/sql.ts',
+    '../src/sqlPipeline.ts',
     'columnPiece([field])',
     "columnPiece(['id'])",
   ),

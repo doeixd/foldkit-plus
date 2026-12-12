@@ -26,9 +26,9 @@ export default [
     name: 'whereId compares a null key with =',
     edits: [
       {
-        file: '../src/sql.ts',
-        find: '          value === null || value === undefined\n',
-        replace: '          false\n',
+        file: '../src/sqlPipeline.ts',
+        find: '            value === null || value === undefined\n',
+        replace: '            false\n',
       },
     ],
     tests: [review],

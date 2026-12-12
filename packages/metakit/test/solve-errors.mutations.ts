@@ -1,5 +1,8 @@
 const tests = ['packages/metakit/test/solve-errors.test.ts']
 const file = '../src/prove/solve.ts'
+// A throw while solving, other than the lowering's refusal, becomes an undecided answer here.
+const failedAnswer =
+  "              return Effect.succeed(undecided(`z3 solver failed: ${reason}`, 'unsupported', reason))"
 
 export default [
   {
@@ -7,8 +10,8 @@ export default [
     edits: [
       {
         file,
-        find: '              Effect.catch(answer => Effect.succeed(answer)),',
-        replace: '              Effect.orDie,',
+        find: failedAnswer,
+        replace: '              return Effect.die(cause)',
       },
     ],
     tests,
@@ -18,9 +21,8 @@ export default [
     edits: [
       {
         file,
-        find: '              Effect.catch(answer => Effect.succeed(answer)),',
-        replace:
-          '              Effect.catch(cause => Effect.fail(new SolverUnavailableError({ cause }))),',
+        find: failedAnswer,
+        replace: '              return Effect.fail(new SolverUnavailableError({ cause }))',
       },
     ],
     tests,
