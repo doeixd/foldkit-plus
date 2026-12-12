@@ -8,7 +8,11 @@ export default [
   {
     name: 'the sheet is built again on every read',
     edits: [
-      { file: '../src/app.ts', find: 'sheet ??= stylesheet(', replace: 'sheet = stylesheet(' },
+      {
+        file: '../src/appMembers.ts',
+        find: 'sheet ??= stylesheet(',
+        replace: 'sheet = stylesheet(',
+      },
     ],
     tests,
   },
@@ -16,7 +20,7 @@ export default [
     name: 'the sheet is built when the app style is made',
     edits: [
       {
-        file: '../src/app.ts',
+        file: '../src/appMembers.ts',
         find: '  let sheet: string | undefined\n',
         replace: '  void [...(options.global ?? [])]\n  let sheet: string | undefined\n',
       },

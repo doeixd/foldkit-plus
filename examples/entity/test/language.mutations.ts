@@ -19,7 +19,7 @@ export default [
     'in memory, not of an unknown holds, so a post with no editor is kept',
     '../../../packages/entity/src/expr/logic.ts',
     'return exprOf(call(Bool.notOp, [node]))',
-    'return exprOf(call(Bool.notOp, [call(Null.coalesceOp, [node, Node.Lit({ value: false })])]))',
+    'return exprOf(call(Bool.notOp, [call(Opt.coalesceOp, [node, Node.Lit({ value: false })])]))',
   ),
   edit(
     'in memory, contains is exact about case',
@@ -29,7 +29,7 @@ export default [
   ),
   edit(
     'SQL searches a title from its start only',
-    '../../../packages/metakit/src/sqlLowering.ts',
+    '../../../packages/metakit/src/sqlOperators.ts',
     '(${s}, ${sub}) > 0)',
     '(${s}, ${sub}) = 1)',
   ),
@@ -55,7 +55,7 @@ export default [
     'the guide: not of an unknown comparison keeps the draft',
     '../../../packages/entity/src/expr/logic.ts',
     'return exprOf(call(Bool.notOp, [node]))',
-    'return exprOf(call(Bool.notOp, [call(Null.coalesceOp, [node, Node.Lit({ value: false })])]))',
+    'return exprOf(call(Bool.notOp, [call(Opt.coalesceOp, [node, Node.Lit({ value: false })])]))',
   ),
   guide(
     // The judge reads the viewer through the environment it builds.

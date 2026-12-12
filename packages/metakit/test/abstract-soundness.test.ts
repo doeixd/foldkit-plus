@@ -4,7 +4,8 @@
  * not prove with an environment in which it is not true.
  */
 import { Result, Schema } from 'effect'
-import { Abstract, Bool, Eq, Expr, Null, Num, Ord, Path, Str, Transition, Verdict } from 'metakit'
+import { Bool, Eq, Expr, Opt, Num, Ord, Path, Str, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import { describe, expect, it } from 'vitest'
 
 /** `goal` is not proved, and `env`, which the Schema admits, is why. */
@@ -145,6 +146,26 @@ describe('a transition', () => {
     expect(replace(Schema.Struct({ n: Schema.NullOr(NonNegative) }))).toBe('True')
   })
 
+  it('holds each field of a struct written from a path to its type, which no rule states', () => {
+    const State = Schema.Struct({ held: Schema.Struct({ n: Schema.Int }) })
+    const replace = <I extends Schema.Top>(next: I) =>
+      Abstract.checkTransition(
+        State,
+        Transition.make({
+          state: State,
+          input: Schema.Struct({ next }),
+          apply: ({ state }) => [
+            Transition.set(
+              state.held,
+              Path.make<unknown, { readonly n: number }>(['input', 'next']),
+            ),
+          ],
+        }),
+      )._tag
+    expect(replace(Schema.Struct({ n: Schema.Number }))).toBe('Unknown')
+    expect(replace(Schema.Struct({ n: Schema.Int }))).toBe('True')
+  })
+
   it('proves every fact its Schema states of a written field, not only its rules', () => {
     const State = Schema.Struct({
       n: Schema.NullOr(NonNegative),
@@ -212,8 +233,8 @@ describe('a key that may be absent', () => {
   it('is not known to be present', () => {
     const Named = Schema.Struct({ name: Schema.optionalKey(Schema.String) })
     const named = Path.from(Named)
-    unproved(Named, Null.isNotNull(named.name), {})
-    expect(Verdict.isFalse(Abstract.checkInvariant(Named, Null.isNull(named.name)))).toBe(false)
+    unproved(Named, Opt.isSome(named.name), {})
+    expect(Verdict.isFalse(Abstract.checkInvariant(Named, Opt.isNone(named.name)))).toBe(false)
   })
 
   it('makes every field under it one that may be null', () => {
@@ -224,18 +245,18 @@ describe('a key that may be absent', () => {
     const Env = Schema.Struct({ row: Parent })
     const child = Path.make<typeof Env.Type, string>(['row', 'child', 's'])
     const held = Path.make<typeof Env.Type, string>(['row', 'held', 's'])
-    unproved(Env, Null.isNotNull(child), { row: { held: null } })
-    unproved(Env, Null.isNotNull(held), { row: { held: null } })
-    proved(Env, Null.isNotNull(Path.from(Env).row))
+    unproved(Env, Opt.isSome(child), { row: { held: null } })
+    unproved(Env, Opt.isSome(held), { row: { held: null } })
+    proved(Env, Opt.isSome(Path.from(Env).row))
   })
 
   it('does not take a rule on an absent field for a fact about it', () => {
-    const Opt = Schema.Struct({
+    const OptRow = Schema.Struct({
       o: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
     })
-    const o = Path.make<typeof Opt.Type, number | null>(['o'])
-    unproved(Opt, Null.isNotNull(o), {})
-    proved(Opt, Expr.any(Null.isNull(o), Ord.gte(o, 0)))
+    const o = Path.make<typeof OptRow.Type, number | null>(['o'])
+    unproved(OptRow, Opt.isSome(o), {})
+    proved(OptRow, Expr.any(Opt.isNone(o), Ord.gte(o, 0)))
   })
 
   it('is a case of a match on it', () => {
@@ -262,18 +283,18 @@ describe('a value that may be null', () => {
     unproved(Row, Expr.any(row.flag, Bool.not(row.flag)), nulls)
     unproved(Row, Expr.when(row.flag, { then: true, else: true }), nulls)
     // What is known not to be null is decided as before.
-    proved(Row, Expr.implies(Null.isNotNull(row.n), Ord.gte(row.n, 3)))
+    proved(Row, Expr.implies(Opt.isSome(row.n), Ord.gte(row.n, 3)))
     // Text may hold a NUL, which `startsWith` refuses: not null is not enough.
-    unproved(Row, Expr.implies(Null.isNotNull(row.name), Str.startsWith(row.name, '')), {
+    unproved(Row, Expr.implies(Opt.isSome(row.name), Str.startsWith(row.name, '')), {
       ...nulls,
       name: 'a\u0000',
     })
-    proved(Row, Expr.any(Null.isNull(row.n), Eq.is(row.n, 3)))
+    proved(Row, Expr.any(Opt.isNone(row.n), Eq.is(row.n, 3)))
   })
 
   it('is not made false by the negation of a rule holding', () => {
     const Flagged = Schema.Struct({ flag: Schema.NullOr(Schema.Boolean) }).pipe(
-      Expr.refine(s => Null.isNull(s.flag)),
+      Expr.refine(s => Opt.isNone(s.flag)),
     )
     unproved(Flagged, Eq.is(Path.from(Flagged).flag, false), { flag: null })
   })

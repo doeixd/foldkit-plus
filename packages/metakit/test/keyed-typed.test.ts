@@ -1,0 +1,237 @@
+import { Option, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Arr } from '@doeixd/metakit'
+import * as Compile from '@doeixd/metakit/compile'
+import * as Keyed from '@doeixd/metakit/keyed'
+import * as Lowered from '@doeixd/metakit/lowered'
+import { CartMachine } from './support/messagesCart.js'
+
+const Item = Schema.Struct({ sku: Schema.String, qty: Schema.Int })
+type ItemType = typeof Item.Type
+const Items = Arr.keyed(Item, each => each.sku)
+
+const NumericRow = Schema.Struct({ code: Schema.Number, label: Schema.String })
+const NumericRows = Arr.keyed(NumericRow, each => each.code)
+
+const BoolRow = Schema.Struct({ flag: Schema.Boolean, label: Schema.String })
+const BoolRows = Arr.keyed(BoolRow, each => each.flag)
+
+const NullableRow = Schema.Struct({ id: Schema.NullOr(Schema.String), label: Schema.String })
+const NullableRows = Arr.keyed(NullableRow, each => each.id)
+
+const OptionRow = Schema.Struct({ tag: Schema.Option(Schema.String), label: Schema.String })
+const OptionRows = Arr.keyed(OptionRow, each => each.tag)
+
+const OptionalKeyRow = Schema.Struct({
+  id: Schema.optionalKey(Schema.String),
+  label: Schema.String,
+})
+const OptionalKeyRows = Arr.keyed(OptionalKeyRow, each => each.id)
+
+const assertAgreesWithArray = (
+  list: Keyed.Keyed<ItemType, 'sku'>,
+  absent: ReadonlyArray<string>,
+) => {
+  const rows = Keyed.toArray(list)
+  expect(Keyed.keys(list)).toEqual(rows.map(row => row.sku))
+  for (const [index, row] of rows.entries()) {
+    expect(Keyed.has(list, row.sku)).toBe(true)
+    expect(Keyed.get(list, row.sku)).toEqual(Option.some(row))
+    expect(Option.getOrUndefined(Keyed.get(list, row.sku))).toBe(row)
+    expect(Keyed.indexOf(list, row.sku)).toEqual(Option.some(index))
+    expect(Lowered.rowOf(list, row.sku)).toBe(row)
+  }
+  for (const missing of absent) {
+    expect(Keyed.has(list, missing)).toBe(false)
+    expect(Keyed.get(list, missing)).toEqual(Option.none())
+    expect(Keyed.indexOf(list, missing)).toEqual(Option.none())
+    expect(Lowered.rowOf(list, missing)).toBeNull()
+  }
+}
+
+describe('Keyed typed readers (get, has, indexOf, keys)', () => {
+  it('reads an empty list as having no rows or keys', () => {
+    const empty = Keyed.empty(Items)
+    assertAgreesWithArray(empty, ['', 'a'])
+  })
+
+  it('agrees with Keyed.toArray across initial rows and persistent edits', () => {
+    const a: ItemType = { sku: 'a', qty: 1 }
+    const b: ItemType = { sku: 'b', qty: 2 }
+    const c: ItemType = { sku: 'c', qty: 3 }
+    const initial = Keyed.make(Items, [a, b, c])
+    assertAgreesWithArray(initial, ['d', ''])
+
+    const moved = initial.move('c', 0)
+    assertAgreesWithArray(moved, ['d'])
+    expect(Keyed.keys(moved)).toEqual(['c', 'a', 'b'])
+
+    const removed = moved.remove('a')
+    assertAgreesWithArray(removed, ['a', 'd'])
+    expect(Keyed.keys(removed)).toEqual(['c', 'b'])
+
+    const b2: ItemType = { sku: 'b', qty: 9 }
+    const replaced = removed.replace('b', b2)
+    if (!Keyed.isKeyed(replaced)) throw new Error('expected Keyed')
+    assertAgreesWithArray(replaced, ['a', 'd'])
+
+    const rekeyedRow: ItemType = { sku: 'z', qty: 4 }
+    const rekeyed = replaced.replace('b', rekeyedRow)
+    if (!Keyed.isKeyed(rekeyed)) throw new Error('expected Keyed')
+    assertAgreesWithArray(rekeyed, ['a', 'b', 'd'])
+    expect(Keyed.keys(rekeyed)).toEqual(['c', 'z'])
+
+    // Earlier persistent versions remain unchanged.
+    assertAgreesWithArray(initial, ['z'])
+  })
+
+  it('normalizes Option, null, -0, and lone-surrogate keys and treats refused keys as absent', () => {
+    const untagged = { tag: Option.none<string>(), label: 'none' }
+    const tagged = { tag: Option.some('x'), label: 'some' }
+    const optList = Keyed.make(OptionRows, [untagged, tagged])
+    expect(Keyed.keys(optList)).toEqual([Option.none(), Option.some('x')])
+    expect(Keyed.has(optList, Option.none())).toBe(true)
+    expect(Option.getOrUndefined(Keyed.get(optList, Option.none()))).toBe(untagged)
+    expect(Keyed.indexOf(optList, Option.none())).toEqual(Option.some(0))
+    expect(Keyed.has(optList, Option.some('x'))).toBe(true)
+    expect(Option.getOrUndefined(Keyed.get(optList, Option.some('x')))).toBe(tagged)
+    expect(Keyed.indexOf(optList, Option.some('x'))).toEqual(Option.some(1))
+    expect(Keyed.has(optList, Option.some('y'))).toBe(false)
+    expect(Keyed.get(optList, Option.some('y'))).toEqual(Option.none())
+
+    const nullRow = { id: null, label: 'null' }
+    const strRow = { id: 'a', label: 'a' }
+    const nullableList = Keyed.make(NullableRows, [nullRow, strRow])
+    expect(Keyed.keys(nullableList)).toEqual([null, 'a'])
+    expect(Option.getOrUndefined(Keyed.get(nullableList, null))).toBe(nullRow)
+    expect(Keyed.has(nullableList, null)).toBe(true)
+    expect(Keyed.indexOf(nullableList, null)).toEqual(Option.some(0))
+    expect(Option.getOrUndefined(Keyed.get(nullableList, 'a'))).toBe(strRow)
+    expect(Keyed.has(nullableList, 'missing')).toBe(false)
+
+    const zeroRow = { code: 0, label: 'zero' }
+    const numList = Keyed.make(NumericRows, [zeroRow, { code: 2, label: 'two' }])
+    expect(Keyed.has(numList, -0)).toBe(true)
+    expect(Option.getOrUndefined(Keyed.get(numList, -0))).toBe(zeroRow)
+    expect(Keyed.indexOf(numList, -0)).toEqual(Option.some(0))
+    expect(Keyed.has(numList, Number.NaN)).toBe(false)
+    expect(Keyed.get(numList, Number.NaN)).toEqual(Option.none())
+    expect(Keyed.indexOf(numList, Number.NaN)).toEqual(Option.none())
+
+    const surrogateRow: ItemType = { sku: '\uD800', qty: 1 }
+    const textList = Keyed.make(Items, [surrogateRow])
+    expect(Keyed.has(textList, '\uD800')).toBe(true)
+    expect(Option.getOrUndefined(Keyed.get(textList, '\uD800'))).toBe(surrogateRow)
+    expect(Keyed.has(textList, '\uFFFD')).toBe(true)
+    expect(Option.getOrUndefined(Keyed.get(textList, '\uFFFD'))).toBe(surrogateRow)
+    expect(Keyed.has(textList, 'a\u0000b')).toBe(false)
+    expect(Keyed.get(textList, 'a\u0000b')).toEqual(Option.none())
+
+    const boolList = Keyed.make(BoolRows, [{ flag: true, label: 'yes' }])
+    expect(Keyed.keys(boolList)).toEqual([true])
+    expect(Keyed.has(boolList, true)).toBe(true)
+    expect(Keyed.has(boolList, false)).toBe(false)
+    expect(Keyed.get(boolList, false)).toEqual(Option.none())
+
+    const omittedRow = { label: 'omitted' }
+    const presentRow = { id: 'p', label: 'present' }
+    const optKeyList = Keyed.make(OptionalKeyRows, [omittedRow, presentRow])
+    expect(Keyed.keys(optKeyList)).toEqual([undefined, 'p'])
+    expect(Keyed.has(optKeyList, undefined)).toBe(true)
+    expect(Option.getOrUndefined(Keyed.get(optKeyList, undefined))).toBe(omittedRow)
+    expect(Keyed.indexOf(optKeyList, undefined)).toEqual(Option.some(0))
+    expect(Option.getOrUndefined(Keyed.get(optKeyList, 'p'))).toBe(presentRow)
+    expect(Keyed.has(optKeyList, 'missing')).toBe(false)
+  })
+
+  it('does not read other rows on Keyed.get, Keyed.has, Keyed.indexOf or Lowered.rowOf', () => {
+    const touched = new Set<number>()
+    const rows = Array.from({ length: 100 }, (_, i) => {
+      const row = {}
+      for (const [field, value] of Object.entries({ sku: `k${i}`, qty: i })) {
+        Object.defineProperty(row, field, {
+          enumerable: true,
+          get: () => {
+            touched.add(i)
+            return value
+          },
+        })
+      }
+      return row as ItemType
+    })
+    const list = Keyed.make(Items, rows)
+    touched.clear()
+
+    expect(Keyed.has(list, 'k50')).toBe(true)
+    expect(Option.isSome(Keyed.get(list, 'k50'))).toBe(true)
+    expect(Keyed.indexOf(list, 'k50')).toEqual(Option.some(50))
+    expect(Lowered.rowOf(list, 'k50')).toBe(rows[50])
+    expect(Keyed.has(list, 'missing')).toBe(false)
+    expect(Option.isNone(Keyed.get(list, 'missing'))).toBe(true)
+    expect(Lowered.rowOf(list, 'missing')).toBeNull()
+    expect([...touched]).toEqual([])
+  })
+})
+
+describe('lowered rowOf', () => {
+  it('reads present rows and returns null for absent rows on a lowered table', () => {
+    const emptyRows: ReadonlyArray<{ id: string; qty: number }> = []
+    const empty = Lowered.keyed('id', emptyRows)
+    expect(Lowered.rowOf(empty, 'a')).toBeNull()
+
+    const a = { id: 'a', qty: 1 }
+    const b = { id: 'b', qty: 2 }
+    const table = Lowered.keyed('id', [a, b])
+    expect(Lowered.rowOf(table, 'a')).toBe(a)
+    expect(Lowered.rowOf(table, 'b')).toBe(b)
+    expect(Lowered.rowOf(table, 'c')).toBeNull()
+  })
+
+  it('reads a compiled machine state table after stepping', () => {
+    const step = Compile.machine(CartMachine)
+    const page = {
+      lines: Lowered.keyed('id', [
+        { id: 'a', qty: 1, stock: 3 },
+        { id: 'b', qty: 2, stock: 2 },
+      ]),
+      checkout: { step: { _tag: 'Idle' as const } },
+    }
+    const out = step(page, { _tag: 'Add', input: { id: 'a' } })
+    expect(out.ok).toBe(true)
+    if (!out.ok) return
+    expect(Lowered.rowOf(out.state.lines, 'a')).toEqual({ id: 'a', qty: 2, stock: 3 })
+    expect(Lowered.rowOf(out.state.lines, 'b')).toEqual({ id: 'b', qty: 2, stock: 2 })
+    expect(Lowered.rowOf(out.state.lines, 'missing')).toBeNull()
+    expect(Keyed.get(Keyed.fromTable(out.state.lines), 'a')).toEqual(
+      Option.some({ id: 'a', qty: 2, stock: 3 }),
+    )
+  })
+
+  it('normalizes null, undefined, -0, and lone surrogates and returns null for refused keys', () => {
+    const nullRow: { id: string | null; qty: number } = { id: null, qty: 1 }
+    const nullable = Lowered.keyed('id', [nullRow, { id: 'a', qty: 2 }])
+    expect(Lowered.rowOf(nullable, null)).toBe(nullRow)
+    expect(Lowered.rowOf(nullable, 'missing')).toBeNull()
+
+    const omittedRow: { id?: string; qty: number } = { qty: 1 }
+    const optional = Lowered.keyed('id', [omittedRow, { id: 'a', qty: 2 }])
+    expect(Lowered.rowOf(optional, undefined)).toBe(omittedRow)
+    expect(Lowered.rowOf(optional, 'a')).toEqual({ id: 'a', qty: 2 })
+
+    const zeroRow = { code: 0, label: 'zero' }
+    const numeric = Lowered.keyed('code', [zeroRow])
+    expect(Lowered.rowOf(numeric, -0)).toBe(zeroRow)
+    expect(Lowered.rowOf(numeric, Number.NaN)).toBeNull()
+
+    const surrogateRow = { id: '\uD800', qty: 1 }
+    const text = Lowered.keyed('id', [surrogateRow])
+    expect(Lowered.rowOf(text, '\uD800')).toBe(surrogateRow)
+    expect(Lowered.rowOf(text, '\uFFFD')).toBe(surrogateRow)
+    expect(Lowered.rowOf(text, 'a\u0000b')).toBeNull()
+  })
+
+  it('still refuses non-scalar keys at runtime', () => {
+    // @ts-expect-error deliberate runtime check of a non-scalar key
+    expect(() => Lowered.keyed('meta', [{ meta: { x: 1 } }])).toThrow()
+  })
+})

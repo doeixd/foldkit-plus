@@ -50,6 +50,7 @@ const cases: ReadonlyArray<readonly [name: string, page: string]> = [
   ['primitives', `import { Motion } from 'pkg'\nexport const used = Motion.reduced`],
   ['crud', `import { Sort } from 'pkg'\nexport const used = Sort`],
   ['form', `import { Input } from 'pkg'\nexport const used = Input`],
+  ['guard', `import { Guards } from 'pkg'\nexport const used = Guards.attach`],
   ['ssr', `import { metaMarkup } from 'pkg'\nexport const used = metaMarkup`],
   ['remote', `import { refreshIsInFlight } from 'pkg'\nexport const used = refreshIsInFlight`],
   ['surface', `import { MessageSet } from 'pkg'\nexport const used = MessageSet`],
@@ -233,18 +234,33 @@ test('a page reading only Metadata keeps no Evidence module, built or source', a
  * fails: one renamed or added is off a page until it is named here. A page
  * that reaches entity keeps `node`, `verdict`, `path` and the evaluator and
  * judge of a partly known environment (`ops/*`; never `ops/residualize`,
- * which builds the expression left over, nor `ops/textChecks`, which the
+ * which builds the expression left over, `ops/lawEquations`, which attests
+ * custom claims, nor `ops/textChecks`, which the
  * checker and the prover read); the reading of related rows (`ops/rows`,
- * `ops/partialRows`, `ops/rowsLoad`) comes only with an `Expr.exists`, which a
+ * `ops/partialRows`, `ops/folds`) comes only with an `Expr.exists`, which a
  * test below holds. Of the graph, only the path matcher (`graph/match`); of
  * the domains, those a page names. `foldkit-*`'s own `metakit` adapter
  * entries are also off a page. Broken by hand: a module-level read of
- * `metakit/prove` in guard's `src/index.ts`, and a new module imported and
+ * `@doeixd/metakit/prove` in guard's `src/index.ts`, and a new module imported and
  * read at the top of metakit's `src/verdict.ts`, each turned the guard row red.
  */
 const ON_A_PAGE: ReadonlyArray<RegExp> = [
-  /^(node|verdict|path)$/,
-  /^ops\/(?!(residualize|textChecks)$)[^/]+$/,
+  // `absenceShape` is what `path` asks of a Schema (is it an `Option`, of what); `absence` adds the write policy and stays off.
+  // `pathStore` is how `path` reads and writes a stored value by its segments; `flatChecks` opens a
+  // Schema's check groups, which `ops/laws` reads. Both were `path` and `ops/lawsSchema` code before
+  // W12 item 41 moved them to modules of their own, so a page keeps them as it kept those.
+  // `nodeText` (text identity, NUL and well-formedness) was `nodeOps` code until W3 split it out;
+  // the judge and the evaluator a page keeps call it. `schemaAdmits` (what a Schema admits: present,
+  // finite, integer, text) was `ops/kind` code until W12 item 41 (b) moved it out of the judge's module.
+  // `schemaNumericChecks` and `intCheck` are the one table of check identities `schemaAdmits` and
+  // `ops/laws` now read through; before W12 item 28 they named the identities inline in those modules.
+  // `pathSchema` exports `readerAst`, which `ops/partial` calls (f4f50610f, residualize R-H4/R-H5)
+  // to unwrap keyed/set declaration ASTs when deciding whether a partial value is whole.
+  // `passes/shapeSchema` is what a Schema bounds (a number's range and integrality): `ops/kind`,
+  // `ops/judge` and `ops/laws` read it since compile-passes item C, where they read the checks
+  // themselves, so a page keeps it as it kept that code in `ops/`.
+  /^(node(Key|Ops|Paths|Text|Tree)?|plain|verdict|path|pathSchema|pathStore|flatChecks|absenceShape|schemaAdmits|schemaNumericChecks|intCheck|passes\/shapeSchema)$/,
+  /^ops\/(?!(residualize|lawEquations|textChecks)$)[^/]+$/,
   /^graph\/match$/,
   /^domain\/[^/]+$/,
 ]
@@ -262,15 +278,15 @@ const metakitKeptOffAPage = (id: string) => {
  * `foldkit-agent/metakit`, `foldkit-mixins-form/declared`), so
  * a page using the main entry keeps none of it beyond the `Verdict` entity
  * answers with, built or source. Broken by
- * hand: a module-level `console.log(fieldSpecs)` in form's `src/index.ts`
+ * hand: a module-level `console.log(fieldSpecs)` in form's `src/form.ts`
  * turned it red (a bare re-export of `Declared` there does not: the page drops
  * it unread), as did putting `check` back on `Guards` or an `Expr.eval` back
  * in sync's `make.ts`.
  */
 test.each([
-  ['form', `import { Form } from 'pkg'\nexport const used = Form.make`, 'index.js'],
-  ['guard', `import { Guards } from 'pkg'\nexport const used = Guards.attach`, 'index.mjs'],
-  ['sync', `import { Sync } from 'pkg'\nexport const used = Sync.forApplication`, 'index.js'],
+  ['form', `import { Form } from 'pkg'\nexport const used = Form.make`, 'form.js'],
+  ['guard', `import { Guards } from 'pkg'\nexport const used = Guards.attach`, 'attach.js'],
+  ['sync', `import { Sync } from 'pkg'\nexport const used = Sync.forApplication`, 'make.js'],
   ['agent', `import { Agent } from 'pkg'\nexport const used = Agent.forApplication`, 'index.mjs'],
   [
     'mixins-form',
@@ -333,8 +349,8 @@ test('a page reaching the main entry of foldkit-entity keeps no writeTransition 
 /**
  * `Expr` is a namespace and the reading of a `Rows` node arrives with its
  * constructor: a page that judges an `eq` keeps no related-rows constructor
- * (`expr/relation`) and none of metakit's folds (`ops/rows`, `ops/partialRows`);
- * a page that builds an `Expr.exists` keeps all three.
+ * (`expr/relation`) and none of metakit's folds (`ops/rows`, `ops/partialRows`,
+ * `ops/folds`); a page that builds an `Expr.exists` keeps them all.
  */
 test.each([
   ['judges an eq', 'Expr.eq(Item.fields.name, "a")', false],
@@ -358,7 +374,7 @@ test.each([
       ...(await kept(join(packages, 'entity', 'src', 'index.ts'))),
     ]
     const reading = ids.filter(id =>
-      /\/(entity\/(src|dist)\/expr\/relation|metakit\/(src|dist)\/ops\/(rows|partialRows))\.(m?js|ts)$/.test(
+      /\/(entity\/(src|dist)\/expr\/relation|metakit\/(src|dist)\/ops\/(rows|partialRows|folds))\.(m?js|ts)$/.test(
         id,
       ),
     )
@@ -413,14 +429,14 @@ test('a page keeps no metakit for a Surface without declared writes, and no writ
   }
   const holds = (ids: ReadonlyArray<string>, file: RegExp) => ids.some(id => file.test(id))
   const metakit = /\/metakit\/(src|dist)\//
-  const writes = /\/writes\.(js|ts)$/
+  const writes = /\/writesCore\.(js|ts)$/
   const check = /\/writesCheck\.(js|ts)$/
 
   for (const ids of await kept(
     'index',
     `import { Surface } from 'pkg'\nexport const used = Surface.rootView`,
   )) {
-    expect(holds(ids, /\/(dist\/index\.js|src\/index\.ts)$/)).toBe(true)
+    expect(holds(ids, /\/(dist\/core\.js|src\/core\.ts)$/)).toBe(true)
     expect(ids.filter(id => metakit.test(id) || writes.test(id) || check.test(id))).toEqual([])
   }
   for (const ids of await kept(
@@ -442,7 +458,7 @@ test('a page keeps no metakit for a Surface without declared writes, and no writ
 /**
  * Remote keeps its maintained values behind a separate entry. Both entries
  * keep the page's metakit module budget, including when a page keeps a list
- * without supplying an aggregate from `metakit/aggregates`.
+ * without supplying an aggregate from `@doeixd/metakit/aggregates`.
  */
 test.each([
   ['index', `import { Remote } from 'pkg'\nexport const used = Remote.make`, 'remote'],
@@ -464,8 +480,12 @@ test.each([
     expect(built.some(id => id.endsWith(`/dist/${kept}.js`))).toBe(true)
     expect(source.some(id => id.endsWith(`/remote/src/${kept}.ts`))).toBe(true)
     const maintained = /\/(dist|remote\/src)\/maintained\//
+    // The maintained entry folds an aggregate through its readers (`Rows.evaluate`, the deltas),
+    // which are a module of their own since a value no longer carries its runner (W12 item 41 b).
+    const aggregateReaders = /\/metakit\/(src|dist)\/aggregatesRun\.(js|ts)$/
     const forbidden = (id: string) =>
-      metakitKeptOffAPage(id) || (file === 'index' && maintained.test(id))
+      (metakitKeptOffAPage(id) && !(file !== 'index' && aggregateReaders.test(id))) ||
+      (file === 'index' && maintained.test(id))
     expect([...built, ...source].filter(forbidden)).toEqual([])
   },
   120_000,
@@ -486,6 +506,34 @@ test('a page reading only Expr.eval and Num.lte from metakit keeps no sql, prove
   expect([...built, ...source].filter(id => forbidden.test(id))).toEqual([])
 }, 120_000)
 
+test('metakit keeps the checker off the root and temporal evidence off a commutes-only import', async () => {
+  const root = scratchIn('metakit', 'published-')
+  made.push(root)
+  const index = await buildPublished('metakit', root)
+  const source = join(packages, 'metakit', 'src')
+  const kept = async (entry: string, imported: string) =>
+    (
+      await pageModules(
+        root,
+        `import { ${imported} } from 'pkg'\nexport const used = ${imported}`,
+        [{ find: 'pkg', replacement: entry }],
+      )
+    )
+      .filter(({ length }) => length > 0)
+      .map(({ id }) => id)
+
+  for (const entry of [index, join(source, 'index.ts')]) {
+    const modules = await kept(entry, 'Transition')
+    expect(modules.some(id => /\/transition\.(js|ts)$/.test(id))).toBe(true)
+    expect(modules.filter(id => /\/abstract(?:\/|\.(js|ts)$)/.test(id))).toEqual([])
+  }
+  for (const entry of [join(dirname(index), 'pairs.js'), join(source, 'pairs.ts')]) {
+    const modules = await kept(entry, 'commutes')
+    expect(modules.some(id => /\/transitionCommutes\.(js|ts)$/.test(id))).toBe(true)
+    expect(modules.filter(id => /\/temporal\.(js|ts)$/.test(id))).toEqual([])
+  }
+}, 120_000)
+
 /**
  * The subpaths of metakit a page may import carry no SQL lowering, no Drizzle
  * and no solver, built or source. Broken by hand: `import './sqlLowering.js'`
@@ -499,14 +547,19 @@ test.each([
     `import { Money } from 'pkg'\nexport const used = Money.add`,
     'domain/money',
   ],
-  ['machine', 'machine', `import { make } from 'pkg'\nexport const used = make`, 'machine'],
+  ['machine', 'machine', `import { make } from 'pkg'\nexport const used = make`, 'machineMake'],
   [
     'inspect',
     'inspect',
     `import { fieldSpecs } from 'pkg'\nexport const used = fieldSpecs`,
     'inspect',
   ],
-  ['aggregates', 'aggregates', `import { sum } from 'pkg'\nexport const used = sum`, 'aggregates'],
+  [
+    'aggregates',
+    'aggregates',
+    `import { evaluate, sum } from 'pkg'\nexport const used = [sum, evaluate]`,
+    'aggregatesRun',
+  ],
   [
     'graph/match',
     'graph/match',
@@ -534,9 +587,9 @@ test.each([
 
 /**
  * A page that runs transitions through a machine and reads their footprints
- * keeps no partial evaluation: `can`, `canDispatch` and `affordances` are a
+ * keeps no partial evaluation: `can`, `intent` and `affordances` are a
  * module of their own, and the reads walker is `ops/reads`. The second page
- * asks `Machine.canDispatch` and keeps it, so the first can fail.
+ * asks `Machine.intent` and keeps it, so the first can fail.
  */
 test('a page running transitions keeps no judge unless it asks what a partial state allows, and never ops/residualize', async () => {
   const root = scratchIn('metakit', 'published-')
@@ -550,7 +603,7 @@ test('a page running transitions keeps no judge unless it asks what a partial st
       `const State = Schema.Struct({ n: Schema.Int, todos: Schema.Array(Schema.Struct({ id: Schema.String, done: Schema.Boolean })) })`,
       `const Added = Transition.make({ state: State, input: Schema.Struct({ id: Schema.String }), apply: ({ state, input }) => [Transition.add(state.n, 1), Transition.patch(state.todos, input.id, todo => ({ done: Bool.not(todo.done) }))], emits: ({ input }) => [Transition.emit('Added', { id: input.id })] })`,
       `const machine = Machine.make({ state: State, transitions: { Added } })`,
-      `export const used = [machine.update, machine.footprints, Transition.footprint(Added)${asked}]`,
+      `export const used = [Machine.update, machine, Transition.footprint(Added)${asked}]`,
     ].join('\n')
   const kept = async (source: string, entries: readonly [string, string]) =>
     (
@@ -569,12 +622,13 @@ test('a page running transitions keeps no judge unless it asks what a partial st
   const residualize = /\/ops\/residualize\.(js|ts)$/
   for (const entries of [built, source]) {
     const running = await kept(page(''), entries)
-    expect(running.some(id => /\/transition\.(js|ts)$/.test(id))).toBe(true)
+    expect(running.some(id => /\/transitionMake\.(js|ts)$/.test(id))).toBe(true)
+    expect(running.some(id => /\/machineRun\.(js|ts)$/.test(id))).toBe(true)
     expect(
       running.filter(id => residualize.test(id) || /\/(can|ops\/judge)\.(js|ts)$/.test(id)),
     ).toEqual([])
     // Asking judges with the lean judge (`ops/judge`, since 103e5f790), which builds no residual.
-    const asking = await kept(page(', Machine.canDispatch'), entries)
+    const asking = await kept(page(', Machine.intent'), entries)
     expect(asking.some(id => /\/ops\/judge\.(js|ts)$/.test(id))).toBe(true)
     expect(asking.filter(id => residualize.test(id))).toEqual([])
   }
@@ -582,7 +636,7 @@ test('a page running transitions keeps no judge unless it asks what a partial st
 
 /**
  * `num.mulScaled` is one module (`ops/mulScaled`): a page that names no decimal
- * multiplication keeps none of it, from the main entry or from `metakit/domain`,
+ * multiplication keeps none of it, from the main entry or from `@doeixd/metakit/domain`,
  * which holds `Decimal.mul` and `Money.mul` beside `Money.add`. The pages that
  * name it keep it, so the others can fail. Broken by hand: a call of
  * `isShift` from `./mulScaled.js` inside the evaluator of `num.add` turned
@@ -649,7 +703,7 @@ test.each([
 
 /**
  * `foldkit-remote-server` checks a writer's store on every server, so
- * `metakit/store` is that one module: no expression, transition or walk code.
+ * `@doeixd/metakit/store` is that one module: no expression, transition or walk code.
  * Broken by hand: a read of `rulesOf` from `./expr.js` inside `mount` turned
  * it red, built and source.
  */
@@ -666,4 +720,16 @@ test('a server reading metakit/store keeps no other metakit module, built or sou
     ids.filter(id => /\/(src|dist)\//.test(id) && !id.includes('node_modules'))
   expect(metakit(built).map(id => id.slice(id.lastIndexOf('/') + 1))).toEqual(['store.js'])
   expect(metakit(source).map(id => id.slice(id.lastIndexOf('/') + 1))).toEqual(['store.ts'])
+}, 120_000)
+
+test('a page residualizing a node keeps the rewrite rules without the claim equations', async () => {
+  const root = scratchIn('metakit', 'published-')
+  made.push(root)
+  const index = await buildPublished('metakit', root)
+  const page = `export { residualizeNode } from 'pkg'`
+  const kept = (
+    await pageModules(root, page, [{ find: 'pkg', replacement: join(dirname(index), 'build.js') }])
+  ).map(({ id }) => id)
+  expect(kept).toContainEqual(expect.stringMatching(/\/dist\/ops\/laws\.js$/))
+  expect(kept).not.toContainEqual(expect.stringMatching(/\/dist\/ops\/lawEquations\.js$/))
 }, 120_000)

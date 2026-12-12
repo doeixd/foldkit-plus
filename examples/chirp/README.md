@@ -85,7 +85,7 @@ and reports it once.
 a row guard comparing the post's `author` link with the asker
 (`Expr.eq(Chirp.Post.relations.author, Expr.viewer(UserFields))`, the set
 naming `viewer: UserFields`), `isLiker`, the like's `user`, and `isAdmin`,
-whose body only the server has (`G.implement` in `server/server.ts`).
+whose body only the server has (`GuardPolicy.implement` in `server/server.ts`).
 `Guards.attach` says a post is created and edited by its author or an admin,
 deleted by its author alone, and a like written by its liker, and
 `Guards.may` has the server tell the page, per post, whether you may edit or

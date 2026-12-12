@@ -17,7 +17,7 @@ export default [
     name: 'a region compares only the first path it reads',
     edits: [
       {
-        file: '../../surface/src/index.ts',
+        file: '../../surface/src/core.ts',
         find: 'values.every((value, index) => Object.is(value, before.values[index]))',
         replace: 'Object.is(values[0], before.values[0])',
       },

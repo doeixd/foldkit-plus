@@ -16,8 +16,6 @@ import type { MemoryOperators } from './operators.js'
 import { QueryEvaluateError, RowsMissingError } from './queryErrors.js'
 import { uncollatedText } from './uncollated.js'
 
-const { foldAscii } = Collation
-
 const isNull = (value: unknown): boolean => value === null || value === undefined
 
 /** The kinds of value this interpreter orders by; every key of one term must share one. */
@@ -46,7 +44,9 @@ const byCodePoint = (left: string, right: string): number => {
 const compare = (left: unknown, right: unknown, collation: Option.Option<Collation>): number => {
   if (typeof left === 'string' && typeof right === 'string') {
     const fold = Option.exists(collation, declared => declared._tag === 'AsciiFold')
-    return fold ? byCodePoint(foldAscii(left), foldAscii(right)) : byCodePoint(left, right)
+    return fold
+      ? byCodePoint(Collation.foldAscii(left), Collation.foldAscii(right))
+      : byCodePoint(left, right)
   }
   if (typeof left === 'boolean' && typeof right === 'boolean') {
     return Number(left) - Number(right)

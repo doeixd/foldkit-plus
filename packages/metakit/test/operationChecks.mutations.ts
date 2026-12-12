@@ -1,4 +1,5 @@
 const checks = '../src/operationChecks.ts'
+const equations = '../src/ops/lawEquations.ts'
 const tests = ['packages/metakit/test/operationChecks.test.ts']
 
 const edit = (name: string, file: string, find: string, replace: string) => ({
@@ -10,57 +11,57 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 export default [
   edit(
     'checkOperation treats pairwise refusals as law evidence',
-    checks,
-    '!Node.isRefusal(left) &&\n    !Node.isRefusal(right)',
+    equations,
+    '!Node.isRefusal(left) && !Node.isRefusal(right)',
     'true',
   ),
   edit(
     'checkOperation treats strict null propagation as law evidence',
-    checks,
-    "(desc.nulls === 'own' || !args.includes(null)) &&",
+    equations,
+    "(op.nulls === 'own' || !args.includes(null)) &&",
     '',
   ),
   edit(
     'checkOperation skips identity',
-    checks,
-    'if (claims.identity !== undefined) {',
-    'if (false) {',
+    equations,
+    'if (identity !== undefined) binaryUnit',
+    'if (false && identity !== undefined) binaryUnit',
   ),
   edit(
     'checkOperation skips absorbing values',
-    checks,
-    'if (claims.absorbing !== undefined) {',
-    'if (false) {',
+    equations,
+    'if (absorbing !== undefined) binaryUnit',
+    'if (false && absorbing !== undefined) binaryUnit',
   ),
   edit(
     'checkOperation compares one grouping with itself for associativity',
-    checks,
-    'const rhs = run(desc, [a, bc])',
+    equations,
+    'const rhs = run([a, run([b, c])])',
     'const rhs = lhs',
   ),
   edit(
     'checkOperation ignores the monotone direction',
-    checks,
-    "const ok = dir === 'up' ? rLo <= rHi : rLo >= rHi",
+    equations,
+    "const ok = dir === 'up' ? Number(rLo) <= Number(rHi) : Number(rLo) >= Number(rHi)",
     'const ok = true',
   ),
   edit(
     'checkOperation skips idempotent check',
-    checks,
-    'if (claims.idempotent === true) {',
-    'if (false && claims.idempotent === true) {',
+    equations,
+    'if (idempotent === true) {',
+    'if (false && idempotent === true) {',
   ),
   edit(
     'checkOperation skips commutative check',
-    checks,
-    'if (claims.commutative === true) {',
-    'if (false && claims.commutative === true) {',
+    equations,
+    'if (commutative === true) {',
+    'if (false && commutative === true) {',
   ),
   edit(
     'checkOperation skips invertible check',
-    checks,
-    'if (claims.invertible !== undefined) {',
-    'if (false && claims.invertible !== undefined) {',
+    equations,
+    'if (invertible !== undefined) {',
+    'if (false && invertible !== undefined) {',
   ),
   edit(
     'checkOperation skips SQL parity mismatch detection',

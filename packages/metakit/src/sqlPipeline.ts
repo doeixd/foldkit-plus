@@ -1,0 +1,280 @@
+/**
+ * The SQL target's pipelines: an expression through the shared front and the
+ * SQL lowering to a parameterized fragment; a transition's step for one input
+ * to a guarded `UPDATE`; a Schema's rules to a `CHECK`. `Sql.toWhere`,
+ * `toValue`, `toUpdate` and `toCheckExact` run them, and a stored statement is
+ * keyed by their identity (`sqlStoredCompile.ts`).
+ */
+import { atNode } from './sqlSource.js'
+import { Option, Result, type Schema } from 'effect'
+import type * as Expr from './expr.js'
+import type * as Node from './node.js'
+import type { ForeignLowerings } from './operationSql.js'
+import type { LowerUnsupportedError } from './passes/error.js'
+import * as Front from './passes/front.js'
+import { over, thenOver } from './passes/frontOver.js'
+import * as Pass from './passes/pass.js'
+import { under } from './passes/specialize.js'
+import * as Pipeline from './passes/pipeline.js'
+import * as Target from './passes/target.js'
+import type * as Path from './path.js'
+import { normalizeNegativeZero } from './sqlBuilders.js'
+import { defaultRowPrefix, literal, lowerNode, lowerPredicate, type Sql } from './sqlLowering.js'
+import {
+  castPostgresArrayValue,
+  columnPiece,
+  q,
+  sqlLowerPass,
+  sqliteCollation,
+  sqlTargetId,
+  type SqlDialect,
+} from './sqlPieces.js'
+import {
+  lowerCheckExact,
+  lowerUpdate,
+  namingTransition,
+  totalUnder,
+  updateGuard,
+  type ClaimOptions,
+} from './sqlStatements.js'
+import {
+  defaultColumn,
+  quoteIdent,
+  renderer,
+  type ColumnName,
+  type RelationTables,
+  type SqlFragment,
+} from './sqlText.js'
+import type { Refused, Transition } from './transition.js'
+
+export interface SqlOptions<D extends SqlDialect = SqlDialect> {
+  /** Default `postgres`; it also types what the statement binds (`SqlParam`). */
+  readonly dialect?: D
+  /**
+   * The slice of the environment that is the row: a path under it is a
+   * column, any other must be given in `env`. Default `row`; `Path.root()`
+   * reads every path as a column.
+   */
+  readonly rowPrefix?: Path.AnyPath
+  readonly column?: ColumnName
+  readonly env?: Readonly<Record<string, unknown>>
+  /**
+   * The SQL of each foreign operation called, from `lowerings(...)` in
+   * `@doeixd/metakit/operation/sql`; a call it has no lowering of for the
+   * dialect is refused by its `id@version`.
+   */
+  readonly foreign?: ForeignLowerings
+  /** The table of the row the predicate is asked of, which a subquery over its related rows names. */
+  readonly table?: string
+  readonly relations?: RelationTables
+  /**
+   * The rewrites the term goes through before it is lowered, after it is
+   * specialized under `env` (`Front` from `@doeixd/metakit/kit`); default
+   * `Front.standard`. A stored statement's key names each of its passes.
+   */
+  readonly front?: Front.Front
+}
+
+/** An expression to lower: its term, the options, and whether it is a `WHERE` (`truth`) or a value. */
+export interface ExprRequest {
+  readonly node: Node.Node
+  readonly options: SqlOptions | undefined
+  readonly observe: 'truth' | 'value'
+}
+
+/** A transition's step for one input, as a guarded `UPDATE` of `table`. */
+export interface StepRequest {
+  readonly table: string
+  // any: a transition is invariant in its types, and lowering reads its parts whatever they are
+  readonly transition: Transition<any, any, any>
+  readonly input: unknown
+  /** The column of the key field and the value it must hold, from `whereId`. */
+  readonly key: Option.Option<{ readonly field: string; readonly value: unknown }>
+  readonly options:
+    | ({
+        readonly dialect?: SqlDialect
+        readonly column?: ColumnName
+        readonly foreign?: ForeignLowerings
+        readonly front?: Front.Front
+      } & ClaimOptions)
+    | undefined
+}
+
+/** A Schema's rules, as a `CHECK`. */
+export interface CheckRequest {
+  readonly schema: Schema.Top
+  readonly dialect: SqlDialect
+  readonly column: ColumnName
+}
+
+type Rewritten = ExprRequest & { readonly original?: Node.Node }
+const withNode = (request: Rewritten, node: Node.Node): Rewritten =>
+  node === request.node ? request : { ...request, node, original: request.original ?? request.node }
+
+/** Specialize the term under `env` where it is given, before the front's own rewrites. */
+const specializeExprPass = Pass.rewrite<ExprRequest>({
+  id: 'metakit.specialize',
+  version: 1,
+  rewrite: request => {
+    const env = request.options?.env
+    return env === undefined
+      ? request
+      : withNode(request, Front.run(Pipeline.start(under({ partial: env })), request.node))
+  },
+})
+
+const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>({
+  ...sqlLowerPass,
+  kind: 'lower',
+  run: ({ node, original = node, options, observe }: Rewritten) => {
+    const dialect = options?.dialect ?? 'postgres'
+    const { params, render } = renderer({
+      dialect,
+      column: options?.column ?? defaultColumn,
+      inline: false,
+      foreign: options?.foreign,
+      table: options?.table,
+      relations: options?.relations,
+    })
+    const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix }
+    const lowered =
+      observe === 'truth'
+        ? lowerPredicate(node, at, 'toWhere')
+        : lowerNode(node, { ...at, observe })
+    const finalized = Result.flatMap(lowered, sql => {
+      if (observe !== 'value' || dialect !== 'postgres') return Result.succeed(sql)
+      const arrayCast = castPostgresArrayValue(sql)
+      if (Option.isSome(arrayCast)) return arrayCast.value
+      // Postgres `DOUBLE PRECISION` keeps `-0.0`; normalize non-integer numeric values and refuse unknown kinds.
+      return normalizeNegativeZero(dialect, node, sql, { context: 'Sql.toValue' })
+    })
+    const rendered = Result.flatMap(finalized, sql => render(sql))
+    return Result.isFailure(rendered)
+      ? Result.fail(atNode(rendered.failure, original, node))
+      : Result.succeed({ text: rendered.success, params })
+  },
+})
+
+/**
+ * The step's `UPDATE`. It checks the input against the transition's input
+ * Schema first (`Refused`), then runs the front specializing under the input,
+ * since the front needs the input the check admits.
+ */
+const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError | Refused>({
+  ...sqlLowerPass,
+  kind: 'lower',
+  run: ({ table, transition, input, key, options }) => {
+    const dialect = options?.dialect ?? 'postgres'
+    const { params, column, render } = renderer({
+      dialect,
+      column: options?.column ?? defaultColumn,
+      inline: false,
+      foreign: options?.foreign,
+    })
+    const total = totalUnder(options?.rewritePolicy, options?.implementations)
+    const front = options?.front ?? Front.standard
+    const updated = lowerUpdate(transition, input, dialect, total, front)
+    const lowered = Result.flatMap(updated, update => {
+      const when = updateGuard(update)
+      const assignments: Array<string> = []
+      for (const [target, value, source] of update.sets) {
+        const name = column(target)
+        if (Result.isFailure(name)) return Result.fail(atNode(name.failure, source))
+        const rhs = render(value)
+        if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
+        assignments.push(`${name.success} = ${rhs.success}`)
+      }
+      // whereId is a selector and a runtime key, with no expression node.
+      const where: Result.Result<Sql, LowerUnsupportedError> = Option.match(key, {
+        onNone: () => Result.succeed(when),
+        // A key that holds null is the row's key as evaluation compares it, where null equals null.
+        onSome: ({ field, value }) =>
+          Result.map(
+            value === null || value === undefined
+              ? Result.succeed(q` IS NULL`)
+              : Result.map(
+                  literal(value),
+                  bound => q`${sqliteCollation(dialect, typeof value === 'string')} = ${bound}`,
+                ),
+            test => q`${columnPiece([field])}${test} AND ${when}`,
+          ),
+      })
+      if (Result.isFailure(where)) return Result.fail(where.failure)
+      return Result.map(render(where.success), predicate => ({
+        text: `UPDATE ${quoteIdent(table)} SET ${assignments.join(', ')} WHERE ${predicate}`,
+        params,
+      }))
+    })
+    return namingTransition(transition, lowered)
+  },
+})
+
+/** A Schema's rules as one `CHECK (...)` clause, and every check it could not write. */
+const lowerCheckPass = Pass.sync<
+  CheckRequest,
+  { readonly sql: string; readonly omitted: ReadonlyArray<Expr.UnreadCheck> },
+  LowerUnsupportedError
+>({
+  ...sqlLowerPass,
+  kind: 'lower',
+  run: ({ schema, dialect, column }) => {
+    const { render } = renderer({ dialect, column, inline: true })
+    return Result.flatMap(lowerCheckExact(schema, dialect), ({ sql, omitted }) =>
+      Result.map(render(sql), clause => ({ sql: `CHECK (${clause})`, omitted })),
+    )
+  },
+})
+
+const pipelinesFor = (front: Front.Front) => ({
+  expr: Pipeline.start(specializeExprPass).pipe(
+    thenOver(
+      front,
+      (alone, request: ExprRequest) => withNode(request, Front.run(alone, request.node)),
+      request => [request.node],
+    ),
+    Pipeline.andThen(lowerExprPass),
+  ),
+  step: over(
+    front,
+    (alone, request: StepRequest) => {
+      const transition = Front.transition(alone, request.transition)
+      return transition === request.transition ? request : { ...request, transition }
+    },
+    request => Front.transitionTerms(request.transition),
+  ).pipe(Pipeline.andThen(lowerStepPass)),
+})
+
+const built = new WeakMap<Front.Front, ReturnType<typeof pipelinesFor>>() // state: each front's pipelines, built on its first use
+
+/**
+ * The expression and step pipelines for `front`: the term specialized under
+ * the parameters it is given (an expression) and then run through each of
+ * `front`'s passes, which a stored statement's key names, then lowered.
+ */
+export const sqlPipelines = (front: Front.Front): ReturnType<typeof pipelinesFor> => {
+  const found = built.get(front)
+  if (found !== undefined) return found
+  const pipelines = pipelinesFor(front)
+  built.set(front, pipelines)
+  return pipelines
+}
+
+export const sqlExprPipeline = sqlPipelines(Front.standard).expr
+export const sqlStepPipeline = sqlPipelines(Front.standard).step
+export const sqlCheckPipeline = Pipeline.start(lowerCheckPass)
+
+/**
+ * The SQL target: an expression as a `WHERE` predicate or a value, a step as a
+ * guarded `UPDATE`, a Schema as a `CHECK`, each as SQL text with its
+ * parameters. Its output imports nothing; the database runs it.
+ */
+export const sqlTarget = Target.make({
+  id: sqlTargetId,
+  capabilities: {
+    lowerExpr: sqlExprPipeline,
+    lowerStep: sqlStepPipeline,
+    checkSchema: sqlCheckPipeline,
+  },
+  endings: {},
+  runtime: [],
+})

@@ -1,0 +1,48 @@
+const tests = ['packages/metakit/test/k11-numeric-reads.test.ts']
+
+export default [
+  {
+    name: 'concrete path reads keep negative zero',
+    edits: [
+      {
+        file: '../src/nodeText.ts',
+        find: '  if (Object.is(unwrapped, -0)) return 0',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'known partial path reads keep negative zero',
+    edits: [
+      {
+        file: '../src/ops/partial.ts',
+        find: 'Option.some(raw ? normalizeRead(current) : readHeld(current))',
+        replace: 'Option.some(current)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'only integer operands trigger the safe result check',
+    edits: [
+      {
+        file: '../src/ops/arith.ts',
+        find: 'Number.isInteger(result) && !Number.isSafeInteger(result)',
+        replace: 'args.every(Number.isSafeInteger) && !Number.isSafeInteger(result)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the prover refuses an unsafe Float64 result only of integer operands',
+    edits: [
+      {
+        file: '../src/prove/lowerTerms.ts',
+        find: 'z3.And(unsafeFp(result), fpInteger(result)),',
+        replace: 'z3.And(unsafeFp(result), fpInteger(x), fpInteger(y)),',
+      },
+    ],
+    tests: ['packages/metakit/test/phase1-gate.test.ts'],
+  },
+]

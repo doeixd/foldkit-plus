@@ -1,0 +1,98 @@
+/**
+ * What a lowered step calls on a page (`@doeixd/metakit/lowered`): each
+ * operator a lowering knows as a plain function, the reads and writes of a
+ * state held as plain objects and arrays, and the table a keyed list is held
+ * in, which a page builds with `keyed('id', rows)` and `Keyed` is too.
+ * Nothing here imports Effect or any module of MetaKit but these and the
+ * table, so a page that runs a step `Compile` wrote holds these functions and
+ * nothing else; a bundler keeps the ones the step names.
+ *
+ * Every function gives evaluation's answer for the operator it is named
+ * after: a value, null, or a thrown `Refusal` with evaluation's reason, place
+ * and words. `test/lower.test.ts` holds the two to one answer.
+ */
+export {
+  ABSENT,
+  all,
+  at,
+  Blocked,
+  branch,
+  holdsNul,
+  ill,
+  read,
+  Refusal,
+  subject,
+  unmatched,
+  type Answer,
+  type Outcome,
+  type Why,
+} from './loweredBase.js'
+export {
+  add,
+  among,
+  and,
+  append,
+  concat,
+  contains,
+  endsWith,
+  equals,
+  gt,
+  gte,
+  is,
+  isIn,
+  isNull,
+  len,
+  lowerAscii,
+  lt,
+  lte,
+  mul,
+  neg,
+  not,
+  or,
+  record,
+  startsWith,
+  sub,
+  textGt,
+  textGte,
+  textLt,
+  textLte,
+  trim,
+  upperAscii,
+} from './loweredOps.js'
+export {
+  any,
+  appendKeyed,
+  count,
+  every,
+  find,
+  hold,
+  keep,
+  keyed,
+  keyedRows,
+  keyOf,
+  patch,
+  pinned,
+  rekeyed,
+  remove,
+  replace,
+  rowOf,
+  rows,
+  type Plan,
+} from './loweredRows.js'
+export { isTable, type KeyedTable } from './keyedTable.js'
+export {
+  answerRefused,
+  blocked,
+  eachGuard,
+  guardRefused,
+  hostSuppliedOf,
+  keepsTag,
+  messageCarriesSupplied,
+  pin,
+  put,
+  refused,
+  stepMachine,
+  unguarded,
+  unknownMessage,
+  variant,
+} from './loweredStep.js'

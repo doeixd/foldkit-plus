@@ -1,8 +1,9 @@
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Result, Schema } from 'effect'
-import { Abstract, Arr, Eq, Expr, Ord, Path, Str, Verdict } from 'metakit'
-import * as Prove from 'metakit/prove'
-import * as Sql from 'metakit/sql'
+import { Arr, Eq, Expr, Ord, Path, Str, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Sql from '@doeixd/metakit/sql'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 const Item = Schema.Struct({
@@ -71,7 +72,7 @@ describe('Str and Arr core ops across eval, residualize, SQL/PGlite, Zone, and Z
   it('matches JS Expr.eval row-for-row against Postgres (PGlite) including emoji, LIKE wildcards, and text[]', async () => {
     const allRows = (await db.query<Item>(`SELECT * FROM "items" ORDER BY "id"`)).rows
     const predicates = [
-      Expr.in({ row: Item }, ({ row }) => Eq.is(Str.len(row.name), 1)),
+      Expr.in({ row: Item }, ({ row }) => Eq.equals(Str.len(row.name), 1)),
       Expr.in({ row: Item }, ({ row }) => Ord.gte(Str.len(row.name), 4)),
       Expr.in({ row: Item }, ({ row }) => Str.startsWith(row.name, '100%_')),
       Expr.in({ row: Item }, ({ row }) => Str.contains(row.name, '_test\\')),
@@ -81,9 +82,7 @@ describe('Str and Arr core ops across eval, residualize, SQL/PGlite, Zone, and Z
     ]
 
     for (const pred of predicates) {
-      const where = Result.getOrThrow(
-        Sql.toWhere(pred, { dialect: 'postgres', rowPrefix: ['row'] }),
-      )
+      const where = Result.getOrThrow(Sql.toWhere(pred, { dialect: 'postgres' }))
       const pgIds = (
         await db.query<{ id: string }>(
           `SELECT "id" FROM "items" WHERE ${where.text} ORDER BY "id"`,
@@ -98,7 +97,7 @@ describe('Str and Arr core ops across eval, residualize, SQL/PGlite, Zone, and Z
     const sqliteStarts = Result.getOrThrow(
       Sql.toWhere(
         Expr.in({ row: Item }, ({ row }) => Str.startsWith(row.name, 'pre')),
-        { dialect: 'sqlite', rowPrefix: ['row'] },
+        { dialect: 'sqlite' },
       ),
     )
     expect(sqliteStarts.text).toContain('substr("name", 1, length(?)) COLLATE BINARY = ?')

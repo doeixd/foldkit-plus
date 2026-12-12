@@ -5,9 +5,9 @@ export default [
     name: 'Postgres arr.has drops NULL guard on empty array',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: 'return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE COALESCE(${value} = ANY(${list}), FALSE) END)`',
-        replace: 'return q`(${value} = ANY(${list}))`',
+        file: '../src/sqlHas.ts',
+        find: "!(Node.$is('Lit')(node) && node.value !== null && node.value !== undefined)",
+        replace: 'false',
       },
     ],
     tests,
@@ -16,9 +16,9 @@ export default [
     name: 'SQLite arr.has drops NULL guard',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: 'return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM json_each(${list}) WHERE ${match}) END)`',
-        replace: 'return q`EXISTS (SELECT 1 FROM json_each(${list}) WHERE ${match})`',
+        file: '../src/sqlHas.ts',
+        find: 'return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE ${refusing(',
+        replace: 'return q`(CASE WHEN FALSE THEN NULL ELSE ${refusing(',
       },
     ],
     tests,
@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/ops.ts',
-        find: '    assume: (args, state) => {\n      const count = state.varOf(countOf(args[0]!))\n      if (Option.isSome(count)) state.zone.constrainLower(count.value, 1)\n    },',
-        replace: '    assume: () => {},',
+        find: "      state.drop('unsupported', 'arr.has')\n      const count = state.varOf(countOf(args[0]!))\n      if (Option.isSome(count)) state.zone.constrainLower(count.value, 1)\n",
+        replace: "      state.drop('unsupported', 'arr.has')\n",
       },
     ],
     tests,

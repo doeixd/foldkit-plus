@@ -12,9 +12,10 @@
  * built read it, and so do `Expr.show` and `dependenciesOf`.
  */
 import { Match, Option, Schema, SchemaAST } from 'effect'
-import { Node, Str, type Expr as MetaKit } from 'metakit'
-import { isExpr, wrap } from 'metakit/build'
-import { Text } from 'metakit/domain'
+import { Node, type Expr as MetaKit } from '@doeixd/metakit'
+import * as Str from '@doeixd/metakit/str'
+import { isExpr, wrap } from '@doeixd/metakit/build'
+import { Text } from '@doeixd/metakit/domain'
 import { Collation } from '../collation.js'
 import type { AnyEntity, Cardinality, EntityField, EntityRelation, IdOf } from '../index.js'
 import { SchemaShape } from '../shape.js'
@@ -315,8 +316,15 @@ export const fieldOrigin = (
 })
 
 /** A field read on `slice`. */
-export const fieldNode = (field: FieldOrigin, slice: Slice): Node.Node =>
+export const fieldNode = (field: FieldOrigin, slice: Exclude<Slice, 'each'>): Node.Node =>
   made(readStored([slice, field.key], field.schema), { _tag: 'Field', slice, field })
+
+/** A field read on the related row `binder` holds, which a fold's body is asked of. */
+export const elementFieldNode = (field: FieldOrigin, binder: Node.Binder): Node.Node =>
+  made(
+    Node.Path({ segments: [field.key], ast: Option.some(storedAst(field.schema)), bound: binder }),
+    { _tag: 'Field', slice: 'each', field },
+  )
 
 const OptionalLink = Schema.NullOr(Schema.String)
 

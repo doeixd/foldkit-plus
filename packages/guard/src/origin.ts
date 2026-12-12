@@ -9,7 +9,7 @@ import type { Policy } from './index.js'
 
 const origins = new WeakMap<object, object>()
 
-/** The Policy `G.implement` built that `policy` was provided from: itself, for one it built. */
+/** The Policy `GuardPolicy.implement` built that `policy` was provided from: itself, for one it built. */
 export const originOf = (policy: Policy<any, any>): object => origins.get(policy) ?? policy
 
 /** Records `policy` as provided from `from`. */

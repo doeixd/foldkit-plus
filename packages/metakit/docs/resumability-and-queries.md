@@ -2,7 +2,7 @@
 
 Server-rendered pages often serialize the entire model to the browser even when half the UI is behind a disabled feature flag or never changes after load. And cascading forms (country -> region -> city) often fire broken queries before upstream selections are filled in.
 
-`metakit/graph`, a subpath of the `metakit` package (`pnpm add metakit effect`), works both out from your `Machine` and `Expr` definitions before the page runs, so no runtime tracker has to watch what each view reads. A `Machine` is a named set of transitions over one Schema (see [Write a business rule once](./getting-started.md)); an `Expr` is a rule or a value written as data. This page also shows how to build one machine from the machines of a model's parts.
+`@doeixd/metakit/graph`, a subpath of the `@doeixd/metakit` package (`pnpm add @doeixd/metakit effect`), works both out from your `Machine` and `Expr` definitions before the page runs, so no runtime tracker has to watch what each view reads. A `Machine` is a named set of transitions over one Schema (see [Write a business rule once](./getting-started.md)); an `Expr` is a rule or a value written as data. This page also shows how to build one machine from the machines of a model's parts.
 
 A binding is a named expression a view reads, such as the balance the screen shows. A path is a field's address in the Model, such as `['balance']`.
 
@@ -16,9 +16,9 @@ A binding is a named expression a view reads, such as the balance the screen sho
 
 ```ts
 import { Option, Schema } from 'effect'
-import { Eq, Expr, Num, Path, Transition } from 'metakit'
-import * as Graph from 'metakit/graph'
-import * as Machine from 'metakit/machine'
+import { Eq, Expr, Num, Path, Transition } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
+import * as Machine from '@doeixd/metakit/machine'
 
 const Account = Schema.Struct({
   id: Schema.String,
@@ -116,15 +116,16 @@ const pruned = Graph.pruneStatic(bindings, { promoEnabled: false })
 //   -> Some(['balance', 'reserved', 'status', 'id'])
 ```
 
-## Gate dependent queries (`Graph.queryReadiness`)
+## Gate dependent queries (`queryReadiness`)
 
-For a cascading filter over `{ row, params }`, `Graph.queryReadiness(expr, partialEnv)` fills in the choices you have. The `residual` is the filter simplified by those choices. It is ready by default once its remaining reads are row fields and its expression can be lowered to SQL pieces.
+For a cascading filter over `{ row, params }`, `queryReadiness(expr, partialEnv)` (from `@doeixd/metakit/graph/readiness`) fills in the choices you have. The `residual` is the filter simplified by those choices. It is ready by default once its remaining reads are row fields and its expression can be lowered to SQL pieces.
 
 To check a specific renderer, pass a `prepare` function that sends the residual to `Sql.toWhere` or `Drizzle.toWhere` with your configuration. Readiness then includes the renderer's checks for foreign operations, columns and relation mappings. `missing` lists any unbound parameters. Once they are bound, `unsupported` gives the reason preparation refused the filter.
 
 ```ts
 import { Result } from 'effect'
-import * as Sql from 'metakit/sql'
+import { queryReadiness } from '@doeixd/metakit/graph/readiness'
+import * as Sql from '@doeixd/metakit/sql'
 
 const City = Schema.Struct({ id: Schema.String, countryId: Schema.String, regionId: Schema.String })
 const Params = Schema.Struct({
@@ -140,15 +141,15 @@ const filter = Expr.in({ row: City, params: Params }, ({ row, params }) =>
   ),
 )
 
-const step1 = Graph.queryReadiness(filter, { params: { countryId: 'US' } })
+const step1 = queryReadiness(filter, { params: { countryId: 'US' } })
 // step1 -> { ready: false, missing: Some([['params', 'all'], ['params', 'regionId']]),
 //            unsupported: None, residual }
 
-const step2 = Graph.queryReadiness(filter, { params: { all: true } })
+const step2 = queryReadiness(filter, { params: { all: true } })
 // step2 -> { ready: true, residual } (`all` is true, so countryId and regionId are not required)
 
 const prepare = (residual: typeof filter) => Sql.toWhere(residual, { dialect: 'postgres' })
-const step3 = Graph.queryReadiness(
+const step3 = queryReadiness(
   filter,
   { params: { all: false, countryId: 'US', regionId: 'CA' } },
   { prepare },

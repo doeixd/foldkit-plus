@@ -5,8 +5,7 @@
  * map, for `Expr.show`, `Query.operators` and a write's wire form.
  */
 import { Option, Schema, SchemaAST } from 'effect'
-import { Node } from 'metakit'
-import * as Operation from 'metakit/operation'
+import { Node } from '@doeixd/metakit'
 import type { Collation } from '../collation.js'
 import { readKeys } from './dependencies.js'
 import {
@@ -22,13 +21,7 @@ import {
   type ReadsOf,
 } from './operand.js'
 import { kindOf } from './kind.js'
-import {
-  callOperator,
-  kernel,
-  registerForeign,
-  storedKindOf,
-  type KernelBuild,
-} from './primitive.js'
+import { callOperator, kernel, storedKindOf, type KernelBuild } from './primitive.js'
 import { show } from './show.js'
 import type { EntityField } from '../index.js'
 
@@ -65,12 +58,12 @@ export interface OperatorDescriptor {
    * `Text.startsWith` does). `none`: it carries none.
    */
   readonly collation: 'none' | 'operands' | 'required'
-  /** Algebraic claims every implementation keeps (`metakit/operation`), checked by `checkOperation`. */
+  /** Algebraic claims every implementation keeps (`@doeixd/metakit/operation`), checked by `checkOperation`. */
   readonly claims: Node.ForeignClaims
 }
 
 /** A schema's stored form, which is what an operator takes and gives. */
-type StoredOf<S extends Schema.Top> = Schema.Codec.Encoded<S>
+export type StoredOf<S extends Schema.Top> = Schema.Codec.Encoded<S>
 
 /**
  * One argument an operator may be called with: a field or expression stored
@@ -256,17 +249,26 @@ const callCollation = (
 const fresh = (node: Node.Node): Node.Node =>
   Node.$match(node, {
     Lit: ({ value }) => Node.Lit({ value }),
-    Path: ({ segments, ast }) => Node.Path({ segments, ast }),
+    Path: ({ segments, ast, bound }) =>
+      Node.Path({ segments, ast, ...(bound === undefined ? {} : { bound }) }),
     Call: ({ op, args }) => Node.Call({ op, args }),
     If: ({ cond, then, otherwise }) => Node.If({ cond, then, otherwise }),
     Match: ({ on, cases, otherwise }) => Node.Match({ on, cases, otherwise }),
     Opaque: ({ name, reads, run }) => Node.Opaque({ name, reads, run }),
-    Rows: ({ fold, over, where, value, set, op }) =>
-      Node.Rows({ fold, over, where, value, set, ...(op === undefined ? {} : { op }) }),
+    Rows: ({ fold, over, where, value, set, op, binder }) =>
+      Node.Rows({
+        fold,
+        over,
+        where,
+        value,
+        set,
+        binder,
+        ...(op === undefined ? {} : { op }),
+      }),
   })
 
 /** What `makeOperator` takes: `Expr.operator`'s options, and how the kernel builds its own. */
-interface OperatorOptions {
+export interface OperatorOptions {
   readonly input: ReadonlyArray<Schema.Top>
   readonly output: Schema.Top
   readonly version?: number | undefined
@@ -420,89 +422,4 @@ export const makeOperator = (
     ReadonlyArray<Schema.Top>,
     Schema.Top
   >
-}
-
-const adaptClaims = (claims: Node.ForeignClaims): Record<string, unknown> => {
-  const inverse = claims.invertible?.inverse
-  if (inverse === undefined || inverse === 'self') return claims as Record<string, unknown>
-  return {
-    ...claims,
-    invertible: { inverse: 'descriptor' in inverse ? inverse : { descriptor: inverse } },
-  }
-}
-
-/**
- * An operator, defined by what a call of it means: `definedAs` builds that
- * expression from the call's arguments, once per call, and every interpreter
- * runs it, so the operator needs no implementation anywhere. What it adds is
- * a name: a query, a guard and an invariant that mean the same thing say so,
- * and print it.
- *
- * ```ts
- * const published = Expr.operator('cms.published', {
- *   input: [Schema.Unknown],
- *   output: Schema.Boolean,
- *   definedAs: publishedAt => Expr.isNotNull(publishedAt),
- * })
- * Query.where(published(Post.fields.publishedAt))
- * ```
- *
- * Arguments are checked by their stored form: a field, expression or plain
- * value of the input's stored type, or a predicate where it takes a boolean.
- * A boolean output makes a call a predicate. `definedAs` may read only what
- * its arguments hold: a field or input it closes over instead is refused when
- * called, since nothing asking what the call reads would see it. The id is
- * namespaced (`cms.published`); `foldkit.` is reserved; `version` (default 1)
- * changes when what it means does.
- *
- * **Without `definedAs` it is primitive**: each interpreter implements it
- * (`Operators.implement` in memory), and one without an implementation
- * refuses the body by the operator's id. `nulls` (default `strict`: a null
- * argument gives null, the implementation never sees one) and `collation`
- * (`operands`: a text result carries its text arguments' shared collation;
- * `required`: it compares text itself and needs one) are a primitive
- * operator's; a defined one means its body for both.
- */
-export const operator = <const In extends ReadonlyArray<Schema.Top>, Out extends Schema.Top>(
-  id: string,
-  options: {
-    readonly input: In
-    readonly output: Out
-    readonly version?: number | undefined
-    readonly description?: string | undefined
-  } & (
-    | {
-        readonly definedAs: (
-          ...args: { readonly [K in keyof In]: ParameterOf<In[K]> }
-        ) => [StoredOf<Out>] extends [boolean] ? Predicate : Expr<StoredOf<Out>>
-        readonly nulls?: undefined
-        readonly collation?: undefined
-        readonly claims?: undefined
-      }
-    | {
-        readonly definedAs?: undefined
-        readonly nulls?: OperatorDescriptor['nulls'] | undefined
-        readonly collation?: OperatorDescriptor['collation'] | undefined
-        /** Algebraic claims every implementation keeps (`metakit/operation`), checked by `checkOperation`. */
-        readonly claims?: Node.ForeignClaims | undefined
-      }
-  ),
-): Operator<In, Out> => {
-  const made = makeOperator(id, options as OperatorOptions) as unknown as Operator<In, Out>
-  const descriptor = made.descriptor
-  if (Option.isNone(descriptor.definedAs)) {
-    registerForeign(
-      descriptor,
-      () =>
-        Operation.define({
-          id: descriptor.id,
-          version: descriptor.version,
-          args: descriptor.input.map(schema => Schema.toEncoded(schema)),
-          returns: Schema.toEncoded(descriptor.output),
-          nulls: descriptor.nulls,
-          claims: adaptClaims(descriptor.claims),
-        } as Parameters<typeof Operation.define>[0]).descriptor,
-    )
-  }
-  return made
 }

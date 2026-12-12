@@ -1,8 +1,9 @@
 /**
- * String primitives (`str.len`, `str.startsWith`, `str.contains`,
- * `str.lowerAscii`, `str.trim`, the code-point orders `str.lt`, `str.lte`,
- * `str.gt`, `str.gte`) and derived helper (`Str.isEmpty`). Null-strict: a null string gives null, and text
- * holding a NUL character is refused (`unportable`), before null.
+ * String primitives (`str.len`, `str.startsWith`, `str.endsWith`,
+ * `str.contains`, `str.lowerAscii`, `str.upperAscii`, `str.concat`,
+ * `str.trim`, the code-point orders `str.lt`, `str.lte`, `str.gt`, `str.gte`)
+ * and derived helper (`Str.isEmpty`). Null-strict: a null string gives null,
+ * and text holding a NUL character is refused (`unportable`), before null.
  *
  * `str.len` counts Unicode code points (`[...s].length`) so JavaScript,
  * Postgres (`char_length`), and SQLite (`length`) agree identically on
@@ -10,6 +11,8 @@
  * holds it: a lone surrogate, which UTF-8 cannot encode, reads as U+FFFD.
  */
 import * as Node from '../node.js'
+import { wellFormed } from '../node.js'
+import { byCodePoint } from '../nodeText.js'
 import type { Expr } from '../path.js'
 import { call, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
 import * as Eq from './eq.js'
@@ -24,12 +27,8 @@ export const codePointLength = (s: string): number => {
   return count
 }
 
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
-
-/** `text` as SQLite's and Postgres's drivers hold it: each lone surrogate as U+FFFD. */
-const REPLACEMENT = String.fromCharCode(0xfffd)
-
-export const wellFormed = (text: string): string => text.replace(LONE_SURROGATE, REPLACEMENT)
+/** `Node.wellFormed`, the one definition, as a member of `Str`. */
+export { wellFormed }
 
 /**
  * A text operation over its operands, each a string without a NUL (`refuses`
@@ -56,6 +55,8 @@ export const lenOp: Node.Op<'str.len'> = {
   nulls: 'strict',
   refuses: nul('str.len'),
   evaluate: textual('str.len', ([text]) => codePointLength(text!)),
+  properties: {},
+  total: { over: 'text' },
 }
 
 // Neither declares `op(x, '') -> true`: over a null `x` it is null.
@@ -65,6 +66,8 @@ export const startsWithOp: Node.Op<'str.startsWith'> = {
   nulls: 'strict',
   refuses: nul('str.startsWith'),
   evaluate: textual('str.startsWith', ([text, part]) => text!.startsWith(part!)),
+  properties: {},
+  total: { over: 'text' },
 }
 
 export const endsWithOp: Node.Op<'str.endsWith'> = {
@@ -73,6 +76,8 @@ export const endsWithOp: Node.Op<'str.endsWith'> = {
   nulls: 'strict',
   refuses: nul('str.endsWith'),
   evaluate: textual('str.endsWith', ([text, part]) => text!.endsWith(part!)),
+  properties: {},
+  total: { over: 'text' },
 }
 
 export const containsOp: Node.Op<'str.contains'> = {
@@ -81,6 +86,8 @@ export const containsOp: Node.Op<'str.contains'> = {
   nulls: 'strict',
   refuses: nul('str.contains'),
   evaluate: textual('str.contains', ([text, part]) => text!.includes(part!)),
+  properties: {},
+  total: { over: 'text' },
 }
 
 export const lowerAsciiOp: Node.Op<'str.lowerAscii'> = {
@@ -91,6 +98,8 @@ export const lowerAsciiOp: Node.Op<'str.lowerAscii'> = {
   evaluate: textual('str.lowerAscii', ([text]) =>
     text!.replace(/[A-Z]/g, letter => letter.toLowerCase()),
   ),
+  properties: { idempotent: true },
+  total: { over: 'text' },
 }
 
 export const upperAsciiOp: Node.Op<'str.upperAscii'> = {
@@ -101,6 +110,8 @@ export const upperAsciiOp: Node.Op<'str.upperAscii'> = {
   evaluate: textual('str.upperAscii', ([text]) =>
     text!.replace(/[a-z]/g, letter => letter.toUpperCase()),
   ),
+  properties: { idempotent: true },
+  total: { over: 'text' },
 }
 
 export const concatOp: Node.Op<'str.concat'> = {
@@ -109,6 +120,8 @@ export const concatOp: Node.Op<'str.concat'> = {
   nulls: 'strict',
   refuses: nul('str.concat'),
   evaluate: textual('str.concat', ([left, right]) => left! + right!),
+  properties: { identity: { value: '', side: 'both', over: 'portableText' } },
+  total: { over: 'text' },
 }
 
 /** The white space every database trims alike: space, tab, line feed, carriage return. */
@@ -120,17 +133,12 @@ export const trimOp: Node.Op<'str.trim'> = {
   nulls: 'strict',
   refuses: nul('str.trim'),
   evaluate: textual('str.trim', ([text]) => text!.replace(EDGE_SPACE, '')),
+  properties: { idempotent: true },
+  total: { over: 'text' },
 }
 
 /** -1, 0 or 1 as `a` is before, at or after `b` by code point, which UTF-16 order is not. */
-export const byCodePoint = (a: string, b: string): number => {
-  const [left, right] = [Array.from(a), Array.from(b)]
-  for (let index = 0; index < Math.min(left.length, right.length); index++) {
-    const [x, y] = [left[index]!.codePointAt(0)!, right[index]!.codePointAt(0)!]
-    if (x !== y) return x < y ? -1 : 1
-  }
-  return Math.sign(left.length - right.length)
-}
+export { byCodePoint }
 
 const order = <Id extends 'str.lt' | 'str.lte' | 'str.gt' | 'str.gte'>(
   id: Id,
@@ -141,6 +149,8 @@ const order = <Id extends 'str.lt' | 'str.lte' | 'str.gt' | 'str.gte'>(
   nulls: 'strict',
   refuses: nul(id),
   evaluate: textual(id, ([a, b]) => holds(byCodePoint(a!, b!))),
+  properties: {},
+  total: { over: 'text' },
 })
 
 // Pure: a page that names no text order keeps none.

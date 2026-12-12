@@ -9,6 +9,7 @@ import { Context, Effect, Layer, Option, Schema } from 'effect'
 import { AuthServer } from 'foldkit-auth/server'
 import { Entity, Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import type { RemoteUnauthenticated } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { serveFetch } from 'foldkit-remote-server/fetch'
@@ -56,7 +57,7 @@ declare const Users: { readonly find: (id: string) => Effect.Effect<User, Remote
 const server = RemoteServer.make<Option.Option<User>>({ entities: [] })
 
 // Guard: the principal guards' bodies, server only.
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 

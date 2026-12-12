@@ -1,11 +1,11 @@
 /**
- * What Sync's protocols owe, declared in the shared registry
- * (`metakit/temporal`) and discharged by seeded walks over the real replica and
+ * What Sync's protocols owe, as evidence
+ * (`@doeixd/metakit/temporal`), discharged by seeded walks over the real replica and
  * the real IndexedDB store (`protocols.walks.ts`, `protocols.store.ts`). The repository's obligations
  * test imports this file and fails while any is open; `protocols.test.ts` holds
  * each walk to `Held`.
  */
-import * as Temporal from 'metakit/temporal'
+import * as Temporal from '@doeixd/metakit/temporal'
 import { tabWriters } from './protocols.store.js'
 import { reconnect, serverReset, twoTabs } from './protocols.walks.js'
 
@@ -38,17 +38,18 @@ const owed = {
   }),
 }
 
-Temporal.registry.declare(scope, Object.values(owed))
-
-export const results: ReadonlyArray<readonly [string, Temporal.WalkResult]> = [
+const walks = [
   [owed.reconnect.name, await reconnect()],
   [owed.reset.name, await serverReset()],
   [owed.tabs.name, await twoTabs()],
   [owed.writers.name, await tabWriters()],
-]
+] as const
 
-for (const [obligation, result] of results) {
-  Temporal.registry.record(scope, { obligation, result })
-}
+export const results: ReadonlyArray<readonly [string, Temporal.WalkResult]> = walks
 
-export const report = Temporal.registry.report()
+export const evidence = Temporal.evidence(scope, {
+  owed: Object.values(owed),
+  discharges: walks.map(([obligation, result]) => ({ obligation, result })),
+})
+
+export const report = Temporal.report(evidence)

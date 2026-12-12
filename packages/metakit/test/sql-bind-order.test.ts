@@ -6,15 +6,15 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Num, Ord, Path } from 'metakit'
-import * as Relation from 'metakit/relation'
-import * as Sql from 'metakit/sql'
+import { Bool, Eq, Num, Ord, Path } from '@doeixd/metakit'
+import * as Relation from '@doeixd/metakit/relation'
+import * as Sql from '@doeixd/metakit/sql'
 
 const Owner = Schema.Struct({ id: Schema.String })
 const Line = Schema.Struct({
   id: Schema.String,
   owner: Schema.String,
-  amount: Schema.Int,
+  amount: Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 })),
   units: Schema.Int,
 })
 const Lines = Relation.make('Line.owner', Line)
@@ -29,10 +29,10 @@ db.exec(`INSERT INTO "owners" VALUES ('o1'), ('o2')`)
 // o1: one line passes the filter (10 + 5 = 15). o2: none passes.
 db.exec(`INSERT INTO "lines" VALUES ('l1', 'o1', 10, 3), ('l2', 'o1', 1, 1), ('l3', 'o2', 10, 1)`)
 
-const options = {
-  dialect: 'sqlite' as const,
+const options: Sql.SqlOptions = {
+  dialect: 'sqlite',
   table: 'owners',
-  relations: { 'Line.owner': { table: 'lines', foreignKey: 'owner' } },
+  relations: [[Lines, { table: 'lines', foreignKey: 'owner' }]],
 }
 
 const total = Relation.sum(
@@ -41,7 +41,7 @@ const total = Relation.sum(
   each => Num.add(each.amount, 5),
   each => Ord.gte(each.units, 2),
 )
-const predicate = Eq.is(total, 15)
+const predicate = Eq.equals(total, 15)
 const surrounded = Bool.and(Eq.is(row.id, 'o1'), predicate)
 
 const found = (query: typeof predicate): ReadonlyArray<unknown> => {

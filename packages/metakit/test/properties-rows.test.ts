@@ -4,8 +4,16 @@
  */
 import { Struct } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { foldProperties, writeProperties } from 'metakit'
-import * as Conformance from 'metakit/conformance'
+import {
+  anyFold,
+  countFold,
+  everyFold,
+  foldProperties,
+  minFold,
+  sumFold,
+  writeProperties,
+} from '@doeixd/metakit'
+import * as Conformance from '@doeixd/metakit/conformance'
 
 describe('foldProperties', () => {
   const reports = Conformance.checkAllFoldProperties()
@@ -24,19 +32,19 @@ describe('foldProperties', () => {
 
   it.each([
     // Doubles round: 0.5 + MAX is not MAX + 0.5 as a running total.
-    ['sum commutative over every value', 'sum', { commutative: { over: 'all' } }],
-    ['sum invertible over every value', 'sum', { from: 'num.add', invertible: { over: 'all' } }],
-    ['count monotone down', 'count', { monotone: 'down' }],
-    ['every monotone up', 'every', { monotone: 'up' }],
-    ['any absorbing in a failure', 'any', { absorbing: { value: false, result: false } }],
-    ['every absorbing in a pass', 'every', { absorbing: { value: true, result: true } }],
-    ['count identity 1', 'count', { identity: { value: 1 } }],
+    ['sum commutative over every value', sumFold, { commutative: { over: 'all' } }],
+    ['sum invertible over every value', sumFold, { from: 'num.add', invertible: { over: 'all' } }],
+    ['count monotone down', countFold, { monotone: 'down' }],
+    ['every monotone up', everyFold, { monotone: 'up' }],
+    ['any absorbing in a failure', anyFold, { absorbing: { value: false, result: false } }],
+    ['every absorbing in a pass', everyFold, { absorbing: { value: true, result: true } }],
+    ['count identity 1', countFold, { identity: { value: 1 } }],
     [
       'sum associative over integers with refusals',
-      'sum',
+      sumFold,
       { from: 'num.add', associative: { over: 'integers', unlessRefused: false } },
     ],
-    ['min invertible', 'min', { from: 'num.add', invertible: { over: 'integers' } }],
+    ['min invertible', minFold, { from: 'num.add', invertible: { over: 'integers' } }],
   ] as const)('a false declaration is caught: %s', (_, fold, properties) => {
     expect(Conformance.checkFoldProperties(fold, properties).ok).toBe(false)
   })
@@ -68,13 +76,14 @@ describe('writeProperties', () => {
       'set',
       'combine',
       'insert',
-      'remove',
       'removeWhere',
       'patch',
       'patchWhere',
       'include',
       'exclude',
       'move',
+      'replace',
+      'setAt',
     ])
   })
 
@@ -82,13 +91,14 @@ describe('writeProperties', () => {
     'set',
     'combine',
     'insert',
-    'remove',
     'removeWhere',
     'patch',
     'patchWhere',
     'include',
     'exclude',
     'move',
+    'replace',
+    'setAt',
   ] as const)('checks a write of %s run twice against once', way => {
     expect(writeProperties[way].idempotent).toBeDefined()
     const report = Conformance.checkWriteProperties(way, writeProperties[way])

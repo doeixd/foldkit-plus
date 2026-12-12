@@ -44,9 +44,9 @@ export default [
     edits: [
       {
         file,
-        find: "      case 'Loading':\n      case 'NotFound':\n        return data",
+        find: "    case 'Loading':\n    case 'NotFound':\n      return data",
         replace:
-          "      case 'Loading':\n        return data\n      case 'NotFound':\n        return { _tag: 'Loading' }",
+          "    case 'Loading':\n      return data\n    case 'NotFound':\n      return { _tag: 'Loading' }",
       },
     ],
     tests,

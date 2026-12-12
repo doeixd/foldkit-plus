@@ -4,25 +4,25 @@
  *
  * Replicas converge by replaying the server's order, so a replica's
  * optimistic result can be rebased: its own Message, shown at once, is
- * replayed after one it did not know of. From `Transition.commutes`, a rebase
+ * replayed after one it did not know of. From `Pairs.commutes`, a rebase
  * of two durable Messages that commute changes nothing a replica showed;
  * where they may not, it possibly does, and a two-replica walk in both orders
- * is owed. From `Transition.idempotent`, an immediate back-to-back copy of a
+ * is owed. From `Pairs.idempotent`, an immediate back-to-back copy of a
  * durable Message changes nothing when its writes are idempotent (`harmless`);
  * otherwise (`removed by id`) even an immediate copy would count twice. In both
  * cases, a copy delivered later after another write relies on id deduplication
  * (the replica drops an operation it holds committed, and the journal commits
  * an id once) unless the Message also commutes with every durable Message.
  *
- * `settleConvergence` declares what is owed in the registry of `metakit/temporal` and
- * runs the walks the caller supplies: the walks need the application's
+ * `settleConvergence` runs the walks the caller supplies and returns what is
+ * owed and shown as `@doeixd/metakit/temporal` evidence: the walks need the application's
  * replica and journal, which this module does not know. Development and test
  * only; no page imports it.
  */
-import { Transition, Verdict } from 'metakit'
-import type { Machine } from 'metakit/machine'
-import * as Pairs from 'metakit/pairs'
-import * as Temporal from 'metakit/temporal'
+import { Transition, Verdict, type Expr } from '@doeixd/metakit'
+import type { ArmOf, Machine } from '@doeixd/metakit/machine'
+import * as Pairs from '@doeixd/metakit/pairs'
+import * as Temporal from '@doeixd/metakit/temporal'
 
 type AnyTransition = Transition.Transition<unknown, unknown, unknown, unknown>
 
@@ -30,7 +30,7 @@ type AnyTransition = Transition.Transition<unknown, unknown, unknown, unknown>
 export interface RebasePair<Tag extends string = string> {
   readonly name: `${Tag}/${Tag}`
   readonly over: readonly [Tag, Tag]
-  /** `never` where `Transition.commutes` is true; `possible` where it does not decide. */
+  /** `never` where `Pairs.commutes` is true; `possible` where it does not decide. */
   readonly rebase: 'never' | 'possible'
   /** For `never` the rule that decided it; for `possible` why `commutes` does not. */
   readonly why: string
@@ -50,27 +50,42 @@ export interface Convergence<Tag extends string = string> {
   readonly redelivery: ReadonlyArray<Redelivery<Tag>>
 }
 
+/** The tag of `arm`, checked by identity to be one of `machine.transitions`. */
+const armTag = <Tag extends string>(
+  machine: { readonly transitions: Readonly<Record<string, unknown>> },
+  arm: { readonly name: Tag },
+): Tag => {
+  if (!Object.hasOwn(machine.transitions, arm.name) || machine.transitions[arm.name] !== arm) {
+    throw new Error(
+      `[foldkit-sync] convergence: "${String(arm.name)}" is not an arm of this machine; take it from machine.transitions`,
+    )
+  }
+  return arm.name
+}
+
 /**
- * Read `machine`'s durable `tags`: for each overlapping pair whether a rebase
- * can change what a replica showed, and for each Message what its copy needs.
+ * Read `machine`'s durable Messages, given as its arms (`machine.transitions.Add`):
+ * for each overlapping pair whether a rebase can change what a replica showed,
+ * and for each Message what its copy needs. The result is keyed by tag. An arm
+ * of another machine throws. `options` are what `Pairs.commutes` and
+ * `Pairs.idempotent` take: a `combine` is read from its operation's claims only
+ * under a rewrite policy (`Expr.RewritePolicy.verified` with what
+ * `checkOperation` returned).
  */
 export const convergence = <
   State,
   Transitions extends Readonly<Record<string, unknown>>,
-  const Tag extends keyof Transitions & string,
+  Arm extends ArmOf<Transitions>,
 >(
   machine: Machine<State, Transitions>,
-  tags: ReadonlyArray<Tag>,
-): Convergence<Tag> => {
-  const unique = [...new Set(tags)]
-  for (const tag of unique) {
-    if (!Object.hasOwn(machine.transitions, tag)) {
-      throw new Error(`[foldkit-sync] convergence: the machine declares no transition "${tag}"`)
-    }
-  }
+  durableArms: ReadonlyArray<Arm>,
+  options?: Expr.ReaderOptions,
+): Convergence<Arm['name']> => {
+  type Tag = Arm['name']
+  const unique = [...new Set(durableArms.map(arm => armTag(machine, arm)))]
   const durable = new Set<string>(unique)
   return {
-    pairs: Pairs.pairs(machine)
+    pairs: Pairs.pairs(machine, options)
       .filter(({ over }) => over.every(tag => durable.has(tag)))
       .map(({ name, over, verdict, why }) => ({
         name: name as `${Tag}/${Tag}`,
@@ -80,13 +95,16 @@ export const convergence = <
       })),
     redelivery: unique.map((tag): Redelivery<Tag> => {
       const transition = machine.transitions[tag] as AnyTransition
-      const verdict = Transition.idempotent(transition)
+      const verdict = Pairs.idempotent(transition, options)
       return Verdict.match<never, Redelivery<Tag>>(verdict, {
-        True: () => ({
-          tag,
-          copy: 'harmless' as const,
-          why: `every way of writing it is idempotent: ${[...new Set(transition.writes.map(({ way }) => way._tag))].join(', ') || 'it writes nothing'}`,
-        }),
+        True: () => {
+          const ways = new Set(transition.writes.map(write => Transition.wayOf(write)._tag))
+          return {
+            tag,
+            copy: 'harmless',
+            why: `every way of writing it is idempotent: ${[...ways].join(', ') || 'it writes nothing'}`,
+          }
+        },
         False: () => ({ tag, copy: 'removed by id' as const, why: 'a witness shows it is not' }),
         Unknown: ({ reason }) => ({ tag, copy: 'removed by id' as const, why: reason }),
       })
@@ -100,9 +118,7 @@ export interface PairWalk {
   readonly orderMatters: boolean
 }
 
-export interface SettleOptions<Tag extends string> extends Temporal.Scope {
-  /** The registry the obligations go into: the shared one unless given. */
-  readonly registry?: Temporal.Registry
+export interface SettleOptions<Tag extends string> extends Temporal.Scope, Expr.ReaderOptions {
   /**
    * The two-replica walk of one pair, both orders. `rebase` says what the
    * declaration claims: for `never` the walk must find one document whichever
@@ -114,8 +130,8 @@ export interface SettleOptions<Tag extends string> extends Temporal.Scope {
 }
 
 /**
- * Declare what `convergence` owes and discharge it with the walks given. A
- * pair that `never` rebases is a decision checked by its walk, refuted if the
+ * What `convergence` owes, discharged with the walks given, as evidence for
+ * `Temporal.report`. A pair that `never` rebases is a decision checked by its walk, refuted if the
  * order changed the document. A pair that `possible` rebases is an obligation
  * a walk that converged discharges, answering `order-matters` where the two
  * orders left different documents on replicas that still agreed. A walk that
@@ -125,16 +141,16 @@ export interface SettleOptions<Tag extends string> extends Temporal.Scope {
 export const settleConvergence = async <
   State,
   Transitions extends Readonly<Record<string, unknown>>,
-  const Tag extends keyof Transitions & string,
+  Arm extends ArmOf<Transitions>,
 >(
   machine: Machine<State, Transitions>,
-  tags: ReadonlyArray<Tag>,
-  options: SettleOptions<Tag>,
-): Promise<Convergence<Tag>> => {
-  const registry = options.registry ?? Temporal.registry
-  const read = convergence(machine, tags)
+  durableArms: ReadonlyArray<Arm>,
+  options: SettleOptions<NoInfer<Arm['name']>>,
+): Promise<Temporal.Evidence> => {
+  type Tag = Arm['name']
+  const read = convergence(machine, durableArms, options)
   const rebasing = (pair: RebasePair<Tag>) => `rebase ${pair.name}`
-  registry.declare(options, [
+  const owed = [
     ...read.pairs
       .filter(({ rebase }) => rebase === 'possible')
       .map(pair =>
@@ -151,11 +167,13 @@ export const settleConvergence = async <
         over: [tag],
       }),
     ),
-  ])
+  ]
+  const discharges: Array<Temporal.Discharge> = []
+  const decided: Array<{ name: string; reason: string; checked: Temporal.WalkResult }> = []
   for (const pair of read.pairs) {
     const { result, orderMatters } = await options.walkPair(pair.over, pair.rebase)
     if (pair.rebase === 'possible') {
-      registry.record(options, {
+      discharges.push({
         obligation: rebasing(pair),
         result,
         // Only a walk whose replicas converged answers; `Broken` is a divergence and stays open.
@@ -164,7 +182,7 @@ export const settleConvergence = async <
           : {}),
       })
     } else {
-      registry.decide(options, {
+      decided.push({
         name: rebasing(pair),
         reason: pair.why,
         // A decided pair whose two orders differ is a wrong decision, whatever the walk's own verdict.
@@ -181,10 +199,10 @@ export const settleConvergence = async <
     }
   }
   for (const { tag, copy } of read.redelivery) {
-    registry.record(options, {
+    discharges.push({
       obligation: `redelivery ${tag}`,
       result: await options.walkRedelivery(tag, copy),
     })
   }
-  return read
+  return Temporal.evidence(options, { owed, discharges, decided })
 }

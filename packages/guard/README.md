@@ -23,7 +23,7 @@ A guard set splits every rule into two parts so shared domain code stays safe
 in the browser:
 
 - A **principal guard** is declared by name in shared code, while its body
-  lives only on the server (`G.implement`), keeping server-only role or
+  lives only on the server (`GuardPolicy.implement`), keeping server-only role or
   membership lookups out of the client bundle.
 - A **row guard** is an `Expr` over one Entity's fields and the principal's
   fields. Because it is pure data, the SQL compiler and in-memory evaluator both
@@ -33,7 +33,7 @@ in the browser:
 | --- | --- |
 | Who is asking | Your authentication layer, provided as `G.Principal` |
 | Who may do what | The guard set, declared once in shared domain code |
-| Principal guard bodies | `G.implement`, on the server only |
+| Principal guard bodies | `GuardPolicy.implement`, on the server only |
 | Which rows a read returns | Each binding's `visible`, compiled from the rules |
 | Server enforcement | Subpaths for `foldkit-remote-server`, `-drizzle`, and `foldkit-sync` |
 | Client button and lock hints | The server's `may` answer, foreseen locally for pending writes |
@@ -52,7 +52,7 @@ guarded row.
 ## How a rule is enforced across your app
 
 Shared domain code declares the rules with `Guards.declare` and attaches them to
-Entities with `Guards.attach`. On the server, `G.implement` supplies the
+Entities with `Guards.attach`. On the server, `GuardPolicy.implement` (from `foldkit-guard/policy`) supplies the
 principal guard bodies to produce a `Policy`. Every seam enforces that same
 `Policy`:
 
@@ -92,6 +92,7 @@ This declares a `Todo` entity with three guards (`isAdmin`, `isOwner`,
 import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 
 const User = Schema.Struct({
   id: Schema.String,
@@ -109,7 +110,7 @@ const G = Guards.declare('Todos', User, guard => ({
   inProject: guard.row(TodoFields, p => Expr.in(TodoFields.fields.projectId, p.projectIds)),
 }), { key: user => user.id, unguarded: 'deny' })
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 
@@ -127,9 +128,9 @@ Ada owns `t1`, so `decide('ada')` returns `true`; Bo's ID differs from
 - `Guards.declare` builds each row guard's predicate once using placeholders
   (`p.id` stands for `principal.id`) and rejects predicates over another Entity
   or direct JavaScript branching on placeholders at compile time.
-- `G.implement` supplies the body for every principal guard (missing or extra
+- `GuardPolicy.implement(G, bodies)` supplies the body for every principal guard (missing or extra
   keys fail typechecking and runtime validation). Pass `{ operators }` as a
-  second argument when row guards call custom primitive operators (defaults to
+  third argument when row guards call custom primitive operators (defaults to
   `Operators.kernel`).
 - `Policy.decide` returns an `Effect` yielding `true`, `false`, or
   `{ allowed: false, reason }`. Anonymous visitors pass `Option.none()` and
@@ -333,13 +334,14 @@ context in the principal:
 
 ```ts
 import { Context } from 'effect'
+import { GuardPolicy } from 'foldkit-guard/policy'
 
 class Memberships extends Context.Service<
   Memberships,
   { readonly admins: ReadonlyArray<string> }
 >()('app/Memberships') {}
 
-const Checked = G.implement({
+const Checked = GuardPolicy.implement(G, {
   isAdmin: principal =>
     Effect.map(Memberships, ({ admins }) =>
       Option.exists(principal, user => admins.includes(user.id)),

@@ -7,16 +7,17 @@ import { pathToFileURL } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
-import { integer, pgTable, text } from 'drizzle-orm/pg-core'
+import { boolean, integer, pgTable, text } from 'drizzle-orm/pg-core'
 import { Effect, Option, Result, Schema } from 'effect'
-import { Eq, Expr, Num, Path, Transition } from 'metakit'
-import * as Rows from 'metakit/aggregates'
-import { CalendarDay, Money, OrderedEnum } from 'metakit/domain'
-import * as Drizzle from 'metakit/drizzle'
-import * as Graph from 'metakit/graph'
-import * as Inspect from 'metakit/inspect'
-import * as Machine from 'metakit/machine'
-import * as Prove from 'metakit/prove'
+import { Eq, Expr, Num, Path, Transition } from '@doeixd/metakit'
+import * as Rows from '@doeixd/metakit/aggregates'
+import { CalendarDay, Money, OrderedEnum } from '@doeixd/metakit/domain'
+import * as Drizzle from '@doeixd/metakit/drizzle'
+import * as Graph from '@doeixd/metakit/graph'
+import { queryReadiness } from '@doeixd/metakit/graph/readiness'
+import * as Inspect from '@doeixd/metakit/inspect'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Prove from '@doeixd/metakit/prove'
 
 // 1. Domain model: currency-safe Money, timezone-free CalendarDay, OrderedEnum,
 //    and inspectable invariants attached directly to the Effect Schema.
@@ -88,32 +89,42 @@ export const accountsTable = pgTable('accounts', {
   balance: integer('balance').notNull(),
   reserved: integer('reserved').notNull(),
   status: text('status').notNull(),
+  tier: text('tier').notNull(),
+  openedOn: text('opened_on').notNull(),
+  promoEnabled: boolean('promo_enabled').notNull(),
 })
 
 export const runDemo = async () => {
   // 1. Runtime state machine + affordances + incremental aggregate
   const initial: Account = {
     id: 'acct_1',
-    balance: Money.minor('USD', 50_000),
-    reserved: Money.minor('USD', 10_000),
+    balance: Money.minor(Usd, 50_000),
+    reserved: Money.minor(Usd, 10_000),
     status: 'open',
     tier: 'pro',
     openedOn: CalendarDay.parseIsoUnsafe('2026-01-15'),
     promoEnabled: false,
   }
 
-  const [afterWithdraw, emitted] = AccountMachine.update(initial, {
+  const [afterWithdraw, emitted] = Machine.update(AccountMachine, initial, {
     _tag: 'Withdraw',
-    input: { amount: Money.minor('USD', 15_000) },
+    input: { amount: Money.minor(Usd, 15_000) },
   })
   const openAffordances = Machine.affordances(AccountMachine, afterWithdraw)
-  const [afterFreeze] = AccountMachine.update(afterWithdraw, { _tag: 'Freeze', input: {} })
+  const [afterFreeze] = Machine.update(AccountMachine, afterWithdraw, {
+    _tag: 'Freeze',
+    input: {},
+  })
   const frozenAffordances = Machine.affordances(AccountMachine, afterFreeze)
 
   // O(1) incremental sum over a ledger
   const ledgerSum = Rows.sum(Schema.Struct({ delta: Schema.Int }), $ => $.delta)
-  const initialSum = ledgerSum.evaluate([{ delta: 50_000 }])
-  const totalBalance = initialSum + ledgerSum.insertDelta({ delta: -15_000 })
+  const initialSum = Rows.evaluate(ledgerSum, [{ delta: 50_000 }])
+  const totalBalance = Rows.apply(
+    ledgerSum,
+    initialSum,
+    Rows.insertDelta(ledgerSum, { delta: -15_000 }),
+  )
 
   // 2. Static dependency graph, SSR pruning, and dependent-query readiness
   const $ = Path.from(Account)
@@ -131,28 +142,42 @@ export const runDemo = async () => {
     ({ row, params }) =>
       Expr.all(Eq.is(row.status, 'open'), Num.gte(row.balance, params.minBalance)),
   )
-  const notReady = Graph.queryReadiness(query, {})
-  const ready = Graph.queryReadiness(query, { params: { minBalance: 20_000 } })
+  const notReady = queryReadiness(query, {})
+  const ready = queryReadiness(query, { params: { minBalance: 20_000 } })
 
   // 3. Live PGlite + Drizzle CHECK / WHERE / UPDATE from the same rules
   const pg = new PGlite()
   const db = drizzle({ client: pg })
   const check = Result.getOrThrow(Drizzle.toCheck(Account, accountsTable))
   await db.execute(
-    sql`CREATE TABLE accounts (id text PRIMARY KEY, balance integer NOT NULL, reserved integer NOT NULL, status text NOT NULL, CHECK (${check}))`,
+    sql`CREATE TABLE accounts (id text PRIMARY KEY, balance integer NOT NULL, reserved integer NOT NULL, status text NOT NULL, tier text NOT NULL, opened_on text NOT NULL, promo_enabled boolean NOT NULL, CHECK (${check}))`,
   )
   await db.insert(accountsTable).values([
-    { id: 'acct_1', balance: 50_000, reserved: 10_000, status: 'open' },
-    { id: 'acct_2', balance: 5_000, reserved: 0, status: 'frozen' },
+    {
+      id: 'acct_1',
+      balance: 50_000,
+      reserved: 10_000,
+      status: 'open',
+      tier: 'pro',
+      openedOn: '2026-01-15',
+      promoEnabled: false,
+    },
+    {
+      id: 'acct_2',
+      balance: 5_000,
+      reserved: 0,
+      status: 'frozen',
+      tier: 'free',
+      openedOn: '2026-02-01',
+      promoEnabled: false,
+    },
   ])
 
-  const openHighWhere = Result.getOrThrow(
-    Drizzle.toWhere(ready.residual, accountsTable, { rowPrefix: ['row'] }),
-  )
+  const openHighWhere = Result.getOrThrow(Drizzle.toWhere(ready.residual, accountsTable))
   const matchingRows = await db.select().from(accountsTable).where(openHighWhere)
 
   const updateSet = Result.getOrThrow(
-    Drizzle.toUpdate(Withdraw, { amount: Money.minor('USD', 15_000) }, accountsTable),
+    Drizzle.toUpdate(Withdraw, { amount: Money.minor(Usd, 15_000) }, accountsTable),
   )
   await db
     .update(accountsTable)
@@ -167,7 +192,9 @@ export const runDemo = async () => {
 
   // 5. Tier 3 Zone proof + Tier 4 Z3 refutation with structured witness
   const validProof = await Effect.runPromise(
-    Prove.machine(AccountMachine, { pin: ['Withdraw', 'Freeze'] }),
+    Prove.machine(AccountMachine, {
+      pin: [AccountMachine.transitions.Withdraw, AccountMachine.transitions.Freeze],
+    }),
   )
   const buggyProof = await Effect.runPromise(Prove.machine(BuggyMachine))
 

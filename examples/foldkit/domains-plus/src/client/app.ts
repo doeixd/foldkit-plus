@@ -13,10 +13,10 @@ import { modifyFields } from 'foldkit/struct'
 import type * as Update from 'foldkit/update'
 import { Url, toString as urlToString } from 'foldkit/url'
 import { Bundle } from 'foldkit-bundle'
-import { Mirror } from 'foldkit-mirror'
+import { cookieMirror, urlMirror } from 'foldkit-mirror'
 import { ListboxView, Sheet, WindowList } from 'foldkit-mixins-ui'
 import { Remote, RemoteData, RemotePolicy, entityKey, type RemoteClient } from 'foldkit-remote'
-import { SSR } from 'foldkit-ssr/client'
+import { plan as resumePlan } from 'foldkit-ssr/client'
 import { Projection, Surface } from 'foldkit-surface'
 import { Declared } from 'foldkit-surface/declared'
 import { domainsForeign, makeDomainsMachine, type DomainsMachine } from './machine.js'
@@ -421,7 +421,7 @@ export const App = Surface.application({ Model, Message })
  * same keys from its search form and its paging links, and the server reads
  * them here.
  */
-export const SearchInUrl = Mirror.url(App, {
+export const SearchInUrl = urlMirror(App, {
   name: 'search',
   fields: [
     App.model.query,
@@ -451,7 +451,7 @@ export const SearchInUrl = Mirror.url(App, {
  * shows the cart either way. It keeps the names alone, which the server
  * prices again (`Cart.CartCookie`).
  */
-export const CartInCookie = Mirror.cookie(App, {
+export const CartInCookie = cookieMirror(App, {
   name: 'cart',
   fields: [App.model.cart],
   keys: { cart: { codec: Cart.CartCookie } },
@@ -459,7 +459,7 @@ export const CartInCookie = Mirror.cookie(App, {
 })
 
 /** The prices, a server's facts read by name and kept in the Model. */
-export const Data = Remote.make({
+export const Data = Remote.makeDomain({
   model: App.model.remote,
   entities: [Domain],
   // Nothing here writes, so nothing is predicted; `Trace.run` refuses a domain without it (#368).
@@ -735,7 +735,7 @@ const loaderBuild =
  * does not carry it; the cart's cookie holds names only, which the server
  * prices, so the cart crosses.
  */
-export const plan = SSR.plan(
+export const plan = resumePlan(
   { owner: App.owner, Message, initial: empty },
   {
     id: 'domains',

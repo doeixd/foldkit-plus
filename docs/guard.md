@@ -14,6 +14,7 @@ This example defines a `Note` table, declares an admin check and an author check
 import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 
 const User = Schema.Struct({ id: Schema.String, role: Schema.Literals(['admin', 'member']) })
 const NoteFields = Entity.define(
@@ -31,7 +32,7 @@ const G = Guards.declare(
   { key: user => user.id, unguarded: 'deny' },
 )
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 
@@ -50,9 +51,9 @@ Here is what each part does:
 
 - **`Entity.define`** creates a typed table definition; `NoteFields.fields` exposes typed references to its columns.
 - **`Guards.declare`** registers a named guard set (`'Notes'`). `key` extracts a stable user ID for cache scoping, and `unguarded: 'deny'` closes any action you omit (use `'allow'` for open-by-default).
-- **`guard.principal()`** declares a server-only check by name. Its function lives in `G.implement`, so your role logic stays out of browser bundles.
+- **`guard.principal()`** declares a server-only check by name. Its function lives in `GuardPolicy.implement`, so your role logic stays out of browser bundles.
 - **`guard.row(NoteFields, user => ...)`** builds a frozen expression tree (`Expr`) instead of a runtime callback. At declaration time `user.id` is an input placeholder (not a real user), so both SQL compilers and in-memory evaluators can inspect `Expr.eq(...)`.
-- **`Policy`** is the executable server half. `G.implement` requires a body for every principal guard (receiving `Option<User>`, none for visitors) and rejects missing or extra keys in TypeScript.
+- **`Policy`** is the executable server half. `GuardPolicy.implement(G, bodies)` (from `foldkit-guard/policy`) requires a body for every principal guard (receiving `Option<User>`, none for visitors) and rejects missing or extra keys in TypeScript.
 - **`Policy.decide`** tests one guard against a principal, an action name (`'Read'`, `'Create'`, `'Update'`, `'Delete'`, or a custom name), and an optional row.
 
 ## How a request is decided in two steps
@@ -230,7 +231,7 @@ Every other Foldkit Plus package enforces the same attached rules through its ow
 | AI agents | `foldkit-guard/agent` | Gates tool visibility and dispatch on `may` (`GuardAgent.available`, `authorize`). |
 | File uploads | `foldkit-guard/media` | Checks principal guards on upload routes (`GuardMedia.uploadPolicy`). |
 
-`may` is always a client hint. The browser never receives `G.implement`, and the server ignores client `may` values and re-checks every write when it commits.
+`may` is always a client hint. The browser never receives `GuardPolicy.implement`, and the server ignores client `may` values and re-checks every write when it commits.
 
 ## How Guard, Expressions, and Laws act like a constraint solver
 

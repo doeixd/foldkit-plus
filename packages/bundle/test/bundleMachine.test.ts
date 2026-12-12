@@ -5,8 +5,9 @@
  */
 import { Option, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
-import { Num, Ord, Transition } from 'metakit'
-import * as Machine from 'metakit/machine'
+import { Num, Ord, Transition } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
+import * as Machine from '@doeixd/metakit/machine'
 import { describe, expect, it } from 'vitest'
 import { Bundle, Link } from '../src/index.js'
 
@@ -120,14 +121,16 @@ describe('placement machine lifting', () => {
 
   it('lifts transitions at the link path so stepping updates the parent field and reads/writes its footprint', () => {
     const ParentMachine = makeParentMachine()
-    expect(ParentMachine.footprints.CounterIncremented.writes).toEqual([['counter', 'count']])
+    expect(Graph.footprints(ParentMachine).CounterIncremented.writes.must).toEqual([
+      ['state', 'counter', 'count'],
+    ])
 
     const initial: ParentModel = {
       title: 'Home',
       counter: { count: 2 },
       maybe: Option.none(),
     }
-    const [next] = ParentMachine.update(initial, {
+    const [next] = Machine.update(ParentMachine, initial, {
       _tag: 'CounterIncremented',
       input: CounterMessage.Incremented({ by: 3 }),
     })
@@ -146,13 +149,13 @@ describe('placement machine lifting', () => {
       counter: { count: 0 },
       maybe: Option.none(),
     }
-    const [afterRefused] = ParentMachine.update(zero, {
+    const [afterRefused] = Machine.update(ParentMachine, zero, {
       _tag: 'CounterDecrementedPositive',
       input: CounterMessage.DecrementedPositive(),
     })
     expect(afterRefused).toBe(zero)
 
-    const [afterSameSet] = ParentMachine.update(zero, {
+    const [afterSameSet] = Machine.update(ParentMachine, zero, {
       _tag: 'CounterSetCount',
       input: CounterMessage.SetCount({ value: 0 }),
     })
@@ -175,7 +178,7 @@ describe('placement machine lifting', () => {
       counter: { count: 0 },
       maybe: Option.none(),
     }
-    const [afterAbsent] = OptionalParent.update(absent, {
+    const [afterAbsent] = Machine.update(OptionalParent, absent, {
       _tag: 'MaybeIncremented',
       input: CounterMessage.Incremented({ by: 1 }),
     })
@@ -194,7 +197,7 @@ describe('placement machine lifting', () => {
       },
     })
     const initial = Composed.placements.initial({ title: 'App' }).model
-    const [updated] = ComposedMachine.update(initial, {
+    const [updated] = Machine.update(ComposedMachine, initial, {
       _tag: 'CounterIncremented',
       input: CounterMessage.Incremented({ by: 4 }),
     })
@@ -216,7 +219,7 @@ describe('placement machine lifting', () => {
     const outerStart: OuterModel = {
       nested: { title: 'Deep', counter: { count: 1 }, maybe: Option.none() },
     }
-    const [outerNext] = OuterMachine.update(outerStart, {
+    const [outerNext] = Machine.update(OuterMachine, outerStart, {
       _tag: 'NestedIncremented',
       input: CounterMessage.Incremented({ by: 6 }),
     })

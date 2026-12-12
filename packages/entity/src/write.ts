@@ -14,8 +14,10 @@
  * Entity having a field does not mean anyone may set it.
  */
 import { Data, Effect, Match, Option, Schema, SchemaAST } from 'effect'
-import { Node, Num, Str } from 'metakit'
-import { evalNode } from 'metakit/build'
+import { Node } from '@doeixd/metakit'
+import * as Num from '@doeixd/metakit/num'
+import * as Str from '@doeixd/metakit/str'
+import { evalNode } from '@doeixd/metakit/build'
 import type {
   AnyEntity,
   EntityMember,
@@ -64,6 +66,7 @@ import type { ContextValue } from './sets.js'
 import { Steps, steps } from './enumerate.js'
 import { Footprint } from './footprint.js'
 import { inState, localTo, type AnyRefinement, type RefinementOf } from './refine.js'
+import * as WriteMembers from './writeMembers.js'
 
 type AnyField = EntityField<string, string, Schema.Constraint>
 type OneRelation = EntityRelation<string, string, AnyEntity, 'one', boolean>
@@ -303,8 +306,45 @@ interface DeleteWrite {
   ): Write<E, Fields, 'Delete'>
 }
 
+/**
+ * Sets, on the row whose id is the input's `id` key, every field the input
+ * maps a key to. `expect` names the key holding the revision the row was
+ * read at: an interpreter writes only a row still at that revision.
+ *
+ * ```ts
+ * const EditPost = Write.update(EditPostInput, { id: 'id' })
+ * ```
+ *
+ * A key mapped to a `one` relation (`Relation.input`) points the row at the
+ * id it holds. Refused where it is written: an `id` that is not the Entity's
+ * `id` field, a `many` relation or a nested key (not written by an update
+ * yet), or nothing to set.
+ *
+ * `when` is what the row must hold for the update to land, checked where it
+ * commits (`({ input }) => Expr.eq(Post.fields.status, 'draft')`); a row it
+ * does not hold of is refused as unmet. `from: Draft` (an `Entity.refine`
+ * state) joins that state's predicate to it.
+ *
+ * `becomes: Published` says every row it can start from is in that state
+ * once it lands. It is proved where the write is declared, by enumerating
+ * those rows over finite fields: one it leaves outside throws, naming it.
+ * One enumeration cannot decide (`becomes: InStock` over an increment) is
+ * the write's postcondition, `ensures`: each writer judges it where the
+ * write commits and refuses a row it leaves outside as `Invalid`.
+ *
+ * `increment: { stock: 'quantity' }` adds an unmapped number input to a
+ * field where it commits, and `decrement: { balance: 'amount' }` takes one
+ * away; neither is idempotent, so a retry needs `expect` or a ledger. A field
+ * moved by both, or also set or computed, is refused.
+ *
+ * `compute` sets a field to what an expression comes to over the row before
+ * the write and the input, run where it commits
+ * (`{ label: ({ row }) => concat(row.title, ' draft') }`). It is refused for
+ * a field another key writes, an expression over the row after the write or
+ * another Entity, or one of a kind the field does not store.
+ */
 // `declared` sets `when` exactly when `when` or `from` is given, which is what the overloads say.
-const update: UpdateWrite = (
+export const update: UpdateWrite = (
   input: EntityInput<AnyEntity, any, any>,
   options: UpdateOptions<AnyEntity, any> & StateOptions<AnyEntity>,
 ) =>
@@ -317,7 +357,14 @@ const update: UpdateWrite = (
     ),
   ) as never
 
-const remove: DeleteWrite = (
+/**
+ * `Write.delete`: deletes the row whose id is the input's `id` key, only while
+ * it is still at the revision `expect` names, when it names one. It sets
+ * nothing, so a key mapped to a member is refused where it is written. A row
+ * already gone (a retry) is gone. `when`, as an update's, is what the row must
+ * hold.
+ */
+export const remove: DeleteWrite = (
   input: EntityInput<AnyEntity, any, any>,
   options: RowOptions<any> & { readonly from?: RefinementOf<AnyEntity> | undefined },
 ) => {
@@ -1039,338 +1086,294 @@ const settingSomething = <
 
 /** Every member a write may change, by key: `Write.writes`, and the revision it expects, which it moves on. */
 export const writtenKeys = (write: AnyWrite): ReadonlyArray<string> => [
-  ...Write.writes(write).map(member => member.key),
+  ...writes(write).map(member => member.key),
   ...(write.expect === undefined ? [] : [write.expect.field.key]),
 ]
 
-export const Write = {
-  /**
-   * Sets, on the row whose id is the input's `id` key, every field the input
-   * maps a key to. `expect` names the key holding the revision the row was
-   * read at: an interpreter writes only a row still at that revision.
-   *
-   * ```ts
-   * const EditPost = Write.update(EditPostInput, { id: 'id' })
-   * ```
-   *
-   * A key mapped to a `one` relation (`Relation.input`) points the row at the
-   * id it holds. Refused where it is written: an `id` that is not the Entity's
-   * `id` field, a `many` relation or a nested key (not written by an update
-   * yet), or nothing to set.
-   *
-   * `when` is what the row must hold for the update to land, checked where it
-   * commits (`({ input }) => Expr.eq(Post.fields.status, 'draft')`); a row it
-   * does not hold of is refused as unmet. `from: Draft` (an `Entity.refine`
-   * state) joins that state's predicate to it.
-   *
-   * `becomes: Published` says every row it can start from is in that state
-   * once it lands. It is proved where the write is declared, by enumerating
-   * those rows over finite fields: one it leaves outside throws, naming it.
-   * One enumeration cannot decide (`becomes: InStock` over an increment) is
-   * the write's postcondition, `ensures`: each writer judges it where the
-   * write commits and refuses a row it leaves outside as `Invalid`.
-   *
-   * `increment: { stock: 'quantity' }` adds an unmapped number input to a
-   * field where it commits, and `decrement: { balance: 'amount' }` takes one
-   * away; neither is idempotent, so a retry needs `expect` or a ledger. A field
-   * moved by both, or also set or computed, is refused.
-   *
-   * `compute` sets a field to what an expression comes to over the row before
-   * the write and the input, run where it commits
-   * (`{ label: ({ row }) => concat(row.title, ' draft') }`). It is refused for
-   * a field another key writes, an expression over the row after the write or
-   * another Entity, or one of a kind the field does not store.
-   */
-  update,
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+// Exported under the interface's name; `export * as` would make the interface's
+// name one the declaration emitter refuses.
+export { WriteMembers as Write }
 
-  /**
-   * Inserts the row whose id is the input's `id` key, an id the client chose,
-   * with every field and `one` relation the input maps a key to. An insert
-   * expects no revision: there is no row to have read. A row already there
-   * under that id (a retry) is left as it is.
-   *
-   * What its Entity sets from the write's context (`Entity.sets`: who asks,
-   * when) it writes too, never from the input: a server fills them, a client
-   * predicts them. An update writes those set `on: 'write'`. `becomes`, as an
-   * update's, is proved over what the insert sets, or else ensured.
-   */
-  insert: <E extends AnyEntity, Fields extends Schema.Struct.Fields>(
-    input: EntityInput<E, Fields, any>,
-    options: { readonly id: keyof Fields & string; readonly becomes?: RefinementOf<E> | undefined },
-  ): Write<E, Fields, 'Insert'> =>
-    becoming(
-      settingSomething(
-        Object.freeze({
-          ...declared('Insert', input, options),
-          context: contextOf(input.entity, 'create'),
-        }),
-      ),
-    ),
-
-  /**
-   * Deletes the row whose id is the input's `id` key, only while it is still at
-   * the revision `expect` names, when it names one. It sets nothing, so a key
-   * mapped to a member is refused where it is written. A row already gone (a
-   * retry) is gone. `when`, as an update's, is what the row must hold.
-   */
-  delete: remove,
-
-  /**
-   * The revision this input says the row was read at, encoded, with its field:
-   * what an interpreter writes only a row still at. None for a write that
-   * expects none.
-   */
-  expected: <Fields extends Schema.Struct.Fields>(
-    write: Write<AnyEntity, Fields>,
-    value: Schema.Struct.Type<Fields>,
-  ): Option.Option<{ readonly field: string; readonly revision: unknown }> =>
-    Option.map(Option.fromUndefinedOr(write.expect), ({ key, field }) => ({
-      field: field.key,
-      revision: encoded(field, (value as Readonly<Record<string, unknown>>)[key]),
-    })),
-
-  /**
-   * The postcondition a write's `becomes` holds it to where it commits, as
-   * the invariant a refusal names (`Refusal.isInvalidBy(refusal,
-   * Write.ensured(Sell.write))`). Throws for a write with none: one with no
-   * `becomes`, or one whose `becomes` was proved where it was declared.
-   */
-  ensured: (write: AnyWrite): Invariant =>
-    Option.getOrElse(write.ensures, () => {
-      throw new Error(
-        `[foldkit-entity] Write.ensured: this write of ${write.input.entity.name} ensures nothing; only a becomes enumeration cannot decide is held where it commits`,
-      )
-    }),
-
-  /** The members any invocation may write: what a query reading none of them cannot be changed by. */
-  writes: (write: AnyWrite): ReadonlyArray<AnyField | OneRelation> => [
-    ...write.sets.map(set => set.field),
-    ...write.increments.map(increment => increment.field),
-    ...write.assignments.map(assignment => assignment.field),
-    ...write.links.map(link => link.relation),
-    ...write.context.map(set => set.member),
-  ],
-
-  /**
-   * What the context sets come to, encoded as the store holds them: each
-   * field's value and each relation's link. A path from the viewer is read
-   * through `read`, one row at a time. `unfilled` names each member there is
-   * no value for: none to read (no reading of the time, a row or field
-   * `read` does not hold), or a null where the member holds none (a visitor,
-   * a viewer of another Entity, a path reaching no row). A server refuses such
-   * a write; a client predicts nothing for the member.
-   */
-  contextValues: <E, R>(
-    write: AnyWrite,
-    by: ExprContext,
-    read: ContextRead<E, R>,
-  ): Effect.Effect<ContextValues, E, R> =>
-    Effect.gen(function* () {
-      const values: Record<string, unknown> = {}
-      const links: Record<string, Option.Option<EntityRef>> = {}
-      const unfilled: Array<string> = []
-      for (const { member, value } of write.context) {
-        const comes: Option.Option<unknown> = yield* matchContext(value, {
-          viewerPath: path =>
-            Effect.map(walked(path, by, read), held =>
-              Held.match(held, {
-                onHeld: some => Option.some<unknown>(some),
-                onUnheld: () => Option.none<unknown>(),
-              }),
-            ),
-          viewer: other => Effect.succeed<Option.Option<unknown>>(contextValue(other, by)),
-          now: other => Effect.succeed<Option.Option<unknown>>(contextValue(other, by)),
-        })
-        if (Option.isNone(comes)) {
-          unfilled.push(member.key)
-        } else {
-          const given = comes.value
-          Match.valueTags(member, {
-            // `Entity.sets` points a relation only at the viewer of its target.
-            Relation: relation => {
-              if (given !== null)
-                put(
-                  links,
-                  relation.key,
-                  Option.some({ entity: relation.target().name, id: String(given) }),
-                )
-              else if (relation.optional) put(links, relation.key, Option.none())
-              else unfilled.push(relation.key)
-            },
-            Field: field => {
-              if (given !== null || holdsNull(field)) put(values, field.key, given)
-              else unfilled.push(field.key)
-            },
-          })
-        }
-      }
-      return { values, links, unfilled }
-    }),
-
-  /** The Entities a write's paths from the viewer read, by name: what a server must have a source of. */
-  contextReads: (write: AnyWrite): ReadonlyArray<string> => [
-    ...new Set(
-      write.context.flatMap(({ value }) => {
-        if (value.term !== 'viewerPath') return []
-        const { viewer, via } = viewerHopOf(value)
-        return [viewer.name, ...via.map(relation => relation.target().name)]
+/**
+ * Inserts the row whose id is the input's `id` key, an id the client chose,
+ * with every field and `one` relation the input maps a key to. An insert
+ * expects no revision: there is no row to have read. A row already there
+ * under that id (a retry) is left as it is.
+ *
+ * What its Entity sets from the write's context (`Entity.sets`: who asks,
+ * when) it writes too, never from the input: a server fills them, a client
+ * predicts them. An update writes those set `on: 'write'`. `becomes`, as an
+ * update's, is proved over what the insert sets, or else ensured.
+ */
+export const insert = <E extends AnyEntity, Fields extends Schema.Struct.Fields>(
+  input: EntityInput<E, Fields, any>,
+  options: { readonly id: keyof Fields & string; readonly becomes?: RefinementOf<E> | undefined },
+): Write<E, Fields, 'Insert'> =>
+  becoming(
+    settingSomething(
+      Object.freeze({
+        ...declared('Insert', input, options),
+        context: contextOf(input.entity, 'create'),
       }),
     ),
-  ],
+  )
 
-  /**
-   * What a write reads and writes of its row, by field key (`Write.reads`,
-   * and `Write.writes` with the revision it expects, which it moves on): what
-   * `Laws.check` judges it by.
-   */
-  footprint: (write: AnyWrite): Footprint =>
-    Footprint.Derived({
-      reads: Write.reads(write).map(field => field.key),
-      writes: writtenKeys(write),
-    }),
+/**
+ * The revision this input says the row was read at, encoded, with its field:
+ * what an interpreter writes only a row still at. None for a write that
+ * expects none.
+ */
+export const expected = <Fields extends Schema.Struct.Fields>(
+  write: Write<AnyEntity, Fields>,
+  value: Schema.Struct.Type<Fields>,
+): Option.Option<{ readonly field: string; readonly revision: unknown }> =>
+  Option.map(Option.fromUndefinedOr(write.expect), ({ key, field }) => ({
+    field: field.key,
+    revision: encoded(field, (value as Readonly<Record<string, unknown>>)[key]),
+  }))
 
-  /**
-   * The fields a write reads from the row it writes: those its `when` reads,
-   * each it increments, each its assignments read, and the revision it
-   * expects. What an interpreter must read, and what a startup check judges
-   * it could disclose.
-   */
-  reads: (write: AnyWrite): ReadonlyArray<AnyField> => {
-    const fields = new Map<string, AnyField>()
-    const add = (field: AnyField) => fields.set(field.key, field)
-    Option.map(write.when, body =>
-      queryDependencies(body).predicate.forEach(field => add(field as unknown as AnyField)),
+/**
+ * The postcondition a write's `becomes` holds it to where it commits, as
+ * the invariant a refusal names (`Refusal.isInvalidBy(refusal,
+ * Write.ensured(Sell.write))`). Throws for a write with none: one with no
+ * `becomes`, or one whose `becomes` was proved where it was declared.
+ */
+export const ensured = (write: AnyWrite): Invariant =>
+  Option.getOrElse(write.ensures, () => {
+    throw new Error(
+      `[foldkit-entity] Write.ensured: this write of ${write.input.entity.name} ensures nothing; only a becomes enumeration cannot decide is held where it commits`,
     )
-    write.increments.forEach(increment => add(increment.field))
-    write.assignments.forEach(assignment =>
-      dependenciesOf(assignment.expr).fields.forEach(field => add(field as unknown as AnyField)),
-    )
-    if (write.expect !== undefined) add(write.expect.field)
-    return [...fields.values()]
-  },
+  })
 
-  /**
-   * The row this input writes and its new values, encoded as the store holds
-   * them: the patch a client shows before the server answers. `keys`, when
-   * given, narrows it to those input keys (what an author changed); the rest of
-   * the input is still the whole, validated value.
-   */
-  bind: <Fields extends Schema.Struct.Fields>(
-    write: Write<AnyEntity, Fields>,
-    value: Schema.Struct.Type<Fields>,
-    keys?: ReadonlyArray<string>,
-  ): BoundWrite => {
-    const input = value as Readonly<Record<string, unknown>>
-    const wanted = keys === undefined ? undefined : new Set(keys)
-    const asked = (key: string) => wanted === undefined || wanted.has(key)
+/** The members any invocation may write: what a query reading none of them cannot be changed by. */
+export const writes = (write: AnyWrite): ReadonlyArray<AnyField | OneRelation> => [
+  ...write.sets.map(set => set.field),
+  ...write.increments.map(increment => increment.field),
+  ...write.assignments.map(assignment => assignment.field),
+  ...write.links.map(link => link.relation),
+  ...write.context.map(set => set.member),
+]
+
+/**
+ * What the context sets come to, encoded as the store holds them: each
+ * field's value and each relation's link. A path from the viewer is read
+ * through `read`, one row at a time. `unfilled` names each member there is
+ * no value for: none to read (no reading of the time, a row or field
+ * `read` does not hold), or a null where the member holds none (a visitor,
+ * a viewer of another Entity, a path reaching no row). A server refuses such
+ * a write; a client predicts nothing for the member.
+ */
+export const contextValues = <E, R>(
+  write: AnyWrite,
+  by: ExprContext,
+  read: ContextRead<E, R>,
+): Effect.Effect<ContextValues, E, R> =>
+  Effect.gen(function* () {
     const values: Record<string, unknown> = {}
-    for (const { key, field } of write.sets) {
-      if (!asked(key)) continue
-      // A key the input leaves out, or an `Option` holding nothing, writes nothing.
-      Option.map(setValue(field, own(input, key)), value => put(values, field.key, value))
-    }
     const links: Record<string, Option.Option<EntityRef>> = {}
-    for (const { key, relation } of write.links) {
-      if (!asked(key)) continue
-      const target = relation.target()
-      put(
-        links,
-        relation.key,
-        Option.map(Option.flatMap(given(own(input, key)), Option.fromNullishOr), id => ({
-          entity: target.name,
-          id: String(encoded(target.fields.id as AnyField, id)),
-        })),
-      )
-    }
-    const increments: Record<string, number> = {}
-    for (const { key, field, direction } of write.increments) {
-      // `keys` names input keys, so an increment is asked for by its amount's key.
-      if (!asked(key)) continue
-      const schema = write.input.schema.fields[key] as unknown as Schema.Codec<unknown, number>
-      Option.map(given(own(input, key)), held => {
-        const amount = Schema.encodeUnknownSync(schema)(held)
-        // A decrement is the amount taken away, `0 - amount` so a zero stays `0`, not `-0`.
-        put(increments, field.key, direction === 'decrement' ? 0 - amount : amount)
-      })
-    }
-    // Every assignment: it reads the row as well as the input, so no key alone asks for it.
-    const assignments: Record<string, Computation> = {}
-    for (const { field, expr } of write.assignments) {
-      put(assignments, field.key, computationOf(write, expr.node, input))
-    }
-    return {
-      entity: write.input.entity.name,
-      id: String(encoded(write.id.field, input[write.id.key])),
-      values,
-      links,
-      increments,
-      assignments,
-    }
-  },
-
-  /**
-   * The fields of the row before it that a bound write's amounts and
-   * assignments read: what to read to work out the row it leaves.
-   */
-  boundReads: (bound: Pick<BoundWrite, 'increments' | 'assignments'>): ReadonlyArray<string> => {
-    const keys = new Set(Object.keys(bound.increments))
-    const walk = (computation: Computation): void =>
-      Computation.$match(computation, {
-        Field: ({ key }) => void keys.add(key),
-        Value: () => undefined,
-        Call: ({ args }) => args.forEach(walk),
-      })
-    Object.values(bound.assignments).forEach(walk)
-    return [...keys]
-  },
-
-  /**
-   * The row a bound write leaves over `row`, the row before it: its values
-   * set, each amount added (a null stays null, as in SQL), and each
-   * assignment computed by `operators` over the row before, all by metakit's
-   * evaluator. `unknown` names each field it could not work out: one `row`
-   * lacks, or holds as no number for an amount, or an assignment calling an
-   * operator the table lacks. That field keeps what `row` holds. The one
-   * computation of this row: a guard judges it, a writer explains a miss with
-   * it, a client predicts it.
-   *
-   * A value the evaluator refuses (a sum past the safe integer range, text
-   * holding a NUL) is a failure, never a write: it throws a
-   * `QueryEvaluateError` carrying the `Refusal`, as `evaluate` does.
-   */
-  apply: (
-    row: Readonly<Record<string, unknown>>,
-    bound: Pick<BoundWrite, 'values' | 'increments' | 'assignments'>,
-    options: { readonly operators: MemoryOperators },
-  ): {
-    readonly row: Readonly<Record<string, unknown>>
-    readonly unknown: ReadonlyArray<string>
-  } => {
-    const after: Record<string, unknown> = { ...row, ...bound.values }
-    const unknown: Array<string> = []
-    const valueOf = (node: Node.Node): unknown => {
-      const value = evalNode(node, { row }, foreignOf(readingOf([exprOf(node)]), options.operators))
-      if (Node.isRefusal(value)) throw refusedBy(value)
-      return value
-    }
-    for (const [field, amount] of Object.entries(bound.increments)) {
-      const held = Object.hasOwn(row, field) ? row[field] : undefined
-      if (held === null || typeof held === 'number') {
-        put(
-          after,
-          field,
-          valueOf(
-            Node.Call({ op: Num.addOp, args: [rowField(field), Node.Lit({ value: amount })] }),
+    const unfilled: Array<string> = []
+    for (const { member, value } of write.context) {
+      const comes: Option.Option<unknown> = yield* matchContext(value, {
+        viewerPath: path =>
+          Effect.map(walked(path, by, read), held =>
+            Held.match(held, {
+              onHeld: some => Option.some<unknown>(some),
+              onUnheld: () => Option.none<unknown>(),
+            }),
           ),
-        )
-      } else unknown.push(field)
-    }
-    for (const [field, computation] of Object.entries(bound.assignments)) {
-      Option.match(nodeOf(computation, row, options.operators), {
-        onNone: () => unknown.push(field),
-        onSome: node => put(after, field, valueOf(node)),
+        viewer: other => Effect.succeed<Option.Option<unknown>>(contextValue(other, by)),
+        now: other => Effect.succeed<Option.Option<unknown>>(contextValue(other, by)),
       })
+      if (Option.isNone(comes)) {
+        unfilled.push(member.key)
+      } else {
+        const given = comes.value
+        Match.valueTags(member, {
+          // `Entity.sets` points a relation only at the viewer of its target.
+          Relation: relation => {
+            if (given !== null)
+              put(
+                links,
+                relation.key,
+                Option.some({ entity: relation.target().name, id: String(given) }),
+              )
+            else if (relation.optional) put(links, relation.key, Option.none())
+            else unfilled.push(relation.key)
+          },
+          Field: field => {
+            if (given !== null || holdsNull(field)) put(values, field.key, given)
+            else unfilled.push(field.key)
+          },
+        })
+      }
     }
-    return { row: after, unknown }
-  },
+    return { values, links, unfilled }
+  })
+
+/** The Entities a write's paths from the viewer read, by name: what a server must have a source of. */
+export const contextReads = (write: AnyWrite): ReadonlyArray<string> => [
+  ...new Set(
+    write.context.flatMap(({ value }) => {
+      if (value.term !== 'viewerPath') return []
+      const { viewer, via } = viewerHopOf(value)
+      return [viewer.name, ...via.map(relation => relation.target().name)]
+    }),
+  ),
+]
+
+/**
+ * What a write reads and writes of its row, by field key (`Write.reads`,
+ * and `Write.writes` with the revision it expects, which it moves on): what
+ * `Laws.check` judges it by.
+ */
+export const footprint = (write: AnyWrite): Footprint =>
+  Footprint.Derived({
+    reads: reads(write).map(field => field.key),
+    writes: writtenKeys(write),
+  })
+
+/**
+ * The fields a write reads from the row it writes: those its `when` reads,
+ * each it increments, each its assignments read, and the revision it
+ * expects. What an interpreter must read, and what a startup check judges
+ * it could disclose.
+ */
+export const reads = (write: AnyWrite): ReadonlyArray<AnyField> => {
+  const fields = new Map<string, AnyField>()
+  const add = (field: AnyField) => fields.set(field.key, field)
+  Option.map(write.when, body =>
+    queryDependencies(body).predicate.forEach(field => add(field as unknown as AnyField)),
+  )
+  write.increments.forEach(increment => add(increment.field))
+  write.assignments.forEach(assignment =>
+    dependenciesOf(assignment.expr).fields.forEach(field => add(field as unknown as AnyField)),
+  )
+  if (write.expect !== undefined) add(write.expect.field)
+  return [...fields.values()]
+}
+
+/**
+ * The row this input writes and its new values, encoded as the store holds
+ * them: the patch a client shows before the server answers. `keys`, when
+ * given, narrows it to those input keys (what an author changed); the rest of
+ * the input is still the whole, validated value.
+ */
+export const bind = <Fields extends Schema.Struct.Fields>(
+  write: Write<AnyEntity, Fields>,
+  value: Schema.Struct.Type<Fields>,
+  keys?: ReadonlyArray<string>,
+): BoundWrite => {
+  const input = value as Readonly<Record<string, unknown>>
+  const wanted = keys === undefined ? undefined : new Set(keys)
+  const asked = (key: string) => wanted === undefined || wanted.has(key)
+  const values: Record<string, unknown> = {}
+  for (const { key, field } of write.sets) {
+    if (!asked(key)) continue
+    // A key the input leaves out, or an `Option` holding nothing, writes nothing.
+    Option.map(setValue(field, own(input, key)), value => put(values, field.key, value))
+  }
+  const links: Record<string, Option.Option<EntityRef>> = {}
+  for (const { key, relation } of write.links) {
+    if (!asked(key)) continue
+    const target = relation.target()
+    put(
+      links,
+      relation.key,
+      Option.map(Option.flatMap(given(own(input, key)), Option.fromNullishOr), id => ({
+        entity: target.name,
+        id: String(encoded(target.fields.id as AnyField, id)),
+      })),
+    )
+  }
+  const increments: Record<string, number> = {}
+  for (const { key, field, direction } of write.increments) {
+    // `keys` names input keys, so an increment is asked for by its amount's key.
+    if (!asked(key)) continue
+    const schema = write.input.schema.fields[key] as unknown as Schema.Codec<unknown, number>
+    Option.map(given(own(input, key)), held => {
+      const amount = Schema.encodeUnknownSync(schema)(held)
+      // A decrement is the amount taken away, `0 - amount` so a zero stays `0`, not `-0`.
+      put(increments, field.key, direction === 'decrement' ? 0 - amount : amount)
+    })
+  }
+  // Every assignment: it reads the row as well as the input, so no key alone asks for it.
+  const assignments: Record<string, Computation> = {}
+  for (const { field, expr } of write.assignments) {
+    put(assignments, field.key, computationOf(write, expr.node, input))
+  }
+  return {
+    entity: write.input.entity.name,
+    id: String(encoded(write.id.field, input[write.id.key])),
+    values,
+    links,
+    increments,
+    assignments,
+  }
+}
+
+/**
+ * The fields of the row before it that a bound write's amounts and
+ * assignments read: what to read to work out the row it leaves.
+ */
+export const boundReads = (
+  bound: Pick<BoundWrite, 'increments' | 'assignments'>,
+): ReadonlyArray<string> => {
+  const keys = new Set(Object.keys(bound.increments))
+  const walk = (computation: Computation): void =>
+    Computation.$match(computation, {
+      Field: ({ key }) => void keys.add(key),
+      Value: () => undefined,
+      Call: ({ args }) => args.forEach(walk),
+    })
+  Object.values(bound.assignments).forEach(walk)
+  return [...keys]
+}
+
+/**
+ * The row a bound write leaves over `row`, the row before it: its values
+ * set, each amount added (a null stays null, as in SQL), and each
+ * assignment computed by `operators` over the row before, all by metakit's
+ * evaluator. `unknown` names each field it could not work out: one `row`
+ * lacks, or holds as no number for an amount, or an assignment calling an
+ * operator the table lacks. That field keeps what `row` holds. The one
+ * computation of this row: a guard judges it, a writer explains a miss with
+ * it, a client predicts it.
+ *
+ * A value the evaluator refuses (a sum past the safe integer range, text
+ * holding a NUL) is a failure, never a write: it throws a
+ * `QueryEvaluateError` carrying the `Refusal`, as `evaluate` does.
+ */
+export const apply = (
+  row: Readonly<Record<string, unknown>>,
+  bound: Pick<BoundWrite, 'values' | 'increments' | 'assignments'>,
+  options: { readonly operators: MemoryOperators },
+): {
+  readonly row: Readonly<Record<string, unknown>>
+  readonly unknown: ReadonlyArray<string>
+} => {
+  const after: Record<string, unknown> = { ...row, ...bound.values }
+  const unknown: Array<string> = []
+  const valueOf = (node: Node.Node): unknown => {
+    const value = evalNode(node, { row }, foreignOf(readingOf([exprOf(node)]), options.operators))
+    if (Node.isRefusal(value)) throw refusedBy(value)
+    return value
+  }
+  for (const [field, amount] of Object.entries(bound.increments)) {
+    const held = Object.hasOwn(row, field) ? row[field] : undefined
+    if (held === null || typeof held === 'number') {
+      put(
+        after,
+        field,
+        valueOf(Node.Call({ op: Num.addOp, args: [rowField(field), Node.Lit({ value: amount })] })),
+      )
+    } else unknown.push(field)
+  }
+  for (const [field, computation] of Object.entries(bound.assignments)) {
+    Option.match(nodeOf(computation, row, options.operators), {
+      onNone: () => unknown.push(field),
+      onSome: node => put(after, field, valueOf(node)),
+    })
+  }
+  return { row: after, unknown }
 }

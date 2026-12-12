@@ -20,7 +20,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { changedProjects, root } from './changed-projects.mjs'
 
-const VERSION = '7.1.0-beta.tsrs3'
+const VERSION = '7.1.0-rc.1'
 
 /**
  * Errors tsrs reports that `tsc` 7.0.2 does not, and that Microsoft's own

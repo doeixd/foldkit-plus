@@ -1,7 +1,9 @@
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import * as Conformance from '../src/conformance.js'
 import * as Expr from '../src/expr.js'
 import * as Language from '../src/language.js'
+import * as LanguageSql from '../src/language/sql.js'
 import * as Num from '../src/ops/num.js'
 import * as Operation from '../src/operation.js'
 import * as OperationSql from '../src/operationSql.js'
@@ -45,6 +47,10 @@ const Permissions = Language.make({
   },
 })
 
+const orBinding = Operation.implement(flagsOr, (a, b) => a | b)
+const xorBinding = Operation.implement(flagsXor, (a, b) => a ^ b)
+const serverImpl = Operation.implementations('server', orBinding, xorBinding)
+
 describe('metakit/language (Phase 9 Bout 9.1)', () => {
   it('implements families exhaustively and evaluates expressions mixing Num and language operations', () => {
     const State = Schema.Struct({ mask: Mask, extra: Mask })
@@ -60,19 +66,15 @@ describe('metakit/language (Phase 9 Bout 9.1)', () => {
       ],
     })
 
-    const serverImpl = Permissions.implement('server', {
-      flags: {
-        or: (a, b) => a | b,
-        xor: (a, b) => a ^ b,
-      },
-    })
+    const foreign = Language.complete(Permissions, serverImpl)
+    expect(foreign).toBe(serverImpl)
 
     const stepped = Transition.step(
       addRole,
       { mask: 0b001, extra: 0 },
       { grant: 0b100 },
       undefined,
-      { foreign: serverImpl },
+      { foreign },
     )
     expect(Result.isSuccess(stepped)).toBe(true)
     if (Result.isSuccess(stepped)) {
@@ -80,14 +82,20 @@ describe('metakit/language (Phase 9 Bout 9.1)', () => {
     }
   })
 
-  it('implementSome allows a page subset and refuses evaluation of an omitted operation with A2 text', () => {
+  it('names every missing operation when checking an incomplete table', () => {
+    const empty = Operation.implementations('empty')
+    expect(() =>
+      // @ts-expect-error: flags.or@1 and flags.xor@1 are missing
+      Language.complete(Permissions, empty),
+    ).toThrow(
+      'Language.complete("empty"): missing implementations for "flags.or@1", "flags.xor@1".',
+    )
+  })
+
+  it('a partial table evaluates its subset and refuses evaluation of an omitted operation', () => {
     const Env = Schema.Struct({ a: Mask, b: Mask })
     const P = Path.from(Env)
-    const pageImpl = Permissions.implementSome('page', {
-      flags: {
-        or: (a, b) => a | b,
-      },
-    })
+    const pageImpl = Operation.implementations('page', orBinding)
 
     expect(
       Expr.evaluate(Permissions.families.flags.or(P.a, P.b), { a: 1, b: 2 }, { foreign: pageImpl }),
@@ -109,7 +117,9 @@ describe('metakit/language (Phase 9 Bout 9.1)', () => {
       }),
     )
 
-    expect(() => Permissions.sql('sqlite', partial)).toThrow(/no sqlite lowering of "flags\.xor@1"/)
+    expect(() => LanguageSql.sql(Permissions, 'sqlite', partial)).toThrow(
+      /no sqlite lowering of "flags\.xor@1"/,
+    )
 
     const full = OperationSql.lowerings(
       OperationSql.lowering(flagsOr, {
@@ -122,24 +132,73 @@ describe('metakit/language (Phase 9 Bout 9.1)', () => {
       }),
     )
 
-    expect(Permissions.sql('sqlite', full)).toBe(full)
-    expect(Permissions.sql('postgres', full)).toBe(full)
+    expect(LanguageSql.sql(Permissions, 'sqlite', full)).toBe(full)
+    expect(LanguageSql.sql(Permissions, 'postgres', full)).toBe(full)
   })
 
-  it('describe() and obligations() return descriptions and law obligations for every operation', () => {
-    const described = Permissions.describe()
+  it('describes every operation and collects its law obligations', () => {
+    const described = Language.describe(Permissions)
     expect(described.map(d => `${d.id}@${d.version}`)).toEqual(['flags.or@1', 'flags.xor@1'])
 
-    const serverImpl = Permissions.implement('server', {
-      flags: {
-        or: (a, b) => a | b,
-        xor: (a, b) => a ^ b,
-      },
+    const obligations = Conformance.lawObligations(Permissions, [serverImpl], {
+      dialects: ['sqlite'],
     })
-    const obligations = Permissions.obligations([serverImpl], { dialects: ['sqlite'] })
     const names = obligations.map(o => o.name)
     expect(names).toContain('law:flags.or@1/commutative/server')
     expect(names).toContain('law:flags.xor@1/invertible/server')
     expect(names).toContain('law:flags.or@1/parity/sqlite')
+  })
+})
+
+describe("Language.restrict takes the language's own members", () => {
+  const other = Language.make({ flags: { or: flagsOr } })
+
+  it('keeps the named members under the names given', () => {
+    const only = Language.restrict(Permissions, {
+      flags: { or: Permissions.families.flags.or },
+    })
+    expect(only.operations).toEqual([flagsOr])
+    expect(only.families.flags.or).toBe(flagsOr)
+  })
+
+  it("refuses a member of another language that is not this one's", () => {
+    const stranger = Operation.define({
+      id: 'flags.and',
+      version: 1,
+      args: [Mask, Mask] as const,
+      returns: Mask,
+      nulls: 'strict',
+    })
+    expect(() =>
+      // @ts-expect-error a foreign operation is not a member of the family
+      Language.restrict(Permissions, { flags: { and: stranger } }),
+    ).toThrow(/"flags.and" is not an operation of the language's family "flags"/)
+  })
+
+  it('refuses a member filed under a key other than its own', () => {
+    const two = Language.make({ a: { or: flagsOr, xor: flagsXor } })
+    expect(() =>
+      // @ts-expect-error the member is `or`, not `fee`
+      Language.restrict(two, { a: { fee: two.families.a.or } }),
+    ).toThrow(/"a.fee" is not an operation/)
+    expect(() =>
+      // @ts-expect-error one member under two keys is not a selection
+      Language.restrict(two, { a: { or: two.families.a.or, xor: two.families.a.or } }),
+    ).toThrow(/"a.xor" is not an operation/)
+  })
+
+  it('refuses a member of a different family of the same language', () => {
+    const two = Language.make({ a: { or: flagsOr }, b: { xor: flagsXor } })
+    expect(() =>
+      // @ts-expect-error a member of family b is not a member of family a
+      Language.restrict(two, { a: { xor: two.families.b.xor } }),
+    ).toThrow(/"a.xor" is not an operation/)
+  })
+
+  it('refuses a family the language lacks', () => {
+    expect(() =>
+      // @ts-expect-error no family "nope"
+      Language.restrict(other, { nope: {} }),
+    ).toThrow(/unknown family "nope"/)
   })
 })

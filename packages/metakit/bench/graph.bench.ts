@@ -4,7 +4,7 @@ import * as Graph from '../src/graph/structure.js'
 for (const size of [100, 1_000, 10_000]) {
   describe(`${size} readers and ${size} writers`, () => {
     const paths = Array.from({ length: size }, (_, index) =>
-      Graph.modelPath(['items', String(index)]),
+      Graph.modelAddress(['items', String(index)]),
     )
     const config = {
       readers: paths.map((path, index) => ({

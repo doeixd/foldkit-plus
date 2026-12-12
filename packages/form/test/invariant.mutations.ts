@@ -29,13 +29,13 @@ export default [
   ),
   edit(
     'a form submits a row that breaks an invariant',
-    '../src/index.ts',
+    '../src/form.ts',
     'Option.match(judged(settled, value), {',
     'Option.match(Option.none<Model>(), {',
   ),
   edit(
     'a failure naming no key of the form is shown nowhere',
-    '../src/index.ts',
+    '../src/form.ts',
     'if (shown.length === 0) errors.push(failure.message)',
     '',
   ),

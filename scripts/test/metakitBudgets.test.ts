@@ -1,0 +1,1933 @@
+// @vitest-environment node
+/**
+ * Byte budgets for `@doeixd/metakit` (plan W3 step 8), set from measurements of 2026-11-29.
+ * A page is built the way `publishedBuild.test.ts` builds one: the package with its own
+ * `tsdown.config.ts`, then a minified `vite` build of a page against that `dist`, so the bytes
+ * include the `effect` code the entry keeps. Each figure is the brotli size of every chunk the
+ * page writes. `z3-solver` and `drizzle-orm` stay external (peers a page never ships), so the
+ * `prove`, `drizzle` and `sql` rows are what metakit adds on top of them.
+ */
+import { rmSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { brotliCompressSync } from 'node:zlib'
+import * as esbuild from 'esbuild'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import { build as buildPage, createServer } from 'vite'
+import { buildPublished, packages, scratchIn } from './pageBuild.js'
+
+type Manifest = { readonly exports: Record<string, { readonly import: string }> }
+
+const manifest: Manifest = JSON.parse(
+  readFileSync(join(packages, 'metakit', 'package.json'), 'utf8'),
+)
+
+/** Brotli bytes of what a page loads, and each kept module's minified length. */
+const measure = async (
+  root: string,
+  page: string,
+  entry: string,
+  aliases: Readonly<Record<string, string>> = {},
+) => {
+  writeFileSync(join(root, 'page.ts'), page)
+  const result = await buildPage({
+    configFile: false,
+    logLevel: 'silent',
+    root,
+    resolve: {
+      alias: [
+        { find: 'pkg', replacement: entry },
+        ...Object.entries(aliases).map(([find, replacement]) => ({ find, replacement })),
+      ],
+    },
+    build: {
+      write: false,
+      minify: true,
+      lib: { entry: join(root, 'page.ts'), formats: ['es'], fileName: 'page' },
+      rollupOptions: { external: [/^z3-solver/, /^drizzle-orm/, /^@electric-sql/] },
+    },
+  })
+  const chunks = [result]
+    .flat()
+    .flatMap(built => ('output' in built ? built.output : []))
+    .flatMap(output => (output.type === 'chunk' ? [output] : []))
+  const brotli = chunks.reduce(
+    (sum, chunk) => sum + brotliCompressSync(Buffer.from(chunk.code)).length,
+    0,
+  )
+  const modules = chunks
+    .flatMap(chunk => Object.entries(chunk.modules))
+    .map(([id, module]) => ({ id: id.replaceAll('\\', '/'), length: module.renderedLength }))
+    .sort((a, b) => b.length - a.length)
+  return { brotli, modules }
+}
+
+let root = ''
+let index = ''
+beforeAll(async () => {
+  root = scratchIn('metakit', 'budget-')
+  index = await buildPublished('metakit', root)
+  await writeLoaded()
+}, 240_000)
+afterAll(() => {
+  if (root !== '') rmSync(root, { recursive: true, force: true })
+})
+
+/**
+ * Brotli bytes a page pays for `export * from '@doeixd/metakit/<entry>'`: every export of the
+ * entry kept, with its `effect` code. Raise one only after saying what the growth bought.
+ * Each ceiling is the measurement plus 3%, rounded up to the next 100 bytes; the measurements
+ * moved by up to 50 bytes between two runs while sources changed, so no margin is smaller.
+ * On 2026-12-05 the workspace's Effect moved from 4.1.4 to 4.2.0 with no MetaKit source change:
+ * entries whose reading rose past the ceiling were raised, and entries left more than 3% under it
+ * (4.1.6 moved built-in Schemas' code generation into `Codegen`) were lowered, each to the
+ * reading plus 3%; the comment "Effect 4.2" beside a ceiling names the reading.
+ */
+const ceilings: Record<string, number> = {
+  // 51,330 bytes measured on 2026-11-29.
+  // 53,024 on 2026-12-01: 697c7dff3 refuses a write to a field the held variant lacks (#712).
+  // 53,739 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers.
+  // 59,135 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // 61,814 on 2026-12-03: W12 items 25b/30c/32/34b/c/e (`rec.get`, `Arr.uniqueBy`/`Arr.byKey`, custom discriminants, `Equal`/`Hash` on `Expr`, `Eq.equivalence`/`Ord.order`).
+  // 63,891 on 2026-12-04: a transition records what its step reads of the Schemas (`checkOf`,
+  // `admits`, `Transition.assemble`, W12 item 41 i), with what landed since 2026-12-03.
+  // 69,416 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
+  // `HashMap`), and the folds read a pinned key through it (W12 item 42).
+  // 71,539 on 2026-12-05 (CI, at 0f0e08381), plus 3%: a keyed list's length bound and the
+  // prover's append rule (W12 item 30), `Opt`'s operators in `ops/optOps`, and footprints (item 2).
+  // 74,513 on 2026-12-06, plus 3%: `Transition.refusal` (wire-safe refusal) and `Transition.label`
+  // (design review H3), plus 2026-12-06 `ops/partial` and `ops/kind` fixes.
+  // 78,640 on 2026-12-06, plus 3%: `604e5ceb4` (`guardExplainRedact`/`guardExplainReadings`),
+  // machine core fixes (`20a4cce95`..`cdd8bb7d1`), and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+  // 86,730 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`), expr3 H1-H15 (`a72d5d4d5`, `35c0d0e61`, `54efa718f`),
+  // footprint4 (`258ccbb3a`..`9a57ab6db`), and fact-backed specialization (`50f1ded1a`).
+  '.': 89400,
+  // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
+  // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
+  // checks a struct copy's fields hold none only as the target's take.
+  // 47,818 on 2026-12-01: 697c7dff3, the variant check and a literal held to its keys (#712).
+  // 48,137 by CI later that day at 82d87c8bf: f2d138224 refuses a tag written alone (#715), 4b08674b2
+  // names a custom operation in the checker's Unknown (#720).
+  // 48,842 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (the checker's record fit).
+  // 53,945 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // 51,351 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // Effect 4.2: 50,399.
+  // 55,730 on 2026-12-07, plus 3%: prover soundness H1-H16 (`89f3862d7`..`c7adb5e3d`, `e59174043`),
+  // expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
+  './abstract': 57500,
+  // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
+  // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
+  // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
+  // Effect 4.2: 34,328.
+  // 35,402 on 2026-12-07: sixth footprint soundness pass H3/H6 (`path` root anchor and `nodeKey` Absent key).
+  // 35,552 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
+  './domain': 36700,
+  // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
+  // 18,367 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  // 19,218 on 2026-12-05, plus 2%: the readers are named exports of `aggregatesRun` beside the
+  // builders, and each aggregate's fold is cached by the aggregate (W12 item 41 b).
+  // Effect 4.2: 19,713.
+  // 20,384 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+  // 21,426 on 2026-12-07, plus 3%: expr3 H1/H12 (`a72d5d4d5`, `76a8ee9bb`: `nodeText` Option order and `ops/folds` safe-integer sum).
+  './aggregates': 22100,
+  // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
+  // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
+  // 2b4ba4332's refusal of a sum over a value its column refuses.
+  // 47,280 on 2026-12-01: 7a0351818's total claim read under a policy and its refusal's advice (#717).
+  // 47,410 on 2026-12-01: the negated-literal product fix (a constant integer expression is
+  // an operand of integer arithmetic, row 79).
+  // 47,564 by CI at f7e7c61eb: 9808972e8 and 1078757d2, arr.at and arr.with in the lowering (#727, #728).
+  // 48,478 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  // 47,186 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // Effect 4.2: 45,867.
+  // 51,645 on 2026-12-07, plus 3%: SQL2/SQL3 soundness fixes (`44feee797`, `9ee1be5aa`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
+  // 53,351 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
+  // 56,149 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
+  // 57,367 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize, which SQL's lowering runs).
+  './aggregates/sql': 58600,
+  // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
+  // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
+  // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
+  // it runs and the write ways it names, and the codec's label check (K27).
+  // 55,610 on 2026-12-01 after 1405e6853 (W4 C4): the executable and contract hashes of a
+  // transition, a function, an operation and a machine, and a machine start's JSON codec.
+  // 58,200 on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an EvidenceStore"):
+  // `EvidenceStore` and its layers over Effect's KeyValueStore.
+  // 62,183 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // 64,344 on 2026-12-05, plus 3%: W12 item 38 (a hash per node) adds `artifactTable` (7,378 minified bytes),
+  // `artifactEntry` (5,548), `artifactCalls` (3,203), `hashSha256` (2,560, the synchronous digest) and, for bundles,
+  // `bundleSlots` (7,005), `bundleDecode` (6,261) and `bundleSchema` (1,693), and takes the tree form's encoder out of `artifactCanonical` and `artifactEncode`.
+  // 66,655 later on 2026-12-05, plus 3%: W12 item 38 (g) checks what an artifact carries (`artifactClaims`, with
+  // `unionDiscriminant` for the variant a Match case narrows a read to), and item 41 (f) adds `encodeLoadable`,
+  // `decodeLoadable` and `requiredOperators` (`bundleLoadable`, with `interpreterLoad`'s operator names).
+  // 68,711 on 2026-12-06 after 837ba8fce (51 bytes from `Machine.each`'s single-error rewrite, which went over the
+  // old ceiling), then 68,941 the same day: the artifact reader restores the structured selector in arr.move.
+  // 69,169 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partialRows`, `nodeKey`).
+  // 70,821 on 2026-12-06, plus 3%: machine core fixes (`20a4cce95`..`cdd8bb7d1`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+  // 76,091 on 2026-12-07, plus 3%: expr3 HoldPlan artifact wire codec (`76a8ee9bb`, split into `writeHoldsCodec`) and machine2/footprint4 fixes.
+  // 80,710 on 2026-12-11, plus 2%: a decoded term's values are proven to fit the result Schema (`artifactResult`, with
+  // `passes/shapeKind`'s fit questions; `1edb7c8e0`), and `Artifact.pairKeys`, which `Pairs.declare` and `settle` no longer compute.
+  './artifact': 82400,
+  // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
+  // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
+  // presence test for a struct.
+  // 49,312 on 2026-12-01: 697c7dff3's test of a row's variant in an update (#712).
+  // 49,831 on 2026-12-01: 7a0351818, a custom operation's result written under its total claim (#717).
+  // 50,663 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (SQL writes a record by its columns).
+  // 55,461 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // 52,707 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // Effect 4.2: 51,535.
+  // 53,183 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+  // 58,708 on 2026-12-07, plus 3%: SQL2/SQL3 soundness passes (`44feee797`, `9ee1be5aa`: unified collation, Postgres widening, operand-kind checks, `sqlCheckExact`).
+  // 60,970 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
+  // 63,808 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
+  // 65,880 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
+  './drizzle': 67200,
+  // 39,765 bytes measured on 2026-11-29.
+  // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+  // 46,726 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
+  './fn': 47700,
+  // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
+  // 43,553 later that day: 45a811d37 keeps shared subterms shared, bcac8a9cc gives a lifted
+  // transition its path's root Schema.
+  // About 700 more on 2026-12-01 from 697c7dff3 (#712), measured against the entry without it.
+  // 47,399 on 2026-12-01 after 651150241 (W5 step 5.2: Machine.phases, from, to, choose and the
+  // diagram, reachability and phase table readers); the entry without them stays under 44,600.
+  // 51,916 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // 49,050 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // 51,202 on 2026-12-05, plus 3%: the folds read a held list in place and keep it held, and
+  // `stepObserved` reads a keyed patch at its key (W12 item 42).
+  // 52,982 on 2026-12-05, plus 2%: the phase readers ask an arm's footprint whether it writes the
+  // phase field, so they carry the footprint walk (`footprint`, `keyedPin`, `ops/kind`, the
+  // declared key of `ops/arrKeyed`); `Machine.make` no longer does (W12 item 2).
+  // 59,852 on 2026-12-05, plus 2%: `Machine.make({ states })` and the placements it lifts
+  // (`machineMakeStates`), `Machine.each` as substitution (`machineEachSubstitute`), and the
+  // phase readers answering for a parent with its children nested (W12 item 44).
+  // 61,278 on 2026-12-05, plus 0.5%: `Machine.applyObserved` and `Machine.records`, which only a page
+  // that names them loads (W12 items 46 and 53).
+  // Raised to 62,200 on 2026-12-06: scalar `keyed-insert`/`keyed-remove` and JSON-array `HeldList`
+  // rebuild in `Machine.applyObserved` (design review H5); only a page naming `applyObserved` loads it.
+  // 70,437 on 2026-12-06, plus 3%: `604e5ceb4` (`dispatchClient`), machine core fixes (`20a4cce95`..`56ada396f`:
+  // `Machine.records`, `Machine.states` checks, state-scoped `oneWriter`, `variantChecks`), `50347ba6b`
+  // (`transitionObserve`/`transitionObserveSchema` explicit delete and replay), and expr core fixes (`7fea1e6fd`..`45cc248f1`).
+  // 83,331 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`), machine2 (`859939702`, `17219a48f`), and footprint4 (`258ccbb3a`..`9a57ab6db`).
+  // 86,056 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
+  './machine': 88700,
+  // 28,039 bytes measured on 2026-11-29.
+  // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
+  // 39,178 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+  './inspect': 40400,
+  // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
+  // 51,924 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
+  // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  // 52,094 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // 54,612 on 2026-12-05, plus 2%: every reader that runs an opaque term hands it its evaluate,
+  // and a machine's dispatch and a function's checked run are reader functions (W12 item 41 b).
+  // 55,947 on 2026-12-05, plus 1%: as `./machine`, the footprint walk (W12 item 2).
+  // 56,615 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partial`,
+  // `ops/partialRows`, `ops/residualize`, `ops/judge`, `interpreterBackend` `rewritePolicy`).
+  // 60,222 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`), `ops/factQuery` (`50f1ded1a`), and expr3 fixes (`a72d5d4d5`, `35c0d0e61`).
+  './interpreter': 62100,
+  // 17,119 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's
+  // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
+  // Effect 4.2: 15,138.
+  './keyed': 15600,
+  // 35,680 on 2026-12-07, plus 3% (W12 item 24): kept collections and incremental folds (persistent
+  // 32-way order-statistic B-tree, HAMT, RowDelta laws, operators, kept folds, resumability).
+  // 37,053 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
+  './kept': 37800,
+  // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
+  // linear forms and the rules they decide by; no SQL, solver or checker.
+  // 41,362 on 2026-12-07, plus 3% (W12 item 21): `Change.plans`, the rules over keyed rows,
+  // parts and shifts, and `Change.shift`'s evaluator; a page importing only `follow` keeps none of them.
+  // 42,685 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
+  './change': 43600,
+  // 32,040 bytes measured on 2026-12-05, plus 3%: a key's admission, equality and order (`ops/traits`)
+  // and its codec over Effect's `toCodecJson` and `toCodecStringTree` (W12 item 55).
+  // 34,651 on 2026-12-06: W12 item 56 `Key.by` and its structured pin, term, observe and
+  // replay helpers (`keyedTerms`), carried on the declaration so scalar-only pages import none of it.
+  // 39,749 on 2026-12-07, plus 3%: expr3 HoldPlan and `nodeText` Option ordering (`a72d5d4d5`, `76a8ee9bb`).
+  './key': 41000,
+  // 30,773 bytes measured on 2026-12-05, plus 3%: an address over the key's codec (W12 item 55).
+  './address': 31700,
+  // 33,711 bytes measured on 2026-11-29.
+  // 32,739 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // Effect 4.2: 31,192.
+  // 34,082 on 2026-12-05, plus 2%: the footprint and its readers (`footprint`, `keyedPin`,
+  // `ops/kind`, the declared key of `ops/arrKeyed`), which `analyze` reads (W12 item 2).
+  // 34,981 on 2026-12-06: residualize/judge reader-review soundness fixes in `ops/kind` (`holdsNoNulText`, `admitted`, `holdsValue`).
+  // 35,715 on 2026-12-06, plus 3%: `20a4cce95` (footprint reads/whole-row reads) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
+  // 40,109 on 2026-12-07, plus 3%: footprint4 (`258ccbb3a`, `3c71b3033`) and expr3 (`3e6ebbf07`, `76a8ee9bb`).
+  // 41,642 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
+  './graph': 42500,
+  // 3,365 bytes measured on 2026-11-29. Effect 4.2: 3,226.
+  './graph/match': 3400,
+  // 32,048 bytes measured on 2026-11-29.
+  // 30,974 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // Effect 4.2: 29,594.
+  // 30,511 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partial`, `ops/residualize`).
+  // 30,851 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+  // 34,245 on 2026-12-07, plus 3%: fact-backed specialization (`50f1ded1a`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
+  './graph/prune': 35300,
+  // 42,482 bytes measured on 2026-11-30 (was 42,020: 294a21ac0 and 326d2bcbc, the month operations' refusal test it lowers through).
+  // 44,194 later that day: the SQL fixes of #709 it lowers through, and the partial reads of
+  // 2b4ba4332 and b5a6bff76 (a list or related rows known in part stays open).
+  // 44,708 on 2026-12-01: 7a0351818's total claim in the SQL lowering it reads (#717).
+  // 44,986 by CI at f7e7c61eb: 9808972e8 and 1078757d2, arr.at and arr.with (#727, #728).
+  // 45,801 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  // 44,571 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // Effect 4.2: 43,048.
+  // 44,453 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+  // 49,458 on 2026-12-07, plus 3%: SQL2/SQL3 lowering fixes (`44feee797`, `9ee1be5aa`) and expr3 kernel fixes.
+  // 51,054 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
+  // 54,001 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
+  // 55,193 on 2026-12-12, plus 2%: each SQL refusal carries the term it refused (`sqlSource`, row 222).
+  './graph/readiness': 56300,
+  // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
+  // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
+  // product, a null onto an optional key, a struct copied whole).
+  // 51,103 on 2026-12-01: 697c7dff3, the checker's and the solver's tagged unions (#712).
+  // 53,623 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // 53,250 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // Effect 4.2: 52,044.
+  // 56,798 on 2026-12-07, plus 3%: prover soundness (`89f3862d7`..`c7adb5e3d`), expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
+  './policy': 58600,
+  // 30,347 bytes measured on 2026-11-29.
+  // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  // 35,739 on 2026-12-05, plus 2%: a derived operation's implementation calls `Fn.runChecked`,
+  // which caches the checked runner by function (W12 item 41 b).
+  // Effect 4.2: 34,193.
+  // 36,015 on 2026-12-07, plus 3%: expr3 kernel fixes (`a72d5d4d5`, `35c0d0e61`, `76a8ee9bb`).
+  './operation': 37100,
+  // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
+  // Effect 4.2: 6,274 (the ceiling had not followed the entry's earlier drop).
+  // 6,641 on 2026-12-12, plus 2%: a missing lowering is the one LowerUnsupportedError, its parts and message (compile-passes item F).
+  './operation/sql': 6800,
+  // 27,804 bytes measured on 2026-11-29.
+  // 32,203 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  // Effect 4.2: 31,348.
+  // 32,716 on 2026-12-12, plus 2%: readiness runs a language's front before it lists operations (`d6aea92ee`, row 223).
+  './language': 33400,
+  // 5,940 bytes measured on 2026-11-30 (17,104 on 2026-11-29; lowered to keep the drop).
+  // 6,473 on 2026-12-12, plus 2%: as `./operation/sql`, the one LowerUnsupportedError (compile-passes item F).
+  './language/sql': 6600,
+  // 5,804 bytes measured on 2026-11-29.
+  './store': 6000,
+  // 17,959 bytes measured on 2026-11-29. Effect 4.2: 18,771.
+  './store/check': 19400,
+  // 42,707 bytes measured on 2026-11-29; 47,441 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
+  // 49,173 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
+  // 52,929 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  // 56,144 on 2026-12-05, plus 3%: W12 item 38 (a hash per node): `artifactTable` (7,378 minified bytes), `artifactEntry` (5,548),
+  // `artifactCalls` (3,053) and `hashSha256` (2,560) join what `artifactDecode` (10,013) already kept; `Expr.fingerprint` hashes each node.
+  // Effect 4.2: 57,987.
+  // 64,852 on 2026-12-07, plus 3%: expr3 HoldPlan artifact codec (`76a8ee9bb`) and kernel fixes (`a72d5d4d5`, `35c0d0e61`).
+  // 68,647 on 2026-12-11, plus 2%: `decodeExpr` proves a decoded term's values fit the result Schema (`artifactResult`,
+  // `passes/shapeKind`; `1edb7c8e0`).
+  './syntax': 70100,
+  // 5,300 bytes measured on 2026-12-07, plus 3% (W12 item 59): browser-safe DSL kit (refs, carriers, staged builders, dual).
+  // 10,277 on 2026-12-12, plus 3% (compile-passes item G): `Pass`, `Pipeline`, `Front` and `Normalize`, whose
+  // fronts read terms through `node` and `path`; a page building terms already holds those from the root entry.
+  './kit': 10600,
+  // 54,005 bytes measured on 2026-11-29.
+  // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // 56,221 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // 58,707 on 2026-12-05, plus 2%: the walk dispatches through `Machine.dispatch`, and the
+  // step is `stepWith` handed evaluation (W12 item 41 b).
+  // Effect 4.2: 60,141.
+  // 62,145 on 2026-12-05: the step holds a list written where a keyed list is declared (W12 item 44).
+  // 63,700 on 2026-12-06, plus 3%: `604e5ceb4`/`0d7effc6e` (`dispatch` options with `supplied`), machine core fixes (`20a4cce95`..`cdd8bb7d1`), and expr core fixes (`7fea1e6fd`..`45cc248f1`).
+  // 68,961 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) and footprint4 (`3c71b3033`).
+  // 71,128 on 2026-12-11, plus 2%: outcomes compared by value (`pairsOutcome`, `dc038e927`) and the step's stage order
+  // (compile-passes item D). A pair's evidence key moved to `Artifact.pairKeys`: in `declare` and `settle` its
+  // hashes (the Schema interface, the artifact table) and `EvidenceStore`'s layers made 85,301.
+  './pairs': 72600,
+  // 28,539 bytes measured on 2026-11-29.
+  // 29,921 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
+  // Effect 4.2: 30,939.
+  // 33,848 on 2026-12-05, plus 2%: the obligations read each arm's footprint, as `./graph` (W12 item 2).
+  // 35,064 on 2026-12-06, plus 3%: `20a4cce95` (`footprintWalk` reads/whole-row reads) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
+  // 37,027 on 2026-12-07, plus 3%: footprint4 (`258ccbb3a`, `3c71b3033`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
+  './temporal': 38200,
+  // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
+  // 43,893 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
+  // 46,745 on 2026-12-01 after 1405e6853 and 231b9eedf (W4 C4, C5): the contract hashes, the manifest and its diff.
+  // 51,042 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // Effect 4.2: 52,933.
+  // 57,876 on 2026-12-07, plus 3%: expr3 HoldPlan artifact codec (`76a8ee9bb`) and kernel fixes (`a72d5d4d5`, `35c0d0e61`).
+  './tooling': 59700,
+  // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
+  // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
+  // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
+  // outside review (json_each's columns, lists of lists, the calendar's range).
+  // 48,511 later that day: #709's SQL fixes, 85ef4ec64 (list membership, text equality) and
+  // 3165218cb, 3ce95251e (typed literals, nullable keys and parents, conditionals, float products).
+  // 49,625 on 2026-12-01: 697c7dff3's test of a row's variant and a path's shared union fields (#712).
+  // 49,758 later that day: the #715 fix's test of a row's tag against a tag written alone.
+  // 50,091 on 2026-12-01: 7a0351818, a custom operation's result written under its total claim (#717).
+  // 50,331 later that day: #719's SqlParam check and whereId literal, and Sql.target, the
+  // #718 follow-up that moves the UPDATE question out of ./tooling.
+  // 51,057 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (SQL writes a record by its columns).
+  // 55,651 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // 53,554 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // Effect 4.2: 52,304.
+  // 55,066 on 2026-12-06: W12 item 56 `Sql.toKeyedTable`, `toKeyWhere` and `toKeyedUpdate`
+  // (`sqlKeyed`) for structured keyed lists.
+  // 62,234 on 2026-12-07, plus 3%: SQL2/SQL3 soundness passes (`44feee797`, `9ee1be5aa`: `sqlCheckExact`, unified collation/widening/array/NULL typing, operand-kind checks).
+  // 64,605 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
+  // 67,334 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
+  // 69,385 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
+  // 70,920 on 2026-12-12, plus 2%: fronts on the keyed and aggregate doors (`d6aea92ee`) and each refusal's term (`sqlSource`, row 222).
+  './sql': 72300,
+  // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
+  // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
+  // KeyValueStore the store is.
+  // 73,976 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // 72,428 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // Effect 4.2: 75,373.
+  // 85,588 on 2026-12-07, plus 3%: SQL2/SQL3 (`44feee797`, `9ee1be5aa`), expr3 HoldPlan artifact codec (`76a8ee9bb`), and kernel fixes.
+  // 88,209 on 2026-12-07, plus 3%: fifth SQL soundness pass and third design review H1/H4 (`56a988e92`).
+  // 90,907 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
+  // 92,934 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
+  './sql/stored': 94_800,
+  // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
+  // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
+  // bounds a solve's wall-clock time, its wait for the gate included.
+  // 67,841 later that day: 45e6084a9 checks a write into a union against its members.
+  // 68,483 later still: f4a65ea68 fits a null written onto an optional key by whether it is held.
+  // 68,975 later still: 1072b688c asks each field of a struct copied whole (`copyFits`).
+  // 71,138 on 2026-12-01: 697c7dff3 reads a tagged union as its tag and fields (#712).
+  // 86,641 on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an EvidenceStore"):
+  // `Prove.machine` and `Prove.fn` key a kept proof by the contract hash, so the entry carries
+  // the definition hashes (the artifact encoder, the Schema interface) and the store.
+  // 94,780 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730 (Z3 bounded list folds).
+  // 92,764 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // 95,819 on 2026-12-05, plus 2%: as `./pairs`, with `Fn.runChecked` for `Prove.fn`'s witness (W12 item 41 b).
+  // 99,586 on 2026-12-05, plus 2%: the temporal obligations it reads carry the footprint walk (W12 item 2).
+  // 101,621 on 2026-12-05 (CI, at 684b835f3), plus 2%: the prover decides a patch into a keyed
+  // list, one row standing for every row (`prove/patchRows`, W12 item 30).
+  // 103,600 on 2026-12-06, plus 3%: machine core fixes (`20a4cce95`..`cdd8bb7d1`) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
+  // 112,182 on 2026-12-07, plus 3%: prover soundness H1-H16 (`89f3862d7`..`c7adb5e3d`, `e59174043`), expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
+  // 115,848 on 2026-12-12, plus 1%: the prover runs a goal through the front it is given (`passes/front`,
+  // `passes/bottomUp`; compile-passes item G).
+  './prove': 117100,
+  // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
+  // the solver to evaluation, so the entry carries both, and they grew with the
+  // #692 and SQL review fixes. It is a test-time entry, never on a page.
+  // 111,670 bytes on 2026-11-30: 42e3334e9 also gives the solver the claim evaluation keeps,
+  // and a control-character and a 2^53 sample.
+  // 112,729 later that day: it carries the SQL and solver fixes above.
+  // 113,471 later still: row 78's shapes table, which the samples draw from, and the
+  // solver's refusal of a num.mulScaled operand past the safe range.
+  // 114,196 later still: 4fa770dec adds the shapes table's optionField, whose Option
+  // Schemas the entry now carries, and 23258cf48 the solver's list-element goals.
+  // 115,427 later still: #709's SQL fixes and shapes, 85ef4ec64 and c4b8c9df4, and
+  // 3165218cb, 3ce95251e and f7cbaba45.
+  // 116,169 later still: 1072b688c's struct-copy goals and 64d1e3a87's structCopy shape.
+  // About 116,820 on 2026-12-01: "the safe-int-k3 corpus (W4 A4)" adds bundleVectors and
+  // slotProblem, about 650 bytes measured against the entry without them.
+  // 119,001 on 2026-12-01: 697c7dff3, the variant check in every reader and row 78's variantField (#712).
+  // 119,387 on 2026-12-01: 7a0351818's total claim in the SQL lowering it checks through (#717).
+  // 120,054 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers, read through the checker, the prover and SQL.
+  // 128,736 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `valuesForSchema`, `unionDiscriminant`, #724) and #729/#730.
+  // 128,638 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // Effect 4.2: 132,807.
+  // 147,590 on 2026-12-07, plus 3%: test-time entry carrying prover (`c7adb5e3d`), SQL2/SQL3 (`44feee797`, `9ee1be5aa`), and expr3 (`76a8ee9bb`, `54efa718f`) soundness fixes.
+  // 152,531 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
+  // 158,074 on 2026-12-12, plus 2%: the one LowerUnsupportedError and the SQL target's pipelines, which the SQL it checks now runs (compile-passes item F).
+  './conformance': 161300,
+  // 40,171 bytes measured on 2026-11-29.
+  // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
+  // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).
+  // Effect 4.2: 48,516.
+  // 50,521 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`: `heldForms`, `nodeText`, `path`).
+  // 57,225 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) and expr3 kernel fixes (`a72d5d4d5`, `35c0d0e61`).
+  // 59,100 on 2026-12-11, plus 2%: base exports `valueOf`, `readHeld`, `isPlainObject`, `ARRAY_INDEX`, `pathReadOf`, `emitFieldsProblem`, `writeTargetsProblem` (`66ac8b48d`).
+  './build': 60300,
+  // 14,965 bytes measured on 2026-11-29.
+  // 15,523 on 2026-12-01, after 697c7dff3 gives a path the Schema of a field every member of a union declares (#712).
+  // 16,790 on 2026-12-02: W12 items 25/27/28/29/32/35 (`absence`, `unionDiscriminant`, #724) and #729/#730.
+  // 17,303 on 2026-12-05 (CI, at 7a2ff4217), plus 3%: `absenceOf` reports a type's present
+  // members (W12 item 27) and a path's keyed list carries its length checks (item 30).
+  // 20,082 on 2026-12-07, plus 3%: expr3 `pathSchema` HoldPlan support (`76a8ee9bb`) and `nodeText` Option order (`a72d5d4d5`).
+  './relation': 20700,
+  // The namespaces of the root entry, each by itself, measured on 2026-12-04 at 13311ca00.
+  // 8,522 on 2026-12-06, plus 3%: `7fea1e6fd`/`45cc248f1` (`nodeText` unified held-value boundary, `nodeOps`/`nodePaths`).
+  // 9,280 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: `nodeText` Option canonical order & recursive equality) and `nodeKey` (`76a8ee9bb`).
+  // 9,636 on 2026-12-11, plus 3%: `Node.key` and every reader refuse a fold the kernel did not build and name a fold of its own by identity (expression soundness round 4 H1, #756).
+  './node': 10000,
+  './verdict': 3800,
+  // 13,149 on 2026-12-05 (CI): the held-list protocol `Path.HeldList` and `readerAst`'s keyed
+  // unwrap (W12 item 42).
+  // Effect 4.2: 13,652.
+  // 16,088 on 2026-12-07, plus 3%: expr3 `path`/`pathSchema` HoldPlan integration (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
+  './path': 16600,
+  // 6,947 on 2026-12-11, plus 3%: the entry's first ceiling (compile-passes items A and B: `Pass.fact`, `annotate`, `Pipeline`).
+  './pass': 7200,
+  // 6,168 on 2026-12-11, plus 3%: the entry's first ceiling (the pass laws, which answer counted `Result`s).
+  './pass/laws': 6400,
+  // Effect 4.2: 39,798.
+  // 41,347 on 2026-12-05, plus 2%: `Expr.explain`, the parts of a guard that decide its verdict
+  // (`guardExplain`; W12 item 50 a). A page that steps keeps none of it.
+  // 43,874 on 2026-12-06, plus 3%: `604e5ceb4` (`guardExplainRedact`/`guardExplainReadings` Schema-guided redaction;
+  // pages that step or judge keep none of it) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
+  // 48,137 on 2026-12-07, plus 3%: `ops/factQuery` (`50f1ded1a`) and expr3 soundness fixes (`a72d5d4d5`, `35c0d0e61`, `76a8ee9bb`).
+  './expr': 49600,
+  // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
+  // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
+  // given a built definition steps with no Schema (W12 item 41 i).
+  // 47,920 on 2026-12-05, plus 2%: `Transition.footprint` classes its reads and names a keyed row
+  // (`footprint`, `keyedPin`, `ops/kind`, the declared key of `ops/arrKeyed`; W12 item 2).
+  // Plus 850 on 2026-12-05: `Transition.explain` adds 826 (52,328 against 51,502 on one tree;
+  // W12 item 50 a). A page that steps keeps none of it.
+  // 50,589 on 2026-12-06, plus 3%: `Transition.refusal` (wire-safe refusal) and `Transition.label`
+  // (design review H3). A page that steps keeps none of it.
+  // 53,756 on 2026-12-06, plus 3%: `604e5ceb4` (`guardExplainRedact`/`guardExplainReadings`), machine core fixes
+  // (`20a4cce95` `footprintWalk`, `cdd8bb7d1` `variantWrite`), and expr core fixes (`7fea1e6fd`..`45cc248f1`).
+  // 59,757 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`, minus `writeHoldsCodec`) and footprint4 (`258ccbb3a`, `3c71b3033`).
+  // 62,046 on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
+  './transition': 63300,
+  // 6,654 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
+  // 7,181 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
+  './bool': 7400,
+  // Effect 4.2: 13,650.
+  // 14,164 on 2026-12-06, plus 3%: `7fea1e6fd`/`c2d62c205` (`nodeText` held-value boundary and refusal-before-null in `ops/eq`).
+  // 14,959 on 2026-12-07, plus 3%: expr3 H1/H6/H14 (`a72d5d4d5`, `35c0d0e61`: `nodeText` Option order & eq.in screening).
+  './eq': 15500,
+  // null and opt (one entry, `opt`, since 2026-12-05, its operators in `ops/optOps`): 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
+  // rewrite from the laws table onto its descriptor (rule 27): the entry now carries what the
+  // judge used to look up, and the judge no longer carries it for every operator.
+  // 7,129 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
+  // 7,410 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
+  './opt': 7600,
+  // 13,384 on 2026-12-05, plus 3%: `Ord` reads a Schema's numeric bounds through `readNumericCheck`,
+  // so the entry carries `schemaNumericChecks` and `intCheck` and `keyedPin` (W12 items 28 and 42).
+  // 13,890 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
+  './ord': 14300,
+  // 8,353 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
+  // 8,900 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
+  './num': 9200,
+  // 7,577 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
+  // 8,121 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
+  './time': 8400,
+  // 8,080 on 2026-12-06, plus 3%: `7fea1e6fd` (`nodeText` held-value boundary and refusal-before-null).
+  // 8,793 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: `nodeText` Option order & recursive equality).
+  // 9,121 on 2026-12-11, plus 3%: the fold record `Node.key` reads (expression soundness round 4 H1, #756).
+  './str': 9400,
+  // 39,940 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
+  // `HashMap`, and `keyedPin` with `ops/kind`, which reads the key a fold's test pins; W12 item 42).
+  // 41,460 on 2026-12-06: residualize/judge reader-review soundness fixes in `ops/kind` and `ops/partialRows`.
+  // 42,251 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+  // 45,890 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/arr*`/`ops/folds` (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
+  './arr': 47300,
+  // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
+  // Effect 4.2: 15,763.
+  // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
+  // 21,044 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/folds` (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
+  // 21,734 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
+  './for': 22400,
+  // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
+  // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
+  './rec': 36300,
+  // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
+  // Effect 4.2: 16,597 in one run and over 16,600 in the next.
+  // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries
+  // `setHeld` on its annotation so pages with no set keep none of it (row 125, W12 item 30).
+  // 31,461 on 2026-12-06, plus 3%: `7fea1e6fd` (Set canonicalization and unified held-value boundary).
+  // 33,955 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: canonicalizeSet Option order) and unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`).
+  './sets': 35000,
+  // 107 on 2026-12-06 (was 3,339 on 2026-12-05): zero-Effect hash index (`loadables.ts`, plain tagged
+  // absence instead of Effect `Option`; design review H5).
+  './loadables': 200,
+  // 25,135 on 2026-12-05, plus 3%: lowering and, in the process, the step it lowers (W12 item 13).
+  // 28,514 on 2026-12-06, plus 3%: `Compile` lowers `Schema.Option` to its plain JSON-encoded shape
+  // (inline helpers, Option AST/Check walks, record/patch/write lowering, and in-process reference
+  // bridge; row 157, design review H5). A page built with `loadables()` imports `./lowered` instead.
+  // 31,581 on 2026-12-06, plus 3%: `compileHeld`/`compileRows`/`compileLower` updates (`d7483f765`, CI 31,296)
+  // and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+  // 36,731 on 2026-12-07, plus 3%: footprint4 H2 (`3762c1cf2`: `compileNode`/`compileScope` HoldPlan walk) and expr3 (`76a8ee9bb`).
+  // 38,244 on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`); the printed module is unchanged.
+  // 39,076 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize, and its lift over a transition and a machine); the printed module is unchanged.
+  './compile': 39900,
+  // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
+  // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
+  // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
+  // plan `Transition.step` holds them by, `rekeyed` and `all` (item 13's reader review).
+  // 6,864 on 2026-12-07, plus 3%: expr3 H12 (`76a8ee9bb`: `loweredRows` safe-integer sum and move screening).
+  './lowered': 7100,
+  // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
+  // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
+  // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
+  './lowered/structured': 1650,
+  // 5,145 on 2026-12-06, plus 3%: zero-Effect observed-write fold (`loweredObserved`, `loweredBase`,
+  // `keyedTable`), kept off ordinary lowered pages (design review H5).
+  // 6,132 on 2026-12-06, plus 3%: `50347ba6b` (explicit `delete`/`keyed-field-delete` observed writes
+  // and replay rebuild in `loweredObserved`/`loweredObservedTable`, machine core review H7, row 175).
+  // 7,838 on 2026-12-07, plus 3%: machine2/footprint4 H4 (`17219a48f`, `9a57ab6db`: `loweredObserved`/`loweredObservedTable` Record/untagged-union/array replay).
+  // 8,125 on 2026-12-07, plus 3%: machine3 H8/H9/H11 (`decodeWire` plan-guided replay, `scalarFieldKey` Option keys on plain arrays, `fallbackOnIllTyped`).
+  './lowered/observed': 8400,
+}
+
+/** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
+const buildOnly = ['./vite']
+
+test('every entry a page may import has a ceiling, and no ceiling names a missing entry', () => {
+  expect(Object.keys(ceilings).sort()).toEqual(
+    Object.keys(manifest.exports)
+      .filter(subpath => !buildOnly.includes(subpath))
+      .sort(),
+  )
+})
+
+test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(subpath)))(
+  'a page reading every export of metakit entry %s stays under its byte ceiling',
+  async subpath => {
+    const file = join(dirname(index), manifest.exports[subpath]!.import.replace('./dist/', ''))
+    const { brotli } = await measure(root, `export * from 'pkg'`, file)
+    expect(brotli).toBeLessThanOrEqual(ceilings[subpath]!)
+  },
+  120_000,
+)
+
+/**
+ * The cold-step floor: what a page loads to decode one stored state with `effect/Schema` and
+ * run one transition with one operator (`Transition.add`). The resume bar is 20 kB
+ * (`metakit-unification-LEDGER.md:481`). The absolute ceiling records the cold-step cost.
+ * Row 37 gates MetaKit's share by subtracting the cost of decoding the same state.
+ */
+// 34,360 on 2026-12-04 (share 10,003; Check and Rule became tagged unions), plus 3%; was 34,452 plus 3%: building the transition in the page now reads its input check and
+// write records from the Schemas (W12 item 41 i); a page handed a built definition skips that.
+// 35,856 on 2026-12-05, plus 0.4%: a write records where its value holds a keyed list, which
+// the step holds by its key (`writeHolds`, `writeHoldsOf`), so a state entered with an empty list
+// of rows holds it keyed (W12 item 44).
+// 36,465 on 2026-12-06, plus 3%: `cdd8bb7d1` (`variantWrite` union-field checks) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+// 39,880 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`: `writeHolds`/`writeHoldsOf` in `transitionAssemble`, minus `writeHoldsCodec`).
+const coldStepCeiling = 41_100
+// Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
+// gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
+// 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
+// 10,095 on 2026-12-04: `Transition.make` reads the input check and each write's variant record
+// from the Schemas (`checkOf`, `valueCheck`, `transitionAssemble`; W12 item 41 i), where the step
+// used `Schema.is`, which the decode beside it already loads. Part (f)'s trusted loader hands a
+// page a built definition and takes the building out.
+// 10,308 on 2026-12-05, plus 3%: the step reads a list held as a table through what the value
+// carries (`HeldList` in `pathStore`) and rebuilds one an array is written over (W12 item 42).
+// 11,099 on 2026-12-05: a write records where its value holds a keyed list (W12 item 44).
+// 11,742 on 2026-12-06, plus 3%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+// 15,200 share ceiling on 2026-12-07: unified HoldPlan in `transitionAssemble` (`3e6ebbf07`, `76a8ee9bb`, minus `writeHoldsCodec`).
+// 15,682 on 2026-12-07, plus 3%: machine3 H1/H2/H6/H7/H12-H15 (`fb9346e12`, `f88650894`, `c5d2eeae5`: `transitionStep` Keyed refusal/removeAt, `writeHoldsOf` structural `agreedHoldPlan`, `writeHoldRun` `plainHeld`).
+// 16,358 on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
+const coldStepShareCeiling = 16_700
+
+test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
+  const state = `const State = Schema.Struct({ n: Schema.Int })`
+  const schemaOnly = [
+    `import { Schema } from 'effect'`,
+    state,
+    `export const decode = (stored: unknown) => Schema.decodeUnknownSync(State)(stored)`,
+  ].join('\n')
+  const page = [
+    `import { Schema } from 'effect'`,
+    `import { Transition } from 'pkg'`,
+    state,
+    `const Add = Transition.make({ state: State, input: Schema.Struct({ by: Schema.Int }), apply: ({ state, input }) => [Transition.add(state.n, input.by)] })`,
+    `export const step = (stored: unknown) => Transition.run(Add, Schema.decodeUnknownSync(State)(stored), { by: 1 })`,
+  ].join('\n')
+  const { brotli, modules } = await measure(root, page, index)
+  const schema = await measure(root, schemaOnly, index)
+  expect(modules.some(({ id }) => id.includes('/dist/transitionMake.js'))).toBe(true)
+  expect(modules.some(({ id }) => id.includes('/effect/dist/Schema.js'))).toBe(true)
+  expect(schema.modules.some(({ id }) => id.includes('/effect/dist/Schema.js'))).toBe(true)
+  // Naming a write's way is tooling's job; a page that only steps never loads it (row 51).
+  expect(modules.map(({ id }) => id).filter(id => id.includes('/dist/transitionWay.'))).toEqual([])
+  expect(brotli).toBeLessThanOrEqual(coldStepCeiling)
+  expect(brotli - schema.brotli).toBeLessThanOrEqual(coldStepShareCeiling)
+}, 120_000)
+
+test('a page that builds a Machine holds no module that names a write’s way', async () => {
+  const page = [
+    `import { Schema } from 'effect'`,
+    `import { Transition } from 'pkg'`,
+    `import * as Machine from 'machine'`,
+    `const State = Schema.Struct({ n: Schema.Int })`,
+    `const Add = Transition.make({ state: State, input: Schema.Struct({ by: Schema.Int }), apply: ({ state, input }) => [Transition.add(state.n, input.by)] })`,
+    `export const machine = Machine.make({ state: State, transitions: { Add } })`,
+  ].join('\n')
+  const { modules } = await measure(root, page, index, {
+    machine: join(dirname(index), manifest.exports['./machine']!.import.replace('./dist/', '')),
+  })
+  expect(modules.some(({ id }) => id.includes('/dist/machineMake.js'))).toBe(true)
+  expect(modules.filter(({ id }) => id.includes('/dist/transitionWay.'))).toEqual([])
+}, 120_000)
+
+test('validating an operation ships numeric checks without the Schema check compiler', async () => {
+  const page = [
+    `import { Schema } from 'effect'`,
+    `import { define, validate } from 'pkg'`,
+    `const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 }))`,
+    `export const increment = validate(define({ id: 'counter.increment', args: [Count], returns: Count }))`,
+  ].join('\n')
+  const entry = join(dirname(index), manifest.exports['./operation']!.import.replace('./dist/', ''))
+  const { modules } = await measure(root, page, entry)
+  // Manual mutation: a readCheck call in operationSchema makes the published build retain the compiler.
+  expect(modules.filter(({ id }) => id.endsWith('/dist/schemaChecks.js'))).toEqual([])
+  expect(modules.some(({ id }) => id.endsWith('/dist/schemaNumericChecks.js'))).toBe(true)
+}, 120_000)
+
+/**
+ * What an application that reads one thing of MetaKit takes with it, in both bundlers it is
+ * built with: Rolldown (through Vite, as the pages are) and esbuild (as a Cloudflare Worker is,
+ * `scripts/bundle-report.mjs`). Each use is a few lines importing the published entries, built
+ * against this file's `dist`. It lists the MetaKit modules the build keeps, the same in both
+ * bundlers, and a ceiling of minified bytes for each (the reading plus about 2%; CI's build reads
+ * 130 to 250 bytes above a local one). The bytes differ because esbuild cuts less out of Effect's
+ * own modules. A use is added with an entry here.
+ *
+ * Broken in turn: `pnpm mutate scripts/test/metakitBudgets.mutations.ts`.
+ */
+const bundlers = ['rolldown', 'esbuild'] as const
+type Bundler = (typeof bundlers)[number]
+
+type Use = {
+  readonly source: string
+  readonly modules: ReadonlyArray<string>
+  /** Modules esbuild keeps no byte of: it folds a module of constants into the one that reads it. */
+  readonly esbuildLacks?: ReadonlyArray<string>
+  readonly ceilings: Readonly<Record<Bundler, number>>
+}
+
+/**
+ * The `step` use's transition in a definitions module, which `loadables()` of
+ * `@doeixd/metakit/vite` (the package's build, as an application gets it)
+ * writes for a page: `beforeAll` saves the module it writes for `Add` as
+ * `loaded.mjs`, and the `load` use imports that.
+ */
+const counterDefinitions = `import { Schema } from 'effect'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Transition from '@doeixd/metakit/transition'
+import * as Num from '@doeixd/metakit/num'
+export const Add = Transition.make({
+  state: Schema.Struct({ count: Schema.Int, last: Schema.Int, status: Schema.String }),
+  input: Schema.Struct({ by: Schema.Int }),
+  when: ({ state }) => Eq.is(state.status, 'open'),
+  apply: ({ state, input }) => [
+    Transition.set(state.count, Num.add(state.count, input.by)),
+    Transition.set(state.last, input.by),
+  ],
+})
+`
+
+/**
+ * W12 item 13 and gate G28: item 41 (g)'s counter and cart, and the `step` use's `Add`, in a
+ * definitions module each, as `Compile` lowers them and as `Interpreter.load` loads them.
+ * `loadables()` writes each export's page module, saved as `<file>` for the uses to import.
+ */
+const g28Definitions = `import { Schema } from 'effect'
+import * as Arr from '@doeixd/metakit/arr'
+import * as Compile from '@doeixd/metakit/compile'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Num from '@doeixd/metakit/num'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Transition from '@doeixd/metakit/transition'
+const Counter = Schema.Struct({ count: Schema.Int })
+const increment = Transition.make({
+  state: Counter,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [
+    Transition.set(state.count, Num.add(state.count, 1)),
+  ],
+})
+export const IncrementLoaded = increment
+export const IncrementLowered = Compile.transition(increment)
+const Item = Schema.Struct({
+  id: Schema.String,
+  sku: Schema.String,
+  qty: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 })),
+})
+const Cart = Schema.Struct({
+  items: Schema.Array(Item),
+  checkout: Schema.Struct({ step: Schema.Literals(['idle', 'paying']) }),
+})
+export const AddItemLowered = Compile.transition(
+  Transition.make({
+    state: Cart,
+    input: Item,
+    when: ({ state }) => Eq.is(state.checkout.step, 'idle'),
+    apply: ({ state, input }) => [
+      Transition.insert(state.items, input),
+    ],
+  }),
+)
+const Line = Schema.Struct({ id: Schema.String, qty: Schema.Int })
+const KeyedCart = Schema.Struct({ lines: Arr.keyed(Line, each => each.id) })
+export const KeyedCartLowered = Compile.machine(
+  Machine.make({
+    state: KeyedCart,
+    transitions: {
+      Insert: Transition.make({
+        state: KeyedCart,
+        input: Line,
+        apply: ({ state, input }) => [Transition.insert(state.lines, input)],
+      }),
+      SetQty: Transition.make({
+        state: KeyedCart,
+        input: Line,
+        apply: ({ state, input }) => [
+          Transition.patch(state.lines, input.id, () => ({ qty: input.qty })),
+        ],
+      }),
+    },
+  }),
+)
+export const AddLowered = Compile.transition(
+  Transition.make({
+    state: Schema.Struct({ count: Schema.Int, last: Schema.Int, status: Schema.String }),
+    input: Schema.Struct({ by: Schema.Int }),
+    when: ({ state }) => Eq.is(state.status, 'open'),
+    apply: ({ state, input }) => [
+      Transition.set(state.count, Num.add(state.count, input.by)),
+      Transition.set(state.last, input.by),
+    ],
+  }),
+)
+`
+
+/** What `loadables()` writes for each of `exports` of `source`, saved as `<export>.mjs`. */
+const writeFromPlugin = async (name: string, source: string, exports: ReadonlyArray<string>) => {
+  const file = join(root, `${name}.loadable.mjs`)
+  writeFileSync(file, source)
+  const plugin: typeof import('../../packages/metakit/src/vite.js') = await import(
+    pathToFileURL(join(dirname(index), 'vite.js')).href
+  )
+  const server = await createServer({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    appType: 'custom',
+    plugins: [plugin.loadables()],
+    resolve: { alias: subpathAliases() },
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+  })
+  try {
+    const container = server.environments.client.pluginContainer
+    const reexports = String(await container.load(file.replaceAll('\\', '/')))
+    for (const exported of exports) {
+      const specifier = new RegExp(`export \\{ default as ${exported} \\} from "([^"]+)"`).exec(
+        reexports,
+      )?.[1]
+      const resolved = specifier === undefined ? null : await container.resolveId(specifier)
+      if (resolved === null) throw new Error(`loadables() wrote no module for ${exported}`)
+      writeFileSync(join(root, `${exported}.mjs`), String(await container.load(resolved.id)))
+    }
+  } finally {
+    await server.close()
+  }
+}
+
+/** What `loadables()` writes for `Add` of `counterDefinitions`, saved where the `load` use imports it. */
+const writeLoaded = async () => {
+  await writeFromPlugin('g28', g28Definitions, [
+    'IncrementLoaded',
+    'IncrementLowered',
+    'AddItemLowered',
+    'KeyedCartLowered',
+    'AddLowered',
+  ])
+  const file = join(root, 'counter.loadable.mjs')
+  writeFileSync(file, counterDefinitions)
+  const plugin: typeof import('../../packages/metakit/src/vite.js') = await import(
+    pathToFileURL(join(dirname(index), 'vite.js')).href
+  )
+  const server = await createServer({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    appType: 'custom',
+    plugins: [plugin.loadables()],
+    resolve: { alias: subpathAliases() },
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+  })
+  try {
+    const container = server.environments.client.pluginContainer
+    const reexports = String(await container.load(file.replaceAll('\\', '/')))
+    const specifier = /export \{ default as Add \} from "([^"]+)"/.exec(reexports)?.[1]
+    const resolved = specifier === undefined ? null : await container.resolveId(specifier)
+    if (resolved === null) throw new Error(`loadables() wrote no module for Add: ${reexports}`)
+    writeFileSync(join(root, 'loaded.mjs'), String(await container.load(resolved.id)))
+  } finally {
+    await server.close()
+  }
+}
+
+const uses: Record<string, Use> = {
+  path: {
+    source: `import * as Path from '@doeixd/metakit/path'
+console.log(Path.of().segments)`,
+    modules: ['nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'plain'],
+    // 18,336 / 26,779 on 2026-12-07, plus 2%: expr3 `nodeKey`/`path` (`76a8ee9bb`).
+    // 18,907 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    // 27,605 in esbuild on 2026-12-11, plus 2%: the fold record `Node.key` reads (expression soundness round 4 H1, #756); it lives beside `unknownFold`, which the key runs, so no page that keys a node drops it.
+    ceilings: { rolldown: 19_300, esbuild: 28_160 },
+  },
+  literal: {
+    source: `import * as Expr from '@doeixd/metakit/expr'
+console.log(Expr.lit(1))`,
+    modules: ['exprTerms', 'nodeKey', 'nodeOps', 'nodeTree', 'ops/core', 'path', 'plain'],
+    // 16,148 in Rolldown on 2026-12-07, plus 2%: sixth footprint soundness pass H3/H6 (`path` root anchor and `nodeKey` Absent key).
+    // 17,641 / 26,068 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    ceilings: { rolldown: 18_000, esbuild: 26_600 },
+  },
+  compare: {
+    source: `import * as Expr from '@doeixd/metakit/expr'
+import * as Ord from '@doeixd/metakit/ord'
+console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
+    modules: [
+      'exprRead',
+      'exprTerms',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/core',
+      'ops/eval',
+      'ops/foreignCall',
+      'ops/format',
+      'ops/ord',
+      'path',
+      'pathStore',
+      'plain',
+    ],
+    // 23,201 / 31,755 on 2026-12-06, plus 2%: `7fea1e6fd`/`c2d62c205`/`45cc248f1` (`nodeText` held-value boundary and expr core fixes).
+    // 26,134 / 34,775 on 2026-12-07, plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText` Option canonical order & recursive equality).
+    // 26,916 / 35,629 on 2026-12-11, plus 2%: the fold record `Node.key` reads (expression soundness round 4 H1, #756).
+    ceilings: { rolldown: 27_460, esbuild: 36_350 },
+  },
+  step: {
+    source: `import { Schema } from 'effect'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Num from '@doeixd/metakit/num'
+import * as Transition from '@doeixd/metakit/transition'
+const State = Schema.Struct({ count: Schema.Int, last: Schema.Int, status: Schema.String })
+const Add = Transition.make({
+  state: State,
+  input: Schema.Struct({ by: Schema.Int }),
+  when: ({ state }) => Eq.is(state.status, 'open'),
+  apply: ({ state, input }) => [
+    Transition.set(state.count, Num.add(state.count, input.by)),
+    Transition.set(state.last, input.by),
+  ],
+})
+console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
+    modules: [
+      'absenceShape',
+      'absent',
+      'checkOf',
+      'flatChecks',
+      'intCheck',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/arith',
+      'ops/core',
+      'ops/eq',
+      'ops/eval',
+      'ops/foreignCall',
+      'ops/format',
+      'ops/nonFinite',
+      'ops/num',
+      'path',
+      'pathRoot',
+      'pathSchema',
+      'pathSegments',
+      'pathStore',
+      'plain',
+      'schemaAdmits',
+      'schemaNumericChecks',
+      'transitionAssemble',
+      'transitionMake',
+      'transitionRecorded',
+      'transitionRun',
+      'transitionShape',
+      'transitionStep',
+      'valueCheck',
+      'variantWrite',
+      'writeHoldRun',
+      'writeHolds',
+      'writeHoldsOf',
+      'writeStepChecks',
+      'writeStepOrder',
+    ],
+    // 102,533 / 366,376 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: a page that builds its definition now also reads
+    // the input check and each write's variant record from the Schemas (`checkOf`,
+    // `transitionAssemble`), which `stepAlone` leaves out (W12 item 41 i).
+    // 106,062 in Rolldown on 2026-12-05, plus 2%: a write's keyed-list record (W12 item 44).
+    // 104,543 / 369,005 later on 2026-12-05: the keyed-list write check travels with `Arr.keyed`'s
+    // declaration (W12 item 44), so this use, which has no keyed list, keeps none of it. Rolldown
+    // lowered to that plus 2%; esbuild's ceiling was already lower.
+    // 108,206 in Rolldown on 2026-12-06, plus 2%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+    // 120,506 / 386,094 on 2026-12-07 (Brotli 35,497 / 108,885), plus 2%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`)
+    // compiles `Option`/`Record`/`Union`/`Tuple` holds in `transitionAssemble` without `keyedList`, `keyCodec`,
+    // `setModules`, or `writeHoldsCodec`.
+    // 123,341 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    ceilings: { rolldown: 125_800, esbuild: 393_820 },
+  },
+  counter: {
+    source: `import { Schema } from 'effect'
+import * as Num from '@doeixd/metakit/num'
+import * as Transition from '@doeixd/metakit/transition'
+const Counter = Schema.Struct({ count: Schema.Int })
+const Increment = Transition.make({
+  state: Counter,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+})
+console.log(Transition.step(Increment, { count: 0 }, {}))`,
+    modules: [
+      'absenceShape',
+      'absent',
+      'checkOf',
+      'flatChecks',
+      'intCheck',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/arith',
+      'ops/core',
+      'ops/eval',
+      'ops/foreignCall',
+      'ops/format',
+      'ops/nonFinite',
+      'ops/num',
+      'path',
+      'pathRoot',
+      'pathSchema',
+      'pathSegments',
+      'pathStore',
+      'plain',
+      'schemaAdmits',
+      'schemaNumericChecks',
+      'transitionAssemble',
+      'transitionMake',
+      'transitionRecorded',
+      'transitionRun',
+      'transitionShape',
+      'transitionStep',
+      'valueCheck',
+      'variantWrite',
+      'writeHoldRun',
+      'writeHolds',
+      'writeHoldsOf',
+      'writeStepChecks',
+      'writeStepOrder',
+    ],
+    // 102,624 / 366,620 on 2026-12-05, plus 2%: W12 item 41 (g)'s counter, its definition built
+    // in the page (95,425 in Rolldown at its first number, before the step's records).
+    // 104,999 in Rolldown on 2026-12-05, plus 2%: a write's keyed-list record (W12 item 44).
+    // 103,480 / 367,873 later on 2026-12-05: no keyed-list write check (W12 item 44); Rolldown plus 2%.
+    // 107,056 in Rolldown on 2026-12-06, plus 2%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+    // 119,357 / 384,874 on 2026-12-07 (Brotli 35,256 / 108,648), plus 2%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) in `transitionAssemble` (without `writeHoldsCodec`).
+    // 121,769 in Rolldown on 2026-12-07, plus 2%: sixth footprint soundness pass H3/H5/H6 (`path` root anchor, `absenceOf.omitsNull`, `nodeKey` Absent key).
+    ceilings: { rolldown: 124_300, esbuild: 392_580 },
+  },
+  cart: {
+    source: `import { Schema } from 'effect'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Transition from '@doeixd/metakit/transition'
+const Item = Schema.Struct({
+  id: Schema.String,
+  sku: Schema.String,
+  qty: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 })),
+})
+const Cart = Schema.Struct({
+  items: Schema.Array(Item),
+  checkout: Schema.Struct({ step: Schema.Literals(['idle', 'paying']) }),
+})
+const AddItem = Transition.make({
+  state: Cart,
+  input: Item,
+  when: ({ state }) => Eq.is(state.checkout.step, 'idle'),
+  apply: ({ state, input }) => [Transition.insert(state.items, input)],
+})
+console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, { id: 'a', sku: 'x', qty: 1 }))`,
+    modules: [
+      'absenceShape',
+      'absent',
+      'checkOf',
+      'fieldSelector',
+      'flatChecks',
+      'intCheck',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/arr',
+      'ops/arrKeyed',
+      'ops/arrOps',
+      'ops/bool',
+      'ops/core',
+      'ops/eq',
+      'ops/eval',
+      'ops/foldLaws',
+      'ops/folds',
+      'ops/foreignCall',
+      'ops/format',
+      'ops/partialRows',
+      'ops/rows',
+      'path',
+      'pathRoot',
+      'pathSchema',
+      'pathSegments',
+      'pathStore',
+      'plain',
+      'schemaAdmits',
+      'schemaNumericChecks',
+      'transitionAssemble',
+      'transitionLists',
+      'transitionMake',
+      'transitionRecorded',
+      'transitionRun',
+      'transitionShape',
+      'transitionStep',
+      'valueCheck',
+      'variantWrite',
+      'writeHoldRun',
+      'writeHolds',
+      'writeHoldsOf',
+      'writeStepChecks',
+      'writeStepOrder',
+    ],
+    // 113,076 / 374,931 on 2026-12-05, plus 2%: W12 item 41 (g)'s cart `AddItem` shape, its
+    // definition built in the page (105,403 in Rolldown at its first number).
+    // 118,891 in Rolldown on 2026-12-06, plus 2%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+    // 133,334 / 397,162 on 2026-12-07 (Brotli 39,183 / 112,157), plus 2%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) in `transitionAssemble` (without `writeHoldsCodec`).
+    // 136,279 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    ceilings: { rolldown: 139_000, esbuild: 405_110 },
+  },
+  // The step alone: the definition is handed in from outside the bundle, as a trusted loader
+  // will hand it, so the page holds the step's own code and none of the building.
+  stepAlone: {
+    source: `import * as Transition from '@doeixd/metakit/transition'
+console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
+    modules: [
+      'absent',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/eval',
+      'ops/foreignCall',
+      'ops/format',
+      'path',
+      'pathStore',
+      'plain',
+      'transitionRun',
+      'transitionStep',
+      'valueCheck',
+      'writeHoldRun',
+      'writeStepChecks',
+      'writeStepOrder',
+    ],
+    // 25,498 / 33,484 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: the step reads its transition's records (`admits`,
+    // each write's `variant`) and storage by segments (`pathStore`), and no Schema (W12 item 41 i).
+    // Item 41's measurement of this shape before the records was 86,829 in Rolldown.
+    // 26,061 in Rolldown on 2026-12-05: the step is `transitionStep`'s `stepWith`, handed
+    // evaluation by `transitionRun` (W12 item 41 b); the ceiling is that plus 2%.
+    // 34,540 in esbuild on 2026-12-05, plus 2%: the step holds a list by its key (W12 item 44).
+    // 26,020 / 34,064 later on 2026-12-05, plus 2%: the step calls the hold a keyed list's
+    // declaration carries, so it keeps no `writeHolds` (W12 item 44).
+    // 2026-12-07: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
+    ceilings: { rolldown: 31_000, esbuild: 40_000 },
+  },
+  // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
+  // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
+  // no other operator.
+  load: {
+    source: `import Add from './loaded.mjs'
+import { step } from '@doeixd/metakit/transition'
+console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
+    modules: [
+      'absent',
+      'artifactOpRef',
+      'interpreterLoad',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/arith',
+      'ops/core',
+      'ops/eq',
+      'ops/eval',
+      'ops/foreignCall',
+      'ops/format',
+      'ops/nonFinite',
+      'path',
+      'pathStore',
+      'plain',
+      'transitionRecorded',
+      'transitionRun',
+      'transitionStep',
+      'valueCheck',
+      'writeHoldRun',
+      'writeStepChecks',
+      'writeStepOrder',
+    ],
+    // 32,555 / 43,256 on 2026-12-05, plus 2%: `stepAlone`'s modules, the loader
+    // (`interpreterLoad`, `transitionRecorded`), the two operators (`ops/eq`, `ops/arith` with
+    // `ops/nonFinite`) and the definition itself, at most 1.5 kB of the bytes as JSON (W12 item 41 f).
+    // 33,072 / 43,846 later that day, written by `loadables()` where it was written by hand.
+    // 33,543 / 44,420 on 2026-12-05, plus 2%: the step holds a list by its key (W12 item 44).
+    // 33,083 / 43,940 later on 2026-12-05, plus 2%: no `writeHolds` (W12 item 44).
+    // 36,770 / 47,729 on 2026-12-07 (Brotli 11,670 / 15,225), plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
+    // 37,781 / 48,795 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    // 38,645 in Rolldown on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
+    ceilings: { rolldown: 39_400, esbuild: 49_800 },
+  },
+  // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
+  // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
+  counterLoaded: {
+    source: `import Increment from './IncrementLoaded.mjs'
+import { step } from '@doeixd/metakit/transition'
+console.log(step(Increment, { count: 0 }, {}))`,
+    modules: [
+      'absent',
+      'artifactOpRef',
+      'interpreterLoad',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/arith',
+      'ops/core',
+      'ops/eval',
+      'ops/foreignCall',
+      'ops/format',
+      'ops/nonFinite',
+      'path',
+      'pathStore',
+      'plain',
+      'transitionRecorded',
+      'transitionRun',
+      'transitionStep',
+      'valueCheck',
+      'writeHoldRun',
+      'writeStepChecks',
+      'writeStepOrder',
+    ],
+    // 31,515 / 42,298 on 2026-12-05 (Brotli 10,291 / 13,867), plus 2%.
+    // 32,173 in Rolldown on 2026-12-06, plus 2%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+    // 35,208 / 46,100 on 2026-12-07 (Brotli 11,289 / 14,902), plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
+    // 36,219 / 47,166 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
+    // 37,083 in Rolldown on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
+    ceilings: { rolldown: 37_800, esbuild: 48_150 },
+  },
+  // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
+  // holds the printed step and the runtime functions it calls, and no Effect.
+  counterLowered: {
+    source: `import Increment from './IncrementLowered.mjs'
+console.log(Increment({ count: 0 }, {}))`,
+    modules: ['loweredBase', 'loweredOps', 'loweredStep'],
+    // 2,156 / 2,249 on 2026-12-05 (Brotli 1,016 / 1,035), plus 2%: against 102,975 as it is.
+    // 2,198 / 2,291 on 2026-12-07 (Brotli 1,025 / 1,055), plus 2%: expr3/footprint4 `loweredBase`/`loweredOps` (`3762c1cf2`, `76a8ee9bb`).
+    ceilings: { rolldown: 2_250, esbuild: 2_340 },
+  },
+  cartLowered: {
+    source: `import AddItem from './AddItemLowered.mjs'
+console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: 'x', qty: 1 }))`,
+    modules: ['loweredBase', 'loweredOps', 'loweredRows', 'loweredStep'],
+    // 4,271 / 4,406 on 2026-12-05 (Brotli 1,713 / 1,771), plus 2%: against 113,254 as it is.
+    // 4,318 / 4,478 on 2026-12-07 (Brotli 1,727 / 1,788), plus 2%: expr3 H12 `loweredRows` (`76a8ee9bb`).
+    ceilings: { rolldown: 4_410, esbuild: 4_570 },
+  },
+  // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
+  // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
+  keyedCartLowered: {
+    source: `import { keyed } from '@doeixd/metakit/lowered'
+import Cart from './KeyedCartLowered.mjs'
+console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a', qty: 1 } }))`,
+    modules: ['keyedTable', 'loweredBase', 'loweredOps', 'loweredRows', 'loweredStep'],
+    // 10,472 / 10,757 on 2026-12-05 (Brotli 3,818 / 3,920), plus 2%: two arms and the table.
+    // 10,639 / 10,948 on 2026-12-07 (Brotli 3,865 / 3,943), plus 2%: expr3 H12 `loweredRows` (`76a8ee9bb`).
+    // 11,029 / 11,355 on 2026-12-07 (third design review H1, `56a988e92`: `loweredStep` carries `stepMachine`, which refuses a message that carries `supplied` for every compiled machine), plus 2%.
+    ceilings: { rolldown: 11_250, esbuild: 11_580 },
+  },
+  // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
+  stepLowered: {
+    source: `import Add from './AddLowered.mjs'
+console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
+    modules: ['loweredBase', 'loweredOps', 'loweredStep'],
+    // 3,815 / 3,934 on 2026-12-05 (Brotli 1,571 / 1,628), plus 2%: against `load`'s 32,990.
+    // 3,862 / 4,002 on 2026-12-07 (Brotli 1,592 / 1,643), plus 2%: expr3 `loweredBase`/`loweredOps` (`76a8ee9bb`).
+    ceilings: { rolldown: 3_940, esbuild: 4_090 },
+  },
+  machine: {
+    source: `import { Schema } from 'effect'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Num from '@doeixd/metakit/num'
+import * as Transition from '@doeixd/metakit/transition'
+const State = Schema.Struct({ count: Schema.Int })
+const By = Schema.Struct({ by: Schema.Int })
+const Add = Transition.make({
+  state: State,
+  input: By,
+  apply: ({ state, input }) => [Transition.set(state.count, Num.add(state.count, input.by))],
+})
+const Sub = Transition.make({
+  state: State,
+  input: By,
+  apply: ({ state, input }) => [Transition.set(state.count, Num.sub(state.count, input.by))],
+})
+const Reset = Transition.make({
+  state: State,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [Transition.set(state.count, 0)],
+})
+const counter = Machine.make({ state: State, transitions: { Add, Sub, Reset } })
+console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
+    modules: [
+      // `c5d2eeae5` (machine3 H14): `machineMake` `oneWriter` asks `absenceOf` whether a child slot admits absence or omission.
+      'absence',
+      'absenceShape',
+      'absent',
+      'checkOf',
+      'flatChecks',
+      'intCheck',
+      'machineMake',
+      'machineStart',
+      'machineTypes',
+      'nodeKey',
+      'nodeOps',
+      'nodePaths',
+      'nodeText',
+      'nodeTree',
+      'ops/arith',
+      'ops/core',
+      'ops/eval',
+      'ops/foreignCall',
+      'ops/format',
+      'ops/nonFinite',
+      'ops/num',
+      'ops/optOps',
+      'path',
+      'pathRoot',
+      'pathSchema',
+      'pathSegments',
+      'pathStore',
+      'plain',
+      'schemaAdmits',
+      'schemaNumericChecks',
+      'transitionAssemble',
+      'transitionLift',
+      'transitionMake',
+      'transitionRecorded',
+      'transitionRun',
+      'transitionShape',
+      'transitionStep',
+      // Third design review H4 (`56a988e92`): `machineMake` reads a row machine's start phase through `discriminantOf`.
+      'unionDiscriminant',
+      'valueCheck',
+      'variantWrite',
+      'writeHoldRun',
+      'writeHolds',
+      'writeHoldsOf',
+      'writeStepChecks',
+      'writeStepOrder',
+    ],
+    // 111,385 / 372,427 on 2026-12-04 (after Check and Rule became tagged unions), plus 2%: building records as `step` does (W12 item 41 i).
+    // 126,420 / 387,973 on 2026-12-05 with `Machine.make({ states })`'s lowering in every machine.
+    // 113,738 / 375,598 later on 2026-12-05, plus 2%: the states carry their lowering
+    // (`Machine.states`), so a machine of a given state keeps none of it (W12 item 44).
+    // 112,260 / 373,928 later on 2026-12-05, plus 2%: the keyed-list write check travels with
+    // `Arr.keyed`'s declaration, so a machine with no keyed list keeps none of it (W12 item 44).
+    // The one-writer check stays in `Machine.make`: it reads only the arms' placements and write
+    // targets (a free check, rule 28), and `Machine.lift`, which places a child, is kept by every
+    // machine's prototype, so carrying the check on a placement would drop no byte.
+    // 118,344 in Rolldown on 2026-12-06, plus 2%: `4f7d84592` (`machineMake` state-scoped `oneWriter`),
+    // `cdd8bb7d1` (`variantWrite`), and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+    // 2026-12-07: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) in `transitionAssemble` (without `writeHoldsCodec`).
+    // 139,139 / 402,561 on 2026-12-07, plus 2%: machine3 H1/H2/H6/H7/H12-H15 (`fb9346e12`, `f88650894`, `c5d2eeae5`: `machineMake` `oneWriter` `absenceOf` & ancestor checks).
+    // 145,317 in Rolldown on 2026-12-07, plus 2%: third design review H4 (`56a988e92`: `machineMake` accepts row 179's initial `Machine.each` rows on state entry and checks appended rows against the start state) and H1 ('internal' origin, multi-edge answer validation).
+    // 411,320 in esbuild on 2026-12-11, plus 1%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
+    ceilings: { rolldown: 148_200, esbuild: 415_400 },
+  },
+  // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
+  keyedStep: {
+    source: `import { Schema } from 'effect'
+import * as Arr from '@doeixd/metakit/arr'
+import * as Keyed from '@doeixd/metakit/keyed'
+import * as Transition from '@doeixd/metakit/transition'
+const Line = Schema.Struct({ id: Schema.String, qty: Schema.Int })
+const Lines = Arr.keyed(Line, each => each.id)
+const State = Schema.Struct({ lines: Lines })
+const SetQty = Transition.make({
+  state: State,
+  input: Schema.Struct({ id: Schema.String, qty: Schema.Int }),
+  apply: ({ state, input }) => [Transition.patch(state.lines, input.id, () => ({ qty: input.qty }))],
+})
+console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 1 }]) }, { id: 'a', qty: 2 }))`,
+    modules: [
+      'absenceShape',
+      'absent',
+      'checkOf',
+      'domain/annotation',
+      'fieldSelector',
+      'flatChecks',
+      'intCheck',
+      'keyedList',
+      'keyedPin',
+      'keyedTable',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/arr',
+      'ops/arrKeyed',
+      'ops/core',
+      'ops/eq',
+      'ops/eval',
+      'ops/foldLaws',
+      'ops/folds',
+      'ops/foreignCall',
+      'ops/format',
+      'ops/kind',
+      'ops/partialRows',
+      'ops/rows',
+      // `ops/kind` reads a number's magnitude from the Shape fact's Schema half (compile-passes
+      // item C), where it read the checks itself.
+      'passes/shapeSchema',
+      'path',
+      'pathRoot',
+      'pathSchema',
+      'pathSegments',
+      'pathStore',
+      'plain',
+      'schemaAdmits',
+      'schemaNumericChecks',
+      'transitionAssemble',
+      'transitionLists',
+      'transitionMake',
+      'transitionRecorded',
+      'transitionRun',
+      'transitionShape',
+      'transitionStep',
+      'valueCheck',
+      'variantWrite',
+      'writeHoldRun',
+      'writeHolds',
+      'writeHoldsOf',
+      'writeStepChecks',
+      'writeStepOrder',
+    ],
+    // 127,473 / 440,798 on 2026-12-05, plus 2%: `step`'s modules, the keyed list (`keyedList`,
+    // over the table `keyedTable` with its own index, where Effect's `HashMap` was; esbuild keeps
+    // `HashMap` for Schema anyway), the pin it reads off a fold (`keyedPin`), the Schema that
+    // declares it (`ops/arrKeyed`) and the folds.
+    // 130,035 later that day: a write's `holds` carries its plan beside `hold`, with each keyed
+    // list's key field, so a lowering prints the plan the step holds by (W12 item 13's review, H2).
+    // 131,571 on 2026-12-06 in rolldown: residualize/judge reader-review soundness fixes in `ops/kind` and `ops/partialRows`.
+    // 135,555 in Rolldown on 2026-12-06, plus 2%: `cdd8bb7d1` (`variantWrite`) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
+    // 149,394 / 464,403 on 2026-12-07 before `writeHoldsCodec` split: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) and expr3 H1 (`a72d5d4d5`).
+    // 154,172 in Rolldown on 2026-12-11, plus 2%: `ops/kind` reads a number's magnitude from the Shape fact (`c69a79d35`).
+    ceilings: { rolldown: 157_300, esbuild: 474_000 },
+  },
+  // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
+  // canonical writer; no evaluator, since a key's equality and order are not called.
+  encodeTupleKey: {
+    source: `import { Schema } from 'effect'
+import * as Key from '@doeixd/metakit/key'
+const Stock = Schema.Tuple([Schema.Int, Schema.Int])
+console.log(Key.encode(Stock)([1, 2]))`,
+    modules: [
+      // The admission asks `absenceOf` whether a part may be absent.
+      'absence',
+      'absenceShape',
+      'domain/annotation',
+      'hash',
+      'intCheck',
+      'key',
+      'keyAdmission',
+      'keyCodec',
+      'schemaAdmits',
+      'schemaNumericChecks',
+    ],
+    // 90,100 / 343,595 on 2026-12-05, plus 2%: most of it is Effect's Schema codecs, which
+    // `toCodecJson` and `toCodecStringTree` build.
+    ceilings: { rolldown: 91_910, esbuild: 350_470 },
+  },
+  judge: {
+    source: `import * as Bool from '@doeixd/metakit/bool'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Expr from '@doeixd/metakit/expr'
+import * as Ord from '@doeixd/metakit/ord'
+import { Schema } from 'effect'
+const Person = Schema.Struct({ role: Schema.String, age: Schema.Int })
+const rule = Expr.in({ person: Person }, ({ person }) =>
+  Bool.and(Eq.is(person.role, 'admin'), Ord.gte(person.age, 18)),
+)
+console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
+    modules: [
+      'absenceShape',
+      'domain/annotation',
+      'exprRead',
+      'exprTerms',
+      // `flatChecks` went with compile-passes item C: `ops/laws` reads a number's bounds from the
+      // Shape fact, not by flattening the checks itself.
+      // `schemaAdmits` and `ops/laws` read a check's identity through the one table, which names
+      // the integer check (W12 item 28); the judge already needed both readers.
+      'intCheck',
+      'nodeKey',
+      'nodeOps',
+      'nodeText',
+      'nodeTree',
+      'ops/bool',
+      'ops/calendarRange',
+      'ops/core',
+      'ops/eq',
+      'ops/eval',
+      'ops/factQuery',
+      'ops/factSource',
+      'ops/foreignCall',
+      'ops/format',
+      'ops/judge',
+      'ops/kind',
+      'ops/laws',
+      'ops/ord',
+      'ops/partial',
+      'ops/reads',
+      // `ops/judge` and `ops/kind` read a number's magnitude from the Shape fact's Schema half
+      // (compile-passes item C), where `ops/kind` read the checks itself.
+      'passes/shapeSchema',
+      'path',
+      'pathRoot',
+      'pathSchema',
+      'pathStore',
+      'plain',
+      'schemaAdmits',
+      'schemaNumericChecks',
+      'verdict',
+    ],
+    esbuildLacks: ['ops/calendarRange'],
+    // 101,159 / 362,924 on 2026-12-04, lowered to it plus 2%: a rewrite policy carries its claim
+    // readers, so a judge given none keeps neither `ops/lawsForeign` nor `ops/lawsSchema` (W12 item 41 c).
+    // 103,366 on 2026-12-05 in rolldown, plus 0.5%: a keyed list's declaration checks reach every
+    // reader through `keyedListOf`, and `absenceOf` gives its `present` members (W12 items 27 and 30).
+    // 105,057 on 2026-12-06 in rolldown: residualize/judge reader-review soundness fixes in `ops/kind`, `ops/partial`, `ops/judge`, and `nodeKey`.
+    // 2026-12-07: fact-backed specialization (`50f1ded1a`: `ops/factQuery`, `ops/factSource`) and expr3 (`a72d5d4d5`, `76a8ee9bb`).
+    ceilings: { rolldown: 118_000, esbuild: 382_000 },
+  },
+  operation: {
+    source: `import { Schema } from 'effect'
+import * as Expr from '@doeixd/metakit/expr'
+import * as Operation from '@doeixd/metakit/operation'
+const double = Operation.define({ id: 'app.double', args: [Schema.Int], returns: Schema.Int })
+console.log(double(Expr.lit(2)))`,
+    modules: [
+      'exprTerms',
+      'nodeKey',
+      'nodeOps',
+      'nodeTree',
+      'operationDefine',
+      'ops/core',
+      'path',
+      'plain',
+    ],
+    // 80,885 / 334,894 on 2026-12-04, plus 2%: `Operation.validate` walks the Schemas and `define`
+    // does not, so the use keeps neither `operationSchema` nor `schemaNumericChecks`, `absence`,
+    // `absenceShape` and `intCheck` (W12 item 41 d). It read 85,858 / 346,909 with them.
+    ceilings: { rolldown: 82_510, esbuild: 341_600 },
+  },
+}
+
+// The defect the subpath avoids: esbuild keeps the whole namespace that a barrel re-exports by name.
+const rootLiteral = `import { Expr } from 'pkg'
+console.log(Expr.lit(1))`
+
+type Reading = {
+  readonly bytes: number
+  readonly modules: ReadonlyArray<string>
+  /** The modules of Effect's Schema family the build keeps (`Schema`, `SchemaAST`, `internal/schema/*`, ...). */
+  readonly schema: ReadonlyArray<string>
+  /** Whether the build keeps Effect's `HashMap`, which a keyed list's index is. */
+  readonly hashMap: boolean
+  /** The Brotli bytes of the same output, what a page pays over the wire (gate G28's measure). */
+  readonly brotli: number
+  /** Whether the build keeps any module of Effect. */
+  readonly effect: boolean
+}
+
+/** The module a kept file is of the built package, by its path under `dist`; none for Effect's. */
+const metakitModule = (id: string): ReadonlyArray<string> => {
+  const found = /\.tsbuild\/[^/]+\/dist\/(.+)\.js$/.exec(id.replaceAll('\\', '/'))?.[1]
+  return found === undefined ? [] : [found]
+}
+
+const effectSchemaModule = (id: string): ReadonlyArray<string> => {
+  const found = /\/effect\/dist\/(Schema\w*|internal\/schema\/.+)\.js$/.exec(
+    id.replaceAll('\\', '/'),
+  )?.[1]
+  return found === undefined ? [] : [found]
+}
+
+const readingOf = (
+  code: ReadonlyArray<Uint8Array | string>,
+  ids: ReadonlyArray<string>,
+): Reading => ({
+  bytes: code.reduce((total, each) => total + Buffer.byteLength(each), 0),
+  brotli: code.reduce((total, each) => total + brotliCompressSync(Buffer.from(each)).length, 0),
+  effect: ids.some(id => /\/effect\/dist\//.test(id.replaceAll('\\', '/'))),
+  modules: [...new Set(ids.flatMap(metakitModule))].sort(),
+  schema: [...new Set(ids.flatMap(effectSchemaModule))].sort(),
+  hashMap: ids.some(id =>
+    /\/effect\/dist\/(HashMap|internal\/hashMap)\.js$/.test(id.replaceAll('\\', '/')),
+  ),
+})
+
+// An application build, not `measure`'s library one: a library build of an ES module leaves its whitespace in.
+const inRolldown = async (source: string): Promise<Reading> => {
+  writeFileSync(join(root, 'use.mjs'), source)
+  const output = await buildPage({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    mode: 'production',
+    resolve: { alias: { pkg: index, ...subpathAliases() } },
+    build: {
+      write: false,
+      minify: true,
+      target: 'es2022',
+      rolldownOptions: { input: join(root, 'use.mjs'), output: { entryFileNames: 'out.js' } },
+    },
+  })
+  const chunks = [output]
+    .flat()
+    .flatMap(built => ('output' in built ? built.output : []))
+    .flatMap(chunk => (chunk.type === 'chunk' ? [chunk] : []))
+  return readingOf(
+    chunks.map(chunk => chunk.code),
+    chunks.flatMap(chunk =>
+      Object.entries(chunk.modules).flatMap(([id, rendered]) =>
+        rendered.renderedLength > 0 ? [id] : [],
+      ),
+    ),
+  )
+}
+
+const inEsbuild = async (source: string): Promise<Reading> => {
+  writeFileSync(join(root, 'use.mjs'), source)
+  const result = await esbuild.build({
+    entryPoints: [join(root, 'use.mjs')],
+    alias: { pkg: index, ...subpathAliases() },
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    platform: 'browser',
+    conditions: ['workerd', 'worker', 'browser'],
+    external: ['cloudflare:workers', 'node:*'],
+    metafile: true,
+    write: false,
+    logLevel: 'silent',
+  })
+  const [output] = Object.values(result.metafile.outputs)
+  return readingOf(
+    result.outputFiles.map(file => file.contents),
+    Object.entries(output?.inputs ?? {}).flatMap(([id, input]) =>
+      input.bytesInOutput > 0 ? [id] : [],
+    ),
+  )
+}
+
+const read = { rolldown: inRolldown, esbuild: inEsbuild } as const satisfies Record<
+  Bundler,
+  (source: string) => Promise<Reading>
+>
+
+/** An import of `@doeixd/metakit/<entry>` resolves to the build, as an installed application gets it. */
+const subpathAliases = (): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(manifest.exports)
+      .filter(([subpath]) => subpath !== '.')
+      .map(([subpath, { import: file }]) => [
+        `@doeixd/metakit/${subpath.slice(2)}`,
+        join(dirname(index), file.replace('./dist/', '')),
+      ]),
+  )
+
+const readings = new Map<string, Promise<Reading>>()
+const reading = (name: string, bundler: Bundler): Promise<Reading> => {
+  const key = `${name}/${bundler}`
+  const known = readings.get(key)
+  if (known !== undefined) return known
+  const made = read[bundler](uses[name]!.source)
+  readings.set(key, made)
+  return made
+}
+
+test.each(Object.keys(uses).flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, keeps its MetaKit modules within its ceiling',
+  async ({ name, bundler }) => {
+    const use = uses[name]!
+    const kept = await reading(name, bundler)
+    const expected =
+      bundler === 'esbuild'
+        ? use.modules.filter(module => !use.esbuildLacks?.includes(module))
+        : use.modules
+    const unexpected = kept.modules.filter(module => !expected.includes(module))
+    const missing = expected.filter(module => !kept.modules.includes(module))
+    expect(unexpected, `${name} in ${bundler} now keeps: ${unexpected.join(', ')}`).toEqual([])
+    expect(missing, `${name} in ${bundler} no longer keeps: ${missing.join(', ')}`).toEqual([])
+    expect(kept.bytes, `${name} in ${bundler} reads ${kept.bytes} bytes`).toBeLessThanOrEqual(
+      use.ceilings[bundler],
+    )
+  },
+  120_000,
+)
+
+// Rule 5 of W12 item 41, a step holds no Schema: the uses here keep no module of Effect's Schema.
+const withoutSchema = ['path', 'stepAlone', 'load', 'counterLoaded']
+
+// Gate G28 (W12 item 13): a lowered step keeps no module of Effect, and of MetaKit only the
+// runtime its printed module imports (`@doeixd/metakit/lowered`): no evaluator, no interpreter.
+const lowered = ['counterLowered', 'cartLowered', 'keyedCartLowered', 'stepLowered']
+const g28Forms = [
+  'counter',
+  'counterLoaded',
+  'counterLowered',
+  'cart',
+  'cartLowered',
+  'keyedCartLowered',
+  'step',
+  'load',
+  'stepLowered',
+]
+
+test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, keeps no Effect and no MetaKit module but the lowered runtime',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.effect, `${name} in ${bundler} keeps a module of Effect`).toBe(false)
+    // The runtime is the `lowered*` modules and the keyed table they hold a keyed list in.
+    expect(kept.modules.filter(module => !/^(lowered\w*|keyedTable)$/.test(module))).toEqual([])
+  },
+  120_000,
+)
+
+// The resume bar (row 37): the first press, a lowered step with everything it imports, is
+// under 20 kB of Brotli. Each figure here is far under it; the bar is held, not the figure.
+test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, is under the 20 kB Brotli bar for a first press',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.brotli, `${name} in ${bundler}: ${kept.brotli} bytes of Brotli`).toBeLessThan(
+      20_000,
+    )
+  },
+  120_000,
+)
+
+// G28's table, written to the file `G28` names: minified and Brotli bytes, whether Effect is kept,
+// and the MetaKit modules of each form.
+const g28Table = process.env['G28']
+test.runIf(g28Table !== undefined)(
+  'G28: the counter and the cart in each form',
+  async () => {
+    const rows: Array<string> = []
+    for (const name of g28Forms)
+      for (const bundler of bundlers) {
+        const kept = await reading(name, bundler)
+        rows.push(
+          `${name} ${bundler} min=${kept.bytes} br=${kept.brotli} effect=${kept.effect} schema=${kept.schema.length} modules=${kept.modules.join(',')}`,
+        )
+      }
+    writeFileSync(g28Table!, rows.join('\n'))
+  },
+  600_000,
+)
+
+test.each(withoutSchema.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, keeps no module of Effect’s Schema',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.schema, `${name} in ${bundler} keeps ${kept.schema.join(', ')}`).toEqual([])
+  },
+  120_000,
+)
+
+// Rule 14 for a keyed list (W12 item 42): the evaluator reads a held list through what the value
+// carries, so a page with no keyed list keeps neither its modules nor Effect's `HashMap`; one that
+// steps a keyed write keeps the table (`keyedTable`, its own index, no `HashMap`), and the
+// interpreter's `keyedList` beside it unless the step is lowered (W12 item 13).
+const holdingKeyed = ['keyedStep', 'keyedCartLowered']
+test.each(
+  Object.keys(uses)
+    .filter(name => !holdingKeyed.includes(name))
+    .flatMap(name => bundlers.map(bundler => ({ name, bundler }))),
+)(
+  'the use $name, built by $bundler, keeps no module of a keyed list and no HashMap',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.modules.filter(module => module.startsWith('keyed'))).toEqual([])
+    // esbuild keeps `HashMap` wherever it keeps Effect's Schema, which imports it; Rolldown cuts it.
+    if (bundler === 'rolldown' || kept.schema.length === 0)
+      expect(kept.hashMap, `${name} in ${bundler} keeps HashMap`).toBe(false)
+  },
+  120_000,
+)
+
+test.each(bundlers)(
+  'the use keyedStep, built by %s, keeps the keyed list and its table',
+  async bundler => {
+    const kept = await reading('keyedStep', bundler)
+    expect(kept.modules.filter(module => module.startsWith('keyed'))).toEqual([
+      'keyedList',
+      'keyedPin',
+      'keyedTable',
+    ])
+    if (bundler === 'rolldown') expect(kept.hashMap, 'keeps HashMap').toBe(false)
+  },
+  120_000,
+)
+
+test.each(bundlers)(
+  'the use keyedCartLowered, built by %s, keeps the table and none of the interpreter',
+  async bundler => {
+    const kept = await reading('keyedCartLowered', bundler)
+    expect(kept.modules.filter(module => module.startsWith('keyed'))).toEqual(['keyedTable'])
+    expect(kept.hashMap).toBe(false)
+  },
+  120_000,
+)
+
+// Rule 28 of W12 item 41, checking a definition is a reader: defining an operation and calling
+// it keeps none of the modules `Operation.validate` walks its Schemas with.
+const schemaWalk = ['operationSchema', 'schemaNumericChecks', 'absence', 'absenceShape', 'intCheck']
+
+test.each(bundlers)(
+  'the use operation, built by %s, keeps no module of the Schema walk',
+  async bundler => {
+    const kept = await reading('operation', bundler)
+    const walking = kept.modules.filter(module => schemaWalk.includes(module))
+    expect(walking, `operation in ${bundler} keeps ${walking.join(', ')}`).toEqual([])
+  },
+  120_000,
+)
+
+// Rules 26 and 27, W12 item 44: a machine's declared states carry the lowering that builds it
+// (`Machine.states`), so `Machine.make` over a given state keeps neither that lowering nor the
+// phases it lowers to.
+const statesLowering = ['machineMakeStates', 'machinePhaseTypes', 'machinePhases']
+
+test.each(bundlers)(
+  'the use machine, built by %s, keeps no module of the states lowering',
+  async bundler => {
+    const kept = await reading('machine', bundler)
+    expect(kept.modules).toContain('machineMake')
+    expect(kept.modules.filter(module => statesLowering.includes(module))).toEqual([])
+  },
+  120_000,
+)
+
+// Rule 27, W12 item 44 + 2026-12-07 unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`):
+// - `Transition.make` compiles one Schema-driven hold plan (`writeHolds`, `writeHoldsOf`) covering
+//   `Option`/`Record`/`Union`/`Tuple` without pulling in keyed-list modules (`keyedList`) or the
+//   artifact wire codec (`writeHoldsCodec`).
+// - Runtime-only stepping/loading (`stepAlone`, `load`, `counterLoaded`) keeps neither `writeHolds`
+//   nor `writeHoldsOf` (only the small runtime helper `writeHoldRun`).
+const writeCheck = ['writeHolds', 'writeHoldsOf']
+const withoutKeyed = ['step', 'counter', 'cart', 'machine', 'stepAlone', 'load', 'counterLoaded']
+const runtimeOnly = ['stepAlone', 'load', 'counterLoaded']
+
+test.each(withoutKeyed.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, has no keyed list and keeps no keyed-list or hold-codec module',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(
+      kept.modules.filter(module => module === 'keyedList' || module === 'writeHoldsCodec'),
+    ).toEqual([])
+  },
+  120_000,
+)
+
+test.each(runtimeOnly.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, steps without assembling and keeps no write-check module',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.modules.filter(module => writeCheck.includes(module))).toEqual([])
+  },
+  120_000,
+)
+
+// W12 item 55: a key's codec lands only on a page that writes a structured key. A keyed list by
+// a scalar key compares it as the table does, and keeps none of it.
+const keyCodec = ['key', 'keyAdmission', 'keyCodec', 'address']
+
+test.each(bundlers)(
+  'a scalar Arr.keyed declaration in %s keeps no structured key codec',
+  async bundler => {
+    const kept = await reading('keyedStep', bundler)
+    expect(kept.modules).toContain('keyedList')
+    expect(
+      kept.modules.filter(module => keyCodec.includes(module)),
+      `scalar keyed step in ${bundler}: ${kept.bytes} bytes (${kept.brotli} Brotli)`,
+    ).toEqual([])
+  },
+  120_000,
+)
+
+test.each(
+  [...withoutKeyed, 'keyedStep', 'keyedCartLowered'].flatMap(name =>
+    bundlers.map(bundler => ({ name, bundler })),
+  ),
+)(
+  'the use $name, built by $bundler, writes no structured key and keeps no key codec',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.modules.filter(module => keyCodec.includes(module))).toEqual([])
+  },
+  120_000,
+)
+
+test.each(bundlers)(
+  'the use keyedStep, built by %s, keeps the write check its keyed list carries',
+  async bundler => {
+    const kept = await reading('keyedStep', bundler)
+    expect(writeCheck.filter(module => !kept.modules.includes(module))).toEqual([])
+  },
+  120_000,
+)
+
+// Rule 27, W12 item 30: a declared set's reading, rebuilding and canonical order travel with
+// `Sets.of`'s annotation (`setHeld`), so a use with no set keeps none of the set modules.
+const setModules = ['ops/set', 'setHeld']
+
+test.each(Object.keys(uses).flatMap(name => bundlers.map(bundler => ({ name, bundler }))))(
+  'the use $name, built by $bundler, has no set and keeps no set module',
+  async ({ name, bundler }) => {
+    const kept = await reading(name, bundler)
+    expect(kept.modules.filter(module => setModules.includes(module))).toEqual([])
+  },
+  120_000,
+)
+
+// Both keep the same MetaKit and Effect modules; Rolldown then cuts more statements out of
+// Effect's. The done-when of W12 item 41 asks for 5%; the reading is 59%, so this holds the
+// ratio where it is, and the item's claim stays open.
+test('the literal costs a Worker no more than 1.65 times what it costs a page', async () => {
+  const [page, worker] = await Promise.all([
+    reading('literal', 'rolldown'),
+    reading('literal', 'esbuild'),
+  ])
+  expect(worker.bytes / page.bytes).toBeLessThan(1.65)
+}, 120_000)
+
+test('the same literal read from the root entry is more than ten times larger in esbuild', async () => {
+  const [fromRoot, fromSubpath] = [
+    await inEsbuild(rootLiteral),
+    await reading('literal', 'esbuild'),
+  ]
+  expect(
+    fromRoot.bytes,
+    `root ${fromRoot.bytes} bytes, subpath ${fromSubpath.bytes}`,
+  ).toBeGreaterThan(fromSubpath.bytes * 10)
+}, 120_000)

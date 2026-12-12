@@ -1,5 +1,5 @@
 /** Mutations for `Machine.lift` and `Machine.compose`: the lifting, the naming and the refusal of a shared tag. */
-const file = '../src/machine.ts'
+const file = '../src/machineMake.ts'
 const blocks = 'packages/metakit/test/blocks.test.ts'
 const surface = 'packages/surface/test/writesComposed.test.ts'
 
@@ -12,14 +12,14 @@ const mutation = (name: string, find: string, replace: string, tests = [blocks])
 export default [
   mutation(
     'a lifted Machine keeps its transitions over the child state',
-    'Transition.lift(at, transition as Transition.Transition<Child, unknown, unknown, unknown>),',
+    'liftTransition(\n              path,\n              transition as Transition.Transition<Child, unknown, unknown, unknown>,\n            ),',
     'transition,',
     [blocks, surface],
   ),
   mutation(
     'a Machine is lifted to the root, whatever the path',
-    'const at = Path.make<Outer, Child>(path.segments, path.ast)',
-    'const at = Path.make<Outer, Child>([], path.ast)',
+    'liftTransition(\n              path,\n',
+    'liftTransition(\n              Path.make<Outer, Child>([], path.ast),\n',
     [blocks, surface],
   ),
   mutation(

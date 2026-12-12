@@ -1,5 +1,6 @@
 import { Option } from 'effect'
 import type { PastedCell } from './clipboard.js'
+import * as FillMembers from './fillMembers.js'
 import type { FillLane } from './columns.js'
 import type { CellAddress, CellBox, GridProjection } from './projection.js'
 
@@ -107,7 +108,7 @@ const daySeries = (
  * a constant number of days. Anything else repeats, in order. `backward` carries the source on before its first text, as filling
  * up or left does.
  */
-const series = (
+export const series = (
   source: ReadonlyArray<string>,
   count: number,
   backward: boolean,
@@ -134,7 +135,7 @@ const series = (
 }
 
 /** The source's box and the box beyond it toward `to`; none when `to` is inside it. */
-const plan = <Row, Id extends string>(
+export const plan = <Row, Id extends string>(
   projection: GridProjection<Row, Id>,
   request: FillRequest<Id>,
 ): Option.Option<FillPlan<Id>> =>
@@ -187,7 +188,7 @@ const noSeriesText = 'The column’s series gave no text here'
  * it with a `refusal`. Cells on a column that does not edit, or on a row not loaded, are
  * dropped; each kept cell has `from`, the text it showed.
  */
-const cells = <Row, Id extends string>(
+export const cells = <Row, Id extends string>(
   projection: GridProjection<Row, Id>,
   fill: FillPlan<Id>,
   options: {
@@ -246,4 +247,4 @@ const cells = <Row, Id extends string>(
   })
 }
 
-export const Fill = { series, plan, cells }
+export { FillMembers as Fill }

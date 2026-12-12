@@ -6,7 +6,6 @@ const tests = ['packages/remote-drizzle/test/operators.test.ts']
 const conformance = ['packages/remote-drizzle/test/conformance.test.ts']
 const compile = '../src/compile.ts'
 const lowering = '../src/lowering.ts'
-const sqlLowering = '../../metakit/src/sqlLowering.ts'
 const index = '../src/index.ts'
 const operators = '../src/operators.ts'
 
@@ -39,9 +38,9 @@ export default [
     name: 'NaN given to an operator or a computation is bound (#296)',
     edits: [
       {
-        file: sqlLowering,
-        find: "if (typeof value === 'number' && !Number.isFinite(value)) {",
-        replace: 'if (false) {',
+        file: '../../metakit/src/sqlPieces.ts',
+        find: 'if (!Number.isFinite(value))',
+        replace: 'if (false)',
       },
     ],
     tests,
@@ -83,9 +82,9 @@ export default [
     name: 'text holding NUL reaches an operator',
     edits: [
       {
-        file: sqlLowering,
-        find: "if (typeof value === 'string' && value.includes('\\u0000')) {",
-        replace: 'if (false) {',
+        file: '../../metakit/src/sqlPieces.ts',
+        find: "value.includes('\\u0000')",
+        replace: 'false',
       },
     ],
     tests,
@@ -94,7 +93,7 @@ export default [
     name: "a call's binary text is compared uncollated on Postgres",
     edits: [
       {
-        file: sqlLowering,
+        file: '../../metakit/src/sqlBuilders.ts',
         find: '? q`(${left} ${operator} ${right} COLLATE "C")`',
         replace: '? q`(${left} ${operator} ${right})`',
       },
@@ -105,9 +104,9 @@ export default [
     name: "a call's folded text is compared unfolded on SQLite",
     edits: [
       {
-        file: sqlLowering,
-        find: '(ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`)',
-        replace: '(ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : s)',
+        file: '../../metakit/src/sqlOperators.ts',
+        find: 'ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`',
+        replace: 'ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : s',
       },
     ],
     tests,
@@ -296,7 +295,7 @@ export default [
     name: 'GuardDrizzle.visible checks its Read rules by the kernel alone',
     edits: [
       {
-        file: '../../guard/src/drizzle.ts',
+        file: '../../guard/src/drizzleMembers.ts',
         find: 'const sqlOperators = options.operators ?? DrizzleOperators.kernel',
         replace: 'const sqlOperators = DrizzleOperators.kernel',
       },

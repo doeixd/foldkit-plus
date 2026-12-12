@@ -211,8 +211,8 @@ const wiredUpdate = wiring.update(model => ({ model }))
 ```
 
 `Remote.Model` is a Submodel, not a second store. `Data` is the bound domain API.
-Every entity/query/mutation used through `Data` must be registered in
-`Remote.make` (unregistered descriptors are type errors). `wiring` is the one
+Register every entity, query and mutation used through `Data` when creating
+the domain. Unregistered descriptors are type errors. `wiring` is the one
 list for this integration: routing, Subscriptions, and the contract derive from
 it, and `RemoteClient` joins the assembly's services. One assembly holds at
 most one Remote domain.
@@ -228,7 +228,11 @@ A transport failure becomes the call's Remote error, not a defect.
 - JSON over HTTP: `Remote.clientLayer(Remote.http('/remote', { headers }))`,
   answered by `RemoteServer.answer(handlers, body)`; `Remote.json(send)` for a
   worker or a server in the page (`send(request, signal)`: stop on abort).
-  Neither carries live data.
+  Use `Remote.makeDomain` with the same `model`, `entities`, `queries` and
+  `mutations` as `Remote.make` so the bundle can omit the Effect RPC group.
+  For live changes use `httpWithLive` from `foldkit-remote/live` with the
+  same domain. Use `Remote.make` for a bound `Data.rpc` or `Remote.define`
+  for an unbound definition with `.rpc`.
 - Every transport takes `Remote.clientLayer(client, { timeout, maxIdsPerEntity,
   maxBodyBytes, window })`. `timeout`: a call past it fails
   `RemoteUnreachable`; a read/list is retried like a failed read, a durable
@@ -652,7 +656,7 @@ takes it as `Remote.at(definition, store, { operators })`), which also predicts 
 pending computed assignment; one the table lacks is the server's to judge. The
 domain carries only the table it was given (`Data.operators`, an `Option`): what
 judges a body takes the kernel's for none, so a page that only reads keeps no
-expression code. `Remote.make({ verifyPredictions: true })` (dev and tests) also
+expression code. A pending custom-operation `combine` write is replayed over a newer value, rather than its field read again, only when `Remote.make({ replay: { foreign, rewritePolicy } })` holds the operation's implementations and a policy applying its claims. `Remote.make({ verifyPredictions: true })` (dev and tests) also
 fetches each list it placed an answer, a read or a live patch in, and keeps
 any disagreement with the server's first page as a `PredictionMismatch`
 diagnostic whose `part` is a `Placement`: an order it does not share, or a row placing
@@ -736,7 +740,7 @@ seconds, `0` never) of its Effect clock, else its own clock, reporting `ClockSke
 same `requestId`, which a ledgered writer answers from its record. Declaring them, and
 invariants: [entity.md](entity.md).
 
-`Data.can(model, M, partialInput)` reads what the Model holds and answers a metakit `Verdict` (`Verdict.match` from `metakit`): `True`;
+`Data.can(model, M, partialInput)` reads what the Model holds and answers a metakit `Verdict` (`Verdict.match` from `@doeixd/metakit`): `True`;
 `False` whose witness is the `CanRefusal` (`Forbidden { reason }`, `Unmet`, `Invalid { entity, rule, message, path }`,
 the server's order); or `Unknown` (row, field, `may` member or input key missing; an
 increment or computed field not worked out), its reasons joined by `; `. A hint: `Data.mutate` still asks the server.
@@ -1476,7 +1480,7 @@ guard's rule that reads another row, which `GuardServer.writer` hands it as `req
 written, the row read back says why, in this order: gone, `Forbidden` (a `requires` it fails),
 `Conflict`, `Unmet`, `Invalid`.
 Every writer says how its database runs concurrent writes (`EntityWriter.store`, required, a
-`StoreCapabilities` from `metakit/store`): `writer(binding)` says serializable over SQLite and
+`StoreCapabilities` from `@doeixd/metakit/store`): `writer(binding)` says serializable over SQLite and
 read-committed over Postgres, `writer(binding, { isolation: 'serializable' })` says a Postgres set
 to run so, and `RemoteServer.memoryWriter` says serializable. `isolates` says how far that reaches:
 `'statement'` over SQLite, since a SQLite table may be D1's, which shares no transaction between a
@@ -1519,8 +1523,9 @@ Postgres a copy sent while its original writes waits for it (an advisory lock), 
 An increment with neither an `expect` nor a ledger is refused, and so is one of a real number without
 `expect` even under a ledger (unless the writer `pins`, as a guard with a revision does). A computed
 assignment (`compute`) is its compiled computation in the same `set`; without `expect` it needs a ledger
-and a writer that `pins` the row it read, or an operator the writer `commutes`: `op(field, amount)` with
-commutativity and associativity tested over every value in both of the binding's tables (`Operators.withEvidence`, `DrizzleOperators.withEvidence`).
+and a writer that `pins` the row it read, or an operator the writer `commutes`: `op(field, amount)`, implemented
+in both of the binding's tables, whose `commutative` and `associative` claims the writer's `rewritePolicy` applies
+(`writer(binding, { rewritePolicy: Expr.RewritePolicy.trusted })`; with none, no claim applies).
 The ledger records a write atomically with it: in a transaction on SQLite and Postgres, and on D1,
 which refuses `BEGIN`, by reading the record first and then pruning, writing the row and recording it
 in one `batch` that commits whole or not at all, the record decided in SQL (`changes() > 0`). Two
@@ -1686,7 +1691,7 @@ Met in applications on this stack: what failed, and what to do instead.
 
 `Maintained.value(Data, model, over, definition, { where, input })` from
 `foldkit-remote/maintained` updates a value from the rows that changed. Pass
-a `metakit/aggregates` definition for a sum, count, minimum, maximum, `every`
+a `@doeixd/metakit/aggregates` definition for a sum, count, minimum, maximum, `every`
 or `any`. Pass `Maintained.list` to keep the rows in the connection's order.
 The optional `where` query picks which rows count. The result is
 `{ value, complete }`, with `filtered`'s completeness rules. With 120 rows
@@ -1714,7 +1719,7 @@ declare const model: typeof Model.Type
 
 ```ts
 import { Schema } from 'effect'
-import * as Rows from 'metakit/aggregates'
+import * as Rows from '@doeixd/metakit/aggregates'
 import { Maintained } from 'foldkit-remote/maintained'
 
 // Once, at module level: the kept value belongs to this aggregate value.

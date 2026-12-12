@@ -26,7 +26,7 @@ export default [
   },
   {
     name: 'a write is not what the mirror last saw',
-    edits: edit('        seen = Option.some(text)\n', ''),
+    edits: edit('      seen = Option.some(text)\n', ''),
     tests: unit,
   },
   {

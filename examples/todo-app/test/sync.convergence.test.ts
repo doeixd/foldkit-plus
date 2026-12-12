@@ -3,21 +3,8 @@
  * real journal: what `convergence` reads from the declaration, and the walks
  * that discharge it (`sync.obligations.ts` declares and runs them).
  */
-import * as Temporal from 'metakit/temporal'
 import { describe, expect, it } from 'vitest'
-import { read } from './sync.obligations.js'
-
-const mine = () => {
-  const report = Temporal.registry.report()
-  const owned = <T extends { readonly owner: string }>(rows: ReadonlyArray<T>) =>
-    rows.filter(({ owner }) => owner === 'todo-app/sync')
-  return {
-    open: owned(report.open),
-    discharged: owned(report.discharged),
-    decided: owned(report.decided),
-    refuted: owned(report.refuted),
-  }
-}
+import { read, report } from './sync.obligations.js'
 
 const possible = read.pairs.filter(({ rebase }) => rebase === 'possible')
 const never = read.pairs.filter(({ rebase }) => rebase === 'never')
@@ -69,7 +56,7 @@ describe('what a rebase can change in the todo list', () => {
 
 describe('the walks of two replicas of the todo list', () => {
   it('discharges every pair that may rebase and every copy, and leaves none open', () => {
-    const { open, discharged } = mine()
+    const { open, discharged } = report
     expect(open).toEqual([])
     expect(discharged.map(({ obligation }) => obligation.name).sort()).toEqual(
       [
@@ -80,13 +67,13 @@ describe('the walks of two replicas of the todo list', () => {
   })
 
   it('has every replica converge in every order walked', () => {
-    for (const { obligation, discharge } of mine().discharged) {
+    for (const { obligation, discharge } of report.discharged) {
       expect([obligation.name, discharge.result._tag]).toEqual([obligation.name, 'Held'])
     }
   })
 
   it('checks the pair that never rebases by its walk, and finds no order that changes the document', () => {
-    const { decided, refuted } = mine()
+    const { decided, refuted } = report
     expect(decided.map(({ name }) => name)).toEqual(['rebase ClearedCompleted/ClearedCompleted'])
     expect(refuted).toEqual([])
     expect(
@@ -95,8 +82,8 @@ describe('the walks of two replicas of the todo list', () => {
   })
 
   it('finds the order matters for these pairs, and the replicas converge on it', () => {
-    const matters = mine()
-      .discharged.filter(({ discharge }) => discharge.answer === 'order-matters')
+    const matters = report.discharged
+      .filter(({ discharge }) => discharge.answer === 'order-matters')
       .map(({ obligation }) => obligation.name)
     expect(matters.sort()).toEqual(
       [
@@ -124,8 +111,8 @@ describe('the walks of two replicas of the todo list', () => {
   })
 
   it('finds no order that changes the document for these pairs the rule cannot prove commute', () => {
-    const plain = mine()
-      .discharged.filter(
+    const plain = report.discharged
+      .filter(
         ({ obligation, discharge }) =>
           obligation.name.startsWith('rebase ') && discharge.answer === undefined,
       )

@@ -2,7 +2,7 @@
  * A key's check as a Command definition, broken in turn:
  * `pnpm mutate packages/form/test/check.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/form.ts'
 const tests = [
   'packages/form/test/checks.test.ts',
   'examples/foldkit/form/test/scene.test.ts',
@@ -23,7 +23,7 @@ export default [
   },
   {
     name: 'the check sees none of the other values',
-    edits: [{ file, find: '        values: decoded(model),', replace: '        values: {},' }],
+    edits: [{ file, find: '      values: decoded(model),', replace: '      values: {},' }],
     tests,
   },
   {
@@ -31,8 +31,8 @@ export default [
     edits: [
       {
         file,
-        find: '        subject: model.subject,\n      })',
-        replace: '        subject: {},\n      })',
+        find: '      subject: model.subject,\n    })',
+        replace: '      subject: {},\n    })',
       },
     ],
     tests,

@@ -4,7 +4,8 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Eq, Expr, Null, Ord, Path, Transition, Verdict } from 'metakit'
+import { Eq, Expr, Opt, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 
 const Todo = Schema.Struct({ id: Schema.String, title: Schema.String })
 const Model = Schema.Struct({
@@ -26,7 +27,7 @@ describe('reading', () => {
   it('reads the value of a some and null of a none', () => {
     expect(Expr.evaluate($.editingId, busy)).toBe('t1')
     expect(Expr.evaluate($.editingId, idle)).toBe(null)
-    expect(Expr.evaluate(Null.isNull($.editingId), idle)).toBe(true)
+    expect(Expr.evaluate(Opt.isNone($.editingId), idle)).toBe(true)
   })
 
   it('reads a field of the value inside, or null through a none', () => {
@@ -44,8 +45,8 @@ describe('reading', () => {
   })
 
   it('is a nullable field to the checker', () => {
-    expect(Verdict.isTrue(Abstract.checkInvariant(Model, Null.isNotNull($.editingId)))).toBe(false)
-    const known = Expr.implies(Null.isNotNull($.undo.id), Eq.is($.undo.id, $.undo.id))
+    expect(Verdict.isTrue(Abstract.checkInvariant(Model, Opt.isSome($.editingId)))).toBe(false)
+    const known = Expr.implies(Opt.isSome($.undo.id), Eq.is($.undo.id, $.undo.id))
     expect(Abstract.checkInvariant(Model, Ord.gte($.count, $.count))._tag).toBe('True')
     expect(Verdict.isFalse(Abstract.checkInvariant(Model, known))).toBe(false)
   })
@@ -91,6 +92,17 @@ describe('Path.get and Path.set read and write the logical value', () => {
 
   it('refuses a write inside an Option', () => {
     expect(() => Path.set($.undo.title, busy, 'x')).toThrow(/inside the Option at "undo"/)
+  })
+
+  it('writes through a composed path as through the path it ends with', () => {
+    const Outer = Schema.Struct({ model: Model })
+    const inner = Path.make<Model, string | null>(
+      ['editingId'],
+      Option.some(Model.fields.editingId.ast),
+    )
+    const composed = Path.compose(Path.forSchema(Outer).model, inner)
+    expect(Path.set(composed, { model: busy }, null).model.editingId).toEqual(Option.none())
+    expect(Path.set(composed, { model: idle }, 't3').model.editingId).toEqual(Option.some('t3'))
   })
 
   it('leaves a raw path on storage, an Option included', () => {

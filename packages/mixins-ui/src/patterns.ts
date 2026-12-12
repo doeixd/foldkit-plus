@@ -918,7 +918,12 @@ const entry = (
   support: ReadonlyArray<A11y.Supply<never>> = [],
 ): Entry => Object.freeze({ name, pattern, slots, tier, roles, floor, support })
 
-const { Navigation, FocusStrategy, Activation, Name, State } = A11y
+// Each read by member: destructuring `A11y` would build its namespace object and keep every member.
+const Navigation = A11y.Navigation
+const FocusStrategy = A11y.FocusStrategy
+const Activation = A11y.Activation
+const Name = A11y.Name
+const State = A11y.State
 
 /** Every adapted widget, for the gate, DevTools, and agents. */
 export const catalog: ReadonlyArray<Entry> = Object.freeze([

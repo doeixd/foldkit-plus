@@ -8,7 +8,7 @@ const model = '../src/model.ts'
 const readAfter = '../src/readAfter.ts'
 const plan = '../src/plan.ts'
 const events = '../src/liveEvents.ts'
-const persistence = '../src/persistence.ts'
+const persistence = '../src/persistenceCore.ts'
 const edit = (name: string, file: string, find: string, replace: string) => ({
   name,
   edits: [{ file, find, replace }],

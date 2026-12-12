@@ -1,11 +1,14 @@
 /**
  * The checker's row for any operator: a core one's from `abstractOps`, and
  * for a foreign one a row that decides nothing unless an implementation is in
- * view and a `monotone` claim lets the checker bound it from its corners.
+ * view and a `monotone` claim, applied under the rewrite policy, lets the
+ * checker bound it from its corners.
  */
 import { Match, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { applyForeign, type ForeignImplementations } from '../ops/eval.js'
+import { applyForeign, CheckMeaning, readCheck, type ForeignImplementations } from '../build.js'
+import * as RewritePolicy from '../ops/rewritePolicy.js'
+import type { ForeignRewritePolicy } from '../ops/rewritePolicy.js'
 import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'
 import { abstractOps, type AbstractOp, type PredicateOp, type TermOp, type ValueOp } from './ops.js'
@@ -31,21 +34,30 @@ const foreignPredicate: PredicateOp = {
       'a foreign operation, which the checker cannot see into',
       Option.some({ kind: 'unsupported', detail: 'a foreign operation' }),
     ),
-  assume: () => {},
-  refute: () => {},
+  assume: (_, state) => state.drop('unsupported', 'a foreign operation'),
+  refute: (_, state) => state.drop('unsupported', 'a foreign operation'),
 }
 
 const foreignValue: ValueOp = { _tag: 'Value', unportable: true, valued: () => false }
 
-const CONVEX_NUMERIC_CHECKS: ReadonlySet<string> = new Set([
-  'effect/schema/isInt',
-  'effect/schema/isFinite',
-  'effect/schema/isGreaterThan',
-  'effect/schema/isGreaterThanOrEqualTo',
-  'effect/schema/isLessThan',
-  'effect/schema/isLessThanOrEqualTo',
-  'effect/schema/isBetween',
-])
+const isBoundComparison = (node: Node.Node): boolean =>
+  Node.$is('Call')(node) &&
+  !Node.isForeign(node.op) &&
+  (node.op.id === 'ord.gt' ||
+    node.op.id === 'ord.gte' ||
+    node.op.id === 'ord.lt' ||
+    node.op.id === 'ord.lte') &&
+  node.args.length === 2 &&
+  Node.$is('Path')(node.args[0]!) &&
+  Node.$is('Lit')(node.args[1]!)
+
+const isConvexNumericBound = (node: Node.Node): boolean =>
+  isBoundComparison(node) ||
+  (Node.$is('Call')(node) &&
+    !Node.isForeign(node.op) &&
+    node.op.id === 'bool.and' &&
+    node.args.length > 0 &&
+    node.args.every(isConvexNumericBound))
 
 const flatChecks = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
@@ -61,13 +73,21 @@ const numericArgShape = (
   ast: SchemaAST.AST,
 ): { readonly convex: boolean; readonly isInt: boolean } => {
   if (!SchemaAST.isNumber(ast)) return { convex: false, isInt: false }
-  const checks = flatChecks(ast.checks)
-  const convex = checks.every(check => {
-    const id = check.annotations?.representation?.id
-    return id !== undefined && CONVEX_NUMERIC_CHECKS.has(id)
-  })
-  const isInt = checks.some(
-    check => check.annotations?.representation?.id === 'effect/schema/isInt',
+  const self = Node.Path({ segments: [], ast: Option.some(ast) })
+  const meanings = flatChecks(ast.checks).map(check => readCheck(check, self, ast))
+  const convex = meanings.every(meaning =>
+    CheckMeaning.$match(meaning, {
+      Kind: ({ kind }) => kind === 'int' || kind === 'finite',
+      Term: ({ expr }) => isConvexNumericBound(expr),
+      Refused: () => false,
+    }),
+  )
+  const isInt = meanings.some(meaning =>
+    CheckMeaning.$match(meaning, {
+      Kind: ({ kind }) => kind === 'int',
+      Term: () => false,
+      Refused: () => false,
+    }),
   )
   return { convex, isInt }
 }
@@ -157,23 +177,36 @@ const monotoneForeignTerm = (
   }
 }
 
-export const abstractOf = (op: Node.AnyOp, foreign?: ForeignImplementations): AbstractOp => {
+/**
+ * The row of `op`. A foreign operation's `monotone` claim bounds it only
+ * where `reader.rewritePolicy` applies the claim to the implementation
+ * `reader.foreign` binds; otherwise it is any custom term.
+ */
+export const abstractOf = (
+  op: Node.AnyOp,
+  reader: {
+    readonly foreign: ForeignImplementations
+    readonly rewritePolicy?: ForeignRewritePolicy | undefined
+  },
+): AbstractOp => {
   if (!Node.isForeign(op)) return abstractOps[op.id]
+  const { foreign } = reader
   if (
     op.nulls === 'strict' &&
     op.returns === 'number' &&
-    foreign !== undefined &&
     Object.hasOwn(foreign, Node.foreignName(op)) &&
     op.claims?.monotone !== undefined &&
+    RewritePolicy.applies(reader.rewritePolicy, op, 'monotone', foreign) &&
     op.checkArgs !== undefined &&
     op.args !== undefined
   ) {
     return monotoneForeignTerm(op, foreign, op.claims.monotone, op.checkArgs)
   }
-  const rows: Readonly<Record<Node.ValueKind, AbstractOp>> = {
+  const rows: Readonly<Record<Node.ForeignOp['returns'], AbstractOp>> = {
     number: foreignTerm,
     boolean: foreignPredicate,
     text: foreignValue,
+    object: foreignValue,
   }
   return rows[op.returns]
 }

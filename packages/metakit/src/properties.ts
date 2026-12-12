@@ -1,9 +1,11 @@
 /**
- * What each core operation, each fold of a `Rows` node and each way of
- * writing keeps, as data: one table per kind, keyed by its closed set of
- * names, so a name with no row does not compile.
+ * What each fold of a `Rows` node and each way of writing keeps, as data:
+ * one table per kind, keyed by its closed set of names, so a name with no
+ * row does not compile; and the type of what a core operation keeps
+ * (`OpProperties`), which each operator's descriptor carries
+ * (`Node.Op.properties`).
  *
- * A property is declared only where a generated check (`metakit/conformance`)
+ * A property is declared only where a generated check (`@doeixd/metakit/conformance`)
  * confirms it against the evaluator over the awkward values, and a reader
  * decides something from it:
  * - of an operation, partial evaluation reads `identity`, `absorbing`,
@@ -13,22 +15,21 @@
  * - of a fold, partial evaluation reads `absorbing` (a held list some of
  *   whose answers are unknown) and `monotone` of `any` and `every` (some of
  *   the related rows held); the checker reads `monotone` of `count` (a list
- *   `keep` leaves is no longer); `metakit/aggregates` keeps a total by
+ *   `keep` leaves is no longer); `@doeixd/metakit/aggregates` keeps a total by
  *   deltas only over the domain where `sum` is commutative, associative and
  *   invertible, and starts it at `identity`;
- * - of a way of writing, `Transition.commutes` and `foldkit-remote`'s replay
+ * - of a way of writing, `Pairs.commutes` and `foldkit-remote`'s replay
  *   of a pending write over a newer value read `commutes`.
  *
- * What partial evaluation reads is declared in `ops/laws.ts`, which a page
- * that judges carries; the ways of writing, and `num.add`'s row they derive
- * from, in `ops/ways.ts`, which a page that replays a pending write carries
- * (`foldkit-remote`); this module adds the rest, which only the checker,
- * `metakit/aggregates` and transitions read.
+ * An operation's properties are on its descriptor, so a page that judges
+ * holds the laws of the operators it calls and no others; the table of all
+ * of them (`opProperties`) is assembled in its own module for the readers
+ * that want every row. The ways of writing are in `ops/ways.ts`, which a
+ * page that replays a pending write carries (`foldkit-remote`).
  */
-import { Record } from 'effect'
 import type * as Node from './node.js'
-import { foldLaws, opLaws } from './ops/laws.js'
-import { added as addAlgebra } from './ops/ways.js'
+import { addOp } from './ops/arith.js'
+import { foldLaws } from './ops/foldLaws.js'
 
 export {
   writeProperties,
@@ -91,27 +92,6 @@ export interface OpProperties {
   readonly involution?: true
 }
 
-/** What the checker, aggregates and transitions read of an operation, beside its laws. */
-const algebra: {
-  readonly [Id in Node.CoreOpId]?: Pick<
-    OpProperties,
-    'commutative' | 'associative' | 'invertible' | 'monotone'
-  >
-} = {
-  'num.add': addAlgebra,
-  'num.sub': { monotone: ['up', 'down'] },
-  'num.neg': { monotone: ['down'] },
-  'time.addDays': { monotone: ['up', 'up'] },
-  'time.addMonths': { monotone: ['up', 'up'] },
-  'time.daysBetween': { monotone: ['up', 'down'] },
-  'time.startOfMonth': { monotone: ['up'] },
-}
-
-export const opProperties: { readonly [Id in Node.CoreOpId]: OpProperties } = Record.map(
-  opLaws,
-  (laws, id): OpProperties => ({ ...laws, ...algebra[id] }),
-)
-
 /** What a fold keeps, as it is read off the elements' answers. */
 export interface FoldProperties {
   /** The operation the fold combines its elements' answers with, whose row it takes its properties from. */
@@ -130,7 +110,7 @@ export interface FoldProperties {
   readonly monotone?: Direction
 }
 
-const added = opProperties['num.add']
+const added = addOp.properties
 
 /**
  * What `sum` and `count` take from `num.add`: the order of the elements does
@@ -154,7 +134,7 @@ const summed = (over: Domain): FoldProperties => {
 }
 
 export const foldProperties: { readonly [Fold in Node.RowsFold]: FoldProperties } = {
-  // The value that decides each, from `bool.or` and `bool.and` (`ops/laws.ts`).
+  // The value that decides each, from `bool.or` and `bool.and` (their descriptors' `absorbing`).
   any: { from: 'bool.or', ...foldLaws.any },
   every: { from: 'bool.and', ...foldLaws.every },
   // A count adds 1 for each element that passes: integers, whatever the elements hold.
@@ -167,31 +147,3 @@ export const foldProperties: { readonly [Fold in Node.RowsFold]: FoldProperties 
   keep: {},
   patch: {},
 }
-
-/** Derive a `reduce` fold's properties from its custom operation's claims. */
-export const reduceProperties = (op: Node.ForeignOp): FoldProperties => {
-  const claims = op.claims
-  if (claims === undefined) return { from: op }
-  return {
-    from: op,
-    ...(claims.identity !== undefined && claims.identity.side === 'both'
-      ? { identity: { value: claims.identity.value } }
-      : {}),
-    ...(claims.commutative === true && claims.associative !== undefined
-      ? {
-          commutative: { over: 'all' as const },
-          associative: {
-            over: 'all' as const,
-            unlessRefused: claims.associative !== true,
-          },
-        }
-      : {}),
-    ...(claims.invertible === undefined ? {} : { invertible: { over: 'all' as const } }),
-  }
-}
-
-/** The properties of a `Rows` fold, deriving a `reduce` fold's row from its operation. */
-export const foldPropertiesOf = (rows: Pick<Node.Rows, 'fold' | 'op'>): FoldProperties =>
-  rows.fold === 'reduce' && rows.op !== undefined
-    ? reduceProperties(rows.op)
-    : foldProperties[rows.fold]

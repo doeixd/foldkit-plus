@@ -13,6 +13,7 @@ import { Cms, type Transition } from 'foldkit-cms'
 import { Entity, Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Form } from 'foldkit-form'
 import { Mutation, Remote, RemoteClient } from 'foldkit-remote'
 import { DrizzleDatabase, bind, databaseLayer } from 'foldkit-remote-drizzle'
@@ -119,7 +120,7 @@ const G = Guards.declare(
   }),
   { key: author => author.name, unguarded: 'allow' },
 )
-const Policy = G.implement({ isAuthor: Option.isSome })
+const Policy = GuardPolicy.implement(G, { isAuthor: Option.isSome })
 const GuardedPost = Post.pipe(Guards.attach(G, { row: { Read: [G.isPublished, G.isAuthor] } }))
 type Writes = {
   insert: (table: unknown) => { values: (values: object) => unknown }

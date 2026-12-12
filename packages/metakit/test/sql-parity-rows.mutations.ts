@@ -1,0 +1,212 @@
+/**
+ * Mutations proving `sql-parity-rows.test.ts` catches an untyped literal
+ * parameter folded over related rows (`SUM($1)` on Postgres), and that the
+ * generated updates over text, booleans, literals, nulls and money catch what
+ * `Sql.toUpdate`, `Drizzle.toUpdate` and a custom operation's lowering could
+ * get wrong:
+ *   `pnpm mutate packages/metakit/test/sql-parity-rows.mutations.ts`
+ */
+const tests = ['packages/metakit/test/sql-parity-rows.test.ts']
+
+export default [
+  {
+    name: 'a literal folded over related rows is left untyped',
+    edits: [
+      {
+        file: '../src/sqlLowering.ts',
+        find: "observe === 'truth' || numericFold(rows.fold.id)\n                ? typedArm",
+        replace: "observe === 'truth'\n                ? typedArm",
+      },
+    ],
+    tests,
+    survives:
+      'a number literal already carries its own cast (Value cast: operand), so typedArm only casts it twice (CAST($1::bigint AS bigint)); the arms of a fold meet no mismatch either way',
+  },
+  {
+    // SQL's SET reads the old row; a step whose later write read an earlier one's value disagrees.
+    name: 'a write reads the column an earlier write of its step set',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: '        computed = transition.writes.map(eq => valueOf(eq.value.node))',
+        replace:
+          '        let seen = state\n        computed = transition.writes.map(eq => { const value = evaluate(eq.value.node, { ...env, state: seen }); if (Node.isRefusal(value)) refusals.push(value); else { const written = putAt(seen, eq.target, value); if (Result.isSuccess(written)) seen = written.success } return value })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a text order lowers case-insensitively on SQLite',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: ': q`(${left}${sqliteCollation(ctx.dialect)} ${operator} ${right})`',
+        replace: ': q`(${left} COLLATE NOCASE ${operator} ${right})`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a text order lowers case-insensitively on Postgres',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: '? q`(${left} ${operator} ${right} COLLATE "C")`',
+        replace: '? q`(lower(${left}) ${operator} lower(${right}) COLLATE "C")`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'text equality lowers case-insensitively on SQLite',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: 'const cmp = q`(${left}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${right})`',
+        replace:
+          "const cmp = text && ctx.dialect === 'sqlite' ? q`(${left} COLLATE NOCASE ${operator(ctx.dialect)} ${right})` : q`(${left} ${operator(ctx.dialect)} ${right})`",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'eq.is lowers as =, which is null of a null',
+    edits: [
+      {
+        file: '../src/sqlOperators.ts',
+        find: "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(checked, proof, inner)",
+        replace: "textEqual(byDialect('=', '='))(checked, proof, inner)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the coalesce arms are swapped',
+    edits: [
+      {
+        file: '../src/sqlOperators.ts',
+        find: 'q`COALESCE(${value}, ${fallback})`',
+        replace: 'q`COALESCE(${fallback}, ${value})`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a conditional drops its else branch',
+    edits: [
+      {
+        file: '../src/sqlLowering.ts',
+        find: 'WHEN NOT ${c} THEN ${typedArm(ctx.dialect, otherwise, e)} END)`',
+        replace: 'END)`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a custom operation that handles null reads a refused argument as null',
+    edits: [
+      {
+        file: '../src/sqlLowering.ts',
+        find: "return op.nulls === 'own' ? absorb(Node.foreignName(op), args, ctx, call) : call(ctx)",
+        replace: 'return call(ctx)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a custom call's text is not parenthesized",
+    edits: [
+      {
+        file: '../src/operationSql.ts',
+        find: "Result.map(rendered, inner => combine(['(', inner, ')']))",
+        replace: 'Result.map(rendered, inner => combine([inner]))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a literal argument of a custom call is left untyped',
+    edits: [
+      {
+        file: '../src/sqlLowering.ts',
+        find: 'let marked = markArgument(each.success)',
+        replace: 'let marked = each.success',
+      },
+    ],
+    tests,
+  },
+  {
+    // `left(text, bigint)` does not exist on Postgres.
+    name: "a custom call's literal integer argument is cast bigint",
+    edits: [
+      {
+        file: '../src/sqlPieces.ts',
+        find: "Piece.Value({ value: piece.value, cast: 'argument' })",
+        replace: "Piece.Value({ value: piece.value, cast: 'operand' })",
+      },
+    ],
+    tests,
+  },
+  {
+    name: "Drizzle's update drops the test of a refused step",
+    edits: [
+      {
+        file: '../src/drizzle.ts',
+        find: 'return Result.map(render(updateGuard(update)), where => ({ set, where }))',
+        replace: 'return Result.map(render(update.when), where => ({ set, where }))',
+      },
+    ],
+    tests,
+  },
+  // The generated terms over lists and calendar days catch each of these as a class.
+  {
+    name: "SQLite's list membership reads the row's columns inside json_each",
+    edits: [
+      {
+        file: '../src/sqlHas.ts',
+        find: 'const needle = q`"__has"."needle"`',
+        replace: 'const needle = value',
+      },
+      {
+        file: '../src/sqlHas.ts',
+        find: 'FROM (SELECT ${list} AS "list", ${value} AS "needle") AS "__has", json_each("__has"."list") AS "__each"',
+        replace: 'FROM json_each(${list}) AS "__each"',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'startOfMonth answers a day outside the calendar',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: "const day = onlyWhere(inCalendar(d), d)\n  return dialect === 'postgres'",
+        replace: "const day = d\n  return dialect === 'postgres'",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'addMonths reaches any month',
+    edits: [
+      {
+        file: '../src/sqlBuilders.ts',
+        find: 'const count = onlyWhere(q`((${month} + (${n})) BETWEEN 12 AND 119999)`, n)',
+        replace: 'const count = n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a month operation over a refused operand and a null one reads as null',
+    edits: [
+      {
+        file: '../src/sqlRefusal.ts',
+        find: "...(prior.length === 0 ? [] : [q`WHEN ${prior} THEN TRUE`]),\n    ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),\n  ]\n  const outside",
+        replace:
+          "...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),\n  ]\n  const outside",
+      },
+    ],
+    tests,
+  },
+]

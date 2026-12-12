@@ -7,14 +7,26 @@
  */
 import { Schema } from 'effect'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
+import { refusesLoneSurrogate } from './wellFormed.js'
 
-/** `Schema.String` refusing text that holds a NUL, with `metakit/domain` metadata `{ kind: 'text' }`. */
+/** `Schema.String` refusing text that holds a NUL, with `@doeixd/metakit/domain` metadata `{ kind: 'text' }`. */
 export const schema: Schema.String = Schema.String.check(
   Schema.makeFilter<string>(
     text => (text.includes('\u0000') ? 'text holding a NUL character' : undefined),
     {
       [DOMAIN_ANNOTATION_KEY]: { kind: 'text' },
+      // Its identity in Effect's `SchemaRepresentation`, so a Schema holding it has a hash.
+      representation: { id: 'metakit/text/noNul', payload: null },
       expected: 'text without a NUL character',
+      toJsonSchema: () => [{}, true],
     } as Schema.Annotations.Filter,
   ),
 )
+
+/**
+ * `schema`, also refusing a lone surrogate: text whose code units are its
+ * meaning. The reference reads a lone surrogate as U+FFFD, so two texts that
+ * differ only there compare equal; text that names a row (a key's part,
+ * `@doeixd/metakit/key`) is this Schema, so equal keys are the same text.
+ */
+export const wellFormed: Schema.String = schema.check(refusesLoneSurrogate)

@@ -7,9 +7,11 @@ import { PGlite } from '@electric-sql/pglite'
 import { integer, pgTable, text } from 'drizzle-orm/pg-core'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Num, Ord, Path, Str, Transition } from 'metakit'
-import * as Drizzle from 'metakit/drizzle'
-import * as Sql from 'metakit/sql'
+import { Bool, Eq, Expr, Node, Num, Ord, Path, Str, Transition } from '@doeixd/metakit'
+import { coreOps } from '@doeixd/metakit/build'
+import * as Drizzle from '@doeixd/metakit/drizzle'
+import * as Sql from '@doeixd/metakit/sql'
+import { reasonOf, expectRefusedNode } from './support/refusal.js'
 
 const Account = Schema.Struct({ id: Schema.String, balance: Schema.Int })
 const Withdraw = Transition.make({
@@ -21,16 +23,15 @@ const Withdraw = Transition.make({
   ],
 })
 
-const reasonOf = (result: Result.Result<unknown, { readonly reason: string }>): string =>
-  Result.isFailure(result) ? result.failure.reason : 'lowered'
-
 const sqliteRows = (db: DatabaseSync, fragment: Sql.SqlFragment, select: string) =>
   db.prepare(`${select} WHERE ${fragment.text}`).all(...(fragment.params as Array<SQLInputValue>))
 
+// Started and awaited here: initdb blocks the thread for seconds, and a constructor left
+// unawaited ran it inside the first query's test, past its timeout on a loaded runner.
 let pg: PGlite
-beforeAll(() => {
-  pg = new PGlite()
-})
+beforeAll(async () => {
+  pg = await PGlite.create()
+}, 60_000)
 afterAll(() => pg.close())
 
 describe('a guarded UPDATE', () => {
@@ -44,13 +45,15 @@ describe('a guarded UPDATE', () => {
         'acc',
         Withdraw,
         { amount: 30 },
-        { dialect: 'sqlite', whereId: { column: 'id', value: 'u1' } },
+        { dialect: 'sqlite', whereId: { field: state => state.id, value: 'u1' } },
       ),
     )
+    // The write is lowered as its test of refusal, in the guard, covers it; an integer
+    // input is cast, as SQLite's drivers bind every number as REAL.
     expect(update.text).toBe(
-      'UPDATE "acc" SET "balance" = NULLIF(NULLIF(max(min(("balance" - ?), 9007199254740992), -9007199254740992), 9007199254740992), -9007199254740992) WHERE "id" = ? AND (? <= "balance")',
+      'UPDATE "acc" SET "balance" = ("balance" - CAST(? AS INTEGER)) WHERE "id" COLLATE BINARY = ? AND (CAST(? AS INTEGER) <= "balance") AND NOT COALESCE((COALESCE(((("balance" - CAST(? AS INTEGER)) NOT BETWEEN -9007199254740991 AND 9007199254740991)), FALSE)), FALSE)',
     )
-    expect(update.params).toEqual([30, 'u1', 30])
+    expect(update.params).toEqual([30, 'u1', 30, 30])
     db.prepare(update.text).run(...(update.params as Array<SQLInputValue>))
     expect(db.prepare(`SELECT * FROM "acc" ORDER BY "id"`).all()).toEqual([
       { id: '30', balance: 100 },
@@ -68,10 +71,37 @@ describe('a guarded UPDATE', () => {
   })
 
   it('names the key by a field of the state', () => {
-    // @ts-expect-error `owner` is no field of the account
-    Sql.toUpdate('acc', Withdraw, { amount: 1 }, { whereId: { column: 'owner', value: 'u1' } })
-    // @ts-expect-error the id is text
-    Sql.toUpdate('acc', Withdraw, { amount: 1 }, { whereId: { column: 'id', value: 7 } })
+    Sql.toUpdate(
+      'acc',
+      Withdraw,
+      { amount: 1 },
+      {
+        // @ts-expect-error `owner` is no field of the account
+        whereId: { field: state => state.owner, value: 'u1' },
+      },
+    )
+    Sql.toUpdate(
+      'acc',
+      Withdraw,
+      { amount: 1 },
+      {
+        // @ts-expect-error the id is text
+        whereId: { field: state => state.id, value: 7 },
+      },
+    )
+    expect(() =>
+      Sql.toUpdate(
+        'acc',
+        Withdraw,
+        { amount: 1 },
+        {
+          // @ts-expect-error a field under a field is not one field of the state
+          whereId: { field: state => state.id.length, value: 'u1' },
+        },
+      ),
+    ).toThrow(
+      '[metakit] Sql.toUpdate: a key selector returns one field of the element it is handed',
+    )
   })
 })
 
@@ -120,26 +150,40 @@ describe('what the lowering refuses', () => {
     ['Infinity', Number.POSITIVE_INFINITY],
     ['-Infinity', Number.NEGATIVE_INFINITY],
   ])('refuses %s as a parameter and as an inlined literal', (name, value) => {
-    const where = Sql.toWhere(Expr.in({ row: Row }, ({ row }) => Ord.lt(row.x, value)))
+    const predicate = Expr.in({ row: Row }, ({ row }) => Ord.lt(row.x, value))
+    const where = Sql.toWhere(predicate)
+    expectRefusedNode(where, predicate.node)
     expect(reasonOf(where)).toBe(`non-finite number literal: ${name}`)
     const checked = Row.pipe(Expr.refine($ => Ord.lt($.x, value)))
-    expect(reasonOf(Sql.toCheck(checked))).toBe(`non-finite number literal: ${name}`)
+    const check = Sql.toCheck(checked)
+    expectRefusedNode(check, Expr.rulesOf(checked)[0]!.expr.node)
+    expect(reasonOf(check)).toBe(`non-finite number literal: ${name}`)
   })
 
   it('refuses a NUL in text, which Postgres cannot hold', () => {
-    const where = Sql.toWhere(Expr.in({ row: Row }, ({ row }) => Eq.is(row.s, 'a\u0000b')))
+    const predicate = Expr.in({ row: Row }, ({ row }) => Eq.is(row.s, 'a\u0000b'))
+    const where = Sql.toWhere(predicate)
+    expectRefusedNode(where, predicate.node)
     expect(reasonOf(where)).toBe('text literal holds a NUL character')
   })
 
   it('refuses two paths that come to one column name', () => {
-    const where = Sql.toWhere(Expr.in({ row: Row }, ({ row }) => Ord.lt(row.a_b, row.a.b)))
+    const predicate = Expr.in({ row: Row }, ({ row }) => Ord.lt(row.a_b, row.a.b))
+    const where = Sql.toWhere(predicate)
+    expectRefusedNode(where, predicate.node)
     expect(reasonOf(where)).toBe('paths "a_b" and "a.b" both name the column "a_b"')
     const table = pgTable('t', { a_b: integer('a_b') })
-    const drizzled = Drizzle.toWhere(
-      Expr.in({ row: Row }, ({ row }) => Ord.lt(row.a_b, row.a.b)),
-      table,
-    )
+    const drizzled = Drizzle.toWhere(predicate, table)
+    expectRefusedNode(drizzled, predicate.node)
     expect(reasonOf(drizzled)).toBe('paths "a_b" and "a.b" both name the column a_b')
+  })
+
+  it('refuses the field "a.b" and the field b of a, which a naming by dots gives one column', () => {
+    const Dotted = Schema.Struct({ 'a.b': Schema.Int, a: Schema.Struct({ b: Schema.Int }) })
+    const predicate = Expr.in({ row: Dotted }, ({ row }) => Ord.lt(row['a.b'], row.a.b))
+    const where = Sql.toWhere(predicate, { column: segments => `"${segments.join('.')}"` })
+    expectRefusedNode(where, predicate.node)
+    expect(reasonOf(where)).toBe('paths "a\\.b" and "a.b" both name the column "a.b"')
   })
 
   it.each([
@@ -150,7 +194,78 @@ describe('what the lowering refuses', () => {
     ['among candidates', Expr.in({ row: Row }, ({ row }) => Eq.oneOf(row.n, [1, 0.5]))],
     ['beside a length', Expr.in({ row: Row }, ({ row }) => Ord.gt(Str.len(row.s), 0.5))],
   ])('refuses a fraction %s to an integer term', (_, predicate) => {
-    expect(reasonOf(Sql.toWhere(predicate))).toMatch(/^a fraction beside an integer column/)
+    const where = Sql.toWhere(predicate)
+    expectRefusedNode(where, predicate.node)
+    expect(reasonOf(where)).toMatch(/^a fraction beside an integer column/)
+  })
+
+  describe('operands of different kinds, which evaluation tells apart', () => {
+    const Kinds = Schema.Struct({
+      n: Schema.Int,
+      flag: Schema.Boolean,
+      either: Schema.Union([Schema.Boolean, Schema.Int]),
+      flags: Schema.Array(Schema.Union([Schema.Boolean, Schema.Int])),
+      maybe: Schema.NullOr(Schema.Int),
+    })
+    // The builders' types refuse these calls, so they are written as nodes.
+    const { row } = Path.forSchema(Schema.Struct({ row: Kinds }))
+    const lit = (value: unknown) => Node.Lit({ value })
+    const call = (id: Node.CoreOpId, ...args: ReadonlyArray<Node.Node>) =>
+      Node.Call({ op: coreOps[id], args })
+    const differ = 'operands of different kinds, which evaluation tells apart and SQL does not'
+    const unknown =
+      'the kind of an operand is not known from its Schema, which SQL needs to compare as evaluation does'
+
+    it.each([
+      [
+        'eq.is',
+        call('eq.is', row.n.node, lit(true)),
+        `eq.is: ${differ}: "row.n" (number), "true" (boolean)`,
+      ],
+      [
+        'eq.equals',
+        call('eq.equals', row.flag.node, row.n.node),
+        `eq.equals: ${differ}: "row.flag" (boolean), "row.n" (number)`,
+      ],
+      [
+        'eq.in',
+        call('eq.in', row.n.node, lit([1, 'one'])),
+        `eq.in: ${differ}: "row.n" (number), "1" (number), "one" (text)`,
+      ],
+      [
+        'eq.among',
+        call('eq.among', row.flag.node, lit([0])),
+        `eq.among: ${differ}: "row.flag" (boolean), "0" (number)`,
+      ],
+      [
+        'null.coalesce',
+        call('null.coalesce', row.maybe.node, lit(false)),
+        `null.coalesce: ${differ}: "row.maybe" (number), "false" (boolean)`,
+      ],
+      [
+        'arr.has',
+        call('arr.has', row.flags.node, lit(1)),
+        `arr.has: ${unknown}: "elements of row.flags" (unknown), "1" (number)`,
+      ],
+      [
+        'an operand of two kinds',
+        call('eq.is', row.either.node, lit(1)),
+        `eq.is: ${unknown}: "row.either" (unknown), "1" (number)`,
+      ],
+    ])('refuses %s, naming each operand and its kind', (_, node, reason) => {
+      for (const dialect of ['sqlite', 'postgres'] as const) {
+        const lowered = Sql.lowerNode(node, { dialect, rowPrefix: row })
+        expectRefusedNode(lowered, node)
+        expect(reasonOf(lowered)).toBe(reason)
+      }
+    })
+
+    it('lowers operands of one kind beside a null', () => {
+      const same = Expr.in({ row: Kinds }, ({ row }) =>
+        Bool.and(Eq.is(row.maybe, null), Eq.among(row.n, [1, null])),
+      )
+      expect(Result.isSuccess(Sql.toWhere(same))).toBe(true)
+    })
   })
 
   it('lowers a fraction beside a column that is not an integer, and Postgres runs it', async () => {
@@ -166,9 +281,9 @@ describe('what the lowering refuses', () => {
 
   it('names the column a Drizzle table lacks', () => {
     const table = pgTable('acc', { id: text('id') })
-    expect(reasonOf(Drizzle.toUpdate(Withdraw, { amount: 10 }, table))).toBe(
-      'table has no column "balance"',
-    )
+    const update = Drizzle.toUpdate(Withdraw, { amount: 10 }, table)
+    expectRefusedNode(update, Withdraw.writes[0]!.value.node)
+    expect(reasonOf(update)).toBe('table has no column "balance"')
   })
 })
 

@@ -6,7 +6,13 @@
  * holds; this holds the SQL and the refusals.
  */
 import { postgres } from '../src/pg.js'
-import { PgDialect, pgTable, integer as pgInteger, text as pgText } from 'drizzle-orm/pg-core'
+import {
+  PgDialect,
+  doublePrecision as pgDouble8,
+  pgTable,
+  integer as pgInteger,
+  text as pgText,
+} from 'drizzle-orm/pg-core'
 import { SQLiteDialect, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Option, Schema } from 'effect'
 import { Collation, Computation, Entity, Expr, Text, type Predicate } from 'foldkit-entity'
@@ -51,8 +57,40 @@ const pgLanes = entity(
   }),
 )
 
+// A binding reads a field's Schema from its column, so a fraction is only held beside a double column.
+const pgDoubleLanes = entity(
+  'Lane',
+  pgTable('lanes', {
+    id: pgText('id').primaryKey(),
+    name: pgText('name').notNull(),
+    count: pgInteger('count').notNull(),
+    weight: pgDouble8('weight').notNull(),
+  }),
+)
+
 const lite = (value: SQL) => new SQLiteDialect().sqlToQuery(value)
 const pg = (value: SQL) => new PgDialect().sqlToQuery(value)
+
+// Arithmetic a row decides is NULL past ±(2^53−1), where evaluation refuses it (#674),
+// and so is an operand no Schema bounds there, such as a field read without one (#678).
+const PAST_SAFE = '9007199254740992'
+const pgClamp = (value: string) =>
+  `NULLIF(NULLIF(LEAST(GREATEST(${value}, -${PAST_SAFE}), ${PAST_SAFE}), ${PAST_SAFE}), -${PAST_SAFE})`
+const liteClamp = (value: string) =>
+  `NULLIF(NULLIF(max(min(${value}, ${PAST_SAFE}), -${PAST_SAFE}), ${PAST_SAFE}), -${PAST_SAFE})`
+// `+ 0` writes a zero as evaluation does: `-0 + 0` is `0` (metakit #709).
+const pgSafe = (sum: string) => pgClamp(`((${sum}) + 0)`)
+// Postgres adds integers as numeric, so int4 arithmetic never overflows, then reads the sum back as a bigint;
+// doubles are widened per operand, and a parameter's double is stripped of NaN and the infinities.
+const pgDouble = (value: string) => `CAST(${value} AS double precision)`
+const pgFinite = (value: string) =>
+  `NULLIF(NULLIF(NULLIF(${value}, 'NaN'::float8), 'Infinity'::float8), '-Infinity'::float8)`
+const pgWide = (column: string, param: string, type: string) =>
+  `CAST(${pgClamp(`(CAST(${column} AS numeric) + CAST(cast(${param} as ${type}) AS numeric))`)} AS bigint)`
+const pgFractionSum = pgSafe(
+  `${pgDouble(pgClamp('"lanes"."weight"'))} + ${pgDouble(pgClamp(`(${pgFinite('cast($1 as double precision)')} + 0)`))}`,
+)
+const liteSafe = (sum: string) => liteClamp(`((${sum}) + 0)`)
 
 const compile = (
   predicate: Predicate,
@@ -86,7 +124,7 @@ describe('a predicate that reads only the request is decided as metakit evaluate
       Expr.add(Expr.input('a', Schema.Number), Expr.input('b', Schema.Number)),
     )
     const compiled = compile(where, sqliteLanes, { a: 2, b: 3 })
-    expect(lite(compiled)).toEqual({ sql: '"lanes"."weight" >= ?', params: [5] })
+    expect(lite(compiled)).toEqual({ sql: '"lanes"."weight" >= cast(? as integer)', params: [5] })
   })
 })
 
@@ -100,7 +138,7 @@ describe('an operand the request settles', () => {
   it('decides an or when it is true, and leaves the other operand alone when it is false', () => {
     expect(lite(compile(either, sqliteLanes, { flag: true })).sql).toBe('true')
     expect(lite(compile(either, sqliteLanes, { flag: false }))).toEqual({
-      sql: '"lanes"."count" = ?',
+      sql: '"lanes"."count" = cast(? as integer)',
       params: [3],
     })
   })
@@ -108,7 +146,7 @@ describe('an operand the request settles', () => {
   it('decides an and when it is false, and leaves the other operand alone when it is true', () => {
     expect(lite(compile(both, sqliteLanes, { flag: false })).sql).toBe('false')
     expect(lite(compile(both, sqliteLanes, { flag: true }))).toEqual({
-      sql: '"lanes"."count" = ?',
+      sql: '"lanes"."count" = cast(? as integer)',
       params: [3],
     })
   })
@@ -148,11 +186,11 @@ describe('a fraction beside an integer field', () => {
   it('is read as it is beside a number field, and typed so on Postgres', () => {
     const where = Expr.eq(Expr.add(Lane.fields.weight, 0.5), 2.5)
     expect(pg(compile(where, pgLanes))).toEqual({
-      sql: '("lanes"."weight" + cast($1 as double precision)) = $2',
+      sql: `${pgFractionSum} = cast($2 as double precision)`,
       params: [0.5, 2.5],
     })
     expect(lite(compile(where, sqliteLanes))).toEqual({
-      sql: '("lanes"."weight" + ?) = ?',
+      sql: `${liteSafe(`${liteClamp('"lanes"."weight"')} + ?`)} = ?`,
       params: [0.5, 2.5],
     })
   })
@@ -201,11 +239,11 @@ describe('a computed assignment', () => {
 
   it('types a number by its own value on Postgres, as no column types it', () => {
     expect(pg(computationSql(add, pgLanes, 'Lane.count'))).toEqual({
-      sql: '"lanes"."count" + cast($1 as integer)',
+      sql: pgWide('"lanes"."count"', '$1', 'integer'),
       params: [1],
     })
     expect(lite(computationSql(add, sqliteLanes, 'Lane.count'))).toEqual({
-      sql: '"lanes"."count" + ?',
+      sql: liteClamp('("lanes"."count" + cast(? as integer))'),
       params: [1],
     })
   })
@@ -216,14 +254,16 @@ describe('a computed assignment', () => {
       args: [Computation.Field({ key: 'count' }), Computation.Value({ value: 3_000_000_000 })],
     })
     expect(pg(computationSql(wide, pgLanes, 'Lane.count')).sql).toBe(
-      '"lanes"."count" + cast($1 as bigint)',
+      pgWide('"lanes"."count"', '$1', 'bigint'),
     )
     const fraction = Computation.Call({
       operator: 'number.add',
       args: [Computation.Field({ key: 'weight' }), Computation.Value({ value: 0.5 })],
     })
-    expect(pg(computationSql(fraction, pgLanes, 'Lane.weight')).sql).toBe(
-      '"lanes"."weight" + cast($1 as double precision)',
+    expect(pg(computationSql(fraction, pgDoubleLanes, 'Lane.weight')).sql).toBe(
+      pgSafe(
+        `${pgDouble('"lanes"."weight"')} + ${pgDouble(pgClamp(`(${pgFinite('cast($1 as double precision)')} + 0)`))}`,
+      ),
     )
   })
 

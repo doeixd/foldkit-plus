@@ -143,18 +143,74 @@ describe('Arr.reduce', () => {
   })
 
   it('derives foldProperties from the operation claims, matching sum for an invertible addition', () => {
-    const addProps = reduceProperties(customAdd.descriptor)
+    const trusted = { rewritePolicy: Expr.RewritePolicy.trusted }
+    const addProps = reduceProperties(customAdd.descriptor, trusted)
     expect(addProps.identity).toEqual(foldProperties.sum.identity)
-    expect(addProps.commutative).toBeDefined()
+    expect(addProps.commutative).toEqual({ over: 'all' })
     expect(addProps.associative?.unlessRefused).toBe(false)
-    expect(addProps.invertible).toBeDefined()
+    expect(addProps.invertible).toEqual({ over: 'all' })
 
     const orExpr = Arr.reduce($.roles, flagsOr, each => each.bits)
-    const orProps = orExpr.node._tag === 'Rows' ? foldPropertiesOf(orExpr.node) : undefined
+    const orRows = orExpr.node._tag === 'Rows' ? orExpr.node : undefined
+    const orProps = orRows === undefined ? undefined : foldPropertiesOf(orRows, trusted)
     expect(orProps?.identity).toEqual({ value: 0 })
-    expect(orProps?.commutative).toBeDefined()
+    expect(orProps?.commutative).toEqual({ over: 'all' })
     expect(orProps?.associative?.unlessRefused).toBe(false)
     expect(orProps?.invertible).toBeUndefined()
+
+    // With no policy the row keeps only its identity, the fold's definition.
+    expect(reduceProperties(customAdd.descriptor)).toEqual({
+      from: customAdd.descriptor,
+      identity: { value: 0 },
+    })
+    // Under evidence, what `checkOperation` showed for this implementation.
+    const verified = {
+      foreign: impls,
+      rewritePolicy: Expr.RewritePolicy.verified(
+        Conformance.checkOperation(flagsOr, impls).evidence,
+      ),
+    }
+    expect(orRows === undefined ? undefined : foldPropertiesOf(orRows, verified)).toEqual(orProps)
+    expect(reduceProperties(customAdd.descriptor, verified).commutative).toBeUndefined()
+  })
+
+  it('invalidates invertible evidence when the inverse is rebound', () => {
+    const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
+    const minus = Operation.define({
+      id: 'inv.minus',
+      version: 1,
+      args: [Schema.Int, Small],
+      returns: Schema.Int,
+      nulls: 'strict',
+    })
+    const plus = Operation.define({
+      id: 'inv.plus',
+      version: 1,
+      args: [Small, Small],
+      returns: Schema.Int,
+      nulls: 'strict',
+      claims: { invertible: { inverse: minus } },
+    })
+    const plusEntry = Operation.implement(plus, (a, b) => a + b)
+    const good = Operation.implementations(
+      'good',
+      plusEntry,
+      Operation.implement(minus, (a, b) => a - b),
+    )
+    const rebound = Operation.implementations(
+      'rebound',
+      plusEntry,
+      Operation.implement(minus, (a, b) => a - b + 1),
+    )
+    const report = Conformance.checkOperation(plus, good)
+    expect(report.ok, report.failures.join('\n')).toBe(true)
+    const rewritePolicy = Expr.RewritePolicy.verified(report.evidence)
+    expect(reduceProperties(plus.descriptor, { foreign: good, rewritePolicy }).invertible).toEqual({
+      over: 'all',
+    })
+    expect(
+      reduceProperties(plus.descriptor, { foreign: rebound, rewritePolicy }).invertible,
+    ).toBeUndefined()
   })
 
   it('lowers Relation.reduce to COALESCE(aggregate, identity) in SQL and refuses dialects without an aggregate lowering', () => {
@@ -175,24 +231,27 @@ describe('Arr.reduce', () => {
     const pg = Sql.toWhere(pred, {
       dialect: 'postgres',
       table: 'users',
-      relations: { 'Role.userId': { table: 'roles', foreignKey: 'user_id' } },
+      relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
       foreign: serverLowerings,
     })
     expect(Result.isSuccess(pg)).toBe(true)
     if (Result.isSuccess(pg)) {
-      expect(pg.success.text).toContain('COALESCE(bit_or("roles"."bits"), $1)')
+      // The aggregate's lowering is written in parentheses of its own.
+      expect(pg.success.text).toContain(
+        'CASE WHEN COUNT("v") = 0 THEN $1::bigint ELSE (bit_or("v")) END',
+      )
       expect(pg.success.params).toEqual([0, 0])
     }
 
     const sqlite = Sql.toWhere(pred, {
       dialect: 'sqlite',
       table: 'users',
-      relations: { 'Role.userId': { table: 'roles', foreignKey: 'user_id' } },
+      relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
       foreign: serverLowerings,
     })
     expect(Result.isFailure(sqlite)).toBe(true)
     if (Result.isFailure(sqlite)) {
-      expect(sqlite.failure.reason).toContain(
+      expect(sqlite.failure.message).toContain(
         'Arr.reduce over "flags.or@1" has no sqlite aggregate',
       )
     }

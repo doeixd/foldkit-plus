@@ -3,15 +3,15 @@
  *
  * Exercises:
  * - `Machine.compose` + `Machine.lazyChild` (dynamic import of Checkout sub-machine)
- * - `Transition.stepObserved` (minimal field-level write patches)
+ * - `Machine.stepObserved` (minimal field-level write patches)
  * - `Aggregates.sum` & `Aggregates.count` (O(1) deltas + `AggregatesSql.toSql` in PGlite)
  * - `Domain.Money` + `Domain.OrderedEnum` (loyalty tiers `bronze < silver < gold < platinum`)
  */
 import { Schema } from 'effect'
-import { Arr, Bool, Eq, Expr, Num, Path, Transition } from 'metakit'
-import * as Aggregates from 'metakit/aggregates'
-import { Money, OrderedEnum } from 'metakit/domain'
-import * as Machine from 'metakit/machine'
+import { Arr, Bool, Eq, Expr, Num, Path, Transition } from '@doeixd/metakit'
+import * as Aggregates from '@doeixd/metakit/aggregates'
+import { Money, OrderedEnum } from '@doeixd/metakit/domain'
+import * as Machine from '@doeixd/metakit/machine'
 import { CheckoutState } from './checkout.js'
 
 export const Usd = Money.make('USD')

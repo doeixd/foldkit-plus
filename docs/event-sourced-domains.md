@@ -103,6 +103,7 @@ Events.
 import { Schema } from 'effect'
 import { Entity, Expr, Write } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Mutation } from 'foldkit-remote'
 
 const User = Schema.Struct({ id: Schema.String })
@@ -136,7 +137,7 @@ const Product = ProductFields.pipe(
   }),
 )
 
-const Policy = Shop.implement({})
+const Policy = GuardPolicy.implement(Shop, {})
 
 const ReserveStock = Mutation.write(
   'ReserveStock',

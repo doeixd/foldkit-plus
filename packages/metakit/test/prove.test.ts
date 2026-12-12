@@ -1,8 +1,8 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Num, Ord, Path, Transition, Verdict } from 'metakit'
-import * as Machine from 'metakit/machine'
-import * as Prove from 'metakit/prove'
+import { Eq, Expr, Opt, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Prove from '@doeixd/metakit/prove'
 
 const Account = Schema.Struct({
   id: Schema.String,
@@ -148,16 +148,16 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
     expect(Verdict.isFalse(verdict)).toBe(true)
   }, 30_000)
 
-  it('proves null.isNull / Null.isNotNull and derived Num.clamp in Z3', async () => {
+  it('proves null.isNull / Opt.isSome and derived Num.clamp in Z3', async () => {
     const Modal = Schema.Struct({
       open: Schema.Boolean,
       editingId: Schema.NullOr(Schema.String),
       score: Schema.Int,
-    }).pipe(Expr.refine($ => Expr.implies($.open, Null.isNotNull($.editingId))))
+    }).pipe(Expr.refine($ => Expr.implies($.open, Opt.isSome($.editingId))))
     const $ = Path.forSchema(Modal)
     // If editingId is null, modal cannot be open
     const v1 = await Effect.runPromise(
-      Prove.invariant(Modal, Expr.implies(Null.isNull($.editingId), Expr.not($.open))),
+      Prove.invariant(Modal, Expr.implies(Opt.isNone($.editingId), Expr.not($.open))),
     )
     expect(Verdict.isTrue(v1)).toBe(true)
     // Derived Num.clamp(score, 0, 100) is always between 0 and 100
@@ -179,7 +179,9 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
       transitions: { Withdraw, Freeze },
     })
     const good = await Effect.runPromise(
-      Prove.machine(GoodMachine, { pin: ['Withdraw', 'Freeze'] }),
+      Prove.machine(GoodMachine, {
+        pin: [GoodMachine.transitions.Withdraw, GoodMachine.transitions.Freeze],
+      }),
     )
     expect(good.ok).toBe(true)
     expect(good.entries.every(e => e.status === 'proved')).toBe(true)
@@ -214,11 +216,12 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
     })
     const strictFail = await Effect.runPromise(Prove.machine(OpaqueMachine))
     expect(strictFail.ok).toBe(false)
+    const { Withdraw: withdraw, CustomOpaque: custom } = OpaqueMachine.transitions
 
     const allowedOk = await Effect.runPromise(
       Prove.machine(OpaqueMachine, {
-        pin: ['Withdraw'],
-        allowUnknown: { CustomOpaque: 'verified by external ledger' },
+        pin: [withdraw],
+        allowUnknown: [[custom, 'verified by external ledger']],
       }),
     )
     expect(allowedOk.ok).toBe(true)
@@ -226,7 +229,7 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
 
     const pinBroken = await Effect.runPromise(
       Prove.machine(OpaqueMachine, {
-        pin: ['CustomOpaque'],
+        pin: [custom],
         strict: false,
       }),
     )
@@ -236,14 +239,36 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
     // Contradictory pin + allowUnknown for the same transition throws immediately
     expect(() =>
       Prove.machine(OpaqueMachine, {
-        pin: ['CustomOpaque'],
-        allowUnknown: { CustomOpaque: 'verified by external ledger' },
+        pin: [custom],
+        allowUnknown: [[custom, 'verified by external ledger']],
       }),
     ).toThrow(/both pin and allowUnknown/)
 
     // Blank allowUnknown reason throws immediately
-    expect(() => Prove.machine(OpaqueMachine, { allowUnknown: { CustomOpaque: '   ' } })).toThrow(
+    expect(() => Prove.machine(OpaqueMachine, { allowUnknown: [[custom, '   ']] })).toThrow(
       /non-empty reason/,
+    )
+
+    // A pair list can name one arm twice, which a record could not
+    expect(() =>
+      Prove.machine(OpaqueMachine, {
+        allowUnknown: [
+          [custom, 'first'],
+          [custom, 'second'],
+        ],
+      }),
+    ).toThrow(/names transition "CustomOpaque" twice/)
+
+    // An arm of another machine is refused in pin and in allowUnknown
+    expect(() => Prove.machine(OpaqueMachine, { pin: [GoodMachine.transitions.Withdraw] })).toThrow(
+      'Prove.machine pin: the transition named "Withdraw" is not a member of this definition',
+    )
+    expect(() =>
+      Prove.machine(OpaqueMachine, {
+        allowUnknown: [[GoodMachine.transitions.Withdraw, 'elsewhere']],
+      }),
+    ).toThrow(
+      'Prove.machine allowUnknown: the transition named "Withdraw" is not a member of this definition',
     )
   }, 30_000)
 })

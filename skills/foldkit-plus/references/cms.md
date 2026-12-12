@@ -206,6 +206,7 @@ Bundle.declare(Editor.bundle.pipe(Bundle.withView(Cms.editorView(FormView.submod
 <!-- docs-check
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Option } from 'effect'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import type { DrizzleDatabase } from 'foldkit-remote-drizzle'
 const Principal = Schema.Struct({ name: Schema.String, role: Schema.Literals(['author', 'editor']) })
 type Principal = Option.Option<typeof Principal.Type>
@@ -219,7 +220,7 @@ const G = Guards.declare(
   }),
   { key: author => author.name, unguarded: 'allow' },
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAuthor: Option.isSome,
   isEditor: principal => Option.exists(principal, author => author.role === 'editor'),
 })

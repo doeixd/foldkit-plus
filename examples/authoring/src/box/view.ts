@@ -20,8 +20,6 @@ import { Move } from 'foldkit-primitives/interaction'
 import { control, focus, panel, t } from '../style.js'
 import { AREA, GRID, Message, describe, type Model } from './app.js'
 
-const { Keys } = Behaviors
-
 export const BoxSlots = Slots.define({
   root: Slot.make({ capability: Capability.Container }),
   area: Slot.make({ capability: Capability.Container }),
@@ -40,7 +38,7 @@ const dragOf = (mode: 'move' | 'resize') => (fact: Move.Fact) =>
     MoveEnded: ({ completed }) => Message.DragEnded({ completed }),
   })
 
-export const BoxKeys = Keys.behavior(BoxView)({
+export const BoxKeys = Behaviors.Keys.behavior(BoxView)({
   slot: 'box',
   name: 'BoxKeys',
   routes: [
@@ -51,7 +49,7 @@ export const BoxKeys = Keys.behavior(BoxView)({
   ],
 })
 
-export const HandleKeys = Keys.behavior(BoxView)({
+export const HandleKeys = Behaviors.Keys.behavior(BoxView)({
   slot: 'handle',
   name: 'HandleKeys',
   routes: [

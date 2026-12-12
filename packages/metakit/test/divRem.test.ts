@@ -2,7 +2,8 @@ import { PGlite } from '@electric-sql/pglite'
 import { DatabaseSync } from 'node:sqlite'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Eq, Expr, Num, Ord, Path, Verdict } from '../src/index.js'
+import { Eq, Expr, Num, Ord, Path, Verdict } from '../src/index.js'
+import { Abstract } from '../src/abstract.js'
 import * as Prove from '../src/prove.js'
 import * as Sql from '../src/sql.js'
 import {
@@ -90,7 +91,7 @@ describe('Num.div, Num.rem, Num.round, Num.toDecimal, Num.toInt', () => {
 
   it('agrees across memory, SQLite and PGlite for all 5 rounding modes and rem', async () => {
     const sqlite = new DatabaseSync(':memory:')
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     try {
       sqlite.exec('CREATE TABLE t (n INTEGER, d INTEGER)')
       await pg.exec('CREATE TABLE t (n INTEGER, d INTEGER)')

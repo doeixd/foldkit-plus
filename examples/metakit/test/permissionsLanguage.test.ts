@@ -1,7 +1,10 @@
 import { Schema } from 'effect'
-import { Arr, Expr, Path, Transition } from 'metakit'
-import * as Language from 'metakit/language'
-import * as Machine from 'metakit/machine'
+import { Arr, Expr, Path, Transition } from '@doeixd/metakit'
+import * as Conformance from '@doeixd/metakit/conformance'
+import * as Language from '@doeixd/metakit/language'
+import * as LanguageSql from '@doeixd/metakit/language/sql'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Operation from '@doeixd/metakit/operation'
 import { describe, expect, it } from 'vitest'
 import {
   Flags,
@@ -24,30 +27,34 @@ const PermissionsLanguage = Language.make(
   { lowerings: serverLowerings },
 )
 
-const serverImpl = PermissionsLanguage.implement('server', {
-  flags: {
-    or: (a, b) => a | b,
-    xor: (a, b) => a ^ b,
-    andNot: (a, b) => a & ~b,
-    clamp: (x, lo, hi) => Math.min(Math.max(x, lo), hi),
-  },
-})
+const serverImpl = Language.complete(
+  PermissionsLanguage,
+  Operation.implementations(
+    'server',
+    Operation.implement(flagsOr, (a, b) => a | b),
+    Operation.implement(flagsXor, (a, b) => a ^ b),
+    Operation.implement(flagsAndNot, (a, b) => a & ~b),
+    Operation.implement(flagsClamp, (x, lo, hi) => Math.min(Math.max(x, lo), hi)),
+  ),
+)
 
 const Role = Schema.Struct({ id: Schema.String, bits: Flags })
 type Role = typeof Role.Type
 
 describe('examples/metakit permissions on metakit/language (Phase 9 Bout 9.6)', () => {
   it('validates sqlite and postgres lowerings, describes operations, and collects law obligations', () => {
-    expect(PermissionsLanguage.sql('sqlite')).toBe(serverLowerings)
-    expect(PermissionsLanguage.sql('postgres')).toBe(serverLowerings)
-    expect(PermissionsLanguage.describe().map(d => `${d.id}@${d.version}`)).toEqual([
+    expect(LanguageSql.sql(PermissionsLanguage, 'sqlite').entries).toEqual(serverLowerings.entries)
+    expect(LanguageSql.sql(PermissionsLanguage, 'postgres').entries).toEqual(
+      serverLowerings.entries,
+    )
+    expect(Language.describe(PermissionsLanguage).map(d => `${d.id}@${d.version}`)).toEqual([
       'flags.or@1',
       'flags.xor@1',
       'flags.andNot@1',
       'flags.clamp@1',
     ])
 
-    const obligations = PermissionsLanguage.obligations([serverImpl], {
+    const obligations = Conformance.lawObligations(PermissionsLanguage, [serverImpl], {
       dialects: ['sqlite', 'postgres'],
     })
     const names = obligations.map(o => o.name)
@@ -109,19 +116,31 @@ describe('examples/metakit permissions on metakit/language (Phase 9 Bout 9.6)', 
     })
 
     // Replica A applies Grant(0b001) then Grant(0b100); Replica B applies in reverse order.
-    const [a1] = M.update(
+    const [a1] = Machine.update(
+      M,
       { granted: 0 },
       { _tag: 'Grant', input: { bit: 0b001 } },
       { foreign: serverImpl },
     )
-    const [a2] = M.update(a1, { _tag: 'Grant', input: { bit: 0b100 } }, { foreign: serverImpl })
+    const [a2] = Machine.update(
+      M,
+      a1,
+      { _tag: 'Grant', input: { bit: 0b100 } },
+      { foreign: serverImpl },
+    )
 
-    const [b1] = M.update(
+    const [b1] = Machine.update(
+      M,
       { granted: 0 },
       { _tag: 'Grant', input: { bit: 0b100 } },
       { foreign: serverImpl },
     )
-    const [b2] = M.update(b1, { _tag: 'Grant', input: { bit: 0b001 } }, { foreign: serverImpl })
+    const [b2] = Machine.update(
+      M,
+      b1,
+      { _tag: 'Grant', input: { bit: 0b001 } },
+      { foreign: serverImpl },
+    )
 
     expect(a2).toEqual({ granted: 0b101 })
     expect(b2).toEqual(a2)

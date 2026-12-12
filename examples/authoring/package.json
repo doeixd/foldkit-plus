@@ -10,7 +10,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-agent": "workspace:*",
     "foldkit-bundle": "workspace:*",
@@ -20,9 +20,9 @@
     "foldkit-surface": "workspace:*"
   },
   "devDependencies": {
-    "@effect/platform-browser": "4.1.4",
+    "@effect/platform-browser": "4.2.0",
     "@foldkit/vite-plugin": "0.29.0",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-agent": "workspace:*",
     "foldkit-bundle": "workspace:*",
@@ -31,6 +31,6 @@
     "foldkit-remote": "workspace:*",
     "foldkit-surface": "workspace:*",
     "typescript": "7.0.2",
-    "vite": "8.3.5"
+    "vite": "8.4.1"
   }
 }

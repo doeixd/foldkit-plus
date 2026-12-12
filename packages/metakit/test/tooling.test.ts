@@ -52,21 +52,26 @@ const independent = Expr.in({ state: Account }, ({ state }) => Bool.not(state.fr
 
 describe('metakit/tooling (#646 P0)', () => {
   it('indexes Expr and Transition definitions via Effect SemanticIndex layer, tracks references, dependencies, impact, and Mermaid', async () => {
+    const availableDef = Tooling.Definition.expr('Account.available', available, {
+      origin: { uri: 'src/account.ts', line: 10, column: 1 },
+      description: 'Available balance',
+    })
+    const canWithdrawDef = Tooling.Definition.expr('Account.canWithdraw', canWithdrawV1, {
+      dependsOn: [availableDef],
+      origin: { uri: 'src/account.ts', line: 15, column: 1 },
+    })
     const entries = [
-      Tooling.Definition.expr('Account.available', available, {
-        origin: { uri: 'src/account.ts', line: 10, column: 1 },
-        description: 'Available balance',
-      }),
-      Tooling.Definition.expr('Account.canWithdraw', canWithdrawV1, {
-        dependsOn: ['Account.available'],
-        origin: { uri: 'src/account.ts', line: 15, column: 1 },
-      }),
+      availableDef,
+      canWithdrawDef,
       Tooling.Definition.transition('Account.withdraw', withdraw, {
-        dependsOn: ['Account.canWithdraw'],
+        dependsOn: [canWithdrawDef],
         origin: { uri: 'src/account.ts', line: 22, column: 1 },
       }),
       Tooling.Definition.expr('Account.isActive', independent),
     ]
+    // A definition holds the ids of the entries it builds on.
+    expect(canWithdrawDef.dependsOn).toEqual(['Account.available'])
+    expect(availableDef.dependsOn).toEqual([])
 
     const result = await Effect.runPromise(
       Effect.gen(function* () {
@@ -130,13 +135,22 @@ describe('metakit/tooling (#646 P0)', () => {
     )
     expect(dup._tag).toBe('DuplicateDeclarationError')
 
+    // An entry built on one the index was not given names a declaration it lacks.
+    const missingDef = Tooling.Definition.expr('Account.missing', independent)
     const opaqueDef = Tooling.Definition.expr(
       'Account.opaqueRule',
       Expr.opaque({ name: 'clockCheck' }, () => true),
-      { dependsOn: ['Account.missing'] },
+      { dependsOn: [missingDef] },
     )
-    const cycleA = Tooling.Definition.expr('Cycle.a', available, { dependsOn: ['Cycle.b'] })
-    const cycleB = Tooling.Definition.expr('Cycle.b', independent, { dependsOn: ['Cycle.a'] })
+    // A cycle cannot be built from entries, so a decoded index is written as the raw entries it holds.
+    const cycleA = {
+      ...Tooling.Definition.expr('Cycle.a', available),
+      dependsOn: ['Cycle.b'],
+    } satisfies Tooling.DefinitionEntry
+    const cycleB = {
+      ...Tooling.Definition.expr('Cycle.b', independent),
+      dependsOn: ['Cycle.a'],
+    } satisfies Tooling.DefinitionEntry
 
     const index = await Effect.runPromise(Tooling.makeIndex([opaqueDef, cycleA, cycleB]))
     const diags = await Effect.runPromise(index.diagnostics({ _tag: 'sql', dialect: 'postgres' }))
@@ -151,47 +165,38 @@ describe('metakit/tooling (#646 P0)', () => {
     expect(missing._tag).toBe('UnknownDeclarationError')
   })
 
-  it('semanticDiff identifies changed definitions, affected downstream, and unaffected cached items', async () => {
+  it('semanticDiff of two manifests names changed, added, removed and unchanged definitions', async () => {
     const before = await Effect.runPromise(
-      Tooling.makeIndex([
+      Tooling.manifest([
         Tooling.Definition.expr('Account.available', available, {
           origin: { uri: 'src/account.ts', line: 10, column: 1 },
         }),
-        Tooling.Definition.expr('Account.canWithdraw', canWithdrawV1, {
-          dependsOn: ['Account.available'],
-        }),
-        Tooling.Definition.transition('Account.withdraw', withdraw, {
-          dependsOn: ['Account.canWithdraw'],
-        }),
+        Tooling.Definition.expr('Account.canWithdraw', canWithdrawV1),
+        Tooling.Definition.transition('Account.withdraw', withdraw),
         Tooling.Definition.expr('Account.isActive', independent),
-        Tooling.Definition.expr('Account.legacy', independent),
+        Tooling.Definition.expr('Account.legacy', available),
       ]),
     )
-
-    // Note: Account.available moved line 10 -> 42 (non-semantic origin edit: stays unchanged!)
+    // Account.available moved from line 10 to 42: its origin is not hashed, so it is unchanged.
     const after = await Effect.runPromise(
-      Tooling.makeIndex([
+      Tooling.manifest([
         Tooling.Definition.expr('Account.available', available, {
           origin: { uri: 'src/account.ts', line: 42, column: 1 },
         }),
-        Tooling.Definition.expr('Account.canWithdraw', canWithdrawV2, {
-          dependsOn: ['Account.available'],
-        }),
-        Tooling.Definition.transition('Account.withdraw', withdraw, {
-          dependsOn: ['Account.canWithdraw'],
-        }),
+        Tooling.Definition.expr('Account.canWithdraw', canWithdrawV2),
+        Tooling.Definition.transition('Account.withdraw', withdraw),
         Tooling.Definition.expr('Account.isActive', independent),
-        Tooling.Definition.expr('Account.newRule', independent),
+        Tooling.Definition.expr('Account.newRule', canWithdrawV1),
       ]),
     )
 
-    const diff = await Effect.runPromise(Tooling.semanticDiff(before, after))
+    const diff = Tooling.semanticDiff(before, after)
     expect(diff.added).toEqual(['Account.newRule'])
     expect(diff.removed).toEqual(['Account.legacy'])
-    expect(diff.changed.map(c => c.id)).toEqual(['Account.canWithdraw'])
-    expect(diff.unchanged).toContain('Account.available')
-    expect(diff.affectedDownstream).toEqual(['Account.withdraw'])
-    expect(diff.unaffectedCached).toEqual(['Account.available', 'Account.isActive'])
+    expect(diff.changed).toEqual(['Account.canWithdraw'])
+    expect(diff.unchanged).toEqual(['Account.available', 'Account.isActive', 'Account.withdraw'])
+    // An expression inlines what it is built from, so nothing refers to canWithdraw.
+    expect(diff.affected).toEqual([])
   })
 
   it('detects Transition write-RHS changes, avoids Mermaid ID collisions, and emits MK002 only on cycle members', async () => {
@@ -212,20 +217,21 @@ describe('metakit/tooling (#646 P0)', () => {
     })
 
     const before = await Effect.runPromise(
-      Tooling.makeIndex([Tooling.Definition.transition('Account.withdraw', withdraw)]),
+      Tooling.manifest([Tooling.Definition.transition('Account.withdraw', withdraw)]),
     )
     const after = await Effect.runPromise(
-      Tooling.makeIndex([Tooling.Definition.transition('Account.withdraw', withdrawAdd)]),
+      Tooling.manifest([Tooling.Definition.transition('Account.withdraw', withdrawAdd)]),
     )
-    const diff = await Effect.runPromise(Tooling.semanticDiff(before, after))
-    expect(diff.changed.map(c => c.id)).toEqual(['Account.withdraw'])
+    const diff = Tooling.semanticDiff(before, after)
+    expect(diff.changed).toEqual(['Account.withdraw'])
     expect(diff.unchanged).toEqual([])
 
     // Mermaid IDs do not collide for `a.b` vs `a-b` and escape quotes safely.
+    const dotted = Tooling.Definition.expr('a.b', available)
     const collisionIndex = await Effect.runPromise(
       Tooling.makeIndex([
-        Tooling.Definition.expr('a.b', available),
-        Tooling.Definition.expr('a-b', independent, { dependsOn: ['a.b'] }),
+        dotted,
+        Tooling.Definition.expr('a-b', independent, { dependsOn: [dotted] }),
         Tooling.Definition.expr('quote"name', independent),
       ]),
     )
@@ -236,16 +242,34 @@ describe('metakit/tooling (#646 P0)', () => {
     expect(mermaid).toContain('quote&quot;name')
 
     // Non-cycle entry pointing into a cycle should not receive MK002.
+    const loopA = {
+      ...Tooling.Definition.expr('Loop.a', available),
+      dependsOn: ['Loop.b'],
+    } satisfies Tooling.DefinitionEntry
+    const loopB = {
+      ...Tooling.Definition.expr('Loop.b', independent),
+      dependsOn: ['Loop.a'],
+    } satisfies Tooling.DefinitionEntry
     const cycleIndex = await Effect.runPromise(
       Tooling.makeIndex([
-        Tooling.Definition.expr('Entry', available, { dependsOn: ['Loop.a'] }),
-        Tooling.Definition.expr('Loop.a', available, { dependsOn: ['Loop.b'] }),
-        Tooling.Definition.expr('Loop.b', independent, { dependsOn: ['Loop.a'] }),
+        Tooling.Definition.expr('Entry', available, { dependsOn: [loopA] }),
+        loopA,
+        loopB,
       ]),
     )
     const diags = await Effect.runPromise(cycleIndex.diagnostics())
     const cycleOwners = diags.filter(d => d.code === 'MK002').map(d => d.id)
     expect(cycleOwners).not.toContain('Entry')
     expect(cycleOwners).toEqual(['Loop.a', 'Loop.b'])
+  })
+})
+
+describe('a definition names what it builds on by its entry', () => {
+  it('records the ids of the entries it was given, in order', () => {
+    const first = Tooling.Definition.expr('first', available)
+    const second = Tooling.Definition.transition('second', withdraw, { dependsOn: [first] })
+    const third = Tooling.Definition.expr('third', independent, { dependsOn: [second, first] })
+    expect(third.dependsOn).toEqual(['second', 'first'])
+    expect(Tooling.Definition.expr('alone', independent).dependsOn).toEqual([])
   })
 })

@@ -2,7 +2,7 @@
  * `SSR.entry`'s `headers` from the Model (#389), broken in turn: `pnpm mutate
  * packages/ssr/test/headers.mutations.ts` checks that a test fails for each.
  */
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const tests = ['packages/ssr/test/entry.test.ts', 'packages/ssr/test/fallback.test.ts']
 
 export default [

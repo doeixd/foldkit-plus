@@ -1,7 +1,7 @@
 import { Context, Effect, Option, Result, Schema } from 'effect'
-import { Bool, Expr, Num, Path, Transition } from 'metakit'
-import * as Rows from 'metakit/aggregates'
-import * as Machine from 'metakit/machine'
+import { Bool, Expr, Num, Path, Transition } from '@doeixd/metakit'
+import * as Rows from '@doeixd/metakit/aggregates'
+import * as Machine from '@doeixd/metakit/machine'
 import {
   keySegment,
   keyed,
@@ -47,7 +47,10 @@ const Events = {
 export const model = Path.forSchema(Model)
 export const incomplete = Rows.count(Row, row => Bool.not(row.done))
 export const freshCount = (state: Model): number =>
-  incomplete.evaluate(Object.values(state.rows).map(row => row.model))
+  Rows.evaluate(
+    incomplete,
+    Object.values(state.rows).map(row => row.model),
+  )
 export const invariant = (state: Model): boolean => state.remaining === freshCount(state)
 
 export const initial = (owner: string): Model => ({
@@ -108,6 +111,8 @@ const Todos = make(
   }),
 )
 export const countedToggle = Todos.machine.transitions.RemainingChanged
+/** A parent count delta: the machine's arm or a transition no machine holds, such as `invertedDelta`. */
+export type Delta = ReturnType<typeof parentDelta>
 const unchanged = (state: Model): Observed<Model> => ({ state, writes: [] })
 const remainingPath = model.remaining.segments
 
@@ -117,17 +122,17 @@ export const toggle = (
   parent: Model,
   target: Target,
   maintenance: Maintenance,
-  delta = countedToggle,
+  delta: Delta = countedToggle,
 ) => {
   const fold = (candidate: Model): Observed<Model> => {
     const nextRow = Option.getOrThrow(rows.get(candidate, target.key)).model
     if (maintenance === 'incremental') {
-      return Result.getOrThrow(Transition.stepObserved(delta, candidate, nextRow.done))
+      return Result.getOrThrow(Machine.stepObserved(delta, candidate, nextRow.done))
     }
     const remaining = freshCount(candidate)
     return {
       state: Path.set(model.remaining, candidate, remaining),
-      writes: [{ kind: 'path', path: remainingPath }],
+      writes: [{ kind: 'path', path: remainingPath, value: remaining }],
     }
   }
   return rows.step({
@@ -135,8 +140,7 @@ export const toggle = (
     parent,
     target,
     input: undefined,
-    update: (row, input) =>
-      Transition.stepObserved(rows.child.machine.transitions.Toggle, row, input),
+    update: (row, input) => Machine.stepObserved(rows.child.machine.transitions.Toggle, row, input),
     fold,
   })
 }
@@ -209,11 +213,11 @@ export const plan = define({
     },
     TodoRenamed: (parent, { target, label }) =>
       evolveTarget(parent, target, label, (row, input) =>
-        Transition.stepObserved(rows.child.machine.transitions.Rename, row, input),
+        Machine.stepObserved(rows.child.machine.transitions.Rename, row, input),
       ),
     TodoCompletionChanged: (parent, event) => {
       const next = evolveTarget(parent, event.target, event.done, (row, input) =>
-        Transition.stepObserved(rows.child.machine.transitions.ChangeDone, row, input),
+        Machine.stepObserved(rows.child.machine.transitions.ChangeDone, row, input),
       )
       if (next === parent) return parent
       const before = Option.getOrThrow(rows.get(parent, event.target.key)).model
@@ -221,7 +225,7 @@ export const plan = define({
       return Path.set(
         model.remaining,
         next,
-        incomplete.replaceTotal(parent.remaining, before, after),
+        Rows.replaceTotal(incomplete, parent.remaining, before, after),
       )
     },
     TodoRemoved: (parent, { target }) => remove(parent, target),

@@ -9,15 +9,17 @@ import { Effect, Option, Result, Schema } from 'effect'
 import type { AnyEntity } from 'foldkit-entity'
 import { RemoteClient, remoteError } from './client.js'
 import { innerOf } from './inner.js'
-import type { RemoteDomain } from './index.js'
+import type { ClientDomain } from './index.js'
 import { Refusal, type MutationDescriptor } from './mutationDescriptor.js'
-import { stableStringify, type QueryRef } from './query.js'
+import type { QueryRef } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import { belongsEncoded } from './matching.js'
 import { judgedByWrite } from './mutation.js'
 import type { RemoteMessage, RemoteModel } from './model.js'
 import { patchedFields } from './shown.js'
 import { entityKey, type EntityStore } from './store.js'
 import { tableOf } from './table.js'
+import { wholeListsOf } from './whole.js'
 import { REMOTE_PROTOCOL_VERSION } from './wire.js'
 
 /** One part both sides answered, and what each said. */
@@ -94,8 +96,8 @@ const nothingCompared = (mutation: string): never => {
  * Fails when nothing was compared: two sides that both said nothing agree,
  * and that agreement is no evidence.
  */
-const check = <AppModel>(
-  Data: RemoteDomain<AppModel, any, any, any, any>,
+export const check = <AppModel>(
+  Data: ClientDomain<AppModel, any, any, any, any>,
   config: LawConfig<AppModel>,
 ): Effect.Effect<LawReport, unknown, RemoteClient> =>
   Effect.gen(function* () {
@@ -273,6 +275,31 @@ const check = <AppModel>(
       }
     }
     // A list the client changed nothing in agrees with the server's for no reason of its own.
+    const listContext = { viewer: layer?.viewer ?? Option.none(), now: Option.none() }
+    const listedQueries = new Map(
+      lists.flatMap(ref => {
+        const descriptor = Data.definition.registry.queries.get(ref.query)
+        if (descriptor === undefined) return []
+        const over = descriptor.body?.entity.name
+        const filtered =
+          (over === undefined ? undefined : Data.definition.registry.filtered.get(over)) ?? []
+        return [
+          [
+            ref.identity,
+            {
+              descriptor,
+              encoded: Schema.encodeSync(ref.Input)(ref.input) as Readonly<Record<string, unknown>>,
+              filtered,
+            },
+          ] as const,
+        ]
+      }),
+    )
+    const whole = wholeListsOf(
+      remote.connections,
+      identity => Option.fromUndefinedOr(listedQueries.get(identity)),
+      listContext,
+    )
     for (const ref of predicted.size === 0 ? [] : lists) {
       const connection = remote.connections[ref.identity]
       const descriptor = Data.definition.registry.queries.get(ref.query)
@@ -287,7 +314,8 @@ const check = <AppModel>(
           descriptor === undefined ||
           belongsEncoded(shown, descriptor, encoded, key, {
             operators: tableOf(Data.operators),
-            context: { viewer: layer?.viewer ?? Option.none(), now: Option.none() },
+            context: listContext,
+            whole,
           }) !== 'unknown',
       )
       if (connection === undefined || connection.stale || !judged) {
@@ -308,4 +336,5 @@ const check = <AppModel>(
     return { agreed: [...new Set(agreed)].filter(part => !wrong.has(part)), disagreed, unknown }
   })
 
-export const Law = { check }
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Law from './lawMembers.js'

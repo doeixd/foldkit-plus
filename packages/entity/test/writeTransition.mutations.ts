@@ -36,8 +36,8 @@ export default [
   ),
   inTransition(
     'a write lands at a revision it did not expect',
-    'op: Eq.equalsOp,',
-    'op: Eq.isNotOp,',
+    'op: Eq.equalsOp,\n            args: [rowOf(write.expect.field), inputOf(write.expect.key)],',
+    'op: Bool.notOp,\n            args: [Node.Call({ op: Eq.equalsOp, args: [rowOf(write.expect.field), inputOf(write.expect.key)] })],',
   ),
   inTransition(
     'a decrement adds its amount',
@@ -46,8 +46,8 @@ export default [
   ),
   inTransition(
     'an increment is a set',
-    'way: Transition.Way.add({ amount: by })',
-    'way: Transition.Way.set()',
+    'value: wrap(Node.Call({ op: Num.addOp, args: [rowOf(field), by] })),',
+    'value: wrap(by),',
   ),
   inTransition(
     'a delete sets present',

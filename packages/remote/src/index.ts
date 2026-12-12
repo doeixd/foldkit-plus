@@ -5,7 +5,7 @@
  * live classification, optimistic layers) performs no I/O. The `Remote.*`
  * helpers that read or mutate go through the `RemoteClient` Effect service.
  */
-export * from './can.js'
+export { Can, CanRefusal, CanWire, type CapabilityChecks, type CapabilityRequest } from './can.js'
 export { storeRowPath } from './storePath.js'
 export { dependentQuery, type DependentQuery, type DependentQueryOptions } from './dependent.js'
 export * from './client.js'
@@ -28,8 +28,33 @@ export { Diagnostics, type Diagnostic, type ReportDiagnostic } from 'foldkit-sur
 export * from './coalesce.js'
 export { RemoteJsonAnswer, RemoteJsonRequest, type RemoteJsonSend } from './json.js'
 export * from './connection.js'
-export * from './entity.js'
-export * from './edgeCache.js'
+export {
+  Entity,
+  type AnySchema,
+  type EntityDescriptor,
+  type EntityPatch,
+  type EntityRef,
+  type FieldsFrom,
+  type PatchValues,
+  type RefKey,
+  type RefPage,
+} from './entity.js'
+export {
+  CachedRead,
+  CacheStore,
+  EdgeCache,
+  PageReads,
+  cachePolicy,
+  listTag,
+  maxAgeSeconds,
+  rowTag,
+  shorterPolicy,
+  type CacheOptions,
+  type CachePolicy,
+  type PageCacheStore,
+  type WorkersCache,
+  type WorkersKv,
+} from './edgeCache.js'
 export * from './inspect.js'
 export * from './liveState.js'
 export * from './liveEvents.js'
@@ -76,9 +101,40 @@ export { updateRemote } from './update.js'
 export * from './mutation.js'
 export * from './ledger.js'
 export * from './derived.js'
-export * from './mutationDescriptor.js'
+export {
+  Mutation,
+  Refusal,
+  type MutationDescriptor,
+  type RefusalOfWrite,
+  type WriteInputFields,
+  type WriteMutation,
+} from './mutationDescriptor.js'
 export * from './schema.js'
-export * from './optimistic.js'
+export {
+  ConnectionChange,
+  addLayer,
+  addOverlay,
+  beginOptimistic,
+  connectionIdentity,
+  emptyOptimistic,
+  goneIn,
+  heldOnlyByRequests,
+  plannedStore,
+  pruneOverlays,
+  removeLayer,
+  removeOverlay,
+  resolvedPatches,
+  settleFailure,
+  settleSuccess,
+  visibleItems,
+  visibleStore,
+  type ConnectionIdentity,
+  type ConnectionOverlay,
+  type EntityLayer,
+  type OptimisticOperation,
+  type OptimisticState,
+} from './optimistic.js'
+export type { ReplayOptions } from './replay.js'
 export {
   Capability,
   Installs,
@@ -89,15 +145,42 @@ export {
   type ListQuery,
 } from './capability.js'
 export * from './plan.js'
-export * from './policy.js'
+export { RemotePolicy } from './policy.js'
 export * from './query.js'
+export * from './queryIdentity.js'
 export * from './reaches.js'
 export * from './relation.js'
-export * from './remoteData.js'
+export {
+  Denied,
+  Freshness,
+  RemoteData,
+  remoteDataSchema,
+  remoteErrorSchema,
+  type RemoteDataValues,
+  type RemoteError,
+} from './remoteData.js'
 export * from './writing.js'
-export * from './requirement.js'
+export {
+  RemoteConnections,
+  RemoteRequirements,
+  Requirement,
+  connectionsOf,
+  requirementsOf,
+  type ConnectionRequirement,
+  type RelationRequirement,
+} from './requirement.js'
 export * from './retain.js'
-export * from './selection.js'
+export {
+  Selection,
+  assemble,
+  pageSchema,
+  relationOf,
+  unavailableOf,
+  type Page,
+  type SelectionOf,
+  type SelectionValue,
+  type SelectionValueOf,
+} from './selection.js'
 export * from './store.js'
 export * from './wire.js'
 export type {
@@ -105,8 +188,10 @@ export type {
   EntitySelection,
   Registered,
   SelectsEntity,
+  RemoteDefinition,
   RemoteDescriptor,
   BoundRemote,
+  RemoteBinding,
   DomainMutateOptions,
   ActiveEntry,
   RemoteEntry,
@@ -119,6 +204,7 @@ export type {
   FailedWriteOf,
   MutationStarted,
   RemoteDomain,
+  ClientDomain,
   FoldedMutationStarted,
   RemoteFold,
   ModelOfDomain,

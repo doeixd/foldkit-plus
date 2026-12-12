@@ -3,7 +3,7 @@
  * `pnpm mutate packages/entity/test/count.mutations.ts`.
  */
 const entity = '../src/entity.ts'
-const index = '../src/index.ts'
+const derived = '../src/derivedMembers.ts'
 const tests = ['packages/entity/test/count.test.ts']
 const edit = (name: string, find: string, replace: string, file = entity) => ({
   name,
@@ -23,14 +23,9 @@ export default [
     'a count may be negative',
     'Schema.isGreaterThanOrEqualTo(0)',
     'Schema.isGreaterThanOrEqualTo(-1)',
-    index,
+    derived,
   ),
-  edit(
-    'a count may be a fraction',
-    'Schema.Number.check(Schema.isInt(), ',
-    'Schema.Number.check(',
-    index,
-  ),
+  edit('a count may be a fraction', '  /* @__PURE__ */ Schema.isInt(),\n', '', derived),
   edit("an exists's relation is not checked", "pointingHere(relation, 'reads')", 'undefined'),
   edit(
     "an exists's viewer may be another Entity's",
@@ -42,6 +37,6 @@ export default [
     'an exists holds a bare string',
     'Schema.OptionFromNullOr(Schema.String)',
     'Schema.String',
-    index,
+    derived,
   ),
 ]

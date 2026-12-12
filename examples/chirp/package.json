@@ -26,18 +26,18 @@
     "foldkit-remote-server": "workspace:*",
     "foldkit-site": "workspace:*",
     "foldkit-surface": "workspace:*",
-    "sql.js": "1.15.1"
+    "sql.js": "1.17.0"
   },
   "devDependencies": {
-    "@foldkit/vite-plugin": "0.29.0",
     "@foldkit/ui": "0.170.0",
-    "@iconify-json/lucide": "^1.2.147",
+    "@foldkit/vite-plugin": "0.29.0",
+    "@iconify-json/lucide": "^1.2.164",
     "@types/sql.js": "1.4.11",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-plus": "workspace:*",
     "playwright": "^1.64.1",
     "typescript": "7.0.2",
-    "vite": "8.3.5"
+    "vite": "8.4.1"
   }
 }

@@ -1,6 +1,7 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Arr, Bool, Eq, Expr, Null, Num, Ord, Sets, Str, Time } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Sets, Str, Time } from '../src/index.js'
+import { Abstract } from '../src/abstract.js'
 import * as Artifact from '../src/artifact.js'
 import * as Inspect from '../src/inspect.js'
 import * as Language from '../src/language.js'
@@ -43,11 +44,13 @@ const BillingLang = Language.make({
   billing: { applyFee: ApplyFee },
 })
 
-const billingImpls = BillingLang.implement('billing-js', {
-  billing: {
-    applyFee: (amount, bps) => amount + Math.trunc((amount * bps) / 10000),
-  },
-})
+const billingImpls = Language.complete(
+  BillingLang,
+  Operation.implementations(
+    'billing-js',
+    Operation.implement(ApplyFee, (amount, bps) => amount + Math.trunc((amount * bps) / 10000)),
+  ),
+)
 
 const billingSql = OperationSql.lowerings(
   OperationSql.lowering(ApplyFee, {
@@ -67,7 +70,7 @@ describe('metakit/artifact (#645 P0)', () => {
           Expr.matchOrElse(
             order.status,
             {
-              draft: Bool.not(Null.isNull(order.note)),
+              draft: Opt.isSome(order.note),
               open: Ord.gte(order.total, order.reserved),
             },
             false,
@@ -85,7 +88,9 @@ describe('metakit/artifact (#645 P0)', () => {
     const encoded = await Effect.runPromise(Artifact.encodeExpr(expr))
     expect(encoded.codecVersion).toBe(Artifact.CODEC_VERSION)
     expect(
-      encoded.requiredOps.some(op => op._tag === 'Foreign' && op.id === 'billing.applyFee'),
+      encoded.nodes.some(
+        e => e._tag === 'Call' && e.op._tag === 'Foreign' && e.op.id === 'billing.applyFee',
+      ),
     ).toBe(true)
 
     // Survives JSON wire serialization cleanly.
@@ -218,9 +223,8 @@ describe('metakit/artifact (#645 P0)', () => {
       Effect.flip(
         Artifact.decodeForSchema(
           {
-            codecVersion: 1,
-            node: { _tag: 'Path', segments: ['nonExistentField'] },
-            requiredOps: [],
+            codecVersion: Artifact.CODEC_VERSION,
+            nodes: [{ _tag: 'Path', segments: ['nonExistentField'], read: null }],
           },
           { schema: Actor, result: Schema.Int },
         ),
@@ -234,13 +238,11 @@ describe('metakit/artifact (#645 P0)', () => {
       Effect.flip(
         Artifact.decodeForSchema(
           {
-            codecVersion: 1,
-            node: {
-              _tag: 'Call',
-              op: { _tag: 'Core', id: 'num.add' },
-              args: [{ _tag: 'Lit', value: 1 }],
-            },
-            requiredOps: [],
+            codecVersion: Artifact.CODEC_VERSION,
+            nodes: [
+              { _tag: 'Lit', value: 1 },
+              { _tag: 'Call', op: { _tag: 'Core', id: 'num.add' }, args: [0] },
+            ],
           },
           { schema: Actor, result: Schema.Number },
         ),
@@ -253,11 +255,7 @@ describe('metakit/artifact (#645 P0)', () => {
     const badType = await Effect.runPromise(
       Effect.flip(
         Artifact.decodeForSchema(
-          {
-            codecVersion: 1,
-            node: { _tag: 'Lit', value: 'hello' },
-            requiredOps: [],
-          },
+          { codecVersion: Artifact.CODEC_VERSION, nodes: [{ _tag: 'Lit', value: 'hello' }] },
           { schema: Actor, result: Schema.Boolean },
         ),
       ),
@@ -397,7 +395,7 @@ describe('metakit/artifact (#645 P0)', () => {
     )
     const loweredFee = Sql.toWhere(decodedFee, {
       dialect: 'postgres',
-      rowPrefix: ['state'],
+      rowPrefix: Path.of<{ readonly state: object }>().state,
       foreign: billingSql,
     })
     expect(Result.isSuccess(loweredFee)).toBe(true)
@@ -445,47 +443,11 @@ describe('metakit/artifact & language (#645 P1)', () => {
     expect(fp1).not.toBe(fp2)
     expect(fp3).not.toBe(fp4)
 
-    // Alpha-equivalent Rows binder names produce the same fingerprint.
-    const a1: Artifact.PortableArtifactV1 = {
-      codecVersion: 1,
-      node: {
-        _tag: 'Rows',
-        fold: 'every',
-        over: { _tag: 'List', list: { _tag: 'Path', segments: ['row', 'items'] } },
-        where: {
-          _tag: 'Call',
-          op: { _tag: 'Core', id: 'ord.gt' },
-          args: [
-            { _tag: 'Path', segments: ['x', 'qty'] },
-            { _tag: 'Lit', value: 0 },
-          ],
-        },
-        set: [],
-        each: 'x',
-      },
-      requiredOps: [{ _tag: 'Core', id: 'ord.gt' }],
-    }
-    const a2: Artifact.PortableArtifactV1 = {
-      codecVersion: 1,
-      node: {
-        _tag: 'Rows',
-        fold: 'every',
-        over: { _tag: 'List', list: { _tag: 'Path', segments: ['row', 'items'] } },
-        where: {
-          _tag: 'Call',
-          op: { _tag: 'Core', id: 'ord.gt' },
-          args: [
-            { _tag: 'Path', segments: ['y', 'qty'] },
-            { _tag: 'Lit', value: 0 },
-          ],
-        },
-        set: [],
-        each: 'y',
-      },
-      requiredOps: [{ _tag: 'Core', id: 'ord.gt' }],
-    }
+    // Two equal folds built apart, each with its own binder, have one fingerprint.
+    const folded = () =>
+      Expr.in({ row: Row }, ({ row }) => Arr.every(row.items, x => Ord.gt(x.qty, 0)))
     const [fpA1, fpA2] = await Effect.runPromise(
-      Effect.all([Artifact.fingerprint(a1), Artifact.fingerprint(a2)]),
+      Effect.all([Artifact.fingerprint(folded()), Artifact.fingerprint(folded())]),
     )
     expect(fpA1).toBe(fpA2)
   })
@@ -493,13 +455,20 @@ describe('metakit/artifact & language (#645 P1)', () => {
   it('separates EvidenceKey by reader, profile, foreign identity, and returns none for anonymous closures', async () => {
     const expr = Expr.in({ actor: Actor }, ({ actor }) => Ord.gte(actor.limit, 0))
     const fp = await Effect.runPromise(Artifact.fingerprint(expr))
+    const ApplyFee = Operation.define({
+      id: 'billing.applyFee',
+      version: 1,
+      args: [Schema.Int] as const,
+      returns: Schema.Int,
+      nulls: 'strict',
+    })
 
     const kPg = await Effect.runPromise(
       Artifact.evidenceKey({
         fingerprint: fp,
         reader: { id: 'metakit/sql', version: '0.1.0' },
         profile: 'postgres',
-        foreignIdentities: { 'billing.applyFee@1': Option.some('sql-v1') },
+        foreignIdentities: [[ApplyFee, Option.some('sql-v1')]],
       }),
     )
     const kSqlite = await Effect.runPromise(
@@ -507,14 +476,14 @@ describe('metakit/artifact & language (#645 P1)', () => {
         fingerprint: fp,
         reader: { id: 'metakit/sql', version: '0.1.0' },
         profile: 'sqlite',
-        foreignIdentities: { 'billing.applyFee@1': Option.some('sql-v1') },
+        foreignIdentities: [[ApplyFee, Option.some('sql-v1')]],
       }),
     )
     const kUnidentified = await Effect.runPromise(
       Artifact.evidenceKey({
         fingerprint: fp,
         reader: { id: 'metakit/js', version: '0.1.0' },
-        foreignIdentities: { 'billing.applyFee@1': Option.none() },
+        foreignIdentities: [[ApplyFee, Option.none()]],
       }),
     )
 
@@ -524,7 +493,7 @@ describe('metakit/artifact & language (#645 P1)', () => {
     expect(Option.isNone(kUnidentified)).toBe(true)
   })
 
-  it('composes and restricts Languages with conflict checks and reports target readiness', async () => {
+  it('composes and restricts Languages with conflict checks and reports target readiness', () => {
     const Discount = Operation.define({
       id: 'billing.discount',
       version: 1,
@@ -537,12 +506,12 @@ describe('metakit/artifact & language (#645 P1)', () => {
     })
 
     // Compose merges ops inside the shared `billing` family.
-    const Combined = await Effect.runPromise(Language.compose(BillingLang, DiscountLang))
+    const Combined = Language.compose(BillingLang, DiscountLang)
     expect(Combined.operations).toHaveLength(2)
     expect(Combined.families.billing.applyFee).toBe(ApplyFee)
     expect(Combined.families.billing.discount).toBe(Discount)
 
-    // Conflicting definition in same slot fails with LanguageConflictError.
+    // A conflicting definition in the same slot throws immediately.
     const BadFee = Operation.define({
       id: 'billing.applyFee',
       version: 2,
@@ -551,87 +520,84 @@ describe('metakit/artifact & language (#645 P1)', () => {
       nulls: 'strict',
     })
     const ConflictLang = Language.make({ billing: { applyFee: BadFee } })
-    const conflict = await Effect.runPromise(
-      Effect.flip(Language.compose(BillingLang, ConflictLang)),
+    expect(() => Language.compose(BillingLang, ConflictLang)).toThrow(
+      expect.objectContaining({
+        constructor: Language.LanguageConflictError,
+        location: 'billing.applyFee',
+      }),
     )
-    expect(conflict._tag).toBe('LanguageConflictError')
 
     // Restrict derives a smaller host vocabulary.
-    const BrowserLang = Language.restrict(Combined, { billing: ['applyFee'] })
+    const BrowserLang = Language.restrict(Combined, {
+      billing: { applyFee: Combined.families.billing.applyFee },
+    })
     expect(BrowserLang.operations).toHaveLength(1)
     expect(BrowserLang.families.billing.applyFee).toBe(ApplyFee)
 
     // Readiness checks distinguish portable vs target support.
     const feeExpr = Expr.in({ order: Order }, ({ order }) => Ord.gt(ApplyFee(order.total, 100), 0))
-    const rJsMissing = await Effect.runPromise(Language.readiness(feeExpr, { _tag: 'js' }))
+    const rJsMissing = Language.readiness(feeExpr, { _tag: 'js' })
     expect(rJsMissing.portable).toBe(true)
     expect(rJsMissing.supported).toBe(false)
     expect(rJsMissing.requiredForeignOps).toEqual(['billing.applyFee@1'])
     expect(rJsMissing.unsupportedNodes[0]?.kind).toBe('missing-foreign')
 
-    const rJsReady = await Effect.runPromise(
-      Language.readiness(feeExpr, { _tag: 'js', foreign: billingImpls }),
-    )
+    const rJsReady = Language.readiness(feeExpr, { _tag: 'js', foreign: billingImpls })
     expect(rJsReady.supported).toBe(true)
 
-    const rSqlReady = await Effect.runPromise(
-      Language.readiness(feeExpr, { _tag: 'sql', dialect: 'postgres', lowerings: billingSql }),
-    )
+    const rSqlReady = Language.readiness(feeExpr, {
+      _tag: 'sql',
+      dialect: 'postgres',
+      lowerings: billingSql,
+    })
     expect(rSqlReady.supported).toBe(true)
 
-    const rZ3 = await Effect.runPromise(Language.readiness(feeExpr, { _tag: 'z3' }))
+    const rZ3 = Language.readiness(feeExpr, { _tag: 'z3' })
     expect(rZ3.portable).toBe(true)
     expect(rZ3.supported).toBe(false)
 
     const opaqueExpr = Expr.opaque({ name: 'hostClock' }, () => true)
-    const rOpaqueJs = await Effect.runPromise(Language.readiness(opaqueExpr, { _tag: 'js' }))
+    const rOpaqueJs = Language.readiness(opaqueExpr, { _tag: 'js' })
     expect(rOpaqueJs.portable).toBe(false)
     expect(rOpaqueJs.supported).toBe(true)
-    const rOpaqueSql = await Effect.runPromise(
-      Language.readiness(opaqueExpr, { _tag: 'sql', dialect: 'postgres' }),
-    )
+    const rOpaqueSql = Language.readiness(opaqueExpr, { _tag: 'sql', dialect: 'postgres' })
     expect(rOpaqueSql.portable).toBe(false)
     expect(rOpaqueSql.supported).toBe(false)
     expect(rOpaqueSql.unsupportedNodes[0]?.kind).toBe('opaque')
   })
 
   it('hardens decode (requiredOps, mixed If, -0, __proto__, compatibleOps) and Language checks (compose, readiness)', async () => {
-    // 1. Forged requiredOps rejected
+    // 1. A table that is not the one its root gives (an entry twice) rejected
     const forged = await Effect.runPromise(
       Effect.flip(
         Artifact.decodeForSchema(
           {
-            codecVersion: 1,
-            node: {
-              _tag: 'Call',
-              op: { _tag: 'Core', id: 'num.add' },
-              args: [
-                { _tag: 'Lit', value: 1 },
-                { _tag: 'Lit', value: 2 },
-              ],
-            },
-            requiredOps: [],
+            codecVersion: Artifact.CODEC_VERSION,
+            nodes: [
+              { _tag: 'Lit', value: 1 },
+              { _tag: 'Lit', value: 1 },
+              { _tag: 'Call', op: { _tag: 'Core', id: 'num.add' }, args: [0, 1] },
+            ],
           },
           { schema: Actor, result: Schema.Number },
         ),
       ),
     )
     expect(forged._tag).toBe('ArtifactDecodeError')
-    if (forged._tag === 'ArtifactDecodeError') expect(forged.path).toBe('$.requiredOps')
+    if (forged._tag === 'ArtifactDecodeError') expect(forged.path).toBe('$.nodes')
 
     // 2. Mixed-kind If rejected against single-kind result Schema
     const mixedIf = await Effect.runPromise(
       Effect.flip(
         Artifact.decodeForSchema(
           {
-            codecVersion: 1,
-            node: {
-              _tag: 'If',
-              cond: { _tag: 'Lit', value: true },
-              then: { _tag: 'Lit', value: 'hello' },
-              otherwise: { _tag: 'Lit', value: 1 },
-            },
-            requiredOps: [],
+            codecVersion: Artifact.CODEC_VERSION,
+            nodes: [
+              { _tag: 'Lit', value: true },
+              { _tag: 'Lit', value: 'hello' },
+              { _tag: 'Lit', value: 1 },
+              { _tag: 'If', cond: 0, then: 1, otherwise: 2 },
+            ],
           },
           { schema: Actor, result: Schema.Boolean },
         ),
@@ -644,11 +610,7 @@ describe('metakit/artifact & language (#645 P1)', () => {
     const negZero = await Effect.runPromise(
       Effect.flip(
         Artifact.decodeForSchema(
-          {
-            codecVersion: 1,
-            node: { _tag: 'Lit', value: -0 },
-            requiredOps: [],
-          },
+          { codecVersion: Artifact.CODEC_VERSION, nodes: [{ _tag: 'Lit', value: -0 }] },
           { schema: Actor, result: Schema.Number },
         ),
       ),
@@ -657,12 +619,15 @@ describe('metakit/artifact & language (#645 P1)', () => {
 
     // 4. __proto__ literal key preserved without mutating prototype
     const protoExpr = Expr.in({ actor: Actor }, () =>
-      Expr.lit(JSON.parse('{"__proto__":{"polluted":true}}') as Record<string, unknown>),
+      Expr.lit(JSON.parse('{"__proto__":{"polluted":true}}')),
     )
     const encodedProto = await Effect.runPromise(Artifact.encodeExpr(protoExpr))
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined()
     expect(
-      Object.hasOwn((encodedProto.node as { value: Record<string, unknown> }).value, '__proto__'),
+      Object.hasOwn(
+        (encodedProto.nodes.at(-1) as { value: Record<string, unknown> }).value,
+        '__proto__',
+      ),
     ).toBe(true)
 
     // 5. compatibleOps rejects same id@version with same arity but different arg Schema
@@ -677,32 +642,32 @@ describe('metakit/artifact & language (#645 P1)', () => {
     const dupErr = await Effect.runPromise(Effect.flip(Artifact.registry(ApplyFee, StringFee)))
     expect(dupErr._tag).toBe('DuplicateOperationError')
 
-    // 6. Language.compose returns LanguageConflictError when same op appears in two different slots
+    // 6. Language.compose throws when the same op appears in two different slots
     const AliasLang = Language.make({ billing: { applyFeeAlias: ApplyFee } })
-    const dupSlot = await Effect.runPromise(Effect.flip(Language.compose(BillingLang, AliasLang)))
-    expect(dupSlot._tag).toBe('LanguageConflictError')
+    expect(() => Language.compose(BillingLang, AliasLang)).toThrow(
+      expect.objectContaining({
+        constructor: Language.LanguageConflictError,
+        location: 'billing.applyFee@1',
+      }),
+    )
 
     // 7. Language.readiness reports unsupported-node for SQL set.union / Rows over List and Z3 time.addMonths
     const setUnionExpr = Expr.in({ tags: Schema.Array(Schema.String) }, ({ tags }) =>
       Sets.union(tags, ['c']),
     )
-    const rSqlSet = await Effect.runPromise(
-      Language.readiness(setUnionExpr, { _tag: 'sql', dialect: 'postgres' }),
-    )
+    const rSqlSet = Language.readiness(setUnionExpr, { _tag: 'sql', dialect: 'postgres' })
     expect(rSqlSet.supported).toBe(false)
     expect(rSqlSet.unsupportedNodes.some(u => u.kind === 'unsupported-node')).toBe(true)
 
     const listRowsExpr = Expr.in({ order: Order }, ({ order }) =>
       Arr.any(order.items, item => Ord.gt(item.qty, 0)),
     )
-    const rSqlRows = await Effect.runPromise(
-      Language.readiness(listRowsExpr, { _tag: 'sql', dialect: 'postgres' }),
-    )
+    const rSqlRows = Language.readiness(listRowsExpr, { _tag: 'sql', dialect: 'postgres' })
     expect(rSqlRows.supported).toBe(false)
     expect(rSqlRows.unsupportedNodes.some(u => u.kind === 'unsupported-node')).toBe(true)
 
     const timeExpr = Expr.in({ d: Schema.Int }, ({ d }) => Time.addMonths(d, 1))
-    const rZ3Time = await Effect.runPromise(Language.readiness(timeExpr, { _tag: 'z3' }))
+    const rZ3Time = Language.readiness(timeExpr, { _tag: 'z3' })
     expect(rZ3Time.supported).toBe(false)
     expect(rZ3Time.unsupportedNodes.some(u => u.kind === 'unsupported-node')).toBe(true)
   })

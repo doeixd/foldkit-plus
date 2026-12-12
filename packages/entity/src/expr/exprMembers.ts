@@ -6,7 +6,7 @@
 import type { Operation, Walked } from './dependencies.js'
 import { unsupportedIn, type OperatorTable } from './table.js'
 
-export { operator } from './operator.js'
+export { operator } from './defineOperator.js'
 export { add, sub } from './arithmetic.js'
 export { literal, input, field, next } from './value.js'
 export { eq, isNull, isNotNull, inAmong as in, and, or, not, implies, whenGiven } from './logic.js'

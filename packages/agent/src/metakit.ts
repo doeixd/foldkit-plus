@@ -8,10 +8,10 @@
  */
 import { Option, Predicate, Result } from 'effect'
 import type { Schema } from 'effect'
-import { type Expr, Verdict } from 'metakit'
-import * as Inspect from 'metakit/inspect'
-import { canDispatch, type Machine, type MessageOf } from 'metakit/machine'
-import type { OperationDescription } from 'metakit/operation'
+import { type Expr, Transition, Verdict } from '@doeixd/metakit'
+import * as Inspect from '@doeixd/metakit/inspect'
+import { dispatch, type Machine, type WireMessageOf } from '@doeixd/metakit/machine'
+import type { OperationDescription } from '@doeixd/metakit/operation'
 import type { ExposedMessages, Variant } from './expose.js'
 import { type RefineInputJsonSchema, refineInputJsonSchema } from './jsonSchema.js'
 import { type SnakeCase, defaultName } from './naming.js'
@@ -28,6 +28,15 @@ export interface BoundAgentTypes<Model, Principal> {
   readonly make: (options: {
     readonly messages: ExposedMessages<any, Principal, any, any>
   }) => unknown
+}
+
+/**
+ * A transition `machineTools` can make a tool of: `expose` decodes its input
+ * with no services, so its input Schema must need none. A transition from
+ * `Transition.make` records that in its type.
+ */
+export interface ServiceFreeTransition {
+  readonly inputSchema: Option.Option<Schema.Codec<unknown, unknown, never, never>>
 }
 
 /** The decoded input a transition's `input` Schema produces. */
@@ -152,7 +161,7 @@ const addDeclaredConstraints =
  * - its `input` is the transition's input Schema, and its JSON Schema adds the
  *   bounds and domain formats metakit reads from it (`Inspect.toJsonSchema`);
  * - it is `available` unless the transition's guard is `False` for the
- *   current state (`Machine.canDispatch`). A guard that needs the input to
+ *   current state (`Transition.can`). A guard that needs the input to
  *   decide, or reads an opaque term, is `Unknown` and stays available;
  * - a call whose input the guard refuses in that state is refused before
  *   dispatch, as `CapabilityUnavailableError`, after `authorize`;
@@ -170,7 +179,7 @@ const addDeclaredConstraints =
  */
 export const machineTools = <
   State,
-  Transitions extends Readonly<Record<string, unknown>>,
+  Transitions extends Readonly<Record<string, ServiceFreeTransition>>,
   Model,
   Principal,
 >(
@@ -179,8 +188,8 @@ export const machineTools = <
     readonly machine: Machine<State, Transitions>
     /** Implementations for custom `Operation.define` operations called by transitions. */
     readonly foreign?: Expr.ReaderOptions['foreign'] | undefined
-    /** Domain language whose `describe()` is listed on each tool's input schema (`x-metakit-operations`). */
-    readonly language?: { readonly describe: () => ReadonlyArray<OperationDescription> } | undefined
+    /** Operations listed on each tool's input schema (`x-metakit-operations`), such as `Language.describe(language)`. */
+    readonly operations?: ReadonlyArray<OperationDescription> | undefined
   } & ([Model] extends [State]
     ? { readonly state?: ((model: Model) => State) | undefined }
     : { readonly state: (model: Model) => State }),
@@ -190,16 +199,21 @@ export const machineTools = <
     options.state ?? ((model: Model) => model as unknown as State)
   const readerOptions: Expr.ReaderOptions | undefined =
     options.foreign === undefined ? undefined : { foreign: options.foreign }
-  const operations = options.language?.describe()
+  // `Machine.dispatch`'s `HostSuppliedOnly` and `WireDispatchArgs` conditionals do not resolve for generic `Transitions`.
+  const dispatchMachine = dispatch as (
+    machine: Machine<State, Transitions>,
+    state: State,
+    message: WireMessageOf<Transitions> & { readonly supplied?: never },
+    options?: Expr.ReaderOptions & { readonly supplied?: unknown },
+  ) => Result.Result<unknown, unknown>
+  const operations = options.operations
   // A transition may be named `__proto__`, which a plain object would take as its prototype.
   const tools: Record<string, unknown> = Object.create(null)
 
-  for (const key of Object.keys(machine.transitions)) {
-    const transition = machine.transitions[key] as {
-      readonly inputSchema: Option.Option<Schema.Codec<unknown, unknown, never, never>>
-    }
+  for (const [key, arm] of Object.entries(machine.transitions)) {
+    const transition = arm as unknown as Transition.Transition<State, unknown, unknown, unknown>
     const input = Option.getOrThrowWith(
-      transition.inputSchema,
+      arm.inputSchema,
       () => new Error(`Cannot make a tool of "${key}": the transition declares no input Schema`),
     )
     const refine = addDeclaredConstraints(Inspect.toJsonSchema(input), operations)
@@ -208,16 +222,21 @@ export const machineTools = <
     const available = (model: Model): boolean =>
       // A whole state is a partial one; the conditional type cannot see that of a generic `State`.
       !Verdict.isFalse(
-        canDispatch(machine, tag, { state: state(model) as Expr.PartialEnv<State> }, readerOptions),
+        Transition.can(
+          transition,
+          { state: state(model) as Expr.PartialEnv<State> },
+          readerOptions,
+        ),
       )
 
     // Evaluated, not judged: with the whole input there is nothing left
-    // unknown, and this is the evaluation `machine.update` will run.
+    // unknown, and this is the evaluation `Machine.update` will run.
     const allows = (model: Model, decoded: unknown): boolean =>
       Result.isSuccess(
-        machine.dispatch(
+        dispatchMachine(
+          machine,
           state(model),
-          { _tag: tag, input: decoded } as MessageOf<Transitions>,
+          { _tag: tag, input: decoded } as WireMessageOf<Transitions>,
           readerOptions,
         ),
       )

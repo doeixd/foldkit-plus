@@ -1,8 +1,7 @@
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Node, Null, Num, Ord, Str } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Node, Opt, Num, Ord, Str } from '../src/index.js'
 import * as Interpreter from '../src/interpreter.js'
-import * as Language from '../src/language.js'
 import * as Operation from '../src/operation.js'
 import { evalNode } from '../src/ops/eval.js'
 
@@ -22,15 +21,15 @@ const Scale = Operation.define({
   nulls: 'strict',
 })
 
-const MathLang = Language.make({ math: { scale: Scale } })
-const mathImpls = MathLang.implement('math-js', {
-  math: { scale: (a, b) => a * b },
-})
+const mathImpls = Operation.implementations(
+  'math-js',
+  Operation.implement(Scale, (a, b) => a * b),
+)
 
 describe('Interpreter.prepare (#645 P2)', () => {
   it('matches evalNode identically across scalars, paths, If, Match, nulls, refusals, and foreign ops', async () => {
     const expr = Expr.in({ acc: Account }, ({ acc }) =>
-      Expr.when(Bool.and(Ord.gte(acc.balance, acc.reserved), Bool.not(Null.isNull(acc.note))), {
+      Expr.when(Bool.and(Ord.gte(acc.balance, acc.reserved), Bool.not(Opt.isNone(acc.note))), {
         then: Expr.matchOrElse(
           acc.tier,
           {
@@ -39,13 +38,13 @@ describe('Interpreter.prepare (#645 P2)', () => {
           },
           Scale(Num.sub(acc.balance, acc.reserved), 3),
         ),
-        else: Num.neg(Str.len(Null.coalesce(acc.note, ''))),
+        else: Num.neg(Str.len(Opt.getOrElse(acc.note, ''))),
       }),
     )
 
     const plan = await Effect.runPromise(
       Interpreter.prepare(expr, {
-        foreignIdentities: { 'math.scale@1': Option.some('js-v1') },
+        foreignIdentities: [[Scale, Option.some('js-v1')]],
       }).pipe(Effect.provide(Interpreter.withForeign(mathImpls))),
     )
 
@@ -112,7 +111,7 @@ describe('Interpreter.prepare (#645 P2)', () => {
 
     const anonPlan = await Effect.runPromise(
       Interpreter.prepare(rowsExpr, {
-        foreignIdentities: { 'math.scale@1': Option.none() },
+        foreignIdentities: [[Scale, Option.none()]],
       }),
     )
     expect(Option.isSome(anonPlan.fingerprint)).toBe(true)

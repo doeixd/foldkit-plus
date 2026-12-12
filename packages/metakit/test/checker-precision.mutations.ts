@@ -10,8 +10,8 @@ const interval = '../src/abstract/interval.ts'
 const entail = '../src/abstract/entail.ts'
 const fields = '../src/abstract/fields.ts'
 const normalize = '../src/abstract/normalize.ts'
-const check = '../src/abstract/check.ts'
-const ops = '../src/abstract/ops.ts'
+const step = '../src/abstract/stepCheck.ts'
+const ops = '../src/abstract/opsDecide.ts'
 const kind = '../src/ops/kind.ts'
 const judge = '../src/ops/judge.ts'
 
@@ -75,8 +75,8 @@ export default [
       precision,
       "a Schema's exclusive minimum is read as inclusive",
       fields,
-      'Interval.between(isInt ? Math.floor(m) + 1 : Interval.nextUp(m), Infinity)',
-      'Interval.between(isInt ? Math.floor(m) + 1 : m, Infinity)',
+      'open ? (integer ? Math.floor(value) + 1 : Interval.nextUp(value)) : value,',
+      'open ? (integer ? Math.floor(value) + 1 : value) : value,',
     ),
     survives:
       'the check is also read as a rule (`Expr.rulesOf`), which a strict comparison narrows as an assumption, so the wider interval is always met by the narrower one; reading too narrow is caught (the mutation below)',
@@ -85,8 +85,8 @@ export default [
     precision,
     "a Schema's exclusive minimum is read as two doubles above it",
     fields,
-    'Interval.between(isInt ? Math.floor(m) + 1 : Interval.nextUp(m), Infinity)',
-    'Interval.between(isInt ? Math.floor(m) + 1 : Interval.nextUp(Interval.nextUp(m)), Infinity)',
+    'open ? (integer ? Math.floor(value) + 1 : Interval.nextUp(value)) : value,',
+    'open ? (integer ? Math.floor(value) + 1 : Interval.nextUp(Interval.nextUp(value))) : value,',
   ),
 
   // A decrement written with a negation.
@@ -114,9 +114,9 @@ export default [
   mutation(
     precision,
     'a written value is read as written',
-    check,
-    'value: normalize(eq.value.node),',
-    'value: eq.value.node,',
+    step,
+    'const value = normalize(eq.value.node)',
+    'const value = eq.value.node',
   ),
   mutation(
     precision,
@@ -182,14 +182,14 @@ export default [
     exists,
     'every fold is taken to absorb a refused element',
     kind,
-    "(rows.fold === 'any' || rows.fold === 'every') && sourceHolds && testCannotRefuse",
-    'sourceHolds && testCannotRefuse',
+    "  (rows.fold.id === 'any' || rows.fold.id === 'every') &&\n",
+    '',
   ),
   mutation(
     exists,
     'the test is not read',
     kind,
-    'Option.match(rows.where, { onNone: () => true, onSome: cannotRefuse }),',
+    'Option.match(rows.where, { onNone: () => true, onSome: where => read(where)[0] }),',
     'true,',
   ),
   mutation(
@@ -203,24 +203,27 @@ export default [
     exists,
     'a literal source is taken for a list whatever it holds',
     kind,
-    'List: () => Array.isArray(value) && admitted(value),',
+    'List: () => (Array.isArray(value) || isHeldList(value)) && admitted(value),',
     'List: () => true,',
   ),
   mutation(
     exists,
     'a known source is taken for a row whatever it holds',
     kind,
-    "Related: () => typeof value === 'object' && !Array.isArray(value) && !Node.isRefusal(value),",
-    'Related: () => true,',
+    `    Related: ({ relation }) => {
+      if (!isRecordObject(value) || Node.isRefusal(value)) return false`,
+    `    Related: ({ relation }) => {
+      if (true) return true
+      if (!isRecordObject(value) || Node.isRefusal(value)) return false`,
   ),
   mutation(
     differential,
     'the judge never shows an exists unrefused',
     judge,
-    `              foldCannotRefuse(
-                kept,`,
-    `              false && foldCannotRefuse(
-                kept,`,
+    `                foldCannotRefuse(
+                  kept,`,
+    `                false && foldCannotRefuse(
+                  kept,`,
   ),
   mutation(
     differential,

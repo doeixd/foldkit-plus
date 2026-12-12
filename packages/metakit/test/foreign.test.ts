@@ -4,30 +4,33 @@
  * refuses or answers Unknown for a call it holds none for.
  */
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
-import { sql as drizzleSql, type SQL } from 'drizzle-orm'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Eq, Expr, Node, Num, Ord, Path, Verdict } from 'metakit'
-import { call } from 'metakit/build'
-import * as Drizzle from 'metakit/drizzle'
+import { Eq, Expr, Node, Num, Ord, Path, Verdict } from '@doeixd/metakit'
+import * as Relation from '../src/relation.js'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { call } from '@doeixd/metakit/build'
+import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '../src/operation.js'
-import * as Prove from 'metakit/prove'
-import * as Sql from 'metakit/sql'
+import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Sql from '@doeixd/metakit/sql'
 
 const Row = Schema.Struct({ id: Schema.String, n: Schema.NullOr(Schema.Int), s: Schema.String })
 type Row = typeof Row.Type
 type Env = { readonly row: Row }
 const { row } = Path.forEnv({ row: Row })
 
-const double = Operation.define({
+const Double = Operation.define({
   id: 'app.double',
   version: 1,
   args: [Schema.Number],
   returns: Schema.Number,
   nulls: 'strict',
-}).descriptor
+})
+const double = Double.descriptor
 const shout = Operation.define({
   id: 'app.shout',
   version: 2,
@@ -173,41 +176,137 @@ describe('SQL', () => {
     db.prepare('INSERT INTO "rows" VALUES (?, ?, ?)').run(id, n, 'hi')
   }
 
-  it('writes the SQL its table gives, with the parameters in place', () => {
-    const table: Sql.ForeignSqlTable = {
-      'app.double@1': {
-        sql: ([n]) => [
-          Sql.SqlPiece.Text({ text: '(2 * ' }),
-          ...n!,
-          Sql.SqlPiece.Text({ text: ')' }),
-        ],
-      },
-    }
-    const where = Result.getOrThrow(Sql.toWhere(isBig, { dialect: 'sqlite', foreign: table }))
-    expect(where.text).toBe('((2 * "n") > ?)')
+  const doubleSql = lowerings(lowering(Double, { sqlite: n => piece`(2 * ${n})` }))
+
+  it('writes the SQL its lowering gives, with the parameters in place', () => {
+    const where = Result.getOrThrow(Sql.toWhere(isBig, { dialect: 'sqlite', foreign: doubleSql }))
+    // The lowering is written in parentheses of its own and screened for ±Infinity on SQLite.
+    expect(where.text).toBe('(NULLIF(NULLIF(((2 * "n")), 9e999), -9e999) > CAST(? AS INTEGER))')
     const found = db
       .prepare(`SELECT "id" FROM "rows" WHERE ${where.text}`)
       .all(...(where.params as Array<SQLInputValue>))
     expect(found.map(each => each['id'])).toEqual(['b'])
   })
 
-  it('writes the Drizzle SQL its table gives', async () => {
-    const table: Drizzle.ForeignDrizzle = {
-      'app.double@1': { sql: ([n]): SQL => drizzleSql`(2 * ${n})` },
-    }
+  it('writes the Drizzle SQL the same lowering gives', async () => {
     const where = Result.getOrThrow(
-      Drizzle.toWhere(isBig, rows, { dialect: 'sqlite', foreign: table }),
+      Drizzle.toWhere(isBig, rows, { dialect: 'sqlite', foreign: doubleSql }),
     )
     const found = await drizzle({ client: db }).select({ id: rows.id }).from(rows).where(where)
     expect(found.map(each => each.id)).toEqual(['b'])
   })
 
-  it('refuses a call its table has no entry of that version for, naming it', () => {
-    for (const foreign of [{}, { 'app.double@9': { sql: () => [] } }]) {
-      const where = Sql.toWhere(isBig, { dialect: 'sqlite', foreign })
-      expect(Result.isFailure(where) && where.failure.reason).toContain('app.double@1')
+  it('binds each parameter where the lowering writes its argument, in whatever order (#691)', () => {
+    const Minus = Operation.define({
+      id: 'app.minus',
+      version: 1,
+      args: [Schema.Number, Schema.Number],
+      returns: Schema.Number,
+      nulls: 'strict',
+    })
+    // The second argument less the first: SQLite's `?` binds in the order the text names them.
+    const foreign = lowerings(lowering(Minus, { sqlite: (a, b) => piece`(${b} - ${a})` }))
+    const atLeast = Ord.gte(row.n, Minus(2, 8))
+    const where = Result.getOrThrow(Sql.toWhere(atLeast, { dialect: 'sqlite', foreign }))
+    expect(where.params).toEqual([8, 2])
+    const found = db
+      .prepare(`SELECT "id" FROM "rows" WHERE ${where.text}`)
+      .all(...(where.params as Array<SQLInputValue>))
+    expect(found.map(each => each['id'])).toEqual(['b'])
+  })
+
+  it('binds an argument the lowering writes twice once for each time', () => {
+    const twice = lowerings(lowering(Double, { sqlite: n => piece`(${n} + ${n})` }))
+    const where = Result.getOrThrow(
+      Sql.toWhere(Ord.gte(row.n, Double(3)), { dialect: 'sqlite', foreign: twice }),
+    )
+    expect(where.params).toEqual([3, 3])
+    const found = db
+      .prepare(`SELECT "id" FROM "rows" WHERE ${where.text}`)
+      .all(...(where.params as Array<SQLInputValue>))
+    expect(found.map(each => each['id'])).toEqual(['b'])
+  })
+
+  it('binds an aggregate lowering the way it writes its value, once for each time (#691)', () => {
+    const Total = Operation.define({
+      id: 'app.total',
+      version: 1,
+      args: [Schema.Number, Schema.Number],
+      returns: Schema.Number,
+      nulls: 'strict',
+      claims: {
+        commutative: true,
+        associative: true,
+        identity: { value: 0, side: 'both' },
+      },
+    })
+    const Part = Schema.Struct({ id: Schema.String, ownerId: Schema.String, n: Schema.Int })
+    const Owner = Schema.Struct({ id: Schema.String, parts: Schema.Array(Part) })
+    const Parts = Relation.make('Part.ownerId', Part)
+    const owner = Path.forSchema(Schema.Struct({ row: Owner })).row
+    // The sum of each part's n plus 10, taken for parts with a positive n; the lowering writes it twice.
+    const twiceSum = Relation.reduce(
+      owner,
+      Parts,
+      Total,
+      each => Num.add(each.n, 10),
+      each => Ord.gt(each.n, 0),
+    )
+    const foreign = lowerings(
+      lowering(Total, {
+        sqlite: (a, b) => piece`(${a} + ${b})`,
+        aggregate: { sqlite: x => piece`(SUM(${x}) + SUM(${x}))` },
+      }),
+    )
+    const where = Result.getOrThrow(
+      Sql.toWhere(Ord.gt(twiceSum, 40), {
+        dialect: 'sqlite',
+        table: 'owners',
+        relations: [[Parts, { table: 'parts', foreignKey: 'owner_id' }]],
+        foreign,
+      }),
+    )
+    const owners = new DatabaseSync(':memory:')
+    owners.exec('CREATE TABLE "owners" ("id" TEXT PRIMARY KEY)')
+    owners.exec('CREATE TABLE "parts" ("id" TEXT PRIMARY KEY, "owner_id" TEXT, "n" INTEGER)')
+    for (const id of ['a', 'b']) owners.prepare('INSERT INTO "owners" VALUES (?)').run(id)
+    for (const [id, ownerId, n] of [
+      ['p1', 'a', 1],
+      ['p2', 'a', 2],
+      ['p3', 'a', -5],
+      ['p4', 'b', 3],
+    ] as const) {
+      owners.prepare('INSERT INTO "parts" VALUES (?, ?, ?)').run(id, ownerId, n)
     }
-    expect(Result.isFailure(Drizzle.toWhere(isBig, rows, { dialect: 'sqlite' }))).toBe(true)
+    const found = owners
+      .prepare(`SELECT "id" FROM "owners" WHERE ${where.text}`)
+      .all(...(where.params as Array<SQLInputValue>))
+    expect(found.map(each => each['id'])).toEqual(['a'])
+  })
+
+  it('refuses a call with no lowering of that version and dialect, naming it', () => {
+    const DoubleNine = Operation.define({
+      id: 'app.double',
+      version: 9,
+      args: [Schema.Number],
+      returns: Schema.Number,
+      nulls: 'strict',
+    })
+    const none = Sql.toWhere(isBig, { dialect: 'sqlite' })
+    expect(Result.isFailure(none) && none.failure.message).toContain('app.double@1')
+    const tables = [
+      lowerings(),
+      lowerings(lowering(DoubleNine, { sqlite: n => n })),
+      lowerings(lowering(Double, { postgres: n => n })),
+    ]
+    for (const foreign of tables) {
+      const where = Sql.toWhere(isBig, { dialect: 'sqlite', foreign })
+      expect(Result.isFailure(where) && where.failure.message).toContain('app.double@1')
+      const drizzleWhere = Drizzle.toWhere(isBig, rows, { dialect: 'sqlite', foreign })
+      expect(Result.isFailure(drizzleWhere) && drizzleWhere.failure.message).toContain(
+        'app.double@1',
+      )
+    }
   })
 })
 

@@ -10,6 +10,7 @@ coverage/
 *.tgz
 PLAN.md
 .tsbuild/
+.tsbuild-declarations/
 # scripts/cached.mjs: the passes of the repo-wide checks.
 .cache/
 # Vite's Pages output. The worker script it copies lives in pages/static.

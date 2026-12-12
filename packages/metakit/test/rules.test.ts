@@ -1,7 +1,8 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Expr, Null, Num, Path, Str, Verdict } from 'metakit'
-import * as Sql from 'metakit/sql'
+import { Expr, Opt, Num, Path, Str, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import * as Sql from '@doeixd/metakit/sql'
 
 const shown = (schema: Schema.Top) =>
   Expr.rulesOf(schema).map(rule => ({
@@ -117,7 +118,7 @@ describe('Expr.rulesOf', () => {
     }
     if (Result.isSuccess(sqlite)) {
       expect(sqlite.success).toBe(
-        'CHECK (((("note" IS NULL) OR (length("note") > 0)) AND (("tag" IS NULL) OR (length("tag") > 0))) IS TRUE)',
+        'CHECK (((("note" IS NULL) OR ((CASE WHEN instr("note", char(0)) > 0 THEN NULL ELSE length("note") END) > 0)) AND (("tag" IS NULL) OR ((CASE WHEN instr("tag", char(0)) > 0 THEN NULL ELSE length("tag") END) > 0))) IS TRUE)',
       )
     }
 
@@ -127,7 +128,7 @@ describe('Expr.rulesOf', () => {
     const $ = Path.from(Score)
     const verdict = Abstract.checkInvariant(
       Score,
-      Expr.implies(Null.isNotNull($.score), Num.gte($.score, 0)),
+      Expr.implies(Opt.isSome($.score), Num.gte($.score, 0)),
     )
     expect(Verdict.isTrue(verdict)).toBe(true)
   })

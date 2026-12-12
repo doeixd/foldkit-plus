@@ -1,0 +1,237 @@
+/**
+ * Change plans (`@doeixd/metakit/change`): what one step of a transition does
+ * to a derived value, decided from their definitions before either runs.
+ *
+ * A plan is an action and its evidence. The action is what a runtime does
+ * when the step commits: `Keep` the value, `KeepWhile` it held `stable`,
+ * `Update` it from the step's change (the row changes of one list, or a term
+ * added to it) or `Evaluate` it again, for a reason. The evidence says why the
+ * action is sound (footprints, linear forms, a permutation, a transfer between
+ * keyed rows, kept parts, a decider's proof, a monotone comparison), with a
+ * receipt of what it assumed. `next` applies a plan, so a runtime never reads
+ * the evidence. A plan is decided cheapest first: footprints, then the step's
+ * writes put in place of what they write and read by the property tables and
+ * the facts a caller hands in (`Abstract.facts`), and a decider
+ * (`Prove.changeDecider`) only for what those leave. A plan claims nothing of
+ * a step that was refused.
+ */
+import { Effect, Option } from 'effect'
+import { planPair } from './changePlan.js'
+import { stepOf, type Batch, type Budget, type Planning } from './changeStep.js'
+import { partKeys } from './changeRules.js'
+import {
+  Admission,
+  Plan,
+  type Decider,
+  type Planned,
+  type Plans,
+  type Row,
+  type Stage,
+  type Undecided,
+} from './changeShape.js'
+import type * as Node from './node.js'
+import { evalNode } from './ops/eval.js'
+import type { FactSource, FactSources } from './ops/factSource.js'
+import type { Expr } from './path.js'
+import type { Transition, TransitionEnv } from './transitionShape.js'
+
+export type { LinearForm } from './changeLinear.js'
+export type { Budget, Planning } from './changeStep.js'
+export {
+  Admission,
+  Change,
+  Plan,
+  Reason,
+  Unchanged,
+  type Decider,
+  type Monotone,
+  type Part,
+  type Planned,
+  type PlannedOf,
+  type Plans,
+  type Question,
+  type Questions,
+  type Report,
+  type Row,
+  type Stage,
+  type Undecided,
+} from './changeShape.js'
+
+export interface PlanOptions<Env, R> {
+  /** What is known of the environment without its values, over `{ state, input }` (`Abstract.facts`). */
+  readonly facts?: FactSources<Env>
+  /** Asked only where footprints, the property tables and the facts decide nothing, and only over integers. */
+  readonly decide?: Decider<R>
+}
+
+export interface PlansOptions<T, R> {
+  /** The facts for each transition's environment (`t => Abstract.facts({ state, input })`). */
+  readonly facts?: (transition: T) => FactSources<never>
+  /** Asked only where footprints, the property tables and the facts decide nothing, and only over integers. */
+  readonly decide?: Decider<R>
+  /** The most the decider is asked, admission questions included; each question past it is not asked, and its pair is `Evaluate(Undecided)`, named in the report. */
+  readonly budget?: Budget
+}
+
+/** Derived values over one state, as a record or a tuple of expressions. */
+export type Values =
+  | Readonly<Record<string, Expr<never, unknown>>>
+  | ReadonlyArray<Expr<never, unknown>>
+
+/** The state every value in `V` is read over. */
+type StateOf<V> = V extends ReadonlyArray<infer Each> ? ReadOver<Each> : ReadOver<V[keyof V]>
+
+type ReadOver<E> = E extends Expr<infer State, unknown> ? State : never
+
+const isList = <T>(value: T | ReadonlyArray<T>): value is ReadonlyArray<T> => Array.isArray(value)
+
+const isTuple = (values: Values): values is ReadonlyArray<Expr<never, unknown>> =>
+  Array.isArray(values)
+
+const sourcesOf = (facts: FactSources<never>): ReadonlyArray<FactSource<never>> =>
+  isList(facts) ? facts : [facts]
+
+/**
+ * The plan for every transition in `transitions` against every value in
+ * `values` (a record or a tuple of expressions over the state,
+ * `Path.from(State)`), as one row per transition with a plan per value in the
+ * shape `values` has, and the report of what planning cost. Pairs share what
+ * they find: whether a step admits anything is asked once per transition, and
+ * a part of a value shown kept by a step (a total, a parity) is kept for every
+ * value that holds it, so a decider is asked about a part held by several
+ * values once per step.
+ */
+export const plans = <const V extends Values, T extends Planning<NoInfer<StateOf<V>>>, R = never>(
+  over: { readonly transitions: ReadonlyArray<T>; readonly values: V },
+  options: PlansOptions<NoInfer<T>, R> = {},
+): Effect.Effect<Plans<T, V>, never, R> =>
+  Effect.gen(function* () {
+    const entries: ReadonlyArray<readonly [PropertyKey, Node.Node]> = isTuple(over.values)
+      ? over.values.map((value, at) => [at, value.node] as const)
+      : Object.entries(over.values).map(([key, value]) => [key, value.node] as const)
+    const counted = new Map<string, number>()
+    for (const [, node] of entries)
+      for (const key of partKeys(node)) counted.set(key, (counted.get(key) ?? 0) + 1)
+    const batch: Batch<R> = {
+      decide: options.decide,
+      budget: options.budget ?? {},
+      shared: new Set(Array.from(counted).flatMap(([key, n]) => (n > 1 ? [key] : []))),
+      questions: 0,
+      millis: 0,
+    }
+    const pairs: Record<Stage, number> = { footprints: 0, rules: 0, decider: 0, none: 0 }
+    const undecided: Array<Undecided<T>> = []
+    const rows: Array<Row<T, V>> = []
+    for (const transition of over.transitions) {
+      const facts = Option.map(Option.fromUndefinedOr(options.facts), of =>
+        sourcesOf(of(transition)),
+      )
+      const step = stepOf(transition, facts)
+      const planned: Array<readonly [PropertyKey, Planned<unknown>]> = []
+      for (const [key, node] of entries) {
+        const { plan, stage } = yield* planPair(batch, step, node)
+        pairs[stage]++
+        planned.push([key, { plan, stage }])
+        if (Plan.$is('Evaluate')(plan) && plan.reason._tag === 'Undecided')
+          undecided.push({ transition, key, reason: plan.reason.detail })
+      }
+      rows.push({
+        transition,
+        admission: step.admission ?? Admission.Possible(),
+        // Each value's plan, at its key: the planner kept no type but `A` of its value's `Expr`.
+        plans: (isTuple(over.values)
+          ? planned.map(([, each]) => each)
+          : Object.fromEntries(planned)) as Row<T, V>['plans'],
+        questions: { ...step.asked },
+      })
+    }
+    return {
+      rows,
+      report: {
+        pairs,
+        questions: {
+          admission: rows.reduce((sum, row) => sum + row.questions.admission, 0),
+          values: rows.reduce((sum, row) => sum + row.questions.values, 0),
+        },
+        millis: batch.millis,
+        undecided,
+      },
+    }
+  })
+
+/**
+ * The plan for one step of `transition` against `derived`, an expression over
+ * its state (`Path.from(State)`): `plans` of the one pair. Footprints answer
+ * `Keep` without reading a term, as does a guard nothing passes; a reordering
+ * against a value that reads only how many rows a list holds, an integer term
+ * whose linear form the step does not change, a total over keyed rows under a
+ * transfer between two keys shown held and apart, and a value whose every
+ * reached part is one of these are `Keep`; a comparison of a path the step
+ * moves one way is `KeepWhile`; then `decide` is asked, over integers only; a
+ * fold over a keyed list changed row by row is `Update` by its rows; integer
+ * arithmetic whose change can be carried through its operators is `Update`
+ * by a term; anything else is `Evaluate`.
+ */
+export const plan = <State, Input, Emit, Supplied, A, R = never>(
+  transition: Transition<State, Input, Emit, Supplied>,
+  derived: Expr<NoInfer<State>, A>,
+  options: PlanOptions<NoInfer<TransitionEnv<State, Input, Supplied>>, R> = {},
+): Effect.Effect<Plan<A>, never, R> => {
+  const facts = options.facts
+  return Effect.map(
+    plans(
+      { transitions: [transition], values: [derived] as const },
+      {
+        ...(facts === undefined ? {} : { facts: () => facts }),
+        ...(options.decide === undefined ? {} : { decide: options.decide }),
+      },
+    ),
+    ({ rows: [row] }) => row!.plans[0].plan,
+  )
+}
+
+/** What `next` needs of one step to apply a plan. */
+export interface Next<A> {
+  /** What the value held before the step. */
+  readonly held: A
+  /** The step's environment `{ state, input, supplied }` before it commits, which an `Update` by a term reads. */
+  readonly before: unknown
+  /** The value evaluated after the step. */
+  readonly evaluate: () => A
+  /** The value moved by the step's row changes of the list `list` (a keeper from `Kept.fromExpr`); where none is given, it is evaluated. */
+  readonly rows?: (list: ReadonlyArray<string>) => A
+}
+
+/**
+ * What a derived value holds after a step its plan answered: what it held
+ * where the plan keeps it, the value moved by the step's change where it
+ * updates it, and the value evaluated afresh otherwise. The one function a
+ * runtime calls to follow a plan. An `Update` by a term throws only on an
+ * environment no Schema decoded, as a defect: the plan showed every part in
+ * the safe range on every admitted step.
+ */
+export const next = <A>(plan: Plan<A>, step: Next<A>): A => {
+  // A switch over every action, not `$match`, whose `Unify` of a generic `A` is not `A`.
+  switch (plan._tag) {
+    case 'Keep':
+      return step.held
+    case 'KeepWhile':
+      return step.held === plan.stable ? step.held : step.evaluate()
+    case 'Evaluate':
+      return step.evaluate()
+    case 'Update':
+      switch (plan.change._tag) {
+        case 'Rows':
+          return step.rows === undefined ? step.evaluate() : step.rows(plan.change.list)
+        case 'Term': {
+          const amount = evalNode(plan.change.by, step.before)
+          if (typeof step.held !== 'number' || typeof amount !== 'number')
+            throw new Error(
+              `[metakit] Change.next: the plan's term gave ${String(amount)} to add to ${String(step.held)}, not integers`,
+            )
+          // The planner makes a term only for an integer value, so `A` is a number here.
+          return (step.held + amount) as A
+        }
+      }
+  }
+}

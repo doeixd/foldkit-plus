@@ -22,15 +22,16 @@ export interface Interaction<Name extends string> {
 /** The interactions every row has, and the ones a relation member has. */
 const builtIn = ['Read', 'Create', 'Update', 'Delete', 'Write', 'Link', 'Unlink'] as const
 
-export const Interaction = {
-  /** An interaction beyond Read, Create, Update and Delete, such as `Archive`. */
-  make: <const Name extends string>(name: Name): Interaction<Name> => {
-    if ((builtIn as ReadonlyArray<string>).includes(name)) {
-      throw new Error(`[foldkit-guard] Interaction.make: "${name}" is an interaction already`)
-    }
-    return Object.freeze({ name, key: name as InteractionKey<Name> })
-  },
+/** `Interaction.make`: an interaction beyond Read, Create, Update and Delete, such as `Archive`. */
+export const makeInteraction = <const Name extends string>(name: Name): Interaction<Name> => {
+  if ((builtIn as ReadonlyArray<string>).includes(name)) {
+    throw new Error(`[foldkit-guard] Interaction.make: "${name}" is an interaction already`)
+  }
+  return Object.freeze({ name, key: name as InteractionKey<Name> })
 }
+
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Interaction from './interactionMembers.js'
 
 /** Every guard of `Rules` must allow, as one guard: `Guards.all(signedIn, isOwner)`. */
 export interface All<Rules> {
@@ -476,6 +477,7 @@ const membersRead = (rule: AnyRule): ReadonlyArray<string> =>
     Inherit: ({ relation }) => [relation],
   })
 
+/** The guards attached to `entity`, every attachment merged. */
 export const attached = (entity: AnyEntity): Option.Option<Attachment> =>
   Option.fromUndefinedOr(key.get(entity.metadata)[0])
 
@@ -500,130 +502,118 @@ export const enforced = (entity: AnyEntity): Option.Option<Attachment> => {
   return attachment
 }
 
-export const Attaching = {
-  /**
-   * Attaches guards to an Entity, per surface and interaction. A surface's list
-   * is a disjunction; `always` is ANDed after it. Attaching twice appends to a
-   * surface's list and replaces its refusal.
-   */
-  attach:
-    <Name extends string, User, E extends AnyEntity>(
-      G: {
-        readonly name: Name
-        readonly schema: Schema.Codec<User, unknown>
-        readonly unguarded: 'allow' | 'deny'
-      },
-      config: Attach<NoInfer<User>, NoInfer<Name>, E>,
-    ) =>
-    (entity: E): E => {
-      Option.map(attached(entity), ({ set }) => {
-        if (set !== G.name) {
-          throw new Error(
-            `[foldkit-guard] ${G.name}.attach: ${entity.name} carries the guards of ${set} already`,
-          )
-        }
-      })
-      const always = config.always ?? []
-      checkRules(G.name, entity, 'always', always)
-      const attachment: Attachment = Object.freeze({
-        set: G.name,
-        unguarded: G.unguarded,
-        // A named interaction is the row's, as the matrix and the decisions read it.
-        row: surfacesFrom(G.name, entity, '', { ...config.row, ...config.interactions }),
-        members: nested(G.name, entity, config.members ?? {}),
-        relations: nested(G.name, entity, config.relations ?? {}),
-        always: Object.freeze([...always]),
-      })
-      // What the row's Read rules read, so a client placing rows knows it cannot judge a change to them.
-      const filtered = [
-        ...new Set(
-          [...(attachment.row['Read']?.rules ?? []), ...attachment.always].flatMap(membersRead),
-        ),
-      ]
-      // Recorded once nothing above can refuse the attachment.
-      guarded.add(entity.identity)
-      return entity.pipe(
-        Entity.annotate(Metadata.combine([key.of(attachment), ReadFilter.of(filtered)])),
-      )
+/**
+ * Attaches guards to an Entity, per surface and interaction. A surface's list
+ * is a disjunction; `always` is ANDed after it. Attaching twice appends to a
+ * surface's list and replaces its refusal.
+ */
+export const attach =
+  <Name extends string, User, E extends AnyEntity>(
+    G: {
+      readonly name: Name
+      readonly schema: Schema.Codec<User, unknown>
+      readonly unguarded: 'allow' | 'deny'
     },
+    config: Attach<NoInfer<User>, NoInfer<Name>, E>,
+  ) =>
+  (entity: E): E => {
+    Option.map(attached(entity), ({ set }) => {
+      if (set !== G.name) {
+        throw new Error(
+          `[foldkit-guard] ${G.name}.attach: ${entity.name} carries the guards of ${set} already`,
+        )
+      }
+    })
+    const always = config.always ?? []
+    checkRules(G.name, entity, 'always', always)
+    const attachment: Attachment = Object.freeze({
+      set: G.name,
+      unguarded: G.unguarded,
+      // A named interaction is the row's, as the matrix and the decisions read it.
+      row: surfacesFrom(G.name, entity, '', { ...config.row, ...config.interactions }),
+      members: nested(G.name, entity, config.members ?? {}),
+      relations: nested(G.name, entity, config.relations ?? {}),
+      always: Object.freeze([...always]),
+    })
+    // What the row's Read rules read, so a client placing rows knows it cannot judge a change to them.
+    const filtered = [
+      ...new Set(
+        [...(attachment.row['Read']?.rules ?? []), ...attachment.always].flatMap(membersRead),
+      ),
+    ]
+    // Recorded once nothing above can refuse the attachment.
+    guarded.add(entity.identity)
+    return entity.pipe(
+      Entity.annotate(Metadata.combine([key.of(attachment), ReadFilter.of(filtered)])),
+    )
+  }
 
-  /** The guards attached to `entity`, every attachment merged. */
-  attached,
+/** Every rule must allow, as one rule. Principal and row guards may mix. */
+export const all = <
+  const Rules extends readonly [
+    Exclude<AnyRule, Inherit<string>>,
+    ...ReadonlyArray<Exclude<AnyRule, Inherit<string>>>,
+  ],
+>(
+  ...rules: Rules
+): All<Rules[number]> => Object.freeze({ _tag: 'All', rules: Object.freeze([...rules]) })
 
-  /**
-   * `attached`, for code that enforces the guards or decides from them what
-   * is safe: it throws for a descriptor that carries none while another
-   * descriptor of the same Entity does, where `attached` would answer "no
-   * guards".
-   */
-  enforced,
+/**
+ * A rule everyone passes, a visitor included: a conjunction of nothing.
+ * For a surface that is public under a set whose `unguarded` is `'deny'`.
+ */
+export const anyone: All<never> = Object.freeze<All<never>>({
+  _tag: 'All',
+  rules: Object.freeze([]),
+})
 
-  /** Every rule must allow, as one rule. Principal and row guards may mix. */
-  all: <
-    const Rules extends readonly [
-      Exclude<AnyRule, Inherit<string>>,
-      ...ReadonlyArray<Exclude<AnyRule, Inherit<string>>>,
+/** This row's Read is the Read of the row its `one` relation points at. */
+export const inherit = <const Relation extends string>(relation: Relation): Inherit<Relation> =>
+  Object.freeze({ _tag: 'Inherit', relation })
+
+/** A surface's guards with a refusal other than its default. */
+export const on = <const Rules extends ReadonlyArray<AnyRule>, D extends Redact<unknown> | Explain>(
+  rules: Rules,
+  deny: D,
+): On<Rules[number], D> => Object.freeze({ _tag: 'On', rules: Object.freeze([...rules]), deny })
+
+/** A hidden member reads as `value`, typed by the member's schema. */
+export const redact = <const A>(value: A): Redact<A> => Object.freeze({ _tag: 'Redact', value })
+
+/** A refused write tells the caller `reason`. */
+export const explain = (reason: string): Explain => Object.freeze({ _tag: 'Explain', reason })
+
+/**
+ * The members a row interaction's guards read, `always` included: a change
+ * to one can change whether a principal may. A relation an inherited Read
+ * follows counts.
+ */
+export const guardFields = (
+  entity: AnyEntity,
+  interaction: 'Read' | 'Create' | 'Update' | 'Delete' | InteractionKey,
+): ReadonlyArray<string> =>
+  Option.match(attached(entity), {
+    onNone: () => [],
+    onSome: attachment => [
+      ...new Set(
+        [...(attachment.row[interaction]?.rules ?? []), ...attachment.always].flatMap(membersRead),
+      ),
     ],
-  >(
-    ...rules: Rules
-  ): All<Rules[number]> => Object.freeze({ _tag: 'All', rules: Object.freeze([...rules]) }),
+  })
 
-  /**
-   * A rule everyone passes, a visitor included: a conjunction of nothing.
-   * For a surface that is public under a set whose `unguarded` is `'deny'`.
-   */
-  anyone: Object.freeze<All<never>>({ _tag: 'All', rules: Object.freeze([]) }),
-
-  /** This row's Read is the Read of the row its `one` relation points at. */
-  inherit: <const Relation extends string>(relation: Relation): Inherit<Relation> =>
-    Object.freeze({ _tag: 'Inherit', relation }),
-
-  /** A surface's guards with a refusal other than its default. */
-  on: <const Rules extends ReadonlyArray<AnyRule>, D extends Redact<unknown> | Explain>(
-    rules: Rules,
-    deny: D,
-  ): On<Rules[number], D> => Object.freeze({ _tag: 'On', rules: Object.freeze([...rules]), deny }),
-
-  /** A hidden member reads as `value`, typed by the member's schema. */
-  redact: <const A>(value: A): Redact<A> => Object.freeze({ _tag: 'Redact', value }),
-
-  /** A refused write tells the caller `reason`. */
-  explain: (reason: string): Explain => Object.freeze({ _tag: 'Explain', reason }),
-
-  /**
-   * The members a row interaction's guards read, `always` included: a change
-   * to one can change whether a principal may. A relation an inherited Read
-   * follows counts.
-   */
-  guardFields: (
-    entity: AnyEntity,
-    interaction: 'Read' | 'Create' | 'Update' | 'Delete' | InteractionKey,
-  ): ReadonlyArray<string> =>
-    Option.match(attached(entity), {
-      onNone: () => [],
-      onSome: attachment => [
-        ...new Set(
-          [...(attachment.row[interaction]?.rules ?? []), ...attachment.always].flatMap(
-            membersRead,
-          ),
-        ),
-      ],
-    }),
-
-  /** Who may do what, one line per surface, for review and for a committed snapshot. */
-  matrix: (entities: ReadonlyArray<AnyEntity>): string =>
-    entities
-      .flatMap(entity =>
-        Option.match(attached(entity), {
-          // A bare descriptor of a guarded Entity is not an unguarded Entity: a review reads this line.
-          onNone: () => [
-            guarded.has(entity.identity)
-              ? `${entity.name}: guards on another descriptor (pass the one Guards.attach returned)`
-              : `${entity.name}: no guards`,
-          ],
-          onSome: attachment =>
-            linesOf(attachment).map(([where, rule]) => `${entity.name}.${where}: ${rule}`),
-        }),
-      )
-      .join('\n'),
-}
+/** Who may do what, one line per surface, for review and for a committed snapshot. */
+export const matrix = (entities: ReadonlyArray<AnyEntity>): string =>
+  entities
+    .flatMap(entity =>
+      Option.match(attached(entity), {
+        // A bare descriptor of a guarded Entity is not an unguarded Entity: a review reads this line.
+        onNone: () => [
+          guarded.has(entity.identity)
+            ? `${entity.name}: guards on another descriptor (pass the one Guards.attach returned)`
+            : `${entity.name}: no guards`,
+        ],
+        onSome: attachment =>
+          linesOf(attachment).map(([where, rule]) => `${entity.name}.${where}: ${rule}`),
+      }),
+    )
+    .join('\n')

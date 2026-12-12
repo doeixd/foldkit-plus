@@ -5,7 +5,7 @@
  */
 import type { Schema } from 'effect'
 import type { EdgeRef, Edge } from './connection.js'
-import { stableStringify } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import type { Requirement } from './requirement.js'
 import { entityKey } from './store.js'
 import type { QueryRequest } from './wire.js'

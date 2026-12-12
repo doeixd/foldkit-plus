@@ -1,9 +1,9 @@
-import type { RemoteDomain } from './index.js'
+import type { ClientDomain } from './index.js'
 import type { QueryDescriptor } from './query.js'
 
 /** The query names a domain registers. */
 export type QueryNames<Domain> =
-  Domain extends RemoteDomain<any, any, any, infer Queries, any>
+  Domain extends ClientDomain<any, any, any, infer Queries, any>
     ? Queries[number] extends QueryDescriptor<infer Name, any, any>
       ? Name
       : never

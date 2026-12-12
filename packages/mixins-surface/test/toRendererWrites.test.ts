@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Pipeable, Schema } from 'effect'
+import { Option, Pipeable, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import type { HtmlBuilder } from 'foldkit/html'
 import * as Runtime from 'foldkit/runtime'
@@ -33,6 +33,7 @@ const rawUpdate = (model: Model, message: Message): { readonly model: Model } =>
 
 const emptyMachine = {
   stateSchema: Model,
+  start: Option.none(),
   transitions: {},
   footprints: {},
   dispatch: () => {

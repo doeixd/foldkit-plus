@@ -1,0 +1,210 @@
+/**
+ * The shapes a transition is made of: its environment, writes, emitted
+ * records and the `Transition` itself. A leaf module, so the list, lift and
+ * opaque writers can name these shapes without importing `transition.ts`;
+ * `transitionAssemble.ts` builds the value.
+ */
+import { Option, type Pipeable, type Result, Schema } from 'effect'
+import type * as Node from './node.js'
+import * as Path from './path.js'
+import type { Expr as ExprType, PathAccessor } from './path.js'
+import type { Check } from './valueCheck.js'
+import type { WriteHolds } from './writeHolds.js'
+
+/** A transition that takes no supplied input. */
+export type NoSupplied = { readonly [K in never]: never }
+
+/**
+ * Environment shape seen by a `Transition`'s `when`, `writes`, and `emits`.
+ * `supplied` holds what no caller passes and no state holds (the time, a new
+ * id, who asks): whoever runs the step reads or makes each value once and
+ * passes it, so the step stays a function of its arguments.
+ */
+export interface TransitionEnv<State, Input, Supplied = NoSupplied> {
+  readonly state: State
+  readonly input: Input
+  readonly supplied: Supplied
+}
+
+/** A single typed write `target := value`. */
+export interface WriteEquation<State, Input, V = unknown, Supplied = NoSupplied> {
+  readonly _tag: 'WriteEquation'
+  /** Target path relative to `State` (without the leading `'state'` segment). */
+  readonly target: ReadonlyArray<string>
+  /** Next-value expression over `{ state, input, supplied }`. */
+  readonly value: ExprType<TransitionEnv<State, Input, Supplied>, V>
+}
+
+/** One record a step emits: a tag, a field per name, and a condition (none: always). */
+export interface EmitSpec {
+  readonly tag: string
+  readonly fields: ReadonlyArray<readonly [string, Node.Node]>
+  readonly when: Option.Option<Node.Node>
+}
+
+/** A record a transition emits, built by `Transition.emit`: `E` is what a step gives for it. */
+export interface Emitted<in Env, out E> extends EmitSpec {
+  readonly _tag: 'Emitted'
+  readonly _types?: { readonly env: (env: Env) => void; readonly out: () => E }
+}
+
+/** What a list of `Transition.emit` entries gives: the union of their records. */
+export type EmitOfEntries<Entries> =
+  Entries extends ReadonlyArray<infer Entry>
+    ? Entry extends Emitted<never, infer E>
+      ? E
+      : never
+    : never
+
+/** Environment available inside `Transition.make`'s optional `ensures` postcondition. */
+export interface TransitionPostEnv<State, Input, Supplied = NoSupplied> {
+  readonly state: State
+  readonly input: Input
+  readonly supplied: Supplied
+  readonly next: State
+}
+
+/** Path accessors passed to `Transition.make`'s optional `ensures` postcondition. */
+export interface TransitionPostPaths<State, Input, Supplied> {
+  readonly state: PathAccessor<TransitionPostEnv<State, Input, Supplied>, State>
+  readonly input: PathAccessor<TransitionPostEnv<State, Input, Supplied>, Input>
+  readonly supplied: PathAccessor<TransitionPostEnv<State, Input, Supplied>, Supplied>
+  readonly next: PathAccessor<TransitionPostEnv<State, Input, Supplied>, State>
+}
+
+/** A tag value: the literal a member of a union declares for the field that tells the members apart. */
+export type VariantTag = string | number | boolean
+
+/** One union a write passes through, and the tags it may hold there for the write to go. */
+export interface VariantCheck {
+  /** Where the union is, from the state's root. */
+  readonly at: ReadonlyArray<string>
+  /** The field that tells its members apart. */
+  readonly tag: string
+  /** The field of a member the write goes into. */
+  readonly field: string
+  /** The tags of the members that declare `field`; the step refuses on any other. */
+  readonly allowed: ReadonlyArray<VariantTag>
+}
+
+/**
+ * A write of the tag of the union at `at`: the step refuses it unless it
+ * writes the tag the union holds, since another tag would leave the old
+ * variant's fields under the new one (changing the variant is a write of the
+ * whole union).
+ */
+export interface TagWrite {
+  readonly at: ReadonlyArray<string>
+  readonly tag: string
+}
+
+/** What a write under unions must find in the state before the step for the step to take it. */
+export interface VariantWrite {
+  readonly checks: ReadonlyArray<VariantCheck>
+  readonly tagWrite: Option.Option<TagWrite>
+}
+
+/**
+ * A write as a `Transition` holds it: the `WriteEquation`, and what the state
+ * must hold for it to go (`variant`), read from the state Schema when the
+ * transition was assembled; a failure says why no state can take it.
+ */
+export interface TransitionWrite<
+  State,
+  Input,
+  V = unknown,
+  Supplied = NoSupplied,
+> extends WriteEquation<State, Input, V, Supplied> {
+  readonly variant: Result.Result<VariantWrite, string>
+  /**
+   * Where the written value holds a keyed list, the step holds it by its key
+   * through this, which the list's declaration carries, and a lowering
+   * prints its plan; none where the Schema declares none.
+   */
+  readonly holds?: WriteHolds | undefined
+  /**
+   * Pure-`Option` hold plan (when the write holds no keyed list or declared set):
+   * kept separate from `holds` so `Compile` only treats `holds` without a keyed
+   * `plan` as an unlowerable set/nested-keyed write.
+   */
+  readonly optionHold?: WriteHolds | undefined
+}
+
+/** What a step requires of its input and supplied values, read from their Schemas when the transition was assembled. */
+export interface Accepts {
+  readonly input: Check
+  readonly supplied: Check
+}
+
+/**
+ * A guarded, single-step transition over `State`, `Input` and the `Supplied`
+ * values. `InputServices` bounds the services decoding or encoding its input
+ * Schema needs: `never` for one that needs none, `unknown` where nothing
+ * recorded it. Built by `Transition.assemble` (which `make`, `lift` and
+ * `opaque` call), which records what the step reads of the Schemas in
+ * `accepts` and each write's `variant`: a step reads those, never a Schema.
+ */
+export interface Transition<
+  State,
+  Input,
+  Emit = never,
+  Supplied = NoSupplied,
+  InputServices = unknown,
+>
+  extends Pipeable.Pipeable {
+  readonly _tag: 'Transition'
+  readonly stateSchema: Option.Option<Schema.Codec<State, unknown, unknown, unknown>>
+  readonly inputSchema: Option.Option<Schema.Codec<Input, unknown, InputServices, InputServices>>
+  readonly suppliedSchema: Option.Option<Schema.Codec<Supplied, unknown, unknown, unknown>>
+  readonly accepts: Accepts
+  readonly when: ExprType<TransitionEnv<State, Input, Supplied>, boolean | null>
+  readonly writes: ReadonlyArray<TransitionWrite<State, Input, unknown, Supplied>>
+  readonly emits: ReadonlyArray<EmitSpec>
+  /** Relational postcondition over `{ state, input, supplied, next }` (`Option.none()` when absent). */
+  readonly ensures: Option.Option<
+    ExprType<TransitionPostEnv<State, Input, Supplied>, boolean | null>
+  >
+  readonly _emit?: () => Emit
+  readonly _supplied?: () => Supplied
+}
+
+/** The paths a transition's functions are given: one accessor per slice. */
+export interface TransitionPaths<State, Input, Supplied> {
+  readonly state: PathAccessor<TransitionEnv<State, Input, Supplied>, State, true>
+  readonly input: PathAccessor<TransitionEnv<State, Input, Supplied>, Input>
+  readonly supplied: PathAccessor<TransitionEnv<State, Input, Supplied>, Supplied>
+}
+
+/** The accessors of `{ state, input, supplied }`, each typed by its Schema. */
+export const pathsOf = <S extends Schema.Top, I extends Schema.Top, Sup extends SuppliedShape>(
+  state: S,
+  input: I,
+  supplied: Sup,
+): TransitionPaths<S['Type'], I['Type'], Path.EnvOf<Sup>> => {
+  type Env = TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
+  return {
+    state: Path.accessor<Env, S['Type']>(['state'], Option.some(state.ast)) as PathAccessor<
+      Env,
+      S['Type'],
+      true
+    >,
+    input: Path.accessor(['input'], Option.some(input.ast)),
+    supplied: Path.accessor(['supplied'], Option.some(Schema.Struct(supplied).ast)),
+  }
+}
+
+/** The Schema of each supplied value, by name: `{ now: Schema.Int, id: Schema.String }`. */
+export type SuppliedShape = Readonly<Record<string, Schema.Top>>
+
+/** A write's target, checked to lie under `state`, without the leading segment. */
+export const targetOf = (target: unknown, name: string): ReadonlyArray<string> => {
+  if (!Path.isPath(target)) {
+    throw new Error(`[metakit] Transition.${name} target must be a path under "state"`)
+  }
+  if (target.node.bound !== undefined || target.segments[0] !== 'state') {
+    throw new Error(
+      `[metakit] Transition.${name} target must be a path under "state", got "${Path.format(target.segments)}"`,
+    )
+  }
+  return Object.freeze(target.segments.slice(1))
+}

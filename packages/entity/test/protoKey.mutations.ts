@@ -43,8 +43,8 @@ export default [
   edit(
     'a bound link is assigned',
     write,
-    '      put(\n        links,\n        relation.key,\n',
-    '      ((k: string, v: Option.Option<EntityRef>) => void (links[k] = v))(\n        relation.key,\n',
+    '    put(\n      links,\n      relation.key,\n',
+    '    ((k: string, v: Option.Option<EntityRef>) => void (links[k] = v))(\n      relation.key,\n',
   ),
   edit(
     'a bound assignment is assigned',
@@ -67,7 +67,7 @@ export default [
   edit(
     'a context link is assigned',
     write,
-    'put(\n                  links,\n                  relation.key,\n                  Option.some({ entity: relation.target().name, id: String(given) }),\n                )',
+    'put(\n                links,\n                relation.key,\n                Option.some({ entity: relation.target().name, id: String(given) }),\n              )',
     'void (links[relation.key] = Option.some({ entity: relation.target().name, id: String(given) }))',
   ),
   edit(
@@ -139,7 +139,7 @@ export default [
   ),
   edit(
     'a set is assigned',
-    entity,
+    '../src/sets.ts',
     'put(added, key, checkedSet(entity, key, value, options.on))',
     'added[key] = checkedSet(entity, key, value, options.on)',
   ),

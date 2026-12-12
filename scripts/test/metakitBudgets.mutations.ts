@@ -1,0 +1,290 @@
+/**
+ * What one use of MetaKit takes into an application (the `uses` of `metakitBudgets.test.ts`),
+ * broken in turn: `pnpm mutate scripts/test/metakitBudgets.mutations.ts`.
+ *
+ * The package is built into a scratch folder, so a fixture, the package's `tsdown.config.ts` or
+ * its source (which `buildPublished` hands the mutation plugin) is what is edited.
+ */
+const tests = ['scripts/test/metakitBudgets.test.ts']
+
+export default [
+  {
+    name: 'the step fixture also declares a keyed list',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "import * as Eq from '@doeixd/metakit/eq'\nimport * as Num from '@doeixd/metakit/num'",
+        replace:
+          "import * as Eq from '@doeixd/metakit/eq'\nimport * as Arr from '@doeixd/metakit/arr'\nimport * as Num from '@doeixd/metakit/num'\nconsole.log(Arr.keyed(Schema.Struct({ id: Schema.String }), each => each.id))",
+      },
+    ],
+    tests,
+  },
+  {
+    // `loadables()` then writes an import of `bool.not` too, and the use keeps `ops/bool`.
+    name: "the load fixture's definition also calls bool.not",
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "  when: ({ state }) => Eq.is(state.status, 'open'),\n  apply: ({ state, input }) => [\n    Transition.set(state.count, Num.add(state.count, input.by)),\n    Transition.set(state.last, input.by),\n  ],\n})\n`",
+        replace:
+          "  when: ({ state }) => Eq.isNot(state.status, 'shut'),\n  apply: ({ state, input }) => [\n    Transition.set(state.count, Num.add(state.count, input.by)),\n    Transition.set(state.last, input.by),\n  ],\n})\n`",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the counter fixture takes the larger of the count and 1',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],',
+        replace: 'apply: ({ state }) => [Transition.set(state.count, Num.max(state.count, 1))],',
+      },
+    ],
+    tests,
+  },
+  {
+    // An append checks no key, so the use keeps no fold.
+    name: 'the cart fixture appends where it inserts',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'apply: ({ state, input }) => [Transition.insert(state.items, input)],',
+        replace: 'apply: ({ state, input }) => [Transition.append(state.items, input)],',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the path fixture also builds an expression',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "source: `import * as Path from '@doeixd/metakit/path'",
+        replace:
+          "source: `import * as Expr from '@doeixd/metakit/expr'\nimport * as Path from '@doeixd/metakit/path'\nconsole.log(Expr.lit(1))",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a fixture takes in Effect code no MetaKit module holds',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "source: `import * as Expr from '@doeixd/metakit/expr'\nconsole.log(Expr.lit(1))",
+        replace:
+          "source: `import { Schema } from 'effect'\nimport * as Expr from '@doeixd/metakit/expr'\nconsole.log(Schema.Struct({ a: Schema.String }))\nconsole.log(Expr.lit(1))",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the root read is taken by subpath',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "const rootLiteral = `import { Expr } from 'pkg'",
+        replace: "const rootLiteral = `import * as Expr from '@doeixd/metakit/expr'",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the path ceiling in Rolldown is lowered below its reading',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'ceilings: { rolldown: 19_300,',
+        replace: 'ceilings: { rolldown: 17_000,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the path use lists a module it does not keep',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "modules: ['nodeKey', 'nodeOps',",
+        replace: "modules: ['nodeKey', 'ops/judge', 'nodeOps',",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the path fixture reads a Schema',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "source: `import * as Path from '@doeixd/metakit/path'",
+        replace:
+          "source: `import { SchemaAST } from 'effect'\nimport * as Path from '@doeixd/metakit/path'\nconsole.log(SchemaAST.isUnion(globalThis.ast))",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the step alone also reads a Schema into a check',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`',
+        replace:
+          'console.log(Transition.checkOf(globalThis.schema))\nconsole.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the comparison also judges one',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`',
+        replace:
+          'console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))\nconsole.log(Expr.judge(Expr.lit(true), {}))`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the step also judges one',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`",
+        replace:
+          "console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))\nimport * as Expr from '@doeixd/metakit/expr'\nconsole.log(Expr.judge(Expr.lit(true), {}))`",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the machine step also judges one',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`',
+        replace:
+          "console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))\nimport * as Expr from '@doeixd/metakit/expr'\nconsole.log(Expr.judge(Expr.lit(true), {}))`",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the judge fixture evaluates where it should judge',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "console.log(Expr.judge(rule, { person: { role: 'guest' } }))`",
+        replace: "console.log(Expr.eval(rule, { person: { role: 'guest' } }))`",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the operation fixture also validates its operation',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'console.log(double(Expr.lit(2)))`',
+        replace: 'console.log(Operation.validate(double)(Expr.lit(2)))`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the operation fixture also judges one',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: 'console.log(double(Expr.lit(2)))`',
+        replace: 'console.log(double(Expr.lit(2)))\nconsole.log(Expr.judge(Expr.lit(true), {}))`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Machine.make imports the states lowering itself',
+    edits: [
+      {
+        file: '../../packages/metakit/src/machineMake.ts',
+        find: 'import type {\n  OwnSpecs,',
+        replace: "import { states } from './machineMakeStates.js'\nimport type {\n  OwnSpecs,",
+      },
+      {
+        file: '../../packages/metakit/src/machineMake.ts',
+        find: 'config.states[lowerStates](config, makeOver)',
+        replace: 'states(config.states.spec)[lowerStates](config, makeOver)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a transition reads a keyed list runtime eagerly',
+    edits: [
+      {
+        file: '../../packages/metakit/src/transitionAssemble.ts',
+        find: "import { variantOf } from './variantWrite.js'",
+        replace:
+          "import { variantOf } from './variantWrite.js'\nimport { make as eagerKeyed } from './keyedList.js'\nconsole.log(eagerKeyed)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a transition step imports the hold plan compiler eagerly',
+    edits: [
+      {
+        file: '../../packages/metakit/src/transitionStep.ts',
+        find: "import { holdWrite } from './writeHoldRun.js'",
+        replace:
+          "import { holdWrite } from './writeHoldRun.js'\nimport { compileHoldPlan as eagerHold } from './writeHoldsOf.js'\nconsole.log(eagerHold)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'pathSchema imports the set module eagerly',
+    edits: [
+      {
+        file: '../../packages/metakit/src/pathSchema.ts',
+        find: "import { optionInner, optionShape } from './absenceShape.js'",
+        replace:
+          "import { optionInner, optionShape } from './absenceShape.js'\nimport { setDeclaration as eagerSet } from './setHeld.js'\nconsole.log(eagerSet)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Arr.keyed imports the codec for its non-scalar branch',
+    edits: [
+      {
+        file: '../../packages/metakit/src/ops/arrKeyed.ts',
+        find: "import { declaredFieldOf } from '../fieldSelector.js'",
+        replace:
+          "import { declaredFieldOf } from '../fieldSelector.js'\nimport { admitted, textEncoder } from '../keyCodec.js'",
+      },
+      {
+        file: '../../packages/metakit/src/ops/arrKeyed.ts',
+        find: "const structured = typeof selected === 'string' ? undefined : selected",
+        replace:
+          "const structured = typeof selected === 'string' ? undefined : selected\n  if (structured !== undefined) console.log(textEncoder(admitted(Schema.make(row.ast))))",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the package is built linked into its entries',
+    edits: [
+      {
+        file: '../../packages/metakit/tsdown.config.ts',
+        find: "  entry: ['src/**/*.ts'],\n  unbundle: true,",
+        replace: "  entry: ['src/index.ts'],\n  unbundle: false,",
+      },
+    ],
+    tests,
+  },
+]

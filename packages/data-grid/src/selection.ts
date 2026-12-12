@@ -3,6 +3,7 @@ import { defineTaggedUnion } from 'foldkit/schema'
 import type { KeyboardModifiers } from 'foldkit/html'
 import type { Direction } from './focus.js'
 import type { CellAddress, CellBox, GridProjection } from './projection.js'
+import * as GridSelectionMembers from './selectionMembers.js'
 
 /**
  * Which rows are selected. `Keys` names them; `AllExcept` is every row but
@@ -15,13 +16,13 @@ export const RowSelection = defineTaggedUnion({
 })
 export type RowSelection = typeof RowSelection.Type
 
-const none = RowSelection.Keys({ keys: [] })
+export const none = RowSelection.Keys({ keys: [] })
 
 // One lookup per selection value, so drawing a window of rows asks a Set.
 const lookups = new WeakMap<RowSelection, (key: string) => boolean>()
 
 /** Whether a row is selected. Call it once per selection: it indexes the keys. */
-const isSelected = (selection: RowSelection): ((key: string) => boolean) => {
+export const isSelected = (selection: RowSelection): ((key: string) => boolean) => {
   const cached = lookups.get(selection)
   if (cached !== undefined) return cached
   const lookup = RowSelection.match(selection, {
@@ -39,7 +40,7 @@ const isSelected = (selection: RowSelection): ((key: string) => boolean) => {
 }
 
 /** Selects a row, or deselects it if it is selected. */
-const toggle = (selection: RowSelection, key: string): RowSelection => {
+export const toggle = (selection: RowSelection, key: string): RowSelection => {
   const selected = isSelected(selection)(key)
   return RowSelection.match(selection, {
     Keys: ({ keys }) =>
@@ -52,7 +53,7 @@ const toggle = (selection: RowSelection, key: string): RowSelection => {
 }
 
 /** Selects every row in `keys`, keeping what was selected. */
-const add = (selection: RowSelection, keys: ReadonlyArray<string>): RowSelection => {
+export const add = (selection: RowSelection, keys: ReadonlyArray<string>): RowSelection => {
   const selected = isSelected(selection)
   const fresh = keys.filter(key => !selected(key))
   if (fresh.length === 0) return selection
@@ -66,7 +67,7 @@ const add = (selection: RowSelection, keys: ReadonlyArray<string>): RowSelection
 }
 
 /** The keys of the rows from `from` to `to`, in the projection's order, both included. */
-const rowsBetween = <Row, Id extends string>(
+export const rowsBetween = <Row, Id extends string>(
   projection: GridProjection<Row, Id>,
   from: string,
   to: string,
@@ -89,7 +90,7 @@ export interface CellRange<Id extends string> {
 }
 
 /** The cells a range covers now, or none when a corner is hidden or gone. */
-const boxOf = <Row, Id extends string>(
+export const boxOf = <Row, Id extends string>(
   projection: GridProjection<Row, Id>,
   range: CellRange<Id>,
 ): Option.Option<CellBox<Id>> => projection.box(range.anchor, range.focus)
@@ -139,7 +140,7 @@ const farCorner = <Row, Id extends string>(
  * handles always lands: at an edge, or before a row not loaded, the range
  * stays as it is.
  */
-const extend = <Row, Id extends string>(
+export const extend = <Row, Id extends string>(
   projection: GridProjection<Row, Id>,
   options: ExtendOptions<Id>,
 ): Option.Option<CellRange<Id>> => {
@@ -160,4 +161,4 @@ const extend = <Row, Id extends string>(
   )
 }
 
-export const GridSelection = { none, isSelected, toggle, add, rowsBetween, boxOf, extend }
+export { GridSelectionMembers as GridSelection }

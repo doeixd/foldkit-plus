@@ -9,7 +9,7 @@ import type * as ManagedResource from 'foldkit/managedResource'
 import type * as Submodel from 'foldkit/submodel'
 import type * as Subscription from 'foldkit/subscription'
 import type * as Update from 'foldkit/update'
-import type * as Machine from 'metakit/machine'
+import type * as Machine from '@doeixd/metakit/machine'
 import type { AnyMessage, Link } from './link.js'
 import { each, type EachConfig, type PlacedCollection } from './collection.js'
 import {
@@ -92,11 +92,8 @@ type ViewFor<Model, Message, ViewInputs> = 0 extends 1 & ViewInputs
     : Submodel.View<Model, Message, ViewInputs>
 
 export type AnyMachine = {
-  readonly stateSchema: Schema.Codec<any>
+  readonly stateSchema: Schema.Codec<any, unknown, unknown, unknown>
   readonly transitions: Readonly<Record<string, unknown>>
-  readonly dispatch: (state: any, message: never) => unknown
-  readonly update: (state: any, message: never) => unknown
-  readonly footprints: Readonly<Record<string, unknown>>
 }
 
 export interface BundleSpec<

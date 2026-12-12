@@ -3,7 +3,7 @@
  */
 const tests = ['packages/surface/test/writes.test.ts', 'packages/surface/test/writesCheck.test.ts']
 
-const edit = (name: string, find: string, replace: string, file = '../src/writes.ts') => ({
+const edit = (name: string, find: string, replace: string, file = '../src/writesCore.ts') => ({
   name,
   edits: [{ file, find, replace }],
   tests,
@@ -23,7 +23,7 @@ export default [
     'a projection that names no path is given as reading none',
     '  unnamed(projection) ? Option.none() : Option.some(projection.dependencies)',
     '  Option.some(projection.dependencies)',
-    '../src/index.ts',
+    '../src/core.ts',
   ),
   edit(
     'a Message with no transition draws nothing again',
@@ -72,13 +72,13 @@ export default [
     'Surface.rootView ignores installed Writes hook',
     '      if (hookedView !== undefined) return hookedView(root, h)\n',
     '',
-    '../src/index.ts',
+    '../src/core.ts',
   ),
   edit(
     'a projection nested under a key keeps paths from the nested value',
     'dependencies.push(...nested.dependencies.map(path => [key, ...path]))',
     'dependencies.push(...nested.dependencies)',
-    '../src/index.ts',
+    '../src/core.ts',
   ),
   edit(
     'a server render keeps drawings',

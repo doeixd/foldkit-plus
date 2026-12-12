@@ -9,8 +9,8 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import * as Str from '../ops/str.js'
-import * as Path from '../path.js'
 import type { Kind, Lowerer, Term, Z3, ZArith, ZBool, ZExpr } from './lower.js'
+import { unsupported } from './lowerTypes.js'
 import type { Shape } from './shape.js'
 
 /** What the text rows take from the lowering they belong to. */
@@ -27,13 +27,15 @@ export interface TextKit {
   readonly assert: (fact: ZBool) => void
   readonly lower: (node: Node.Node) => Term
   readonly codeOf: (value: string) => number
+  /** The solver's name for a read of the environment; refuses a read of a fold's element. */
+  readonly readName: (path: Node.PathNode) => string
 }
 
 const knownText = (node: Node.Node): Option.Option<string> =>
   Node.$is('Lit')(node) && typeof node.value === 'string' ? Option.some(node.value) : Option.none()
 
 export const textReading = (kit: TextKit) => {
-  const { z3, shape, flagVar, opaque, present, literal, strict, length } = kit
+  const { z3, shape, flagVar, opaque, present, literal, strict, length, readName } = kit
   const never = z3.Bool.val(false)
 
   const free = (key: string, make: () => ZExpr): ZExpr => {
@@ -48,15 +50,14 @@ export const textReading = (kit: TextKit) => {
   const nulOf = (node: Node.Node): ZBool =>
     Node.$match(node, {
       Lit: ({ value }) => z3.Bool.val(Node.holdsNul([value])),
-      Path: ({ segments }) => {
-        const name = Path.format(segments)
+      Path: path => {
+        const name = readName(path)
         const info = shape.paths.get(name)
         const textless =
           info !== undefined &&
           (info.sort === 'int' ||
             info.sort === 'real' ||
             info.sort === 'bool' ||
-            info.sort === 'struct' ||
             info.text.nulFree ||
             info.setElement === 'int' ||
             (info.setElement === 'text' && info.setValid === true) ||
@@ -93,12 +94,12 @@ export const textReading = (kit: TextKit) => {
       },
       Opaque: opaqueNode => flagVar(`nul:${Node.key(opaqueNode)}`),
       Rows: rows =>
-        rows.fold === 'count' ||
-        rows.fold === 'any' ||
-        rows.fold === 'every' ||
-        rows.fold === 'sum' ||
-        rows.fold === 'min' ||
-        rows.fold === 'max'
+        rows.fold.id === 'count' ||
+        rows.fold.id === 'any' ||
+        rows.fold.id === 'every' ||
+        rows.fold.id === 'sum' ||
+        rows.fold.id === 'min' ||
+        rows.fold.id === 'max'
           ? never
           : flagVar(`nul:${Node.key(rows)}`),
     })
@@ -107,6 +108,12 @@ export const textReading = (kit: TextKit) => {
   const search =
     (op: Node.Op<'str.startsWith' | 'str.endsWith' | 'str.contains'>): Lowerer =>
     ([text, part], [textNode, partNode]) => {
+      if (
+        (text!.kind !== 'text' && text!.kind !== 'null') ||
+        (part!.kind !== 'text' && part!.kind !== 'null')
+      ) {
+        throw unsupported(`${op.id} on non-text operand (${text!.kind}, ${part!.kind})`)
+      }
       const a = knownText(textNode!)
       const b = knownText(partNode!)
       // A refusal (a NUL) is added by the caller from the operands.
@@ -114,7 +121,7 @@ export const textReading = (kit: TextKit) => {
         return present(z3.Bool.val(Node.apply(op, [a.value, b.value]) === true), 'bool')
       }
       // Every text begins with and contains the empty one.
-      if (Option.isSome(b) && b.value === '')
+      if (Option.isSome(b) && b.value === '' && text!.kind === 'text')
         return strict('bool', [text!, part!], z3.Bool.val(true))
       const key = `${op.id}:${Node.key(textNode!)}:${Node.key(partNode!)}`
       const known = opaque.has(key)
@@ -129,7 +136,7 @@ export const textReading = (kit: TextKit) => {
   const choicesOf = (node: Node.Node): Option.Option<ReadonlyArray<string>> => {
     if (Node.$is('Lit')(node)) return Option.map(knownText(node), each => [each])
     if (!Node.$is('Path')(node)) return Option.none()
-    const info = shape.paths.get(Path.format(node.segments))
+    const info = shape.paths.get(readName(node))
     const texts = (info?.literals ?? []).filter(each => typeof each === 'string')
     return info !== undefined && texts.length > 0 && texts.length === info.literals.length
       ? Option.some(texts)
@@ -170,6 +177,12 @@ export const textReading = (kit: TextKit) => {
   const order =
     (op: Node.Op<'str.lt' | 'str.lte' | 'str.gt' | 'str.gte'>, reflexive: boolean): Lowerer =>
     ([left, right], [a, b]) => {
+      if (
+        (left!.kind !== 'text' && left!.kind !== 'null') ||
+        (right!.kind !== 'text' && right!.kind !== 'null')
+      ) {
+        throw unsupported(`${op.id} on non-text operand (${left!.kind}, ${right!.kind})`)
+      }
       const x = choicesOf(a!)
       const y = choicesOf(b!)
       if (Option.isSome(x) && Option.isSome(y)) {
@@ -182,7 +195,7 @@ export const textReading = (kit: TextKit) => {
         )
         return strict('bool', [left!, right!], value)
       }
-      if (Node.key(a!) === Node.key(b!)) {
+      if (Node.key(a!) === Node.key(b!) && left!.kind === 'text' && right!.kind === 'text') {
         return strict('bool', [left!, right!], z3.Bool.val(reflexive))
       }
       const key = `${op.id}:${Node.key(a!)}:${Node.key(b!)}`

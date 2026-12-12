@@ -4,9 +4,9 @@
  * answers of the walks the caller gives are filed.
  */
 import { Schema } from 'effect'
-import { Transition } from 'metakit'
-import * as Machine from 'metakit/machine'
-import * as Temporal from 'metakit/temporal'
+import { Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Temporal from '@doeixd/metakit/temporal'
 import { describe, expect, it } from 'vitest'
 import { convergence, settleConvergence } from '../src/metakit.js'
 
@@ -49,7 +49,8 @@ const machine = Machine.make({
     }),
   },
 })
-const durable = ['Titled', 'Cleared', 'Tagged', 'Counted'] as const
+const { Titled, Cleared, Tagged, Counted } = machine.transitions
+const durable = [Titled, Cleared, Tagged, Counted]
 
 describe('convergence', () => {
   const read = convergence(machine, durable)
@@ -75,7 +76,9 @@ describe('convergence', () => {
 
   it('gives the rule that decides a pair that never rebases and why the others are not decided', () => {
     const why = Object.fromEntries(read.pairs.map(({ name, why: reason }) => [name, reason]))
-    expect(why['Cleared/Cleared']).toContain('removeWhere')
+    expect(why['Cleared/Cleared']).toBe(
+      'a removeWhere and a removeWhere of "items": no element can refuse either',
+    )
     expect(why['Counted/Counted']).toContain('safe range')
     expect(why['Titled/Titled']).toContain('set')
   })
@@ -93,11 +96,21 @@ describe('convergence', () => {
     expect(why.Tagged).toContain('append')
   })
 
-  it('deduplicates repeated tags and throws on unknown tags', () => {
-    const deduped = convergence(machine, ['Titled', 'Titled'])
+  it('deduplicates a repeated arm and throws on an arm of another machine', () => {
+    const deduped = convergence(machine, [Titled, Titled])
     expect(deduped.redelivery.map(({ tag }) => tag)).toEqual(['Titled'])
-    expect(() => convergence(machine, ['Missing' as 'Titled'])).toThrow(
-      /the machine declares no transition "Missing"/,
+    const other = Machine.make({
+      state: Model,
+      transitions: {
+        Titled: Transition.make({
+          state: Model,
+          input: Input,
+          apply: ({ state, input }) => [Transition.set(state.title, input.text)],
+        }),
+      },
+    })
+    expect(() => convergence(machine, [other.transitions.Titled])).toThrow(
+      /"Titled" is not an arm of this machine/,
     )
   })
 })
@@ -108,15 +121,13 @@ describe('settleConvergence', () => {
     readonly orderMatters: (over: readonly string[]) => boolean
     readonly redelivery: (tag: string) => Temporal.WalkResult
   }) => {
-    const registry = Temporal.makeRegistry()
-    await settleConvergence(machine, durable, {
+    const evidence = await settleConvergence(machine, durable, {
       owner: 'fixture',
       where: 'convergenceRead.test.ts',
-      registry,
       walkPair: async over => ({ result: held, orderMatters: walks.orderMatters(over) }),
       walkRedelivery: async tag => walks.redelivery(tag),
     })
-    return registry.report()
+    return Temporal.report(evidence)
   }
 
   it('discharges each pair that may rebase and each copy, answering where the order showed', async () => {
@@ -159,18 +170,16 @@ describe('settleConvergence', () => {
       minimal: ['Titled', 'Titled'],
       reason: 'the replicas ended on different documents',
     })
-    const registry = Temporal.makeRegistry()
-    await settleConvergence(machine, durable, {
+    const evidence = await settleConvergence(machine, durable, {
       owner: 'fixture',
       where: 'convergenceRead.test.ts',
-      registry,
       walkPair: async over => ({
         result: over[0] === 'Titled' ? diverged : held,
         orderMatters: true,
       }),
       walkRedelivery: async () => held,
     })
-    const report = registry.report()
+    const report = Temporal.report(evidence)
     expect(report.open.map(({ obligation }) => obligation.name)).toEqual(['rebase Titled/Titled'])
     expect(report.ok).toBe(false)
   })

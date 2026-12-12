@@ -293,8 +293,8 @@ export default [
     edits: [
       {
         file: `${remote}/remoteData.ts`,
-        find: 'Option.fromUndefinedOr(error.incident),',
-        replace: 'Option.none(),',
+        find: 'Option.fromUndefinedOr(error.incident)',
+        replace: 'Option.none()',
       },
     ],
     tests,

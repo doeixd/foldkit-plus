@@ -1,12 +1,15 @@
 import { Option, Result, Schema } from 'effect'
-import { Eq, Expr, Null, Num, Ord, Path, Transition } from 'metakit'
-import { Text } from 'metakit/domain'
-import * as Graph from 'metakit/graph'
-import * as Machine from 'metakit/machine'
-import * as Relation from 'metakit/relation'
-import * as Sql from 'metakit/sql'
+import { Eq, Expr, Opt, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Text } from '@doeixd/metakit/domain'
+import * as Graph from '@doeixd/metakit/graph'
+import { queryReadiness, type QueryReadiness } from '@doeixd/metakit/graph/readiness'
+import * as Machine from '@doeixd/metakit/machine'
+import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
+import * as Relation from '@doeixd/metakit/relation'
+import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
 import { define } from '../src/operation.js'
+import { readsAt, writesAt } from './footprintRoots.js'
 
 const Account = Schema.Struct({
   id: Schema.String,
@@ -16,6 +19,19 @@ const Account = Schema.Struct({
   featureFlag: Schema.Boolean,
   discount: Schema.NullOr(Schema.Int),
 })
+
+/** The Model the graph tests address, and the stored rows they bridge to it. */
+const shown = Path.forSchema(
+  Schema.Struct({
+    ui: Schema.Struct({ theme: Schema.String, summary: Schema.String, flag: Schema.Boolean }),
+    remote: Schema.Struct({ notes: Schema.Array(Schema.String) }),
+    note: Schema.Struct({ title: Schema.String }),
+    appVersion: Schema.String,
+    other: Schema.String,
+    dead: Schema.String,
+  }),
+)
+const noteField = Path.forSchema(Schema.Struct({ id: Schema.String, title: Schema.String }))
 
 const AccountMachine = Machine.make({
   state: Account,
@@ -46,6 +62,12 @@ const AccountMachine = Machine.make({
     }),
   },
 })
+
+/** What each part of a readiness's refusal says, where it is not ready for one. */
+const details = <Env, A>(readiness: QueryReadiness<Env, A>) =>
+  readiness.ready
+    ? Option.none()
+    : Option.map(readiness.unsupported, error => error.parts.map(part => part.detail))
 
 describe('metakit/graph', () => {
   it('Graph.analyze computes exact affectedBy, deadBindings, and liveModelPaths without duplicates', () => {
@@ -143,7 +165,7 @@ describe('metakit/graph', () => {
         then: Num.sub($.balance, $.reserved),
         else: 0,
       }),
-      hasDiscount: Null.isNotNull($.discount),
+      hasDiscount: Opt.isSome($.discount),
       rawDiscount: $.discount,
       liveStatus: $.status,
     }
@@ -169,7 +191,7 @@ describe('metakit/graph', () => {
     }
   })
 
-  it('Graph.queryReadiness gates cascading queries and short-circuits satisfied branches', () => {
+  it('queryReadiness gates cascading queries and short-circuits satisfied branches', () => {
     // Ids holding no NUL, so a branch comparing them is never refused and `all` may decide.
     const CityRow = Schema.Struct({
       id: Text.schema,
@@ -186,26 +208,25 @@ describe('metakit/graph', () => {
       Expr.all(Eq.is(row.countryId, params.countryId), Eq.is(row.regionId, params.regionId)),
     )
 
-    const r0 = Graph.queryReadiness(cascading, {})
+    const r0 = queryReadiness(cascading, {})
     expect(r0.ready).toBe(false)
     if (!r0.ready && Option.isSome(r0.missing)) {
       expect(r0.missing.value.map(Path.format)).toEqual(['params.countryId', 'params.regionId'])
     }
 
-    const r1 = Graph.queryReadiness(cascading, { params: { countryId: 'US' } })
+    const r1 = queryReadiness(cascading, { params: { countryId: 'US' } })
     expect(r1.ready).toBe(false)
     if (!r1.ready && Option.isSome(r1.missing)) {
       expect(r1.missing.value.map(Path.format)).toEqual(['params.regionId'])
     }
 
-    const r2 = Graph.queryReadiness(cascading, {
+    const r2 = queryReadiness(cascading, {
       params: { countryId: 'US', regionId: 'CA' },
     })
     expect(r2.ready).toBe(true)
     // Residual is ready to lower straight to SQL WHERE
     const sqlWhere = Sql.toWhere(r2.residual, {
       dialect: 'postgres',
-      rowPrefix: ['row'],
     })
     expect(Result.isSuccess(sqlWhere)).toBe(true)
     if (Result.isSuccess(sqlWhere)) {
@@ -217,7 +238,7 @@ describe('metakit/graph', () => {
     const shortCircuit = Expr.in({ row: CityRow, params: QueryParams }, ({ row, params }) =>
       Expr.any(Eq.is(params.all, true), Eq.is(row.countryId, params.countryId)),
     )
-    const rShort = Graph.queryReadiness(shortCircuit, { params: { all: true } })
+    const rShort = queryReadiness(shortCircuit, { params: { all: true } })
     expect(rShort.ready).toBe(true)
 
     // Unbounded Opaque is never ready
@@ -225,14 +246,14 @@ describe('metakit/graph', () => {
       { name: 'dyn' },
       () => true,
     )
-    const rOpaque = Graph.queryReadiness(opaqueQuery, {})
+    const rOpaque = queryReadiness(opaqueQuery, {})
     expect(rOpaque.ready).toBe(false)
     if (!rOpaque.ready) {
       expect(Option.isNone(rOpaque.missing)).toBe(true)
     }
   })
 
-  describe('Graph.queryReadiness and what SQL can lower', () => {
+  describe('queryReadiness and what SQL can lower', () => {
     const Row = Schema.Struct({ id: Schema.String, rank: Schema.Int })
     const Params = Schema.Struct({ floor: Schema.Finite })
 
@@ -240,13 +261,9 @@ describe('metakit/graph', () => {
       const custom = Expr.in({ row: Row }, ({ row }) =>
         Expr.opaque({ name: 'custom', reads: [row.id] }, () => true),
       )
-      const readiness = Graph.queryReadiness(custom, {})
-      expect(readiness).toEqual({
-        ready: false,
-        missing: Option.some([]),
-        unsupported: Option.some('cannot lower opaque term "custom" to SQL'),
-        residual: readiness.residual,
-      })
+      const readiness = queryReadiness(custom, {})
+      expect(readiness).toMatchObject({ ready: false, missing: Option.some([]) })
+      expect(details(readiness)).toEqual(Option.some(['cannot lower opaque term "custom" to SQL']))
       expect(Result.isFailure(Sql.toWhere(custom))).toBe(true)
     })
 
@@ -254,21 +271,23 @@ describe('metakit/graph', () => {
       const above = Expr.in({ row: Row, params: Params }, ({ row, params }) =>
         Ord.gt(row.rank, params.floor),
       )
-      const whole = Graph.queryReadiness(above, { params: { floor: 2 } })
+      const whole = queryReadiness(above, { params: { floor: 2 } })
       expect(whole.ready).toBe(true)
-      const fraction = Graph.queryReadiness(above, { params: { floor: 2.5 } })
-      expect(!fraction.ready && fraction.unsupported).toEqual(
-        Option.some(
+      const fraction = queryReadiness(above, { params: { floor: 2.5 } })
+      expect(details(fraction)).toEqual(
+        Option.some([
           'a fraction beside an integer column: declare the column a non-integer number, or scale the constant to an integer',
-        ),
+        ]),
       )
       expect(Result.isFailure(Sql.toWhere(above, { env: { params: { floor: 2.5 } } }))).toBe(true)
     })
 
     it('reads every path as a column under an empty row prefix, as the SQL lowering does', () => {
       const bare = Ord.gt(Path.from(Row).rank, 1)
-      expect(Graph.queryReadiness(bare, {}, { rowPrefix: [] }).ready).toBe(true)
-      expect(Result.getOrThrow(Sql.toWhere(bare, { rowPrefix: [] })).text).toBe('("rank" > $1)')
+      expect(queryReadiness(bare, {}, { rowPrefix: Path.root() }).ready).toBe(true)
+      expect(Result.getOrThrow(Sql.toWhere(bare, { rowPrefix: Path.root() })).text).toBe(
+        '("rank" > $1::bigint)',
+      )
     })
 
     it('checks foreign operations against the selected renderer after binding parameters', () => {
@@ -283,29 +302,24 @@ describe('metakit/graph', () => {
         ahead(row.rank, params.floor),
       )
       const bound = { params: { floor: 1 } }
-      expect(Graph.queryReadiness(filter, bound).ready).toBe(true)
-      const missing = Graph.queryReadiness(filter, {}, { prepare: Sql.toWhere })
+      expect(queryReadiness(filter, bound).ready).toBe(true)
+      const missing = queryReadiness(filter, {}, { prepare: Sql.toWhere })
       expect(missing).toMatchObject({
         ready: false,
         missing: Option.some([['params', 'floor']]),
         unsupported: Option.none(),
       })
-      const unsupported = Graph.queryReadiness(filter, bound, { prepare: Sql.toWhere })
-      expect(unsupported).toMatchObject({
-        ready: false,
-        missing: Option.some([]),
-        unsupported: Option.some(expect.stringContaining('test.ahead@1')),
-      })
+      const unsupported = queryReadiness(filter, bound, { prepare: Sql.toWhere })
+      expect(unsupported).toMatchObject({ ready: false, missing: Option.some([]) })
+      expect(details(unsupported)).toEqual(Option.some([expect.stringContaining('test.ahead@1')]))
       expect(
-        Graph.queryReadiness(filter, bound, {
+        queryReadiness(filter, bound, {
           prepare: residual =>
             Sql.toWhere(residual, {
               dialect: 'sqlite',
-              foreign: {
-                'test.ahead@1': {
-                  sql: ([rank, floor]) => [...rank!, Sql.SqlPiece.Text({ text: ' > ' }), ...floor!],
-                },
-              },
+              foreign: lowerings(
+                lowering(ahead, { sqlite: (rank, floor) => piece`${rank} > ${floor}` }),
+              ),
             }),
         }).ready,
       ).toBe(true)
@@ -316,27 +330,24 @@ describe('metakit/graph', () => {
       const filter = Expr.in({ row: Row }, ({ row }) =>
         Relation.any(row, children, child => Num.gt(child.rank, 0)),
       )
-      const noMapping = Graph.queryReadiness(
+      const noMapping = queryReadiness(
         filter,
         {},
         {
           prepare: residual => Sql.toWhere(residual, { table: 'parents' }),
         },
       )
-      expect(noMapping).toMatchObject({
-        ready: false,
-        missing: Option.some([]),
-        unsupported: Option.some(expect.stringContaining('Child.parentId')),
-      })
+      expect(noMapping).toMatchObject({ ready: false, missing: Option.some([]) })
+      expect(details(noMapping)).toEqual(Option.some([expect.stringContaining('Child.parentId')]))
       expect(
-        Graph.queryReadiness(
+        queryReadiness(
           filter,
           {},
           {
             prepare: residual =>
               Sql.toWhere(residual, {
                 table: 'parents',
-                relations: { 'Child.parentId': { table: 'children', foreignKey: 'parent_id' } },
+                relations: [[children, { table: 'children', foreignKey: 'parent_id' }]],
               }),
           },
         ).ready,
@@ -347,7 +358,7 @@ describe('metakit/graph', () => {
       const above = Expr.in({ row: Row, params: Params }, ({ row, params }) =>
         Ord.gt(row.rank, params.floor),
       )
-      const readiness = Graph.queryReadiness(above, {})
+      const readiness = queryReadiness(above, {})
       expect(readiness).toEqual({
         ready: false,
         missing: Option.some([['params', 'floor']]),
@@ -358,19 +369,34 @@ describe('metakit/graph', () => {
   })
 
   describe('Graph.build unified DependencyGraph (trie index, row->model bridges, explain, unknowns)', () => {
+    it('addresses a Model path and a row field by the segments of the path it is given', () => {
+      expect(Graph.modelPath(shown.ui.theme)).toEqual({ kind: 'model', segments: ['ui', 'theme'] })
+      expect(Graph.rowPath('Note', noteField.title)).toEqual({
+        kind: 'row',
+        entity: 'Note',
+        segments: ['title'],
+      })
+      expect(
+        Graph.addressesOverlap(
+          Graph.rowPath('Note', noteField.title),
+          Graph.rowPath('Note', noteField.id),
+        ),
+      ).toBe(false)
+    })
+
     it('indexes model and row addresses, follows row->model bridges, and explains overlaps', () => {
       const g = Graph.build({
         writers: [
           {
             id: 'EditNote',
             kind: 'write',
-            writes: [Graph.knownEdge(Graph.rowPath('Note', ['title']), 'derived')],
-            reads: [Graph.knownEdge(Graph.rowPath('Note', ['id']), 'derived')],
+            writes: [Graph.knownEdge(Graph.rowPath('Note', noteField.title), 'derived')],
+            reads: [Graph.knownEdge(Graph.rowPath('Note', noteField.id), 'derived')],
           },
           {
             id: 'ToggleTheme',
             kind: 'transition',
-            writes: [Graph.knownEdge(Graph.modelPath(['ui', 'theme']), 'derived')],
+            writes: [Graph.knownEdge(Graph.modelPath(shown.ui.theme), 'derived')],
           },
           {
             id: 'OpaqueReducer',
@@ -382,12 +408,12 @@ describe('metakit/graph', () => {
           {
             id: 'NoteListSurface',
             kind: 'projection',
-            reads: [Graph.knownEdge(Graph.modelPath(['remote', 'notes']), 'declared')],
+            reads: [Graph.knownEdge(Graph.modelPath(shown.remote.notes), 'declared')],
           },
           {
             id: 'ThemeBadge',
             kind: 'binding',
-            reads: [Graph.knownEdge(Graph.modelPath(['ui']), 'derived')],
+            reads: [Graph.knownEdge(Graph.modelPath(shown.ui), 'derived')],
           },
           {
             id: 'OpaqueSurface',
@@ -397,13 +423,13 @@ describe('metakit/graph', () => {
           {
             id: 'StaticFooter',
             kind: 'binding',
-            reads: [Graph.knownEdge(Graph.modelPath(['appVersion']), 'derived')],
+            reads: [Graph.knownEdge(Graph.modelPath(shown.appVersion), 'derived')],
           },
         ],
         links: [
           {
-            row: Graph.rowPath('Note', []),
-            model: Graph.modelPath(['remote', 'notes']),
+            row: Graph.rowPath('Note', noteField),
+            model: Graph.modelPath(shown.remote.notes),
             knowledge: 'derived',
           },
         ],
@@ -422,11 +448,11 @@ describe('metakit/graph', () => {
       ])
 
       // readersOf / writersOf via trie index
-      expect(g.readersOf(Graph.rowPath('Note', ['title']))).toEqual([
+      expect(g.readersOf(Graph.rowPath('Note', noteField.title))).toEqual([
         'NoteListSurface',
         'OpaqueSurface',
       ])
-      expect(g.writersOf(Graph.modelPath(['ui']))).toEqual(['ToggleTheme', 'OpaqueReducer'])
+      expect(g.writersOf(Graph.modelPath(shown.ui))).toEqual(['ToggleTheme', 'OpaqueReducer'])
 
       // explain reports exact bridged & direct reasons
       const bridgedReasons = g.explain('EditNote', 'NoteListSurface')
@@ -449,7 +475,7 @@ describe('metakit/graph', () => {
       expect(g.overlaps('EditNote', 'ToggleTheme')).toEqual([])
       expect(g.overlaps('EditNote', 'OpaqueReducer').length).toBeGreaterThan(0)
       // writersOf traverses RowToModelLink backwards (model -> row)
-      expect(g.writersOf(Graph.modelPath(['remote', 'notes']))).toEqual([
+      expect(g.writersOf(Graph.modelPath(shown.remote.notes))).toEqual([
         'EditNote',
         'OpaqueReducer',
       ])
@@ -461,13 +487,13 @@ describe('metakit/graph', () => {
           {
             id: 'EditNote',
             kind: 'write',
-            writes: [Graph.knownEdge(Graph.rowPath('Note', ['title']), 'derived')],
+            writes: [Graph.knownEdge(Graph.rowPath('Note', noteField.title), 'derived')],
           },
           {
             id: 'ReadNotes',
             kind: 'transition',
-            writes: [Graph.knownEdge(Graph.modelPath(['ui', 'summary']), 'derived')],
-            reads: [Graph.knownEdge(Graph.modelPath(['remote', 'notes']), 'derived')],
+            writes: [Graph.knownEdge(Graph.modelPath(shown.ui.summary), 'derived')],
+            reads: [Graph.knownEdge(Graph.modelPath(shown.remote.notes), 'derived')],
           },
           {
             id: 'UnknownWrite',
@@ -483,7 +509,7 @@ describe('metakit/graph', () => {
           {
             id: 'UnknownReadWriter',
             kind: 'transition',
-            writes: [Graph.knownEdge(Graph.modelPath(['ui', 'flag']), 'derived')],
+            writes: [Graph.knownEdge(Graph.modelPath(shown.ui.flag), 'derived')],
             reads: [Graph.unknownEdge()],
           },
         ],
@@ -491,13 +517,13 @@ describe('metakit/graph', () => {
           {
             id: 'Unrelated',
             kind: 'projection',
-            reads: [Graph.knownEdge(Graph.modelPath(['other']), 'derived')],
+            reads: [Graph.knownEdge(Graph.modelPath(shown.other), 'derived')],
           },
         ],
         links: [
           {
-            row: Graph.rowPath('Note', []),
-            model: Graph.modelPath(['remote', 'notes']),
+            row: Graph.rowPath('Note', noteField),
+            model: Graph.modelPath(shown.remote.notes),
             knowledge: 'derived',
           },
         ],
@@ -513,14 +539,14 @@ describe('metakit/graph', () => {
     })
 
     it('orders and deduplicates sparse direct and bridged hits by declaration', () => {
-      const row = Graph.rowPath('Note', ['title'])
-      const model = Graph.modelPath(['note', 'title'])
+      const row = Graph.rowPath('Note', noteField.title)
+      const model = Graph.modelPath(shown.note.title)
       const rowEdge = Graph.knownEdge(row)
       const modelEdge = Graph.knownEdge(model)
       const unrelated = Array.from({ length: 32 }, (_, i) => ({
         id: `other${i}`,
         kind: 'binding' as const,
-        reads: [Graph.knownEdge(Graph.modelPath(['other', String(i)]))],
+        reads: [Graph.knownEdge(Graph.modelPath(Path.make(['other', String(i)])))],
       }))
       const graph = Graph.build({
         writers: [
@@ -532,7 +558,7 @@ describe('metakit/graph', () => {
           { id: 'model', kind: 'binding', reads: [modelEdge] },
           { id: 'both', kind: 'binding', reads: [rowEdge, modelEdge] },
           ...unrelated,
-          { id: 'dead', kind: 'binding', reads: [Graph.knownEdge(Graph.modelPath(['dead']))] },
+          { id: 'dead', kind: 'binding', reads: [Graph.knownEdge(Graph.modelPath(shown.dead))] },
         ],
         links: [{ row, model }],
       })
@@ -550,12 +576,12 @@ describe('metakit/graph', () => {
         writers.push({
           id: `W${i}`,
           kind: 'transition',
-          writes: [Graph.knownEdge(Graph.modelPath(['slice', `f${i}`]), 'derived')],
+          writes: [Graph.knownEdge(Graph.modelPath(Path.make(['slice', `f${i}`])), 'derived')],
         })
         readers.push({
           id: `R${i}`,
           kind: 'projection',
-          reads: [Graph.knownEdge(Graph.modelPath(['slice', `f${i}`]), 'declared')],
+          reads: [Graph.knownEdge(Graph.modelPath(Path.make(['slice', `f${i}`])), 'declared')],
         })
       }
       const start = performance.now()
@@ -578,15 +604,20 @@ describe('metakit/graph', () => {
     })
 
     it('computes writesOverlapReads and affectedTags accurately', () => {
-      expect(Graph.writesOverlapReads([['account', 'balance']], Option.some([['account']]))).toBe(
-        true,
-      )
-      expect(Graph.writesOverlapReads([['account']], Option.some([['account', 'balance']]))).toBe(
-        true,
-      )
-      expect(Graph.writesOverlapReads([['count']], Option.some([['title']]))).toBe(false)
-      expect(Graph.writesOverlapReads([['count']], Option.none())).toBe(true)
-      expect(Graph.writesOverlapReads([], Option.none())).toBe(false)
+      const root = Graph.Root.State
+      const reading = (...paths: ReadonlyArray<ReadonlyArray<string>>) =>
+        readsAt(root, Option.some(paths))
+      expect(
+        Graph.writesOverlapReads(writesAt(root, ['account', 'balance']), reading(['account'])),
+      ).toBe(true)
+      expect(
+        Graph.writesOverlapReads(writesAt(root, ['account']), reading(['account', 'balance'])),
+      ).toBe(true)
+      expect(Graph.writesOverlapReads(writesAt(root, ['count']), reading(['title']))).toBe(false)
+      expect(
+        Graph.writesOverlapReads(writesAt(root, ['count']), readsAt(root, Option.none())),
+      ).toBe(true)
+      expect(Graph.writesOverlapReads(writesAt(root), readsAt(root, Option.none()))).toBe(false)
 
       const footprints = {
         Deposited: { writes: [['account', 'balance']] },

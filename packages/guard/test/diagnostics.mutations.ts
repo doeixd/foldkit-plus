@@ -2,7 +2,7 @@
  * What a guarded server reports instead of saying, each report broken in turn:
  * `pnpm mutate packages/guard/test/diagnostics.mutations.ts`.
  */
-const server = '../src/server.ts'
+const server = '../src/serverMembers.ts'
 const diagnostics = '../src/diagnostics.ts'
 const compute = ['packages/guard/test/compute.test.ts']
 const pinned = ['packages/guard/test/pinned.test.ts']
@@ -32,7 +32,7 @@ export default [
   },
   {
     name: 'an unpinned write is not reported',
-    edits: [{ file: server, find: '    if (unpinned.length > 0) {', replace: '    if (false) {' }],
+    edits: [{ file: server, find: '  if (unpinned.length > 0) {', replace: '  if (false) {' }],
     tests: pinned,
   },
   {
@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: server,
-        find: '        diagnostics === undefined\n',
-        replace: '        true\n',
+        find: '      diagnostics === undefined\n',
+        replace: '      true\n',
       },
     ],
     tests: pinned,

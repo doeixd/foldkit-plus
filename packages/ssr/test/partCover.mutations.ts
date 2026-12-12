@@ -5,7 +5,7 @@
  * `pnpm mutate packages/ssr/test/partCover.mutations.ts` checks that a test
  * fails for each.
  */
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const tests = [
   'packages/ssr/test/coverage.test.ts',
   'packages/ssr/test/parts.test.ts',

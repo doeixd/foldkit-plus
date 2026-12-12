@@ -1,6 +1,7 @@
 /**
- * Mutations proving the `Inspect` tests catch a loose bound, a lost shape, a
- * wrong `required` list and an invented date format:
+ * Mutations proving the `Inspect` tests catch loose bounds, lost examples,
+ * dropped domain annotations, schema-position rewrites, struct-level bound
+ * tightening, dropped `$defs`, and unstripped `undefined`:
  *   `pnpm mutate packages/metakit/test/inspect.mutations.ts`
  */
 const inspect = '../src/inspect.ts'
@@ -34,33 +35,43 @@ export default [
     'const bounds = tightest(boundsAt(unbounded, rules, at))',
   ),
   mutation(
-    'an array states no item shape',
-    "items: fieldJson(readField('', ast, false, [], []), []),",
-    '',
-  ),
-  mutation(
-    'a nested struct lists no properties',
-    "{ ...objectJson(fieldsOf(inner, rules, field.at), rules), ...typed('object') }",
-    "typed('object')",
-  ),
-  mutation(
-    'an unknown kind claims to be a string',
-    "case 'unknown':\n      return {}",
-    "case 'unknown':\n      return typed('string')",
-  ),
-  mutation(
-    'every key is required',
-    'required: fields.filter(field => !field.spec.optional).map(field => field.spec.name)',
-    'required: fields.map(field => field.spec.name)',
-  ),
-  mutation(
     'undefined stays a member of an optional field',
     'current.types.filter(t => !SchemaAST.isNull(t) && !SchemaAST.isUndefined(t))',
     'current.types.filter(t => !SchemaAST.isNull(t))',
   ),
   mutation(
-    'a CalendarDay claims the date format',
-    "if (Option.isSome(spec.domain)) json['x-metakit-domain'] = spec.domain.value",
-    "if (Option.isSome(spec.domain)) json['x-metakit-domain'] = spec.domain.value\n  if (Option.isSome(spec.domain) && spec.domain.value.kind === 'calendarDay') json['format'] = 'date'",
+    'empty examples array is surfaced as Option.some([]) instead of Option.none()',
+    'return Array.isArray(direct) && direct.length > 0 ? Option.some(direct) : Option.none()',
+    'return Array.isArray(direct) ? Option.some(direct) : Option.none()',
+  ),
+  mutation(
+    'examples on check annotations are ignored',
+    'if (Array.isArray(value) && value.length > 0) return Option.some(value)',
+    'if (false && Array.isArray(value) && value.length > 0) return Option.some(value)',
+  ),
+  mutation(
+    'metakit/domain is not normalized to x-metakit-domain',
+    'if (!hasExplicitDomain) setOwn(out, JSON_SCHEMA_DOMAIN_KEY, entry)',
+    'if (!hasExplicitDomain) setOwn(out, key, entry)',
+  ),
+  mutation(
+    'allOf domain metadata is not surfaced on the field schema',
+    "if (!Object.hasOwn(out, JSON_SCHEMA_DOMAIN_KEY) && Array.isArray(out['allOf'])) {",
+    'if (false) {',
+  ),
+  mutation(
+    'properties map keys are rewritten as schema annotations instead of preserved verbatim',
+    'setOwn(out, key, normalizeSchemaMap(entry))',
+    'setOwn(out, key, normalizeSchemaNode(entry))',
+  ),
+  mutation(
+    'struct-level Expr.refine bounds are not merged onto property schemas',
+    'if (rules.length > 0) applyStructBounds(root, schema.ast, rules, [])',
+    'if (false && rules.length > 0) applyStructBounds(root, schema.ast, rules, [])',
+  ),
+  mutation(
+    '$defs definitions are dropped from the JSON Schema output',
+    'if (Object.keys(doc.definitions).length > 0) {',
+    'if (false) {',
   ),
 ]

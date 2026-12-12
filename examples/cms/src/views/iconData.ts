@@ -1,5 +1,5 @@
 // Written by `pnpm icons` from icons.json. Do not edit.
-// Lucide (ISC, Lucide Contributors): @iconify-json/lucide 1.2.147, https://github.com/lucide-icons/lucide/blob/main/LICENSE
+// Lucide (ISC, Lucide Contributors): @iconify-json/lucide 1.2.164, https://github.com/lucide-icons/lucide/blob/main/LICENSE
 import type { IconData } from 'foldkit-media'
 
 export type IconName =
@@ -466,9 +466,9 @@ export const icons: { readonly [Name in IconName]: IconData } = {
         tag: 'rect',
         attributes: {
           width: '20',
-          height: '12',
+          height: '14',
           x: '2',
-          y: '6',
+          y: '5',
           fill: 'none',
           stroke: 'currentColor',
           'stroke-linecap': 'round',
@@ -747,12 +747,12 @@ export const icons: { readonly [Name in IconName]: IconData } = {
         children: [
           {
             tag: 'path',
-            attributes: { d: 'M11 14h10M16 4h2a2 2 0 0 1 2 2v1.344M17 18l4-4l-4-4' },
+            attributes: { d: 'M12 14h8M16 4h2a2 2 0 0 1 2 2v2.37M17 17l3-3l-3-3' },
             children: [],
           },
           {
             tag: 'path',
-            attributes: { d: 'M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113' },
+            attributes: { d: 'M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37' },
             children: [],
           },
           {
@@ -876,7 +876,7 @@ export const icons: { readonly [Name in IconName]: IconData } = {
         children: [
           {
             tag: 'rect',
-            attributes: { width: '14', height: '20', x: '5', y: '2', rx: '2', ry: '2' },
+            attributes: { width: '12', height: '20', x: '6', y: '2', rx: '2', ry: '2' },
             children: [],
           },
           { tag: 'path', attributes: { d: 'M12 18h.01' }, children: [] },

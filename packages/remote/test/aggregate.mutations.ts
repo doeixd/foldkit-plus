@@ -99,13 +99,13 @@ export default [
   ),
   edit(
     'sum and count do not take a row away',
-    '    remove: row => change(() => aggregate.apply(total, aggregate.deleteDelta(row))),',
+    '    remove: row => change(() => Rows.apply(aggregate, total, Rows.deleteDelta(aggregate, row))),',
     '    remove: () => {},',
   ),
   edit(
     'a replacement adds the new contribution without subtracting the old one',
-    '    replace: (before, after) => change(() => aggregate.replaceTotal(total, before, after)),',
-    '    replace: (_before, after) => change(() => aggregate.apply(total, aggregate.insertDelta(after))),',
+    '    replace: (before, after) => change(() => Rows.replaceTotal(aggregate, total, before, after)),',
+    '    replace: (_before, after) => change(() => Rows.apply(aggregate, total, Rows.insertDelta(aggregate, after))),',
     aggregate,
     maintained,
   ),
@@ -224,7 +224,7 @@ export default [
     'a Surface over a Remote read is kept by the store path it names',
     'Metadata.summarize(projection.metadata).length > 0 && !coveredByRegistered\n          ? Option.none()\n          : candidate',
     'candidate',
-    '../../surface/src/writes.ts',
+    '../../surface/src/writesCore.ts',
     ['packages/remote/test/keptDrawing.test.ts'],
   ),
   edit(

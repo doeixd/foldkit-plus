@@ -9,7 +9,8 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { countOp } from '../ops/arr.js'
-import { isFiniteNumber, present } from '../ops/kind.js'
+import { countFold } from '../ops/folds.js'
+import { isFiniteNumber, present } from '../schemaAdmits.js'
 import { addOp } from '../ops/num.js'
 
 const countOf = (list: Node.Node): Node.Node => Node.Call({ op: countOp, args: [list] })
@@ -34,7 +35,7 @@ export interface CountBounds {
 
 /** The bounds `node` keeps against another count, where it is a count the checker relates. */
 export const countBounds = (node: Node.Node): Option.Option<CountBounds> => {
-  if (Node.$is('Rows')(node) && node.fold === 'count') {
+  if (Node.$is('Rows')(node) && node.fold.id === 'count') {
     return Node.RowsOver.$match(node.over, {
       List: ({ list }) =>
         Option.some({ base: countOf(list), below: -Infinity, above: 0, kind: 'passing' as const }),
@@ -55,21 +56,23 @@ export const countBounds = (node: Node.Node): Option.Option<CountBounds> => {
 }
 
 /** The count of a list a transition's written value makes, in terms the checker relates. */
-export const countOfWritten = (list: Node.Node): Node.Node => {
-  if (Node.$is('Call')(list) && list.op.id === 'arr.append') {
+export const countOfWritten = (list: Node.Node, written?: ReadonlySet<string>): Node.Node => {
+  const isWritten = written?.has(Node.key(list)) === true
+  if (isWritten && Node.$is('Call')(list) && list.op.id === 'arr.append') {
     return Node.Call({ op: addOp, args: [countOf(list.args[0]!), Node.Lit({ value: 1 })] })
   }
   // An insert's count keeps its `If`, which `countBounds` relates to the list's count.
   if (Node.$is('Rows')(list) && Node.RowsOver.$is('List')(list.over)) {
     // A patch is written only where it is not refused, and changes no element's place.
-    if (list.fold === 'patch') return countOf(list.over.list)
-    if (list.fold === 'keep') {
+    if (isWritten && list.fold.id === 'patch') return countOf(list.over.list)
+    if (list.fold.id === 'keep') {
       return Node.Rows({
-        fold: 'count',
+        fold: countFold,
         over: list.over,
         where: list.where,
         value: Option.none(),
         set: [],
+        binder: list.binder,
       })
     }
   }
@@ -115,7 +118,6 @@ export const refusesNothing = (node: Node.Node): boolean => {
     case 'bool.not':
       return node.args.every(isBool)
     case 'eq.is':
-    case 'eq.isNot':
     case 'eq.equals':
       return node.args.every(isFiniteOrBool)
     default:

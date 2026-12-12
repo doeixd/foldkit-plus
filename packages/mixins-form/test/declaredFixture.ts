@@ -1,11 +1,11 @@
 import { Schema } from 'effect'
 import { Form } from 'foldkit-form'
 import { Declared } from 'foldkit-form/metakit'
-import { Expr, Ord } from 'metakit'
-import { CalendarDay, Money } from 'metakit/domain'
+import { Expr, Ord } from '@doeixd/metakit'
+import { CalendarDay, Money } from '@doeixd/metakit/domain'
 import { DeclaredView } from '../src/declared.js'
 
-const Usd = Money.make('USD')
+export const Usd = Money.make('USD')
 
 /** Two days that must come in order, and an amount between a cent and 10,000.00. */
 export const StayInput = Schema.Struct({
@@ -17,7 +17,7 @@ export const StayInput = Schema.Struct({
   ),
   deposit: Usd.pipe(
     Expr.refine($ =>
-      Expr.all(Money.gt($, Money.minor('USD', 0)), Money.lte($, Money.minor('USD', 1_000_000))),
+      Expr.all(Money.gt($, Money.minor(Usd, 0)), Money.lte($, Money.minor(Usd, 1_000_000))),
     ),
   ),
   note: Schema.String,

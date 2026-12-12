@@ -37,6 +37,10 @@ pnpm add foldkit-mirror
 
 `foldkit` and `effect` are peer dependencies; `foldkit-surface` comes with the package.
 
+Import `urlMirror` or `cookieMirror` by name when your application uses those
+mirrors. They are the same functions as `Mirror.url` and `Mirror.cookie`, and
+direct imports let the bundler drop the unused constructors.
+
 ## A first URL mirror: keep a filter in the URL
 
 This mirrors `filter` and `page` into the query string, omitting fields still at their defaults and reading a URL back into the `Model`:

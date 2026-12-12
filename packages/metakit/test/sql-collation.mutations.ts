@@ -10,8 +10,8 @@ export default [
     name: 'text ordering leaves the column collation in force',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: '        : q`(${left} COLLATE BINARY ${operator} ${right})`,',
+        file: '../src/sqlBuilders.ts',
+        find: '        : q`(${left}${sqliteCollation(ctx.dialect)} ${operator} ${right})`,',
         replace: '        : q`(${left} ${operator} ${right})`,',
       },
     ],
@@ -21,13 +21,9 @@ export default [
     name: 'text equality leaves the column collation in force',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: `      both(args, ctx, (left, right) =>
-        text && ctx.dialect === 'sqlite'
-          ? q\`(\${left} COLLATE BINARY \${operator(ctx.dialect)} \${right})\`
-          : q\`(\${left} \${operator(ctx.dialect)} \${right})\`,`,
-        replace: `      both(args, ctx, (left, right) =>
-        q\`(\${left} \${operator(ctx.dialect)} \${right})\`,`,
+        file: '../src/sqlBuilders.ts',
+        find: '        const cmp = q`(${left}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${right})`',
+        replace: '        const cmp = q`(${left} ${operator(ctx.dialect)} ${right})`',
       },
     ],
     tests,
@@ -36,14 +32,9 @@ export default [
     name: 'text membership leaves the column collation in force',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: `      const target =
-        ctx.dialect === 'sqlite' && needleKind(args[0]!) === 'text'
-          ? q\`\${needle} COLLATE BINARY\`
-          : needle
-      const present = candidates.filter(item => item !== null && item !== undefined)`,
-        replace: `      const target = needle
-      const present = candidates.filter(item => item !== null && item !== undefined)`,
+        file: '../src/sqlOperators.ts',
+        find: "        const target = withSqliteBinary(ctx.dialect, needle, needleKind(args[0]!) === 'text')",
+        replace: '        const target = needle',
       },
     ],
     tests,
@@ -53,11 +44,8 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: `            const target =
-              ctx.dialect === 'sqlite' && needleKind(on) === 'text'
-                ? q\`(\${rawTarget} COLLATE BINARY)\`
-                : rawTarget`,
-        replace: '            const target = rawTarget',
+        find: 'const target = matchTarget(ctx, on, rawTarget)',
+        replace: 'const target = rawTarget',
       },
     ],
     tests,
@@ -66,8 +54,8 @@ export default [
     name: 'startsWith leaves the column collation in force',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: '        : q`(substr(${s}, 1, length(${prefix})) COLLATE BINARY = ${prefix})`,',
+        file: '../src/sqlOperators.ts',
+        find: '        : q`(substr(${s}, 1, length(${prefix}))${sqliteCollation(ctx.dialect)} = ${prefix})`,',
         replace: '        : q`(substr(${s}, 1, length(${prefix})) = ${prefix})`,',
       },
     ],

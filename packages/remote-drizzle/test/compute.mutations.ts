@@ -12,7 +12,7 @@ const remoteTests = [
 ]
 const writerFile = '../src/index.ts'
 const server = '../../remote-server/src/index.ts'
-const guard = '../../guard/src/server.ts'
+const guard = '../../guard/src/serverMembers.ts'
 const edit = (name: string, file: string, find: string, replace: string, tests: Array<string>) => ({
   name,
   edits: [{ file, find, replace }],
@@ -73,29 +73,36 @@ export default [
   edit(
     'commuting writes skip SQL implementation lookup',
     writerFile,
-    'binding.operators.sql.has(operator) &&',
+    '      !binding.operators.sql.has(operator) ||',
     '',
     drizzleTests,
   ),
   edit(
     'commuting writes skip memory implementation lookup',
     writerFile,
-    'binding.operators.memory.has(operator) &&',
+    '      !binding.operators.memory.has(operator) ||',
     '',
     drizzleTests,
   ),
   edit(
     'commuting writes skip the commutativity claim',
     writerFile,
-    'operator.claims.commutative === true &&',
+    "      RewritePolicy.applies(options.rewritePolicy, op, 'commutative') &&",
     '',
     drizzleTests,
   ),
   edit(
     'commuting writes accept conditional associativity',
     writerFile,
-    'operator.claims.associative === true',
-    'operator.claims.associative !== undefined',
+    '      operator.claims.associative !== true',
+    '      operator.claims.associative === undefined',
+    drizzleTests,
+  ),
+  edit(
+    'commuting writes read the claims with no policy (K29)',
+    writerFile,
+    "      RewritePolicy.applies(options.rewritePolicy, op, 'commutative') &&\n      RewritePolicy.applies(options.rewritePolicy, op, 'associative')",
+    '      op.claims.commutative === true && op.claims.associative === true',
     drizzleTests,
   ),
   {
@@ -180,7 +187,7 @@ export default [
   edit(
     'a computed member needs no Update rule',
     guard,
-    '            ...Object.keys(context.assignments),\n',
+    '          ...Object.keys(context.assignments),\n',
     '',
     guardTests,
   ),
@@ -194,7 +201,7 @@ export default [
   edit(
     'an assignment over a hidden member passes validate',
     guard,
-    '              ...computed,\n',
+    '            ...computed,\n',
     '',
     ['packages/guard/test/write.test.ts'],
   ),

@@ -1,8 +1,8 @@
 import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr, Relation, Write } from 'foldkit-entity'
 import { Laws } from 'foldkit-entity/laws'
-import { Verdict } from 'metakit'
-import * as Prove from 'metakit/prove'
+import { Verdict } from '@doeixd/metakit'
+import * as Prove from '@doeixd/metakit/prove'
 import { expect, it } from 'vitest'
 import { GuardCheck } from '../src/check.js'
 import { Guards } from '../src/index.js'
@@ -36,7 +36,9 @@ it('uses state invariants for implication and detects unreachable updates separa
 it('finds the allowed update whose member is hidden, with a valid boundary witness', async () => {
   const leaky = Ledger.pipe(Guards.attach(G, { members: { limit: { Read: [G.positive] } } }))
   const { definition } = GuardCheck.policy(leaky, 'limit')
-  const verdict = await Effect.runPromise(Prove.policyImplies(definition, 'Update', 'Read'))
+  const verdict = await Effect.runPromise(
+    Prove.policyImplies(definition, definition.rules.Update, definition.rules.Read),
+  )
   expect(Verdict.isFalse(verdict) && Option.getOrUndefined(verdict.witness)?.['row.limit']).toBe(0)
 })
 
@@ -45,7 +47,11 @@ it('keeps a server-only principal decision independent for each interaction', as
   const { definition, implication } = GuardCheck.policy(guarded, 'limit')
   expect(Verdict.isUnknown(implication)).toBe(true)
   expect(
-    Verdict.isUnknown(await Effect.runPromise(Prove.policyImplies(definition, 'Update', 'Read'))),
+    Verdict.isUnknown(
+      await Effect.runPromise(
+        Prove.policyImplies(definition, definition.rules.Update, definition.rules.Read),
+      ),
+    ),
   ).toBe(true)
 })
 
@@ -122,7 +128,11 @@ it.each([
   )
   expect(Verdict.isUnknown(implication)).toBe(true)
   expect(
-    Verdict.isUnknown(await Effect.runPromise(Prove.policyImplies(definition, 'Update', 'Read'))),
+    Verdict.isUnknown(
+      await Effect.runPromise(
+        Prove.policyImplies(definition, definition.rules.Update, definition.rules.Read),
+      ),
+    ),
   ).toBe(true)
 })
 
@@ -142,7 +152,11 @@ it('keeps a rule that reads another row independent for each interaction', async
   const reaching = Doc.pipe(Guards.attach(D, { row: { Update: [D.inAcme], Read: [D.inAcme] } }))
   const { definition } = GuardCheck.policy(reaching, 'rank')
   expect(
-    Verdict.isUnknown(await Effect.runPromise(Prove.policyImplies(definition, 'Update', 'Read'))),
+    Verdict.isUnknown(
+      await Effect.runPromise(
+        Prove.policyImplies(definition, definition.rules.Update, definition.rules.Read),
+      ),
+    ),
   ).toBe(true)
 })
 
@@ -169,7 +183,11 @@ it('leaves a surface without rules to the set: closed, no one updates and no one
   const { definition, implication } = GuardCheck.policy(unreadable, 'limit')
   expect(Verdict.isTrue(implication)).toBe(false)
   expect(
-    Verdict.isFalse(await Effect.runPromise(Prove.policyImplies(definition, 'Update', 'Read'))),
+    Verdict.isFalse(
+      await Effect.runPromise(
+        Prove.policyImplies(definition, definition.rules.Update, definition.rules.Read),
+      ),
+    ),
   ).toBe(true)
 })
 

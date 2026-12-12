@@ -13,7 +13,7 @@
  * a path built at run time, since entity's project does not include them.
  */
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
-import { Node, Transition } from 'metakit'
+import { Node, Transition } from '@doeixd/metakit'
 import { describe, expect, it, vi } from 'vitest'
 import { matchContext, type ViewerPathExpr } from '../src/context.js'
 import { dependenciesOf } from '../src/index.js'
@@ -76,6 +76,7 @@ for (const example of EXAMPLES) {
 
 const { Held, Operators, Write, evaluate, QueryEvaluateError } = await import('../src/index.js')
 const { foreignOf, readingOf } = await import('../src/reading.js')
+const { oneRelations } = await import('../src/rows.js')
 const { suppliedOf, transitionOf } = await import('../src/writeTransition.js')
 await import('./optionalKeysFixture.js')
 
@@ -246,6 +247,11 @@ const compareWrite = (write: AnyWrite, seed: number): void => {
       copied !== undefined && Object.hasOwn(encodedInput, copied) && rng() < 0.6
         ? encodedInput[copied]
         : sampleOf(SchemaAST.toEncoded(field.schema.ast), rng, pools)
+  }
+  // A stored row holds every link column too, as the transition's state Schema has it.
+  for (const relation of oneRelations(entity)) {
+    const stored = relation.optional ? Schema.NullOr(Schema.String) : Schema.String
+    row[relation.key] = sampleOf(stored.ast, rng, pools)
   }
 
   // What the write's context gives, read once.

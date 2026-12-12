@@ -2,7 +2,7 @@
  * A dynamically served page's head (`SSR.entry`, `SSR.headed`, `SSR.hydrate`),
  * broken in turn: `pnpm mutate packages/ssr/test/head.mutations.ts`.
  */
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const client = '../src/client.ts'
 const entry = 'packages/ssr/test/entry.test.ts'
 const head = 'packages/ssr/test/head.test.ts'

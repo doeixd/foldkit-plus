@@ -4,33 +4,156 @@
  * environment holds it whole.
  */
 import { Option, SchemaAST } from 'effect'
+import * as Node from '../node.js'
+import { readHeld } from '../nodeText.js'
 import * as Path from '../path.js'
-import { present } from './kind.js'
+import { readerAst } from '../pathSchema.js'
+import { isHeldList, rowAtSegment } from '../pathStore.js'
+import { isPlainObject } from '../plain.js'
+import { normalizeRead } from './eval.js'
+import { present } from '../schemaAdmits.js'
 
-const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
+const structWhole = (
+  value: Readonly<Record<string, unknown>>,
+  struct: SchemaAST.Objects,
+): boolean =>
+  // A Record declares no keys, so no partial value can be known to hold them all.
+  struct.indexSignatures.length === 0 &&
+  struct.propertySignatures.every(property => {
+    if (typeof property.name !== 'string') return false
+    const held = Object.hasOwn(value, property.name) ? value[property.name] : undefined
+    return held !== undefined && isWhole(held, Option.some(property.type))
+  })
+
+const narrowsToVariant = (
+  value: Readonly<Record<string, unknown>>,
+  structs: ReadonlyArray<SchemaAST.Objects>,
+): Option.Option<SchemaAST.Objects> => {
+  const compatible = structs.filter(struct =>
+    struct.propertySignatures.every(property => {
+      if (typeof property.name !== 'string') return true
+      if (!SchemaAST.isLiteral(property.type)) return true
+      if (!Object.hasOwn(value, property.name)) return true
+      return value[property.name] === property.type.literal
+    }),
+  )
+  if (compatible.length !== 1) return Option.none()
+  const only = compatible[0]!
+  const pinnedByLiteral = only.propertySignatures.some(
+    property =>
+      typeof property.name === 'string' &&
+      SchemaAST.isLiteral(property.type) &&
+      Object.hasOwn(value, property.name) &&
+      value[property.name] === property.type.literal,
+  )
+  return pinnedByLiteral ? Option.some(only) : Option.none()
+}
+
+const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
+  let current = ast
+  const seen = new Set<SchemaAST.AST>()
+  while (SchemaAST.isSuspend(current) && !seen.has(current)) {
+    seen.add(current)
+    current = current.thunk()
+  }
+  return current
+}
+
+/** Whether `ast` is an open/opaque member we cannot see into (Unknown, Any, Object, unknown Declaration, or cyclic Suspend). */
+const isOpaqueMember = (ast: SchemaAST.AST): boolean => {
+  let current = ast
+  const seen = new Set<SchemaAST.AST>()
+  while (SchemaAST.isSuspend(current)) {
+    if (seen.has(current)) return true
+    seen.add(current)
+    current = current.thunk()
+  }
+  return (
+    SchemaAST.isUnknown(current) ||
+    SchemaAST.isAny(current) ||
+    SchemaAST.isObjectKeyword(current) ||
+    SchemaAST.isDeclaration(current)
+  )
+}
+
+/** The Schema of a list's element by its index, where `ast` describes one list and no opaque union member. */
+const elementAsts = (
+  ast: Option.Option<SchemaAST.AST>,
+): ((index: number) => Option.Option<SchemaAST.AST>) => {
+  const members = Option.match(ast, {
+    onNone: () => [],
+    onSome: list => present(list).map(readerAst),
+  })
+  if (members.some(isOpaqueMember)) return () => Option.none()
+  const lists = members.map(unwrapSuspend).filter(SchemaAST.isArrays)
+  if (lists.length !== 1) return () => Option.none()
+  const { elements, rest } = lists[0]!
+  const after = rest.length === 1 ? Option.some(rest[0]!) : Option.none()
+  return index => (index < elements.length ? Option.some(elements[index]!) : after)
+}
+
+const relatedPrefix = Node.relatedSegment('')
+
+/**
+ * Whether every set of related rows `row` holds (`{ rows, whole }` under a
+ * `<relation>` key, which its Schema does not declare) is held whole: both
+ * keys present and each row whole. No Schema describes a related row here,
+ * so one that is a plain object is never known whole; a fold over them reads
+ * the slot itself (`partialRows`), judging each row by its body's reads.
+ */
+const relatedWhole = (row: Readonly<Record<string, unknown>>): boolean =>
+  Object.keys(row).every(key => {
+    if (!key.startsWith(relatedPrefix) || row[key] === undefined) return true
+    const slot = row[key]
+    return (
+      isPlainObject(slot) &&
+      Array.isArray(slot['rows']) &&
+      slot['whole'] === true &&
+      isWhole(slot['rows'], Option.none())
+    )
+  })
+
+const listWhole = (rows: ReadonlyArray<unknown>, ast: Option.Option<SchemaAST.AST>): boolean => {
+  const elementAt = elementAsts(ast)
+  for (let index = 0; index < rows.length; index++) {
+    if (!Object.hasOwn(rows, index) || !isWhole(rows[index], elementAt(index))) return false
+  }
+  return true
 }
 
 /**
  * Whether `value` is all of what `ast` describes. A partial environment may
  * hold some of a struct's fields, so a plain object is whole only against a
- * struct Schema whose every required key it holds; with no Schema to compare
- * it to, it may be a part and the read stays unknown.
+ * struct Schema (or a tagged-union variant pinned by its literal tag) whose
+ * every declared key it holds. A missing optional key still leaves the read
+ * open to a completion that supplies it. A list, `Option`, `Keyed` list, or
+ * `Set` is whole only where each of its held values is: data decoded from the
+ * wire may hold an element in part.
  */
 const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>): boolean => {
+  if (value === null || typeof value !== 'object') return true
+  const unwrapped = Path.readable(value)
+  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast)
+  if (Array.isArray(value)) return listWhole(value, ast)
+  if (isHeldList(value)) return listWhole(value.toArray(), ast)
+  if (value instanceof Set) {
+    const elementAt = elementAsts(ast)
+    for (const element of value) {
+      if (!isWhole(element, elementAt(0))) return false
+    }
+    return true
+  }
   if (!isPlainObject(value)) return true
+  if (!relatedWhole(value)) return false
   if (Option.isNone(ast)) return false
-  const structs = present(ast.value).filter(SchemaAST.isObjects)
-  if (structs.length !== 1) return false
-  return structs[0]!.propertySignatures.every(property => {
-    if (typeof property.name !== 'string') return false
-    const held = Object.hasOwn(value, property.name) ? value[property.name] : undefined
-    return held === undefined
-      ? SchemaAST.isOptional(property.type)
-      : isWhole(held, Option.some(property.type))
-  })
+  const members = present(ast.value).map(readerAst)
+  if (members.some(isOpaqueMember)) return false
+  const structs = members.map(unwrapSuspend).filter(SchemaAST.isObjects)
+  if (structs.length === 1) return structWhole(value, structs[0]!)
+  if (structs.length > 1) {
+    return Option.exists(narrowsToVariant(value, structs), struct => structWhole(value, struct))
+  }
+  return false
 }
 
 /**
@@ -49,6 +172,12 @@ export const lookupPartial = (
     current = Path.readable(current)
     // A none is a value: what is read through it is null.
     if (current === null) return Option.some(null)
+    if (isHeldList(current)) {
+      const row = rowAtSegment(current, segment)
+      if (Option.isNone(row)) return Option.some(null)
+      current = row.value
+      continue
+    }
     if (current === undefined || typeof current !== 'object' || !Object.hasOwn(current, segment)) {
       return Option.none()
     }
@@ -58,5 +187,20 @@ export const lookupPartial = (
   }
   current = Path.readable(current)
   if (current === undefined) return Option.none()
-  return raw || isWhole(current, ast) ? Option.some(current) : Option.none()
+  return raw || isWhole(current, ast)
+    ? Option.some(raw ? normalizeRead(current) : readHeld(current))
+    : Option.none()
+}
+
+const readPartial = (partial: unknown, path: Node.PathNode): Option.Option<unknown> =>
+  path.bound === undefined
+    ? lookupPartial(partial, path.segments, path.ast)
+    : Option.flatMap(Node.held(partial, path.bound), element =>
+        lookupPartial(element, path.segments, path.ast),
+      )
+
+/** The value `partial` holds whole where `path` reads: of the element its binder holds, for a bound read. */
+export const lookupRead = (partial: unknown, path: Node.PathNode): Option.Option<unknown> => {
+  const found = readPartial(partial, path)
+  return path.set === undefined ? found : Option.map(found, path.set.read)
 }

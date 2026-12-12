@@ -20,7 +20,6 @@ import {
   Duration,
   Effect,
   Option,
-  Predicate,
   Queue,
   Result,
   Schema,
@@ -54,6 +53,7 @@ import {
   UnsupportedMessageVersionError,
 } from './errors.js'
 import type { DefinedSync, MsgOf, ServerMsgOf } from './make.js'
+import { messageTag, tagOf } from './messageTags.js'
 import {
   SERVER_REPLICA_PREFIX,
   writtenEnvelope,
@@ -120,17 +120,11 @@ const handlers = new WeakMap<Reaction<unknown, unknown>, Handler>()
 
 type AnySync = DefinedSync<any, any, any, any, any, any, any>
 
-const tagOf = (message: unknown): Option.Option<string> =>
-  Predicate.hasProperty(message, '_tag') && typeof message._tag === 'string'
-    ? Option.some(message._tag)
-    : Option.none()
-
 const tagsOf = (constructors: ReadonlyArray<unknown>): ReadonlySet<string> =>
   new Set(
     constructors.flatMap(constructor => {
-      const literal = (constructor as { fields?: { _tag?: { ast?: { literal?: unknown } } } })
-        .fields?._tag?.ast?.literal
-      return typeof literal === 'string' ? [literal] : []
+      const tag = messageTag(constructor)
+      return tag === undefined ? [] : [tag]
     }),
   )
 

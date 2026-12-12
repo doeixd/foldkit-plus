@@ -354,7 +354,7 @@ const Restock = Write.update(
   `Computation.Call` carries no collation: text a collation compares arrives as a call of `text.lowerAscii`.
 - **`transitionOf(write)` (`foldkit-entity/transition`)** is a declared write as a metakit `Transition` over
   `{ present, row }`: a set, link or context value is `set`, an increment `add` (a decrement adds the amount
-  negated), an insert sets `present` to true and a delete to false, so the checker, `Transition.commutes` and
+  negated), an insert sets `present` to true and a delete to false, so the checker, `commutes` (`@doeixd/metakit/pairs`) and
   the graph read it; `suppliedOf(write, by, read)` gives the `viewer` and `now` it is run with. Not in the
   main entry, so a page that binds writes does not carry it.
 - **An invariant's lifecycle is what it reads.** `after` only: a state invariant, judged on every create
@@ -764,7 +764,7 @@ Expr.path(Feed.Post.relations.author,
   list orders by one.
 - `evaluate` (one plain row) refuses a path or an exists. `Judge.query(body,
   input, row)` reads a `HeldRow` (`Held.rows(tables)` over plain records) and
-  answers a metakit `Verdict` (read with `Verdict.match` from `metakit`): `True` or `False`
+  answers a metakit `Verdict` (read with `Verdict.match` from `@doeixd/metakit`): `True` or `False`
   (SQL's answer), or `Unknown` with why, when the
   answer rests on a field or row the holder lacks or may not see, or an operator
   only the server runs. SQL's null is `False`; `Judge.query`'s `False` carries no witness, where

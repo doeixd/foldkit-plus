@@ -7,6 +7,7 @@
  * shared is never decided here: `foldkit-remote-server` proves a read public.
  */
 import { Clock, Context, Data, Duration, Effect, Option } from 'effect'
+import * as CacheStoreMembers from './cacheStoreMembers.js'
 
 /** How long an answer stays fresh. */
 export interface CachePolicy {
@@ -121,7 +122,7 @@ const tagIndex = (limit: number) => {
 }
 
 /** A store in this process's memory, holding at most `limit` answers. */
-const memory = (options: { readonly limit?: number | undefined } = {}) => {
+export const memory = (options: { readonly limit?: number | undefined } = {}) => {
   const limit = options.limit ?? 1000
   const entries = new Map<string, { readonly body: string; readonly expires: number }>()
   const index = tagIndex(limit * 16)
@@ -162,7 +163,7 @@ const memory = (options: { readonly limit?: number | undefined } = {}) => {
  * alone: a write purges what this isolate stored, and another isolate's or
  * another data centre's copy stays until its `maxAge`.
  */
-const workers = (cache: WorkersCache): CacheStore => {
+export const workers = (cache: WorkersCache): CacheStore => {
   const index = tagIndex(16_000)
   return {
     match: key =>
@@ -221,12 +222,12 @@ const KV_ASKED_ONCE = 10_000
  * read's answer carries no age, so the browser would take a stale one as
  * fresh, and read the same one again.
  */
-function kv(namespace: WorkersKv, options?: { readonly keep?: undefined }): CacheStore
-function kv(
+export function kv(namespace: WorkersKv, options?: { readonly keep?: undefined }): CacheStore
+export function kv(
   namespace: WorkersKv,
   options: { readonly keep?: Duration.Input | undefined },
 ): PageCacheStore
-function kv(
+export function kv(
   namespace: WorkersKv,
   options: { readonly keep?: Duration.Input | undefined } = {},
 ): PageCacheStore {
@@ -306,16 +307,4 @@ export const PageReads = Context.Reference<Option.Option<(read: CachedRead) => v
   { defaultValue: () => Option.none() },
 )
 
-export const CacheStore = {
-  /** A store in this process's memory: for Node, a dev server and tests. */
-  memory,
-
-  /** A store over a Workers `Cache` (`caches.default`). */
-  workers,
-
-  /**
-   * A store over a Workers KV namespace, kept across isolates, writing an
-   * answer on its second ask and failing open.
-   */
-  kv,
-}
+export { CacheStoreMembers as CacheStore }

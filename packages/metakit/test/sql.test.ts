@@ -1,8 +1,9 @@
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Eq, Expr, Null, Num, Ord, Transition } from 'metakit'
-import * as Sql from 'metakit/sql'
+import { Eq, Expr, Opt, Num, Ord, Transition } from '@doeixd/metakit'
+import * as Sql from '@doeixd/metakit/sql'
+import { expectRefusedNode, reasonOf } from './support/refusal.js'
 
 const Account = Schema.Struct({
   id: Schema.String,
@@ -51,7 +52,7 @@ let db: PGlite
 beforeAll(async () => {
   db = new PGlite()
   const check = Sql.toCheck(Account)
-  if (Result.isFailure(check)) throw new Error(check.failure.reason)
+  if (Result.isFailure(check)) throw new Error(check.failure.message)
   await db.exec(`
     CREATE TABLE "accounts" (
       "id" TEXT PRIMARY KEY,
@@ -138,7 +139,7 @@ describe('metakit/sql against PGlite', () => {
 
     // Derived helpers (clamp, abs, between, isNotNull) lower automatically to SQL CASE WHEN
     const DerivedWhere = Expr.in({ row: Account }, ({ row }) =>
-      Expr.all(Null.isNotNull(row.note), Ord.between(Num.clamp(row.balance, 0, 100), 10, 100)),
+      Expr.all(Opt.isSome(row.note), Ord.between(Num.clamp(row.balance, 0, 100), 10, 100)),
     )
     const whereDerived = Sql.toWhere(DerivedWhere)
     expect(Result.isSuccess(whereDerived)).toBe(true)
@@ -157,7 +158,7 @@ describe('metakit/sql against PGlite', () => {
       Withdraw,
       { amount: 30 },
       {
-        whereId: { column: 'id', value: 'u1' },
+        whereId: { field: state => state.id, value: 'u1' },
       },
     )
     expect(Result.isSuccess(updOk)).toBe(true)
@@ -177,7 +178,7 @@ describe('metakit/sql against PGlite', () => {
       Withdraw,
       { amount: 60 },
       {
-        whereId: { column: 'id', value: 'u1' },
+        whereId: { field: state => state.id, value: 'u1' },
       },
     )
     expect(Result.isSuccess(updRefused)).toBe(true)
@@ -187,13 +188,20 @@ describe('metakit/sql against PGlite', () => {
     expect(r2.affectedRows).toBe(0)
   })
 
-  it('refuses Opaque expressions with SqlUnsupportedError', () => {
+  it('refuses Opaque expressions with LowerUnsupportedError', () => {
     const Op = Expr.in({ row: Account }, () => Expr.opaque({ name: 'custom' }, () => true))
     const res = Sql.toWhere(Op)
-    expect(Result.isFailure(res)).toBe(true)
+    expectRefusedNode(res, Op.node)
     if (Result.isFailure(res)) {
-      expect(res.failure._tag).toBe('SqlUnsupportedError')
-      expect(res.failure.reason).toContain('custom')
+      expect(res.failure._tag).toBe('LowerUnsupportedError')
+      expect(res.failure.message).toContain('custom')
+    }
+    // As a value it meets no operand check first, so the lowering names the term itself.
+    const value = Sql.toValue(Op)
+    expectRefusedNode(value, Op.node)
+    if (Result.isFailure(value)) {
+      expect(value.failure._tag).toBe('LowerUnsupportedError')
+      expect(reasonOf(value)).toBe('cannot lower opaque term "custom" to SQL')
     }
   })
 
@@ -246,7 +254,7 @@ describe('metakit/sql against PGlite', () => {
         Eq.is(Expr.match(row.status, { open: 1, frozen: 0 }), 1),
       ),
       Expr.in({ row: Account }, ({ row }) =>
-        Expr.implies(Null.isNull(row.note), Ord.lte(row.reserved, 20)),
+        Expr.implies(Opt.isNone(row.note), Ord.lte(row.reserved, 20)),
       ),
     ]
 

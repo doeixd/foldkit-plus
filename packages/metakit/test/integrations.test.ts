@@ -4,11 +4,11 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { integer, pgTable, text } from 'drizzle-orm/pg-core'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Eq, Expr, Num, Ord, Transition, Verdict } from 'metakit'
-import { CalendarDay, Money, OrderedEnum } from 'metakit/domain'
-import * as Drizzle from 'metakit/drizzle'
-import * as Inspect from 'metakit/inspect'
-import * as Machine from 'metakit/machine'
+import { Eq, Expr, Num, Ord, Transition, Verdict } from '@doeixd/metakit'
+import { CalendarDay, Money, OrderedEnum } from '@doeixd/metakit/domain'
+import * as Drizzle from '@doeixd/metakit/drizzle'
+import * as Inspect from '@doeixd/metakit/inspect'
+import * as Machine from '@doeixd/metakit/machine'
 
 const accountsTable = pgTable('accounts', {
   id: text('id').primaryKey(),
@@ -139,15 +139,17 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
   })
 
   it('uses the registered withdrawal for admission and message construction', () => {
-    const withdraw = Machine.intent(AccountMachine, 'Withdraw')
+    const withdraw = Machine.intent(AccountMachine.transitions.Withdraw)
     const open: Account = { id: 'u1', balance: 100, reserved: 20, status: 'open' }
     const frozen: Account = { ...open, status: 'frozen' }
     expect(Verdict.isUnknown(withdraw.can({ state: open }))).toBe(true)
     expect(Verdict.isFalse(withdraw.can({ state: frozen }))).toBe(true)
     const message = withdraw.message({ amount: 25 })
     expect(message).toEqual({ _tag: 'Withdraw', input: { amount: 25 } })
-    expect(Result.getOrThrow(AccountMachine.dispatch(open, message)).state.balance).toBe(75)
-    expect(Result.isFailure(AccountMachine.dispatch(frozen, message))).toBe(true)
+    expect(Result.getOrThrow(Machine.dispatch(AccountMachine, open, message)).state.balance).toBe(
+      75,
+    )
+    expect(Result.isFailure(Machine.dispatch(AccountMachine, frozen, message))).toBe(true)
   })
 
   it('judges supplied facts independently of the client intent', () => {
@@ -159,22 +161,15 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
       apply: ({ state, input }) => [Transition.add(state.reserved, input.amount)],
     })
     const machine = Machine.make({ state: Account, transitions: { Approve } })
-    const approve = Machine.intent(machine, 'Approve')
+    const approve = Machine.intent(machine.transitions.Approve)
     const input = { amount: 5 }
     expect(Verdict.isUnknown(approve.can({ input }))).toBe(true)
     expect(Verdict.isTrue(approve.can({ input, supplied: { threshold: 5 } }))).toBe(true)
-    expect(
-      Verdict.isFalse(
-        Machine.canDispatch(machine, 'Approve', {
-          input,
-          supplied: { threshold: 4 },
-        }),
-      ),
-    ).toBe(true)
+    expect(Verdict.isFalse(approve.can({ input, supplied: { threshold: 4 } }))).toBe(true)
     const message = approve.message(input)
     expect(message).toEqual({ _tag: 'Approve', input })
     const open: Account = { id: 'u1', balance: 100, reserved: 20, status: 'open' }
-    const applied = machine.dispatch(open, { ...message, supplied: { threshold: 5 } })
+    const applied = Machine.dispatch(machine, open, message, { supplied: { threshold: 5 } })
     expect(Result.getOrThrow(applied).state.reserved).toBe(25)
   })
 
@@ -194,13 +189,18 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
     })
     expect(
       Verdict.isTrue(
-        Machine.canDispatch(AccountMachine, 'Withdraw', { state: open, input: { amount: 50 } }),
+        Machine.intent(AccountMachine.transitions.Withdraw).can({
+          state: open,
+          input: { amount: 50 },
+        }),
       ),
     ).toBe(true)
 
-    expect(AccountMachine.footprints.Freeze.writes).toEqual([['status']])
+    expect(Transition.footprint(AccountMachine.transitions.Freeze).writes.must).toEqual([
+      ['state', 'status'],
+    ])
 
-    const [next, emitted] = AccountMachine.update(open, {
+    const [next, emitted] = Machine.update(AccountMachine, open, {
       _tag: 'Withdraw',
       input: { amount: 25 },
     })
@@ -208,7 +208,7 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
     expect(emitted).toEqual([{ _tag: 'Debited', id: 'u1', amount: 25 }])
 
     // Refused update returns the exact same state reference
-    const [same, noEmit] = AccountMachine.update(frozen, {
+    const [same, noEmit] = Machine.update(AccountMachine, frozen, {
       _tag: 'Withdraw',
       input: { amount: 10 },
     })
@@ -225,15 +225,9 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
       const stray = { _tag: tag, input: {} } as unknown as Machine.MessageOf<
         typeof AccountMachine.transitions
       >
-      const refused = AccountMachine.dispatch(open, stray)
+      const refused = Machine.dispatch(AccountMachine, open, stray)
       expect(Result.isFailure(refused) && refused.failure.reason).toBe(`unknown message "${tag}"`)
-      expect(AccountMachine.update(open, stray)[0]).toBe(open)
-      expect(
-        Verdict.isFalse(Machine.canDispatch(AccountMachine, tag as 'Withdraw', { state: open })),
-      ).toBe(true)
-      expect(() => Machine.intent(AccountMachine, tag as 'Withdraw')).toThrow(
-        `unknown message "${tag}"`,
-      )
+      expect(Machine.update(AccountMachine, open, stray)[0]).toBe(open)
     },
   )
 })
@@ -241,12 +235,14 @@ describe('Phase 3: metakit/machine (TEA / Sync host)', () => {
 describe('Phase 4: metakit/inspect (Forms & Agent JSON Schema)', () => {
   it('extracts field specs, Expr.refine bounds, domain metadata, and JSON Schema', () => {
     const OrderStatus = OrderedEnum.make(['draft', 'paid'] as const)
+    const Usd = Money.make('USD')
+    const NonNegUsd = Usd.pipe(Expr.refine($ => Money.gte($, Money.minor(Usd, 0))))
     const Invoice = Schema.Struct({
-      amount: Money.make('USD'),
+      amount: NonNegUsd,
       dueDate: CalendarDay.schema,
       status: OrderStatus.schema,
       memo: Schema.NullOr(Schema.String),
-    }).pipe(Expr.refine($ => Money.gte($.amount, Money.minor('USD', 0))))
+    })
 
     const specs = Inspect.fieldSpecs(Invoice)
     const amountSpec = specs.find(s => s.name === 'amount')!
@@ -257,15 +253,20 @@ describe('Phase 4: metakit/inspect (Forms & Agent JSON Schema)', () => {
       readonly properties: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     }
     expect(json.properties['amount']!['minimum']).toBe(0)
-    expect(json.properties['dueDate']).toEqual({
+    expect(json.properties['amount']!['x-metakit-domain']).toEqual({
+      kind: 'money',
+      currency: 'USD',
+      scale: 2,
+    })
+    expect(json.properties['dueDate']).toMatchObject({
       type: 'integer',
       'x-metakit-domain': { kind: 'calendarDay' },
     })
     expect(json.properties['status']!['enum']).toEqual(['draft', 'paid'])
-    expect(json.properties['memo']!['type']).toEqual(['string', 'null'])
+    expect(json.properties['memo']).toEqual({ anyOf: [{ type: 'string' }, { type: 'null' }] })
   })
 
-  it('lists null among a nullable enum, which JSON Schema checks beside its type', () => {
+  it('represents a nullable enum with anyOf in JSON Schema Draft 2020-12', () => {
     const Ticket = Schema.Struct({
       priority: Schema.NullOr(Schema.Literals(['low', 'high'])),
       state: Schema.Literals(['open', 'done']),
@@ -274,9 +275,27 @@ describe('Phase 4: metakit/inspect (Forms & Agent JSON Schema)', () => {
       readonly properties: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     }
     expect(json.properties['priority']).toEqual({
-      type: ['string', 'null'],
-      enum: ['low', 'high', null],
+      anyOf: [{ type: 'string', enum: ['low', 'high'] }, { type: 'null' }],
     })
     expect(json.properties['state']).toEqual({ type: 'string', enum: ['open', 'done'] })
+  })
+
+  it('reads a nullable enum as an enum that holds null, and a plain one as not nullable', () => {
+    const [priority, state] = Inspect.fieldSpecs(
+      Schema.Struct({
+        priority: Schema.NullOr(Schema.Literals(['low', 'high'])),
+        state: Schema.Literals(['open', 'done']),
+      }),
+    )
+    expect(priority).toMatchObject({
+      kind: 'enum',
+      nullable: true,
+      literals: Option.some(['low', 'high']),
+    })
+    expect(state).toMatchObject({
+      kind: 'enum',
+      nullable: false,
+      literals: Option.some(['open', 'done']),
+    })
   })
 })

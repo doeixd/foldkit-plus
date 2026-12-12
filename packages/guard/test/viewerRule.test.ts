@@ -19,6 +19,7 @@ import { bind } from 'foldkit-remote-drizzle'
 import { postgres } from 'foldkit-remote-drizzle/pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Condition, Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardDrizzle } from '../src/drizzle.js'
 
 postgres()
@@ -50,7 +51,7 @@ const G = Guards.declare(
   { key: user => user.id, unguarded: 'deny', viewer: Related.Member },
 )
 const Note = Related.Note.pipe(Guards.attach(G, { row: { Read: [G.inOrg], Update: [G.isAuthor] } }))
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 const ada = Option.some({ id: 'ada' })
 
 describe('a rule over Expr.viewer', () => {

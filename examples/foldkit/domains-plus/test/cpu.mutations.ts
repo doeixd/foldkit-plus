@@ -20,6 +20,8 @@ export default [
       },
     ],
     tests,
+    survives:
+      'example budgets are report-only until MetaKit UI (decided 2026-12-05); set EXAMPLE_BUDGETS=enforce to restore',
   },
   {
     name: 'every page spends a second more',
@@ -32,6 +34,8 @@ export default [
       },
     ],
     tests,
+    survives:
+      'example budgets are report-only until MetaKit UI (decided 2026-12-05); set EXAMPLE_BUDGETS=enforce to restore',
   },
   {
     name: 'no page is kept, so each is rendered again',
@@ -43,5 +47,7 @@ export default [
       },
     ],
     tests,
+    survives:
+      'example budgets are report-only until MetaKit UI (decided 2026-12-05); set EXAMPLE_BUDGETS=enforce to restore',
   },
 ]

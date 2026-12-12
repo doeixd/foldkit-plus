@@ -11,35 +11,35 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@effect/sql-sqlite-wasm": "4.1.4",
+    "@doeixd/metakit": "workspace:*",
+    "@effect/sql-sqlite-wasm": "4.2.0",
     "@effect/wa-sqlite": "0.1.2",
     "@foldkit/ui": "0.170.0",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-agent": "workspace:*",
     "foldkit-agent-webmcp": "workspace:*",
     "foldkit-bundle": "workspace:*",
     "foldkit-durable": "workspace:*",
     "foldkit-example-site": "workspace:*",
+    "foldkit-mirror": "workspace:*",
     "foldkit-mixins": "workspace:*",
     "foldkit-mixins-surface": "workspace:*",
     "foldkit-mixins-ui": "workspace:*",
-    "foldkit-mirror": "workspace:*",
     "foldkit-primitives": "workspace:*",
     "foldkit-surface": "workspace:*",
     "foldkit-sync": "workspace:*",
-    "metakit": "workspace:*",
-    "ws": "^8.22.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@effect/platform-browser": "4.2.0",
     "@foldkit/vite-plugin": "0.29.0",
-    "@effect/platform-browser": "4.1.4",
     "@types/jsdom": "30.0.0",
     "@types/ws": "^8.18.2",
-    "fake-indexeddb": "6.2.6",
+    "fake-indexeddb": "6.2.9",
     "jsdom": "30.1.3",
     "playwright": "^1.64.1",
     "typescript": "7.0.2",
-    "vite": "8.3.5"
+    "vite": "8.4.1"
   }
 }

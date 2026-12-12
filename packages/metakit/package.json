@@ -1,7 +1,7 @@
 {
-  "name": "metakit",
+  "name": "@doeixd/metakit",
   "version": "0.1.0",
-  "description": "Inspectable expressions and single-step transitions over Effect Schema: one rule read by evaluation, partial evaluation, SQL, interval/zone checks and Z3.",
+  "description": "A toolkit for building correct, declarative DSLs in TypeScript and Effect.",
   "keywords": [
     "effect",
     "schema",
@@ -31,6 +31,11 @@
       "foldkit-plus:source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./abstract": {
+      "foldkit-plus:source": "./src/abstract.ts",
+      "types": "./dist/abstract.d.ts",
+      "import": "./dist/abstract.js"
     },
     "./domain": {
       "foldkit-plus:source": "./src/domain.ts",
@@ -77,6 +82,46 @@
       "types": "./dist/interpreter.d.ts",
       "import": "./dist/interpreter.js"
     },
+    "./loadables": {
+      "foldkit-plus:source": "./src/loadables.ts",
+      "types": "./dist/loadables.d.ts",
+      "import": "./dist/loadables.js"
+    },
+    "./compile": {
+      "foldkit-plus:source": "./src/compile.ts",
+      "types": "./dist/compile.d.ts",
+      "import": "./dist/compile.js"
+    },
+    "./pass": {
+      "foldkit-plus:source": "./src/pass.ts",
+      "types": "./dist/pass.d.ts",
+      "import": "./dist/pass.js"
+    },
+    "./pass/laws": {
+      "foldkit-plus:source": "./src/passLaws.ts",
+      "types": "./dist/passLaws.d.ts",
+      "import": "./dist/passLaws.js"
+    },
+    "./lowered": {
+      "foldkit-plus:source": "./src/lowered.ts",
+      "types": "./dist/lowered.d.ts",
+      "import": "./dist/lowered.js"
+    },
+    "./lowered/structured": {
+      "foldkit-plus:source": "./src/loweredStructured.ts",
+      "types": "./dist/loweredStructured.d.ts",
+      "import": "./dist/loweredStructured.js"
+    },
+    "./lowered/observed": {
+      "foldkit-plus:source": "./src/loweredObserved.ts",
+      "types": "./dist/loweredObserved.d.ts",
+      "import": "./dist/loweredObserved.js"
+    },
+    "./vite": {
+      "foldkit-plus:source": "./src/vite.ts",
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js"
+    },
     "./graph": {
       "foldkit-plus:source": "./src/graph.ts",
       "types": "./dist/graph.d.ts",
@@ -117,6 +162,11 @@
       "types": "./dist/language.d.ts",
       "import": "./dist/language.js"
     },
+    "./language/sql": {
+      "foldkit-plus:source": "./src/language/sql.ts",
+      "types": "./dist/language/sql.d.ts",
+      "import": "./dist/language/sql.js"
+    },
     "./store": {
       "foldkit-plus:source": "./src/store.ts",
       "types": "./dist/store.d.ts",
@@ -131,6 +181,11 @@
       "foldkit-plus:source": "./src/syntax.ts",
       "types": "./dist/syntax.d.ts",
       "import": "./dist/syntax.js"
+    },
+    "./kit": {
+      "foldkit-plus:source": "./src/kit.ts",
+      "types": "./dist/kit.d.ts",
+      "import": "./dist/kit.js"
     },
     "./pairs": {
       "foldkit-plus:source": "./src/pairs.ts",
@@ -152,6 +207,11 @@
       "types": "./dist/sql.d.ts",
       "import": "./dist/sql.js"
     },
+    "./sql/stored": {
+      "foldkit-plus:source": "./src/sqlStored.ts",
+      "types": "./dist/sqlStored.d.ts",
+      "import": "./dist/sqlStored.js"
+    },
     "./prove": {
       "foldkit-plus:source": "./src/prove.ts",
       "types": "./dist/prove.d.ts",
@@ -171,6 +231,111 @@
       "foldkit-plus:source": "./src/relation.ts",
       "types": "./dist/relation.d.ts",
       "import": "./dist/relation.js"
+    },
+    "./node": {
+      "foldkit-plus:source": "./src/node.ts",
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./verdict": {
+      "foldkit-plus:source": "./src/verdict.ts",
+      "types": "./dist/verdict.d.ts",
+      "import": "./dist/verdict.js"
+    },
+    "./path": {
+      "foldkit-plus:source": "./src/path.ts",
+      "types": "./dist/path.d.ts",
+      "import": "./dist/path.js"
+    },
+    "./expr": {
+      "foldkit-plus:source": "./src/expr.ts",
+      "types": "./dist/expr.d.ts",
+      "import": "./dist/expr.js"
+    },
+    "./transition": {
+      "foldkit-plus:source": "./src/transition.ts",
+      "types": "./dist/transition.d.ts",
+      "import": "./dist/transition.js"
+    },
+    "./bool": {
+      "foldkit-plus:source": "./src/ops/bool.ts",
+      "types": "./dist/ops/bool.d.ts",
+      "import": "./dist/ops/bool.js"
+    },
+    "./eq": {
+      "foldkit-plus:source": "./src/ops/eq.ts",
+      "types": "./dist/ops/eq.d.ts",
+      "import": "./dist/ops/eq.js"
+    },
+    "./opt": {
+      "foldkit-plus:source": "./src/ops/opt.ts",
+      "types": "./dist/ops/opt.d.ts",
+      "import": "./dist/ops/opt.js"
+    },
+    "./ord": {
+      "foldkit-plus:source": "./src/ops/ord.ts",
+      "types": "./dist/ops/ord.d.ts",
+      "import": "./dist/ops/ord.js"
+    },
+    "./num": {
+      "foldkit-plus:source": "./src/ops/num.ts",
+      "types": "./dist/ops/num.d.ts",
+      "import": "./dist/ops/num.js"
+    },
+    "./time": {
+      "foldkit-plus:source": "./src/ops/time.ts",
+      "types": "./dist/ops/time.d.ts",
+      "import": "./dist/ops/time.js"
+    },
+    "./str": {
+      "foldkit-plus:source": "./src/ops/str.ts",
+      "types": "./dist/ops/str.d.ts",
+      "import": "./dist/ops/str.js"
+    },
+    "./arr": {
+      "foldkit-plus:source": "./src/ops/arr.ts",
+      "types": "./dist/ops/arr.d.ts",
+      "import": "./dist/ops/arr.js"
+    },
+    "./change": {
+      "foldkit-plus:source": "./src/change.ts",
+      "types": "./dist/change.d.ts",
+      "import": "./dist/change.js"
+    },
+    "./keyed": {
+      "foldkit-plus:source": "./src/keyed.ts",
+      "types": "./dist/keyed.d.ts",
+      "import": "./dist/keyed.js"
+    },
+    "./kept": {
+      "foldkit-plus:source": "./src/kept.ts",
+      "types": "./dist/kept.d.ts",
+      "import": "./dist/kept.js"
+    },
+    "./key": {
+      "foldkit-plus:source": "./src/key.ts",
+      "types": "./dist/key.d.ts",
+      "import": "./dist/key.js"
+    },
+    "./address": {
+      "foldkit-plus:source": "./src/address.ts",
+      "types": "./dist/address.d.ts",
+      "import": "./dist/address.js"
+    },
+    "./for": {
+      "foldkit-plus:source": "./src/ops/for.ts",
+      "types": "./dist/ops/for.d.ts",
+      "import": "./dist/ops/for.js"
+    },
+    "./rec": {
+      "foldkit-plus:source": "./src/ops/rec.ts",
+      "types": "./dist/ops/rec.d.ts",
+      "import": "./dist/ops/rec.js"
+    },
+    "./sets": {
+      "foldkit-plus:source": "./src/ops/set.ts",
+      "types": "./dist/ops/set.d.ts",
+      "import": "./dist/ops/set.js"
     }
   },
   "files": [
@@ -185,10 +350,14 @@
   "peerDependencies": {
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "^4.1.0",
+    "vite": "^8.0.0",
     "z3-solver": ">=4.15.0"
   },
   "peerDependenciesMeta": {
     "drizzle-orm": {
+      "optional": true
+    },
+    "vite": {
       "optional": true
     },
     "z3-solver": {
@@ -198,9 +367,10 @@
   "devDependencies": {
     "@electric-sql/pglite": "0.5.11",
     "drizzle-orm": "1.0.0-rc.5",
-    "effect": "4.1.4",
-    "tsdown": "^0.23.1",
+    "effect": "4.2.0",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2",
-    "z3-solver": "5.4.1"
+    "vite": "8.4.1",
+    "z3-solver": "5.5.0"
   }
 }

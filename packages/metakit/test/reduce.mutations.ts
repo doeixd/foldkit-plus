@@ -1,6 +1,6 @@
 const arr = '../src/ops/arr.ts'
-const rows = '../src/ops/rows.ts'
-const sql = '../src/sql.ts'
+const folds = '../src/ops/folds.ts'
+const sql = '../src/sqlText.ts'
 const tests = ['packages/metakit/test/reduce.test.ts']
 
 const edit = (name: string, file: string, find: string, replace: string) => ({
@@ -17,21 +17,39 @@ export default [
     '// skipped',
   ),
   edit(
-    'foldAnswers reduce does not skip null contributions',
-    rows,
-    'if (value === null || value === undefined) continue',
-    'if (false && (value === null || value === undefined)) continue',
+    'reduceFold does not skip null contributions',
+    folds,
+    'if (value === null || value === undefined) return undefined',
+    'if (false && (value === null || value === undefined)) return undefined',
   ),
   edit(
-    'foldAnswers reduce skips unsupported check on empty list',
-    rows,
+    'reduceFold skips unsupported check on empty list',
+    folds,
     'if (!Object.hasOwn(foreign, Node.foreignName(op))) return Node.unsupported(op)',
     'if (false && !Object.hasOwn(foreign, Node.foreignName(op))) return Node.unsupported(op)',
   ),
   edit(
-    'sql reduce omits COALESCE identity wrapper',
+    'sql reduce omits empty-count identity branch',
     sql,
-    'idSql => `COALESCE(${agg}, ${idSql})`',
-    '_idSql => agg',
+    'Option.some(`CASE WHEN COUNT("v") = 0 THEN ${idSql} ELSE ${agg} END`)',
+    'Option.some(agg + idSql.slice(0, 0))',
+  ),
+  edit(
+    'invertible evidence outlives a rebound inverse',
+    '../src/operationChecksDependencies.ts',
+    "  if (inverse !== undefined && inverse !== 'self') enqueueKey(Node.foreignName(inverse))\n",
+    '',
+  ),
+  edit(
+    'reduceProperties reads the claims with no policy (K29)',
+    '../src/ops/reduceProperties.ts',
+    '    RewritePolicy.applies(options?.rewritePolicy, op, claim, options?.foreign)',
+    '    claims[claim] !== undefined',
+  ),
+  edit(
+    'reduceProperties reads invertible with no policy (K29)',
+    '../src/ops/reduceProperties.ts',
+    "    ...(applies('invertible') ? { invertible: { over: 'all' as const } } : {}),",
+    "    ...(claims.invertible !== undefined ? { invertible: { over: 'all' as const } } : {}),",
   ),
 ]

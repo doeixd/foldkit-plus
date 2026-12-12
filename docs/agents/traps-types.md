@@ -9,11 +9,13 @@ Read before writing a public type, a generic signature, a type test, or an Optio
 - **Effect's diagnostics under TypeScript 7 are `@effect/tsgo`, not run in CI.**
   `@effect/language-service` is a TypeScript plugin, which 7 does not load (its tsconfig entry still serves an editor on a JS TypeScript). Run `npx @effect/tsgo diagnostics --project <tsconfig> --severity error,warning` after a large Effect change. Run over every project on 2026-10-13, its errors were all in tests (unrun Effects in type tests, `return yield*` style) and its warnings mostly `unstableApiUsage` for `effect/rpc` and `effect/persistence`, used on purpose.
 - **TypeScript 7.1 reports a mismatch on the argument, not the property, so a `@ts-expect-error` goes unused.**
-  `pnpm typecheck:fast` (tsrs 7.1.0-beta.tsrs3) and Microsoft's own 7.1.0-beta both fail `packages/mixins-ui/test/comboboxOptions.test-d.ts` and `onInput.test-d.ts`, which `tsc` 7.0.2 passes: the `HtmlBuilder` mismatch lands on the `h` argument. Move each directive to the `h` line when the repository moves to 7.1.
+  `pnpm typecheck:fast` (tsrs; checked at 7.1.0-beta.tsrs3) and Microsoft's own 7.1.0-beta both fail `packages/mixins-ui/test/comboboxOptions.test-d.ts` and `onInput.test-d.ts`, which `tsc` 7.0.2 passes: the `HtmlBuilder` mismatch lands on the `h` argument. Move each directive to the `h` line when the repository moves to 7.1.
 - **Since TypeScript 6 no `@types` package is included by itself.**
   `types` defaults to none, so every `process`, `Buffer` and `node:` import failed until `tsconfig.base.json` named `"types": ["node"]`; a project that sets its own `types` (`vite/client`) must name `node` too.
 - **`tsc -p` in a project with references reads the stale `.d.ts`.**
   It checks one project against whatever the referenced packages last emitted, passing code the dependency change broke. Use `tsc -b`.
+- **A public type in one package is checked only by its consumers' projects.**
+  Widening MetaKit's `Transition.stateSchema` to `Codec<T, unknown, unknown, unknown>` (`2eabc7b25`) passed `tsc -b packages/metakit` and broke `ssr`, `bundle`, `agent`, `successor` and domains-plus, which typed it `Codec<T>`; CI's typecheck was the first to see it. After changing an exported type, run the root `pnpm typecheck` (`typecheck:force` if any project is red), not the one package's.
 
 ## Inference and generics
 

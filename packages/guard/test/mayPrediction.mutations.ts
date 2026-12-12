@@ -39,8 +39,8 @@ export default [
   edit(
     "a rule over the principal's fields is judged without them",
     condition,
-    '          readsPrincipal(each.guard)\n            ? open\n',
-    '          false\n            ? open\n',
+    '        readsPrincipal(each.guard)\n          ? open\n',
+    '        false\n          ? open\n',
   ),
   edit(
     'a rule over what the store lacks is taken to fail',

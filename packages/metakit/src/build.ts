@@ -1,5 +1,5 @@
 /**
- * The kernel's functions over nodes (`metakit/build`), for a language written
+ * The kernel's functions over nodes (`@doeixd/metakit/build`), for a language written
  * on metakit that builds its own constructors: `foldkit-entity`'s `Expr`
  * builds metakit nodes through these.
  *
@@ -8,15 +8,80 @@
  * `evalNode`, `residualizeNode`, `judgeNode` and `readsOfNode` are the
  * readers `Expr.evaluate`, `Expr.residualize`, `Expr.judge` and `Expr.reads`
  * run, over a node; `settleNode` is the value `judgeNode` decides from, for a
- * node that is not a predicate. `loadRows` loads the reading of a `Rows`
- * node, which a language that builds its own calls before it returns one.
- * `fractionBesideInteger` says whether SQL lowering refuses a node for a
- * fraction beside an integer term, for a reader that must refuse as SQL does.
+ * node that is not a predicate. A second reader shares the reference's rules
+ * through `normalizeRead` (a read of `-0` is `0`), `matchArm` (the case a
+ * `Match` takes), `applyForeign` (a foreign call's refusals and Schema checks)
+ * and `formatValue` (a value in a refusal's detail); a reader that prepares
+ * its evaluation ahead of the call also shares `applyCallOp` (a core call's
+ * values, with its argument nodes for Schema-aware builders) and `readSegment`
+ * (one step of a path read), `valueOf` (what a literal or an opaque result
+ * reads as) and `readHeld` (a held value as a read gives it), so it cannot
+ * drift from evaluation. A decoder rebuilds what a builder makes through
+ * `pathReadOf` (what a path's reads and writes need of its Schema), refuses
+ * what a builder refuses through `emitFieldsProblem` and `writeTargetsProblem`
+ * (an emitted record's field names, one step's write targets), and names a
+ * list's element by `ARRAY_INDEX`; `isPlainObject` says whether a value is a
+ * record a reader may walk as fields. A decoder also applies the
+ * builder's checks through `caseProblem` (a `Match`'s case labels) and
+ * `declaresNoNul` (a check that refuses text holding a NUL). `coreOps` holds the
+ * descriptor of every core operator by id, `coreArity` its argument count and
+ * `isCoreOpId` says whether a string names one of them. One operator's
+ * descriptor comes from its family's entry (`Str.ltOp` of `@doeixd/metakit/str`
+ * is `str.lt`), so a bundle keeps only the descriptors it names.
+ * `Facts` exposes what a reader can establish about a term, Schema or value.
+ * `ownFold` records a fold built under a kernel name with a reading of its
+ * own, as `Machine.each` builds its guard and patch.
  */
-export { call, isExpr, toNode, wrap, type ExprInput } from './ops/core.js'
-export { evalNode, type ForeignImplementation, type ForeignImplementations } from './ops/eval.js'
-export { fractionBesideInteger } from './ops/integerTerm.js'
-export { judgeNode, settleNode, Settled } from './ops/judge.js'
-export { readsOfNode } from './ops/reads.js'
-export { loadRows } from './ops/rowsLoad.js'
+export { absenceOf, type AbsenceForms, type AbsenceInfo, type NullWritePolicy } from './absence.js'
+export { HeldForm, heldFormOf, readHeldValue } from './heldForms.js'
+export { CheckMeaning, KNOWN_CHECK_IDS, readCheck, type CheckKind } from './schemaChecks.js'
+export {
+  discriminantOf,
+  discriminantOfSchema,
+  type DiscriminatedUnion,
+  type DiscriminantKey,
+  type UnionVariant,
+} from './unionDiscriminant.js'
+export {
+  isExpr,
+  toNode,
+  wrap,
+  type EnvOfInput,
+  type ExprInput,
+  type NullOf,
+  type ValueOfInput,
+} from './ops/core.js'
+export { applyForeign } from './ops/foreignCall.js'
+export {
+  applyCallOp,
+  evalNode,
+  matchArm,
+  normalizeRead,
+  readSegment,
+  readSegments,
+  valueOf,
+  type ForeignImplementation,
+  type ForeignImplementations,
+} from './ops/eval.js'
+export { readHeld } from './nodeText.js'
+export { isPlainObject } from './plain.js'
+export { ARRAY_INDEX } from './pathStore.js'
+export { readOf as pathReadOf } from './pathSchema.js'
+export { emitFieldsProblem, writeTargetsProblem } from './transitionMake.js'
+export { formatValue } from './ops/format.js'
+export { ownFold } from './nodeTree.js'
+export * as Facts from './facts.js'
+/** `knownVerdict` is the verdict a fully known value gives; `residualVerdict` reads it off a residual literal. */
+export { judgeNode, knownVerdict, settleNode, Settled } from './ops/judge.js'
+export { attestClaims, ClaimResult, type ClaimSamples } from './ops/lawEquations.js'
+export { readsOfNode, readsOfTerm } from './ops/reads.js'
+export { caseProblem } from './exprMatch.js'
+export { declaresNoNul } from './schemaAdmits.js'
+export { call, coreArity } from './ops/arity.js'
+export { coreOps, isCoreOpId } from './ops/table.js'
+export * as RewritePolicy from './ops/rewritePolicy.js'
+export type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
+export { reduceProperties } from './ops/reduceProperties.js'
+export { foreignArgsWithin } from './ops/lawsForeign.js'
 export { residualizeNode } from './ops/residualize.js'
+export { sameAnswer } from './ops/sameAnswer.js'

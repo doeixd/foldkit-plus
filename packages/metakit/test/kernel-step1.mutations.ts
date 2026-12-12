@@ -3,10 +3,9 @@
  * generated checks, each in the direction of a wrong answer:
  *   `pnpm mutate packages/metakit/test/kernel-step1.mutations.ts`
  */
-const properties = '../src/properties.ts'
+const arith = '../src/ops/arith.ts'
 const propertyChecks = '../src/propertyChecks.ts'
 const interval = '../src/abstract/interval.ts'
-const abstractOps = '../src/abstract/ops.ts'
 const laws = '../src/ops/laws.ts'
 
 const propertyTests = ['packages/metakit/test/properties.test.ts']
@@ -23,28 +22,28 @@ const table = [
   mutation(
     propertyTests,
     'subtraction is declared commutative',
-    properties,
-    "'num.sub': { monotone: ['up', 'down'] },",
-    "'num.sub': { monotone: ['up', 'down'], commutative: true },",
+    arith,
+    "properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'down'] },",
+    "properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'down'], commutative: true },",
   ),
   mutation(
     propertyTests,
     'subtraction is declared monotone up in what it takes away',
-    properties,
-    "'num.sub': { monotone: ['up', 'down'] },",
-    "'num.sub': { monotone: ['up', 'up'] },",
+    arith,
+    "properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'down'] },",
+    "properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'up'] },",
   ),
   mutation(
     propertyTests,
     'addition declares no direction, so the checker bounds it by nothing',
-    '../src/ops/ways.ts',
+    arith,
     "monotone: ['up', 'up'],",
     '',
   ),
   mutation(
     propertyTests,
     'or declares false absorbing',
-    laws,
+    '../src/ops/bool.ts',
     "absorbing: { value: true, result: true, side: 'both', unlessRefused: true },",
     "absorbing: { value: false, result: false, side: 'both', unlessRefused: true },",
   ),
@@ -69,7 +68,7 @@ const checks = [
     propertyTests,
     'the monotone check accepts either direction',
     propertyChecks,
-    "direction === 'up' ? a <= b : a >= b,",
+    "direction === 'up' ? Number(a) <= Number(b) : Number(a) >= Number(b),",
     'true,',
   ),
   mutation(
@@ -99,7 +98,7 @@ const readers = [
   mutation(
     propertyTests,
     'the checker ignores the declared directions',
-    abstractOps,
+    '../src/abstract/opsRows.ts',
     'return directions === undefined ? () => Interval.top : Interval.monotone(directions, at)',
     'return () => Interval.top',
   ),
@@ -119,15 +118,15 @@ const text = [
     unportableTests,
     'equality takes text holding a NUL',
     '../src/ops/eq.ts',
-    '(Node.holdsNul(args) ? Node.unportable(id) : decide(args[0], args[1]))',
-    'decide(args[0], args[1])',
+    "Node.refusedForEquality('eq.is', args) ??\n    sameValue(args[0], args[1]),",
+    'sameValue(args[0], args[1]),',
   ),
   mutation(
     unportableTests,
     'membership takes a candidate holding a NUL',
     '../src/ops/eq.ts',
-    "if (Node.holdsNul([needle, ...haystack])) return Node.unportable('eq.in')",
-    "if (Node.holdsNul([needle])) return Node.unportable('eq.in')",
+    "Node.refusedForEquality('eq.in', haystack)",
+    'undefined',
   ),
   mutation(
     unportableTests,
@@ -147,8 +146,8 @@ const text = [
     unportableTests,
     'a path to text is a read no operation refuses',
     '../src/ops/kind.ts',
-    'SchemaAST.isNumber(member) ||\n      SchemaAST.isBoolean(member) ||',
-    'SchemaAST.isString(member) ||\n      SchemaAST.isNumber(member) ||\n      SchemaAST.isBoolean(member) ||',
+    'isFiniteNumber(member) ||\n        SchemaAST.isBoolean(member) ||',
+    'SchemaAST.isString(member) ||\n        isFiniteNumber(member) ||\n        SchemaAST.isBoolean(member) ||',
   ),
   mutation(
     unportableTests,
@@ -167,14 +166,14 @@ const text = [
   mutation(
     unportableTests,
     'the checker learns nothing from a rule that took text',
-    '../src/abstract/state.ts',
+    '../src/abstract/facts.ts',
     'for (const arg of call.args) this.portableKeys.add(Node.key(arg))',
     '',
   ),
   mutation(
     unportableTests,
     'the solver reads no NUL into text',
-    '../src/prove/lower.ts',
+    '../src/prove/lowerNode.ts',
     'if (!abstractOps[op.id].unportable) return term',
     'return term',
   ),
@@ -230,7 +229,7 @@ const operations = [
   mutation(
     opsTests,
     'coalesce passes on a refused fallback it does not need',
-    '../src/ops/null.ts',
+    '../src/ops/optOps.ts',
     'evaluate: ([value, fallback]) => (value === null ? fallback : value),',
     'evaluate: ([value, fallback]) =>\n    Node.isRefusal(fallback) ? fallback : value === null ? fallback : value,',
   ),
@@ -244,16 +243,16 @@ const operations = [
   mutation(
     parityTests,
     'SQL trims no carriage return',
-    '../src/sqlLowering.ts',
+    '../src/sqlOperators.ts',
     'q`trim(${s}, char(32, 9, 10, 13))`',
     'q`trim(${s}, char(32, 9, 10))`',
   ),
   mutation(
     parityTests,
     'SQL answers null of a null value among nothing',
-    '../src/sqlLowering.ts',
-    'if (items.length === 0) return Result.succeed(q`FALSE`)',
-    'if (items.length === 0) return Result.succeed(q`((${needle} IS NULL) AND NULL)`)',
+    '../src/sqlOperators.ts',
+    'Result.map(inner.lower(args[0]!), () => q`FALSE`),',
+    'Result.map(inner.lower(args[0]!), needle => q`((${needle} IS NULL) AND NULL)`),',
   ),
   mutation(
     conformanceTests,
@@ -265,14 +264,14 @@ const operations = [
   mutation(
     opsTests,
     'the solver takes coalesce to be null where its value is',
-    '../src/prove/lower.ts',
+    '../src/prove/lowerOpsCore.ts',
     'isNull: z3.And(z3.Not(a!.refused), a!.isNull, b!.isNull),',
     'isNull: a!.isNull,',
   ),
   mutation(
     opsTests,
     'the solver takes among beside a null candidate to be false',
-    '../src/prove/lower.ts',
+    '../src/prove/lowerOpsCore.ts',
     'return present.length < candidates.length\n        ?',
     'return false\n        ?',
   ),
@@ -284,28 +283,28 @@ const foreign = [
   mutation(
     foreignTests,
     'a foreign id may take a core prefix',
-    '../src/operation.ts',
+    '../src/operationDefine.ts',
     'if (reserved !== undefined) {',
     'if (false) {',
   ),
   mutation(
     foreignTests,
     'evaluation finds an implementation by id alone',
-    '../src/ops/eval.ts',
+    '../src/ops/foreignCall.ts',
     'const name = Node.foreignName(op)',
     'const name = op.id',
   ),
   mutation(
     foreignTests,
     'evaluation takes an answer of another kind',
-    '../src/ops/eval.ts',
+    '../src/ops/foreignCall.ts',
     'if (kindOfValue(result) !== op.returns) return Node.illTyped(op.id, `a ${op.returns}`, result)',
     '',
   ),
   mutation(
     foreignTests,
     'a foreign call runs over a null argument it declares strict',
-    '../src/ops/eval.ts',
+    '../src/ops/foreignCall.ts',
     'return Node.applying(op, args, values => {',
     'return ((values: ReadonlyArray<unknown>) => {',
   ),
@@ -319,9 +318,9 @@ const foreign = [
   mutation(
     foreignTests,
     'SQL finds an entry by id alone',
-    '../src/sqlRender.ts',
-    'const name = Node.foreignName(op)',
-    'const name = op.id',
+    '../src/operationSql.ts',
+    'const name = Node.foreignName(op)\n    const entry = entries.get(name)?.[dialect]',
+    'const name = op.id\n    const entry = entries.get(name)?.[dialect]',
   ),
   mutation(
     foreignTests,
@@ -333,7 +332,7 @@ const foreign = [
   mutation(
     foreignTests,
     'a foreign call is one term whatever its version',
-    '../src/node.ts',
+    '../src/nodeKey.ts',
     '(isForeign(op) ? foreignName(op) : op.id)',
     'op.id',
   ),
@@ -345,23 +344,23 @@ const transitions = [
   mutation(
     suppliedTests,
     'a supplied value its Schema refuses is taken',
-    '../src/transition.ts',
-    '!accepts(transition.suppliedSchema.value)(given)',
+    '../src/transitionStep.ts',
+    '!admits(transition.accepts.supplied, given)',
     'false',
   ),
   mutation(
     suppliedTests,
     'a machine runs a message without its supplied values',
-    '../src/machine.ts',
-    "'supplied' in message ? message.supplied : {},",
-    '{},',
+    '../src/machineRun.ts',
+    'step(transition, state, message.input, supplied, options)',
+    'step(transition, state, message.input, {}, options)',
   ),
   mutation(
     suppliedTests,
     'Transition.add sets the amount',
-    '../src/transition.ts',
-    'value: wrap(Node.Call({ op: addOp, args: [target.node, by] })),',
-    'value: wrap(by),',
+    '../src/transitionMake.ts',
+    'value: wrap(Node.Call({ op: addOp, args: [target.node, toNode(amount)] })),',
+    'value: wrap(toNode(amount)),',
   ),
   mutation(
     suppliedTests,
@@ -374,13 +373,13 @@ const transitions = [
     suppliedTests,
     'a goal reads the state before as the state after',
     '../src/abstract/check.ts',
-    "segments[0] === 'next'\n          ? Option.some(\n              afterWrites(",
+    "segments[0] === 'next'\n          ? Option.some(\n              afterWritesRead(",
     "segments[0] === 'next'\n          ? Option.some(\n              ((node: Node.Node, _: unknown) => node)(",
   ),
   mutation(
     suppliedTests,
     'the checker takes no rule of the supplied values',
-    '../src/abstract/check.ts',
+    '../src/abstract/stepCheck.ts',
     "    ['supplied', transition.suppliedSchema],\n",
     '',
   ),
@@ -399,7 +398,7 @@ const options = [
   mutation(
     optionTests,
     'evaluation reads an Option as the Option',
-    '../src/path.ts',
+    '../src/nodeText.ts',
     'Option.isOption(value) ? Option.getOrNull(value) : value',
     'value',
   ),
@@ -413,37 +412,56 @@ const options = [
   mutation(
     optionTests,
     'a write to an Option field stores the bare value',
-    '../src/transition.ts',
-    'value === null ? Option.none() : Option.some(value)',
-    'value',
+    '../src/writeHoldRun.ts',
+    'return Option.isOption(planned) && Object.is(raw, kept) ? planned : Option.fromNullOr(kept)',
+    'return kept',
   ),
   mutation(
     optionTests,
     'a write of what an Option already holds makes a new state',
-    '../src/transition.ts',
-    'if (Object.is(Path.readable(held.value), value)) return Result.succeed(state)',
-    '',
+    '../src/writeHoldRun.ts',
+    'if (Object.is(inner, kept)) return held',
+    'if (Object.is(inner, kept)) return Option.fromNullOr(kept)',
   ),
   mutation(
     optionTests,
     'a write inside an Option is taken',
-    '../src/transition.ts',
-    'if (inside !== -1) {',
-    'if (false) {',
+    '../src/writeStepChecks.ts',
+    '  return inside === -1\n',
+    '  return true\n',
   ),
   mutation(
     optionTests,
     'a path to an Option of a nullable value is made',
     '../src/path.ts',
-    'if (Option.exists(Option.flatMap(childAst, optionInner), admitsNull)) {',
+    'if (schema.value.nullableOption) {',
     'if (false) {',
   ),
   mutation(
     optionTests,
     'the checker reads an Option field as the Option',
     '../src/abstract/fields.ts',
-    'if (Option.isSome(inner)) {\n    collectFields(',
+    'if (directOption) {\n    collectFields(',
     'if (false) {\n    collectFields(',
+  ),
+]
+
+const kernelOps = ['packages/metakit/test/kernel-ops.test.ts']
+
+const coalesce = [
+  mutation(
+    kernelOps,
+    'a known non-null first argument no longer decides coalesce',
+    '../src/ops/optOps.ts',
+    'Option.filter(view.known(args[0]!), first => first !== null)',
+    'Option.none()',
+  ),
+  mutation(
+    kernelOps,
+    'a known null first argument decides coalesce',
+    '../src/ops/optOps.ts',
+    'Option.filter(view.known(args[0]!), first => first !== null)',
+    'view.known(args[0]!)',
   ),
 ]
 
@@ -456,4 +474,5 @@ export default [
   ...foreign,
   ...transitions,
   ...options,
+  ...coalesce,
 ]

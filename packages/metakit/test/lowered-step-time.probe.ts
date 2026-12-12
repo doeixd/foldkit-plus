@@ -1,0 +1,131 @@
+// What `lowered-step-time.test.ts` bundles and runs with `node`: the median time
+// of one step of a keyed cart's writes at 1,000 and 100,000 rows, in
+// microseconds, as JSON on stdout, for the step `Compile` printed (imported from
+// a file, as a page imports it, with the runtime bundled at the path given as
+// the first argument) and for `Transition.step` on `Keyed` state. Not a test file itself.
+import { writeFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { Result, Schema } from 'effect'
+import { Arr, Transition } from '../src/index.js'
+import * as Compile from '../src/compile.js'
+import * as Keyed from '../src/keyed.js'
+import * as Machine from '../src/machine.js'
+import type * as Lowered from '../src/lowered.js'
+
+const [runtime, folder] = process.argv.slice(2) as [string, string]
+
+const Line = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  qty: Schema.Int,
+  stock: Schema.Int,
+})
+const Lines = Arr.keyed(Line, each => each.id)
+const State = Schema.Struct({ total: Schema.Int, lines: Lines })
+
+const transitions = {
+  SetQty: Transition.make({
+    state: State,
+    input: Schema.Struct({ id: Schema.String, qty: Schema.Int }),
+    apply: ({ state, input }) => [
+      Transition.patch(state.lines, input.id, () => ({ qty: input.qty })),
+    ],
+  }),
+  Insert: Transition.make({
+    state: State,
+    input: Line,
+    apply: ({ state, input }) => [Transition.insert(state.lines, input)],
+  }),
+}
+const Cart = Machine.make({ state: State, transitions })
+
+// The printed module, its runtime import pointed at the bundled runtime: the page's two files.
+const file = `${folder}/lowered-step-time-step.mjs`
+writeFileSync(
+  file,
+  Compile.source(Compile.machine(Cart)).replace(
+    '"@doeixd/metakit/lowered"',
+    JSON.stringify(pathToFileURL(runtime).href),
+  ),
+)
+const lowered: (state: unknown, message: unknown) => Lowered.Outcome<unknown, unknown> = (
+  await import(pathToFileURL(file).href)
+).default
+const { keyed }: typeof Lowered = await import(pathToFileURL(runtime).href)
+
+const median = (xs: ReadonlyArray<number>): number => [...xs].sort((a, b) => a - b)[xs.length >> 1]!
+
+/** The median of 21 rounds of 200 steps after 500 to warm up; `round` starts each round's state. */
+const timed = (run: (i: number) => void, round: () => void = () => {}): number => {
+  round()
+  for (let i = 0; i < 500; i++) run(i)
+  const rounds: Array<number> = []
+  for (let r = 0; r < 21; r++) {
+    round()
+    const start = process.hrtime.bigint()
+    for (let i = 0; i < 200; i++) run(1_000 + r * 200 + i)
+    rounds.push(Number(process.hrtime.bigint() - start) / 1000 / 200)
+  }
+  return median(rounds)
+}
+
+const line = (id: string) => ({ id, name: 'new', qty: 1, stock: 5 })
+
+/** The three cases, timed for one step function over the state `base` holds the lines in. */
+const cases = (
+  n: number,
+  base: unknown,
+  step: (state: unknown, tag: 'SetQty' | 'Insert', input: unknown) => unknown,
+) => {
+  const mid = `id${n >> 1}`
+  const succeeds = (outcome: unknown) => {
+    if (!(outcome as { ok: boolean }).ok) throw new Error('the step was refused')
+    return (outcome as { state: unknown }).state
+  }
+  let walking = base
+  return {
+    'patch at a key': timed(i => {
+      succeeds(step(base, 'SetQty', { id: mid, qty: 2 + (i % 90) }))
+    }),
+    'inserts walking forward': timed(
+      i => {
+        walking = succeeds(step(walking, 'Insert', line(`walk${i}`)))
+      },
+      () => {
+        walking = base
+      },
+    ),
+    'insert repeated from one state': timed(i => {
+      succeeds(step(base, 'Insert', line(`new${i}`)))
+    }),
+  }
+}
+
+const out: Record<string, Record<string, Record<string, number>>> = { lowered: {}, interpreted: {} }
+for (const n of [1_000, 100_000]) {
+  const rows = Array.from({ length: n }, (_, i) => ({
+    id: `id${i}`,
+    name: `item ${i}`,
+    qty: 1 + (i % 50),
+    stock: 100,
+  }))
+  out['lowered']![n] = cases(n, { total: 0, lines: keyed('id', rows) }, (state, _tag, input) =>
+    lowered(state, { _tag, input }),
+  )
+  out['interpreted']![n] = cases(
+    n,
+    { total: 0, lines: Keyed.make(Lines, rows) },
+    (state, tag, input) => {
+      const stepped = Machine.dispatch(
+        Cart,
+        state as typeof State.Type,
+        { _tag: tag, input } as never,
+      )
+      return Result.match(stepped, {
+        onFailure: () => ({ ok: false }),
+        onSuccess: ({ state: next }) => ({ ok: true, state: next }),
+      })
+    },
+  )
+}
+console.log(JSON.stringify(out))

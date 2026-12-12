@@ -45,6 +45,11 @@ const sum = Expr.operator('acme.sum', {
   input: [Schema.Int, Schema.Int],
   output: Schema.Int,
 })
+/** A sum of any two numbers: a NaN given to it reaches the literal check, which `sum`'s integer argument refuses first. */
+const total = Expr.operator('acme.total', {
+  input: [Schema.Number, Schema.Number],
+  output: Schema.Number,
+})
 /** Text after text, carrying its operands' collation. */
 const joined = Expr.operator('acme.joined', {
   input: [Schema.String, Schema.String],
@@ -56,6 +61,7 @@ const operators = {
     Operators.kernel,
     Operators.memory(
       Operators.implement(sum, (left, right) => left + right),
+      Operators.implement(total, (left, right) => left + right),
       Operators.implement(joined, (left, right) => `${left}${right}`),
     ),
   ),
@@ -63,6 +69,7 @@ const operators = {
     DrizzleOperators.kernel,
     DrizzleOperators.make(
       DrizzleOperators.implement(sum, ({ args: [left, right] }) => sql`(${left} + ${right})`),
+      DrizzleOperators.implement(total, ({ args: [left, right] }) => sql`(${left} + ${right})`),
       DrizzleOperators.implement(joined, ({ args: [left, right] }) => sql`(${left} || ${right})`),
     ),
   ),
@@ -85,6 +92,16 @@ const bare = entity('Item', sqliteItems)
 const renderedPg = (value: SQL) => new PgDialect().sqlToQuery(value)
 const renderedSqlite = (value: SQL) => new SQLiteDialect().sqlToQuery(value)
 
+// What an operator's result is held to, as evaluation does: no NaN, no infinity, and `-0` read as 0.
+const pgFinite = (value: string) =>
+  `(NULLIF(NULLIF(NULLIF(${value}, 'NaN'::float8), 'Infinity'::float8), '-Infinity'::float8) + 0)`
+// A number compared with such a result is null where the result is NaN.
+const pgComparedWith = (comparison: string, left: string, result: (n: number) => string) =>
+  `CASE WHEN (${pgFinite(result(1))} = 'NaN'::float8) THEN NULL ELSE (${left} ${comparison} ${pgFinite(result(2))}) END`
+// A text result is checked for NUL by a scalar subquery.
+const sqliteNulFree = (value: string) =>
+  `(SELECT CASE WHEN instr("__v", char(0)) > 0 THEN NULL ELSE "__v" END FROM (SELECT ${value} AS "__v"))`
+
 const a = Expr.input('a', Schema.Int)
 const b = Expr.input('b', Schema.Int)
 /** A body comparing two parameters' sum with a column: Postgres cannot type `$1 + $2` alone. */
@@ -97,11 +114,13 @@ describe('A primitive operator in SQL', () => {
   it('compiles by its implementation, each parameter cast to its stored type on Postgres', () => {
     const [onPg] = compilePredicates(ranked.where, onPostgres, { a: 1, b: 2 }, 'Ranked')
     expect(renderedPg(onPg!).sql).toBe(
-      '"items"."rank" = (cast($1 as integer) + cast($2 as integer))',
+      `"items"."rank" = ${pgFinite('(cast($1 as integer) + cast($2 as integer))')}`,
     )
     // SQLite takes no cast: its `cast(? as integer)` would truncate a fraction silently.
     const [onLite] = compilePredicates(ranked.where, onSqlite, { a: 1, b: 2 }, 'Ranked')
-    expect(renderedSqlite(onLite!).sql).toBe('"items"."rank" = (? + ?)')
+    expect(renderedSqlite(onLite!).sql).toBe(
+      '"items"."rank" = NULLIF(NULLIF((? + ?), 9e999), -9e999)',
+    )
   })
 
   it('casts a real number as one, and text not at all', () => {
@@ -119,7 +138,9 @@ describe('A primitive operator in SQL', () => {
       { n: 3 },
       'Halved',
     )
-    expect(renderedPg(halved!).sql).toBe('"items"."rank" = (cast($1 as double precision) / 2)')
+    expect(renderedPg(halved!).sql).toBe(
+      pgComparedWith('=', '"items"."rank"', n => `(cast($${n} as double precision) / 2)`),
+    )
     const [glued] = compilePredicates(
       [Expr.eq(joined(Item.fields.code, Expr.input('s', Schema.String)), 'AB')],
       onPostgres,
@@ -183,7 +204,9 @@ describe('A primitive operator in SQL', () => {
       {},
       'Folded',
     )
-    expect(renderedSqlite(folded!).sql).toBe('lower(("items"."code" || ?)) COLLATE BINARY < ?')
+    expect(renderedSqlite(folded!).sql).toBe(
+      `(CASE WHEN instr(${sqliteNulFree('("items"."code" || ?)')}, char(0)) > 0 THEN NULL ELSE lower(${sqliteNulFree('("items"."code" || ?)')}) END) COLLATE BINARY < ?`,
+    )
   })
 
   it('refuses text holding NUL given to an operator', () => {
@@ -204,22 +227,22 @@ describe('A primitive operator in SQL', () => {
   ])('refuses NaN given to an operator, on %s', (_, binding) => {
     expect(() =>
       compilePredicates(
-        [Expr.gt(sum(Item.fields.rank, Expr.input('n', Schema.Number)), 0)],
+        [Expr.gt(total(Item.fields.rank, Expr.input('n', Schema.Number)), 0)],
         binding,
         { n: Number.NaN },
         'Ranked',
       ),
-    ).toThrow('query "Ranked": non-finite number literal: NaN')
+    ).toThrow('query "Ranked": [sql/metakit.sql.lower@1] non-finite number literal: NaN')
     expect(() =>
       computationSql(
         Computation.Call({
-          operator: 'acme.sum',
+          operator: 'acme.total',
           args: [Computation.Field({ key: 'rank' }), Computation.Value({ value: Number.NaN })],
         }),
         binding,
         `Item's "rank"`,
       ),
-    ).toThrow(`Item's "rank": non-finite number literal: NaN`)
+    ).toThrow(`Item's "rank": [sql/metakit.sql.lower@1] non-finite number literal: NaN`)
   })
 
   it('is refused by name where the binding lacks it, compiling or registering', () => {
@@ -449,7 +472,11 @@ describe('A primitive operator run by the database', () => {
       const target = entity('Item', pgItems, { operators: tables })
       const [compiled] = compilePredicates(Plus.body.where, target, { a: 3, b: 0.5 }, 'Plus')
       expect(renderedPg(compiled!).sql).toBe(
-        '"items"."rank" < (cast($1 as integer) + cast($2 as double precision))',
+        pgComparedWith(
+          '<',
+          '"items"."rank"',
+          n => `(cast($${2 * n - 1} as integer) + cast($${2 * n} as double precision))`,
+        ),
       )
       const page = await Effect.runPromise(
         query(Plus, { entity: target })

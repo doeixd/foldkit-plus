@@ -8,10 +8,11 @@ import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
 import { boolean, integer, pgTable, text } from 'drizzle-orm/pg-core'
 import { Option, Result, Schema } from 'effect'
-import { Abstract, Eq, Expr, Null, Num, Path, Str, Transition, Verdict } from 'metakit'
-import * as Drizzle from 'metakit/drizzle'
-import * as Inspect from 'metakit/inspect'
-import * as Relation from 'metakit/relation'
+import { Eq, Expr, Num, Opt, Path, Str, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import * as Drizzle from '@doeixd/metakit/drizzle'
+import * as Inspect from '@doeixd/metakit/inspect'
+import * as Relation from '@doeixd/metakit/relation'
 import { describe, expect, it } from 'vitest'
 import {
   FeatureFlag,
@@ -38,7 +39,7 @@ const flagRulesTable = pgTable('flag_rules', {
 
 describe('Bug-Hunting Sweep 5A: Drizzle + Relation + Foreign + Option integration', () => {
   it('runs Drizzle.toWhere with custom Language foreign ops AND Relation.reduce aggregate in PGlite', async () => {
-    const client = new PGlite()
+    const client = await PGlite.create()
     const db = drizzle({ client })
     const check = Result.getOrThrow(
       Drizzle.toCheck(FeatureFlag, flagsTable, { dialect: 'postgres' }),
@@ -100,9 +101,12 @@ describe('Bug-Hunting Sweep 5A: Drizzle + Relation + Foreign + Option integratio
       Drizzle.toWhere(Num.gte(highestRulePriority, 50), flagsTable, {
         dialect: 'postgres',
         foreign: rolloutPgSql,
-        relations: {
-          [FlagRules.name]: { table: flagRulesTable, foreignKey: 'flagKey', key: 'key' },
-        },
+        relations: [
+          [
+            FlagRules,
+            { table: flagRulesTable, foreignKey: flagRulesTable.flagKey, key: flagsTable.key },
+          ],
+        ],
       }),
     )
     const highRows = await db
@@ -135,7 +139,7 @@ describe('Bug-Hunting Sweep 5A: Drizzle + Relation + Foreign + Option integratio
     ])
 
     await client.close()
-  })
+  }, 60_000)
 
   it('handles Schema.Option and Schema.OptionFromNullOr across Path, Transition, rulesOf, Inspect, and Abstract', () => {
     const NonEmpty = Schema.String.annotate({
@@ -193,7 +197,7 @@ describe('Bug-Hunting Sweep 5A: Drizzle + Relation + Foreign + Option integratio
     const $ = Path.from(User)
     expect(
       Verdict.isTrue(
-        Abstract.checkInvariant(User, Expr.implies(Null.isNotNull($.score), Num.gte($.score, 0))),
+        Abstract.checkInvariant(User, Expr.implies(Opt.isSome($.score), Num.gte($.score, 0))),
       ),
     ).toBe(true)
     expect(Eq.is($.id, 'u1')).toBeDefined()
