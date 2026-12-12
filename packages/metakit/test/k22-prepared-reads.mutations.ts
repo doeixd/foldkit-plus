@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'return out === undefined ? null : normalizeRead(out)',
-        replace: 'return out === undefined ? null : out',
+        find: 'return env => readHeld(readSegment(env, s0))',
+        replace: 'return env => readSegment(env, s0)',
       },
     ],
     tests,

@@ -387,6 +387,18 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
         }
       },
       Rows: rows => {
+        const owner = Node.ownerOf(rows.fold)
+        if (Option.isSome(owner)) {
+          // It runs `owner`'s own code, as an `Opaque` node does: no artifact carries it (`artifactTable.ts`).
+          portable = false
+          if (target._tag !== 'js') {
+            unsupported.push({
+              path: at,
+              kind: 'opaque',
+              detail: `the fold "${rows.fold.id}" of ${owner.value} reads by a function of its own, which target "${target._tag}" cannot run`,
+            })
+          }
+        }
         Node.RowsOver.$match(rows.over, {
           List: ({ list }) => {
             if (target._tag === 'sql' || target._tag === 'z3') {

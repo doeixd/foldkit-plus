@@ -202,8 +202,8 @@ export default [
   mutation(
     'H10: evalNode Opaque skips normalizeRead',
     'ops/eval.ts',
-    `      return value === undefined ? null : normalizeRead(value)`,
-    `      return value === undefined ? null : value`,
+    `    Opaque: ({ run }) => valueOf(run(env, foreign, (body, at) => evalNode(body, at, foreign))),`,
+    `    Opaque: ({ run }) => run(env, foreign, (body, at) => evalNode(body, at, foreign)) ?? null,`,
   ),
   mutation(
     'H10: residualizeNode Opaque skips normalizeRead',

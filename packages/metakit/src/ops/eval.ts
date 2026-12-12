@@ -17,24 +17,31 @@ import { formatValue } from './format.js'
 
 export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) ? 0 : value)
 
+/** What a literal or an `Opaque` node's result reads as: `undefined` is null, `-0` is 0. */
+export const valueOf = (value: unknown): unknown =>
+  value === undefined ? null : normalizeRead(value)
+
+/** One step of a path read: a held list's row by index, else an own property; null where absent. */
+export const readSegment = (current: unknown, segment: string): unknown => {
+  const value = readable(current)
+  if (isHeldList(value)) return Option.getOrNull(rowAtSegment(value, segment))
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value !== 'object' ||
+    !Object.hasOwn(value, segment)
+  ) {
+    return null
+  }
+  return (value as Record<string, unknown>)[segment]
+}
+
 /** The value at `segments`: null where a step is absent, and held values (`Option`, `Set`) read through the single boundary. */
 export const readSegments = (env: unknown, segments: ReadonlyArray<string>): unknown => {
   let current: unknown = env
   for (const segment of segments) {
-    current = readable(current)
-    if (isHeldList(current)) {
-      current = Option.getOrNull(rowAtSegment(current, segment))
-      continue
-    }
-    if (
-      current === null ||
-      current === undefined ||
-      typeof current !== 'object' ||
-      !Object.hasOwn(current, segment)
-    ) {
-      return null
-    }
-    current = (current as Record<string, unknown>)[segment]
+    current = readSegment(current, segment)
+    if (current === null) return null
   }
   return readHeld(current)
 }
@@ -134,7 +141,7 @@ export const evalNode = (
   foreign: Node.ForeignImplementations = none,
 ): unknown =>
   Node.$match(node, {
-    Lit: ({ value }) => (value === undefined ? null : normalizeRead(value)),
+    Lit: ({ value }) => valueOf(value),
     Path: ({ segments, bound }) =>
       readSegments(bound === undefined ? env : Node.element(env, bound), segments),
     Call: ({ op, args }) => {
@@ -149,10 +156,7 @@ export const evalNode = (
       const taken = matchArm(node, evalNode(node.on, env, foreign))
       return 'arm' in taken ? evalNode(taken.arm, env, foreign) : taken.value
     },
-    Opaque: ({ run }) => {
-      const value = run(env, foreign, (body, at) => evalNode(body, at, foreign))
-      return value === undefined ? null : normalizeRead(value)
-    },
+    Opaque: ({ run }) => valueOf(run(env, foreign, (body, at) => evalNode(body, at, foreign))),
     Rows: rows => {
       const unknown = Node.unknownFold(rows)
       if (Option.isSome(unknown)) return unknown.value

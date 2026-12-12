@@ -274,7 +274,7 @@ export default [
   mutation(
     'M5: evalNode Lit leaks -0',
     'ops/eval.ts',
-    '    Lit: ({ value }) => (value === undefined ? null : normalizeRead(value)),',
+    '    Lit: ({ value }) => valueOf(value),',
     '    Lit: ({ value }) => (value === undefined ? null : value),',
   ),
   mutation(
