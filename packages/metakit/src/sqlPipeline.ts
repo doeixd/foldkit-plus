@@ -99,7 +99,7 @@ export interface CheckRequest {
 }
 
 /** The shared front over the term, specializing under `env` where it is given. */
-export const frontExprPass = Pass.rewrite<ExprRequest>({
+const frontExprPass = Pass.rewrite<ExprRequest>({
   id: 'metakit.front.sqlExpr',
   version: 1,
   run: request => {
@@ -108,7 +108,7 @@ export const frontExprPass = Pass.rewrite<ExprRequest>({
   },
 })
 
-export const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>({
+const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>({
   ...sqlLowerPass,
   kind: 'lower',
   run: ({ node, options, observe }) => {
@@ -145,7 +145,7 @@ export const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupporte
  * Schema first (`Refused`), then runs the front specializing under the input,
  * since the front needs the input the check admits.
  */
-export const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError | Refused>({
+const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError | Refused>({
   ...sqlLowerPass,
   kind: 'lower',
   run: ({ table, transition, input, key, options }) => {
@@ -192,7 +192,7 @@ export const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupporte
 })
 
 /** A Schema's rules as one `CHECK (...)` clause, and every check it could not write. */
-export const lowerCheckPass = Pass.sync<
+const lowerCheckPass = Pass.sync<
   CheckRequest,
   { readonly sql: string; readonly omitted: ReadonlyArray<Expr.UnreadCheck> },
   LowerUnsupportedError

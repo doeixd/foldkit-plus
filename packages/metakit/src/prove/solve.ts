@@ -383,7 +383,7 @@ const z3Backend: SolverBackend = {
 }
 
 /** Lowers a problem's goals to the solver's terms and asks Z3; a term it cannot read fails it. */
-export const z3ProvePass = Pass.effect<
+const z3ProvePass = Pass.effect<
   SolverProblem,
   SolverAnswer,
   LowerUnsupportedError | SolverUnavailableError

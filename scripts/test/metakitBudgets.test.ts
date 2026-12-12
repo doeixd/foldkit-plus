@@ -302,13 +302,15 @@ const ceilings: Record<string, number> = {
   './operation': 37100,
   // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
   // Effect 4.2: 6,274 (the ceiling had not followed the entry's earlier drop).
-  './operation/sql': 6500,
+  // 6,641 on 2026-12-12, plus 2%: a missing lowering is the one LowerUnsupportedError, its parts and message (compile-passes item F).
+  './operation/sql': 6800,
   // 27,804 bytes measured on 2026-11-29.
   // 32,203 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // Effect 4.2: 31,348.
   './language': 32300,
   // 5,940 bytes measured on 2026-11-30 (17,104 on 2026-11-29; lowered to keep the drop).
-  './language/sql': 6200,
+  // 6,473 on 2026-12-12, plus 2%: as `./operation/sql`, the one LowerUnsupportedError (compile-passes item F).
+  './language/sql': 6600,
   // 5,804 bytes measured on 2026-11-29.
   './store': 6000,
   // 17,959 bytes measured on 2026-11-29. Effect 4.2: 18,771.
@@ -427,7 +429,8 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 132,807.
   // 147,590 on 2026-12-07, plus 3%: test-time entry carrying prover (`c7adb5e3d`), SQL2/SQL3 (`44feee797`, `9ee1be5aa`), and expr3 (`76a8ee9bb`, `54efa718f`) soundness fixes.
   // 152,531 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
-  './conformance': 155600,
+  // 158,074 on 2026-12-12, plus 2%: the one LowerUnsupportedError and the SQL target's pipelines, which the SQL it checks now runs (compile-passes item F).
+  './conformance': 161300,
   // 40,171 bytes measured on 2026-11-29.
   // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).
