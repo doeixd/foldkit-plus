@@ -143,7 +143,8 @@ const ceilings: Record<string, number> = {
   // 51,645 on 2026-12-07, plus 3%: SQL2/SQL3 soundness fixes (`44feee797`, `9ee1be5aa`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
   // 53,351 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
   // 56,149 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
-  './aggregates/sql': 57300,
+  // 57,367 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize, which SQL's lowering runs).
+  './aggregates/sql': 58600,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -180,7 +181,8 @@ const ceilings: Record<string, number> = {
   // 58,708 on 2026-12-07, plus 3%: SQL2/SQL3 soundness passes (`44feee797`, `9ee1be5aa`: unified collation, Postgres widening, operand-kind checks, `sqlCheckExact`).
   // 60,970 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
   // 63,808 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
-  './drizzle': 65100,
+  // 65,880 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
+  './drizzle': 67200,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
@@ -370,7 +372,8 @@ const ceilings: Record<string, number> = {
   // 62,234 on 2026-12-07, plus 3%: SQL2/SQL3 soundness passes (`44feee797`, `9ee1be5aa`: `sqlCheckExact`, unified collation/widening/array/NULL typing, operand-kind checks).
   // 64,605 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
   // 67,334 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
-  './sql': 68700,
+  // 69,385 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
+  './sql': 70800,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -380,7 +383,8 @@ const ceilings: Record<string, number> = {
   // 85,588 on 2026-12-07, plus 3%: SQL2/SQL3 (`44feee797`, `9ee1be5aa`), expr3 HoldPlan artifact codec (`76a8ee9bb`), and kernel fixes.
   // 88,209 on 2026-12-07, plus 3%: fifth SQL soundness pass and third design review H1/H4 (`56a988e92`).
   // 90,907 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
-  './sql/stored': 92_800,
+  // 92,934 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
+  './sql/stored': 94_800,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -535,7 +539,8 @@ const ceilings: Record<string, number> = {
   // and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 36,731 on 2026-12-07, plus 3%: footprint4 H2 (`3762c1cf2`: `compileNode`/`compileScope` HoldPlan walk) and expr3 (`76a8ee9bb`).
   // 38,244 on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`); the printed module is unchanged.
-  './compile': 39000,
+  // 39,076 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize, and its lift over a transition and a machine); the printed module is unchanged.
+  './compile': 39900,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the

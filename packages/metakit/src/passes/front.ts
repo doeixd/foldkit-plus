@@ -8,7 +8,6 @@
 import { Option, Result } from 'effect'
 import type { Machine } from '../machineTypes.js'
 import type * as Node from '../node.js'
-import { wrap } from '../ops/core.js'
 import type { Expr } from '../path.js'
 import { isTransition } from '../transitionRecorded.js'
 import type { EmitSpec, Transition } from '../transitionShape.js'
@@ -35,7 +34,7 @@ const copied = <T extends object>(from: T, fields: Partial<T>): T => {
 
 const term = <Env, A>(front: Front, expr: Expr<Env, A>): Expr<Env, A> => {
   const node = run(front, expr.node)
-  return node === expr.node ? expr : wrap(node)
+  return node === expr.node ? expr : copied(expr, { node })
 }
 
 const sameOption = <A>(a: Option.Option<A>, b: Option.Option<A>): boolean =>
