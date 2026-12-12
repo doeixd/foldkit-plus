@@ -89,20 +89,34 @@ export interface FallbackOp<In, Out> {
   readonly _out?: Out
 }
 
+/**
+ * The distinct values of a projection: the row's key is dropped, and each value
+ * is kept while at least one row projects to it, by a count of those rows. Values are
+ * ordered part by part, never by their encoded text.
+ */
+export interface DistinctOp<In, Out> {
+  readonly _tag: 'Distinct'
+  readonly project: RowTerm<In, Out>
+  readonly _in?: In
+  readonly _out?: Out
+}
+
 /** Any single-input collection operator. */
 export type CollectionOp<In = never, Out = unknown> =
   | (FilterOp<In> & { readonly _out?: Out })
   | MapOp<In, Out>
   | (SortOp<In> & { readonly _out?: Out })
   | GroupOp<In, unknown, Out>
+  | DistinctOp<In, Out>
   | FallbackOp<In, Out>
 
 /** Join a parent collection with pointing child rows through a declared `Relation`. */
 export interface JoinOp<Parent, Child, Out> {
   readonly _tag: 'Join'
   readonly relation: Relation<Child>
-  readonly parentKeyField: string
-  readonly foreignKeyField: string
+  /** The parent's key fields, paired one for one with `foreignKeyFields`. */
+  readonly parentKeyFields: ReadonlyArray<string>
+  readonly foreignKeyFields: ReadonlyArray<string>
   readonly fold?: FoldSpec<Child, Out> | undefined
   readonly _parent?: Parent
   readonly _child?: Child
@@ -216,6 +230,19 @@ export function group<S extends Schema.Top, GKey extends string | number | boole
   }
 }
 
+/**
+ * Define a kept `distinct` over a projection of each row: a scalar, or a record
+ * or tuple of scalars (`Rec.make`). A value stays until the last row projecting
+ * to it goes; a change to a row that keeps its value gives no change.
+ */
+export const distinct = <S extends Schema.Top, Out>(
+  rowSchema: S,
+  project: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], Out>,
+): DistinctOp<S['Type'], Out> => ({
+  _tag: 'Distinct',
+  project: termFromBuilder(rowSchema, project),
+})
+
 /** Define a fallback operator for a transformation without an incremental rule. */
 export const fallback = <In, Out>(config: {
   readonly name: string
@@ -242,7 +269,14 @@ export interface JoinedFoldEntry<Parent, Out> {
   readonly value: Out
 }
 
-/** Define a kept `join` over a declared `Relation` with a single-field key. */
+const fieldList = (key: string | ReadonlyArray<string>): ReadonlyArray<string> =>
+  typeof key === 'string' ? [key] : key
+
+/**
+ * Define a kept `join` over a declared `Relation`, by a key of one field or
+ * several (`foreignKey: b => [b.tenant, b.room]`). A child matches a parent
+ * where every part is equal; a part that is null matches nothing, as in SQL.
+ */
 export function join<Parent, Child, F extends FoldSpec<Child, unknown>>(
   relation: Relation<Child>,
   fold: F,
@@ -254,26 +288,21 @@ export function join<Parent, Child>(
   relation: Relation<Child>,
   fold?: FoldSpec<Child, unknown>,
 ): JoinOp<Parent, Child, unknown> {
-  if (typeof relation.foreignKey !== 'string') {
+  if (relation.foreignKey === undefined) {
+    throw new Error(`[metakit] Kept.join: relation "${relation.name}" must declare a foreignKey`)
+  }
+  const foreignKeyFields = fieldList(relation.foreignKey)
+  const parentKeyFields = relation.parentKey === undefined ? ['id'] : fieldList(relation.parentKey)
+  if (foreignKeyFields.length !== parentKeyFields.length) {
     throw new Error(
-      `[metakit] Kept.join: relation "${relation.name}" must declare a single-field foreignKey`,
+      `[metakit] Kept.join: relation "${relation.name}" points by ${foreignKeyFields.length} fields but its parent's key has ${parentKeyFields.length}`,
     )
   }
-  const parentKeyField =
-    relation.parentKey === undefined
-      ? 'id'
-      : typeof relation.parentKey === 'string'
-        ? relation.parentKey
-        : (() => {
-            throw new Error(
-              `[metakit] Kept.join: relation "${relation.name}" must declare a single-field parentKey`,
-            )
-          })()
   return {
     _tag: 'Join',
     relation,
-    parentKeyField,
-    foreignKeyField: relation.foreignKey,
+    parentKeyFields,
+    foreignKeyFields,
     ...(fold === undefined ? {} : { fold }),
   }
 }

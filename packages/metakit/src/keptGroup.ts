@@ -16,6 +16,7 @@ import {
   entriesOfTable,
   evalRowTerm,
   moveAuxKey,
+  rankBeforeRelabel,
   relabelAuxTable,
   removeAuxKey,
   setAuxAt,
@@ -293,9 +294,8 @@ export const stepGroupOne = <Row, Out>(
       const gKey = reverse.get(k)
       const oldB = buckets.get(gKey)
       if (oldB === undefined) return
-      const curOrd = ordOf(oldB, k)
-      if (curOrd === undefined) return
-      const oldRank = rankOf(oldB, curOrd)
+      const oldRank = rankBeforeRelabel(state.buckets.get(gKey)!, k)
+      if (oldRank === undefined) return
       const nextB = moveAuxKey(oldB, k, sync.newOrd)
       const newRank = rankOf(nextB, sync.newOrd)
       if (oldRank === newRank) {

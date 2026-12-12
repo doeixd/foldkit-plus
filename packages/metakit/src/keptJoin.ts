@@ -13,6 +13,7 @@ import {
   emptyAuxTable,
   entriesOfTable,
   moveAuxKey,
+  rankBeforeRelabel,
   relabelAuxTable,
   removeAuxKey,
   setAuxAt,
@@ -86,6 +87,7 @@ export const stepJoin = <Parent, Child, Out>(
 
   for (const delta of parentDeltas) {
     const sync = syncPositions(parentPositions, delta)
+    const outputBefore = output
     parentPositions = sync.positions
     parents = relabelAuxTable(parents, sync.relabelled)
     parentRefusals = relabelAuxTable(parentRefusals, sync.relabelled)
@@ -112,7 +114,7 @@ export const stepJoin = <Parent, Child, Out>(
       Added: ({ row }) => {
         if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
         parents = setAuxAt(parents, k, sync.newOrd, row)
-        const res = readJoinKey(row, spec.parentKeyField, 'kept.join')
+        const res = readJoinKey(row, spec.parentKeyFields, 'kept.join')
         if (!res.ok) parentRefusals = setAuxAt(parentRefusals, k, sync.newOrd, res.refusal)
         else {
           parentJoinKey = parentJoinKey.set(k, res.key)
@@ -141,7 +143,7 @@ export const stepJoin = <Parent, Child, Out>(
         parents = setAuxAt(parents, k, sync.newOrd, after)
         parentRefusals = removeAuxKey(parentRefusals, k)
         detachParentKey()
-        const res = readJoinKey(after, spec.parentKeyField, 'kept.join')
+        const res = readJoinKey(after, spec.parentKeyFields, 'kept.join')
         if (!res.ok) parentRefusals = setAuxAt(parentRefusals, k, sync.newOrd, res.refusal)
         else {
           parentJoinKey = parentJoinKey.set(k, res.key)
@@ -154,9 +156,8 @@ export const stepJoin = <Parent, Child, Out>(
       },
       Moved: () => {
         if (sync.newOrd === undefined) return
-        const outOrd = ordOf(output, k)
-        if (outOrd !== undefined && !movedParents.has(k))
-          movedParents.set(k, rankOf(output, outOrd))
+        const fromRank = rankBeforeRelabel(outputBefore, k)
+        if (fromRank !== undefined && !movedParents.has(k)) movedParents.set(k, fromRank)
         parents = moveAuxKey(parents, k, sync.newOrd)
         parentRefusals = moveAuxKey(parentRefusals, k, sync.newOrd)
         foldRefusals = moveAuxKey(foldRefusals, k, sync.newOrd)
@@ -205,6 +206,7 @@ export const stepJoin = <Parent, Child, Out>(
 
   for (const delta of childDeltas) {
     const sync = syncPositions(childPositions, delta)
+    const bucketsBefore = childrenByParent
     childPositions = sync.positions
     childRefusals = relabelAuxTable(childRefusals, sync.relabelled)
     childrenByParent = relabelBucketMap(childrenByParent, childReverse, sync.relabelled)
@@ -213,7 +215,7 @@ export const stepJoin = <Parent, Child, Out>(
     Match.valueTags(delta, {
       Added: ({ row }) => {
         if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
-        const res = readJoinKey(row, spec.foreignKeyField, 'kept.join')
+        const res = readJoinKey(row, spec.foreignKeyFields, 'kept.join')
         if (!res.ok) {
           childRefusals = setAuxAt(childRefusals, ck, sync.newOrd, res.refusal)
           return
@@ -241,7 +243,7 @@ export const stepJoin = <Parent, Child, Out>(
         if (sync.oldOrd === undefined || sync.newOrd === undefined) return
         childRefusals = removeAuxKey(childRefusals, ck)
         const oldFk = childReverse.get(ck)
-        const res = readJoinKey(after, spec.foreignKeyField, 'kept.join')
+        const res = readJoinKey(after, spec.foreignKeyFields, 'kept.join')
         if (!res.ok) {
           if (oldFk !== undefined) detachChild(ck, oldFk, before)
           childRefusals = setAuxAt(childRefusals, ck, sync.newOrd, res.refusal)
@@ -275,9 +277,8 @@ export const stepJoin = <Parent, Child, Out>(
         if (fk === undefined) return
         const oldB = childrenByParent.get(fk)
         if (oldB === undefined) return
-        const curOrd = ordOf(oldB, ck)
-        if (curOrd === undefined) return
-        const oldRank = rankOf(oldB, curOrd)
+        const oldRank = rankBeforeRelabel(bucketsBefore.get(fk)!, ck)
+        if (oldRank === undefined) return
         const nextB = moveAuxKey(oldB, ck, sync.newOrd)
         const newRank = rankOf(nextB, sync.newOrd)
         childrenByParent = childrenByParent.set(fk, nextB)

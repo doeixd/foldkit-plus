@@ -1,0 +1,406 @@
+import { Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Arr, Expr, Node, Ord } from '@doeixd/metakit'
+import { Text } from '@doeixd/metakit/domain'
+import * as Key from '@doeixd/metakit/key'
+import * as Keyed from '@doeixd/metakit/keyed'
+import * as Kept from '@doeixd/metakit/kept'
+import * as Relation from '@doeixd/metakit/relation'
+import { Fixture, generate, type Env } from './support/generate.js'
+import { keptView } from './support/keptView.js'
+
+// W12 item 1's law, its three clauses held after every change of generated
+// traces: (1) initialising establishes the kept state; (2) the kept state,
+// auxiliary indexes included, equals the state initialised afresh from the
+// final rows; (3) the change an operator gives, applied to its last output, is
+// its new output. And the law under composition: pipelines three operators
+// deep, drawn from W1's generator, keep it.
+
+const prng = (seed: number) => {
+  let state = seed >>> 0
+  return (below: number): number => {
+    state = (Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0
+    state = (state ^ (state >>> 13)) >>> 0
+    return state % below
+  }
+}
+
+type Entries<Row> = ReadonlyArray<readonly [unknown, Row]>
+
+/** A trace step over rows keyed by `id`: insert, remove, replace or move one row. */
+const traceStep = <Row extends { readonly id: string }>(
+  rows: ReadonlyArray<Row>,
+  draw: (below: number) => number,
+  fresh: (id: string) => Row,
+  step: number,
+): Array<Row> => {
+  const next = rows.slice()
+  const action = draw(4)
+  if (action === 0 && next.length > 0) next.splice(draw(next.length), 1)
+  else if (action === 1 && next.length > 1) {
+    const [moved] = next.splice(draw(next.length), 1)
+    next.splice(draw(next.length + 1), 0, moved!)
+  } else if (action === 2 && next.length > 0) {
+    const at = draw(next.length)
+    next[at] = fresh(next[at]!.id)
+  } else next.splice(draw(next.length + 1), 0, fresh(`n${step}`))
+  return next
+}
+
+const deltasBetween = <Row>(before: Entries<Row>, after: Entries<Row>) =>
+  Kept.diffTables(Kept.tableFromEntries('id', before), Kept.tableFromEntries('id', after))
+
+/** Holds clauses 2 and 3 for one operator and the kept-equals-evaluated law after one step. */
+const holdsOperator = <In, Out>(
+  op: Kept.CollectionOp<In, Out>,
+  state: Kept.OperatorState<In, Out>,
+  deltas: ReadonlyArray<Kept.RowDelta<In, unknown>>,
+  after: Entries<In>,
+): { readonly state: Kept.OperatorState<In, Out>; readonly checkedDeltas: boolean } => {
+  const before = Kept.operatorEntries(state)
+  const stepped = Kept.stepOperator(state, deltas)
+  const now = Kept.operatorEntries(stepped.state)
+  expect(now).toEqual(Kept.evaluateOperator(op, after))
+  expect(keptView(stepped.state)).toEqual(keptView(Kept.initOperator(op, after)))
+  if (before._tag !== 'Value' || now._tag !== 'Value')
+    return { state: stepped.state, checkedDeltas: false }
+  const shadow = Kept.applyDeltas(Kept.tableFromEntries('id', before.value), stepped.deltas)
+  expect(shadow.toArray()).toEqual(now.value.map(([, row]) => row))
+  return { state: stepped.state, checkedDeltas: true }
+}
+
+const evaluates = (expr: Expr.Expr<Env, unknown>, env: Env): unknown => {
+  try {
+    return Expr.eval(expr, env)
+  } catch (error) {
+    if (Node.isRefusal(error)) return error
+    throw error
+  }
+}
+
+const numeric = (
+  expr: Expr.Expr<Env, unknown>,
+  envs: ReadonlyArray<Env>,
+): expr is Expr.Expr<Env, number | null> =>
+  envs.every(env => {
+    const value = evaluates(expr, env)
+    return value === null || typeof value === 'number' || Node.isRefusal(value)
+  }) && envs.some(env => typeof evaluates(expr, env) === 'number')
+
+describe("item 1's law over operators drawn from W1's generator", () => {
+  const generated = generate(1201, 160)
+  const envs = generated.map(g => g.env)
+  const predicates = generated.flatMap(g => (g.judged._tag === 'Some' ? [g.judged.value] : []))
+  const numerics = generated.map(g => g.expr).filter(e => numeric(e, envs.slice(0, 24)))
+  const anything = generated.map(g => g.expr)
+  type Row = Env & { readonly id: string }
+  const Row = Schema.Struct({ ...Fixture.fields, id: Schema.String })
+  const rowOf =
+    (draw: (below: number) => number) =>
+    (id: string): Row => ({
+      ...envs[draw(envs.length)]!,
+      id,
+    })
+
+  it('draws enough of each kind', () => {
+    expect(predicates.length).toBeGreaterThan(20)
+    expect(numerics.length).toBeGreaterThan(20)
+  })
+
+  it('keeps each operator: kept equals evaluated, kept state equals a fresh one, and its change gives its output', () => {
+    const draw = prng(101)
+    const fresh = rowOf(draw)
+    let refused = 0
+    let checked = 0
+    for (let n = 0; n < 24; n++) {
+      const ops: ReadonlyArray<Kept.CollectionOp<Row, unknown>> = [
+        Kept.filter(Row, () => predicates[draw(predicates.length)]!),
+        Kept.map(Row, () => anything[draw(anything.length)]!),
+        Kept.sort(Row, [{ by: () => numerics[draw(numerics.length)]!, direction: 'desc' }], {
+          limit: 1 + draw(6),
+        }),
+        Kept.group(Row, () => numerics[draw(numerics.length)]!, Kept.count()),
+        Kept.group(Row, () => predicates[draw(predicates.length)]!),
+        Kept.distinct(Row, () => anything[draw(anything.length)]!),
+      ]
+      let rows: Array<Row> = Array.from({ length: 30 }, (_, i) => fresh(`r${i}`))
+      let states = ops.map(op =>
+        Kept.initOperator(
+          op,
+          rows.map(r => [r.id, r] as const),
+        ),
+      )
+      for (let step = 0; step < 25; step++) {
+        const next = traceStep(rows, draw, fresh, step)
+        const before = rows.map(r => [r.id, r] as const)
+        const after = next.map(r => [r.id, r] as const)
+        const deltas = deltasBetween(before, after)
+        rows = next
+        states = states.map((state, i) => {
+          const held = holdsOperator(ops[i]!, state, deltas, after)
+          if (held.checkedDeltas) checked++
+          if (Kept.operatorEntries(held.state)._tag === 'Refused') refused++
+          return held.state
+        })
+      }
+    }
+    expect(refused).toBeGreaterThan(50)
+    expect(checked).toBeGreaterThan(1000)
+  }, 60_000)
+
+  it('keeps each fold: kept equals evaluated and kept state equals a fresh one', () => {
+    const draw = prng(102)
+    const fresh = rowOf(draw)
+    for (let n = 0; n < 24; n++) {
+      const value = () => numerics[draw(numerics.length)]!
+      const test = () => predicates[draw(predicates.length)]!
+      const folds: ReadonlyArray<Kept.FoldSpec<Row, unknown>> = [
+        Kept.sum(Row, value, test),
+        Kept.count(Row, test),
+        Kept.min(Row, value),
+        Kept.max(Row, value, test),
+        Kept.every(Row, test),
+        Kept.any(Row, test),
+      ]
+      let rows: Array<Row> = Array.from({ length: 30 }, (_, i) => fresh(`r${i}`))
+      let states = folds.map(f =>
+        Kept.initFold(
+          f,
+          rows.map(r => [r.id, r] as const),
+        ),
+      )
+      for (let step = 0; step < 25; step++) {
+        const next = traceStep(rows, draw, fresh, step)
+        const deltas = deltasBetween(
+          rows.map(r => [r.id, r] as const),
+          next.map(r => [r.id, r] as const),
+        )
+        rows = next
+        const after = rows.map(r => [r.id, r] as const)
+        states = states.map((state, i) => {
+          const stepped = Kept.stepFold(state, deltas)
+          expect(Kept.foldOutcome(stepped)).toEqual(Kept.evaluateFold(folds[i]!, rows))
+          expect(keptView(stepped)).toEqual(keptView(Kept.initFold(folds[i]!, after)))
+          return stepped
+        })
+      }
+    }
+  }, 60_000)
+
+  it('keeps pipelines three operators deep (the law under composition)', () => {
+    const draw = prng(103)
+    const fresh = rowOf(draw)
+    for (let n = 0; n < 30; n++) {
+      const first = Kept.filter(Row, () => predicates[draw(predicates.length)]!)
+      const second = Kept.sort(Row, [{ by: () => numerics[draw(numerics.length)]! }], {
+        limit: 3 + draw(12),
+      })
+      const third =
+        draw(2) === 0
+          ? Kept.distinct(Row, () => anything[draw(anything.length)]!)
+          : Kept.group(Row, () => numerics[draw(numerics.length)]!)
+      const pipeline =
+        draw(2) === 0
+          ? Kept.pipe(first, second, third)
+          : Kept.pipeFold(
+              Kept.pipe(
+                first,
+                Kept.filter(Row, () => predicates[draw(predicates.length)]!),
+                second,
+              ),
+              Kept.sum(Row, () => numerics[draw(numerics.length)]!),
+            )
+      let rows: Array<Row> = Array.from({ length: 30 }, (_, i) => fresh(`r${i}`))
+      let state = Kept.initPipeline(
+        pipeline,
+        rows.map(r => [r.id, r] as const),
+      )
+      for (let step = 0; step < 25; step++) {
+        const next = traceStep(rows, draw, fresh, step)
+        const deltas = deltasBetween(
+          rows.map(r => [r.id, r] as const),
+          next.map(r => [r.id, r] as const),
+        )
+        rows = next
+        const after = rows.map(r => [r.id, r] as const)
+        state = Kept.stepPipeline(state, deltas).state
+        expect(Kept.pipelineOutcome(state)).toEqual(Kept.evaluatePipeline(pipeline, after))
+        expect(keptView(state)).toEqual(keptView(Kept.initPipeline(pipeline, after)))
+      }
+    }
+  }, 60_000)
+})
+
+describe("item 1's law over a list keyed by Key.by (row 202 B)", () => {
+  const Line = Schema.Struct({
+    tenant: Text.wellFormed,
+    bin: Schema.Int,
+    qty: Schema.Int,
+    sku: Text.wellFormed,
+  })
+  type Line = typeof Line.Type
+  const lines = Arr.keyed(
+    Line,
+    Key.by(each => [each.tenant, each.bin]),
+  )
+  const order = Key.order(Schema.Tuple([Text.wellFormed, Schema.Int]))
+  const byKey = (x: Line, y: Line) => order([x.tenant, x.bin], [y.tenant, y.bin])
+
+  it('orders every output as Key.order and the values, never the encoded text', () => {
+    const draw = prng(202)
+    const tenants = ['a', 'ab', 'Z'] as const
+    const ops = {
+      kept: Kept.filter(Line, $ => Ord.gt($.qty, 0)),
+      sorted: Kept.sort(Line, [{ by: $ => $.qty }], { key: lines }),
+      bySku: Kept.group(Line, $ => $.sku),
+      bins: Kept.distinct(Line, $ => $.bin),
+    } as const
+    let rows: Array<Line> = []
+    let table = Keyed.make(lines, [])
+    let states = {
+      kept: Kept.initOperator(ops.kept, []),
+      sorted: Kept.initOperator(ops.sorted, []),
+      bySku: Kept.initOperator(ops.bySku, []),
+      bins: Kept.initOperator(ops.bins, []),
+    }
+    for (let step = 0; step < 200; step++) {
+      const next = rows.slice()
+      const action = draw(4)
+      if (action === 0 && next.length > 0) next.splice(draw(next.length), 1)
+      else if (action === 1 && next.length > 0) {
+        const at = draw(next.length)
+        next[at] = { ...next[at]!, qty: draw(3), sku: `s${draw(12)}` }
+      } else {
+        const line = {
+          tenant: tenants[draw(3)]!,
+          bin: draw(30) - 12,
+          qty: draw(3),
+          sku: `s${draw(12)}`,
+        }
+        if (!next.some(each => each.tenant === line.tenant && each.bin === line.bin)) {
+          next.splice(draw(next.length + 1), 0, line)
+        }
+      }
+      const after = Keyed.make(lines, next)
+      const deltas = Kept.diffTables(table, after)
+      // The list's entries keyed by their encoded key, as a kept collection receives them.
+      const afterEntries = Kept.diffTables(Keyed.make(lines, []), after).flatMap(d =>
+        d._tag === 'Added' ? [[d.key, d.row] as const] : [],
+      )
+      table = after
+      rows = next
+      states = {
+        kept: holdsOperator(ops.kept, states.kept, deltas, afterEntries).state,
+        sorted: holdsOperator(ops.sorted, states.sorted, deltas, afterEntries).state,
+        bySku: holdsOperator(ops.bySku, states.bySku, deltas, afterEntries).state,
+        bins: holdsOperator(ops.bins, states.bins, deltas, afterEntries).state,
+      }
+      const value = <A>(outcome: Kept.KeptOutcome<A>): A => {
+        if (outcome._tag !== 'Value') throw new Error(outcome._tag)
+        return outcome.value
+      }
+      // A filter keeps source order; a sort ties by Key.order; groups and distinct values go by value.
+      expect(value(Kept.operatorOutcome(states.kept))).toEqual(rows.filter(r => r.qty !== 0))
+      expect(value(Kept.operatorOutcome(states.sorted))).toEqual(
+        [...rows].sort((x, y) => x.qty - y.qty || byKey(x, y)),
+      )
+      expect(value(Kept.operatorOutcome(states.bySku)).map(g => g.key)).toEqual(
+        [...new Set(rows.map(r => r.sku))].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)),
+      )
+      expect(value(Kept.operatorOutcome(states.bins))).toEqual(
+        [...new Set(rows.map(r => r.bin))].sort((x, y) => x - y),
+      )
+    }
+  })
+})
+
+describe('a move that renumbers its neighbours', () => {
+  // A move inserts the row where the list has no room left, so the rows around it are
+  // numbered again; the row's old place must be read before that, or its move is lost.
+  it('gives each move from where the row was, over a long trace of moves', () => {
+    const Item = Schema.Struct({ id: Schema.String, n: Schema.Int, tag: Schema.String })
+    type Item = typeof Item.Type
+    const draw = prng(128)
+    const fresh = (id: string): Item => ({ id, n: draw(10), tag: `g${draw(3)}` })
+    const ops: ReadonlyArray<Kept.CollectionOp<Item, unknown>> = [
+      Kept.filter(Item, $ => Ord.gt($.n, 2)),
+      Kept.map(Item, $ => $.n),
+      Kept.group(Item, $ => $.tag, Kept.count()),
+    ]
+    let rows = Array.from({ length: 40 }, (_, i) => fresh(`r${i}`))
+    let states = ops.map(op =>
+      Kept.initOperator(
+        op,
+        rows.map(r => [r.id, r] as const),
+      ),
+    )
+    for (let step = 0; step < 1500; step++) {
+      const next = traceStep(rows, draw, fresh, step)
+      const before = rows.map(r => [r.id, r] as const)
+      const after = next.map(r => [r.id, r] as const)
+      const deltas = deltasBetween(before, after)
+      rows = next
+      states = states.map((state, i) => holdsOperator(ops[i]!, state, deltas, after).state)
+    }
+  }, 60_000)
+})
+
+describe("item 1's law for a join over a generated trace", () => {
+  it('keeps the join state equal to a fresh one after every commit, cross terms included', () => {
+    const Parent = Schema.Struct({ id: Schema.String, region: Schema.Int, team: Schema.Int })
+    type Parent = typeof Parent.Type
+    const Child = Schema.Struct({
+      id: Schema.String,
+      region: Schema.Int,
+      team: Schema.Int,
+      score: Schema.Int,
+    })
+    type Child = typeof Child.Type
+    const Members = Relation.define({
+      name: 'Child.team',
+      parent: Parent,
+      child: Child,
+      foreignKey: c => [c.region, c.team],
+      parentKey: p => [p.region, p.team],
+    })
+    const draw = prng(707)
+    const parentOf = (id: string): Parent => ({ id, region: draw(2), team: draw(3) })
+    const childOf = (id: string): Child => ({ id, region: draw(2), team: draw(3), score: draw(50) })
+    const entries = <R extends { readonly id: string }>(rows: ReadonlyArray<R>) =>
+      rows.map(r => [r.id, r] as const)
+    const holds = <Out>(op: Kept.JoinOp<Parent, Child, Out>): void => {
+      let parents = Array.from({ length: 8 }, (_, i) => parentOf(`p${i}`))
+      let children = Array.from({ length: 30 }, (_, i) => childOf(`c${i}`))
+      let state = Kept.initJoin(op, entries(parents), entries(children))
+      for (let step = 0; step < 150; step++) {
+        const nextParents = draw(3) === 0 ? traceStep(parents, draw, parentOf, step) : parents
+        const nextChildren = traceStep(children, draw, childOf, step)
+        const stepped = Kept.stepJoin(
+          state,
+          deltasBetween(entries(parents), entries(nextParents)),
+          deltasBetween(entries(children), entries(nextChildren)),
+        )
+        const before = Kept.joinEntries(state)
+        parents = nextParents
+        children = nextChildren
+        state = stepped.state
+        const now = Kept.joinEntries(state)
+        expect(now).toEqual(Kept.evaluateJoin(op, entries(parents), entries(children)))
+        expect(keptView(state)).toEqual(
+          keptView(Kept.initJoin(op, entries(parents), entries(children))),
+        )
+        if (before._tag === 'Value' && now._tag === 'Value') {
+          const shadow = Kept.applyDeltas(Kept.tableFromEntries('id', before.value), stepped.deltas)
+          expect(shadow.toArray()).toEqual(now.value.map(([, out]) => out))
+        }
+      }
+    }
+    holds(Kept.join<Parent, Child>(Members))
+    holds(
+      Kept.join<Parent, Child, Kept.KeptMinSpec<Child>>(
+        Members,
+        Kept.min(Child, $ => $.score),
+      ),
+    )
+  }, 60_000)
+})

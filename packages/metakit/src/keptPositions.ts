@@ -12,6 +12,7 @@ import {
   KeyedTable,
   ordOf,
   partsOf,
+  rankOf,
   removedAt,
   replacedAt,
   rowAt,
@@ -62,6 +63,20 @@ export const relabelAuxTable = <V>(
     next = withParts(next, insertedAtOrd(next, newOrd, key, val))
   }
   return next
+}
+
+/**
+ * The rank `key` held in `table` before a step relabelled it. Read a moved row's
+ * old place here, never from the relabelled table: a relabel renumbers the rows
+ * around the move's target and leaves the moved row's old order key among them,
+ * so its rank there can be anything, and the move is lost or misplaced.
+ */
+export const rankBeforeRelabel = <V>(
+  table: KeyedTable<V, string>,
+  key: unknown,
+): number | undefined => {
+  const ord = ordOf(table, Object.is(key, -0) ? 0 : key)
+  return ord === undefined ? undefined : rankOf(table, ord)
 }
 
 /** Update a source-order `positions` table for one `RowDelta`, reporting any relabelled keys. */

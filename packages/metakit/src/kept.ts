@@ -3,7 +3,7 @@
  *
  * Persistent O(log n) order-statistic indexes, typed `RowDelta` values and
  * laws, incremental operators (`filter`, `map`, `sort` with top-k and
- * completeness, `group`, `join` over a `Relation`, `fallback`), incremental
+ * completeness, `group`, `distinct`, `join` over a `Relation`, `fallback`), incremental
  * folds (`sum`, `count`, `min`, `max`, `every`, `any`, custom `reduce`) held
  * to the kernel's `ops/folds.ts` reference, pipelines (`pipe`, `pipeFold`,
  * `fromExpr`), continuation/resume helpers, and algebraic classification.
@@ -70,6 +70,7 @@ export {
   type RowTerm,
 } from './keptMakeFolds.js'
 export {
+  distinct,
   fallback,
   filter,
   fromExpr,
@@ -81,6 +82,7 @@ export {
   sort,
   type CollectionOp,
   type CollectionPipeline,
+  type DistinctOp,
   type FallbackOp,
   type FilterOp,
   type FoldPipeline,

@@ -20,6 +20,13 @@ import {
   stepGroupOne,
   type GroupState,
 } from './keptGroup.js'
+import {
+  distinctEntries,
+  evaluateDistinct,
+  initDistinct,
+  stepDistinctOne,
+  type DistinctState,
+} from './keptDistinct.js'
 import type { CollectionOp, FallbackOp, FilterOp, MapOp } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import {
@@ -28,6 +35,7 @@ import {
   evalRowTerm,
   makePositions,
   moveAuxKey,
+  rankBeforeRelabel,
   relabelAuxTable,
   removeAuxKey,
   setAuxAt,
@@ -76,6 +84,7 @@ export type OperatorState<In = never, Out = unknown> =
   | MapState<In, Out>
   | (SortState<In> & { readonly _out?: Out })
   | GroupState<In, Out>
+  | DistinctState<In, Out>
   | FallbackState<In, Out>
 
 /** Result of stepping one persistent collection operator. */
@@ -98,6 +107,7 @@ export const operatorHeldEntries = <In, Out>(
       return list.map(e => [e.key, e.value] as readonly [unknown, unknown])
     },
     Group: s => s.groupOrder.toArray().map(e => [e.key, e.value] as readonly [unknown, unknown]),
+    Distinct: s => s.values.toArray().map(e => [e.key, e.value] as readonly [unknown, unknown]),
     Fallback: s => entriesOfTable(s.output),
   }) as ReadonlyArray<readonly [unknown, Out]>
 
@@ -117,6 +127,7 @@ export const operatorEntries = <In, Out>(
         : keptValue(entriesOfTable(s.table)),
     Sort: s => sortEntries(s) as KeptOutcome<ReadonlyArray<readonly [unknown, unknown]>>,
     Group: s => groupEntries(s),
+    Distinct: s => distinctEntries(s),
     Fallback: s => keptValue(entriesOfTable(s.output)),
   }) as KeptOutcome<ReadonlyArray<readonly [unknown, Out]>>
 
@@ -167,6 +178,7 @@ export const initOperator = <In, Out>(
     },
     Sort: s => initSort(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
     Group: s => initGroup(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
+    Distinct: s => initDistinct(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
     Fallback: s => {
       const source = new KeyedTable<In, string>(
         '',
@@ -249,9 +261,8 @@ const stepFilterOne = <Row>(
     Moved: ({ row }) => {
       if (sync.newOrd === undefined) return
       refusals = moveAuxKey(refusals, k, sync.newOrd)
-      const curOrd = ordOf(table, k)
-      if (curOrd !== undefined) {
-        const oldRank = rankOf(table, curOrd)
+      const oldRank = rankBeforeRelabel(state.table, k)
+      if (oldRank !== undefined) {
         table = moveAuxKey(table, k, sync.newOrd)
         const newRank = rankOf(table, sync.newOrd)
         if (oldRank !== newRank) out.push(movedDelta(k, oldRank, newRank, row))
@@ -318,8 +329,8 @@ const stepMapOne = <In, Out>(
       if (sync.newOrd === undefined) return
       refusals = moveAuxKey(refusals, k, sync.newOrd)
       const curOrd = ordOf(table, k)
-      if (curOrd !== undefined) {
-        const oldRank = rankOf(table, curOrd)
+      const oldRank = rankBeforeRelabel(state.table, k)
+      if (curOrd !== undefined && oldRank !== undefined) {
         const val = rowAt(table, curOrd) as Out
         table = moveAuxKey(table, k, sync.newOrd)
         const newRank = rankOf(table, sync.newOrd)
@@ -406,6 +417,12 @@ export const stepOperator = <In, Out>(
       for (const delta of deltas) cur = stepGroupOne(cur, delta, out)
       return { state: cur, deltas: out, recomputed: [] }
     },
+    Distinct: s => {
+      let cur = s
+      const out: Array<RowDelta<unknown, unknown>> = []
+      for (const delta of deltas) cur = stepDistinctOne(cur, delta, out)
+      return { state: cur, deltas: out, recomputed: [] }
+    },
     Fallback: s => stepFallback(s, deltas),
   }) as OperatorStepResult<In, Out>
 }
@@ -438,6 +455,7 @@ export const evaluateOperator = <In, Out>(
     },
     Sort: s => evaluateSort(s, entries, outerEnv),
     Group: s => evaluateGroup(s, entries, outerEnv),
+    Distinct: s => evaluateDistinct(s, entries, outerEnv),
     Fallback: s => {
       const computed = s.compute(entries.map(([, r]) => r))
       return keptValue(computed.map(r => [normKey(s.keyOf(r)), r] as const))

@@ -28,6 +28,7 @@ export type Classification = Data.TaggedEnum<{
       | 'row-local-map'
       | 'sorted-placement'
       | 'reverse-index'
+      | 'support-count'
   }
   Rescan: {
     readonly reason:
@@ -105,7 +106,7 @@ export const classifyFold = <Row, Out>(
   })
 }
 
-/** Classify a kept collection operator (`Filter`, `Map`, `Sort`, `Group`, `Join`, `Fallback`). */
+/** Classify a kept collection operator (`Filter`, `Map`, `Sort`, `Group`, `Distinct`, `Join`, `Fallback`). */
 export const classifyOperator = <In, Out>(
   spec: CollectionOp<In, Out> | JoinOp<In, unknown, Out>,
   options?: ClassifyOptions,
@@ -128,6 +129,7 @@ export const classifyOperator = <In, Out>(
             Update: () => Classification.Update({ by: 'reverse-index' }),
             Rescan: r => Classification.Rescan(r),
           }),
+    Distinct: () => Classification.Update({ by: 'support-count' }),
     Fallback: () => Classification.Rescan({ reason: 'no-incremental-rule' }),
   })
 

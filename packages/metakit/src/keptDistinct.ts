@@ -1,0 +1,245 @@
+/**
+ * Persistent incremental `distinct`: how many rows project to each value, the
+ * value each row projects to, and the values in an order-statistic index
+ * ordered part by part.
+ */
+import { Match } from 'effect'
+import { entryAt, type KeyedTable } from './keyedTable.js'
+import { addedDelta, removedDelta, type RowDelta } from './keptDelta.js'
+import type { DistinctOp } from './keptMake.js'
+import { keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
+import { compareCanonicalKey, compareCodePoint, emptyMap, type PersistentMap } from './keptMap.js'
+import { type OrderIndex, orderIndexFromEntries } from './keptOrderTree.js'
+import {
+  emptyAuxTable,
+  evalRowTerm,
+  moveAuxKey,
+  relabelAuxTable,
+  removeAuxKey,
+  setAuxAt,
+  syncPositions,
+} from './keptPositions.js'
+import * as Node from './node.js'
+
+const AT = 'kept.distinct'
+
+/** Persistent state of a kept `DistinctOp`. */
+export interface DistinctState<In, Out> {
+  readonly _tag: 'Distinct'
+  readonly spec: DistinctOp<In, Out>
+  readonly positions: KeyedTable<undefined, string>
+  /** The text of the value each row projects to. */
+  readonly reverse: PersistentMap<unknown, string>
+  /** How many rows project to each value, by its text. */
+  readonly counts: PersistentMap<string, number>
+  readonly values: OrderIndex<string, Out, Out>
+  readonly refusals: KeyedTable<Node.Refusal, string>
+  readonly outerEnv?: unknown
+}
+
+type Projected =
+  | { readonly ok: true; readonly value: unknown; readonly text: string }
+  | { readonly ok: false; readonly refusal: Node.Refusal }
+
+const scalarPart = (raw: unknown): unknown | Node.Refusal => {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw === 'string') return Node.wellFormed(raw)
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) {
+      return new Node.Refusal({ reason: 'non-finite', at: AT, detail: `distinct value is ${raw}` })
+    }
+    return raw === 0 ? 0 : raw
+  }
+  if (typeof raw === 'boolean') return raw
+  return Node.illTyped(AT, 'a scalar, or a record or tuple of scalars', raw)
+}
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** A row's value, screened as equality screens it, and its text, which compares and never orders. */
+const project = <In, Out>(spec: DistinctOp<In, Out>, row: In, outerEnv: unknown): Projected => {
+  const raw = evalRowTerm(spec.project, row, outerEnv)
+  if (Node.isRefusal(raw)) return { ok: false, refusal: raw }
+  const unequal = Node.refusedForEquality(AT, raw)
+  if (unequal !== undefined) return { ok: false, refusal: unequal }
+  let value: unknown
+  if (Array.isArray(raw)) {
+    const parts = new Array<unknown>(raw.length)
+    for (let i = 0; i < raw.length; i++) {
+      const part = scalarPart(raw[i])
+      if (Node.isRefusal(part)) return { ok: false, refusal: part }
+      parts[i] = part
+    }
+    value = parts
+  } else if (isRecord(raw)) {
+    const record: Record<string, unknown> = {}
+    for (const name of Object.keys(raw)) {
+      const part = scalarPart(raw[name])
+      if (Node.isRefusal(part)) return { ok: false, refusal: part }
+      record[name] = part
+    }
+    value = record
+  } else {
+    const part = scalarPart(raw)
+    if (Node.isRefusal(part)) return { ok: false, refusal: part }
+    value = part
+  }
+  return { ok: true, value, text: JSON.stringify(value) }
+}
+
+const shapeRank = (value: unknown): number => (Array.isArray(value) ? 1 : isRecord(value) ? 2 : 0)
+
+/**
+ * Values part by part: a scalar as `compareCanonicalKey` orders it (text by code
+ * point, numbers by value), a tuple by position, a record by its fields in the
+ * order the projection builds them, then by length.
+ */
+const compareDistinct = (a: unknown, b: unknown): number => {
+  const ra = shapeRank(a)
+  const rb = shapeRank(b)
+  if (ra !== rb) return ra - rb
+  if (ra === 0) return compareCanonicalKey(a, b)
+  if (ra === 1) {
+    const x = a as ReadonlyArray<unknown>
+    const y = b as ReadonlyArray<unknown>
+    for (let i = 0; i < x.length && i < y.length; i++) {
+      const c = compareCanonicalKey(x[i], y[i])
+      if (c !== 0) return c
+    }
+    return x.length - y.length
+  }
+  const x = a as Readonly<Record<string, unknown>>
+  const y = b as Readonly<Record<string, unknown>>
+  const xs = Object.keys(x)
+  const ys = Object.keys(y)
+  for (let i = 0; i < xs.length && i < ys.length; i++) {
+    const named = compareCodePoint(xs[i]!, ys[i]!)
+    if (named !== 0) return named
+    const c = compareCanonicalKey(x[xs[i]!], y[ys[i]!])
+    if (c !== 0) return c
+  }
+  return xs.length - ys.length
+}
+
+/** Initialize a persistent `DistinctState`. */
+export const initDistinct = <In, Out>(
+  spec: DistinctOp<In, Out>,
+  keys: ReadonlyArray<unknown>,
+  entries: ReadonlyArray<readonly [unknown, In]>,
+  positions: KeyedTable<undefined, string>,
+  outerEnv?: unknown,
+): DistinctState<In, Out> => {
+  let reverse = emptyMap<unknown, string>()
+  let counts = emptyMap<string, number>()
+  let refusals = emptyAuxTable<Node.Refusal>()
+  const firsts: Array<{ readonly key: string; readonly sortKey: Out; readonly value: Out }> = []
+  for (let i = 0; i < entries.length; i++) {
+    const res = project(spec, entries[i]![1], outerEnv)
+    if (!res.ok) {
+      refusals = setAuxAt(refusals, keys[i]!, i, res.refusal)
+      continue
+    }
+    reverse = reverse.set(keys[i]!, res.text)
+    const count = counts.get(res.text) ?? 0
+    counts = counts.set(res.text, count + 1)
+    if (count === 0) {
+      firsts.push({ key: res.text, sortKey: res.value as Out, value: res.value as Out })
+    }
+  }
+  const values = orderIndexFromEntries(firsts, compareDistinct)
+  return { _tag: 'Distinct', spec, positions, reverse, counts, values, refusals, outerEnv }
+}
+
+/** Step a persistent `DistinctState` by one `RowDelta`, pushing a change only where a value comes or goes. */
+export const stepDistinctOne = <In, Out>(
+  state: DistinctState<In, Out>,
+  delta: RowDelta<In, unknown>,
+  out: Array<RowDelta<Out, unknown>>,
+): DistinctState<In, Out> => {
+  const sync = syncPositions(state.positions, delta)
+  let refusals = relabelAuxTable(state.refusals, sync.relabelled)
+  let { reverse, counts, values } = state
+  const k = Object.is(delta.key, -0) ? 0 : delta.key
+
+  const hold = (text: string, value: Out): void => {
+    reverse = reverse.set(k, text)
+    const count = counts.get(text) ?? 0
+    counts = counts.set(text, count + 1)
+    if (count > 0) return
+    const up = values.upsert(text, value, value)
+    values = up.index
+    out.push(addedDelta(text, value, up.newRank))
+  }
+  const release = (): void => {
+    const text = reverse.get(k)
+    if (text === undefined) return
+    reverse = reverse.remove(k)
+    const count = counts.get(text)!
+    if (count > 1) {
+      counts = counts.set(text, count - 1)
+      return
+    }
+    counts = counts.remove(text)
+    const rem = values.remove(text)
+    values = rem.index
+    out.push(removedDelta(text, rem.removed!.value, rem.oldRank))
+  }
+  const take = (row: In, ord: number): void => {
+    const res = project(state.spec, row, state.outerEnv)
+    if (!res.ok) refusals = setAuxAt(refusals, k, ord, res.refusal)
+    else hold(res.text, res.value as Out)
+  }
+
+  Match.valueTags(delta, {
+    Added: ({ row }) => {
+      if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
+      take(row, sync.newOrd)
+    },
+    Removed: () => {
+      if (sync.oldOrd === undefined) return
+      refusals = removeAuxKey(refusals, k)
+      release()
+    },
+    Updated: ({ after }) => {
+      if (sync.oldOrd === undefined || sync.newOrd === undefined) return
+      refusals = removeAuxKey(refusals, k)
+      const res = project(state.spec, after, state.outerEnv)
+      if (res.ok && reverse.get(k) === res.text) return
+      release()
+      if (!res.ok) refusals = setAuxAt(refusals, k, sync.newOrd, res.refusal)
+      else hold(res.text, res.value as Out)
+    },
+    Moved: () => {
+      if (sync.newOrd !== undefined) refusals = moveAuxKey(refusals, k, sync.newOrd)
+    },
+  })
+  return { ...state, positions: sync.positions, reverse, counts, values, refusals }
+}
+
+/** Read the distinct values of a `DistinctState`, or the first refusal in source order. */
+export const distinctEntries = <In, Out>(
+  state: DistinctState<In, Out>,
+): KeptOutcome<ReadonlyArray<readonly [unknown, Out]>> =>
+  state.refusals.size > 0
+    ? keptRefused(entryAt(state.refusals, 0)[2] as Node.Refusal)
+    : keptValue(state.values.toArray().map(e => [e.key, e.value] as const))
+
+/** Evaluate a `DistinctOp` afresh over `entries` (the reference semantics). */
+export const evaluateDistinct = <In, Out>(
+  spec: DistinctOp<In, Out>,
+  entries: ReadonlyArray<readonly [unknown, In]>,
+  outerEnv?: unknown,
+): KeptOutcome<ReadonlyArray<readonly [unknown, Out]>> => {
+  const seen = new Map<string, unknown>()
+  for (const [, row] of entries) {
+    const res = project(spec, row, outerEnv)
+    if (!res.ok) return keptRefused(res.refusal)
+    if (!seen.has(res.text)) seen.set(res.text, res.value)
+  }
+  return keptValue(
+    [...seen]
+      .sort((a, b) => compareDistinct(a[1], b[1]))
+      .map(([text, value]) => [text, value as Out] as const),
+  )
+}

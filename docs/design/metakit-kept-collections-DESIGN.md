@@ -10,7 +10,7 @@ A derived collection (a filter, keyed map, sort/top-*k*, grouping with fold, or 
 - **No kernel node (rule 8, row 93):** Kept operators are pure data over existing `Expr`, `Aggregate`, `Operation`, and `Relation` values. Every existing expression reader (evaluator, judge, residualizer, SQL, prover) stays unchanged; kept operators live in their own subpath entry `@doeixd/metakit/kept`.
 - **Two consumers:** (1) MetaKit UI's kept derived members and W7 gates G1/G12/G15 (stage 2); (2) `foldkit-remote/maintained/` moving onto MetaKit's persistent keepers (stage 3, row 159). Tests and the named pipeline are the immediate consumers.
 - **Cost (rules 26–29):** Pages that do not import `@doeixd/metakit/kept` pay 0 bytes. `@doeixd/metakit/kept` has its own measured byte ceiling in `scripts/test/metakitBudgets.test.ts`; its zero-import persistent B-tree and HAMT (`keptOrderTree.ts`) pull no Effect when used standalone.
-- **Widening / removal:** Operators beyond the admitted set (e.g., `distinct`, unkeyed projections requiring multiplicity counts per row 91) enter only by admission under §4.3.
+- **Widening / removal:** Operators beyond the admitted set enter only by admission under §4.3. `distinct`, which drops the key and keeps how many rows stand behind each value (row 91's count), was admitted on 2026-12-11 by row 205, for `#753`'s slice (a pair stays until its last edge goes).
 
 ## 2. The change, stated once (row 91)
 
@@ -43,7 +43,8 @@ All kept collection indexes are persistent (zero in-place mutation, zero `Array.
 | `map(expr)` | `positions`, `table` (`KeyedTable` of mapped rows sharing `ord`), `refusals` | O(log *n*) | `Added` / `Removed` / `Updated` / `Moved` / `[]` (stop on equal output) |
 | `sort(orderBy, { limit?, complete? })` | 32-way persistent order-statistic B-tree (`OrderIndex`, ordered by `(sortKey, rowKey)` with `entryAt`/`rankOf`/`min`/`max`/`slice`) + reverse HAMT + `refusals` | O(log *n*); window changes emit only entries entering/leaving/moving within `[0, limit)` | `Added` / `Removed` / `Updated` / `Moved` / `[]` |
 | `group(keyExpr, fold?)` | `positions`, persistent HAMT `groupKey -> KeyedTable<Row>` (source order preserved), reverse HAMT `rowKey -> groupKey`, optional per-group persistent fold state, `refusals` | O(log *n*) per touched bucket | Per-group `RowDelta<{ key, value }>` (or bucket deltas) |
-| `join(relation)` | Parent `KeyedTable`, persistent HAMT `parentKey -> KeyedTable<Child>`, child reverse HAMT `childKey -> parentKey`, `childPositions` | O(log *n*) per touched parent/child; atomic cross-term step | `RowDelta<JoinedRow>` per affected parent |
+| `distinct(project)` | `positions`, reverse HAMT `rowKey -> value text`, HAMT `value text -> count`, `OrderIndex` of values ordered part by part, `refusals` | O(log *n*); a change to a row that keeps its value, or a value still held by another row, gives `[]` | `Added` / `Removed` / `[]` |
+| `join(relation)` | Parent `KeyedTable`, persistent HAMT `parentKey -> KeyedTable<Child>`, child reverse HAMT `childKey -> parentKey`, `childPositions`; a key of several fields is one text holding each part with its type, and a null part pairs with nothing | O(log *n*) per touched parent/child; atomic cross-term step | `RowDelta<JoinedRow>` per affected parent |
 | `sum` / `count` | `exactSum: bigint` (no intermediate safe-int overflow drift) + `refusals` + runtime-float fallback | O(1) | Scalar outcome (value or `Refusal`) |
 | `min` / `max` | Persistent 32-way `OrderIndex` ordered by `(value, rowKey)` + `refusals` | O(log *n*) — including removing the current extreme; zero other rows read | Scalar `Option<number>` or `Refusal` |
 | `every` / `any` | Decisive count (`falseCount` / `trueCount`) + `refusals` | O(1); settles past refused rows per row 92 | Scalar `boolean` or `Refusal` |
@@ -59,7 +60,7 @@ All kept collection indexes are persistent (zero in-place mutation, zero `Array.
   - Safe-integer overflow past `±(2^53 - 1)` refuses `'unsafe-integer'`; `sum` keeps `bigint` internally so recovery when a row leaves is O(1) without rescanning.
   - Text ordering uses Unicode code points (`wellFormed` + code-point comparison), never locale collation; `-0` normalizes to `0`.
   - `filter`, `map`, `group`, and `join` buckets preserve exact source order via shared order keys (`#707`).
-- **Maintenance law (three clauses, item 1 / row 135):**
+- **Maintenance law (three clauses, item 1 / row 135; stated in `packages/metakit/docs/semantics.md` §8 and held by `test/kept-laws.test.ts`):**
   1. *Init:* Initializing from `rows` establishes the reference value and valid auxiliary state.
   2. *State equivalence:* After any trace of changes, the kept state (value and auxiliary indexes) equals the state initialized afresh from the final rows (unless marked unknown for lazy rebuild).
   3. *Delta output:* Applying an operator's emitted `RowDelta`s to its previous output equals its new output.

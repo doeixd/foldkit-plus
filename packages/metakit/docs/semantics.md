@@ -363,3 +363,19 @@ So a call inside the profile has few outcomes. An expression gives a value, null
 | The new state          | none             | `{ step: 'ok', writes, emitted }`: each write's value read from the new state, in write order, and each record as `{ tag, fields }`, its fields' values in order |
 
 An expression's call is `{ value }` or `{ refused }`, and a call the host refuses is `{ outsideProfile }`. Only `unsafe-integer` occurs as a reason in the corpus. A write the state can stop (one under a record that may be null, to a field only some variants of a union declare, or of a union's tag alone) states in `requires` what it needs of the state, each read from a slot, so a host decides `unwritable` from the slots alone; the corpus's `trap/` cases over a tag written alone and a record that may be null reach it. A write whose requirement no slot can read is outside the profile and refused when the bundle is written.
+
+## 8. A kept value
+
+A **kept value** (`@doeixd/metakit/kept`) is a collection or a fold over a keyed list that is computed once and then updated from the list's changes, instead of computed again. A change is a `RowDelta`: a row added, removed, updated or moved, by its key. A kept value answers what computing it afresh answers (`evaluateOperator`, `evaluateFold`, `evaluateJoin`, `evaluatePipeline`), a refusal and its reason included, and in the same order. Its law has three clauses, each held after every change of generated traces in `test/kept-laws.test.ts`, over operators and folds drawn from W1's generator:
+
+1. **Initialising establishes the state.** `initOperator`, `initFold`, `initJoin` and `initPipeline` give the state the operator keeps for those rows.
+2. **After any changes, the kept state equals the state initialised afresh from the final rows,** auxiliary state included: the rows behind each value of a `distinct`, the index a least value needs after its row leaves, each row's place. Comparing outputs alone misses an index that is wrong and not yet read. Two things are left out because they are marked unknown until read: a `reduce`'s last answer (`dirty`), and a pipeline marked with `markUnknown`, which is rebuilt from its source at its first read.
+3. **The change an operator gives, applied to its last output, is its new output,** in order.
+
+Where each operator of a pipeline keeps the law, the pipeline does; the test holds pipelines three operators deep to it.
+
+**No kept value orders by a key's encoded text.** `filter`, `map` and `join` keep the source's order. `sort` orders by its clauses, then the rows they tie by the list's key: part by part by `Key.order` where it is given the list's `Arr.keyed` Schema as `key`, and as the list holds the key where not, which for a list keyed by `Key.by` is its encoded text. `group` and `distinct` order by their value: text by code point, numbers by value, `false` before `true`, null first, and a tuple or a record part by part, a record's fields in the order the projection builds them.
+
+**`join` pairs a child with a parent where every part of the relation's key is equal,** a number never equal to text. A key with a null part pairs with nothing, as SQL's equality does; a part that refuses refuses the join, before a null part decides.
+
+**`distinct` keeps a value while at least one row projects to it,** and gives a change only when a value comes or goes: a second row with the same value, or a change to a row that keeps its value, gives none. A value is a scalar, or a tuple or record of scalars; anything else, NaN, an infinity and text holding NUL refuse.

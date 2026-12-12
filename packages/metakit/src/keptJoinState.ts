@@ -18,13 +18,29 @@ const readField = (row: unknown, field: string): unknown =>
     ? (row as Readonly<Record<string, unknown>>)[field]
     : undefined
 
-export const readJoinKey = (
-  row: unknown,
-  field: string,
-  at: string,
-):
+type JoinKey =
   | { readonly ok: true; readonly key: unknown }
-  | { readonly ok: false; readonly refusal: Node.Refusal } => {
+  | { readonly ok: false; readonly refusal: Node.Refusal }
+
+/**
+ * A row's join key: one field's scalar, or for several fields one text holding
+ * every part with its type (`1` and `"1"` differ), compared and never ordered.
+ * A refusal in any part decides before a null part, which matches nothing.
+ */
+export const readJoinKey = (row: unknown, fields: ReadonlyArray<string>, at: string): JoinKey => {
+  if (fields.length === 1) return readJoinPart(row, fields[0]!, at)
+  const parts = new Array<unknown>(fields.length)
+  let hasNull = false
+  for (let i = 0; i < fields.length; i++) {
+    const part = readJoinPart(row, fields[i]!, at)
+    if (!part.ok) return part
+    if (part.key === null) hasNull = true
+    parts[i] = part.key
+  }
+  return { ok: true, key: hasNull ? null : JSON.stringify(parts) }
+}
+
+const readJoinPart = (row: unknown, field: string, at: string): JoinKey => {
   const raw = readField(row, field)
   if (raw === null || raw === undefined) return { ok: true, key: null }
   const refused = Node.refusedForEquality(at, raw)
@@ -103,7 +119,7 @@ export const initJoin = <Parent, Child, Out>(
     const k = pKeys[i]!
     const row = parentEntries[i]![1]
     parents = setAuxAt(parents, k, i, row)
-    const res = readJoinKey(row, spec.parentKeyField, 'kept.join')
+    const res = readJoinKey(row, spec.parentKeyFields, 'kept.join')
     if (!res.ok) {
       parentRefusals = setAuxAt(parentRefusals, k, i, res.refusal)
       continue
@@ -121,7 +137,7 @@ export const initJoin = <Parent, Child, Out>(
   for (let i = 0; i < childEntries.length; i++) {
     const k = cKeys[i]!
     const row = childEntries[i]![1]
-    const res = readJoinKey(row, spec.foreignKeyField, 'kept.join')
+    const res = readJoinKey(row, spec.foreignKeyFields, 'kept.join')
     if (!res.ok) {
       childRefusals = setAuxAt(childRefusals, k, i, res.refusal)
       continue
@@ -207,13 +223,13 @@ export const evaluateJoin = <Parent, Child, Out>(
 ): KeptOutcome<ReadonlyArray<readonly [unknown, Out]>> => {
   const parentKeyed: Array<readonly [unknown, Parent, unknown]> = []
   for (const [pk, row] of parentEntries) {
-    const res = readJoinKey(row, spec.parentKeyField, 'kept.join')
+    const res = readJoinKey(row, spec.parentKeyFields, 'kept.join')
     if (!res.ok) return keptRefused(res.refusal)
     parentKeyed.push([normKey(pk), row, res.key] as const)
   }
   const childrenByKey = new Map<unknown, Array<Child>>()
   for (const [, row] of childEntries) {
-    const res = readJoinKey(row, spec.foreignKeyField, 'kept.join')
+    const res = readJoinKey(row, spec.foreignKeyFields, 'kept.join')
     if (!res.ok) return keptRefused(res.refusal)
     if (res.key !== null) {
       const list = childrenByKey.get(res.key)
