@@ -184,7 +184,7 @@ describe('Bug-Hunting Sweep 4: 3-Way SQLite vs Postgres vs Memory parity', () =>
       // Postgres
       const pgWhere = Sql.toWhere(expr, { dialect: 'postgres' })
       if (Result.isFailure(pgWhere)) {
-        failures.push(`[pg-lower] ${name}: ${pgWhere.failure.reason}`)
+        failures.push(`[pg-lower] ${name}: ${pgWhere.failure.message}`)
       } else {
         try {
           const res = await pg.query<{ id: string }>(
@@ -207,7 +207,7 @@ describe('Bug-Hunting Sweep 4: 3-Way SQLite vs Postgres vs Memory parity', () =>
       // SQLite
       const sqWhere = Sql.toWhere(expr, { dialect: 'sqlite' })
       if (Result.isFailure(sqWhere)) {
-        failures.push(`[sqlite-lower] ${name}: ${sqWhere.failure.reason}`)
+        failures.push(`[sqlite-lower] ${name}: ${sqWhere.failure.message}`)
       } else {
         try {
           const stmt = sqlite.prepare(

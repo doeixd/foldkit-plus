@@ -206,7 +206,7 @@ describe('5-way differential parity: Memory vs Residualize vs PGlite parameteriz
         // PGlite parameterized SQL parity
         const where = Sql.toWhere(expr, { dialect: 'postgres', env: { p } })
         if (Result.isFailure(where)) {
-          failures.push(`[sql-lower] ${name} (p#${pi}): ${where.failure.reason}`)
+          failures.push(`[sql-lower] ${name} (p#${pi}): ${where.failure.message}`)
           continue
         }
         try {

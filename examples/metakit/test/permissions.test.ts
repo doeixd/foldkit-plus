@@ -61,7 +61,7 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
               Result.succeed,
               parts => parts.join(''),
             )
-            if (Result.isFailure(rendered)) throw new Error(rendered.failure.reason)
+            if (Result.isFailure(rendered)) throw new Error(rendered.failure.message)
             const row = sqlite
               .prepare(`SELECT ${rendered.success} AS ans`)
               .get(...(args as Array<number>)) as { readonly ans: number }
