@@ -277,6 +277,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `MachineDefinition` | interface |
 | `OperationFingerprint` | type |
 | `OperationRegistry` | interface |
+| `PairKeyOptions` | interface |
 | `PortableArtifact` | const, type |
 | `PortableBundle` | const, type |
 | `PortableExprBundle` | const, type |
@@ -307,6 +308,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `machineHashes` | const |
 | `operationFingerprint` | const |
 | `operationHashes` | const |
+| `pairKeys` | const |
 | `registry` | const |
 | `requiredOperators` | const |
 | `schemaFingerprint` | const |
@@ -328,6 +330,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind | Class |
 | --- | --- | --- |
+| `ARRAY_INDEX` | const | boundary: reader |
 | `AbsenceForms` | interface | derived abstraction: absence read off a Schema |
 | `AbsenceInfo` | interface | derived abstraction: absence read off a Schema |
 | `CheckKind` | type | derived abstraction: checks read off a Schema |
@@ -361,18 +364,22 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `declaresNoNul` | const | derived abstraction: facts read off a Schema |
 | `discriminantOf` | const | derived abstraction: tagged variants read off a Schema |
 | `discriminantOfSchema` | const | derived abstraction: tagged variants read off a Schema |
+| `emitFieldsProblem` | const | formation rule: the judgement |
 | `evalNode` | const | boundary: reader |
 | `foreignArgsWithin` | const | boundary: laws a reader may rewrite by |
 | `formatValue` | const | boundary: reader |
 | `heldFormOf` | const | boundary: reader |
 | `isCoreOpId` | const | formation rule: apply |
 | `isExpr` | const | formation rule: the judgement |
+| `isPlainObject` | const | boundary: reader |
 | `judgeNode` | const | boundary: reader |
 | `knownVerdict` | const | boundary: reader |
 | `matchArm` | const | boundary: reader |
 | `normalizeRead` | const | boundary: reader |
 | `ownFold` | const | formation rule: bind |
+| `pathReadOf` | const | boundary: reader |
 | `readCheck` | const | derived abstraction: checks read off a Schema |
+| `readHeld` | const | boundary: reader |
 | `readHeldValue` | const | boundary: reader |
 | `readSegment` | const | boundary: reader |
 | `readSegments` | const | boundary: reader |
@@ -383,7 +390,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `sameAnswer` | const | boundary: reader |
 | `settleNode` | const | boundary: reader |
 | `toNode` | const | formation rule: the judgement |
+| `valueOf` | const | function valueOf() { [native code] } |
 | `wrap` | const | formation rule: the judgement |
+| `writeTargetsProblem` | const | formation rule: the judgement |
 
 ## `@doeixd/metakit/change`
 
