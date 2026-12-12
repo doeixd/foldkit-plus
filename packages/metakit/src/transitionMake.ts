@@ -7,6 +7,7 @@
  */
 import { Option, Schema } from 'effect'
 import * as Node from './node.js'
+import { outsideRoots } from './nodeTree.js'
 import {
   toNode,
   wrap,
@@ -153,14 +154,11 @@ const closed = (node: Node.Node, what: string, env = roots): Node.Node => {
       `[metakit] Transition.make: ${what} reads the element of a body it is not inside; build what reads the element inside that body`,
     )
   }
-  Node.mapPaths(node, path => {
-    const [first] = path.segments
-    if (first !== undefined && !env.includes(first))
-      throw new Error(
-        `[metakit] Transition.make: ${what} reads "${Path.format(path.segments)}", outside ${env.map(root => `"${root}"`).join(', ')}; build it from the paths the callback is given`,
-      )
-    return path
-  })
+  const outside = outsideRoots(node, env)
+  if (Option.isSome(outside))
+    throw new Error(
+      `[metakit] Transition.make: ${what} reads "${Path.format(outside.value.segments)}", outside ${env.map(root => `"${root}"`).join(', ')}; build it from the paths the callback is given`,
+    )
   return node
 }
 

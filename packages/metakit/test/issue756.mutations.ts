@@ -22,17 +22,29 @@ export default [
     name: 'a fold of its own is recorded as a kernel fold',
     ...skip(
       '../src/nodeTree.ts',
-      'built.set(fold, Option.some(owner))',
-      'built.set(fold, Option.none())',
+      'record(fold, Option.some(owner))',
+      'record(fold, Option.none())',
     ),
   },
   {
     name: 'no fold has an owner',
-    ...skip('../src/nodeTree.ts', 'built.get(fold) ?? Option.none()', 'Option.none()'),
+    ...skip(
+      '../src/nodeTree.ts',
+      '    ? (fold as Fold & { readonly [BuiltKey]: Option.Option<string> })[BuiltKey]',
+      '    ? Option.none()',
+    ),
   },
   {
     name: 'a recorded fold is recorded again',
-    ...skip('../src/nodeTree.ts', 'if (Object.hasOwn(fold, BuiltKey))', 'if (false)'),
+    ...skip(
+      '../src/nodeTree.ts',
+      'Object.defineProperty(fold, BuiltKey, { value: owner })',
+      'Object.defineProperty(fold, BuiltKey, { value: owner, configurable: true })',
+    ),
+  },
+  {
+    name: 'a fold inheriting from a recorded fold is recorded',
+    ...skip('../src/nodeTree.ts', 'Object.hasOwn(fold, BuiltKey)', 'BuiltKey in fold'),
   },
   {
     name: 'a spread of a recorded fold carries the record',

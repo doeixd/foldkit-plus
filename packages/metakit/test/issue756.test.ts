@@ -85,13 +85,16 @@ describe('Machine.each folds are not the kernel folds of their names (#756)', ()
   })
 
   it('is recorded once: a recorded fold is not recorded again, and a copy of it is not recorded', () => {
-    expect(() => ownFold('again', anyFold)).toThrow('the fold "any" is already recorded')
-    expect(() => ownFold('again', guard.fold)).toThrow('already recorded')
+    expect(() => ownFold('again', anyFold)).toThrow(/Cannot redefine property/)
+    expect(() => ownFold('again', guard.fold)).toThrow(/Cannot redefine property/)
     expect(Node.ownerOf(guard.fold)).toEqual(Option.some('Machine.each'))
     expect(Node.ownerOf(anyFold)).toEqual(Option.none())
     expect(Node.ownerOf({ ...guard.fold })).toEqual(Option.none())
     expect(() => Node.Rows({ ...guard, fold: { ...guard.fold } })).toThrow(
       'was not built by the kernel',
     )
+    // A fold that inherits from a kernel fold with a reading of its own is not the kernel's.
+    const inherited: Node.Fold = Object.create(anyFold, { evaluate: { value: () => true } })
+    expect(() => Node.Rows({ ...guard, fold: inherited })).toThrow('was not built by the kernel')
   })
 })

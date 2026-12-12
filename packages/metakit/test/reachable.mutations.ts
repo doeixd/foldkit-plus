@@ -149,7 +149,7 @@ export default [
   edit(
     'take a path outside the environment',
     make,
-    'if (first !== undefined && !env.includes(first))',
+    'if (Option.isSome(outside))',
     'if (false)',
     paths,
   ),

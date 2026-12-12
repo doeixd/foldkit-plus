@@ -3,7 +3,7 @@
  * and `Expr.match`.
  */
 import { Option, Result, Schema } from 'effect'
-import { Eq, Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Graph from '@doeixd/metakit/graph'
 import { describe, expect, it } from 'vitest'
 
@@ -70,6 +70,17 @@ describe('Transition', () => {
         ensures: () => Ord.gte(outside.count, 0),
       }),
     ).toThrow('its postcondition reads "count", outside "state", "input", "supplied", "next"')
+    const Listed = Schema.Struct({ items: Schema.Array(Child), secret: Schema.String })
+    const listedOutside = Path.from(Listed)
+    expect(() =>
+      Transition.make({
+        state: Listed,
+        input,
+        // @ts-expect-error a path over the state Schema inside a fold's body
+        when: ({ state }) => Arr.any(state.items, () => Eq.is(listedOutside.secret, 'open')),
+        apply: () => [],
+      }),
+    ).toThrow('its guard reads "secret"')
     const Inside = Transition.make({
       state: State,
       input: Schema.Struct({}),

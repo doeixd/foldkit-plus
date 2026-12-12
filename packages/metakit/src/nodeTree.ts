@@ -219,25 +219,19 @@ const known: ReadonlySet<string> = new Set(rowsFolds) // state: `rowsFolds` as a
 const BuiltKey: unique symbol = Symbol.for('@doeixd/metakit/Fold.built') // global: a fold one copy of the package built is accepted by another, as when a page bundles two
 
 /**
- * The record of the folds the kernel built, each with the owner of a reading
- * of its own (none for a kernel fold). It is kept on the fold itself, under a
- * key every copy of the package shares, so a term built by one copy is
- * answered by another. The property is not enumerable, writable or
- * configurable: it is set once where the fold is made, and a spread or
- * `Object.assign` of a kernel fold with another reading does not carry it.
+ * `fold`, recorded as one the kernel built, with the owner of a reading of
+ * its own (none for a kernel fold). The record is kept on the fold itself,
+ * under a key every copy of the package shares, so a term built by one copy
+ * is answered by another. The property is not enumerable, writable or
+ * configurable: a spread or `Object.assign` of a kernel fold with another
+ * reading does not carry it, and recording a recorded fold under another
+ * owner throws.
  */
-const built = {
-  set: (fold: Fold, owner: Option.Option<string>): void => {
-    if (Object.hasOwn(fold, BuiltKey))
-      throw new Error(
-        `[metakit] the fold "${String(fold.id)}" is already recorded; build a new one`,
-      )
-    Object.defineProperty(fold, BuiltKey, { value: owner })
-  },
-  get: (fold: Fold): Option.Option<string> | undefined =>
-    (fold as Fold & { readonly [BuiltKey]?: Option.Option<string> })[BuiltKey],
-  has: (fold: Fold): boolean => Object.hasOwn(fold, BuiltKey),
-}
+const record = <F extends Fold>(fold: F, owner: Option.Option<string>): F =>
+  Object.defineProperty(fold, BuiltKey, { value: owner })
+
+/** Whether the kernel recorded `fold` itself, not a fold it inherits from. */
+const recorded = (fold: Fold): boolean => Object.hasOwn(fold, BuiltKey)
 
 /**
  * `fold`, recorded as one the kernel built, so `unknownFold` accepts it.
@@ -245,10 +239,7 @@ const built = {
  * `node.ts`. The record travels with each fold, so no reader imports the
  * table of folds.
  */
-export const kernelFold = <F extends Fold>(fold: F): F => {
-  built.set(fold, Option.none())
-  return fold
-}
+export const kernelFold = <F extends Fold>(fold: F): F => record(fold, Option.none())
 
 /**
  * `fold`, recorded as one `owner` built under a kernel name with a reading
@@ -258,15 +249,16 @@ export const kernelFold = <F extends Fold>(fold: F): F => {
  * prover and the other readers that read a fold by its id still read its
  * `where` and its writes as the kernel fold's: its own reading must agree
  * with the kernel's there. `@doeixd/metakit/build` exports it for a layer
- * that builds such a fold; a fold it has already recorded throws.
+ * that builds such a fold; a fold already recorded throws.
  */
-export const ownFold = <F extends Fold>(owner: string, fold: F): F => {
-  built.set(fold, Option.some(owner))
-  return fold
-}
+export const ownFold = <F extends Fold>(owner: string, fold: F): F =>
+  record(fold, Option.some(owner))
 
 /** Who built `fold` with a reading of its own (`ownFold`); none for the kernel's folds. */
-export const ownerOf = (fold: Fold): Option.Option<string> => built.get(fold) ?? Option.none()
+export const ownerOf = (fold: Fold): Option.Option<string> =>
+  recorded(fold)
+    ? (fold as Fold & { readonly [BuiltKey]: Option.Option<string> })[BuiltKey]
+    : Option.none()
 
 /**
  * What every reader answers for a `Rows` node whose fold is not one the
@@ -292,7 +284,7 @@ export const unknownFold = (rows: Rows): Option.Option<Refusal> => {
       }),
     )
   }
-  return built.has(rows.fold)
+  return recorded(rows.fold)
     ? Option.none()
     : Option.some(
         new Refusal({
@@ -365,11 +357,29 @@ export const escaped = (): Error =>
   new Error('[metakit] a path bound to an element was read outside the fold or write that binds it')
 
 /** The binder of a read in `node` that no fold or write inside `node` holds: none where `node` is closed. */
-export const unbound = (node: Node): Option.Option<Binder> => {
+export const unbound = (node: Node): Option.Option<Binder> =>
+  firstRead(node, ({ bound }, scope) =>
+    bound !== undefined && !scope.includes(bound) ? Option.some(bound) : Option.none(),
+  )
+
+/** The first read of the environment in `node` whose first segment is not one of `roots`. */
+export const outsideRoots = (node: Node, roots: ReadonlyArray<string>): Option.Option<PathNode> =>
+  firstRead(node, path => {
+    const [root] = path.segments
+    return path.bound === undefined && root !== undefined && !roots.includes(root)
+      ? Option.some(path)
+      : Option.none()
+  })
+
+/** What `pick` answers for the first read in `node` it picks, given the binders around the read. */
+const firstRead = <A>(
+  node: Node,
+  pick: (path: PathNode, scope: ReadonlyArray<Binder>) => Option.Option<A>,
+): Option.Option<A> => {
   // The answer depends on the binders around a node, so a node shared in two scopes is
   // asked once in each: keyed by scope, then node. A scope is made once per fold visited.
-  const memo = new WeakMap<ReadonlyArray<Binder>, WeakMap<Node, Option.Option<Binder>>>()
-  const visit = (current: Node, scope: ReadonlyArray<Binder>): Option.Option<Binder> => {
+  const memo = new WeakMap<ReadonlyArray<Binder>, WeakMap<Node, Option.Option<A>>>()
+  const visit = (current: Node, scope: ReadonlyArray<Binder>): Option.Option<A> => {
     let inScope = memo.get(scope)
     if (inScope === undefined) {
       inScope = new WeakMap()
@@ -381,11 +391,10 @@ export const unbound = (node: Node): Option.Option<Binder> => {
     inScope.set(current, found)
     return found
   }
-  const ask = (current: Node, scope: ReadonlyArray<Binder>): Option.Option<Binder> =>
+  const ask = (current: Node, scope: ReadonlyArray<Binder>): Option.Option<A> =>
     $match(current, {
       Lit: () => Option.none(),
-      Path: ({ bound }) =>
-        bound !== undefined && !scope.includes(bound) ? Option.some(bound) : Option.none(),
+      Path: path => pick(path, scope),
       Call: ({ args }) => first(args, arg => visit(arg, scope)),
       If: ({ cond, then, otherwise }) => first([cond, then, otherwise], part => visit(part, scope)),
       Match: ({ on, cases, otherwise }) =>
@@ -401,10 +410,10 @@ export const unbound = (node: Node): Option.Option<Binder> => {
   return visit(node, [])
 }
 
-const first = <A>(
-  items: ReadonlyArray<A>,
-  find: (item: A) => Option.Option<Binder>,
-): Option.Option<Binder> => {
+const first = <Item, A>(
+  items: ReadonlyArray<Item>,
+  find: (item: Item) => Option.Option<A>,
+): Option.Option<A> => {
   for (const item of items) {
     const found = find(item)
     if (Option.isSome(found)) return found

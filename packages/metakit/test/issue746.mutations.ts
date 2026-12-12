@@ -85,7 +85,7 @@ export default [
   },
   {
     name: 'the one decision accepts a kernel name with a reading the kernel did not build',
-    ...skip('../src/nodeTree.ts', 'return built.has(rows.fold)', 'return known.has(id)'),
+    ...skip('../src/nodeTree.ts', 'return recorded(rows.fold)', 'return known.has(id)'),
   },
   {
     name: 'the refusal does not name the fold',
