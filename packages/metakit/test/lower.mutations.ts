@@ -278,8 +278,6 @@ export default [
       },
     ],
     tests,
-    survives:
-      'equivalent wherever a typed write takes the rows: they go to the keyed list they were read from, whose write holds them by key (`hold`) with the same refusal; it differs only in which refusal comes first where an emitted field after the fold refuses too',
   },
   {
     name: 'in-process executeModule drops short-circuit on &&',

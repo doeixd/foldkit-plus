@@ -658,6 +658,21 @@ describe('H7: Machine.states passing state whole leaves omitted optionalKey fiel
     expect(Schema.is(m.stateSchema)(next.state)).toBe(true)
   })
 
+  it('refuses a required target field that the state returned whole does not declare', () => {
+    expect(() =>
+      Machine.make({
+        states: Machine.states({
+          A: { x: Schema.Number },
+          B: { x: Schema.Number, y: Schema.Number },
+        }),
+        transitions: ({ state, from }) => ({
+          // @ts-expect-error the type refuses a state that lacks a required field; the runtime check backs it
+          Promote: from(state.A).to(state.B, ({ state: s }) => s),
+        }),
+      }),
+    ).toThrow(/does not give "y"/)
+  })
+
   it('omits target optionalKey that input lacks when callback returns input whole', () => {
     const m = Machine.make({
       states: Machine.states({
@@ -845,6 +860,79 @@ describe('H14: Machine.make oneWriter refuses two distinct child machines placed
         },
       }),
     ).toThrow(/Machine\.make/)
+  })
+
+  // Machine.make given lifted transitions directly carries the placements on the arms alone
+  // (Machine.compose also hands them over as declared places, a second check that catches the same).
+  it('refuses lifted transitions of two machines at one field given straight to Machine.make', () => {
+    const Sub = Schema.Struct({ n: Schema.Number })
+    const SubA = Machine.make({
+      state: Sub,
+      transitions: {
+        Inc: Transition.make({
+          state: Sub,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.n, 1)],
+        }),
+      },
+    })
+    const SubB = Machine.make({
+      state: Sub,
+      transitions: {
+        Dec: Transition.make({
+          state: Sub,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.n, 2)],
+        }),
+      },
+    })
+    const Outer = Schema.Struct({ sub: Sub })
+    const p = Path.from(Outer)
+    expect(() =>
+      Machine.make({
+        state: Outer,
+        transitions: {
+          ...Machine.lift(p.sub, SubA).transitions,
+          ...Machine.lift(p.sub, SubB).transitions,
+        },
+      }),
+    ).toThrow(/transition "\w+" places a second child at "sub"/)
+  })
+
+  it('refuses lifted transitions of a child nested inside another placed child given straight to Machine.make', () => {
+    const Leaf = Schema.Struct({ x: Schema.Number })
+    const Branch = Schema.Struct({ leaf: Leaf, y: Schema.Number })
+    const Outer = Schema.Struct({ branch: Branch })
+    const LeafM = Machine.make({
+      state: Leaf,
+      transitions: {
+        SetX: Transition.make({
+          state: Leaf,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.x, 1)],
+        }),
+      },
+    })
+    const BranchM = Machine.make({
+      state: Branch,
+      transitions: {
+        SetY: Transition.make({
+          state: Branch,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.y, 1)],
+        }),
+      },
+    })
+    const p = Path.from(Outer)
+    expect(() =>
+      Machine.make({
+        state: Outer,
+        transitions: {
+          ...Machine.lift(p.branch, BranchM).transitions,
+          ...Machine.lift(p.branch.leaf, LeafM).transitions,
+        },
+      }),
+    ).toThrow(/places a second child at/)
   })
 
   it('still allows disjoint-state children at the same field name and parent whole-child replacement', () => {
