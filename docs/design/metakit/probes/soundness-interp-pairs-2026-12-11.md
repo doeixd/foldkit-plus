@@ -60,11 +60,15 @@ Encode a count of `x` with `x` declared as a string set, or as a list of integer
 
 `artifactKinds.ts:20` returns the stored declaration at the leaf. The path encoded its array view. Resolve the claimed read using the same projection as `pathSchema.ts:207–218` before `artifactDecode.ts:286` checks it. Preserve the key and storage information needed by operations.
 
+Fixed in 1edb7c8e0: the decoder resolves the declared Schema (`resolveRawSegments`) and reads it through `readerAst`, as `Path.from` does, so a set or keyed list is read as its list with the key on its check; the decoded path keeps the set's access (`readOf(raw).set`).
+
 ### High 8. A shared union field fails its own wire round trip
 
 Give variants A and B the same `v: Schema.Int` under `x`. Encode `Num.add(x.v,1)` and decode against that same union. The receiver rejects the integer read at `x.v` because it constructed a union of two identical integers.
 
 `artifactKinds.ts:29–40` collects both hits while `pathSchema.ts:91–109` shares the field. Use the same shared-field resolution on both sides, preserving nullability where a member lacks the field.
+
+Fixed in 1edb7c8e0: `resolveRawSegments` keeps one of the members' Schemas where they are the same one, as `sharedAsts` does, and adds null where a member lacks the field. A bundle's slot over such a field is now an `int` slot on both sides.
 
 ### High 9. A fold over a filtered list loses its element Schema
 
@@ -72,11 +76,15 @@ On `xs: Schema.Array(Schema.Int)`, keep elements equal to 0 and ask whether any 
 
 `artifactDecode.ts:434–458,488` obtains the element only for a direct path. Derive it through list-preserving expressions such as `Arr.keep` before checking the bound reads.
 
+Fixed in 1edb7c8e0: `listAstOf` (`artifactResult.ts`) follows `keep`, `patch`, `arr.with`, `arr.append`, `arr.move` and the set operations to the list they start from.
+
 ### High 10. The codec rejects an index the evaluator reads
 
 The path in High 2 encodes, then fails to decode against its own Schema with `ArtifactDecodeError` in phase `scope` at `rows.0.a`. The reference reads 1.
 
 `artifactKinds.ts:20–42` descends through objects and unions only. Resolve canonical index segments against the appropriate array or tuple element after projecting held lists.
+
+Fixed in 1edb7c8e0: a canonical index (`ARRAY_INDEX`, now exported from `pathStore.ts`) resolves to a tuple's element, or to the rest element made nullable, since a read past the end is null.
 
 ### High 11. Decoding a path with no Schema changes a value into a refusal
 
@@ -84,11 +92,15 @@ Use High 3's replacement with a list path built by `Path.of()`. On the same vali
 
 `artifactClaims.ts:96` supplies the receiver's Schema, and `ops/arrIndex.ts:92–99` now applies a hold check absent from the original. The documented default for a missing read conflicts with round-trip agreement here. Require a carried Schema for operations whose result depends on it, or decline transport.
 
+Fixed in 1edb7c8e0: a path carrying `read: null` is decoded with no Schema, as it was written, so a list write through it checks only what the original did; the receiver's Schema there is still required to exist and is read only by the result check of High 12. The example decodes against `Schema.Unknown` and keeps the duplicate; against the keyed list it is refused, since the original's value is not one of it.
+
 ### High 12. The decoded expression can return a value outside its result type
 
 Decode the artifact of `Arr.at([1],0)` against an empty environment and `Schema.Boolean`. It succeeds and evaluates to 1. Even the single literal 2 decodes against `Schema.Literal(1)`, and an empty object against a struct requiring integer `x`.
 
 `artifactDecode.ts:510–519` checks only the broad kind. `artifactKinds.ts:108,159,170` accepts an unknown kind and ignores narrower constraints. Check known values directly and require a sound result check for terms whose compatibility is undecided.
+
+Fixed in 1edb7c8e0: `fitsResult` (`artifactResult.ts`) checks a literal against the result in reader form and proves any other term fits by its Schema, kind, checks and fields (a path, a list operation, `rec.make` field by field, a fold, and otherwise `nodeFitsForeignArg`); a term it cannot prove fails with `ArtifactDecodeError` phase `type`. `Schema.Unknown` and `Schema.Any` take anything.
 
 ### How to reproduce Highs 13–16
 
@@ -100,11 +112,15 @@ Replace the bundle's `input` interface with null. The same bundle decodes agains
 
 `bundleDecode.ts:278–279` uses the path exception in `artifactClaims.ts:96,123`. Require the complete input and supplied interfaces that the encoder always writes. A path's missing Schema exception must stay local to paths.
 
+Fixed in 1edb7c8e0: `bundleDecode.ts`'s `checkInterface` refuses a `null` input or supplied interface with `ArtifactClaimError` at `$.input` or `$.supplied`.
+
 ### High 14. A loaded step writes the same target twice
 
 Append a literal 1 at node 2 and a copy of the write with value index 2. Decoding succeeds and the later write wins, leaving `{x:1}`. Reversing the values would change the result of supposedly simultaneous writes. `Transition.make` rejects a repeated target.
 
 `bundleDecode.ts:228–275` checks writes individually. Apply the duplicate and prefix checks of `transitionMake.ts:166–188` to the full target list before accepting the bundle.
+
+Fixed in 1edb7c8e0: `writeTargetsProblem`, which `Transition.make` now uses too, refuses the bundle's targets with `ArtifactDecodeError` at `$.writes`.
 
 ### High 15. An emitted field replaces the record's tag
 
@@ -112,11 +128,15 @@ Add an emit with tag `Good` and fields `[["_tag",1]]`. The step emits `{"_tag":0
 
 `bundleDecode.ts:235–238` passes field pairs through. `transitionStep.ts:111–112` materializes them over the tag. Reject reserved and repeated field names at decode, matching the record constructor's guarantees.
 
+Fixed in 1edb7c8e0: `emitFieldsProblem`, which `Transition.emit` and `Transition.make` now use too, refuses `_tag` and a name given twice with `ArtifactDecodeError` at `$.emits[i].fields`.
+
 ### High 16. The loaded expression can contradict its slot or guard
 
 Change node 1 to the string `"x"` and leave the write declared integer. The bundle decodes and writes `{x:"x"}`, which fails the receiver's Schema. Separately, replacing the guard at node 0 with 1 loads a nonboolean guard that fails at runtime with `GuardRefused`, `ill-typed` at `transition guard`.
 
 `bundleSlots.ts:272–296` gets the kind from the target. `bundleDecode.ts:228–275` never establishes that the value has that kind or that the guard is a predicate. Check the types of roots against their uses before loading, including emit conditions.
+
+Fixed in 1edb7c8e0: `writeOf` refuses a value whose kind, each path read from its slot, is not its slot's (null only for a nullable slot), and `predicateRefusals` refuses a guard or emit condition that gives no boolean or null, with the new refusal reason `type`. Encoding and decoding both run them.
 
 ### High 17. A read of the whole environment disappears from Pairs
 
