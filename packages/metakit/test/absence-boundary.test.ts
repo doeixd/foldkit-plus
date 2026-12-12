@@ -136,9 +136,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'inspect.ts': {
     'SchemaAST.isOptional': keyOmitted(1, 'reports each field of a Schema as optional or required'),
   },
-  'machineEachFold.ts': {
-    'Option.isOption': heldValue(1, 'refuses a row write through a parent that holds an Option'),
-  },
   'nodeText.ts': {
     'Option.isOption': heldValue(
       9,
@@ -176,7 +173,10 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     'Option.isOption': heldValue(1, 'reads the leaves of a held value, going inside an Option'),
   },
   'pairsOutcome.ts': {
-    'Option.isOption': heldValue(2, 'compares the values held by two Options in either order of a pair'),
+    'Option.isOption': heldValue(
+      2,
+      'compares the values held by two Options in either order of a pair',
+    ),
   },
   'passes/shapeSchema.ts': {
     'SchemaAST.isOptional': keyOmitted(
@@ -247,7 +247,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       "builds a variant's record from its keys: a literal tag must be required, and a key left out may be skipped",
     ),
   },
-  'transitionStep.ts': {
+  'writeStepChecks.ts': {
     'Option.isOption': heldValue(
       1,
       'refuses a write through a parent that holds an Option, which only the held value tells',
@@ -307,12 +307,26 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
   },
   'artifactKinds.ts': {
     'SchemaAST.isNull': nullNode(
-      5,
+      6,
       'names the kind of a Schema node for the artifact language, where null and undefined are kinds of their own',
     ),
     'SchemaAST.isUndefined': undefinedNode(
       5,
       'names the kind of a Schema node for the artifact language, where null and undefined are kinds of their own',
+    ),
+  },
+  'artifactResult.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'asks whether a Schema node is a null leaf, which a decoded null value fits, while matching a decoded value to its declared node',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'asks whether a Schema node is an undefined leaf, which a decoded null value fits, while matching a decoded value to its declared node',
+    ),
+    'SchemaAST.isOptional': keyOmitted(
+      3,
+      'matches a decoded record to its struct keys: a key may be absent from the record only where the Schema leaves it out',
     ),
   },
   'checkOf.ts': {

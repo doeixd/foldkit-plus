@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
-import { integer, pgTable, text } from 'drizzle-orm/pg-core'
+import { boolean, integer, pgTable, text } from 'drizzle-orm/pg-core'
 import { Effect, Option, Result, Schema } from 'effect'
 import { Eq, Expr, Num, Path, Transition } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
@@ -89,6 +89,9 @@ export const accountsTable = pgTable('accounts', {
   balance: integer('balance').notNull(),
   reserved: integer('reserved').notNull(),
   status: text('status').notNull(),
+  tier: text('tier').notNull(),
+  openedOn: text('opened_on').notNull(),
+  promoEnabled: boolean('promo_enabled').notNull(),
 })
 
 export const runDemo = async () => {
@@ -147,11 +150,27 @@ export const runDemo = async () => {
   const db = drizzle({ client: pg })
   const check = Result.getOrThrow(Drizzle.toCheck(Account, accountsTable))
   await db.execute(
-    sql`CREATE TABLE accounts (id text PRIMARY KEY, balance integer NOT NULL, reserved integer NOT NULL, status text NOT NULL, CHECK (${check}))`,
+    sql`CREATE TABLE accounts (id text PRIMARY KEY, balance integer NOT NULL, reserved integer NOT NULL, status text NOT NULL, tier text NOT NULL, opened_on text NOT NULL, promo_enabled boolean NOT NULL, CHECK (${check}))`,
   )
   await db.insert(accountsTable).values([
-    { id: 'acct_1', balance: 50_000, reserved: 10_000, status: 'open' },
-    { id: 'acct_2', balance: 5_000, reserved: 0, status: 'frozen' },
+    {
+      id: 'acct_1',
+      balance: 50_000,
+      reserved: 10_000,
+      status: 'open',
+      tier: 'pro',
+      openedOn: '2026-01-15',
+      promoEnabled: false,
+    },
+    {
+      id: 'acct_2',
+      balance: 5_000,
+      reserved: 0,
+      status: 'frozen',
+      tier: 'free',
+      openedOn: '2026-02-01',
+      promoEnabled: false,
+    },
   ])
 
   const openHighWhere = Result.getOrThrow(Drizzle.toWhere(ready.residual, accountsTable))
