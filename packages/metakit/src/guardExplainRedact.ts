@@ -271,6 +271,67 @@ export const scrubValue = (
   }
 }
 
+const holding = new WeakMap<SchemaAST.AST, boolean>()
+
+/** Whether `ast` has a `Schema.Redacted` anywhere in it: at its root, in a field, an element or a member. */
+export const holdsRedacted = (ast: SchemaAST.AST): boolean => {
+  const known = holding.get(ast)
+  if (known !== undefined) return known
+  const held = holdsWithin(ast, new Set())
+  holding.set(ast, held)
+  return held
+}
+
+/**
+ * A member met again is either inside itself (a recursive Schema) or was
+ * already found to hold none, since one that holds a secret ends the search.
+ */
+const holdsWithin = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  const each = (asts: ReadonlyArray<SchemaAST.AST>) =>
+    asts.some(member => holdsWithin(member, seen))
+  return (
+    isRedactedDecl(ast) ||
+    (SchemaAST.isSuspend(ast) && each([ast.thunk()])) ||
+    // A keyed list or a set reads as the list its declaration holds.
+    (SchemaAST.isDeclaration(ast) &&
+      each([...ast.typeParameters, readerAst(ast)].filter(member => member !== ast))) ||
+    (SchemaAST.isObjects(ast) &&
+      each([
+        ...ast.propertySignatures.map(property => property.type),
+        ...ast.indexSignatures.flatMap(index => [index.parameter, index.type]),
+      ])) ||
+    (SchemaAST.isArrays(ast) && each([...ast.elements, ...ast.rest])) ||
+    (SchemaAST.isUnion(ast) && each(ast.types))
+  )
+}
+
+/**
+ * A refusal with the same reason and place and no detail: a detail may quote
+ * the value refused (`no case names "…"`), and in a term that reads a secret
+ * that value may be the secret or derived from it.
+ */
+export const withholdRefusal = (refusal: Node.Refusal): Node.Refusal =>
+  new Node.Refusal({
+    reason: refusal.reason,
+    at: refusal.at,
+    detail: 'withheld: the term reads a Schema.Redacted place',
+  })
+
+/**
+ * What a term that reads a secret evaluated to, as an explanation shows it: a
+ * boolean or null as it is, since a guard is decided by them; a refusal
+ * without its detail; anything else, text or a number derived from the
+ * secret, as the marker.
+ */
+export const withholdDerived = (value: unknown): unknown =>
+  typeof value === 'boolean' || value === null
+    ? value
+    : Node.isRefusal(value)
+      ? withholdRefusal(value)
+      : marker()
+
 export const scrubOption = (
   value: Option.Option<unknown>,
   ast: Option.Option<SchemaAST.AST>,

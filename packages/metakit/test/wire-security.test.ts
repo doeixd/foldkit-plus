@@ -13,12 +13,25 @@
  */
 import { Effect, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Node,
+  Num,
+  Opt,
+  Ord,
+  Path,
+  Transition,
+  Verdict,
+} from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
+import { holdsText } from './support/text.js'
 
 // --- Probe P5a: Forged effect answers ----------------------------------------------------
 
@@ -922,6 +935,88 @@ describe('H3 / P6: Transition.refusal is wire-safe; Transition.explain stays for
       value: Option.some({ label: 'b', optSecret: Option.some({ _tag: 'Redacted' }) }),
     })
     expect(JSON.stringify(vaultExp)).not.toContain('raw_opt_secret_666')
+  })
+
+  it('policy soundness H1: Transition.explain withholds text derived from a Schema.Redacted place, in a part and in the verdict', () => {
+    const State = Schema.Struct({
+      api: Schema.Redacted(Schema.String),
+      maybe: Schema.NullOr(Schema.Redacted(Schema.String)),
+    })
+    const lit = (value: unknown) => Node.Lit({ value })
+    const cases = [['a', lit(true)]] as const
+    const guarded = (
+      build: (terms: {
+        readonly api: Node.Node
+        readonly maybeOr: (fallback: string) => Node.Node
+        readonly guessIsG: Node.Node
+      }) => Node.Node,
+    ) =>
+      Transition.make({
+        state: State,
+        input: Schema.Struct({ guess: Schema.String }),
+        when: ({ state, input }) => {
+          const coalesce = Opt.getOrElse(state.maybe, null).node
+          return Expr.fromNode<unknown, boolean>(
+            build({
+              api: state.api.node,
+              maybeOr: fallback =>
+                Node.$is('Call')(coalesce)
+                  ? Node.Call({ op: coalesce.op, args: [state.maybe.node, lit(fallback)] })
+                  : coalesce,
+              guessIsG: Eq.equals(input.guess, 'g').node,
+            }),
+          )
+        },
+        apply: () => [],
+      })
+    const explainRaw = (transition: ReturnType<typeof guarded>) =>
+      Transition.explain(transition, {
+        // @ts-expect-error raw text at a Schema.Redacted path: a state the caller has not decoded
+        state: { api: 'S3CRET_A', maybe: 'S3CRET_M' },
+        input: { guess: 'x' },
+      })
+    const redacted = Option.some({ _tag: 'Redacted' })
+
+    // A match on text coalesced from a secret, with a fallback: the chosen text is the part.
+    const withFallback = explainRaw(
+      guarded(({ maybeOr }) =>
+        Node.Match({ on: maybeOr('none'), cases, otherwise: Option.some(lit(false)) }),
+      ),
+    )
+    expect(withFallback.parts.map(part => part.value)).toEqual([redacted])
+    expect(holdsText(withFallback, 'S3CRET')).toBe(false)
+
+    // Without the fallback the verdict is refused as unmatched; its detail must not quote the text.
+    const unmatched = explainRaw(
+      guarded(({ maybeOr }) =>
+        Node.Match({ on: maybeOr('none'), cases, otherwise: Option.none() }),
+      ),
+    )
+    expect(unmatched.parts.map(part => part.value)).toEqual([redacted])
+    const witness = Verdict.match(unmatched.verdict, {
+      True: () => Option.none<Node.Refusal>(),
+      False: ({ witness }) => witness,
+      Unknown: () => Option.none<Node.Refusal>(),
+    })
+    expect(Option.map(witness, ({ reason, at }) => ({ reason, at }))).toEqual(
+      Option.some({ reason: 'unmatched', at: 'match' }),
+    )
+    expect(holdsText(unmatched, 'S3CRET')).toBe(false)
+
+    // A match directly on the Redacted path: the part was scrubbed, the verdict's witness was not.
+    const onPath = explainRaw(
+      guarded(({ api }) => Node.Match({ on: api, cases, otherwise: Option.none() })),
+    )
+    expect(holdsText(onPath, 'S3CRET')).toBe(false)
+
+    // A condition that is coalesced text, not a boolean: the condition is the part.
+    const condition = explainRaw(
+      guarded(({ maybeOr, guessIsG }) =>
+        Node.If({ cond: maybeOr('x'), then: lit(true), otherwise: guessIsG }),
+      ),
+    )
+    expect(condition.parts.map(part => part.value)).toEqual([redacted])
+    expect(holdsText(condition, 'S3CRET')).toBe(false)
   })
 
   it('keeps an independent input issue when a private sibling refuses evaluation', () => {

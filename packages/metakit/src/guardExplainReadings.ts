@@ -3,6 +3,7 @@ import { Option } from 'effect'
 import {
   astAtPlace,
   astBelow,
+  holdsRedacted,
   scrubOption,
   scrubValue,
   type EnvAstRoots,
@@ -67,6 +68,48 @@ export const readsIn = (
       })),
     Rows: rows => [inner(Node.rowsSource(rows.over)), ...Node.rowsBody(rows).map(inner)].flat(),
   })
+}
+
+/**
+ * Whether what `node` evaluates to may be derived from a secret: it reads a
+ * place whose Schema has a `Schema.Redacted` in it, a read whose Schema is
+ * not known while any root has one, or it is an opaque term, which may read
+ * the whole environment whatever it declares. A fold's source is a read of
+ * every element, so a fold over a list holding secrets counts too.
+ */
+export const readsSecret = (node: Node.Node, scope: Scope, roots: EnvAstRoots): boolean => {
+  const anySecret = Object.values(roots).some(root => Option.exists(root, holdsRedacted))
+  const visit = (current: Node.Node, within: Scope): boolean =>
+    Node.$match(current, {
+      Lit: () => false,
+      Path: path =>
+        Option.match(
+          Option.orElse(path.ast, () =>
+            Option.flatMap(placeOf(path, within), place => astAtPlace(roots, place)),
+          ),
+          { onNone: () => anySecret, onSome: holdsRedacted },
+        ),
+      Call: ({ args }) => args.some(arg => visit(arg, within)),
+      If: ({ cond, then, otherwise }) => [cond, then, otherwise].some(arg => visit(arg, within)),
+      Match: ({ on, cases, otherwise }) =>
+        [on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].some(arg =>
+          visit(arg, within),
+        ),
+      Opaque: () => anySecret,
+      Rows: rows => {
+        const source = Node.rowsSource(rows.over)
+        if (visit(source, within)) return true
+        const element = Node.$is('Path')(source)
+          ? Option.map(placeOf(source, within), place => [...place, Dynamic.Membership()])
+          : Option.none()
+        const body = Option.match(element, {
+          onNone: () => within,
+          onSome: place => new Map(within).set(rows.binder, place),
+        })
+        return Node.rowsBody(rows).some(part => visit(part, body))
+      },
+    })
+  return visit(node, scope)
 }
 
 export const placeOf = (path: Node.PathNode, scope: Scope): Option.Option<Place> =>

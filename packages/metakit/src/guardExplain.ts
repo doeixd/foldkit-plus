@@ -17,13 +17,19 @@
  */
 import { Option } from 'effect'
 import type * as Expr from './expr.js'
-import { scrubOption, type EnvAstRoots } from './guardExplainRedact.js'
+import {
+  scrubOption,
+  withholdDerived,
+  withholdRefusal,
+  type EnvAstRoots,
+} from './guardExplainRedact.js'
 import {
   once,
   pathAst,
   pinnedRow,
   placeOf,
   readsIn,
+  readsSecret,
   type Reading,
   type Scope,
   type Settle,
@@ -172,11 +178,22 @@ const explainLabeledNode = <Env>(
       !hasNonInputRead(node, scope) &&
       reads.length > 0 &&
       reads.every(reading => reading.place[0] === 'input')
+    const shown = Option.match(roots, {
+      onNone: () => value,
+      onSome: schemas =>
+        // A bare path's Schema says which of its value is secret; any other term's value
+        // may be text derived from a secret, so it is withheld whole.
+        Node.$is('Path')(node) && Option.isSome(nodeAst)
+          ? scrubOption(value, nodeAst)
+          : readsSecret(node, scope, schemas)
+            ? Option.map(value, withholdDerived)
+            : scrubOption(value, Option.none()),
+    })
     return [
       {
         part: {
           term: wrap<Env, unknown>(node),
-          value: Option.isSome(roots) ? scrubOption(value, nodeAst) : value,
+          value: shown,
           reads,
         },
         label,
@@ -292,6 +309,28 @@ const explainNode = <Env>(
     entry => entry.part,
   )
 
+/**
+ * `node`'s verdict, its refusal without a detail where `node` reads a secret:
+ * the detail may quote the value refused, and which part refused is not known
+ * from the verdict alone.
+ */
+const verdictShown = (
+  node: Node.Node,
+  partialEnv: unknown,
+  options: Expr.ReaderOptions | undefined,
+  roots: EnvAstRoots,
+): Verdict.Verdict<Node.Refusal> => {
+  const verdict = judgeNode(node, partialEnv, options?.foreign, options?.rewritePolicy)
+  return Verdict.match(verdict, {
+    True: () => verdict,
+    Unknown: () => verdict,
+    False: ({ witness }) =>
+      Option.isSome(witness) && readsSecret(node, new Map(), roots)
+        ? Verdict.False(Option.some(withholdRefusal(witness.value)))
+        : verdict,
+  })
+}
+
 const settlerOf =
   (options: Expr.ReaderOptions | undefined): Settle =>
   (node, env) =>
@@ -312,7 +351,7 @@ export const explain = <Env>(
   partialEnv: NoInfer<Expr.PartialEnv<Env>>,
   options?: Expr.ReaderOptions,
 ): Explanation<Env> => ({
-  verdict: judgeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy),
+  verdict: verdictShown(expr.node, partialEnv, options, {}),
   parts: explainNode<Env>(expr.node, partialEnv, new Map(), settlerOf(options), {}),
 })
 
@@ -329,7 +368,11 @@ const transitionRoots = <State, Input, Emit, Supplied>(
  * `Transition.can` gives it on `partial`: give it the state and input of a
  * refused step for devtools or local diagnostics, or a partial state to ask
  * why a control is disabled or pending. Values at `Schema.Redacted` paths and
- * Effect `Redacted` values are replaced with `{ _tag: 'Redacted' }`.
+ * Effect `Redacted` values are replaced with `{ _tag: 'Redacted' }`, raw text
+ * at such a path included. A part whose term reads a place holding a
+ * `Schema.Redacted` and is not a bare path shows only a boolean or null as it
+ * is, anything else as `{ _tag: 'Redacted' }`; a refusal from such a term,
+ * the verdict's among them, keeps its reason and place and drops its detail.
  *
  * The returned `Explanation` carries raw terms, places, and other values
  * read from `state` and `supplied`. Send `Transition.refusal` to clients.
@@ -338,16 +381,19 @@ export const explainGuard = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   partial: NoInfer<Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>>,
   options?: Expr.ReaderOptions,
-): Explanation<TransitionEnv<State, Input, Supplied>> => ({
-  verdict: judgeNode(transition.when.node, partial, options?.foreign, options?.rewritePolicy),
-  parts: explainNode<TransitionEnv<State, Input, Supplied>>(
-    transition.when.node,
-    partial,
-    new Map(),
-    settlerOf(options),
-    transitionRoots(transition),
-  ),
-})
+): Explanation<TransitionEnv<State, Input, Supplied>> => {
+  const roots = transitionRoots(transition)
+  return {
+    verdict: verdictShown(transition.when.node, partial, options, roots),
+    parts: explainNode<TransitionEnv<State, Input, Supplied>>(
+      transition.when.node,
+      partial,
+      new Map(),
+      settlerOf(options),
+      roots,
+    ),
+  }
+}
 
 /** Collect every failing field path of `value` against `check`, without quoting any runtime value. */
 const failedInputFields = (
