@@ -790,6 +790,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ClassifyOptions` | interface |
 | `CollectionOp` | type |
 | `CollectionPipeline` | interface |
+| `DistinctOp` | interface |
 | `FallbackOp` | interface |
 | `FilterOp` | interface |
 | `FoldOutput` | type |
@@ -852,6 +853,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `count` | const |
 | `deltasFromObserved` | const |
 | `diffTables` | const |
+| `distinct` | const |
 | `emptyMap` | const |
 | `emptyOrderIndex` | const |
 | `evaluateFold` | const |
@@ -1370,6 +1372,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `keyWithin` | const |
 | `mapPaths` | const |
 | `mapRows` | const |
+| `ownerOf` | const |
 | `prefix` | const |
 | `refusedForEquality` | const |
 | `relatedSegment` | const |
