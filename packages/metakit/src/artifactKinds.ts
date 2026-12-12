@@ -2,6 +2,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
+import { ARRAY_INDEX } from './pathStore.js'
 
 const unwrapNullable = (declared: SchemaAST.AST): SchemaAST.AST => {
   // A keyed list is read as the list of its rows, as a path to it reads it.
@@ -13,34 +14,60 @@ const unwrapNullable = (declared: SchemaAST.AST): SchemaAST.AST => {
   return nonNull.length === 1 ? unwrapNullable(nonNull[0]!) : ast
 }
 
-export const resolveAstSegments = (
+/**
+ * The Schema, as declared, that `segments` reads under `root`: through a
+ * struct's field, a list's element (a canonical index, as evaluation reads
+ * one, with null past the end of the list's rest) and each member of a union
+ * (one Schema where every member that declares the field declares the same
+ * one, as a path built from the union reads it, and nullable where a member
+ * lacks the field).
+ */
+export const resolveRawSegments = (
   root: SchemaAST.AST,
   segments: ReadonlyArray<string>,
 ): Option.Option<SchemaAST.AST> => {
-  if (segments.length === 0) return Option.some(root)
+  const [segment, ...rest] = segments
+  if (segment === undefined) return Option.some(root)
   const unwrapped = unwrapNullable(root)
   if (SchemaAST.isObjects(unwrapped)) {
-    const prop = unwrapped.propertySignatures.find(p => p.name === segments[0]!)
+    const prop = unwrapped.propertySignatures.find(p => p.name === segment)
     if (prop === undefined) return Option.none()
-    return resolveAstSegments(prop.type, segments.slice(1))
+    return resolveRawSegments(prop.type, rest)
+  }
+  if (SchemaAST.isArrays(unwrapped)) {
+    if (!ARRAY_INDEX.test(segment)) return Option.none()
+    const fixed = unwrapped.elements[Number(segment)]
+    if (fixed !== undefined) return resolveRawSegments(fixed, rest)
+    const element = unwrapped.rest[0]
+    if (element === undefined) return Option.none()
+    return Option.map(resolveRawSegments(element, rest), ast =>
+      SchemaAST.isNull(ast) ? ast : new SchemaAST.Union([ast, Schema.Null.ast]),
+    )
   }
   if (SchemaAST.isUnion(unwrapped)) {
     const nonNullMembers = unwrapped.types.filter(
       m => !SchemaAST.isNull(m) && !SchemaAST.isUndefined(m),
     )
     const hits: Array<SchemaAST.AST> = []
+    let missing = false
     for (const member of nonNullMembers) {
-      const resolved = resolveAstSegments(member, segments)
-      if (Option.isSome(resolved)) hits.push(resolved.value)
+      const resolved = resolveRawSegments(member, segments)
+      if (Option.isNone(resolved)) missing = true
+      else if (!hits.includes(resolved.value)) hits.push(resolved.value)
     }
     if (hits.length === 0) return Option.none()
-    const partialMatch = hits.length < nonNullMembers.length
-    const members: Array<SchemaAST.AST> = partialMatch ? [...hits, Schema.Null.ast] : hits
+    const members: Array<SchemaAST.AST> = missing ? [...hits, Schema.Null.ast] : hits
     if (members.length === 1) return Option.some(members[0]!)
     return Option.some(new SchemaAST.Union(members))
   }
   return Option.none()
 }
+
+/** The Schema `segments` reads under `root` as a reader reads it (`readerAst`): a path built from that Schema has this one. */
+export const resolveAstSegments = (
+  root: SchemaAST.AST,
+  segments: ReadonlyArray<string>,
+): Option.Option<SchemaAST.AST> => Option.map(resolveRawSegments(root, segments), readerAst)
 
 export const arrayElementAst = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
   const unwrapped = unwrapNullable(ast)

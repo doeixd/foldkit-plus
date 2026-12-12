@@ -19,7 +19,7 @@ import * as Node from './node.js'
 import type { AnyOperation } from './operation.js'
 import { wrap } from './ops/core.js'
 import { folds } from './ops/folds.js'
-import { format as formatPath, type EnvOf, type Expr } from './path.js'
+import { format as formatPath, readerAst, type EnvOf, type Expr } from './path.js'
 import type {
   DecodeBaseOptions,
   DecodeEnvOptions,
@@ -47,8 +47,10 @@ import {
   inferNodeKind,
   kindCompatible,
   kindOfAst,
-  resolveAstSegments,
+  resolveRawSegments,
 } from './artifactKinds.js'
+import { fitsResult, listAstOf } from './artifactResult.js'
+import { readOf } from './pathSchema.js'
 import { attachFieldHold } from './writeHolds.js'
 import {
   collectKeyedConstructors,
@@ -184,6 +186,10 @@ const decodeAgainstRoot = <Env, A>(
         return standIn
       })
 
+    // The receiver's Schema at each path written with none, which the result check reads.
+    const receiverReads = new WeakMap<Node.PathNode, Option.Option<SchemaAST.AST>>()
+    const receiverRead = (path: Node.PathNode) => receiverReads.get(path) ?? Option.none()
+
     // An entry is one node per set of Match cases around it (a case may narrow a read inside it)
     // and, where it is open, per set of folds it reads.
     const free = freeDistances(nodes)
@@ -281,17 +287,27 @@ const decodeAgainstRoot = <Env, A>(
         // The read the case around it narrows the path to, or the whole one: whichever the artifact carries.
         Path: ({ segments, bound: distance, read }) =>
           Effect.gen(function* () {
-            const { binder, wide } = yield* resolvePath(segments, distance, scope.bound)
+            const { binder, wide, raw } = yield* resolvePath(segments, distance, scope.bound)
+            const bound = binder === undefined ? {} : { bound: binder }
+            // A path written with no Schema reads none here either: an operation that reads
+            // its path's Schema (a list write's element check) answers as the sender's did.
+            if (read === null) {
+              const path = Node.Path({ segments: [...segments], ast: Option.none(), ...bound })
+              receiverReads.set(path, wide)
+              return path
+            }
             const narrowed = narrowedRead(scope.narrowed, binder, segments)
             const ast = yield* chooseRead(
               read,
               Option.isSome(narrowed) ? [narrowed, wide] : [wide],
               formatPath(segments),
             ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, wide)))
+            const set = Option.isSome(raw) ? readOf(raw.value).set : undefined
             return Node.Path({
               segments: [...segments],
               ast,
-              ...(binder === undefined ? {} : { bound: binder }),
+              ...bound,
+              ...(set === undefined ? {} : { set }),
             })
           }),
         Call: ({ op, args, calls }) =>
@@ -366,16 +382,28 @@ const decodeAgainstRoot = <Env, A>(
       })
     }
 
-    /** The fold `segments` reads from (none: the root) and its Schema there, before any case narrows it. */
+    /**
+     * The fold `segments` reads from (none: the root) and its Schema there, before any case
+     * narrows it: as a path built from it reads it (`wide`), and as declared (`raw`).
+     */
     const resolvePath = (
       segments: ReadonlyArray<string>,
       distance: number | undefined,
       bound: ReadonlyArray<Fold>,
     ): Effect.Effect<
-      { readonly binder: Node.Binder | undefined; readonly wide: Option.Option<SchemaAST.AST> },
+      {
+        readonly binder: Node.Binder | undefined
+        readonly wide: Option.Option<SchemaAST.AST>
+        readonly raw: Option.Option<SchemaAST.AST>
+      },
       ArtifactDecodeError
     > =>
       Effect.gen(function* () {
+        const found = (binder: Node.Binder | undefined, raw: Option.Option<SchemaAST.AST>) => ({
+          binder,
+          wide: Option.map(raw, readerAst),
+          raw,
+        })
         if (distance !== undefined) {
           const fold = bound[bound.length - 1 - distance]
           if (fold === undefined) {
@@ -385,8 +413,8 @@ const decodeAgainstRoot = <Env, A>(
               detail: `path "${formatPath(segments)}" reads the element of the fold ${distance} out, past the ${bound.length} it is inside`,
             })
           }
-          if (Option.isNone(fold.element)) return { binder: fold.binder, wide: Option.none() }
-          const resolved = resolveAstSegments(fold.element.value, segments)
+          if (Option.isNone(fold.element)) return found(fold.binder, Option.none())
+          const resolved = resolveRawSegments(fold.element.value, segments)
           if (Option.isNone(resolved)) {
             return yield* new ArtifactDecodeError({
               phase: 'scope',
@@ -394,9 +422,9 @@ const decodeAgainstRoot = <Env, A>(
               detail: `path "${formatPath(segments)}" is not a field of the element of the fold ${distance} out`,
             })
           }
-          return { binder: fold.binder, wide: resolved }
+          return found(fold.binder, resolved)
         }
-        if (segments.length === 0) return { binder: undefined, wide: Option.some(rootAst) }
+        if (segments.length === 0) return found(undefined, Option.some(rootAst))
         const resolved = resolveRootSegment(segments)
         if (Option.isNone(resolved)) {
           return yield* new ArtifactDecodeError({
@@ -405,7 +433,7 @@ const decodeAgainstRoot = <Env, A>(
             detail: `path "${formatPath(segments)}" does not exist in the target environment Schema`,
           })
         }
-        return { binder: undefined, wide: resolved }
+        return found(undefined, resolved)
       })
 
     const rebuildRows = (
@@ -444,14 +472,18 @@ const decodeAgainstRoot = <Env, A>(
                   }),
                 )
               }
-              if (Node.$is('Path')(source) && Option.isSome(source.ast)) {
-                const element = arrayElementAst(source.ast.value)
+              const list = listAstOf(source, receiverRead)
+              if (Option.isSome(list)) {
+                const element = arrayElementAst(list.value)
                 if (Option.isNone(element)) {
+                  const where = Node.$is('Path')(source)
+                    ? formatPath(source.segments)
+                    : 'Rows.over.list'
                   return Effect.fail(
                     new ArtifactDecodeError({
                       phase: 'type',
-                      path: formatPath(source.segments),
-                      detail: `Rows List source "${formatPath(source.segments)}" is not an array Schema`,
+                      path: where,
+                      detail: `Rows List source "${where}" is not an array Schema`,
                     }),
                   )
                 }
@@ -517,6 +549,15 @@ const decodeAgainstRoot = <Env, A>(
     }
     const claim = refusedClaims[0]
     if (claim !== undefined) return yield* claim
+    // Nothing checks the value when the expression is evaluated, so the decoder proves it.
+    if (!fitsResult(decodedNode, options.result.ast, receiverRead)) {
+      return yield* new ArtifactDecodeError({
+        phase: 'type',
+        path: '$',
+        detail:
+          'the decoded expression is not proven to give only values of the expected result Schema: a literal outside it, or a term whose values the Schema does not admit by its kind, checks and fields',
+      })
+    }
     return wrap<Env, A>(decodedNode)
   })
 
@@ -524,7 +565,11 @@ const decodeAgainstRoot = <Env, A>(
  * Decode and validate a wire artifact into a typed `Expr<EnvOf<Shape>, R['Type']>`
  * over a multi-slice environment `{ slice: Schema }`. Each interface and
  * `calls` the artifact carries is checked against `env` and the registry:
- * one that is not the receiver's fails with `ArtifactClaimError`.
+ * one that is not the receiver's fails with `ArtifactClaimError`. A path
+ * written with no Schema (`read: null`) is decoded with none, so it evaluates
+ * as the sender's did. The expression must be proven to give only values of
+ * `result` (a literal is checked against it): one that is not fails with
+ * `ArtifactDecodeError`, phase `type`.
  */
 export const decodeExpr = <
   Shape extends Readonly<Record<string, Schema.Top>>,
@@ -541,7 +586,7 @@ export const decodeExpr = <
       const slice = segments[0]!
       if (!Object.hasOwn(options.env, slice)) return Option.none()
       const sliceSchema = options.env[slice]!
-      return resolveAstSegments(sliceSchema.ast, segments.slice(1))
+      return resolveRawSegments(sliceSchema.ast, segments.slice(1))
     },
     options,
   )
@@ -549,7 +594,7 @@ export const decodeExpr = <
 
 /**
  * Decode and validate a wire artifact into a typed `Expr<S['Type'], R['Type']>`
- * over a single `Schema`.
+ * over a single `Schema`, with the checks `decodeExpr` makes.
  */
 export const decodeForSchema = <S extends Schema.Top, R extends Schema.Top>(
   raw: unknown,
@@ -558,6 +603,6 @@ export const decodeForSchema = <S extends Schema.Top, R extends Schema.Top>(
   decodeAgainstRoot<S['Type'], R['Type']>(
     raw,
     options.schema.ast,
-    segments => resolveAstSegments(options.schema.ast, segments),
+    segments => resolveRawSegments(options.schema.ast, segments),
     options,
   )

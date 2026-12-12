@@ -96,7 +96,8 @@ export type BundleWrite = PortableTransitionBundle['writes'][number]
 /**
  * Why a bundle refuses a definition; the first four are `readiness`'s kinds.
  * `accepts`: a loadable definition's input or supplied Schema has a check
- * with no plain-data form (`Artifact.encodeLoadable`).
+ * with no plain-data form (`Artifact.encodeLoadable`). `type`: a guard or an
+ * emit's condition gives no boolean.
  */
 const BundleRefusalReason = Schema.Literals([
   'opaque',
@@ -105,6 +106,7 @@ const BundleRefusalReason = Schema.Literals([
   'unsupported-node',
   'slot',
   'write',
+  'type',
   'fingerprint',
   'accepts',
 ])

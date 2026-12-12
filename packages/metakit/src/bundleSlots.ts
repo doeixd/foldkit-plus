@@ -13,6 +13,7 @@ import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath, optionInner } from './path.js'
 import { isIntCheck } from './intCheck.js'
+import { astOperandKind, joinKinds, ofValue, type OperandKind } from './passes/shapeKind.js'
 import { wayOfTerm, type TransitionPart } from './transitionHash.js'
 import type { VariantWrite } from './transitionShape.js'
 import { taggedUnion } from './variantWrite.js'
@@ -268,6 +269,78 @@ const requirementsOf = (
   return Result.succeed(required)
 }
 
+const kindOfSlot = { int: 'number', bool: 'boolean', text: 'text' } as const
+
+/** The kind of value `node` gives, each path's read from its slot's Schema under `root`. */
+const kindOf = (root: SchemaAST.AST, node: Node.Node): OperandKind =>
+  Node.$match(node, {
+    Lit: ({ value }) => ofValue(value),
+    Path: ({ segments }) =>
+      Option.match(resolveAstSegments(root, segments), {
+        onNone: (): OperandKind => 'unknown',
+        onSome: astOperandKind,
+      }),
+    Call: ({ op, args }) =>
+      op.returns === 'operand'
+        ? joinKinds(args.map(arg => kindOf(root, arg)))
+        : op.returns === 'object'
+          ? 'unknown'
+          : op.returns,
+    If: ({ then: t, otherwise }) => joinKinds([kindOf(root, t), kindOf(root, otherwise)]),
+    Match: ({ cases, otherwise }) =>
+      joinKinds([
+        ...cases.map(([, arm]) => kindOf(root, arm)),
+        ...Option.toArray(Option.map(otherwise, arm => kindOf(root, arm))),
+      ]),
+    // Outside every profile, which `readiness` refuses first.
+    Opaque: (): OperandKind => 'unknown',
+    Rows: (): OperandKind => 'unknown',
+  })
+
+/**
+ * Why `node` may give a value outside a slot of `kind` (null only where
+ * `nullable`); none where every value it gives is of that kind. A step writes
+ * and tests what its terms give unchecked, so a bundle states only terms of
+ * the kind they are used as.
+ */
+const kindProblem = (
+  root: SchemaAST.AST,
+  node: Node.Node,
+  kind: PortableSlot['kind'],
+  nullable: boolean,
+): Option.Option<string> => {
+  const given = kindOf(root, node)
+  if (given === kindOfSlot[kind] || (given === 'null' && nullable)) return Option.none()
+  return Option.some(
+    given === 'unknown'
+      ? `its term gives no single kind of value; the use takes ${nullable ? 'a nullable ' : ''}${kind}`
+      : `its term gives ${given}; the use takes ${nullable ? 'a nullable ' : ''}${kind}`,
+  )
+}
+
+/** The guard and each emit's condition that may give a value other than a boolean or null. */
+export const predicateRefusals = (
+  root: SchemaAST.AST,
+  terms: {
+    readonly when: { readonly node: Node.Node }
+    readonly emits: ReadonlyArray<{
+      readonly tag: string
+      readonly when: Option.Option<Node.Node>
+    }>
+  },
+): ReadonlyArray<Refusal> =>
+  [
+    ['when', terms.when.node] as const,
+    ...terms.emits.flatMap(e =>
+      Option.toArray(e.when).map(node => [`emit:${e.tag}:when`, node] as const),
+    ),
+  ].flatMap(([at, node]) =>
+    Option.match(kindProblem(root, node, 'bool', true), {
+      onNone: () => [],
+      onSome: detail => [{ at, reason: 'type' as const, detail }],
+    }),
+  )
+
 /** A write as a bundle states it: its target's kind and nullability, its way and what it requires, or why it cannot be stated. */
 export const writeOf = (
   root: SchemaAST.AST,
@@ -285,8 +358,10 @@ export const writeOf = (
   const refuse = (detail: string) => Result.fail<Refusal>({ at, reason: 'write', detail })
   return Result.match(slotOf(root, ['state', ...write.target]), {
     onFailure: refuse,
-    onSuccess: ({ kind, nullable }) =>
-      Result.match(requirementsOf(root, write), {
+    onSuccess: ({ kind, nullable }) => {
+      const wrong = kindProblem(root, write.value.node, kind, nullable)
+      if (Option.isSome(wrong)) return refuse(wrong.value)
+      return Result.match(requirementsOf(root, write), {
         onFailure: refuse,
         onSuccess: requires =>
           Result.succeed({
@@ -296,6 +371,7 @@ export const writeOf = (
             way,
             ...(requires.length === 0 ? {} : { requires }),
           }),
-      }),
+      })
+    },
   })
 }

@@ -107,11 +107,24 @@ export const combine = <State, Input, V, Supplied = NoSupplied>(
   value: wrap(Node.Call({ op: op.descriptor, args: [target.node, toNode(value)] })),
 })
 
-/** An emitted record's tag is its `_tag`; a payload field of that name would overwrite it. */
-const rejectReservedField = (name: string): void => {
-  if (name === '_tag') {
-    throw new Error('[metakit] an emitted record reserves the field name "_tag"; nest it instead')
+/**
+ * Why an emitted record cannot hold fields named `names`, or none: its tag is
+ * its `_tag`, which a field of that name would overwrite, and a name given
+ * twice would keep only one of the two values.
+ */
+export const emitFieldsProblem = (names: ReadonlyArray<string>): Option.Option<string> => {
+  if (names.includes('_tag')) {
+    return Option.some('an emitted record reserves the field name "_tag"; nest it instead')
   }
+  const twice = names.find((name, i) => names.indexOf(name) !== i)
+  return twice === undefined
+    ? Option.none()
+    : Option.some(`an emitted record names the field "${twice}" twice`)
+}
+
+const rejectReservedField = (name: string): void => {
+  const problem = emitFieldsProblem([name])
+  if (Option.isSome(problem)) throw new Error(`[metakit] ${problem.value}`)
 }
 
 /**
@@ -164,29 +177,39 @@ const closed = (node: Node.Node, what: string, env = roots): Node.Node => {
   return node
 }
 
+/**
+ * Why one step cannot make writes to `targets`, or none: a target written
+ * twice, or one under another, would give an answer that depends on the order
+ * the writes are applied in.
+ */
+export const writeTargetsProblem = (
+  targets: ReadonlyArray<ReadonlyArray<string>>,
+): Option.Option<string> => {
+  const seenTargets = new Set<string>()
+  for (const target of targets) {
+    const targetKey = JSON.stringify(target)
+    if (seenTargets.has(targetKey)) {
+      return Option.some(`duplicate write target "${Path.format(target)}"`)
+    }
+    seenTargets.add(targetKey)
+  }
+  for (const [i, outer] of targets.entries()) {
+    const inner = targets.find((target, j) => j !== i && Path.isPrefix(outer, target))
+    if (inner !== undefined) {
+      return Option.some(
+        `overlapping write targets "${Path.format(outer)}" and "${Path.format(inner)}"`,
+      )
+    }
+  }
+  return Option.none()
+}
+
 /** The writes of one transition, checked: no target twice, and none under another. */
 const checkedWrites = <W extends { readonly target: ReadonlyArray<string> }>(
   writes: ReadonlyArray<W>,
 ): ReadonlyArray<W> => {
-  const seenTargets = new Set<string>()
-  for (const eq of writes) {
-    const targetKey = JSON.stringify(eq.target)
-    if (seenTargets.has(targetKey)) {
-      throw new Error(
-        `[metakit] Transition.make duplicate write target "${Path.format(eq.target)}"`,
-      )
-    }
-    seenTargets.add(targetKey)
-  }
-  // A write under another's target would depend on the order the two are applied in.
-  for (const outer of writes) {
-    const inner = writes.find(eq => eq !== outer && Path.isPrefix(outer.target, eq.target))
-    if (inner !== undefined) {
-      throw new Error(
-        `[metakit] Transition.make overlapping write targets "${Path.format(outer.target)}" and "${Path.format(inner.target)}"`,
-      )
-    }
-  }
+  const problem = writeTargetsProblem(writes.map(write => write.target))
+  if (Option.isSome(problem)) throw new Error(`[metakit] Transition.make ${problem.value}`)
   return Object.freeze([...writes])
 }
 

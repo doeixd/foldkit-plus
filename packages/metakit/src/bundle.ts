@@ -22,7 +22,7 @@ import {
   type PortableTransitionBundle,
   type Refusal,
 } from './bundleSchema.js'
-import { checkParts, writeOf, type Part, type WriteTerm } from './bundleSlots.js'
+import { checkParts, predicateRefusals, writeOf, type Part, type WriteTerm } from './bundleSlots.js'
 import { digest, domains } from './hash.js'
 import type { ReadinessProfile } from './languageReadiness.js'
 import type { EnvOf, Expr } from './path.js'
@@ -220,7 +220,7 @@ export const encodeTransitionBundle = <State, Input, Emit, Supplied, InputServic
     const { table, slots } = yield* assemble(
       partsOfTransition(transition, root),
       profile,
-      writes.refusals,
+      [...writes.refusals, ...predicateRefusals(root, transition)],
       requiredSlots(writes.stated, root),
     )
     const content = {

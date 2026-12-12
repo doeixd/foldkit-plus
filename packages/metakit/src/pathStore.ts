@@ -67,7 +67,8 @@ export const rowsOf = (value: unknown): Option.Option<ReadonlyArray<unknown>> =>
       ? Option.some(value.toArray())
       : Option.none()
 
-const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+/** A path segment naming a list's element: an index counted from 0, with no leading zero. */
+export const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 /** The row of `list` a path segment names: an index counted from 0, as an array's element is named; none for any other segment. */
 export const rowAtSegment = (list: HeldList, segment: string): Option.Option<unknown> =>

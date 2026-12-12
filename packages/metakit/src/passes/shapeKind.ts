@@ -82,7 +82,8 @@ const targetAcceptsBoolean = (target: SchemaAST.AST): boolean =>
     member => SchemaAST.isBoolean(member) && flattenChecks(member.checks).length === 0,
   )
 
-const astFitsTarget = (
+/** Whether every value `source` holds other than null fits `target`, `check` deciding a literal. */
+export const astFitsTarget = (
   source: SchemaAST.AST,
   target: SchemaAST.AST,
   check: (value: unknown) => boolean,

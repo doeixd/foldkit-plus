@@ -135,7 +135,9 @@ describe('Rows holds its fold (decision 30)', () => {
     expect(Node.key(live)).toMatch(/^rows\.any\(/)
     expect(evalNode(decoded.node, { rows: [{ selected: false }, { selected: true }] })).toBe(true)
     expect(evalNode(decoded.node, { rows: [{ selected: false }] })).toBe(false)
-    expect(Verdict.isTrue(judgeNode(decoded.node, { rows: [{ selected: true }] }))).toBe(true)
+    // A path written with no Schema is decoded with none, so judging it answers as the original does.
+    const selected = { rows: [{ selected: true }] }
+    expect(judgeNode(decoded.node, selected)).toEqual(judgeNode(live, selected))
     expect(Verdict.isUnknown(judgeNode(decoded.node, {}))).toBe(true)
   })
 })

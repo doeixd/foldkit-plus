@@ -11,10 +11,11 @@ import { childrenOf, measureTable, tableHashes, tableProblem } from './artifactE
 import { resolveAstSegments } from './artifactKinds.js'
 import {
   ArtifactDecodeError,
-  type ArtifactClaimError,
+  ArtifactClaimError,
   CODEC_VERSION,
   UnknownOperationError,
   type ArtifactEntry,
+  type PortableLiteral,
 } from './artifactSchema.js'
 import { boundJson, checkArity, checkCaseLabels } from './artifactWire.js'
 import { coreOps, isCoreOpId } from './build.js'
@@ -28,10 +29,11 @@ import {
   type PortableTransitionBundle,
   type Refusal,
 } from './bundleSchema.js'
-import { checkParts, writeOf, type Checked } from './bundleSlots.js'
+import { checkParts, predicateRefusals, writeOf, type Checked } from './bundleSlots.js'
 import type { ReadinessProfile } from './languageReadiness.js'
 import * as Node from './node.js'
 import { format as formatPath } from './path.js'
+import { emitFieldsProblem, writeTargetsProblem } from './transitionMake.js'
 import { variantOf } from './variantWrite.js'
 
 const wireError = (detail: string) =>
@@ -191,6 +193,26 @@ const checkReads = (
   return Effect.forEach(roots, index => visit(index, []), { discard: true })
 }
 
+/**
+ * Refuses unless `carried` is the interface of `ast`. The encoder always writes
+ * a transition's input and supplied interfaces and the fingerprint covers them,
+ * so `null` claims no contract here (unlike a path's `read`): it is refused.
+ */
+const checkInterface = (
+  carried: PortableLiteral,
+  ast: SchemaAST.AST,
+  at: string,
+): Effect.Effect<void, ArtifactClaimError> =>
+  carried === null
+    ? Effect.fail(
+        new ArtifactClaimError({
+          fact: 'read',
+          at,
+          detail: `a transition bundle carries the interface of its ${at.slice(2)} Schema; it carries null`,
+        }),
+      )
+    : checkRead(carried, Option.some(ast), at)
+
 type Env = Readonly<Record<string, Schema.Top>>
 
 const checkExprBundle = (
@@ -221,6 +243,25 @@ const checkTransitionBundle = (
       return yield* wireError(
         'a transition bundle is read against { state, input, supplied }: env lacks one',
       )
+    }
+    // A step's writes land together and its emits are records: what `Transition.make` refuses.
+    const targets = writeTargetsProblem(bundle.writes.map(write => write.target))
+    if (Option.isSome(targets)) {
+      return yield* new ArtifactDecodeError({
+        phase: 'schema',
+        path: '$.writes',
+        detail: targets.value,
+      })
+    }
+    for (const [i, emit] of bundle.emits.entries()) {
+      const fields = emitFieldsProblem(emit.fields.map(([name]) => name))
+      if (Option.isSome(fields)) {
+        return yield* new ArtifactDecodeError({
+          phase: 'schema',
+          path: `$.emits[${i}].fields`,
+          detail: fields.value,
+        })
+      }
     }
     const root = transitionRoot({ state, input, supplied })
     const live = yield* rebuild(bundle.nodes, root)
@@ -273,10 +314,10 @@ const checkTransitionBundle = (
       }),
     )
     const checked = checkParts(partsOfTransition(terms, root), profile, requiredSlots(stated, root))
-    const refusals = [...checked.refusals, ...writeRefusals]
+    const refusals = [...checked.refusals, ...writeRefusals, ...predicateRefusals(root, terms)]
     if (refusals.length === 0) {
-      yield* checkRead(bundle.input, Option.some(input.ast), '$.input')
-      yield* checkRead(bundle.supplied, Option.some(supplied.ast), '$.supplied')
+      yield* checkInterface(bundle.input, input.ast, '$.input')
+      yield* checkInterface(bundle.supplied, supplied.ast, '$.supplied')
       yield* checkReads(bundle.nodes, rootsOf(bundle), root)
     }
     return { slots: checked.slots, refusals }

@@ -52,7 +52,7 @@ export default [
     edits: [
       {
         file: bundleDecode,
-        find: "      yield* checkRead(bundle.input, Option.some(input.ast), '$.input')\n",
+        find: "      yield* checkInterface(bundle.input, input.ast, '$.input')\n",
         replace: '',
       },
     ],
