@@ -10,9 +10,9 @@ export default [
     name: 'Sql.toUpdate does not name the arm',
     edits: [
       {
-        file: '../src/sql.ts',
-        find: '  return namingTransition(transition, lowered)\n',
-        replace: '  return lowered\n',
+        file: '../src/sqlPipeline.ts',
+        find: '    return namingTransition(transition, lowered)\n',
+        replace: '    return lowered\n',
       },
     ],
     tests: [test],
@@ -40,12 +40,13 @@ export default [
     tests: [test],
   },
   {
-    name: 'an input refusal is renamed into a SqlUnsupportedError',
+    name: 'an input refusal is placed under the transition as if it were a lowering refusal',
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '    error instanceof SqlUnsupportedError\n',
-        replace: '    true\n',
+        find: '    error instanceof LowerUnsupportedError ? within(error, `the transition "${name}"`) : error,\n',
+        replace:
+          '    error instanceof LowerUnsupportedError\n      ? within(error, `the transition "${name}"`)\n      : unsupportedError(`the transition "${name}": ${error.message}`),\n',
       },
     ],
     tests: [test],
