@@ -133,5 +133,5 @@ Work built without the review its kind needs. It is not counted as done until th
 - **Soundness pass, the SQL and Drizzle readers, round 6 (fresh, after fixes)**: 2026-12-11 by Codex gpt-6.3-astra and Claude, 4 Highs, report linked ([report](./probes/soundness-sql6-2026-12-11.md)).
 - **Soundness pass, policy and authorization (first)**: 2026-12-11 by Claude, 1 High, report linked ([report](./probes/soundness-policy-2026-12-11.md)).
 - **Soundness pass, Interpreter and Pairs (first)**: 2026-12-11 by Codex gpt-6.3-astra, 21 Highs, [report linked](./probes/soundness-interp-pairs-2026-12-11.md).
-- Design review of row 215: 2026-12-12 by Codex gpt-6.3-astra, 8 Highs, [report linked](./probes/design-review-row215-2026-12-12.md).
+- Design review of row 215: 2026-12-12 by Codex gpt-6.3-astra, 8 Highs, [report linked](./probes/design-review-row215-2026-12-12.md). Answered 2026-12-12 in [row 215](./decisions/215.md) ("Answers to the review"): every High and Medium accepted in substance, two of H1's suggestions declined with reasons. A fresh design review of the revised row is owed before W12 item 66 starts.
 - Soundness pass, kept collections and change plans (fresh, after fixes): 2026-12-12 by Claude, 2 Highs, [report linked](./probes/soundness-kept-change-2026-12-12.md).
