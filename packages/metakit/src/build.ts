@@ -11,7 +11,10 @@
  * node that is not a predicate. A second reader shares the reference's rules
  * through `normalizeRead` (a read of `-0` is `0`), `matchArm` (the case a
  * `Match` takes), `applyForeign` (a foreign call's refusals and Schema checks)
- * and `formatValue` (a value in a refusal's detail); a decoder applies the
+ * and `formatValue` (a value in a refusal's detail); a reader that prepares
+ * its evaluation ahead of the call also shares `applyCallOp` (a core call's
+ * values, with its argument nodes for Schema-aware builders) and `readSegment`
+ * (one step of a path read), so it cannot drift from evaluation; a decoder applies the
  * builder's checks through `caseProblem` (a `Match`'s case labels) and
  * `declaresNoNul` (a check that refuses text holding a NUL). `coreOps` holds the
  * descriptor of every core operator by id, `coreArity` its argument count and
@@ -43,9 +46,11 @@ export {
 } from './ops/core.js'
 export { applyForeign } from './ops/foreignCall.js'
 export {
+  applyCallOp,
   evalNode,
   matchArm,
   normalizeRead,
+  readSegment,
   readSegments,
   type ForeignImplementation,
   type ForeignImplementations,

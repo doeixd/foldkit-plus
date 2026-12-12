@@ -351,6 +351,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `UnionVariant` | interface | derived abstraction: tagged variants read off a Schema |
 | `ValueOfInput` | type | formation rule: apply |
 | `absenceOf` | const | derived abstraction: absence read off a Schema |
+| `applyCallOp` | const | formation rule: apply |
 | `applyForeign` | const | boundary: a custom operation's implementation |
 | `attestClaims` | const | boundary: evidence |
 | `call` | const | formation rule: apply |
@@ -373,6 +374,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ownFold` | const | formation rule: bind |
 | `readCheck` | const | derived abstraction: checks read off a Schema |
 | `readHeldValue` | const | boundary: reader |
+| `readSegment` | const | boundary: reader |
 | `readSegments` | const | boundary: reader |
 | `readsOfNode` | const | boundary: reader |
 | `readsOfTerm` | const | boundary: reader |

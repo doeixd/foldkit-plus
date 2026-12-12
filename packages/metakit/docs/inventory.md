@@ -150,6 +150,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `UnionVariant` | base | Describes one tagged variant (`tag`, `ast`) inside a `DiscriminatedUnion`. |
 | `ValueOfInput` | base | The value type of an argument: the expression's result, or the literal's own. |
 | `absenceOf` | base | Single kernel classifier answering how a Schema AST holds no value and what a `null` write leaves. |
+| `applyCallOp` | base | Applies a core operator to evaluated values as evaluation does, handing the argument nodes to Schema-aware list builders. A second reader shares it. |
 | `applyForeign` | base | Runs a foreign call by the reference rules: refusals first, Schema checks, then the supplied implementation. A second reader shares it. |
 | `attestClaims` | base | Checks a custom operation's equations and issues bound evidence for each claim that held. |
 | `call` | base | Builds a call node and checks the arity of core operations. |
@@ -172,6 +173,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `ownFold` | base | Records a fold built under a kernel name with a reading of its own (`Machine.each`'s guard and patch): `Node.key` names it by identity, no artifact carries it, SQL refuses it, and its reading must agree with the kernel fold's wherever a reader reads the fold by its id. |
 | `readCheck` | base | Classifies an Effect Schema check against `SCHEMA_CHECKS` into a kind, a MetaKit term, or a named refusal. |
 | `readHeldValue` | base | Converts an Effect host value of a `HeldForm` to its exact scalar or list representation without rounding. |
+| `readSegment` | base | One step of a path read as the reference reader takes it: a held list's row by index, else an own property, null where absent. A second reader shares it. |
 | `readSegments` | base | Reads the value at a path's segments as the reference reader does: null where a step is absent, an `Option` as its value or null. A bundle's vectors read slots and writes through it. |
 | `readsOfNode` | base | Identifies the paths a node reads. |
 | `readsOfTerm` | base | The reads of a term with the binder each bound read names, so a reader can tell an element's fields from the state's. |
