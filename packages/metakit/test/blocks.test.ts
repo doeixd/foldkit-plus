@@ -305,7 +305,7 @@ describe('names', () => {
     const Odd = Machine.compose({
       state: Board,
       transitions: {},
-      children: { ['__proto__']: lifted, constructor: lifted },
+      children: { ['__proto__']: lifted, constructor: Machine.lift(board.right, Counters) },
     })
     expect(Object.keys(Odd.transitions)).toContain('__proto__Added')
     expect(Object.keys(Odd.transitions)).toContain('constructorReset')

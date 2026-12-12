@@ -195,6 +195,7 @@ export const roles = {
   'kept.ts': 'entry',
   'keptClassify.ts': 'reader',
   'keptDelta.ts': 'shared',
+  'keptDistinct.ts': 'reader',
   'keptFolds.ts': 'reader',
   'keptGroup.ts': 'reader',
   'keptJoin.ts': 'reader',

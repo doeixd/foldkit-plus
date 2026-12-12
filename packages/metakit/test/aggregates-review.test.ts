@@ -319,8 +319,12 @@ describe('metakit/aggregates imports no SQL', () => {
       if (seen.has(file)) return
       seen.add(file)
       const text = readFileSync(file, 'utf8')
-      for (const [, spec] of text.matchAll(/^(?:import|export)\b[^'"]*'(\.[^']+)'/gm)) {
-        visit(resolve(dirname(file), spec!.replace(/\.js$/, '.ts')))
+      // `from` before the quote: an apostrophe in a comment after `export interface` is no specifier.
+      const specifiers = text.matchAll(
+        /^(?:import|export)\b[^'"]*?\bfrom\s*'(\.[^']+)'|^import\s*'(\.[^']+)'/gm,
+      )
+      for (const [, from, bare] of specifiers) {
+        visit(resolve(dirname(file), (from ?? bare)!.replace(/\.js$/, '.ts')))
       }
     }
     visit(resolve(src, 'aggregates.ts'))
