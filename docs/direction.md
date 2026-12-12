@@ -6,7 +6,7 @@
 
 Foldkit, the framework this repository extended, has been turned into Effect UI. The maintainer does not want to build on that implementation, so the project takes its own route, in three stages:
 
-1. **MetaKit.** A framework for building small typed languages and correct software in TypeScript and Effect. A rule or a state change is written once, as data, and read by many consumers: evaluation, SQL, a prover, a form, a native target.
+1. **MetaKit.** A toolkit for building small typed languages and correct software in TypeScript and Effect. A rule or a state change is written once, as data, and read by many consumers: evaluation, SQL, a prover, a form, a native target.
 2. **MetaKit UI, a successor to Foldkit and Effect UI**, built on MetaKit and Effect. An application is one model, as in Elm, whose type is the tree of its named states; everything else, the screen included, is a derivation of that model. Its aims: correct software, with transitions that are checked rather than hoped; performance that is the best in its class; pages that resume instead of hydrating; views kept up to date incrementally; sync; and TypeScript that infers well.
 3. **Foldkit Plus rebuilt on the successor, as MetaKit's.** Every package in this repository becomes MetaKit-native: refactored to stand on no upstream Foldkit, redesigned where MetaKit makes a better design possible, and republished as a submodule of the main MetaKit package. The website leads with MetaKit. Every package that depends on upstream Foldkit moves onto MetaKit UI. Upstream Foldkit will never be updated (decided 2026-12-05): `foldkit` stays at 0.170.0 until nothing here depends on it, and no upgrade waits for a Foldkit release; where its peer range lags (Effect), the range is widened here.
 

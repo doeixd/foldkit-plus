@@ -1,7 +1,7 @@
 {
   "name": "@doeixd/metakit",
   "version": "0.1.0",
-  "description": "Inspectable expressions and single-step transitions over Effect Schema: one rule read by evaluation, partial evaluation, SQL, interval/zone checks and Z3.",
+  "description": "A toolkit for building correct, declarative DSLs in TypeScript and Effect.",
   "keywords": [
     "effect",
     "schema",
