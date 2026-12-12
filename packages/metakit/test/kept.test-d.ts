@@ -79,6 +79,23 @@ test('Kept constructors infer input and output types without annotation', () => 
   expectTypeOf(extracted.pipeline).toEqualTypeOf<Kept.KeptPipeline<unknown, number>>()
 })
 
+test('a pipeline outcome is typed as the value it holds: rows in an array, a fold as its result', () => {
+  const Lines = Arr.keyed(Line, each => each.id)
+  const collection = Kept.pipe(Lines, Kept.filter(Line, $ => $.inStock))
+  expectTypeOf(collection).toEqualTypeOf<Kept.CollectionPipeline<Line, ReadonlyArray<Line>>>()
+
+  const entries: ReadonlyArray<readonly [unknown, Line]> = []
+  expectTypeOf(Kept.evaluatePipeline(collection, entries)).toEqualTypeOf<
+    Kept.KeptOutcome<ReadonlyArray<Line>>
+  >()
+  expectTypeOf(Kept.pipelineOutcome(Kept.initPipeline(collection, entries))).toEqualTypeOf<
+    Kept.KeptOutcome<ReadonlyArray<Line>>
+  >()
+
+  const total = Kept.pipeFold(collection, Kept.sum(Line, $ => $.price))
+  expectTypeOf(Kept.evaluatePipeline(total, entries)).toEqualTypeOf<Kept.KeptOutcome<number>>()
+})
+
 test('Kept constructors reject ill-typed field expressions', () => {
   // @ts-expect-error filter predicate must be boolean | null, not number
   Kept.filter(Line, $ => $.price)

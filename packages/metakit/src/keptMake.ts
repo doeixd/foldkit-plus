@@ -306,7 +306,7 @@ export type RowOf<S extends SourceList> =
       ? Row
       : never
 
-/** A pipeline of kept collection operators returning a kept collection. */
+/** A pipeline of kept collection operators returning a kept collection: `Out` is the array it keeps (`ReadonlyArray<Row>`), as `FoldPipeline`'s `Out` is its fold's result. */
 export interface CollectionPipeline<In, Out> {
   readonly _tag: 'CollectionPipeline'
   /** The list the rows come from, whose declared key orders the rows a sort's clauses tie. */
@@ -334,25 +334,25 @@ export type KeptPipeline<In, Out> = CollectionPipeline<In, Out> | FoldPipeline<I
 export function pipe<S extends SourceList, B>(
   source: S,
   op1: CollectionOp<RowOf<S>, B>,
-): CollectionPipeline<RowOf<S>, B>
+): CollectionPipeline<RowOf<S>, ReadonlyArray<B>>
 export function pipe<S extends SourceList, B, C>(
   source: S,
   op1: CollectionOp<RowOf<S>, B>,
   op2: CollectionOp<B, C>,
-): CollectionPipeline<RowOf<S>, C>
+): CollectionPipeline<RowOf<S>, ReadonlyArray<C>>
 export function pipe<S extends SourceList, B, C, D>(
   source: S,
   op1: CollectionOp<RowOf<S>, B>,
   op2: CollectionOp<B, C>,
   op3: CollectionOp<C, D>,
-): CollectionPipeline<RowOf<S>, D>
+): CollectionPipeline<RowOf<S>, ReadonlyArray<D>>
 export function pipe<S extends SourceList, B, C, D, E>(
   source: S,
   op1: CollectionOp<RowOf<S>, B>,
   op2: CollectionOp<B, C>,
   op3: CollectionOp<C, D>,
   op4: CollectionOp<D, E>,
-): CollectionPipeline<RowOf<S>, E>
+): CollectionPipeline<RowOf<S>, ReadonlyArray<E>>
 export function pipe(
   source: SourceList,
   ...operators: ReadonlyArray<CollectionOp<any, any>>
@@ -362,7 +362,7 @@ export function pipe(
 
 /** Attach a terminal `FoldSpec` to a `CollectionPipeline`. */
 export const pipeFold = <In, Mid, F extends FoldSpec<Mid, unknown>>(
-  pipeline: CollectionPipeline<In, Mid>,
+  pipeline: CollectionPipeline<In, ReadonlyArray<Mid>>,
   fold: F,
 ): FoldPipeline<In, FoldOutput<F>> => ({
   _tag: 'FoldPipeline',

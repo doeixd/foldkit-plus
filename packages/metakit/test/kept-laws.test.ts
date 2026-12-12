@@ -223,7 +223,7 @@ describe("item 1's law over operators drawn from W1's generator", () => {
         draw(2) === 0
           ? Kept.distinct(Row, () => anything[draw(anything.length)]!)
           : Kept.group(Row, () => numerics[draw(numerics.length)]!)
-      const pipeline =
+      const pipeline: Kept.KeptPipeline<Row, unknown> =
         draw(2) === 0
           ? Kept.pipe(RowList, first, second, third)
           : Kept.pipeFold(
@@ -450,8 +450,8 @@ describe("item 1's law over a list keyed by Key.by (row 202 B)", () => {
       }
       const wanted = expected(rows)
       const holds = <Out>(
-        pipeline: Kept.KeptPipeline<Line, Out>,
-        state: Kept.PipelineState<Line, Out>,
+        pipeline: Kept.KeptPipeline<Line, ReadonlyArray<Out>>,
+        state: Kept.PipelineState<Line, ReadonlyArray<Out>>,
         want: ReadonlyArray<Out>,
       ) => {
         const outcome = Kept.pipelineOutcome(state)
