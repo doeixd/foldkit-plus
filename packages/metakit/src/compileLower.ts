@@ -49,7 +49,7 @@ import { StepOrder, unhandledStage, WriteOrder } from './writeStepOrder.js'
 const failure = (unit: Unit, why: Readonly<Record<string, unknown>>): J.Js =>
   hoist(unit, 'r', J.value({ ok: false, why }))
 
-/** The checks a write makes of the state before the step, as `variantRefusal` makes them. */
+/** The checks a write makes of the state before the step, as `variantProblem` makes them. */
 const variantChecks = (
   unit: Unit,
   write: TransitionWrite<unknown, unknown, unknown, unknown>,

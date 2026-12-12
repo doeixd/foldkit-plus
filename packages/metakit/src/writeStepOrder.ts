@@ -1,5 +1,5 @@
 /**
- * The order a step runs its stages in (`docs/semantics.md` §6), written once.
+ * The order a step runs its stages in ("A step" in `docs/semantics.md`), written once.
  * `Transition.step`, `Machine.each`'s row patch, `Compile`'s lowered step and
  * SQL's update each walk these lists rather than spell the order out, so the
  * first refusal of a step is the same whichever of them runs it. A new stage

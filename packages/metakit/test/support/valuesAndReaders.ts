@@ -455,6 +455,10 @@ export const roles = {
   'writeHolds.ts': 'value',
   'writeHoldsCodec.ts': 'reader',
   'writeHoldsOf.ts': 'value',
+  // The checks a step makes of one write, run by the step and by Machine.each's row patch.
+  'writeStepChecks.ts': 'value',
+  // The order of a step's stages, as plain constants every reader of a step walks.
+  'writeStepOrder.ts': 'shared',
 } as const satisfies Record<string, Role>
 
 /**

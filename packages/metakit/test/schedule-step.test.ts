@@ -42,22 +42,25 @@ describe('the order of a step is written once', () => {
     expect(text).toMatch(walks)
   })
 
-  it("no module but the step defines a write's checks", () => {
+  it("one module defines a write's checks", () => {
     const definitions = readdirSync(src, { recursive: true, encoding: 'utf8' })
       .filter(file => file.endsWith('.ts'))
       .flatMap(file =>
         [
           ...source(file).matchAll(
-            /const (variantRefusal|insideOptionRefusal|missingParentRefusal|unwritableAt) =/g,
+            /const (variantProblem|insideOptionProblem|missingParentProblem|variantRefusal|unwritableAt|heldTag) =/g,
           ),
         ].map(([, name]) => `${file.replaceAll('\\', '/')}: ${name}`),
       )
     expect(definitions.sort()).toEqual([
+      // The page's runtime, which a lowered module imports in place of the kernel.
+      'loweredStep.ts: heldTag',
       // SQL's is the variant check written as its update's screen, over columns, not a state.
       'sqlStatements.ts: variantRefusal',
-      'transitionStep.ts: insideOptionRefusal',
-      'transitionStep.ts: missingParentRefusal',
-      'transitionStep.ts: variantRefusal',
+      'writeStepChecks.ts: heldTag',
+      'writeStepChecks.ts: insideOptionProblem',
+      'writeStepChecks.ts: missingParentProblem',
+      'writeStepChecks.ts: variantProblem',
     ])
   })
 })

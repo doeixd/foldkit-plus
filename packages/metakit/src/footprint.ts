@@ -89,7 +89,7 @@ const isContainerAst = (ast: SchemaAST.AST): boolean => {
 
 /**
  * Ancestor prefixes of `target` under `rootAst` that may be absent, `Option`,
- * or non-container, and therefore inspected by `insideOptionRefusal` and `missingParentRefusal` at
+ * or non-container, and therefore inspected by `insideOptionProblem` and `missingParentProblem` at
  * write time. Required container ancestors proven present by `rootAst` are skipped.
  */
 export const uncertainAncestorPrefixes = (
@@ -159,7 +159,7 @@ export const uncertainAncestorPrefixes = (
 }
 
 /**
- * Ancestor prefixes of nested writes that `insideOptionRefusal` and `missingParentRefusal` inspect on every step to
+ * Ancestor prefixes of nested writes that `insideOptionProblem` and `missingParentProblem` inspect on every step to
  * refuse writes under `Option`, `null`, `undefined`, or missing parents.
  * Required container ancestors proven present by the state Schema are skipped.
  */

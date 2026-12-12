@@ -25,14 +25,10 @@ import { isHeldList, readAt } from './pathStore.js'
 import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type { HeldWrite } from './passes/held.js'
 import type * as Transition from './transitionShape.js'
-import {
-  insideOptionRefusal,
-  missingParentRefusal,
-  type Refused,
-  variantRefusal,
-} from './transitionStep.js'
+import { Refused, Why } from './transitionStep.js'
 import { holdWrite } from './writeHoldRun.js'
 import { containsKeyedOrSet } from './writeHolds.js'
+import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
 import { runsBefore, StepOrder, unhandledStage, WriteOrder } from './writeStepOrder.js'
 import { compileHoldPlan, type CompiledHold } from './writeHoldsOf.js'
 
@@ -342,6 +338,9 @@ export const packEachPatch = (
 
 const emitsBeforeWrites = runsBefore(StepOrder, 'EmitValues', 'Writes')
 
+const unwritable = (target: ReadonlyArray<string>, detail: string): Node.Refusal =>
+  wrapRefused(new Refused({ why: Why.Unwritable({ target, detail }) }))
+
 /**
  * The refusal of one write of the child on `element`, its checks in
  * `WriteOrder`, or undefined; a field the write holds goes into `preHeld`.
@@ -361,13 +360,8 @@ const writeStepRefusal = (
     switch (stage) {
       case 'Variant': {
         if (check === undefined) break
-        const variant = variantRefusal(
-          element,
-          check.target,
-          rhsValues[check.rhsIndex],
-          check.variant,
-        )
-        if (Option.isSome(variant)) return wrapRefused(variant.value)
+        const variant = variantProblem(element, rhsValues[check.rhsIndex], check.variant)
+        if (Option.isSome(variant)) return unwritable(check.target, variant.value)
         break
       }
       case 'Hold': {
@@ -392,13 +386,13 @@ const writeStepRefusal = (
         break
       }
       case 'InsideOption': {
-        const inside = nested ? insideOptionRefusal(element, check.target) : Option.none()
-        if (Option.isSome(inside)) return wrapRefused(inside.value)
+        const inside = nested ? insideOptionProblem(element, target) : Option.none()
+        if (Option.isSome(inside)) return unwritable(target, inside.value)
         break
       }
       case 'MissingParent': {
-        const missing = nested ? missingParentRefusal(element, check.target) : Option.none()
-        if (Option.isSome(missing)) return wrapRefused(missing.value)
+        const missing = nested ? missingParentProblem(element, target) : Option.none()
+        if (Option.isSome(missing)) return unwritable(target, missing.value)
         break
       }
       case 'Mutate':

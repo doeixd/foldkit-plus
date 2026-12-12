@@ -8,19 +8,17 @@
 import { Data, Option, Result } from 'effect'
 import { Absent } from './absent.js'
 import * as Node from './node.js'
-import { formatValue } from './ops/format.js'
 import * as Path from './path.js'
 import { isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
 import type {
-  TagWrite,
   Transition,
   TransitionEnv,
   TransitionWrite,
-  VariantWrite,
   WriteEquation,
 } from './transitionShape.js'
 import { admits } from './valueCheck.js'
 import { holdWrite } from './writeHoldRun.js'
+import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
 import { StepOrder, unhandledStage, WriteOrder } from './writeStepOrder.js'
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
@@ -177,7 +175,7 @@ const writeOne = <State>(
   for (const stage of WriteOrder) {
     switch (stage) {
       case 'Variant': {
-        const variant = variantRefusal(before, target, computedValue, write.variant)
+        const variant = unwritable(target, variantProblem(before, computedValue, write.variant))
         if (Option.isSome(variant)) return Result.fail(variant.value)
         break
       }
@@ -195,12 +193,12 @@ const writeOne = <State>(
         }
         break
       case 'InsideOption': {
-        const inside = insideOptionRefusal(current, target)
+        const inside = unwritable(target, insideOptionProblem(current, target))
         if (Option.isSome(inside)) return Result.fail(inside.value)
         break
       }
       case 'MissingParent': {
-        const missing = missingParentRefusal(current, target)
+        const missing = unwritable(target, missingParentProblem(current, target))
         if (Option.isSome(missing)) return Result.fail(missing.value)
         break
       }
@@ -217,113 +215,12 @@ const writeOne = <State>(
   return Result.succeed(next)
 }
 
-/** The tag the union at `at` holds in `before`; none where the union holds no value, which `missingParentRefusal` refuses. */
-const heldTag = (before: unknown, { at, tag }: TagWrite): Option.Option<unknown> =>
-  Option.flatMap(readAt(at, before, false), union =>
-    union === null || union === undefined
-      ? Option.none()
-      : Option.some(
-          typeof union === 'object' && Object.hasOwn(union, tag)
-            ? (union as Readonly<Record<string, unknown>>)[tag]
-            : undefined,
-        ),
-  )
-
-/**
- * The refusal of a write to `target` under a union whose member, in the state
- * `before` the step, does not declare the field written, or of `value`
- * written to the tag where it is not the tag held (`variantChecks`). A union
- * that holds no value is left to `missingParentRefusal`, which refuses that too.
- */
-export const variantRefusal = (
-  before: unknown,
+/** A write check's problem with `target`, as the step's refusal. */
+const unwritable = (
   target: ReadonlyArray<string>,
-  value: unknown,
-  walked: Result.Result<VariantWrite, string>,
-): Option.Option<Refused> => {
-  if (Result.isFailure(walked)) {
-    return Option.some(new Refused({ why: Why.Unwritable({ target, detail: walked.failure }) }))
-  }
-  const { checks, tagWrite } = walked.success
-  if (Option.isSome(tagWrite)) {
-    const held = heldTag(before, tagWrite.value)
-    if (Option.isSome(held) && !Object.is(held.value, value)) {
-      return Option.some(
-        new Refused({
-          why: Why.Unwritable({
-            target,
-            detail: `changes the variant of "${Path.format(tagWrite.value.at)}" from ${formatValue(held.value)} to ${formatValue(value)}: write the whole value`,
-          }),
-        }),
-      )
-    }
-  }
-  for (const check of checks) {
-    const { at, allowed } = check
-    const held = heldTag(before, check)
-    if (Option.isNone(held)) continue
-    const variant = held.value
-    if (allowed.some(each => Object.is(each, variant))) continue
-    const owners =
-      allowed.length === 0
-        ? 'a field of no variant'
-        : `a field of the variant${allowed.length > 1 ? 's' : ''} ${allowed.map(each => JSON.stringify(each)).join(', ')} only`
-    return Option.some(
-      new Refused({
-        why: Why.Unwritable({
-          target,
-          detail: `is ${owners}, and "${Path.format(at)}" holds the variant ${JSON.stringify(variant)}: write the whole value`,
-        }),
-      }),
-    )
-  }
-  return Option.none()
-}
-
-/** The refusal of a write under an `Option` the state holds above `target`: it must replace the Option whole. */
-export const insideOptionRefusal = (
-  state: unknown,
-  target: ReadonlyArray<string>,
-): Option.Option<Refused> => {
-  const inside = target
-    .slice(0, -1)
-    .findIndex((_, index) =>
-      Option.exists(readAt(target.slice(0, index + 1), state, false), held =>
-        Option.isOption(held),
-      ),
-    )
-  return inside === -1
-    ? Option.none()
-    : Option.some(
-        new Refused({
-          why: Why.Unwritable({
-            target,
-            detail: `is inside the Option at "${Path.format(target.slice(0, inside + 1))}": write the whole value`,
-          }),
-        }),
-      )
-}
-
-/** The refusal of a write under a null or absent parent of `target`: it must replace the parent whole. */
-export const missingParentRefusal = (
-  state: unknown,
-  target: ReadonlyArray<string>,
-): Option.Option<Refused> => {
-  const missing = target.slice(0, -1).findIndex((_, index) => {
-    const held = readAt(target.slice(0, index + 1), state, false)
-    return Option.isNone(held) || held.value === null || held.value === undefined
-  })
-  return missing === -1
-    ? Option.none()
-    : Option.some(
-        new Refused({
-          why: Why.Unwritable({
-            target,
-            detail: `is under "${Path.format(target.slice(0, missing + 1))}", which holds no value: write the whole value`,
-          }),
-        }),
-      )
-}
+  problem: Option.Option<string>,
+): Option.Option<Refused> =>
+  Option.map(problem, detail => new Refused({ why: Why.Unwritable({ target, detail }) }))
 
 /**
  * Store the value prepared by `holdWrite`, once `target`'s parents are
