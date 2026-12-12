@@ -160,8 +160,8 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'if (answer !== true) {',
-        replace: 'if (false) {',
+        find: '  if (answer === true) return Option.none()',
+        replace: '  return Option.none()',
       },
     ],
     tests: coreTests,

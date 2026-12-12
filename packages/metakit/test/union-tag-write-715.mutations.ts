@@ -22,7 +22,7 @@ export default [
     name: 'Transition.run takes a tag write that changes the variant',
     edits: [
       {
-        file: '../src/transitionStep.ts',
+        file: '../src/writeStepChecks.ts',
         find: 'if (Option.isSome(held) && !Object.is(held.value, value)) {',
         replace: 'if (false) {',
       },
@@ -33,7 +33,7 @@ export default [
     name: 'Transition.run refuses a tag write that keeps the variant',
     edits: [
       {
-        file: '../src/transitionStep.ts',
+        file: '../src/writeStepChecks.ts',
         find: 'if (Option.isSome(held) && !Object.is(held.value, value)) {',
         replace: 'if (Option.isSome(held)) {',
       },

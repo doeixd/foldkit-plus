@@ -587,7 +587,7 @@ export default [
     name: 'a tag written alone that changes the variant goes through (the transition sweep)',
     edits: [
       {
-        file: '../src/transitionStep.ts',
+        file: '../src/writeStepChecks.ts',
         find: 'if (Option.isSome(held) && !Object.is(held.value, value)) {',
         replace: 'if (false) {',
       },

@@ -91,8 +91,8 @@ export default [
     edits: [
       {
         file: step,
-        find: '    const writerHolds = write.holds ?? write.optionHold',
-        replace: '    const writerHolds = write.holds',
+        find: '            write.holds ?? write.optionHold,',
+        replace: '            write.holds,',
       },
     ],
     tests,

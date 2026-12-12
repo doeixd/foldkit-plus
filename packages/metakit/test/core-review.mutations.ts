@@ -319,8 +319,8 @@ export default [
     nullStrict,
     'a guard that is null fires',
     '../src/transitionStep.ts',
-    'if (answer !== true) {',
-    'if (answer !== true && answer !== null && answer !== undefined) {',
+    '  if (answer === true) return Option.none()',
+    '  if (answer === true || answer === null || answer === undefined) return Option.none()',
   ),
   mutation(
     nullStrict,

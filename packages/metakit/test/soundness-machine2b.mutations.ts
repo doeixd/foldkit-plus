@@ -144,8 +144,8 @@ export default [
     edits: [
       {
         file: machineEachFold,
-        find: '        if (step.hold !== undefined) {',
-        replace: '        if (false && step.hold !== undefined) {',
+        find: '        if (hold === undefined) break',
+        replace: '        break',
       },
     ],
     tests,

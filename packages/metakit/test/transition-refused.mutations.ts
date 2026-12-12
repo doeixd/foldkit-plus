@@ -6,13 +6,9 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'return Result.fail(new Refused({ why: Why.Input() }))\n  }\n  if (',
-        replace: 'return Result.fail(new Refused({ why: Why.Supplied() }))\n  }\n  if (',
-      },
-      {
-        file: '../src/transitionStep.ts',
-        find: 'return Result.fail(new Refused({ why: Why.Supplied() }))\n  }\n  const answer',
-        replace: 'return Result.fail(new Refused({ why: Why.Input() }))\n  }\n  const answer',
+        find: "why: Why.Input() }))\n        }\n        break\n      case 'Supplied':\n        if (!admits(transition.accepts.supplied, given)) {\n          return Result.fail(new Refused({ why: Why.Supplied() }))",
+        replace:
+          "why: Why.Supplied() }))\n        }\n        break\n      case 'Supplied':\n        if (!admits(transition.accepts.supplied, given)) {\n          return Result.fail(new Refused({ why: Why.Input() }))",
       },
     ],
     tests,
@@ -22,8 +18,8 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'return Result.fail(new Refused({ why: Why.GuardRefused({ refusal }) }))',
-        replace: 'return Result.fail(new Refused({ why: Why.Guard({ answer: false }) }))',
+        find: 'return Option.some(new Refused({ why: Why.GuardRefused({ refusal }) }))',
+        replace: 'return Option.some(new Refused({ why: Why.Guard({ answer: false }) }))',
       },
     ],
     tests,

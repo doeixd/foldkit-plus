@@ -30,14 +30,14 @@ export default [
   ),
   edit(
     'a write to a field the held variant lacks goes through',
-    'transitionStep.ts',
+    'writeStepChecks.ts',
     'if (allowed.some(each => Object.is(each, variant))) continue',
     'continue',
     [readers, step],
   ),
   edit(
     'a tag written alone to another variant goes through',
-    'transitionStep.ts',
+    'writeStepChecks.ts',
     'if (Option.isSome(held) && !Object.is(held.value, value)) {',
     'if (false) {',
     [readers, step],
@@ -119,8 +119,8 @@ export default [
   edit(
     'a guard that answers null lets the step go on',
     'transitionStep.ts',
-    'if (answer !== true) {',
-    'if (answer !== true && answer !== null) {',
+    '  if (answer === true) return Option.none()',
+    '  if (answer === true || answer === null) return Option.none()',
     [step],
   ),
   edit(

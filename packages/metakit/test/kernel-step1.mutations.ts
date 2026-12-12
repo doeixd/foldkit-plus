@@ -426,9 +426,9 @@ const options = [
   mutation(
     optionTests,
     'a write inside an Option is taken',
-    '../src/transitionStep.ts',
-    'if (inside !== -1) {',
-    'if (false) {',
+    '../src/writeStepChecks.ts',
+    '  return inside === -1\n',
+    '  return true\n',
   ),
   mutation(
     optionTests,

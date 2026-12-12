@@ -28,9 +28,9 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'const computed = transition.writes.map(eq => valueOf(eq.value.node))',
+        find: '        computed = transition.writes.map(eq => valueOf(eq.value.node))',
         replace:
-          'let seen = state\n  const computed = transition.writes.map(eq => { const value = evaluate(eq.value.node, { ...env, state: seen }); if (Node.isRefusal(value)) refusals.push(value); else { const written = writeAt(seen, eq.target, value); if (Result.isSuccess(written)) seen = written.success } return value })',
+          '        let seen = state\n        computed = transition.writes.map(eq => { const value = evaluate(eq.value.node, { ...env, state: seen }); if (Node.isRefusal(value)) refusals.push(value); else { const written = putAt(seen, eq.target, value); if (Result.isSuccess(written)) seen = written.success } return value })',
       },
     ],
     tests,

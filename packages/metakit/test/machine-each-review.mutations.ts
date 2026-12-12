@@ -48,9 +48,9 @@ export default [
     edits: [
       {
         file: fold,
-        find: '          if (Option.isSome(variant)) {\n            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)\n          }',
+        find: '        if (Option.isSome(variant)) return unwritable(check.target, variant.value)',
         replace:
-          '          if (false && Option.isSome(variant)) {\n            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(variant.value)\n          }',
+          '        if (false && Option.isSome(variant)) return unwritable(check.target, variant.value)',
       },
     ],
     tests,
@@ -60,9 +60,15 @@ export default [
     edits: [
       {
         file: fold,
-        find: '          if (Option.isSome(unwritable)) {\n            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)\n          }',
+        find: '        if (Option.isSome(inside)) return unwritable(target, inside.value)',
         replace:
-          '          if (false && Option.isSome(unwritable)) {\n            return firstEmitRefusal(packed, plan, rowEnv, run) ?? wrapRefused(unwritable.value)\n          }',
+          '        if (false && Option.isSome(inside)) return unwritable(target, inside.value)',
+      },
+      {
+        file: fold,
+        find: '        if (Option.isSome(missing)) return unwritable(target, missing.value)',
+        replace:
+          '        if (false && Option.isSome(missing)) return unwritable(target, missing.value)',
       },
     ],
     tests,

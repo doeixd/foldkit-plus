@@ -23,7 +23,7 @@ export default [
     name: 'a write into a field of another variant is not refused',
     edits: [
       {
-        file: '../src/machineEachFold.ts',
+        file: '../src/writeStepChecks.ts',
         find: '  for (const check of checks) {',
         replace: '  for (const check of []) {',
       },
