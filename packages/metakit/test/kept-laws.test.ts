@@ -47,6 +47,23 @@ const traceStep = <Row extends { readonly id: string }>(
   return next
 }
 
+/**
+ * One commit of one to four trace steps, so a commit may move one row and add,
+ * remove or replace others: the change an operator gives must then be ordered
+ * against the rows the same commit moved.
+ */
+const traceCommit = <Row extends { readonly id: string }>(
+  rows: ReadonlyArray<Row>,
+  draw: (below: number) => number,
+  fresh: (id: string) => Row,
+  commit: number,
+): Array<Row> => {
+  let next = rows.slice()
+  const steps = 1 + draw(4)
+  for (let j = 0; j < steps; j++) next = traceStep(next, draw, fresh, commit * 4 + j)
+  return next
+}
+
 const deltasBetween = <Row>(before: Entries<Row>, after: Entries<Row>) =>
   Kept.diffTables(Kept.tableFromEntries('id', before), Kept.tableFromEntries('id', after))
 
@@ -131,7 +148,7 @@ describe("item 1's law over operators drawn from W1's generator", () => {
         ),
       )
       for (let step = 0; step < 25; step++) {
-        const next = traceStep(rows, draw, fresh, step)
+        const next = traceCommit(rows, draw, fresh, step)
         const before = rows.map(r => [r.id, r] as const)
         const after = next.map(r => [r.id, r] as const)
         const deltas = deltasBetween(before, after)
@@ -170,7 +187,7 @@ describe("item 1's law over operators drawn from W1's generator", () => {
         ),
       )
       for (let step = 0; step < 25; step++) {
-        const next = traceStep(rows, draw, fresh, step)
+        const next = traceCommit(rows, draw, fresh, step)
         const deltas = deltasBetween(
           rows.map(r => [r.id, r] as const),
           next.map(r => [r.id, r] as const),
@@ -190,6 +207,7 @@ describe("item 1's law over operators drawn from W1's generator", () => {
   it('keeps pipelines three operators deep (the law under composition)', () => {
     const draw = prng(103)
     const fresh = rowOf(draw)
+    let pipelineChanges = 0
     for (let n = 0; n < 30; n++) {
       const first = Kept.filter(Row, () => predicates[draw(predicates.length)]!)
       const second = Kept.sort(Row, [{ by: () => numerics[draw(numerics.length)]! }], {
@@ -216,18 +234,36 @@ describe("item 1's law over operators drawn from W1's generator", () => {
         rows.map(r => [r.id, r] as const),
       )
       for (let step = 0; step < 25; step++) {
-        const next = traceStep(rows, draw, fresh, step)
+        const next = traceCommit(rows, draw, fresh, step)
         const deltas = deltasBetween(
           rows.map(r => [r.id, r] as const),
           next.map(r => [r.id, r] as const),
         )
         rows = next
         const after = rows.map(r => [r.id, r] as const)
-        state = Kept.stepPipeline(state, deltas).state
+        const stepped = Kept.stepPipeline(state, deltas)
+        const before = state
+        state = stepped.state
         expect(Kept.pipelineOutcome(state)).toEqual(Kept.evaluatePipeline(pipeline, after))
         expect(keptView(state)).toEqual(keptView(Kept.initPipeline(pipeline, after)))
+        // Clause 3 for a collection pipeline: its last stage's change gives its new output.
+        const last = (s: typeof state) => Kept.operatorEntries(s.stages[s.stages.length - 1]!)
+        const was = last(before)
+        const now = last(state)
+        if (
+          pipeline._tag === 'CollectionPipeline' &&
+          Kept.pipelineOutcome(before)._tag === 'Value' &&
+          Kept.pipelineOutcome(state)._tag === 'Value' &&
+          was._tag === 'Value' &&
+          now._tag === 'Value'
+        ) {
+          const shadow = Kept.applyDeltas(Kept.tableFromEntries('id', was.value), stepped.deltas)
+          expect(shadow.toArray()).toEqual(now.value.map(([, row]) => row))
+          pipelineChanges++
+        }
       }
     }
+    expect(pipelineChanges).toBeGreaterThan(100)
   }, 60_000)
 })
 
@@ -373,11 +409,12 @@ describe("item 1's law for a join over a generated trace", () => {
       let children = Array.from({ length: 30 }, (_, i) => childOf(`c${i}`))
       let state = Kept.initJoin(op, entries(parents), entries(children))
       for (let step = 0; step < 150; step++) {
-        const nextParents = draw(3) === 0 ? traceStep(parents, draw, parentOf, step) : parents
-        const nextChildren = traceStep(children, draw, childOf, step)
+        const nextParents = draw(2) === 0 ? traceCommit(parents, draw, parentOf, step) : parents
+        const nextChildren = traceCommit(children, draw, childOf, step)
+        const parentDeltas = deltasBetween(entries(parents), entries(nextParents))
         const stepped = Kept.stepJoin(
           state,
-          deltasBetween(entries(parents), entries(nextParents)),
+          parentDeltas,
           deltasBetween(entries(children), entries(nextChildren)),
         )
         const before = Kept.joinEntries(state)
@@ -392,9 +429,11 @@ describe("item 1's law for a join over a generated trace", () => {
         if (before._tag === 'Value' && now._tag === 'Value') {
           const shadow = Kept.applyDeltas(Kept.tableFromEntries('id', before.value), stepped.deltas)
           expect(shadow.toArray()).toEqual(now.value.map(([, out]) => out))
+          if (parentDeltas.length > 1) severalParentChanges++
         }
       }
     }
+    let severalParentChanges = 0
     holds(Kept.join<Parent, Child>(Members))
     holds(
       Kept.join<Parent, Child, Kept.KeptMinSpec<Child>>(
@@ -402,5 +441,42 @@ describe("item 1's law for a join over a generated trace", () => {
         Kept.min(Child, $ => $.score),
       ),
     )
+    expect(severalParentChanges).toBeGreaterThan(50)
   }, 60_000)
+
+  it('orders its change when one commit moves a parent and adds another', () => {
+    // Soundness pass 2026-12-12, H1: [A, B, C] becomes [C, D, A, B] in one commit.
+    const Parent = Schema.Struct({ id: Schema.String })
+    const Child = Schema.Struct({ id: Schema.String, parentId: Schema.String })
+    const Rel = Relation.define({
+      name: 'Child.parent',
+      parent: Parent,
+      child: Child,
+      foreignKey: c => c.parentId,
+    })
+    const op = Kept.join<typeof Parent.Type, typeof Child.Type>(Rel)
+    const entries = (ids: ReadonlyArray<string>) => ids.map(id => [id, { id }] as const)
+    const cases = [
+      // As `diffTables` gives it: C moves up, D is added after it.
+      {
+        before: ['A', 'B', 'C'],
+        deltas: deltasBetween(entries(['A', 'B', 'C']), entries(['C', 'D', 'A', 'B'])),
+        after: ['C', 'D', 'A', 'B'],
+      },
+      // A row moved down from before the place another row is added at.
+      {
+        before: ['X', 'A', 'B'],
+        deltas: [Kept.movedDelta('X', 0, 2, { id: 'X' }), Kept.addedDelta('Y', { id: 'Y' }, 1)],
+        after: ['A', 'Y', 'B', 'X'],
+      },
+    ]
+    for (const { before, deltas, after } of cases) {
+      const state = Kept.initJoin(op, entries(before), [])
+      const stepped = Kept.stepJoin(state, deltas, [])
+      const was = Kept.joinEntries(state)
+      if (was._tag !== 'Value') throw new Error(was._tag)
+      const shadow = Kept.applyDeltas(Kept.tableFromEntries('id', was.value), stepped.deltas)
+      expect(shadow.toArray().map(out => out.parent.id)).toEqual(after)
+    }
+  })
 })

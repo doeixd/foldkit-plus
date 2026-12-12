@@ -166,46 +166,70 @@ export const diffTables = <Row, K extends string>(
   let working: KeyedTable<Row, K> = before
 
   // 1. Removals: keys in `before` absent from `after`.
-  const beforeEntries: Array<readonly [unknown, Row]> = []
-  for (let i = 0; i < before.size; i++) {
-    const [, k, r] = entryAt(before, i)
-    beforeEntries.push([k, r as Row] as const)
-  }
-  for (const [k, row] of beforeEntries) {
-    if (ordOf(after, k) === undefined) {
-      const ord = ordOf(working, k)
-      if (ord !== undefined) {
-        const at = rankOf(working, ord)
-        deltas.push(removedDelta(k, row, at))
-        working = withParts(working, removedAt(working, ord, k))
-      }
-    }
+  const beforeKeys: Array<unknown> = []
+  for (let i = 0; i < before.size; i++) beforeKeys.push(entryAt(before, i)[1])
+  for (const k of beforeKeys) {
+    if (ordOf(after, k) === undefined) working = removeGiving(working, k, deltas)
   }
 
   // 2. Updates, additions, and moves in `after`'s order.
-  for (let i = 0; i < after.size; i++) {
+  placeGiving(working, after, 0, after.size - 1, deltas)
+  return deltas
+}
+
+/**
+ * `working` without `key`, giving its `Removed` delta at the rank it holds
+ * there; `working` itself where it lacks `key`.
+ */
+export const removeGiving = <Row, K extends string>(
+  working: KeyedTable<Row, K>,
+  key: unknown,
+  deltas: Array<RowDelta<Row, unknown>>,
+): KeyedTable<Row, K> => {
+  const ord = ordOf(working, key)
+  if (ord === undefined) return working
+  deltas.push(removedDelta(key, rowAt(working, ord) as Row, rankOf(working, ord)))
+  return withParts(working, removedAt(working, ord, key))
+}
+
+/**
+ * Give the adds, updates and moves that make `working` agree with `after` at
+ * every rank from `from` to `to`, in rank order, so each delta's place is read
+ * from the table the deltas before it made. `working` must hold no key `after`
+ * lacks, and the two must already agree below `from`. `diffTables` and
+ * `stepJoin` both give their order here, so the two cannot drift apart.
+ */
+export const placeGiving = <Row, K extends string>(
+  working: KeyedTable<Row, K>,
+  after: KeyedTable<Row, K>,
+  from: number,
+  to: number,
+  deltas: Array<RowDelta<Row, unknown>>,
+): KeyedTable<Row, K> => {
+  let current = working
+  for (let i = from; i <= to; i++) {
     const [, k, afterRow] = entryAt(after, i)
     const row = afterRow as Row
-    const ord = ordOf(working, k)
+    const ord = ordOf(current, k)
     if (ord === undefined) {
       deltas.push(addedDelta(k, row, i))
-      working = withParts(working, insertedAt(working, Math.min(i, working.size), k, row))
+      current = withParts(current, insertedAt(current, Math.min(i, current.size), k, row))
       continue
     }
-    const prevRow = rowAt(working, ord) as Row
+    const prevRow = rowAt(current, ord) as Row
     if (!sameRow(prevRow, row)) {
       deltas.push(updatedDelta(k, prevRow, row))
-      working = withParts(working, replacedAt(working, ord, k, k, row))
+      current = withParts(current, replacedAt(current, ord, k, k, row))
     }
-    const curOrd = ordOf(working, k)!
-    const curRank = rankOf(working, curOrd)
+    const curOrd = ordOf(current, k)!
+    const curRank = rankOf(current, curOrd)
     if (curRank !== i) {
       deltas.push(movedDelta(k, curRank, i, row))
-      const without = withParts(working, removedAt(working, curOrd, k))
-      working = withParts(without, insertedAt(without, i, k, row))
+      const without = withParts(current, removedAt(current, curOrd, k))
+      current = withParts(without, insertedAt(without, i, k, row))
     }
   }
-  return deltas
+  return current
 }
 
 /**

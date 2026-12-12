@@ -3,9 +3,17 @@
  * `Relation`, handling cross-term commits (parent and pointing child changing
  * in the same commit) without double-counting.
  */
-import { Equal, Match } from 'effect'
+import { Match } from 'effect'
 import { entryAt, type KeyedTable, ordOf, rankOf, rowAt } from './keyedTable.js'
-import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
+import {
+  addedDelta,
+  movedDelta,
+  placeGiving,
+  removedDelta,
+  removeGiving,
+  updatedDelta,
+  type RowDelta,
+} from './keptDelta.js'
 import { initFold, stepFold } from './keptFolds.js'
 import { buildJoinedOutput, readJoinKey, type JoinState } from './keptJoinState.js'
 import type { PersistentMap } from './keptMap.js'
@@ -22,7 +30,6 @@ import {
 } from './keptPositions.js'
 
 const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
-const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || Equal.equals(a, b)
 
 /** Result of atomically stepping a kept `JoinState` with parent and child deltas from one commit. */
 export interface JoinStepResult<Parent, Child, Out> {
@@ -82,12 +89,11 @@ export const stepJoin = <Parent, Child, Out>(
 
   const touchedParents = new Set<unknown>()
   const touchedJoinKeys = new Set<unknown>()
-  const movedParents = new Map<unknown, number>()
-  const removedParents = new Map<unknown, readonly [Out, number]>()
+  // Every parent whose output row may have come, gone or changed place this commit.
+  const placedParents = new Set<unknown>()
 
   for (const delta of parentDeltas) {
     const sync = syncPositions(parentPositions, delta)
-    const outputBefore = output
     parentPositions = sync.positions
     parents = relabelAuxTable(parents, sync.relabelled)
     parentRefusals = relabelAuxTable(parentRefusals, sync.relabelled)
@@ -96,6 +102,7 @@ export const stepJoin = <Parent, Child, Out>(
     parentsByJoinKey = relabelBucketMap(parentsByJoinKey, parentJoinKey, sync.relabelled)
 
     const k = normKey(delta.key)
+    placedParents.add(k)
     const detachParentKey = (): void => {
       if (!parentJoinKey.has(k)) return
       const oldJk = parentJoinKey.get(k)
@@ -131,11 +138,7 @@ export const stepJoin = <Parent, Child, Out>(
         parentRefusals = removeAuxKey(parentRefusals, k)
         foldRefusals = removeAuxKey(foldRefusals, k)
         detachParentKey()
-        const outOrd = ordOf(output, k)
-        if (outOrd !== undefined) {
-          removedParents.set(k, [rowAt(output, outOrd) as Out, rankOf(output, outOrd)] as const)
-          output = removeAuxKey(output, k)
-        }
+        output = removeAuxKey(output, k)
         touchedParents.delete(k)
       },
       Updated: ({ after }) => {
@@ -156,8 +159,6 @@ export const stepJoin = <Parent, Child, Out>(
       },
       Moved: () => {
         if (sync.newOrd === undefined) return
-        const fromRank = rankBeforeRelabel(outputBefore, k)
-        if (fromRank !== undefined && !movedParents.has(k)) movedParents.set(k, fromRank)
         parents = moveAuxKey(parents, k, sync.newOrd)
         parentRefusals = moveAuxKey(parentRefusals, k, sync.newOrd)
         foldRefusals = moveAuxKey(foldRefusals, k, sync.newOrd)
@@ -297,19 +298,12 @@ export const stepJoin = <Parent, Child, Out>(
     }
   }
 
-  const outDeltas: Array<RowDelta<Out, unknown>> = []
-  for (const [k, [oldOut, oldRank]] of removedParents)
-    outDeltas.push(removedDelta(k, oldOut, oldRank))
   for (const k of touchedParents) {
     const pOrd = ordOf(parents, k)
     if (pOrd === undefined) continue
-    const prevOrd = ordOf(output, k)
-    const prevOut = prevOrd === undefined ? undefined : (rowAt(output, prevOrd) as Out)
+    placedParents.add(k)
     if (ordOf(parentRefusals, k) !== undefined) {
-      if (prevOrd !== undefined) {
-        outDeltas.push(removedDelta(k, prevOut!, rankOf(output, prevOrd)))
-        output = removeAuxKey(output, k)
-      }
+      output = removeAuxKey(output, k)
       foldRefusals = removeAuxKey(foldRefusals, k)
       continue
     }
@@ -324,27 +318,37 @@ export const stepJoin = <Parent, Child, Out>(
       Value: ({ value }) => {
         foldRefusals = removeAuxKey(foldRefusals, k)
         output = setAuxAt(output, k, pOrd, value)
-        if (prevOut === undefined) outDeltas.push(addedDelta(k, value, rankOf(output, pOrd)))
-        else if (!sameValue(prevOut, value)) outDeltas.push(updatedDelta(k, prevOut, value))
       },
       Refused: ({ refusal }) => {
         foldRefusals = setAuxAt(foldRefusals, k, pOrd, refusal)
-        if (prevOrd !== undefined) {
-          outDeltas.push(removedDelta(k, prevOut!, rankOf(output, prevOrd)))
-          output = removeAuxKey(output, k)
-        }
+        output = removeAuxKey(output, k)
       },
       Incomplete: () => {},
     })
   }
-  for (const [k, fromRank] of movedParents) {
-    const curOrd = ordOf(output, k)
-    if (curOrd === undefined) continue
-    const toRank = rankOf(output, curOrd)
-    if (fromRank !== toRank) {
-      outDeltas.push(movedDelta(k, fromRank, toRank, rowAt(output, curOrd) as Out))
+
+  // The change is read off the final output in one pass, against a working copy of the last
+  // output, so each add or move is placed among rows the deltas before it already moved.
+  // Rows no parent delta or child touched keep their order relative to each other, so the
+  // two outputs agree outside the ranks of `placedParents` and only those ranks are walked.
+  const outDeltas: Array<RowDelta<Out, unknown>> = []
+  let working = state.output
+  for (const k of placedParents) {
+    if (ordOf(output, k) === undefined) working = removeGiving(working, k, outDeltas)
+  }
+  let from = output.size
+  let to = -1
+  for (const k of placedParents) {
+    const was = ordOf(working, k)
+    if (was !== undefined) from = Math.min(from, rankOf(working, was))
+    const now = ordOf(output, k)
+    if (now !== undefined) {
+      const rank = rankOf(output, now)
+      from = Math.min(from, rank)
+      to = Math.max(to, rank)
     }
   }
+  placeGiving(working, output, from, to, outDeltas)
 
   return {
     state: {
