@@ -10,6 +10,7 @@
 import { Option, Result, SchemaAST } from 'effect'
 import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
+import { defaultFront, run as runFront } from './passes/front.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
 import {
@@ -99,6 +100,14 @@ export const sqlOps: Readonly<Record<Node.CoreOpId, SqlLowerer>> = Object.fromEn
 export const defaultRowPrefix = Path.of<{ readonly row: object }>().row
 
 /**
+ * The term SQL lowers: `node` after the shared front. Each door below runs it,
+ * so no lowering reaches a term another target would not see; a caller that
+ * specializes runs `specializingFront` first, and this pass then finds nothing
+ * to change.
+ */
+const fronted = (node: Node.Node): Node.Node => runFront(defaultFront, node)
+
+/**
  * Lower `node`, reading a path under `rowPrefix` as a column. The root path
  * (`Path.root()`) reads every path as a column.
  */
@@ -113,7 +122,7 @@ export const lowerNode = (
     /** Which custom operations' `total` claim the caller's policy lets the lowering read. */
     readonly total?: (op: Node.ForeignOp) => boolean
   },
-): Lowered => lowerExpression(node, options, Option.none())
+): Lowered => lowerExpression(fronted(node), options, Option.none())
 
 type LoweringOptions = Omit<Parameters<typeof lowerNode>[1], 'observe'>
 
@@ -133,7 +142,7 @@ export const lowerPredicate = (
   options: LoweringOptions,
   context = 'predicate',
 ): Lowered =>
-  Result.flatMap(checkArgDomain(context, node, 'boolean'), checked =>
+  Result.flatMap(checkArgDomain(context, fronted(node), 'boolean'), checked =>
     lowerCheckedPredicate(checked, options),
   )
 
@@ -149,7 +158,7 @@ export const lowerRefusal = (
   operator: string,
 ): Lowered =>
   Result.map(
-    knownRefusal(operator, node, lowering(options, Option.none()).contextAt('value')),
+    knownRefusal(operator, fronted(node), lowering(options, Option.none()).contextAt('value')),
     combineChecks,
   )
 
@@ -158,13 +167,15 @@ export const lowerKept = (
   node: Node.Node,
   options: LoweringOptions,
   operator: string,
-): Result.Result<{ readonly value: Sql; readonly refused: Sql }, SqlUnsupportedError> =>
-  Result.flatMap(lowerRefusal(node, options, operator), refused =>
+): Result.Result<{ readonly value: Sql; readonly refused: Sql }, SqlUnsupportedError> => {
+  const term = fronted(node)
+  return Result.flatMap(lowerRefusal(term, options, operator), refused =>
     Result.map(
-      lowering(options, Option.none()).lowerAt(node, 'value', refused.length > 0),
+      lowering(options, Option.none()).lowerAt(term, 'value', refused.length > 0),
       value => ({ value, refused }),
     ),
   )
+}
 
 const armKind = (node: Node.Node): string => {
   const base = operandKind(node)

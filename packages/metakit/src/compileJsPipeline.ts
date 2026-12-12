@@ -1,5 +1,5 @@
 /**
- * `Compile`'s JavaScript lowering as pipelines: annotate, then lower to a
+ * `Compile`'s JavaScript lowering as pipelines: the shared front, annotate, then lower to a
  * `J.Module`, and `printModulePass` as the ending that prints one. A lowerer
  * reads where the definition holds Options, sets and keyed lists from its
  * Held fact (`passes/held.ts`), worked out once per annotated definition, and
@@ -14,6 +14,8 @@ import { Unlowerable } from './compileScope.js'
 import type { Machine } from './machineTypes.js'
 import type { Node } from './node.js'
 import { LowerUnsupportedError, type PassMeta } from './passes/error.js'
+import * as Front from './passes/front.js'
+import { pass as normalizePass } from './passes/normalize.js'
 import * as Pass from './passes/pass.js'
 import * as Pipeline from './passes/pipeline.js'
 import type { Transition } from './transitionShape.js'
@@ -77,16 +79,34 @@ export const printModulePass = Pass.sync<Module, string>({
   run: program => Result.succeed(printModule(program)),
 })
 
-export const jsTransitionPipeline = Pipeline.start(annotateTransitionPass).pipe(
+/** The shared front (`passes/front.ts`) over each kind of definition `Compile` lowers. */
+export const frontTransitionPass = Pass.rewrite<AnyTransition>({
+  id: 'metakit.front.transition',
+  version: 1,
+  run: definition => Result.succeed(Front.transition(Front.defaultFront, definition)),
+})
+export const frontMachinePass = Pass.rewrite<AnyMachine>({
+  id: 'metakit.front.machine',
+  version: 1,
+  run: definition => Result.succeed(Front.machine(Front.defaultFront, definition)),
+})
+
+export const jsTransitionPipeline = Pipeline.start(frontTransitionPass).pipe(
+  Pipeline.andThen(annotateTransitionPass),
   Pipeline.andThen(lowerTransitionPass),
 )
-export const jsMachinePipeline = Pipeline.start(annotateMachinePass).pipe(
+export const jsMachinePipeline = Pipeline.start(frontMachinePass).pipe(
+  Pipeline.andThen(annotateMachinePass),
   Pipeline.andThen(lowerMachinePass),
 )
-export const jsMachineClientPipeline = Pipeline.start(annotateMachinePass).pipe(
+export const jsMachineClientPipeline = Pipeline.start(frontMachinePass).pipe(
+  Pipeline.andThen(annotateMachinePass),
   Pipeline.andThen(lowerMachineClientPass),
 )
-export const jsExprPipeline = Pipeline.start(annotateExprPass).pipe(Pipeline.andThen(lowerExprPass))
+export const jsExprPipeline = Pipeline.start(normalizePass).pipe(
+  Pipeline.andThen(annotateExprPass),
+  Pipeline.andThen(lowerExprPass),
+)
 
 /** The lowered module, or the `Compile.Unlowerable` `Compile` has always thrown. */
 export const orThrowUnlowerable = (

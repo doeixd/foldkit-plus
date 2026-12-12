@@ -12,7 +12,8 @@ import { recordFields } from './ops/rec.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import * as RewritePolicy from './ops/rewritePolicy.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
-import { residualizeNode } from './ops/residualize.js'
+import { defaultFront, run as runFront, type Front } from './passes/front.js'
+import { specializingFront } from './passes/specialize.js'
 import * as Path from './path.js'
 import { present } from './schemaAdmits.js'
 import {
@@ -138,6 +139,10 @@ export const lowerCheckExact = (
 export const lowerCheck = (schema: Schema.Top, dialect: SqlDialect): Lowered =>
   Result.map(lowerCheckExact(schema, dialect), ({ sql }) => sql)
 
+/** The front of a `WHERE`: specializing under its parameters where it has any. */
+const frontFor = (env: Readonly<Record<string, unknown>> | undefined): Front =>
+  env === undefined ? defaultFront : specializingFront({ partial: env })
+
 export const lowerWherePredicate = <Env>(
   expr: Expr.Expr<Env, unknown>,
   options: {
@@ -147,7 +152,7 @@ export const lowerWherePredicate = <Env>(
   },
 ): Lowered =>
   lowerPredicate(
-    options.env === undefined ? expr.node : residualizeNode(expr.node, options.env),
+    runFront(frontFor(options.env), expr.node),
     {
       dialect: options.dialect,
       rowPrefix: options.rowPrefix,
@@ -165,7 +170,7 @@ export const lowerWhere = <Env>(
     readonly observe?: 'truth' | 'value'
   },
 ): Lowered =>
-  lowerNode(options.env === undefined ? expr.node : residualizeNode(expr.node, options.env), {
+  lowerNode(runFront(frontFor(options.env), expr.node), {
     dialect: options.dialect,
     rowPrefix: options.rowPrefix,
     observe: options.observe ?? 'truth',
@@ -642,7 +647,7 @@ export const lowerUpdate = <State, Input, Emit>(
         return stage satisfies never
     }
   }
-  return lowerStep(transition, node => residualizeNode(node, { input, supplied: {} }), {
+  return lowerStep(transition, specializingFront({ partial: { input, supplied: {} } }), {
     dialect,
     rowPrefix: stateRow,
     ...(total === undefined ? {} : { total }),
@@ -666,7 +671,7 @@ export const updateProblem = <State, Input, Emit, Supplied, InputServices>(
 ): Option.Option<SqlUnsupportedError> => {
   if (transition.writes.length === 0) return Option.some(noWrites())
   return Result.match(
-    lowerStep(transition, node => node, {
+    lowerStep(transition, defaultFront, {
       dialect,
       rowPrefix: wholeEnv,
       ...(total === undefined ? {} : { total }),
@@ -677,7 +682,7 @@ export const updateProblem = <State, Input, Emit, Supplied, InputServices>(
 
 const lowerStep = <State, Input, Emit, Supplied, InputServices>(
   transition: Transition<State, Input, Emit, Supplied, InputServices>,
-  residual: (node: Node.Node) => Node.Node,
+  front: Front,
   options: {
     readonly dialect: SqlDialect
     readonly rowPrefix: Path.AnyPath
@@ -701,7 +706,7 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
   const sets: Array<readonly [ReadonlyArray<string>, Sql]> = []
   const state = Option.map(transition.stateSchema, schema => schema.ast)
   const prepare = (node: Node.Node): Node.Node => {
-    const folded = residual(node)
+    const folded = runFront(front, node)
     return Option.isSome(state)
       ? withSchemaAst(folded, state.value, options.rowPrefix.segments)
       : folded

@@ -242,19 +242,19 @@ const castByValue = (value: unknown): boolean =>
  * reads it: Postgres types a bare parameter by what it meets (`integer` beside
  * an `INTEGER` column, which a wider literal overflows, and `text` alone in a
  * `SELECT` list), and SQLite's drivers bind every number as `REAL`.
+ *
+ * The value is bound as given: a literal node reaches here through the shared
+ * front (`passes/front.ts`), which has already read a `-0` as `0` and an
+ * `undefined` as `null`.
  */
 export const literal = (value: unknown): Lowered => {
-  if (value === null || value === undefined) return Result.succeed(q`NULL`)
+  if (value === null) return Result.succeed(q`NULL`)
   const why = Array.isArray(value)
     ? Option.firstSomeOf(value.map(item => (item === null ? Option.none() : unheld(item))))
     : unheld(value)
   if (Option.isSome(why)) return unsupported(why.value)
-  const plain = Array.isArray(value) ? value.map(item => (Object.is(item, -0) ? 0 : item)) : value
-  const constant = Object.is(plain, -0) ? 0 : plain
   return Result.succeed([
-    castByValue(constant)
-      ? Piece.Value({ value: constant, cast: 'operand' })
-      : Piece.Value({ value: constant }),
+    castByValue(value) ? Piece.Value({ value, cast: 'operand' }) : Piece.Value({ value }),
   ])
 }
 

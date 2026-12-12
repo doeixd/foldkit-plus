@@ -8,7 +8,8 @@ import type { Keyed } from './keyed.js'
 import { pinOf } from './keyedPin.js'
 import * as Node from './node.js'
 import { keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
-import { residualizeNode } from './ops/residualize.js'
+import { run as runFront } from './passes/front.js'
+import { specializingFront } from './passes/specialize.js'
 import * as Path from './path.js'
 import { isInteger, present } from './schemaAdmits.js'
 import { defaultRowPrefix, lowerKept, lowerPredicate } from './sqlLowering.js'
@@ -213,7 +214,7 @@ const predicate = <Q extends Selection, D extends SqlDialect>(
     return unsupported('the pin has no value admitted by the structured key')
   const tests: Sql[] = []
   for (const [path, column] of declared.keyColumns) {
-    const term = literal(Option.getOrUndefined(Path.get(Path.make(path), key)))
+    const term = literal(Option.getOrNull(Path.get(Path.make(path), key)))
     if (Result.isFailure(term)) return term
     tests.push(q`${column} = ${term.success}`)
   }
@@ -276,19 +277,15 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
   if (Option.isNone(pin) || !pin.value.exact || pin.value.negated) {
     return unsupported('a SQL keyed update needs equality on every part of the structured key')
   }
-  const env = { input, supplied: {} }
-  const held = residualizeNode(pin.value.value, env)
+  const front = specializingFront({ partial: { input, supplied: {} } })
+  const held = runFront(front, pin.value.value)
   if (!Node.$is('Lit')(held) || Node.isRefusal(held.value)) {
     return unsupported('a SQL keyed update needs a key computable from the input')
   }
   const match = predicate(table, held.value)
   if (Result.isFailure(match)) return Result.fail(match.failure)
   const options = { dialect: declared.dialect, rowPrefix: defaultRowPrefix }
-  const guard = lowerPredicate(
-    residualizeNode(transition.when.node, env),
-    options,
-    'transition.when',
-  )
+  const guard = lowerPredicate(runFront(front, transition.when.node), options, 'transition.when')
   if (Result.isFailure(guard)) return Result.fail(guard.failure)
   const { render, params } = renderer({
     dialect: declared.dialect,
@@ -310,7 +307,7 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
     const destination = declared.columns.get(column)
     if (destination === undefined)
       return unsupported(`the patch field "${field}" has no scalar SQL column`)
-    const term = Node.mapPaths(residualizeNode(body, env), path =>
+    const term = Node.mapPaths(runFront(front, body), path =>
       path.bound === node.binder
         ? Node.Path({ segments: ['row', ...path.segments], ast: path.ast })
         : path,
