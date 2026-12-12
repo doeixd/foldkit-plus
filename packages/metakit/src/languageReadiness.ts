@@ -38,7 +38,7 @@ export type ReadinessTarget =
       /**
        * Why `Sql.toUpdate` refuses a transition's `UPDATE`, asked by its own
        * lowering, which `Tooling.explain` reports at the path `update`. Set by
-       * `Sql.target`; a target without it checks the lowerings and operators only.
+       * `Sql.readiness`; a target without it checks the lowerings and operators only.
        */
       readonly update?: (
         transition: Transition<never, never, unknown, unknown>,

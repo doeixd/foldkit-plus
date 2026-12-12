@@ -20,9 +20,9 @@ const entries = transitions.map(([name, transition]) =>
 
 const readers: Readonly<Record<string, Language.ReadinessTarget>> = {
   js: { _tag: 'js', foreign: js },
-  // Built by `Sql.target`, so a transition's UPDATE is asked as `Sql.toUpdate` asks it.
-  sqlite: Sql.target('sqlite', { lowerings: sql }),
-  postgres: Sql.target('postgres', { lowerings: sql }),
+  // Built by `Sql.readiness`, so a transition's UPDATE is asked as `Sql.toUpdate` asks it.
+  sqlite: Sql.readiness('sqlite', { lowerings: sql }),
+  postgres: Sql.readiness('postgres', { lowerings: sql }),
   z3: { _tag: 'z3' },
 }
 

@@ -54,7 +54,7 @@ export { sqlTarget, type SqlOptions } from './sqlPipeline.js'
  * `update` with `toUpdate`'s reason. `lowerings`, `rewritePolicy` and
  * `implementations` are what `toUpdate` would be given.
  */
-export const target = (
+export const readiness = (
   dialect: SqlDialect,
   options?: { readonly lowerings?: ForeignLowerings } & ClaimOptions,
 ): ReadinessTarget => {

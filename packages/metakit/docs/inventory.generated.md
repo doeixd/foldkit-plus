@@ -1738,10 +1738,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SqlParam` | type |
 | `SqlPiece` | const, type |
 | `lowerNode` | const |
+| `readiness` | const |
 | `relatedSubquery` | const |
 | `sqlOps` | const |
 | `sqlTarget` | const |
-| `target` | const |
 | `toCheck` | const |
 | `toCheckExact` | const |
 | `toKeyWhere` | const |

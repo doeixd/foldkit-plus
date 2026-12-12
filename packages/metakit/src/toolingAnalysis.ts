@@ -126,7 +126,7 @@ export const readinessForEntry = (
 }
 
 /**
- * For a transition and a SQL target built by `Sql.target`, the refusal
+ * For a transition and a SQL target built by `Sql.readiness`, the refusal
  * `Sql.toUpdate` would give its `UPDATE` for some input, from the same
  * lowering, so a report never calls supported what `toUpdate` refuses.
  */
