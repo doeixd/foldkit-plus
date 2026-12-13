@@ -497,15 +497,16 @@ describe('Compile through the pipeline', () => {
   it('lowers Cart through the pipeline within 1.2 times the lowering alone', () => {
     const time = (run: () => unknown) => {
       const start = performance.now()
-      for (let n = 0; n < 5; n++) run()
+      for (let n = 0; n < 25; n++) run()
       return performance.now() - start
     }
     const direct = () => lowerMachine(Pass.annotate(Cart), lowerMachinePass.meta)
     const piped = () => Pipeline.runSync(jsMachinePipeline, Cart)
     const best = { direct: Number.POSITIVE_INFINITY, piped: Number.POSITIVE_INFINITY }
     // Rounds alternate and each side keeps its fastest, so warm-up, a collection or a loaded
-    // machine slows both sides alike rather than one.
-    for (let round = 0; round < 40; round++) {
+    // machine slows both sides alike rather than one. A round of 25 lowerings (about 8 ms)
+    // outlasts a timer tick and a scheduler slice: CI measured 1.42 with rounds of 5 (2 ms).
+    for (let round = 0; round < 30; round++) {
       best.direct = Math.min(best.direct, time(direct))
       best.piped = Math.min(best.piped, time(piped))
     }
