@@ -16,6 +16,7 @@ import {
   Str,
   Transition,
 } from '../src/index.js'
+import * as Machine from '../src/machine.js'
 import * as Operation from '../src/operation.js'
 import type { ExprInput } from '../src/ops/core.js'
 import type { Expr } from '../src/path.js'
@@ -327,3 +328,106 @@ export const refused = Transition.make({
   when: ({ state }) => erased(state.draft),
   apply: () => [],
 })
+
+// A family is a plain function from a Schema to a record of Schemas and operations bound to it.
+// It infers at two Schemas with no annotation, and each instantiation keeps its own types.
+export const family = <S extends Schema.Codec<number>>(of: S) => ({
+  Entry: Schema.Struct({ value: of }),
+  larger: larger(of),
+})
+const ints = family(Schema.Int)
+const reals = family(Schema.Number)
+expectTypeOf(ints.Entry.Type).toEqualTypeOf<{ readonly value: number }>()
+expectTypeOf(reals.Entry.Type).toEqualTypeOf<{ readonly value: number }>()
+// @ts-expect-error text is not a number Schema
+family(Schema.String)
+
+// A family generic in the decoded type: each instantiation's expressions are over its own type.
+export const pairOf = <A>(of: Schema.Codec<A>) => {
+  const Pair = Schema.Struct({ left: of, right: of })
+  const $ = Path.from(Pair)
+  return { Pair, same: Eq.is($.left, $.right) }
+}
+const numberPair = pairOf(Schema.Number)
+const textPair = pairOf(Schema.String)
+expectTypeOf(numberPair.same).toEqualTypeOf<
+  Expr<{ readonly left: number; readonly right: number }, boolean>
+>()
+expectTypeOf(textPair.same).toEqualTypeOf<
+  Expr<{ readonly left: string; readonly right: string }, boolean>
+>()
+// @ts-expect-error one instantiation's expression does not run on another's value
+Exprs.eval(numberPair.same, { left: 'a', right: 'b' })
+
+// A consumer over two implementations of one family interface: an instantiation expression names
+// the operation's call at the interface's Schema, and each implementation's own types come back.
+interface Family {
+  readonly Entry: Schema.Top
+  readonly larger: ReturnType<typeof larger<Schema.Codec<number>>>
+}
+const entryOf = <F extends Family>(implementation: F): F['Entry'] => implementation.Entry
+const byFamily = entryOf(ints)
+const byHand = entryOf({
+  Entry: Schema.Struct({ value: Schema.Number, label: Schema.String }),
+  larger: larger(Schema.Number),
+})
+expectTypeOf(byFamily.Type).toEqualTypeOf<{ readonly value: number }>()
+expectTypeOf(byHand.Type).toEqualTypeOf<{ readonly value: number; readonly label: string }>()
+// @ts-expect-error an object without the interface's operation is not an implementation
+entryOf({ Entry: Schema.Struct({ value: Schema.Number }) })
+
+// A moving factory writes a generically typed value from one place to another.
+export const move = <A>(payload: Schema.Codec<A>) =>
+  Transition.make({
+    state: Schema.Struct({ value: payload, seen: Schema.Number }),
+    input: Schema.Struct({ value: payload }),
+    apply: ({ state, input }) => [Transition.set(state.value, input.value)],
+  })
+export const moveText = move(Schema.String)
+export const badMove = <A, B>(a: Schema.Codec<A>, b: Schema.Codec<B>) =>
+  Transition.make({
+    state: Schema.Struct({ value: a }),
+    input: Schema.Struct({ value: b }),
+    apply: ({ state, input }) => [
+      // @ts-expect-error a B is not an A
+      Transition.set(state.value, input.value),
+    ],
+  })
+
+// A placed machine: the factory builds a concrete machine over a state that holds the
+// parameter, and `Machine.lift` places it in a state of the factory's own making.
+export const placed = <A>(payload: Schema.Codec<A>) => {
+  const Child = Schema.Struct({ value: payload, n: Schema.Number })
+  const bump = Transition.make({
+    state: Child,
+    input: Schema.Struct({ by: Schema.Number }),
+    apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.by))],
+  })
+  const child = Machine.make({ state: Child, transitions: { bump } })
+  const Outer = Schema.Struct({ child: Child })
+  return Machine.lift(Path.from(Outer).child, child)
+}
+export const placedText = placed(Schema.String)
+export const placedWrong = <A>(payload: Schema.Codec<A>) => {
+  const Child = Schema.Struct({ value: payload })
+  const child = Machine.make({ state: Child, transitions: {} })
+  // @ts-expect-error a path to text does not hold the machine's state
+  return Machine.lift(Path.from(Schema.Struct({ child: Schema.String })).child, child)
+}
+
+// A struct field that is itself the Schema parameter (`P extends Schema.Top`) hides the struct's
+// fields: Effect's `Struct` view picks each field's optionality with `P extends { ~type.optionality:
+// 'optional' } ? ...`, a conditional on the field's Schema that a type parameter defers (Effect's, not
+// ours). Taking `Schema.Codec<A>`, or holding the parameter inside `Schema.Array`, keeps them.
+export const holdsParameter = <P extends Schema.Top>(payload: P) => {
+  const $ = Path.from(Schema.Struct({ value: payload, count: Schema.Number }))
+  // @ts-expect-error the struct has no field `count` while the view's conditional defers
+  return $.count
+}
+export const holdsCodecParameter = <S extends Schema.Codec<number>>(payload: S) => {
+  const $ = Path.from(Schema.Struct({ value: payload, count: Schema.Number }))
+  // @ts-expect-error a constraint that is a Codec does not help: the field's type is still `S`
+  return $.count
+}
+export const holdsInArray = <P extends Schema.Top>(row: P) =>
+  Path.from(Schema.Struct({ rows: Schema.Array(row), count: Schema.Number })).count

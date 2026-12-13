@@ -375,6 +375,86 @@ const foldLaw = Law.same({
 
 Change `version` whenever you change what the pass writes. `@doeixd/metakit/sql/stored` keeps SQL it compiled in a store you provide, keyed by each pass's `id@version` (here `metakit.specialize@1->metakit.normalize@1->billing.foldStacked@1->metakit.sql.lower@1`), so a new version compiles the statement again instead of serving the old text.
 
+## Make it generic
+
+The ledger you wrote for amounts in cents is the ledger you need for amounts in basis points, and the counter that guards a balance is the counter that guards a stock level. Copying each definition per Schema lets the copies drift, so write the shape once and apply it to a Schema.
+
+MetaKit's terms carry no type variable. Genericity is TypeScript's: you write an ordinary function that takes a Schema and returns definitions built from it, and every reader (the evaluator, the SQL compiler, the prover) sees only what the call returned, a plain definition at that Schema.
+
+**A family** is such a function, from a Schema to a record of Schemas and operations. First declare an operation generic in a Schema: `over` takes the Schema the operation is instantiated at and returns its `args`, `returns` and `claims`. Then bind one JavaScript implementation to it, as with any operation:
+
+```ts
+import { Num, Ord, Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
+
+const larger = Operation.define({
+  id: 'billing.larger',
+  over: <S extends Schema.Codec<number>>(of: S) => ({
+    args: [of, of],
+    returns: of,
+    claims: { commutative: true, idempotent: true, associative: true },
+  }),
+})
+
+const largerImpls = Operation.implementations(
+  'billing-larger-js',
+  Operation.implement(larger, (a, b) => (a > b ? a : b)),
+)
+
+const ledger = <A extends number>(amount: Schema.Codec<A>) => {
+  const Entry = Schema.Struct({ id: Schema.String, amount })
+  const $entry = Path.from(Entry)
+  return { Entry, larger: larger(amount), cap: larger(amount)($entry.amount, $entry.amount) }
+}
+
+const inCents = ledger(Cents)
+const inBps = ledger(Bps)
+```
+
+`ledger` needs no annotation at either call: `inCents.Entry` and `inBps.Entry` are ordinary Schemas, and `inCents.larger` is the operation `larger` at `Cents`. Calling `ledger` with a text Schema is an error on that argument.
+
+**A law on a family is checked once per instantiation.** `larger` claims that it is commutative, idempotent and associative, and those claims are about the numbers a Schema admits, so a pass at one Schema says nothing about another. Run `checkOperation` on each:
+
+```ts
+const centsReport = Conformance.checkOperation(inCents.larger, largerImpls)
+const bpsReport = Conformance.checkOperation(inBps.larger, largerImpls)
+```
+
+Both `centsReport.ok` and `bpsReport.ok` are `true`, and each report's `evidence` belongs to its own instantiation. Evaluating an expression that calls `inCents.larger` passes the same table as before: `Expr.eval(inCents.cap, { id: 'x', amount: 5 }, { foreign: largerImpls })` is `5`.
+
+**A machine factory** is the same idea for a transition or a machine: a function from a Schema to the machine. Take the parameter as `Schema.Codec<A>` (a Schema whose decoded type is `A`) and constrain `A` to what the body needs. The body may then do with `A` what its TypeScript constraint allows, as in any generic function. Here `A extends number` is compared with `Ord.gte` and added into a number place:
+
+```ts
+const counter = <A extends number>(payload: Schema.Codec<A>) => {
+  const Counter = Schema.Struct({ value: payload, changes: Schema.Number })
+  const set = Transition.make({
+    state: Counter,
+    input: Schema.Struct({ value: payload }),
+    when: ({ state, input }) => Ord.gte(input.value, state.value),
+    apply: ({ state, input }) => [
+      Transition.set(state.value, input.value),
+      Transition.set(state.changes, Num.add(state.changes, 1)),
+    ],
+  })
+  return { Counter, machine: Machine.make({ state: Counter, transitions: { set } }) }
+}
+
+const balance = counter(Cents)
+const Wallet = Schema.Struct({ owner: Schema.String, balance: balance.Counter })
+const walletBalance = Machine.lift(Path.from(Wallet).balance, balance.machine)
+```
+
+`Machine.lift` places the machine at the `balance` field of `Wallet`, so its transitions now read and write the wallet's state. The same rule bounds what a body can do:
+
+- An unconstrained `A` can be moved from one place to another and compared with `Eq.is` against another path of the same type.
+- A computed number is not an `A`. `Transition.set(state.value, Num.add(state.value, 1))` is an error, since the sum is a `number` and the place holds an `A`. Get a new `A` from an operation instantiated at the factory's Schema, as `larger(payload)` is.
+- `Eq.is` of a literal against a path of `K extends 'a' | 'b'` is an error, because a literal is not a `K`. Compare it with another path of `K`.
+- A parameter whose constraint does not make it a number (`string`, or no constraint) is an error on `Num.add`, on the line that adds.
+
+Where a body needs more than its constraint gives, move the value in the generic factory and place a concrete machine with `Machine.lift`: a machine written for `Schema.Number` computes on a number.
+
+**Take the parameter as `Schema.Codec<A>`, not as the Schema type itself.** A struct that holds a field of a Schema type parameter hides all of its own fields from TypeScript, so `Path.from(Schema.Struct({ value: payload, count: Schema.Number })).count` is an error when `payload: P` and `P extends Schema.Top` (or `S extends Schema.Codec<number>`). The cause is in Effect, not MetaKit: its `Struct` type decides each field's optionality with a conditional on the field's Schema, and TypeScript cannot resolve a conditional on a type parameter until the call. `Schema.Codec<A>` is a type with no such conditional, and `Schema.Array(row)` keeps the fields as well. How to constrain a parameter that you also decode with is in [Writing a generic helper over a Schema](./generic-schema-helpers.md), which this section does not repeat.
+
 ## Test the whole language with one harness
 
 Run `Syntax.testLanguage` from `@doeixd/metakit/syntax` in your test suite to check four things in one pass: portable JSON encoding/decoding of expressions (artifacts), deterministic SHA-256 content hashes (fingerprints), agreement between original and decoded evaluation on sample inputs (differential evaluation), and JavaScript plus SQL dialect readiness:
