@@ -32,13 +32,16 @@ import { inEnv } from './exprTerms.js'
 export { evaluate as eval, inEnv as in }
 export {
   all,
+  andThen,
   any,
   implies,
   inEnv,
   lift,
   lit,
   not,
+  NullAs,
   opaque,
+  orElse,
   reads,
   when,
   type PlainLiteral,

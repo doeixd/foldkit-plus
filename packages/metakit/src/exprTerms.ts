@@ -1,13 +1,14 @@
 /**
  * The constructors of an expression (`Expr.lit`, `all`, `any`, `not`,
- * `implies`, `when`, `opaque`, `in`, `lift`) and its read footprint
+ * `implies`, `when`, `andThen`, `orElse`, `opaque`, `in`, `lift`) and its read footprint
  * (`Expr.reads`, a walk of its shape): what a term is made of, apart from
  * the readers `exprRead.ts` holds, so building a term reaches no reader.
  * `expr.ts` groups both as the `Expr` namespace.
  */
-import { Option, Schema } from 'effect'
+import { Data, Option, Schema } from 'effect'
 import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
+import * as Eq from './ops/eq.js'
 import {
   isExpr,
   literal,
@@ -120,6 +121,71 @@ export const when = <
         : undefined
   return carried === undefined ? expr : Object.assign(expr, { [RecordSchemaKey]: carried })
 }
+
+/**
+ * What `andThen` and `orElse` count a null left operand as: `Null` keeps it null (the result is
+ * null, as `when` gives for a null condition), `False` treats it as false, `True` as true.
+ */
+export type NullAs = Data.TaggedEnum<{
+  Null: {}
+  False: {}
+  True: {}
+}>
+
+export const NullAs = /* @__PURE__ */ Data.taggedEnum<NullAs>()
+
+/** `null` where `nulls` lets a null left operand through to the result. */
+type NullKept<L, P extends NullAs> = P extends { readonly _tag: 'Null' } ? NullOf<L> : never
+
+/** The condition of the `when` a short circuit is: `left`, with a null made the boolean `nulls` names. */
+const settled = (
+  left: ExprInput<never, boolean | null>,
+  nulls: NullAs,
+): ExprType<unknown, boolean | null> =>
+  NullAs.$match(nulls, {
+    Null: () => wrap<unknown, boolean | null>(toNode(left)),
+    False: () => wrap<unknown, boolean | null>(Eq.is(left, true).node),
+    True: () => wrap<unknown, boolean | null>(Eq.isNot(left, false).node),
+  })
+
+/**
+ * JavaScript's `&&` for booleans (Ada's `and then`): `right` is evaluated only where `left` is
+ * true, and the result is `false` where `left` is false. `Bool.and` is the database's: it
+ * evaluates both operands, so a refused `right` refuses the term even where `left` is false, and
+ * `false AND null` is false. Here `right`'s refusal is the term's only where `left` is true.
+ * A refused `left` refuses; a null `left` is what `nulls` says (`NullAs.Null()` null,
+ * `NullAs.False()` false, `NullAs.True()` evaluates `right`). A null `right` is the result where
+ * it is read. This builds `when`, not a function: a function's call checks every argument.
+ */
+export const andThen = <
+  L extends ExprInput<never, boolean | null>,
+  R extends ExprInput<never, boolean | null>,
+  const P extends NullAs,
+>(
+  left: L,
+  right: R,
+  nulls: P,
+): ExprType<EnvOfInput<L> & EnvOfInput<R>, ValueOfInput<R> | false | NullKept<L, P>> =>
+  wrap(when(settled(left, nulls), { then: right, else: false }).node)
+
+/**
+ * JavaScript's `||` for booleans (Ada's `or else`): `right` is evaluated only where `left` is
+ * false, and the result is `true` where `left` is true. `Bool.or` is the database's: it evaluates
+ * both operands, so a refused `right` refuses the term even where `left` is true, and `true OR
+ * null` is true. A refused `left` refuses; a null `left` is what `nulls` says (`NullAs.Null()`
+ * null, `NullAs.False()` evaluates `right`, `NullAs.True()` true). A null `right` is the result
+ * where it is read. This builds `when`, not a function: a function's call checks every argument.
+ */
+export const orElse = <
+  L extends ExprInput<never, boolean | null>,
+  R extends ExprInput<never, boolean | null>,
+  const P extends NullAs,
+>(
+  left: L,
+  right: R,
+  nulls: P,
+): ExprType<EnvOfInput<L> & EnvOfInput<R>, ValueOfInput<R> | true | NullKept<L, P>> =>
+  wrap(when(settled(left, nulls), { then: true, else: right }).node)
 
 /**
  * First-class escape hatch for arbitrary JavaScript logic.

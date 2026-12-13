@@ -107,6 +107,9 @@ const over = (
   build: (row: typeof nullable, maybe: typeof nullable) => Expr.Expr<Env, boolean | null>,
 ): Expr.Expr<Env, boolean | null> => build(nullable, nullable)
 
+/** `m * m * 10^9`, refused for every `m` past 3000: a right operand that refuses on some rows. */
+const bigSquare = (row: typeof nullable) => Ord.gt(Num.mul(Num.mul(row.m, row.m), 1_000_000_000), 0)
+
 /** Every operation, with a column in each operand position so each meets null. */
 const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
   'bool.and': over(row => Bool.and(row.b, row.c)),
@@ -115,6 +118,12 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
   'bool.and of comparisons': over(row => Bool.and(Ord.gt(row.n, 0), Ord.gt(row.m, 0))),
   'bool.or of comparisons': over(row => Bool.or(Ord.gt(row.n, 0), Ord.gt(row.m, 0))),
   implies: over(row => Expr.implies(Ord.gt(row.n, 0), Ord.gt(row.m, 0))),
+  'andThen, null as null': over(row => Expr.andThen(row.b, bigSquare(row), Expr.NullAs.Null())),
+  'andThen, null as false': over(row => Expr.andThen(row.b, bigSquare(row), Expr.NullAs.False())),
+  'andThen, null as true': over(row => Expr.andThen(row.b, bigSquare(row), Expr.NullAs.True())),
+  'orElse, null as null': over(row => Expr.orElse(row.b, bigSquare(row), Expr.NullAs.Null())),
+  'orElse, null as false': over(row => Expr.orElse(row.b, bigSquare(row), Expr.NullAs.False())),
+  'orElse, null as true': over(row => Expr.orElse(row.b, bigSquare(row), Expr.NullAs.True())),
   'a boolean column': over(row => row.b),
 
   'eq.is columns': over(row => Eq.is(row.n, row.m)),
@@ -235,7 +244,7 @@ const cases = Object.entries(predicates).flatMap(([name, predicate]) => [
 ])
 
 const held = (predicate: Expr.Expr<Env, boolean | null>): ReadonlyArray<string> =>
-  rows.filter(row => Expr.eval(predicate, { row }) === true).map(row => row.id)
+  rows.filter(row => Expr.holds(predicate, { row })).map(row => row.id)
 
 const pgRows = pgTable('rows', {
   id: pgText('id').primaryKey(),

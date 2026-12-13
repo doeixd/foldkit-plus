@@ -100,17 +100,14 @@ describe('the derivation catalog', () => {
   })
 
   describe('a short circuit', () => {
-    // JavaScript's `&&` with null for a null left side: an If, where `bool.and` evaluates both.
-    const andThen = Fn.make(
-      { p: Schema.NullOr(Schema.Boolean), q: Schema.NullOr(Schema.Boolean) },
-      ({ p, q }) => Expr.when(p, { then: q, else: false }),
-    )
+    // JavaScript's `&&` with null for a null left side: Expr.andThen, an If, where `bool.and` evaluates both.
     const left = Ord.gt($.a, 0)
     const right = Ord.lt(past($.b), 0)
+    const andThen = Expr.andThen(left, right, Expr.NullAs.Null())
 
     it('is an If whose untaken branch is false', () => {
       const written = Expr.when(left, { then: right, else: false })
-      expect(compare(andThen.bare({ p: left, q: right }), written)).toEqual({
+      expect(compare(andThen, written)).toEqual({
         parted: [],
         outcomes: ['null', 'refusal', 'value'],
       })
@@ -119,16 +116,22 @@ describe('the derivation catalog', () => {
     const env = { a: -1, b: 1, items: null }
 
     it('does not refuse for a refused operand in the branch it does not take, as bool.and does', () => {
-      expect(Expr.evaluate(andThen.bare({ p: left, q: right }), env)).toBe(false)
+      expect(Expr.evaluate(andThen, env)).toBe(false)
       expect(Expr.evalResult(Bool.and(left, right), env)).toMatchObject({
         failure: { reason: 'unsafe-integer' },
       })
     })
 
-    // Not derivable as a guarded call: its guard evaluates every argument that can refuse
-    // (`if(null.isNull(q), true, true)`), so the guarded call is strict where its body is not.
+    // Not a function: a guarded call's guard evaluates every argument that can refuse
+    // (`if(null.isNull(q), true, true)`), so a call is strict where the body is not (row 60).
+    const strict = Fn.make(
+      { p: Schema.NullOr(Schema.Boolean), q: Schema.NullOr(Schema.Boolean) },
+      ({ p, q }) => Expr.andThen(p, q, Expr.NullAs.Null()),
+    )
+
     it('is the unguarded call: the guarded call evaluates the untaken operand in its guard', () => {
-      expect(Expr.evalResult(andThen({ p: left, q: right }), env)).toMatchObject({
+      expect(Expr.evaluate(strict.bare({ p: left, q: right }), env)).toBe(false)
+      expect(Expr.evalResult(strict({ p: left, q: right }), env)).toMatchObject({
         failure: { reason: 'unsafe-integer' },
       })
     })
