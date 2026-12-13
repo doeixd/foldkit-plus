@@ -85,8 +85,8 @@ export default [
     edits: [
       {
         file: whole,
-        find: '    if (Result.isFailure(checkOfType(type, value))) return false\n',
-        replace: '',
+        find: '  if (!isObject(value)) return Result.isSuccess(checkOfType(node, value))\n',
+        replace: '  if (!isObject(value)) return true\n',
       },
     ],
     tests: law,
@@ -171,6 +171,57 @@ export default [
   {
     name: 'leave a Keyed open to a method of its own',
     edits: [{ file: keyed, find: '    Object.freeze(this)\n', replace: '' }],
+    tests: law,
+  },
+  {
+    name: 'take a copy of the state as passing without its own fields',
+    edits: [
+      {
+        file: whole,
+        find: '    if (!isDataField(value, name) || !passes(type, record[name])) return false\n',
+        replace: '',
+      },
+    ],
+    tests: law,
+  },
+  {
+    name: 'read a field absent from a copy of the state as passing',
+    survives:
+      'equivalent in its answer: an absent field fails the data-property test that follows, so the copy is not shown to pass and the whole check answers; it costs the shortcut, not the verdict',
+    edits: [
+      {
+        file: whole,
+        find: '    if (!(name in value) || !Object.hasOwn(value, name)) return undefined\n',
+        replace: '',
+      },
+    ],
+    tests: law,
+  },
+  {
+    name: 'write a keyed row at an index the list holds no row at',
+    edits: [
+      {
+        file: keyed,
+        find: '    if (!Number.isInteger(index) || index < 0 || index >= this.size) return this\n',
+        replace: '',
+      },
+    ],
+    tests: law,
+  },
+  {
+    name: 'move a keyed row to no index',
+    edits: [{ file: keyed, find: '    if (Number.isNaN(index)) return this\n', replace: '' }],
+    tests: law,
+  },
+  {
+    name: 'check a keyed list by its rows under a structured key built by hand',
+    edits: [
+      {
+        file: '../src/ops/arrKeyed.ts',
+        find: 'structured === undefined || madeByKeyBy.has(structured)',
+        replace: 'structured === undefined || structured !== null',
+      },
+    ],
     tests: law,
   },
 ]

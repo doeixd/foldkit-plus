@@ -25,6 +25,28 @@ export type SelectorShape =
   | { readonly tuple: ReadonlyArray<string> }
   | { readonly struct: ReadonlyArray<readonly [name: string, field: string]> }
 
+/**
+ * The structured keys `Key.by` made, whose `rowKey` reads exactly their
+ * `fields`: a key a caller built by hand may read others, so the `Written`
+ * stage checks a keyed list by its new rows only under one of these.
+ */
+export const madeByKeyBy = new WeakSet<StructuredKey>() // state: a fact of a key fixed when `Key.by` makes it; it dies with the key
+
+/**
+ * What `Arr.keyed` made a declaration with, found by the declaration's parser
+ * (its `run`, which every copy of the node keeps and no annotation can
+ * claim): the key it reads, and the rows a list holds that an earlier one did
+ * not (`keyedList.ts`), where both are lists it vouches for. The `Written`
+ * stage reads it to check a keyed list by the rows a step added or changed.
+ */
+export interface KeyedDeclared {
+  readonly field: string
+  readonly structured: unknown
+  readonly rowsSince: (list: unknown, earlier: unknown) => Option.Option<ReadonlyArray<unknown>>
+}
+
+export const keyedDeclarations = new WeakMap<SchemaAST.Declaration['run'], KeyedDeclared>() // state: one entry per declaration `Arr.keyed` makes, fixed when it is made; it dies with the declaration
+
 /** The declaration's reading of the key, carried with every table it builds. */
 export interface StructuredKey {
   readonly id: string

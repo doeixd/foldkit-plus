@@ -101,10 +101,15 @@ const keyedByRows = new WeakSet<KeyedTable>() // state: a fact of a list fixed w
  * property) and as Effect's parse of the row does (`in`), so the key a list
  * holds a row by is the key the row decodes to.
  */
-const keyReadAgrees = (row: unknown, field: string, structured?: StructuredKey): boolean =>
-  typeof row === 'object' &&
-  row !== null &&
-  (structured?.fields ?? [field]).every(name => name in row === Object.hasOwn(row, name))
+const keyReadAgrees = (row: unknown, field: string, structured?: StructuredKey): boolean => {
+  if (typeof row !== 'object' || row === null) return false
+  try {
+    return (structured?.fields ?? [field]).every(name => name in row === Object.hasOwn(row, name))
+  } catch {
+    // A row whose reads throw is held as before, and not vouched for.
+    return false
+  }
+}
 
 /** A list whose rows are found by the field `K`: see the module's documentation. */
 export class Keyed<out Row, out K extends string = string, out Q = unknown>
@@ -185,6 +190,8 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
   }
 
   setAt(index: number, row: unknown): Keyed<Row, K, Q> | Refusal {
+    // An index the list holds no row at changes nothing, as `replace` of a key it does not hold.
+    if (!Number.isInteger(index) || index < 0 || index >= this.size) return this
     const [ord, key] = entryAt(this, index)
     return this.#rewrite(ord, key, row)
   }
@@ -192,7 +199,8 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
   move(key: unknown, index: number): Keyed<Row, K, Q> {
     const ord = ordOf(this, key)
     if (ord === undefined) return this
-    const to = Math.max(0, Math.min(this.size - 1, index))
+    if (Number.isNaN(index)) return this
+    const to = Math.max(0, Math.min(this.size - 1, Math.trunc(index)))
     if (rankOf(this, ord) === to) return this
     const rest = this.remove(key)
     return rest.#with(insertedAt(rest, to, key, rowAt(this, ord)))

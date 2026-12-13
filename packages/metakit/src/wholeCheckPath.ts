@@ -28,11 +28,12 @@ export const positionAst = (
   index: number,
   length: number,
 ): Option.Option<SchemaAST.AST> => {
+  // Read by index, as Effect's parser reads them: an AST's arrays may iterate otherwise.
   if (index < ast.elements.length) return Option.some(ast.elements[index]!)
-  const [head, ...tail] = ast.rest
-  if (head === undefined) return Option.none()
-  const tailStart = Math.max(ast.elements.length, length - tail.length)
-  return Option.some(index >= tailStart ? tail[index - tailStart]! : head)
+  const { rest } = ast
+  if (rest.length === 0) return Option.none()
+  const tailStart = Math.max(ast.elements.length, length - (rest.length - 1))
+  return Option.some(index >= tailStart ? rest[1 + index - tailStart]! : rest[0]!)
 }
 
 /**

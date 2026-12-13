@@ -8,9 +8,10 @@
  * cross-field filter, a list rule, a keyed row, a key, a union's member and
  * the cases of the design review (`docs/design/metakit/probes/design-review-225b-2026-12-13.md`).
  */
-import { Effect, Option, Result, Schema, SchemaIssue } from 'effect'
+import { Effect, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Transition } from '@doeixd/metakit'
+import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { keyed } from '@doeixd/metakit/lowered'
 import { rowsSince } from '../src/keyedList.js'
@@ -239,7 +240,10 @@ const law = (seed: number) => {
         if (Result.isSuccess(whole) || !certified(family.schema, state, next)) {
           if (certified(family.schema, state, next)) certifiedSteps++
         } else disagreements.push(`${family.name}: certified a value the whole check refuses`)
-        const answer = incremental(state, next)
+        // A caller may step from a copy of the state, whose parts the memo knows but whose root it does not.
+        const from =
+          gen.int(0, 3) === 0 && typeof state === 'object' && state !== null ? { ...state } : state
+        const answer = incremental(from, next)
         if (JSON.stringify(answer) !== JSON.stringify(whole))
           disagreements.push(
             `${family.name}: ${JSON.stringify(answer)} for ${JSON.stringify(whole)}`,
@@ -312,12 +316,14 @@ describe("the design review's cases", () => {
 
   it('M1: a check of the state before that throws leaves the answer to the whole check', () => {
     const Holder = Schema.Struct({ n: Int })
-    const broken = Object.defineProperty({}, 'n', {
-      get: () => {
-        throw new Error('a getter of the state before')
+    const broken = new Proxy(
+      { n: 1 },
+      {
+        ownKeys: () => {
+          throw new Error('reading the keys of the state before')
+        },
       },
-      enumerable: true,
-    })
+    )
     expect(stepCheckOf(Holder)(broken, { n: 1 })).toEqual(checkerOf(Holder)({ n: 1 }))
   })
 
@@ -489,5 +495,101 @@ describe('the stage takes the state a step began from', () => {
     expect(Result.isFailure(refused) && refused.failure.reason).toBe(
       'the next state is not a value of its Schema at lines.*.qty',
     )
+  })
+})
+
+describe("the design review's third round (reviewed by the builder: Codex's run was stopped, its probes kept)", () => {
+  it('a keyed list ignores a write at an index it holds no row at', () => {
+    const one = Keyed.make(Lines, [goodLine('a')])
+    for (const at of [1, -1, 0.5, Number.NaN, Infinity])
+      expect(one.setAt(at, goodLine('b'))).toBe(one)
+    const none = Keyed.make(Lines, [])
+    expect(none.setAt(0, goodLine('b'))).toBe(none)
+  })
+
+  it('a keyed list moved to no index stays as it is, and to a fraction moves to its whole part', () => {
+    const two = Keyed.make(Lines, [goodLine('a'), goodLine('b')])
+    expect(two.move('b', Number.NaN)).toBe(two)
+    expect(Keyed.keys(two.move('b', 0.5))).toEqual(['b', 'a'])
+    expect(Keyed.keys(two.move('b', 0.5).remove('a'))).toEqual(['b'])
+  })
+
+  it('a structured key a caller built by hand is checked whole', () => {
+    const Row = Schema.Struct({ id: Int, n: Int })
+    const selector = Key.by((row: { id: Key.SelectedField<'id', number> }) => [row.id] as const)
+    // Its `rowKey` reads a field it does not name.
+    const aliased: typeof selector = {
+      'Key.by': ast => {
+        const made = selector['Key.by'](ast)
+        return {
+          ...made,
+          rowKey: row =>
+            made.rowKey(
+              typeof row === 'object' && row !== null && 'alias' in row ? { id: row.alias } : row,
+            ),
+        }
+      },
+    }
+    const Rows = Arr.keyed(Row, aliased)
+    const first = { id: 1, n: 2, alias: 2 }
+    const second = { id: 1, n: 3, alias: 3 }
+    const before = Keyed.make(Rows, [first])
+    const after = before.append(second)
+    expect(Result.isFailure(checkerOf(Rows)(after))).toBe(true)
+    expect(certified(Rows, before, after)).toBe(false)
+  })
+
+  it('a row whose reads throw is held as before, and its list is not vouched for', () => {
+    const Row = Schema.Struct({ id: Schema.String, qty: Positive, tags: Schema.Array(Int) })
+    const Rows = Arr.keyed(Row, each => each.id)
+    const throwing = new Proxy(goodLine('a'), {
+      has: (target, key) => {
+        if (key === 'id') throw new Error('reading the key')
+        return Reflect.has(target, key)
+      },
+    })
+    const made = Keyed.make(Rows, [throwing])
+    expect(made.size).toBe(1)
+    const written = made.append(goodLine('b'))
+    expect(isHeldList(written) && rowsSince(written, made)).toEqual(Option.none())
+  })
+
+  it("a Schema whose arrays iterate otherwise is read by index, as Effect's parser reads it", () => {
+    const fields = Object.freeze(
+      Object.assign([new SchemaAST.PropertySignature('x', Positive.ast)], {
+        *[Symbol.iterator]() {},
+      }),
+    )
+    const Odd = Schema.make(new SchemaAST.Objects(fields, []))
+    expect(certified(Odd, { x: 1 }, { x: -1 })).toBe(false)
+    const rest = Object.freeze(
+      Object.assign([Positive.ast], {
+        *[Symbol.iterator]() {
+          yield Int.ast
+        },
+      }),
+    )
+    const Items = Schema.make(new SchemaAST.Arrays(false, [], rest))
+    expect(certified(Items, [1], [-1])).toBe(false)
+  })
+
+  it('a step from a copy of a state checks the copy by the parts the memo knows', () => {
+    const SetQty = Transition.make({
+      state: Cart,
+      input: Schema.Struct({ id: Schema.String, qty: Int }),
+      apply: ({ state, input }) => [
+        Transition.patch(state.lines, input.id, () => ({ qty: input.qty })),
+      ],
+    })
+    const lines = Keyed.make(Lines, [goodLine('a'), goodLine('b')])
+    expect(
+      Result.isSuccess(Transition.step(SetQty, { lines, total: 0 }, { id: 'a', qty: 2 })),
+    ).toBe(true)
+    expect(
+      Result.isFailure(Transition.step(SetQty, { lines, total: 0 }, { id: 'a', qty: 0 })),
+    ).toBe(true)
+    // A copy whose own field fails is not taken as passing.
+    const bad = { lines, total: 0.5 }
+    expect(Result.isFailure(Transition.step(SetQty, bad, { id: 'a', qty: 2 }))).toBe(true)
   })
 })

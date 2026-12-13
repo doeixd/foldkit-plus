@@ -36,10 +36,9 @@ const ratios = async (env: NodeJS.ProcessEnv, bound: number) => {
   return best
 }
 
-// Row 225 C: the step checks the whole state it leaves (W12 item 66 (a)), which reads every
-// row, about 120 ms at 100,000; this gate moves to item 66 (b), whose first optimization
-// must bring a one-row write back within it.
-it.skip('a keyed step at 100,000 rows takes within twice its time at 1,000', async () => {
+// Row 225 C put a whole check of the state in every step, about 120 ms at 100,000 rows; row
+// 229 checks only what the step changed, so the gate holds again.
+it('a keyed step at 100,000 rows takes within twice its time at 1,000', async () => {
   for (const [name, ratio] of await ratios(process.env, 2))
     expect(ratio, `${name}: 100,000 rows / 1,000`).toBeLessThanOrEqual(2)
 }, 120_000)

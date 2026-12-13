@@ -34,7 +34,13 @@ import {
   type Json,
   type KeySchema,
 } from './keyCodec.js'
-import type { KeySelector, Selection, SelectorShape, StructuredKey } from './keySelection.js'
+import {
+  madeByKeyBy,
+  type KeySelector,
+  type Selection,
+  type SelectorShape,
+  type StructuredKey,
+} from './keySelection.js'
 import type { KeyTypeCheck } from './keyTypes.js'
 import * as Node from './node.js'
 import {
@@ -136,6 +142,7 @@ export const by = <Each, const Chosen extends Selection>(
         // cast: `read` returns this Schema's keys, which `orderForAst` compares part by part.
         order: orderForAst(admittedKey.ast) as (a: unknown, b: unknown) => number,
       }
+      madeByKeyBy.add(structured)
       return structured
     }
     // cast: the selector returns field references, which are inspected here and never evaluated as paths.

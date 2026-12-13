@@ -113,21 +113,6 @@ const sharedAsts = (members: ReadonlyArray<SchemaAST.Objects>): Map<string, Sche
 /** The annotation and representation identity of a list declared with `Arr.keyed`. */
 export const KEYED_ANNOTATION_KEY = 'metakit/keyed' as const
 
-/**
- * What `Arr.keyed` made a declaration with, found by the declaration's parser
- * (its `run`, which every copy of the node keeps and no annotation can
- * claim): the key it reads, and the rows a list holds that an earlier one did
- * not (`keyedList.ts`), where both are lists it vouches for. The `Written`
- * stage reads it to check a keyed list by its new rows (row 225 B).
- */
-export interface KeyedDeclared {
-  readonly field: string
-  readonly structured: unknown
-  readonly rowsSince: (list: unknown, earlier: unknown) => Option.Option<ReadonlyArray<unknown>>
-}
-
-export const keyedDeclarations = new WeakMap<SchemaAST.Declaration['run'], KeyedDeclared>() // state: one entry per declaration `Arr.keyed` makes, fixed when it is made; it dies with the declaration
-
 /** Whether `id` is the representation identity of `Arr.keyed`'s uniqueness check. */
 export const isKeyedCheckId = (id: unknown): boolean => id === KEYED_ANNOTATION_KEY
 

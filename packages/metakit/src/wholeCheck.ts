@@ -28,7 +28,8 @@ import {
   SchemaParser,
 } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { keyedDeclarations, keyedListOf, setListOf, type KeyedDeclared } from './pathSchema.js'
+import { keyedDeclarations, type KeyedDeclared } from './keySelection.js'
+import { keyedListOf, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { Segment } from './storedPath.js'
 import { indexKeys, keyOfRow, positionAst, storedPathOf, unwrap } from './wholeCheckPath.js'
@@ -339,7 +340,8 @@ export const checkerOf = (schema: Schema.Top): WholeCheck => {
 }
 
 /**
- * How a node's whole check splits over its parts (row 225 B, the design in
+ * How a node's whole check splits over its parts, so a step checks only the
+ * parts it changed (the design in
  * `docs/design/metakit/probes/design-225b-incremental-2026-12-13.md`):
  * - `Fields`, a struct with no checks of its own and no index signatures,
  *   passes where each declared field present passes, with its own keys and
@@ -395,7 +397,9 @@ const declaredFields = (
   node: SchemaAST.Objects,
 ): Option.Option<ReadonlyMap<PropertyKey, SchemaAST.AST>> => {
   const fields = new Map<PropertyKey, SchemaAST.AST>()
-  for (const property of node.propertySignatures) {
+  // By index, as Effect's parser reads them: an AST's arrays may iterate otherwise.
+  for (let at = 0; at < node.propertySignatures.length; at++) {
+    const property = node.propertySignatures[at]!
     const name = typeof property.name === 'number' ? String(property.name) : property.name
     if (fields.has(name)) return Option.none()
     fields.set(name, property.type)
@@ -537,10 +541,75 @@ const rowsCertify = (
  * that `before` does, without the whole check: what `stepCheckOf` decides
  * by itself, which the differential law counts so it is not met by falling back.
  */
-export const certified = (schema: Schema.Top, before: unknown, after: unknown): boolean =>
-  certifies(SchemaAST.toType(schema.ast), before, after)
+export const certified = (
+  schema: { readonly ast: SchemaAST.AST },
+  before: unknown,
+  after: unknown,
+): boolean => certifies(SchemaAST.toType(schema.ast), before, after)
 
-const passedUnder = new WeakMap<SchemaAST.AST, WeakSet<object>>() // state: the objects the whole check of a type AST has passed, which a later step's certifier starts from; each dies with its value
+const passedUnder = new WeakMap<SchemaAST.AST, WeakSet<object>>() // state: the objects the whole check of a type node has passed, which a later step's certifier starts from; each dies with its value
+
+/** The objects known to pass the whole check of the type node `node`. */
+const passedOf = (node: SchemaAST.AST): WeakSet<object> => {
+  const known = passedUnder.get(node)
+  if (known !== undefined) return known
+  const made = new WeakSet<object>()
+  passedUnder.set(node, made)
+  return made
+}
+
+/**
+ * Whether `value` passes the whole check of `ast`, read from what is known
+ * to pass where it can: an object the check passed before, or a split node
+ * whose parts pass, each part read the same way. A node that does not split,
+ * or one whose parts are not all there (an absent field, a missing position),
+ * is checked whole. Each object shown to pass is remembered.
+ */
+const passes = (ast: SchemaAST.AST, value: unknown): boolean => {
+  const node = unwrap(ast)
+  if (!isObject(value)) return Result.isSuccess(checkOfType(node, value))
+  const known = passedOf(node)
+  if (known.has(value)) return true
+  const shown = Plan.$match(planOf(ast), {
+    Whole: () => Result.isSuccess(checkOfType(node, value)),
+    Fields: ({ fields }) => fieldsPass(fields, value) ?? Result.isSuccess(checkOfType(node, value)),
+    Items: ({ node: list }) => itemsPass(list, value) ?? Result.isSuccess(checkOfType(node, value)),
+    Rows: () => Result.isSuccess(checkOfType(node, value)),
+  })
+  if (shown) known.add(value)
+  return shown
+}
+
+/**
+ * A struct's whole check from its fields' (L1 of the design, with every
+ * declared field present both ways, so no rule for an absent one is read);
+ * undefined where a field is absent either way, or the value is no plain object.
+ */
+const fieldsPass = (
+  fields: ReadonlyMap<PropertyKey, SchemaAST.AST>,
+  value: object,
+): boolean | undefined => {
+  if (!isPlainObject(value)) return undefined
+  for (const key of Reflect.ownKeys(value)) if (!isDataField(value, key)) return false
+  const record = value as Record<PropertyKey, unknown>
+  for (const [name, type] of fields) {
+    if (!(name in value) || !Object.hasOwn(value, name)) return undefined
+    if (!isDataField(value, name) || !passes(type, record[name])) return false
+  }
+  return true
+}
+
+/** A list's whole check from its positions' (L2), where it holds each position its AST requires; undefined otherwise. */
+const itemsPass = (node: SchemaAST.Arrays, value: object): boolean | undefined => {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return undefined
+  if (value.length < node.elements.length) return undefined
+  for (let index = 0; index < value.length; index++) {
+    const position = positionAst(node, index, value.length)
+    if (Option.isNone(position)) return undefined
+    if (!isDataField(value, String(index)) || !passes(position.value, value[index])) return false
+  }
+  return true
+}
 
 /**
  * The whole check of `after`, the value a step leaves at an owner's place,
@@ -555,19 +624,12 @@ export const stepCheckOf = (schema: Schema.Top): StepCheck => {
   const type = SchemaAST.toType(schema.ast)
   const plan = planOf(type)
   if (plan._tag === 'Whole') return (_, after) => checkOfType(type, after)
-  const known = passedUnder.get(type) ?? new WeakSet<object>()
-  passedUnder.set(type, known)
-  const passes = (value: object): boolean => {
-    if (known.has(value)) return true
-    if (Result.isFailure(checkOfType(type, value))) return false
-    known.add(value)
-    return true
-  }
+  const known = passedOf(unwrap(type))
   // The checks of `before` and of the parts that differ are a shortcut the step need not take:
   // where one throws (a getter, a defect), the step answers as the whole check of `after` does.
   const shortcut = (before: object, after: object): boolean => {
     try {
-      return passes(before) && certifies(type, before, after)
+      return passes(type, before) && certifies(type, before, after)
     } catch {
       return false
     }

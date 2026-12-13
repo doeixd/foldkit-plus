@@ -16,12 +16,14 @@ import {
 } from 'effect'
 import { declaredFieldOf } from '../fieldSelector.js'
 import { flatChecks } from '../flatChecks.js'
-import type {
-  KeySelector,
-  SelectableFields,
-  Selection,
-  SelectorShape,
-  StructuredKey,
+import {
+  keyedDeclarations,
+  madeByKeyBy,
+  type KeySelector,
+  type SelectableFields,
+  type Selection,
+  type SelectorShape,
+  type StructuredKey,
 } from '../keySelection.js'
 import type { KeyTypeCheck } from '../keyTypes.js'
 import type { SelectedKey } from '../keySelection.js'
@@ -36,7 +38,7 @@ import {
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
-import { KEYED_ANNOTATION_KEY, keyedDeclarations, schemaOf } from '../pathSchema.js'
+import { KEYED_ANNOTATION_KEY, schemaOf } from '../pathSchema.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from './core.js'
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
@@ -373,7 +375,10 @@ export function keyed<S extends Schema.Top>(
         }),
     },
   )
-  keyedDeclarations.set(declaration.ast.run, { field: key, structured, rowsSince })
+  // A hand-built structured key may read fields other than those it names: its list is checked whole.
+  if (structured === undefined || madeByKeyBy.has(structured)) {
+    keyedDeclarations.set(declaration.ast.run, { field: key, structured, rowsSince })
+  }
   // cast: `decodeTo` keeps the declaration's `Keyed` type and the array's encoded side; the codec's type names them so
   return list.pipe(
     Schema.decodeTo(declaration, {
