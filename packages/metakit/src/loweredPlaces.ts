@@ -9,7 +9,7 @@ import type { Segment } from './loweredBase.js'
 import { put } from './loweredStep.js'
 import { isTable } from './loweredTable.js'
 import { tableRead, tableRow } from './loweredWrittenTable.js'
-import { append, asText, every, isArray, prepend } from './platform.js'
+import { append, asText, every, isArray } from './platform.js'
 import { isObject, ours, priorAt } from './stateCopy.js'
 
 /**
@@ -85,7 +85,7 @@ export const putOwned = (
   if (from >= at.length) return value
   const head = at[from]!
   const child = isTable(state) ? tableRow(state, head) : priorAt(state, head)
-  return put(state, prepend(head, []), putOwned(at, child, value, from + 1))
+  return put(state, [head], putOwned(at, child, value, from + 1))
 }
 
 /** `target` as a stored path of `state`: a keyed row by its key, an array's element by its position. */

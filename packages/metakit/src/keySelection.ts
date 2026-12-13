@@ -1,7 +1,7 @@
 import type { Option, SchemaAST } from 'effect'
 import type { Pin } from './keyedPin.js'
 import { facts } from './platform.js'
-import type { Binder, Node, Rows } from './node.js'
+import type { Binder, Node } from './node.js'
 import type { Read } from './path.js'
 import type { HeldList } from './pathStore.js'
 import type { ObservedWrite } from './transitionObserve.js'

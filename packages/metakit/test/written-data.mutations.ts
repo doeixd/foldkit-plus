@@ -105,9 +105,7 @@ export default [
   },
   {
     name: 'an Error is copied as plain data',
-    edits: [
-      { file: copy, find: "    if (at === errorProto) return 'an Error'\n", replace: '' },
-    ],
+    edits: [{ file: copy, find: "    if (at === errorProto) return 'an Error'\n", replace: '' }],
     tests,
   },
   {
@@ -130,7 +128,7 @@ export default [
         replace: ')',
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/written-isolation.test.ts'],
   },
   {
     name: 'a later owner checks a copy of its own',

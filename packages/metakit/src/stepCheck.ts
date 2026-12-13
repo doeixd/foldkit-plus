@@ -11,17 +11,16 @@ import { keyedDeclarations, type KeyedDeclared } from './keySelection.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import {
-  append,
   every,
   facts,
-  find,
+  filter,
   hasOwn,
   isArray,
+  map,
   type Marks,
   marks,
   max,
   same,
-  some,
 } from './platform.js'
 import {
   copying,
@@ -94,20 +93,14 @@ const parsesToItself = (ast: SchemaAST.AST): boolean => {
 
 /**
  * A struct's declared fields by the property key a value holds each at (a
- * number name is its text, as `Reflect.ownKeys` gives it); none where two
- * declarations name one key, whose obligations a map would merge.
+ * number name is its text, as `Reflect.ownKeys` gives it), in declaration
+ * order; two declarations of one key are both kept, so each is checked.
  */
-const declaredFields = (node: SchemaAST.Objects): Option.Option<ReadonlyArray<Field>> => {
-  const fields: Array<Field> = []
-  // By index, as Effect's parser reads them: an AST's arrays may iterate otherwise.
-  for (let at = 0; at < node.propertySignatures.length; at++) {
-    const property = node.propertySignatures[at]!
-    const name = typeof property.name === 'number' ? `${property.name}` : property.name
-    if (some(fields, field => field.name === name)) return Option.none()
-    append(fields, { name, type: property.type })
-  }
-  return Option.some(fields)
-}
+const declaredFields = (node: SchemaAST.Objects): ReadonlyArray<Field> =>
+  map(node.propertySignatures, property => ({
+    name: typeof property.name === 'number' ? `${property.name}` : property.name,
+    type: property.type,
+  }))
 
 /**
  * A keyed list's plan: `Rows` where `Arr.keyed` made the declaration (found
@@ -126,14 +119,12 @@ const rowsPlan = (node: SchemaAST.Declaration, list: SchemaAST.Arrays): Plan => 
         ? structured['fields']
         : []
   const row = unwrap(node.typeParameters[0]!)
-  const fields = SchemaAST.isObjects(row) ? declaredFields(row) : Option.none()
+  const fields = SchemaAST.isObjects(row) ? declaredFields(row) : []
   const keyKept =
     reads.length > 0 &&
-    Option.isSome(fields) &&
     every(reads, name => {
-      const field =
-        typeof name === 'string' ? find(fields.value, each => each.name === name) : undefined
-      return field !== undefined && parsesToItself(field.type)
+      const named = filter(fields, each => typeof name === 'string' && each.name === name)
+      return named.length > 0 && every(named, each => parsesToItself(each.type))
     })
   return keyKept && list.elements.length === 0 && list.rest.length === 1
     ? Plan.Rows({ declared, parsed: node.typeParameters[0]!, walked: list.rest[0]! })
@@ -145,15 +136,11 @@ const planOf = (ast: SchemaAST.AST): Plan => {
   if (known !== undefined) return known
   const node = unwrap(ast)
   const keyed = SchemaAST.isDeclaration(node) ? keyedListOf(node) : Option.none()
-  const fields =
-    SchemaAST.isObjects(node) && node.indexSignatures.length === 0
-      ? declaredFields(node)
-      : Option.none()
   const made =
     node.checks !== undefined
       ? Plan.Whole({ type: node })
-      : Option.isSome(fields)
-        ? Plan.Fields({ fields: fields.value })
+      : SchemaAST.isObjects(node) && node.indexSignatures.length === 0
+        ? Plan.Fields({ fields: declaredFields(node) })
         : SchemaAST.isArrays(node)
           ? Plan.Items({ node })
           : SchemaAST.isDeclaration(node) && Option.isSome(keyed)

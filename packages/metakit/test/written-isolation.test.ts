@@ -114,6 +114,25 @@ describe('H-1, H-2: a class instance is rebuilt by the class its place declares'
   })
 })
 
+it('a class whose constructor rewrites its fields gives no copy that holds what was not read', () => {
+  let builds = 0
+  class Counted extends Schema.Class<Counted>('Counted243')({ a: Int }) {
+    constructor(props: { readonly a: number }) {
+      super(props)
+      Object.defineProperty(this, 'a', { value: builds++, enumerable: true, configurable: true })
+    }
+  }
+  const State = Schema.Struct({ c: Counted, n: Int })
+  expect(checkerOf(State)({ c: new Counted({ a: 0 }), n: 0 })).toEqual(
+    Result.fail(
+      WholeFailure.Unreadable({
+        at: [Segment.Field({ name: 'c' })],
+        kind: 'an instance of Counted whose own properties its fields do not rebuild',
+      }),
+    ),
+  )
+})
+
 describe('L-1: Effect’s none is read again like any Option', () => {
   it('A3, B5: a none given own `_tag` and `value` is refused by every check, none of which throws', () => {
     const State = Schema.Struct({ o: Schema.Option(Int), n: Int })

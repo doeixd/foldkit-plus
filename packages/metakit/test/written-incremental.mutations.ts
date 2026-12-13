@@ -86,15 +86,20 @@ export default [
     tests: law,
   },
   {
-    name: 'merge two declarations of one property key',
-    edits: [{ file: step, find: '    if (some(fields, field => field.name === name)) return Option.none()\n', replace: '' }],
+    name: 'check only the last of two declarations of one property key',
+    edits: [
+      {
+        file: step,
+        find: '    if (!passes(type, before, item, fallback)) return false\n',
+        replace:
+          '    if (at + 1 < fields.length && fields[at + 1]!.name === name) continue\n    if (!passes(type, before, item, fallback)) return false\n',
+      },
+    ],
     tests: law,
   },
   {
     name: 'read a field absent from the next state through its prototype',
-    edits: [
-      { file: step, find: '    if (!hasOwn(value, name)) return undefined\n', replace: '' },
-    ],
+    edits: [{ file: step, find: '    if (!hasOwn(value, name)) return undefined\n', replace: '' }],
     tests: law,
   },
   {
