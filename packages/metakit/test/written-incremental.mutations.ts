@@ -63,7 +63,7 @@ export default [
     edits: [
       {
         file: lowered,
-        find: '  if (fresh !== undefined) return fresh.every(row => dataAt(check.rest[0]!, row) === undefined)\n',
+        find: '  if (fresh !== undefined) return every(fresh, row => dataAt(check.rest[0]!, row) === undefined)\n',
         replace: '  if (fresh !== undefined) return true\n',
       },
     ],
@@ -87,13 +87,13 @@ export default [
   },
   {
     name: 'merge two declarations of one property key',
-    edits: [{ file: step, find: '    if (fields.has(name)) return Option.none()\n', replace: '' }],
+    edits: [{ file: step, find: '    if (some(fields, field => field.name === name)) return Option.none()\n', replace: '' }],
     tests: law,
   },
   {
     name: 'read a field absent from the next state through its prototype',
     edits: [
-      { file: step, find: '    if (!Object.hasOwn(value, name)) return undefined\n', replace: '' },
+      { file: step, find: '    if (!hasOwn(value, name)) return undefined\n', replace: '' },
     ],
     tests: law,
   },
@@ -124,7 +124,7 @@ export default [
     edits: [
       {
         file: step,
-        find: 'value.length < list.elements.length + Math.max(0, list.rest.length - 1)',
+        find: 'value.length < list.elements.length + max(0, list.rest.length - 1)',
         replace: 'value.length < list.elements.length',
       },
     ],
@@ -166,7 +166,7 @@ export default [
   },
   {
     name: 'take a scalar as before where the struct before did not hold the field',
-    edits: [{ file: step, find: '      Object.hasOwn(prior, name) &&\n', replace: '' }],
+    edits: [{ file: step, find: ' && hasOwn(prior, name) && same(', replace: ' && same(' }],
     tests: law,
   },
   {
@@ -249,7 +249,7 @@ export default [
     edits: [
       {
         file: step,
-        find: '  if (SchemaAST.isUnion(node)) return node.types.every(parsesToItself)\n  return (',
+        find: '  if (SchemaAST.isUnion(node)) return every(node.types, parsesToItself)\n  return (',
         replace: '  return true || (',
       },
     ],

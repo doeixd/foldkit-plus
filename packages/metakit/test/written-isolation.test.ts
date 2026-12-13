@@ -196,6 +196,15 @@ describe('H-3: everything a value MetaKit made reaches is frozen', () => {
       Object.isFrozen(structured.shape),
     ]).toEqual([true, true, true])
     expect('pins' in structured).toBe(false)
+    // A list's methods are its module's: no holder replaces one a check or a copy calls.
+    const prototypes = []
+    for (
+      let at = Object.getPrototypeOf(given.state.rows);
+      at !== Object.prototype;
+      at = Object.getPrototypeOf(at)
+    )
+      prototypes.push(Object.isFrozen(at))
+    expect(prototypes).toEqual([true, true])
     expect(() => Reflect.set(structured, 'rowKey', () => 'k')).not.toThrow()
     expect(Reflect.set(structured, 'rowKey', () => 'k')).toBe(false)
     expect(() =>
@@ -239,9 +248,10 @@ describe('H-3: everything a value MetaKit made reaches is frozen', () => {
 })
 
 /**
- * Runs `body` while a proxy at `p`, read before the place `body` attacks,
- * swaps `name` of `owner` for `swapped` during the copy; the swap undoes
- * itself once called where `fires` holds, and is undone after `body` too.
+ * Runs `body` with a proxy whose `ownKeys` trap, run as a copy reads it,
+ * swaps `name` of `owner` for `swapped`: the swap lies once (where `swapped`
+ * gives anything but `NOT_HERE`) and then undoes itself; it is undone after
+ * `body` too.
  */
 const swapping = <A>(
   owner: object,
@@ -337,5 +347,27 @@ describe('H-4: the copy and the checks call no platform function a caller can re
         ]),
     )
     expect(result.ok).toBe(false)
+  })
+
+  it('what a place held before the step is read only where a copy made it, so no trap of a state the caller built runs after its copy', () => {
+    const State = Schema.Struct({ p: Schema.Struct({ q: Schema.Struct({ r: Int }) }), n: Int })
+    const check = portable(State)
+    let runs = 0
+    const before = () => ({
+      p: new Proxy(
+        { q: { r: 1 } },
+        {
+          getOwnPropertyDescriptor: (target, key) => (
+            runs++,
+            Reflect.getOwnPropertyDescriptor(target, key)
+          ),
+        },
+      ),
+      n: 0,
+    })
+    const after = { p: { q: { r: 2 } }, n: 1 }
+    expect(Result.isSuccess(stepCheckOf(State)(before(), after))).toBe(true)
+    expect(written([[check, []]], before(), after, [['n']]).ok).toBe(true)
+    expect(runs).toBe(0)
   })
 })

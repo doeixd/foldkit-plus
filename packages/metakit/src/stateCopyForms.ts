@@ -310,7 +310,7 @@ const classCopy = (
   if (form === undefined) return NOT_MINE
   const fieldOf = effectGuide.fields(form.fields, value)
   const input: Record<PropertyKey, unknown> = {}
-  let same = ours.has(value)
+  let unchanged = ours.has(value)
   const keys = ownKeys(value)
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
@@ -324,9 +324,9 @@ const classCopy = (
     const part = copy(guide, descriptor.value, priorAt(earlier, key))
     if (part instanceof Stop) return part.under(segment)
     put(input, key, part)
-    same &&= part === descriptor.value
+    unchanged &&= part === descriptor.value
   }
-  if (same && form.proto === proto) return value
+  if (unchanged && form.proto === proto) return value
   const built = form.build(input)
   const rebuilt: unknown = Exit.isSuccess(built) ? built.value : undefined
   if (!isObject(rebuilt))

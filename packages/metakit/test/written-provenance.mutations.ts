@@ -5,6 +5,7 @@ const cases = [
 ]
 const copy = '../src/stateCopy.ts'
 const forms = '../src/stateCopyForms.ts'
+const decimal = '../src/stateCopyDecimal.ts'
 const loweredCopy = '../src/loweredCopy.ts'
 const noop = ['packages/metakit/test/written-incremental.test.ts']
 
@@ -14,7 +15,7 @@ export default [
     edits: [
       {
         file: '../src/writtenStage.ts',
-        find: 'if (Object.is(candidate, before) && standsAsGiven(candidate))',
+        find: 'if (same(candidate, before) && standsAsGiven(candidate))',
         replace: 'if (false)',
       },
     ],
@@ -25,7 +26,7 @@ export default [
     edits: [
       {
         file: '../src/loweredWritten.ts',
-        find: 'if (before !== undefined && Object.is(state, before) && standsAsGiven(state))',
+        find: 'if (before !== undefined && same(state, before) && standsAsGiven(state))',
         replace: 'if (false)',
       },
     ],
@@ -58,8 +59,8 @@ export default [
     name: 'take a BigDecimal on any prototype that carries the type id',
     edits: [
       {
-        file: forms,
-        find: "  if (all.some(each => Taught.$is('Proto')(each) && each.proto === proto))\n",
+        file: decimal,
+        find: "  if (some(all, each => Taught.$is('Proto')(each) && each.proto === proto))\n",
         replace: '  if (true)\n',
       },
     ],
@@ -67,7 +68,7 @@ export default [
   },
   {
     name: 'leave a BigDecimal copy open to rewriting',
-    edits: [{ file: forms, find: '  return freeze(out)\n', replace: '  return out\n' }],
+    edits: [{ file: decimal, find: '  return freeze(out)\n', replace: '  return out\n' }],
     tests: cases,
   },
   {
@@ -90,9 +91,9 @@ export default [
     name: "read a Set's elements by `Set.prototype.values` as it is now",
     edits: [
       {
-        file: copy,
-        find: 'drained(apply(setValues, value, []), setNext)',
-        replace: '[...Set.prototype.values.call(value as Set<unknown>)]',
+        file: '../src/platform.ts',
+        find: 'drained(apply(setValues, set, []), setNext)',
+        replace: '[...Set.prototype.values.call(set as Set<unknown>)]',
       },
     ],
     tests: cases,

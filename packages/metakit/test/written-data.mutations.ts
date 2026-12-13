@@ -106,7 +106,7 @@ export default [
   {
     name: 'an Error is copied as plain data',
     edits: [
-      { file: copy, find: "    if (at === Error.prototype) return 'an Error'\n", replace: '' },
+      { file: copy, find: "    if (at === errorProto) return 'an Error'\n", replace: '' },
     ],
     tests,
   },
@@ -126,8 +126,8 @@ export default [
     edits: [
       {
         file: forms,
-        find: '    !ownExactly(rebuilt, keys) ||\n    keys.some(key => !Object.is(dataAt(rebuilt, key)?.value, input[key]))\n',
-        replace: '    false\n',
+        find: ' || !ownExactly(rebuilt, keys) || !sameAt(rebuilt, input, keys))',
+        replace: ')',
       },
     ],
     tests,

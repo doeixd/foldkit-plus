@@ -27,7 +27,7 @@ export default [
   edit(
     'a field named after a member of Object.prototype is found on the prototype',
     rules,
-    'prototypeKeys.has(name) ? Object.hasOwn(record, name) : name in record',
+    'includes(prototypeKeys, name) ? hasOwn(record, name) : name in record',
     'name in record',
   ),
   edit(
@@ -61,7 +61,7 @@ export default [
     'Option.isOption(value) && admits(check.value, (value as { readonly value?: unknown }).value)',
   ),
   edit('a pattern keeps its last index between tests', rules, '    pattern.lastIndex = 0\n', ''),
-  edit('text holding a NUL is taken', rules, "!(value as string).includes('\\u0000'),", 'true,'),
+  edit('text holding a NUL is taken', rules, "!apply(textIncludes, value, ['\\u0000']),", 'true,'),
   edit(
     'a Tested check is called portable',
     check,

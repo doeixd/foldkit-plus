@@ -224,7 +224,7 @@ export default [
     edits: [
       {
         file: read,
-        find: '    if (key === NO_KEY || seen.has(key)) return false\n',
+        find: '    if (key === NO_KEY || keys.has(key)) return false\n',
         replace: '    if (key === NO_KEY) return false\n',
       },
     ],
@@ -359,8 +359,8 @@ export default [
     edits: [
       {
         file: read,
-        find: '  if (!isObject(node) || !isPlain(node) || open.has(node)) return false\n',
-        replace: '  if (!isObject(node) || !isPlain(node)) return false\n',
+        find: '  if (!isObject(node) || !isPlainRecord(node) || open.has(node)) return false\n',
+        replace: '  if (!isObject(node) || !isPlainRecord(node)) return false\n',
       },
     ],
     tests,
@@ -370,7 +370,7 @@ export default [
     edits: [
       {
         file: read,
-        find: '  return fresh.every(([stored, row]) => keyOf(row) === stored)\n',
+        find: '  return every(fresh, entry => keyOf(entry[1]) === entry[0])\n',
         replace: '  return true\n',
       },
     ],

@@ -5,6 +5,7 @@ const cases = [
   'packages/metakit/test/written-provenance.test.ts',
 ]
 const forms = '../src/stateCopyForms.ts'
+const decimal = '../src/stateCopyDecimal.ts'
 
 export default [
   {
@@ -23,8 +24,8 @@ export default [
     edits: [
       {
         file: '../src/writtenStage.ts',
-        find: 'Object.is(candidate, before) && standsAsGiven(candidate)',
-        replace: 'Object.is(candidate, before)',
+        find: 'same(candidate, before) && standsAsGiven(candidate)',
+        replace: 'same(candidate, before)',
       },
     ],
     tests: cases,
@@ -34,8 +35,8 @@ export default [
     edits: [
       {
         file: '../src/loweredWritten.ts',
-        find: 'Object.is(state, before) && standsAsGiven(state))',
-        replace: 'Object.is(state, before))',
+        find: 'same(state, before) && standsAsGiven(state))',
+        replace: 'same(state, before))',
       },
     ],
     tests: cases,
@@ -77,7 +78,7 @@ export default [
     name: 'copy a BigDecimal on a prototype any declaration of its place taught',
     edits: [
       {
-        file: forms,
+        file: decimal,
         find: "Taught.$is('Proto')(each) && each.proto === proto",
         replace: "Taught.$is('Proto')(each)",
       },
@@ -88,8 +89,8 @@ export default [
     name: 'learn a prototype that answers for a decimal’s normalized form',
     edits: [
       {
-        file: forms,
-        find: '!isObject(proto) || decimalKeys.some(key => key in proto)',
+        file: decimal,
+        find: '!isObject(proto) || some(decimalKeys, key => key in proto)',
         replace: '!isObject(proto)',
       },
     ],
@@ -99,7 +100,7 @@ export default [
     name: 'name no reason a declaration teaches no prototype',
     edits: [
       {
-        file: forms,
+        file: decimal,
         find: '  if (untaught !== undefined) return new Stop<Segment>([], untaught.why)\n',
         replace: '',
       },
@@ -110,7 +111,7 @@ export default [
     name: "hold a decimal's copy as its own normalized form, whatever trailing zeros it has",
     edits: [
       {
-        file: forms,
+        file: decimal,
         find: "  put(out, 'normalized', normal ?? out)\n",
         replace: "  put(out, 'normalized', out)\n",
       },
@@ -121,7 +122,7 @@ export default [
     name: 'never give back a BigDecimal a check made',
     edits: [
       {
-        file: forms,
+        file: decimal,
         find: '  if (decimals.has(value)) {\n',
         replace: '  if (false) {\n',
       },

@@ -54,7 +54,7 @@ export default [
     edits: [
       {
         file: '../src/writtenStage.ts',
-        find: 'targets.find(([, stored]) => startsWith(stored, place))',
+        find: 'find(targets, ({ stored }) => startsWith(stored, place))',
         replace: 'undefined',
       },
     ],
@@ -87,8 +87,8 @@ export default [
     edits: [
       {
         file: '../src/wholeCheck.ts',
-        find: 'reasons.some(reason => Cause.isDieReason(reason) && Cause.isAsyncFiberError(reason.defect))',
-        replace: 'reasons.some(reason => Cause.isDieReason(reason))',
+        find: 'some(reasons, reason => Cause.isDieReason(reason) && Cause.isAsyncFiberError(reason.defect))',
+        replace: 'some(reasons, reason => Cause.isDieReason(reason))',
       },
     ],
     tests: oracle,
@@ -115,8 +115,8 @@ export default [
       },
       {
         file: '../src/wholeCheck.ts',
-        find: '  for (const key of Reflect.ownKeys(record)) {',
-        replace: '  for (const key of typeof record === "string" ? [] : Reflect.ownKeys(record)) {',
+        find: '  const keys = ownKeys(record)\n',
+        replace: '  const keys = typeof record === "string" ? [] : ownKeys(record)\n',
       },
     ],
     tests: oracle,
