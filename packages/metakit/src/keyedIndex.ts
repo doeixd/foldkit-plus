@@ -24,13 +24,74 @@ export type Index = Slot | undefined
 
 const isBucket = (slot: Slot): slot is Bucket => 'hash' in slot
 
-// Every node is frozen as it is made, with its arrays: a table never changes, and a check that
-// trusts a table it read before trusts its index too.
-const bucket = (hash: number, keys: ReadonlyArray<unknown>, ords: ReadonlyArray<number>): Bucket =>
-  Object.freeze({ hash, keys: Object.freeze(keys), ords: Object.freeze(ords) })
+// A node this module makes is frozen, and keeps its arrays in private fields no caller reaches,
+// where it reads them: so a table never changes, and a check that trusts a table it read before
+// trusts its index too, without freezing the arrays, which V8 reads several times slower once
+// frozen (on Node 24, a loop over 32 items about 7 times). A caller reads frozen copies. A node built by hand is read by its own
+// properties; a table holding one is never vouched for (`keyedTable.ts`). The classes are made in
+// a call marked pure, so a page that keeps no index keeps none of them.
+const nodes = /* @__PURE__ */ (() => {
+  let keysIn!: (bucket: Bucket) => ReadonlyArray<unknown>
+  let ordsIn!: (bucket: Bucket) => ReadonlyArray<number>
+  let kidsIn!: (branch: Branch) => ReadonlyArray<Slot>
 
-const branch = (bitmap: number, kids: ReadonlyArray<Slot>): Branch =>
-  Object.freeze({ bitmap, kids: Object.freeze(kids) })
+  class MadeBucket implements Bucket {
+    readonly #keys: ReadonlyArray<unknown>
+    readonly #ords: ReadonlyArray<number>
+    constructor(
+      readonly hash: number,
+      keys: ReadonlyArray<unknown>,
+      ords: ReadonlyArray<number>,
+    ) {
+      this.#keys = keys
+      this.#ords = ords
+      Object.freeze(this)
+    }
+    get keys(): ReadonlyArray<unknown> {
+      return Object.freeze([...this.#keys])
+    }
+    get ords(): ReadonlyArray<number> {
+      return Object.freeze([...this.#ords])
+    }
+    static {
+      keysIn = bucket => (#keys in bucket ? bucket.#keys : bucket.keys)
+      ordsIn = bucket => (#ords in bucket ? bucket.#ords : bucket.ords)
+    }
+  }
+
+  class MadeBranch implements Branch {
+    readonly #kids: ReadonlyArray<Slot>
+    constructor(
+      readonly bitmap: number,
+      kids: ReadonlyArray<Slot>,
+    ) {
+      this.#kids = kids
+      Object.freeze(this)
+    }
+    get kids(): ReadonlyArray<Slot> {
+      return Object.freeze([...this.#kids])
+    }
+    static {
+      kidsIn = branch => (#kids in branch ? branch.#kids : branch.kids)
+    }
+  }
+
+  return {
+    keysIn,
+    ordsIn,
+    kidsIn,
+    bucket: (hash: number, keys: ReadonlyArray<unknown>, ords: ReadonlyArray<number>): Bucket =>
+      new MadeBucket(hash, keys, ords),
+    branch: (bitmap: number, kids: ReadonlyArray<Slot>): Branch => new MadeBranch(bitmap, kids),
+  }
+})()
+
+const keysIn = (bucket: Bucket): ReadonlyArray<unknown> => nodes.keysIn(bucket)
+const ordsIn = (bucket: Bucket): ReadonlyArray<number> => nodes.ordsIn(bucket)
+const kidsIn = (branch: Branch): ReadonlyArray<Slot> => nodes.kidsIn(branch)
+const bucket = (hash: number, keys: ReadonlyArray<unknown>, ords: ReadonlyArray<number>): Bucket =>
+  nodes.bucket(hash, keys, ords)
+const branch = (bitmap: number, kids: ReadonlyArray<Slot>): Branch => nodes.branch(bitmap, kids)
 
 /** FNV-1a over the key's text; keys of other types that print alike collide and are told apart by `===`. */
 export const hashOf = (key: unknown): number => {
@@ -52,8 +113,8 @@ const slotIn = (bitmap: number, bit: number): number => {
 /** The order key `bucket` holds `key` at, or undefined. */
 const ordIn = (bucket: Bucket | undefined, key: unknown): number | undefined => {
   if (bucket === undefined) return undefined
-  const at = bucket.keys.indexOf(key)
-  return at === -1 ? undefined : bucket.ords[at]
+  const at = keysIn(bucket).indexOf(key)
+  return at === -1 ? undefined : ordsIn(bucket)[at]
 }
 
 export const lookup = (index: Index, key: unknown): number | undefined => {
@@ -62,7 +123,7 @@ export const lookup = (index: Index, key: unknown): number | undefined => {
   for (let shift = 0; slot !== undefined; shift += 5) {
     if (isBucket(slot)) return slot.hash === hash ? ordIn(slot, key) : undefined
     const bit = bitOf(hash, shift)
-    slot = slot.bitmap & bit ? slot.kids[slotIn(slot.bitmap, bit)] : undefined
+    slot = slot.bitmap & bit ? kidsIn(slot)[slotIn(slot.bitmap, bit)] : undefined
   }
   return undefined
 }
@@ -77,18 +138,19 @@ export const assoc = (
   if (slot === undefined) return bucket(hash, [key], [ord])
   if (isBucket(slot)) {
     if (slot.hash === hash) {
-      const at = slot.keys.indexOf(key)
-      if (at === -1) return bucket(hash, [...slot.keys, key], [...slot.ords, ord])
-      const ords = copied(slot.ords)
+      const keys = keysIn(slot)
+      const at = keys.indexOf(key)
+      if (at === -1) return bucket(hash, [...keys, key], [...ordsIn(slot), ord])
+      const ords = copied(ordsIn(slot))
       ords[at] = ord
-      return bucket(hash, slot.keys, ords)
+      return bucket(hash, keys, ords)
     }
     // Two hashes differ in some five of their bits, at a depth of seven at most.
     return assoc(branch(bitOf(slot.hash, shift), [slot]), hash, key, ord, shift)
   }
   const bit = bitOf(hash, shift)
   const at = slotIn(slot.bitmap, bit)
-  const kids = copied(slot.kids)
+  const kids = copied(kidsIn(slot))
   if (slot.bitmap & bit) kids[at] = assoc(kids[at], hash, key, ord, shift + 5)
   else kids.splice(at, 0, bucket(hash, [key], [ord]))
   return branch(slot.bitmap | bit, kids)
@@ -97,17 +159,19 @@ export const assoc = (
 export const dissoc = (slot: Index, hash: number, key: unknown, shift: number): Index => {
   if (slot === undefined) return undefined
   if (isBucket(slot)) {
-    const at = slot.hash === hash ? slot.keys.indexOf(key) : -1
+    const keys = keysIn(slot)
+    const at = slot.hash === hash ? keys.indexOf(key) : -1
     if (at === -1) return slot
-    if (slot.keys.length === 1) return undefined
-    return bucket(hash, spliced(slot.keys, at, 1), spliced(slot.ords, at, 1))
+    if (keys.length === 1) return undefined
+    return bucket(hash, spliced(keys, at, 1), spliced(ordsIn(slot), at, 1))
   }
   const bit = bitOf(hash, shift)
   if (!(slot.bitmap & bit)) return slot
   const at = slotIn(slot.bitmap, bit)
-  const kid = dissoc(slot.kids[at], hash, key, shift + 5)
-  if (kid === slot.kids[at]) return slot
-  const kids = copied(slot.kids)
+  const was = kidsIn(slot)
+  const kid = dissoc(was[at], hash, key, shift + 5)
+  if (kid === was[at]) return slot
+  const kids = copied(was)
   if (kid === undefined) kids.splice(at, 1)
   else kids[at] = kid
   if (kids.length === 0) return undefined
@@ -122,10 +186,13 @@ export type Change = readonly [key: unknown, now: number | undefined, then: numb
 const entriesOf = (slot: Index, out: Map<unknown, number>): void => {
   if (slot === undefined) return
   if (isBucket(slot)) {
-    for (let at = 0; at < slot.keys.length; at++) out.set(slot.keys[at], slot.ords[at]!)
+    const keys = keysIn(slot)
+    const ords = ordsIn(slot)
+    for (let at = 0; at < keys.length; at++) out.set(keys[at], ords[at]!)
     return
   }
-  for (let at = 0; at < slot.kids.length; at++) entriesOf(slot.kids[at], out)
+  const kids = kidsIn(slot)
+  for (let at = 0; at < kids.length; at++) entriesOf(kids[at], out)
 }
 
 /**
@@ -137,18 +204,20 @@ const entriesOf = (slot: Index, out: Map<unknown, number>): void => {
 export const changes = (now: Index, then: Index, out: Array<Change>): void => {
   if (now === then) return
   if (now !== undefined && then !== undefined && !isBucket(now) && !isBucket(then)) {
+    const kids = kidsIn(now)
+    const were = kidsIn(then)
     // Slots alike: the kids pair up by position.
     if (now.bitmap === then.bitmap) {
-      for (let at = 0; at < now.kids.length; at++) {
-        if (now.kids[at] !== then.kids[at]) changes(now.kids[at], then.kids[at], out)
+      for (let at = 0; at < kids.length; at++) {
+        if (kids[at] !== were[at]) changes(kids[at], were[at], out)
       }
       return
     }
     for (let bits = now.bitmap | then.bitmap; bits !== 0; bits &= bits - 1) {
       const bit = bits & -bits
       changes(
-        now.bitmap & bit ? now.kids[slotIn(now.bitmap, bit)] : undefined,
-        then.bitmap & bit ? then.kids[slotIn(then.bitmap, bit)] : undefined,
+        now.bitmap & bit ? kids[slotIn(now.bitmap, bit)] : undefined,
+        then.bitmap & bit ? were[slotIn(then.bitmap, bit)] : undefined,
         out,
       )
     }
@@ -157,15 +226,18 @@ export const changes = (now: Index, then: Index, out: Array<Change>): void => {
   // A bucket, or none, on both sides: its few entries, compared in place.
   if ((now === undefined || isBucket(now)) && (then === undefined || isBucket(then))) {
     if (now !== undefined) {
-      for (let at = 0; at < now.keys.length; at++) {
-        const was = ordIn(then, now.keys[at])
-        if (was !== now.ords[at]) out.push([now.keys[at], now.ords[at], was])
+      const keys = keysIn(now)
+      const ords = ordsIn(now)
+      for (let at = 0; at < keys.length; at++) {
+        const was = ordIn(then, keys[at])
+        if (was !== ords[at]) out.push([keys[at], ords[at], was])
       }
     }
     if (then !== undefined) {
-      for (let at = 0; at < then.keys.length; at++) {
-        if (ordIn(now, then.keys[at]) === undefined)
-          out.push([then.keys[at], undefined, then.ords[at]])
+      const keys = keysIn(then)
+      const ords = ordsIn(then)
+      for (let at = 0; at < keys.length; at++) {
+        if (ordIn(now, keys[at]) === undefined) out.push([keys[at], undefined, ords[at]])
       }
     }
     return
@@ -215,11 +287,9 @@ export const indexed = (keys: ReadonlyArray<unknown>): Index => {
 }
 
 /**
- * A plain copy of `items`, frozen or not. Every node's arrays are frozen, and
- * V8 takes a slow path for a frozen array's `slice`, `every`, `some` and
- * iterator: on Node 26, for 32 items, `slice` costs 1.8 µs against a
- * spread's 29 ns, and `every` 1.4 µs against 24 ns. Node arrays are copied
- * by spreading and read by index.
+ * A plain copy of `items`, frozen or not: V8 takes a slow path for a frozen
+ * array's `slice`, `every`, `some` and iterator (on Node 26, for 32 items,
+ * `slice` costs 1.8 µs against a spread's 29 ns), and a caller may hand one.
  */
 export const copied = <A>(items: ReadonlyArray<A>): Array<A> => [...items]
 

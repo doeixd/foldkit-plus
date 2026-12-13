@@ -378,7 +378,6 @@ const rowsVerdict = (
   if (read.keyField !== field || check.elements.length > 0 || check.rest.length !== 1) {
     return undefined
   }
-  // A key the check cannot read is refused by the whole check.
   const keyOf = keyReader(field, check.selected === true, read)
   if (keyOf === undefined) return undefined
   const prior = was()

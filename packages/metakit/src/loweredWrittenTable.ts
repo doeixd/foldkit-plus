@@ -5,12 +5,15 @@
  * (`loweredTable.ts`'s `readerOf`); any other value carrying a table's mark (a
  * table of another copy of the package, or one built by hand) is read as
  * plain data: own data properties of objects and arrays it freezes as it reads
- * them. Neither is read by a method or an accessor the value carries. Its keys
+ * them, and a node the table module made (which never changes) where that
+ * module keeps its arrays. A node another copy made shows its arrays only
+ * through accessors, so a table of another copy is refused. Neither is read
+ * by a method or an accessor the value carries. Its keys
  * are read from its rows, as the oracle reads them, never from the keys it
  * stores. It imports nothing of Effect.
  */
 import { isPlain, Refusal, rowKey } from './loweredBase.js'
-import { isTable, madeByKeyBy, readerOf, type TableReader } from './loweredTable.js'
+import { isTable, madeByKeyBy, readerOf, readMadeNode, type TableReader } from './loweredTable.js'
 import { frozen, isObject, isPlainArray } from './seal.js'
 import type { KeyedTable } from './keyedTable.js'
 import type { PortableCheck } from './valueCheck.js'
@@ -35,6 +38,17 @@ const own = (owner: object, key: string): { readonly value: unknown } | undefine
 
 /** The rows of a tree read as plain data, appended to `out`; false where it is not plain data or holds a cycle. */
 const plainRows = (node: unknown, out: Array<unknown>, open: Set<object>): boolean => {
+  const made = readMadeNode(node)
+  if (made !== undefined) {
+    // A node the table module made never changes; a kid of it may be built by hand.
+    if (made.leaf) {
+      for (let at = 0; at < made.rows.length; at++) out.push(made.rows[at])
+      return true
+    }
+    for (let at = 0; at < made.kids.length; at++)
+      if (!plainRows(made.kids[at], out, open)) return false
+    return true
+  }
   if (!isObject(node) || !isPlain(node) || open.has(node)) return false
   const leaf = own(node, 'leaf')
   const items = own(node, leaf?.value === true ? 'rows' : 'kids')

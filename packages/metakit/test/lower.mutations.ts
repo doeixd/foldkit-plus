@@ -161,8 +161,8 @@ export default [
     edits: [
       {
         file: table,
-        find: 'node.ords[node.size - 1]! + 1',
-        replace: 'node.ords[node.size - 1]!',
+        find: 'ordsOf(node)[node.size - 1]! + 1',
+        replace: 'ordsOf(node)[node.size - 1]!',
       },
     ],
     tests,
@@ -182,9 +182,9 @@ export default [
     name: 'a write changes the table it was given in place',
     edits: [
       {
-        file: table,
-        find: '  const kids = copied(tree.kids)\n  kids[at] = updated(',
-        replace: '  const kids = tree.kids as Array<Tree>\n  kids[at] = updated(',
+        file: '../src/keyedTree.ts',
+        find: '  const kids = copied(kidsOf(tree))\n  kids[at] = updated(',
+        replace: '  const kids = kidsOf(tree) as Array<Tree>\n  kids[at] = updated(',
       },
     ],
     tests,

@@ -194,6 +194,7 @@ export const roles = {
   // The table a keyed list is held in, by the interpreter and on a page alike: storage.
   'keyedIndex.ts': 'shared',
   'keyedTable.ts': 'shared',
+  'keyedTree.ts': 'shared',
   'keyedTerms.ts': 'value',
   // Which key a fold's test pins, read off the test's shape: no evaluation.
   'keyedPin.ts': 'value',

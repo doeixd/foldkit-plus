@@ -903,6 +903,7 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
       '<stdin>',
       'src/keyedIndex.ts',
       'src/keyedTable.ts',
+      'src/keyedTree.ts',
       'src/loadables.ts',
       'src/loweredBase.ts',
       'src/loweredObserved.ts',

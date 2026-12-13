@@ -57,15 +57,16 @@ const SetQty = Transition.make({
 const nodes = (tree: Tree): ReadonlyArray<Tree> =>
   tree.leaf ? [tree] : [tree, ...tree.kids.flatMap(nodes)]
 
-/** Every object of an index, read as plain data. */
+/** Every object of an index, with each array a caller reads of it. */
 const indexParts = (slot: unknown): ReadonlyArray<object> =>
   typeof slot !== 'object' || slot === null
     ? []
     : [
         slot,
-        ...Object.values(slot).flatMap(part =>
-          Array.isArray(part) ? [part, ...part.flatMap(indexParts)] : [],
-        ),
+        ...['keys', 'ords', 'kids'].flatMap(name => {
+          const part: unknown = name in slot ? Reflect.get(slot, name) : undefined
+          return Array.isArray(part) ? [part, ...part.flatMap(indexParts)] : []
+        }),
       ]
 
 /** Whether a table, every node of its tree with its arrays, and its index are frozen. */
@@ -547,15 +548,17 @@ describe('a write to a table built by hand is not vouched for (row 232)', () => 
   it('nor is a write to a table whose index a caller keeps', () => {
     const made = keyed('id', many)
     // The same index, copied into plain objects the caller keeps.
-    const thaw = (slot: unknown): unknown =>
-      typeof slot !== 'object' || slot === null
-        ? slot
-        : Object.fromEntries(
-            Object.entries(slot).map(([name, part]) => [
-              name,
-              Array.isArray(part) ? part.map(thaw) : part,
-            ]),
-          )
+    // Each node's fields as a caller reads them, its arrays included.
+    const thaw = (slot: unknown): unknown => {
+      if (typeof slot !== 'object' || slot === null) return slot
+      const fields = ['hash', 'keys', 'ords', 'bitmap', 'kids'].filter(name => name in slot)
+      return Object.fromEntries(
+        fields.map(name => {
+          const part: unknown = Reflect.get(slot, name)
+          return [name, Array.isArray(part) ? part.map(thaw) : part]
+        }),
+      )
+    }
     const forged: KeyedTable = Reflect.construct(made.constructor, [
       'id',
       thaw(made.index),

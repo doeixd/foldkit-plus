@@ -986,7 +986,9 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
         .filter(path => path.endsWith('.ts'))
       // `seal` freezes what the `Written` check reads (row 230); it imports nothing.
       expect(
-        metakitModules.every(path => /^(?:lowered\w*|keyedTable|keyedIndex|seal)\.ts$/.test(path)),
+        metakitModules.every(path =>
+          /^(?:lowered\w*|keyedTable|keyedTree|keyedIndex|seal)\.ts$/.test(path),
+        ),
       ).toBe(true)
     }
   })

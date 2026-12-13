@@ -124,7 +124,7 @@ export default [
   },
   {
     name: 'renumbering a window leaves the old order keys',
-    edits: [{ file: table, find: 'next[i] = ords[i - from]!', replace: '' }],
+    edits: [{ file: '../src/keyedTree.ts', find: 'next[i] = ords[i - from]!', replace: '' }],
     tests: [value],
   },
   {

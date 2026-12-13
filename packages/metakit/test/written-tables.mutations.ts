@@ -4,6 +4,7 @@ const tests = [
   'packages/metakit/test/written-incremental.test.ts',
 ]
 const table = '../src/keyedTable.ts'
+const tree = '../src/keyedTree.ts'
 const index = '../src/keyedIndex.ts'
 const read = '../src/loweredWrittenTable.ts'
 const lowered = '../src/loweredWritten.ts'
@@ -11,18 +12,38 @@ const rows = '../src/loweredRows.ts'
 
 export default [
   {
-    name: "leave a leaf's rows unfrozen",
-    edits: [{ file: table, find: '    rows: Object.freeze(rows),\n', replace: '    rows,\n' }],
+    name: 'leave a leaf unfrozen',
+    edits: [
+      {
+        file: tree,
+        find: '      this.size = ords.length\n      Object.freeze(this)\n',
+        replace: '      this.size = ords.length\n',
+      },
+    ],
     tests,
   },
   {
-    name: "leave an inner node's children unfrozen",
+    name: 'leave an inner node unfrozen',
     edits: [
       {
-        file: table,
-        find: 'mins: Object.freeze(mins), kids: Object.freeze(kids), size })',
-        replace: 'mins: Object.freeze(mins), kids, size })',
+        file: tree,
+        find: '      this.#kids = kids\n      Object.freeze(this)\n',
+        replace: '      this.#kids = kids\n',
       },
+    ],
+    tests,
+  },
+  {
+    name: "hand a caller a leaf's own rows (row 232)",
+    edits: [
+      { file: tree, find: 'return Object.freeze([...this.#rows])', replace: 'return this.#rows' },
+    ],
+    tests,
+  },
+  {
+    name: "hand a caller an inner node's own children (row 232)",
+    edits: [
+      { file: tree, find: 'return Object.freeze([...this.#kids])', replace: 'return this.#kids' },
     ],
     tests,
   },
@@ -31,8 +52,8 @@ export default [
     edits: [
       {
         file: index,
-        find: '  Object.freeze({ hash, keys: Object.freeze(keys), ords: Object.freeze(ords) })',
-        replace: '  ({ hash, keys: Object.freeze(keys), ords: Object.freeze(ords) })',
+        find: '      this.#ords = ords\n      Object.freeze(this)\n',
+        replace: '      this.#ords = ords\n',
       },
     ],
     tests,
@@ -42,8 +63,26 @@ export default [
     edits: [
       {
         file: index,
-        find: '  Object.freeze({ bitmap, kids: Object.freeze(kids) })',
-        replace: '  ({ bitmap, kids: Object.freeze(kids) })',
+        find: '      this.#kids = kids\n      Object.freeze(this)\n',
+        replace: '      this.#kids = kids\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "hand a caller a bucket's own keys (row 232)",
+    edits: [
+      { file: index, find: 'return Object.freeze([...this.#keys])', replace: 'return this.#keys' },
+    ],
+    tests,
+  },
+  {
+    name: 'refuse a table not vouched for whose nodes the module made (row 232)',
+    edits: [
+      {
+        file: read,
+        find: '  const made = readMadeNode(node)\n  if (made !== undefined) {',
+        replace: '  const made = readMadeNode(node)\n  if (made !== undefined && false) {',
       },
     ],
     tests,
@@ -106,12 +145,12 @@ export default [
   },
   {
     name: 'read a row object held at another place before as unchanged',
-    edits: [{ file: table, find: 'was.ords[w] === here && was.keys', replace: 'was.keys' }],
+    edits: [{ file: table, find: '        wasOrds[w] === here &&\n', replace: '' }],
     tests,
   },
   {
     name: 'read a row stored under another key at its place before as unchanged',
-    edits: [{ file: table, find: ' && was.keys[w] === key && ', replace: ' && ' }],
+    edits: [{ file: table, find: '        keysOf(was)[w] === key &&\n', replace: '' }],
     tests,
   },
   {
@@ -119,7 +158,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '        if (now.kids[at] !== then.kids[at]) changes(now.kids[at], then.kids[at], out)\n',
+        find: '        if (kids[at] !== were[at]) changes(kids[at], were[at], out)\n',
         replace: '',
       },
     ],
@@ -141,7 +180,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '        if (was !== now.ords[at]) out.push(',
+        find: '        if (was !== ords[at]) out.push(',
         replace: '        if (false) out.push(',
       },
     ],
@@ -152,8 +191,8 @@ export default [
     edits: [
       {
         file: index,
-        find: '        if (ordIn(now, then.keys[at]) === undefined)\n',
-        replace: '        if (false)\n',
+        find: '        if (ordIn(now, keys[at]) === undefined) out.push(',
+        replace: '        if (false) out.push(',
       },
     ],
     tests,

@@ -41,6 +41,24 @@ export const vouch = (table: KeyedTable, reader: TableReader): void => {
   vouched.set(table, reader)
 }
 
+/** A node of a table's tree the table module made, read where it keeps its arrays. */
+export type MadeNode =
+  | { readonly leaf: true; readonly rows: ReadonlyArray<unknown> }
+  | { readonly leaf: false; readonly kids: ReadonlyArray<unknown> }
+
+let madeNodeReader: (node: unknown) => MadeNode | undefined = () => undefined // state: set once by the table module when it makes its first node; before that no made node exists
+
+/** Hands over the table module's reading of a node it made; only `keyedTable.ts` calls it, once. */
+export const setMadeNodeReader = (read: (node: unknown) => MadeNode | undefined): void => {
+  madeNodeReader = read
+}
+
+/**
+ * `node`'s rows or kids where this copy's table module made it, which never
+ * changes; undefined for any other value, a node built by hand among them.
+ */
+export const readMadeNode = (node: unknown): MadeNode | undefined => madeNodeReader(node)
+
 /**
  * The structured keys `Key.by` made, whose `rowKey` reads exactly their
  * `fields`: a key a caller built by hand may read others, so the `Written`
