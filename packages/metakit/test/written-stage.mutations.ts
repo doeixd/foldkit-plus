@@ -119,19 +119,19 @@ export default [
     name: 'walk an issue path through a union that matched no member',
     edits: [
       {
-        file: '../src/wholeCheck.ts',
+        file: '../src/wholeCheckPath.ts',
         find: '  if (SchemaAST.isObjects(ast)) {\n    const declared',
         replace:
           '  if (SchemaAST.isUnion(ast)) return stepInto(ast.types[0]!, value, key)\n  if (SchemaAST.isObjects(ast)) {\n    const declared',
       },
       {
-        file: '../src/wholeCheck.ts',
+        file: '../src/wholeCheckPath.ts',
         find: "      case 'Composite':\n",
         replace:
           "      case 'AnyOf':\n        if (issue.issues[0] === undefined) return at\n        issue = issue.issues[0]\n        continue\n      case 'Composite':\n",
       },
       {
-        file: '../src/wholeCheck.ts',
+        file: '../src/wholeCheckPath.ts',
         find: "      case 'Encoding':\n      case 'AnyOf':\n",
         replace: "      case 'Encoding':\n",
       },
@@ -139,12 +139,23 @@ export default [
     tests: oracle,
   },
   {
-    name: 'name a keyed row by its position, not its key',
+    name: "name a keyed row Effect's parse refused by its position, not its key",
+    edits: [
+      {
+        file: '../src/wholeCheckPath.ts',
+        find: 'segment: Segment.Key({ key: keyOfRow(row, field) }),',
+        replace: 'segment: Segment.Index({ index }),',
+      },
+    ],
+    tests: oracle,
+  },
+  {
+    name: 'name a keyed row decoded form refused by its position, not its key',
     edits: [
       {
         file: '../src/wholeCheck.ts',
-        find: 'segment: Segment.Key({ key: keyOfRow(row, field) }),',
-        replace: 'segment: Segment.Index({ index }),',
+        find: 'below(Segment.Key({ key: keyOfRow(row, field) }), walked)',
+        replace: 'below(Segment.Index({ index }), walked)',
       },
     ],
     tests: oracle,

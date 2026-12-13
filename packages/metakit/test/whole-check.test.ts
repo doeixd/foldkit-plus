@@ -182,6 +182,18 @@ describe('decoded form, under the member Effect accepted', () => {
     expect(invalidAt(Schema.Struct({ rows: List }), { rows: partial })).toEqual([field('rows')])
   })
 
+  it('refuses a keyed row with a hidden field at its key, not its position', () => {
+    const List = Arr.keyed(Schema.Struct({ id: Int, qty: Int }), row => row.id)
+    const hiddenQty = Object.defineProperty({ id: 99 }, 'qty', { value: 1 })
+    const rows = Keyed.make(List, [{ id: 1, qty: 1 }, hiddenQty])
+    expect(Schema.is(List)(rows)).toBe(true)
+    expect(invalidAt(Schema.Struct({ rows: List }), { rows })).toEqual([
+      field('rows'),
+      Segment.Key({ key: 99 }),
+      field('qty'),
+    ])
+  })
+
   it('accepts what Effect accepts in decoded form', () => {
     const exact = Schema.Struct({ x: Schema.optionalKey(Int), o: Schema.Option(Int) })
     expect(invalidAt(exact, { o: Option.none() })).toBe('passed')
