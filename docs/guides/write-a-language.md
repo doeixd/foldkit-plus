@@ -377,20 +377,25 @@ Change `version` whenever you change what the pass writes. `@doeixd/metakit/sql/
 
 ## Make it generic
 
-You often need the same definition at several Schemas: a list of entries whose amount is in cents (`Cents`, from the section "Add domain types that enforce units and order" above) and the same list with the amount in basis points (`Bps`, from "Define a primitive operation and check its laws"). Copying the definition per Schema lets the copies drift, so write it once and apply it to a Schema.
+You often need the same definition at several Schemas: a ledger entry whose amount is in cents (`Cents`, as in "Add domain types that enforce units and order" above) and the same entry with the amount in basis points (`Bps`, as in "Define a primitive operation and check its laws"). Copying the definition per Schema lets the copies drift, so write it once and apply it to a Schema.
 
-Expressions and operations, the terms you have built so far, carry no type variable. The genericity is TypeScript's: you write an ordinary function that takes a Schema and returns the Schemas, operations and machines built from it. The evaluator and the SQL compiler (see "Lower custom operations and plans to SQL on the server" below) only ever see what the call returned, a plain definition at that Schema.
+An expression or operation value has no type variable inside it. In this section "generic" always means a TypeScript function over a Schema, a factory or an operation's `over`, that returns a concrete expression, operation or machine on each call. The evaluator and the SQL compiler (see "Lower custom operations and plans to SQL on the server" below) only ever see what the call returned, a plain definition at that Schema.
+
+The snippets below build on each other: a later one reuses the names `larger`, `largerImpls`, `ledger`, `inCents`, `inBps`, `Cents` and `Bps` from the earlier ones, and each states its own imports.
 
 ### A family: one function from a Schema to a record
 
-An operation can be declared generic in a Schema. In `Operation.define`, `over` is a function that takes the Schema the operation is used at and returns its `args`, `returns` and `claims` (the properties that `Conformance.checkOperation` tests: `commutative` means `larger(a, b)` equals `larger(b, a)`, `idempotent` means `larger(a, a)` equals `a`, `associative` means grouping does not change the result). `larger` itself is then not yet an operation; `larger(amount)` returns the operation at the Schema `amount`, and you call that like any operation, which is why a use reads `larger(amount)(x, y)`.
+An operation can be declared over a Schema. In `Operation.define`, `over` is a function that takes the Schema the operation is used at and returns its `args`, `returns` and `claims` (the properties that `Conformance.checkOperation` tests: `commutative` means `larger(a, b)` equals `larger(b, a)`, `idempotent` means `larger(a, a)` equals `a`, `associative` means grouping does not change the result). `larger` itself is then not yet an operation: its type is a function from a Schema to an operation, shown in the comment after its definition below. `larger(amount)` returns the operation at the Schema `amount`, and you call that like any operation, which is why a use reads `larger(amount)(x, y)`; the call returns an expression (a `CallResult`), not a number.
 
-You write one implementation for all instantiations, with `Operation.implement(larger, …)`. Its function is typed at `over`'s constraint, so `a` and `b` are plain numbers, and each instantiation checks its own Schema around the call. `over` takes `S extends Schema.Codec<number>` (a Schema that decodes to a number) because it only passes `S` on; it never places `S` as a field of a struct it builds, which is where the limit at the end of this section applies.
+You write one implementation for all instantiations, with `Operation.implement(larger, …)`. Its function is typed at `over`'s constraint, so `a` and `b` are plain numbers, and each instantiation checks its own Schema around the call. `over` takes `S extends Schema.Codec<number>` (a Schema that decodes to a number). That is fine here because `over` only passes `S` on, as an argument type and a return type. It would fail if `over` built a struct with `S` as a field and then read the struct's fields, which is the limit at the end of this section.
 
 ```ts
 import { Schema } from 'effect'
 import { Path } from '@doeixd/metakit'
 import * as Operation from '@doeixd/metakit/operation'
+
+const Cents = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100_000_000 }))
+const Bps = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }))
 
 const larger = Operation.define({
   id: 'billing.larger',
@@ -400,6 +405,9 @@ const larger = Operation.define({
     claims: { commutative: true, idempotent: true, associative: true },
   }),
 })
+
+// larger: <S extends Schema.Codec<number>>(of: S) =>
+//   Operation<'billing.larger', 1, readonly [S, S], S, 'strict', { commutative: true, ... }>
 
 const largerImpls = Operation.implementations(
   'billing-larger-js',
@@ -418,13 +426,16 @@ const ledger = <A extends number>(amount: Schema.Codec<A>) => {
 
 const inCents = ledger(Cents)
 const inBps = ledger(Bps)
+// inCents.larger: Operation<'billing.larger', 1, readonly [Codec<number>, Codec<number>], Codec<number>, 'strict', ...>
+// inCents.atLeastLimit: CallResult<{ readonly id: string; readonly amount: number; readonly limit: number }, Codec<number>, 'strict', never>
 ```
 
-`ledger` is a family. Neither call is annotated: `inCents.Entry` and `inBps.Entry` are ordinary Schemas, `inCents.larger` is the operation at `Cents`, and `inCents.atLeastLimit` is an expression over an entry. Passing a text Schema is an error on that argument:
+`ledger` is a family. Neither call is annotated: `inCents.Entry` and `inBps.Entry` are ordinary Schemas, `inCents.larger` is the operation at `Cents` (its type is in the comment above; `Schema.Codec<A>` reads `Cents` as a number Schema), and `inCents.atLeastLimit` is an expression over an entry. Passing a text Schema is an error on that argument:
 
 ```ts
 import { Schema } from 'effect'
 
+// Reuses `ledger` from above.
 // @ts-expect-error text is not a number Schema
 ledger(Schema.String)
 ```
@@ -435,6 +446,7 @@ A law on a family is checked once per instantiation. The claims above are about 
 import * as Conformance from '@doeixd/metakit/conformance'
 import { Expr } from '@doeixd/metakit'
 
+// Reuses `inCents`, `inBps` and `largerImpls` from above.
 const centsReport = Conformance.checkOperation(inCents.larger, largerImpls)
 const bpsReport = Conformance.checkOperation(inBps.larger, largerImpls)
 const raised = Expr.eval(
@@ -444,19 +456,26 @@ const raised = Expr.eval(
 )
 ```
 
-`centsReport.ok` and `bpsReport.ok` are `true`, each report's `evidence` belongs to its own instantiation, and `raised` is `8`.
+```ts
+centsReport.ok // true
+bpsReport.ok // true
+raised // 8
+```
+
+Each report's `evidence` belongs to its own instantiation.
 
 ### A machine factory: one function from a Schema to a machine
 
-A `Transition` describes one state change as data: `state` and `input` are Schemas, `when` is a condition and `apply` lists the writes. Its `when` and `apply` callbacks receive `state` and `input` as paths, which are expressions that name a field and do not hold its value, so `Transition.set(state.value, x)` records a write of `x` to that field. A `Machine` groups named transitions over one state Schema. [Declare your `update`](./declare-update.md) teaches both from the start.
+A `Transition` describes one state change as data: `state` and `input` are Schemas, `when` is a boolean expression (the condition under which it applies) and `apply` lists the writes. `Transition.make` returns a transition. Its `when` and `apply` callbacks receive `state` and `input` as paths, which are expressions that name a field and do not hold its value, so `Transition.set(state.value, x)` records a write of `x` to that field. A `Machine` groups named transitions over one state Schema, and `Machine.make` returns one. [Declare your `update`](./declare-update.md) teaches both from the start.
 
-A machine factory takes its parameter as `Schema.Codec<A>` (a Schema whose decoded type is `A`) and constrains `A` to what the body needs. The body may do with `A` what that constraint allows, as in any TypeScript function. With `A extends number`, the counter below compares `A` with `Ord.gte` (an ordering comparison), adds one with `Num.add` (number arithmetic) into a number place, and gets a new `A` from `larger(payload)`, the operation at the factory's Schema, written to the `A` place:
+A machine factory takes its parameter as `Schema.Codec<A>` (a Schema whose decoded type is `A`) and constrains `A` to what the body needs. The body may do with `A` what that constraint allows, as in any TypeScript function. With `A extends number`, the counter below compares `A` with `Ord.gte` (an ordering comparison, which returns a boolean expression), adds one with `Num.add` (number arithmetic, which returns a number expression) into a number place, and gets a new `A` from `larger(payload)`, the operation at the factory's Schema, written to the `A` place:
 
 ```ts
 import { Schema } from 'effect'
 import { Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 
+// Reuses `larger` and `Cents` from above.
 const counter = <A extends number>(payload: Schema.Codec<A>) => {
   const Counter = Schema.Struct({ value: payload, changes: Schema.Number })
   const set = Transition.make({
@@ -513,12 +532,45 @@ import { Path } from '@doeixd/metakit'
 
 export const holds = <P extends Schema.Top>(payload: P) => {
   const $ = Path.from(Schema.Struct({ value: payload, count: Schema.Number }))
-  // @ts-expect-error the struct's fields are hidden while P is a type parameter
+  // This line is the error: Property 'count' does not exist on type 'PathAccessor<View<{ readonly value: P; ... }>>',
+  // because the struct's fields are hidden while P is a type parameter.
+  // @ts-expect-error
   return $.count
 }
 ```
 
-The cause is in Effect, not MetaKit: its `Struct` type decides each field's optionality with a conditional on the field's Schema, and TypeScript cannot resolve a conditional on a type parameter until the call. `S extends Schema.Codec<number>` fails the same way. Holding the parameter inside a list keeps the fields: `Schema.Array(row)`, where `row` is the Schema parameter, is fine. How to constrain a parameter you also decode with is in [Writing a generic helper over a Schema](./generic-schema-helpers.md#when-the-parameter-is-a-field-of-a-struct-you-build), which this section does not repeat.
+The cause is in Effect, not MetaKit: its `Struct` type decides each field's optionality with a conditional on the field's Schema, and TypeScript cannot resolve a conditional on a type parameter until the call. A constraint that is a decoder, `S extends Schema.Codec<number>`, fails the same way:
+
+```ts
+import { Schema } from 'effect'
+import { Path } from '@doeixd/metakit'
+
+export const holdsCodec = <S extends Schema.Codec<number>>(payload: S) => {
+  const $ = Path.from(Schema.Struct({ value: payload, count: Schema.Number }))
+  // This line is the error, for the same reason.
+  // @ts-expect-error
+  return $.count
+}
+```
+
+A Schema parameter held inside a list keeps the fields: here `row` is the Schema parameter, and both `$.items` and an element's field are reachable:
+
+```ts
+import { Schema } from 'effect'
+import { Arr, Path } from '@doeixd/metakit'
+
+export const listOf = <R extends Schema.Top>(row: R) => {
+  const $ = Path.from(Schema.Struct({ items: Schema.Array(row), total: Schema.Number }))
+  return [$.items, $.total] as const
+}
+
+export const totalQty = <Row extends { readonly qty: number }>(row: Schema.Codec<Row>) => {
+  const $ = Path.from(Schema.Struct({ items: Schema.Array(row) }))
+  return Arr.sum($.items, item => item.qty)
+}
+```
+
+How to constrain a parameter you also decode with is in [Writing a generic helper over a Schema](./generic-schema-helpers.md#when-the-parameter-is-a-field-of-a-struct-you-build), which this section does not repeat.
 
 ## Test the whole language with one harness
 
