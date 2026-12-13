@@ -3,9 +3,9 @@
  * definition, one implementation and one lowering, and each instantiation an
  * ordinary operation at its Schemas to every reader.
  */
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Ord, Path, Verdict } from '../src/index.js'
+import { Bool, Eq, Expr, Node, Ord, Path, Verdict } from '../src/index.js'
 import { Abstract } from '../src/abstract.js'
 import * as Artifact from '../src/artifact.js'
 import * as Conformance from '../src/conformance.js'
@@ -14,6 +14,8 @@ import * as Operation from '../src/operation.js'
 import { lowering, lowerings, piece } from '../src/operationSql.js'
 import * as Prove from '../src/prove.js'
 import * as Sql from '../src/sql.js'
+import type { StoredOptions } from '../src/sqlStored.js'
+import * as Temporal from '../src/temporal.js'
 
 const Qty = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
 
@@ -186,6 +188,164 @@ describe('a language', () => {
         detail: 'slot "qty.larger" is defined differently by both languages',
       }),
     )
+  })
+})
+
+describe('two instantiations where they meet (row 237)', () => {
+  const scope = { owner: 'generic', where: 'operation-generic.test.ts' }
+  const names = (owed: ReadonlyArray<{ readonly name: string }>) => owed.map(each => each.name)
+
+  it("leaves an instantiation's law open under another instantiation's evidence", () => {
+    const atQty = Conformance.checkOperation(larger(Qty), js)
+    expect(atQty.ok).toBe(true)
+    expect(Conformance.checkOperation(larger(Schema.Number), js).ok).toBe(false)
+    const atNumber = Conformance.lawObligations([larger(Schema.Number)], [js])
+    expect(() =>
+      Temporal.evidence(scope, { owed: atNumber, discharges: atQty.discharges }),
+    ).toThrow('owes no obligation')
+    const owed = Conformance.lawObligations([larger(Qty), larger(Schema.Number)], [js])
+    const report = Temporal.report(Temporal.evidence(scope, { owed, discharges: atQty.discharges }))
+    expect(report.ok).toBe(false)
+    expect(report.open.map(each => each.obligation.name)).toEqual(names(atNumber))
+  })
+
+  it("owes each instantiation's own claims, which its own check closes", () => {
+    const owed = Conformance.lawObligations([larger(Qty), larger(Schema.Number)], [js])
+    expect(new Set(names(owed)).size).toBe(6)
+    const own = Conformance.lawObligations([larger(Qty)], [js])
+    const discharges = Conformance.checkOperation(larger(Qty), js).discharges
+    expect(discharges.map(each => each.obligation).sort()).toEqual(names(own).sort())
+    expect(Temporal.report(Temporal.evidence(scope, { owed: own, discharges })).ok).toBe(true)
+  })
+
+  it('names two builds of one Schema alike, and an operation at fixed Schemas as before', () => {
+    const QtyAgain = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
+    expect(names(Conformance.lawObligations([larger(QtyAgain)], [js]))).toEqual(
+      names(Conformance.lawObligations([larger(Qty)], [js])),
+    )
+    const fixed = Operation.define({
+      id: 'qty.fixed',
+      args: [Qty, Qty],
+      returns: Qty,
+      claims: { commutative: true },
+    })
+    expect(names(Conformance.lawObligations([fixed], [js]))).toEqual([
+      'law:qty.fixed@1/commutative/js',
+    ])
+  })
+
+  it('names a Schema with no interface for its descriptor alone', () => {
+    const Odd = Schema.Number.check(Schema.makeFilter((n: number) => n % 2 === 1))
+    const once = names(Conformance.lawObligations([larger(Odd)], [js]))
+    const OddAgain = Schema.Number.check(Schema.makeFilter((n: number) => n % 2 === 1))
+    const again = names(Conformance.lawObligations([larger(OddAgain)], [js]))
+    expect(once).toHaveLength(3)
+    expect(once.filter(name => again.includes(name))).toEqual([])
+    expect(names(Conformance.lawObligations([larger(Odd)], [js]))).toEqual(once)
+  })
+
+  it('collects both instantiations from an expression', () => {
+    const both = Bool.and(
+      Ord.gt(larger(Qty)($.q, $.r), 5),
+      Eq.is(larger(Schema.String)($.name, $.other), 'b'),
+    )
+    expect(new Set(names(Conformance.lawObligations(both, [js]))).size).toBe(6)
+  })
+
+  const foreignCallees = (node: Node.Node): ReadonlyArray<Node.ForeignOp> =>
+    Node.$is('Call')(node)
+      ? [...(Node.isForeign(node.op) ? [node.op] : []), ...node.args.flatMap(foreignCallees)]
+      : []
+
+  it('round-trips a Language of two instantiations through a registry and a decoded artifact', async () => {
+    const language = Language.make({ qty: { atQty: larger(Qty), atText: larger(Schema.String) } })
+    const registry = await run(Artifact.registry(language))
+    expect(registry.operations.get('qty.larger@1')).toEqual(language.operations)
+    const both = Bool.and(
+      Ord.gt(larger(Qty)($.q, $.r), 5),
+      Eq.is(larger(Schema.String)($.name, $.other), 'b'),
+    )
+    const wire = await run(Artifact.encodeExpr(both))
+    const decoded = await run(
+      Artifact.decodeForSchema(wire, {
+        schema: State,
+        result: Schema.NullOr(Schema.Boolean),
+        registry,
+      }),
+    )
+    expect(foreignCallees(decoded.node)).toEqual([
+      larger(Qty).descriptor,
+      larger(Schema.String).descriptor,
+    ])
+    expect(Expr.evaluate(decoded, state, { foreign: js })).toBe(true)
+  })
+
+  it('holds two instantiations of one signature as one entry', async () => {
+    const QtyAgain = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
+    const registry = await run(Artifact.registry(larger(Qty), larger(QtyAgain)))
+    expect(registry.operations.get('qty.larger@1')).toEqual([larger(Qty)])
+    // A signature holds no claims: two instantiations claiming apart at one signature are one entry.
+    const claimedAt = Operation.define({
+      id: 'qty.claimedAt',
+      over: <S extends Schema.Codec<number>>(of: S) => ({
+        args: [of, of],
+        returns: of,
+        claims: of === Qty ? { commutative: true } : {},
+      }),
+    })
+    const both = await run(Artifact.registry(claimedAt(Qty), claimedAt(QtyAgain)))
+    expect(both.operations.get('qty.claimedAt@1')).toEqual([claimedAt(Qty)])
+  })
+
+  it('refuses a call whose signature no registered instantiation has', async () => {
+    const language = Language.make({ qty: { atQty: larger(Qty), atText: larger(Schema.String) } })
+    const registry = await run(Artifact.registry(language))
+    const wire = await run(Artifact.encodeExpr(Ord.gt(larger(Schema.Number)($.q, $.r), 5)))
+    const refused = await run(
+      Effect.flip(
+        Artifact.decodeForSchema(wire, {
+          schema: State,
+          result: Schema.NullOr(Schema.Boolean),
+          registry,
+        }),
+      ),
+    )
+    expect(refused).toMatchObject({ _tag: 'UnknownOperationError', op: 'qty.larger@1' })
+  })
+
+  it("still refuses K38's conflicts: a fixed operation, or another generic, under the same id", async () => {
+    const fixed = Operation.define({ id: 'qty.larger', args: [Qty, Qty], returns: Qty })
+    const other = Operation.define({
+      id: 'qty.larger',
+      over: <S extends Schema.Codec<number>>(of: S) => ({ args: [of, of], returns: of }),
+    })
+    for (const second of [fixed, other(Schema.Number)]) {
+      const refused = await run(Effect.flip(Artifact.registry(larger(Qty), second)))
+      expect(refused).toMatchObject({ _tag: 'DuplicateOperationError', op: 'qty.larger@1' })
+    }
+  })
+
+  it("keys an implementation's identity by the generic, and refuses one instantiation in its place", async () => {
+    const fingerprint = await run(Artifact.fingerprint(larger(Qty)($.q, $.r)))
+    const reader = { id: 'test', version: '1' }
+    const key = await run(
+      Artifact.evidenceKey({
+        fingerprint,
+        reader,
+        requiredForeignOps: ['qty.larger@1'],
+        foreignIdentities: [[larger, Option.some('js-1')]],
+      }),
+    )
+    expect(Option.isSome(key)).toBe(true)
+    const stored: StoredOptions = { loweringIdentities: [[larger, 'sql-1']] }
+    expect(stored.loweringIdentities).toHaveLength(1)
+    expect(() =>
+      Artifact.evidenceKey({
+        fingerprint,
+        reader,
+        foreignIdentities: [[larger(Qty), Option.some('js-1')]],
+      }),
+    ).toThrow('give the generic operation')
   })
 })
 

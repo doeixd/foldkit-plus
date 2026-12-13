@@ -16,6 +16,7 @@ import {
   type OperationImplementations,
 } from './operation.js'
 import type { SqlDialect } from './operationSql.js'
+import { instantiationName } from './artifactCalls.js'
 import { applyForeign, attestClaims, ClaimResult, sameAnswer } from './build.js'
 import type { ForeignClaimKind, ForeignRewriteEvidence } from './expr.js'
 import { collectDependencies } from './operationChecksDependencies.js'
@@ -77,7 +78,9 @@ const failMsg = (
  * Run generated checks for every claim declared on `op` against `table`,
  * returning a report and `Temporal.Discharge`s for the obligations registry.
  * Idempotence, commutativity and associativity each need a sampled equation
- * whose two sides return values.
+ * whose two sides return values. A discharge names the obligation as
+ * `lawObligations` does, so one for an instantiation of a generic operation
+ * closes only that instantiation's laws.
  */
 export const checkOperation = (
   op: AnyOperation,
@@ -89,6 +92,7 @@ export const checkOperation = (
 ): OperationReport => {
   const desc = validate(op).descriptor
   const name = Node.foreignName(desc)
+  const owedAs = instantiationName(desc)
   const { name: tableName } = implementationsMeta(table)
   const seed = options?.seed ?? 1
   const next = Temporal.generator(seed)
@@ -141,7 +145,7 @@ export const checkOperation = (
     }
   }
   const recordClaim = (claim: ForeignClaimKind, result: Temporal.WalkResult): void => {
-    discharges.push({ obligation: `law:${name}/${claim}/${tableName}`, result })
+    discharges.push({ obligation: `law:${owedAs}/${claim}/${tableName}`, result })
   }
   const brokenClaim = (claim: ForeignClaimKind, reason: string): void => {
     failures.push(reason)
@@ -337,7 +341,7 @@ export const checkOperation = (
 
   // Optional SQL parity runners over the recorded calls.
   for (const runner of options?.sql ?? []) {
-    const obligation = `law:${name}/parity/${runner.dialect}`
+    const obligation = `law:${owedAs}/parity/${runner.dialect}`
     let bad: string | undefined
     if (recordedCalls.length === 0) {
       bad = `[metakit] ${name} ${runner.dialect} parity failed: 0 valid calls were recorded to compare against SQL.`

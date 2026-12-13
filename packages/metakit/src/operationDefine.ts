@@ -257,14 +257,15 @@ interface GenericHead {
 // state: each generic operation's id and version, read by `implement` and `lowering`; it dies with the generic.
 const generics = new WeakMap<AnyGenericOperation, GenericHead>()
 // state: the generic each instantiation was made by, read by `Language`; it dies with the descriptor.
-const instantiations = new WeakMap<Node.ForeignOp, AnyGenericOperation>()
+const instantiations = new WeakMap<Pick<Node.ForeignOp, 'id' | 'version'>, AnyGenericOperation>()
 
 /** The id and version a generic operation's instantiations share, or none for a function `define` did not make. */
 export const genericHead = (op: AnyGenericOperation): GenericHead | undefined => generics.get(op)
 
 /** The generic operation `descriptor` is an instantiation of, or none for an operation declared at fixed Schemas. */
-export const genericOf = (descriptor: Node.ForeignOp): AnyGenericOperation | undefined =>
-  instantiations.get(descriptor)
+export const genericOf = (
+  descriptor: Pick<Node.ForeignOp, 'id' | 'version'>,
+): AnyGenericOperation | undefined => instantiations.get(descriptor)
 
 /** The instantiations made at one prefix of Schema arguments: the one at exactly them, and the longer ones by the next Schema. */
 interface Instances {

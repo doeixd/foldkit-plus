@@ -63,9 +63,9 @@ export const collectDependencies = (
       }
       const body = bodyNodeOf(targetOp)
       if (body !== undefined) {
-        const innerOps = new Map<string, Node.ForeignOp>()
+        const innerOps = new Set<Node.ForeignOp>()
         collectNodeOps(body, innerOps)
-        for (const depKey of innerOps.keys()) enqueueKey(depKey)
+        for (const inner of innerOps) enqueueKey(Node.foreignName(inner))
       }
     }
   }
@@ -85,11 +85,11 @@ export const collectDependencies = (
   return dependencies
 }
 
-export const collectNodeOps = (node: Node.Node, out: Map<string, Node.ForeignOp>): void => {
+/** The custom operations `node` calls, and their inverses, into `out`: each instantiation of a generic one apart. */
+export const collectNodeOps = (node: Node.Node, out: Set<Node.ForeignOp>): void => {
   const visitOp = (op: Node.ForeignOp): void => {
-    const key = Node.foreignName(op)
-    if (out.has(key)) return
-    out.set(key, op)
+    if (out.has(op)) return
+    out.add(op)
     if (op.claims.invertible !== undefined && op.claims.invertible.inverse !== 'self') {
       visitOp(op.claims.invertible.inverse)
     }

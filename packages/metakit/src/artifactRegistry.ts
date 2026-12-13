@@ -1,6 +1,8 @@
 import { Effect, Option } from 'effect'
+import { callsOf } from './artifactCalls.js'
 import * as Node from './node.js'
 import { compare, describe, type AnyOperation } from './operation.js'
+import { genericOf } from './operationDefine.js'
 import { DuplicateOperationError } from './artifactSchema.js'
 
 /** Source accepted by `Artifact.registry`: a single `Operation` or a `Language`. */
@@ -11,16 +13,43 @@ const isLanguageSource = (
 ): source is { readonly operations: ReadonlyArray<AnyOperation> } =>
   'operations' in source && Array.isArray(source.operations)
 
-/** Immutable registry resolving `(id, version)` to declared `AnyOperation`s. */
+/** Immutable registry resolving `(id, version)`, and a call's `calls` hash, to declared `AnyOperation`s. */
 export interface OperationRegistry {
-  readonly operations: ReadonlyMap<string, AnyOperation>
-  readonly resolve: (id: string, version: number) => Option.Option<AnyOperation>
+  /**
+   * The operations under each `id@version`: one, or the instantiations of one
+   * generic operation, told apart by their signatures.
+   */
+  readonly operations: ReadonlyMap<string, ReadonlyArray<AnyOperation>>
+  /**
+   * The operation a call of `id@version` holding `calls` means: the one
+   * registered, or of several instantiations the one whose signature hash is
+   * `calls`, and none where no instantiation has it.
+   */
+  readonly resolve: (
+    id: string,
+    version: number,
+    calls?: string | null,
+  ) => Option.Option<AnyOperation>
 }
 
-const makeRegistry = (operations: ReadonlyMap<string, AnyOperation>): OperationRegistry => ({
-  operations,
-  resolve: (id, version) =>
-    Option.fromUndefinedOr(operations.get(Node.foreignName({ id, version }))),
+interface Entry {
+  readonly op: AnyOperation
+  /** What a call of an instantiation holds (`callsOf`); none for any other operation, or where a Schema has no interface. */
+  readonly calls: Option.Option<string | null>
+}
+
+const makeRegistry = (entries: ReadonlyMap<string, ReadonlyArray<Entry>>): OperationRegistry => ({
+  operations: new Map([...entries].map(([key, list]) => [key, list.map(({ op }) => op)])),
+  resolve: (id, version, calls) => {
+    const list = entries.get(Node.foreignName({ id, version })) ?? []
+    if (list.length === 1) return Option.some(list[0]!.op)
+    return Option.map(
+      Option.fromUndefinedOr(
+        list.find(entry => Option.isSome(entry.calls) && entry.calls.value === calls),
+      ),
+      entry => entry.op,
+    )
+  },
 })
 
 /** Registry with no foreign operations (core operators only). */
@@ -31,34 +60,48 @@ const compatibleOps = (a: AnyOperation, b: AnyOperation): boolean =>
 
 /**
  * Build an `OperationRegistry` from `Operation`s and/or `Language`s.
- * Identical or signature-compatible duplicate registrations are idempotent;
- * conflicting registrations for the same `id@version` fail with `DuplicateOperationError`.
+ * Identical or signature-compatible duplicate registrations are idempotent,
+ * and the instantiations of one generic operation are each kept, but two
+ * with one signature, which are one entry. Two different operations under one
+ * `id@version` (declared at fixed Schemas, or instantiations of two generic
+ * operations) fail with `DuplicateOperationError`.
  */
 export const registry = (
   ...sources: ReadonlyArray<RegistrySource>
 ): Effect.Effect<OperationRegistry, DuplicateOperationError> =>
-  Effect.suspend(() => {
-    const map = new Map<string, AnyOperation>()
+  Effect.gen(function* () {
+    const map = new Map<string, Array<Entry>>()
     for (const source of sources) {
       const ops: ReadonlyArray<AnyOperation> = isLanguageSource(source)
         ? source.operations
         : [source]
       for (const op of ops) {
         const key = Node.foreignName(op.descriptor)
+        const generic = genericOf(op.descriptor)
+        // Only instantiations share an id@version, so only theirs are told apart by `calls`.
+        const calls =
+          generic === undefined ? Option.none() : yield* Effect.option(callsOf(op.descriptor, []))
         const existing = map.get(key)
-        if (existing !== undefined) {
-          if (!compatibleOps(existing, op)) {
-            return Effect.fail(
-              new DuplicateOperationError({
-                op: key,
-                detail: `conflicting operation registrations for ${key} (signature/schemas/claims differ)`,
-              }),
-            )
-          }
+        if (existing === undefined) {
+          map.set(key, [{ op, calls }])
           continue
         }
-        map.set(key, op)
+        if (existing.some(entry => compatibleOps(entry.op, op))) continue
+        if (
+          generic === undefined ||
+          !existing.every(entry => genericOf(entry.op.descriptor) === generic)
+        ) {
+          return yield* new DuplicateOperationError({
+            op: key,
+            detail: `conflicting operation registrations for ${key} (signature/schemas/claims differ)`,
+          })
+        }
+        const sameSignature = existing.some(
+          entry =>
+            Option.isSome(calls) && Option.isSome(entry.calls) && entry.calls.value === calls.value,
+        )
+        if (!sameSignature) existing.push({ op, calls })
       }
     }
-    return Effect.succeed(makeRegistry(map))
+    return makeRegistry(map)
   })

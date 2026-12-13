@@ -16,7 +16,7 @@ import { fieldOf } from './fieldSelector.js'
 import { PACKAGE_VERSION } from './packageVersion.js'
 import { canonical, type Digest, type Hashable, Unhashable } from './hash.js'
 import * as Node from './node.js'
-import { namedBy } from './operationImplementations.js'
+import { identityTable, namedBy, type Identified } from './operationImplementations.js'
 import type { ForeignLowerings } from './operationSql.js'
 import type * as Path from './path.js'
 import * as Pipeline from './passes/pipeline.js'
@@ -89,9 +89,11 @@ export interface StoredOptions {
   /**
    * An identity for each lowering in `foreign`, which the key holds: a
    * lowering is a function whose text cannot be hashed, so change its identity
-   * when you change what it writes. A lowering with none throws.
+   * when you change what it writes. A lowering with none throws. A generic
+   * operation is named by itself, since its one lowering serves every
+   * instantiation; an instantiation in its place throws.
    */
-  readonly loweringIdentities?: ReadonlyArray<readonly [Node.ForeignOperation, string]>
+  readonly loweringIdentities?: ReadonlyArray<readonly [Identified, string]>
 }
 
 /** `SqlOptions` without `column`, a function whose naming no key can hold. */
@@ -121,8 +123,8 @@ const lowerings = (
   identities: StoredOptions['loweringIdentities'],
 ): Pick<EvidenceKeyInput, 'foreignIdentities'> => {
   if (foreign === undefined) return {}
-  const named = Node.foreignTable(identities ?? [], 'loweringIdentities')
-  const pairs: Array<readonly [Node.ForeignOperation, Option.Option<string>]> = []
+  const named = identityTable(identities ?? [], 'loweringIdentities')
+  const pairs: Array<readonly [Identified, Option.Option<string>]> = []
   for (const [key, { op }] of foreign.entries) {
     const identity = named.get(key)
     if (identity === undefined) {
@@ -130,7 +132,9 @@ const lowerings = (
         `[metakit/sql/stored] the lowering of "${key}" has no identity in loweringIdentities, so a statement it writes cannot be kept`,
       )
     }
-    pairs.push([namedBy(op, 'loweringIdentities'), Option.some(identity)])
+    // Named by id@version alone: a lowering serves every instantiation, even one bound through an instantiation.
+    const { id, version } = namedBy(op, 'loweringIdentities').descriptor
+    pairs.push([{ descriptor: { id, version } }, Option.some(identity)])
   }
   return { foreignIdentities: pairs }
 }

@@ -10,6 +10,7 @@ import {
 import type { SqlDialect } from './operationSql.js'
 import type { Expr } from './path.js'
 import * as Temporal from './temporal.js'
+import { instantiationName } from './artifactCalls.js'
 import { collectNodeOps } from './operationChecksDependencies.js'
 
 const claimNamesOf = (claims: Node.ForeignClaims): ReadonlyArray<string> => {
@@ -28,6 +29,9 @@ const claimNamesOf = (claims: Node.ForeignClaims): ReadonlyArray<string> => {
 /**
  * Collect every law obligation reachable from a Language, Machine, Transition, Expr, or
  * list of Operations, for each `OperationImplementations` table (and optional SQL dialects).
+ * Each instantiation of a generic operation owes its own claims, under a name
+ * holding its signature, which only a check of an instantiation with that
+ * signature discharges.
  */
 export const lawObligations = (
   from:
@@ -46,11 +50,10 @@ export const lawObligations = (
   tables: ReadonlyArray<OperationImplementations>,
   options?: { readonly dialects?: ReadonlyArray<SqlDialect> },
 ): ReadonlyArray<Temporal.WalkObligation> => {
-  const ops = new Map<string, Node.ForeignOp>()
+  const ops = new Set<Node.ForeignOp>()
   const addOp = (op: Node.ForeignOp): void => {
-    const key = Node.foreignName(op)
-    if (ops.has(key)) return
-    ops.set(key, op)
+    if (ops.has(op)) return
+    ops.add(op)
     if (op.claims.invertible !== undefined && op.claims.invertible.inverse !== 'self') {
       addOp(op.claims.invertible.inverse)
     }
@@ -92,8 +95,10 @@ export const lawObligations = (
     collectNodeOps((source as Expr<never, unknown>).node, ops)
   }
 
+  // Keyed by name, so two builds of one Schema owe one set of laws.
+  const named = new Map([...ops].map(op => [instantiationName(op), op] as const))
   const obligations: Array<Temporal.WalkObligation> = []
-  for (const [name, op] of ops) {
+  for (const [name, op] of named) {
     for (const claim of claimNamesOf(op.claims)) {
       for (const table of tables) {
         const { name: tableName } = implementationsMeta(table)

@@ -1,7 +1,7 @@
 /** `EvidenceKey`: a definition's hash with who checked it and under what. */
 import { Effect, Option } from 'effect'
 import { digest, domains, type Digest, type Unhashable } from './hash.js'
-import * as Node from './node.js'
+import { identityTable, type Identified } from './operationImplementations.js'
 import type { SchemaFingerprint } from './schemaInterface.js'
 
 /**
@@ -37,13 +37,13 @@ export interface EvidenceKeyInput {
   readonly requiredForeignOps?: ReadonlyArray<string>
   /**
    * Stable identity of each foreign implementation, as `[operation, identity]`
-   * pairs; an operation listed twice throws. Pass `Option.none()` for any
-   * implementation without a reliable identity; `evidenceKey` then returns
-   * `Option.none()` so evidence is never reused across anonymous closures.
+   * pairs, a generic operation named by itself (its implementation serves
+   * every instantiation); an operation listed twice, or an instantiation, throws.
+   * Pass `Option.none()` for any implementation without a reliable identity;
+   * `evidenceKey` then returns `Option.none()` so evidence is never reused
+   * across anonymous closures.
    */
-  readonly foreignIdentities?: ReadonlyArray<
-    readonly [Node.ForeignOperation, Option.Option<string>]
-  >
+  readonly foreignIdentities?: ReadonlyArray<readonly [Identified, Option.Option<string>]>
   /** Proof or execution assumptions (e.g. `{ timeoutMs: 10000 }`). */
   readonly assumptions?: Readonly<Record<string, string | number | boolean>>
 }
@@ -60,7 +60,7 @@ export const evidenceKey = (
   const identities =
     input.foreignIdentities === undefined
       ? undefined
-      : Node.foreignTable(input.foreignIdentities, 'foreignIdentities')
+      : identityTable(input.foreignIdentities, 'foreignIdentities')
   return Effect.suspend(() => {
     const resolvedForeign: Record<string, string> = {}
     if (input.requiredForeignOps !== undefined && input.requiredForeignOps.length > 0) {

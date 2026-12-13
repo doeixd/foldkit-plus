@@ -131,6 +131,7 @@ const decodeAgainstRoot = <Env, A>(
     const resolveForeign = (
       id: string,
       version: number,
+      calls: string | null | undefined,
     ): Effect.Effect<AnyOperation, UnknownOperationError> => {
       const key = Node.foreignName({ id, version })
       if (!Node.isForeignAllowed(key, foreignAllow)) {
@@ -142,13 +143,15 @@ const decodeAgainstRoot = <Env, A>(
           }),
         )
       }
-      return Option.match(reg.resolve(id, version), {
+      return Option.match(reg.resolve(id, version, calls), {
         onNone: () =>
           Effect.fail(
             new UnknownOperationError({
               op: key,
               kind: 'foreign',
-              detail: `foreign operation ${key} is not registered`,
+              detail: reg.operations.has(key)
+                ? `no registered instantiation of ${key} has the signature ${String(calls ?? null)} the call holds`
+                : `foreign operation ${key} is not registered`,
             }),
           ),
         onSome: Effect.succeed,
@@ -315,7 +318,7 @@ const decodeAgainstRoot = <Env, A>(
             const resolvedOp: Node.AnyOp = yield* Match.valueTags(op, {
               Core: ({ id }) => resolveCore(id),
               Foreign: ({ id, version }) =>
-                Effect.flatMap(resolveForeign(id, version), found =>
+                Effect.flatMap(resolveForeign(id, version, calls), found =>
                   checkCalls(calls, found.descriptor).pipe(
                     Effect.catchTag('ArtifactClaimError', error => claimLater(error, undefined)),
                     Effect.as(found.descriptor),
@@ -508,7 +511,7 @@ const decodeAgainstRoot = <Env, A>(
               `Rows.op is only valid for fold "reduce", got "${rows.fold}"`,
             )
           }
-          foreignOp = (yield* resolveForeign(rows.op.id, rows.op.version)).descriptor
+          foreignOp = (yield* resolveForeign(rows.op.id, rows.op.version, rows.calls)).descriptor
           yield* checkCalls(rows.calls, foreignOp).pipe(
             Effect.catchTag('ArtifactClaimError', error => claimLater(error, undefined)),
           )

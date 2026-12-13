@@ -3,6 +3,7 @@ import * as Node from './node.js'
 import type { ForeignImplementation, ForeignImplementations } from './ops/eval.js'
 import {
   genericHead,
+  genericOf,
   type AnyGenericOperation,
   type AnyOperation,
   type Operation,
@@ -80,7 +81,7 @@ export interface Implementation<O extends Implementable = Implementable> {
  * the id and version every instantiation shares. A function `define` did not
  * make is refused, naming `caller`.
  */
-export const namedBy = (op: Implementable, caller: string): Node.ForeignOperation => {
+export const namedBy = (op: Identified, caller: string): Node.ForeignOperation => {
   if ('descriptor' in op) return op
   const head = genericHead(op)
   if (head === undefined) {
@@ -90,6 +91,34 @@ export const namedBy = (op: Implementable, caller: string): Node.ForeignOperatio
   }
   return { descriptor: head }
 }
+
+/**
+ * What a table of implementation identities names (`foreignIdentities`,
+ * `loweringIdentities`): an operation, or a generic operation, whose one
+ * implementation serves every instantiation.
+ */
+export type Identified = Node.ForeignOperation | AnyGenericOperation
+
+/**
+ * The entries of `[operation, identity]` pairs by `id@version`. An
+ * instantiation of a generic operation is refused, naming `table`: the
+ * identity is its generic's, which every instantiation shares.
+ */
+export const identityTable = <V>(
+  pairs: ReadonlyArray<readonly [Identified, V]>,
+  table: string,
+): ReadonlyMap<string, V> =>
+  Node.foreignTable(
+    pairs.map(([op, value]) => {
+      if ('descriptor' in op && genericOf(op.descriptor) !== undefined) {
+        throw new Error(
+          `[metakit] ${table}: ${Node.foreignName(op.descriptor)} is given as one instantiation; give the generic operation, whose implementation serves every instantiation.`,
+        )
+      }
+      return [namedBy(op, table), value] as const
+    }),
+    table,
+  )
 
 /** The `id@version` an operation or a generic operation is bound under (`namedBy`). */
 export const bindingKey = (op: Implementable, caller: string): string =>

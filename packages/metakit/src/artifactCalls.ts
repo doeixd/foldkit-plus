@@ -14,6 +14,7 @@ import {
 } from './artifactTable.js'
 import { digest, domains, Unhashable, type Digest } from './hash.js'
 import * as Node from './node.js'
+import { genericOf } from './operationDefine.js'
 import type { AnyDerivedOperation } from './operationDerived.js'
 import { interfaceOfAst, interfaceOfRead } from './schemaInterface.js'
 
@@ -162,6 +163,33 @@ const signatureDigest = (
     Effect.flatMap(payload => digest(domains.signature, payload)),
     Effect.tap(hash => Effect.sync(() => signatureHashes.set(op, hash))),
   )
+}
+
+// state: a name for each instantiation with a Schema that has no interface, unique to its descriptor in this process.
+const unnamedInstantiations = new WeakMap<Node.ForeignOp, string>()
+// state: how many names `unnamedInstantiations` has given, so none is given twice.
+let unnamedCount = 0
+
+/**
+ * The name evidence about `op` is kept under. An operation declared at fixed
+ * Schemas is named by `id@version`. An instantiation of a generic operation
+ * adds its signature hash, since a law can hold at one instantiation and fail
+ * at another; where one of its Schemas has no interface, the name is unique to
+ * the descriptor in this process, so only a check of that descriptor closes it.
+ */
+export const instantiationName = (op: Node.ForeignOp): string => {
+  const name = Node.foreignName(op)
+  if (genericOf(op) === undefined || op.args === undefined) return name
+  return Option.match(Effect.runSync(Effect.option(signatureDigest(op, op.args))), {
+    onSome: hash => `${name}#${hash}`,
+    onNone: () => {
+      const known = unnamedInstantiations.get(op)
+      if (known !== undefined) return known
+      const local = `${name}#local-${(unnamedCount += 1)}`
+      unnamedInstantiations.set(op, local)
+      return local
+    },
+  })
 }
 
 /**
