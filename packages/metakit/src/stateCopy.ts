@@ -304,7 +304,16 @@ const typedProto: object = Object.getPrototypeOf(Uint8Array.prototype)
 const typedSlice = (typedProto as { readonly slice: (this: object) => object }).slice
 const regexpSource = getter(RegExp.prototype, 'source')
 const regexpFlags = getter(RegExp.prototype, 'flags')
-const urlHref = typeof URL === 'function' ? getter(URL.prototype, 'href') : undefined
+// A host's `URL` may be a library's (jsdom's) with no accessor `href` on its
+// prototype; reading one then would throw at load in every page that imports
+// MetaKit, so such a `URL` simply has no copier and is refused at its place.
+const urlHref =
+  typeof URL === 'function'
+    ? // cast: a built-in accessor of the platform, read once at load
+      (Object.getOwnPropertyDescriptor(URL.prototype, 'href')?.get as
+        | ((this: object) => unknown)
+        | undefined)
+    : undefined
 
 /**
  * A built-in a state may hold, rebuilt from what was read of it once by the
