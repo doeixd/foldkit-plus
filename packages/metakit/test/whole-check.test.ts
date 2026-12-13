@@ -184,7 +184,7 @@ describe('decoded form, under the member Effect accepted', () => {
 
   it('refuses a keyed row with a hidden field at its key, not its position', () => {
     const List = Arr.keyed(Schema.Struct({ id: Int, qty: Int }), row => row.id)
-    const hiddenQty = Object.defineProperty({ id: 99 }, 'qty', { value: 1 })
+    const hiddenQty = Object.defineProperty({ id: 99, qty: 1 }, 'qty', { enumerable: false })
     const rows = Keyed.make(List, [{ id: 1, qty: 1 }, hiddenQty])
     expect(Schema.is(List)(rows)).toBe(true)
     expect(invalidAt(Schema.Struct({ rows: List }), { rows })).toEqual([
