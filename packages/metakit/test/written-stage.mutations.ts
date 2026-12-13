@@ -1,7 +1,59 @@
-/** W12 item 66 (a): mutations of the whole-check oracle and the `Written` stage, each killed by a test of the item. */
+/** W12 item 66 (a): mutations of the whole-check oracle, the `Written` stage and the readers that match it, each killed by a test of the item. */
 const oracle = ['packages/metakit/test/whole-check.test.ts']
+const stage = ['packages/metakit/test/written-stage.test.ts']
+const readers = ['packages/metakit/test/written-readers.test.ts']
+const sql = ['packages/metakit/test/sql-refusal-kept.test.ts']
 
 export default [
+  {
+    name: 'delete the stage',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: 'written.refusal(nextState, transition.writes),',
+        replace: 'Option.none<Refused>(),',
+      },
+    ],
+    tests: stage,
+  },
+  {
+    name: 'skip a carried occurrence',
+    edits: [{ file: '../src/transitionAssemble.ts', find: '    ...parts.carried,\n', replace: '' }],
+    tests: stage,
+  },
+  {
+    name: 'tell onWrite of a write before the stage passes',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: 'notices.push([write, nextState, written.success])',
+        replace: 'onWrite(write, nextState, written.success)',
+      },
+    ],
+    tests: stage,
+  },
+  {
+    name: 'check the input by its recorded check, without decoded form',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: '  if (Option.isSome(whole)) {\n    const checked = whole.value(value)',
+        replace: '  if (Option.isSome(whole) && false) {\n    const checked = whole.value(value)',
+      },
+    ],
+    tests: stage,
+  },
+  {
+    name: 'blame the selection where a write inside the place reaches it',
+    edits: [
+      {
+        file: '../src/writtenStage.ts',
+        find: 'targets.find(([, stored]) => startsWith(stored, place))',
+        replace: 'undefined',
+      },
+    ],
+    tests: stage,
+  },
   {
     name: 'switch union member on a representation failure',
     edits: [
@@ -19,7 +71,7 @@ export default [
       {
         file: '../src/wholeCheck.ts',
         find: '    return Result.fail(WholeFailure.Unavailable())\n  }\n  const failed',
-        replace: '    return invalid(place)\n  }\n  const failed',
+        replace: '    return invalid([])\n  }\n  const failed',
       },
     ],
     tests: oracle,
@@ -40,7 +92,7 @@ export default [
     edits: [
       {
         file: '../src/wholeCheck.ts',
-        find: '    const parsed = parseAt(fields.value, value, place)\n',
+        find: '    const parsed = parse(fields.value, value)\n',
         replace: '    const parsed: Outcome = passed\n',
       },
     ],
@@ -96,5 +148,45 @@ export default [
       },
     ],
     tests: oracle,
+  },
+  {
+    name: 'skip what a Redacted hides',
+    edits: [
+      {
+        file: '../src/wholeCheck.ts',
+        find: 'return Redacted.isRedacted(value) ? walk(hidden.value, Redacted.value(value)) : invalid([])',
+        replace: 'return passed',
+      },
+    ],
+    tests: readers,
+  },
+  {
+    name: 'the lowered step skips the whole check',
+    edits: [
+      {
+        file: '../src/loweredWritten.ts',
+        find: '    const found = wholeAt(check, held.value)',
+        replace: '    const found: ReadonlyArray<Segment> | undefined = undefined',
+      },
+    ],
+    tests: readers,
+  },
+  {
+    name: 'an update leaves out the Written screen',
+    edits: [
+      { file: '../src/sqlStatements.ts', find: '  refusals.push(screen.success)\n', replace: '' },
+    ],
+    tests: sql,
+  },
+  {
+    name: 'a keyed update ignores a check above its columns',
+    edits: [
+      {
+        file: '../src/sqlKeyed.ts',
+        find: 'Option.exists(transition.stateSchema, schema => checkedAboveColumns(schema.ast, target[0]!))',
+        replace: 'false',
+      },
+    ],
+    tests: readers,
   },
 ]

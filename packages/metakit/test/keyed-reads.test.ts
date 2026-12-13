@@ -2,8 +2,12 @@ import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Num, Ord, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
+import { unchecked } from './support/unchecked.js'
 
-// Gate G1: a write of one row by its key reads no other row, not even its key.
+// Gate G1: a write of one row by its key reads no other row, not even its key, as it evaluates.
+// The step's whole check (W12 item 66 (a)) reads every row, which row 225 C moves to part (b):
+// the reads are counted on the step without it (`unchecked`), and the counted rows, whose fields
+// are getters decoded form refuses, are never checked.
 const Line = Schema.Struct({
   id: Schema.String,
   price: Schema.Int,
@@ -86,10 +90,10 @@ describe('a keyed write reads one row (gate G1)', () => {
   const id = `id${pinned}`
 
   it.each([
-    ['SetQty', ({ state }: Counted) => Transition.step(SetQty, state, { id, qty: 7 })],
-    ['Add', ({ state }: Counted) => Transition.step(Add, state, { id })],
-    ['Restock', ({ state }: Counted) => Transition.step(Restock, state, { id })],
-    ['Remove', ({ state }: Counted) => Transition.step(Remove, state, { id })],
+    ['SetQty', ({ state }: Counted) => Transition.step(unchecked(SetQty), state, { id, qty: 7 })],
+    ['Add', ({ state }: Counted) => Transition.step(unchecked(Add), state, { id })],
+    ['Restock', ({ state }: Counted) => Transition.step(unchecked(Restock), state, { id })],
+    ['Remove', ({ state }: Counted) => Transition.step(unchecked(Remove), state, { id })],
   ] as const)('%s reads the fields of the row at its key and of no other', (_, step) => {
     const held = counted(n)
     expect(Result.isSuccess(step(held))).toBe(true)
@@ -99,19 +103,29 @@ describe('a keyed write reads one row (gate G1)', () => {
 
   it('Insert of a new key reads no row, and of a held key reads only that row', () => {
     const { state, reads } = counted(n)
-    const fresh = Transition.step(Insert, state, { id: 'new', price: 1, qty: 1, stock: 1 })
+    const fresh = Transition.step(unchecked(Insert), state, {
+      id: 'new',
+      price: 1,
+      qty: 1,
+      stock: 1,
+    })
     expect(Result.isSuccess(fresh)).toBe(true)
     expect([...reads.keys()]).toEqual([])
-    const held = Transition.step(Insert, state, { id: `id${pinned}`, price: 1, qty: 1, stock: 1 })
+    const held = Transition.step(unchecked(Insert), state, {
+      id: `id${pinned}`,
+      price: 1,
+      qty: 1,
+      stock: 1,
+    })
     expect(Result.getOrThrow(held).state).toBe(state)
     expect([...reads.keys()].filter(index => index !== pinned)).toEqual([])
   })
 
   it('a write by a key no row holds reads no row', () => {
     const { state, reads } = counted(n)
-    expect(Result.getOrThrow(Transition.step(SetQty, state, { id: 'absent', qty: 7 })).state).toBe(
-      state,
-    )
+    expect(
+      Result.getOrThrow(Transition.step(unchecked(SetQty), state, { id: 'absent', qty: 7 })).state,
+    ).toBe(state)
     expect([...reads.keys()]).toEqual([])
   })
 })

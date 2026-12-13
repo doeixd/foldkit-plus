@@ -31,6 +31,7 @@ import * as Policy from '../src/policy.js'
 import * as Prove from '../src/prove.js'
 import { schemaFingerprint } from '../src/schemaInterface.js'
 import { transitionHashes } from '../src/transitionHash.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const opts: Prove.ProveOptions = { timeoutMs: 10_000 }
 const run = Effect.runPromise
@@ -111,8 +112,7 @@ describe('a conditional whose condition may be null', () => {
       when: ({ state }) => Opt.isNone(state.n),
       apply: ({ state }) => [Transition.set(state.c, asNumber(Num.add(Num.abs(state.n), 1)))],
     })
-    const stepped = Result.getOrThrow(Transition.step(reset, { n: null, c: 0 }, undefined))
-    expect(Schema.is(State)(stepped.state)).toBe(false)
+    expect(refusedInvalid(Transition.step(reset, { n: null, c: 0 }, undefined))).toBe(true)
     expect(Verdict.isTrue(Abstract.checkTransition(State, reset))).toBe(false)
     expect(Verdict.isTrue(await run(Prove.transition(State, reset, opts)))).toBe(false)
     const report = await run(

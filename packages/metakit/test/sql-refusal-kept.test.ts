@@ -23,6 +23,7 @@ import * as Operation from '@doeixd/metakit/operation'
 import * as OperationSql from '@doeixd/metakit/operation/sql'
 import * as Sql from '@doeixd/metakit/sql'
 import { expectRefusedNode } from './support/refusal.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
 const dialects = ['postgres', 'sqlite'] as const
@@ -174,6 +175,85 @@ describe('an UPDATE leaves the row of a refused step as it was', () => {
             params: [7, true],
           }
         : { text: 'UPDATE "rows" SET "r" = "a", "b" = CAST(? AS INTEGER) WHERE ?', params: [7, 1] },
+    )
+  })
+})
+
+describe('an UPDATE leaves unwritten a row the step would leave invalid (W12 item 66)', () => {
+  // `b` and `r` take only 0 to 9, which every seed's (0 and 5) holds; `a` holds more.
+  const digit = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9 }))
+  const Small = Schema.Struct({
+    id: Schema.String,
+    a: Schema.NullOr(Schema.Int),
+    b: Schema.NullOr(digit),
+    r: digit,
+  })
+  type Step = Transition.Transition<typeof Small.Type, {}, unknown>
+  /** The seeds as `Small` reads them: each `r` is 5, as `reset` writes it. */
+  const small: ReadonlyArray<typeof Small.Type> = seeds.map(seed => ({ ...seed, r: 5 }))
+  const cases: ReadonlyArray<readonly [string, Step, ReadonlyArray<boolean>]> = [
+    [
+      // max is past 9, so refused; three fits, and none's null `b` takes.
+      'a read whose own check does not bound it',
+      Transition.make({
+        state: Small,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.set(state.b, state.a)],
+      }),
+      [true, false, false],
+    ],
+    [
+      'a literal past the bound',
+      Transition.make({
+        state: Small,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.set(state.r, 12)],
+      }),
+      [true, true, true],
+    ],
+    [
+      'arithmetic past the bound',
+      Transition.make({
+        state: Small,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.set(state.r, Num.add(state.r, 5))],
+      }),
+      [true, true, true],
+    ],
+    [
+      'arithmetic within it',
+      Transition.make({
+        state: Small,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.set(state.r, Num.add(state.r, 4))],
+      }),
+      [false, false, false],
+    ],
+  ]
+
+  it('the step refuses as Invalid where the case says, and nowhere else', () => {
+    for (const [, transition, refused] of cases) {
+      expect(small.map(seed => refusedInvalid(Transition.run(transition, seed, {})))).toEqual(
+        refused,
+      )
+      expect(small.map(seed => Result.isFailure(Transition.run(transition, seed, {})))).toEqual(
+        refused,
+      )
+    }
+  })
+
+  it.each(
+    dialects.flatMap(dialect =>
+      cases.map(([name, transition]) => [dialect, name, transition] as const),
+    ),
+  )('%s, %s', async (dialect, _, transition) => {
+    await reset(dialect)
+    const update = Result.getOrThrow(Sql.toUpdate('rows', transition, {}, { dialect }))
+    await run(dialect, update.text, update.params)
+    expect(await table(dialect)).toEqual(
+      small
+        .map(seed => Result.getOrElse(Transition.run(transition, seed, {}), () => seed))
+        .sort((x, y) => x.id.localeCompare(y.id)),
     )
   })
 })

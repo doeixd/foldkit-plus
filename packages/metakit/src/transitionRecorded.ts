@@ -1,18 +1,20 @@
 /**
  * A `Transition` from parts whose records are already worked out: the check
- * of its input and supplied values (`accepts`) and what the state must hold
- * for each write to go (`variant`). `assemble` (`transitionAssemble.ts`)
+ * of its input and supplied values (`accepts`), the whole checks its Schemas
+ * owe (`keeps`) and what the state must hold for each write to go (`variant`). `assemble` (`transitionAssemble.ts`)
  * works the records out from the Schemas and builds through this; a trusted
  * loader (`Interpreter.load`) builds through it from a definition's records,
  * so the page that loads holds no Schema reader.
  */
-import { type Option, Pipeable, type Schema } from 'effect'
+import { Option, Pipeable, type Schema } from 'effect'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import type {
   Accepts,
   EmitSpec,
+  Keeps,
   NoSupplied,
+  Owner,
   Transition,
   TransitionEnv,
   TransitionPostEnv,
@@ -25,6 +27,7 @@ export interface TransitionParts<State, Input, Supplied = NoSupplied, InputServi
   readonly stateSchema: Option.Option<Schema.Codec<State, unknown, unknown, unknown>>
   readonly inputSchema: Option.Option<Schema.Codec<Input, unknown, InputServices, InputServices>>
   readonly suppliedSchema: Option.Option<Schema.Codec<Supplied, unknown, unknown, unknown>>
+  readonly carried: ReadonlyArray<Owner>
   readonly when: ExprType<TransitionEnv<State, Input, Supplied>, boolean | null>
   readonly writes: ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>
   readonly emits: ReadonlyArray<EmitSpec>
@@ -66,7 +69,15 @@ export interface RecordedParts<
   InputServices = unknown,
 > extends Omit<TransitionParts<State, Input, Supplied, InputServices>, 'writes'> {
   readonly accepts: Accepts
+  readonly keeps: Keeps
   readonly writes: ReadonlyArray<TransitionWrite<State, Input, unknown, Supplied>>
+}
+
+/** The whole checks of a transition built from records alone, which holds no Schema to check by. */
+export const keepsNone: Keeps = {
+  input: Option.none(),
+  supplied: Option.none(),
+  written: Option.none(),
 }
 
 /**

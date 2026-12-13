@@ -6,6 +6,7 @@
  * imports nothing of Effect's Schema.
  */
 import { Data, Option } from 'effect'
+import { holds, listPlaces, obeys } from './loweredRules.js'
 import { isHeldList } from './pathStore.js'
 
 /**
@@ -100,10 +101,16 @@ export interface OptionOf<Test> {
   readonly value: CheckOf<Test>
 }
 
+/** A set declared with `Sets.of`: a JavaScript `Set` each of whose elements `element` admits. */
+export interface SetOf<Test> {
+  readonly _tag: 'Set'
+  readonly element: CheckOf<Test>
+}
+
 /**
  * What the vocabulary cannot state (a filter with no identity, a class, a
- * declaration other than `Option`, a recursive Schema): the test `Schema.is`
- * made when the transition was built. A function cannot cross the wire, so a
+ * declaration other than `Option`, a keyed list or a declared set, a
+ * recursive Schema): the test `Schema.is` made when the transition was built. A function cannot cross the wire, so a
  * check holding one has no `PortableCheck` form.
  */
 export interface Tested<Test> {
@@ -121,6 +128,7 @@ export type CheckOf<Test> =
   | ListOf<Test>
   | UnionOf<Test>
   | OptionOf<Test>
+  | SetOf<Test>
   | Tested<Test>
 
 interface CheckDefinition extends Data.TaggedEnum.WithGenerics<1> {
@@ -138,72 +146,14 @@ export type Check = CheckOf<TestFn>
 /** A check of plain data only, with no test function: the form a trusted bundle can carry. */
 export type PortableCheck = CheckOf<never>
 
-const patterns = new WeakMap<Rule, RegExp>() // state: one compiled RegExp per Pattern rule, weakly held; a second copy only compiles its own
-
-const patternOf = (rule: Extract<Rule, { readonly _tag: 'Pattern' }>): RegExp => {
-  let compiled = patterns.get(rule)
-  if (compiled === undefined) {
-    compiled = new RegExp(rule.source, rule.flags)
-    patterns.set(rule, compiled)
-  }
-  return compiled
-}
-
-/** `value` against `bound` as Effect's `Order.Number` orders them, NaN below every number: -1, 0 or 1. */
-const order = (value: number, bound: number): number =>
-  value === bound ? 0 : Number.isNaN(value) || value < bound ? -1 : 1
-
-// The step's hot path holds its cases at module level, so a test allocates nothing: `$match` would build its cases per call.
-const obeysCases: {
-  readonly [Tag in Rule['_tag']]: (
-    rule: Extract<Rule, { readonly _tag: Tag }>,
-    value: unknown,
-  ) => boolean
-} = {
-  Finite: (_, value) => Number.isFinite(value),
-  Int: (_, value) => Number.isSafeInteger(value),
-  Min: (rule, value) =>
-    rule.exclusive
-      ? order(value as number, rule.bound) === 1
-      : order(value as number, rule.bound) !== -1,
-  Max: (rule, value) =>
-    rule.exclusive
-      ? order(value as number, rule.bound) === -1
-      : order(value as number, rule.bound) !== 1,
-  MinLength: (rule, value) => (value as { readonly length: number }).length >= rule.length,
-  MaxLength: (rule, value) => (value as { readonly length: number }).length <= rule.length,
-  Pattern: (rule, value) => {
-    const pattern = patternOf(rule)
-    pattern.lastIndex = 0
-    return pattern.test(value as string)
-  },
-  NoNul: (_, value) => !(value as string).includes('\u0000'),
-}
-
-const obeys = (rule: Rule, value: unknown): boolean =>
-  (obeysCases[rule._tag] as (rule: Rule, value: unknown) => boolean)(rule, value)
-
-// Effect reads a field named after a member of `Object.prototype` only as an own property.
-const prototypeKeys: ReadonlySet<PropertyKey> = new Set<PropertyKey>(
-  Reflect.ownKeys(Object.prototype),
-).add('__proto__') // state: a fixed set read once, never written
-
-const holds = (record: object, name: string): boolean =>
-  prototypeKeys.has(name) ? Object.hasOwn(record, name) : name in record
-
-/** A list's elements as Effect's parser walks them: fixed elements, then `rest[0]` between, then `rest`'s others last; a place past the end refuses unless optional. */
+/** A list's elements as Effect's parser walks them (`listPlaces`); a place past the end refuses unless optional. */
 const admitsList = (check: ListOf<TestFn>, value: ReadonlyArray<unknown>): boolean => {
   const { elements, rest } = check
   const length = value.length
   if (rest.length === 0 && length > elements.length) return false
-  const tail = Math.max(0, rest.length - 1)
-  const tailFrom = Math.max(elements.length, length - tail)
-  const end = rest.length === 0 ? elements.length : Math.max(length, elements.length + tail)
-  for (let index = 0; index < end; index++) {
-    const place: ElementOf<TestFn> =
-      index < elements.length
-        ? elements[index]!
-        : { check: rest[index >= tailFrom ? index - tailFrom + 1 : 0]!, optional: false }
+  const places = listPlaces(elements, rest, length)
+  for (let index = 0; index < places.end; index++) {
+    const place = places.at(index)
     if (index >= length) {
       if (place.optional) continue
       return false
@@ -247,6 +197,11 @@ const admitters: Admitters = {
   Union: (check, value) => check.members.some(member => admits(member, value)),
   Option: (check, value) =>
     Option.isOption(value) && (Option.isNone(value) || admits(check.value, value.value)),
+  Set: (check, value) => {
+    if (!(value instanceof Set)) return false
+    for (const element of value) if (!admits(check.element, element)) return false
+    return true
+  },
   Tested: (check, value) => check.test(value),
 }
 
@@ -271,6 +226,7 @@ export const portableCheck = (check: Check): Option.Option<PortableCheck> => {
         elements.every(element => portable(element.check)) && rest.every(portable),
       Union: ({ members }) => members.every(portable),
       Option: ({ value }) => portable(value),
+      Set: ({ element }) => portable(element),
       Tested: () => false,
     })
   // cast: a check that holds no Tested anywhere is a CheckOf<never>, which `portable` has walked

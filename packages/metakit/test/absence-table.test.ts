@@ -70,7 +70,17 @@ const cases: Readonly<Record<string, Case>> = {
       ],
       writes: () => [
         ['absent', Transition.run(Write, {}, { x: null }), Result.succeed({})],
-        ['held', Transition.run(Write, { k: 3 }, { x: null }), Result.succeed({ k: null })],
+        // Refused where held: `{ k: null }` is no value of the Schema, so the step's check refuses it.
+        [
+          'held',
+          Result.mapError(Transition.run(Write, { k: 3 }, { x: null }), refused => refused.why),
+          Result.fail(
+            Transition.Why.Invalid({
+              origin: Transition.Origin.Write({ target: ['k'] }),
+              at: [Path.Segment.Field({ name: 'k' })],
+            }),
+          ),
+        ],
       ],
     }
   })(),

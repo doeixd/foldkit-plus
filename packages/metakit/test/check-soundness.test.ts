@@ -14,6 +14,7 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
+import { refusedInvalid } from './support/refusedInvalid.js'
 import { under } from './support/witness.js'
 
 const Even = Schema.makeFilter((n: number) => n % 2 === 0, { expected: 'an even number' })
@@ -410,8 +411,8 @@ describe('a constant the result or the field refuses', () => {
       expect(verdict._tag).toBe('False')
       const witness = Verdict.isFalse(verdict) ? Option.getOrUndefined(verdict.witness) : undefined
       const before = admitted(BranchState, under(witness ?? {}, 'state'))
-      const stepped = Transition.run(transition, before, {})
-      expect(Result.isSuccess(stepped) && !Schema.is(BranchState)(stepped.success)).toBe(true)
+      const stepped = Transition.step(transition, before, {})
+      expect(refusedInvalid(stepped)).toBe(true)
     },
     30_000,
   )

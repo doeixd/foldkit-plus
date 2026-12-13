@@ -10,6 +10,7 @@ import { Bool, Opt, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
+import { refusedInvalid } from './support/refusedInvalid.js'
 import { under } from './support/witness.js'
 
 const Positive = Schema.Int.check(Schema.isGreaterThan(0))
@@ -40,14 +41,15 @@ const refutedWithReplay = async <S extends Schema.Top, I extends Schema.Top>(
   expect(witness).toBeDefined()
   const before = admitted(schema, under(witness ?? {}, 'state'))
   const input = admitted(inputSchema, under(witness ?? {}, 'input'))
-  const stepped = Transition.run(transition, before, input)
-  expect(Result.isSuccess(stepped) && !Schema.is(schema)(stepped.success)).toBe(true)
+  const stepped = Transition.step(transition, before, input)
+  expect(refusedInvalid(stepped)).toBe(true)
   return { before, input }
 }
 
 describe('null written onto an optional key', () => {
-  it('the reference keeps a null written onto a held key and leaves an absent one out', () => {
-    expect(Transition.run(Copy, { o: 5 }, { x: null })).toEqual(Result.succeed({ o: null }))
+  // The step checks the state it leaves (W12 item 66): `{ o: null }` is no value of the Schema.
+  it('the reference refuses a null written onto a held key and leaves an absent one out', () => {
+    expect(refusedInvalid(Transition.step(Copy, { o: 5 }, { x: null }))).toBe(true)
     expect(Transition.run(Copy, {}, { x: null })).toEqual(Result.succeed({}))
   })
 
@@ -116,7 +118,7 @@ describe('null written onto an optional key', () => {
     const verdict = await Effect.runPromise(Prove.transition(State, writeNull('either')))
     const witness = Verdict.isFalse(verdict) ? Option.getOrUndefined(verdict.witness) : undefined
     const before = admitted(State, under(witness ?? {}, 'state'))
-    expect(Transition.run(writeNull('either'), before, {})).toEqual(Result.succeed({ o: null }))
+    expect(refusedInvalid(Transition.step(writeNull('either'), before, {}))).toBe(true)
   }, 30_000)
 
   it('Prove.transition refutes it onto a key that reads null but holds undefined (Schema.optional)', async () => {
@@ -127,7 +129,7 @@ describe('null written onto an optional key', () => {
       when: ({ state }) => Opt.isNone(state.o),
       apply: ({ state, input }) => [Transition.set(state.o, input.x)],
     })
-    expect(Transition.run(copy, { o: undefined }, { x: null })).toEqual(Result.succeed({ o: null }))
+    expect(refusedInvalid(Transition.step(copy, { o: undefined }, { x: null }))).toBe(true)
     const { before } = await refutedWithReplay(Undefinable, copy, Input)
     expect(before).toEqual({ o: undefined })
   }, 30_000)

@@ -1,5 +1,5 @@
 // What `lowered-step-time.test.ts` bundles and runs with `node`: the median time
-// of one step of a keyed cart's writes at 1,000 and 100,000 rows, in
+// of one step of a keyed cart's writes at two sizes (`support/stepTime.ts`), in
 // microseconds, as JSON on stdout, for the step `Compile` printed (imported from
 // a file, as a page imports it, with the runtime bundled at the path given as
 // the first argument) and for `Transition.step` on `Keyed` state. Not a test file itself.
@@ -11,6 +11,7 @@ import * as Compile from '../src/compile.js'
 import * as Keyed from '../src/keyed.js'
 import * as Machine from '../src/machine.js'
 import type * as Lowered from '../src/lowered.js'
+import { growth, growthRounds, sizes } from './support/stepTime.js'
 
 const [runtime, folder] = process.argv.slice(2) as [string, string]
 
@@ -55,16 +56,18 @@ const { keyed }: typeof Lowered = await import(pathToFileURL(runtime).href)
 
 const median = (xs: ReadonlyArray<number>): number => [...xs].sort((a, b) => a - b)[xs.length >> 1]!
 
-/** The median of 21 rounds of 200 steps after 500 to warm up; `round` starts each round's state. */
+const { warm, count, steps } = growth ? growthRounds : { warm: 500, count: 21, steps: 200 }
+
+/** The median of `count` rounds of `steps` steps after `warm` to warm up; `round` starts each round's state. */
 const timed = (run: (i: number) => void, round: () => void = () => {}): number => {
   round()
-  for (let i = 0; i < 500; i++) run(i)
+  for (let i = 0; i < warm; i++) run(i)
   const rounds: Array<number> = []
-  for (let r = 0; r < 21; r++) {
+  for (let r = 0; r < count; r++) {
     round()
     const start = process.hrtime.bigint()
-    for (let i = 0; i < 200; i++) run(1_000 + r * 200 + i)
-    rounds.push(Number(process.hrtime.bigint() - start) / 1000 / 200)
+    for (let i = 0; i < steps; i++) run(1_000 + r * steps + i)
+    rounds.push(Number(process.hrtime.bigint() - start) / 1000 / steps)
   }
   return median(rounds)
 }
@@ -102,7 +105,7 @@ const cases = (
 }
 
 const out: Record<string, Record<string, Record<string, number>>> = { lowered: {}, interpreted: {} }
-for (const n of [1_000, 100_000]) {
+for (const n of sizes) {
   const rows = Array.from({ length: n }, (_, i) => ({
     id: `id${i}`,
     name: `item ${i}`,

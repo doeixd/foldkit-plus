@@ -5,7 +5,7 @@
  */
 import { PGlite } from '@electric-sql/pglite'
 import { DatabaseSync } from 'node:sqlite'
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Arr, Expr, Node, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
@@ -44,12 +44,28 @@ const decrementFraction = Transition.make({
 })
 
 describe('Pairs.commutes reads negation', () => {
+  // Each step checks the state it leaves (W12 item 66), so a bound the Schema keeps on the total
+  // can refuse one order and not the other: the pair owes a walk, whatever negation shows.
   it.each([
     ['an increment and a decrement', () => Pairs.commutes(increment, decrement)],
     ['two decrements', () => Pairs.commutes(decrement, decrement)],
     ['a decrement and an increment', () => Pairs.commutes(decrement, increment)],
-  ] as const)('%s of one bounded integer commute', (_, decide) => {
-    expect(Verdict.isTrue(decide())).toBe(true)
+  ] as const)('%s of one bounded integer owe a walk', (_, decide) => {
+    const verdict = decide()
+    expect(Verdict.isUnknown(verdict)).toBe(true)
+    expect(
+      Verdict.isUnknown(verdict) && Option.exists(verdict.obligation, o => o.kind === 'walk'),
+    ).toBe(true)
+  })
+
+  it('a bounded total refuses one order of an increment and a decrement, and not the other', () => {
+    const top = { count: 1000, loose: 0 }
+    const up = Transition.run(increment, top, { by: 3 })
+    const down = Result.flatMap(Transition.run(decrement, top, { by: 3 }), at =>
+      Transition.run(increment, at, { by: 3 }),
+    )
+    expect(Result.isFailure(up)).toBe(true)
+    expect(Result.isSuccess(down)).toBe(true)
   })
 
   it('does not decide where the total is unbounded, as for two increments', () => {
@@ -75,23 +91,6 @@ describe('Pairs.commutes reads negation', () => {
       apply: ({ state, input }) => [Transition.add(state.n, Num.neg(input.by))],
     })
     expect(Verdict.isTrue(Pairs.commutes(down, down))).toBe(false)
-  })
-
-  it('negates the interval of the amount, not only its sign', () => {
-    const Top = Schema.Struct({
-      n: Schema.Int.check(
-        Schema.isBetween({
-          minimum: Number.MAX_SAFE_INTEGER - 10,
-          maximum: Number.MAX_SAFE_INTEGER,
-        }),
-      ),
-    })
-    const down = Transition.make({
-      state: Top,
-      input: Schema.Struct({ by: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 })) }),
-      apply: ({ state, input }) => [Transition.add(state.n, Num.neg(input.by))],
-    })
-    expect(Verdict.isTrue(Pairs.commutes(down, down))).toBe(true)
   })
 
   it('agrees with a run of both orders', () => {

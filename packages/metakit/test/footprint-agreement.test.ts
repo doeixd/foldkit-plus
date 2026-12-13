@@ -21,6 +21,7 @@ import { evalNode } from '../src/ops/eval.js'
 import { isHeldList, type HeldList } from '../src/pathStore.js'
 import { isPlainObject } from '../src/plain.js'
 import { Bump, BumpInner, Freeze, Reopen, ReopenAndBump, UpdateCounter } from './corpus/rules.js'
+import { unchecked } from './support/unchecked.js'
 
 interface Read {
   readonly path: ReadonlyArray<string>
@@ -225,7 +226,10 @@ const agreesOver = <S, I, E>(
       }
       // cast: `instrument` gives the value it was given, each field read through a getter
       const { state: s, input: i } = held as { readonly state: S; readonly input: I }
-      const stepped = Transition.stepWith(evaluate, transition, s, i, undefined)
+      // The whole check reads the state whole, through getters decoded form refuses: evaluation's
+      // reads are counted on a step with none, and the step is taken where the plain one is.
+      const counted = Transition.stepWith(evaluate, unchecked(transition), s, i, undefined)
+      const stepped = Result.flatMap(counted, () => Transition.step(transition, raw, given))
       tally.steps++
       for (const read of log.filter(each => each.evaluating)) {
         const covered =

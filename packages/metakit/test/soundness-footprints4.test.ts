@@ -433,6 +433,13 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
     Schema.Record(Schema.String, Items),
   ])
 
+  // One Schema for a field and the input written to it: each step checks the state it leaves
+  // (W12 item 66), and `Pairs.commutes` knows a value passes that check where it was read
+  // from a field of the very Schema it is written under.
+  const PlainDict = Schema.Record(Schema.String, Schema.Array(Item))
+  const OptIntDict = Schema.Record(Schema.String, Schema.Option(Schema.Int))
+  const SetDict = Schema.Record(Schema.String, Sets.of(Schema.Int))
+
   const Row = Schema.Struct({
     id: Text.wellFormed,
     flag: Schema.Boolean,
@@ -445,9 +452,9 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
     varDict: DictVariant,
     restStruct: StructWithRestItems,
     nestedItems: NestedItems,
-    plainDict: Schema.Record(Schema.String, Schema.Array(Item)),
-    optIntDict: Schema.Record(Schema.String, Schema.Option(Schema.Int)),
-    setDict: Schema.Record(Schema.String, Sets.of(Schema.Int)),
+    plainDict: PlainDict,
+    optIntDict: OptIntDict,
+    setDict: SetDict,
     optItems: Schema.Option(Items),
   })
   const Rows = Arr.keyed(Row, r => r.id)
@@ -697,28 +704,35 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
     )
     expect(Result.isFailure(ab)).toBe(true)
     expect(Result.isSuccess(ba)).toBe(true)
-    expect(Verdict.isUnknown(Pairs.commutes(RenameUnion, RemoveOther))).toBe(true)
-    expect(Verdict.isTrue(Pairs.commutes(SetQtyUnion, RemoveOther))).toBe(true)
+    const reasonOf = (verdict: Verdict.Verdict<never>) =>
+      Verdict.isUnknown(verdict) ? verdict.reason : 'decided'
+    // The rename is caught by the key rule; a qty write is not. Each step checks the state it
+    // leaves (W12 item 66), and a union's choice of member reads the whole list, so the qty
+    // pair owes a walk too, for that check alone.
+    expect(reasonOf(Pairs.commutes(RenameUnion, RemoveOther))).toContain('do not decide')
+    expect(reasonOf(Pairs.commutes(SetQtyUnion, RemoveOther))).toBe(
+      'a check over "rows" reads what both write',
+    )
   })
 
   it('keeps Verdict.True for non-keyed Records (plain Array, Option, Sets.of) and matching Option(Keyed) paths', () => {
     const PatchPlainDict = Transition.make({
       state: State,
-      input: Schema.Struct({ d: Schema.Record(Schema.String, Schema.Array(Item)) }),
+      input: Schema.Struct({ d: PlainDict }),
       apply: ({ state, input }) => [
         Transition.patch(state.rows, 'x', () => ({ plainDict: input.d })),
       ],
     })
     const PatchOptIntDict = Transition.make({
       state: State,
-      input: Schema.Struct({ d: Schema.Record(Schema.String, Schema.Option(Schema.Int)) }),
+      input: Schema.Struct({ d: OptIntDict }),
       apply: ({ state, input }) => [
         Transition.patch(state.rows, 'x', () => ({ optIntDict: input.d })),
       ],
     })
     const PatchSetDict = Transition.make({
       state: State,
-      input: Schema.Struct({ d: Schema.Record(Schema.String, Sets.of(Schema.Int)) }),
+      input: Schema.Struct({ d: SetDict }),
       apply: ({ state, input }) => [
         Transition.patch(state.rows, 'x', () => ({ setDict: input.d })),
       ],

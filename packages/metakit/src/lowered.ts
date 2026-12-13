@@ -24,7 +24,9 @@ export {
   subject,
   unmatched,
   type Answer,
+  type Origin,
   type Outcome,
+  type Segment,
   type Why,
 } from './loweredBase.js'
 export {
@@ -80,6 +82,7 @@ export {
   type Plan,
 } from './loweredRows.js'
 export { isTable, type KeyedTable } from './keyedTable.js'
+export { decoded, written } from './loweredWritten.js'
 export {
   answerRefused,
   blocked,

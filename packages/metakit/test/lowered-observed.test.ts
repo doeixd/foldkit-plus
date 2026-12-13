@@ -906,6 +906,7 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
       'src/loweredBase.ts',
       'src/loweredObserved.ts',
       'src/loweredObservedTable.ts',
+      'src/loweredTable.ts',
     ])
   })
 })

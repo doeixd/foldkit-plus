@@ -201,6 +201,8 @@ const atGuard = (
         UnknownMessage: (): Guarded => 'holds',
         Evaluation: (): Guarded => 'holds',
         Unwritable: (): Guarded => 'holds',
+        Invalid: (): Guarded => 'holds',
+        Unavailable: (): Guarded => 'holds',
       }),
   })
 

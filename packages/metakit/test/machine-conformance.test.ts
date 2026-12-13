@@ -25,6 +25,7 @@ import {
 import { generateDayMachines } from './support/generateDayTransitions.js'
 import { declined, type Ceilings } from './support/declined.js'
 import { shapeCounts, shapes, type Shape } from './support/shapes.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 /**
  * Row 78's shapes the machines draw. Their state holds no list or day, so a
@@ -46,7 +47,10 @@ const breaks = <S, I>(g: GeneratedMachine<S, I>, arm: GeneratedArm<S, I>): boole
   g.states.some(state =>
     arm.inputs.some(input => {
       const stepped = Transition.run(arm.transition, state, input)
-      return Result.isSuccess(stepped) && !Schema.is(g.stateSchema)(stepped.success)
+      return (
+        refusedInvalid(stepped) ||
+        (Result.isSuccess(stepped) && !Schema.is(g.stateSchema)(stepped.success))
+      )
     }),
   )
 
@@ -77,6 +81,9 @@ const escape = <S, I>(g: GeneratedMachine<S, I>, proved: ReadonlyArray<Generated
       const input = pick(arm.inputs)
       taken.push(`${arm.tag} ${show(input)}`)
       const stepped = Transition.run(arm.transition, at, input)
+      if (refusedInvalid(stepped)) {
+        return Option.some(`from ${show(from)}, ${taken.join(', ')} breaks the Schema`)
+      }
       if (Result.isFailure(stepped)) continue
       if (!accepts(stepped.success)) {
         return Option.some(
@@ -99,6 +106,12 @@ const unreplayed = <S, I>(
   if (!Schema.is(g.stateSchema)(before)) return Option.some(`its state ${show(before)} is refused`)
   if (!Schema.is(arm.inputSchema)(input)) return Option.some(`its input ${show(input)} is refused`)
   const stepped = Transition.run(arm.transition, before, input)
+  // The step refuses the state its writes would leave, which the witness reports (W12 item 66).
+  if (refusedInvalid(stepped)) {
+    return Schema.is(g.stateSchema)(after)
+      ? Option.some(`the Schema accepts ${show(after)}`)
+      : Option.none()
+  }
   if (Result.isFailure(stepped)) return Option.some(`the step refuses: ${stepped.failure.reason}`)
   if (!sameValue(stepped.success, after)) {
     return Option.some(`the step writes ${show(stepped.success)}, not ${show(after)}`)
@@ -274,9 +287,7 @@ describe('the sweep found', () => {
         ),
       ],
     })
-    expect(Transition.run(Pick, { x: 0, lo: 0, o: 0 }, { i: Infinity })).toEqual(
-      Result.succeed({ x: 0, lo: 0, o: Infinity }),
-    )
+    expect(refusedInvalid(Transition.run(Pick, { x: 0, lo: 0, o: 0 }, { i: Infinity }))).toBe(true)
     expect((await Effect.runPromise(Prove.transition(State, Pick, options)))._tag).toBe('Unknown')
   }, 30_000)
 
@@ -297,9 +308,7 @@ describe('the sweep found', () => {
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.mix, Expr.lit('ab'))],
     })
-    expect(Transition.run(Copy, { n: 0.5, mix: 1 }, {})).toEqual(
-      Result.succeed({ n: 0.5, mix: 0.5 }),
-    )
+    expect(refusedInvalid(Transition.run(Copy, { n: 0.5, mix: 1 }, {}))).toBe(true)
     expect((await Effect.runPromise(Prove.transition(Mixed, Copy, options)))._tag).not.toBe('True')
     expect((await Effect.runPromise(Prove.transition(Mixed, Same, options)))._tag).toBe('True')
   }, 30_000)

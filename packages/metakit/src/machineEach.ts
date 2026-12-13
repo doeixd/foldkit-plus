@@ -384,6 +384,8 @@ const liftEachTransition = <Outer, Child, K extends string>(
     ),
     inputSchema,
     suppliedSchema: transition.suppliedSchema,
+    // The child's Schema applies at the rows it selects, not at a place of its own.
+    carried: [],
     when,
     writes,
     emits,

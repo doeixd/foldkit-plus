@@ -11,13 +11,16 @@
  * walked on the stored value: a union under the member Effect chose (a
  * representation failure never tries the next member), a `Schema.Class`
  * instance under its field struct as well as its instance test, a keyed list,
- * a declared set and an `Option` through what they hold.
+ * a declared set, a map's keys and values, an `Option` and a
+ * `Schema.Redacted` through what they hold.
  */
 import {
   Cause,
   Data,
   Exit,
   Option,
+  Predicate,
+  Redacted,
   Result,
   Schema,
   SchemaAST,
@@ -28,6 +31,7 @@ import { optionInner } from './absenceShape.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { Segment } from './storedPath.js'
+import { indexKeys, keyOfRow, positionAst, storedPathOf, unwrap } from './wholeCheckPath.js'
 
 /** Why a value failed an owner's whole check, `at` from the place the check ran. */
 export type WholeFailure = Data.TaggedEnum<{
@@ -43,6 +47,19 @@ const passed: Outcome = Result.void
 
 const invalid = (at: ReadonlyArray<Segment>): Outcome => Result.fail(WholeFailure.Invalid({ at }))
 
+/**
+ * `outcome` of a check one `segment` below: a failure's `at` gains the
+ * segment. The walk builds a stored path only as a failure returns, so a
+ * passing check allocates none.
+ */
+const below = (segment: Segment, outcome: Outcome): Outcome =>
+  Result.isSuccess(outcome)
+    ? outcome
+    : WholeFailure.$match(outcome.failure, {
+        Invalid: ({ at }) => invalid([segment, ...at]),
+        Unavailable: () => outcome,
+      })
+
 type Parse = (value: unknown) => Exit.Exit<unknown, SchemaIssue.Issue>
 
 const parsers = new WeakMap<SchemaAST.AST, Parse>() // state: one type-side AST's parser, made once (an AST never changes); it dies with the AST
@@ -57,8 +74,8 @@ const parserOf = (ast: SchemaAST.AST): Parse => {
   return made
 }
 
-/** The one parse of `value` under the type-side `ast`, its issue translated to a stored path from `place`. */
-const parseAt = (ast: SchemaAST.AST, value: unknown, place: ReadonlyArray<Segment>): Outcome => {
+/** The one parse of `value` under the type-side `ast`, its issue translated to a stored path from `value`. */
+const parse = (ast: SchemaAST.AST, value: unknown): Outcome => {
   const exit = parserOf(ast)(value)
   if (Exit.isSuccess(exit)) return passed
   const reasons = exit.cause.reasons
@@ -67,18 +84,7 @@ const parseAt = (ast: SchemaAST.AST, value: unknown, place: ReadonlyArray<Segmen
   }
   const failed = reasons.find(Cause.isFailReason)
   if (failed === undefined) throw Cause.squash(exit.cause)
-  return invalid([...place, ...storedPathOf(ast, value, failed.error)])
-}
-
-/**
- * `ast`'s type side, past any suspension. A held form's annotation keeps its
- * list as declared, encoding included, so each node is projected where it is
- * reached (Effect caches the projection).
- */
-const unwrap = (ast: SchemaAST.AST): SchemaAST.AST => {
-  let current = SchemaAST.toType(ast)
-  while (SchemaAST.isSuspend(current)) current = SchemaAST.toType(current.thunk())
-  return current
+  return invalid(storedPathOf(ast, value, failed.error))
 }
 
 /** The field struct a `Schema.Class` declaration holds; none for any other AST. */
@@ -89,152 +95,68 @@ const classFields = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
     ? Option.some(SchemaAST.toType(ast.typeParameters[0]!))
     : Option.none()
 
-const keyOfRow = (row: unknown, field: string): unknown =>
-  typeof row === 'object' && row !== null ? (row as Record<string, unknown>)[field] : undefined
+/**
+ * The Schema a `Schema.Redacted` declaration holds its value under; none for
+ * any other AST. Effect's parse of a Redacted checks the value it hides, so
+ * decoded form walks that value too: a Redacted is a known form, as an
+ * `Option` is.
+ */
+const redactedInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
+  SchemaAST.isDeclaration(ast) &&
+  Predicate.isObject(ast.annotations?.representation) &&
+  ast.annotations.representation['id'] === 'effect/schema/Redacted' &&
+  ast.typeParameters.length === 1
+    ? Option.some(ast.typeParameters[0]!)
+    : Option.none()
 
-/** The AST of position `index` of a list or tuple of `length` items, as Effect's parser places it. */
-const positionAst = (
-  ast: SchemaAST.Arrays,
-  index: number,
-  length: number,
-): Option.Option<SchemaAST.AST> => {
-  if (index < ast.elements.length) return Option.some(ast.elements[index]!)
-  const [head, ...tail] = ast.rest
-  if (head === undefined) return Option.none()
-  const tailStart = Math.max(ast.elements.length, length - tail.length)
-  return Option.some(index >= tailStart ? tail[index - tailStart]! : head)
+/**
+ * Effect's `HashMap.isHashMap`, read by the type id it tests (Effect 4.2's
+ * `internal/hashMap`, which `HashMap` does not export): importing `HashMap`
+ * would keep it in every page that steps, map or not. `test/whole-check.test.ts`
+ * walks a `Schema.HashMap` through it, so a renamed id fails there.
+ */
+const isHashMap = (value: unknown): boolean => Predicate.hasProperty(value, '~effect/HashMap')
+
+interface MapForm {
+  readonly key: SchemaAST.AST
+  readonly value: SchemaAST.AST
+  /** The entries of a value the parse accepted, as the parse reads them; none where it is not of this form. */
+  readonly entries: (value: unknown) => Option.Option<Iterable<readonly [unknown, unknown]>>
 }
 
 /**
- * The keys of `input` Effect's parser reads under an index signature with
- * `parameter`: enumerable ones only. Effect 4.2 exports this at run time and
- * marks it internal; it is the parser's own choice (`SchemaAST.ts:2640`), so
- * the walk reads it rather than a copy.
+ * The key and value Schemas of a `Schema.ReadonlyMap` or `Schema.HashMap`
+ * declaration; none for any other AST. Effect's parse of either checks its
+ * entries as a list of `[key, value]` pairs, so decoded form walks each key
+ * and value too.
  */
-const indexKeys = (input: object, parameter: SchemaAST.AST): ReadonlyArray<PropertyKey> =>
-  // cast: the run-time export the parser itself calls, absent from the published declarations
-  (
-    SchemaAST as unknown as {
-      readonly getIndexSignatureKeys: (
-        input: object,
-        parameter: SchemaAST.AST,
-      ) => ReadonlyArray<PropertyKey>
-    }
-  ).getIndexSignatureKeys(input, parameter)
-
-const isIndex = (key: PropertyKey): key is number | string =>
-  typeof key === 'number' || (typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key))
-
-/** The index signature of `ast` a key falls under, where one does. */
-const indexSignatureOf = (
-  ast: SchemaAST.Objects,
-  key: PropertyKey,
-): Option.Option<SchemaAST.IndexSignature> =>
-  Option.fromNullishOr(
-    ast.indexSignatures.find(signature =>
-      indexKeys({ [key]: true }, signature.parameter).includes(key),
-    ),
-  )
-
-interface Step {
-  readonly segment: Segment
-  readonly ast: SchemaAST.AST
-  readonly value: unknown
-}
-
-/**
- * One step of an issue's path into a stored place; none where the key is not
- * a stored step there. A union is never stepped into: an issue below one is
- * from a member that did not match (Effect wraps it in `AnyOf`), so it is the union's.
- */
-const stepInto = (ast: SchemaAST.AST, value: unknown, key: PropertyKey): Option.Option<Step> => {
-  if (SchemaAST.isDeclaration(ast)) {
-    return Option.flatMap(keyedListOf(ast), ({ field, list }) => {
-      if (!isHeldList(value) || !isIndex(key)) return Option.none()
-      const index = Number(key)
-      return Option.flatMap(value.at(index), row =>
-        Option.map(positionAst(list, index, value.size), rowAst => ({
-          segment: Segment.Key({ key: keyOfRow(row, field) }),
-          ast: rowAst,
-          value: row,
-        })),
-      )
-    })
+const mapOf = (ast: SchemaAST.AST): Option.Option<MapForm> => {
+  if (
+    !SchemaAST.isDeclaration(ast) ||
+    !Predicate.isObject(ast.annotations?.representation) ||
+    ast.typeParameters.length !== 2
+  ) {
+    return Option.none()
   }
-  const child =
-    typeof value === 'object' && value !== null
-      ? (value as Record<PropertyKey, unknown>)[key]
-      : undefined
-  if (SchemaAST.isObjects(ast)) {
-    const declared = ast.propertySignatures.find(property => property.name === key)
-    if (declared !== undefined) {
+  const [key, value] = ast.typeParameters as readonly [SchemaAST.AST, SchemaAST.AST]
+  switch (ast.annotations.representation['id']) {
+    case 'effect/schema/ReadonlyMap':
       return Option.some({
-        segment: Segment.Field({ name: key as string | symbol }),
-        ast: declared.type,
-        value: child,
+        key,
+        value,
+        entries: held => (held instanceof Map ? Option.some(held.entries()) : Option.none()),
       })
-    }
-    return Option.map(indexSignatureOf(ast, key), signature => ({
-      segment: Segment.Key({ key }),
-      ast: signature.type,
-      value: child,
-    }))
-  }
-  if (SchemaAST.isArrays(ast) && Array.isArray(value) && isIndex(key)) {
-    const index = Number(key)
-    return Option.map(positionAst(ast, index, value.length), position => ({
-      segment: Segment.Index({ index }),
-      ast: position,
-      value: child,
-    }))
-  }
-  return Option.none()
-}
-
-/**
- * Effect's first issue as a stored path: its path walked down from `ast`
- * until a step that is not stored (a synthetic `Option` or set segment, a
- * filter's own path, a union that matched no member), a row's position read
- * as that row's key.
- */
-const storedPathOf = (
-  root: SchemaAST.AST,
-  rootValue: unknown,
-  first: SchemaIssue.Issue,
-): ReadonlyArray<Segment> => {
-  const at: Array<Segment> = []
-  let ast = unwrap(root)
-  let value = rootValue
-  let issue = first
-  for (;;) {
-    switch (issue._tag) {
-      case 'Composite':
-        issue = issue.issues[0]
-        continue
-      case 'Pointer': {
-        for (const key of issue.path) {
-          const step = stepInto(ast, value, key)
-          if (Option.isNone(step)) return at
-          at.push(step.value.segment)
-          ast = unwrap(step.value.ast)
-          value = step.value.value
-        }
-        issue = issue.issue
-        continue
-      }
-      case 'Filter':
-      case 'Encoding':
-      case 'AnyOf':
-      case 'OneOf':
-      case 'InvalidType':
-      case 'InvalidValue':
-      case 'MissingKey':
-      case 'UnexpectedKey':
-      case 'Forbidden':
-        return at
-      default:
-        return issue satisfies never
-    }
+    case 'effect/schema/HashMap':
+      return Option.some({
+        key,
+        value,
+        entries: held =>
+          isHashMap(held) && Predicate.isIterable(held)
+            ? Option.some(held as Iterable<readonly [unknown, unknown]>) // cast: a HashMap iterates its `[key, value]` entries
+            : Option.none(),
+      })
+    default:
+      return Option.none()
   }
 }
 
@@ -246,7 +168,7 @@ const acceptedMember = (
   const oneOf = union.options?.mode === 'oneOf'
   let chosen: Option.Option<SchemaAST.AST> = Option.none()
   for (const member of union.types) {
-    const parsed = parseAt(member, value, [])
+    const parsed = parse(member, value)
     if (Result.isFailure(parsed)) {
       if (parsed.failure._tag === 'Unavailable') return Result.fail(parsed.failure)
       continue
@@ -276,58 +198,54 @@ const isDataField = (owner: object, key: PropertyKey): boolean => {
  * matches (every role of a key is walked). `plain` is false for a class's
  * fields, held on its instance.
  */
-const walkObjects = (
-  ast: SchemaAST.Objects,
-  value: unknown,
-  place: ReadonlyArray<Segment>,
-  plain: boolean,
-): Outcome => {
+const walkObjects = (ast: SchemaAST.Objects, value: unknown, plain: boolean): Outcome => {
   if (plain ? !isPlainObject(value) : typeof value !== 'object' || value === null) {
-    return invalid(place)
+    return invalid([])
   }
   const record = value as Record<PropertyKey, unknown>
-  const declared = new Set<PropertyKey>(ast.propertySignatures.map(property => property.name))
+  // Built only for a failure's segment: a declared name is a field, any other key a runtime key.
   const segmentOf = (key: PropertyKey): Segment =>
-    declared.has(key) && typeof key !== 'number'
+    typeof key !== 'number' && ast.propertySignatures.some(property => property.name === key)
       ? Segment.Field({ name: key })
       : Segment.Key({ key })
   for (const property of ast.propertySignatures) {
     if (!Object.hasOwn(record, property.name)) continue
-    const at = [...place, segmentOf(property.name)]
-    if (!isDataField(record, property.name)) return invalid(at)
-    const walked = walk(property.type, record[property.name], at)
-    if (Result.isFailure(walked)) return walked
+    const walked = isDataField(record, property.name)
+      ? walk(property.type, record[property.name])
+      : invalid([])
+    if (Result.isFailure(walked)) return below(segmentOf(property.name), walked)
   }
   for (const signature of ast.indexSignatures) {
     for (const key of indexKeys(record, signature.parameter)) {
-      const at = [...place, segmentOf(key)]
-      if (!isDataField(record, key)) return invalid(at)
-      const walked = walk(signature.type, record[key], at)
-      if (Result.isFailure(walked)) return walked
+      const walked = isDataField(record, key) ? walk(signature.type, record[key]) : invalid([])
+      if (Result.isFailure(walked)) return below(segmentOf(key), walked)
     }
   }
   for (const key of Reflect.ownKeys(record)) {
-    if (!isDataField(record, key)) return invalid([...place, segmentOf(key)])
+    if (!isDataField(record, key)) return invalid([segmentOf(key)])
   }
   return passed
 }
 
-/** Decoded form of `value` under the type-side `ast`, which Effect's parser has accepted it by. */
-const walk = (ast: SchemaAST.AST, value: unknown, place: ReadonlyArray<Segment>): Outcome => {
+/**
+ * Decoded form of `value` under the type-side `ast`, which Effect's parser
+ * has accepted it by. A failure's `at` is a stored path from `value`.
+ */
+const walk = (ast: SchemaAST.AST, value: unknown): Outcome => {
   const node = unwrap(ast)
-  if (SchemaAST.isDeclaration(node)) return walkDeclaration(node, value, place)
-  if (SchemaAST.isObjects(node)) return walkObjects(node, value, place, true)
+  if (SchemaAST.isDeclaration(node)) return walkDeclaration(node, value)
+  if (SchemaAST.isObjects(node)) return walkObjects(node, value, true)
   if (SchemaAST.isArrays(node)) {
     if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) {
-      return invalid(place)
+      return invalid([])
     }
     for (let index = 0; index < value.length; index++) {
-      const at = [...place, Segment.Index({ index })]
-      if (!isDataField(value, String(index))) return invalid(at)
       const position = positionAst(node, index, value.length)
-      if (Option.isNone(position)) return invalid(at)
-      const walked = walk(position.value, value[index], at)
-      if (Result.isFailure(walked)) return walked
+      const walked =
+        isDataField(value, String(index)) && Option.isSome(position)
+          ? walk(position.value, value[index])
+          : invalid([])
+      if (Result.isFailure(walked)) return below(Segment.Index({ index }), walked)
     }
     return passed
   }
@@ -335,58 +253,65 @@ const walk = (ast: SchemaAST.AST, value: unknown, place: ReadonlyArray<Segment>)
     const member = acceptedMember(node, value)
     if (Result.isFailure(member)) return Result.fail(member.failure)
     return Option.match(member.success, {
-      onNone: () => invalid(place),
-      onSome: chosen => walk(chosen, value, place),
+      onNone: () => invalid([]),
+      onSome: chosen => walk(chosen, value),
     })
   }
   return passed
 }
 
-const walkDeclaration = (
-  ast: SchemaAST.Declaration,
-  value: unknown,
-  place: ReadonlyArray<Segment>,
-): Outcome => {
+const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome => {
   const keyed = keyedListOf(ast)
   if (Option.isSome(keyed)) {
     const { field, list } = keyed.value
-    if (!isHeldList(value) || !value.whole) return invalid(place)
+    if (!isHeldList(value) || !value.whole) return invalid([])
     const rows = value.toArray()
     for (const [index, row] of rows.entries()) {
       const position = positionAst(list, index, rows.length)
-      const at = [...place, Segment.Key({ key: keyOfRow(row, field) })]
-      if (Option.isNone(position)) return invalid(at)
-      const walked = walk(position.value, row, at)
-      if (Result.isFailure(walked)) return walked
+      const walked = Option.isSome(position) ? walk(position.value, row) : invalid([])
+      if (Result.isFailure(walked)) return below(Segment.Key({ key: keyOfRow(row, field) }), walked)
     }
     return passed
   }
   const set = setListOf(ast)
   if (Option.isSome(set)) {
-    if (!(value instanceof Set)) return invalid(place)
+    if (!(value instanceof Set)) return invalid([])
     let index = 0
     for (const element of value) {
-      const walked = walk(set.value.element, element, [...place, Segment.Index({ index })])
-      if (Result.isFailure(walked)) return walked
+      const walked = walk(set.value.element, element)
+      if (Result.isFailure(walked)) return below(Segment.Index({ index }), walked)
       index++
+    }
+    return passed
+  }
+  const map = mapOf(ast)
+  if (Option.isSome(map)) {
+    const entries = map.value.entries(value)
+    if (Option.isNone(entries)) return invalid([])
+    // An entry is found by its key, whether its key or its value is out of form.
+    for (const [key, held] of entries.value) {
+      const walked = walk(map.value.key, key)
+      const whole = Result.isFailure(walked) ? walked : walk(map.value.value, held)
+      if (Result.isFailure(whole)) return below(Segment.Key({ key }), whole)
     }
     return passed
   }
   const inner = optionInner(ast)
   if (Option.isSome(inner)) {
-    return Option.isOption(value) && Option.isSome(value)
-      ? walk(inner.value, value.value, place)
-      : passed
+    return Option.isOption(value) && Option.isSome(value) ? walk(inner.value, value.value) : passed
+  }
+  const hidden = redactedInner(ast)
+  if (Option.isSome(hidden)) {
+    // The parse accepted a Redacted; its place stands for the value it hides.
+    return Redacted.isRedacted(value) ? walk(hidden.value, Redacted.value(value)) : invalid([])
   }
   const fields = classFields(ast)
   if (Option.isSome(fields)) {
     // Effect's check of a class tests the instance alone; its fields owe their struct too.
-    const parsed = parseAt(fields.value, value, place)
+    const parsed = parse(fields.value, value)
     if (Result.isFailure(parsed)) return parsed
     const struct = unwrap(fields.value)
-    return SchemaAST.isObjects(struct)
-      ? walkObjects(struct, value, place, false)
-      : walk(struct, value, place)
+    return SchemaAST.isObjects(struct) ? walkObjects(struct, value, false) : walk(struct, value)
   }
   return passed
 }
@@ -396,15 +321,27 @@ const walkDeclaration = (
  * type-side parse, then decoded form under the interpretation it accepted.
  * A failure's `at` is a stored path from `value`.
  */
-export const wholeCheck = (ast: SchemaAST.AST, value: unknown): Outcome => {
-  const type = SchemaAST.toType(ast)
-  const parsed = parseAt(type, value, [])
-  return Result.isFailure(parsed) ? parsed : walk(type, value, [])
+export const wholeCheck = (ast: SchemaAST.AST, value: unknown): Outcome =>
+  checkOfType(SchemaAST.toType(ast), value)
+
+const checkOfType = (type: SchemaAST.AST, value: unknown): Outcome => {
+  const parsed = parse(type, value)
+  return Result.isFailure(parsed) ? parsed : walk(type, value)
+}
+
+/** One Schema's whole check of a value, as a step holds it. */
+export type WholeCheck = (value: unknown) => Outcome
+
+/** `schema`'s whole check, its type side found once. */
+export const checkerOf = (schema: Schema.Top): WholeCheck => {
+  const type = SchemaAST.toType(schema.ast)
+  return value => checkOfType(type, value)
 }
 
 /**
  * Why the whole check cannot walk `ast`, where it cannot: a declaration with
- * type parameters other than MetaKit's held forms, an `Option` or a
+ * type parameters other than MetaKit's held forms, an `Option`, a
+ * `Schema.Redacted`, a `Schema.ReadonlyMap` or `Schema.HashMap`, or a
  * `Schema.Class`, since a retained Schema node cannot show what its callback
  * validated. A Schema that holds one is declined where it is bound.
  */
@@ -419,8 +356,14 @@ export const unwalkable = (ast: SchemaAST.AST): Option.Option<string> => {
       if (Option.isSome(keyed)) return visit(keyed.value.list)
       const set = setListOf(node)
       if (Option.isSome(set)) return visit(set.value.element)
+      const map = mapOf(node)
+      if (Option.isSome(map)) {
+        return Option.orElse(visit(map.value.key), () => visit(map.value.value))
+      }
       const inner = optionInner(node)
       if (Option.isSome(inner)) return visit(inner.value)
+      const hidden = redactedInner(node)
+      if (Option.isSome(hidden)) return visit(hidden.value)
       const fields = classFields(node)
       if (Option.isSome(fields)) return visit(fields.value)
       if (node.typeParameters.length === 0) return Option.none()

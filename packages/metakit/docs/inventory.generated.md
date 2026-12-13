@@ -1143,9 +1143,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Answer` | type |
 | `Blocked` | class |
 | `KeyedTable` | type |
+| `Origin` | type |
 | `Outcome` | type |
 | `Plan` | type |
 | `Refusal` | class |
+| `Segment` | type |
 | `Why` | type |
 | `add` | const |
 | `all` | const |
@@ -1161,6 +1163,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `concat` | const |
 | `contains` | const |
 | `count` | const |
+| `decoded` | const |
 | `eachGuard` | const |
 | `endsWith` | const |
 | `equals` | const |
@@ -1217,6 +1220,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `unmatched` | const |
 | `upperAscii` | const |
 | `variant` | const |
+| `written` | const |
 
 ## `@doeixd/metakit/lowered/observed`
 
@@ -1601,6 +1605,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Read` | type |
 | `SET_ANNOTATION_KEY` | const |
 | `SchemaOf` | type |
+| `Segment` | const, type |
 | `Selector` | type |
 | `SetListInfo` | interface |
 | `StatePath` | type |
@@ -1611,6 +1616,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `forEnv` | const |
 | `forSchema` | const |
 | `format` | const |
+| `formatPlace` | const |
 | `from` | const |
 | `get` | const |
 | `isHeldList` | const |
@@ -1968,14 +1974,18 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `BinaryOver` | interface |
 | `Check` | const, type |
 | `CheckOf` | type |
+| `CheckingStage` | type |
 | `ElementInput` | type |
 | `EmitOfEntries` | type |
 | `EmitSpec` | interface |
 | `Emitted` | interface |
 | `InputIssue` | interface |
 | `InputIssueReason` | type |
+| `Keeps` | interface |
 | `LazyTransition` | interface |
 | `NoSupplied` | type |
+| `Origin` | const, type |
+| `Owner` | interface |
 | `Patch` | type |
 | `PortableCheck` | type |
 | `PublicOutcome` | type |
@@ -2003,6 +2013,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `WaysByTag` | type |
 | `Why` | const, type |
 | `WriteEquation` | interface |
+| `WrittenStage` | interface |
 | `add` | const |
 | `admits` | const |
 | `append` | const |

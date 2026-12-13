@@ -12,6 +12,7 @@ import { evalNode } from '../src/ops/eval.js'
 import { prepareObserved } from '../src/transitionObservePrepare.js'
 import { decodeWire, isPlainRecord } from '../src/transitionObserveSchema.js'
 import { holdsText } from './support/text.js'
+import { unchecked } from './support/unchecked.js'
 
 const Lines = Arr.keyed(Schema.Struct({ id: Schema.String, qty: Schema.Number }), row => row.id)
 const sentinel = 'NEVER_COPY_6ac4'
@@ -295,8 +296,9 @@ it('covers every keyed walk and resumes every suffix with the same outcomes and 
         const reads = new Set<string>()
         for (const input of walk.slice(cut)) {
           // Probe a separate step so copying or inspecting its result can't inflate the read set.
+          // Its getters are not data fields, which the whole check (W12 item 66) refuses.
           Machine.stepObserved(
-            Change,
+            unchecked(Change),
             {
               ...full,
               get lines() {
@@ -318,7 +320,9 @@ it('covers every keyed walk and resumes every suffix with the same outcomes and 
             input,
           )
           const expected = Machine.stepObserved(Change, full, input)
-          const actual = step(Change, local, input)
+          // The page holds a projection, which is no value of State: it steps with no whole
+          // check (W12 item 66), the full step above holding the state whole.
+          const actual = step(unchecked(Change), local, input)
           if (Result.isFailure(expected)) {
             refused++
             expect(Result.isFailure(actual) && actual.failure.why).toEqual(expected.failure.why)

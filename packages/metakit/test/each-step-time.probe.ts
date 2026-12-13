@@ -1,12 +1,13 @@
 // What `each-step-time.test.ts` bundles and runs with `node`: the median time of
 // one `Transition.step` of each row transition placed by `Machine.each` over a
-// keyed list at 1,000 and 100,000 rows, in microseconds, as JSON on stdout.
+// keyed list at two sizes (`support/stepTime.ts`), in microseconds, as JSON on stdout.
 // Not a test file itself.
 import { Result, Schema } from 'effect'
 import { Arr, Num, Ord, Transition } from '../src/index.js'
 import * as Keyed from '../src/keyed.js'
 import * as Machine from '../src/machine.js'
 import { cart, Line, LineMachine, Lines } from './support/eachRows.js'
+import { growth, growthRounds, sizes } from './support/stepTime.js'
 
 const lifted = Machine.each(cart.lines, LineMachine).transitions
 
@@ -36,19 +37,21 @@ const succeeding =
 
 const median = (xs: ReadonlyArray<number>): number => [...xs].sort((a, b) => a - b)[xs.length >> 1]!
 
+const { warm, count, steps } = growth ? growthRounds : { warm: 200, count: 15, steps: 40 }
+
 const timed = (run: (i: number) => void): number => {
-  for (let i = 0; i < 200; i++) run(i)
+  for (let i = 0; i < warm; i++) run(i)
   const rounds: Array<number> = []
-  for (let round = 0; round < 15; round++) {
+  for (let round = 0; round < count; round++) {
     const start = process.hrtime.bigint()
-    for (let i = 0; i < 40; i++) run(round * 40 + i)
-    rounds.push(Number(process.hrtime.bigint() - start) / 1000 / 40)
+    for (let i = 0; i < steps; i++) run(round * steps + i)
+    rounds.push(Number(process.hrtime.bigint() - start) / 1000 / steps)
   }
   return median(rounds)
 }
 
 const out: Record<string, Record<string, number>> = {}
-for (const n of [1_000, 100_000]) {
+for (const n of sizes) {
   const state = {
     lines: Keyed.make(
       Lines,

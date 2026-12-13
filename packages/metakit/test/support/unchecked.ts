@@ -1,0 +1,14 @@
+import type { Transition } from '@doeixd/metakit'
+import { keepsNone, recorded } from '../../src/transitionRecorded.js'
+
+/**
+ * `transition` keeping no whole check (W12 item 66): its terms evaluate and
+ * its writes apply as `Transition.step`'s do, and no stage reads the state
+ * whole. For a test that counts what evaluation reads through getters, which
+ * decoded form refuses; it steps the plain value through `transition` itself
+ * to know whether the step is taken.
+ */
+export const unchecked = <State, Input, Emit, Supplied>(
+  transition: Transition.Transition<State, Input, Emit, Supplied>,
+): Transition.Transition<State, Input, Emit, Supplied> =>
+  recorded<State, Input, Emit, Supplied>({ ...transition, keeps: keepsNone })

@@ -8,6 +8,8 @@ import { describe, expect, it } from 'vitest'
 import { Eq, Transition, Verdict } from '@doeixd/metakit'
 import * as Pairs from '@doeixd/metakit/pairs'
 import { Text } from '@doeixd/metakit/domain'
+import { refusedInvalid } from './support/refusedInvalid.js'
+import { unchecked } from './support/unchecked.js'
 
 const Row = Schema.Struct({ id: Text.schema, tag: Text.schema })
 const Model = Schema.Struct({ rows: Schema.Array(Row) })
@@ -40,7 +42,14 @@ const secondRunRefused = (step: ReturnType<typeof arm>) => {
 describe('a literal write the next run reads', () => {
   it.each(['patch', 'patchWhere'] as const)('%s of text holding a NUL is not idempotent', by => {
     const step = arm('x\u0000y', by)
-    expect(secondRunRefused(step)).toBe(true)
+    // The step checks the state it leaves (W12 item 66) and refuses the NUL on the first run;
+    // the reader does not lean on that check, so the witness runs without it.
+    expect(refusedInvalid(Transition.step(step, state, input))).toBe(true)
+    const loose = unchecked(step)
+    const once = Transition.step(loose, state, input)
+    expect(
+      Result.isSuccess(once) && Result.isFailure(Transition.step(loose, once.success.state, input)),
+    ).toBe(true)
     expect(Verdict.isTrue(Pairs.idempotent(step))).toBe(false)
   })
 

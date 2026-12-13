@@ -31,6 +31,7 @@ import * as Policy from '@doeixd/metakit/policy'
 import * as Prove from '@doeixd/metakit/prove'
 import { randomOf } from './support/generateTransitions.js'
 import { under } from './support/witness.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const run = Effect.runPromise
 const opts: Prove.ProveOptions = { timeoutMs: 10_000 }
@@ -55,7 +56,8 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
         ],
       })
       const stepped = Transition.step(tr, { x: 1, y: 0 }, undefined)
-      expect(Result.isSuccess(stepped) && !Schema.is(Pair)(stepped.success.state)).toBe(true)
+      // The step refuses the null its write would leave in an Int field (W12 item 66).
+      expect(Result.isFailure(stepped) && stepped.failure.why._tag === 'Invalid').toBe(true)
       expect(Verdict.isTrue(Abstract.checkTransition(Pair, tr))).toBe(false)
       const proved = await run(Prove.transition(Pair, tr, opts))
       expect(Verdict.isTrue(proved)).toBe(false)
@@ -124,9 +126,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
         }),
       })
       const stepped = Transition.step(m.transitions.activate, { _tag: 'Idle' }, 1.5)
-      expect(Result.isSuccess(stepped) && !Schema.is(m.stateSchema)(stepped.success.state)).toBe(
-        true,
-      )
+      expect(refusedInvalid(stepped)).toBe(true)
       expect(Verdict.isTrue(Abstract.checkTransition(m.stateSchema, m.transitions.activate))).toBe(
         false,
       )
@@ -145,9 +145,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
         }),
       })
       const stepped = Transition.step(m.transitions.activate, { _tag: 'Idle' }, Infinity)
-      expect(Result.isSuccess(stepped) && !Schema.is(m.stateSchema)(stepped.success.state)).toBe(
-        true,
-      )
+      expect(refusedInvalid(stepped)).toBe(true)
       expect(Verdict.isTrue(Abstract.checkTransition(m.stateSchema, m.transitions.activate))).toBe(
         false,
       )
@@ -173,9 +171,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
         { _tag: 'Prev', prev: 1.5 },
         undefined,
       )
-      expect(Result.isSuccess(stepped) && !Schema.is(m.stateSchema)(stepped.success.state)).toBe(
-        true,
-      )
+      expect(refusedInvalid(stepped)).toBe(true)
       expect(Verdict.isTrue(Abstract.checkTransition(m.stateSchema, m.transitions.activate))).toBe(
         false,
       )
@@ -195,9 +191,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
         }),
       })
       const stepped = Transition.step(m.transitions.activate, { _tag: 'Idle' }, 3)
-      expect(Result.isSuccess(stepped) && !Schema.is(m.stateSchema)(stepped.success.state)).toBe(
-        true,
-      )
+      expect(refusedInvalid(stepped)).toBe(true)
       expect(Verdict.isTrue(Abstract.checkTransition(m.stateSchema, m.transitions.activate))).toBe(
         false,
       )
@@ -227,7 +221,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
         ],
       })
       const stepped = Transition.step(tr, { box: { n: 0 }, flag: null }, undefined)
-      expect(Result.isSuccess(stepped) && !Schema.is(S)(stepped.success.state)).toBe(true)
+      expect(refusedInvalid(stepped)).toBe(true)
       expect(Verdict.isTrue(Abstract.checkTransition(S, tr))).toBe(false)
       const verdict = await run(Prove.transition(S, tr, opts))
       expect(Verdict.isTrue(verdict)).toBe(false)
@@ -245,7 +239,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
         apply: ({ state, input }) => [Transition.set(state.u, typed(Rec.make(B, { n: input })))],
       })
       const stepped = Transition.step(tr, { u: { _tag: 'A', n: 1 } }, -5)
-      expect(Result.isSuccess(stepped) && !Schema.is(S)(stepped.success.state)).toBe(true)
+      expect(refusedInvalid(stepped)).toBe(true)
       expect(Verdict.isTrue(Abstract.checkTransition(S, tr))).toBe(false)
       expect(Verdict.isTrue(await run(Prove.transition(S, tr, opts)))).toBe(false)
     }, 30_000)
@@ -1209,6 +1203,7 @@ describe('seeded soundness property (edge values, 3VL, sets, keyed lists, nested
           for (const s of samples) {
             for (const i of inputSamples) {
               const stepped = Transition.run(tr, s, i)
+              expect(refusedInvalid(stepped)).toBe(false)
               if (Result.isSuccess(stepped)) {
                 expect(accepts(stepped.success)).toBe(true)
               }
@@ -1226,7 +1221,9 @@ describe('seeded soundness property (edge values, 3VL, sets, keyed lists, nested
           expect(Schema.is(InputStruct)(inp)).toBe(true)
           if (Schema.is(stateSchema)(before) && Schema.is(InputStruct)(inp)) {
             const stepped = Transition.run(tr, before, inp)
-            expect(Result.isSuccess(stepped)).toBe(true)
+            // A witness of a broken Schema replays as the step's refusal (W12 item 66).
+            if (refusedInvalid(stepped)) replayedWitnesses++
+            else expect(Result.isSuccess(stepped)).toBe(true)
             if (Result.isSuccess(stepped)) {
               const schemaOk = accepts(stepped.success)
               const ensuresOk = Option.match(tr.ensures, {

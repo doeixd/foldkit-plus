@@ -254,6 +254,7 @@ export const withStateSchema = <State>(
     stateSchema: Option.some(stateSchema),
     inputSchema: arm.inputSchema,
     suppliedSchema: arm.suppliedSchema,
+    carried: arm.carried,
     when: arm.when,
     writes: arm.writes,
     emits: arm.emits,

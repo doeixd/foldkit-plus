@@ -478,12 +478,13 @@ describe('a threshold under a write that adds an amount', () => {
   })
 
   it('evaluates it zero times while it is true and once while it is false', () => {
-    const whileTrue = evaluationsAcross(Deposit, rich, { amount: 5 }, NonNegative, {
+    // At 1000 `rich` holds, and `Small` takes no more: a deposit of 0 is the one the step keeps.
+    const whileTrue = evaluationsAcross(Deposit, rich, { amount: 0 }, NonNegative, {
       ...s0,
       balance: 1000,
     })
     expect(whileTrue.evaluations).toBe(0)
-    const whileFalse = evaluationsAcross(Deposit, rich, { amount: 20 }, NonNegative)
+    const whileFalse = evaluationsAcross(Deposit, rich, { amount: 5 }, NonNegative)
     expect(whileFalse.evaluations).toBe(1)
   })
 

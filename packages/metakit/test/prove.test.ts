@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Opt, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const Account = Schema.Struct({
   id: Schema.String,
@@ -69,12 +70,9 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
         // The witness is a valid pre-state and valid input
         expect(Result.isSuccess(Schema.decodeUnknownResult(Account)(state))).toBe(true)
         expect(Result.isSuccess(Schema.decodeUnknownResult(WithdrawInput)(input))).toBe(true)
-        // The buggy transition accepts it, and the post-state VIOLATES Account's invariant!
-        const next = Transition.run(BuggyWithdraw, state, input)
-        expect(Result.isSuccess(next)).toBe(true)
-        if (Result.isSuccess(next)) {
-          expect(Result.isFailure(Schema.decodeUnknownResult(Account)(next.success))).toBe(true)
-        }
+        // The buggy transition's writes would leave a state that VIOLATES Account's invariant,
+        // which its step refuses (W12 item 66).
+        expect(refusedInvalid(Transition.step(BuggyWithdraw, state, input))).toBe(true)
       }
     }
   }, 30_000)

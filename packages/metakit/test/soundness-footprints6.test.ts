@@ -223,6 +223,10 @@ const stepAsOutcome = <S, I, E, Sup>(
           }
         case 'Unwritable':
           return { ok: false, why: { _tag: 'Unwritable', target: w.target, detail: w.detail } }
+        case 'Invalid':
+          return { ok: false, why: { _tag: 'Invalid', origin: w.origin, at: w.at } }
+        case 'Unavailable':
+          return { ok: false, why: { _tag: 'Unavailable', stage: w.stage, at: w.at } }
       }
     },
     onSuccess: ({ state: next, emitted }) => ({
@@ -1168,7 +1172,8 @@ describe('seeded agreement properties (Compile vs Compile.source vs interpreter)
       rows: SimpleRows,
       tup: Schema.Tuple([SimpleRows, Schema.Option(Schema.Int)]),
       groups: Schema.Array(Schema.Struct({ items: SimpleRows })),
-      dict: Schema.Record(Schema.String, SimpleRows),
+      // A struct, not a record: Compile declines a record's whole check (W12 item 66, row 226 D).
+      dict: Schema.Struct({ a: SimpleRows }),
       optRows: Schema.Option(SimpleRows),
     })
 

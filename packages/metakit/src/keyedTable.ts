@@ -6,14 +6,15 @@
  * other row, and a table never changes: a write gives a new one sharing the
  * rest, so every older table stays as it was.
  *
- * It imports nothing, so a page running a lowered step (`@doeixd/metakit/lowered`)
- * holds it without Effect. Keys arrive as callers compare them (scalars, text
+ * It imports only the mark every table carries (`loweredTable.ts`), so a page
+ * running a lowered step (`@doeixd/metakit/lowered`) holds it without Effect. Keys arrive as callers compare them (scalars, text
  * well-formed, -0 as 0, never NaN), and a write's preconditions (the key is
  * held, or is not) are the caller's: `Keyed` and the lowered runtime refuse
  * with their own refusals before they call here. Where an order key would fall
  * between two that leave no number between them, the rows of a window around
  * it are numbered again.
  */
+import { isTable, TableId } from './loweredTable.js'
 
 // The index: a hash array mapped trie of keys to order keys -----------------
 
@@ -338,12 +339,7 @@ const pushRows = (tree: Tree, out: Array<unknown>): void => {
 
 // The table ------------------------------------------------------------------
 
-/** What every table carries, so a reader that keeps none of this module's code still knows one. */
-export const TableId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/metakit/KeyedTable') // global: a table made by one copy of the package is read by another only through this shared key
-
-/** Whether `value` is a keyed table, of this copy of the package or another. */
-export const isTable = (value: unknown): value is KeyedTable =>
-  typeof value === 'object' && value !== null && TableId in value
+export { isTable, TableId }
 
 /** A table's index and rows, which a write gives for the caller to hold in its own kind of table. */
 export type Parts = readonly [Index, Tree]

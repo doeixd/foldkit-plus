@@ -16,6 +16,7 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Temporal from '@doeixd/metakit/temporal'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const options = { timeoutMs: 20_000 }
 
@@ -83,8 +84,8 @@ describe('a rule read through a node the parser projects (#758)', () => {
     // The first member parses `{ x: 1 }`, so the rule sees no `y` and the state is valid.
     expect(Schema.is(state)(installed)).toBe(true)
     const next = zFromY(state, true)
-    const after = Result.getOrThrow(Transition.run(next, installed, {}))
-    expect(Schema.is(state)(after)).toBe(false)
+    // Its writes would leave a state the Schema refuses, so the step refuses (W12 item 66).
+    expect(refusedInvalid(Transition.step(next, installed, {}))).toBe(true)
 
     expect(proves(Abstract.checkTransition(state, next))).toBe(false)
     expect(proves(await Effect.runPromise(Prove.transition(state, next, options)))).toBe(false)
@@ -127,10 +128,15 @@ describe('a parsed-only rule on a field written whole (#758)', () => {
       apply: ({ state, input }) => [Transition.set(state.p, input.p)],
     })
     // Storage holds `y`; the first member parses it away, so the field's rule fails.
-    const after = Result.getOrThrow(
-      Transition.run(replace, { p: { child: { x: 0, y: 1 } } }, { p: { child: { x: 1, y: 2 } } }),
-    )
-    expect(Schema.is(state)(after)).toBe(false)
+    expect(
+      refusedInvalid(
+        Transition.step(
+          replace,
+          { p: { child: { x: 0, y: 1 } } },
+          { p: { child: { x: 1, y: 2 } } },
+        ),
+      ),
+    ).toBe(true)
     expect(proves(Abstract.checkTransition(state, replace))).toBe(false)
     expect(proves(await Effect.runPromise(Prove.transition(state, replace, options)))).toBe(false)
   })
@@ -147,10 +153,9 @@ describe('a parsed-only rule on a field written whole (#758)', () => {
       input: Schema.Struct({ rows: Schema.Array(XY) }),
       apply: ({ state, input }) => [Transition.set(state.p, Rec.make(P, { rows: input.rows }))],
     })
-    const after = Result.getOrThrow(
-      Transition.run(build, { p: { rows: [] } }, { rows: [{ x: 1, y: 2 }] }),
-    )
-    expect(Schema.is(state)(after)).toBe(false)
+    expect(
+      refusedInvalid(Transition.step(build, { p: { rows: [] } }, { rows: [{ x: 1, y: 2 }] })),
+    ).toBe(true)
     expect(proves(Abstract.checkTransition(state, build))).toBe(false)
     expect(proves(await Effect.runPromise(Prove.transition(state, build, options)))).toBe(false)
   })
@@ -196,8 +201,7 @@ describe('a rule that reads a struct whole (#758)', () => {
     const start = Schema.decodeUnknownSync(state)({ a: { x: 1 }, b: { x: 1 }, z: 1 })
     const widened = Result.getOrThrow(Transition.run(widen, start, { v: { x: 1, extra: 2 } }))
     expect(Schema.is(state)(widened)).toBe(true)
-    const after = Result.getOrThrow(Transition.run(next, widened, {}))
-    expect(Schema.is(state)(after)).toBe(false)
+    expect(refusedInvalid(Transition.step(next, widened, {}))).toBe(true)
     expect(proves(Abstract.checkTransition(state, next))).toBe(false)
     expect(proves(await Effect.runPromise(Prove.transition(state, next, options)))).toBe(false)
   })
@@ -258,8 +262,7 @@ describe('a tagged union projects too (#758, row 225 A review H3)', () => {
       when: ({ state }) => Opt.isSome(state.child.y),
       apply: ({ state }) => [Transition.set(state.flag, 1)],
     })
-    const after = Result.getOrThrow(Transition.run(raise, loaded, {}))
-    expect(Schema.is(state)(after)).toBe(false)
+    expect(refusedInvalid(Transition.step(raise, loaded, {}))).toBe(true)
     expect(proves(Abstract.checkTransition(state, raise))).toBe(false)
     expect(proves(await Effect.runPromise(Prove.transition(state, raise, options)))).toBe(false)
   })
@@ -307,8 +310,7 @@ describe('a tagged union projects too (#758, row 225 A review H3)', () => {
     })
     const before = { child: { _tag: 'B' as const, y: 1 } }
     expect(Schema.is(state)(before)).toBe(true)
-    const after = Result.getOrThrow(Transition.run(copy, before, { child: stored }))
-    expect(Schema.is(state)(after)).toBe(false)
+    expect(refusedInvalid(Transition.step(copy, before, { child: stored }))).toBe(true)
     expect(proves(Abstract.checkTransition(state, copy))).toBe(false)
     expect(proves(await Effect.runPromise(Prove.transition(state, copy, options)))).toBe(false)
   })

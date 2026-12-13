@@ -21,6 +21,7 @@ import {
 } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const run = Effect.runPromise
 const reasonOf = (verdict: Verdict.Verdict<unknown>): string =>
@@ -301,7 +302,18 @@ describe('a transition and the paths it writes', () => {
       const witness = Option.getOrThrow(entry!.witness)
       expect(witness.input).toBe(expected)
       const before = Schema.decodeUnknownSync(state)(witness.before)
-      expect(Result.getOrThrow(Transition.run(subtract, before, expected))).toEqual({ count: -1 })
+      expect(witness.after).toEqual({ count: -1 })
+      // The step refuses the state its write would leave (W12 item 66).
+      expect(Transition.run(subtract, before, expected)).toEqual(
+        Result.fail(
+          new Transition.Refused({
+            why: Transition.Why.Invalid({
+              origin: Transition.Origin.Write({ target: ['count'] }),
+              at: [Path.Segment.Field({ name: 'count' })],
+            }),
+          }),
+        ),
+      )
     },
     30_000,
   )
@@ -455,7 +467,6 @@ describe('a broken step that also refuses at the edge of the safe range', () => 
       others: witness['state.others'],
       remaining: witness['state.remaining'],
     })
-    const after = Result.getOrThrow(Transition.run(toggle(-1), before, undefined))
-    expect(Schema.is(State)(after)).toBe(false)
+    expect(refusedInvalid(Transition.run(toggle(-1), before, undefined))).toBe(true)
   }, 30_000)
 })

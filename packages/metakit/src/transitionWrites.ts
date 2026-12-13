@@ -167,27 +167,29 @@ const integerOf = (
   return info !== undefined && info.isInt ? Option.some(info.interval) : Option.none()
 }
 
+/** The amount an `add` adds; none for any other way. */
+const amountOf = (write: AnyWrite): Option.Option<Node.Node> =>
+  Way.$match(write.way, {
+    add: ({ amount: by }) => Option.some(by),
+    combine: () => Option.none(),
+    set: () => Option.none(),
+    append: () => Option.none(),
+    insert: () => Option.none(),
+    removeWhere: () => Option.none(),
+    patch: () => Option.none(),
+    patchWhere: () => Option.none(),
+    include: () => Option.none(),
+    exclude: () => Option.none(),
+    move: () => Option.none(),
+    replace: () => Option.none(),
+    setAt: () => Option.none(),
+  })
+
 /** Rule 5: every total two `add`s pass through, in either order, stays in the safe range. */
 const inRange = (a: AnyTransition, wa: AnyWrite, b: AnyTransition, wb: AnyWrite): boolean => {
-  const amount = (write: AnyWrite) =>
-    Way.$match(write.way, {
-      add: ({ amount: by }) => Option.some(by),
-      combine: () => Option.none(),
-      set: () => Option.none(),
-      append: () => Option.none(),
-      insert: () => Option.none(),
-      removeWhere: () => Option.none(),
-      patch: () => Option.none(),
-      patchWhere: () => Option.none(),
-      include: () => Option.none(),
-      exclude: () => Option.none(),
-      move: () => Option.none(),
-      replace: () => Option.none(),
-      setAt: () => Option.none(),
-    })
   const total = integerOf(a, Node.Path({ segments: ['state', ...wa.target], ast: Option.none() }))
-  const byA = Option.flatMap(amount(wa), node => integerOf(a, node))
-  const byB = Option.flatMap(amount(wb), node => integerOf(b, node))
+  const byA = Option.flatMap(amountOf(wa), node => integerOf(a, node))
+  const byB = Option.flatMap(amountOf(wb), node => integerOf(b, node))
   if (Option.isNone(total) || Option.isNone(byA) || Option.isNone(byB)) return false
   const [t, x, y] = [total.value, byA.value, byB.value]
   return [Interval.add(t, x), Interval.add(t, y), Interval.add(Interval.add(t, x), y)].every(

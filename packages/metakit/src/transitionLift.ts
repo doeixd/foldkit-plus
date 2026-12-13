@@ -186,6 +186,17 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
     ),
     inputSchema: transition.inputSchema,
     suppliedSchema: transition.suppliedSchema,
+    // The child's own Schema, and what it carried, now apply at the place it is lifted to.
+    carried: Object.freeze([
+      ...Option.match(transition.stateSchema, {
+        onNone: () => [],
+        onSome: schema => [{ schema, at: path.segments }],
+      }),
+      ...transition.carried.map(owner => ({
+        schema: owner.schema,
+        at: Object.freeze([...path.segments, ...owner.at]),
+      })),
+    ]),
     // A choice, not `and`: `and` evaluates both operands, so a child's guard that calls a
     // contracted function would refuse over a child that is not there.
     when: wrap<TransitionEnv<Outer, Input, Supplied>, boolean | null>(
@@ -223,6 +234,11 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
     return recorded<Outer, Input, Emit, Supplied, InputServices>({
       ...parts,
       accepts: transition.accepts,
+      // The child's whole checks, each at its place under `path` (the same places as `carried`).
+      keeps: {
+        ...transition.keeps,
+        written: Option.map(transition.keeps.written, written => written.under(path.segments)),
+      },
       writes: Object.freeze(
         parts.writes.map((write, index): TransitionWrite<Outer, Input, unknown, Supplied> => {
           const eq = transition.writes[index]!

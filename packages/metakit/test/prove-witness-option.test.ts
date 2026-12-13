@@ -14,6 +14,7 @@ import * as Policy from '../src/policy.js'
 import * as Prove from '../src/prove.js'
 import * as Transition from '../src/transition.js'
 import * as Verdict from '../src/verdict.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
 import { under } from './support/witness.js'
 
 const options = { timeoutMs: 20_000 }
@@ -171,7 +172,7 @@ describe('the other provers give an Option field the same shape', () => {
     const witness = witnessOf(await Effect.runPromise(Prove.transition(State, copy, options)))
     const before = admitted(State, under(witness, 'state'))
     expect(Option.isSome(before.o)).toBe(true)
-    const stepped = Transition.run(copy, before, {})
-    expect(Result.isSuccess(stepped) && !Schema.is(State)(stepped.success)).toBe(true)
+    const stepped = Transition.step(copy, before, {})
+    expect(refusedInvalid(stepped)).toBe(true)
   }, 30_000)
 })

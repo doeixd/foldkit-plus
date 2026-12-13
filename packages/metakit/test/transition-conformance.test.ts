@@ -31,6 +31,7 @@ import { generateDayTransitions } from './support/generateDayTransitions.js'
 import { generateVariantTransitions } from './support/generateVariantTransitions.js'
 import { shapeCounts, shapes, type Shape } from './support/shapes.js'
 import { under } from './support/witness.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const seed = 20261130
 /** Transitions the checker is asked about; the prover is asked about the first `proved`. */
@@ -55,6 +56,8 @@ const brokenRuns = <S, I>(g: GeneratedTransition<S, I>): ReadonlyArray<string> =
   const accepts = acceptsWhole(g.stateSchema)
   return g.runs.flatMap(([state, input]) => {
     const stepped = Transition.run(g.transition, state, input)
+    if (refusedInvalid(stepped))
+      return [`from ${show(state)} with ${show(input)} it breaks the Schema`]
     if (Result.isFailure(stepped) || accepts(stepped.success)) return []
     return [`from ${show(state)} with ${show(input)} it writes ${show(stepped.success)}`]
   })
@@ -70,6 +73,8 @@ const unreplayed = <S, I>(
   if (!Schema.is(g.stateSchema)(state)) return Option.some(`its state ${show(state)} is refused`)
   if (!Schema.is(g.inputSchema)(input)) return Option.some(`its input ${show(input)} is refused`)
   const stepped = Transition.run(g.transition, state, input)
+  // The step refuses the state its writes would leave: the witness replays (W12 item 66).
+  if (refusedInvalid(stepped)) return Option.none()
   if (Result.isFailure(stepped)) return Option.some(`the step refuses: ${stepped.failure.reason}`)
   if (acceptsWhole(g.stateSchema)(stepped.success)) {
     return Option.some(`the step writes ${show(stepped.success)}, which the Schema accepts`)

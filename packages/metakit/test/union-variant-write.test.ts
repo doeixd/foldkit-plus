@@ -23,6 +23,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
+import { refusedInvalid } from './support/refusedInvalid.js'
 import { under } from './support/witness.js'
 
 /** A set of literals: the solver says it of a written value, and it is no check a union hides. */
@@ -174,8 +175,8 @@ describe('Prove.transition', () => {
       Schema.decodeUnknownSync(LettersDialog)(before),
       Schema.decodeUnknownSync(Input)(input),
     )
-    expect(Result.isSuccess(stepped)).toBe(true)
-    expect(Result.isSuccess(stepped) && accepts(LettersDialog)(stepped.success.state)).toBe(false)
+    // The step refuses the state its write would leave (W12 item 66).
+    expect(refusedInvalid(stepped)).toBe(true)
   })
 
   it('proves a write behind a guard on the tag, and refutes one that does not fit', async () => {

@@ -1,19 +1,17 @@
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Opt, Num, Transition } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const options = { timeoutMs: 20_000 }
 
-/** Whether a step from `before` leaves a state `schema` refuses: what a refutation must replay. */
-const breaks = <S>(
-  schema: Schema.Codec<S>,
-  tr: Transition.Transition<S, {}, never>,
-  before: S,
-): boolean => {
-  const stepped = Transition.run(tr, before, {})
-  return Result.isSuccess(stepped) && !Schema.is(schema)(stepped.success)
-}
+/**
+ * Whether a step from `before` would leave a state its Schema refuses, which the step refuses
+ * as `Invalid` (W12 item 66): what a refutation must replay.
+ */
+const breaks = <S>(tr: Transition.Transition<S, {}, never>, before: S): boolean =>
+  refusedInvalid(Transition.step(tr, before, {}))
 
 // The solver holds a union as a token, so a computed write into one is checked against its
 // members. Each state Schema is typed wider than it admits, as a Schema read from data would
@@ -41,7 +39,7 @@ describe('Prove.transition of a computed write into a union field', () => {
         ],
       })
     const leave = fromDraft('gone')
-    expect(breaks(Stage, leave, { stage: 'draft' })).toBe(true)
+    expect(breaks(leave, { stage: 'draft' })).toBe(true)
     const verdicts = await Effect.runPromise(
       Effect.all([
         Prove.transition(Stage, fromDraft('review'), options),
@@ -63,7 +61,7 @@ describe('Prove.transition of a computed write into a union field', () => {
         input: Schema.Struct({}),
         apply: ({ state }) => [Transition.set(state.slot, Num.add(state.k, by))],
       })
-    expect(breaks(Slot, shift(2), { k: 1, slot: 'none' })).toBe(true)
+    expect(breaks(shift(2), { k: 1, slot: 'none' })).toBe(true)
     const verdicts = await Effect.runPromise(
       Effect.all([
         Prove.transition(Slot, shift(1), options),
@@ -81,8 +79,8 @@ describe('Prove.transition of a computed write into a union field', () => {
       input: Schema.Struct({ i: Schema.Number }),
       apply: ({ state, input }) => [Transition.set(state.mix, Num.neg(input.i))],
     })
-    const stepped = Transition.run(negate, { mix: 0 }, { i: 0.5 })
-    expect(Result.isSuccess(stepped) && !Schema.is(Mixed)(stepped.success)).toBe(true)
+    const stepped = Transition.step(negate, { mix: 0 }, { i: 0.5 })
+    expect(refusedInvalid(stepped)).toBe(true)
     const verdict = await Effect.runPromise(Prove.transition(Mixed, negate, options))
     expect(verdict._tag).not.toBe('True')
   }, 30_000)
@@ -99,7 +97,7 @@ describe('Prove.transition of a computed write into a union field', () => {
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.slot, Num.add(state.k, 1))],
     })
-    expect(breaks(Slot, step, { k: 1, slot: 'none' })).toBe(true)
+    expect(breaks(step, { k: 1, slot: 'none' })).toBe(true)
     const verdict = await Effect.runPromise(Prove.transition(Slot, step, options))
     expect(verdict._tag).not.toBe('True')
   }, 30_000)

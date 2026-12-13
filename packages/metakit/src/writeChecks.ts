@@ -27,8 +27,10 @@ const Entry = Schema.Struct({
 })
 const SmallInt = Schema.Int.check(Schema.isBetween({ minimum: -50, maximum: 50 }))
 const Pair = Schema.Struct({ x: SmallInt, label: Schema.String })
+// `n` has no bound of its own: each step checks the state it leaves, and a
+// bound would refuse one order of two adds near it, which is the check's question, not the way's.
 const State = Schema.Struct({
-  n: SmallInt,
+  n: Schema.Int,
   tag: Schema.String,
   list: Schema.Array(Entry),
   set: Schema.Array(Schema.String),

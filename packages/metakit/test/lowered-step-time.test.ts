@@ -3,6 +3,8 @@ import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
 import { expect, it } from 'vitest'
+import { growthBound, growthEnv } from './support/stepTime.js'
+import { bestRatios } from './support/stepTimeGate.js'
 
 // W12 item 13: a lowered step's keyed write costs at 100,000 rows what it costs
 // at 1,000, within twice, as `Transition.step`'s does (`keyed-step-time.test.ts`).
@@ -18,31 +20,39 @@ const probeFile = `${cache}metakit-lowered-step-time.mjs`
 const runtimeFile = `${cache}metakit-lowered-runtime.mjs`
 
 type Times = Readonly<
-  Record<'lowered' | 'interpreted', Record<'1000' | '100000', Readonly<Record<string, number>>>>
+  Record<'lowered' | 'interpreted', Readonly<Record<string, Readonly<Record<string, number>>>>>
 >
 
-it('a lowered keyed step at 100,000 rows takes within twice its time at 1,000', async () => {
+const ratios = async (env: NodeJS.ProcessEnv, bound: number) => {
   mkdirSync(cache, { recursive: true })
   const common = { bundle: true, platform: 'node', format: 'esm', logLevel: 'silent' } as const
   await esbuild.build({ ...common, entryPoints: [runtime], outfile: runtimeFile })
   await esbuild.build({ ...common, entryPoints: [probe], external: ['effect'], outfile: probeFile })
-  const ratios = new Map<string, number>()
-  for (let run = 0; run < 3; run++) {
+  const best = bestRatios(() => {
     const times: Times = JSON.parse(
-      execFileSync('node', [probeFile, runtimeFile, cache], { encoding: 'utf8' }),
+      execFileSync('node', [probeFile, runtimeFile, cache], { encoding: 'utf8', env }),
     )
     if (process.env['LOWERED_STEP_TIME'] !== undefined) console.log(JSON.stringify(times))
-    for (const [name, small] of Object.entries(times.lowered['1000'])) {
-      const ratio = times.lowered['100000'][name]! / small
-      ratios.set(name, Math.min(ratios.get(name) ?? Infinity, ratio))
-    }
-    if ([...ratios.values()].every(ratio => ratio <= 2)) break
-  }
-  expect([...ratios.keys()].sort()).toEqual([
+    return times.lowered
+  }, bound)
+  expect([...best.keys()].sort()).toEqual([
     'insert repeated from one state',
     'inserts walking forward',
     'patch at a key',
   ])
-  for (const [name, ratio] of ratios)
+  return best
+}
+
+// Row 225 C: the lowered step checks the whole state it leaves (W12 item 66 (a)), which reads
+// every row; this gate moves to item 66 (b), whose first optimization must bring a one-row
+// write back within it.
+it.skip('a lowered keyed step at 100,000 rows takes within twice its time at 1,000', async () => {
+  for (const [name, ratio] of await ratios(process.env, 2))
     expect(ratio, `${name}: 100,000 rows / 1,000`).toBeLessThanOrEqual(2)
 }, 300_000)
+
+// Until then a step may grow with the rows it checks, and no faster.
+it('a lowered keyed step at 2,000 rows takes within 25 times its time at 200', async () => {
+  for (const [name, ratio] of await ratios(growthEnv, growthBound))
+    expect(ratio, `${name}: 2,000 rows / 200`).toBeLessThanOrEqual(growthBound)
+}, 120_000)

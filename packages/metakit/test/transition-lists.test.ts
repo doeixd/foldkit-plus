@@ -338,7 +338,8 @@ describe('Pairs.commutes', () => {
     ['an insert and a toggle', () => Pairs.commutes(Submitted, Toggled), false],
     ['two includes', () => Pairs.commutes(Tagged, Tagged), true],
     ['an include and an exclude of input values', () => Pairs.commutes(Tagged, Untagged), false],
-    ['two adds to a bounded total', () => Pairs.commutes(Counted, Counted), true],
+    // Each step checks the bound, so +5 then -5 from 997 refuses where -5 then +5 does not.
+    ['two adds to a bounded total', () => Pairs.commutes(Counted, Counted), false],
     ['two adds to an unbounded total', () => Pairs.commutes(Loosened, Loosened), false],
     ['two adds to a fraction', () => Pairs.commutes(Scaled, Scaled), false],
     ['two sets of one literal', () => Pairs.commutes(SetTitle('x'), SetTitle('x')), true],
@@ -363,6 +364,45 @@ describe('Pairs.commutes', () => {
     if (!commuting) {
       expect(Verdict.isUnknown(verdict) && Option.getOrNull(verdict.obligation)?.kind).toBe('walk')
     }
+  })
+
+  it('a patch of a checked field and a removal commute only where the value passes the check', () => {
+    // Each step checks the state it leaves (W12 item 66): a label the field refuses is refused
+    // where the row is there and not after the removal, so the order shows which was refused.
+    const Labels = Schema.Struct({
+      rows: Schema.Array(Schema.Struct({ id: Text.schema, label: Text.schema })),
+    })
+    const loose = Transition.make({
+      state: Labels,
+      input: Schema.Struct({ id: Text.schema, label: Schema.String }),
+      apply: ({ state, input }) => [
+        Transition.patch(state.rows, input.id, () => ({ label: input.label })),
+      ],
+    })
+    const checked = Transition.make({
+      state: Labels,
+      input: Schema.Struct({ id: Text.schema, label: Text.schema }),
+      apply: ({ state, input }) => [
+        Transition.patch(state.rows, input.id, () => ({ label: input.label })),
+      ],
+    })
+    const remove = Transition.make({
+      state: Labels,
+      input: ById,
+      apply: ({ state, input }) => [Transition.remove(state.rows, input.id)],
+    })
+    const verdict = Pairs.commutes(loose, remove)
+    expect(Verdict.isUnknown(verdict) && verdict.reason).toBe(
+      'a check over "rows.*.label" reads what both write',
+    )
+    expect(Verdict.isTrue(Pairs.commutes(checked, remove))).toBe(true)
+
+    const start = { rows: [{ id: 'a', label: 'a' }] }
+    const patched = Transition.step(loose, start, { id: 'a', label: 'x\u0000y' })
+    const removed = Result.flatMap(Transition.step(remove, start, { id: 'a' }), ({ state }) =>
+      Transition.step(loose, state, { id: 'a', label: 'x\u0000y' }),
+    )
+    expect([Result.isFailure(patched), Result.isSuccess(removed)]).toEqual([true, true])
   })
 
   it('an include and an exclude of different literals commute; of one, they do not decide', () => {
@@ -533,7 +573,8 @@ describe('every pair Pairs.commutes calls commuting gives one outcome in either 
       }
     }
     expect([...new Set(parted)]).toEqual([])
-  })
+    // Every step checks the whole state it leaves (W12 item 66), over thousands of runs.
+  }, 30_000)
 
   it('a walk finds a pair left Unknown that does not commute: a toggle and a clear', () => {
     const start = model([todo('a')])

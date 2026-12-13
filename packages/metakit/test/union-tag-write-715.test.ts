@@ -18,6 +18,7 @@ import { Eq, Num, Path, Transition, Verdict } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
+import { refusedInvalid } from './support/refusedInvalid.js'
 import { under } from './support/witness.js'
 
 const Letters = Schema.Literals(['a', 'b', 'c'])
@@ -162,8 +163,8 @@ describe('Prove.transition', () => {
     const before = Schema.decodeUnknownSync(Dialog)(under(verdict.witness.value, 'state'))
     const given = Schema.decodeUnknownSync(Input)(under(verdict.witness.value, 'input'))
     expect(before.phase._tag).toBe('Editing')
-    const stepped = Result.getOrThrow(Transition.run(edit, before, given))
-    expect(accepts(Dialog)(stepped)).toBe(false)
+    // The step refuses the state its writes would leave (W12 item 66).
+    expect(refusedInvalid(Transition.step(edit, before, given))).toBe(true)
   })
 })
 

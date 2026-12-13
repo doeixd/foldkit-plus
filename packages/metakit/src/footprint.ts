@@ -240,6 +240,7 @@ const checked = (slice: string, check: Check): ReadonlyArray<Found> => {
     List: whole,
     Union: whole,
     Option: whole,
+    Set: whole,
     Tested: whole,
   })
 }

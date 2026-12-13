@@ -6,9 +6,11 @@
  */
 import { Option, type Pipeable, type Result, Schema } from 'effect'
 import type * as Node from './node.js'
+import type { Refused } from './transitionStep.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'
 import type { Check } from './valueCheck.js'
+import type { WholeCheck } from './wholeCheck.js'
 import type { WriteHolds } from './writeHolds.js'
 
 /** A transition that takes no supplied input. */
@@ -130,6 +132,45 @@ export interface TransitionWrite<
   readonly optionHold?: WriteHolds | undefined
 }
 
+/**
+ * A Schema a step keeps at a place of its state besides the one it is bound
+ * to: a lifted child's own Schema at the place it was lifted to, or an arm's
+ * own Schema under a machine that binds a looser one. A step checks the
+ * value at `at` against `schema` after its writes, as it checks its state
+ * against its bound Schema.
+ */
+export interface Owner {
+  readonly schema: Schema.Top
+  readonly at: ReadonlyArray<string>
+}
+
+/**
+ * A step's `Written` stage, made where the transition was assembled
+ * (`writtenStage.ts`): `refusal` checks the state a step's `writes` leave,
+ * and `under` is the same stage for a transition lifted to `path`.
+ */
+export interface WrittenStage {
+  readonly refusal: (
+    candidate: unknown,
+    writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>,
+  ) => Option.Option<Refused>
+  readonly under: (path: ReadonlyArray<string>) => WrittenStage
+}
+
+/**
+ * The whole checks a step runs, made from the Schemas where the
+ * transition was assembled, so the step itself imports no Schema: its input's
+ * and supplied values', and the `Written` stage, which checks each Schema it
+ * keeps at its place after the writes, the bound one at the root first, then
+ * the carried ones in placement order. A transition loaded from a
+ * definition's records keeps none, so its page carries no `Written` stage.
+ */
+export interface Keeps {
+  readonly input: Option.Option<WholeCheck>
+  readonly supplied: Option.Option<WholeCheck>
+  readonly written: Option.Option<WrittenStage>
+}
+
 /** What a step requires of its input and supplied values, read from their Schemas when the transition was assembled. */
 export interface Accepts {
   readonly input: Check
@@ -156,7 +197,10 @@ export interface Transition<
   readonly stateSchema: Option.Option<Schema.Codec<State, unknown, unknown, unknown>>
   readonly inputSchema: Option.Option<Schema.Codec<Input, unknown, InputServices, InputServices>>
   readonly suppliedSchema: Option.Option<Schema.Codec<Supplied, unknown, unknown, unknown>>
+  /** The Schemas it carries, in placement order, each checked at its place after the writes as `stateSchema` is at the root. */
+  readonly carried: ReadonlyArray<Owner>
   readonly accepts: Accepts
+  readonly keeps: Keeps
   readonly when: ExprType<TransitionEnv<State, Input, Supplied>, boolean | null>
   readonly writes: ReadonlyArray<TransitionWrite<State, Input, unknown, Supplied>>
   readonly emits: ReadonlyArray<EmitSpec>

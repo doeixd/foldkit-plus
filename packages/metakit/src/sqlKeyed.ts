@@ -7,6 +7,7 @@ import { domainOfAst } from './domain/annotation.js'
 import type { SelectedKey, Selection, StructuredKey } from './keySelection.js'
 import type { Keyed } from './keyed.js'
 import { pinOf } from './keyedPin.js'
+import { isKeyedCheckId, keyedListOf } from './pathSchema.js'
 import * as Node from './node.js'
 import { keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
 import { run as runFront, standard, type Front } from './passes/front.js'
@@ -240,6 +241,31 @@ export const toKeyWhere = <Q extends Selection, D extends SqlDialect>(
   }))
 }
 
+/**
+ * Whether the state Schema checks more of the keyed list at `field` than each
+ * row's columns do: a check of the state, of the list (beyond its keys, which
+ * the table holds distinct) or of a row. The step checks the whole state it
+ * leaves, and a keyed update states only each column's own
+ * Schema, so it declines such a Schema.
+ */
+const checkedAboveColumns = (state: SchemaAST.AST, field: string): boolean => {
+  const root = SchemaAST.toType(state)
+  if (!SchemaAST.isObjects(root) || root.checks !== undefined) return true
+  const list = root.propertySignatures.find(property => property.name === field)
+  if (list === undefined) return true
+  const keyed = keyedListOf(SchemaAST.toType(list.type))
+  if (Option.isNone(keyed)) return true
+  const { elements, rest, checks } = keyed.value.list
+  // A group is not read into: it counts as a check of its own.
+  if ((checks ?? []).some(check => !isKeyedCheckId(check.annotations?.representation?.id))) {
+    return true
+  }
+  return [...elements, ...rest].some(row => {
+    const type = SchemaAST.toType(row)
+    return !SchemaAST.isObjects(type) || type.checks !== undefined
+  })
+}
+
 /** Lower a transition's one pinned patch of this list to an indexed `UPDATE`. */
 export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends SqlDialect>(
   table: KeyedSqlTable<Q, D>,
@@ -281,6 +307,21 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
   }
   if (target.length !== 1)
     return unsupported('a SQL keyed update needs a list directly in the state', source)
+  if (
+    Option.exists(transition.stateSchema, schema => checkedAboveColumns(schema.ast, target[0]!))
+  ) {
+    return unsupported(
+      'a SQL keyed update under a state Schema that checks more than each column (the state, the list or a row): SQL does not state that check',
+      source,
+    )
+  }
+  // A carried Schema (a lifted child's) is checked too; this update states only the columns'.
+  if (transition.carried.length > 0) {
+    return unsupported(
+      'a SQL keyed update of a step that keeps a Schema at a place (a lifted child’s): SQL does not state its check',
+      source,
+    )
+  }
   const pin = pinOf(node, declared.key)
   if (Option.isNone(pin) || !pin.value.exact || pin.value.negated) {
     return unsupported(

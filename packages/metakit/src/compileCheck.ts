@@ -3,7 +3,7 @@
  * of its input Schema (`checkOf`), written as a test of `typeof`, a range, a
  * length, a pattern, an `Option`'s plain tagged shape (`{ _tag: 'None' }` or
  * `{ _tag: 'Some', value }`) and the fields of a record. A check with no such
- * form (a keyed list, a tuple with a rest, a test only `Schema.is` makes) is
+ * form (a keyed list, a declared set, a tuple with a rest, a test only `Schema.is` makes) is
  * refused, so the page answers no press it cannot check.
  */
 import { Match } from 'effect'
@@ -127,5 +127,7 @@ export const admits = (scope: Scope, check: PortableCheck, value: J.Js): J.Js =>
           ]),
         ]),
       ]),
+    // The plain code has no `instanceof`, the only exact test of a `Set`.
+    Set: () => refuse(scope, 'a declared set in the input'),
     Tested: () => refuse(scope, 'a check that has no plain form'),
   })

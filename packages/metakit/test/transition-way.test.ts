@@ -197,7 +197,12 @@ it('reads the way of the value and requires the first operand to read the target
   const add = made(Transition.add(state.count, 1))
   const same = made(Transition.set(state.count, Num.add(state.count, 1)))
   const other = made(Transition.set(state.count, Num.add(state.other, 1)))
-  expect(Verdict.isTrue(Pairs.commutes(add, same))).toBe(true)
+  // `same` reads as an add: the pair passes the rule of two adds and stops only at the bound on
+  // `count`, which each step checks (W12 item 66): from 999 the second of either is refused.
+  const verdict = Pairs.commutes(add, same)
+  expect(Verdict.isUnknown(verdict) && verdict.reason).toBe(
+    'a check over "count" reads what both write',
+  )
   expect(Transition.wayOf(other.writes[0]!)).toEqual(Transition.Way.set())
 })
 

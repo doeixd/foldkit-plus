@@ -1,0 +1,169 @@
+/**
+ * Where the whole-check oracle (`wholeCheck.ts`) says a check failed: Effect's
+ * first issue walked down its path to a stored place, and the positions,
+ * record keys and keyed rows the oracle's walk reads by Effect's own choice.
+ */
+import { Option, SchemaAST, type SchemaIssue } from 'effect'
+import { keyedListOf } from './pathSchema.js'
+import { isHeldList } from './pathStore.js'
+import { Segment } from './storedPath.js'
+
+/**
+ * `ast`'s type side, past any suspension. A held form's annotation keeps its
+ * list as declared, encoding included, so each node is projected where it is
+ * reached (Effect caches the projection).
+ */
+export const unwrap = (ast: SchemaAST.AST): SchemaAST.AST => {
+  let current = SchemaAST.toType(ast)
+  while (SchemaAST.isSuspend(current)) current = SchemaAST.toType(current.thunk())
+  return current
+}
+
+export const keyOfRow = (row: unknown, field: string): unknown =>
+  typeof row === 'object' && row !== null ? (row as Record<string, unknown>)[field] : undefined
+
+/** The AST of position `index` of a list or tuple of `length` items, as Effect's parser places it. */
+export const positionAst = (
+  ast: SchemaAST.Arrays,
+  index: number,
+  length: number,
+): Option.Option<SchemaAST.AST> => {
+  if (index < ast.elements.length) return Option.some(ast.elements[index]!)
+  const [head, ...tail] = ast.rest
+  if (head === undefined) return Option.none()
+  const tailStart = Math.max(ast.elements.length, length - tail.length)
+  return Option.some(index >= tailStart ? tail[index - tailStart]! : head)
+}
+
+/**
+ * The keys of `input` Effect's parser reads under an index signature with
+ * `parameter`: enumerable ones only. Effect 4.2 exports this at run time and
+ * marks it internal; it is the parser's own choice (`SchemaAST.ts:2640`), so
+ * the walk reads it rather than a copy.
+ */
+export const indexKeys = (input: object, parameter: SchemaAST.AST): ReadonlyArray<PropertyKey> =>
+  // cast: the run-time export the parser itself calls, absent from the published declarations
+  (
+    SchemaAST as unknown as {
+      readonly getIndexSignatureKeys: (
+        input: object,
+        parameter: SchemaAST.AST,
+      ) => ReadonlyArray<PropertyKey>
+    }
+  ).getIndexSignatureKeys(input, parameter)
+
+const isIndex = (key: PropertyKey): key is number | string =>
+  typeof key === 'number' || (typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key))
+
+/** The index signature of `ast` a key falls under, where one does. */
+const indexSignatureOf = (
+  ast: SchemaAST.Objects,
+  key: PropertyKey,
+): Option.Option<SchemaAST.IndexSignature> =>
+  Option.fromNullishOr(
+    ast.indexSignatures.find(signature =>
+      indexKeys({ [key]: true }, signature.parameter).includes(key),
+    ),
+  )
+
+interface Step {
+  readonly segment: Segment
+  readonly ast: SchemaAST.AST
+  readonly value: unknown
+}
+
+/**
+ * One step of an issue's path into a stored place; none where the key is not
+ * a stored step there. A union is never stepped into: an issue below one is
+ * from a member that did not match (Effect wraps it in `AnyOf`), so it is the union's.
+ */
+const stepInto = (ast: SchemaAST.AST, value: unknown, key: PropertyKey): Option.Option<Step> => {
+  if (SchemaAST.isDeclaration(ast)) {
+    return Option.flatMap(keyedListOf(ast), ({ field, list }) => {
+      if (!isHeldList(value) || !isIndex(key)) return Option.none()
+      const index = Number(key)
+      return Option.flatMap(value.at(index), row =>
+        Option.map(positionAst(list, index, value.size), rowAst => ({
+          segment: Segment.Key({ key: keyOfRow(row, field) }),
+          ast: rowAst,
+          value: row,
+        })),
+      )
+    })
+  }
+  const child =
+    typeof value === 'object' && value !== null
+      ? (value as Record<PropertyKey, unknown>)[key]
+      : undefined
+  if (SchemaAST.isObjects(ast)) {
+    const declared = ast.propertySignatures.find(property => property.name === key)
+    if (declared !== undefined) {
+      return Option.some({
+        segment: Segment.Field({ name: key as string | symbol }),
+        ast: declared.type,
+        value: child,
+      })
+    }
+    return Option.map(indexSignatureOf(ast, key), signature => ({
+      segment: Segment.Key({ key }),
+      ast: signature.type,
+      value: child,
+    }))
+  }
+  if (SchemaAST.isArrays(ast) && Array.isArray(value) && isIndex(key)) {
+    const index = Number(key)
+    return Option.map(positionAst(ast, index, value.length), position => ({
+      segment: Segment.Index({ index }),
+      ast: position,
+      value: child,
+    }))
+  }
+  return Option.none()
+}
+
+/**
+ * Effect's first issue as a stored path: its path walked down from `ast`
+ * until a step that is not stored (a synthetic `Option` or set segment, a
+ * filter's own path, a union that matched no member), a row's position read
+ * as that row's key.
+ */
+export const storedPathOf = (
+  root: SchemaAST.AST,
+  rootValue: unknown,
+  first: SchemaIssue.Issue,
+): ReadonlyArray<Segment> => {
+  const at: Array<Segment> = []
+  let ast = unwrap(root)
+  let value = rootValue
+  let issue = first
+  for (;;) {
+    switch (issue._tag) {
+      case 'Composite':
+        issue = issue.issues[0]
+        continue
+      case 'Pointer': {
+        for (const key of issue.path) {
+          const step = stepInto(ast, value, key)
+          if (Option.isNone(step)) return at
+          at.push(step.value.segment)
+          ast = unwrap(step.value.ast)
+          value = step.value.value
+        }
+        issue = issue.issue
+        continue
+      }
+      case 'Filter':
+      case 'Encoding':
+      case 'AnyOf':
+      case 'OneOf':
+      case 'InvalidType':
+      case 'InvalidValue':
+      case 'MissingKey':
+      case 'UnexpectedKey':
+      case 'Forbidden':
+        return at
+      default:
+        return issue satisfies never
+    }
+  }
+}

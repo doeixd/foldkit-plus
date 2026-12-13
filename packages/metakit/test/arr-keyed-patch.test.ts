@@ -16,6 +16,7 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import { valuesForSchema } from '../src/conformanceValues.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 // TLS wherever a service is public.
 const Service = Schema.Struct({
@@ -86,8 +87,7 @@ const replays = <I>(
   expect(Schema.is(state)(before)).toBe(true)
   if (!Schema.is(state)(before)) return
   const stepped = Transition.run(transition, before, input(witness))
-  expect(Result.isSuccess(stepped)).toBe(true)
-  if (Result.isSuccess(stepped)) expect(Schema.is(state)(stepped.success)).toBe(false)
+  expect(refusedInvalid(stepped)).toBe(true)
 }
 
 const portOf = (witness: Readonly<Record<string, unknown>>) => ({
@@ -179,8 +179,7 @@ describe('a patch of a bounded keyed list', () => {
     // And the step can leave such a row: a name of five characters.
     const start = Schema.decodeUnknownSync(Ranged)({ services: [{ port: 1, name: 'a' }] })
     const stepped = Transition.run(Weigh, start, { port: 1, name: 'abcde' })
-    expect(Result.isSuccess(stepped)).toBe(true)
-    if (Result.isSuccess(stepped)) expect(Schema.is(Ranged)(stepped.success)).toBe(false)
+    expect(refusedInvalid(stepped)).toBe(true)
   }, 60_000)
 })
 
@@ -249,8 +248,7 @@ describe('a patch that rewrites the key', () => {
       id: Schema.decodeUnknownSync(Id)(witness['input.id']),
       to: Schema.decodeUnknownSync(Schema.Int)(witness['input.to']),
     })
-    expect(Result.isSuccess(stepped)).toBe(true)
-    if (Result.isSuccess(stepped)) expect(Schema.is(Rows)(stepped.success)).toBe(false)
+    expect(refusedInvalid(stepped)).toBe(true)
   }, 60_000)
 })
 

@@ -286,6 +286,7 @@ export const make = <
     Path.EnvOf<Sup>,
     I['DecodingServices'] | I['EncodingServices']
   >({
+    carried: [],
     stateSchema: Option.some(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>),
     inputSchema: Option.some(
       config.input as Schema.Codec<

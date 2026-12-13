@@ -6,7 +6,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { isKeyedCheckId, keyedListOf } from './pathSchema.js'
+import { isKeyedCheckId, keyedListOf, SET_ANNOTATION_KEY, setListOf } from './pathSchema.js'
 import { flatChecks } from './flatChecks.js'
 import {
   NumericCheck,
@@ -111,6 +111,13 @@ const readNew = (ast: SchemaAST.AST): Check => {
   if (SchemaAST.isDeclaration(ast)) {
     const keyed = keyedListOf(ast)
     if (Option.isSome(keyed)) return readList(keyed.value.list, Option.some(keyed.value.field))
+    // Asked only of a `Sets.of` declaration: `setListOf` refuses a raw `Schema.ReadonlySet`, which stays a test.
+    const set = ast.annotations?.[SET_ANNOTATION_KEY] === undefined ? Option.none() : setListOf(ast)
+    if (Option.isSome(set)) {
+      // Effect's parse of a `Schema.ReadonlySet` takes a `Set` whose elements parse as the element's list.
+      const element = set.value.element
+      return unchecked(ast, () => Check.Set({ element: read(SchemaAST.toType(element)) }))
+    }
     return Option.match(optionInner(ast), {
       onNone: () => tested(ast),
       onSome: inner => unchecked(ast, () => Check.Option({ value: read(inner) })),

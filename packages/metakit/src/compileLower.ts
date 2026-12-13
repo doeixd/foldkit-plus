@@ -13,6 +13,7 @@
  * place.
  */
 import { Option, Result } from 'effect'
+import { checkOf as checkOfSchema } from './checkOf.js'
 import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
 import { keyedInfoOf, lower, sameStateList } from './compileNode.js'
@@ -141,8 +142,44 @@ const lowerStep = (
       onNone: () => refuse(scope(at), 'a check that has no plain form'),
       onSome: check => admits(scope(at), check, J.name(at === 'input check' ? 'input' : 'sp')),
     })
-  const inputCheck = checkOf('input check', inputPortable)
-  const suppliedCheck = checkOf('supplied check', suppliedPortable)
+  // A check holds what `admits` asks; `decoded` asks the rest of the step's whole check.
+  const wholeOf = (at: string, portable: Option.Option<import('./valueCheck.js').PortableCheck>) =>
+    Option.match(portable, {
+      onNone: () => checkOf(at, portable),
+      onSome: check =>
+        J.binary(
+          '&&',
+          checkOf(at, portable),
+          J.invoke(use(unit, 'decoded'), [
+            hoist(unit, 'c', J.value(check)),
+            J.name(at === 'input check' ? 'input' : 'sp'),
+          ]),
+        ),
+    })
+  const inputCheck = wholeOf('input check', inputPortable)
+  const suppliedCheck = wholeOf('supplied check', suppliedPortable)
+  // Each Schema the step keeps, as its check and its place: the bound one at the root, then the
+  // carried ones. Read once the writes are lowered, so a write's own refusal names it first.
+  const kept = (): J.Js =>
+    hoist(
+      unit,
+      'k',
+      J.value(
+        [
+          ...Option.toArray(Option.map(transition.stateSchema, schema => ({ schema, at: [] }))),
+          ...transition.carried,
+        ].map(({ schema, at }) =>
+          Option.match(portableCheck(checkOfSchema(schema)), {
+            onNone: () =>
+              refuse(
+                scope(at.length === 0 ? 'the state check' : `the check at ${Path.format(at)}`),
+                'a state Schema whose whole check has no plain form',
+              ),
+            onSome: check => [check, at] as const,
+          }),
+        ),
+      ),
+    )
   const guarded: ReadonlyArray<J.Statement> =
     Node.$is('Lit')(transition.when.node) && transition.when.node.value === true
       ? []
@@ -348,6 +385,26 @@ const lowerStep = (
           J.lets(['s', 'n']),
           J.run(J.assign('s', J.name('state'))),
           ...writes,
+        )
+        break
+      case 'Written':
+        into.push(
+          J.constant(
+            'invalid',
+            J.invoke(use(unit, 'written'), [
+              kept(),
+              J.name('s'),
+              hoist(unit, 't', J.value(transition.writes.map(write => write.target))),
+            ]),
+          ),
+          J.when(J.binary('!==', J.name('invalid'), J.value(undefined)), [
+            J.returns(
+              J.record([
+                ['ok', J.value(false)],
+                ['why', J.name('invalid')],
+              ]),
+            ),
+          ]),
         )
         break
       default:

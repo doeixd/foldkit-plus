@@ -478,6 +478,26 @@ const valuesAt = (ast: SchemaAST.AST, cap: number, seen: ReadonlySet<SchemaAST.A
 }
 
 /**
+ * Whether `ast`'s own checks say more than a number's kind (an integer, a
+ * finite number): a bound, a length, a pattern or a filter the table does not
+ * know. Such a check can refuse a value of the right kind.
+ */
+export const checksBeyondKind = (ast: SchemaAST.AST): boolean =>
+  everyCheck(ast.checks).some(
+    check =>
+      check._tag === 'Filter' &&
+      Option.match(readNumericCheck(check), {
+        onNone: () => true,
+        onSome: NumericCheck.$match({
+          Kind: () => false,
+          Bound: () => true,
+          Between: () => true,
+          Refused: () => true,
+        }),
+      }),
+  )
+
+/**
  * The values `ast` admits, where there are at most `cap` of them. The list
  * holds every value the Schema takes, `Option`s aside (a declaration is not
  * opened), and may hold some its checks refuse.

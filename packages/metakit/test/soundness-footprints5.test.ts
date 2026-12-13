@@ -33,6 +33,8 @@ import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import { isHeldList } from '../src/pathStore.js'
 import { evaluateStep } from '../src/transitionRun.js'
 import { observedPlanOf } from '../src/transitionObservePlan.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
+import { unchecked } from './support/unchecked.js'
 
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -253,6 +255,10 @@ const stepAsOutcome = <S, I, E, Sup>(
           }
         case 'Unwritable':
           return { ok: false, why: { _tag: 'Unwritable', target: w.target, detail: w.detail } }
+        case 'Invalid':
+          return { ok: false, why: { _tag: 'Invalid', origin: w.origin, at: w.at } }
+        case 'Unavailable':
+          return { ok: false, why: { _tag: 'Unavailable', stage: w.stage, at: w.at } }
       }
     },
     onSuccess: ({ state: next, emitted }) => ({
@@ -553,12 +559,15 @@ describe('H2: Pairs.idempotent refuses unscreened paths written into selection-r
     })
     expect(Verdict.isUnknown(Pairs.idempotent(T))).toBe(true)
 
-    // Concrete witness: run 1 succeeds, run 2 refuses on NUL.
+    // Concrete witness: run 1 succeeds, run 2 refuses on NUL. The step checks the state it
+    // leaves (W12 item 66) and refuses run 1; the reader does not lean on that check, so
+    // the witness runs without it.
     const s0 = { rows: [{ id: '1', tag: 'a' }] }
-    const r1 = Transition.step(T, s0, { bad: 'x\0y' })
+    expect(refusedInvalid(Transition.step(T, s0, { bad: 'x\0y' }))).toBe(true)
+    const r1 = Transition.step(unchecked(T), s0, { bad: 'x\0y' })
     expect(Result.isSuccess(r1)).toBe(true)
     if (Result.isSuccess(r1)) {
-      const r2 = Transition.step(T, r1.success.state, { bad: 'x\0y' })
+      const r2 = Transition.step(unchecked(T), r1.success.state, { bad: 'x\0y' })
       expect(Result.isFailure(r2)).toBe(true)
     }
   })
@@ -579,11 +588,13 @@ describe('H2: Pairs.idempotent refuses unscreened paths written into selection-r
     })
     expect(Verdict.isUnknown(Pairs.idempotent(T))).toBe(true)
 
+    // The step refuses run 1 now (W12 item 66); the witness runs without the whole check.
     const s0 = { rows: [{ id: '1', qty: 0 }] }
-    const r1 = Transition.step(T, s0, { bad: Number.NaN })
+    expect(refusedInvalid(Transition.step(T, s0, { bad: Number.NaN }))).toBe(true)
+    const r1 = Transition.step(unchecked(T), s0, { bad: Number.NaN })
     expect(Result.isSuccess(r1)).toBe(true)
     if (Result.isSuccess(r1)) {
-      const r2 = Transition.step(T, r1.success.state, { bad: Number.NaN })
+      const r2 = Transition.step(unchecked(T), r1.success.state, { bad: Number.NaN })
       expect(Result.isFailure(r2)).toBe(true)
     }
   })
@@ -607,11 +618,15 @@ describe('H2: Pairs.idempotent refuses unscreened paths written into selection-r
     })
     expect(Verdict.isUnknown(Pairs.idempotent(T))).toBe(true)
 
+    // The step refuses run 1 now (W12 item 66); the witness runs without the whole check.
     const s0 = { rows: [{ id: '1', qty: 5 }] }
-    const r1 = Transition.step(T, s0, { wide: Number.MAX_SAFE_INTEGER })
+    expect(refusedInvalid(Transition.step(T, s0, { wide: Number.MAX_SAFE_INTEGER }))).toBe(true)
+    const r1 = Transition.step(unchecked(T), s0, { wide: Number.MAX_SAFE_INTEGER })
     expect(Result.isSuccess(r1)).toBe(true)
     if (Result.isSuccess(r1)) {
-      const r2 = Transition.step(T, r1.success.state, { wide: Number.MAX_SAFE_INTEGER })
+      const r2 = Transition.step(unchecked(T), r1.success.state, {
+        wide: Number.MAX_SAFE_INTEGER,
+      })
       expect(Result.isFailure(r2)).toBe(true)
     }
   })
@@ -681,7 +696,7 @@ describe('H3, H4, H5: unified Compile lowering agrees with Compile.source and Tr
     expect(normOutcome(lowOut)).toEqual(normOutcome(refOut))
   })
 
-  it('H3 witness 2: Arr.keyed inside Schema.Record and Schema.Array agrees across all three', () => {
+  it('H3 witness 2: Arr.keyed inside Schema.Array agrees across all three; inside Schema.Record Compile declines', () => {
     const StateRec = Schema.Struct({ dict: Schema.Record(Schema.String, Items) })
     const TRec = Transition.make({
       state: StateRec,
@@ -691,17 +706,14 @@ describe('H3, H4, H5: unified Compile lowering agrees with Compile.source and Tr
         Transition.patch((state.dict as any).a, '1' as any, (r: any) => ({ v: Num.add(r.v, 1) })),
       ],
     })
-    const cRec = Compile.transition(TRec)
-    const lRec = evalCompiledSource(Compile.source(cRec))
     const sRecInterp: typeof StateRec.Type = {
       dict: { a: Keyed.make(Items, [{ id: '1', v: 10 }]) },
     }
-    const sRecPage = toCompilePage(sRecInterp) as Compile.Held<typeof StateRec.Type>
-    const refRec = stepAsOutcome(TRec, sRecInterp, {})
-    expect(refRec.ok).toBe(true)
-    expect(normOutcome(cRec(sRecPage, {}))).toEqual(normOutcome(refRec))
-    expect(normOutcome(lRec(sRecPage, {}) as Lowered.Outcome<unknown, unknown>)).toEqual(
-      normOutcome(refRec),
+    expect(stepAsOutcome(TRec, sRecInterp, {}).ok).toBe(true)
+    // The step checks the state it leaves (W12 item 66); a record's check has no plain form a
+    // lowered step can run, so Compile declines it by name (row 226 D).
+    expect(() => Compile.transition(TRec)).toThrow(
+      /a state Schema whose whole check has no plain form/,
     )
 
     const Group = Schema.Struct({ gid: Text.wellFormed, items: Items })
@@ -744,17 +756,12 @@ describe('H3, H4, H5: unified Compile lowering agrees with Compile.source and Tr
         })),
       ],
     })
-    const cSRec = Compile.transition(TSRec)
-    const lSRec = evalCompiledSource(Compile.source(cSRec))
     const sSRecInterp: typeof StateSRec.Type = {
       dict: { a: Keyed.make(SItems, [{ org: 'o1', seq: 1, v: 10 }]) },
     }
-    const sSRecPage = toCompilePage(sSRecInterp) as Compile.Held<typeof StateSRec.Type>
-    const refSRec = stepAsOutcome(TSRec, sSRecInterp, {})
-    expect(refSRec.ok).toBe(true)
-    expect(normOutcome(cSRec(sSRecPage, {}))).toEqual(normOutcome(refSRec))
-    expect(normOutcome(lSRec(sSRecPage, {}) as Lowered.Outcome<unknown, unknown>)).toEqual(
-      normOutcome(refSRec),
+    expect(stepAsOutcome(TSRec, sSRecInterp, {}).ok).toBe(true)
+    expect(() => Compile.transition(TSRec)).toThrow(
+      /a state Schema whose whole check has no plain form/,
     )
   })
 
@@ -921,7 +928,7 @@ describe('H3, H4, H5: unified Compile lowering agrees with Compile.source and Tr
     expect(() => Compile.transition(TSetRow)).toThrow(LowerUnsupportedError)
   })
 
-  it('seeded property: in-process Compile, Compile.source, and Transition.step agree across keyed lists in Tuple, Array, Record, Option, and nested rows', () => {
+  it('seeded property: in-process Compile, Compile.source, and Transition.step agree across keyed lists in Tuple, Array, an optional field, Option, and nested rows', () => {
     const Sub = Schema.Struct({ sid: Text.wellFormed, n: Schema.Int })
     const Subs = Arr.keyed(Sub, s => s.sid)
     const NestedRow = Schema.Struct({
@@ -945,7 +952,9 @@ describe('H3, H4, H5: unified Compile lowering agrees with Compile.source and Tr
     const State = Schema.Struct({
       tup: Schema.Tuple([Items]),
       arr: Schema.Array(Group),
-      dict: Schema.Record(Schema.String, Items),
+      // An optional field, not a record: Compile declines a record's whole check (W12 item 66,
+      // row 226 D; H3 witness 2 holds that), and this keeps a keyed list that may be absent.
+      dict: Schema.Struct({ a: Schema.optionalKey(Items) }),
       opt: Schema.Option(Items),
       nested: NestedRows,
       srows: StructRows,

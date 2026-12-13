@@ -38,7 +38,10 @@ export type BundleOutcome =
   | { readonly value: Scalar | null }
   | { readonly refused: Node.Refusal['reason'] }
   | { readonly step: 'guard'; readonly refused?: Node.Refusal['reason'] }
-  | { readonly step: 'refused'; readonly reason: Node.Refusal['reason'] | 'unwritable' }
+  | {
+      readonly step: 'refused'
+      readonly reason: Node.Refusal['reason'] | 'unwritable' | 'invalid'
+    }
   | {
       readonly step: 'ok'
       readonly writes: ReadonlyArray<Scalar | null>
@@ -188,6 +191,11 @@ const stepOutcome = (
         GuardRefused: ({ refusal }): BundleOutcome => ({ step: 'guard', refused: refusal.reason }),
         Evaluation: ({ refusal }): BundleOutcome => ({ step: 'refused', reason: refusal.reason }),
         Unwritable: (): BundleOutcome => ({ step: 'refused', reason: 'unwritable' }),
+        Invalid: (): BundleOutcome => ({ step: 'refused', reason: 'invalid' }),
+        // The profile admits no callback, so no portable call suspends: local conformance holds this.
+        Unavailable: (): BundleOutcome => ({
+          outsideProfile: 'a check could not finish synchronously',
+        }),
       }),
   })
 }

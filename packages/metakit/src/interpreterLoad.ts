@@ -13,7 +13,7 @@ import type { PortableTransitionBundle, WriteRequirement } from './bundleSchema.
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import type { Accepts, Transition, TransitionWrite, VariantWrite } from './transitionShape.js'
-import { recorded } from './transitionRecorded.js'
+import { keepsNone, recorded } from './transitionRecorded.js'
 
 /**
  * A transition as a page loads it: its bundle (`docs/bundles.md`) and what
@@ -135,6 +135,8 @@ export const load = <State, Input, Emit, Supplied>(
   return Result.succeed(
     recorded<State, Input, Emit, Supplied>({
       stateSchema: Option.none(),
+      carried: [],
+      keeps: keepsNone,
       inputSchema: Option.none(),
       suppliedSchema: Option.none(),
       accepts: definition.accepts,

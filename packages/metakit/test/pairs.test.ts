@@ -52,27 +52,25 @@ describe('the pairs of a machine', () => {
 
   it('decides a pair from the rule and says which', () => {
     const [bumps, bumpAndReset, resets, notes, retitles] = Pairs.pairs(Notebook)
-    expect(bumps?.why).toBe(
-      'an add and an add of "count": integer amounts, and every total either order passes through stays in the safe range',
-    )
+    // Each step checks the state it leaves (W12 item 66): two adds near the bound on `count`
+    // refuse different steps in the two orders, so the pair owes its walk.
+    expect(bumps?.why).toBe('a check over "count" reads what both write')
     expect(resets?.why).toBe('a set and a set of "count": both write one literal')
-    expect(Verdict.isTrue(bumps!.verdict)).toBe(true)
     expect(Verdict.isTrue(resets!.verdict)).toBe(true)
-    expect([bumpAndReset, notes, retitles].map(pair => Verdict.isTrue(pair!.verdict))).toEqual([
-      false,
-      false,
-      false,
-    ])
+    expect(
+      [bumps, bumpAndReset, notes, retitles].map(pair => Verdict.isTrue(pair!.verdict)),
+    ).toEqual([false, false, false, false])
     expect(notes?.why).toBe('a append and a append of "log" do not decide')
   })
 
   it('owes a walk for each pair that does not decide, and for no other', () => {
     expect(Pairs.owed(Notebook).map(({ name }) => name)).toEqual([
+      'Bump/Bump',
       'Bump/Reset',
       'Note/Note',
       'Retitle/Retitle',
     ])
-    expect(Pairs.owed(Notebook)[1]).toEqual({
+    expect(Pairs.owed(Notebook)[2]).toEqual({
       kind: 'walk',
       name: 'Note/Note',
       detail:
@@ -90,13 +88,13 @@ describe('the pairs of a machine', () => {
       writes: ({ state }) => [state.title],
       run: (state, input) => ({ ...state, title: input.title.trim() }),
     })
-    const Mirrored = Machine.make({ state: State, transitions: { Retitle, Mirror, Bump } })
+    const Mirrored = Machine.make({ state: State, transitions: { Retitle, Mirror, Reset } })
     const found = Pairs.pairs(Mirrored)
     expect(found.map(({ name }) => name)).toEqual([
       'Retitle/Retitle',
       'Retitle/Mirror',
       'Mirror/Mirror',
-      'Bump/Bump',
+      'Reset/Reset',
     ])
     expect(found.map(({ verdict }) => Verdict.isTrue(verdict))).toEqual([false, false, false, true])
   })
@@ -115,10 +113,20 @@ describe('walking both orders of a pair', () => {
     expect(again).toEqual(result)
   })
 
-  it('holds for two adds of integers in range', () => {
-    expect(Pairs.walkPair(Notebook, [bump, bump])).toEqual(
+  it('holds for two adds to a total with no bound, and breaks under one', () => {
+    const Unbounded = Schema.Struct({ count: Schema.Int })
+    const Add = Transition.make({
+      state: Unbounded,
+      input: Schema.Struct({ by: Amount }),
+      apply: ({ state, input }) => [Transition.add(state.count, input.by)],
+    })
+    const Open = Machine.make({ state: Unbounded, transitions: { Add } })
+    expect(Pairs.walkPair(Open, [Open.transitions.Add, Open.transitions.Add])).toEqual(
       Temporal.WalkResult.Held({ seed: 1, runs: 100 }),
     )
+    // Each step checks the state it leaves (W12 item 66): near 1000 one order refuses the other add.
+    const result = Pairs.walkPair(Notebook, [bump, bump])
+    expect(reasonOf(result)).toContain('which step was refused')
   })
 
   it('breaks where an add meets a set of the same total', () => {
@@ -237,7 +245,9 @@ describe('settling a machine', () => {
     const report = Temporal.report(Pairs.settle(Notebook, { owner: 'notebook' }))
     expect(report.ok).toBe(true)
     expect(report.open).toEqual([])
+    // Two bumps owe a walk since each step checks the bound on `count` (W12 item 66).
     expect(report.discharged.map(({ obligation }) => obligation.name)).toEqual([
+      'Bump/Bump',
       'Bump/Reset',
       'Note/Note',
       'Retitle/Retitle',
@@ -246,12 +256,12 @@ describe('settling a machine', () => {
       'order-matters',
       'order-matters',
       'order-matters',
+      'order-matters',
     ])
     expect(report.decided.map(({ name, checked }) => [name, Option.isSome(checked)])).toEqual([
-      ['Bump/Bump', true],
       ['Reset/Reset', true],
     ])
-    expect(report.format()).toContain('notebook Bump/Bump: an add and an add of "count"')
+    expect(report.format()).toContain('notebook Reset/Reset: a set and a set of "count"')
     expect(report.format()).toContain('notebook Note/Note: the order matters (seed 1: with Note')
   })
 
@@ -259,6 +269,7 @@ describe('settling a machine', () => {
     const report = Temporal.report(Pairs.declare(Notebook, { owner: 'notebook' }))
     expect(report.ok).toBe(false)
     expect(report.open.map(({ obligation }) => obligation.name)).toEqual([
+      'Bump/Bump',
       'Bump/Reset',
       'Note/Note',
       'Retitle/Retitle',
@@ -270,7 +281,7 @@ describe('settling a machine', () => {
 
   it('has no pair of a machine decided wrongly', () => {
     expect(Temporal.report(Pairs.settle(Notebook, { owner: 'notebook' })).refuted).toEqual([])
-    expect(['Bump/Bump', 'Reset/Reset'].map(verdictOf)).toEqual([true, true])
+    expect(['Bump/Bump', 'Reset/Reset'].map(verdictOf)).toEqual([false, true])
   })
 })
 
@@ -333,6 +344,9 @@ describe('Pairs over nested keyed rows, records, index signatures, Options, and 
   const RestItems = Schema.StructWithRest(Schema.Struct({ primary: Items }), [
     Schema.Record(Schema.String, Items),
   ])
+  // One Schema for the field and the input written to it: each step checks the state it leaves
+  // (W12 item 66), and a value read from a field of the Schema it is written under passes it.
+  const PlainDict = Schema.Record(Schema.String, Schema.Array(Item))
   const Row = Schema.Struct({
     id: Text.wellFormed,
     items: Items,
@@ -341,7 +355,7 @@ describe('Pairs over nested keyed rows, records, index signatures, Options, and 
     optItems: Schema.Option(Items),
     optDict: Schema.Option(Schema.Record(Schema.String, Items)),
     tupItems: Schema.Tuple([Schema.Int, Items]),
-    plainDict: Schema.Record(Schema.String, Schema.Array(Item)),
+    plainDict: PlainDict,
     qty: Schema.Int,
     flag: Schema.Boolean,
   })
@@ -425,7 +439,7 @@ describe('Pairs over nested keyed rows, records, index signatures, Options, and 
     })
     const PatchPlainDict = Transition.make({
       state: NestedState,
-      input: Schema.Struct({ dict: Schema.Record(Schema.String, Schema.Array(Item)) }),
+      input: Schema.Struct({ dict: PlainDict }),
       apply: ({ state, input }) => [
         Transition.patch(state.rows, 'x', () => ({ plainDict: input.dict })),
       ],

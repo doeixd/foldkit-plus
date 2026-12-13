@@ -6,6 +6,9 @@ import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
 import type { TextChecks } from '../ops/textChecks.js'
 import * as Path from '../path.js'
+import type * as Transition from '../transition.js'
+import { recorded } from '../transitionRecorded.js'
+import { evaluateStep } from '../transitionRun.js'
 import type { Lowered, Z3 } from './lower.js'
 import type { PathInfo, Shape } from './shape.js'
 
@@ -256,6 +259,27 @@ export const at = (env: unknown, under: ReadonlyArray<string>): unknown =>
 
 export const valid = (slices: ReadonlyArray<Slice>, env: unknown): boolean =>
   slices.every(([under, schema]) => Schema.is(schema)(at(env, under)))
+
+/**
+ * The state `tr`'s writes leave from `before`, which its `Written` stage
+ * refused: a counterexample reports it as the state after. It is the same
+ * step with no Schema to keep.
+ */
+export const candidateOf = <State, Input, Emit, Supplied>(
+  tr: Transition.Transition<State, Input, Emit, Supplied>,
+  before: State,
+  input: Input,
+  supplied: Supplied,
+): unknown => {
+  const unchecked = recorded<State, Input, Emit, Supplied>({
+    ...tr,
+    stateSchema: Option.none(),
+    carried: [],
+    keeps: { ...tr.keeps, written: Option.none() },
+  })
+  const stepped = evaluateStep(unchecked, before, input, [supplied])
+  return Result.isSuccess(stepped) ? stepped.success.state : before
+}
 
 export interface Replay {
   readonly before: unknown

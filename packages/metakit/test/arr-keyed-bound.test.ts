@@ -13,6 +13,7 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import * as Path from '@doeixd/metakit/path'
 import * as Prove from '@doeixd/metakit/prove'
 import { shapeOf } from '../src/prove/shape.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 // Four keys, so that a bound of four or more cannot be passed by rows that hold one key each.
 const Sku = Schema.Literals(['A', 'B', 'C', 'D'])
@@ -92,8 +93,7 @@ describe('the length bound a keyed list keeps', () => {
     // The witness is a state the Schema takes, whose step is taken and leaves one it refuses.
     expect(Schema.is(State(2))(before)).toBe(true)
     const stepped = Transition.run(appendTo(2), before as never, input as never)
-    expect(Result.isSuccess(stepped)).toBe(true)
-    if (Result.isSuccess(stepped)) expect(Schema.is(State(2))(stepped.success)).toBe(false)
+    expect(refusedInvalid(stepped)).toBe(true)
   }, 60_000)
 
   // Four rows hold every key, and the step refuses an append of a key a row holds, so no state

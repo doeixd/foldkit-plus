@@ -173,10 +173,14 @@ const invariantDeclines: Ceilings = { imprecise: [2357, imprecise], refused: [10
 // goals from `refused` (845 -> 843) to `imprecise` (1724 -> 1726).
 // 2026-12-07 (expr3 H7/H8 `54efa718f` + settle `opsDecide` NaN drop): operand-kind checks
 // shift 2 goals from `imprecise` (1726 -> 1725) and into `refused` (843 -> 845).
+// 2026-12-12 (W12 item 66 (a)): the step now refuses as `Invalid` a step whose writes leave a
+// state its Schema rejects, so fewer sampled steps break a goal (1725 -> 1409, 845 -> 672,
+// 28 -> 19). Counting with steps that keep no whole check gives the old counts within the old
+// ceilings, so the drop is the stage refusing those steps, not the checker deciding more.
 const goalDeclines: Ceilings = {
-  imprecise: [1725, imprecise],
-  refused: [845, refused],
-  unsupported: [28, 'a Schema check of the field written that the checker does not read'],
+  imprecise: [1409, imprecise],
+  refused: [672, refused],
+  unsupported: [19, 'a Schema check of the field written that the checker does not read'],
 }
 
 /** `base`, or a fifth of the time `base` joined with an atom of one of `goalShapes`, and the shape it drew. */

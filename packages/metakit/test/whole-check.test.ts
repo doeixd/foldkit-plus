@@ -5,7 +5,7 @@
  * `failures.ts`, `containers.ts`) and the fifth review's `forms.ts` and
  * `sync.ts`.
  */
-import { Effect, Option, Result, Schema, SchemaIssue } from 'effect'
+import { Effect, HashMap, Option, Result, Schema, SchemaIssue } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Sets } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -101,6 +101,50 @@ describe('decoded form, under the member Effect accepted', () => {
     const element = Object.defineProperty({}, 'x', { value: 1 })
     expect(Schema.is(set)(new Set([element]))).toBe(true)
     expect(invalidAt(set, new Set([element]))).toEqual([Segment.Index({ index: 0 }), field('x')])
+  })
+
+  it.each([
+    [
+      'ReadonlyMap',
+      Schema.ReadonlyMap,
+      (entries: ReadonlyArray<readonly [unknown, unknown]>) => new Map(entries),
+    ],
+    [
+      'HashMap',
+      Schema.HashMap,
+      (entries: ReadonlyArray<readonly [unknown, unknown]>) => HashMap.fromIterable(entries),
+    ],
+  ] as const)(
+    'refuses a %s entry whose key or value has a hidden field, at its key',
+    (_name, make, build) => {
+      const Point = Schema.Struct({ x: Int })
+      const hidden = Object.defineProperty({}, 'x', { value: 1 })
+      const byValue = make(Schema.String, Point)
+      expect(Schema.is(byValue)(build([['a', hidden]]))).toBe(true)
+      expect(
+        invalidAt(
+          byValue,
+          build([
+            ['a', { x: 1 }],
+            ['b', hidden],
+          ]),
+        ),
+      ).toEqual([Segment.Key({ key: 'b' }), field('x')])
+      expect(invalidAt(byValue, build([['a', { x: 1 }]]))).toBe('passed')
+      const byKey = make(Point, Schema.String)
+      expect(invalidAt(byKey, build([[hidden, 'v']]))).toEqual([
+        Segment.Key({ key: hidden }),
+        field('x'),
+      ])
+    },
+  )
+
+  it('places a map value the parse refuses at the map', () => {
+    expect(
+      invalidAt(Schema.Struct({ m: Schema.ReadonlyMap(Schema.String, Int) }), {
+        m: new Map([['a', 1.5]]),
+      }),
+    ).toEqual([field('m')])
   })
 
   it('walks every role of a record key: a declared field and the index signature it matches', () => {
@@ -260,8 +304,10 @@ describe('an issue path, as a stored path', () => {
 
 describe('binding declines what the whole check cannot walk', () => {
   it('names a declaration with parameters it does not know', () => {
+    expect(Option.isSome(unwalkable(Schema.Struct({ c: Schema.Chunk(Int) }).ast))).toBe(true)
+    // A map walks its key and value, so one it cannot walk there is still named.
     expect(
-      Option.isSome(unwalkable(Schema.Struct({ m: Schema.ReadonlyMap(Schema.String, Int) }).ast)),
+      Option.isSome(unwalkable(Schema.ReadonlyMap(Schema.String, Schema.Chunk(Int)).ast)),
     ).toBe(true)
   })
 
@@ -273,6 +319,8 @@ describe('binding declines what the whole check cannot walk', () => {
       opt: Schema.Option(Int),
       box: PositiveBox,
       late: lateFor(1),
+      map: Schema.ReadonlyMap(Schema.String, Int),
+      hash: Schema.HashMap(Int, Int),
     })
     expect(unwalkable(ok.ast)).toEqual(Option.none())
   })

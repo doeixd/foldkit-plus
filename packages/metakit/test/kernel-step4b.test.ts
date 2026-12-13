@@ -29,6 +29,7 @@ import { Domain, Text } from '@doeixd/metakit/domain'
 import { checkProperties } from '@doeixd/metakit/conformance'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const Row = Schema.Struct({
   n: Schema.NullOr(Schema.Int),
@@ -287,8 +288,7 @@ describe('text written to a field with checks fits only where they are shown', (
       apply: ({ state }) => [Transition.set(state.b, Str.trim(state.a))],
     })
     // The step writes '' to a field whose Schema refuses it.
-    const stepped = Result.getOrThrow(Transition.run(trims, { a: '   ', b: 'x', c: '', d: '' }, {}))
-    expect(Schema.is(State)(stepped)).toBe(false)
+    expect(refusedInvalid(Transition.run(trims, { a: '   ', b: 'x', c: '', d: '' }, {}))).toBe(true)
     expect(Verdict.isTrue(Abstract.checkTransition(State, trims))).toBe(false)
     expect(Verdict.isTrue(await run(Prove.transition(State, trims)))).toBe(false)
   }, 30_000)

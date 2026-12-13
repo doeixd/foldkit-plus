@@ -1,7 +1,8 @@
 /**
  * The one function that builds a `Transition` from Schemas. It reads, once,
  * what the step needs of them (a step holds no Schema): the check of the
- * input and of the supplied values (`checkOf`), what the state must hold
+ * input and of the supplied values (`checkOf`), the whole checks its Schemas
+ * owe (`checkerOf`), what the state must hold
  * for each write to go (`variantOf`), and the single Schema-driven hold plan
  * (`compileHoldPlan`). `make`, `lift`, `opaque` and `Machine.each` all build
  * through it, so no transition lacks the records; it builds through `recorded`,
@@ -9,14 +10,42 @@
  */
 import { Option, type Schema } from 'effect'
 import { checkOf } from './checkOf.js'
-import type { NoSupplied, Transition } from './transitionShape.js'
+import type { Keeps, NoSupplied, Transition } from './transitionShape.js'
 import { recorded, type TransitionParts } from './transitionRecorded.js'
 import { Check } from './valueCheck.js'
 import { variantOf } from './variantWrite.js'
+import { checkerOf, unwalkable } from './wholeCheck.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
+import { writtenStage } from './writtenStage.js'
+
+/** Throws, naming `schema`'s role, where the step's whole check could not walk it: binding declines it by name. */
+const declineUnwalkable = (role: string, schema: Option.Option<Schema.Top>): void => {
+  const problem = Option.flatMap(schema, ({ ast }) => unwalkable(ast))
+  if (Option.isSome(problem)) {
+    throw new Error(`[metakit] Transition: the ${role} Schema ${problem.value}`)
+  }
+}
 
 const checkOfSchema = (schema: Option.Option<Schema.Top>): Check =>
   Option.match(schema, { onNone: () => Check.Anything(), onSome: checkOf })
+
+/** The whole checks of `parts`' Schemas: input, supplied values, the bound Schema at the root and each carried one at its place. */
+const keepsOf = (
+  parts: Pick<
+    TransitionParts<unknown, unknown, unknown, unknown>,
+    'stateSchema' | 'inputSchema' | 'suppliedSchema' | 'carried'
+  >,
+): Keeps => {
+  const owed = [
+    ...Option.toArray(Option.map(parts.stateSchema, schema => ({ schema, at: [] }))),
+    ...parts.carried,
+  ].map(({ schema, at }) => ({ at, check: checkerOf(schema) }))
+  return {
+    input: Option.map(parts.inputSchema, checkerOf),
+    supplied: Option.map(parts.suppliedSchema, checkerOf),
+    written: owed.length === 0 ? Option.none() : Option.some(writtenStage(owed)),
+  }
+}
 
 /**
  * A `Transition` of `parts`, with `accepts` (what its input and supplied
@@ -34,6 +63,9 @@ export const assemble = <
 >(
   parts: TransitionParts<State, Input, Supplied, InputServices>,
 ): Transition<State, Input, Emit, Supplied, InputServices> => {
+  declineUnwalkable('state', parts.stateSchema)
+  declineUnwalkable('input', parts.inputSchema)
+  declineUnwalkable('supplied values', parts.suppliedSchema)
   const state = Option.map(parts.stateSchema, schema => schema.ast)
   // Walk the root state Schema once to validate against raw ReadonlySet/HashSet even for 0-write transitions,
   // and reuse the compiled root plan for any whole-state write (`target.length === 0`).
@@ -44,6 +76,7 @@ export const assemble = <
       input: checkOfSchema(parts.inputSchema),
       supplied: checkOfSchema(parts.suppliedSchema),
     },
+    keeps: keepsOf(parts),
     writes: parts.writes.map(write => {
       const compiled =
         write.target.length === 0

@@ -23,6 +23,7 @@ import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 import { reasonOf } from './support/refusal.js'
 import { under } from './support/witness.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const Closed = Schema.TaggedStruct('Closed', {})
 const Editing = Schema.TaggedStruct('Editing', { draft: Schema.String })
@@ -209,7 +210,7 @@ describe('the checker and the prover', () => {
       Schema.decodeUnknownSync(PickyDialog)(under(verdict.witness.value, 'state')),
       Schema.decodeUnknownSync(Input)(under(verdict.witness.value, 'input')),
     )
-    expect(takes(PickyDialog)(Result.getOrThrow(stepped))).toBe(false)
+    expect(refusedInvalid(stepped)).toBe(true)
     // A literal its member takes is proved.
     const fits = Transition.make({
       state: PickyDialog,
@@ -436,6 +437,54 @@ describe('Sql.toUpdate', () => {
         Transition.run(resume, { n: 7, ph: { _tag: 'Paused', ticks: 2, note: 'why' } }, {}),
       )
       expect(stepped.ph).toEqual({ _tag: 'Running', ticks: 7 })
+    },
+  )
+
+  it.each(dialects)(
+    '%s: leaves unwritten a row whose variant written would break its check (W12 item 66)',
+    async dialect => {
+      const Timer = Schema.Struct({
+        n: Schema.Int,
+        ph: Schema.Union([
+          Schema.TaggedStruct('Running', {
+            ticks: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9 })),
+          }),
+          Schema.TaggedStruct('Paused', { ticks: Schema.Int, note: Schema.String }),
+        ]),
+      })
+      const [Running] = Timer.fields.ph.members
+      const resume = Transition.make({
+        state: Timer,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.replace(state.ph, Running, { ticks: state.n })],
+      })
+      const seeds = [7, 12].map(n => ({
+        n,
+        ph: { _tag: 'Paused' as const, ticks: 2, note: 'why' },
+      }))
+      expect(seeds.map(seed => refusedInvalid(Transition.run(resume, seed, {})))).toEqual([
+        false,
+        true,
+      ])
+      await run(dialect, 'DROP TABLE IF EXISTS "timers"')
+      await run(
+        dialect,
+        'CREATE TABLE "timers" ("n" INTEGER, "ph__tag" TEXT, "ph_ticks" INTEGER, "ph_note" TEXT)',
+      )
+      await run(
+        dialect,
+        `INSERT INTO "timers" VALUES (7, 'Paused', 2, 'why'), (12, 'Paused', 2, 'why')`,
+      )
+      const update = Result.getOrThrow(Sql.toUpdate('timers', resume, {}, { dialect }))
+      await run(dialect, update.text, update.params)
+      const rows = await run(
+        dialect,
+        'SELECT "n", "ph__tag", "ph_ticks", "ph_note" FROM "timers" ORDER BY "n"',
+      )
+      expect(rows.map(row => [row['ph__tag'], row['ph_ticks'], row['ph_note']])).toEqual([
+        ['Running', 7, null],
+        ['Paused', 2, 'why'],
+      ])
     },
   )
 

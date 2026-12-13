@@ -11,7 +11,8 @@
  * A step's stages, in order: the input's check, the supplied values' check,
  * the guard, every write's value in listed order, every emit in listed order
  * (a refusal of either is collected, and the first refuses the step before
- * any write), and the writes.
+ * any write), the writes, and the whole check of every Schema the step keeps
+ * on the state the writes left (`Written`).
  */
 export const StepOrder = [
   'Input',
@@ -20,6 +21,7 @@ export const StepOrder = [
   'WriteValues',
   'EmitValues',
   'Writes',
+  'Written',
 ] as const
 
 export type StepStage = (typeof StepOrder)[number]

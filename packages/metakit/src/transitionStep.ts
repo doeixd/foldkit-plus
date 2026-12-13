@@ -10,16 +10,33 @@ import { Absent } from './absent.js'
 import * as Node from './node.js'
 import * as Path from './path.js'
 import { isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
+import { formatPlace, type Segment } from './storedPath.js'
 import type {
   Transition,
   TransitionEnv,
   TransitionWrite,
   WriteEquation,
 } from './transitionShape.js'
-import { admits } from './valueCheck.js'
+import { admits, type Check } from './valueCheck.js'
+import type { WholeCheck, WholeFailure } from './wholeCheck.js'
 import { holdWrite } from './writeHoldRun.js'
 import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
-import { StepOrder, WriteOrder } from './writeStepOrder.js'
+import { StepOrder, type StepStage, WriteOrder } from './writeStepOrder.js'
+
+/**
+ * What made a place owe the check that failed there: the first listed write
+ * that reaches it (`target` as the transition lists it), or, where no write
+ * does, the selection of the Schema's place.
+ */
+export type Origin = Data.TaggedEnum<{
+  Write: { readonly target: ReadonlyArray<string> }
+  Selection: { readonly place: ReadonlyArray<Segment> }
+}>
+
+export const Origin = /* @__PURE__ */ Data.taggedEnum<Origin>()
+
+/** The stages that run a whole check, where one can find a check that cannot finish synchronously. */
+export type CheckingStage = Extract<StepStage, 'Input' | 'Supplied' | 'Written'>
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
 export type Why = Data.TaggedEnum<{
@@ -30,9 +47,20 @@ export type Why = Data.TaggedEnum<{
   GuardRefused: { readonly refusal: Node.Refusal }
   Evaluation: { readonly refusal: Node.Refusal }
   Unwritable: { readonly target: ReadonlyArray<string>; readonly detail: string }
+  /** The next state is not a value of a Schema the step keeps, at the stored place `at`. */
+  Invalid: { readonly origin: Origin; readonly at: ReadonlyArray<Segment> }
+  /** A check the stage runs could not finish synchronously; `at` is the place it ran at (the root for `Input` and `Supplied`). */
+  Unavailable: { readonly stage: CheckingStage; readonly at: ReadonlyArray<Segment> }
 }>
 
 export const Why = Data.taggedEnum<Why>()
+
+/** What each checking stage checks, as a reason names it. */
+const checked: Readonly<Record<CheckingStage, string>> = {
+  Input: 'input',
+  Supplied: 'supplied values',
+  Written: 'next state',
+}
 
 /** A failed step or dispatch. Match on `why` for the cause, or read `reason` for its text. */
 export class Refused extends Data.TaggedError('Refused')<{
@@ -47,6 +75,9 @@ export class Refused extends Data.TaggedError('Refused')<{
       GuardRefused: () => 'transition guard evaluated to false',
       Evaluation: ({ refusal }) => `evaluation refused: ${refusal.message}`,
       Unwritable: ({ target, detail }) => `"${Path.format(target)}" ${detail}`,
+      Invalid: ({ at }) => `the next state is not a value of its Schema at ${formatPlace(at)}`,
+      Unavailable: ({ stage, at }) =>
+        `a check of the ${checked[stage]} could not finish synchronously at ${formatPlace(at)}`,
     })
   }
 
@@ -88,19 +119,33 @@ export const stepWith = <State, Input, Emit, Supplied>(
   }
   let computed: ReadonlyArray<unknown> = []
   const emitted: Array<Emit> = []
+  // `onWrite` hears of a write only once the whole step has passed `Written`.
+  const notices: Array<readonly [WriteEquation<State, Input, unknown, Supplied>, State, State]> = []
   let nextState = state
   for (const stage of StepOrder) {
     switch (stage) {
-      case 'Input':
-        if (!admits(transition.accepts.input, input)) {
-          return Result.fail(new Refused({ why: Why.Input() }))
-        }
+      case 'Input': {
+        const refused = admission(
+          transition.keeps.input,
+          transition.accepts.input,
+          input,
+          stage,
+          Why.Input(),
+        )
+        if (Option.isSome(refused)) return Result.fail(refused.value)
         break
-      case 'Supplied':
-        if (!admits(transition.accepts.supplied, given)) {
-          return Result.fail(new Refused({ why: Why.Supplied() }))
-        }
+      }
+      case 'Supplied': {
+        const refused = admission(
+          transition.keeps.supplied,
+          transition.accepts.supplied,
+          given,
+          stage,
+          Why.Supplied(),
+        )
+        if (Option.isSome(refused)) return Result.fail(refused.value)
         break
+      }
       case 'Guard': {
         const refused = guardRefusal(evaluate(transition.when.node, env))
         if (Option.isSome(refused)) return Result.fail(refused.value)
@@ -131,16 +176,63 @@ export const stepWith = <State, Input, Emit, Supplied>(
           const written = writeOne(state, nextState, write, computedValue)
           if (Result.isFailure(written)) return Result.fail(written.failure)
           if (onWrite !== undefined && !Object.is(nextState, written.success))
-            onWrite(write, nextState, written.success)
+            notices.push([write, nextState, written.success])
           nextState = written.success
         }
+        break
+      }
+      case 'Written': {
+        const refused = Option.flatMap(transition.keeps.written, written =>
+          written.refusal(nextState, transition.writes),
+        )
+        if (Option.isSome(refused)) return Result.fail(refused.value)
         break
       }
       default:
         return stage satisfies never
     }
   }
+  if (onWrite !== undefined)
+    for (const [write, before, after] of notices) onWrite(write, before, after)
   return Result.succeed({ state: nextState, emitted })
+}
+
+/**
+ * The refusal of an input or supplied value: by its Schema's whole check
+ * where the transition keeps one (a loaded transition keeps none), then by
+ * the check recorded from the Schema, which the step keeps to.
+ */
+const admission = (
+  whole: Option.Option<WholeCheck>,
+  check: Check,
+  value: unknown,
+  stage: 'Input' | 'Supplied',
+  refused: Why,
+): Option.Option<Refused> => {
+  if (Option.isSome(whole)) {
+    const checked = whole.value(value)
+    if (Result.isFailure(checked)) {
+      return Option.some(new Refused({ why: whyOf(checked.failure, stage, [], () => refused) }))
+    }
+  }
+  return admits(check, value) ? Option.none() : Option.some(new Refused({ why: refused }))
+}
+
+/** The reason a whole check's failure gives: `Unavailable` at `place`, or the stage's own refusal of `at`. */
+export const whyOf = (
+  failure: WholeFailure,
+  stage: CheckingStage,
+  place: ReadonlyArray<Segment>,
+  invalid: (at: ReadonlyArray<Segment>) => Why,
+): Why => {
+  switch (failure._tag) {
+    case 'Invalid':
+      return invalid([...place, ...failure.at])
+    case 'Unavailable':
+      return Why.Unavailable({ stage, at: place })
+    default:
+      return failure satisfies never
+  }
 }
 
 /** The refusal of a guard's answer that is not exactly `true`. */

@@ -37,6 +37,23 @@ export type Why =
       readonly target: ReadonlyArray<string>
       readonly detail: string
     }
+  | { readonly _tag: 'Invalid'; readonly origin: Origin; readonly at: ReadonlyArray<Segment> }
+  | {
+      readonly _tag: 'Unavailable'
+      readonly stage: 'Input' | 'Supplied' | 'Written'
+      readonly at: ReadonlyArray<Segment>
+    }
+
+/** A step into a stored value, as `Path.Segment` gives it, in plain data. */
+export type Segment =
+  | { readonly _tag: 'Field'; readonly name: string | symbol }
+  | { readonly _tag: 'Index'; readonly index: number }
+  | { readonly _tag: 'Key'; readonly key: unknown }
+
+/** What made a place owe a failed check, as `Transition.Origin` gives it, in plain data. */
+export type Origin =
+  | { readonly _tag: 'Write'; readonly target: ReadonlyArray<string> }
+  | { readonly _tag: 'Selection'; readonly place: ReadonlyArray<Segment> }
 
 /**
  * What a lowered step gives: the next state, the records it emitted and the

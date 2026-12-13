@@ -37,7 +37,7 @@ import { readName, unsupported } from './lower.js'
 import { nextAsState, rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'
 import { beforeSolver, refute, type Proof, type SolverUnavailableError } from './solve.js'
-import { at, holdsOf, type Replay } from './witness.js'
+import { at, candidateOf, holdsOf, type Replay } from './witness.js'
 
 export { writtenFits } from './fits.js'
 
@@ -581,7 +581,12 @@ const solveTransition = <State, Input, Emit, Supplied>(
           input,
           supplied,
         )
-        if (Result.isFailure(stepped)) return false
+        if (Result.isFailure(stepped)) {
+          // The step refuses the state its writes would leave: that state is the counterexample.
+          if (stepped.failure.why._tag !== 'Invalid') return false
+          replayed = Option.some({ before, input, after: candidateOf(tr, before, input, supplied) })
+          return true
+        }
         const schemaOk = Schema.is(stateSchema)(stepped.success)
         const ensuresOk = Option.match(ensuresOpt, {
           onNone: () => true,

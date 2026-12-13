@@ -235,8 +235,13 @@ export const roles = {
   'loweredObservedTable.ts': 'reader',
   'loweredOps.ts': 'reader',
   'loweredRows.ts': 'reader',
+  // A check's rules and a list's places, shared by the step's `admits` and the lowered whole check.
+  'loweredRules.ts': 'value',
   'loweredStep.ts': 'reader',
   'loweredStructured.ts': 'reader',
+  // The mark of a keyed table, which the table and the lowered whole check share.
+  'loweredTable.ts': 'shared',
+  'loweredWritten.ts': 'reader',
   'machine.ts': 'entry',
   'machineEach.ts': 'value',
   'machineEachFold.ts': 'value',
@@ -479,6 +484,7 @@ export const roles = {
   'vite.ts': 'reader',
   // The whole-check oracle a step runs after its writes, as checkOf is read for its input.
   'wholeCheck.ts': 'value',
+  'wholeCheckPath.ts': 'value',
   'writeChecks.ts': 'reader',
   'writeHoldRun.ts': 'value',
   'writeHolds.ts': 'value',
@@ -488,6 +494,8 @@ export const roles = {
   'writeStepChecks.ts': 'value',
   // The order of a step's stages, as plain constants every reader of a step walks.
   'writeStepOrder.ts': 'shared',
+  // The step's `Written` stage, built where a transition is assembled, as `checkerOf` is.
+  'writtenStage.ts': 'value',
 } as const satisfies Record<string, Role>
 
 /**
