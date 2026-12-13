@@ -17,6 +17,7 @@ export {
   isKeyed,
   keys,
   make,
+  partial,
   toArray,
   type Keyed,
 } from './keyedList.js'

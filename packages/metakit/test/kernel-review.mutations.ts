@@ -65,7 +65,7 @@ export default [
   edit(
     'isWhole treats HeldList (Keyed) as always whole',
     'ops/partial.ts',
-    '  if (isHeldList(value)) return listWhole(value.toArray(), ast)',
+    '  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast)',
     '  if (isHeldList(value)) return true',
     bothTests,
   ),
@@ -100,6 +100,8 @@ export default [
     'lookupPartial omits HeldList segment handling',
     'ops/partial.ts',
     `    if (isHeldList(current)) {
+      // The index of a row among the known rows of a longer list is not its index.
+      if (!current.whole) return Option.none()
       const row = rowAtSegment(current, segment)
       if (Option.isNone(row)) return Option.some(null)
       current = row.value
@@ -112,8 +114,8 @@ export default [
   edit(
     'folds.judge omits writes flag to partialRows',
     'ops/folds.ts',
-    '    partialRows(combine, rows, partialEnv, reader, lookup, foreign, writes),',
-    '    partialRows(combine, rows, partialEnv, reader, lookup, foreign),',
+    '        writes,\n        fromPinned === selecting,\n',
+    '        false,\n        fromPinned === selecting,\n',
     residualizeTests,
   ),
   edit(

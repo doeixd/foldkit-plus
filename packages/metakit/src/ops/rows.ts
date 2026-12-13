@@ -7,7 +7,8 @@
 import { Data, Option } from 'effect'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
-import { rowsOf } from '../pathStore.js'
+import type { Pin } from '../keyedPin.js'
+import { type HeldList, isHeldList, rowsOf } from '../pathStore.js'
 import type { ForeignImplementations } from './eval.js'
 
 /** The environment a body reads for one element: `env` with the element under `binder`'s slot. */
@@ -51,7 +52,8 @@ export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): El
     List: () =>
       Option.match(rowsOf(unwrapped), {
         onNone: () => Elements.Value({ value: Node.illTyped(at(rows), 'a list', unwrapped) }),
-        onSome: elements => Elements.Held({ elements, whole: true }),
+        onSome: elements =>
+          Elements.Held({ elements, whole: !isHeldList(unwrapped) || unwrapped.whole }),
       }),
     Related: ({ relation }) => {
       const segment = Node.relatedSegment(relation)
@@ -72,6 +74,25 @@ export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): El
     },
   })
 }
+
+/**
+ * The key `rows`'s test pins on `list` and the pin: its value is read by
+ * `valueOf` (evaluated, or judged and known), and none where the test pins no
+ * key, pins another field, or the value is no key a row may hold. Both
+ * evaluation and the judge of a partly known list find the row through it.
+ */
+export const pinnedAt = (
+  rows: Node.Rows,
+  list: HeldList,
+  valueOf: (node: Node.Node) => Option.Option<unknown>,
+): Option.Option<{ readonly pin: Pin; readonly key: unknown }> =>
+  Option.flatMap(list.pinOf(rows), pin =>
+    pin.field !== list.keyField
+      ? Option.none()
+      : Option.flatMap(valueOf(pin.value), value =>
+          Option.map(list.keyOf(value), key => ({ pin, key })),
+        ),
+  )
 
 /** What the body gives for element `index`, asked only when the fold needs it. */
 export interface Answers {

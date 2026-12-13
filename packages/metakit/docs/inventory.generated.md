@@ -969,6 +969,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `isKeyed` | const |
 | `keys` | const |
 | `make` | const |
+| `partial` | const |
 | `toArray` | const |
 
 ## `@doeixd/metakit/kit`

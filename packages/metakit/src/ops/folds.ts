@@ -32,6 +32,7 @@ import {
   indicesOf,
   isRecord,
   passesOf,
+  pinnedAt,
 } from './rows.js'
 
 /**
@@ -53,14 +54,13 @@ const probe = (
   combine: Combine,
   fromPinned: FromPinned,
 ): Option.Option<unknown> => {
-  const pin = list.pinOf(rows)
-  if (Option.isNone(pin) || pin.value.field !== list.keyField) return Option.none()
-  const key = list.keyOf(run(pin.value.value, env))
-  if (Option.isNone(key)) return Option.none()
-  const one = Option.toArray(list.get(key.value))
-  const where = pin.value.exact ? !pin.value.negated : undefined
+  const pinned = pinnedAt(rows, list, node => Option.some(run(node, env)))
+  if (Option.isNone(pinned)) return Option.none()
+  const { pin, key } = pinned.value
+  const one = Option.toArray(list.get(key))
+  const where = pin.exact ? !pin.negated : undefined
   const result = combine(rows, one, answersBy(rows, one, env, run, where), foreign)
-  return fromPinned({ result, one, list, key: key.value, negated: pin.value.negated })
+  return fromPinned({ result, one, list, key, negated: pin.negated })
 }
 
 /**
@@ -90,7 +90,8 @@ const fold = (
   kernelFold({
     id,
     evaluate: (rows, source, env, run, foreign) => {
-      if (isHeldList(source)) {
+      // A partial list's row at a key may sit among the rows it lacks, so it is read by `elementsOf`, which refuses it.
+      if (isHeldList(source) && source.whole) {
         const probed = probe(rows, source, env, run, foreign ?? {}, combine, fromPinned)
         if (Option.isSome(probed)) return probed.value
       }
@@ -113,7 +114,16 @@ const fold = (
       })
     },
     judge: (rows, partialEnv, reader, lookup, foreign) =>
-      partialRows(combine, rows, partialEnv, reader, lookup, foreign, writes),
+      partialRows(
+        combine,
+        rows,
+        partialEnv,
+        reader,
+        lookup,
+        foreign,
+        writes,
+        fromPinned === selecting,
+      ),
   })
 
 /** `any` is `bool.or` of the passes (`decisive` true), `every` is `bool.and` (false). */

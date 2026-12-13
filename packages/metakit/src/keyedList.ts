@@ -94,8 +94,19 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
   readonly [HeldListId] = true as const
   declare readonly [KeyedBy]?: Q
 
+  constructor(
+    keyField: K,
+    index: Parts[0],
+    tree: Parts[1],
+    structured?: StructuredKey,
+    /** False for the known rows of a longer list: `partial`. */
+    readonly whole = true,
+  ) {
+    super(keyField, index, tree, structured)
+  }
+
   #with(parts: Parts): Keyed<Row, K, Q> {
-    return new Keyed(this.keyField, parts[0], parts[1], this.structured)
+    return new Keyed(this.keyField, parts[0], parts[1], this.structured, this.whole)
   }
 
   at(index: number): Option.Option<Row> {
@@ -178,6 +189,7 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
     return (
       that instanceof Keyed &&
       that.keyField === this.keyField &&
+      that.whole === this.whole &&
       !that.structured === !this.structured &&
       Equal.equals(this.toArray(), that.toArray())
     )
@@ -264,6 +276,21 @@ export const make = <Row, K extends string, Q>(
   const made = keyedFromRows<Row, K, Q>(field, rows, structured)
   if (made instanceof Refusal) throw made
   return made
+}
+
+/**
+ * The rows known of a keyed list, by key: `Keyed.partial(Lines, rows)`, for a
+ * partly known environment (`Expr.judge`, `Expr.residualize`). The list is not
+ * whole, so a fold over every row stays open; a fold whose test pins the key
+ * is answered from the row it pins where that row is known. Throws the
+ * `Refusal` `make` throws.
+ */
+export const partial = <Row, K extends string, Q>(
+  schema: Schema.Schema<Keyed<Row, K, Q>>,
+  rows: ReadonlyArray<NoInfer<Row>>,
+): Keyed<Row, K, Q> => {
+  const known = make(schema, rows)
+  return new Keyed(known.keyField, known.index, known.tree, known.structured, false)
 }
 
 /** Whether `value` is a `Keyed` list. */

@@ -135,7 +135,7 @@ const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>): boolean => 
   const unwrapped = Path.readable(value)
   if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast)
   if (Array.isArray(value)) return listWhole(value, ast)
-  if (isHeldList(value)) return listWhole(value.toArray(), ast)
+  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast)
   if (value instanceof Set) {
     const elementAt = elementAsts(ast)
     for (const element of value) {
@@ -173,6 +173,8 @@ export const lookupPartial = (
     // A none is a value: what is read through it is null.
     if (current === null) return Option.some(null)
     if (isHeldList(current)) {
+      // The index of a row among the known rows of a longer list is not its index.
+      if (!current.whole) return Option.none()
       const row = rowAtSegment(current, segment)
       if (Option.isNone(row)) return Option.some(null)
       current = row.value

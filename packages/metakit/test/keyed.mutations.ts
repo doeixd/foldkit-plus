@@ -17,7 +17,7 @@ export default [
     edits: [
       {
         file: folds,
-        find: 'if (Option.isNone(pin) || pin.value.field !== list.keyField) return Option.none()',
+        find: 'if (Option.isNone(pinned)) return Option.none()',
         replace: 'return Option.none()',
       },
     ],
@@ -50,7 +50,7 @@ export default [
     edits: [
       {
         file: folds,
-        find: 'const one = Option.toArray(list.get(key.value))',
+        find: 'const one = Option.toArray(list.get(key))',
         replace: 'const one = Option.toArray(list.at(0))',
       },
     ],

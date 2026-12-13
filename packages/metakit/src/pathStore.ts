@@ -26,6 +26,8 @@ export interface HeldList {
   readonly [HeldListId]: true
   /** The number of rows. */
   readonly size: number
+  /** False where the list holds only the rows known of a longer one (a partly known environment's), so its size, order and indices are not the list's. */
+  readonly whole: boolean
   /** The field each row is found by. */
   readonly keyField: string
   /** The declaration's reading of a structured key, carried with the list. */

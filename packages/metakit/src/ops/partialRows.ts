@@ -8,10 +8,10 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { readHeld } from '../nodeText.js'
-import { isHeldList, readable } from '../pathStore.js'
+import { type HeldList, isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { foldLaws } from './foldLaws.js'
-import { type Combine, Elements, elementsOf, passing, withEach } from './rows.js'
+import { type Combine, Elements, elementsOf, passing, pinnedAt, withEach } from './rows.js'
 
 const containsRelated = (node: Node.Node): boolean =>
   Node.$match(node, {
@@ -51,6 +51,18 @@ const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
   const { [binder.slot]: _, ...rest } = env as Record<PropertyKey, unknown>
   return rest
 }
+
+/** The rows the environment holds of the list `source` reads, where it is a path to a list it holds in part. */
+const partialListAt = (
+  source: Node.Node,
+  lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
+): Option.Option<HeldList> =>
+  Node.$is('Path')(source) && source.bound === undefined && source.set === undefined
+    ? Option.filter(
+        lookup(source.segments),
+        (value): value is HeldList => isHeldList(value) && !value.whole,
+      )
+    : Option.none()
 
 /**
  * An answer some held element's test gives that decides the fold whatever
@@ -94,6 +106,7 @@ export const partialRows = <T>(
   lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
   foreign?: Node.ForeignImplementations,
   writes = false,
+  pinnable = false,
 ): T => {
   const sourceNode = Node.rowsSource(rows.over)
   const source = reader.judge(sourceNode, partialEnv)
@@ -106,10 +119,17 @@ export const partialRows = <T>(
       outer,
     )
   const keptOpen = (): T => kept(Node.rowsBody(rows).some(containsRelated))
+  const knownRows = Option.isNone(sourceValue)
+    ? Node.RowsOver.$match(rows.over, {
+        List: () => partialListAt(sourceNode, lookup),
+        Related: () => Option.none(),
+      })
+    : Option.none()
   const held: Option.Option<Elements> = Option.isSome(sourceValue)
     ? Option.some(elementsOf(rows, sourceValue.value, true))
     : Node.RowsOver.$match(rows.over, {
-        List: () => Option.none(),
+        List: () =>
+          Option.map(knownRows, list => Elements.Held({ elements: list.toArray(), whole: false })),
         // The row may be known only in part: its related rows can be held all the same.
         // `lookup` reads the environment, so a row that is a fold's element is left to `source`.
         Related: ({ of, relation }) =>
@@ -123,7 +143,24 @@ export const partialRows = <T>(
   // Narrowed, not matched: `$match` over a reader's own type does not unify to it.
   if (Elements.$is('Value')(held.value)) return reader.value(held.value.value)
   if (Elements.$is('Absent')(held.value)) return kept(true)
-  const { elements, whole } = held.value
+  const listed = held.value
+  // A fold whose test pins the key reads only the row at it, and a partial list holds that row or lacks it.
+  const pinned =
+    pinnable && Option.isSome(knownRows)
+      ? Option.map(
+          pinnedAt(rows, knownRows.value, node => reader.known(reader.judge(node, outer))),
+          ({ pin, key }) => ({ pin, row: knownRows.value.get(key) }),
+        )
+      : Option.none()
+  // The rows but the pinned one pass a negated pin, and a partial list lacks some.
+  if (Option.exists(pinned, ({ pin }) => pin.negated)) return keptOpen()
+  // A pinned row the list lacks may sit among the rows it does not hold.
+  if (Option.exists(pinned, ({ row }) => Option.isNone(row))) return keptOpen()
+  const elements = Option.match(pinned, {
+    onNone: () => listed.elements,
+    onSome: ({ row }) => Option.toArray(row),
+  })
+  const whole = Option.isSome(pinned) || listed.whole
   for (let index = 0; index < elements.length; index++) {
     if (!Object.hasOwn(elements, index)) return keptOpen()
   }
@@ -157,7 +194,7 @@ export const partialRows = <T>(
       },
       foreign ?? {},
     )
-    const fromRelatedLookup = Option.isNone(sourceValue)
+    const fromRelatedLookup = Option.isNone(sourceValue) && Option.isNone(knownRows)
     const emitsRows =
       rows.fold.id === 'keep' ||
       rows.fold.id === 'patch' ||
