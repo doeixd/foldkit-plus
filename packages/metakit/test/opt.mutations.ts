@@ -11,9 +11,9 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: 'export const isNone = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => call(isNullOp, [value])',
+        find: 'export const isNone = <E>(value: AnyInput<E>): Expr<E, boolean> => call(isNullOp, [value])',
         replace:
-          'export const isNone = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => Bool.not(call(isNullOp, [value]))',
+          'export const isNone = <E>(value: AnyInput<E>): Expr<E, boolean> => Bool.not(call(isNullOp, [value]))',
       },
     ],
     tests,
@@ -23,9 +23,8 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: 'export const isSome = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => Bool.not(isNone(value))',
-        replace:
-          'export const isSome = <I extends ExprInput<never, unknown>>(\n  value: I,\n): Expr<EnvOfInput<I>, boolean> => isNone(value)',
+        find: 'export const isSome = <E>(value: AnyInput<E>): Expr<E, boolean> => Bool.not(isNone(value))',
+        replace: 'export const isSome = <E>(value: AnyInput<E>): Expr<E, boolean> => isNone(value)',
       },
     ],
     tests,

@@ -70,9 +70,8 @@ export default [
     edits: [
       {
         file: '../src/ops/arrIndex.ts',
-        find: '} = Function.dual(\n  2,\n  <L extends ExprInput<never, ReadonlyArray<unknown> | null>, I extends IndexFor<L>>(',
-        replace:
-          '} = Function.dual(\n  3,\n  <L extends ExprInput<never, ReadonlyArray<unknown> | null>, I extends IndexFor<L>>(',
+        find: '} = Function.dual(\n  2,\n  <EL, L extends Items, I extends IndexFor<L>>(',
+        replace: '} = Function.dual(\n  3,\n  <EL, L extends Items, I extends IndexFor<L>>(',
       },
     ],
     tests,
@@ -82,9 +81,8 @@ export default [
     edits: [
       {
         file: '../src/ops/arrIndex.ts',
-        find: '} = Function.dual(\n  3,\n  <\n    L extends ExprInput<never, ReadonlyArray<unknown> | null>,\n    I extends IndexFor<L>,\n    V extends ExprInput<never, NoInferEach<ValueAt<Held<L>, I>>>,\n  >(',
-        replace:
-          '} = Function.dual(\n  2,\n  <\n    L extends ExprInput<never, ReadonlyArray<unknown> | null>,\n    I extends IndexFor<L>,\n    V extends ExprInput<never, NoInferEach<ValueAt<Held<L>, I>>>,\n  >(',
+        find: '} = Function.dual(\n  3,\n  <EL, L extends Items, I extends IndexFor<L>, EV>(',
+        replace: '} = Function.dual(\n  2,\n  <EL, L extends Items, I extends IndexFor<L>, EV>(',
       },
     ],
     tests,

@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '): Expr<EnvOfInput<I>, boolean> => Bool.not(isNone(value))',
-        replace: '): Expr<EnvOfInput<I>, boolean> => isNone(value)',
+        find: '): Expr<E, boolean> => Bool.not(isNone(value))',
+        replace: '): Expr<E, boolean> => isNone(value)',
       },
     ],
     tests,
