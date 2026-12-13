@@ -56,15 +56,21 @@ const entries = [
   },
   // The laws take their oracles from the caller: their own modules and Effect, nothing else.
   { entry: './pass/laws', excludes: [/^(?!(?:passLaws|passes\/laws)\.ts$|effect$)/] },
-  // What a lowered step calls on a page: its own modules and the keyed table, not even Effect.
-  { entry: './lowered', excludes: [/^(?!(?:lowered\w*|keyedTable)\.ts$)/] },
-  // What a lowered step calls for a structured keyed list: its own runtime entry, not even Effect.
-  { entry: './lowered/structured', excludes: [/^(?!(?:lowered\w*|keyedTable)\.ts$)/] },
+  // What a lowered step calls on a page: its own modules, the keyed table with its index
+  // (`keyedIndex`), and the freezing its whole check shares with the interpreter's (`seal`, row
+  // 230); not even Effect.
+  { entry: './lowered', excludes: [/^(?!(?:lowered\w*|keyedTable|keyedIndex|seal)\.ts$)/] },
+  // What a lowered step calls for a structured keyed list: its own runtime entry and the keyed
+  // table with its index; not even Effect.
+  {
+    entry: './lowered/structured',
+    excludes: [/^(?!(?:lowered\w*|keyedTable|keyedIndex)\.ts$)/],
+  },
   // Zero-Effect observed-write fold for a cold page: its own runtime entry, not even Effect.
   {
     entry: './lowered/observed',
-    // The keyed table brings the mark every table carries (`loweredTable.ts`).
-    excludes: [/^(?!(?:loweredObserved\w*|loweredBase|loweredTable|keyedTable)\.ts$)/],
+    // The keyed table brings its index (`keyedIndex.ts`) and the mark every table carries (`loweredTable.ts`).
+    excludes: [/^(?!(?:loweredObserved\w*|loweredBase|loweredTable|keyedTable|keyedIndex)\.ts$)/],
   },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   {
