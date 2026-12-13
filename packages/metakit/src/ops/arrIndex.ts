@@ -7,7 +7,7 @@
  */
 import { Function, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { readHeld } from '../nodeText.js'
+import { readHeld, unheld } from '../nodeText.js'
 import { isHeldList } from '../pathStore.js'
 import { optionInner, type Expr, type Read } from '../path.js'
 import {
@@ -284,7 +284,7 @@ export const withCall = (
     )
   }
   checkPosition(list, index, name)
-  return Node.Call({ op: withOp, args: [list, toNode(index), toNode(value)] })
+  return Node.Call({ op: withOp, args: [list, toNode(index), toNode(unheld(value))] })
 }
 
 /**

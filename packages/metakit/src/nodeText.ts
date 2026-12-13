@@ -18,6 +18,38 @@ interface ReadableHeldList {
 const isReadableHeldList = (value: unknown): value is ReadableHeldList =>
   typeof value === 'object' && value !== null && HeldListId in value
 
+/**
+ * `value` with every held list (a `Keyed`) in it as the array of its rows, which is how a reader
+ * reads one; the value itself where it holds none. A cyclic or unreadable value is left for
+ * `outsideDomain` to refuse.
+ */
+export const unheld = (value: unknown, ancestors: ReadonlySet<object> = new Set()): unknown => {
+  if (typeof value !== 'object' || value === null || ancestors.has(value)) return value
+  const inside = new Set(ancestors).add(value)
+  if (HeldListId in value) {
+    // cast: a held list has the `toArray` that `HeldListId` promises (`ReadableHeldList`)
+    const rows = (value as unknown as { readonly toArray: () => ReadonlyArray<unknown> }).toArray()
+    return rows.map(row => unheld(row, inside))
+  }
+  const isArray = Array.isArray(value)
+  const prototype: unknown = Object.getPrototypeOf(value)
+  if (
+    isArray ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null
+  )
+    return value
+  const changes: Array<readonly [string, unknown]> = []
+  for (const key of Object.keys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)!
+    if (!('value' in descriptor)) continue
+    const inner = unheld(descriptor.value, inside)
+    if (inner !== descriptor.value) changes.push([key, inner])
+  }
+  if (changes.length === 0) return value
+  const copy = isArray ? [...value] : { ...value }
+  for (const [key, inner] of changes) Reflect.set(copy, key, inner)
+  return copy
+}
+
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g

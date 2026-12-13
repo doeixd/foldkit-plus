@@ -9,6 +9,8 @@
  * keeps the state's identity.
  */
 import { Option, SchemaAST } from 'effect'
+import type { Keyed } from './keyedList.js'
+import { HeldListId, unheld } from './nodeText.js'
 import { declaredFieldOf } from './fieldSelector.js'
 import * as Node from './node.js'
 import {
@@ -48,12 +50,25 @@ type Test<State, Input, Supplied, E> = (
   each: Each<E>,
 ) => ExprInput<TransitionEnv<State, Input, Supplied>, boolean | null>
 
-/** An element given to a list write: an expression for the whole element, or one per field. */
+/** A field's value as a path reads it, or, for a keyed list, the held list itself (stored as the held table). */
+type FieldInput<Env, A> = ExprInput<
+  Env,
+  Path.Read<A> | (A extends Keyed<unknown, string, unknown> ? A : never)
+>
+
+/**
+ * An element given to a list write: an expression for the whole element, or one per field. An
+ * element that is itself a keyed list is its held value, a path to one, or the array of its rows;
+ * the list stores it as the held table.
+ */
 export type ElementInput<Env, E> =
   | ExprInput<Env, E>
-  | (E extends Readonly<Record<string, unknown>>
-      ? { readonly [K in keyof E]: ExprInput<Env, Path.Read<E[K]>> }
-      : never)
+  | ExprInput<Env, Path.Read<E>>
+  | (E extends Keyed<unknown, string, unknown>
+      ? never
+      : E extends Readonly<Record<string, unknown>>
+        ? { readonly [K in keyof E]: FieldInput<Env, E[K]> }
+        : never)
 
 /** The node of an element: the expression, or a record of field names to values. */
 const elementNodes = (
@@ -61,16 +76,20 @@ const elementNodes = (
 ):
   | { readonly whole: Node.Node }
   | { readonly fields: ReadonlyArray<readonly [string, Node.Node]> } =>
-  isExpr(element) || element === null || typeof element !== 'object' || Array.isArray(element)
-    ? { whole: toNode(element) }
+  isExpr(element) ||
+  element === null ||
+  typeof element !== 'object' ||
+  Array.isArray(element) ||
+  HeldListId in element
+    ? { whole: toNode(unheld(element)) }
     : {
         fields: Object.entries(element as Record<string, unknown>).map(
-          ([name, value]) => [name, toNode(value)] as const,
+          ([name, value]) => [name, toNode(unheld(value))] as const,
         ),
       }
 
 /** The fields a `patch` sets of an element, each from an expression over it: no other key compiles. */
-export type Patch<Env, E> = { readonly [F in keyof E]?: ExprInput<Env, Path.Read<E[F]>> }
+export type Patch<Env, E> = { readonly [F in keyof E]?: FieldInput<Env, E[F]> }
 
 /**
  * What `patch` and `patchWhere` set of each element they change, built over the element. The
@@ -325,7 +344,7 @@ const setOf = (
   const entries = within(binder, elementAst(list), name, each =>
     Object.entries(set(each))
       .filter(([, value]) => value !== undefined)
-      .map(([field, value]) => [field, checkBody(toNode(value), name)] as const),
+      .map(([field, value]) => [field, checkBody(toNode(unheld(value)), name)] as const),
   )
   if (entries.length === 0) throw new Error(`[metakit] ${name}: a patch sets at least one field`)
   return entries
