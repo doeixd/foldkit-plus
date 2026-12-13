@@ -61,7 +61,7 @@ export default [
     edits: [
       {
         file,
-        find: "    pairs.push([namedBy(op, 'loweringIdentities'), Option.some(identity)])",
+        find: '    pairs.push([{ descriptor: { id, version } }, Option.some(identity)])',
         replace: '',
       },
     ],

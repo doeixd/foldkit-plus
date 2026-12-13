@@ -61,8 +61,8 @@ export default [
   edit(
     'a registry takes conflicting registrations of one id@version',
     'artifactRegistry.ts',
-    'if (!compatibleOps(existing, op)) {',
-    'if (false) {',
+    '          generic === undefined ||\n',
+    '          false ||\n',
     [readers],
   ),
   edit(

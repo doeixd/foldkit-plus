@@ -28,10 +28,8 @@ export default [
     edits: [
       {
         file: '../src/artifactRegistry.ts',
-        find: `        if (existing !== undefined) {
-          if (!compatibleOps(existing, op)) {`,
-        replace: `        if (existing !== undefined) {
-          if (false && !compatibleOps(existing, op)) {`,
+        find: 'if (existing.some(entry => compatibleOps(entry.op, op))) continue',
+        replace: 'continue',
       },
     ],
     tests,

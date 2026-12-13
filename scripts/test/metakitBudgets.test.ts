@@ -180,7 +180,8 @@ const ceilings: Record<string, number> = {
   // 76,091 on 2026-12-07, plus 3%: expr3 HoldPlan artifact wire codec (`76a8ee9bb`, split into `writeHoldsCodec`) and machine2/footprint4 fixes.
   // 80,710 on 2026-12-11, plus 2%: a decoded term's values are proven to fit the result Schema (`artifactResult`, with
   // `passes/shapeKind`'s fit questions; `1edb7c8e0`), and `Artifact.pairKeys`, which `Pairs.declare` and `settle` no longer compute.
-  './artifact': 82400,
+  // 82,423 on 2026-12-13, plus 2%: the registry keeps each instantiation of a generic operation by its signature (row 237).
+  './artifact': 84_000,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -354,7 +355,8 @@ const ceilings: Record<string, number> = {
   // 64,852 on 2026-12-07, plus 3%: expr3 HoldPlan artifact codec (`76a8ee9bb`) and kernel fixes (`a72d5d4d5`, `35c0d0e61`).
   // 68,647 on 2026-12-11, plus 2%: `decodeExpr` proves a decoded term's values fit the result Schema (`artifactResult`,
   // `passes/shapeKind`; `1edb7c8e0`).
-  './syntax': 70100,
+  // 70,221 on 2026-12-13, plus 2%: the registry keeps each instantiation of a generic operation by its signature (row 237).
+  './syntax': 71_600,
   // 5,300 bytes measured on 2026-12-07, plus 3% (W12 item 59): browser-safe DSL kit (refs, carriers, staged builders, dual).
   // 10,277 on 2026-12-12, plus 3% (compile-passes item G): `Pass`, `Pipeline`, `Front` and `Normalize`, whose
   // fronts read terms through `node` and `path`; a page building terms already holds those from the root entry.
@@ -476,7 +478,9 @@ const ceilings: Record<string, number> = {
   // 152,531 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 158,074 on 2026-12-12, plus 2%: the one LowerUnsupportedError and the SQL target's pipelines, which the SQL it checks now runs (compile-passes item F).
   // 165,497 on 2026-12-12, plus 3%: the step's whole check of the state it leaves, lowered as well.
-  './conformance': 170_500,
+  // 178,971 on 2026-12-13, plus 2%: an instantiation's law obligations are named by its signature hash (row 237),
+  // which brings `schemaInterface` and the node table it hashes through into the entry.
+  './conformance': 182_500,
   // 40,171 bytes measured on 2026-11-29.
   // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).
