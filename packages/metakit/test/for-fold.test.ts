@@ -163,6 +163,38 @@ describe('For.table', () => {
   })
 })
 
+describe('an element read cannot refuse where its index is an integer and its list holds no refusable value', () => {
+  const Lists = Schema.Struct({
+    ints: Schema.Array(Schema.Int),
+    numbers: Schema.Array(Schema.Number),
+    pair: Schema.NullOr(Schema.Tuple([Schema.Int, Schema.Boolean])),
+    at: Schema.Int,
+    cell: Schema.Literals([0, 1]),
+    ratio: Schema.Number,
+    words: Schema.Tuple([Schema.String]),
+  })
+  const $ = Path.from(Lists)
+  // [name, term, whether it cannot refuse]
+  const cases: ReadonlyArray<readonly [string, Expr.Expr<never, unknown>, boolean]> = [
+    ['a literal index into a tuple', Arr.at($.pair, 1), true],
+    ['a literal index past a list', Arr.at($.ints, 40), true],
+    ['an index a Schema.Int path holds', Arr.at($.ints, $.at), true],
+    ['an index a set of integer literals holds', Arr.at($.ints, $.cell), true],
+    ['a literal list', Arr.at(Expr.lit([1, 2]), 0), true],
+    ['a fraction', Arr.at($.ints, 0.5), false],
+    ['an index any number may be', Arr.at($.ints, $.ratio), false],
+    ['an index past ±(2^53−1)', Arr.at($.ints, 2 ** 53), false],
+    ['elements that may be NaN', Arr.at($.numbers, 0), false],
+    ['elements that may hold a NUL', Arr.at($.words, 0), false],
+    ['a literal list holding NaN', Arr.at(Expr.lit([Number.NaN]), 0), false],
+    ['an index that may refuse', Arr.at($.ints, Num.mul($.at, $.at)), false],
+  ]
+
+  it.each(cases)('%s', (_name, term, expected) => {
+    expect(cannotRefuse(term.node)).toBe(expected)
+  })
+})
+
 /** A seeded generator, so every run draws the same lists. */
 const draws = (seed: number) => {
   let state = seed
@@ -224,6 +256,41 @@ describe('For agrees with the folds where no body can refuse', () => {
       ),
     ).toBe(null)
     expect(Expr.eval(Arr.any(table, above), { limit: null })).toBe(false)
+  })
+
+  it('holds over a tuple path read at each literal index: the board case is inside the fact', () => {
+    const Cell = Schema.Literals(['empty', 'X', 'O'])
+    const Game = Schema.Struct({
+      board: Schema.Tuple([Cell, Cell, Cell, Cell, Cell, Cell, Cell, Cell, Cell]),
+    })
+    const { board } = Path.from(Game)
+    const occupied = (cell: Expr.ExprInput<never, string>) => Bool.not(Eq.is(cell, 'empty'))
+    const pairs = [
+      [For.every(board, ({ each }) => occupied(each)), Arr.every(board, occupied)],
+      [For.any(board, ({ each }) => occupied(each)), Arr.any(board, occupied)],
+    ] as const
+    const cells = ['empty', 'X', 'O'] as const
+    const draw = draws(35)
+    const cell = () => cells[draw(3)]!
+    const boards = Array.from({ length: 80 }, (): (typeof Game.Type)['board'] => [
+      cell(),
+      cell(),
+      cell(),
+      cell(),
+      cell(),
+      cell(),
+      cell(),
+      cell(),
+      cell(),
+    ])
+    for (const [unrolled, fold] of pairs) {
+      expect(cannotRefuse(unrolled.node)).toBe(true)
+      for (const each of boards) {
+        expect(Expr.evalResult(unrolled, { board: each })).toEqual(
+          Expr.evalResult(fold, { board: each }),
+        )
+      }
+    }
   })
 
   it('parts from Arr.every where a body refuses: the fold settles, the conjunction refuses', () => {

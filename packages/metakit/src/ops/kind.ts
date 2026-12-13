@@ -164,10 +164,49 @@ const maxAbsOf = (node: Node.Node): Option.Option<number> => {
   return Option.none()
 }
 
+/** A literal safe integer, or a path that holds only safe integers. */
+const holdsSafeIntegers = (node: Node.Node): boolean =>
+  Node.$is('Lit')(node)
+    ? Number.isSafeInteger(node.value)
+    : Node.$is('Path')(node) &&
+      Option.exists(node.ast, ast =>
+        present(ast).every(
+          member =>
+            isInteger(member) ||
+            (SchemaAST.isLiteral(member) && Number.isSafeInteger(member.literal)),
+        ),
+      )
+
+/** A literal list, or a path to lists and tuples, of whose elements no operation refuses one. */
+const holdsAdmittedElements = (node: Node.Node): boolean =>
+  Node.$is('Lit')(node)
+    ? Array.isArray(node.value) && admitted(node.value)
+    : Node.$is('Path')(node) &&
+      Option.exists(node.ast, ast =>
+        present(ast).every(
+          member =>
+            SchemaAST.isArrays(member) &&
+            member.elements.every(admitsNoRefusable) &&
+            member.rest.every(admitsNoRefusable),
+        ),
+      )
+
+/**
+ * `arr.at` refuses only an index that is not a safe integer and a list that
+ * is no list; past the end it is null. So a read of a list that holds no
+ * refusable element, at a safe integer, cannot be refused: a tuple's position
+ * at a literal index (`For` over a tuple) among them.
+ */
+const elementReadCannotRefuse = (list: Node.Node, index: Node.Node): boolean =>
+  holdsAdmittedElements(list) && holdsSafeIntegers(index)
+
 const cannotRefuseCall = (
   { op, args }: Node.Call,
   operands: ReadonlyArray<OperandFacts>,
 ): boolean => {
+  if (!Node.isForeign(op) && op.id === 'arr.at' && args.length === 2) {
+    return elementReadCannotRefuse(args[0]!, args[1]!)
+  }
   if (!Node.isForeign(op) && args.length === 2 && operands.every(([safe]) => safe)) {
     const left = args[0]!
     const right = args[1]!

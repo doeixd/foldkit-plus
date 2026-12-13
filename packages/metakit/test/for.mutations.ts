@@ -305,4 +305,81 @@ export default [
     ],
     tests: showTests,
   },
+  {
+    name: 'an element read cannot refuse over any list',
+    edits: [
+      {
+        file: '../src/ops/kind.ts',
+        find: '  holdsAdmittedElements(list) && holdsSafeIntegers(index)',
+        replace: '  holdsSafeIntegers(index)',
+      },
+    ],
+    tests: foldTests,
+  },
+  {
+    name: 'an element read cannot refuse at any index',
+    edits: [
+      {
+        file: '../src/ops/kind.ts',
+        find: '  holdsAdmittedElements(list) && holdsSafeIntegers(index)',
+        replace: '  holdsAdmittedElements(list)',
+      },
+    ],
+    tests: foldTests,
+  },
+  {
+    name: 'an element read is judged as any other call',
+    edits: [
+      {
+        file: '../src/ops/kind.ts',
+        find: "  if (!Node.isForeign(op) && op.id === 'arr.at' && args.length === 2) {",
+        replace: '  if (false) {',
+      },
+    ],
+    tests: foldTests,
+  },
+  {
+    name: 'a literal list is taken whatever it holds',
+    edits: [
+      {
+        file: '../src/ops/kind.ts',
+        find: '    ? Array.isArray(node.value) && admitted(node.value)',
+        replace: '    ? Array.isArray(node.value)',
+      },
+    ],
+    tests: foldTests,
+  },
+  {
+    name: 'a rest is not read',
+    edits: [
+      {
+        file: '../src/ops/kind.ts',
+        find: '            member.elements.every(admitsNoRefusable) &&\n            member.rest.every(admitsNoRefusable),',
+        replace: '            member.elements.every(admitsNoRefusable),',
+      },
+    ],
+    tests: foldTests,
+  },
+  {
+    name: 'an index of any number Schema is taken',
+    edits: [
+      {
+        file: '../src/ops/kind.ts',
+        find: '            isInteger(member) ||',
+        replace: '            SchemaAST.isNumber(member) ||',
+      },
+    ],
+    tests: foldTests,
+  },
+  {
+    name: 'a literal index of any number is taken',
+    edits: [
+      {
+        file: '../src/ops/kind.ts',
+        find: '    ? Number.isSafeInteger(node.value)',
+        replace: "    ? typeof node.value === 'number'",
+      },
+    ],
+    tests: foldTests,
+  },
 ]
