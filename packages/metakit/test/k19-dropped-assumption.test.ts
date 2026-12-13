@@ -45,7 +45,7 @@ describe('K19 (#672): dropped assumptions must not produce False refutations', (
 
   it('demotes False to Unknown for other dropped assumptions (Opaque, If, Match, str.lt, disjunction)', () => {
     const WithOpaque = Schema.Struct({ x: Schema.Int }).pipe(
-      Expr.refine(() => Expr.opaque({ name: 'alwaysFalse' }, () => false)),
+      Expr.refine($ => Expr.opaque({ name: 'alwaysFalse', reads: [$.x] }, () => false)),
     )
     expect(Abstract.checkInvariant(WithOpaque, Expr.lit(false))).toEqual(
       Verdict.Unknown(
@@ -53,6 +53,18 @@ describe('K19 (#672): dropped assumptions must not produce False refutations', (
         Option.some({ kind: 'opaque', detail: 'alwaysFalse' }),
       ),
     )
+
+    // An opaque rule that names no reads may read what the parser dropped (#758): it is no
+    // premise about storage, and the state says it left it out.
+    const WithUnnamedReads = Schema.Struct({ x: Schema.Int }).pipe(
+      Expr.refine(() => Expr.opaque({ name: 'alwaysFalse' }, () => false)),
+    )
+    const unnamed = Abstract.checkInvariant(WithUnnamedReads, Expr.lit(false))
+    expect(Verdict.isFalse(unnamed)).toBe(false)
+    expect(unnamed).toMatchObject({
+      _tag: 'Unknown',
+      reason: expect.stringContaining('refuted only without the rule it could not read'),
+    })
 
     const WithIf = Schema.Struct({ flag: Schema.Boolean, x: Schema.Int }).pipe(
       Expr.refine($ => Expr.when($.flag, { then: Ord.gt($.x, 0), else: Ord.lt($.x, 0) })),

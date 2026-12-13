@@ -5,6 +5,17 @@ const tests = [
 
 export default [
   {
+    name: 'a rule that holds only of the parsed value is no premise and leaves no record',
+    edits: [
+      {
+        file: '../src/abstract/stepCheck.ts',
+        find: '...unread.filter(Expr.isProjectedRead).map(check =>',
+        replace: '...unread.filter(() => false).map(check =>',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a refutation past a dropped assumption stays False',
     edits: [
       {

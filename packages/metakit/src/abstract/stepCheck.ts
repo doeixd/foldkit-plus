@@ -40,11 +40,27 @@ const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
 export const afterWritesRead = (node: Node.Node, writes: ReadonlyArray<Write>): Node.Node =>
   afterWrites(node, writes, unreadable)
 
-/** The rules of `schema`, read under `under`. */
+/**
+ * The rules of `schema`, read under `under`. A rule that holds only of the
+ * parsed value (`isProjectedRead`) is no premise about storage; it comes as an
+ * opaque term the state drops, so a refutation without it is `Unknown`.
+ */
 export const rulesUnder = (
   schema: Schema.Top,
   under: ReadonlyArray<string>,
-): ReadonlyArray<Node.Node> => Expr.rulesOf(schema).map(rule => Node.prefix(rule.expr.node, under))
+): ReadonlyArray<Node.Node> => {
+  const { rules, unread } = Expr.rulesOfExact(schema)
+  return [
+    ...rules.map(rule => Node.prefix(rule.expr.node, under)),
+    ...unread.filter(Expr.isProjectedRead).map(check =>
+      Node.Opaque({
+        name: `the rule at "${Path.format([...under, ...check.at])}" ${check.describe}`,
+        reads: Option.none(),
+        run: () => null,
+      }),
+    ),
+  ]
+}
 
 /**
  * `verdict`, except that a refutation by a state that left out an assumption
