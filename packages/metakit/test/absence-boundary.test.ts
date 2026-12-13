@@ -271,6 +271,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'a variant tag a write names must be a literal at a required key',
     ),
   },
+  'wholeCheck.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'goes inside a held value when its Schema declares an Option and the value is one',
+    ),
+  },
   'writeHoldRun.ts': {
     'Option.isOption': heldValue(
       3,
@@ -453,6 +459,16 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
   'pathSchema.ts': {
     'SchemaAST.isNull': nullNode(1, 'a leaf kind a path reads as a scalar'),
     'SchemaAST.isUndefined': undefinedNode(1, 'a leaf kind a path reads as a scalar'),
+  },
+  'parsedReads.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'sets aside the null member of a union, which the parser and storage both read as absent',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'sets aside the undefined member of a union, which the parser and storage both read as absent',
+    ),
   },
   'prove/fits.ts': {
     'SchemaAST.isNull': nullNode(1, 'a null leaf fits whatever a field of no value takes'),

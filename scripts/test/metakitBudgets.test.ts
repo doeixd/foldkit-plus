@@ -102,7 +102,9 @@ const ceilings: Record<string, number> = {
   // 86,730 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`), expr3 H1-H15 (`a72d5d4d5`, `35c0d0e61`, `54efa718f`),
   // footprint4 (`258ccbb3a`..`9a57ab6db`), and fact-backed specialization (`50f1ded1a`).
   // 91,235 on 2026-12-12, plus 1%: `For.tuple`, `For.fold`, `For.table` and the printer of a `For` (`forOrigin`, W12 item 35).
-  '.': 92200,
+  // 92,215 on 2026-12-12 (CI, at b3639a652), plus 1%: `parsedReads` (#758), which decides for every rule
+  // read off a Schema whether it says something about storage, so `Expr.rulesOf` reads each node's reach.
+  '.': 93150,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
