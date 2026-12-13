@@ -90,7 +90,7 @@ export default [
   ),
   mutation(
     'H3: Arr.at skips readHeld on returned element',
-    'ops/arrIndex.ts',
+    'ops/arrAt.ts',
     '    return readHeld(element)',
     '    return element === undefined ? null : element',
   ),
@@ -292,7 +292,7 @@ export default [
   // M6: arr.at index screening + arr.move unsafe-integer toIndex
   mutation(
     'M6: arr.at screens all args with badIndex instead of index === 1',
-    'ops/arrIndex.ts',
+    'ops/arrAt.ts',
     `  refuses: (value, index) => (index === 1 ? badIndex('arr.at', value) : undefined),`,
     `  refuses: value => badIndex('arr.at', value),`,
   ),

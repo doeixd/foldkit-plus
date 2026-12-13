@@ -173,6 +173,13 @@ describe('SQL reads a position as its element read', () => {
   it('refuses a position inside a position, by name', () => {
     expect(text(r.row.nested[0][0])).toMatch(/reads inside a position/)
   })
+
+  it('refuses a number no Schema places, which may be a position or a field', () => {
+    const unplaced = Expr.fromNode<{ readonly row: typeof Stored.Type }, unknown>(
+      Path.make(['row', 'board', '2']).node,
+    )
+    expect(text(unplaced)).toMatch(/^.*arr\.at: "row\.board\.2"/)
+  })
 })
 
 describe('a position read over the state a list write leaves', () => {

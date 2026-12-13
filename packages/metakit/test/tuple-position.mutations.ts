@@ -63,7 +63,7 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: '          return at === rel.length - 1 && at > 0',
+        find: '          return at === rel.length - 1 && at > 0 && Option.contains(lists[at]!, true)',
         replace: '          return false',
       },
     ],
@@ -74,8 +74,19 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: '(segment, j) => isPosition(segment) && listAt(read, rowPrefix.length + j),',
-        replace: 'segment => isPosition(segment),',
+        find: 'Path.isPosition(segment) ? listAt(read, rowPrefix.length + j) : Option.some(false),',
+        replace: 'Path.isPosition(segment) ? Option.some(true) : Option.some(false),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'SQL reads a number the Schema does not place as a field',
+    edits: [
+      {
+        file: '../src/sqlLowering.ts',
+        find: '        const at = lists.findIndex(list => !Option.contains(list, false))',
+        replace: '        const at = lists.findIndex(list => Option.contains(list, true))',
       },
     ],
     tests,
@@ -85,8 +96,8 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: '          return at === rel.length - 1 && at > 0',
-        replace: '          return at > 0',
+        find: '          return at === rel.length - 1 && at > 0 && Option.contains(lists[at]!, true)',
+        replace: '          return at > 0 && Option.contains(lists[at]!, true)',
       },
     ],
     tests,

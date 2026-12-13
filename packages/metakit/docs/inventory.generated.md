@@ -1624,6 +1624,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `isHeldList` | const |
 | `isKeyedCheckId` | const |
 | `isPath` | const |
+| `isPosition` | const |
 | `isPrefix` | const |
 | `keyedListOf` | const |
 | `make` | const |

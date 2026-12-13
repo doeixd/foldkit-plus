@@ -6,9 +6,8 @@
  */
 import { Option, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { atOp } from '../ops/arrIndex.js'
+import { atOp } from '../ops/arrAt.js'
 import { isNullOp } from '../ops/optOps.js'
-import { isPosition } from '../pathSegments.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
 import { present } from '../schemaAdmits.js'
@@ -101,12 +100,12 @@ export const project = (
       Option.match(recordFields(call), {
         onNone: () => {
           const [first, ...under] = rest
-          // A tuple's position after a list write: the element read at that index, which the
-          // position's path is (row 228); deeper reads into the element are not followed.
+          // A tuple's position after a list write: the element read at that index, which is what
+          // the position's path reads; deeper reads into the element are not followed.
           if (
             first !== undefined &&
             under.length === 0 &&
-            isPosition(first) &&
+            Path.isPosition(first) &&
             !Node.isForeign(call.op) &&
             LIST_WRITES.has(call.op.id)
           ) {

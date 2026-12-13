@@ -5,7 +5,8 @@
  * column, since Effect encodes a tuple as an array): JSON text on SQLite, an
  * array on Postgres. Two terms reach it: `arr.at` of a list at a literal
  * index, and the path of a tuple's position (`board.4`), which is how
- * `Arr.at` of a tuple path at a fixed position is built (row 228).
+ * `Arr.at` of a tuple path at a fixed position is built, so the two
+ * spellings of one read lower alike.
  */
 import { Option, Result, type SchemaAST } from 'effect'
 import * as Node from './node.js'

@@ -7,7 +7,7 @@
  */
 import { Function, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { readHeld, unheld } from '../nodeText.js'
+import { unheld } from '../nodeText.js'
 import { isHeldList } from '../pathStore.js'
 import { isPath, optionInner, reroot, type AnyPath, type Expr, type Read } from '../path.js'
 import { schemaOf } from '../pathSchema.js'
@@ -24,49 +24,7 @@ import {
 } from './core.js'
 import { present } from '../schemaAdmits.js'
 import { compileNodeElementHold } from '../writeHoldsOf.js'
-
-/**
- * The refusal of a number that names no position: NaN or an infinity
- * (`non-finite`), a fraction (`ill-typed`), an integer past ±(2^53−1)
- * (`unsafe-integer`). Given before null, as every refusal of an operand is.
- */
-const badIndex = (at: 'arr.at' | 'arr.with', value: unknown): Node.Refusal | undefined => {
-  if (typeof value !== 'number') return undefined
-  if (!Number.isFinite(value)) {
-    return new Node.Refusal({ reason: 'non-finite', at, detail: `index is ${value}` })
-  }
-  if (!Number.isInteger(value)) return Node.illTyped(at, 'an integer index', value)
-  if (!Number.isSafeInteger(value)) {
-    return new Node.Refusal({
-      reason: 'unsafe-integer',
-      at,
-      detail: `index ${value} is outside ±(2^53−1)`,
-    })
-  }
-  return undefined
-}
-
-/**
- * `arr.at(list, index)`: the element at `index` of `list`, counted from 0,
- * read as a path reads one (an `Option` element is its value or null); null
- * where the list holds no element there (a negative index or one past the
- * end), where either operand is null, or where the element is null.
- */
-export const atOp: Node.Op<'arr.at'> = {
-  id: 'arr.at',
-  returns: 'operand',
-  nulls: 'strict',
-  refuses: (value, index) => (index === 1 ? badIndex('arr.at', value) : undefined),
-  evaluate: ([list, index]) => {
-    if (!Array.isArray(list) && !isHeldList(list)) return Node.illTyped('arr.at', 'an array', list)
-    if (typeof index !== 'number') return Node.illTyped('arr.at', 'an integer index', index)
-    // `+ 0`: -0 names the first element, as 0 does.
-    const at = index + 0
-    const element: unknown = Array.isArray(list) ? list[at] : Option.getOrUndefined(list.at(at))
-    return readHeld(element)
-  },
-  properties: {},
-}
+import { atOp, badIndex } from './arrAt.js'
 
 const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.Node>): unknown => {
   const refused = args.find(Node.isRefusal)
@@ -243,7 +201,8 @@ const checkPosition = (list: Node.Node, index: unknown, name: string): void => {
 /**
  * The path to position `index` of the tuple `path` reads, where its Schema
  * has that fixed position: `Arr.at(state.board, 4)` is `state.board[4]`, one
- * term, so every reader answers a position as it answers a field (row 228).
+ * term, so every reader answers a position as it answers a field and no two
+ * hashes or answers stand for one read.
  * None for a list, a rest, a union of shapes, a path with no Schema, and an
  * index that names no position. A keyed list or a set, whose held
  * Schema differs from what a path reads, has no fixed positions, so the

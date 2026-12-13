@@ -153,7 +153,7 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: '          if (segments.some(isPosition)) {',
+        find: '          if (segments.some(Path.isPosition)) {',
         replace: '          if (false) {',
       },
     ],

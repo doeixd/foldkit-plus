@@ -221,7 +221,7 @@ const iterationPrinter = ({ parts, showWith, showRead }: NodePrinter) => {
       ) {
         return Option.some(nameOf(keyBinding(first.scope[depth]!)))
       }
-      // A tuple's position read at each index: `board[each]` (row 228).
+      // A tuple's position read at each index, which `Arr.at` builds as the position's path: `board[each]`.
       if (Option.isSome(varies)) {
         const { read, at } = varies.value
         const position = (value: (entry: ForOriginEntry) => number | undefined): boolean =>

@@ -7,6 +7,7 @@
  */
 import type * as Node from '../node.js'
 import * as Arr from './arr.js'
+import * as ArrAt from './arrAt.js'
 import * as ArrIndex from './arrIndex.js'
 import * as Bool from './bool.js'
 import * as Eq from './eq.js'
@@ -66,7 +67,7 @@ export const coreOps: { readonly [Id in Node.CoreOpId]: Node.Op<Id> } = {
   'arr.include': Arr.includeOp,
   'arr.exclude': Arr.excludeOp,
   'arr.move': Arr.moveOp,
-  'arr.at': ArrIndex.atOp,
+  'arr.at': ArrAt.atOp,
   'arr.with': ArrIndex.withOp,
   'set.union': Sets.unionOp,
   'set.intersect': Sets.intersectOp,

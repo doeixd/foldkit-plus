@@ -42,9 +42,9 @@ import {
 
 export { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp }
 export { make, type ItemsFor } from './arrMake.js'
+export { atOp } from './arrAt.js'
 export {
   at,
-  atOp,
   withAt as with,
   withOp,
   type IndexFor,

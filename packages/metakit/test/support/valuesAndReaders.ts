@@ -282,6 +282,7 @@ export const roles = {
   'ops/arith.ts': 'value',
   'ops/arity.ts': 'value',
   'ops/arr.ts': 'value',
+  'ops/arrAt.ts': 'value',
   'ops/arrIndex.ts': 'value',
   'ops/arrKeyed.ts': 'value',
   'ops/arrMake.ts': 'value',
