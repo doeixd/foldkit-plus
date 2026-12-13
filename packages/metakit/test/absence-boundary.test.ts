@@ -117,6 +117,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'fnGuardedCall.ts': {
     'SchemaAST.isOptional': keyOmitted(1, 'records whether an argument may be left out of a call'),
   },
+  'graph/projection.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'a struct field it cuts down keeps whether its key may be left out',
+    ),
+  },
   'guardExplainRedact.ts': {
     'Option.isOption': heldValue(
       2,
@@ -218,6 +224,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     'Option.isOption': heldValue(
       3,
       'compares held Option values, descends through a held Option on replay, and refuses deleting an Option as a record',
+    ),
+  },
+  'transitionObserveDomain.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'walks a held value for what the wire cannot carry, going inside an Option where its plan holds one',
     ),
   },
   'transitionObservePlan.ts': {

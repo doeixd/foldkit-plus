@@ -197,11 +197,12 @@ it('reads the way of the value and requires the first operand to read the target
   const add = made(Transition.add(state.count, 1))
   const same = made(Transition.set(state.count, Num.add(state.count, 1)))
   const other = made(Transition.set(state.count, Num.add(state.other, 1)))
-  // `same` reads as an add: the pair passes the rule of two adds and stops only at the bound on
-  // `count`, which each step checks (W12 item 66): from 999 the second of either is refused.
+  // `same` reads as an add of the same amount; two adds do not decide, since each step checks
+  // its total against its Schema and which one refuses depends on the order.
+  expect(Transition.wayOf(same.writes[0]!)).toEqual(Transition.wayOf(add.writes[0]!))
   const verdict = Pairs.commutes(add, same)
   expect(Verdict.isUnknown(verdict) && verdict.reason).toBe(
-    'a check over "count" reads what both write',
+    'a add and a add of "count" do not decide',
   )
   expect(Transition.wayOf(other.writes[0]!)).toEqual(Transition.Way.set())
 })
