@@ -92,9 +92,9 @@ export default [
     name: 'pass a node checked whole without checking it',
     edits: [
       {
-        file: step,
-        find: '  return sealed === Fails || Result.isFailure(checkData(node, value)) ? Fails : sealed\n}',
-        replace: '  return sealed\n}',
+        file: '../src/wholeCheck.ts',
+        find: '  return [Result.isFailure(outcome) ? Fails : sealed, outcome]\n',
+        replace: '  return [sealed, outcome]\n',
       },
     ],
     tests: law,
@@ -239,8 +239,8 @@ export default [
     edits: [
       {
         file: seal,
-        find: '  let shown: Verdict = plain && frozen(value) ? Sealed : Passes\n',
-        replace: '  let shown: Verdict = frozen(value) ? Sealed : Passes\n',
+        find: '  let shown: typeof Sealed | typeof Passes = plain && still ? Sealed : Passes\n',
+        replace: '  let shown: typeof Sealed | typeof Passes = still ? Sealed : Passes\n',
       },
     ],
     tests: law,
@@ -281,8 +281,8 @@ export default [
     edits: [
       {
         file: step,
-        find: '  const shown = sealAll(fresh.value)\n',
-        replace: '  const shown = sealAll(fresh.value) === Fails ? Fails : Sealed\n',
+        find: '  const shown = sealAll(plan.parsed, fresh.value)\n',
+        replace: '  const shown = sealAll(plan.parsed, fresh.value) === Fails ? Fails : Sealed\n',
       },
     ],
     tests: law,

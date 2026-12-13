@@ -5,12 +5,20 @@
  * and which the check refuses before it reads any part of the state, as the
  * oracle does (`wholeCheck.ts`'s `accessorAt`). An accessor is found by
  * property descriptors only, so none runs. It imports nothing of Effect, so
- * it does not look inside a `Redacted`, which a page never holds.
+ * it cannot read what a `Redacted` hides: a page holds none, and one there is
+ * refused at its place, never admitted unread.
  */
 import type { Segment } from './loweredBase.js'
-import { listPlaces } from './loweredRules.js'
+import { inherited, listPlaces } from './loweredRules.js'
 import { tableRead } from './loweredWrittenTable.js'
-import { contentsOf, isObject, priorAt } from './seal.js'
+import { isHashMap, isObject, membersOf, priorAt } from './seal.js'
+
+/**
+ * Whether `value` carries the type id Effect's `Redacted.isRedacted` tests.
+ * `test/written-data.test.ts` refuses a `Redacted` through it, so a renamed
+ * id fails there.
+ */
+const isRedacted = (value: object): boolean => '~effect/Redacted' in value
 import type { PortableCheck } from './valueCheck.js'
 
 type Found = ReadonlyArray<Segment> | undefined
@@ -29,7 +37,9 @@ const positionOf = (key: PropertyKey): number | undefined => {
  * The place of the first accessor `value` holds under `check`, in a walk in
  * own-key order, depth first, through every object's own properties, a set's
  * elements, a map's entries and a keyed table's rows (by their keys), where
- * the seal (`seal.ts`) looks. A part `check` declares is named as decoded
+ * the seal (`seal.ts`) looks. An own property of a `Set` or a `Map`, a field
+ * a struct declares that `value` only inherits, and a `Redacted` count as
+ * one. A part `check` declares is named as decoded
  * form names it (a struct's field, a list's position, a plain `Option`
  * through its value); any other by its key or position. Undefined where it
  * holds none.
@@ -47,14 +57,18 @@ export const accessorAt = (
 }
 
 const partsAt = (check: PortableCheck | undefined, value: object, open: Set<object>): Found => {
-  if (value instanceof Set || value instanceof Map) {
-    let parts: ReadonlyArray<unknown>
-    try {
-      parts = contentsOf(value)
-    } catch {
-      return ownAt({}, value, open)
-    }
-    if (value instanceof Map) {
+  if (isRedacted(value)) return []
+  let parts: ReadonlyArray<unknown> | undefined
+  try {
+    parts = membersOf(value)
+  } catch {
+    return ownAt({}, value, open)
+  }
+  if (parts !== undefined) {
+    // A Set or a Map holds its members only (a HashMap's own properties are its nodes).
+    const own = isHashMap(value) ? undefined : Reflect.ownKeys(value)[0]
+    if (own !== undefined) return [{ _tag: 'Key', key: own }]
+    if (!(value instanceof Set)) {
       for (let at = 0; at < parts.length; at += 2) {
         const found =
           accessorAt(undefined, parts[at], open) ?? accessorAt(undefined, parts[at + 1], open)
@@ -94,6 +108,8 @@ interface Names {
   readonly element?: PortableCheck
   readonly keyed?: { readonly field: string; readonly row: PortableCheck | undefined }
   readonly own?: (key: PropertyKey, index: number | undefined, length: number) => Named | undefined
+  /** The fields a struct declares, which a value must hold as its own if it holds them. */
+  readonly fields?: ReadonlyArray<{ readonly name: string }>
 }
 
 const namesOf = (check: PortableCheck | undefined): Names => {
@@ -109,6 +125,7 @@ const namesOf = (check: PortableCheck | undefined): Names => {
             ? undefined
             : { segment: { _tag: 'Field', name: declared.name }, check: declared.check }
         },
+        fields: check.fields,
       }
     case 'List': {
       if (check.keyed !== undefined) return { keyed: { field: check.keyed, row: check.rest[0] } }
@@ -137,7 +154,7 @@ const namesOf = (check: PortableCheck | undefined): Names => {
   }
 }
 
-/** The first accessor among `value`'s own properties, or below one of them. */
+/** The first accessor among `value`'s own properties, or below one of them, then the first declared field `value` only inherits. */
 const ownAt = (names: Names, value: object, open: Set<object>): Found => {
   const length = Array.isArray(value) ? value.length : undefined
   for (const key of Reflect.ownKeys(value)) {
@@ -152,7 +169,8 @@ const ownAt = (names: Names, value: object, open: Set<object>): Found => {
     const found = accessorAt(check, descriptor.value, open)
     if (found !== undefined) return segment === undefined ? found : [segment, ...found]
   }
-  return undefined
+  const unowned = names.fields?.find(each => inherited(value, each.name))
+  return unowned === undefined ? undefined : [{ _tag: 'Field', name: unowned.name }]
 }
 
 /** `target` as a stored path of `state`: a keyed row by its key, an array's element by its position. */

@@ -8,7 +8,7 @@
  * cross-field filter, a list rule, a keyed row, a key, a union's member and
  * the cases of the design review (`docs/design/metakit/probes/design-review-225b-2026-12-13.md`).
  */
-import { Effect, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
+import { Effect, Option, Redacted, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Sets, Transition } from '@doeixd/metakit'
 import * as Key from '@doeixd/metakit/key'
@@ -472,6 +472,166 @@ describe('the incremental Written check answers as the whole check (row 225 B)',
   })
 })
 
+/**
+ * A frozen proxy that counts every trap run on it, and at the `k`th runs
+ * `act` once: code that runs while a check reads the state, as a getter does.
+ */
+const trapAt = (k: number, act: () => void): { readonly x: number } => {
+  let hits = 0
+  const tick = () => {
+    hits++
+    if (hits === k) act()
+  }
+  return new Proxy(Object.freeze({ x: 1 }), {
+    get: (target, key, receiver) => (tick(), Reflect.get(target, key, receiver)),
+    getOwnPropertyDescriptor: (target, key) => (
+      tick(),
+      Reflect.getOwnPropertyDescriptor(target, key)
+    ),
+    ownKeys: target => (tick(), Reflect.ownKeys(target)),
+    has: (target, key) => (tick(), Reflect.has(target, key)),
+    getPrototypeOf: target => (tick(), Reflect.getPrototypeOf(target)),
+    isExtensible: target => (tick(), Reflect.isExtensible(target)),
+  })
+}
+
+class Item extends Schema.Class<Item>('Item239')({ qty: Positive }) {}
+
+/** A part a check reads, and a change of it in place that its Schema refuses, by `Reflect.set` or a built-in method. */
+interface Victim<S extends Schema.Top> {
+  readonly name: string
+  readonly schema: S
+  readonly make: () => S['Type']
+  /** The change; false where the part would not take it (frozen). */
+  readonly spoil: (victim: S['Type']) => boolean
+}
+
+/** A victim as its name, whether its change applies to a fresh part, and the law over it. */
+const victim = <S extends Schema.Top>(each: Victim<S>) => ({
+  name: each.name,
+  spoils: () => each.spoil(each.make()),
+  law: () =>
+    trappedLaw(each.schema, () => {
+      const held = each.make()
+      return [held, () => each.spoil(held)] as const
+    }),
+})
+
+const victims = [
+  victim({
+    name: 'an Option instance',
+    schema: Schema.Option(Positive),
+    make: () => Option.some(1),
+    spoil: held => Reflect.set(held, 'value', -1),
+  }),
+  victim({
+    name: 'a Date',
+    schema: Schema.Date.check(Schema.isGreaterThanDate(new Date(0))),
+    make: () => new Date(1000),
+    spoil: held => (Date.prototype.setTime.call(held, -1000), true),
+  }),
+  victim({
+    name: 'a Schema.Class instance',
+    schema: Item,
+    make: () => new Item({ qty: 1 }),
+    spoil: held => Reflect.set(held, 'qty', -1),
+  }),
+  victim({
+    name: 'a plain object',
+    schema: Schema.Struct({ q: Positive }),
+    make: () => ({ q: 1 }),
+    spoil: held => Reflect.set(held, 'q', -1),
+  }),
+  victim({
+    name: 'a class instance a Map holds',
+    schema: Schema.ReadonlyMap(Schema.String, Item),
+    make: () => new Map([['a', new Item({ qty: 1 })]]),
+    spoil: held => Reflect.set(Map.prototype.get.call(held, 'a'), 'qty', -1),
+  }),
+  victim({
+    name: 'what a Redacted hides',
+    schema: Schema.Redacted(Schema.Struct({ q: Positive })),
+    make: () => Redacted.make({ q: 1 }),
+    spoil: held => Reflect.set(Redacted.value(held), 'q', -1),
+  }),
+  victim({
+    name: 'a set',
+    schema: Sets.of(Positive),
+    make: () => new Set([1]),
+    spoil: held => (Set.prototype.add.call(held, -1), true),
+  }),
+]
+
+/**
+ * Every check, given a state in which a proxy's trap changes another part at
+ * its `k`th run: the step's check, `Transition.step`, the oracle at an entry
+ * and the lowered check. Each answer that admits must be the oracle's answer
+ * of the state it admitted, run again once the check is done. `fresh` makes
+ * the part under `schema` and its change.
+ */
+function trappedLaw(
+  schema: Schema.Top,
+  fresh: () => readonly [unknown, () => boolean],
+): ReadonlyArray<string> {
+  const State = Schema.Struct({ v: schema, p: Schema.Struct({ x: Int }), n: Int })
+  const oracle = checkerOf(State)
+  const step = stepCheckOf(State)
+  const portable = portableCheck(checkOf(State))
+  const SetN = Transition.make({
+    state: State,
+    input: Schema.Struct({ n: Int }),
+    apply: ({ state, input }) => [Transition.set(state.n, input.n)],
+  })
+  const trapped = (k: number) => {
+    const [v, spoil] = fresh()
+    let fired = false
+    return { fired: () => fired, state: { v, p: trapAt(k, () => (fired = spoil())), n: 0 } }
+  }
+  const found: Array<string> = []
+  const admits = (name: string, k: number, admitted: boolean, after: unknown, fired: boolean) => {
+    if (fired && admitted && Result.isFailure(oracle(after))) found.push(`${name} k=${k}`)
+  }
+  for (let k = 1; k <= 40; k++) {
+    {
+      const { fired, state } = trapped(k)
+      admits('step check', k, Result.isSuccess(step(undefined, state)), state, fired())
+    }
+    {
+      const { fired, state } = trapped(k)
+      const r = Transition.step(SetN, state, { n: 1 })
+      admits(
+        'Transition.step',
+        k,
+        Result.isSuccess(r),
+        Result.isSuccess(r) && r.success.state,
+        fired(),
+      )
+    }
+    {
+      const { fired, state } = trapped(k)
+      admits('oracle', k, Result.isSuccess(oracle(state)), state, fired())
+    }
+    Option.map(portable, check => {
+      const { fired, state } = trapped(k)
+      admits(
+        'lowered',
+        k,
+        written([[check, []]], undefined, state, []) === undefined,
+        state,
+        fired(),
+      )
+    })
+  }
+  return found
+}
+
+describe('the law holds while code that runs during a check changes the state (row 239)', () => {
+  it.each(victims.map(each => [each.name, each] as const))('%s', (_, each) => {
+    expect(each.spoils()).toBe(true)
+    expect(each.law()).toEqual([])
+  })
+})
+
 describe("the design review's cases", () => {
   const answers = (schema: Schema.Top, before: unknown, after: unknown) => ({
     passes: Result.isSuccess(checkerOf(schema)(before)),
@@ -920,7 +1080,7 @@ describe('a state is a value: a step freezes what it reads (row 230)', () => {
       { b: 1 },
     )
     expect(Reflect.set(inOption.list, 1, -1)).toBe(false)
-    // A class instance is not frozen by Effect, nor by the step: its change in place is checked.
+    // A class instance is frozen by the step as it is read (row 239): it cannot change in place.
     const held = fresh()
     const first = Transition.step(
       step,
@@ -928,8 +1088,8 @@ describe('a state is a value: a step freezes what it reads (row 230)', () => {
       { b: 1 },
     )
     if (Result.isFailure(first)) throw new Error('the first step was refused')
-    expect(Reflect.set(held.box, 'n', -1)).toBe(true)
-    expect(Result.isFailure(Transition.step(step, first.success.state, { b: 2 }))).toBe(true)
+    expect(Reflect.set(held.box, 'n', -1)).toBe(false)
+    expect(Object.isFrozen(held.s)).toBe(true)
   })
 
   it('a state whose reads differ is never taken as passing', () => {
@@ -1008,6 +1168,14 @@ describe('a state is a value: a step freezes what it reads (row 230)', () => {
     const after = [1, 'a', 2, 3]
     expect(Result.isFailure(checkerOf(T)(after))).toBe(true)
     expect(stepCheckOf(T)(before, after)).toEqual(checkerOf(T)(after))
+  })
+
+  it('a scalar is not taken as before from a list that fails', () => {
+    // The caller's list is frozen by the oracle once read, so a failing one before a step is one it built.
+    const Xs = Schema.Struct({ xs: Schema.Array(Positive) })
+    const before = { xs: [-1, 1] }
+    const after = { xs: [-1, 2] }
+    expect(Result.isFailure(stepCheckOf(Xs)(before, after))).toBe(true)
   })
 
   it('a field the state before did not hold is read, whatever value it now has', () => {

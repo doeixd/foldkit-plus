@@ -16,7 +16,7 @@
  * here is one the oracle makes. It imports nothing of Effect.
  */
 import { accessorAt, startsWith, storedPlace } from './loweredPlaces.js'
-import { holds, listPlaces, obeys } from './loweredRules.js'
+import { holds, isDataField, listPlaces, obeys } from './loweredRules.js'
 import { isPlain, type Origin, type Segment, type Why } from './loweredBase.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {
@@ -216,12 +216,6 @@ const formAt = (check: PortableCheck, value: unknown): Found => {
   }
 }
 
-/** Whether `owner`'s own `key` is an enumerable data property, as a decoded value's present fields are. */
-const isDataField = (owner: object, own: PropertyKey): boolean => {
-  const descriptor = Object.getOwnPropertyDescriptor(owner, own)
-  return descriptor !== undefined && descriptor.enumerable === true && 'value' in descriptor
-}
-
 /** The stored place of the first failure of `value`'s whole check under `check`, which `seal` found holds no accessor; undefined where it passes. */
 const dataAt = (check: PortableCheck, value: unknown): Found =>
   issueAt(check, value) ?? formAt(check, value)
@@ -233,11 +227,12 @@ const wholeAt = (check: PortableCheck, value: unknown): Found =>
 /** The rows a check reads of a table it does not read through its module (`seal`'s look at a keyed table). */
 const tableRows = (value: object): ReadonlyArray<unknown> | undefined => tableRead(value)?.rows()
 
-/** The seal of every one of `rows`, all of them before any is read. */
-const sealAll = (rows: ReadonlyArray<unknown>): Verdict => {
+/** The seal of every one of `rows` before any is read; an accessor looked for under `row` where one is not plain data. */
+const sealAll = (row: PortableCheck | undefined, rows: ReadonlyArray<unknown>): Verdict => {
   let shown: Verdict = Sealed
-  for (const row of rows) shown = least(shown, seal(row, tableRows))
-  return shown
+  for (const each of rows) shown = least(shown, seal(each, tableRows))
+  if (shown === Sealed) return shown
+  return rows.some(each => accessorAt(row, each) !== undefined) ? Fails : shown
 }
 
 /** Whether `value`, which `check` admits, is in decoded form under it: the half of the whole check `admits` does not make. */
@@ -256,7 +251,7 @@ const passedOf = (check: PortableCheck): WeakSet<object> => {
 
 /** The whole check of `value`, sealed first so every read of it answers alike. */
 const wholeVerdict = (check: PortableCheck, value: object): Verdict => {
-  const sealed = seal(value, tableRows)
+  const sealed = sealAll(check, [value])
   return sealed === Fails || dataAt(check, value) !== undefined ? Fails : sealed
 }
 
@@ -400,13 +395,13 @@ const rowsVerdict = (
   if (keyOf === undefined) return undefined
   const prior = was()
   if (prior === undefined || !isTable(prior) || readerOf(prior) === undefined) {
-    const sealed = sealAll(read.rows())
+    const sealed = sealAll(check.rest[0], read.rows())
     if (sealed === Fails || dataAt(check, value) !== undefined) return Fails
     return sealed === Sealed && keysHeld(keyOf, vouched) ? Sealed : Passes
   }
   const fresh = freshRows(keyOf, vouched, prior)
   if (fresh === undefined) return undefined
-  const shown = sealAll(fresh)
+  const shown = sealAll(check.rest[0], fresh)
   if (shown === Fails) return Fails
   for (const row of fresh) if (dataAt(check.rest[0]!, row) !== undefined) return Fails
   return shown
@@ -462,10 +457,9 @@ const earlierAt = (at: ReadonlyArray<string>, before: unknown): unknown => {
  * first inside the Schema's place, else the selection of that place. A place
  * that holds no value owes nothing. Undefined where every check passes.
  * `before` is the state the step began from: where a place held a value known
- * to pass, only what the step changed is read. Each plain object and array a
- * check reads is frozen first, so a state changed in place is never trusted;
- * an accessor in what it reads is refused before any of it is read, and a
- * `Set` that holds otherwise once the check is done refuses the state.
+ * to pass, only what the step changed is read. The state is read as one that
+ * cannot change (`seal.ts`): an accessor is refused before any read, and a
+ * part that holds otherwise once the check is done refuses the state.
  */
 export const written = (
   owners: ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>,

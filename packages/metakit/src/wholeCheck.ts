@@ -27,11 +27,12 @@ import {
   SchemaParser,
 } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { isDataField } from './loweredRules.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
-import { contentsOf, readOnce } from './seal.js'
+import { contentsOf, Fails, readOnce, seal, Sealed, type Verdict } from './seal.js'
 import { Segment } from './storedPath.js'
-import { accessorAt, classFields, mapOf, redactedInner } from './wholeCheckForms.js'
+import { accessorAt, classFields, formParts, mapOf, redactedInner } from './wholeCheckForms.js'
 import { indexKeys, keyOfRow, positionAst, storedPathOf, unwrap } from './wholeCheckPath.js'
 
 /** Why a value failed an owner's whole check, `at` from the place the check ran. */
@@ -112,12 +113,6 @@ export const isPlainObject = (value: unknown): value is object => {
   if (typeof value !== 'object' || value === null) return false
   const proto = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
-}
-
-/** Whether `owner`'s own `key` is an enumerable data property, as a decoded value's present fields are. */
-export const isDataField = (owner: object, key: PropertyKey): boolean => {
-  const descriptor = Object.getOwnPropertyDescriptor(owner, key)
-  return descriptor !== undefined && descriptor.enumerable === true && 'value' in descriptor
 }
 
 /**
@@ -252,24 +247,37 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
 export const wholeCheck = (ast: SchemaAST.AST, value: unknown): Outcome =>
   checkOfType(SchemaAST.toType(ast), value)
 
-/** Effect's parse of `value`, then its decoded form: the whole check of a value a step's seal found holds no accessor. */
+/** Effect's parse of `value`, then its decoded form: the whole check of a value a seal found holds no accessor. */
 export const checkData = (type: SchemaAST.AST, value: unknown): Outcome => {
   const parsed = parse(type, value)
   return Result.isFailure(parsed) ? parsed : walk(type, value)
 }
 
 /**
- * The whole check of `value` against an AST already on its type side: an
- * accessor it holds is refused first, before any part of it is read; then
- * Effect's parse and decoded form. A value whose `Set` or `Map` holds
- * otherwise once they are done (a proxy's trap changed it while the check
- * read the rest) is refused: where its check then fails, or whole.
+ * The whole check of `value` under the type-side `type`, read so it cannot
+ * change while it is read: every part of it frozen or remembered first
+ * (`seal`), an accessor refused at its place before any part is read (looked
+ * for by `type` unless the seal found it all plain data), then Effect's parse
+ * and decoded form. With what the seal showed, which a step keeps.
+ */
+export const sealedCheck = (type: SchemaAST.AST, value: unknown): readonly [Verdict, Outcome] => {
+  const sealed = seal(value, formParts)
+  if (sealed !== Sealed) {
+    const held = accessorAt(type, value)
+    if (Option.isSome(held)) return [Fails, invalid(held.value)]
+  }
+  const outcome = checkData(type, value)
+  return [Result.isFailure(outcome) ? Fails : sealed, outcome]
+}
+
+/**
+ * The whole check of `value` against an AST already on its type side
+ * (`sealedCheck`). A value a part of which holds otherwise once the check is
+ * done (code it ran, such as a proxy's trap, changed a `Set` or a `Date`) is
+ * refused: where its check then fails, or whole.
  */
 export const checkOfType = (type: SchemaAST.AST, value: unknown): Outcome => {
-  const [outcome, changed] = readOnce(() => {
-    const held = accessorAt(type, value)
-    return Option.isSome(held) ? invalid(held.value) : checkData(type, value)
-  })
+  const [[, outcome], changed] = readOnce(() => sealedCheck(type, value))
   if (Result.isFailure(outcome) || !changed) return outcome
   const now = checkData(type, value)
   return Result.isFailure(now) ? now : invalid([])

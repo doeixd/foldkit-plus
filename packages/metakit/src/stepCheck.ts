@@ -1,12 +1,14 @@
 /**
  * The whole check a step runs on the value it leaves, reading only what
  * differs from parts known to pass, and answering as `checkerOf` does. A
- * state is a value, and the check holds it to that: each plain object and array it reads is
- * frozen before it is read, and only a part frozen in depth is trusted by a
- * later step; a part of any other kind is checked wherever it occurs.
+ * state is a value, and the check holds it to that: each object it reads is
+ * frozen before it is read where its kind allows, and remembered where not
+ * (`seal.ts`); only a plain part frozen in depth is trusted by a later step,
+ * a part of any other kind is checked wherever it occurs.
  */
-import { Data, Option, Predicate, Redacted, Result, type Schema, SchemaAST } from 'effect'
+import { Data, Option, Predicate, Result, type Schema, SchemaAST } from 'effect'
 import { keyedDeclarations, type KeyedDeclared } from './keySelection.js'
+import { isDataField } from './loweredRules.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import {
@@ -26,14 +28,15 @@ import {
 import {
   checkData,
   checkOfType,
-  isDataField,
   isPlainObject,
   type Outcome,
   parse,
   passed,
+  sealedCheck,
   walk,
   WholeFailure,
 } from './wholeCheck.js'
+import { accessorAt, formParts } from './wholeCheckForms.js'
 import { positionAst, unwrap } from './wholeCheckPath.js'
 
 /**
@@ -171,24 +174,20 @@ const passedOf = (node: SchemaAST.AST): WeakSet<object> => {
 /** What a split node falls back to where its parts do not decide: the whole check, or (for `certified`) a failure. */
 type Fallback = (node: SchemaAST.AST, value: object) => Verdict
 
-/** The parts a step's seal looks at in a value of another kind than plain data: a keyed list's rows, a `Redacted`'s value. */
-const contents = (value: object): ReadonlyArray<unknown> | undefined => {
-  if (isHeldList(value)) return value.toArray()
-  return Redacted.isRedacted(value) ? [Redacted.value(value)] : undefined
-}
-
-/** The seal of every one of `rows`, all of them before any is read. */
-const sealAll = (rows: ReadonlyArray<unknown>): Verdict => {
+/**
+ * The seal of every one of `rows`, all of them before any is read, each of
+ * type `row`: `Fails` where one holds an accessor, an inherited declared
+ * field among them (looked for only where a row is not plain data).
+ */
+const sealAll = (row: SchemaAST.AST, rows: ReadonlyArray<unknown>): Verdict => {
   let shown: Verdict = Sealed
-  for (const row of rows) shown = least(shown, seal(row, contents))
-  return shown
+  for (const each of rows) shown = least(shown, seal(each, formParts))
+  if (shown === Sealed) return shown
+  return rows.some(each => Option.isSome(accessorAt(row, each))) ? Fails : shown
 }
 
 /** The whole check of `value`, sealed first so the parse and the walk read one value, and an accessor is refused before either. */
-const wholeVerdict: Fallback = (node, value) => {
-  const sealed = seal(value, contents)
-  return sealed === Fails || Result.isFailure(checkData(node, value)) ? Fails : sealed
-}
+const wholeVerdict: Fallback = (node, value) => sealedCheck(node, value)[0]
 
 const unsure: Fallback = () => Fails
 
@@ -334,13 +333,13 @@ const rowsVerdict = (
   if (!value.whole || value.keyField !== field || value.structured !== structured) return undefined
   if (was === undefined) {
     // A list the module vouches for holds no row a list compared with itself lacks.
-    const sealed = sealAll(value.toArray())
+    const sealed = sealAll(plan.parsed, value.toArray())
     if (sealed === Fails || Result.isFailure(checkData(node, value))) return Fails
     return sealed === Sealed && Option.isSome(rowsSince(value, value)) ? Sealed : Passes
   }
   const fresh = rowsSince(value, was)
   if (Option.isNone(fresh)) return undefined
-  const shown = sealAll(fresh.value)
+  const shown = sealAll(plan.parsed, fresh.value)
   if (shown === Fails) return Fails
   for (const row of fresh.value) {
     if (Result.isFailure(parse(plan.parsed, row)) || Result.isFailure(walk(plan.walked, row))) {

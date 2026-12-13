@@ -7,9 +7,10 @@
  */
 import { Option, Predicate, Redacted, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { inherited } from './loweredRules.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
-import { contentsOf, isObject, priorAt } from './seal.js'
+import { contentsOf, isHashMap, membersOf, isObject, priorAt, type Contents } from './seal.js'
 import { Segment } from './storedPath.js'
 import { indexKeys, positionAst, unwrap } from './wholeCheckPath.js'
 
@@ -35,13 +36,18 @@ export const redactedInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> 
     ? Option.some(ast.typeParameters[0]!)
     : Option.none()
 
-/**
- * Effect's `HashMap.isHashMap`, read by the type id it tests (Effect 4.2's
- * `internal/hashMap`, which `HashMap` does not export): importing `HashMap`
- * would keep it in every page that steps, map or not. `test/whole-check.test.ts`
- * walks a `Schema.HashMap` through it, so a renamed id fails there.
- */
-const isHashMap = (value: unknown): boolean => Predicate.hasProperty(value, '~effect/HashMap')
+/** The parts a seal (`seal.ts`) looks at in a value of a known form that is not plain data: a keyed list's rows, what a `Redacted` hides. */
+export const formParts: Contents = value => {
+  if (isHeldList(value)) return value.toArray()
+  return Redacted.isRedacted(value) ? [Redacted.value(value)] : undefined
+}
+
+/** Key, value, key, value as `[key, value]` entries. */
+const pairs = (flat: ReadonlyArray<unknown>): ReadonlyArray<readonly [unknown, unknown]> => {
+  const out: Array<readonly [unknown, unknown]> = []
+  for (let at = 0; at < flat.length; at += 2) out.push([flat[at], flat[at + 1]])
+  return out
+}
 
 interface MapForm {
   readonly key: SchemaAST.AST
@@ -54,7 +60,10 @@ interface MapForm {
  * The key and value Schemas of a `Schema.ReadonlyMap` or `Schema.HashMap`
  * declaration; none for any other AST. Effect's parse of either checks its
  * entries as a list of `[key, value]` pairs, so decoded form walks each key
- * and value too.
+ * and value too, read as the check first read them (`entriesOf`). A
+ * `HashMap` is found by the type id `HashMap.isHashMap` tests:
+ * `test/whole-check.test.ts` walks a `Schema.HashMap`, so a renamed id fails
+ * there.
  */
 export const mapOf = (ast: SchemaAST.AST): Option.Option<MapForm> => {
   if (
@@ -70,15 +79,16 @@ export const mapOf = (ast: SchemaAST.AST): Option.Option<MapForm> => {
       return Option.some({
         key,
         value,
-        entries: held => (held instanceof Map ? Option.some(held.entries()) : Option.none()),
+        entries: held =>
+          held instanceof Map ? Option.some(pairs(contentsOf(held))) : Option.none(),
       })
     case 'effect/schema/HashMap':
       return Option.some({
         key,
         value,
         entries: held =>
-          isHashMap(held) && Predicate.isIterable(held)
-            ? Option.some(held as Iterable<readonly [unknown, unknown]>) // cast: a HashMap iterates its `[key, value]` entries
+          isObject(held) && isHashMap(held)
+            ? Option.fromUndefinedOr(membersOf(held)).pipe(Option.map(pairs))
             : Option.none(),
       })
     default:
@@ -102,10 +112,13 @@ const positionOf = (key: PropertyKey): number | undefined => {
  * the type-side `ast`, read by property descriptors so none runs: a walk in
  * own-key order, depth first, through every object's own properties, a
  * set's elements, a map's entries, a keyed list's rows (by their keys) and a
- * `Redacted`'s value, where a step's seal looks (`seal.ts`). A part `ast`
- * declares is named as decoded form names it (a struct's field, a list's
- * position, an `Option` through its value); any other by its key or
- * position. The lowered check finds the same (`loweredPlaces.ts`).
+ * `Redacted`'s value, where a step's seal looks (`seal.ts`). An own property
+ * of a `Set` or a `Map` counts as one (a state holds none), and so does a
+ * field a struct or a class declares that `value` holds only by inheritance,
+ * which the parse would read (`inherited`). A part `ast` declares is named
+ * as decoded form names it (a struct's field, a list's position, an `Option`
+ * through its value); any other by its key or position. The lowered check
+ * finds the same (`loweredPlaces.ts`).
  */
 export const accessorAt = (
   ast: SchemaAST.AST | undefined,
@@ -121,14 +134,17 @@ export const accessorAt = (
 
 const partsAt = (node: SchemaAST.AST | undefined, value: object, open: Set<object>): Found => {
   const declared = node !== undefined && SchemaAST.isDeclaration(node) ? node : undefined
-  if (value instanceof Set || value instanceof Map) {
-    let parts: ReadonlyArray<unknown>
-    try {
-      parts = contentsOf(value)
-    } catch {
-      return ownAt(undefined, value, open)
-    }
-    if (value instanceof Map) {
+  let parts: ReadonlyArray<unknown> | undefined
+  try {
+    parts = membersOf(value)
+  } catch {
+    return ownAt(undefined, value, open)
+  }
+  if (parts !== undefined) {
+    // A Set or a Map holds its members only (a HashMap's own properties are its nodes).
+    const own = isHashMap(value) ? undefined : Reflect.ownKeys(value)[0]
+    if (own !== undefined) return Option.some([Segment.Key({ key: own })])
+    if (!(value instanceof Set)) {
       const map = declared === undefined ? undefined : Option.getOrUndefined(mapOf(declared))
       for (let at = 0; at < parts.length; at += 2) {
         const found = Option.orElse(accessorAt(map?.key, parts[at], open), () =>
@@ -176,7 +192,7 @@ const partsAt = (node: SchemaAST.AST | undefined, value: object, open: Set<objec
   return ownAt(node, value, open)
 }
 
-/** The first accessor among `value`'s own properties, or below one of them; `held` the type an `Option`'s value is read under. */
+/** The first accessor among `value`'s own properties, or below one of them, then the first field `node` declares that `value` only inherits; `held` the type an `Option`'s value is read under. */
 const ownAt = (
   node: SchemaAST.AST | undefined,
   value: object,
@@ -214,5 +230,11 @@ const ownAt = (
     const found = accessorAt(part, descriptor.value, open)
     if (Option.isSome(found)) return segment === undefined ? found : beneath(segment, found)
   }
-  return Option.none()
+  const unowned =
+    node !== undefined && SchemaAST.isObjects(node)
+      ? node.propertySignatures.find(each => inherited(value, each.name))
+      : undefined
+  if (unowned === undefined) return Option.none()
+  const { name } = unowned
+  return Option.some([Segment.Field({ name: typeof name === 'number' ? String(name) : name })])
 }

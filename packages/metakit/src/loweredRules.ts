@@ -58,8 +58,22 @@ const prototypeKeys: ReadonlySet<PropertyKey> = new Set<PropertyKey>(
 ).add('__proto__') // state: a fixed set read once, never written
 
 /** Whether `record` holds the field `name`, as Effect's parser asks. */
-export const holds = (record: object, name: string): boolean =>
+export const holds = (record: object, name: PropertyKey): boolean =>
   prototypeKeys.has(name) ? Object.hasOwn(record, name) : name in record
+
+/** Whether `owner`'s own `key` is an enumerable data property, as a decoded value's present fields are. */
+export const isDataField = (owner: object, key: PropertyKey): boolean => {
+  const descriptor = Object.getOwnPropertyDescriptor(owner, key)
+  return descriptor !== undefined && descriptor.enumerable === true && 'value' in descriptor
+}
+
+/**
+ * Whether `record` holds the declared field `name` only by inheritance,
+ * which Effect's parser reads (through a getter, where it is one): asked
+ * without reading it, so a check refuses it before it runs.
+ */
+export const inherited = (record: object, name: PropertyKey): boolean =>
+  !Object.hasOwn(record, name) && holds(record, name)
 
 /**
  * The places of a list of `length` items, as Effect's parser walks them:

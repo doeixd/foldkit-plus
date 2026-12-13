@@ -632,7 +632,8 @@ const ceilings: Record<string, number> = {
   // 11,075 on 2026-12-13, plus 1%: row 232, the lowered writers and check read a `Key.by` key by
   // its declaration, and the keyed tree and index read a write's changed rows and keys (`keyedTree`).
   // entry 11,933 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
-  './lowered': 12_050,
+  // entry 12,311 on 2026-12-13, plus 1%: row 239, a check reads a state that cannot change while it is read (the seal remembers a Date's, a typed array's and a HashMap's contents, the walk refuses an inherited field, a Set's own property and a Redacted).
+  './lowered': 12_450,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -708,7 +709,8 @@ const coldStepCeiling = 46_200
 // stage and its refusal, and the part of Effect's parser the decode beside it does not load).
 // 19,986 on 2026-12-13 (19,071 without it), plus 2%: the `Written` stage checks what a step changed (row 229).
 // share 21,023 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`), the seal looks through every part, and a Set or Map read is compared once the check is done.
-const coldStepShareCeiling = 21_250
+// share 21,330 on 2026-12-13, plus 1%: row 239, the oracle seals before it reads, and the seal freezes every object and remembers what a freeze cannot hold.
+const coldStepShareCeiling = 21_550
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -1125,7 +1127,8 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     // 137,290 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
     // 137,850 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
     // Rolldown 140,619 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
-    ceilings: { rolldown: 142_050, esbuild: 413_400 },
+    // esbuild 413,731 on 2026-12-13, plus 0.3%: row 239, a check reads a state that cannot change while it is read (`seal`, `sealedCheck`).
+    ceilings: { rolldown: 142_050, esbuild: 415_000 },
   },
   counter: {
     source: `import { Schema } from 'effect'
@@ -1191,7 +1194,8 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
     // 136,141 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
     // 136,701 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
     // Rolldown 139,470 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
-    ceilings: { rolldown: 140_900, esbuild: 412_200 },
+    // esbuild 412,511 on 2026-12-13, plus 0.3%: row 239, as `step`.
+    ceilings: { rolldown: 140_900, esbuild: 413_750 },
   },
   cart: {
     source: `import { Schema } from 'effect'
@@ -1270,7 +1274,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     // 151,338 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
     // 151,899 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
     // Rolldown 154,667 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
-    ceilings: { rolldown: 156_250, esbuild: 426_000 },
+    // esbuild 426,084 on 2026-12-13, plus 0.3%: row 239, as `step`.
+    ceilings: { rolldown: 156_250, esbuild: 427_400 },
   },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
   // will hand it, so the page holds the step's own code and none of the building.
@@ -1419,7 +1424,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 12,417 / 12,675 on 2026-12-13, plus 1%: row 232, the check reads a `Key.by` key by its
     // declaration (`keyReader`, `madeByKeyBy`) and a node the table module made (`readMadeNode`).
     // 15,037 / 15,302 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
-    ceilings: { rolldown: 15_200, esbuild: 15_450 },
+    // 15,807 / 16,079 on 2026-12-13, plus 1%: row 239, a check reads a state that cannot change while it is read (the seal remembers a Date's, a typed array's and a HashMap's contents; the walk refuses an inherited field, a Set's own property and a Redacted).
+    ceilings: { rolldown: 16_000, esbuild: 16_250 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1432,7 +1438,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 14,155 / 14,469 on 2026-12-13, plus 1%: row 231, as `counterLowered`.
     // 14,597 / 14,918 on 2026-12-13, plus 1%: row 232, as `counterLowered`.
     // 17,221 / 17,540 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
-    ceilings: { rolldown: 17_400, esbuild: 17_750 },
+    // 17,991 / 18,316 on 2026-12-13, plus 1%: row 239, as `counterLowered`.
+    ceilings: { rolldown: 18_200, esbuild: 18_500 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1459,7 +1466,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 24,915 / 25,378 on 2026-12-13, plus 1%: row 232, as `counterLowered`, the tree's nodes in
     // private fields (`keyedTree`), and a write's rows and moved keys read by place (`changes`).
     // 28,063 / 28,531 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
-    ceilings: { rolldown: 28_350, esbuild: 28_850 },
+    // 28,836 / 29,306 on 2026-12-13, plus 1%: row 239, as `counterLowered`.
+    ceilings: { rolldown: 29_150, esbuild: 29_600 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1473,7 +1481,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 13,189 / 13,478 on 2026-12-13, plus 1%: row 231, as `counterLowered`.
     // 13,631 / 13,925 on 2026-12-13, plus 1%: row 232, as `counterLowered`.
     // 16,254 / 16,553 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
-    ceilings: { rolldown: 16_450, esbuild: 16_750 },
+    // 17,024 / 17,329 on 2026-12-13, plus 1%: row 239, as `counterLowered`.
+    ceilings: { rolldown: 17_200, esbuild: 17_550 },
   },
   machine: {
     source: `import { Schema } from 'effect'
