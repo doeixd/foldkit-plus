@@ -113,6 +113,17 @@ export default [
     ],
     tests: cases,
   },
+  {
+    name: "fill the copy's own lists on Array.prototype",
+    edits: [
+      {
+        file: '../src/platform.ts',
+        find: 'export const scratch = <A>(): Array<A> => protoSet([], null)',
+        replace: 'export const scratch = <A>(): Array<A> => []',
+      },
+    ],
+    tests: cases,
+  },
   // The guard reads the modules' source from disk, which a mutation (applied in memory to loaded
   // modules) never changes: its own rules are mutated instead.
   {

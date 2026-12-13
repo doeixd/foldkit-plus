@@ -310,6 +310,37 @@ const swapping = <A>(
 const NOT_HERE: unique symbol = Symbol('not here')
 
 describe('H-4: the copy and the checks call no platform function a caller can replace mid-step', () => {
+  it("the lists the copy fills for its own reading run no setter a caller puts on Array.prototype's first place", () => {
+    const State = Schema.Struct({
+      p: Schema.Struct({ q: Int }),
+      o: Schema.Option(Schema.Struct({ r: Int })),
+      n: Int,
+    })
+    let runs = 0
+    Object.defineProperty(Array.prototype, '0', {
+      set(value: unknown) {
+        runs++
+        Object.defineProperty(this, '0', {
+          value,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        })
+      },
+      configurable: true,
+    })
+    try {
+      expect(
+        Result.isSuccess(
+          stepCheckOf(State)(undefined, { p: { q: 1 }, o: Option.some({ r: 1 }), n: 0 }),
+        ),
+      ).toBe(true)
+    } finally {
+      Reflect.deleteProperty(Array.prototype, '0')
+    }
+    expect(runs).toBe(0)
+  })
+
   it("A5: `Array.prototype.find` swapped by a trap does not hide a Date's own `getTime`", () => {
     const State = Schema.Struct({ p: Schema.Struct({ q: Int }), at: Schema.Date, n: Int })
     const T = setN(State)
