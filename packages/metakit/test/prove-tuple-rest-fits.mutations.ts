@@ -68,7 +68,7 @@ export default [
     edits: [
       {
         file: '../src/prove/fits.ts',
-        find: "        op.id === 'arr.append'\n          ? !list.elements.some(SchemaAST.isOptional)\n",
+        find: "        op.id === 'arr.append'\n          ? !list.elements.some(element => absenceOf(element).forms.omitted)\n",
         replace: "        op.id === 'arr.append'\n          ? list.elements.length === 0\n",
       },
     ],
@@ -79,7 +79,7 @@ export default [
     edits: [
       {
         file: '../src/prove/fits.ts',
-        find: "        op.id === 'arr.append'\n          ? !list.elements.some(SchemaAST.isOptional)\n",
+        find: "        op.id === 'arr.append'\n          ? !list.elements.some(element => absenceOf(element).forms.omitted)\n",
         replace: "        op.id === 'arr.append'\n          ? true\n",
       },
     ],

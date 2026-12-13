@@ -1,4 +1,5 @@
 import { Option, Schema, SchemaAST } from 'effect'
+import { absenceOf } from '../absence.js'
 import { CheckMeaning, declaresNoNul, readCheck } from '../build.js'
 import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -209,7 +210,7 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
       // not survive.
       const fixedKept =
         op.id === 'arr.append'
-          ? !list.elements.some(SchemaAST.isOptional)
+          ? !list.elements.some(element => absenceOf(element).forms.omitted)
           : list.elements.length === 0
       if (
         (!added && op.id !== 'arr.exclude') ||

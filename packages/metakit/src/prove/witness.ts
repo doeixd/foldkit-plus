@@ -1,6 +1,7 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import type { Model } from 'z3-solver'
 import type { Slice } from '../abstract/check.js'
+import { absenceOf } from '../absence.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
@@ -22,7 +23,7 @@ const MAX_WITNESS_LIST_LENGTH = 1_024
  */
 const placeholder = (ast: SchemaAST.AST, count = 0): Option.Option<unknown> => {
   if (SchemaAST.isArrays(ast)) {
-    const required = ast.elements.filter(element => !SchemaAST.isOptional(element)).length
+    const required = ast.elements.filter(element => !absenceOf(element).forms.omitted).length
     const length = ast.rest.length === 1 ? Math.max(count, required) : required
     if (length > MAX_WITNESS_LIST_LENGTH) return Option.none()
     return Option.all(
