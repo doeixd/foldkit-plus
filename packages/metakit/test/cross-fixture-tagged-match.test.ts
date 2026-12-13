@@ -82,8 +82,6 @@ const terms: Record<
   { expr: Expr.Expr<Env, unknown>; result: Schema.Top; refusesUnnamedTag: boolean }
 > = raw
 const names = Object.keys(terms) as ReadonlyArray<keyof typeof terms>
-/** `sides` reads no field of a variant, and JavaScript declines it (see the `it.fails` below). */
-const lowersToJs = names.filter(name => name !== 'sides')
 
 describe('a tagged Match is answered as the reference answers it', () => {
   it.each(names)('%s: the samples tell the answers apart', name => {
@@ -96,18 +94,11 @@ describe('a tagged Match is answered as the reference answers it', () => {
     await inMemoryAgreement(terms[name].expr, samples)
   })
 
-  it.each(lowersToJs)('%s: JavaScript', name => {
+  // `sides` reads no field of a variant: the tag's read carries the subject's root itself.
+  it.each(names)('%s: JavaScript', name => {
     const compiled = jsReader(terms[name].expr)
     if (Result.isFailure(compiled)) throw compiled.failure
     expectJsAgrees(terms[name].expr, compiled.success, samples)
-  })
-
-  // Finding: SQL lowers `sides`, and JavaScript declines it as having "no root
-  // Schema" for the path `shape._tag`, though it was built with `Expr.in`. The
-  // tag path is one the Match itself makes, and no branch reads a field to name
-  // the root from. Every other term here, which reads one, lowers.
-  it.fails('JavaScript lowers a tag match whose branches read nothing of the variant', () => {
-    expect(Result.isSuccess(jsReader(sides))).toBe(true)
   })
 })
 

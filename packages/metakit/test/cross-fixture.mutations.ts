@@ -69,4 +69,15 @@ export default [
     ],
     tests: ['packages/metakit/test/cross-fixture-nested-bindings.test.ts'],
   },
+  {
+    name: 'a tag match reads its tag with no root',
+    edits: [
+      {
+        file: '../src/exprMatch.ts',
+        find: '    ...(root === undefined ? {} : { root }),',
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/cross-fixture-tagged-match.test.ts'],
+  },
 ]

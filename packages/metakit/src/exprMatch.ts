@@ -233,10 +233,18 @@ const buildTagMatch = <Env>(
     entries.map(([tag]) => tag),
     exhaustive,
   )
+  // The tag is read from the subject's root, as a read in a case is, so a reader that walks a
+  // read from the Schema it is anchored at (`Compile`'s held forms) can place it with no case's help.
+  const root =
+    on.node.bound !== undefined
+      ? undefined
+      : (on.node.root ??
+        (Option.isSome(on.ast) ? { at: on.segments, ast: on.ast.value } : undefined))
   const tagNode = Node.Path({
     segments: [...on.segments, discriminant],
     ast: tagAst,
     ...(on.node.bound === undefined ? {} : { bound: on.node.bound }),
+    ...(root === undefined ? {} : { root }),
   })
   return Node.Match({
     on: tagNode,
