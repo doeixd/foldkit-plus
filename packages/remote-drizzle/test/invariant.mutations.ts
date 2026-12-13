@@ -19,8 +19,8 @@ export default [
   edit(
     'the statement does not judge the row',
     drizzle,
-    '...(yield* holdingInvariants(\n            judged,',
-    '...(yield* holdingInvariants(\n            [],',
+    '...(yield* holdingInvariants(judged,',
+    '...(yield* holdingInvariants([],',
   ),
   edit(
     'the statement judges the row before the write',
@@ -31,7 +31,7 @@ export default [
   edit(
     'an increment is judged unmoved',
     drizzle,
-    'next[field] = sql`(${binding.columns[field]} + ${amount})`',
+    'moved[field] = sql`(${binding.columns[field]} + ${amount})`',
     '',
   ),
   edit(
@@ -44,8 +44,8 @@ export default [
   edit(
     'a miss judges the row without its amounts',
     drizzle,
-    'proposedOf(before, { values: written, increments, assignments })',
-    'proposedOf(before, { values: written, increments: {}, assignments })',
+    'values: { ...values, ...linkIds(links) },\n            increments,\n            assignments,\n          }),',
+    'values: { ...values, ...linkIds(links) },\n            increments: {},\n            assignments,\n          }),',
   ),
   edit(
     'a miss judges no transition',

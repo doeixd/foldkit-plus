@@ -990,30 +990,33 @@ export const valuesFor = <E extends AnyEntity, Fields extends Schema.Struct.Fiel
 }
 
 /** The Schema of what a store holds for `field`: its encoded form. */
-export const storedSchema = (field: { readonly schema: unknown }): Schema.Top =>
-  Schema.toEncoded(field.schema as Schema.Top)
+export const storedSchema = <S extends Schema.Constraint>(
+  field: EntityField<string, string, S>,
+): Schema.toEncoded<S> => Schema.toEncoded(field.schema)
 
 const storedChecks = new WeakMap<
-  AnyEntity,
+  Schema.Struct<Schema.Struct.Fields>,
   ReadonlyArray<readonly [string, (value: unknown) => boolean]>
 >()
 
 /**
- * The fields `row` holds a value for that the field's stored Schema refuses
- * (a count below its minimum). A field the row lacks is not judged: an insert
- * stores the values it was given. It is the rule `transitionOf`'s state Schema
- * keeps, and a writer's check of the row a write would leave.
+ * The fields `row` holds a value for that the field's stored Schema
+ * (`storedSchema`) refuses: a count below its minimum. A field the row lacks
+ * is not judged: an insert stores the values it was given. It is the rule
+ * `transitionOf`'s state Schema keeps, and a writer's check of the row a write
+ * would leave. It reads `schema`, so an Entity and a store's binding of it
+ * (an `EntityDescriptor`) are judged alike.
  */
 export const refusedFields = (
-  entity: AnyEntity,
+  of: { readonly schema: Schema.Struct<Schema.Struct.Fields> },
   row: Readonly<Record<string, unknown>>,
 ): ReadonlyArray<string> => {
-  let checks = storedChecks.get(entity)
+  let checks = storedChecks.get(of.schema)
   if (checks === undefined) {
-    checks = Object.entries(entity.fields).map(
-      ([key, field]) => [key, Schema.is(storedSchema(field) as Schema.Codec<unknown>)] as const,
+    checks = Object.entries(of.schema.fields).map(
+      ([key, schema]) => [key, Schema.is(Schema.toEncoded(schema))] as const,
     )
-    storedChecks.set(entity, checks)
+    storedChecks.set(of.schema, checks)
   }
   return checks.flatMap(([key, accepts]) =>
     Object.hasOwn(row, key) && !accepts(row[key]) ? [key] : [],

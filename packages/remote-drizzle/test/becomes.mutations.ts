@@ -16,8 +16,8 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'the postcondition left out of the statement',
-    'holdingInvariants(\n            judged,',
-    'holdingInvariants(\n            invariants,',
+    'holdingInvariants(judged,',
+    'holdingInvariants(invariants,',
   ),
   edit(
     'the postcondition left out of the miss classification',

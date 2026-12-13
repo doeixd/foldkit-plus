@@ -26,8 +26,8 @@ const inTransition = (name: string, find: string, replace: string) =>
 export default [
   inTransition(
     'every column is required of a stored row',
-    'state[key] = Schema.optionalKey(Schema.toEncoded(field.schema as unknown as Schema.Top))',
-    'state[key] = Schema.toEncoded(field.schema as unknown as Schema.Top)',
+    'state[key] = Schema.optionalKey(storedSchema(field))',
+    'state[key] = storedSchema(field)',
   ),
   inTransition(
     'an insert applies where the row is there',

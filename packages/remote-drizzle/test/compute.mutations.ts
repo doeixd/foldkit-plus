@@ -31,15 +31,15 @@ export default [
   edit(
     'an invariant is compiled over the field as it was',
     writerFile,
-    '        next[field] = sql`(${computationSql(computation, binding, `${binding.name}\'s "${field}"`)})`\n',
+    '        moved[field] =\n          sql`(${computationSql(computation, binding, `${binding.name}\'s "${field}"`)})`\n',
     '        void computation\n',
     drizzleTests,
   ),
   edit(
     'a miss is explained without what it computes',
     writerFile,
-    'proposedOf(before, { values: written, increments, assignments })',
-    'proposedOf(before, { values: written, increments, assignments: {} })',
+    'values: { ...values, ...linkIds(links) },\n            increments,\n            assignments,\n          }),',
+    'values: { ...values, ...linkIds(links) },\n            increments,\n            assignments: {},\n          }),',
     drizzleTests,
   ),
   edit(

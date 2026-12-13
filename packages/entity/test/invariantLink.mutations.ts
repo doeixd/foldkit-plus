@@ -68,8 +68,8 @@ export default [
     edits: [
       {
         file: '../../remote-drizzle/src/index.ts',
-        find: '            judged,\n            { ...values, ...linkIds(links) },',
-        replace: '            judged,\n            values,',
+        find: 'holdingInvariants(judged, { ...values, ...linkIds(links) }, moved)',
+        replace: 'holdingInvariants(judged, values, moved)',
       },
     ],
     tests: drizzleTests,
@@ -81,6 +81,11 @@ export default [
         file: '../../remote-drizzle/src/index.ts',
         find: 'const before = judgedRow(row)',
         replace: 'const before = row',
+      },
+      {
+        file: '../../remote-drizzle/src/index.ts',
+        find: 'proposedOf(judgedRow(row), {',
+        replace: 'proposedOf(row, {',
       },
     ],
     tests: drizzleTests,

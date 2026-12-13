@@ -20,6 +20,7 @@ import {
   inArray,
   entityKind,
   is,
+  isNull,
   lt,
   lte,
   sql,
@@ -36,6 +37,7 @@ import {
   Expr,
   idOfRef,
   Query,
+  QueryEvaluateError,
   Write,
   dependenciesOf,
   evaluate,
@@ -58,6 +60,7 @@ import {
   DeleteOutcome,
   RemoteServer,
   RemoteServerError,
+  type RemoteInvalid,
   RowRequirement,
   exprContext,
   type CascadedRow,
@@ -74,7 +77,7 @@ import {
   type WriteWhen,
 } from 'foldkit-remote-server'
 import type { AnyEntityBinding, ManyRelation, ManyToManyRelation, PointerEdge } from './binding.js'
-import { checkConstraints } from './checks.js'
+import { checkConstraints, storedRule } from './checks.js'
 import { postgresOperations } from './dialect.js'
 import { serverOnlyRules, statementFailed } from './diagnostics.js'
 import { idColumn, projectsAny, contextOverwrites } from './columns.js'
@@ -1395,6 +1398,23 @@ const storeOf = (table: Table, serializable: boolean, parentRowLock: boolean): S
         parentRowLock,
       }
 
+/** What an update asks of a writer. */
+type WriteRequest<P = unknown> = Parameters<EntityWriter<P, DrizzleDatabase>['update']>[0]
+/** What an update writes: the values it sets, the links it points, the fields it moves or computes. */
+type Bound = Pick<WriteRequest, 'values' | 'links' | 'increments' | 'assignments'>
+
+/** What an update's statement holds of the fields it writes, and what was read to judge them. */
+interface Storable {
+  readonly holds: ReadonlyArray<SQL>
+  /** The fields the statement holds to what was read; none when no field was judged in memory. */
+  readonly pins: ReadonlyArray<string>
+  /** The row as read for that judgement: none when it was not there, or not read. */
+  readonly read: Option.Option<Readonly<Record<string, unknown>>>
+}
+
+/** How many times an update is tried again when the row it judged in memory moved before it wrote. */
+const RETRIES = 8
+
 export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBinding>(
   binding: B,
   options: {
@@ -1526,36 +1546,54 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   }
   // After the invariants are checked, so one this binding cannot run is refused by name first.
   const serverOnly = serverOnlyReport(binding)
+  // Each field's stored-Schema rules over what an update moves into it: stated in its
+  // statement where SQL states them all, as the field's CHECK would; none where it cannot.
+  const fieldSchemas: Readonly<Record<string, Schema.Top>> = binding.fields
+  const storedRules: Record<string, Option.Option<(value: SQL) => SQL>> = Object.create(null)
+  for (const [field, column] of Object.entries(binding.columns))
+    if (Object.hasOwn(fieldSchemas, field))
+      storedRules[field] = storedRule(fieldSchemas[field]!.ast, column)
+
+  /**
+   * What an update leaves in each field it moves or computes, as SQL over the
+   * row it writes: the column moved by the amount, or the computation.
+   */
+  const movedOf = (
+    increments: Readonly<Record<string, number>>,
+    assignments: Readonly<Record<string, Computation>>,
+  ): Effect.Effect<Readonly<Record<string, SQL>>, RemoteServerError> =>
+    compileFor(() => {
+      const moved: Record<string, SQL> = Object.create(null)
+      for (const [field, amount] of Object.entries(increments)) {
+        moved[field] = sql`(${binding.columns[field]} + ${amount})`
+      }
+      for (const [field, computation] of Object.entries(assignments)) {
+        moved[field] =
+          sql`(${computationSql(computation, binding, `${binding.name}'s "${field}"`)})`
+      }
+      return moved
+    })
 
   /**
    * Each invariant over the change an update makes, for its `where`: a field
    * before is its column; after, a field the write sets is its new value, one it
-   * increments its column moved by the amount, and any other its column, which
+   * moves or computes its expression (`movedOf`), and any other its column, which
    * the write leaves as it is. The rows the statement writes are the rows judged.
    */
   const holdingInvariants = (
     judged: ReadonlyArray<Invariant>,
     values: Readonly<Record<string, unknown>>,
-    increments: Readonly<Record<string, number>>,
-    assignments: Readonly<Record<string, Computation>>,
+    moved: Readonly<Record<string, SQL>>,
   ): Effect.Effect<ReadonlyArray<SQL>, RemoteServerError> =>
     compileFor(() => {
-      const next: Record<string, AnyColumn | SQL> = Object.create(null)
-      // A moved or computed field becomes its expression, and Drizzle's operators take
-      // an expression where they take a column.
-      for (const [field, amount] of Object.entries(increments)) {
-        next[field] = sql`(${binding.columns[field]} + ${amount})`
-      }
-      for (const [field, computation] of Object.entries(assignments)) {
-        next[field] = sql`(${computationSql(computation, binding, `${binding.name}'s "${field}"`)})`
-      }
-      // The binding's operators too: a value set can leave a call over literals
+      // Drizzle's operators take an expression where they take a column. The
+      // binding's operators too: a value set can leave a call over literals
       // alone, which is decided in memory rather than compiled.
       const target = {
         table: binding.table,
         columns: binding.columns,
         relations: binding.relations,
-        next,
+        next: moved,
         operators: binding.operators,
       }
       // A field the write sets is its value; any other `next` field is the target's `next`.
@@ -2025,6 +2063,117 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         set[key] = Option.match(link, { onNone: () => null, onSome: ref => ref.id })
       }
       return set
+    })
+
+  /**
+   * The row an update leaves over `row` (`proposedOf`), each link as the id an
+   * invariant reads. A value the evaluator refuses (a sum past the safe range)
+   * is the writer's error, as the memory writer's is.
+   */
+  const afterOf = (
+    row: Readonly<Record<string, unknown>>,
+    bound: Bound,
+  ): Effect.Effect<Readonly<Record<string, unknown>>, RemoteServerError> =>
+    Effect.suspend(() => {
+      const { values, links, increments, assignments } = bound
+      try {
+        return Effect.succeed(
+          proposedOf(judgedRow(row), {
+            values: { ...values, ...linkIds(links) },
+            increments,
+            assignments,
+          }),
+        )
+      } catch (error) {
+        if (!(error instanceof QueryEvaluateError)) throw error
+        return Effect.fail(
+          new RemoteServerError({
+            message: `${binding.name}: the write was refused while working out its row`,
+          }),
+        )
+      }
+    })
+
+  /** Of the row an update leaves, the fields it writes: what their stored Schemas judge. */
+  const writtenIn = (
+    after: Readonly<Record<string, unknown>>,
+    fields: ReadonlyArray<string>,
+  ): Readonly<Record<string, unknown>> =>
+    Object.fromEntries(fields.map(field => [field, after[field]]))
+
+  /**
+   * Refused for who asks when a field the update writes would hold a value its
+   * stored Schema refuses, as the memory writer refuses it. A field it leaves
+   * alone is not judged.
+   */
+  const refuseUnstorable = (
+    id: string,
+    after: Readonly<Record<string, unknown>>,
+    bound: Bound,
+  ): Effect.Effect<void, RemoteInvalid> => {
+    const [field] = DomainEntity.refusedFields(
+      binding,
+      writtenIn(after, [
+        ...Object.keys(bound.values),
+        ...Object.keys(bound.increments),
+        ...Object.keys(bound.assignments),
+      ]),
+    )
+    return field === undefined
+      ? Effect.void
+      : Effect.fail(
+          RemoteServer.invalid(
+            `${binding.name} ${id}: ${field} would hold a value its field does not accept`,
+            Option.none(),
+            [field],
+          ),
+        )
+  }
+
+  /**
+   * What the update's statement holds so it leaves no field a value its stored
+   * Schema refuses (#759). A value set is judged here, whatever the row holds;
+   * a field moved or computed is judged by its rules stated over its new value
+   * (`storedRules`). A field whose rules SQL cannot state is judged in memory
+   * over the row read now, and the statement writes only while the row still
+   * holds what that judgement read (`pins`): one statement, so D1 holds it too.
+   * Refused, the statement holds `false` and its miss is explained.
+   */
+  const storableOf = (
+    id: string,
+    request: Bound,
+    moved: Readonly<Record<string, SQL>>,
+  ): Effect.Effect<Storable, RemoteServerError, DrizzleDatabase> =>
+    Effect.gen(function* () {
+      const holds: Array<SQL> = []
+      if (DomainEntity.refusedFields(binding, request.values).length > 0) holds.push(sql`false`)
+      const inMemory: Array<string> = []
+      for (const [field, value] of Object.entries(moved))
+        Option.match(storedRules[field] ?? Option.none(), {
+          onSome: rule => holds.push(rule(value)),
+          onNone: () => inMemory.push(field),
+        })
+      if (inMemory.length === 0) return { holds, pins: [], read: Option.none() }
+      const pins = [...new Set([...inMemory, ...Write.boundReads(request)])]
+      const answered = returning(binding, pins)
+      const read = answeredOf(
+        yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, {
+          where: eq(idColumn(binding), id),
+        }),
+        answered,
+      )
+      if (Option.isNone(read)) return { holds: [...holds, sql`false`], pins, read }
+      const after = yield* afterOf(read.value, request)
+      const refused = DomainEntity.refusedFields(binding, writtenIn(after, inMemory))
+      if (refused.length > 0) holds.push(sql`false`)
+      else
+        for (const key of pins) {
+          const column = binding.columns[key]
+          if (column === undefined) return yield* missing(`column for "${key}" to read`)
+          const held = read.value[key]
+          holds.push(held === null ? isNull(column) : eq(column, held))
+        }
+      return { holds, pins, read }
     })
 
   /**
@@ -2623,36 +2772,40 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               return Option.some(yield* recordedAnswer(database, String(record.value['answer'])))
             }),
         }),
-    update: ({
-      id,
-      values,
-      increments,
-      assignments,
-      links,
-      expect,
-      when,
-      requires,
-      ensures,
-      operation,
-      request,
-      principal,
-    }) =>
-      Effect.gen(function* () {
+    // Named, and told how many times it has run: a row judged in memory that moves before the
+    // statement writes is judged again (`storableOf`).
+    update: function update(
+      asked: WriteRequest<P>,
+      attempt = 0,
+    ): ReturnType<EntityWriter<P, DrizzleDatabase>['update']> {
+      const {
+        id,
+        values,
+        increments,
+        assignments,
+        links,
+        expect,
+        when,
+        requires,
+        ensures,
+        operation,
+        request,
+        principal,
+      } = asked
+      return Effect.gen(function* () {
         yield* serverOnly
         const judged = judging(ensures)
         const at = yield* rowOf(id, expect, when)
         const required = yield* requiredOf(requires)
         const targets = targetsOf(links)
+        const moved = yield* movedOf(increments, assignments)
+        const storable = yield* storableOf(id, asked, moved)
         const where = and(
           at.where,
           ...required,
           ...targets.map(({ exists }) => exists),
-          ...(yield* holdingInvariants(
-            judged,
-            { ...values, ...linkIds(links) },
-            increments,
-            assignments,
-          )),
+          ...(yield* holdingInvariants(judged, { ...values, ...linkIds(links) }, moved)),
+          ...storable.holds,
         )
         const { bump } = at
         const set = {
@@ -2766,7 +2919,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           Option.isSome(when) ||
           judged.length > 0 ||
           requires !== undefined ||
-          targets.length > 0
+          targets.length > 0 ||
+          storable.holds.length > 0
         if (Option.isSome(written) || !conditioned) return written
         // The write missed. Why is read from the row as it is now: gone, moved
         // past the expected revision, not holding the precondition, or else
@@ -2830,19 +2984,33 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           Option.isNone(book) && sets && !incrementing && holdsWritten(row, values, links)
         // Holding its precondition, it missed by the row it would leave.
         if (holdsWhen) {
+          const after = yield* afterOf(row, asked)
+          yield* refuseUnstorable(id, after, asked)
           const before = judgedRow(row)
-          const written = { ...values, ...linkIds(links) }
-          const after = proposedOf(before, { values: written, increments, assignments })
           const broken = brokenIn(judged, retried ? { after } : { before, after })
           if (Option.isSome(broken)) return yield* broken.value
         }
         if (retried) return now
+        // The row judged in memory moved, or came, before the statement ran: judged again.
+        const pinsMoved =
+          storable.pins.length > 0 &&
+          Option.match(storable.read, {
+            onNone: () => true,
+            onSome: read => storable.pins.some(key => !sameStored(read[key], row[key])),
+          })
+        if (holdsWhen && pinsMoved) {
+          if (attempt < RETRIES) return yield* update(asked, attempt + 1)
+          return yield* new RemoteServerError({
+            message: `${binding.name} ${id}: the row kept changing while the write was judged`,
+          })
+        }
         // A write with no precondition missed only by its revision.
         if (Option.isNone(when)) return Option.none()
         return yield* RemoteServer.unmet(
           `${binding.name} ${id} does not hold what the write asks of it`,
         )
-      }),
+      })
+    },
     insert: ({ id, values, links, ensures, operation, request, principal }) =>
       Effect.gen(function* () {
         yield* serverOnly
