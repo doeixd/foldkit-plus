@@ -7,7 +7,7 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 - optimizations, admitted one at a time.
 
 **Why it is split.** Five design reviews of row 215 found 8, 6, 5, 4 and 5 Highs ([first](../../probes/design-review-row215-2026-12-12.md), [second](../../probes/design-review-row215b-2026-12-12.md), [third](../../probes/design-review-row215c-2026-12-12.md), [fourth](../../probes/design-review-row215d-2026-12-12.md), [fifth](../../probes/design-review-row215e-2026-12-12.md)). Nearly all were in the shortcuts, not in the guarantee. The shortcuts are splitting a Schema into separate checks, reusing a result, skipping an unchanged subtree, and reading footprints through parsed views. Each one has to reproduce exactly what Effect's parser does. So:
-- **Part (a)** is the reference stage. For each *occurrence* (an owner Schema at a place the step selected), it runs the *whole-check oracle*: Effect's synchronous type-side check of the final candidate there, plus the decoded-form test on the exact stored value under the interpretation Effect accepted. It does no decomposition, no reuse and no skipping. It is sound because it uses Effect's parser itself.
+- **Part (a)** is the reference stage. For each *occurrence* (an owner Schema at a place the step selected), it runs the *whole-check oracle*: Effect's synchronous type-side check of the final candidate there, plus the decoded-form test on the exact stored value under the interpretation Effect accepted (a class also owes its field struct). It does no decomposition, no reuse and no skipping. It is sound because it uses Effect's parser itself.
 - **Part (b)** holds the optimizations: row 215's obligation plan, parser-shaped tree, views, roles, row receipts and discharges. Each is admitted only when a generated differential test shows it gives exactly part (a)'s verdict and first refusal, and after its own design review.
 
 No finding is left open for the maintainer.
@@ -39,22 +39,26 @@ No finding is left open for the maintainer.
 
     `Machine.each`'s folds and `steppedField` return their candidate and the exact selections, and run no stage early.
   - **The stage.** `Written` after `Writes` in `StepOrder` ([row 220](../../decisions/220.md)). It runs the whole-check oracle on each occurrence, in row 225 A's order, and buffers `onWrite` until it passes.
-    - The type-side check is `Schema.is` on `Schema.toType` of the owner. Its `at` comes from the type-side `decodeUnknownResult` with `errors: 'first'`.
+    - The type-side check is one parse: `SchemaParser.decodeUnknownExit` on `Schema.toType` of the owner, with default options. It gives both the verdict (held equal to `Schema.is` by the law test) and the first issue.
+    - A `Schema.Class` owes two obligations: the instance test, and `Schema.is` of `Schema.Struct(C.fields)` on the instance's own data, with the walk under that check. A field write rebuilds the instance through `new C(fields, { disableChecks: true })`, or refuses as `Unwritable` where the class cannot be rebuilt.
     - The decoded-form walk follows the interpretation Effect accepted, and never switches union member on a representation failure. It walks:
-      - known containers (struct, tuple, array, union, `Option`, held list, declared set, `Class` fields);
+      - known containers (struct, tuple, array, union, `Option`, held list, declared set, class fields);
       - every role of a record key, with enumerability for dynamic keys;
       - suspended nodes, lazily.
 
-      Parameterless declarations, `Unknown` and `Any` are opaque leaves.
+      `Struct({})` owes a plain object. A partial keyed list is refused, never thrown. Parameterless declarations, `Unknown` and `Any` are opaque leaves.
   - **The domain.**
-    - Binding declines by name a Schema with a known effectful check, or with a declaration whose parameters cannot be walked.
-    - A check that throws Effect's async adapter error at execution refuses with `Why.Unavailable({ at })`, and is never read as `false`.
+    - Binding declines by name a Schema with a labelled effectful check, or with a declaration whose parameters cannot be walked.
+    - At execution, the parse's `Exit` is read through its `Cause`:
+      - a suspension refuses with `Why.Unavailable({ at })`, at the occurrence's place (or the `Input` or `Supplied` root), and is never read as `false`;
+      - any other defect is rethrown.
     - This holds at every entry, at `Input`, at `Supplied` and in replay.
   - **Refusals.**
     - `Why.Invalid({ origin, at })`, with `origin` either `Write` or `Selection`, and `Path.Segment` paths shared with `Unwritable`.
     - Every earlier stage comes first.
     - Occurrences go in order: the root, then carried owners by placement, then rows by position before the step.
     - Within an occurrence, Effect's first issue, then the walk's first failure. A union with no match, or with an ambiguous `oneOf`, gives the union's place.
+    - An issue's path is translated to a stored path before `origin` is chosen. The translation stops before a synthetic segment, an unmatched member or a filter's own path, at the nearest stored container, and resolves a row position to its key.
     - Reasons hold no keys and print "root".
   - **Entries** (row 215 F, row 225 A).
     - Foreign data decodes with the state Schema, and the decode's output is checked by the oracle before it is installed. The entries of this kind are a caller's `start`, a SQL row and an authority's installation.
@@ -62,6 +66,7 @@ No finding is left open for the maintainer.
     - A codec that cannot round-trip declines. `attach` checks an installed start with the oracle and does not decode it again.
   - **Replay** (row 215 H). Old and partial batches are refused.
     - The observation is an atomic batch: the contract identity, the restoration plan's hash, the writes mapped to edits, the selections and a completeness mark.
+    - The wire's domain is JSON values, MetaKit's held forms, and what the restoration plan knows from the Schema. An observed write whose value under an opaque leaf is outside it refuses with `Unobservable({ at })`, and local stepping stays available. Reference identity between opaque values is not carried, and the same-base replay law is stated over this domain.
     - `stepObserved` returns the edits and the batch apart. The lowered observed step produces the same batch, and the two are tested as a pair.
     - `applyObserved` and the lowered replay return a typed failure and install nothing on refusal. On another base they run the whole check for every occurrence of the recorded contract.
   - **The rest of row 215 that is the guarantee, not a shortcut:**
@@ -75,11 +80,16 @@ No finding is left open for the maintainer.
     - A bundle host runs the whole check or declines.
   - **Proofs.**
     - `Prove.transition(S, t)` proves `t` bound to `S`. `Invalid` and `ensures` are separate goals, and the witness is `Invalid` or `Broken`.
-    - A Schema fact is a premise only where its paths pass through no projecting node: no non-discriminated union, no declaration that computes its output, no tuple whose rest part decides positions. Otherwise it is dropped, and the answer may be `Unknown`. This applies to `rulesOfExact`, `Abstract.facts`, specialization, change plans and both proof paths.
+    - A Schema fact is a premise or goal only where every node on its path reads the same in storage as parsed, for every member that can be held there:
+      - at a union, tagged or not, the field is declared by every member;
+      - a tuple position does not depend on a rest part;
+      - a non-MetaKit declaration counts as projecting.
+
+      Otherwise the premise is dropped, the goal is kept unmodelled, and the answer is `Unknown` where needed. This applies to `rulesOfExact`, `Abstract.facts`, specialization, change plans, SQL and both proof paths. The #758 fix implements this predicate.
     - `Abstract.checkTransition` stays `Verdict<never>`.
   - **Identity and records.**
     - The executable identity binds the owners and their placement order, apart from the order-free Schema interface.
-    - In the corpus, `{ step: 'refused', reason: 'invalid' }` and `'unavailable'`, with cases that reach both.
+    - In the portable corpus, `{ step: 'refused', reason: 'invalid' }`, with cases that reach it. `unavailable` vectors live in local conformance, because the portable profile admits no callback that can suspend.
     - `semantics.md` §6 gains the stage, with a test per sentence (rule 19).
 - *Done when:*
   - **The reference law.** On generated bound transitions and raw lifts, states valid under the bound Schema, inputs, supplied values and selections, each step succeeds exactly when every occurrence's whole check passes. The generator draws:
@@ -97,6 +107,23 @@ No finding is left open for the maintainer.
 
     SQL gives equal rows and refusal coverage. A reader that declines says so by name.
   - **The reviews' cases, each a test:**
+    - **Row 225 A review** (`.rreview-225a/`):
+      - **Classes** (`oracle.ts`, `more.ts`):
+        - `Positive` built as `{ n: -1 }` refuses at entry, at `Input` and in the stage;
+        - `Box`'s projected `oneOf` child refuses;
+        - a field write into a class instance keeps its prototype and is checked once;
+        - a class that cannot be rebuilt refuses that write as `Unwritable`.
+      - **The wire** (`wire.ts`, `sharing.ts`):
+        - a `Set`, a `Date`, a `bigint` and a class instance under `Unknown` are refused by the observed step as `Unobservable`, and local stepping still succeeds;
+        - JSON values under `Unknown` replay exactly;
+        - `sharing.ts`'s identity filter refuses on replay and never diverges.
+      - **The premise condition** (`tagged.ts`, `more.ts`): both provers answer `Unknown` or `False`, never `True`, for the tagged-union steps. `Abstract.checkGoal` does not prove the stored presence the filter does not read.
+      - **One parse** (`failures.ts`, `oracle.ts`):
+        - a filter that reads `options.errors` gives one verdict and one issue;
+        - a throwing getter is a defect, not `Unavailable`;
+        - a suspension in either of two fields gives `Unavailable` at the occurrence's place.
+      - **Issue paths** (`failures.ts`): the keyed row 99, the `Option`, the declared set, the symbol key, the dynamic key, the filter's path and the unmatched member each give a stored `at`, and the right `origin`.
+      - **`Struct({})` and keyed lists:** `Struct({})` refuses a string and an array. A partial keyed list refuses as `Invalid` or `Input`, never as a thrown `SchemaError`.
     - **Fifth review, H1.**
       - `view.ts`'s computing declaration (`y = min(x, y)`) refuses after `child.x = 0`.
       - `view.ts`'s tuple with a rest part refuses after the append at `xs[1]`.
@@ -141,7 +168,7 @@ No finding is left open for the maintainer.
     - a four-field row;
     - the keyed cart at 1,000 and at 100,000 rows.
 
-    The table is recorded, including the cart's keyed write against its time before the item, which is expected to be about 18 ms against 6 to 11 µs. That figure is not a gate for part (a). A host that cannot pay it declines local stepping by name.
+    The table is recorded, including the cart's keyed write against its time before the item. That write is expected to cost about 120 to 130 ms against 6 to 11 µs, because `Schema.is` on a keyed list decodes its rows. That figure is not a gate for part (a). A host that cannot pay it declines local stepping by name. It is why part (b)'s first optimization is the next priority after part (a).
   - **Close.**
     - Type tests for `Why` (with `Invalid` and `Unavailable`), the lowered `Why`, `StepOrder` exhaustiveness and `applyObserved`'s result.
     - The changelog entry.
@@ -151,14 +178,20 @@ No finding is left open for the maintainer.
     - drop an emit-only selection;
     - switch union member on a representation failure;
     - read an unavailable check as `false`;
+    - classify unavailability by its message instead of its `Cause`;
+    - check a class by its instance test alone;
+    - let the observed step write a `Set` under `Unknown`;
+    - exempt a tagged union from the premise condition;
+    - compare `origin` on Effect's raw issue path;
+    - accept a string at `Struct({})`;
     - install a foreign decode's output unchecked;
     - decode a replay with the state parser;
     - keep a premise through a projecting node;
     - spread an array past a tuple's end;
     - lose a selection's final address after a rekey;
     - order rows other than by position before the step.
-- *Needs:* a design review of row 225 A, before code. *Tier:* judgement for the decoded-form walk and its domain, occurrences, and the replay batch; ordinary for the rest.
-- *Reviewed:* bout, mutations and Jev; a soundness review of the step after part (a); a reader review of the lowered step, SQL, the bundle host and replay.
+- *Needs:* nothing more before code. Row 225 A's design review ran on 2026-12-12 ([report](../../probes/design-review-row225a-2026-12-12.md)), and its findings are applied. Part (a) is built without another full design review, and its build gets a code review. The #758 fix supplies the premise predicate. *Tier:* judgement for the decoded-form walk and its domain, occurrences, and the replay batch; ordinary for the rest.
+- *Reviewed:* the row 225 A design review (applied); bout, mutations and Jev; a code review of the build; a soundness review of the step after part (a); a reader review of the lowered step, SQL, the bundle host and replay.
 
 ## Part (b): the optimizations. Each admitted on its own.
 
