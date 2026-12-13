@@ -549,20 +549,22 @@ const fieldRules = (
 
 /**
  * A field's stored-Schema rules over the value an update would leave in
- * `column`, as the condition SQL states them by, exactly as the field's CHECK
- * does (one unknown passes): none when SQL cannot state every rule. Not
- * exported from the package.
+ * `column` (the column itself for a field it leaves alone), as the condition
+ * SQL states them by, exactly as the field's CHECK does (one unknown passes):
+ * none when SQL cannot state every rule, and no condition for a field with no
+ * rule. Not exported from the package.
  */
 export const storedRule = (
   ast: SchemaAST.AST,
   column: AnyColumn,
-): Option.Option<(value: SQL) => SQL> => {
+): Option.Option<(value: Held) => ReadonlyArray<SQL>> => {
   const dialect = dialectOf(getColumnTable(column))
-  if (fieldRules(ast, column, dialect).serverOnly.length > 0) return Option.none()
-  return Option.some(value => {
-    const { parts } = fieldRules(ast, column, dialect, value)
-    return parts.length === 0 ? sql`true` : sql`(${sql.join([...parts], sql` and `)}) is not false`
-  })
+  const { parts, serverOnly } = fieldRules(ast, column, dialect)
+  if (serverOnly.length > 0) return Option.none()
+  if (parts.length === 0) return Option.some(() => [])
+  return Option.some(value => [
+    sql`(${sql.join([...fieldRules(ast, column, dialect, value).parts], sql` and `)}) is not false`,
+  ])
 }
 
 /**

@@ -1476,7 +1476,11 @@ the id, an `expect`ed revision, the write's `when` and every invariant of the En
 (set fields read as their new values, an increment as `column + amount`) are in the
 same `WHERE`, so all of them hold of the row the statement changes, and so does a
 guard's rule that reads another row, which `GuardServer.writer` hands it as `requires`
-(`requires: true` on the writer: an update's and a delete's `RowRequirement`). When nothing was
+(`requires: true` on the writer: an update's and a delete's `RowRequirement`). Each field of the
+row it leaves, written or not, is held to its stored Schema in that `WHERE` as the field's CHECK
+states it; a rule SQL cannot state is judged in memory over the row read just before, the
+statement written only while the row still holds what was read (`RemoteServer.memoryWriter`
+judges the whole row too). When nothing was
 written, the row read back says why, in this order: gone, `Forbidden` (a `requires` it fails),
 `Conflict`, `Unmet`, `Invalid`.
 Every writer says how its database runs concurrent writes (`EntityWriter.store`, required, a

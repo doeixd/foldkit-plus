@@ -24,14 +24,14 @@ export default [
   edit(
     'a rule SQL states is not held of the moved value',
     drizzle,
-    'onSome: rule => holds.push(rule(value)),',
+    'onSome: held => holds.push(...held(moved[field] ?? column)),',
     'onSome: () => {},',
   ),
   edit(
     'a rule SQL states is held as a CHECK of the column, not of the moved value',
     checks,
-    'const { parts } = fieldRules(ast, column, dialect, value)',
-    'const { parts } = fieldRules(ast, column, dialect)',
+    'fieldRules(ast, column, dialect, value).parts',
+    'fieldRules(ast, column, dialect).parts',
   ),
   edit(
     'a rule held in memory lets a refused row land',
@@ -42,14 +42,26 @@ export default [
   edit(
     'a miss is never explained by a field’s Schema',
     drizzle,
-    '          yield* refuseUnstorable(id, after, asked)\n',
+    '          yield* refuseUnstorable(id, after)\n',
     '',
   ),
   edit(
-    'a miss judges no moved field',
+    'a miss judges no field',
     drizzle,
-    '        ...Object.keys(bound.increments),\n        ...Object.keys(bound.assignments),\n      ]),',
-    '      ]),',
+    'fieldsIn(after, Object.keys(storedRules))',
+    'fieldsIn(after, [])',
+  ),
+  edit(
+    'a miss judges no field the write leaves alone',
+    drizzle,
+    '            ...Object.keys(storedRules),\n',
+    '',
+  ),
+  edit(
+    'the statement holds no field the write leaves alone',
+    drizzle,
+    'if (Object.hasOwn(request.values, field)) continue',
+    'if (Object.hasOwn(request.values, field) || !Object.hasOwn(moved, field)) continue',
   ),
   {
     name: 'a row judged in memory is not pinned to what was read',

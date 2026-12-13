@@ -355,7 +355,9 @@ const Restock = Write.update(
 - **`transitionOf(write)` (`foldkit-entity/transition`)** is a declared write as a metakit `Transition` over
   `{ present, row }`: a set, link or context value is `set`, an increment `add` (a decrement adds the amount
   negated), an insert sets `present` to true and a delete to false (a column may be absent from `row`; one
-  left holding a value its field's stored Schema refuses refuses the step), so the checker, `commutes` (`@doeixd/metakit/pairs`) and
+  left holding a value its field's stored Schema refuses refuses the step: `Entity.storedSchema(field)`,
+  the field's Schema's encoded side, and `Entity.refusedFields(entityOrBinding, row)`, the fields of `row`
+  it refuses, which both writers run too), so the checker, `commutes` (`@doeixd/metakit/pairs`) and
   the graph read it; `suppliedOf(write, by, read)` gives the `viewer` and `now` it is run with. Not in the
   main entry, so a page that binds writes does not carry it.
 - **An invariant's lifecycle is what it reads.** `after` only: a state invariant, judged on every create

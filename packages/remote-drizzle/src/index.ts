@@ -1546,13 +1546,19 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   }
   // After the invariants are checked, so one this binding cannot run is refused by name first.
   const serverOnly = serverOnlyReport(binding)
-  // Each field's stored-Schema rules over what an update moves into it: stated in its
-  // statement where SQL states them all, as the field's CHECK would; none where it cannot.
+  // Each field's column and stored-Schema rules over the value an update leaves in it: stated
+  // in its statement where SQL states them all, as the field's CHECK would; none where it cannot.
   const fieldSchemas: Readonly<Record<string, Schema.Top>> = binding.fields
-  const storedRules: Record<string, Option.Option<(value: SQL) => SQL>> = Object.create(null)
+  const storedRules: Record<
+    string,
+    {
+      readonly column: AnyColumn
+      readonly rule: Option.Option<(value: AnyColumn | SQL) => ReadonlyArray<SQL>>
+    }
+  > = Object.create(null)
   for (const [field, column] of Object.entries(binding.columns))
     if (Object.hasOwn(fieldSchemas, field))
-      storedRules[field] = storedRule(fieldSchemas[field]!.ast, column)
+      storedRules[field] = { column, rule: storedRule(fieldSchemas[field]!.ast, column) }
 
   /**
    * What an update leaves in each field it moves or computes, as SQL over the
@@ -2094,31 +2100,25 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       }
     })
 
-  /** Of the row an update leaves, the fields it writes: what their stored Schemas judge. */
-  const writtenIn = (
+  /** Of the row an update leaves, `fields` where it holds them: what their stored Schemas judge. */
+  const fieldsIn = (
     after: Readonly<Record<string, unknown>>,
     fields: ReadonlyArray<string>,
   ): Readonly<Record<string, unknown>> =>
-    Object.fromEntries(fields.map(field => [field, after[field]]))
+    Object.fromEntries(
+      fields.flatMap(field => (Object.hasOwn(after, field) ? [[field, after[field]]] : [])),
+    )
 
   /**
-   * Refused for who asks when a field the update writes would hold a value its
-   * stored Schema refuses, as the memory writer refuses it. A field it leaves
-   * alone is not judged.
+   * Refused for who asks when a field of the row the update leaves, written or
+   * not, would hold a value its stored Schema refuses: the whole row, as the
+   * memory writer and the transition's Written stage judge it.
    */
   const refuseUnstorable = (
     id: string,
     after: Readonly<Record<string, unknown>>,
-    bound: Bound,
   ): Effect.Effect<void, RemoteInvalid> => {
-    const [field] = DomainEntity.refusedFields(
-      binding,
-      writtenIn(after, [
-        ...Object.keys(bound.values),
-        ...Object.keys(bound.increments),
-        ...Object.keys(bound.assignments),
-      ]),
-    )
+    const [field] = DomainEntity.refusedFields(binding, fieldsIn(after, Object.keys(storedRules)))
     return field === undefined
       ? Effect.void
       : Effect.fail(
@@ -2132,9 +2132,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
   /**
    * What the update's statement holds so it leaves no field a value its stored
-   * Schema refuses (#759). A value set is judged here, whatever the row holds;
-   * a field moved or computed is judged by its rules stated over its new value
-   * (`storedRules`). A field whose rules SQL cannot state is judged in memory
+   * Schema refuses (#759): the whole row, written or not. A value set is judged
+   * here, whatever the row holds; any other field by its rules stated over what
+   * it is moved or computed to, or over its column (`storedRules`), as its CHECK
+   * would hold them. A field whose rules SQL cannot state is judged in memory
    * over the row read now, and the statement writes only while the row still
    * holds what that judgement read (`pins`): one statement, so D1 holds it too.
    * Refused, the statement holds `false` and its miss is explained.
@@ -2148,11 +2149,14 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       const holds: Array<SQL> = []
       if (DomainEntity.refusedFields(binding, request.values).length > 0) holds.push(sql`false`)
       const inMemory: Array<string> = []
-      for (const [field, value] of Object.entries(moved))
-        Option.match(storedRules[field] ?? Option.none(), {
-          onSome: rule => holds.push(rule(value)),
+      for (const [field, { column, rule }] of Object.entries(storedRules)) {
+        // A value set is judged above; any other field is what it is moved to, or what it holds.
+        if (Object.hasOwn(request.values, field)) continue
+        Option.match(rule, {
+          onSome: held => holds.push(...held(moved[field] ?? column)),
           onNone: () => inMemory.push(field),
         })
+      }
       if (inMemory.length === 0) return { holds, pins: [], read: Option.none() }
       const pins = [...new Set([...inMemory, ...Write.boundReads(request)])]
       const answered = returning(binding, pins)
@@ -2164,7 +2168,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       )
       if (Option.isNone(read)) return { holds: [...holds, sql`false`], pins, read }
       const after = yield* afterOf(read.value, request)
-      const refused = DomainEntity.refusedFields(binding, writtenIn(after, inMemory))
+      const refused = DomainEntity.refusedFields(binding, fieldsIn(after, inMemory))
       if (refused.length > 0) holds.push(sql`false`)
       else
         for (const key of pins) {
@@ -2934,6 +2938,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             }),
             ...judged.flatMap(held => [...held.before, ...held.after]),
             ...Write.boundReads({ increments, assignments }),
+            // Every field, since its stored Schema judges the whole row the write leaves.
+            ...Object.keys(storedRules),
           ]),
         ])
         const current = yield* selectRows(
@@ -2985,7 +2991,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         // Holding its precondition, it missed by the row it would leave.
         if (holdsWhen) {
           const after = yield* afterOf(row, asked)
-          yield* refuseUnstorable(id, after, asked)
+          yield* refuseUnstorable(id, after)
           const before = judgedRow(row)
           const broken = brokenIn(judged, retried ? { after } : { before, after })
           if (Option.isSome(broken)) return yield* broken.value

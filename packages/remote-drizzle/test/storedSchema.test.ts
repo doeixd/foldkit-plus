@@ -1,10 +1,11 @@
 /**
- * The Drizzle writer holds the fields an update writes to their stored
- * Schemas (#759), on SQLite and Postgres: a decrement below a `Count`'s
- * minimum is refused as `RemoteInvalid` at that field and the row is left as
- * it was, whether SQL states the rule (a bound) or memory judges it (a
- * multiple, which no SQL rule here states). Over seeded writes it lands and
- * refuses as `RemoteServer.memoryWriter` does, and leaves the same row.
+ * The Drizzle writer holds every field of the row an update leaves, written or
+ * not, to its stored Schema (#759), on SQLite and Postgres: a decrement below a
+ * `Count`'s minimum, or a row already holding a refused value, is refused as
+ * `RemoteInvalid` at that field and the row is left as it was, whether SQL
+ * states the rule (a bound) or memory judges it (a multiple, which no SQL rule
+ * here states). Over seeded writes it lands and refuses as
+ * `RemoteServer.memoryWriter` does, and leaves the same row.
  */
 import { postgres } from '../src/pg.js'
 import { DatabaseSync } from 'node:sqlite'
@@ -216,8 +217,9 @@ const rngOf = (seed: number): (() => number) => {
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296
   }
 }
-const STOCKS = [0, 1, 2, 10, 999_999, MAX]
-const PAIRS = [-4, 0, 2, 10]
+// A stored row may already hold a value its field refuses (-1, 3): a write leaving it is refused.
+const STOCKS = [-1, 0, 1, 2, 10, 999_999, MAX]
+const PAIRS = [-4, 0, 2, 3, 10]
 const AMOUNTS = [-MAX - 1, -MAX, -11, -3, -2, -1, 0, 1, 2, 3, 10, 11, MAX, MAX + 1]
 const REVISIONS = [1, 1, 1, 2]
 
@@ -247,6 +249,25 @@ const suite = (dialect: string, store: () => Store) =>
         failure: { _tag: 'RemoteInvalid', path: ['stock'] },
       })
       expect(set.row).toEqual(start)
+    })
+
+    it('refuses a write leaving a field it does not write holding a value its Schema refuses, as the memory writer does', async () => {
+      // Each row inserted directly: one field already holds what its Schema refuses.
+      const cases = [
+        // A rule SQL states, held over the column as stored.
+        [{ ...start, stock: -1 }, 'Pair', { id: 'i1', revision: 1, quantity: 2 }, 'stock'],
+        // A rule judged in memory over the row read.
+        [{ ...start, pairs: 3 }, 'Take', { id: 'i1', revision: 1, quantity: 1 }, 'pairs'],
+      ] as const
+      for (const [row, name, input, field] of cases) {
+        const [memory, drizzled] = await Promise.all([
+          inMemory(row, name, input),
+          store().send(row, name, input),
+        ])
+        expect(drizzled.outcome).toMatchObject(refusedAt([field]))
+        expect(drizzled.row).toEqual(row)
+        expect(drizzled).toEqual(memory.run)
+      }
     })
 
     it('refuses a move to a value a rule SQL does not state refuses, judged in memory', async () => {
