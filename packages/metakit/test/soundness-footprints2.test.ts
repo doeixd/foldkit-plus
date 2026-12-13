@@ -435,6 +435,7 @@ describe('H2: ops/reads.ts separates reads from provenance for RowsOver.Related'
   const Order = Schema.Struct({ id: Text.wellFormed })
   const State = Schema.Struct({
     orders: Schema.Tuple([Order]),
+    at: Schema.Int,
     flag: Schema.Boolean,
     kind: Schema.Literals(['a', 'b']),
     o1: Order,
@@ -445,11 +446,15 @@ describe('H2: ops/reads.ts separates reads from provenance for RowsOver.Related'
   const $ = Path.forEnv({ state: State })
 
   it('emits direct source reads for Related over Arr.at so writesOverlapReads, residualSettled and Pairs.commutes stay sound', () => {
-    const relatedOverAt = Relation.sum(Arr.at($.state.orders, 0), Lines, line => line.qty)
+    const relatedOverAt = Relation.sum(Arr.at($.state.orders, $.state.at), Lines, line => line.qty)
     const reads = Expr.reads(relatedOverAt)
 
     expect(Option.getOrThrow(reads)).toContainEqual(['state', 'orders'])
     expect(Option.getOrThrow(reads)).not.toContainEqual(['state', 'orders', '<lines', '*', 'qty'])
+    // At a literal index the position is its path (row 228), a direct row read as `o1` is.
+    expect(
+      Option.getOrThrow(Expr.reads(Relation.sum(Arr.at($.state.orders, 0), Lines, l => l.qty))),
+    ).toEqual([['state', 'orders', '0', '<lines', '*', 'qty']])
 
     const T1 = Transition.make({
       state: State,
@@ -462,7 +467,7 @@ describe('H2: ops/reads.ts separates reads from provenance for RowsOver.Related'
       apply: ({ state }) => [
         Transition.set(
           state.out,
-          Relation.sum(Arr.at(state.orders, 0), Lines, line => line.qty),
+          Relation.sum(Arr.at(state.orders, state.at), Lines, line => line.qty),
         ),
       ],
     })
@@ -483,6 +488,7 @@ describe('H2: ops/reads.ts separates reads from provenance for RowsOver.Related'
     const order2 = { id: 'o2', '<lines': { rows: [{ qty: 99 }], whole: true } }
     const s0: typeof State.Type = {
       orders: [order1],
+      at: 0,
       flag: true,
       kind: 'a',
       o1: order1,
@@ -571,8 +577,11 @@ describe('H2: ops/reads.ts separates reads from provenance for RowsOver.Related'
     ).toBe(true)
 
     // Bodyless Relation.count over Arr.at and Expr.when also separates auxiliary reads.
-    const countAt = Relation.count(Arr.at($.state.orders, 0), Lines)
-    expect(Option.getOrThrow(Expr.reads(countAt))).toEqual([['state', 'orders']])
+    const countAt = Relation.count(Arr.at($.state.orders, $.state.at), Lines)
+    expect(Option.getOrThrow(Expr.reads(countAt))).toEqual([
+      ['state', 'orders'],
+      ['state', 'at'],
+    ])
     const countIf = Relation.count(
       Expr.when($.state.flag, { then: $.state.o1, else: $.state.o2 }),
       Lines,

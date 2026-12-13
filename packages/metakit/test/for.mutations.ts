@@ -277,7 +277,7 @@ export default [
     edits: [
       {
         file: '../src/forOrigin.ts',
-        find: '        return named(keyBinding(first.scope[depth]!))',
+        find: '        return Option.some(nameOf(keyBinding(first.scope[depth]!)))',
         replace: '        return Option.none()',
       },
     ],

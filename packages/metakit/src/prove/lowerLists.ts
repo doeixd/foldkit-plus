@@ -1,6 +1,9 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
+import { isOp } from '../ops/eq.js'
+import { isAlwaysInteger, isIntegerLiteral } from '../ops/integerTerm.js'
+import { cannotRefuse } from '../ops/kind.js'
 import * as Path from '../path.js'
 import type { LowerCtx } from './lowerTerms.js'
 import { readName, unsupported, type Term, type ZArith, type ZBool } from './lowerTypes.js'
@@ -95,18 +98,167 @@ const inside = (value: unknown, segments: ReadonlyArray<string>): unknown => {
   return current ?? null
 }
 
+/** A tuple path whose every position the solver holds: its length is fixed by its Schema. */
+const fixedTuple = (
+  ctx: LowerCtx,
+  node: Node.Node,
+): Option.Option<{ readonly list: Node.PathNode; readonly info: PathInfo }> => {
+  if (!Node.$is('Path')(node) || node.bound !== undefined) return Option.none()
+  const info = ctx.shape.paths.get(readName(node))
+  return info?.positions !== undefined && info.positions.min === info.positions.max
+    ? Option.some({ list: node, info })
+    : Option.none()
+}
+
+/** The read of position `index` of the tuple `list`, as the solver holds it. */
+const positionRead = (list: Node.PathNode, index: number): Node.Node =>
+  Node.Path({ segments: positionSegments(list.segments, index), ast: Option.none() })
+
+/**
+ * `arr.with(list, at, value)` where the solver can read it position by
+ * position: `list` a tuple it holds that is never null and holds no `Option`
+ * (whose write would hold the value otherwise), `at` naming only positions of
+ * it by its Schema (tic-tac-toe's `CellIndex`) or as a literal, and neither
+ * `at` nor `value` able to refuse, so the write is never refused or null.
+ */
+const writtenAt = (
+  ctx: LowerCtx,
+  node: Node.Node,
+): Option.Option<{
+  readonly list: Node.PathNode
+  readonly length: number
+  readonly at: Node.Node
+  readonly value: Node.Node
+}> => {
+  if (!Node.$is('Call')(node) || node.op.id !== 'arr.with' || node.args.length !== 3) {
+    return Option.none()
+  }
+  const [list, at, value] = node.args as [Node.Node, Node.Node, Node.Node]
+  const tuple = fixedTuple(ctx, list)
+  if (Option.isNone(tuple) || tuple.value.info.flags.length > 0) return Option.none()
+  const length = tuple.value.info.positions!.max
+  const heldPlain = Array.from({ length }, (_, index) =>
+    ctx.shape.paths.get(Path.format(positionSegments(tuple.value.list.segments, index))),
+  ).every(position => position !== undefined && position.isOption !== true)
+  const atInfo = Node.$is('Path')(at) ? ctx.shape.paths.get(readName(at)) : undefined
+  const indexes: ReadonlyArray<unknown> = Node.$is('Lit')(at)
+    ? [at.value]
+    : atInfo !== undefined && atInfo.flags.length === 0
+      ? atInfo.literals
+      : []
+  const inRange =
+    indexes.length > 0 &&
+    indexes.every(
+      index => Number.isSafeInteger(index) && Number(index) >= 0 && Number(index) < length,
+    )
+  return heldPlain && inRange && cannotRefuse(at) && cannotRefuse(value)
+    ? Option.some({ list: tuple.value.list, length, at, value })
+    : Option.none()
+}
+
+/**
+ * `arr.at(list, index)` as a term of positions the solver holds: over a tuple,
+ * the position the index names (`board.4`), null past them; over a write into
+ * one (`writtenAt`), the written value where the index is the one written and
+ * the tuple's position elsewhere. Only an index that is an integer or null,
+ * which `arr.at` never refuses for its own sake.
+ */
+export const elementAt = (
+  ctx: LowerCtx,
+  list: Node.Node,
+  index: Node.Node,
+): Option.Option<Node.Node> => {
+  if (
+    Node.$is('Lit')(index)
+      ? index.value !== null && !isIntegerLiteral(index)
+      : !isAlwaysInteger(index)
+  ) {
+    return Option.none()
+  }
+  const written = writtenAt(ctx, list)
+  if (Option.isSome(written)) {
+    const { list: base, at, value } = written.value
+    return Option.map(elementAt(ctx, base, index), kept =>
+      Node.If({ cond: Node.Call({ op: isOp, args: [index, at] }), then: value, otherwise: kept }),
+    )
+  }
+  return Option.map(fixedTuple(ctx, list), ({ list: tuple, info }) => {
+    const length = info.positions!.max
+    // A literal index names its position, or none.
+    if (Node.$is('Lit')(index)) {
+      const at = index.value
+      return typeof at === 'number' && at >= 0 && at < length
+        ? positionRead(tuple, at)
+        : Node.Lit({ value: null })
+    }
+    return Array.from({ length }, (_, at) => at).reduceRight<Node.Node>(
+      (otherwise, at) =>
+        Node.If({
+          cond: Node.Call({ op: isOp, args: [index, Node.Lit({ value: at })] }),
+          then: positionRead(tuple, at),
+          otherwise,
+        }),
+      Node.Lit({ value: null }),
+    )
+  })
+}
+
+/** Whether `node` is a write into a tuple the solver reads position by position (`writtenAt`). */
+export const isPositionWrite = (ctx: LowerCtx, node: Node.Node): boolean =>
+  Option.isSome(writtenAt(ctx, node))
+
 /**
  * The elements of the list a fold reads: each of a literal list, or each
  * position of a list whose Schema bounds its length, held where the count
  * passes it. A list with no such bound is never read at an assumed length:
  * the fold is undecided, by name.
  */
-const elementsOf = (ctx: LowerCtx, fold: string, list: Node.Node): ReadonlyArray<Element> => {
+const elementsOf = (
+  ctx: LowerCtx,
+  fold: string,
+  list: Node.Node,
+  lower: (node: Node.Node) => Term,
+): ReadonlyArray<Element> => {
   const { z3 } = ctx
+  // A list one of two writes leaves (the arms of a transition's `choose`): element by element,
+  // the arm's the condition takes; a null condition makes the list null, which its source says.
+  if (Node.$is('If')(list)) {
+    const { cond, then, otherwise } = list
+    const taken = ctx.holds(lower(cond))
+    const [left, right] = [
+      elementsOf(ctx, fold, then, lower),
+      elementsOf(ctx, fold, otherwise, lower),
+    ]
+    const none: Element = { held: ctx.never, read: () => Node.Lit({ value: null }) }
+    return Array.from({ length: Math.max(left.length, right.length) }, (_, index) => {
+      const [a, b] = [left[index] ?? none, right[index] ?? none]
+      return {
+        held: z3.If(taken, a.held, b.held) as ZBool,
+        read: path => Node.If({ cond, then: a.read(path), otherwise: b.read(path) }),
+      }
+    })
+  }
   if (Node.$is('Lit')(list) && Array.isArray(list.value)) {
     return list.value.map(value => ({
       held: z3.Bool.val(true),
       read: path => Node.Lit({ value: inside(value, path.segments) }),
+    }))
+  }
+  const written = writtenAt(ctx, list)
+  if (Option.isSome(written)) {
+    const { list: base, length, at, value } = written.value
+    return Array.from({ length }, (_, index) => ({
+      held: ctx.z3.Bool.val(true),
+      read: path => {
+        if (path.segments.length > 0) {
+          throw unsupported(`the fold rows.${fold} reading inside an element of a list write`)
+        }
+        return Node.If({
+          cond: Node.Call({ op: isOp, args: [at, Node.Lit({ value: index })] }),
+          then: value,
+          otherwise: positionRead(base, index),
+        })
+      },
     }))
   }
   if (Node.$is('Path')(list)) {
@@ -191,7 +343,7 @@ export const lowerListFold = (
   const fold = rows.fold.id
   if (!unrolled.has(fold)) throw unsupported(`the fold rows.${fold}`)
   const source = lower(list)
-  const each = elementsOf(ctx, fold, list).map(({ held, read }) => {
+  const each = elementsOf(ctx, fold, list, lower).map(({ held, read }) => {
     const at = (node: Node.Node) => lower(bind(node, rows.binder, read))
     const test = Option.map(rows.where, at)
     return {

@@ -6,7 +6,9 @@
  */
 import { Option, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { atOp } from '../ops/arrIndex.js'
 import { isNullOp } from '../ops/optOps.js'
+import { isPosition } from '../pathSegments.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
 import { present } from '../schemaAdmits.js'
@@ -62,6 +64,9 @@ export const isDistinctSetExpr = (
 /** What a reader puts in place of the read of `segments` it cannot follow, `reason` saying why. */
 export type Unfollowable = (segments: ReadonlyArray<string>, reason: string) => Node.Node
 
+/** The list operators whose value is a list, so a position under the written path reads its element. */
+const LIST_WRITES: ReadonlySet<string> = new Set(['arr.with', 'arr.append', 'arr.move'])
+
 /** The value `written` puts at the path `rest` under its target, where that can be followed. */
 export const project = (
   written: Node.Node,
@@ -94,7 +99,21 @@ export const project = (
     // A record replaced whole (`rec.make`): a field it holds is its value, one it lacks is absent.
     Call: call =>
       Option.match(recordFields(call), {
-        onNone: () => unfollowable(rest, 'a rule reads a field of a value an operator computes'),
+        onNone: () => {
+          const [first, ...under] = rest
+          // A tuple's position after a list write: the element read at that index, which the
+          // position's path is (row 228); deeper reads into the element are not followed.
+          if (
+            first !== undefined &&
+            under.length === 0 &&
+            isPosition(first) &&
+            !Node.isForeign(call.op) &&
+            LIST_WRITES.has(call.op.id)
+          ) {
+            return Node.Call({ op: atOp, args: [written, Node.Lit({ value: Number(first) })] })
+          }
+          return unfollowable(rest, 'a rule reads a field of a value an operator computes')
+        },
         onSome: fields => {
           const [name, ...under] = rest
           const field = fields.find(([each]) => each === name)

@@ -345,8 +345,8 @@ export default [
     edits: [
       {
         file: '../src/prove/fits.ts',
-        find: '      if (!said) throw undecided()\n',
-        replace: '',
+        find: 'sayable(elementAst, kind, element))\n  if (!said) throw listUndecided()\n',
+        replace: 'sayable(elementAst, kind, element))\n',
       },
     ],
     tests: [test('transition-conformance')],

@@ -15,6 +15,9 @@ import { run as runFront, standard as defaultFront } from './passes/front.js'
 import { present } from './schemaAdmits.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
+import { schemaOf, type PathSchema } from './pathSchema.js'
+import { isPosition } from './pathSegments.js'
+import { lowerPosition } from './sqlElementAt.js'
 import {
   type SqlDialect,
   type Sql,
@@ -235,8 +238,25 @@ const oneKind = (
  */
 const holdsStruct = (ast: SchemaAST.AST): boolean => present(ast).some(SchemaAST.isObjects)
 
-/** A segment naming a position of a list, as a path into a tuple does: `0`, `1`, … */
-const POSITION = /^(0|[1-9]\d*)$/
+/**
+ * Whether the first `count` segments of `read` name a list or tuple by the
+ * Schema its root carries, so its next segment is a position and not a field
+ * a struct names by a number (`{ "4": … }`), which has a column of its own.
+ */
+const listAt = (read: Node.PathNode, count: number): boolean => {
+  const root = read.root
+  if (root === undefined || !Path.isPrefix(root.at, read.segments.slice(0, count))) return false
+  const parent = read.segments
+    .slice(root.at.length, count)
+    .reduce<Option.Option<PathSchema>>(
+      (schema, segment) => Option.flatMap(schema, ({ field }) => field(segment)),
+      Option.some(schemaOf(root.ast)),
+    )
+  return Option.exists(parent, ({ ast }) => {
+    const members = present(ast)
+    return members.length > 0 && members.every(SchemaAST.isArrays)
+  })
+}
 
 const structRead = (segments: ReadonlyArray<string>): string =>
   `a read of the struct "${Path.format(segments)}": a flattened table has a column for each of its fields and none for the struct; read a field of it, or ask whether it is null`
@@ -407,7 +427,8 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
     const ctx = contextAt(observe, covered)
     const result = Node.$match(current, {
       Lit: ({ value }) => Result.map(literal(value), sql => sourced(sql, current)),
-      Path: ({ segments, bound, ast }) => {
+      Path: read => {
+        const { segments, bound, ast } = read
         if (bound !== undefined) {
           if (!Option.exists(body, binder => binder === bound)) {
             return unsupported('a read of an element bound outside the body being lowered', current)
@@ -415,7 +436,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           if (segments.length === 0) {
             return unsupported('cannot lower a whole related row to a single SQL column', current)
           }
-          if (segments.some(segment => POSITION.test(segment))) {
+          if (segments.some(isPosition)) {
             return unsupported(
               `arr.at: "${Path.format(segments)}" reads a position of a list or tuple held in one column, which SQL does not read`,
             )
@@ -438,11 +459,25 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
         const rel = segments.slice(rowPrefix.length)
         if (rel.length === 0)
           return unsupported('cannot lower the whole row to a single SQL column', current)
-        // A tuple's position (`pair.0`): the tuple is one column, held as a list is.
-        if (rel.some(segment => POSITION.test(segment))) {
-          return unsupported(
-            `arr.at: "${Path.format(segments)}" reads a position of a list or tuple held in one column, which SQL does not read`,
-          )
+        // A tuple's position (`board.4`): the tuple is one column, held as a list is, and the
+        // position its element read; a position under another, or a field under one, is not read.
+        const at = rel.findIndex(
+          (segment, j) => isPosition(segment) && listAt(read, rowPrefix.length + j),
+        )
+        if (at !== -1) {
+          return at === rel.length - 1 && at > 0
+            ? Result.map(
+                lowerPosition(
+                  () => Result.succeed(columnPiece(rel.slice(0, at))),
+                  Number(rel[at]),
+                  ast,
+                  ctx,
+                ),
+                sql => sourced(sql, current),
+              )
+            : unsupported(
+                `arr.at: "${Path.format(segments)}" reads inside a position of a list or tuple held in one column, which SQL does not read`,
+              )
         }
         return Option.exists(ast, holdsStruct)
           ? unsupported(structRead(segments), current)

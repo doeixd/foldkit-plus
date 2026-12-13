@@ -40,7 +40,7 @@ const won = For.any(For.table('lines', LINES), ({ each: line }) =>
   For.every(line, ({ each: i }) => Eq.is(Arr.at(state.board, i), state.mover)),
 )
 const wonText =
-  'For.any(lines, ({ each }) => For.every(each, ({ each: each2 }) => (arr.at(board, each2) == mover)))'
+  'For.any(lines, ({ each }) => For.every(each, ({ each: each2 }) => (board[each2] == mover)))'
 
 const join = Operation.derived({
   id: 'test.join',
@@ -59,7 +59,7 @@ describe('Expr.show of a For', () => {
       For.any(LINES, ({ each: line }) =>
         For.every(line, ({ each: i }) => Eq.is(Arr.at(state.board, i), state.mover)),
       ),
-      'For.any(table(8), ({ each }) => For.every(each, ({ each: each2 }) => (arr.at(board, each2) == mover)))',
+      'For.any(table(8), ({ each }) => For.every(each, ({ each: each2 }) => (board[each2] == mover)))',
     ],
     [
       'over a tuple',
@@ -90,7 +90,7 @@ describe('Expr.show of a For', () => {
         state.flag,
         For.every(For.range(0, 2), ({ each }) => Eq.is(Arr.at(state.board, each), 'O')),
       ),
-      '(flag && For.every(range(0..2), ({ each }) => (arr.at(board, each) == "O")))',
+      '(flag && For.every(range(0..2), ({ each }) => (board[each] == "O")))',
     ],
     ['over nothing', For.every([] as const, () => true), 'For.every(table(0), [])'],
     [
@@ -111,7 +111,7 @@ describe('Expr.show of a For', () => {
     )
     expect(Node.key(byHand.node)).toBe(Node.key(won.node))
     expect(Expr.show(byHand)).not.toContain('For.')
-    expect(Expr.show(byHand)).toContain('(arr.at(board, 2) == mover)')
+    expect(Expr.show(byHand)).toContain('(board[2] == mover)')
   })
 
   it('names a second binding at depth two apart from the first', () => {
@@ -152,7 +152,7 @@ describe('rewriteReads carries the origin', () => {
     const moved = prefix(won.node, ['game'])
     expect(moved).not.toBe(won.node)
     expect(showNode(moved)).toBe(
-      'For.any(lines, ({ each }) => For.every(each, ({ each: each2 }) => (arr.at(game.board, each2) == game.mover)))',
+      'For.any(lines, ({ each }) => For.every(each, ({ each: each2 }) => (game.board[each2] == game.mover)))',
     )
     expect(Option.isSome(For.originOf(moved))).toBe(true)
   })

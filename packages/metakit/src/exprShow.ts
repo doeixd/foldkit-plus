@@ -4,9 +4,9 @@
  * as its note says: a term `For` built, as the iteration (`forOrigin.ts`).
  */
 import { Option } from 'effect'
-import { readText } from './exprMatch.js'
 import * as Node from './node.js'
-import type { Expr as ExprType } from './path.js'
+import { format, type Expr as ExprType } from './path.js'
+import { isPosition } from './pathSegments.js'
 
 const infixSymbols: Readonly<Partial<Record<string, string>>> = {
   'bool.and': '&&',
@@ -51,6 +51,20 @@ const parts = (node: Node.Node): ReadonlyArray<Node.Node> =>
 const printerOf = (): Node.NodePrinter => {
   const names = new Map<Node.Binder, string>()
   let depth = 0
+  const showRead = (
+    read: Node.PathNode,
+    segment: (j: number) => string | undefined = () => undefined,
+  ): string =>
+    read.segments.reduce(
+      (text, each, j) => {
+        // A tuple's position prints as JavaScript indexes it: `board[4]`.
+        const index = segment(j) ?? (isPosition(each) ? each : undefined)
+        if (index !== undefined) return `${text === '' ? '$' : text}[${index}]`
+        const name = format([each])
+        return text === '' ? name : `${text}.${name}`
+      },
+      read.bound === undefined ? '' : (names.get(read.bound) ?? 'element'),
+    ) || '$'
   const showWith = (node: Node.Node, part: (k: number) => string): string =>
     Node.$match(node, {
       Lit: ({ value }) =>
@@ -59,10 +73,7 @@ const printerOf = (): Node.NodePrinter => {
           : value === undefined
             ? 'null'
             : JSON.stringify(value),
-      Path: read =>
-        read.bound === undefined
-          ? readText(read)
-          : [names.get(read.bound) ?? 'element', ...read.segments].join('.'),
+      Path: read => showRead(read),
       Call: ({ op, args }) => {
         if (op.id === 'bool.not' && args.length === 1) return `!${part(0)}`
         if (op.id === 'num.neg' && args.length === 1) return `-${part(0)}`
@@ -100,7 +111,7 @@ const printerOf = (): Node.NodePrinter => {
         return `${rows.fold.id}(${shown.join(' ')})`
       },
     })
-  return { parts, showWith }
+  return { parts, showWith, showRead }
 }
 
 export const showNode = (node: Node.Node): string => {

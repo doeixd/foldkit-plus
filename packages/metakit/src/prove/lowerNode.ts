@@ -3,6 +3,7 @@ import { abstractOps, noCandidate } from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { countOp } from '../ops/arrOps.js'
 import { addOp } from '../ops/num.js'
+import { elementAt, isPositionWrite } from './lowerLists.js'
 import { lowerRows } from './lowerRows.js'
 import type { LowerCtx } from './lowerTerms.js'
 import {
@@ -75,6 +76,16 @@ export const nodeLowering = (
             }),
           )
           return { ...grown, refused: z3.Or(grown.refused, lower(element!).refused) }
+        }
+        // An element of a tuple, or of a write into one, is the position the solver holds there.
+        if (op.id === 'arr.at' && args.length === 2) {
+          const read = elementAt(ctx, args[0]!, args[1]!)
+          if (Option.isSome(read)) return lower(read.value)
+        }
+        // A write into a tuple read position by position is never null or refused; as a whole it
+        // is a value the solver names by its term, as it names a literal list.
+        if (op.id === 'arr.with' && isPositionWrite(ctx, node)) {
+          return present(z3.Real.const(`list:${Node.key(node)}`), 'other')
         }
         const operands = args.map(lower)
         const term = ops[op.id](operands, args)

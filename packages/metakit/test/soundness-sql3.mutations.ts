@@ -153,16 +153,8 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: `          if (segments.some(segment => POSITION.test(segment))) {
-            return unsupported(
-              \`arr.at: "\${Path.format(segments)}" reads a position of a list or tuple held in one column, which SQL does not read\`,
-            )
-          }`,
-        replace: `          if (false && segments.some(segment => POSITION.test(segment))) {
-            return unsupported(
-              \`arr.at: "\${Path.format(segments)}" reads a position of a list or tuple held in one column, which SQL does not read\`,
-            )
-          }`,
+        find: '          if (segments.some(isPosition)) {',
+        replace: '          if (false) {',
       },
     ],
     tests,

@@ -209,25 +209,17 @@ describe('tictactoe: For.every agrees with Arr.every over the 9-cell board', () 
 })
 
 describe('tictactoe: the prover', () => {
-  it('checks start, proves Reset with Z3, and names why Play is undecided', async () => {
-    const report = await Effect.runPromise(
-      Prove.machine(TicTacToeMachine, {
-        allowUnknown: [
-          [
-            TicTacToeMachine.transitions.Play,
-            'write into a list whose element checks the solver does not model',
-          ],
-        ],
-      }),
-    )
+  // The solver reads the board after Play's write position by position (row 228), so the three
+  // rules are proved over the write; the nine-cell win test takes it past the default 10 seconds.
+  it('checks start and proves Play and Reset with Z3', async () => {
+    const report = await Effect.runPromise(Prove.machine(TicTacToeMachine, { timeoutMs: 90_000 }))
     expect(report.startChecked).toBe(true)
     expect(report.ok).toBe(true)
     const byTag = new Map(report.entries.map(e => [e.tag, e.status]))
     expect(byTag.get('Reset')).toBe('proved')
-    expect(byTag.get('Play')).toBe('undecided')
-    expect(report.format()).toContain('PROVED (z3) Reset')
-    expect(report.format()).toContain('Play: a write into a list')
-  }, 60_000)
+    expect(byTag.get('Play')).toBe('proved')
+    expect(report.format()).toContain('PROVED (z3) Play')
+  }, 180_000)
 })
 
 describe('tictactoe: Sql.toUpdate on node:sqlite', () => {

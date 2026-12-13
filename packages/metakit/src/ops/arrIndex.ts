@@ -9,7 +9,8 @@ import { Function, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { readHeld, unheld } from '../nodeText.js'
 import { isHeldList } from '../pathStore.js'
-import { optionInner, type Expr, type Read } from '../path.js'
+import { isPath, optionInner, reroot, type AnyPath, type Expr, type Read } from '../path.js'
+import { schemaOf } from '../pathSchema.js'
 import {
   call,
   toNode,
@@ -240,6 +241,24 @@ const checkPosition = (list: Node.Node, index: unknown, name: string): void => {
 }
 
 /**
+ * The path to position `index` of the tuple `path` reads, where its Schema
+ * has that fixed position: `Arr.at(state.board, 4)` is `state.board[4]`, one
+ * term, so every reader answers a position as it answers a field (row 228).
+ * None for a list, a rest, a union of shapes, a path with no Schema, and an
+ * index that names no position. A keyed list or a set, whose held
+ * Schema differs from what a path reads, has no fixed positions, so the
+ * path's read Schema is the one to ask.
+ */
+const position = (path: AnyPath, index: number): Option.Option<AnyPath> => {
+  // A fraction, a negative or an unsafe index names no field; `String(-0)` is "0", as `arr.at` reads -0.
+  const name = String(index)
+  if (Option.isNone(Option.flatMap(path.ast, ast => schemaOf(ast).field(name)))) {
+    return Option.none()
+  }
+  return Option.some(reroot<never, ReadonlyArray<unknown>>(path, path.ast)[name as never])
+}
+
+/**
  * The element of `list` at `index`, counted from 0: null where the list holds
  * none there (a negative index, or one past the end), and refused for an
  * index that is not a safe integer. `Arr.at(state.board, input.cell)`. Over a
@@ -261,7 +280,13 @@ export const at: {
     list: L,
     index: I,
   ): Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>> => {
-    checkPosition(toNode(list), index, 'Arr.at')
+    const indexNode = toNode<never, unknown>(index)
+    checkPosition(toNode(list), Node.$is('Lit')(indexNode) ? indexNode.value : index, 'Arr.at')
+    if (isPath(list) && Node.$is('Lit')(indexNode) && typeof indexNode.value === 'number') {
+      const read = position(list, indexNode.value)
+      // cast: the position's path reads what `ItemAt` types: that position of the tuple
+      if (Option.isSome(read)) return read.value as never
+    }
     return call(atOp, [list, index])
   },
 )

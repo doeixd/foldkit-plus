@@ -108,8 +108,9 @@ describe('the prover knows nothing of the uniqueness of a keyed list', () => {
     })
     const verdict = await Effect.runPromise(Prove.transition(Cart, Insert, { timeoutMs: 20_000 }))
     expect(verdict._tag).toBe('Unknown')
-    expect(Verdict.isUnknown(verdict) ? verdict.reason : '').toContain(
-      'a write into a list whose checks',
+    // Declined where the solver meets the inserted list: its checks, or a fold over it.
+    expect(Verdict.isUnknown(verdict) ? verdict.reason : '').toMatch(
+      /a write into a list whose checks|over a list the solver holds no elements of/,
     )
   }, 30_000)
 })

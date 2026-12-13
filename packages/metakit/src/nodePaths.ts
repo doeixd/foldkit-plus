@@ -21,6 +21,8 @@ import {
 export interface NodePrinter {
   readonly parts: (node: Node) => ReadonlyArray<Node>
   readonly showWith: (node: Node, part: (k: number) => string) => string
+  /** The text of `read`, its `j`th segment printed as the index `segment(j)` gives, where it gives one. */
+  readonly showRead: (read: PathNode, segment?: (j: number) => string | undefined) => string
 }
 
 /**

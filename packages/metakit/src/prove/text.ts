@@ -11,7 +11,7 @@ import * as Node from '../node.js'
 import * as Str from '../ops/str.js'
 import type { Kind, Lowerer, Term, Z3, ZArith, ZBool, ZExpr } from './lower.js'
 import { unsupported } from './lowerTypes.js'
-import type { Shape } from './shape.js'
+import { positionSegments, type Shape } from './shape.js'
 
 /** What the text rows take from the lowering they belong to. */
 export interface TextKit {
@@ -62,7 +62,19 @@ export const textReading = (kit: TextKit) => {
             info.setElement === 'int' ||
             (info.setElement === 'text' && info.setValid === true) ||
             (info.literals.length > 0 && !Node.holdsNul(info.literals)))
-        return textless ? never : flagVar(`nul:${name}`)
+        if (textless) return never
+        // A list the solver holds by its positions holds a NUL only in one of them.
+        if (info?.positions !== undefined) {
+          return z3.Or(
+            never,
+            ...Array.from({ length: info.positions.max }, (_, index) =>
+              nulOf(
+                Node.Path({ segments: positionSegments(info.segments, index), ast: Option.none() }),
+              ),
+            ),
+          )
+        }
+        return flagVar(`nul:${name}`)
       },
       // An operator that gives text refuses a NUL in what it takes; `null.coalesce`
       // passes the NUL flag only of whichever operand is actually selected.

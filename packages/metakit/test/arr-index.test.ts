@@ -155,15 +155,17 @@ describe('a tuple (row 120)', () => {
 
   it.each([
     ['sqlite', `json_extract("pair", '$[1]')`],
-    // `+ 0`: a number read as a value is held apart from -0, as every Postgres number is.
-    ['postgres', '(("pair")[2] + 0)'],
+    // No `+ 0`: the position's Schema is an integer, which is never -0.
+    ['postgres', '("pair")[2]'],
   ] as const)(
-    '%s holds it as a list, reads Arr.at at a position, and refuses the position’s path by name',
+    '%s holds it as a list and reads a position, spelled either way, as its element',
     (dialect, read) => {
       expect(
         Result.getOrThrow(Sql.toValue(Arr.at(row.pair, 1), { dialect, rowPrefix: row })).text,
       ).toBe(read)
-      expect(reasonOf(Sql.toValue(row.pair[0], { dialect, rowPrefix: row }))).toMatch(/^arr\.at: /)
+      expect(Result.getOrThrow(Sql.toValue(row.pair[1], { dialect, rowPrefix: row })).text).toBe(
+        read,
+      )
     },
   )
 
@@ -323,18 +325,20 @@ describe('the static readers', () => {
     expect(Verdict.isUnknown(Abstract.checkTransition(Game, play))).toBe(true)
   })
 
-  it('the prover answers Unknown, naming the operator it does not lower', async () => {
-    // A checked board is declined before the lowering, as every list write is.
+  it('the prover reads a board of a fixed length by its positions, and declines a computed write', async () => {
+    // The index of `play` is any integer, which names no position the solver can check a write at.
     const guarded = await Effect.runPromise(Prove.transition(Game, play, { timeoutMs: 10_000 }))
     expect(Verdict.isUnknown(guarded)).toBe(true)
     const game = Path.forSchema(Game)
+    // A board of exactly three is read at its positions (row 228): the first cell may be taken,
+    // and a write at a position never leaves the board null.
     const goals = [
-      [Eq.is(Arr.at(game.board, 0), 'empty'), 'arr.at'],
-      [Opt.isNone(Arr.with(game.board, 0, 'X')), 'arr.with'],
+      Eq.is(Arr.at(game.board, 0), 'empty'),
+      Opt.isNone(Arr.with(game.board, 0, 'X')),
     ] as const
-    for (const [goal, op] of goals) {
+    for (const goal of goals) {
       const verdict = await Effect.runPromise(Prove.invariant(Game, goal, { timeoutMs: 10_000 }))
-      expect(Verdict.isUnknown(verdict) && verdict.reason).toBe(`z3 lowering unsupported: ${op}`)
+      expect(verdict._tag).toBe('False')
     }
   })
 

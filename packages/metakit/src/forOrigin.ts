@@ -20,6 +20,7 @@ import {
   type Node,
   type NodePrinter,
   type Note,
+  type PathNode,
 } from './node.js'
 
 /** The combinations `For` expands. */
@@ -161,8 +162,36 @@ const iterationKey = (origin: ForOrigin): string =>
     Option.getOrElse(Option.map(origin.operation, foreignName), () => ''),
   ].join(' ')
 
+/**
+ * Where `instances` are all reads of one place but for one segment, the first
+ * of them and that segment's index: `board.0`, `board.1`, … vary at 1.
+ */
+const varyingSegment = (
+  instances: ReadonlyArray<Instance>,
+): Option.Option<{ readonly read: PathNode; readonly at: number }> => {
+  const [first] = instances
+  if (first === undefined || !$is('Path')(first.node)) return Option.none()
+  const read = first.node
+  let at: number | undefined
+  for (const { node } of instances) {
+    if (
+      !$is('Path')(node) ||
+      node.bound !== read.bound ||
+      node.segments.length !== read.segments.length
+    ) {
+      return Option.none()
+    }
+    for (const [j, segment] of node.segments.entries()) {
+      if (segment === read.segments[j]) continue
+      if (at !== undefined && at !== j) return Option.none()
+      at = j
+    }
+  }
+  return at === undefined ? Option.none() : Option.some({ read, at })
+}
+
 /** The text of a term inside the positions `scope` names, printed through `printer`. */
-const iterationPrinter = ({ parts, showWith }: NodePrinter) => {
+const iterationPrinter = ({ parts, showWith, showRead }: NodePrinter) => {
   /**
    * One text for all of `instances`, what differs between them printed as the
    * name of the enclosing position it is; none where a difference is no such
@@ -177,19 +206,47 @@ const iterationPrinter = ({ parts, showWith }: NodePrinter) => {
     if (instances.every(({ node }) => sameTerm(node, first.node))) {
       return Option.some(showOne(first.node, first.scope, used))
     }
+    const varies = varyingSegment(instances)
     for (let depth = first.scope.length - 1; depth >= 0; depth--) {
-      const named = (binding: Binding) => {
+      const nameOf = (binding: Binding) => {
         const name = nameAt(binding, depth)
         used.add(name)
-        return Option.some(name)
+        return name
       }
       if (instances.every(({ node, scope }) => sameTerm(node, scope[depth]!.each))) {
-        return named('each')
+        return Option.some(nameOf('each'))
       }
       if (
         instances.every(({ node, scope }) => $is('Lit')(node) && node.value === scope[depth]!.key)
       ) {
-        return named(keyBinding(first.scope[depth]!))
+        return Option.some(nameOf(keyBinding(first.scope[depth]!)))
+      }
+      // A tuple's position read at each index: `board[each]` (row 228).
+      if (Option.isSome(varies)) {
+        const { read, at } = varies.value
+        const position = (value: (entry: ForOriginEntry) => number | undefined): boolean =>
+          instances.every(({ node, scope }) => {
+            const index = value(scope[depth]!)
+            return $is('Path')(node) && index !== undefined && node.segments[at] === String(index)
+          })
+        const bindings: ReadonlyArray<
+          readonly [Binding, (entry: ForOriginEntry) => number | undefined]
+        > = [
+          [
+            'each',
+            ({ each }) =>
+              $is('Lit')(each) && typeof each.value === 'number' ? each.value : undefined,
+          ],
+          [
+            keyBinding(first.scope[depth]!),
+            ({ key }) => (typeof key === 'number' ? key : undefined),
+          ],
+        ]
+        const found = bindings.find(([, value]) => position(value))
+        if (found !== undefined) {
+          const name = nameOf(found[0])
+          return Option.some(showRead(read, j => (j === at ? name : undefined)))
+        }
       }
     }
     const origins = Option.all(instances.map(({ node }) => originOf(node)))

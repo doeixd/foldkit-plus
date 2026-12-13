@@ -1,6 +1,9 @@
 /** The segment of a footprint that stands for every element of a list: `todos.*.title`. */
 export const EVERY = '*'
 
+/** Whether `segment` names a position of a list or tuple, as a path into a tuple does: `0`, `1`, … */
+export const isPosition = (segment: string): boolean => /^(0|[1-9]\d*)$/.test(segment)
+
 /** Whether two segments can name one place: equal, or either stands for every element. */
 export const sameSegment = (a: string, b: string): boolean => a === b || a === EVERY || b === EVERY
 

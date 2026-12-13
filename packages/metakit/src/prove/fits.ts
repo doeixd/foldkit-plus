@@ -3,7 +3,8 @@ import { CheckMeaning, declaresNoNul, readCheck } from '../build.js'
 import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
-import { inOp } from '../ops/eq.js'
+import { inOp, isOp } from '../ops/eq.js'
+import { coalesceOp } from '../ops/optOps.js'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { isPortableRead } from '../ops/kind.js'
 import { isInteger, present } from '../schemaAdmits.js'
@@ -119,6 +120,29 @@ const onlyLengthChecks = (checks: ReadonlyArray<SchemaAST.Check<unknown>> | unde
  * say the first and the step keeps the second. Any other check on the list, or other
  * write, leaves the proof undecided.
  */
+/**
+ * What an element written into a list asks of its value, as goals: nothing
+ * for a copy of a field of the element's own Schema, as a copy of the list
+ * asks nothing; otherwise what that element's own field would ask.
+ */
+const elementFits = (
+  elementAst: SchemaAST.AST,
+  element: Node.Node,
+  shape: Shape,
+): ReadonlyArray<Node.Node> => {
+  if (Node.$is('Path')(element) && shape.paths.get(readName(element))?.ast === elementAst) {
+    return []
+  }
+  const elementInfo = shapeOf([[[], Schema.make(elementAst)]]).paths.get(Path.format([]))!
+  // As for a union's member: a scalar's goals say its bounds, not that it is an integer or finite.
+  const said =
+    present(elementAst).some(SchemaAST.isArrays) ||
+    (elementInfo.literals.length > 0 && elementInfo.sort !== 'other') ||
+    Option.exists(writtenKind(element, shape), kind => sayable(elementAst, kind, element))
+  if (!said) throw listUndecided()
+  return writtenFits(elementInfo, element, shape)
+}
+
 const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyArray<Node.Node> => {
   const undecided = listUndecided
   const [list] = present(ast)
@@ -130,6 +154,36 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
       throw undecided()
     },
     Call: ({ op, args }) => {
+      if (op.id === 'arr.with') {
+        const [base, index, element] = args
+        if (
+          base === undefined ||
+          index === undefined ||
+          element === undefined ||
+          !onlyLengthChecks(list.checks) ||
+          list.rest.length > 1
+        ) {
+          throw undecided()
+        }
+        // Each position the index may name asks the value to fit that position's Schema; an
+        // index naming none (or null) refuses the step or writes no list, which asks nothing here.
+        const named: ReadonlyArray<readonly [SchemaAST.AST, Node.Node]> = [
+          ...list.elements.map((position, at) => [position, call(isOp, index, lit(at))] as const),
+          ...list.rest.map(
+            rest =>
+              [
+                rest,
+                call(coalesceOp, call(gteOp, index, lit(list.elements.length)), lit(false)),
+              ] as const,
+          ),
+        ]
+        return [
+          ...listFits(ast, base, shape),
+          ...named.flatMap(([position, names]) =>
+            elementFits(position, element, shape).map(goal => call(orOp, call(notOp, names), goal)),
+          ),
+        ]
+      }
       const [base, element] = args
       const added = op.id === 'arr.append' || op.id === 'arr.include'
       if (
@@ -144,23 +198,18 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
       }
       const kept = listFits(ast, base, shape)
       if (!added) return kept
-      const elementAst = list.rest[0]!
-      // A copy of a field of the element's own Schema fits it, as a copy of the list does.
-      if (Node.$is('Path')(element) && shape.paths.get(readName(element))?.ast === elementAst) {
-        return kept
-      }
-      const elementInfo = shapeOf([[[], Schema.make(elementAst)]]).paths.get(Path.format([]))!
-      // As for a union's member: a scalar's goals say its bounds, not that it is an integer or finite.
-      const said =
-        present(elementAst).some(SchemaAST.isArrays) ||
-        (elementInfo.literals.length > 0 && elementInfo.sort !== 'other') ||
-        Option.exists(writtenKind(element, shape), kind => sayable(elementAst, kind, element))
-      if (!said) throw undecided()
-      return [...kept, ...writtenFits(elementInfo, element, shape)]
+      return [...kept, ...elementFits(list.rest[0]!, element, shape)]
     },
-    If: () => {
-      throw undecided()
-    },
+    // Each arm asks its goals where the condition takes it; a null condition writes null,
+    // which the caller's `guardNull` answers.
+    If: ({ cond, then, otherwise }) => [
+      ...listFits(ast, then, shape).map(goal =>
+        call(orOp, call(notOp, call(isOp, cond, lit(true))), goal),
+      ),
+      ...listFits(ast, otherwise, shape).map(goal =>
+        call(orOp, call(notOp, call(isOp, cond, lit(false))), goal),
+      ),
+    ],
     Match: () => {
       throw undecided()
     },

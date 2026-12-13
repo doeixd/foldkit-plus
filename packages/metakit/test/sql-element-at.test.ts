@@ -109,6 +109,8 @@ const rows: ReadonlyArray<RowValue> = Array.from({ length: 60 }, (_, n) => ({
 const terms: ReadonlyArray<readonly [string, Term]> = [
   ['the win rule', hasWon($.row.board, $.row.mover)],
   ['a text position', Arr.at($.row.board, 4)],
+  // The same read spelled as the position's path (row 228), which is the one term.
+  ['a text position by its path', Eq.is($.row.board[8], $.row.mover)],
   ['a number at the front', Arr.at($.row.nums, 0)],
   ['a number past the end', Arr.at($.row.nums, 3)],
   ['a negative index', Arr.at($.row.nums, -1)],
@@ -229,6 +231,7 @@ describe('what SQL does not read', () => {
     records: Schema.Array(Schema.Struct({ id: Schema.String })),
     ints: Schema.Array(Schema.Int),
     mixed: Schema.Tuple([Schema.Int, Schema.Literals(['a', 'b'])]),
+    headed: Schema.TupleWithRest(Schema.Tuple([Schema.Literals(['a', 'b'])]), [Schema.Int]),
   })
   const l = Path.forSchema(Schema.Struct({ row: Lists }))
   const reason = (expr: Expr.Expr<{ readonly row: typeof Lists.Type }, unknown>) => {
@@ -239,6 +242,8 @@ describe('what SQL does not read', () => {
   it('compares a position of a tuple of mixed kinds as the kind of that position', () => {
     expect(reason(Eq.is(Arr.at(l.row.mixed, 0), 2))).toBe('lowered')
     expect(reason(Eq.is(Arr.at(l.row.mixed, 1), 'a'))).toBe('lowered')
+    // Past a tuple's fixed positions the element read is the rest's, of its kind alone.
+    expect(reason(Eq.is(Arr.at(l.row.headed, 1), 2))).toBe('lowered')
   })
 
   it('readiness answers as the lowering does', () => {
