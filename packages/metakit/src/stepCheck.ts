@@ -1,7 +1,7 @@
 /**
- * The whole check a step runs on the value it leaves (row 229), reading only
- * what differs from parts known to pass, and answering as `checkerOf` does.
- * A state is a value (row 230): each plain object and array the check reads is
+ * The whole check a step runs on the value it leaves, reading only what
+ * differs from parts known to pass, and answering as `checkerOf` does. A
+ * state is a value, and the check holds it to that: each plain object and array it reads is
  * frozen before it is read, and only a part frozen in depth is trusted by a
  * later step; a part of any other kind is checked wherever it occurs.
  */
@@ -9,6 +9,19 @@ import { Data, Option, Predicate, Result, type Schema, SchemaAST } from 'effect'
 import { keyedDeclarations, type KeyedDeclared } from './keySelection.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
+import {
+  Fails,
+  frozen,
+  isObject,
+  isPlainArray,
+  isScalar,
+  least,
+  Passes,
+  priorAt,
+  seal,
+  Sealed,
+  type Verdict,
+} from './seal.js'
 import {
   checkOfType,
   isDataField,
@@ -141,61 +154,6 @@ const planOf = (ast: SchemaAST.AST): Plan => {
   return made
 }
 
-const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
-
-const isPlainArray = (value: unknown): value is ReadonlyArray<unknown> =>
-  Array.isArray(value) && Object.getPrototypeOf(value) === Array.prototype
-
-/**
- * What a step's check shows of a value: it fails, it passes, or it passes
- * and is sealed: every part the check reads is frozen, so a later step may
- * take it as passing without reading it again. A value that is not sealed is
- * checked wherever it occurs.
- */
-const Fails = 0
-const Passes = 1
-const Sealed = 2
-type Verdict = typeof Fails | typeof Passes | typeof Sealed
-
-/** Whether `value` is frozen now: frozen here where it was not, unless it refuses (a proxy may). */
-const frozen = (value: object): boolean => {
-  if (Object.isFrozen(value)) return true
-  try {
-    // A proxy's traps cannot report it frozen unless its target is: the freeze throws instead.
-    Object.freeze(value)
-    return true
-  } catch {
-    return false
-  }
-}
-
-const deep = new WeakSet<object>() // state: plain objects and arrays frozen in depth by `seal`, each part a scalar or such an object; each dies with its value
-
-/**
- * Freezes `value` and each plain object and array it holds, before the check
- * reads them; whether all of it is frozen in depth. A part of any other kind
- * (a `Set`, a `Map`, a class instance, an `Option`, a held list, a function),
- * an accessor, a cycle, or a part that refuses to freeze leaves it unsealed.
- */
-const seal = (value: unknown, open: Set<object> = new Set()): boolean => {
-  if (typeof value === 'function') return false
-  if (!isObject(value) || deep.has(value)) return true
-  if (!(isPlainObject(value) || isPlainArray(value)) || open.has(value) || !frozen(value)) {
-    return false
-  }
-  open.add(value)
-  let all = true
-  for (const key of Reflect.ownKeys(value)) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)
-    if (descriptor === undefined || !('value' in descriptor) || !seal(descriptor.value, open)) {
-      all = false
-    }
-  }
-  open.delete(value)
-  if (all) deep.add(value)
-  return all
-}
-
 const passedUnder = new WeakMap<SchemaAST.AST, WeakSet<object>>() // state: the sealed objects that passed the check of a type node, which a later step starts from; each dies with its value
 
 /** The sealed objects known to pass the check of the type node `node`. */
@@ -217,17 +175,6 @@ const wholeVerdict: Fallback = (node, value) => {
 }
 
 const unsure: Fallback = () => Fails
-
-/** What `earlier` holds at its own data property `key`, read without running a getter; undefined otherwise. */
-const priorAt = (earlier: unknown, key: PropertyKey): unknown => {
-  if (!isObject(earlier)) return undefined
-  try {
-    const descriptor = Object.getOwnPropertyDescriptor(earlier, key)
-    return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined
-  } catch {
-    return undefined
-  }
-}
 
 /**
  * What the whole check of `ast` shows of `value`, `earlier` the value the
@@ -280,11 +227,6 @@ const trusted = (
     return undefined
   }
 }
-
-const isScalar = (value: unknown): boolean =>
-  value === null || (typeof value !== 'object' && typeof value !== 'function')
-
-const least = (a: Verdict, b: Verdict): Verdict => (a < b ? a : b)
 
 /**
  * A struct's whole check from its fields' (L1 of the design, with every

@@ -254,6 +254,18 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
     return this.toArray()[Symbol.iterator]()
   }
 
+  /**
+   * The rows this table holds that `earlier` did not (the same object under
+   * the same key), read off the tree they share; undefined where `earlier` is
+   * no table of this module found by the same field. What the lowered
+   * `Written` check reads of a keyed list it knew before the step.
+   */
+  since(earlier: unknown): ReadonlyArray<unknown> | undefined {
+    return earlier instanceof KeyedTable && earlier.keyField === this.keyField
+      ? rowsNotIn(this, earlier).map(([, row]) => row)
+      : undefined
+  }
+
   toJSON(): unknown {
     return this.toArray()
   }

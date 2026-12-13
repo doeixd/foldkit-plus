@@ -489,7 +489,8 @@ const ceilings: Record<string, number> = {
   // unwrap (W12 item 42).
   // Effect 4.2: 13,652.
   // 16,088 on 2026-12-07, plus 3%: expr3 `path`/`pathSchema` HoldPlan integration (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
-  './path': 16600,
+  // 16,621 on 2026-12-13, plus 0.5%: row 230, `KeyedTable.since`, the rows a table holds that an earlier did not.
+  './path': 16_700,
   // 6,947 on 2026-12-11, plus 3%: the entry's first ceiling (compile-passes items A and B: `Pass.fact`, `annotate`, `Pipeline`).
   './pass': 7200,
   // 6,168 on 2026-12-11, plus 3%: the entry's first ceiling (the pass laws, which answer counted `Result`s).
@@ -589,7 +590,8 @@ const ceilings: Record<string, number> = {
   // (`loweredWritten`, `loweredRules`); `compileLower` reads each kept Schema's plain check from
   // `Transition.keeps.owners`, recorded at assembly, so this entry loads no Schema reader (53,710
   // the day before, when it called `checkOf` and brought in Effect's Schema).
-  './compile': 41_900,
+  // 42,017 on 2026-12-13, plus 1%: row 230, the printed step hands `written` the state it began from.
+  './compile': 42_450,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
@@ -597,7 +599,9 @@ const ceilings: Record<string, number> = {
   // 6,864 on 2026-12-07, plus 3%: expr3 H12 (`76a8ee9bb`: `loweredRows` safe-integer sum and move screening).
   // 8,433 on 2026-12-12, plus 3%: the whole check of the state a lowered step leaves (`loweredWritten`,
   // `loweredRules`, `loweredTable`).
-  './lowered': 8_700,
+  // 9,365 on 2026-12-13, plus 2%: row 230, the lowered check reads only what a step changed from
+  // parts it froze and knows to pass (`loweredWritten`'s verdict, `seal`, `KeyedTable.since`).
+  './lowered': 9_550,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -648,7 +652,8 @@ test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(su
 // 2026-12-12: +23 for the refusal of a list the environment holds in part (`ops/eval`, W12 item 42 (e)).
 // 43,675 on 2026-12-12, plus 3%: the step's whole check of the state it leaves (`wholeCheck`,
 // `wholeCheckPath`, `storedPath`, Effect's `SchemaParser` and the `Cause` it reads the parse by).
-const coldStepCeiling = 45_000
+// 45,021 on 2026-12-13, plus 0.5%: row 230, the check freezes what it reads (`seal`).
+const coldStepCeiling = 45_250
 // Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
 // gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
 // 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
@@ -947,13 +952,15 @@ const stepping = ['loweredRules', 'storedPath']
 const wholeChecking = [
   ...stepping,
   'keySelection',
+  'seal',
   'stepCheck',
   'storedPlace',
   'wholeCheck',
   'wholeCheckPath',
   'writtenStage',
 ]
-const loweredChecking = ['loweredRules', 'loweredTable', 'loweredWritten']
+// Row 230: both checks freeze what they read (`seal`, which imports nothing).
+const loweredChecking = ['loweredRules', 'loweredTable', 'loweredWritten', 'seal']
 
 const uses: Record<string, Use> = {
   path: {
@@ -1355,7 +1362,9 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2,198 / 2,291 on 2026-12-07 (Brotli 1,025 / 1,055), plus 2%: expr3/footprint4 `loweredBase`/`loweredOps` (`3762c1cf2`, `76a8ee9bb`).
     // 7,145 / 7,319 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves
     // (`loweredWritten` and the rules it reads), which every lowered step runs.
-    ceilings: { rolldown: 7_300, esbuild: 7_500 },
+    // 9,740 / 9,954 on 2026-12-13, plus 1%: row 230, the lowered check reads only what a step
+    // changed, from parts it froze (`loweredWritten`'s verdict, `seal`); every lowered step runs it.
+    ceilings: { rolldown: 9_850, esbuild: 10_050 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1364,7 +1373,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 4,271 / 4,406 on 2026-12-05 (Brotli 1,713 / 1,771), plus 2%: against 113,254 as it is.
     // 4,318 / 4,478 on 2026-12-07 (Brotli 1,727 / 1,788), plus 2%: expr3 H12 `loweredRows` (`76a8ee9bb`).
     // 9,915 / 10,164 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves.
-    ceilings: { rolldown: 10_200, esbuild: 10_400 },
+    // 12,516 / 12,796 on 2026-12-13, plus 1%: row 230, as `counterLowered`.
+    ceilings: { rolldown: 12_650, esbuild: 12_950 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1385,7 +1395,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 10,639 / 10,948 on 2026-12-07 (Brotli 3,865 / 3,943), plus 2%: expr3 H12 `loweredRows` (`76a8ee9bb`).
     // 11,029 / 11,355 on 2026-12-07 (third design review H1, `56a988e92`: `loweredStep` carries `stepMachine`, which refuses a message that carries `supplied` for every compiled machine), plus 2%.
     // 16,700 / 17,077 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves.
-    ceilings: { rolldown: 17_100, esbuild: 17_500 },
+    // 19,744 / 20,166 on 2026-12-13, plus 1%: row 230, as `counterLowered`.
+    ceilings: { rolldown: 19_950, esbuild: 20_400 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1395,7 +1406,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 3,815 / 3,934 on 2026-12-05 (Brotli 1,571 / 1,628), plus 2%: against `load`'s 32,990.
     // 3,862 / 4,002 on 2026-12-07 (Brotli 1,592 / 1,643), plus 2%: expr3 `loweredBase`/`loweredOps` (`76a8ee9bb`).
     // 8,947 / 9,171 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves.
-    ceilings: { rolldown: 9_200, esbuild: 9_400 },
+    // 11,548 / 11,808 on 2026-12-13, plus 1%: row 230, as `counterLowered`.
+    ceilings: { rolldown: 11_700, esbuild: 11_950 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -1853,9 +1865,9 @@ test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))
   async ({ name, bundler }) => {
     const kept = await reading(name, bundler)
     expect(kept.effect, `${name} in ${bundler} keeps a module of Effect`).toBe(false)
-    // The runtime is the `lowered*` modules and the keyed table they hold a keyed list in.
+    // The runtime is the `lowered*` modules, the keyed table they hold a keyed list in, and `seal`.
     expect(
-      kept.modules.filter(module => !/^(lowered\w*|keyedIndex|keyedTable)$/.test(module)),
+      kept.modules.filter(module => !/^(lowered\w*|keyedIndex|keyedTable|seal)$/.test(module)),
     ).toEqual([])
   },
   120_000,

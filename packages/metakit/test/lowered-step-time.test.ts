@@ -43,11 +43,10 @@ const ratios = async (env: NodeJS.ProcessEnv, bound: number) => {
   return best
 }
 
-// Row 225 C: the lowered step checks the whole state it leaves (W12 item 66 (a)), which reads
-// every row. Row 229 brought `Transition.step` back within its gates by checking only what a
-// step changed; the lowered step still checks whole until `written` is handed the state before
-// the step, which the call `compileLower.ts` prints must pass.
-it.skip('a lowered keyed step at 100,000 rows takes within twice its time at 1,000', async () => {
+// Row 225 C put a whole check of the state in every lowered step, which reads every row; since
+// row 230 the printed step hands `written` the state it began from, so it checks only what the
+// step changed, as `Transition.step` does (row 229).
+it('a lowered keyed step at 100,000 rows takes within twice its time at 1,000', async () => {
   for (const [name, ratio] of await ratios(process.env, 2))
     expect(ratio, `${name}: 100,000 rows / 1,000`).toBeLessThanOrEqual(2)
 }, 300_000)

@@ -158,6 +158,44 @@ describe('H4: observed replay retains sets when a row key changes', () => {
     }
     expect(LoweredObserved.applyObserved(cold, receipt).rows.toArray()).toEqual(expected)
   })
+
+  it('restores each removed row by the place it held before the batch, rows of other forms beside it', () => {
+    // The second row holds no set: read from the list after the first removal, its place is the first's.
+    const Row = Schema.Struct({
+      org: Text.wellFormed,
+      seq: Schema.Int,
+      tags: Schema.optionalKey(Sets.of(Schema.Int)),
+    })
+    const Rows = Arr.keyed(
+      Row,
+      Key.by(row => [row.org, row.seq]),
+    )
+    const State = Schema.Struct({ rows: Rows })
+    const shift = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.patchWhere(
+          state.rows,
+          row => Eq.is(row.org, 'a'),
+          row => ({ seq: Num.add(row.seq, 1) }),
+        ),
+      ],
+    })
+    const before = {
+      rows: Keyed.make(Rows, [
+        { org: 'a', seq: 1, tags: new Set([8]) },
+        { org: 'a', seq: 2 },
+      ]),
+    }
+    const { writes } = Result.getOrThrow(Machine.stepObserved(shift, before, {}))
+    const receipt = decodeWrites(JSON.parse(JSON.stringify(writes)))
+    const expected = Result.getOrThrow(Transition.step(shift, before, {})).state.rows.toArray()
+    const cold = {
+      rows: LoweredObserved.keyedStructured({ tuple: ['org', 'seq'] }, before.rows.toArray()),
+    }
+    expect(LoweredObserved.applyObserved(cold, receipt).rows.toArray()).toEqual(expected)
+  })
 })
 
 // ---------------------------------------------------------------------------

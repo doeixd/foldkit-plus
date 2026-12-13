@@ -2,8 +2,87 @@
 const law = ['packages/metakit/test/written-incremental.test.ts']
 const step = '../src/stepCheck.ts'
 const keyed = '../src/keyedList.ts'
+const seal = '../src/seal.ts'
+const lowered = '../src/loweredWritten.ts'
 
 export default [
+  {
+    name: "admit a lowered step's next state without its check",
+    edits: [
+      {
+        file: lowered,
+        find: '    if (passesFrom(check, earlierAt(owned, before), held.value)) continue\n',
+        replace: '    continue\n',
+      },
+    ],
+    tests: law,
+  },
+  {
+    name: 'remember a lowered value that passed but is not sealed',
+    edits: [
+      {
+        file: lowered,
+        find: '  if (shown === Sealed) known.add(value)\n',
+        replace: '  if (shown !== Fails) known.add(value)\n',
+      },
+    ],
+    tests: law,
+  },
+  {
+    name: 'skip the lowered data-property test of a key the struct does not declare',
+    edits: [
+      {
+        file: lowered,
+        find: '  for (const own of Reflect.ownKeys(value)) if (!isDataField(value, own)) return Fails\n',
+        replace: '',
+      },
+    ],
+    tests: law,
+  },
+  {
+    name: 'take a lowered scalar as before from a struct not known to pass',
+    edits: [
+      {
+        file: lowered,
+        find: '  const prior = was() as Record<string, unknown> | undefined\n',
+        replace: '  const prior = (was() ?? earlier) as Record<string, unknown> | undefined\n',
+      },
+    ],
+    tests: law,
+  },
+  {
+    name: 'take a lowered scalar as before at a place a list of another length chose',
+    edits: [
+      {
+        file: lowered,
+        find: 'isPlainArray(known) && known.length === value.length ? known : undefined',
+        replace: 'isPlainArray(known) ? known : undefined',
+      },
+    ],
+    tests: law,
+  },
+  {
+    name: 'split a lowered tuple too short for the places after its rest',
+    edits: [
+      {
+        file: lowered,
+        find: 'value.length < check.elements.length + check.rest.length - 1 || ',
+        replace: '',
+      },
+    ],
+    tests: law,
+  },
+  {
+    name: 'admit a new row of a lowered keyed list unchecked',
+    edits: [
+      {
+        file: lowered,
+        find: '    if (wholeAt(check.rest[0]!, row) !== undefined) return Fails\n',
+        replace: '',
+      },
+    ],
+    tests: law,
+  },
   {
     name: 'plan a struct with a filter as split over its fields',
     edits: [{ file: step, find: '    node.checks !== undefined\n', replace: '    false\n' }],
@@ -141,14 +220,14 @@ export default [
   },
   {
     name: 'leave a value unfrozen as its check reads it',
-    edits: [{ file: step, find: '    Object.freeze(value)\n', replace: '' }],
+    edits: [{ file: seal, find: '    Object.freeze(value)\n', replace: '' }],
     tests: law,
   },
   {
     name: 'trust a value that refused to freeze',
     edits: [
       {
-        file: step,
+        file: seal,
         find: '    return true\n  } catch {\n    return false\n  }',
         replace: '    return true\n  } catch {\n    return true\n  }',
       },
@@ -159,8 +238,8 @@ export default [
     name: 'seal a Set, a Map, a class instance or an Option as a plain object',
     edits: [
       {
-        file: step,
-        find: '  if (!(isPlainObject(value) || isPlainArray(value)) || open.has(value) || !frozen(value)) {',
+        file: seal,
+        find: '  if (!(isPlainRecord(value) || isPlainArray(value)) || open.has(value) || !frozen(value)) {',
         replace: '  if (open.has(value) || !frozen(value)) {',
       },
     ],
@@ -172,7 +251,7 @@ export default [
       'equivalent in its answer: the whole check refuses an accessor wherever it reads one, so a value holding one passes only where nothing reads it, and what nothing reads cannot change a verdict',
     edits: [
       {
-        file: step,
+        file: seal,
         find: "descriptor === undefined || !('value' in descriptor) || ",
         replace: 'descriptor === undefined || ',
       },
@@ -181,7 +260,7 @@ export default [
   },
   {
     name: 'seal a function',
-    edits: [{ file: step, find: "  if (typeof value === 'function') return false\n", replace: '' }],
+    edits: [{ file: seal, find: "  if (typeof value === 'function') return false\n", replace: '' }],
     tests: law,
   },
   {

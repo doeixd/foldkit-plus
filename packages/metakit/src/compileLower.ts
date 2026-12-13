@@ -389,6 +389,8 @@ const lowerStep = (
             'invalid',
             J.invoke(use(unit, 'written'), [
               kept(),
+              // The state the step began from, so the check reads only what the writes changed.
+              J.name('state'),
               J.name('s'),
               hoist(unit, 't', J.value(transition.writes.map(write => write.target))),
             ]),

@@ -18,6 +18,19 @@
 import { holds, listPlaces, obeys } from './loweredRules.js'
 import { isPlain, type Origin, type Segment, type Why } from './loweredBase.js'
 import { isTable } from './loweredTable.js'
+import {
+  Fails,
+  frozen,
+  isObject,
+  isPlainArray,
+  isScalar,
+  least,
+  Passes,
+  priorAt,
+  seal,
+  Sealed,
+  type Verdict,
+} from './seal.js'
 import type { PortableCheck } from './valueCheck.js'
 
 type Found = ReadonlyArray<Segment> | undefined
@@ -202,6 +215,178 @@ const wholeAt = (check: PortableCheck, value: unknown): Found =>
 export const decoded = (check: PortableCheck, value: unknown): boolean =>
   formAt(check, value) === undefined
 
+const passedUnder = new WeakMap<PortableCheck, WeakSet<object>>() // state: the sealed objects that passed a check, which a later step starts from; each dies with its value
+
+const passedOf = (check: PortableCheck): WeakSet<object> => {
+  const known = passedUnder.get(check)
+  if (known !== undefined) return known
+  const made = new WeakSet<object>()
+  passedUnder.set(check, made)
+  return made
+}
+
+/** The whole check of `value`, sealed first so every read of it answers alike. */
+const wholeVerdict = (check: PortableCheck, value: object): Verdict => {
+  const sealed = seal(value)
+  return wholeAt(check, value) !== undefined ? Fails : sealed ? Sealed : Passes
+}
+
+/**
+ * What the whole check of `check` shows of `value`, `earlier` the value its
+ * place held before the step: a sealed object known to pass passes; a struct
+ * and a list with no rules read their parts, a scalar part taken as before
+ * where `earlier` (sealed and passing) holds it there; a keyed list reads the
+ * rows it holds that `earlier` did not; every other check reads the value whole.
+ */
+const verdict = (check: PortableCheck, earlier: unknown, value: unknown): Verdict => {
+  if (!isObject(value)) {
+    if (wholeAt(check, value) !== undefined) return Fails
+    return typeof value === 'function' ? Passes : Sealed
+  }
+  const known = passedOf(check)
+  if (known.has(value)) return Sealed
+  const was = (): object | undefined => trusted(check, known, earlier, value)
+  let shown: Verdict | undefined
+  switch (check._tag) {
+    case 'Struct':
+      shown = structVerdict(check, earlier, was, value)
+      break
+    case 'List':
+      shown = listVerdict(check, earlier, was, value)
+      break
+    case 'Anything':
+    case 'Literals':
+    case 'Number':
+    case 'Text':
+    case 'Union':
+    case 'Option':
+    case 'Set':
+    case 'Tested':
+      break
+  }
+  shown ??= wholeVerdict(check, value)
+  if (shown === Sealed) known.add(value)
+  return shown
+}
+
+/** `earlier` where it is sealed and passes `check`, shown now where it is not known; undefined otherwise. */
+const trusted = (
+  check: PortableCheck,
+  known: WeakSet<object>,
+  earlier: unknown,
+  value: object,
+): object | undefined => {
+  if (!isObject(earlier) || earlier === value) return undefined
+  if (known.has(earlier)) return earlier
+  try {
+    return verdict(check, undefined, earlier) === Sealed ? earlier : undefined
+  } catch {
+    return undefined
+  }
+}
+
+type StructCheck = Extract<PortableCheck, { readonly _tag: 'Struct' }>
+
+/** A struct's check from its fields', where it holds every field it declares; undefined otherwise. */
+const structVerdict = (
+  check: StructCheck,
+  earlier: unknown,
+  was: () => object | undefined,
+  value: object,
+): Verdict | undefined => {
+  if (check.fields.length === 0 || !isPlain(value) || !frozen(value)) {
+    return undefined
+  }
+  for (const own of Reflect.ownKeys(value)) if (!isDataField(value, own)) return Fails
+  const record = value as Record<string, unknown>
+  const prior = was() as Record<string, unknown> | undefined
+  let shown: Verdict = Sealed
+  for (const each of check.fields) {
+    if (!Object.hasOwn(value, each.name)) return undefined
+    const item = record[each.name]
+    if (
+      prior !== undefined &&
+      isScalar(item) &&
+      Object.hasOwn(prior, each.name) &&
+      Object.is(prior[each.name], item)
+    ) {
+      continue
+    }
+    const before = prior === undefined ? priorAt(earlier, each.name) : prior[each.name]
+    const part = verdict(each.check, before, item)
+    if (part === Fails) return Fails
+    shown = least(shown, part)
+  }
+  return shown
+}
+
+/** A list's check from its places', where it has no rules and holds every place; a keyed list's from its new rows. */
+const listVerdict = (
+  check: ListCheck,
+  earlier: unknown,
+  was: () => object | undefined,
+  value: object,
+): Verdict | undefined => {
+  if (check.rules.length > 0) return undefined
+  if (check.keyed !== undefined) return rowsVerdict(check, was, value)
+  if (!isPlainArray(value) || check.rest.length === 0) return undefined
+  if (value.length < check.elements.length + check.rest.length - 1 || !frozen(value))
+    return undefined
+  const places = listPlaces(check.elements, check.rest, value.length)
+  const known = was()
+  // A place's check follows the length, so a scalar is taken as before only at one length.
+  const prior = isPlainArray(known) && known.length === value.length ? known : undefined
+  let shown: Verdict = Sealed
+  for (let at = 0; at < value.length; at++) {
+    if (!isDataField(value, String(at))) return Fails
+    const item = value[at]
+    if (prior !== undefined && isScalar(item) && Object.is(prior[at], item)) continue
+    const before = prior === undefined ? priorAt(known ?? earlier, String(at)) : prior[at]
+    const part = verdict(places.at(at).check, before, item)
+    if (part === Fails) return Fails
+    shown = least(shown, part)
+  }
+  return shown
+}
+
+/**
+ * A keyed list's check from the rows it holds that the list before the step
+ * did not, read off the tree they share; where nothing is known of the list
+ * before, its whole check, and sealed where it and every row freeze.
+ */
+const rowsVerdict = (
+  check: ListCheck,
+  was: () => object | undefined,
+  value: object,
+): Verdict | undefined => {
+  if (!isTable(value) || value.keyField !== check.keyed) return undefined
+  if (check.elements.length > 0 || check.rest.length !== 1) return undefined
+  const prior = was()
+  if (prior === undefined) {
+    const sealed = frozen(value) && value.toArray().every(row => seal(row))
+    return wholeAt(check, value) !== undefined ? Fails : sealed ? Sealed : Passes
+  }
+  // A table of another copy of the package may not read its rows since another.
+  const fresh = typeof value.since === 'function' ? value.since(prior) : undefined
+  if (fresh === undefined) return undefined
+  let shown: Verdict = Sealed
+  for (const row of fresh) {
+    const sealed = seal(row)
+    if (wholeAt(check.rest[0]!, row) !== undefined) return Fails
+    if (!sealed) shown = Passes
+  }
+  return shown
+}
+
+/** Whether `value` passes `check`, read from what the place held before the step where that is known; false where a read throws. */
+const passesFrom = (check: PortableCheck, earlier: unknown, value: unknown): boolean => {
+  try {
+    return verdict(check, earlier, value) !== Fails
+  } catch {
+    return false
+  }
+}
+
 /**
  * The value held at `at` under `state`, read as a lifted child reads its
  * state, through a plain `Option`'s value; undefined where no value is there
@@ -224,6 +409,15 @@ const ownedAt = (
   const option = plainOption(current)
   if (option !== undefined) current = option.held
   return current === null || current === undefined ? undefined : { value: current }
+}
+
+/** What `at` held before the step, read only for a shortcut: undefined where nothing is there or a read throws. */
+const earlierAt = (at: ReadonlyArray<string>, before: unknown): unknown => {
+  try {
+    return ownedAt(at, before)?.value
+  } catch {
+    return undefined
+  }
 }
 
 /** `target` as a stored path of `state`: a keyed row by its key, an array's element by its position. */
@@ -270,15 +464,20 @@ const startsWith = (path: ReadonlyArray<Segment>, prefix: ReadonlyArray<Segment>
  * first of `targets` (the step's writes, as listed) that reaches it, else the
  * first inside the Schema's place, else the selection of that place. A place
  * that holds no value owes nothing. Undefined where every check passes.
+ * `before` is the state the step began from: where a place held a value known
+ * to pass, only what the step changed is read. Each plain object and array a
+ * check reads is frozen first, so a state changed in place is never trusted.
  */
 export const written = (
   owners: ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>,
+  before: unknown,
   state: unknown,
   targets: ReadonlyArray<ReadonlyArray<string>>,
 ): Why | undefined => {
   for (const [check, owned] of owners) {
     const held = ownedAt(owned, state)
     if (held === undefined) continue
+    if (passesFrom(check, earlierAt(owned, before), held.value)) continue
     const found = wholeAt(check, held.value)
     if (found === undefined) continue
     const place = storedPlace(state, owned)

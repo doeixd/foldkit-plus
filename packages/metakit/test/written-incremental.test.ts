@@ -17,6 +17,9 @@ import { keyed } from '@doeixd/metakit/lowered'
 import { rowsSince } from '../src/keyedList.js'
 import { isHeldList, setAt, type HeldList } from '../src/pathStore.js'
 import { certified, stepCheckOf } from '../src/stepCheck.js'
+import { checkOf } from '../src/checkOf.js'
+import { written } from '../src/loweredWritten.js'
+import { portableCheck } from '../src/valueCheck.js'
 import { checkerOf } from '../src/wholeCheck.js'
 
 const Int = Schema.Int
@@ -280,6 +283,7 @@ const law = (seed: number) => {
   for (const family of families) {
     const reference = checkerOf(family.schema)
     const incremental = stepCheckOf(family.schema)
+    const portable = portableCheck(checkOf(family.schema))
     for (let run = 0; run < 12; run++) {
       let state = family.start(gen)
       expect(Result.isSuccess(reference(state)), `${family.name}: a start passes`).toBe(true)
@@ -316,6 +320,14 @@ const law = (seed: number) => {
           disagreements.push(
             `${family.name}: ${JSON.stringify(answer)} for ${JSON.stringify(whole)}`,
           )
+        // The lowered step's check, where the Schema has a plain form, answers alike.
+        Option.map(portable, check => {
+          const refused = written([[check, []]], from, next, []) !== undefined
+          if (refused !== Result.isFailure(whole))
+            disagreements.push(
+              `${family.name}: lowered ${refused ? 'refuses' : 'admits'} ${JSON.stringify(whole)}`,
+            )
+        })
         // A machine keeps the state a step leaves where it passes.
         if (Result.isSuccess(whole)) state = next
       }
@@ -949,5 +961,39 @@ describe('a state is a value: a step freezes what it reads (row 230)', () => {
       },
     )
     expect(stepCheckOf(Holder)({ n: 2 }, once)).toEqual(Result.void)
+  })
+})
+
+describe("the lowered step's check holds a state as a value too (row 230)", () => {
+  /** Whether the lowered check of `schema` refuses `after`, from `before`. */
+  const refuses = (schema: Schema.Top) => {
+    const check = Option.getOrThrow(portableCheck(checkOf(schema)))
+    return (before: unknown, after: unknown) =>
+      written([[check, []]], before, after, []) !== undefined
+  }
+
+  it('a Set changed in place is read again', () => {
+    const State = Schema.Struct({ s: Sets.of(Positive), b: Int })
+    const s = new Set([1])
+    const state = { s, b: 0 }
+    expect(refuses(State)(undefined, state)).toBe(false)
+    s.add(-1)
+    expect(refuses(State)(state, state)).toBe(true)
+  })
+
+  it('a key the struct does not declare, held as an accessor, is refused', () => {
+    const State = Schema.Struct({ n: Positive })
+    const after = Object.defineProperty({ n: 1 }, 'extra', { get: () => 1, enumerable: true })
+    expect(refuses(State)({ n: 1 }, after)).toBe(true)
+  })
+
+  it('a scalar is not taken as before from a state that fails', () => {
+    const State = Schema.Struct({ n: Positive, b: Int })
+    expect(refuses(State)({ n: -1, b: 0 }, { n: -1, b: 1 })).toBe(true)
+  })
+
+  it('a scalar is taken as before only at the place the same length chose', () => {
+    const T = Schema.TupleWithRest(Schema.Tuple([Int]), [Schema.String, Int])
+    expect(refuses(T)([1, 'a', 2], [1, 'a', 2, 3])).toBe(true)
   })
 })

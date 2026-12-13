@@ -901,6 +901,7 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
     expect(externals).toEqual([])
     expect(inputs.sort()).toEqual([
       '<stdin>',
+      'src/keyedIndex.ts',
       'src/keyedTable.ts',
       'src/loadables.ts',
       'src/loweredBase.ts',

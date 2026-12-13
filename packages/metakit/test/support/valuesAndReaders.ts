@@ -444,6 +444,8 @@ export const roles = {
   'sqlStored.ts': 'reader',
   'sqlStoredCompile.ts': 'reader',
   'sqlText.ts': 'reader',
+  // What both step checks freeze as they read a state (row 230); it imports nothing.
+  'seal.ts': 'shared',
   // The whole check of a step's next value, read from parts known to pass (rows 229 and 230).
   'stepCheck.ts': 'value',
   'store.ts': 'reader',
