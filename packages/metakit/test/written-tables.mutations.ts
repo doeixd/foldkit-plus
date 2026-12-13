@@ -7,6 +7,7 @@ const table = '../src/keyedTable.ts'
 const index = '../src/keyedIndex.ts'
 const read = '../src/loweredWrittenTable.ts'
 const lowered = '../src/loweredWritten.ts'
+const rows = '../src/loweredRows.ts'
 
 export default [
   {
@@ -75,9 +76,20 @@ export default [
     tests,
   },
   {
-    name: "read a row as unchanged where the table's index does not find it",
+    name: "read a row as unchanged where the table's index does not find it at its place",
     edits: [
-      { file: table, find: '      if (!holdsAt(table, key, row)) return false\n', replace: '' },
+      { file: table, find: '      if (ordOf(table, key) !== here) return false\n', replace: '' },
+    ],
+    tests,
+  },
+  {
+    name: 'read a row object held at another place before as unchanged',
+    edits: [
+      {
+        file: table,
+        find: '      if (was === row && ord === here) continue\n',
+        replace: '      if (was === row) continue\n',
+      },
     ],
     tests,
   },
@@ -86,19 +98,8 @@ export default [
     edits: [
       {
         file: table,
-        find: '      if (keys.has(key) || (ord !== undefined && rowAtOrd(table, ord) === was)) return false\n',
-        replace: '      if (keys.has(key)) return false\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'admit two new rows under one key',
-    edits: [
-      {
-        file: table,
-        find: '      if (keys.has(key) || (ord !== undefined && rowAtOrd(table, ord) === was)) return false\n',
-        replace: '      if (ord !== undefined && rowAtOrd(table, ord) === was) return false\n',
+        find: '      if (ord !== undefined && rowAtOrd(table, ord) === was) return false\n',
+        replace: '',
       },
     ],
     tests,
@@ -108,8 +109,8 @@ export default [
     edits: [
       {
         file: read,
-        find: '    if (key instanceof Refusal || seen.has(key)) return false\n',
-        replace: '    if (key instanceof Refusal) return false\n',
+        find: '    if (key === NO_KEY || seen.has(key)) return false\n',
+        replace: '    if (key === NO_KEY) return false\n',
       },
     ],
     tests,
@@ -126,12 +127,100 @@ export default [
     tests,
   },
   {
-    name: 'admit a Key.by list in a table no module made',
+    name: 'admit a Key.by list whose keys the check cannot read',
     edits: [
       {
         file: read,
-        find: '  if (selected) return read.vouched !== undefined\n',
-        replace: '  if (selected) return true\n',
+        find: '  if (keyOf === undefined) return false\n',
+        replace: '  if (keyOf === undefined) return true\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "read a Key.by list's keys by its field (row 232)",
+    edits: [
+      {
+        file: read,
+        find: '  if (!selected) {\n',
+        replace: '  if (true) {\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'read a Key.by list by a key Key.by did not make (row 232)',
+    edits: [
+      {
+        file: read,
+        find: ' || !madeByKeyBy.has(structured)) {\n',
+        replace: ') {\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "read a Key.by list by another selection's key (row 232)",
+    edits: [
+      {
+        file: read,
+        find: '  if (structured === undefined || structured.id !== field || ',
+        replace: '  if (structured === undefined || ',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "key a Key.by list's written row by its field (row 232)",
+    edits: [
+      {
+        file: rows,
+        find: '  if (list.structured !== undefined) {\n',
+        replace: '  if (false) {\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "drop a Key.by list's declaration on an append (row 232)",
+    edits: [
+      {
+        file: rows,
+        find: '...appended(list, key, row), list.structured)',
+        replace: '...appended(list, key, row))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "drop a Key.by list's declaration on a replace (row 232)",
+    edits: [
+      {
+        file: rows,
+        find: '...replacedAt(list, ord, key, next, row), list.structured)',
+        replace: '...replacedAt(list, ord, key, next, row))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "drop a Key.by list's declaration on a remove (row 232)",
+    edits: [
+      {
+        file: rows,
+        find: '...removedAt(list, ord, key), list.structured)',
+        replace: '...removedAt(list, ord, key))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "drop a Key.by list's declaration on a rebuild (row 232)",
+    edits: [
+      {
+        file: rows,
+        find: '...partsOf(keys, rows), by.structured)',
+        replace: '...partsOf(keys, rows))',
       },
     ],
     tests,
@@ -164,7 +253,7 @@ export default [
     edits: [
       {
         file: read,
-        find: '  return selected || fresh.every(([stored, row]) => rowKey(row, field) === stored)\n',
+        find: '  return fresh.every(([stored, row]) => keyOf(row) === stored)\n',
         replace: '  return true\n',
       },
     ],
@@ -175,7 +264,7 @@ export default [
     edits: [
       {
         file: lowered,
-        find: '    return sealed && keysHeld(field, selected, vouched) ? Sealed : Passes\n',
+        find: '    return sealed && keysHeld(keyOf, vouched) ? Sealed : Passes\n',
         replace: '    return sealed ? Sealed : Passes\n',
       },
     ],

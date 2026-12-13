@@ -5,19 +5,25 @@
  * field the value carries, and refuses a key two rows hold as the oracle does.
  * Each case is a probe of the second soundness review of rows 229 and 230.
  */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Transition } from '@doeixd/metakit'
+import * as Compile from '@doeixd/metakit/compile'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
-import { keyed, replace } from '@doeixd/metakit/lowered'
+import { appendKeyed, keyed, rekeyed, remove, replace } from '@doeixd/metakit/lowered'
 import { checkOf } from '../src/checkOf.js'
 import {
+  entryAt,
   insertedAt,
   insertedAtOrd,
   KeyedTable,
   partsOf,
   replacedAt,
+  rowsNotIn,
   type Tree,
 } from '../src/keyedTable.js'
 import { written } from '../src/loweredWritten.js'
@@ -251,6 +257,246 @@ describe('a key a plain check cannot read', () => {
       tree: { leaf: true, rows: [{ id: 1, n: 0 }] },
     }
     expect(written([[check, []]], undefined, { rows: marked }, [])).not.toBeUndefined()
+  })
+})
+
+// Row 232: the third review's probes. A `Key.by` list's key is read by its declaration on the
+// lowered side as in the interpreter, and a row object held at two places is a new row.
+const ByRow = Schema.Struct({ id: Schema.Int, n: Schema.Int })
+const ByRows = Arr.keyed(
+  ByRow,
+  Key.by((row: { id: Key.SelectedField<'id', number> }) => [row.id] as const),
+)
+const ByState = Schema.Struct({ rows: ByRows, x: Schema.Int })
+const byCheck = Option.getOrThrow(portableCheck(checkOf(ByState)))
+const byRefuses = (before: unknown, rows: KeyedTable): boolean =>
+  written([[byCheck, []]], before, { rows, x: 0 }, []) !== undefined
+const byOracleRefuses = (rows: KeyedTable): boolean =>
+  Result.isFailure(checkerOf(ByState)({ rows: Keyed.fromTable(rows), x: 0 }))
+
+describe('a Key.by list on the lowered side (row 232, H)', () => {
+  const made = Keyed.make(ByRows, [
+    { id: 1, n: 0 },
+    { id: 2, n: 0 },
+  ])
+  const start = { rows: made, x: 0 }
+  const duplicateKey = expect.objectContaining({ reason: 'duplicate-key' })
+
+  it("the lowered writers read a row's key by the declaration and keep it", () => {
+    expect(() => appendKeyed(made, { id: 1, n: 5 })).toThrow(duplicateKey)
+    const added = appendKeyed(made, { id: 3, n: 5 }) as KeyedTable
+    expect(added.structured).toBe(made.structured)
+    expect(byOracleRefuses(added)).toBe(false)
+    expect(byRefuses(start, added)).toBe(false)
+    const [, held] = entryAt(made, 0)
+    expect(() => replace(made, held, { id: 2, n: 1 })).toThrow(duplicateKey)
+    expect(replace(made, held, { id: 1, n: 9 }).structured).toBe(made.structured)
+    expect(remove(made, held).structured).toBe(made.structured)
+    expect(() =>
+      rekeyed(made, [
+        { id: 4, n: 0 },
+        { id: 4, n: 1 },
+      ]),
+    ).toThrow(duplicateKey)
+    expect((rekeyed(made, [{ id: 4, n: 0 }]) as KeyedTable).structured).toBe(made.structured)
+  })
+
+  it('a table holding a key twice is refused, from before and whole', () => {
+    // Stored under a key text no row reads: what the writers made before row 232.
+    const forged = new KeyedTable(
+      made.keyField,
+      ...insertedAtOrd(made, 9, 'stray', { id: 1, n: 5 }),
+      made.structured,
+    )
+    expect(byOracleRefuses(forged)).toBe(true)
+    expect(byRefuses(start, forged)).toBe(true)
+    expect(byRefuses(undefined, forged)).toBe(true)
+  })
+
+  it('a table without the declaration, or with one Key.by did not make, is refused', () => {
+    const page = keyed(made.keyField as never, [{ id: 1, n: 0 }] as never) as KeyedTable
+    expect(byOracleRefuses(page)).toBe(true)
+    expect(byRefuses(undefined, page)).toBe(true)
+    // Two rows of key 1, held with a reading of the key that tells them apart.
+    const twice = [
+      { id: 1, n: 0 },
+      { id: 1, n: 5 },
+    ]
+    const heldBy = (structured: KeyedTable['structured']) =>
+      new KeyedTable(made.keyField, ...partsOf(['p', 'q'], twice), structured)
+    let count = 0
+    const handMade = { ...made.structured!, rowKey: () => `k${count++}` }
+    const byN = Keyed.make(
+      Arr.keyed(
+        ByRow,
+        Key.by((row: { n: Key.SelectedField<'n', number> }) => [row.n] as const),
+      ),
+      [],
+    ).structured
+    for (const structured of [made.structured, handMade, byN]) {
+      expect(byOracleRefuses(heldBy(structured))).toBe(true)
+      expect(byRefuses(undefined, heldBy(structured))).toBe(true)
+    }
+  })
+
+  it("a table holding another declaration's reading of one selection is refused (fail closed)", () => {
+    // The plain check names a selection, not its declaration, so it reads keys by the table's: a
+    // reading that refuses this row type refuses the list where the oracle, reading by its own, admits it.
+    const byFlag = Keyed.make(
+      Arr.keyed(
+        Schema.Struct({ id: Schema.Boolean, n: Schema.Int }),
+        Key.by((row: { id: Key.SelectedField<'id', boolean> }) => [row.id] as const),
+      ),
+      [],
+    ).structured
+    const swapped = new KeyedTable(made.keyField, made.index, made.tree, byFlag)
+    expect(byOracleRefuses(swapped)).toBe(false)
+    expect(byRefuses(undefined, swapped)).toBe(true)
+  })
+
+  it('a compiled step refuses a state holding a key twice, as Transition.step does', async () => {
+    const SetX = Transition.make({
+      state: ByState,
+      input: Schema.Struct({ x: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.x, input.x)],
+    })
+    const compiled = Compile.transition(SetX)
+    const folder = mkdtempSync(join(import.meta.dirname, '.written-tables-'))
+    try {
+      const file = join(folder, 'step.mjs')
+      writeFileSync(file, Compile.source(compiled))
+      const { default: lowered }: { readonly default: typeof compiled } = await import(
+        pathToFileURL(file).href
+      )
+      const doubled = new KeyedTable(
+        made.keyField,
+        ...insertedAtOrd(made, 9, 'stray', { id: 1, n: 5 }),
+        made.structured,
+      )
+      const page = keyed(
+        made.keyField as never,
+        [
+          { id: 1, n: 0, [made.keyField]: 'x' },
+          { id: 1, n: 1, [made.keyField]: 'y' },
+        ] as never,
+      ) as KeyedTable
+      for (const rows of [doubled, page]) {
+        // cast: a forged state, which no type of the step admits, as a caller may hand one
+        const before = { rows: Keyed.fromTable(rows), x: 0 } as never
+        expect(lowered(before, { x: 3 }).ok).toBe(false)
+        expect(Result.isSuccess(Transition.step(SetX, before, { x: 3 }))).toBe(false)
+      }
+      expect(lowered(start, { x: 3 }).ok).toBe(true)
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+
+  /** A write a page's lowered step or a caller could make of a `Key.by` list. */
+  const pageWrite = (gen: () => number, list: KeyedTable): KeyedTable => {
+    const pick = (n: number) => Math.floor(gen() * n)
+    const row = { id: pick(6), n: pick(3) === 0 ? 0.5 : pick(3) }
+    const at = list.size === 0 ? undefined : entryAt(list, pick(list.size))
+    switch (pick(6)) {
+      case 0:
+        return appendKeyed(list, row) as KeyedTable
+      case 1:
+        return at === undefined ? list : replace(list, at[1], row)
+      case 2:
+        return at === undefined ? list : remove(list, at[1])
+      case 3:
+        return rekeyed(
+          list,
+          list.toArray().filter(() => pick(3) > 0),
+        ) as KeyedTable
+      case 4: {
+        // A row stored under a key text no row reads, past the last row.
+        const last = list.size === 0 ? 0 : entryAt(list, list.size - 1)[0] + 1
+        return new KeyedTable(
+          list.keyField,
+          ...insertedAtOrd(list, last, `stray${pick(3)}`, row),
+          list.structured,
+        )
+      }
+      default: {
+        // The same row object again, under its own key, at another place.
+        if (at === undefined) return list
+        const last = entryAt(list, list.size - 1)[0] + 1
+        return new KeyedTable(
+          list.keyField,
+          ...insertedAtOrd(list, last, at[1], at[2]),
+          list.structured,
+        )
+      }
+    }
+  }
+
+  it.each([1, 2, 3, 4])(
+    "the lowered check answers as the oracle over a page's writes, seed %i",
+    seed => {
+      let s = seed
+      const gen = () => {
+        s = (s + 0x6d2b79f5) | 0
+        let t = Math.imul(s ^ (s >>> 15), 1 | s)
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+      }
+      const disagreements: Array<string> = []
+      let admitted = 0
+      for (let run = 0; run < 20; run++) {
+        let rows: KeyedTable = Keyed.make(
+          ByRows,
+          Array.from({ length: Math.floor(gen() * 40) }, (_, id) => ({ id: id + 10, n: 0 })),
+        )
+        for (let step = 0; step < 12; step++) {
+          let next: KeyedTable
+          try {
+            next = pageWrite(gen, rows)
+          } catch {
+            continue
+          }
+          const oracle = byOracleRefuses(next)
+          const before = gen() < 0.25 ? undefined : { rows, x: 0 }
+          if (byRefuses(before, next) !== oracle)
+            disagreements.push(`${JSON.stringify(next.toArray())}: oracle refuses ${oracle}`)
+          if (!oracle) {
+            admitted++
+            rows = next
+          }
+        }
+      }
+      expect(disagreements).toEqual([])
+      expect(admitted).toBeGreaterThan(40)
+    },
+  )
+})
+
+describe('a row object held at two places is a new row (row 232, M)', () => {
+  it('the incremental check finds the second place and refuses the key held twice', () => {
+    const a = line('a')
+    const t0 = keyed('id', [a, line('b')])
+    const doubled = new KeyedTable('id', ...insertedAtOrd(t0, 9, 'a', a))
+    expect(rowsNotIn(doubled, t0)).toBeUndefined()
+    expect(oracleRefuses(doubled)).toBe(true)
+    expect(refuses({ lines: t0, total: 0 }, { lines: doubled, total: 0 })).toBe(true)
+    // In a tree of many leaves, the first place is in a leaf both tables share.
+    const big = keyed('id', many)
+    const [, key, row] = entryAt(big, 0)
+    const far = new KeyedTable('id', ...insertedAtOrd(big, 1000, key, row))
+    expect(rowsNotIn(far, big)).toBeUndefined()
+    expect(refuses({ lines: big, total: 0 }, { lines: far, total: 0 })).toBe(true)
+  })
+
+  it('a table whose index lost a key is not trusted for its keys by the next step', () => {
+    const t0 = keyed('id', [line('a'), line('b')])
+    const [ord, key, row] = entryAt(t0, 0)
+    // The index drops `b` while the tree keeps its row: rows unchanged, keys no longer found.
+    const lost = new KeyedTable('id', ...replacedAt(t0, ord, 'b', key, row))
+    expect(rowsNotIn(lost, t0)).toBeUndefined()
+    expect(refuses({ lines: t0, total: 0 }, { lines: lost, total: 0 })).toBe(false)
+    const again = new KeyedTable('id', ...insertedAtOrd(lost, 9, 'b', line('b', 2)))
+    expect(oracleRefuses(again)).toBe(true)
+    expect(refuses({ lines: lost, total: 0 }, { lines: again, total: 0 })).toBe(true)
   })
 })
 

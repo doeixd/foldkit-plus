@@ -20,6 +20,7 @@ import { isPlain, type Origin, type Segment, type Why } from './loweredBase.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {
   freshRows,
+  keyReader,
   keysDistinct,
   keysHeld,
   type ListCheck,
@@ -377,14 +378,16 @@ const rowsVerdict = (
   if (read.keyField !== field || check.elements.length > 0 || check.rest.length !== 1) {
     return undefined
   }
-  const selected = check.selected === true
+  // A key the check cannot read is refused by the whole check.
+  const keyOf = keyReader(field, check.selected === true, read)
+  if (keyOf === undefined) return undefined
   const prior = was()
   if (prior === undefined || !isTable(prior) || readerOf(prior) === undefined) {
     const sealed = read.rows().every(row => seal(row))
     if (wholeAt(check, value) !== undefined) return Fails
-    return sealed && keysHeld(field, selected, vouched) ? Sealed : Passes
+    return sealed && keysHeld(keyOf, vouched) ? Sealed : Passes
   }
-  const fresh = freshRows(field, selected, vouched, prior)
+  const fresh = freshRows(keyOf, vouched, prior)
   if (fresh === undefined) return undefined
   let shown: Verdict = Sealed
   for (const row of fresh) {

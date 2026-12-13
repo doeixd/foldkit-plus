@@ -355,24 +355,23 @@ export const holdsAt = (table: KeyedTable, key: unknown, row: unknown): boolean 
 /**
  * The rows of `table` that are not rows of `earlier`, each with the key
  * `table` holds it by: each row of `table` unless `earlier` holds that same
- * object under the same key. A subtree of `table` that is a node of
- * `earlier`'s tree holds rows of `earlier` only, so it is skipped; a write
- * shares every node off its path, so after one write this reads one path and
- * its leaf, not the table.
+ * object under the same key at the same order key. A subtree of `table` that
+ * is a node of `earlier`'s tree holds rows of `earlier` only, so it is
+ * skipped; a write shares every node off its path, so after one write this
+ * reads one path and its leaf, not the table.
  *
- * Undefined where `table`'s index disagrees with what it changed:
- * where it does not find each row it reads by its key, where two new rows
- * share a key, or where a row `earlier` held under a new row's key stays at
- * its place. So where `earlier`'s index found each of its rows by its key,
- * so does `table`'s: a write whose caller broke its precondition (a key held
- * twice) is not read as one row changed.
+ * Undefined where `table`'s index disagrees with what it changed: where it
+ * does not find each row it reads at that row's place by its key (so no two
+ * rows it reads share a key), or where a row `earlier` held under a new row's
+ * key stays at its place. So where `earlier`'s index found each of its rows
+ * by its key, so does `table`'s: a write whose caller broke its precondition
+ * (a key held twice) is not read as one row changed.
  */
 export const rowsNotIn = (
   table: KeyedTable,
   earlier: KeyedTable,
 ): ReadonlyArray<readonly [unknown, unknown]> | undefined => {
   const fresh: Array<readonly [unknown, unknown]> = []
-  const keys = new Set<unknown>()
   // Whether `node` lies on `earlier`'s path to the node's first order key: then it is `earlier`'s.
   const shared = (node: Tree): boolean => {
     const ord = minOf(node)
@@ -391,14 +390,16 @@ export const rowsNotIn = (
     }
     for (let at = 0; at < node.size; at++) {
       const key = node.keys[at]
+      const here = node.ords[at]
+      // The index finds this place by its key: of two places holding one key, it finds one only.
+      if (ordOf(table, key) !== here) return false
       const row = node.rows[at]
-      if (!holdsAt(table, key, row)) return false
       const ord = ordOf(earlier, key)
       const was = ord === undefined ? undefined : rowAt(earlier, ord)
-      if (was === row) continue
+      // A row is not new only where `earlier` held it at this place.
+      if (was === row && ord === here) continue
       // A row `earlier` held under this key must not stay where it was.
-      if (keys.has(key) || (ord !== undefined && rowAtOrd(table, ord) === was)) return false
-      keys.add(key)
+      if (ord !== undefined && rowAtOrd(table, ord) === was) return false
       fresh.push([key, row])
     }
     return true

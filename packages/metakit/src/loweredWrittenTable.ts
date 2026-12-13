@@ -9,6 +9,7 @@
  * are read from its rows, as the oracle reads them, never from the keys it
  * stores. It imports nothing of Effect.
  */
+import { madeByKeyBy } from './keySelection.js'
 import { isPlain, Refusal, rowKey } from './loweredBase.js'
 import { isTable, readerOf, type TableReader } from './loweredTable.js'
 import { frozen, isObject, isPlainArray } from './seal.js'
@@ -73,19 +74,44 @@ export const tableRead = (value: unknown): TableRead | undefined => {
   return { keyField: keyField.value, rows: () => rows }
 }
 
+/** What `KeyOf` gives for a row that holds no key a row may hold. */
+const NO_KEY: unique symbol = Symbol('no key')
+
+/** A row's key as a check reads it, or `NO_KEY`. */
+export type KeyOf = (row: unknown) => unknown
+
 /**
- * Whether the rows of `read`, which its row check admits, hold distinct keys
- * a row may hold, as the oracle's rebuild of the list asks: each key read
- * from its row's own `field`. A `Key.by` selection (`selected`) is read only
- * by its declaration's codec, which a plain check does not carry: its keys are
- * distinct by the making of a vouched table, and no other table is admitted.
+ * How the check reads a row's key, as the oracle's rebuild of the list reads
+ * it: from the row's own `field`; for a `Key.by` selection (`selected`), by
+ * the declaration's codec, which a plain check does not carry, so only by the
+ * one a vouched table holds where `Key.by` made it for this selection.
+ * Undefined where the check cannot read the keys: the list is then refused.
  */
+export const keyReader = (field: string, selected: boolean, read: TableRead): KeyOf | undefined => {
+  if (!selected) {
+    return row => {
+      const key = rowKey(row, field)
+      return key instanceof Refusal ? NO_KEY : key
+    }
+  }
+  const structured = read.vouched?.table.structured
+  if (structured === undefined || structured.id !== field || !madeByKeyBy.has(structured)) {
+    return undefined
+  }
+  return row => {
+    const key = structured.rowKey(row)
+    return typeof key === 'string' ? key : NO_KEY
+  }
+}
+
+/** Whether the rows of `read`, which its row check admits, hold distinct keys a row may hold, as the oracle asks. */
 export const keysDistinct = (field: string, selected: boolean, read: TableRead): boolean => {
-  if (selected) return read.vouched !== undefined
+  const keyOf = keyReader(field, selected, read)
+  if (keyOf === undefined) return false
   const seen = new Set<unknown>()
   for (const row of read.rows()) {
-    const key = rowKey(row, field)
-    if (key instanceof Refusal || seen.has(key)) return false
+    const key = keyOf(row)
+    if (key === NO_KEY || seen.has(key)) return false
     seen.add(key)
   }
   return true
@@ -116,29 +142,27 @@ type Vouched = NonNullable<TableRead['vouched']>
 
 /**
  * Whether the index of a vouched table finds every row by the key read from
- * it, so its keys are distinct: what lets a later step trust its keys as well
- * as its rows. It reads every row, as the whole check does. A `Key.by`
- * selection's keys are its making's.
+ * it (`keyOf`), so its keys are distinct: what lets a later step trust its
+ * keys as well as its rows. It reads every row, as the whole check does.
  */
-export const keysHeld = (field: string, selected: boolean, { table, reader }: Vouched): boolean =>
-  selected || reader.rows(table).every(row => reader.holds(table, rowKey(row, field), row))
+export const keysHeld = (keyOf: KeyOf, { table, reader }: Vouched): boolean =>
+  reader.rows(table).every(row => reader.holds(table, keyOf(row), row))
 
 /**
  * The rows a vouched table holds that `earlier` (whose keys are held,
  * `keysHeld`) did not, read off the trees they share, so one write reads one
  * path: where the table's index agrees with what changed, and each new row is
- * stored under the key read from it, the table's keys are held too. None
- * otherwise: the table is then checked whole.
+ * stored under the key `keyOf` reads from it, the table's keys are held too.
+ * None otherwise: the table is then checked whole.
  */
 export const freshRows = (
-  field: string,
-  selected: boolean,
+  keyOf: KeyOf,
   { table, reader }: Vouched,
   earlier: KeyedTable,
 ): ReadonlyArray<unknown> | undefined => {
   const fresh = reader.since(table, earlier)
   if (fresh === undefined) return undefined
-  return selected || fresh.every(([stored, row]) => rowKey(row, field) === stored)
+  return fresh.every(([stored, row]) => keyOf(row) === stored)
     ? fresh.map(([, row]) => row)
     : undefined
 }

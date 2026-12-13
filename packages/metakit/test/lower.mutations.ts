@@ -60,7 +60,9 @@ export default [
   },
   {
     name: 'a list written over a keyed one is not checked for two rows of one key',
-    edits: [{ file: rows, find: 'if (seen.has(key)) throw duplicate(field, key)', replace: '' }],
+    edits: [
+      { file: rows, find: 'if (seen.has(key)) throw duplicate(by.keyField, key)', replace: '' },
+    ],
     tests,
   },
   {
@@ -279,7 +281,7 @@ export default [
     edits: [
       {
         file: rows,
-        find: 'isTable(list) && Array.isArray(rows) ? keyed(list.keyField, rows) : rows',
+        find: 'isTable(list) && Array.isArray(rows) ? buildKeyed(list, rows) : rows',
         replace: 'rows',
       },
     ],
