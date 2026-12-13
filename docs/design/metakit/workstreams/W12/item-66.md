@@ -17,6 +17,19 @@ No finding is left open for the maintainer.
 - *The stage, built and parked, not committed.* `Written` in `StepOrder`, `Why.Invalid({ origin, at })`, `Why.Unavailable({ stage, at })`, `Transition.Origin`, `Path.Segment`, `Transition.carried` (lift), whole checks at `Input` and `Supplied`, buffered `onWrite`, binding's decline, `Pairs.commutes` walking under a checked node, and the prover's replay counting an `Invalid` refusal. It turned 104 tests in 29 files red, of the 143 files run; a third were fixed with it. Left: `Compile` and SQL do not run the stage (`lower.test.ts`, `sql-shapes.test.ts`, `soundness-sql3.test.ts`), so they must match or decline first; `Schema.Redacted` is declined at binding (`explain-redaction.test.ts`), which wants a decision (walk its value as a known form); the pairs and prover-witness tests; `shape-guard.test.ts` (the commutes rule must read checks from the Schema half); the three time gates (`each-step-time`, `keyed-step-time`, `lowered-step-time`), which row 225 C moves to part (b), never finish at 100,000 rows. The patch and its new test files are in `packages/metakit/.w66/` (untracked).
 - *Cost of the oracle alone* (`.w66/cost66.ts`, Node 26.5.0, tsx, median of seven warmed batches): counter 1.0 µs, four-field row 2.1 µs, keyed cart at 1,000 rows 2.6 ms and at 100,000 rows 300 ms, against today's keyed write of 40 µs. The walk at 100,000 rows is about 2.3 times row 225 C's 133 ms, mostly a stored path built per node; it should build the path only on failure. The stage's 1.1× gate is not measured: the stage is not landed.
 
+**Status of part (a) (2026-12-12, later): the stage landed.** Decisions are recorded in [row 226](../../decisions/226.md).
+- *Built:* the parked stage, re-applied, with:
+  - the whole checks held as `Transition.keeps`, made at assembly, so the step imports no Schema and a loaded transition keeps none (226 C);
+  - `Schema.Redacted` walked as a known form (226 A), and `Why.Unavailable({ stage, at })` (226 B);
+  - the oracle building a stored path only as a failure returns, held by a differential test against a walk that builds one at every node (`test/written-readers.test.ts`);
+  - `Compile` lowering the stage from each owner's `PortableCheck` (`src/loweredWritten.ts`), or declining by name (226 D);
+  - SQL's `Written` screen and `toKeyedUpdate`'s decline (226 E);
+  - `Pairs.commutes`'s check rule reading held lists and `Option`s through, and every check under a node both writes rewrite.
+- *Changed answers, judged sound:* bounded adds no longer commute (`Pairs.walkPair` compares which steps refuse, and two adds near a bound refuse different steps in each order); a null written onto a held `optionalKey` refuses, as `semantics.md`'s table says; provers' witnesses replay as an `Invalid` refusal. Tests that lost their point got fixtures that keep it.
+- *Time gates:* the three gates at 100,000 rows are skipped with row 225 C's reason, and a growth gate runs in their place (2,000 rows within 25 times 200), so the stage cannot grow faster than the rows it checks unnoticed.
+- *`observed-explicit`:* 174 admitted steps with the stage, against a floor of 150. Its six refusals are `RenameGridSku` duplicate-key `Evaluation` refusals, which the stage does not cause (none is `Invalid`). The 144 the previous builder saw does not reproduce on this tree.
+- *Not started:* arm binding in `Machine.make`; `Machine.each` selections; class rebuild on a field write; tuple writes past the end; entry and checkpoint-replay checks; the observed batch with `Unobservable`; the bundle host; witness types; corpus and golden files; executable identity.
+
 **What the source does today:**
 - A step tests its input and supplied values with `admits` (`transitionStep.ts:83-103`), which reads a field with `in`, and tests nothing it writes.
 - A write past a tuple's end spreads the array into an object (`pathStore.ts:115-145`, `loweredStep.ts:22-72`).
