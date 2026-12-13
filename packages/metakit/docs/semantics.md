@@ -135,6 +135,16 @@ Evaluation here is the reference evaluator: `Expr.evalResult` returns a refusal 
 - A refused answer refuses every fold that needs it, except that `any` and `every` settle past it (§1).
 - The folds are the ten the kernel has (`Node.rowsFolds`), a closed set, each read only as the kernel built it. A fold named outside it, which only a cast can build, or one under a kernel name that the kernel did not build (a copy of a kernel fold with another reading), is refused at once where the node is defined (`Node.Rows` throws), and, for a node built around the constructor, by every reader with the one answer of `Node.unknownFold`: evaluation, `judgeNode` and `residualizeNode` give a refusal (`unsupported`, `rows.<id>`) and run no reading of the fold's own; `Artifact.encodeExpr` and the fingerprint fail with `UnsupportedNodeError` (`nodeTag: 'Rows'`); `Node.key` throws; and SQL lowers nothing of it.
 
+### Short circuit: `andThen` and `orElse`
+
+`Bool.and` and `Bool.or` are the database's (§1): both operands are evaluated, so a refusal in either refuses the term, even where the other operand already decides it. For JavaScript's `&&` and `||` over booleans, `Expr.andThen(left, right, nulls)` and `Expr.orElse(left, right, nulls)` build an `If`, so only the operand its branch reads is evaluated. They are not functions: a call evaluates every argument.
+
+- `andThen` is `If(left, right, false)`: `right` is evaluated only where `left` is true, and a refusal in it is the term's only there. `orElse` is `If(left, true, right)`, with `right` read only where `left` is false.
+- A refused `left` refuses the term.
+- `nulls` says what a null `left` counts as, and is one of `Expr.NullAs.Null()` (the result is null and `right` is not evaluated, as `If` gives), `Expr.NullAs.False()` or `Expr.NullAs.True()` (the result is what that boolean gives). There is no default.
+- Both operands are `boolean | null`; a number or text operand is a type error. A null `right` is the result where it is read, and the result type has null where it may be.
+- Every reader answers as `If` does: evaluation, the interpreter, `Compile`, SQL (`CASE WHEN`) and the solver (`ite`).
+
 ### Scope: what a reference refers to
 
 A binder gives a value a name inside part of a term. The calculus has one: a fold binds each element in turn for its body, and so does a list write that takes a body (`Transition.removeWhere`, `Transition.patchWhere`). A function (`Fn.make`) binds nothing when a term is read: calling it substitutes the arguments into its body where the call is built.
