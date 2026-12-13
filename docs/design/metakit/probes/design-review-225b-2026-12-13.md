@@ -30,3 +30,27 @@ Verification: 7,560 seeded differential comparisons gave 186 disagreements, all 
 - **H5.** For each declared field the certifier reads what the parse reads (`name in`, its value) and what the walk reads (own or not), on both values, besides the own-key and data-property tests. A value whose answers to those reads change from one read to the next (a proxy whose traps are not functions of the target) is outside the oracle's domain (L0), as it is outside part (a)'s. Probe: `differential.ts` `proxy` and `stage.ts` `proxy`, now refused.
 - **Speculation.** The check of `before` and the certifier run inside one guard: anything they throw makes the owner unsure, and part (a) answers. `stage.ts` `repair old getter` now succeeds as part (a) does.
 - **L0.** Restated: nothing a checked value reaches changes after it is checked, including state held outside it (a `Redacted`'s hidden value, which `wipeUnsafe` clears).
+
+## Round 2, at `76508a911` and the implementation in the working tree
+
+**Verdict: five Highs and three Mediums. The fallback stands; the certifier trusted values a caller can shape.** New probes in `packages/metakit/.r225b2/` (`fields.ts`, `rows.ts`, `trust.ts`, `carried.ts`, `order.ts`); the round-1 probes pass, and a seeded sweep of 7,560 comparisons and 3,002 tree comparisons found no disagreement. Each High starts from a state the oracle accepts and reaches, through `Transition.step`, a state it refuses:
+
+| Finding | Reproduction | Required correction |
+|---|---|---|
+| **H1. `Fields` still skips declared obligations.** | A stable proxy reports an own `constructor` field as absent through `in`; Effect reads it through `Object.hasOwn` (a name `Object.prototype` holds, `SchemaAST.ts:3502-3512`), and the certifier skipped it. Other proxies hide an own field from `Reflect.ownKeys`, past the walk's data-property test. | Reproduce Effect's own-only rule and check declared own fields independently of `in` and `Reflect.ownKeys`. |
+| **H2. Scalar parsing does not establish key preservation.** | A row reports `id: 1` through `in` with no own `id`. `Keyed` holds it under `null`; Effect decodes it to `{ id: 1 }`. Inserting `{ id: 1 }` gives two decoded keys `1`. | Establish that the parser and storage read one key, for every vouched row, existing rows included. |
+| **H3. Construction still permits an incoherent index.** | `keyedFromRows` reads by index, but `bulk` calls the input's `slice`, and `pushRows` iterates its result. A frozen array with its own `slice` gives a list keyed by one row and holding another. | Copy into ordinary internal arrays by indexed reads before vouching. |
+| **H4. An annotation cannot establish the keyed declaration's meaning.** | A `Schema.declareConstructor` with a keyed list's annotations copied and a parser that refuses two rows: the certifier accepts an insert its parser refuses. | Require the declaration's provenance before `Rows`. |
+| **H5. A candidate can supply its own evidence.** | A frozen `Keyed` with an own `rowsSince` returning no rows, or an own `toArray`, hides an invalid row. | Compare through a trusted implementation that verifies both values. |
+
+H1 also put an invalid state in the memo and changed the refusal order (an `Unavailable` became a later owner's `Invalid`). Mediums: **M1**, the stage read the carried owner's place in the state before the step outside the guard, so a throwing getter there threw where part (a) answers; **M2**, the decision row does not yet record L0's obligation; **M3**, `WrittenStage` is published through `@doeixd/metakit/transition`, and the `Keyed` type had gained `rowsSince`.
+
+### How each was answered (`60c890335`)
+
+- **H1.** For each declared field the certifier compares `in`, `Object.hasOwn` and (where own) the data property of both values, and certifies the value wherever either read finds it present, whatever `Reflect.ownKeys` lists. Tests: "H1: a field read as own" and "an own field that is an accessor".
+- **H2.** A list is vouched for only where every row it was made with, and every row a write adds, reads each key field alike as an own property and through `in`; then `rowKey` and the parse read one key. Test: "H2: a list holding a row whose key reads otherwise".
+- **H3.** `keyedFromRows` copies the rows by index into its own array and keys and places that copy. Test: "H3: a list made from an array whose slice gives other rows".
+- **H4.** `Arr.keyed` records each declaration it makes by its `run` (`keyedDeclarations`), with its key and its module's `rowsSince`; a declaration it did not make is `Whole`, whatever its annotations. Test: "H4: a declaration with a keyed list's annotations".
+- **H5.** `rowsSince` is the module's function, reached through the declaration's record, and answers only between `Keyed` values it vouches for by identity (a proxy is not one); a `Keyed` is frozen when made. `HeldList` and `Keyed` carry no `rowsSince`. Test: "H5: a list is compared by its module".
+- **M1.** The read of the place before the step is guarded too. Test: "M1: what the place held before the step is read only for a shortcut".
+- **M2.** Recorded in the decision row. **M3.** `WrittenStage.refusal`'s new parameter is a published change, in the changelog.
