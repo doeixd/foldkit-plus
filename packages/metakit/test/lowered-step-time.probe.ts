@@ -112,12 +112,13 @@ for (const n of sizes) {
     qty: 1 + (i % 50),
     stock: 100,
   }))
-  // A page steps on from the state a step gave: the start is copied once (row 240), by a first step.
+  // A page steps on from the state a step gave: the start is copied once (row 240), by a first step
+  // that changes it (one that changes nothing hands back the start, row 241).
   const first = (outcome: unknown) => {
     if (!(outcome as { ok: boolean }).ok) throw new Error('the first step was refused')
     return (outcome as { state: unknown }).state
   }
-  const at = { id: `id${n >> 1}`, qty: 1 }
+  const at = { id: `id${n >> 1}`, qty: 2 }
   out['lowered']![n] = cases(
     n,
     first(lowered({ total: 0, lines: keyed('id', rows) }, { _tag: 'SetQty', input: at })),
