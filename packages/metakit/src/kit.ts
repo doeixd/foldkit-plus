@@ -57,6 +57,7 @@ export {
   type StagedPlan,
 } from './kitStaged.js'
 export type {
+  Accessor,
   AddressText,
   AnswerTransitions,
   AnyGenericOperation,
@@ -88,6 +89,7 @@ export type {
   NoInferEach,
   NoSupplied,
   NotCore,
+  NullIn,
   NullOf,
   NullOfAll,
   NullsOf,

@@ -47,7 +47,7 @@ type PositionalReferences<Args extends ReadonlyArray<Schema.Top>> = {
  * canonical JS `implementation` automatically, and can be expanded into core
  * primitives via `expandDerived` for SQL, Tier 3, and Z3 readers.
  */
-export interface DerivedOperation<
+export type DerivedOperation<
   Id extends string,
   V extends number,
   Args extends ReadonlyArray<Schema.Top>,
@@ -56,10 +56,8 @@ export interface DerivedOperation<
   C extends object,
   P extends ParamSchemas,
   FR,
-> extends Operation<Id, V, Args, R, N, C> {
-  readonly descriptor: Operation<Id, V, Args, R, N, C>['descriptor'] & {
-    readonly definition: Node.ForeignDefinition
-  }
+> = Operation<Id, V, Args, R, N, C> & {
+  readonly descriptor: { readonly definition: Node.ForeignDefinition }
   readonly definition: Fn<P, FR>
   readonly [positionalOrder]: ReadonlyArray<string>
   readonly [expandDeferred]: DeferredExpansion
@@ -220,12 +218,23 @@ export const derived = <
       expr => expr.node,
     )
 
+  // cast: `Operation`'s call form is picked by `Args`'s arity, which a body generic in `Args`
+  // cannot resolve, so it reads every member through the unresolved `Call<Args, …>`.
   return Object.assign(op, {
     definition,
     [positionalOrder]: order,
     [expandDeferred]: expand,
     implementation,
-  })
+  }) as unknown as DerivedOperation<
+    Id,
+    V,
+    Args,
+    Schema.Codec<R, unknown, unknown, unknown>,
+    N,
+    C,
+    P,
+    R
+  >
 }
 
 const DEFAULT_MAX_DERIVED_NODES = 10_000

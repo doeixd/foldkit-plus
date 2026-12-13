@@ -426,8 +426,15 @@ describe('Text normalization', () => {
   const { needle } = Path.forEnv({ needle: Schema.NullOr(Schema.String) })
 
   it.each([
-    { operator: 'eq.in', member: Eq.in<typeof needle> },
-    { operator: 'eq.among', member: Eq.among<typeof needle, ReadonlyArray<string | null>> },
+    { operator: 'eq.in', member: Eq.in<{ readonly needle: string | null }, string | null> },
+    {
+      operator: 'eq.among',
+      member: Eq.among<
+        { readonly needle: string | null },
+        string | null,
+        ReadonlyArray<string | null>
+      >,
+    },
   ])(
     '$operator refuses NUL in its needle or any candidate before null decides',
     ({ operator, member }) => {
@@ -480,6 +487,7 @@ describe('Numbers', () => {
   })
 
   const { a, b } = Path.forEnv({ a: Schema.NullOr(Schema.Number), b: Schema.NullOr(Schema.Number) })
+  type AB = { readonly a: number | null; readonly b: number | null }
 
   it.each([
     { operator: 'ord.lt', expr: Ord.lt(a, b) },
@@ -517,8 +525,11 @@ describe('Numbers', () => {
   )
 
   it.each([
-    { operator: 'eq.in', member: Eq.in<typeof a> },
-    { operator: 'eq.among', member: Eq.among<typeof a, ReadonlyArray<number | null>> },
+    { operator: 'eq.in', member: Eq.in<AB, number | null> },
+    {
+      operator: 'eq.among',
+      member: Eq.among<AB, number | null, ReadonlyArray<number | null>>,
+    },
   ])(
     '$operator refuses NaN in its needle or any candidate before null decides',
     ({ operator, member }) => {

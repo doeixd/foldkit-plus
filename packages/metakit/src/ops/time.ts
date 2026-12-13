@@ -10,9 +10,8 @@
  */
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
+import { call, type ExprInput, type NullIn } from './core.js'
 import { notFinite } from './nonFinite.js'
-import type { NullableNumber } from './ord.js'
 import { EARLIEST_DAY, LATEST_DAY } from './calendarRange.js'
 
 export { EARLIEST_DAY, LATEST_DAY }
@@ -217,43 +216,42 @@ export const overlapsOp: Node.Op<'time.overlaps'> = {
 }
 
 /** Add an integer number of days to a calendar day. */
-export const addDays = <D extends NullableNumber, N extends NullableNumber>(
-  day: D,
-  days: N,
-): Expr<EnvOfInput<D> & EnvOfInput<N>, number | NullOf<D> | NullOf<N>> =>
-  call(addDaysOp, [day, days])
+export const addDays = <E1, E2, D extends number | null, N extends number | null>(
+  day: ExprInput<E1, D>,
+  days: ExprInput<E2, N>,
+): Expr<E1 & E2, number | NullIn<D> | NullIn<N>> => call(addDaysOp, [day, days])
 
 /** Add an integer number of months to a calendar day, clamping to the target month's end. */
-export const addMonths = <D extends NullableNumber, N extends NullableNumber>(
-  day: D,
-  months: N,
-): Expr<EnvOfInput<D> & EnvOfInput<N>, number | NullOf<D> | NullOf<N>> =>
-  call(addMonthsOp, [day, months])
+export const addMonths = <E1, E2, D extends number | null, N extends number | null>(
+  day: ExprInput<E1, D>,
+  months: ExprInput<E2, N>,
+): Expr<E1 & E2, number | NullIn<D> | NullIn<N>> => call(addMonthsOp, [day, months])
 
 /** Signed day difference `a - b` in days. */
-export const daysBetween = <A extends NullableNumber, B extends NullableNumber>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, number | NullOf<A> | NullOf<B>> =>
-  call(daysBetweenOp, [a, b])
+export const daysBetween = <E1, E2, A extends number | null, B extends number | null>(
+  a: ExprInput<E1, A>,
+  b: ExprInput<E2, B>,
+): Expr<E1 & E2, number | NullIn<A> | NullIn<B>> => call(daysBetweenOp, [a, b])
 
 /** First day of the calendar month holding `day`. */
-export const startOfMonth = <D extends NullableNumber>(
-  day: D,
-): Expr<EnvOfInput<D>, number | NullOf<D>> => call(startOfMonthOp, [day])
+export const startOfMonth = <E, D extends number | null>(
+  day: ExprInput<E, D>,
+): Expr<E, number | NullIn<D>> => call(startOfMonthOp, [day])
 
 /** Whether half-open ranges `[s1, e1)` and `[s2, e2)` overlap (`s1 < e2 && s2 < e1`). */
 export const overlaps = <
-  S1 extends ExprInput<never, number | null>,
-  E1 extends ExprInput<never, number | null>,
-  S2 extends ExprInput<never, number | null>,
-  E2 extends ExprInput<never, number | null>,
+  F1,
+  F2,
+  F3,
+  F4,
+  S1 extends number | null,
+  E1 extends number | null,
+  S2 extends number | null,
+  E2 extends number | null,
 >(
-  s1: S1,
-  e1: E1,
-  s2: S2,
-  e2: E2,
-): Expr<
-  EnvOfInput<S1> & EnvOfInput<E1> & EnvOfInput<S2> & EnvOfInput<E2>,
-  boolean | NullOf<S1> | NullOf<E1> | NullOf<S2> | NullOf<E2>
-> => call(overlapsOp, [s1, e1, s2, e2])
+  s1: ExprInput<F1, S1>,
+  e1: ExprInput<F2, E1>,
+  s2: ExprInput<F3, S2>,
+  e2: ExprInput<F4, E2>,
+): Expr<F1 & F2 & F3 & F4, boolean | NullIn<S1> | NullIn<E1> | NullIn<S2> | NullIn<E2>> =>
+  call(overlapsOp, [s1, e1, s2, e2])

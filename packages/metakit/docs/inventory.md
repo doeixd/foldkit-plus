@@ -147,6 +147,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `ForeignRewritePolicy` | base | Types permission to use a foreign operation's claimed laws. |
 | `HeldForm` | base | Tagged union of Effect host value forms (`Option`, `Timestamp`, `Duration`, `BigDecimal`, `Set`, `Refused`) recognized by the kernel. |
 | `KNOWN_CHECK_IDS` | base | Immutable set of all Effect and MetaKit Schema check representation IDs registered in `schemaChecks`. |
+| `NullIn` | base | The null a result may gain from an argument's inferred value, `V & null`: an intersection, so a type parameter is read at its constraint. |
 | `NullOf` | base | Adds `null` to a result type when the argument may be null. |
 | `NullWritePolicy` | base | Whether writing `null` to a Schema field fits (`fits`), fits only when absent (`whereAbsent`), or is refused (`refused`). |
 | `RewritePolicy` | base | Shares the claim gate and policy values exposed by `Expr.RewritePolicy`. |

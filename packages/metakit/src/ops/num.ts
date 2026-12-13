@@ -11,7 +11,7 @@
  */
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, toNode, wrap, type EnvOfInput, type NullOf } from './core.js'
+import { call, toNode, wrap, type ExprInput, type NullIn } from './core.js'
 import { addOp, mulOp, negOp, subOp } from './arith.js'
 import * as Ord from './ord.js'
 
@@ -32,30 +32,30 @@ export {
   type RoundingMode,
 } from './divRem.js'
 
-export const add = <L extends Ord.NullableNumber, R extends Ord.NullableNumber>(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, number | NullOf<L> | NullOf<R>> => call(addOp, [left, right])
+export const add = <E1, E2, L extends number | null, R extends number | null>(
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => call(addOp, [left, right])
 
-export const sub = <L extends Ord.NullableNumber, R extends Ord.NullableNumber>(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, number | NullOf<L> | NullOf<R>> => call(subOp, [left, right])
+export const sub = <E1, E2, L extends number | null, R extends number | null>(
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => call(subOp, [left, right])
 
-export const mul = <L extends Ord.NullableNumber, R extends Ord.NullableNumber>(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, number | NullOf<L> | NullOf<R>> => call(mulOp, [left, right])
+export const mul = <E1, E2, L extends number | null, R extends number | null>(
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => call(mulOp, [left, right])
 
-export const neg = <X extends Ord.NullableNumber>(
-  value: X,
-): Expr<EnvOfInput<X>, number | NullOf<X>> => call(negOp, [value])
+export const neg = <E, X extends number | null>(
+  value: ExprInput<E, X>,
+): Expr<E, number | NullIn<X>> => call(negOp, [value])
 
 /** Derived helper: `if (a <= b) then a else b`; null when either is null. */
-export const min = <L extends Ord.NullableNumber, R extends Ord.NullableNumber>(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, number | NullOf<L> | NullOf<R>> =>
+export const min = <E1, E2, L extends number | null, R extends number | null>(
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> =>
   wrap(
     Node.If({
       cond: Ord.lte(left, right).node,
@@ -65,10 +65,10 @@ export const min = <L extends Ord.NullableNumber, R extends Ord.NullableNumber>(
   )
 
 /** Derived helper: `if (a >= b) then a else b`; null when either is null. */
-export const max = <L extends Ord.NullableNumber, R extends Ord.NullableNumber>(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, number | NullOf<L> | NullOf<R>> =>
+export const max = <E1, E2, L extends number | null, R extends number | null>(
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> =>
   wrap(
     Node.If({
       cond: Ord.gte(left, right).node,
@@ -78,9 +78,9 @@ export const max = <L extends Ord.NullableNumber, R extends Ord.NullableNumber>(
   )
 
 /** Derived helper: `if (x < 0) then -x else x`; null for null. */
-export const abs = <X extends Ord.NullableNumber>(
-  value: X,
-): Expr<EnvOfInput<X>, number | NullOf<X>> =>
+export const abs = <E, X extends number | null>(
+  value: ExprInput<E, X>,
+): Expr<E, number | NullIn<X>> =>
   wrap(
     Node.If({
       cond: Ord.lt(value, 0).node,
@@ -91,14 +91,15 @@ export const abs = <X extends Ord.NullableNumber>(
 
 /** Derived helper: `min(hi, max(lo, x))`. */
 export const clamp = <
-  X extends Ord.NullableNumber,
-  Lo extends Ord.NullableNumber,
-  Hi extends Ord.NullableNumber,
+  E1,
+  E2,
+  E3,
+  X extends number | null,
+  Lo extends number | null,
+  Hi extends number | null,
 >(
-  value: X,
-  lo: Lo,
-  hi: Hi,
-): Expr<
-  EnvOfInput<X> & EnvOfInput<Lo> & EnvOfInput<Hi>,
-  number | NullOf<X> | NullOf<Lo> | NullOf<Hi>
-> => wrap(min(hi, max(lo, value)).node)
+  value: ExprInput<E1, X>,
+  lo: ExprInput<E2, Lo>,
+  hi: ExprInput<E3, Hi>,
+): Expr<E1 & E2 & E3, number | NullIn<X> | NullIn<Lo> | NullIn<Hi>> =>
+  wrap(min(hi, max(lo, value)).node)

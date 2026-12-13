@@ -48,6 +48,7 @@ export {
   wrap,
   type EnvOfInput,
   type ExprInput,
+  type NullIn,
   type NullOf,
   type ValueOfInput,
 } from './ops/core.js'

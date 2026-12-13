@@ -14,7 +14,7 @@ import { Equal, Option } from 'effect'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import { notOp } from './bool.js'
-import { call, type EnvOfInput, type ExprInput, type NullOf, type ValueOfInput } from './core.js'
+import { call, type ExprInput, type NoInferEach, type NullIn } from './core.js'
 
 const sameValue = (a: unknown, b: unknown): boolean => {
   const left = Node.textIdentity(a)
@@ -134,56 +134,43 @@ export const amongOp: Node.Op<'eq.among'> = {
  * The right operand is constrained by the left operand's type so literal unions
  * get autocomplete and typos (e.g. `Eq.is(row.status, 'typo')`) fail to compile.
  */
-export const is = <
-  L extends ExprInput<never, unknown>,
-  R extends ExprInput<never, NoInfer<ValueOfInput<L>> | null>,
->(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean> => call(isOp, [left, right])
+export const is = <E1, E2, A>(
+  left: ExprInput<E1, A>,
+  right: ExprInput<E2, NoInferEach<A> | null>,
+): Expr<E1 & E2, boolean> => call(isOp, [left, right])
 
 /** Inequality between two values of the same type: `Bool.not(Eq.is(left, right))`, so null-safe too. */
-export const isNot = <
-  L extends ExprInput<never, unknown>,
-  R extends ExprInput<never, NoInfer<ValueOfInput<L>> | null>,
->(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean> => call(notOp, [call(isOp, [left, right])])
+export const isNot = <E1, E2, A>(
+  left: ExprInput<E1, A>,
+  right: ExprInput<E2, NoInferEach<A> | null>,
+): Expr<E1 & E2, boolean> => call(notOp, [call(isOp, [left, right])])
 
 /**
  * Equality as SQL's `=` answers it: null where either side is null, so a rule
  * over a missing value does not hold; NaN and text holding a NUL are refused.
  * `Eq.is` is the equality where null equals null.
  */
-export const equals = <
-  L extends ExprInput<never, unknown>,
-  R extends ExprInput<never, NoInfer<ValueOfInput<L>> | null>,
->(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L> | NullOf<R>> =>
-  call(equalsOp, [left, right])
+export const equals = <E1, E2, A, B extends NoInferEach<A> | null>(
+  left: ExprInput<E1, A>,
+  right: ExprInput<E2, B>,
+): Expr<E1 & E2, boolean | NullIn<A> | NullIn<B>> => call(equalsOp, [left, right])
 
 /**
  * Membership as SQL's `in` answers it: false among no candidate, null for a
  * null `value` among some, and null where nothing matches and a candidate is
  * null. Text holding a NUL and NaN are refused. `Eq.oneOf` never gives null.
  */
-export const among = <
-  X extends ExprInput<never, unknown>,
-  const C extends ReadonlyArray<NoInfer<Exclude<ValueOfInput<X>, null>> | null>,
->(
-  value: X,
+export const among = <E, A, const C extends ReadonlyArray<NoInferEach<Exclude<A, null>> | null>>(
+  value: ExprInput<E, A>,
   candidates: C,
-): Expr<EnvOfInput<X>, boolean | NullOf<X> | (null extends C[number] ? null : never)> =>
+): Expr<E, boolean | NullIn<A> | (null extends C[number] ? null : never)> =>
   call(amongOp, [value, candidates])
 
 /** True when `value` equals one of the literal `candidates`. */
-export const inSet = <X extends ExprInput<never, unknown>>(
-  value: X,
-  candidates: ReadonlyArray<NoInfer<ValueOfInput<X>>>,
-): Expr<EnvOfInput<X>, boolean> => call(inOp, [value, candidates])
+export const inSet = <E, A>(
+  value: ExprInput<E, A>,
+  candidates: ReadonlyArray<NoInferEach<A>>,
+): Expr<E, boolean> => call(inOp, [value, candidates])
 
 export { inSet as in, inSet as oneOf }
 export { equivalence } from './traits.js'

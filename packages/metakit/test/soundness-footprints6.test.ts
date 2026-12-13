@@ -283,7 +283,7 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
         apply: ({ state }) => [
           Transition.set(
             state.x,
-            Expr.fromNode<unknown, typeof State.Type.x>(Node.Lit({ value: val })),
+            Expr.fromNode<unknown, Path.Read<typeof State.Type.x>>(Node.Lit({ value: val })),
           ),
         ],
       })

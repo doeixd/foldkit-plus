@@ -51,8 +51,9 @@ export type {
   ResultOf,
   RunArgs,
 } from './operationImplementations.js'
-export type { EnvOfInput, ExprInput, NullOf, ValueOfInput } from './ops/core.js'
+export type { EnvOfInput, ExprInput, NullIn, NullOf, ValueOfInput } from './ops/core.js'
 export type {
+  Accessor,
   AnyPath,
   EnvOf,
   Expr,

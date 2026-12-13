@@ -43,6 +43,13 @@ export type EnvOfInput<T> = T extends Expr<infer E, unknown> ? E : unknown
 /** Extract the output value type of an `ExprInput`. */
 export type ValueOfInput<T> = T extends Expr<never, infer A> ? A : T
 
+/**
+ * `null` where a value `V` inferred through `ExprInput<_, V>` may be null. An intersection, not
+ * a conditional, so over a type parameter it is read at the constraint: `A & null` is `never`
+ * for `A extends number`.
+ */
+export type NullIn<V> = V & null
+
 /** `null` where the input may be null: what a null-strict operator's result then may be. */
 export type NullOf<T> = null extends ValueOfInput<T> ? null : never
 

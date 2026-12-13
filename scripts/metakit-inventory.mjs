@@ -195,6 +195,7 @@ const kernelClasses = {
     ForeignRewritePolicy: laws,
     HeldForm: reader,
     KNOWN_CHECK_IDS: schemaChecks,
+    NullIn: apply,
     NullOf: apply,
     NullWritePolicy: schemaAbsence,
     RewritePolicy: laws,

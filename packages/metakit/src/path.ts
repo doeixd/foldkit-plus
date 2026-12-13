@@ -332,16 +332,15 @@ export const format = (segments: ReadonlyArray<string>): string =>
         .map(segment => (segment === '$' ? '\\$' : segment.replace(/[\\.]/g, '\\$&')))
         .join('.')
 
-/** What a path reads: an `Option` reads as its value or null, and an absent/undefined field reads as null. */
-export type Read<A> = [Exclude<A, null | undefined>] extends [never]
-  ? undefined extends A
-    ? Exclude<A, undefined> | null
-    : A
-  : [Exclude<A, null | undefined>] extends [Option.Option<infer T>]
+/**
+ * What a path reads: an `Option` reads as its value or null, and an absent/undefined field reads as null.
+ * Distributive, so over a type parameter TypeScript reads it at the parameter's constraint.
+ */
+export type Read<A> = A extends null | undefined
+  ? null
+  : A extends Option.Option<infer T>
     ? Listed<T> | null
-    : undefined extends A
-      ? Listed<Exclude<A, undefined>> | null
-      : Listed<A>
+    : Listed<A>
 
 /** A keyed list or declared set as a reader reads it: the list of its elements. */
 type Listed<A> =
@@ -351,39 +350,46 @@ type Listed<A> =
       ? ReadonlyArray<E>
       : A
 
-/** `null` where a read of `A` may give null: a null, an absent key, or a none. */
-type NullIn<A> = null extends A ? null : undefined extends A ? null : never
-
 /**
  * Recursive typed accessor for `A`: plain object properties become nested
  * accessors, and every level is a `Path`. `Option` reads as its value or null.
  * Fields colliding with `Path` (`node`, `segments`, `ast`) use `Path.compose`.
  */
-export type PathAccessor<Env, A, Writable extends boolean = false> = (Writable extends true
-  ? StatePath<Env, Read<A>>
-  : Path<Env, Read<A>>) &
-  AccessorFields<Env, Read<A>, Writable>
+export type PathAccessor<Env, A, Writable extends boolean = false> = Accessor<
+  Env,
+  Read<A>,
+  Writable
+>
 
-type AccessorFields<Env, A, Writable extends boolean> = [NonNullable<A>] extends [
-  ((...args: never) => unknown) | ReadonlyArray<unknown> | Date,
-]
-  ? [NonNullable<A>] extends [ReadonlyArray<unknown>]
+/**
+ * The accessor over a value already read (`R`, a `Read` of something): a `Path`
+ * with a field per field of `R`. A field of a parent that may be null may be
+ * null (`R & null`). Exported so declaration emit and messages print it by name.
+ */
+export type Accessor<Env, R, Writable extends boolean = false> = (Writable extends true
+  ? StatePath<Env, R>
+  : Path<Env, R>) &
+  FieldsOf<Env, NonNullable<R>, NonNullable<R>, R & null, Writable>
+
+// Distributive in `A` so a type parameter's constraint picks the branch; the fields map `Whole`, so a union of structs keeps one accessor.
+type FieldsOf<Env, A, Whole, N, Writable extends boolean> = A extends
+  | ((...args: never) => unknown)
+  | Date
+  ? unknown
+  : A extends ReadonlyArray<unknown>
     ? {
         // A tuple's fixed positions, `line[0]`; a list has none, so `list[i]` does not compile (#727).
-        readonly [K in keyof NonNullable<A> & `${number}`]: PathAccessor<
-          Env,
-          NonNullable<A>[K] | NullIn<A>,
-          Writable
-        >
+        readonly [K in keyof Whole & `${number}`]: Accessor<Env, Read<Whole[K]> | N, Writable>
       }
-    : unknown
-  : [NonNullable<A>] extends [object]
-    ? {
-        readonly [
-          K in Exclude<keyof NonNullable<A> & string, keyof Path<unknown, unknown>>
-        ]: PathAccessor<Env, NonNullable<A>[K] | NullIn<A>, Writable>
-      }
-    : unknown
+    : A extends object
+      ? {
+          readonly [K in Exclude<keyof Whole & string, keyof Path<unknown, unknown>>]: Accessor<
+            Env,
+            Read<Whole[K]> | N,
+            Writable
+          >
+        }
+      : unknown
 
 /** The element a body's accessor reads: its binder, whether the body is still being built, and who builds it. */
 export interface Element {

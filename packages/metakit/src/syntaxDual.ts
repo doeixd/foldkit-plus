@@ -4,20 +4,8 @@
  */
 import type { Schema } from 'effect'
 import type { Language } from './language.js'
-import type { AnyOperation, EnvOfAll, NullOfAll, Operation } from './operationDefine.js'
-import type { ExprInput } from './ops/core.js'
-import type { Expr as ExprType } from './path.js'
-
-type OpArgInput<S extends Schema.Top> = ExprInput<never, Schema.Schema.Type<S> | null>
-
-type OpResult<
-  Args extends ReadonlyArray<unknown>,
-  R extends Schema.Top,
-  N extends 'strict' | 'own',
-> = ExprType<
-  EnvOfAll<Args>,
-  N extends 'strict' ? Schema.Schema.Type<R> | NullOfAll<Args> : Schema.Schema.Type<R> | null
->
+import type { AnyOperation, ArgValue, CallResult, Operation } from './operationDefine.js'
+import type { ExprInput, NullIn } from './ops/core.js'
 
 /** Dual callable for a binary `Operation` with `self` at index 0: `op(a, b)` or `pipe(a, op(b))`. */
 export interface DualBinary0<
@@ -26,13 +14,15 @@ export interface DualBinary0<
   R extends Schema.Top,
   N extends 'strict' | 'own',
 > {
-  <const X extends OpArgInput<A>, const Y extends OpArgInput<B>>(
-    self: X,
-    other: Y,
-  ): OpResult<readonly [X, Y], R, N>
-  <const Y extends OpArgInput<B>>(
-    other: Y,
-  ): <const X extends OpArgInput<A>>(self: X) => OpResult<readonly [X, Y], R, N>
+  <E0, E1, V0 extends ArgValue<A>, V1 extends ArgValue<B>>(
+    self: ExprInput<E0, V0>,
+    other: ExprInput<E1, V1>,
+  ): CallResult<E0 & E1, R, N, NullIn<V0> | NullIn<V1>>
+  <E1, V1 extends ArgValue<B>>(
+    other: ExprInput<E1, V1>,
+  ): <E0, V0 extends ArgValue<A>>(
+    self: ExprInput<E0, V0>,
+  ) => CallResult<E0 & E1, R, N, NullIn<V0> | NullIn<V1>>
 }
 
 /** Dual callable for a binary `Operation` with `self` at index 1: `op(a, b)` or `pipe(b, op(a))`. */
@@ -42,13 +32,15 @@ export interface DualBinary1<
   R extends Schema.Top,
   N extends 'strict' | 'own',
 > {
-  <const X extends OpArgInput<A>, const Y extends OpArgInput<B>>(
-    first: X,
-    self: Y,
-  ): OpResult<readonly [X, Y], R, N>
-  <const X extends OpArgInput<A>>(
-    first: X,
-  ): <const Y extends OpArgInput<B>>(self: Y) => OpResult<readonly [X, Y], R, N>
+  <E0, E1, V0 extends ArgValue<A>, V1 extends ArgValue<B>>(
+    first: ExprInput<E0, V0>,
+    self: ExprInput<E1, V1>,
+  ): CallResult<E0 & E1, R, N, NullIn<V0> | NullIn<V1>>
+  <E0, V0 extends ArgValue<A>>(
+    first: ExprInput<E0, V0>,
+  ): <E1, V1 extends ArgValue<B>>(
+    self: ExprInput<E1, V1>,
+  ) => CallResult<E0 & E1, R, N, NullIn<V0> | NullIn<V1>>
 }
 
 /** Dual callable for a ternary `Operation` with `self` at index 0: `op(a, b, c)` or `pipe(a, op(b, c))`. */
@@ -59,15 +51,17 @@ export interface DualTernary0<
   R extends Schema.Top,
   N extends 'strict' | 'own',
 > {
-  <const X extends OpArgInput<A>, const Y extends OpArgInput<B>, const Z extends OpArgInput<C>>(
-    self: X,
-    second: Y,
-    third: Z,
-  ): OpResult<readonly [X, Y, Z], R, N>
-  <const Y extends OpArgInput<B>, const Z extends OpArgInput<C>>(
-    second: Y,
-    third: Z,
-  ): <const X extends OpArgInput<A>>(self: X) => OpResult<readonly [X, Y, Z], R, N>
+  <E0, E1, E2, V0 extends ArgValue<A>, V1 extends ArgValue<B>, V2 extends ArgValue<C>>(
+    self: ExprInput<E0, V0>,
+    second: ExprInput<E1, V1>,
+    third: ExprInput<E2, V2>,
+  ): CallResult<E0 & E1 & E2, R, N, NullIn<V0> | NullIn<V1> | NullIn<V2>>
+  <E1, E2, V1 extends ArgValue<B>, V2 extends ArgValue<C>>(
+    second: ExprInput<E1, V1>,
+    third: ExprInput<E2, V2>,
+  ): <E0, V0 extends ArgValue<A>>(
+    self: ExprInput<E0, V0>,
+  ) => CallResult<E0 & E1 & E2, R, N, NullIn<V0> | NullIn<V1> | NullIn<V2>>
 }
 
 /**
@@ -113,9 +107,11 @@ export function dual<
   options?: { readonly self?: 0 },
 ): DualTernary0<A, B, CArg, R, N>
 export function dual(
-  op: AnyOperation & ((...args: ReadonlyArray<unknown>) => unknown),
+  operation: AnyOperation & ((...args: never) => unknown),
   options?: { readonly self?: number },
 ): (...args: ReadonlyArray<unknown>) => unknown {
+  // cast: an operation's call is typed per arity; the arity checks below are what this call relies on.
+  const op = operation as unknown as AnyOperation & ((...args: ReadonlyArray<unknown>) => unknown)
   const arity = op.descriptor.args.length
   const selfPos = options?.self ?? 0
   if (!Number.isInteger(selfPos) || selfPos < 0 || selfPos >= arity) {

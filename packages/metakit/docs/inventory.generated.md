@@ -349,6 +349,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ForeignRewritePolicy` | interface | boundary: laws a reader may rewrite by |
 | `HeldForm` | const, type | boundary: reader |
 | `KNOWN_CHECK_IDS` | const | derived abstraction: checks read off a Schema |
+| `NullIn` | type | formation rule: apply |
 | `NullOf` | type | formation rule: apply |
 | `NullWritePolicy` | type | derived abstraction: absence read off a Schema |
 | `RewritePolicy` | namespace re-export | boundary: laws a reader may rewrite by |
@@ -988,6 +989,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `Accessor` | type |
 | `AddressText` | type |
 | `AnswerTransitions` | type |
 | `AnyGenericOperation` | type |
@@ -1031,10 +1033,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `NoSupplied` | type |
 | `Normalize` | namespace re-export |
 | `NotCore` | type |
+| `NullIn` | type |
 | `NullOf` | type |
 | `NullOfAll` | type |
 | `NullsOf` | type |
-| `Operation` | interface |
+| `Operation` | type |
 | `OperationImplementations` | type |
 | `ParamPaths` | type |
 | `ParamSchemas` | type |
@@ -1478,9 +1481,12 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `AnyDerivedOperation` | interface |
 | `AnyGenericOperation` | type |
 | `AnyOperation` | type |
+| `ArgValue` | type |
 | `ArgsOf` | type |
+| `Call` | type |
+| `CallResult` | type |
 | `Claims` | type |
-| `DerivedOperation` | interface |
+| `DerivedOperation` | type |
 | `EnvOfAll` | type |
 | `GenericOperation` | type |
 | `GenericSignature` | interface |
@@ -1491,7 +1497,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `NotCore` | type |
 | `NullOfAll` | type |
 | `NullsOf` | type |
-| `Operation` | interface |
+| `Operation` | type |
 | `OperationDescription` | interface |
 | `OperationImplementations` | type |
 | `OrderedParamSchemas` | type |
@@ -1589,6 +1595,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `Accessor` | type |
 | `AnyPath` | type |
 | `EVERY` | const |
 | `Element` | interface |

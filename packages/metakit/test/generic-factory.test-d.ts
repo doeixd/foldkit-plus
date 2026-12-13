@@ -1,0 +1,229 @@
+// A factory generic in a Schema computes on its parameter as far as the parameter's
+// constraint allows (row 236): operators infer each operand's environment and value,
+// `Read` and the accessor's fields distribute, so a constraint is what TypeScript reads.
+import { Option, Schema } from 'effect'
+import { expectTypeOf } from 'vitest'
+import { Eq, Num, Ord, Path, Transition } from '../src/index.js'
+import * as Operation from '../src/operation.js'
+import type { ExprInput } from '../src/ops/core.js'
+import type { Expr } from '../src/path.js'
+
+const larger = Operation.define({
+  id: 'factory.larger',
+  over: <S extends Schema.Codec<number>>(of: S) => ({ args: [of, of], returns: of }),
+})
+
+// `A extends number` is ordered, added into a number place, and a new `A` comes from an
+// operation instantiated at the factory's Schema.
+export const counter = <A extends number>(payload: Schema.Codec<A>) =>
+  Transition.make({
+    state: Schema.Struct({ value: payload, count: Schema.Number }),
+    input: Schema.Struct({ value: payload }),
+    when: ({ state, input }) => Ord.gte(input.value, state.value),
+    apply: ({ state, input }) => [
+      Transition.set(state.count, Num.add(state.value, 1)),
+      Transition.set(state.value, larger(payload)(input.value, state.value)),
+    ],
+  })
+
+// A computed number is not an `A`.
+export const badWrite = <A extends number>(payload: Schema.Codec<A>) =>
+  Transition.make({
+    state: Schema.Struct({ value: payload }),
+    input: Schema.Struct({}),
+    apply: ({ state }) => [
+      // @ts-expect-error a number is not an A
+      Transition.set(state.value, Num.add(state.value, 1)),
+    ],
+  })
+
+// `A extends number | undefined`: the sum may be null, so not into a number place.
+export const nullSum = <A extends number | undefined>(payload: Schema.Codec<A>) =>
+  Transition.make({
+    state: Schema.Struct({ value: payload, count: Schema.Number }),
+    input: Schema.Struct({}),
+    apply: ({ state }) => [
+      // @ts-expect-error the sum may be null
+      Transition.set(state.count, Num.add(state.value, 1)),
+    ],
+  })
+
+// `A extends number | null` orders with a result that may be null.
+export const maybeOrdered = <A extends number | null>(payload: Schema.Codec<A>) => {
+  const $ = Path.from(Schema.Struct({ a: payload }))
+  const result: Expr<{ readonly a: A }, boolean | null> = Ord.gte($.a, 0)
+  // @ts-expect-error the comparison may be null
+  const strict: Expr<{ readonly a: A }, boolean> = Ord.gte($.a, 0)
+  return [result, strict] as const
+}
+
+// Not a number: `A extends string`, an unconstrained `A`, `A extends number | string`.
+export const unordered = <A extends string, B, C extends number | string>(
+  a: Schema.Codec<A>,
+  b: Schema.Codec<B>,
+  c: Schema.Codec<C>,
+) => {
+  const $ = Path.from(Schema.Struct({ a, b, c }))
+  // @ts-expect-error text is not ordered
+  Ord.gte($.a, $.a)
+  // @ts-expect-error an unconstrained parameter is not a number
+  Ord.gte($.b, $.b)
+  // @ts-expect-error text is a member of the constraint
+  Num.add($.c, 1)
+  return $
+}
+
+// Two parameters, both numbers.
+export const two = <A extends number, B extends number>(a: Schema.Codec<A>, b: Schema.Codec<B>) => {
+  const $ = Path.from(Schema.Struct({ a, b }))
+  const ordered: Expr<{ readonly a: A; readonly b: B }, boolean> = Ord.gte($.a, $.b)
+  return ordered
+}
+
+// `Row extends { qty: number }` reaches `qty`; a text field is not ordered; a field the
+// constraint lacks does not exist.
+export const stock = <Row extends { readonly qty: number; readonly sku: string }>(
+  row: Schema.Codec<Row>,
+) => {
+  const S = Schema.Struct({ item: row, total: Schema.Number })
+  const $ = Path.from(S)
+  const reached: Expr<typeof S.Type, boolean> = Ord.gte($.item.qty, $.total)
+  // @ts-expect-error sku is text
+  Ord.gte($.item.sku, 0)
+  // @ts-expect-error the constraint has no field missing
+  void $.item.missing
+  return reached
+}
+
+// The row as a transition's state, written back to a number place.
+export const restock = <Row extends { readonly qty: number }>(row: Schema.Codec<Row>) =>
+  Transition.make({
+    state: Schema.Struct({ item: row, floor: Schema.Number }),
+    input: Schema.Struct({}),
+    when: ({ state }) => Ord.gte(state.item.qty, state.floor),
+    apply: ({ state }) => [Transition.set(state.floor, Num.add(state.item.qty, 1))],
+  })
+
+// Two levels down a generic struct.
+export const nested = <Row extends { readonly box: { readonly qty: number } }>(
+  row: Schema.Codec<Row>,
+) =>
+  Transition.make({
+    state: Schema.Struct({ item: row, floor: Schema.Number }),
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.floor, Num.add(state.item.box.qty, 1))],
+  })
+
+// A constraint that is a union of structs reaches the shared field.
+export const unionRow = <
+  Row extends
+    | { readonly kind: 'a'; readonly qty: number }
+    | { readonly kind: 'b'; readonly qty: number },
+>(
+  row: Schema.Codec<Row>,
+) => {
+  const $ = Path.from(Schema.Struct({ item: row, total: Schema.Number }))
+  const ordered: Expr<{ readonly item: Row; readonly total: number }, boolean> = Ord.gte(
+    $.item.qty,
+    $.total,
+  )
+  return ordered
+}
+
+// An optional field (exactOptionalPropertyTypes) reads as maybe-null: its sum may be null.
+export const optionalField = <Row extends { readonly qty?: number }>(row: Schema.Codec<Row>) => {
+  const $ = Path.from(Schema.Struct({ item: row }))
+  // @ts-expect-error the sum may be null
+  const sum: Expr<{ readonly item: Row }, number> = Num.add($.item.qty, 1)
+  return sum
+}
+
+// An `Option` field reads as its value or null, and adds.
+export const optionField = <Row extends { readonly qty: Option.Option<number> }>(
+  row: Schema.Codec<Row>,
+) => {
+  const $ = Path.from(Schema.Struct({ item: row }))
+  const sum: Expr<{ readonly item: Row }, number | null> = Num.add($.item.qty, 1)
+  return sum
+}
+
+// A field of a parent that may be null may be null.
+export const nullableParent = <Row extends { readonly qty: number }>(row: Schema.Codec<Row>) => {
+  const $ = Path.from(Schema.Struct({ item: Schema.NullOr(row) }))
+  const maybe: Expr<{ readonly item: Row | null }, number | null> = Num.add($.item.qty, 1)
+  // @ts-expect-error the parent may be null
+  const sum: Expr<{ readonly item: Row | null }, number> = Num.add($.item.qty, 1)
+  return [maybe, sum] as const
+}
+
+// Equality on two paths of an unconstrained parameter; a value that is not an `A` is refused.
+export const same = <A>(payload: Schema.Codec<A>) => {
+  const $ = Path.from(Schema.Struct({ a: payload, b: payload }))
+  expectTypeOf(Eq.is($.a, $.b)).toEqualTypeOf<Expr<{ readonly a: A; readonly b: A }, boolean>>()
+  expectTypeOf(Eq.isNot($.a, $.b)).toEqualTypeOf<Expr<{ readonly a: A; readonly b: A }, boolean>>()
+  Eq.equals($.a, $.b)
+  // @ts-expect-error 1 is not an A
+  Eq.is($.a, 1)
+  return $
+}
+
+// The limit that stays: a literal is not a `K` (TypeScript's `k === 'a'` compares; `Eq.is`
+// takes the left side's type), so a union of structs' tag does not compare with one either.
+// Compare with another path of the parameter's type instead.
+export const literalOfParameter = <K extends 'a' | 'b'>(payload: Schema.Codec<K>) => {
+  const $ = Path.from(Schema.Struct({ k: payload, j: payload }))
+  // @ts-expect-error 'a' is not a K
+  Eq.is($.k, 'a')
+  return Eq.is($.k, $.j)
+}
+
+// A generic factory returning a field accessor: its declaration prints `Path.Accessor` by
+// name (CI's `tsc -b` emits declarations for this file; unexported, it failed with TS7056).
+export const itemOf = <Row extends { readonly qty: number }>(row: Schema.Codec<Row>) =>
+  Path.from(Schema.Struct({ item: row })).item
+export const qtyOf = <Row extends { readonly qty: number }>(row: Schema.Codec<Row>) =>
+  Path.from(Schema.Struct({ item: row })).item.qty
+// A two-level concrete accessor, exported for the same reason.
+export const box = Path.from(
+  Schema.Struct({
+    item: Schema.Struct({ qty: Schema.Number, box: Schema.Struct({ w: Schema.Number }) }),
+  }),
+).item
+
+// An operand's environment is what inference gives (row 236's types review).
+const CS = Schema.Struct({ n: Schema.Number, s: Schema.String })
+type CEnv = typeof CS.Type
+const C = Path.from(CS)
+const DS = Schema.Struct({ d: Schema.Number })
+const D = Path.from(DS)
+
+// An expression that may read anything stays so: a sum over it is not one that reads nothing.
+const viaNever = (e: Expr<never, number>) => Num.add(e, 1)
+expectTypeOf(viaNever).returns.toEqualTypeOf<Expr<never, number>>()
+// @ts-expect-error the sum may read anything, so it cannot run in an unrelated environment
+export const unsound: Expr<{ readonly other: string }, number> = viaNever(C.n)
+const viaInput = (e: ExprInput<never, number>) => Num.add(e, 1)
+// @ts-expect-error the same through `ExprInput<never, number>`
+export const unsoundInput: Expr<{ readonly other: string }, number> = viaInput(C.n)
+const pure = Num.add(C.n, 1) as Expr<never, number>
+expectTypeOf(Ord.gte(pure, C.n)).toEqualTypeOf<Expr<never, boolean>>()
+
+// A helper generic in its environment keeps its caller's; literals need nothing; two roots meet.
+const viaGeneric = <E>(e: ExprInput<E, number>) => Num.add(e, 1)
+expectTypeOf(viaGeneric(C.n)).toEqualTypeOf<Expr<CEnv, number>>()
+const viaUnknown = (e: ExprInput<unknown, number>) => Num.add(e, 1)
+expectTypeOf(viaUnknown(1)).toEqualTypeOf<Expr<unknown, number>>()
+expectTypeOf(Num.add(1, 2)).toEqualTypeOf<Expr<unknown, number>>()
+expectTypeOf(Num.add(C.n, D.d)).toEqualTypeOf<Expr<CEnv & typeof DS.Type, number>>()
+
+// An `any` operand gives `any`, as TypeScript's own `x + 1` does.
+declare const anyValue: Expr<unknown, any>
+expectTypeOf(Num.add(anyValue, 1)).toEqualTypeOf<Expr<unknown, any>>()
+
+// An operation's wrong argument is reported as that argument, not as the argument list.
+larger(Schema.Number)(
+  1,
+  // @ts-expect-error text is not a number
+  C.s,
+)
+expectTypeOf(larger(Schema.Number)(C.n, D.d)).toEqualTypeOf<Expr<CEnv & typeof DS.Type, number>>()

@@ -214,11 +214,11 @@ describe('For agrees with the folds where no body can refuse', () => {
   )
   const limits = Array.from({ length: 5 }, (_, i) => i - 2)
   const bodies = [
-    ['above the limit', (each: Expr.ExprInput<never, number>) => Ord.gt(each, limit)],
-    ['equal to the limit', (each: Expr.ExprInput<never, number>) => Eq.is(each, limit)],
+    ['above the limit', (each: Expr.ExprInput<unknown, number>) => Ord.gt(each, limit)],
+    ['equal to the limit', (each: Expr.ExprInput<unknown, number>) => Eq.is(each, limit)],
     [
       'zero or at most the limit',
-      (each: Expr.ExprInput<never, number>) => Bool.or(Eq.is(each, 0), Ord.lte(each, limit)),
+      (each: Expr.ExprInput<unknown, number>) => Bool.or(Eq.is(each, 0), Ord.lte(each, limit)),
     ],
   ] as const
 
@@ -240,7 +240,7 @@ describe('For agrees with the folds where no body can refuse', () => {
   })
 
   it('parts from Arr.every where a body is null: the fold counts it as failing, the conjunction is null', () => {
-    const above = (each: Expr.ExprInput<never, number>) => Ord.gt(each, limit)
+    const above = (each: Expr.ExprInput<unknown, number>) => Ord.gt(each, limit)
     const table = [1, 2] as const
     expect(
       Expr.eval(
@@ -264,7 +264,7 @@ describe('For agrees with the folds where no body can refuse', () => {
       board: Schema.Tuple([Cell, Cell, Cell, Cell, Cell, Cell, Cell, Cell, Cell]),
     })
     const { board } = Path.from(Game)
-    const occupied = (cell: Expr.ExprInput<never, string>) => Bool.not(Eq.is(cell, 'empty'))
+    const occupied = <E>(cell: Expr.ExprInput<E, string>) => Bool.not(Eq.is(cell, 'empty'))
     const pairs = [
       [For.every(board, ({ each }) => occupied(each)), Arr.every(board, occupied)],
       [For.any(board, ({ each }) => occupied(each)), Arr.any(board, occupied)],
@@ -295,7 +295,7 @@ describe('For agrees with the folds where no body can refuse', () => {
 
   it('parts from Arr.every where a body refuses: the fold settles, the conjunction refuses', () => {
     const table = [0, 3] as const
-    const overflows = (each: Expr.ExprInput<never, number>) =>
+    const overflows = (each: Expr.ExprInput<unknown, number>) =>
       Ord.gt(Num.mul(each, Number.MAX_SAFE_INTEGER), limit)
     const unrolled = For.every(table, ({ each }) => overflows(each))
     expect(cannotRefuse(unrolled.node)).toBe(false)
