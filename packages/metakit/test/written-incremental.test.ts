@@ -10,13 +10,14 @@
  */
 import { Effect, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Transition } from '@doeixd/metakit'
+import { Arr, Sets, Transition } from '@doeixd/metakit'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { keyed } from '@doeixd/metakit/lowered'
 import { rowsSince } from '../src/keyedList.js'
 import { isHeldList, setAt, type HeldList } from '../src/pathStore.js'
-import { certified, checkerOf, stepCheckOf } from '../src/wholeCheck.js'
+import { certified, stepCheckOf } from '../src/stepCheck.js'
+import { checkerOf } from '../src/wholeCheck.js'
 
 const Int = Schema.Int
 const Positive = Int.check(Schema.isGreaterThan(0))
@@ -44,6 +45,10 @@ interface Family {
   readonly schema: Schema.Top
   readonly start: (gen: Gen) => unknown
   readonly writes: ReadonlyArray<(gen: Gen, state: any) => unknown>
+  /** A copy of a passing state that fails, as a caller may begin from one. */
+  readonly spoil: (state: any) => unknown
+  /** A change in place of a part a caller holds, by `Reflect.set`: refused where the part is frozen. */
+  readonly mutate: (state: any) => void
 }
 
 const Pair = Schema.Struct({ x: Int, y: Int }).check(
@@ -150,6 +155,11 @@ const families: ReadonlyArray<Family> = [
       // A key the struct does not declare, as an accessor.
       (_, s) => Object.defineProperty({ ...s }, 'extra', { get: () => 1, enumerable: true }),
     ],
+    spoil: s => setAt(['n'], s, -1),
+    mutate: s => {
+      Reflect.set(s.nested, 'b', 2)
+      Reflect.set(s.pair, 'x', 9)
+    },
   },
   {
     name: 'a tuple with a rest part, a list with a rule and a plain list',
@@ -166,6 +176,11 @@ const families: ReadonlyArray<Family> = [
       (gen, s) => setAt(['ys', String(gen.int(0, s.ys.length))], s, gen.pick([1, 'y'])),
       (_, s) => setAt(['t'], s, s.t.slice(0, -1)),
     ],
+    spoil: s => setAt(['xs', '0'], s, -1),
+    mutate: s => {
+      Reflect.set(s.xs, 0, -1)
+      Reflect.set(s.t, 1, 3)
+    },
   },
   {
     name: 'a keyed list of rows',
@@ -186,6 +201,12 @@ const families: ReadonlyArray<Family> = [
               gen.pick([1, 'a']),
             ),
     ],
+    spoil: s =>
+      s.lines.size === 0 ? setAt(['total'], s, 0.5) : setAt(['lines', '0', 'qty'], s, -1),
+    mutate: s =>
+      Option.map(s.lines.at(0), (row: object) => {
+        Reflect.set(row, 'qty', -1)
+      }),
   },
   {
     name: 'a keyed list under a filter that reads across it',
@@ -198,6 +219,10 @@ const families: ReadonlyArray<Family> = [
       (gen, s) => setAt(['lines'], s, keyedWrite(gen, s.lines)),
       (gen, s) => setAt(['total'], s, s.lines.size + gen.int(-1, 1)),
     ],
+    spoil: s => setAt(['total'], s, s.lines.size + 1),
+    mutate: s => {
+      Reflect.set(s, 'total', -5)
+    },
   },
   {
     name: 'a union, an Option and a record keyed by a number',
@@ -218,8 +243,33 @@ const families: ReadonlyArray<Family> = [
       (gen, s) => setAt(['o'], s, gen.pick([Option.some(-1), Option.some(2), Option.none()])),
       (gen, s) => setAt(['r', '0'], s, gen.int(-1, 2)),
     ],
+    spoil: s => setAt(['r', '0'], s, -1),
+    mutate: s => {
+      // An Option cannot be frozen in depth: it is checked wherever it occurs.
+      Reflect.set(s.o, 'value', -1)
+      Reflect.set(s.u, 'x', -1)
+    },
   },
 ]
+
+/**
+ * `state` read through a proxy whose reads of a field alternate between
+ * `state`'s and `spoiled`'s, so two reads of one place may differ.
+ */
+const flickering = (state: object, spoiled: unknown): object => {
+  let reads = 0
+  // Over a copy no step has frozen, and refusing to be frozen: a frozen target's proxy reads as its target.
+  return new Proxy(
+    { ...state },
+    {
+      get: (target, key, receiver) =>
+        reads++ % 2 === 0 || typeof spoiled !== 'object' || spoiled === null
+          ? Reflect.get(target, key, receiver)
+          : Reflect.get(spoiled, key),
+      preventExtensions: () => false,
+    },
+  )
+}
 
 /** Every family's steps: each state passes, each step's next value is checked both ways. */
 const law = (seed: number) => {
@@ -233,16 +283,34 @@ const law = (seed: number) => {
     for (let run = 0; run < 12; run++) {
       let state = family.start(gen)
       expect(Result.isSuccess(reference(state)), `${family.name}: a start passes`).toBe(true)
+      // A caller may begin from a state that fails.
+      if (gen.int(0, 3) === 0) state = family.spoil(state)
       for (let step = 0; step < 12; step++) {
-        const next = gen.pick(family.writes)(gen, state)
+        // A caller may change in place a part of the state it holds between steps,
+        // or hand the step a state whose reads differ, so a write reads a mix of it and a failing one.
+        if (gen.int(0, 3) === 0) family.mutate(state)
+        const proxied =
+          gen.int(0, 5) === 0 && typeof state === 'object' && state !== null
+            ? flickering(state, family.spoil(state))
+            : undefined
+        const next = gen.pick(family.writes)(gen, proxied ?? state)
+        // Two whole checks of a value whose reads differ need not agree: only what a write made is compared.
+        if (next === proxied) continue
         const whole = reference(next)
-        steps++
-        if (Result.isSuccess(whole) || !certified(family.schema, state, next)) {
-          if (certified(family.schema, state, next)) certifiedSteps++
-        } else disagreements.push(`${family.name}: certified a value the whole check refuses`)
+        // Only the step reads a proxy, whose reads differ from one to the next.
+        if (proxied === undefined) {
+          if (Result.isSuccess(whole)) steps++
+          const shown = certified(family.schema, state, next)
+          if (shown && Result.isFailure(whole))
+            disagreements.push(`${family.name}: certified a value the whole check refuses`)
+          if (shown && Result.isSuccess(whole)) certifiedSteps++
+        }
         // A caller may step from a copy of the state, whose parts the memo knows but whose root it does not.
         const from =
-          gen.int(0, 3) === 0 && typeof state === 'object' && state !== null ? { ...state } : state
+          proxied ??
+          (gen.int(0, 3) === 0 && typeof state === 'object' && state !== null
+            ? { ...state }
+            : state)
         const answer = incremental(from, next)
         if (JSON.stringify(answer) !== JSON.stringify(whole))
           disagreements.push(
@@ -260,8 +328,8 @@ describe('the incremental Written check answers as the whole check (row 225 B)',
   it.each([1, 2, 3, 4, 5, 6, 7, 8])('over generated states and writes, seed %i', seed => {
     const { steps, certifiedSteps, disagreements } = law(seed)
     expect(disagreements).toEqual([])
-    // It decides most steps itself: the law is not met by always falling back.
-    expect(certifiedSteps / steps).toBeGreaterThan(0.3)
+    // It decides most steps the whole check admits by itself: the law is not met by always falling back.
+    expect(certifiedSteps / steps).toBeGreaterThan(0.6)
   })
 })
 
@@ -591,5 +659,295 @@ describe("the design review's third round (reviewed by the builder: Codex's run 
     // A copy whose own field fails is not taken as passing.
     const bad = { lines, total: 0.5 }
     expect(Result.isFailure(Transition.step(SetQty, bad, { id: 'a', qty: 2 }))).toBe(true)
+  })
+})
+
+describe('a state is a value: a step freezes what it reads (row 230)', () => {
+  const B = Schema.Struct({ b: Int })
+  const reason = (outcome: Result.Result<unknown, { readonly reason: string }>) =>
+    Result.isSuccess(outcome) ? 'admitted' : outcome.failure.reason
+
+  it('a tuple too short for the elements after its rest is checked whole', () => {
+    const T = Schema.TupleWithRest(Schema.Tuple([Int]), [Schema.String, Int])
+    const State = Schema.Struct({ t: T, b: Int })
+    const before = { t: [2], b: 0 }
+    const after = { ...before, b: 5 }
+    expect(Result.isFailure(checkerOf(State)(after))).toBe(true)
+    expect(stepCheckOf(State)(before, after)).toEqual(checkerOf(State)(after))
+    expect(stepCheckOf(T)([3], [3])).toEqual(checkerOf(T)([3]))
+    const SetB = Transition.make({
+      state: State,
+      input: B,
+      apply: ({ state, input }) => [Transition.set(state.b, input.b)],
+    })
+    // A start a caller read off the wire, which no type stands for.
+    expect(reason(Transition.step(SetB, JSON.parse('{ "t": [1], "b": 0 }'), { b: 1 }))).toBe(
+      'the next state is not a value of its Schema at t.1',
+    )
+  })
+
+  it('the state a step returns cannot be changed in place, and the next step checks it', () => {
+    const State = Schema.Struct({ a: Schema.Struct({ n: Positive }), b: Int })
+    const SetB = Transition.make({
+      state: State,
+      input: B,
+      apply: ({ state, input }) => [Transition.set(state.b, input.b)],
+    })
+    const first = Transition.step(SetB, { a: { n: 1 }, b: 0 }, { b: 1 })
+    if (Result.isFailure(first)) throw new Error('the first step was refused')
+    const held = first.success.state
+    expect(Object.isFrozen(held) && Object.isFrozen(held.a)).toBe(true)
+    expect(Reflect.set(held.a, 'n', -5)).toBe(false)
+    const second = Transition.step(SetB, held, { b: 2 })
+    expect(
+      Result.isSuccess(second) && Result.isSuccess(checkerOf(State)(second.success.state)),
+    ).toBe(true)
+  })
+
+  it("the caller's own start parts and the input it set are frozen by the step", () => {
+    const State = Schema.Struct({
+      xs: Schema.Array(Positive),
+      v: Schema.Struct({ n: Positive }),
+      b: Int,
+    })
+    const SetV = Transition.make({
+      state: State,
+      input: Schema.Struct({ v: Schema.Struct({ n: Positive }) }),
+      apply: ({ state, input }) => [Transition.set(state.v, input.v)],
+    })
+    const xs = [1, 2]
+    const start = { xs, v: { n: 1 }, b: 0 }
+    const v = { n: 2 }
+    const first = Transition.step(SetV, start, { v })
+    expect(Result.isSuccess(first)).toBe(true)
+    expect(() => xs.push(-7)).toThrow(TypeError)
+    expect(() => {
+      v.n = -1
+    }).toThrow(TypeError)
+    expect(reason(Transition.step(SetV, start, { v: { n: 3 } }))).toBe('admitted')
+  })
+
+  it('a keyed row the caller holds cannot be changed in place after a step', () => {
+    const row = goodLine('a')
+    const SetTotal = Transition.make({
+      state: Cart,
+      input: B,
+      apply: ({ state, input }) => [Transition.set(state.total, input.b)],
+    })
+    const first = Transition.step(SetTotal, { lines: Keyed.make(Lines, [row]), total: 0 }, { b: 1 })
+    expect(Result.isSuccess(first)).toBe(true)
+    expect(() => {
+      row.qty = -1
+    }).toThrow(TypeError)
+  })
+
+  it('a Set, a Map, an Option and a class instance changed in place are checked again', () => {
+    class Box extends Schema.Class<Box>('Box')({ n: Positive }) {}
+    const State = Schema.Struct({
+      s: Sets.of(Positive),
+      m: Schema.ReadonlyMap(Schema.String, Positive),
+      o: Schema.Option(Schema.Array(Positive)),
+      c: Box,
+      b: Int,
+    })
+    const step = Transition.make({
+      state: State,
+      input: B,
+      apply: ({ state, input }) => [Transition.set(state.b, input.b)],
+    })
+    const fresh = () => ({
+      s: new Set([1]),
+      m: new Map([['a', 1]]),
+      list: [1],
+      box: new Box({ n: 1 }),
+    })
+    const spoils: ReadonlyArray<(held: ReturnType<typeof fresh>) => void> = [
+      held => held.s.add(-1),
+      held => held.m.set('b', -1),
+      held => held.list.push(-1),
+    ]
+    for (const spoil of spoils) {
+      const held = fresh()
+      const start = { s: held.s, m: held.m, o: Option.some(held.list), c: held.box, b: 0 }
+      const first = Transition.step(step, start, { b: 1 })
+      if (Result.isFailure(first)) throw new Error('the first step was refused')
+      spoil(held)
+      expect(Result.isFailure(Transition.step(step, first.success.state, { b: 2 }))).toBe(true)
+    }
+    // A class instance is not frozen by Effect, nor by the step: its change in place is checked.
+    const held = fresh()
+    const first = Transition.step(
+      step,
+      { s: held.s, m: held.m, o: Option.none(), c: held.box, b: 0 },
+      { b: 1 },
+    )
+    if (Result.isFailure(first)) throw new Error('the first step was refused')
+    expect(Reflect.set(held.box, 'n', -1)).toBe(true)
+    expect(Result.isFailure(Transition.step(step, first.success.state, { b: 2 }))).toBe(true)
+  })
+
+  it('a state whose reads differ is never taken as passing', () => {
+    const State = Schema.Struct({ a: Schema.Struct({ n: Positive }), b: Int })
+    const good = { n: 1 }
+    const bad = { n: -1 }
+    let reads = 0
+    const state = new Proxy(
+      { a: good, b: 0 },
+      {
+        get: (target, key, receiver) =>
+          key !== 'a' ? Reflect.get(target, key, receiver) : ++reads === 2 ? good : bad,
+      },
+    )
+    const SetB = Transition.make({
+      state: State,
+      input: B,
+      apply: ({ state: s, input }) => [Transition.set(s.b, input.b)],
+    })
+    const stepped = Transition.step(SetB, state, { b: 1 })
+    expect(reason(stepped)).toBe('the next state is not a value of its Schema at a.n')
+  })
+
+  it('a function a Schema reads is checked wherever it occurs', () => {
+    const Counter = Schema.declare(
+      (u): u is () => number => typeof u === 'function' && Number(Reflect.get(u, 'n')) > 0,
+    )
+    const Split = Schema.Struct({ f: Counter, b: Int })
+    // A filter makes the struct one checked whole.
+    const Whole = Split.check(Schema.makeFilter(() => undefined))
+    for (const State of [Split, Whole]) {
+      const SetB = Transition.make({
+        state: State,
+        input: B,
+        apply: ({ state, input }) => [Transition.set(state.b, input.b)],
+      })
+      const f = Object.assign(() => 0, { n: 1 })
+      const first = Transition.step(SetB, { f, b: 0 }, { b: 1 })
+      if (Result.isFailure(first)) throw new Error('the first step was refused')
+      f.n = -1
+      // A write of the value already there leaves the state it was given.
+      expect(Result.isFailure(Transition.step(SetB, first.success.state, { b: 1 }))).toBe(true)
+    }
+  })
+
+  it('a value that refuses to freeze is not taken as passing again', () => {
+    const State = Schema.Struct({ a: Schema.Struct({ n: Positive }), b: Int })
+    const child = new Proxy({ n: 1 }, { preventExtensions: () => false })
+    const first = { a: child, b: 0 }
+    expect(stepCheckOf(State)(undefined, first)).toEqual(Result.void)
+    expect(Reflect.set(child, 'n', -1)).toBe(true)
+    const next = { a: child, b: 1 }
+    expect(stepCheckOf(State)(first, next)).toEqual(checkerOf(State)(next))
+  })
+
+  it('a state before the step that refuses to freeze is not read for its scalars', () => {
+    const State = Schema.Struct({ n: Positive, b: Int })
+    let reads = 0
+    // Its field reads as passing for the whole check, then as the failing value the step wrote.
+    const before = new Proxy(
+      { n: 1, b: 0 },
+      {
+        preventExtensions: () => false,
+        get: (target, key, receiver) =>
+          key === 'n' && ++reads > 2 ? -1 : Reflect.get(target, key, receiver),
+      },
+    )
+    const after = { n: -1, b: 0 }
+    expect(stepCheckOf(State)(before, after)).toEqual(checkerOf(State)(after))
+  })
+
+  it('a scalar is taken as before only at the position the same length chose', () => {
+    // [Int, ...String[], Int]: the last position is an Int, every other after the first a String.
+    const T = Schema.TupleWithRest(Schema.Tuple([Int]), [Schema.String, Int])
+    const before = [1, 'a', 2]
+    const after = [1, 'a', 2, 3]
+    expect(Result.isFailure(checkerOf(T)(after))).toBe(true)
+    expect(stepCheckOf(T)(before, after)).toEqual(checkerOf(T)(after))
+  })
+
+  it('a field the state before did not hold is read, whatever value it now has', () => {
+    const State = Schema.Struct({ o: Schema.optionalKey(Positive), b: Int })
+    const after = { o: undefined, b: 0 }
+    expect(Result.isFailure(checkerOf(State)(after))).toBe(true)
+    expect(stepCheckOf(State)({ b: 0 }, after)).toEqual(checkerOf(State)(after))
+  })
+
+  it('a required field named as `Object.prototype` names one is not read through the prototype', () => {
+    const Ctor = Schema.Struct({ constructor: Schema.Unknown })
+    expect(Result.isFailure(checkerOf(Ctor)({}))).toBe(true)
+    expect(stepCheckOf(Ctor)({ constructor: 1 }, {})).toEqual(checkerOf(Ctor)({}))
+  })
+
+  it('a keyed row holding a Set the caller changes is checked again', () => {
+    const Row = Schema.Struct({ id: Schema.String, s: Sets.of(Positive) })
+    const Rows = Arr.keyed(Row, each => each.id)
+    const State = Schema.Struct({ rows: Rows, b: Int })
+    const SetS = Transition.make({
+      state: State,
+      input: Schema.Struct({ id: Schema.String, s: Sets.of(Positive) }),
+      apply: ({ state, input }) => [Transition.patch(state.rows, input.id, () => ({ s: input.s }))],
+    })
+    const kept = new Set([1])
+    const first = Transition.step(
+      SetS,
+      {
+        rows: Keyed.make(Rows, [
+          { id: 'a', s: kept },
+          { id: 'b', s: new Set([1]) },
+        ]),
+        b: 0,
+      },
+      { id: 'b', s: new Set([2]) },
+    )
+    if (Result.isFailure(first)) throw new Error('the first step was refused')
+    const again = (id: string) =>
+      Transition.step(SetS, first.success.state, { id, s: new Set([3]) })
+    expect(Result.isSuccess(again('b'))).toBe(true)
+    kept.add(-1)
+    expect(Result.isFailure(again('b'))).toBe(true)
+  })
+
+  it('a new keyed row holding a Set leaves its list checked again', () => {
+    const Row = Schema.Struct({ id: Schema.String, s: Schema.NullOr(Sets.of(Positive)) })
+    const Rows = Arr.keyed(Row, each => each.id)
+    const State = Schema.Struct({ rows: Rows, b: Int })
+    const SetS = Transition.make({
+      state: State,
+      input: Schema.Struct({ id: Schema.String, s: Sets.of(Positive) }),
+      apply: ({ state, input }) => [Transition.patch(state.rows, input.id, () => ({ s: input.s }))],
+    })
+    const SetB = Transition.make({
+      state: State,
+      input: B,
+      apply: ({ state, input }) => [Transition.set(state.b, input.b)],
+    })
+    const start = { rows: Keyed.make(Rows, [{ id: 'a', s: null }]), b: 0 }
+    // The rows a step began from seal: the list is known, so the new row is read by itself.
+    expect(Result.isSuccess(Transition.step(SetB, start, { b: 1 }))).toBe(true)
+    const first = Transition.step(SetS, start, { id: 'a', s: new Set([1]) })
+    if (Result.isFailure(first)) throw new Error('the first step was refused')
+    const held = Option.flatMap(first.success.state.rows.get('a'), row =>
+      Option.fromNullishOr(row.s),
+    )
+    if (Option.isNone(held)) throw new Error('the row holds no set')
+    Reflect.apply(Set.prototype.add, held.value, [-1])
+    expect(Result.isFailure(Transition.step(SetB, first.success.state, { b: 0 }))).toBe(true)
+  })
+
+  it('a read of the next state that throws once leaves the answer to the whole check', () => {
+    const Holder = Schema.Struct({ n: Positive })
+    let throws = true
+    const once = new Proxy(
+      { n: 1 },
+      {
+        getPrototypeOf: target => {
+          if (throws) {
+            throws = false
+            throw new Error('reading the prototype once')
+          }
+          return Object.getPrototypeOf(target)
+        },
+      },
+    )
+    expect(stepCheckOf(Holder)({ n: 2 }, once)).toEqual(Result.void)
   })
 })

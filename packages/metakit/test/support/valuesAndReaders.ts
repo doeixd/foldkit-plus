@@ -444,6 +444,8 @@ export const roles = {
   'sqlStored.ts': 'reader',
   'sqlStoredCompile.ts': 'reader',
   'sqlText.ts': 'reader',
+  // The whole check of a step's next value, read from parts known to pass (rows 229 and 230).
+  'stepCheck.ts': 'value',
   'store.ts': 'reader',
   'storeCheck.ts': 'reader',
   // A stored place as a refusal names it: plain data the step and its readers share.

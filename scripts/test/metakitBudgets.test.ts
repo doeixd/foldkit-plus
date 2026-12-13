@@ -947,6 +947,7 @@ const stepping = ['loweredRules', 'storedPath']
 const wholeChecking = [
   ...stepping,
   'keySelection',
+  'stepCheck',
   'storedPlace',
   'wholeCheck',
   'wholeCheckPath',
@@ -1068,7 +1069,8 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     // 123,341 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     // 133,719 / 405,291 on 2026-12-12, plus 2%: the step's whole check of the state it leaves.
     // 137,290 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
-    ceilings: { rolldown: 137_700, esbuild: 413_400 },
+    // 137,850 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
+    ceilings: { rolldown: 138_300, esbuild: 413_400 },
   },
   counter: {
     source: `import { Schema } from 'effect'
@@ -1132,7 +1134,8 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
     // (in esbuild, of +14,401: `wholeCheck` 4,928, `wholeCheckPath` 1,586, the stage in
     // `transitionStep` 1,813, Effect's parser with its `Cause` and `Exit` about 5,100).
     // 136,141 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
-    ceilings: { rolldown: 136_550, esbuild: 412_200 },
+    // 136,701 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
+    ceilings: { rolldown: 137_150, esbuild: 412_200 },
   },
   cart: {
     source: `import { Schema } from 'effect'
@@ -1209,7 +1212,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     // 136,279 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     // 147,766 / 417,642 on 2026-12-12, plus 2%: the step's whole check of the state it leaves.
     // 151,338 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
-    ceilings: { rolldown: 151_750, esbuild: 426_000 },
+    // 151,899 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
+    ceilings: { rolldown: 152_350, esbuild: 426_000 },
   },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
   // will hand it, so the page holds the step's own code and none of the building.
@@ -1484,7 +1488,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // 411,320 in esbuild on 2026-12-11, plus 1%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
     // 156,532 / 426,250 on 2026-12-12, plus 2%: the step's whole check of the state it leaves.
     // 160,117 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
-    ceilings: { rolldown: 160_550, esbuild: 434_800 },
+    // 160,677 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
+    ceilings: { rolldown: 161_150, esbuild: 434_800 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -1570,7 +1575,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // 164,848 / 484,716 on 2026-12-12, plus 2%: the step's whole check of the state it leaves,
     // with its keyed list walked row by row.
     // 169,787 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
-    ceilings: { rolldown: 170_300, esbuild: 494_500 },
+    // 170,359 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
+    ceilings: { rolldown: 170_900, esbuild: 494_500 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.

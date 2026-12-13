@@ -11,7 +11,7 @@ import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { Origin, Refused, Why, whyOf } from './transitionStep.js'
 import type { WrittenStage } from './transitionShape.js'
-import type { StepCheck } from './wholeCheck.js'
+import type { StepCheck } from './stepCheck.js'
 
 /** A whole check the step keeps, and the place of the state it checks. */
 export interface Owed {

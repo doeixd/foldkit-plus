@@ -28,7 +28,6 @@ import {
   SchemaParser,
 } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { keyedDeclarations, type KeyedDeclared } from './keySelection.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { Segment } from './storedPath.js'
@@ -42,9 +41,9 @@ export type WholeFailure = Data.TaggedEnum<{
 
 export const WholeFailure = /* @__PURE__ */ Data.taggedEnum<WholeFailure>()
 
-type Outcome = Result.Result<void, WholeFailure>
+export type Outcome = Result.Result<void, WholeFailure>
 
-const passed: Outcome = Result.void
+export const passed: Outcome = Result.void
 
 const invalid = (at: ReadonlyArray<Segment>): Outcome => Result.fail(WholeFailure.Invalid({ at }))
 
@@ -76,7 +75,7 @@ const parserOf = (ast: SchemaAST.AST): Parse => {
 }
 
 /** The one parse of `value` under the type-side `ast`, its issue translated to a stored path from `value`. */
-const parse = (ast: SchemaAST.AST, value: unknown): Outcome => {
+export const parse = (ast: SchemaAST.AST, value: unknown): Outcome => {
   const exit = parserOf(ast)(value)
   if (Exit.isSuccess(exit)) return passed
   const reasons = exit.cause.reasons
@@ -181,14 +180,14 @@ const acceptedMember = (
   return Result.succeed(chosen)
 }
 
-const isPlainObject = (value: unknown): value is object => {
+export const isPlainObject = (value: unknown): value is object => {
   if (typeof value !== 'object' || value === null) return false
   const proto = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
 }
 
 /** Whether `owner`'s own `key` is an enumerable data property, as a decoded value's present fields are. */
-const isDataField = (owner: object, key: PropertyKey): boolean => {
+export const isDataField = (owner: object, key: PropertyKey): boolean => {
   const descriptor = Object.getOwnPropertyDescriptor(owner, key)
   return descriptor !== undefined && descriptor.enumerable === true && 'value' in descriptor
 }
@@ -232,7 +231,7 @@ const walkObjects = (ast: SchemaAST.Objects, value: unknown, plain: boolean): Ou
  * Decoded form of `value` under the type-side `ast`, which Effect's parser
  * has accepted it by. A failure's `at` is a stored path from `value`.
  */
-const walk = (ast: SchemaAST.AST, value: unknown): Outcome => {
+export const walk = (ast: SchemaAST.AST, value: unknown): Outcome => {
   const node = unwrap(ast)
   if (SchemaAST.isDeclaration(node)) return walkDeclaration(node, value)
   if (SchemaAST.isObjects(node)) return walkObjects(node, value, true)
@@ -325,7 +324,8 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
 export const wholeCheck = (ast: SchemaAST.AST, value: unknown): Outcome =>
   checkOfType(SchemaAST.toType(ast), value)
 
-const checkOfType = (type: SchemaAST.AST, value: unknown): Outcome => {
+/** The whole check of `value` against an AST already on its type side. */
+export const checkOfType = (type: SchemaAST.AST, value: unknown): Outcome => {
   const parsed = parse(type, value)
   return Result.isFailure(parsed) ? parsed : walk(type, value)
 }
@@ -337,313 +337,6 @@ export type WholeCheck = (value: unknown) => Outcome
 export const checkerOf = (schema: Schema.Top): WholeCheck => {
   const type = SchemaAST.toType(schema.ast)
   return value => checkOfType(type, value)
-}
-
-/**
- * How a node's whole check splits over its parts, so a step checks only the
- * parts it changed (the design in
- * `docs/design/metakit/probes/design-225b-incremental-2026-12-13.md`):
- * - `Fields`, a struct with no checks of its own and no index signatures,
- *   passes where each declared field present passes, with its own keys and
- *   prototype as decoded form needs them;
- * - `Items`, a list or tuple with no checks of its own, passes where each
- *   position passes under the AST its index and the length choose;
- * - `Rows`, a keyed list with no checks of its own whose key every row's
- *   parse keeps, passes where each row passes, its keys distinct by the
- *   list's own making;
- * - `Whole`, every other node, is checked whole.
- */
-type Plan = Data.TaggedEnum<{
-  Whole: { readonly type: SchemaAST.AST }
-  Fields: { readonly fields: ReadonlyMap<PropertyKey, SchemaAST.AST> }
-  Items: { readonly node: SchemaAST.Arrays }
-  Rows: {
-    readonly declared: KeyedDeclared
-    readonly parsed: SchemaAST.AST
-    readonly walked: SchemaAST.AST
-  }
-}>
-
-const Plan = /* @__PURE__ */ Data.taggedEnum<Plan>()
-
-const plans = new WeakMap<SchemaAST.AST, Plan>() // state: one AST's plan, made the first time it is asked (an AST never changes); it dies with the AST
-
-/**
- * Whether a node's parse gives back the value it reads: a scalar or a union
- * of them, checks allowed. No declaration: its callback chooses its output,
- * whatever its annotations say.
- */
-const parsesToItself = (ast: SchemaAST.AST): boolean => {
-  const node = unwrap(ast)
-  if (SchemaAST.isUnion(node)) return node.types.every(parsesToItself)
-  return (
-    SchemaAST.isString(node) ||
-    SchemaAST.isNumber(node) ||
-    SchemaAST.isBoolean(node) ||
-    SchemaAST.isLiteral(node) ||
-    SchemaAST.isTemplateLiteral(node) ||
-    SchemaAST.isEnum(node) ||
-    SchemaAST.isNull(node) ||
-    SchemaAST.isUndefined(node)
-  )
-}
-
-/**
- * A struct's declared fields by the property key a value holds each at (a
- * number name is its text, as `Reflect.ownKeys` gives it); none where two
- * declarations name one key, whose obligations a map would merge.
- */
-const declaredFields = (
-  node: SchemaAST.Objects,
-): Option.Option<ReadonlyMap<PropertyKey, SchemaAST.AST>> => {
-  const fields = new Map<PropertyKey, SchemaAST.AST>()
-  // By index, as Effect's parser reads them: an AST's arrays may iterate otherwise.
-  for (let at = 0; at < node.propertySignatures.length; at++) {
-    const property = node.propertySignatures[at]!
-    const name = typeof property.name === 'number' ? String(property.name) : property.name
-    if (fields.has(name)) return Option.none()
-    fields.set(name, property.type)
-  }
-  return Option.some(fields)
-}
-
-/**
- * A keyed list's plan: `Rows` where `Arr.keyed` made the declaration (found
- * by its parser, which an annotation copied onto another declaration cannot
- * claim) and every field its key reads is a declared field of the row that
- * parses to itself.
- */
-const rowsPlan = (node: SchemaAST.Declaration, list: SchemaAST.Arrays): Plan => {
-  const declared = keyedDeclarations.get(node.run)
-  if (declared === undefined) return Plan.Whole({ type: node })
-  const { structured } = declared
-  const reads: ReadonlyArray<unknown> =
-    structured === undefined
-      ? [declared.field]
-      : Predicate.isObject(structured) && Array.isArray(structured['fields'])
-        ? structured['fields']
-        : []
-  const row = unwrap(node.typeParameters[0]!)
-  const fields = SchemaAST.isObjects(row) ? declaredFields(row) : Option.none()
-  const keyKept =
-    reads.length > 0 &&
-    Option.isSome(fields) &&
-    reads.every(name => {
-      const type = typeof name === 'string' ? fields.value.get(name) : undefined
-      return type !== undefined && parsesToItself(type)
-    })
-  return keyKept && list.elements.length === 0 && list.rest.length === 1
-    ? Plan.Rows({ declared, parsed: node.typeParameters[0]!, walked: list.rest[0]! })
-    : Plan.Whole({ type: node })
-}
-
-const planOf = (ast: SchemaAST.AST): Plan => {
-  const known = plans.get(ast)
-  if (known !== undefined) return known
-  const node = unwrap(ast)
-  const keyed = SchemaAST.isDeclaration(node) ? keyedListOf(node) : Option.none()
-  const fields =
-    SchemaAST.isObjects(node) && node.indexSignatures.length === 0
-      ? declaredFields(node)
-      : Option.none()
-  const made =
-    node.checks !== undefined
-      ? Plan.Whole({ type: node })
-      : Option.isSome(fields)
-        ? Plan.Fields({ fields: fields.value })
-        : SchemaAST.isArrays(node)
-          ? Plan.Items({ node })
-          : SchemaAST.isDeclaration(node) && Option.isSome(keyed)
-            ? rowsPlan(node, keyed.value.list)
-            : Plan.Whole({ type: node })
-  plans.set(ast, made)
-  return made
-}
-
-const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
-
-/**
- * Whether `after` passes the whole check of `ast`, given that `before` passes
- * it: true only where that is shown by checking what differs (false is
- * "unsure", never a refusal). A value that is the same object, or the same
- * scalar, passes as it did; a split node passes where its changed parts do.
- */
-const certifies = (ast: SchemaAST.AST, before: unknown, after: unknown): boolean =>
-  Object.is(before, after) ||
-  Plan.$match(planOf(ast), {
-    Whole: ({ type }) => Result.isSuccess(checkOfType(type, after)),
-    Fields: ({ fields }) => fieldsCertify(fields, before, after),
-    Items: ({ node }) => itemsCertify(node, before, after),
-    Rows: plan => rowsCertify(plan, before, after),
-  })
-
-const fieldsCertify = (
-  fields: ReadonlyMap<PropertyKey, SchemaAST.AST>,
-  before: unknown,
-  after: unknown,
-): boolean => {
-  if (!isObject(before) || !isPlainObject(after)) return false
-  const was = before as Record<PropertyKey, unknown>
-  const now = after as Record<PropertyKey, unknown>
-  // The walk reads of every own key that it is a data property; neither check reads more of a key
-  // the struct does not declare.
-  for (const key of Reflect.ownKeys(after)) if (!isDataField(after, key)) return false
-  // The parse reads a declared field's presence by `in` (by own presence for a name
-  // `Object.prototype` holds), the walk by own presence, then a data property: each read of both,
-  // whatever the own keys listed.
-  for (const [name, type] of fields) {
-    const present = name in after
-    const own = Object.hasOwn(after, name)
-    if (present !== name in before || own !== Object.hasOwn(before, name)) return false
-    if (own && !isDataField(after, name)) return false
-    if ((present || own) && !certifies(type, was[name], now[name])) return false
-  }
-  return true
-}
-
-const itemsCertify = (node: SchemaAST.Arrays, before: unknown, after: unknown): boolean => {
-  if (!Array.isArray(before) || !Array.isArray(after)) return false
-  if (Object.getPrototypeOf(after) !== Array.prototype || after.length !== before.length) {
-    return false
-  }
-  for (let index = 0; index < after.length; index++) {
-    if (!isDataField(after, String(index))) return false
-    if (Object.is(before[index], after[index])) continue
-    const position = positionAst(node, index, after.length)
-    if (Option.isNone(position) || !certifies(position.value, before[index], after[index])) {
-      return false
-    }
-  }
-  return true
-}
-
-const rowsCertify = (
-  plan: Extract<Plan, { readonly _tag: 'Rows' }>,
-  before: unknown,
-  after: unknown,
-): boolean => {
-  if (!isHeldList(after)) return false
-  const { field, structured, rowsSince } = plan.declared
-  if (!after.whole || after.keyField !== field || after.structured !== structured) return false
-  // Read by the declaration's own module, never by a method the value carries.
-  const fresh = rowsSince(after, before)
-  return (
-    Option.isSome(fresh) &&
-    fresh.value.every(row => {
-      const parsed = parse(plan.parsed, row)
-      return Result.isSuccess(parsed) && Result.isSuccess(walk(plan.walked, row))
-    })
-  )
-}
-
-/**
- * Whether the plan of `schema` shows `after` passes its whole check, given
- * that `before` does, without the whole check: what `stepCheckOf` decides
- * by itself, which the differential law counts so it is not met by falling back.
- */
-export const certified = (
-  schema: { readonly ast: SchemaAST.AST },
-  before: unknown,
-  after: unknown,
-): boolean => certifies(SchemaAST.toType(schema.ast), before, after)
-
-const passedUnder = new WeakMap<SchemaAST.AST, WeakSet<object>>() // state: the objects the whole check of a type node has passed, which a later step's certifier starts from; each dies with its value
-
-/** The objects known to pass the whole check of the type node `node`. */
-const passedOf = (node: SchemaAST.AST): WeakSet<object> => {
-  const known = passedUnder.get(node)
-  if (known !== undefined) return known
-  const made = new WeakSet<object>()
-  passedUnder.set(node, made)
-  return made
-}
-
-/**
- * Whether `value` passes the whole check of `ast`, read from what is known
- * to pass where it can: an object the check passed before, or a split node
- * whose parts pass, each part read the same way. A node that does not split,
- * or one whose parts are not all there (an absent field, a missing position),
- * is checked whole. Each object shown to pass is remembered.
- */
-const passes = (ast: SchemaAST.AST, value: unknown): boolean => {
-  const node = unwrap(ast)
-  if (!isObject(value)) return Result.isSuccess(checkOfType(node, value))
-  const known = passedOf(node)
-  if (known.has(value)) return true
-  const shown = Plan.$match(planOf(ast), {
-    Whole: () => Result.isSuccess(checkOfType(node, value)),
-    Fields: ({ fields }) => fieldsPass(fields, value) ?? Result.isSuccess(checkOfType(node, value)),
-    Items: ({ node: list }) => itemsPass(list, value) ?? Result.isSuccess(checkOfType(node, value)),
-    Rows: () => Result.isSuccess(checkOfType(node, value)),
-  })
-  if (shown) known.add(value)
-  return shown
-}
-
-/**
- * A struct's whole check from its fields' (L1 of the design, with every
- * declared field present both ways, so no rule for an absent one is read);
- * undefined where a field is absent either way, or the value is no plain object.
- */
-const fieldsPass = (
-  fields: ReadonlyMap<PropertyKey, SchemaAST.AST>,
-  value: object,
-): boolean | undefined => {
-  if (!isPlainObject(value)) return undefined
-  for (const key of Reflect.ownKeys(value)) if (!isDataField(value, key)) return false
-  const record = value as Record<PropertyKey, unknown>
-  for (const [name, type] of fields) {
-    if (!(name in value) || !Object.hasOwn(value, name)) return undefined
-    if (!isDataField(value, name) || !passes(type, record[name])) return false
-  }
-  return true
-}
-
-/** A list's whole check from its positions' (L2), where it holds each position its AST requires; undefined otherwise. */
-const itemsPass = (node: SchemaAST.Arrays, value: object): boolean | undefined => {
-  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return undefined
-  if (value.length < node.elements.length) return undefined
-  for (let index = 0; index < value.length; index++) {
-    const position = positionAst(node, index, value.length)
-    if (Option.isNone(position)) return undefined
-    if (!isDataField(value, String(index)) || !passes(position.value, value[index])) return false
-  }
-  return true
-}
-
-/**
- * The whole check of `after`, the value a step leaves at an owner's place,
- * where `before` is the value there before the step: it answers as
- * `checkerOf`'s check of `after`, and checks only what differs where
- * `before` is known to pass (it passed before, or passes now).
- */
-export type StepCheck = (before: unknown, after: unknown) => Outcome
-
-/** `schema`'s whole check of a step's next value, its plan made here, where the transition is assembled. */
-export const stepCheckOf = (schema: Schema.Top): StepCheck => {
-  const type = SchemaAST.toType(schema.ast)
-  const plan = planOf(type)
-  if (plan._tag === 'Whole') return (_, after) => checkOfType(type, after)
-  const known = passedOf(unwrap(type))
-  // The checks of `before` and of the parts that differ are a shortcut the step need not take:
-  // where one throws (a getter, a defect), the step answers as the whole check of `after` does.
-  const shortcut = (before: object, after: object): boolean => {
-    try {
-      return passes(type, before) && certifies(type, before, after)
-    } catch {
-      return false
-    }
-  }
-  return (before, after) => {
-    if (!isObject(after)) return checkOfType(type, after)
-    if (isObject(before) && shortcut(before, after)) {
-      known.add(after)
-      return passed
-    }
-    const outcome = checkOfType(type, after)
-    if (Result.isSuccess(outcome)) known.add(after)
-    return outcome
-  }
 }
 
 /**

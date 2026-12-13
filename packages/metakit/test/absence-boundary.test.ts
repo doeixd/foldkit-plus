@@ -513,7 +513,7 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'lists the members a union checks other than undefined',
     ),
   },
-  'wholeCheck.ts': {
+  'stepCheck.ts': {
     'SchemaAST.isNull': nullNode(
       1,
       'names a null leaf among the scalar nodes whose parse gives back the value it reads',
