@@ -160,6 +160,7 @@ export const roles = {
   'forOrigin.ts': 'value',
   'graph.ts': 'reader',
   'graph/match.ts': 'reader',
+  'graph/projection.ts': 'reader',
   'graph/prune.ts': 'reader',
   'graph/reachable.ts': 'reader',
   'graph/readiness.ts': 'reader',

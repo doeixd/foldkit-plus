@@ -5,6 +5,10 @@ const readers = ['packages/metakit/test/written-readers.test.ts']
 const sql = ['packages/metakit/test/sql-refusal-kept.test.ts']
 const observed = ['packages/metakit/test/observed-domain.test.ts']
 const domain = '../src/transitionObserveDomain.ts'
+const projection = [
+  'packages/metakit/test/resume-projection.test.ts',
+  'packages/metakit/test/resume.test.ts',
+]
 
 export default [
   {
@@ -241,5 +245,38 @@ export default [
       },
     ],
     tests: observed,
+  },
+  {
+    name: 'a resumed page steps by the state Schema, not what it holds',
+    edits: [
+      {
+        file: '../src/graph/resume.ts',
+        find: 'stateSchema: Option.some(plan.schema as Schema.Codec<State, unknown, unknown, unknown>),',
+        replace: 'stateSchema: transition.stateSchema,',
+      },
+    ],
+    tests: projection,
+  },
+  {
+    name: 'a projection cuts a node that checks across its parts',
+    edits: [
+      {
+        file: '../src/graph/projection.ts',
+        find: '          if (Option.isNone(struct)) return path.slice(0, depth)',
+        replace: '          if (Option.isNone(struct)) return path',
+      },
+    ],
+    tests: projection,
+  },
+  {
+    name: 'a filtered struct is cut',
+    edits: [
+      {
+        file: '../src/graph/projection.ts',
+        find: '    (node.checks ?? []).length === 0',
+        replace: '    true',
+      },
+    ],
+    tests: projection,
   },
 ]

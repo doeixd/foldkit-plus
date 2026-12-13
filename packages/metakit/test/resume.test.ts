@@ -6,7 +6,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import * as Policy from '@doeixd/metakit/policy'
 import * as Relation from '@doeixd/metakit/relation'
 import { relatedSegment } from '../src/node.js'
-import { resume } from '../src/graph/resume.js'
+import { holding, resume } from '../src/graph/resume.js'
 import { project } from '../src/graph/slice.js'
 import { evalNode } from '../src/ops/eval.js'
 import { prepareObserved } from '../src/transitionObservePrepare.js'
@@ -320,9 +320,9 @@ it('covers every keyed walk and resumes every suffix with the same outcomes and 
             input,
           )
           const expected = Machine.stepObserved(Change, full, input)
-          // The page holds a projection, which is no value of State: it steps with no whole
-          // check (W12 item 66), the full step above holding the state whole.
-          const actual = step(unchecked(Change), local, input)
+          // The page holds a projection, which is no value of State: it steps bound to the
+          // projection's own Schema, which the Written stage checks.
+          const actual = step(holding(Change, plan), local, input)
           if (Result.isFailure(expected)) {
             refused++
             expect(Result.isFailure(actual) && actual.failure.why).toEqual(expected.failure.why)

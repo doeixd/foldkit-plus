@@ -1,5 +1,5 @@
 /** Server-only planning over trusted definitions and a decoded state at one cut. */
-import { Data, Option, Result } from 'effect'
+import { Data, Option, Result, type Schema } from 'effect'
 import * as Expr from '../expr.js'
 import { ofState, readPaths, readsAt, Root, writePaths } from '../footprint.js'
 import { analyze } from '../graph.js'
@@ -11,6 +11,7 @@ import type { Policy, PolicyEnv, RuleOf } from '../policy.js'
 import { allow } from '../policyRun.js'
 import * as Transition from '../transition.js'
 import { minimizePaths, pathsOverlap } from './match.js'
+import { checkUnits, projectSchema } from './projection.js'
 import { reachable, type Arms, type Sources } from './reachable.js'
 import { contains, project, storagePaths, type Paths, type Segments } from './slice.js'
 
@@ -36,6 +37,8 @@ interface ResumePlan<S> {
   readonly arms: ReadonlyArray<ArmSlice>
   readonly paths: Paths
   readonly state: unknown
+  /** The Schema of `state`: the machine's state Schema cut to `paths` (`projectSchema`). */
+  readonly schema: Schema.Top
   readonly bindings: Readonly<Record<string, Expr.Specialized<S, unknown>>>
 }
 
@@ -143,7 +146,11 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
   }
   const denied = (paths: Paths) =>
     paths.find(path => !permitted.some(grant => contains(grant, path)))
-  const storage = storagePaths(machine.stateSchema, state)
+  // A unit of storage is also a unit of checking: the page holds whole each node whose check
+  // reads across its parts, so the Schema of what it holds checks what the state Schema does.
+  const units = checkUnits(machine.stateSchema)
+  const stored = storagePaths(machine.stateSchema, state)
+  const storage = (reads: Paths): Paths => units(stored(reads))
   const reach = reachable(machine, state, options)
   const paths: Array<Segments> = []
   for (const gate of Option.toArray(reach.gate)) {
@@ -204,6 +211,36 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
     arms,
     paths: kept,
     state: project(state, kept),
+    schema: projectSchema(machine.stateSchema, kept),
     bindings: Object.fromEntries([...live].map(([id, binding]) => [id, binding.value])),
   })
 }
+
+/** `paths` under `at`, relative to it: `[]` for a path that holds `at` whole. */
+const under = (paths: Paths, at: Segments): Paths =>
+  paths.flatMap(path => {
+    if (contains(path, at)) return [[]]
+    return contains(at, path) ? [path.slice(at.length)] : []
+  })
+
+/**
+ * `transition` as a page steps it on a plan's `state`: bound to the plan's
+ * `schema`, and each Schema it carries cut to the paths under its place (a
+ * place the page holds nothing of owes nothing), so its `Written` stage
+ * checks what the page holds, not the whole state it does not.
+ */
+export const holding = <State, Input, Emit, Supplied>(
+  transition: Transition.Transition<State, Input, Emit, Supplied>,
+  plan: Pick<ResumePlan<State>, 'paths' | 'schema'>,
+): Transition.Transition<State, Input, Emit, Supplied> =>
+  Transition.assemble<State, Input, Emit, Supplied>({
+    ...transition,
+    // cast: the page's state is the projection, whose Schema this is; its type is the state's subset
+    stateSchema: Option.some(plan.schema as Schema.Codec<State, unknown, unknown, unknown>),
+    carried: transition.carried.flatMap(({ schema, at }) => {
+      const paths = under(plan.paths, at)
+      return paths.length === 0
+        ? []
+        : [{ schema: projectSchema(schema, checkUnits(schema)(paths)), at }]
+    }),
+  })
