@@ -15,6 +15,7 @@ import { inOp } from './ops/eq.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
 import { isNullOp } from './ops/optOps.js'
 import { gteOp, gtOp, lteOp, ltOp } from './ops/ord.js'
+import { mayHoldNul } from './passes/shape.js'
 import { numberShape } from './passes/shapeSchema.js'
 import { admits, Check, portableCheck, Rule, type PortableCheck } from './valueCheck.js'
 import { recordFields } from './ops/rec.js'
@@ -698,13 +699,18 @@ const allOf = (conditions: ReadonlyArray<Node.Node>): Node.Node =>
 /**
  * What a column's check asks of the term written to it: `conditions` that
  * must all be true, and whether the term must be a safe integer where its
- * shape does not show one (`integer`, stated in SQL by the screen, true of
- * null).
+ * shape does not show one (`integer`), and whether it must hold no NUL where
+ * its shape does not show that (`noNul`): each stated in SQL by the screen,
+ * true of null.
  */
 interface Fit {
   readonly conditions: ReadonlyArray<Node.Node>
   readonly integer: boolean
+  readonly noNul: boolean
 }
+
+/** A fit that asks nothing of the term. */
+const fitsWhole: Fit = { conditions: [], integer: false, noNul: false }
 
 /**
  * The fit of a column that also takes null, which a column of an `Option`
@@ -719,27 +725,28 @@ const orNull = (
   Option.map(value(true), fit =>
     held || fit.conditions.length === 0
       ? fit
-      : { conditions: [call(orOp, isNullNode(term), allOf(fit.conditions))], integer: fit.integer },
+      : { ...fit, conditions: [call(orOp, isNullNode(term), allOf(fit.conditions))] },
   )
 
 /**
  * What a column's portable check asks of `term`, written to it (`Fit`): a
  * literal domain, a number's bounds and kind, a text's kind, and that it is
- * not null unless `held` says it never is. None where SQL cannot state the
- * check exactly: a text rule (a length counts UTF-16 units, which SQL does
- * not), a finite rule of a term whose shape does not show it, a struct, a
- * list, a set, or a union of more than literals and one other member.
+ * not null unless `held` says it never is, and that a text holds no NUL
+ * (`Text.schema`). None where SQL cannot state the check exactly: a text's
+ * length or pattern (a length counts UTF-16 units, which SQLite cannot), a
+ * finite rule of a term whose shape does not show it, a struct, a list, a
+ * set, or a union of more than literals and one other member.
  */
 const fitOf = (check: PortableCheck, term: Node.Node, held: boolean): Option.Option<Fit> => {
   const notNull = held ? [] : [call(notOp, isNullNode(term))]
   return Check.$match(check, {
-    Anything: () => Option.some({ conditions: [], integer: false }),
+    Anything: () => Option.some(fitsWhole),
     Literals: ({ values }) => {
       const present = values.filter(value => value !== null && value !== undefined)
       const among = present.length === 0 ? lit(false) : call(inOp, term, lit(present))
       return Option.some({
+        ...fitsWhole,
         conditions: [values.includes(null) && !held ? call(orOp, isNullNode(term), among) : among],
-        integer: false,
       })
     },
     Number: ({ rules }) => {
@@ -768,11 +775,18 @@ const fitOf = (check: PortableCheck, term: Node.Node, held: boolean): Option.Opt
         bounds => ({
           conditions: [...notNull, ...bounds],
           integer: int && !isAlwaysInteger(term),
+          noNul: false,
         }),
       )
     },
     Text: ({ rules }) =>
-      rules.length === 0 ? Option.some({ conditions: notNull, integer: false }) : Option.none(),
+      rules.every(Rule.$is('NoNul'))
+        ? Option.some({
+            conditions: notNull,
+            integer: false,
+            noNul: rules.length > 0 && mayHoldNul(term),
+          })
+        : Option.none(),
     Union: ({ members }) => {
       const literals = members.filter(Check.$is('Literals'))
       const values = literals.flatMap(member => member.values)
@@ -796,17 +810,43 @@ const heldCheck = (check: PortableCheck): PortableCheck =>
   Check.$is('Option')(check) ? heldCheck(check.value) : check
 
 /**
- * Whether a literal `term` fits `check`, decided here: none where it is not
- * one plain value (null, a record), whose fit SQL states.
+ * Whether a check admits a value as its plain JavaScript form: nothing in it
+ * is held otherwise (an `Option`, a set, a keyed list).
  */
-const literalFits = (check: PortableCheck, term: Node.Node): Option.Option<boolean> =>
-  Node.$is('Lit')(term) &&
-  (typeof term.value === 'string' ||
-    typeof term.value === 'number' ||
-    typeof term.value === 'boolean' ||
-    typeof term.value === 'bigint')
-    ? Option.some(admits(heldCheck(check), term.value))
+const heldPlainly = (check: PortableCheck): boolean =>
+  Check.$match(check, {
+    Anything: () => true,
+    Literals: () => true,
+    Number: () => true,
+    Text: () => true,
+    Struct: ({ fields }) => fields.every(field => heldPlainly(field.check)),
+    List: ({ keyed, elements, rest }) =>
+      keyed === undefined &&
+      elements.every(element => heldPlainly(element.check)) &&
+      rest.every(heldPlainly),
+    Union: ({ members }) => members.every(heldPlainly),
+    Option: () => false,
+    Set: () => false,
+    Tested: () => false,
+  })
+
+/**
+ * Whether a literal `term` fits `check`, decided here: a plain value, or a
+ * list whose check holds each element plainly, which the column holds as
+ * written. None where it is null or a record, whose fit SQL states.
+ */
+const literalFits = (check: PortableCheck, term: Node.Node): Option.Option<boolean> => {
+  if (!Node.$is('Lit')(term)) return Option.none()
+  const own = heldCheck(check)
+  const { value } = term
+  return typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    typeof value === 'bigint' ||
+    (Array.isArray(value) && heldPlainly(own))
+    ? Option.some(admits(own, value))
     : Option.none()
+}
 
 /** `ast` with its suspensions followed and its encoding dropped: the type a value of it holds. */
 const typeOf = (ast: SchemaAST.AST): SchemaAST.AST => {
@@ -884,7 +924,9 @@ const fitsByOwn = (
       own => {
         const asked = new Set(own.conditions.map(Node.key))
         return (
-          fit.conditions.every(each => asked.has(Node.key(each))) && (!fit.integer || own.integer)
+          fit.conditions.every(each => asked.has(Node.key(each))) &&
+          (!fit.integer || own.integer) &&
+          (!fit.noNul || own.noNul)
         )
       },
     ),
@@ -930,11 +972,11 @@ const owedAt = (
 ): Option.Option<Fit> => {
   const decided = literalFits(check, term)
   if (Option.isSome(decided)) {
-    return Option.some({ conditions: decided.value ? [] : [lit(false)], integer: false })
+    return Option.some(decided.value ? fitsWhole : { ...fitsWhole, conditions: [lit(false)] })
   }
   const held = neverNull(term, root, prefix)
   return Option.map(fitOf(check, term, held), fit =>
-    fitsByOwn(term, fit, held, root, prefix) ? { conditions: [], integer: false } : fit,
+    fitsByOwn(term, fit, held, root, prefix) ? fitsWhole : fit,
   )
 }
 
@@ -1015,6 +1057,15 @@ const heldRecord = (term: Node.Node): HeldRecord =>
 
 type HeldRecord = 'some' | 'none' | 'unknown'
 
+/** What the state a write leaves owes its Schema: conditions held true, and SQL stated apart, true where it holds. */
+interface Owed {
+  readonly conditions: ReadonlyArray<Node.Node>
+  readonly pieces: ReadonlyArray<Sql>
+}
+
+const noneOwed: Owed = { conditions: [], pieces: [] }
+const isNoneOwed = (owed: Owed): boolean => owed.conditions.length + owed.pieces.length === 0
+
 /** A column the update writes: its place, the term written there, and the whole record write it is part of, if any. */
 interface WrittenColumn {
   readonly at: ReadonlyArray<string>
@@ -1031,7 +1082,8 @@ interface WrittenColumn {
  * - Each written column's term fits the column's own check (`owedAt`); a
  *   column of a whole record written null holds no value, so it owes nothing
  *   where the record may hold none, and the record is held not null where
- *   it may not.
+ *   it may not. A record a condition chooses owes, on each row, what the
+ *   record it chooses there owes (`recordOwes`).
  * - Every other rule the Schema states (`Expr.rulesOfExact`) that reads a
  *   written column is held, with every written column's term put for its
  *   column at once. A rule at a written column is one of that column's
@@ -1101,48 +1153,146 @@ const writtenScreen = (
     )
     if (above !== undefined) return declined(above.at, `the check ${check.describe} above it`)
   }
-  const conditions: Array<Node.Node> = []
-  const integers: Array<Sql> = []
-  for (const column of written) {
-    // A whole record written null holds no value at its columns, which then owe nothing.
-    const holder = Option.map(column.under, under => heldRecord(under.term))
-    if (Option.exists(holder, held => held === 'none')) {
-      const under = Option.getOrThrow(column.under)
-      if (
-        Option.exists(singleAstAt(root, under.at), each => absenceOf(each).nullWrite === 'refused')
-      ) {
-        return declined(under.at, 'a null written to a record that takes none')
-      }
-      continue
-    }
-    if (Option.exists(holder, held => held === 'unknown')) {
-      return declined(column.at, 'the check of a column of a record a condition chooses')
-    }
-    // A column of a record written whole owes its variant's check of it, and nothing where the
-    // variant has no such field: the record holds none there, which its check ignores.
-    let owner: SchemaAST.AST = schema.ast
-    let at = column.at
-    if (Option.isSome(column.under)) {
-      const under = column.under.value
-      const member = Option.flatMap(singleAstAt(root, under.at), place =>
-        recordMember(place, under.term),
-      )
-      if (Option.isNone(member)) {
-        return declined(under.at, 'which variant the record written whole holds')
-      }
-      at = column.at.slice(under.at.length)
-      if (!member.value.propertySignatures.some(field => field.name === at[0])) continue
-      if (at.length > 1 && !reachedThrough(member.value, at)) {
-        return declined(column.at, 'the check of a column of a record nested in one written whole')
-      }
-      owner = member.value
-    }
+  /** What `column`, holding `term`, owes the check of `owner` at `at`: conditions, and SQL stated apart. */
+  const owes = (
+    owner: SchemaAST.AST,
+    at: ReadonlyArray<string>,
+    column: WrittenColumn,
+    term: Node.Node,
+  ): Result.Result<Owed, LowerUnsupportedError> => {
     const fit = Option.flatMap(columnCheck(owner, at), check =>
-      owedAt(check, column.term, schema.ast, prefix),
+      owedAt(check, term, schema.ast, prefix),
     )
     if (Option.isNone(fit)) return declined(column.at, 'the check of its Schema')
-    conditions.push(...fit.value.conditions)
-    if (fit.value.integer) integers.push(column.sql)
+    const value = column.sql
+    return Result.succeed({
+      conditions: fit.value.conditions,
+      pieces: [
+        // `Schema.Int` is a safe integer: a whole number within ±(2^53−1), as `Number.isSafeInteger`.
+        ...(fit.value.integer
+          ? [
+              q`((${value}) IS NULL OR ((${value}) = ROUND(${value}) AND ABS(${value}) <= ${textPiece(String(Number.MAX_SAFE_INTEGER))}))`,
+            ]
+          : []),
+        // Postgres text cannot hold a NUL (a parameter holding one is an error), so only SQLite states it.
+        ...(fit.value.noNul && options.dialect === 'sqlite'
+          ? [q`((${value}) IS NULL OR instr(${value}, char(0)) = 0)`]
+          : []),
+      ],
+    })
+  }
+  /** `owed` as SQL, each piece true where it holds: its conditions held, then the pieces stated apart. */
+  const stated = (owed: Owed): Result.Result<ReadonlyArray<Sql>, LowerUnsupportedError> => {
+    const lowered: Array<Sql> = []
+    for (const condition of settled(owed.conditions)) {
+      const each = lowerPredicate(condition, { ...options, check: true }, 'the state check')
+      if (Result.isFailure(each)) return Result.fail(each.failure)
+      lowered.push(each.success)
+    }
+    return Result.succeed([...lowered, ...owed.pieces])
+  }
+  const allStated = (owed: Owed): Result.Result<Sql, LowerUnsupportedError> =>
+    Result.map(stated(owed), each => (each.length === 0 ? q`TRUE` : joined(each, ' AND ')))
+  /**
+   * What the columns under a record written whole at `at` owe, the record
+   * being `record`: a literal or `Rec.make` owes its variant's check of each
+   * column, and nothing where the variant has no such field (the record holds
+   * none there, which its check ignores); a null owes nothing where the place
+   * takes one; a condition owes what the record it chooses does, and a null
+   * condition writes no record (`ifArm`).
+   */
+  const recordOwes = (
+    record: Node.Node,
+    at: ReadonlyArray<string>,
+    columns: ReadonlyArray<WrittenColumn>,
+    chosen = false,
+  ): Result.Result<Owed, LowerUnsupportedError> => {
+    const refusesNull = Option.exists(
+      singleAstAt(root, at),
+      each => absenceOf(each).nullWrite === 'refused',
+    )
+    if (Node.$is('If')(record)) {
+      const arms = Result.all([
+        recordOwes(record.then, at, columns, true),
+        recordOwes(record.otherwise, at, columns, true),
+      ])
+      if (Result.isFailure(arms)) return Result.fail(arms.failure)
+      const [then, otherwise] = arms.success
+      if (!refusesNull && [then, otherwise].every(isNoneOwed)) return Result.succeed(noneOwed)
+      const sql = Result.all([
+        lowerPredicate(record.cond, { ...options, check: true }, 'the state check'),
+        allStated(then),
+        allStated(otherwise),
+      ])
+      if (Result.isFailure(sql)) return Result.fail(sql.failure)
+      const [cond, kept, other] = sql.success
+      const none = refusesNull ? q`FALSE` : q`TRUE`
+      return Result.succeed({
+        conditions: [],
+        pieces: [
+          q`(CASE WHEN (${cond}) IS TRUE THEN (${kept}) WHEN (${cond}) IS FALSE THEN (${other}) ELSE ${none} END)`,
+        ],
+      })
+    }
+    switch (heldRecord(record)) {
+      case 'none':
+        // The arm of a condition that writes null where none is taken leaves a state the step refuses.
+        if (!refusesNull) return Result.succeed(noneOwed)
+        return chosen
+          ? Result.succeed({ conditions: [lit(false)], pieces: [] })
+          : declined(at, 'a null written to a record that takes none')
+      case 'unknown':
+        return declined(columns[0]!.at, 'the check of a column of a record a condition chooses')
+      case 'some':
+        break
+    }
+    const member = Option.flatMap(singleAstAt(root, at), place => recordMember(place, record))
+    if (Option.isNone(member)) return declined(at, 'which variant the record written whole holds')
+    const owed: Array<Owed> = []
+    for (const column of columns) {
+      const rel = column.at.slice(at.length)
+      if (!member.value.propertySignatures.some(field => field.name === rel[0])) continue
+      if (rel.length > 1 && !reachedThrough(member.value, rel)) {
+        return declined(column.at, 'the check of a column of a record nested in one written whole')
+      }
+      const part = columnOf(record, rel, at)
+      if (Result.isFailure(part)) return declined(column.at, 'a field of the record written whole')
+      const each = owes(member.value, rel, column, withSchemaAst(part.success, schema.ast, prefix))
+      if (Result.isFailure(each)) return each
+      owed.push(each.success)
+    }
+    return Result.succeed({
+      conditions: owed.flatMap(each => each.conditions),
+      pieces: owed.flatMap(each => each.pieces),
+    })
+  }
+  const conditions: Array<Node.Node> = []
+  const pieces: Array<Sql> = []
+  for (const column of written) {
+    if (Option.isSome(column.under)) continue
+    const each = owes(schema.ast, column.at, column, column.term)
+    if (Result.isFailure(each)) return Result.fail(each.failure)
+    conditions.push(...each.success.conditions)
+    pieces.push(...each.success.pieces)
+  }
+  // Each record written whole, once, with the columns under it.
+  const records = new Map<
+    string,
+    { at: ReadonlyArray<string>; term: Node.Node; columns: Array<WrittenColumn> }
+  >()
+  for (const column of written) {
+    if (Option.isNone(column.under)) continue
+    const { at, term } = column.under.value
+    const key = Path.format(at)
+    const record = records.get(key) ?? { at, term, columns: [] }
+    record.columns.push(column)
+    records.set(key, record)
+  }
+  for (const { at, term, columns } of records.values()) {
+    const each = recordOwes(term, at, columns)
+    if (Result.isFailure(each)) return Result.fail(each.failure)
+    conditions.push(...each.success.conditions)
+    pieces.push(...each.success.pieces)
   }
   for (const rule of rules) {
     if (written.some(column => same(column.at, rule.at))) continue
@@ -1166,19 +1316,9 @@ const writtenScreen = (
     if (Option.isSome(through)) return declined(through.value, 'a rule that reads past it')
     if (reads) conditions.push(withSchemaAst(substituted, schema.ast, prefix))
   }
-  const lowered: Array<Sql> = []
-  for (const condition of settled(conditions)) {
-    const each = lowerPredicate(condition, { ...options, check: true }, 'the state check')
-    if (Result.isFailure(each)) return each
-    lowered.push(each.success)
-  }
-  // `Schema.Int` is a safe integer: a whole number within ±(2^53−1), as `Number.isSafeInteger`.
-  for (const value of integers) {
-    lowered.push(
-      q`((${value}) IS NULL OR ((${value}) = ROUND(${value}) AND ABS(${value}) <= ${textPiece(String(Number.MAX_SAFE_INTEGER))}))`,
-    )
-  }
-  return Result.succeed(lowered.length === 0 ? [] : q`NOT ((${joined(lowered, ' AND ')}) IS TRUE)`)
+  return Result.map(stated({ conditions, pieces }), lowered =>
+    lowered.length === 0 ? [] : q`NOT ((${joined(lowered, ' AND ')}) IS TRUE)`,
+  )
 }
 
 const lowerStep = <State, Input, Emit, Supplied, InputServices>(
