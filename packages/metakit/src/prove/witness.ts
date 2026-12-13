@@ -12,9 +12,23 @@ import { evaluateStep } from '../transitionRun.js'
 import type { Lowered, Z3 } from './lower.js'
 import type { PathInfo, Shape } from './shape.js'
 
-/** A value for a path the solver holds no more of than a token: empty, where empty is valid. */
-const placeholder = (ast: SchemaAST.AST): Option.Option<unknown> => {
-  if (SchemaAST.isArrays(ast)) return Option.some([])
+/** The most elements a witness list of a measured count is built with. */
+const MAX_WITNESS_LIST_LENGTH = 1_024
+
+/**
+ * A value for a path the solver holds no more of than a token: empty, where empty is valid.
+ * A list holds a placeholder at each position its Schema requires and, where it has one rest,
+ * as many more as the solver's `count` of it.
+ */
+const placeholder = (ast: SchemaAST.AST, count = 0): Option.Option<unknown> => {
+  if (SchemaAST.isArrays(ast)) {
+    const required = ast.elements.filter(element => !SchemaAST.isOptional(element)).length
+    const length = ast.rest.length === 1 ? Math.max(count, required) : required
+    if (length > MAX_WITNESS_LIST_LENGTH) return Option.none()
+    return Option.all(
+      Array.from({ length }, (_, index) => placeholder(ast.elements[index] ?? ast.rest[0]!)),
+    )
+  }
   if (SchemaAST.isObjects(ast)) return Option.some({})
   if (SchemaAST.isString(ast)) return Option.some('')
   if (SchemaAST.isNumber(ast)) return Option.some(0)
@@ -180,8 +194,14 @@ export const readModel = (
       }
       case 'struct':
         return Option.some({})
-      case 'other':
-        return heldAs(info, placeholder(info.ast))
+      case 'other': {
+        // A list the solver counts (`arr.count`, or a write's index read against it) is that long.
+        const count = lengths.get(
+          `arrCount:${Node.key(Node.Path({ segments: info.segments, ast: Option.none() }))}`,
+        )
+        const measured = count === undefined ? 0 : Number(model.eval(count, true).toString())
+        return heldAs(info, placeholder(info.ast, measured))
+      }
     }
   }
 

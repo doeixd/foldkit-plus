@@ -5,6 +5,7 @@ import * as Node from '../node.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { inOp, isOp } from '../ops/eq.js'
 import { coalesceOp } from '../ops/optOps.js'
+import { countOp } from '../ops/arrOps.js'
 import { isPortableRead } from '../ops/kind.js'
 import { present } from '../schemaAdmits.js'
 import { numericKindOfId, readTextCheck, TextCheck } from '../schemaNumericChecks.js'
@@ -15,7 +16,7 @@ import * as Path from '../path.js'
 import { takesExactly } from '../variantWrite.js'
 import { LowerUnsupportedError } from '../passes/error.js'
 import { readName, unsupported } from './lower.js'
-import { sayable, writtenKind } from './fitsKinds.js'
+import { refusesKind, sayable, writtenKind } from './fitsKinds.js'
 import { patchFits, type FieldFits } from './patchRows.js'
 import { shapeOf, type NullWrite, type PathInfo, type Shape } from './shape.js'
 
@@ -108,21 +109,11 @@ const onlyLengthChecks = (checks: ReadonlyArray<SchemaAST.Check<unknown>> | unde
   })
 
 /**
- * What a list Schema with a check at some depth (`admitsEveryValue` false)
- * asks of a written value, as goals: the solver models a list by its count
- * and members, never by what its elements' Schema checks. A literal is asked
- * of the Schema; a copy of a field of the same Schema fits; an element put
- * in by `append` or `include` is asked what that element's own field would
- * be, and taken out by `exclude` asks nothing, each over a list that fits; a patch
- * asks each row it rewrites to meet its row's Schema (`patchFits`). A length
- * bound or a keyed list's key on the list itself is no goal here: the state's rules
- * say the first and the step keeps the second. Any other check on the list, or other
- * write, leaves the proof undecided.
- */
-/**
  * What an element written into a list asks of its value, as goals: nothing
  * for a copy of a field of the element's own Schema, as a copy of the list
- * asks nothing; otherwise what that element's own field would ask.
+ * asks nothing; that it is null where it is of a kind the element's Schema
+ * holds none of (text written where a tuple's position is a number); otherwise
+ * what that element's own field would ask.
  */
 const elementFits = (
   elementAst: SchemaAST.AST,
@@ -133,15 +124,33 @@ const elementFits = (
     return []
   }
   const elementInfo = shapeOf([[[], Schema.make(elementAst)]]).paths.get(Path.format([]))!
+  const kind = writtenKind(element, shape)
+  // A value of a kind the element's Schema holds none of fits it only as null.
+  if (Option.exists(kind, kind => refusesKind(elementAst, kind))) {
+    return guardNull(elementInfo, element, shape, [lit(false)])
+  }
   // As for a union's member: a scalar's goals say its bounds, not that it is an integer or finite.
   const said =
     present(elementAst).some(SchemaAST.isArrays) ||
     (elementInfo.literals.length > 0 && elementInfo.sort !== 'other') ||
-    Option.exists(writtenKind(element, shape), kind => sayable(elementAst, kind, element))
+    Option.exists(kind, kind => sayable(elementAst, kind, element))
   if (!said) throw listUndecided()
   return writtenFits(elementInfo, element, shape)
 }
 
+/**
+ * What a list Schema with a check at some depth (`admitsEveryValue` false)
+ * asks of a written value, as goals: the solver models a list by its count
+ * and members, never by what its elements' Schema checks. A literal is asked
+ * of the Schema; a copy of a field of the same Schema fits; an element written
+ * by `with` is asked what each position its index may name would ask; one put
+ * in by `append` (past a tuple's fixed positions, into its rest) or `include` is
+ * asked what that element's own field would be, and taken out by `exclude` asks
+ * nothing, each over a list that fits; a patch asks each row it rewrites to meet
+ * its row's Schema (`patchFits`). A length bound or a keyed list's key on the list
+ * itself is no goal here: the state's rules say the first and the step keeps the
+ * second. Any other check on the list, or other write, leaves the proof undecided.
+ */
 const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyArray<Node.Node> => {
   const undecided = listUndecided
   const [list] = present(ast)
@@ -166,13 +175,23 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
         }
         // Each position the index may name asks the value to fit that position's Schema; an
         // index naming none (or null) refuses the step or writes no list, which asks nothing here.
+        // A rest position is named only below the list's count, so a refutation is a list that
+        // holds the position written.
         const named: ReadonlyArray<readonly [SchemaAST.AST, Node.Node]> = [
           ...list.elements.map((position, at) => [position, call(isOp, index, lit(at))] as const),
           ...list.rest.map(
             rest =>
               [
                 rest,
-                call(coalesceOp, call(gteOp, index, lit(list.elements.length)), lit(false)),
+                call(
+                  coalesceOp,
+                  call(
+                    andOp,
+                    call(gteOp, index, lit(list.elements.length)),
+                    call(ltOp, index, call(countOp, base)),
+                  ),
+                  lit(false),
+                ),
               ] as const,
           ),
         ]
@@ -185,12 +204,19 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
       }
       const [base, element] = args
       const added = op.id === 'arr.append' || op.id === 'arr.include'
+      // An element appended to a fitting list lands past its fixed positions, in its rest,
+      // unless one is optional; a set operation reorders the list, which a fixed position does
+      // not survive.
+      const fixedKept =
+        op.id === 'arr.append'
+          ? !list.elements.some(SchemaAST.isOptional)
+          : list.elements.length === 0
       if (
         (!added && op.id !== 'arr.exclude') ||
         base === undefined ||
         element === undefined ||
         !onlyLengthChecks(list.checks) ||
-        list.elements.length > 0 ||
+        !fixedKept ||
         list.rest.length !== 1
       ) {
         throw undecided()

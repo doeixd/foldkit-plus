@@ -8,7 +8,7 @@ import { CheckMeaning, readCheck } from '../build.js'
 import * as Node from '../node.js'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { textChecksOf } from '../ops/textChecks.js'
-import { isInteger } from '../schemaAdmits.js'
+import { isInteger, present } from '../schemaAdmits.js'
 import { readName } from './lower.js'
 import type { Shape, Sort } from './shape.js'
 
@@ -68,6 +68,20 @@ export const sayable = (member: SchemaAST.AST, kind: Node.ValueKind, value: Node
     (!isInteger(member) || isAlwaysInteger(value))
   )
 }
+
+/**
+ * Whether `ast` holds no value of `kind` but null: each of its other members is
+ * a scalar or a literal of another kind, or a list. A member this does not read
+ * (a struct, a declaration, `Unknown`) may hold one.
+ */
+export const refusesKind = (ast: SchemaAST.AST, kind: Node.ValueKind): boolean =>
+  present(ast).every(member => {
+    if (SchemaAST.isLiteral(member)) return !Option.contains(literalKind(member.literal), kind)
+    if (SchemaAST.isString(member)) return kind !== 'text'
+    if (SchemaAST.isNumber(member)) return kind !== 'number'
+    if (SchemaAST.isBoolean(member)) return kind !== 'boolean'
+    return SchemaAST.isArrays(member)
+  })
 
 const sortKinds: Readonly<Partial<Record<Sort, Node.ValueKind>>> = {
   int: 'number',
