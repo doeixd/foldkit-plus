@@ -14,7 +14,31 @@ const edit = (name: string, find: string, replace: string) => ({
   tests,
 })
 
+const schemaTests = ['packages/remote-server/test/memoryWriterSchema.test.ts']
+
 export default [
+  {
+    name: 'a field’s stored Schema refuses nothing',
+    edits: [
+      {
+        file: '../../entity/src/entity.ts',
+        find: 'Object.hasOwn(row, key) && !accepts(row[key]) ? [key] : []',
+        replace: '[]',
+      },
+    ],
+    tests: schemaTests,
+  },
+  {
+    name: 'an update leaves a row a field’s Schema refuses',
+    edits: [
+      {
+        file: writer,
+        find: '        yield* refuseUnstorable(id, after)\n',
+        replace: '',
+      },
+    ],
+    tests: schemaTests,
+  },
   edit(
     'a link through an onDelete relation is written whatever row it points at',
     'Option.isSome(relation.onDelete) ? [{ key, target: relation.target().name }] : []',

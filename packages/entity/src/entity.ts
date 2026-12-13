@@ -989,6 +989,37 @@ export const valuesFor = <E extends AnyEntity, Fields extends Schema.Struct.Fiel
   return Object.fromEntries(entries) as Partial<Schema.Struct.Type<Fields>>
 }
 
+/** The Schema of what a store holds for `field`: its encoded form. */
+export const storedSchema = (field: { readonly schema: unknown }): Schema.Top =>
+  Schema.toEncoded(field.schema as Schema.Top)
+
+const storedChecks = new WeakMap<
+  AnyEntity,
+  ReadonlyArray<readonly [string, (value: unknown) => boolean]>
+>()
+
+/**
+ * The fields `row` holds a value for that the field's stored Schema refuses
+ * (a count below its minimum). A field the row lacks is not judged: an insert
+ * stores the values it was given. It is the rule `transitionOf`'s state Schema
+ * keeps, and a writer's check of the row a write would leave.
+ */
+export const refusedFields = (
+  entity: AnyEntity,
+  row: Readonly<Record<string, unknown>>,
+): ReadonlyArray<string> => {
+  let checks = storedChecks.get(entity)
+  if (checks === undefined) {
+    checks = Object.entries(entity.fields).map(
+      ([key, field]) => [key, Schema.is(storedSchema(field) as Schema.Codec<unknown>)] as const,
+    )
+    storedChecks.set(entity, checks)
+  }
+  return checks.flatMap(([key, accepts]) =>
+    Object.hasOwn(row, key) && !accepts(row[key]) ? [key] : [],
+  )
+}
+
 export { isEntity as is, isSameEntity as same }
 export { sets } from './sets.js'
 export { inState, refine, states } from './refine.js'

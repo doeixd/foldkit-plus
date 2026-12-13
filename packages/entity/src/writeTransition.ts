@@ -26,6 +26,7 @@ import * as Num from '@doeixd/metakit/num'
 import * as Transition from '@doeixd/metakit/transition'
 import type { ExprContext } from './context.js'
 import { matchContext, viewerIdOf } from './context.js'
+import { storedSchema } from './entity.js'
 import type { OneRelation } from './expr/operand.js'
 import {
   setValue,
@@ -236,7 +237,7 @@ const build = (write: AnyWrite): WriteTransition => {
   // of its stored Schema, which the step's `Written` stage checks of the row it leaves.
   const state: Record<string, Schema.Top> = {}
   for (const [key, field] of Object.entries(entity.fields)) {
-    state[key] = Schema.optionalKey(Schema.toEncoded(field.schema as unknown as Schema.Top))
+    state[key] = Schema.optionalKey(storedSchema(field))
   }
   const link = (relation: OneRelation): Schema.Top =>
     Schema.optionalKey(relation.optional ? Schema.NullOr(Schema.String) : Schema.String)

@@ -194,6 +194,23 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         )
   }
 
+  /** Refuses a row a field's stored Schema refuses, as `transitionOf`'s state Schema does. */
+  const refuseUnstorable = (
+    id: string,
+    row: Readonly<Record<string, unknown>>,
+  ): Effect.Effect<void, RemoteInvalid> => {
+    const [field] = Entity.refusedFields(entity, row)
+    return field === undefined
+      ? Effect.void
+      : Effect.fail(
+          new RemoteInvalid({
+            message: `${entity.name} ${id}: ${field} would hold a value its field does not accept`,
+            rule: Option.none(),
+            path: [field],
+          }),
+        )
+  }
+
   /**
    * The first invariant the change breaks, the write's postcondition after the
    * Entity's, as the writer refuses it; none when it keeps them.
@@ -378,6 +395,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           })
         }
         const after = applied.row
+        yield* refuseUnstorable(id, after)
         const breaks = yield* broken({ before, after }, id, ensures)
         if (Option.isSome(breaks)) {
           if (!retried) return yield* breaks.value
