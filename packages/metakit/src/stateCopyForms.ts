@@ -2,10 +2,10 @@
  * How the Effect side copies a state (`stateCopy.ts`) by its Schema: the
  * candidate type nodes of each place (a union's members, each unwrapped),
  * and the kinds only this side knows, each rebuilt from what was read of it
- * once: an `Option`, a `Schema.Class` instance (through its own class, from
- * copies of its fields), a keyed list (from copies of its rows, or of only
- * the rows a step added, where the list before was one MetaKit made), a
- * `Redacted`, and Effect's `BigDecimal`, `HashMap`, `HashSet` and `Chunk`.
+ * once: an `Option`, a `Schema.Class` instance (through the class its
+ * place declares, from copies of its fields), a keyed list (from copies of
+ * its rows, or of only the rows a step added, where the list before was one
+ * MetaKit made), a `Redacted`, and Effect's `BigDecimal`.
  */
 import {
   Data,
@@ -21,7 +21,24 @@ import {
 import { optionInner } from './absenceShape.js'
 import { inherited } from './loweredRules.js'
 import { setListOf } from './pathSchema.js'
-import { create, facts, freeze, marks, put } from './platform.js'
+import {
+  append,
+  create,
+  descriptorOf,
+  every,
+  facts,
+  filter,
+  find,
+  freeze,
+  includes,
+  map,
+  marks,
+  ownKeys,
+  protoOf,
+  put,
+  same,
+  some,
+} from './platform.js'
 import {
   type Copy,
   copyOf,
@@ -29,7 +46,6 @@ import {
   type Guide,
   isObject,
   keep,
-  made,
   NOT_MINE,
   ours,
   priorAt,
@@ -39,23 +55,26 @@ import {
 import { declarationsOf, flat, kindCopiers, NONE, type Nodes, structsOf } from './stateCopyNodes.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
-import { indexKeys, positionAst, unwrap } from './wholeCheckPath.js'
+import { indexKeys, positionAst } from './wholeCheckPath.js'
 
-const named = (name: PropertyKey): PropertyKey => (typeof name === 'number' ? String(name) : name)
+const named = (name: PropertyKey): PropertyKey => (typeof name === 'number' ? `${name}` : name)
 
 /** The fields of `structs` and the key each is held at, read off each node once. */
 const fieldsOf = (structs: ReadonlyArray<SchemaAST.Objects>) => (key: PropertyKey) => {
   const types: Array<SchemaAST.AST> = []
   let declared = false
-  for (const struct of structs) {
-    for (const property of struct.propertySignatures) {
+  for (let each = 0; each < structs.length; each++) {
+    const { propertySignatures, indexSignatures } = structs[each]!
+    for (let at = 0; at < propertySignatures.length; at++) {
+      const property = propertySignatures[at]!
       if (named(property.name) !== key) continue
-      types.push(property.type)
+      append(types, property.type)
       declared = true
     }
-    for (const signature of struct.indexSignatures) {
+    for (let at = 0; at < indexSignatures.length; at++) {
+      const signature = indexSignatures[at]!
       // Asked of a record holding only `key`, so the caller's value is not read again.
-      if (indexKeys({ [key]: 0 }, signature.parameter).length > 0) types.push(signature.type)
+      if (indexKeys({ [key]: 0 }, signature.parameter).length > 0) append(types, signature.type)
     }
   }
   return {
@@ -65,11 +84,22 @@ const fieldsOf = (structs: ReadonlyArray<SchemaAST.Objects>) => (key: PropertyKe
   }
 }
 
-const someProto: object = Object.getPrototypeOf(Option.some(0))
-const noneProto: object = Object.getPrototypeOf(Option.none())
-const redactedProto: object = Object.getPrototypeOf(Redacted.make(0))
-// Effect's one `none`: nothing in it to change through Effect's API.
-made.add(Option.none())
+const someProto: object = protoOf(Option.some(0))
+const noneProto: object = protoOf(Option.none())
+const redactedProto: object = protoOf(Redacted.make(0))
+
+/** The type nodes `read` gives of each of `nodes` that gives one. */
+const gathered = <N>(
+  nodes: ReadonlyArray<N>,
+  read: (node: N) => Option.Option<SchemaAST.AST>,
+): Nodes => {
+  const out: Array<SchemaAST.AST> = []
+  for (let at = 0; at < nodes.length; at++) {
+    const found = read(nodes[at]!)
+    if (Option.isSome(found)) append(out, found.value)
+  }
+  return flat(out)
+}
 
 const effectGuide: Guide<Nodes, Segment> = {
   fields: nodes => {
@@ -79,27 +109,27 @@ const effectGuide: Guide<Nodes, Segment> = {
       : fieldsOf(structs)
   },
   inherited: (nodes, copy) => {
-    for (const struct of structsOf(nodes)) {
-      const unowned = struct.propertySignatures.find(each => inherited(copy, named(each.name)))
-      if (unowned !== undefined) return Segment.Field({ name: String(named(unowned.name)) })
+    const structs = structsOf(nodes)
+    for (let at = 0; at < structs.length; at++) {
+      const unowned = find(structs[at]!.propertySignatures, each =>
+        inherited(copy, named(each.name)),
+      )
+      // cast: `named` gives a number name as its text
+      if (unowned !== undefined)
+        return Segment.Field({ name: named(unowned.name) as string | symbol })
     }
     return undefined
   },
   index: (nodes, at, length) =>
-    flat(
-      nodes
-        .filter(SchemaAST.isArrays)
-        .flatMap(list => Option.toArray(positionAst(list, at, length))),
-    ),
+    gathered(filter(nodes, SchemaAST.isArrays), list => positionAst(list, at, length)),
   element: nodes =>
-    flat(
-      declarationsOf(nodes).flatMap(each =>
-        Option.toArray(Option.map(setListOf(each), set => set.element)),
-      ),
-    ),
+    gathered(declarationsOf(nodes), each => Option.map(setListOf(each), set => set.element)),
   entry: nodes => {
-    const maps = declarationsOf(nodes).flatMap(each => Option.toArray(mapOf(each)))
-    return [flat(maps.map(each => each.key)), flat(maps.map(each => each.value))]
+    const declarations = declarationsOf(nodes)
+    return [
+      gathered(declarations, each => Option.map(mapOf(each), map => map.key)),
+      gathered(declarations, each => Option.map(mapOf(each), map => map.value)),
+    ]
   },
   kind: (nodes, value, proto, earlier, copy, state) => {
     if (proto === someProto || proto === noneProto)
@@ -109,7 +139,7 @@ const effectGuide: Guide<Nodes, Segment> = {
       return decimalAt(nodes, value, proto, state)
     const registered = proto === null ? undefined : kindCopiers.get(proto)
     if (registered !== undefined) return registered(nodes, value, earlier, copy, state)
-    return classCopy(value, proto, earlier, copy, state)
+    return classCopy(nodes, value, proto, earlier, copy, state)
   },
   indexSegment: index => Segment.Index({ index }),
   keySegment: key => Segment.Key({ key }),
@@ -117,12 +147,12 @@ const effectGuide: Guide<Nodes, Segment> = {
 
 /** The keys of `value`'s own properties, where they are exactly `keys`. */
 const ownExactly = (value: object, keys: ReadonlyArray<PropertyKey>): boolean => {
-  const own = Reflect.ownKeys(value)
-  return own.length === keys.length && own.every(key => keys.includes(key))
+  const own = ownKeys(value)
+  return own.length === keys.length && every(own, key => includes(keys, key))
 }
 
 const dataAt = (value: object, key: PropertyKey): { readonly value: unknown } | undefined => {
-  const descriptor = Object.getOwnPropertyDescriptor(value, key)
+  const descriptor = descriptorOf(value, key)
   return descriptor !== undefined && 'value' in descriptor ? { value: descriptor.value } : undefined
 }
 
@@ -140,7 +170,7 @@ const optionCopy = (
   const held = ownExactly(value, ['value']) ? dataAt(value, 'value') : undefined
   // An `Option` is named through the value it holds.
   if (held === undefined) return new Stop<Segment>([], undefined)
-  const inner = flat(declarationsOf(nodes).flatMap(each => Option.toArray(optionInner(each))))
+  const inner = gathered(declarationsOf(nodes), optionInner)
   const part = copy(inner, held.value, priorAt(earlier, 'value'))
   if (part instanceof Stop) return part
   return ours.has(value) && part === held.value ? value : keep(someOf(part), settled(part), state)
@@ -168,7 +198,7 @@ const redactedCopy = (nodes: Nodes, value: object, copy: Copy<Nodes>, state: Cop
   } catch {
     return new Stop<Segment>([], 'a Redacted whose value cannot be read')
   }
-  const inner = flat(declarationsOf(nodes).flatMap(each => Option.toArray(redactedInner(each))))
+  const inner = gathered(declarationsOf(nodes), redactedInner)
   const part = copy(inner, hidden, undefined)
   if (part instanceof Stop) return part
   // Never `made`: `Redacted.unsafeWipe` changes one.
@@ -239,8 +269,8 @@ const learn = (node: SchemaAST.Declaration): Taught => {
     return Taught.Untaught({
       why: 'a BigDecimal whose Schema\'s JSON codec does not decode "0" into one, so no prototype is known to rebuild it on',
     })
-  const proto: unknown = Object.getPrototypeOf(exit.value)
-  if (!isObject(proto) || decimalKeys.some(key => key in proto))
+  const proto: unknown = protoOf(exit.value)
+  if (!isObject(proto) || some(decimalKeys, key => key in proto))
     return Taught.Untaught({
       why: "a BigDecimal whose Schema's JSON codec makes one on a prototype that answers for its value, scale or normalized form, as Effect's does not",
     })
@@ -249,14 +279,14 @@ const learn = (node: SchemaAST.Declaration): Taught => {
 
 /** A `BigDecimal` at a place of `nodes`: copied on the prototype a declaration of that place teaches, or refused, named. */
 const decimalAt = (nodes: Nodes, value: object, proto: object, state: Copying): unknown => {
-  const all = declarationsOf(nodes).map(taught)
-  if (all.some(each => Taught.$is('Proto')(each) && each.proto === proto))
+  const all = map(declarationsOf(nodes), each => taught(each))
+  if (some(all, each => Taught.$is('Proto')(each) && each.proto === proto))
     return bigDecimalCopy(value, proto, state)
-  const untaught = all.find(Taught.$is('Untaught'))
+  const untaught = find(all, Taught.$is('Untaught'))
   if (untaught !== undefined) return new Stop<Segment>([], untaught.why)
   return new Stop<Segment>(
     [],
-    all.some(Taught.$is('Proto'))
+    some(all, Taught.$is('Proto'))
       ? "a BigDecimal whose prototype is not the one its Schema's JSON codec makes"
       : 'a BigDecimal at a place whose Schema declares none',
   )
@@ -276,12 +306,13 @@ const decimalOf = (proto: object, digits: bigint, scale: number, normal?: object
 /** The normalized form Effect's `normalize` makes of `digits` and `scale` (zero at scale 0, else no trailing zeros); none where they are it already. */
 const normalOf = (proto: object, digits: bigint, scale: number): object | undefined => {
   if (digits === 0n) return scale === 0 ? undefined : decimalOf(proto, 0n, 0)
-  const text = `${digits}`
-  let end = text.length
-  while (text[end - 1] === '0') end--
-  return end === text.length
-    ? undefined
-    : decimalOf(proto, BigInt(text.slice(0, end)), scale - (text.length - end))
+  let kept = digits
+  let at = scale
+  while (kept % 10n === 0n) {
+    kept /= 10n
+    at--
+  }
+  return kept === digits ? undefined : decimalOf(proto, kept, at)
 }
 
 /**
@@ -299,7 +330,7 @@ const bigDecimalCopy = (value: object, proto: object, state: Copying): unknown =
     state.fresh.add(value)
     return value
   }
-  const other = Reflect.ownKeys(value).find(key => !decimalKeys.includes(key))
+  const other = find(ownKeys(value), key => !includes(decimalKeys, key))
   if (other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)
   const digits = dataAt(value, 'value')?.value
   const scale = dataAt(value, 'scale')?.value
@@ -314,11 +345,75 @@ const bigDecimalCopy = (value: object, proto: object, state: Copying): unknown =
 }
 
 /**
- * A `Schema.Class` instance's copy: the class is found by the instance's
- * prototype and must be a Schema class (its `ast` a class declaration);
- * its own properties are read once, copied under that class's fields, and
- * handed to its constructor, which rebuilds it as it builds any (its checks
- * left to the whole check, which asks the place's own class of it). An
+ * What a `Schema.Class` declaration teaches its places: its fields, Effect's
+ * own build of an instance from them (the declaration's class, run as
+ * Effect's decode runs it, never a class read off a value), and the
+ * prototype that build gives, once one has run.
+ */
+interface ClassForm {
+  readonly name: string
+  readonly fields: Nodes
+  readonly build: (input: object) => Exit.Exit<unknown, unknown>
+  proto: object | undefined // state: learned from the first build that gives an object; a declaration's class never changes
+}
+
+const classForms = facts<SchemaAST.Declaration, ClassForm | false>() // state: each declaration's class form, read once off its node; each dies with its node
+
+/** The class form of a declaration, read off its own annotations (Effect's constructor descriptor); false for any other node. */
+const classFormOf = (node: SchemaAST.Declaration): ClassForm | false => {
+  const known = classForms.get(node)
+  if (known !== undefined) return known
+  const own = classFields(node)
+  const identifier: unknown = node.annotations?.identifier
+  const describe: unknown = node.annotations?.['~constructor']
+  const link: unknown =
+    Option.isSome(own) && typeof describe === 'function'
+      ? priorAt(describe(node.typeParameters), 'link')
+      : undefined
+  const form: ClassForm | false =
+    Option.isSome(own) &&
+    link instanceof SchemaAST.Link &&
+    link.transformation instanceof SchemaTransformation.Transformation
+      ? {
+          name: typeof identifier === 'string' ? identifier : 'a class',
+          fields: flat([own.value]),
+          // cast: the class's own decode, run on an object, asks no service
+          build: SchemaParser.decodeUnknownExit(
+            Schema.make(
+              SchemaAST.decodeTo(SchemaAST.unknown, SchemaAST.unknown, link.transformation),
+            ) as Schema.ConstraintDecoder<unknown, never>,
+          ),
+          proto: undefined,
+        }
+      : false
+  // Taught at once where its class builds from no fields; else by the first instance it rebuilds.
+  if (form !== false) form.proto = protoOfBuild(form.build({}))
+  classForms.set(node, form)
+  return form
+}
+
+const protoOfBuild = (exit: Exit.Exit<unknown, unknown>): object | undefined => {
+  if (Exit.isFailure(exit) || !isObject(exit.value)) return undefined
+  const proto: unknown = protoOf(exit.value)
+  return isObject(proto) ? proto : undefined
+}
+
+/** Whether `proto`'s chain, below itself, holds `ancestor`. */
+const inheritsFrom = (proto: object, ancestor: object): boolean => {
+  for (let at: unknown = protoOf(proto); isObject(at); at = protoOf(at))
+    if (at === ancestor) return true
+  return false
+}
+
+/**
+ * A `Schema.Class` instance's copy, by its place's declaration: the class
+ * and its fields are those the declaration teaches, never a class found by
+ * the instance's prototype (which a caller's subclass, its static `ast` or
+ * its constructor would answer for). The instance's prototype must be
+ * exactly the prototype Effect's own build of that class gives: a
+ * subclass's instance is refused, named. Its own properties are read once,
+ * copied under the declaration's fields, and built into an instance by
+ * Effect's own decode of the class (its checks left to the whole check). An
  * instance whose own properties its rebuild does not hold, the same, is
  * refused: it held state its fields do not give. State the class keeps
  * where no property shows it (`#private`) is what its constructor makes
@@ -326,6 +421,7 @@ const bigDecimalCopy = (value: object, proto: object, state: Copying): unknown =
  * but never trusted, and is checked again at every step.
  */
 const classCopy = (
+  nodes: Nodes,
   value: object,
   proto: object | null,
   earlier: unknown,
@@ -333,56 +429,90 @@ const classCopy = (
   state: Copying,
 ): unknown => {
   if (proto === null) return NOT_MINE
-  const ctor = priorAt(proto, 'constructor')
-  if (typeof ctor !== 'function' || priorAt(ctor, 'prototype') !== proto) return NOT_MINE
-  const ast: unknown = Reflect.get(ctor, 'ast')
-  if (!SchemaAST.isAST(ast)) return NOT_MINE
-  const own = classFields(SchemaAST.toType(ast))
-  if (Option.isNone(own)) return NOT_MINE
-  const fields = flat([own.value])
-  const fieldOf = effectGuide.fields(fields, value)
+  const forms: Array<ClassForm> = []
+  const declarations = declarationsOf(nodes)
+  for (let at = 0; at < declarations.length; at++) {
+    const form = classFormOf(declarations[at]!)
+    if (form !== false) append(forms, form)
+  }
+  let form: ClassForm | undefined
+  let untaught: ClassForm | undefined
+  for (let at = 0; at < forms.length; at++) {
+    const each = forms[at]!
+    if (each.proto === proto) form = each
+    else if (each.proto === undefined) untaught = each
+    else if (inheritsFrom(proto, each.proto)) return subclassOf(proto, each)
+  }
+  // A declaration whose class cannot be built from no fields is taught by the first instance it rebuilds.
+  form ??= untaught
+  if (form === undefined) return NOT_MINE
+  const fieldOf = effectGuide.fields(form.fields, value)
   const input: Record<PropertyKey, unknown> = {}
   let same = ours.has(value)
-  for (const key of Reflect.ownKeys(value)) {
+  const keys = ownKeys(value)
+  for (let at = 0; at < keys.length; at++) {
+    const key = keys[at]!
     const { guide, segment } = fieldOf(key)
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    const descriptor = descriptorOf(value, key)
     if (descriptor === undefined || !('value' in descriptor) || descriptor.enumerable !== true) {
       return new Stop<Segment>([segment ?? Segment.Key({ key })], undefined)
     }
+    // Effect builds an instance of its fields alone: a key none declares is state they do not give.
+    if (guide.length === 0) return unrebuilt(proto)
     const part = copy(guide, descriptor.value, priorAt(earlier, key))
     if (part instanceof Stop) return part.under(segment)
     put(input, key, part)
     same &&= part === descriptor.value
   }
-  if (same) return value
-  const name = String(priorAt(ctor, 'identifier') ?? priorAt(ctor, 'name'))
-  let rebuilt: object
-  try {
-    // cast: a Schema.Class constructor takes its fields and its make options
-    rebuilt = new (ctor as new (fields: object, options: object) => object)(input, {
-      disableChecks: true,
-    })
-  } catch {
-    // Its constructor refuses the fields (a `oneOf` both members now match): the copy holds
-    // them as an instance does, for the whole check to refuse at the field that fails.
-    rebuilt = create(proto) as object
-    for (const key of Reflect.ownKeys(input)) put(rebuilt, key, input[key])
+  if (same && form.proto === proto) return value
+  const built = form.build(input)
+  const rebuilt: unknown = Exit.isSuccess(built) ? built.value : undefined
+  if (!isObject(rebuilt))
+    return new Stop<Segment>([], `an instance of ${form.name} its class does not rebuild`)
+  form.proto ??= protoOf(rebuilt)
+  if (form.proto !== proto) {
+    return isObject(form.proto) && inheritsFrom(proto, form.proto)
+      ? subclassOf(proto, form)
+      : NOT_MINE
   }
-  const keys = Reflect.ownKeys(input)
-  if (
-    Object.getPrototypeOf(rebuilt) !== proto ||
-    !ownExactly(rebuilt, keys) ||
-    keys.some(key => !Object.is(dataAt(rebuilt, key)?.value, input[key]))
-  ) {
-    return new Stop<Segment>(
-      [],
-      `an instance of ${name} whose own properties its fields do not rebuild`,
-    )
-  }
-  const unowned = effectGuide.inherited(fields, rebuilt)
+  if (protoOf(rebuilt) !== proto || !ownExactly(rebuilt, keys) || !sameAt(rebuilt, input, keys))
+    return unrebuilt(proto)
+  const unowned = effectGuide.inherited(form.fields, rebuilt)
   if (unowned !== undefined) return new Stop<Segment>([unowned], undefined)
   // Never `made`: its methods can change what no freeze reaches (`#private`), so its checks run at every step.
   return keep(rebuilt, false, state)
+}
+
+/** Whether `rebuilt` holds at each of `keys` the very value `input` does. */
+const sameAt = (
+  rebuilt: object,
+  input: Record<PropertyKey, unknown>,
+  keys: ReadonlyArray<PropertyKey>,
+): boolean => {
+  for (let at = 0; at < keys.length; at++) {
+    const key = keys[at]!
+    if (!same(dataAt(rebuilt, key)?.value, input[key])) return false
+  }
+  return true
+}
+
+const unrebuilt = (proto: object): Stop<Segment> =>
+  new Stop<Segment>(
+    [],
+    `an instance of ${className(proto)} whose own properties its fields do not rebuild`,
+  )
+
+const subclassOf = (proto: object, form: ClassForm): Stop<Segment> =>
+  new Stop<Segment>(
+    [],
+    `an instance of ${className(proto)}, a subclass of ${form.name}, which its place does not declare`,
+  )
+
+/** A class's name read off its prototype's own data, so no getter runs. */
+const className = (proto: object): string => {
+  const ctor = priorAt(proto, 'constructor')
+  const name = typeof ctor === 'function' ? priorAt(ctor, 'name') : undefined
+  return typeof name === 'string' && name !== '' ? name : 'a class'
 }
 
 /**

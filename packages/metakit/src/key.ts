@@ -34,7 +34,13 @@ import {
   type Json,
   type KeySchema,
 } from './keyCodec.js'
-import type { KeySelector, Selection, SelectorShape, StructuredKey } from './keySelection.js'
+import {
+  type KeySelector,
+  sealedKey,
+  type Selection,
+  type SelectorShape,
+  type StructuredKey,
+} from './keySelection.js'
 import { madeByKeyBy } from './loweredTable.js'
 import type { KeyTypeCheck } from './keyTypes.js'
 import * as Node from './node.js'
@@ -107,7 +113,6 @@ export const by = <Each, const Chosen extends Selection>(
         id,
         shape,
         fields: names,
-        pins: new WeakMap(),
         read,
         rowKey: row => {
           const key = read(row)
@@ -138,7 +143,7 @@ export const by = <Each, const Chosen extends Selection>(
         order: orderForAst(admittedKey.ast) as (a: unknown, b: unknown) => number,
       }
       madeByKeyBy.add(structured)
-      return structured
+      return sealedKey(structured)
     }
     // cast: the selector returns field references, which are inspected here and never evaluated as paths.
     const chosen = select(Object.fromEntries(entries) as Each)

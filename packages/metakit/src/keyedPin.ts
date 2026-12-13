@@ -69,9 +69,19 @@ const pinned = (test: Node.Node, binder: Node.Binder): Omit<Pin, 'negated'> | un
 
 const pins = new WeakMap<Node.Rows, Option.Option<Pin>>() // state: each node's pin, read once; a node never changes
 
+const pinsByKey = new WeakMap<StructuredKey, WeakMap<Node.Rows, Option.Option<Pin>>>() // state: each structured key's pins, kept here so no list that carries the key reaches them; each dies with its key
+
+const pinsOf = (structured: StructuredKey): WeakMap<Node.Rows, Option.Option<Pin>> => {
+  const known = pinsByKey.get(structured)
+  if (known !== undefined) return known
+  const made = new WeakMap<Node.Rows, Option.Option<Pin>>()
+  pinsByKey.set(structured, made)
+  return made
+}
+
 /** The pin of `rows`'s test, recognised once per node and key declaration. */
 export const pinOf = (rows: Node.Rows, structured?: StructuredKey): Option.Option<Pin> => {
-  const cache = structured?.pins ?? pins
+  const cache = structured === undefined ? pins : pinsOf(structured)
   const known = cache.get(rows)
   if (known !== undefined) return known
   const found = Option.flatMap(rows.where, test => {

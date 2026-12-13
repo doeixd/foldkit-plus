@@ -369,7 +369,8 @@ describe('a declared field held only by inheritance is refused as an accessor, n
     }
     const State = Schema.Struct({ c: Line, n: Schema.Int })
     const state = { c: Object.create(Turning.prototype) as Line, n: 0 }
-    const at = [Path.Segment.Field({ name: 'c' }), Path.Segment.Field({ name: 'qty' })]
+    // A subclass's instance at its base class's place is refused there, before any field is read (row 243).
+    const at = [Path.Segment.Field({ name: 'c' })]
     expect(places(State, state)).toEqual([at, at])
     const SetN = Transition.make({
       state: State,

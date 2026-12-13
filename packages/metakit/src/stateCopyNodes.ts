@@ -5,7 +5,7 @@
  * none carries none of their code.
  */
 import { SchemaAST } from 'effect'
-import { facts } from './platform.js'
+import { append, facts, filter, includes } from './platform.js'
 import type { Copy, Copying } from './stateCopy.js'
 import { unwrap } from './wholeCheckPath.js'
 
@@ -14,22 +14,23 @@ export type Nodes = ReadonlyArray<SchemaAST.AST>
 
 export const NONE: Nodes = []
 
-export const flat = (asts: Iterable<SchemaAST.AST>): Nodes => {
-  const out = new Set<SchemaAST.AST>()
+export const flat = (asts: ReadonlyArray<SchemaAST.AST>): Nodes => {
+  const out: Array<SchemaAST.AST> = []
   const visit = (ast: SchemaAST.AST): void => {
     const node = unwrap(ast)
-    if (SchemaAST.isUnion(node)) node.types.forEach(visit)
-    else out.add(node)
+    if (SchemaAST.isUnion(node)) {
+      for (let at = 0; at < node.types.length; at++) visit(node.types[at]!)
+    } else if (!includes(out, node)) append(out, node)
   }
-  for (const ast of asts) visit(ast)
-  return [...out]
+  for (let at = 0; at < asts.length; at++) visit(asts[at]!)
+  return out
 }
 
 export const structsOf = (nodes: Nodes): ReadonlyArray<SchemaAST.Objects> =>
-  nodes.filter(SchemaAST.isObjects)
+  filter(nodes, SchemaAST.isObjects)
 
 export const declarationsOf = (nodes: Nodes): ReadonlyArray<SchemaAST.Declaration> =>
-  nodes.filter(SchemaAST.isDeclaration)
+  filter(nodes, SchemaAST.isDeclaration)
 
 /** A copy of a value of a kind its module registers, under the type nodes of its place. */
 export type KindCopy = (

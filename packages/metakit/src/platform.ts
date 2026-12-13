@@ -9,6 +9,20 @@
 export const apply = Reflect.apply
 export const freeze = Object.freeze
 export const create = Object.create
+export const ownKeys = Reflect.ownKeys
+export const descriptorOf = Object.getOwnPropertyDescriptor
+export const protoOf = Object.getPrototypeOf
+export const hasOwn = Object.hasOwn
+export const isArray = Array.isArray
+export const same = Object.is
+export const isSafeInteger = Number.isSafeInteger
+export const isFiniteNumber = Number.isFinite
+export const isInteger = Number.isInteger
+export const max = Math.max
+export const arrayProto: object = Array.prototype
+export const objectProto: object = Object.prototype
+export const errorProto: object = Error.prototype
+export const promiseProto: object = Promise.prototype
 const define = Reflect.defineProperty
 
 // The one descriptor `put` hands the platform: no prototype, so a `get` or `set` a caller adds to `Object.prototype` never joins it.
@@ -71,13 +85,12 @@ export const facts = <K extends object, V>(): Facts<K, V> => {
 
 /** A built-in accessor of the platform, read once at load; undefined where the host's class has none. */
 export const getter = (proto: object, name: PropertyKey): Function | undefined => {
-  const get: unknown = Object.getOwnPropertyDescriptor(proto, name)?.get
+  const get: unknown = descriptorOf(proto, name)?.get
   return typeof get === 'function' ? get : undefined
 }
 
 /** An own data property of a result the platform made, read without running a getter. */
-const dataOf = (step: object, key: PropertyKey): unknown =>
-  Object.getOwnPropertyDescriptor(step, key)?.value
+const dataOf = (step: object, key: PropertyKey): unknown => descriptorOf(step, key)?.value
 
 /** What a built-in iterator gives, by its `next` captured at load. */
 export const drained = (iterator: unknown, next: Function): Array<unknown> => {
@@ -96,4 +109,88 @@ export const readWith = (read: Function | undefined, value: object): unknown => 
 }
 
 export const textOf = (read: Function | undefined, value: object): string =>
-  String(readWith(read, value))
+  `${readWith(read, value) as string}`
+
+// A list's elements are read by index, its length once: no `Array.prototype` method, iterator or
+// spread a caller replaced (from a proxy's trap, during a check) runs. The lists are ones MetaKit
+// or Effect made (a Schema's AST, a check, a copy), so none holds a hole.
+
+/** Whether `test` holds of some element of `list`. */
+export const some = <A>(list: ArrayLike<A>, test: (item: A, at: number) => boolean): boolean => {
+  for (let at = 0, length = list.length; at < length; at++) if (test(list[at]!, at)) return true
+  return false
+}
+
+/** Whether `test` holds of every element of `list`. */
+export const every = <A>(list: ArrayLike<A>, test: (item: A, at: number) => boolean): boolean =>
+  !some(list, (item, at) => !test(item, at))
+
+/** The first element of `list` `test` holds of; undefined where none. */
+export function find<A, B extends A>(
+  list: ArrayLike<A>,
+  test: (item: A) => item is B,
+): B | undefined
+export function find<A>(list: ArrayLike<A>, test: (item: A) => boolean): A | undefined
+export function find<A>(list: ArrayLike<A>, test: (item: A) => boolean): A | undefined {
+  for (let at = 0, length = list.length; at < length; at++) if (test(list[at]!)) return list[at]
+  return undefined
+}
+
+/** Whether `list` holds `value` (by `===`). */
+export const includes = <A>(list: ArrayLike<A>, value: unknown): boolean =>
+  some(list, item => item === value)
+
+/** Each element of `list` through `f`, in a new array. */
+export const map = <A, B>(list: ArrayLike<A>, f: (item: A, at: number) => B): Array<B> => {
+  const out: Array<B> = []
+  for (let at = 0, length = list.length; at < length; at++) append(out, f(list[at]!, at))
+  return out
+}
+
+/** The elements of `list` `test` holds of, in a new array. */
+export function filter<A, B extends A>(list: ArrayLike<A>, test: (item: A) => item is B): Array<B>
+export function filter<A>(list: ArrayLike<A>, test: (item: A) => boolean): Array<A>
+export function filter<A>(list: ArrayLike<A>, test: (item: A) => boolean): Array<A> {
+  const out: Array<A> = []
+  for (let at = 0, length = list.length; at < length; at++)
+    if (test(list[at]!)) append(out, list[at])
+  return out
+}
+
+/** `first`, then the elements of `rest`, in a new array. */
+export const prepend = <A>(first: A, rest: ArrayLike<A>): Array<A> => {
+  const out: Array<A> = [first]
+  for (let at = 0, length = rest.length; at < length; at++) append(out, rest[at])
+  return out
+}
+
+/** The elements of `a`, then those of `b`, in a new array. */
+export const concat = <A>(a: ArrayLike<A>, b: ArrayLike<A>): Array<A> => {
+  const out: Array<A> = []
+  for (let at = 0, length = a.length; at < length; at++) append(out, a[at])
+  for (let at = 0, length = b.length; at < length; at++) append(out, b[at])
+  return out
+}
+
+export const setProto: object = Set.prototype
+const setValues = Set.prototype.values
+const setNext: Function = Object.getPrototypeOf(new Set().values()).next
+export const mapProto: object = Map.prototype
+const mapEntries = Map.prototype.entries
+const mapNext: Function = Object.getPrototypeOf(new Map().entries()).next
+
+/** A `Set`'s elements in insertion order, read by functions captured at load. */
+export const setItems = (set: object): Array<unknown> => drained(apply(setValues, set, []), setNext)
+
+/** A `Map`'s entries in insertion order, each `[key, value]`, read by functions captured at load. */
+export const mapItems = (held: object): Array<readonly [unknown, unknown]> =>
+  map(
+    drained(apply(mapEntries, held, []), mapNext),
+    entry =>
+      // cast: a Map iterator's step value is the array `[key, value]` the platform made
+      [dataOf(entry as object, 0), dataOf(entry as object, 1)] as const,
+  )
+
+/** Whether `value` is an object whose prototype is exactly `proto`. */
+export const isOf = (value: unknown, proto: object): boolean =>
+  typeof value === 'object' && value !== null && protoOf(value) === proto

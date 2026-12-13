@@ -1,5 +1,6 @@
 import type { Option, SchemaAST } from 'effect'
 import type { Pin } from './keyedPin.js'
+import { facts } from './platform.js'
 import type { Binder, Node, Rows } from './node.js'
 import type { Read } from './path.js'
 import type { HeldList } from './pathStore.js'
@@ -38,14 +39,35 @@ export interface KeyedDeclared {
   readonly rowsSince: (list: unknown, earlier: unknown) => Option.Option<ReadonlyArray<unknown>>
 }
 
-export const keyedDeclarations = new WeakMap<SchemaAST.Declaration['run'], KeyedDeclared>() // state: one entry per declaration `Arr.keyed` makes, fixed when it is made; it dies with the declaration
+export const keyedDeclarations = facts<SchemaAST.Declaration['run'], KeyedDeclared>() // state: one entry per declaration `Arr.keyed` makes, fixed when it is made; it dies with the declaration
+
+/**
+ * `key` frozen with every object and function it holds: each keyed list
+ * carries its structured key, so a holder of the list could otherwise change
+ * how the table module and the checks read its keys.
+ */
+export const sealedKey = (key: StructuredKey): StructuredKey => {
+  const open: Array<unknown> = [key]
+  const seen = new Set<unknown>()
+  for (let at = 0; at < open.length; at++) {
+    const value = open[at]
+    if ((typeof value !== 'object' && typeof value !== 'function') || value === null) continue
+    if (seen.has(value)) continue
+    seen.add(value)
+    Object.freeze(value)
+    for (const name of Reflect.ownKeys(value)) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, name)
+      if (descriptor !== undefined && 'value' in descriptor) open.push(descriptor.value)
+    }
+  }
+  return key
+}
 
 /** The declaration's reading of the key, carried with every table it builds. */
 export interface StructuredKey {
   readonly id: string
   readonly shape: SelectorShape
   readonly fields: ReadonlyArray<string>
-  readonly pins: WeakMap<Rows, Option.Option<Pin>>
   readonly read: (row: unknown) => unknown
   readonly rowKey: (row: unknown) => unknown
   readonly unchanged: (before: unknown, after: unknown) => boolean

@@ -29,16 +29,30 @@
  */
 import {
   append,
+  arrayProto,
   apply,
   create,
-  drained,
+  descriptorOf,
+  errorProto,
   facts,
+  find,
   freeze,
   getter,
+  isArray,
+  isInteger,
+  mapItems,
+  mapProto,
   marks,
   type Marks,
+  objectProto,
+  ownKeys,
+  prepend,
+  promiseProto,
+  protoOf,
   put,
   readWith,
+  setItems,
+  setProto,
   textOf,
 } from './platform.js'
 
@@ -81,7 +95,7 @@ export const priorAt = (earlier: unknown, key: PropertyKey): unknown => {
   if (earlier === null || (typeof earlier !== 'object' && typeof earlier !== 'function'))
     return undefined
   try {
-    const descriptor = Object.getOwnPropertyDescriptor(earlier, key)
+    const descriptor = descriptorOf(earlier, key)
     return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined
   } catch {
     return undefined
@@ -90,7 +104,7 @@ export const priorAt = (earlier: unknown, key: PropertyKey): unknown => {
 
 /** An array whose prototype is `Array.prototype`, as decoded form holds a list. */
 export const isPlainArray = (value: unknown): value is ReadonlyArray<unknown> =>
-  Array.isArray(value) && Object.getPrototypeOf(value) === Array.prototype
+  isArray(value) && protoOf(value) === arrayProto
 
 /**
  * Why a copy could not be made, `at` the place below the value copied:
@@ -100,13 +114,13 @@ export const isPlainArray = (value: unknown): value is ReadonlyArray<unknown> =>
  */
 export class Stop<S> {
   constructor(
-    readonly at: Array<S>,
+    public at: ReadonlyArray<S>,
     readonly kind: string | undefined,
   ) {}
 
   /** The same refusal one `segment` further from the place copied (none: the same place). */
   under(segment: S | undefined): this {
-    if (segment !== undefined) this.at.unshift(segment)
+    if (segment !== undefined) this.at = prepend(segment, this.at)
     return this
   }
 }
@@ -195,15 +209,15 @@ const objectCopy = <G, S>(
   copy: Copy<G>,
   state: Copying,
 ): unknown => {
-  const proto: object | null = Object.getPrototypeOf(value)
+  const proto: object | null = protoOf(value)
   const known = side.kind(guide, value, proto, earlier, copy, state)
   if (known !== NOT_MINE) return known
-  if (Array.isArray(value)) {
-    return proto === Array.prototype
+  if (isArray(value)) {
+    return proto === arrayProto
       ? arrayCopy(side, guide, value, earlier, copy, state)
       : new Stop<S>([], 'an array of a class of its own')
   }
-  if (proto === Object.prototype || proto === null) {
+  if (proto === objectProto || proto === null) {
     return recordCopy(side, guide, value, proto, earlier, copy, state)
   }
   // A declared field an object of another prototype holds only by inheritance is refused at the field.
@@ -231,7 +245,7 @@ export const remember = <A extends object>(value: A, deep: boolean, state: Copyi
 
 /** A data property's value, or the `Stop` of an accessor or a property no decoded value holds (not enumerable). */
 const dataOf = <S>(value: object, key: PropertyKey): { readonly value: unknown } | Stop<S> => {
-  const descriptor = Object.getOwnPropertyDescriptor(value, key)
+  const descriptor = descriptorOf(value, key)
   return descriptor === undefined || !('value' in descriptor) || descriptor.enumerable !== true
     ? new Stop<S>([], undefined)
     : { value: descriptor.value }
@@ -250,7 +264,9 @@ const recordCopy = <G, S>(
   const fieldOf = side.fields(guide, value)
   let deep = true
   let same = ours.has(value)
-  for (const key of Reflect.ownKeys(value)) {
+  const keys = ownKeys(value)
+  for (let at = 0; at < keys.length; at++) {
+    const key = keys[at]!
     const { guide: below, segment } = fieldOf(key)
     const read = dataOf<S>(value, key)
     if (read instanceof Stop) return read.under(segment)
@@ -271,8 +287,8 @@ const recordCopy = <G, S>(
 /** `key` as a position of an array, where it is one. */
 export const positionOf = (key: PropertyKey): number | undefined => {
   if (typeof key !== 'string') return undefined
-  const at = Number(key)
-  return Number.isInteger(at) && at >= 0 && String(at) === key ? at : undefined
+  const at = +key
+  return isInteger(at) && at >= 0 && `${at}` === key ? at : undefined
 }
 
 const arrayCopy = <G, S>(
@@ -283,9 +299,11 @@ const arrayCopy = <G, S>(
   copy: Copy<G>,
   state: Copying,
 ): unknown => {
-  const length = Object.getOwnPropertyDescriptor(value, 'length')?.value
+  const length: unknown = descriptorOf(value, 'length')?.value
   if (typeof length !== 'number') return new Stop<S>([], 'an array whose length cannot be read')
-  for (const key of Reflect.ownKeys(value)) {
+  const keys = ownKeys(value)
+  for (let each = 0; each < keys.length; each++) {
+    const key = keys[each]!
     const at = positionOf(key)
     // A list is its elements: any other own property is one no decoded list holds.
     if (key !== 'length' && (at === undefined || at >= length))
@@ -296,9 +314,9 @@ const arrayCopy = <G, S>(
   let same = ours.has(value)
   for (let at = 0; at < length; at++) {
     const segment = side.indexSegment(at)
-    const read = dataOf<S>(value, String(at))
+    const read = dataOf<S>(value, `${at}`)
     if (read instanceof Stop) return read.under(segment)
-    const part = copy(side.index(guide, at, length), read.value, priorAt(earlier, String(at)))
+    const part = copy(side.index(guide, at, length), read.value, priorAt(earlier, `${at}`))
     if (part instanceof Stop) return part.under(segment)
     append(out, part)
     deep &&= settled(part)
@@ -313,20 +331,14 @@ const ownProperty = <S>(
   value: object,
   allowed: (key: PropertyKey) => boolean = () => false,
 ): Stop<S> | undefined => {
-  const key = Reflect.ownKeys(value).find(each => !allowed(each))
+  const key = find(ownKeys(value), each => !allowed(each))
   return key === undefined ? undefined : new Stop<S>([side.keySegment(key)], undefined)
 }
 
 // The built-ins a copy rebuilds, each captured at load: a host lacking `URL` or `URLSearchParams` loses only their copiers.
 const SetOf = Set
-const setProto: object = Set.prototype
-const setValues = Set.prototype.values
-const setNext: Function = Object.getPrototypeOf(new Set().values()).next
 const setAdd = Set.prototype.add
 const MapOf = Map
-const mapProto: object = Map.prototype
-const mapEntries = Map.prototype.entries
-const mapNext: Function = Object.getPrototypeOf(new Map().entries()).next
 const mapPut = Map.prototype.set
 const DateOf = Date
 const dateProto: object = Date.prototype
@@ -336,7 +348,7 @@ const regexpProto: object = RegExp.prototype
 const regexpSource = getter(RegExp.prototype, 'source')
 const regexpFlags = getter(RegExp.prototype, 'flags')
 // `%TypedArray%.prototype`, whose `length` and name read a typed array's internal slots and throw on any other value.
-const typedProto: object = Object.getPrototypeOf(Uint8Array.prototype)
+const typedProto: object = protoOf(Uint8Array.prototype)
 const typedLength = getter(typedProto, 'length')
 const typedName = getter(typedProto, Symbol.toStringTag)
 /** A typed array kind: its name, and its own constructor, which rebuilds one from another of its kind by its internal slots. */
@@ -345,7 +357,7 @@ interface TypedKind {
   readonly Typed: new (from: object) => object
 }
 const typedArrays = facts<object, TypedKind>()
-for (const name of [
+const typedNames = [
   'Int8Array',
   'Uint8Array',
   'Uint8ClampedArray',
@@ -358,8 +370,10 @@ for (const name of [
   'Float64Array',
   'BigInt64Array',
   'BigUint64Array',
-]) {
-  const Typed: unknown = Reflect.get(globalThis, name)
+]
+for (let at = 0; at < typedNames.length; at++) {
+  const name = typedNames[at]!
+  const Typed: unknown = descriptorOf(globalThis, name)?.value
   if (typeof Typed === 'function' && isObject(Typed.prototype)) {
     // cast: a typed array constructor of the platform, read once at load
     typedArrays.set(Typed.prototype, { name, Typed: Typed as TypedKind['Typed'] })
@@ -396,7 +410,7 @@ const builtinCopy = <G, S>(
     const out = new SetOf<unknown>()
     const element = side.element(guide)
     let same = ours.has(value)
-    const items = drained(apply(setValues, value, []), setNext)
+    const items = setItems(value)
     for (let at = 0; at < items.length; at++) {
       const part = copy(element, items[at], undefined)
       if (part instanceof Stop) return part.under(side.indexSegment(at))
@@ -409,11 +423,14 @@ const builtinCopy = <G, S>(
     const own = ownProperty(plain, value)
     if (own !== undefined) return own
     const out = new MapOf<unknown, unknown>()
-    const [keyGuide, valueGuide] = side.entry(guide)
+    const guides = side.entry(guide)
+    const keyGuide = guides[0]
+    const valueGuide = guides[1]
     let same = ours.has(value)
-    for (const entry of drained(apply(mapEntries, value, []), mapNext)) {
-      const key = priorAt(entry, 0)
-      const item = priorAt(entry, 1)
+    const entries = mapItems(value)
+    for (let at = 0; at < entries.length; at++) {
+      const key = entries[at]![0]
+      const item = entries[at]![1]
       const keyCopy = copy(keyGuide, key, undefined)
       if (keyCopy instanceof Stop) return keyCopy.under(side.keySegment(key))
       const itemCopy = copy(valueGuide, item, undefined)
@@ -424,7 +441,7 @@ const builtinCopy = <G, S>(
     return fresh(same ? value : out, state)
   }
   if (proto === dateProto) {
-    const time = Number(readWith(dateTime, value))
+    const time = +(readWith(dateTime, value) as number)
     return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new DateOf(time), state)
   }
   if (proto === regexpProto) {
@@ -437,7 +454,7 @@ const builtinCopy = <G, S>(
   }
   const typed = proto === null ? undefined : typedArrays.get(proto)
   if (typed !== undefined) {
-    const length = Number(readWith(typedLength, value))
+    const length = +(readWith(typedLength, value) as number)
     // A typed array of another kind under this kind's prototype would be converted, not copied.
     if (textOf(typedName, value) !== typed.name) return new Stop<S>([], kindOf(proto))
     const own = ownProperty(plain, value, key => {
@@ -469,9 +486,9 @@ const fresh = <A extends object>(out: A, state: Copying): A => {
 
 /** How a refusal names a value of a kind no copy rebuilds, read off its prototype's own data, so no getter runs. */
 const kindOf = (proto: object | null): string => {
-  for (let at = proto; at !== null; at = Object.getPrototypeOf(at)) {
-    if (at === Error.prototype) return 'an Error'
-    if (at === Promise.prototype) return 'a Promise'
+  for (let at = proto; at !== null; at = protoOf(at)) {
+    if (at === errorProto) return 'an Error'
+    if (at === promiseProto) return 'a Promise'
   }
   const named = proto === null ? undefined : priorAt(proto, 'constructor')
   const name = typeof named === 'function' ? priorAt(named, 'name') : undefined

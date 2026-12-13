@@ -136,18 +136,30 @@ describe('what a copy reads of an Option, a class instance and a polluted protot
     expect(runs).toBe(0)
   })
 
-  it("a Schema.Class instance is rebuilt through its own class, a subclass at its base class's place included", () => {
+  it('a Schema.Class instance is rebuilt through the class its place declares; a subclass there, or one under Schema.Unknown, is refused (row 243)', () => {
     class Base extends Schema.Class<Base>('Base240')({ qty: Positive }) {}
     class Sub extends Base.extend<Sub>('Sub240')({ label: Schema.String }) {}
     const State = Schema.Struct({ c: Base, u: Schema.Unknown, n: Int })
-    const checked = checkerOf(State)({
-      c: new Sub({ qty: 1, label: 'a' }),
-      u: new Base({ qty: 1 }),
-      n: 0,
-    })
+    const checked = checkerOf(State)({ c: new Base({ qty: 1 }), u: 0, n: 0 })
     if (Result.isFailure(checked)) throw new Error('the oracle refused')
-    const copy = checked.success as { readonly c: Sub; readonly u: Base }
-    expect([copy.c instanceof Sub, copy.c.label, copy.u instanceof Base]).toEqual([true, 'a', true])
+    expect((checked.success as { readonly c: Base }).c instanceof Base).toBe(true)
+    const refused = (state: unknown) => Result.getFailure(checkerOf(State)(state))
+    expect(refused({ c: new Sub({ qty: 1, label: 'a' }), u: 0, n: 0 })).toEqual(
+      Option.some(
+        WholeFailure.Unreadable({
+          at: [Segment.Field({ name: 'c' })],
+          kind: 'an instance of Sub, a subclass of Base240, which its place does not declare',
+        }),
+      ),
+    )
+    expect(refused({ c: new Base({ qty: 1 }), u: new Base({ qty: 1 }), n: 0 })).toEqual(
+      Option.some(
+        WholeFailure.Unreadable({
+          at: [Segment.Field({ name: 'u' })],
+          kind: 'an instance of Base, which no copy rebuilds',
+        }),
+      ),
+    )
   })
 
   it('a Schema.Class instance holding an own property its fields do not give is refused, named', () => {

@@ -8,7 +8,7 @@ import { Option } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
 import { isTable } from './keyedTable.js'
 import { keyedFromRows } from './keyedList.js'
-import type { StructuredKey } from './keySelection.js'
+import { sealedKey, type StructuredKey } from './keySelection.js'
 import {
   canonicalKey,
   planAt,
@@ -164,7 +164,6 @@ const structuredKeyFor = (
     id,
     shape,
     fields,
-    pins: new WeakMap(),
     read,
     encode: canonicalKey,
     decode: () => {
@@ -204,7 +203,7 @@ const structuredKeyFor = (
       return next.move(held, write.index)
     },
   }
-  fallbackStructured.set(shape, structured)
+  fallbackStructured.set(shape, sealedKey(structured))
   return structured
 }
 
