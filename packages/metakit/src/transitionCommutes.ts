@@ -14,10 +14,10 @@
  *    lists their ways as commuting, on its condition; any other pair is
  *    `Unknown`. A condition read off an operation's claims holds only where
  *    the rewrite policy given applies them.
- * 5. Two `add`s commute only where the total and both amounts are integers
- *    and the checker shows every total either order passes through is in
- *    the safe range.
- * 6. Each step checks the state it leaves, so one order may pass where the
+ *    Two `add`s are never listed: an add is refused past the safe range and
+ *    each step checks its total against its Schema, so which step refuses
+ *    depends on the order wherever the amounts are not zero.
+ * 5. Each step checks the state it leaves, so one order may pass where the
  *    other refuses (`add(n, 1)` and `add(n, -1)` under `[0, 2]`). Two writes
  *    are `Unknown` where a node over the places both change checks more than
  *    a field's own kind (a filter, a bound, a union, a declaration), or where
@@ -27,7 +27,7 @@
  *    an operation's result checked against it passes it. A patch changes the
  *    fields it sets, not its element. Two sets of one literal leave one state
  *    in either order, so no check tells them apart.
- * 7. Otherwise `True`.
+ * 6. Otherwise `True`.
  *
  * It never answers `False`: only a run finds a counterexample. An `Unknown`
  * carries an obligation of the kind `walk`, a test that runs the pair in

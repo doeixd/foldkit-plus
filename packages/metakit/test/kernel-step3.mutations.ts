@@ -90,20 +90,6 @@ export default [
     'return true',
   ),
   mutation(
-    transitionTests,
-    'rule 5: two adds commute whatever the totals they pass through',
-    '../src/transitionWrites.ts',
-    'return inRange(a, wa, b, wb)',
-    'return true',
-  ),
-  mutation(
-    transitionTests,
-    'rule 5: a fraction is taken for an integer',
-    '../src/transitionWrites.ts',
-    'return info !== undefined && info.isInt ? Option.some(info.interval) : Option.none()',
-    "return info !== undefined && info.kind === 'number' ? Option.some(Interval.between(-1, 1)) : Option.none()",
-  ),
-  mutation(
     [...transitionTests, ...propertyTests],
     'num.add is not commutative, so no two adds commute',
     '../src/ops/arith.ts',

@@ -16,22 +16,16 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
-    'a set is declared to commute with any set, so its answer is never read again',
+    'a set is declared to replay over any newer value, so its answer is never read again',
     ways,
     "setWrites: WriteProperties = { commutes: { set: 'same-literal' } }",
-    "setWrites: WriteProperties = { commutes: { set: 'always' } }",
+    "setWrites: WriteProperties = { commutes: { set: 'same-literal' }, replays: true }",
   ),
   edit(
-    'an add is declared to commute with nothing, so its answer is read again',
+    'an add is declared not to replay, so its answer is read again',
     ways,
-    "? { add: 'in-range' }",
-    '? {}',
-  ),
-  edit(
-    'a way replays on a condition over the two values',
-    replay,
-    "condition !== undefined && condition !== 'same-literal' && condition !== 'different-literals'",
-    'condition !== undefined',
+    '? { commutes: {}, replays: true }',
+    '? { commutes: {} }',
   ),
   edit(
     'the replay leaves the newer value as it was',

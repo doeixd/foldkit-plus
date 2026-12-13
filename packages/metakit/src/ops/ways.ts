@@ -31,8 +31,6 @@ export type WayOfWriting =
  *   refuses a member of the other kind, at whichever write meets it first);
  * - `same-literal`: both values are one literal;
  * - `different-literals`: the two values are literals that differ;
- * - `in-range`: the total and both amounts are integers, and the checker
- *   shows each total either order passes through stays in the safe range;
  * - `disjoint-fields`: the two set different fields, and neither's key, test
  *   or `set` reads a field the other sets;
  * - `steady`: no element can refuse either write (each key, key field, test
@@ -46,7 +44,6 @@ export type CommuteCondition =
   | 'one-kind'
   | 'same-literal'
   | 'different-literals'
-  | 'in-range'
   | 'same-operation'
   | 'disjoint-fields'
   | 'steady'
@@ -67,10 +64,17 @@ export type CommuteCondition =
 export type IdempotentCondition = 'always' | 'sets-unread' | 'idempotent-operation'
 
 export interface WriteProperties {
-  /** The ways a write of this way commutes with on one path, and on what condition; any other does not decide. */
+  /** The ways a write of this way commutes with on one path, as two steps, and on what condition; any other does not decide. */
   readonly commutes: { readonly [Way in WayOfWriting]?: CommuteCondition }
   /** When this way twice is once; absent where it is not (an `add` counts twice, an `append` lists twice). */
   readonly idempotent?: IdempotentCondition
+  /**
+   * Whether the value a write of this way leaves, replayed over any newer
+   * value of its path, is the value after both, whatever the two values: a
+   * fact of the values alone, where `commutes` is one of two steps, which may
+   * also refuse in one order and not the other.
+   */
+  readonly replays?: true
 }
 
 /**
@@ -79,18 +83,23 @@ export interface WriteProperties {
  */
 export const setWrites: WriteProperties = { commutes: { set: 'same-literal' } }
 
-/** Two `add`s commute where `num.add` is commutative and associative, over the integers it is associative over. */
-export const addWrites: WriteProperties = {
-  commutes:
-    addOp.properties.commutative === true && addOp.properties.associative !== undefined
-      ? { add: 'in-range' }
-      : {},
-}
+/**
+ * Two `add`s replay over each other where `num.add` is commutative and
+ * associative. As two steps they do not decide: an add is refused past the
+ * safe range, and each step checks its total against its Schema, so which
+ * step refuses depends on the order (`add(n, 1)` and `add(n, -1)` under
+ * `[0, 2]`), and no interval a total's Schema gives keeps both orders in it.
+ */
+export const addWrites: WriteProperties =
+  addOp.properties.commutative === true && addOp.properties.associative !== undefined
+    ? { commutes: {}, replays: true }
+    : { commutes: {} }
 
 /** Two `combine`s commute where both name one operation claiming commutative and total associative. */
 export const combineWrites: WriteProperties = {
   commutes: { combine: 'same-operation' },
   idempotent: 'idempotent-operation',
+  replays: true,
 }
 
 // Literals, not spreads: a bundler keeps a spread for its getters, so the

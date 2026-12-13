@@ -31,12 +31,12 @@ export default [
     tests,
   },
   {
-    name: 'commutes: two adds commute past the safe range',
+    name: 'commutes: two adds are listed as commuting steps',
     edits: [
       {
-        file: writes,
-        find: "    case 'in-range':\n      return inRange(a, wa, b, wb)",
-        replace: "    case 'in-range':\n      return true",
+        file: '../src/ops/ways.ts',
+        find: '? { commutes: {}, replays: true }',
+        replace: "? { commutes: { add: 'always' }, replays: true }",
       },
     ],
     tests,

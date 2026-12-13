@@ -22,14 +22,7 @@
  * layer, and apart from `kept.ts`, which every page's Model reads.
  */
 import { Equal, Option } from 'effect'
-import {
-  addWrites,
-  combineWrites,
-  Node,
-  setWrites,
-  type WayOfWriting,
-  type WriteProperties,
-} from '@doeixd/metakit'
+import { addWrites, combineWrites, Node, setWrites } from '@doeixd/metakit'
 import { applyForeign, RewritePolicy, type ForeignRewritePolicy } from '@doeixd/metakit/build'
 import { implementationsMeta, type OperationImplementations } from '@doeixd/metakit/operation'
 import { noKept, type Kept, type KeptField } from './kept.js'
@@ -136,20 +129,6 @@ export const replayOver = (
   return next
 }
 
-/**
- * Whether a write of `way`, whose row of `writeProperties` is `row`, replayed
- * over any newer value of its path gives the value after both: it commutes
- * with another write of its way whatever their values. Two `set`s commute
- * only when they set one literal. Read through the two rows a pending write
- * uses, so a page keeps no other.
- */
-const replays = (row: WriteProperties, way: WayOfWriting): boolean => {
-  const condition = row.commutes[way]
-  return (
-    condition !== undefined && condition !== 'same-literal' && condition !== 'different-literals'
-  )
-}
-
 /** Implementations of custom operations by `id@version`, for replaying pending `combine` writes. */
 export type ReplayForeign = OperationImplementations
 
@@ -214,7 +193,7 @@ const replayed = (
         !computes &&
         amount === undefined &&
         combined === undefined &&
-        replays(setWrites, 'set')
+        setWrites.replays === true
       ) {
         return Option.some(own(patch.values, field))
       }
@@ -226,7 +205,7 @@ const replayed = (
       mode = 'add'
       delta += amount
     } else if (combined !== undefined) {
-      if (mode === 'add' || !replays(combineWrites, 'combine')) return Option.none()
+      if (mode === 'add' || combineWrites.replays !== true) return Option.none()
       if (combineOp !== undefined && combineOp !== combined.op) return Option.none()
       if (replay === undefined) return Option.none()
       const { foreign, rewritePolicy } = replay
@@ -249,7 +228,7 @@ const replayed = (
   }
   if (mode === 'none') return Option.none()
   if (mode === 'combine') return Option.some(current)
-  return replays(addWrites, 'add') && typeof newer === 'number'
+  return addWrites.replays === true && typeof newer === 'number'
     ? Option.some(newer + delta)
     : Option.none()
 }

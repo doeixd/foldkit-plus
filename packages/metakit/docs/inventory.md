@@ -1187,7 +1187,7 @@ Since row 51, a way is the shape `Transition.wayOf` recognises in a write's valu
 | Row | Verdict | Evidence |
 | --- | --- | --- |
 | `set` | primitive | The base: any value `wayOf` does not recognise. |
-| `add` | primitive | As `set`, two `add`s no longer commute (`in-range`). |
+| `add` | primitive | As `set`, a pending `add` no longer replays over a newer value (`replays`, which `foldkit-remote` reads). |
 | `combine` | primitive | As `set`, two `combine`s of one operation no longer commute (`same-operation`), and its `idempotent-operation` row is lost. |
 | `append` | primitive | As `set`, `Machine.stepObserved` reports a change to the whole path instead of a change of membership (`transitionObserve.ts:89-101`). |
 | `insert` | primitive | As `set`, its value reads the list it writes, so `Pairs.idempotent` answers Unknown where `insert` is idempotent (`transitionCommutes.ts:136-137`). It is also observed as a change of membership. |

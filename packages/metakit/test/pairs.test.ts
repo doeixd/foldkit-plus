@@ -52,9 +52,9 @@ describe('the pairs of a machine', () => {
 
   it('decides a pair from the rule and says which', () => {
     const [bumps, bumpAndReset, resets, notes, retitles] = Pairs.pairs(Notebook)
-    // Each step checks the state it leaves (W12 item 66): two adds near the bound on `count`
-    // refuse different steps in the two orders, so the pair owes its walk.
-    expect(bumps?.why).toBe('a check over "count" reads what both write')
+    // Two adds near the bound on `count` refuse different steps in the two orders, so no rule
+    // lists two adds as commuting (row 227) and the pair owes its walk.
+    expect(bumps?.why).toBe('a add and a add of "count" do not decide')
     expect(resets?.why).toBe('a set and a set of "count": both write one literal')
     expect(Verdict.isTrue(resets!.verdict)).toBe(true)
     expect(

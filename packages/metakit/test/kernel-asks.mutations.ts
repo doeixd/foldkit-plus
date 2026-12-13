@@ -17,18 +17,6 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
-    'commutes: a negated amount is not an integer the checker reads',
-    '../src/transitionWrites.ts',
-    "node.op.id === 'num.neg'",
-    "node.op.id === 'num.negated'",
-  ),
-  mutation(
-    'commutes: a negated amount keeps the interval of the amount',
-    '../src/transitionWrites.ts',
-    ': Option.map(integerOf(transition, operand), Interval.neg)',
-    ': integerOf(transition, operand)',
-  ),
-  mutation(
     'step: a guard and the written values are evaluated with no foreign implementations',
     '../src/transitionRun.ts',
     '(node, env) => evalNode(node, env, options?.foreign),',

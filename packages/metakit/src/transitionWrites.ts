@@ -1,9 +1,8 @@
 /**
  * What a write reads and sets, and the checks `commutes` and `idempotent`
- * make of two writes to one path (points 4 and 5 of `transitionCommutes.ts`).
+ * make of two writes to one path (point 4 of `transitionCommutes.ts`).
  */
-import { Option, SchemaAST, type Schema } from 'effect'
-import { Abstract, Interval } from './abstract.js'
+import { Option, SchemaAST } from 'effect'
 import { changesAnyKey, changesKey, declaredKeyOfList } from './footprintWalk.js'
 import { EACH_PATCH_KEY } from './machineEachFold.js'
 import * as Node from './node.js'
@@ -131,71 +130,6 @@ export const stateReads = (
     if (segments.length === 0) return [segments]
     return segments[0] === 'state' ? [segments.slice(1)] : []
   })
-
-/** The interval of an integer the transition reads, where its Schema bounds it; none otherwise. */
-const integerOf = (
-  transition: AnyTransition,
-  node: Node.Node,
-): Option.Option<Interval.Interval> => {
-  if (Node.$is('Lit')(node)) {
-    if (node.value === null) return Option.some(Interval.constant(0))
-    return Number.isSafeInteger(node.value)
-      ? Option.some(Interval.constant(node.value as number))
-      : Option.none()
-  }
-  // A decrement is an `add` of the negated amount.
-  if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'num.neg') {
-    const [operand] = node.args
-    return operand === undefined
-      ? Option.none()
-      : Option.map(integerOf(transition, operand), Interval.neg)
-  }
-  if (!Node.$is('Path')(node)) return Option.none()
-  const slices: ReadonlyArray<readonly [string, Option.Option<Schema.Top>]> = [
-    ['state', transition.stateSchema],
-    ['input', transition.inputSchema],
-    ['supplied', transition.suppliedSchema],
-  ]
-  const fields = Abstract.fieldsOf(
-    slices.flatMap(([slice, schema]) =>
-      Option.match(schema, { onNone: () => [], onSome: each => [[[slice], each] as const] }),
-    ),
-  )
-  const info = Array.from(fields.values()).find(
-    field => Path.format(field.segments) === Path.format(node.segments),
-  )
-  return info !== undefined && info.isInt ? Option.some(info.interval) : Option.none()
-}
-
-/** The amount an `add` adds; none for any other way. */
-const amountOf = (write: AnyWrite): Option.Option<Node.Node> =>
-  Way.$match(write.way, {
-    add: ({ amount: by }) => Option.some(by),
-    combine: () => Option.none(),
-    set: () => Option.none(),
-    append: () => Option.none(),
-    insert: () => Option.none(),
-    removeWhere: () => Option.none(),
-    patch: () => Option.none(),
-    patchWhere: () => Option.none(),
-    include: () => Option.none(),
-    exclude: () => Option.none(),
-    move: () => Option.none(),
-    replace: () => Option.none(),
-    setAt: () => Option.none(),
-  })
-
-/** Rule 5: every total two `add`s pass through, in either order, stays in the safe range. */
-const inRange = (a: AnyTransition, wa: AnyWrite, b: AnyTransition, wb: AnyWrite): boolean => {
-  const total = integerOf(a, Node.Path({ segments: ['state', ...wa.target], ast: Option.none() }))
-  const byA = Option.flatMap(amountOf(wa), node => integerOf(a, node))
-  const byB = Option.flatMap(amountOf(wb), node => integerOf(b, node))
-  if (Option.isNone(total) || Option.isNone(byA) || Option.isNone(byB)) return false
-  const [t, x, y] = [total.value, byA.value, byB.value]
-  return [Interval.add(t, x), Interval.add(t, y), Interval.add(Interval.add(t, x), y)].every(
-    passed => Interval.within(passed, Interval.SAFE),
-  )
-}
 
 const valueOf = (write: AnyWrite): Option.Option<Node.Node> =>
   Way.$match(write.way, {
@@ -447,8 +381,6 @@ export const holds = (
       return Option.exists(literals(wa, wb), ([x, y]) => sameValue(x, y))
     case 'different-literals':
       return Option.exists(literals(wa, wb), ([x, y]) => differ(x, y))
-    case 'in-range':
-      return inRange(a, wa, b, wb)
     case 'same-operation': {
       if (!Way.$is('combine')(wa.way) || !Way.$is('combine')(wb.way)) return false
       const [opA, opB] = [wa.way.op, wb.way.op]
