@@ -612,6 +612,66 @@ describe("the keys one index moved from another's (row 232, performance)", () =>
   })
 })
 
+describe('a table holds each order key once, and a write is read place by place (row 233, H1)', () => {
+  /** The table with a second row of key `key` placed at the order key of the row at `index`. */
+  const doubledAt = (table: KeyedTable, index: number, qty: number): KeyedTable => {
+    const [ord, key] = entryAt(table, index)
+    return new KeyedTable('id', ...insertedAtOrd(table, ord, key, line(String(key), qty)))
+  }
+
+  it.each([
+    ['two rows, at the first', 2, 0],
+    ['70 rows, at the last', 70, 69],
+    // Inserted at slot 15 of a full leaf, which splits between the two rows of one order key.
+    ['70 rows, across the leaves a split makes', 70, 15],
+  ])('a row added at the order key of the row holding its key: %s', (_, size, index) => {
+    const t0 = keyed('id', many.slice(0, size))
+    const s0 = { lines: t0, total: 0 }
+    expect(refuses(undefined, s0)).toBe(false)
+    const doubled = doubledAt(t0, index, 5)
+    expect(rowsNotIn(doubled, t0)).toBeUndefined()
+    expect(oracleRefuses(doubled)).toBe(true)
+    expect(refuses(s0, { lines: doubled, total: 0 })).toBe(true)
+    // Refused, it is not remembered as passing: checked again whole, it is refused again.
+    expect(refuses(undefined, { lines: doubled, total: 0 })).toBe(true)
+  })
+
+  it('a table holding one order key under two keys is not trusted for its keys by the next step', () => {
+    const big = keyed('id', many)
+    const [ord] = entryAt(big, 0)
+    const shared = new KeyedTable('id', ...insertedAtOrd(big, ord, 'z', line('z')))
+    const before = { lines: shared, total: 0 }
+    // Its keys are distinct, so it passes; its order keys are not.
+    expect(oracleRefuses(shared)).toBe(false)
+    expect(refuses(undefined, before)).toBe(false)
+    // `id0` again, past the last row: its old place, under the order key `z` holds too, is a leaf away.
+    const again = new KeyedTable('id', ...insertedAtOrd(shared, 1000, 'id0', line('id0', 2)))
+    expect(oracleRefuses(again)).toBe(true)
+    expect(refuses(before, { lines: again, total: 0 })).toBe(true)
+  })
+
+  it('a row a write placed past the last order key of its leaf is read', () => {
+    const t0 = keyed('id', [line('a'), line('b')])
+    const s0 = { lines: t0, total: 0 }
+    expect(refuses(undefined, s0)).toBe(false)
+    // An order key no row holds: the leaf gains a row and a key, but no order key.
+    const overrun = new KeyedTable('id', ...replacedAt(t0, 99, 'b', 'b', bad))
+    expect(oracleRefuses(overrun)).toBe(true)
+    expect(rowsNotIn(overrun, t0)).toBeUndefined()
+    expect(refuses(s0, { lines: overrun, total: 0 })).toBe(true)
+  })
+})
+
+describe('a node of a table is made only by its module (row 233)', () => {
+  it('a node rebuilt through its constructor, around arrays its caller keeps, is refused', () => {
+    const made = keyed('id', many)
+    const leaf = nodes(made.tree).find(node => node.leaf)!
+    const inner = made.tree
+    expect(() => Reflect.construct(leaf.constructor, [[0], ['a'], [line('a')]])).toThrow(TypeError)
+    expect(() => Reflect.construct(inner.constructor, [[0], [leaf], 1])).toThrow(TypeError)
+  })
+})
+
 describe('a check is pure (M2)', () => {
   it('a filter that reads state outside the value is answered from the first read of it, as the rule allows', () => {
     // The rule (row 231): a filter's answer depends only on its input; one that does not is outside it.

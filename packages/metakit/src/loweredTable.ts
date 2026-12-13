@@ -21,8 +21,12 @@ export const isTable = (value: unknown): value is KeyedTable =>
 export interface TableReader {
   /** Its rows in order. */
   readonly rows: (table: KeyedTable) => ReadonlyArray<unknown>
-  /** Whether the table's index finds `row` itself by `key`. */
-  readonly holds: (table: KeyedTable, key: unknown, row: unknown) => boolean
+  /**
+   * Whether every row is stored, in order keys that strictly increase, under
+   * the key `keyOf` reads from it, where the table's index finds it
+   * (`keyedTable.ts`'s `heldInOrder`).
+   */
+  readonly held: (table: KeyedTable, keyOf: (row: unknown) => unknown) => boolean
   /**
    * The rows `table` holds that `earlier` (one this copy vouches for too) did
    * not, each with its stored key; undefined where `table`'s index disagrees

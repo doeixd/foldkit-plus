@@ -356,8 +356,8 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: '    if (node.size === 0 || shared(node)) return true\n',
-        replace: '    if (node.size === 0 || node !== table.tree) return true\n',
+        find: '    if (node.size > 0 && shared(node)) return true\n',
+        replace: '    if (node !== table.tree) return true\n',
       },
     ],
     tests: law,

@@ -91,7 +91,7 @@ const made = (from: Source | undefined, index: Index, tree: Tree): Parts => {
 const reader: TableReader = {
   rows: table => table.toArray(),
   // Wrapped: both are defined below.
-  holds: (table, key, row) => holdsAt(table, key, row),
+  held: (table, keyOf) => heldInOrder(table, keyOf),
   since: (table, earlier) => rowsNotIn(table, earlier),
 }
 
@@ -188,10 +188,47 @@ const keyAtOrd = (table: KeyedTable, ord: number, key: unknown): boolean => {
   return ords[slot] === ord && keysOf(leaf)[slot] === key
 }
 
-/** Whether `table`'s index finds `row` itself by `key`. */
-export const holdsAt = (table: KeyedTable, key: unknown, row: unknown): boolean => {
-  const ord = ordOf(table, key)
-  return ord !== undefined && rowAt(table, ord) === row
+/**
+ * Whether a leaf holds one order key and one key per row. A write given an
+ * order key no row holds may leave it otherwise (`updated` past its last
+ * row), and a reader of its order keys would miss a row.
+ */
+const wellFormed = (node: Tree): boolean => {
+  if (!node.leaf) return true
+  const size = ordsOf(node).length
+  return keysOf(node).length === size && rowsOf(node).length === size
+}
+
+/**
+ * Whether every row of `table` is stored, in order keys that strictly
+ * increase through its tree, under the key `keyOf` reads from it, and its
+ * index finds each such key at that row's order key: so no two places hold
+ * one key or one order key, and a later write's rows can be read by place
+ * (`rowsNotIn`). It reads every row.
+ */
+const heldInOrder = (table: KeyedTable, keyOf: (row: unknown) => unknown): boolean => {
+  let last = -Infinity
+  const visit = (node: Tree): boolean => {
+    if (!wellFormed(node)) return false
+    if (!node.leaf) {
+      const kids = kidsOf(node)
+      for (let at = 0; at < kids.length; at++) if (!visit(kids[at]!)) return false
+      return true
+    }
+    const ords = ordsOf(node)
+    const keys = keysOf(node)
+    const rows = rowsOf(node)
+    for (let at = 0; at < ords.length; at++) {
+      const ord = ords[at]!
+      // Written so NaN fails too.
+      if (!(ord > last)) return false
+      const key = keyOf(rows[at])
+      if (keys[at] !== key || ordOf(table, key) !== ord) return false
+      last = ord
+    }
+    return true
+  }
+  return visit(table.tree)
 }
 
 /**
@@ -202,15 +239,21 @@ export const holdsAt = (table: KeyedTable, key: unknown, row: unknown): boolean 
  * skipped, and so is a node both indexes share; a write shares every node off
  * its path, so after one write this reads its paths and leaf, not the table.
  * A leaf it reads is compared with `earlier`'s place by place, so a row
- * `earlier` held there costs no lookup.
+ * `earlier` held there costs no lookup; the order keys of both strictly
+ * increase, so each place of `earlier` is matched once.
  *
- * Undefined where `table`'s index disagrees with what it changed: where it
- * does not find a new row at that row's place by its key (so no two rows
- * share a key), or where a row stays under a key at the place `earlier` held
- * it though the index has moved the key away or dropped it. So where
- * `earlier`'s index found each of its rows at its place by its key, so does
- * `table`'s: a write whose caller broke its precondition (a key held twice)
- * is not read as one row changed.
+ * `earlier`'s rows are held in order (`heldInOrder`, or a table this showed
+ * so of). Undefined where `table`'s are not, read where it differs: a leaf it
+ * reads holds other than one order key and key per row, or its order keys
+ * do not strictly increase from those of the leaves read before it (so no
+ * two places share one); where its index does not find a new row at that
+ * row's place by its key (so no two rows share a key); or where a row stays
+ * under a key at the place `earlier` held it though the index has moved the
+ * key away or dropped it. A write whose caller broke its precondition (a key
+ * held twice, an order key held already) is not read as one row changed. A
+ * leaf it skips is `earlier`'s and stays in order beside the leaves it
+ * reads: a write places an order key in the leaf its tree routes it to, and
+ * never reorders a node's kids.
  */
 export const rowsNotIn = (
   table: KeyedTable,
@@ -232,8 +275,12 @@ export const rowsNotIn = (
       at = kidFor(at, ord)
     }
   }
+  // The last order key of the leaves read so far, which the next leaf read must start above.
+  let end = -Infinity
   const visit = (node: Tree): boolean => {
-    if (node.size === 0 || shared(node)) return true
+    if (node.size > 0 && shared(node)) return true
+    if (!wellFormed(node)) return false
+    if (node.size === 0) return true
     if (!node.leaf) {
       const kids = kidsOf(node)
       for (let at = 0; at < kids.length; at++) if (!visit(kids[at]!)) return false
@@ -248,6 +295,9 @@ export const rowsNotIn = (
     let w = 0
     for (let at = 0; at < ords.length; at++) {
       const here = ords[at]!
+      // Written so NaN fails too.
+      if (!(here > end)) return false
+      end = here
       while (w < wasOrds.length && wasOrds[w]! < here) w++
       if (w === wasOrds.length) {
         was = leafAt(earlier.tree, here)

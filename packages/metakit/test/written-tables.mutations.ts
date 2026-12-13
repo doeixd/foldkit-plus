@@ -385,4 +385,68 @@ export default [
     ],
     tests,
   },
+  // Row 233, H1: a table holds each order key once, and a write is read place by place.
+  {
+    name: 'read a leaf whose order keys do not strictly increase',
+    edits: [{ file: table, find: '      if (!(here > end)) return false\n', replace: '' }],
+    tests,
+  },
+  {
+    name: 'read each leaf apart from the leaves read before it',
+    edits: [{ file: table, find: '      end = here\n', replace: '' }],
+    tests,
+  },
+  {
+    name: 'read a leaf holding more rows than order keys',
+    edits: [
+      {
+        file: table,
+        find: '  return keysOf(node).length === size && rowsOf(node).length === size\n',
+        replace: '  return true\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'trust a table whose order keys do not strictly increase',
+    edits: [
+      {
+        file: table,
+        find: '      if (!(ord > last)) return false\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'trust a table that stores a row under another key than the one read from it',
+    edits: [
+      { file: table, find: '      if (keys[at] !== key || ordOf', replace: '      if (ordOf' },
+    ],
+    tests,
+    survives:
+      'no write leaves the index finding the key read from a row at its place while the tree stores it under another (`replacedAt` stores and indexes the key it is given); kept so `rowsNotIn`, which compares stored keys, compares the keys the index finds',
+  },
+  {
+    name: 'trust a table whose index does not find a row at its place',
+    edits: [
+      {
+        file: table,
+        find: '      if (keys[at] !== key || ordOf(table, key) !== ord) return false\n',
+        replace: '      if (keys[at] !== key) return false\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'build a node of a table through its constructor',
+    edits: [
+      {
+        file: tree,
+        find: '    if (token !== here)\n',
+        replace: '    if (false)\n',
+      },
+    ],
+    tests,
+  },
 ]

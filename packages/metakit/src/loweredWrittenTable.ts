@@ -154,12 +154,14 @@ export const tableRow = (table: unknown, segment: string): unknown =>
 type Vouched = NonNullable<TableRead['vouched']>
 
 /**
- * Whether the index of a vouched table finds every row by the key read from
- * it (`keyOf`), so its keys are distinct: what lets a later step trust its
- * keys as well as its rows. It reads every row, as the whole check does.
+ * Whether a vouched table stores every row under the key read from it
+ * (`keyOf`), in strictly increasing order keys, where its index finds it: so
+ * its keys and places are distinct, which lets a later step trust its keys as
+ * well as its rows and read a write's rows by place. It reads every row, as
+ * the whole check does.
  */
 export const keysHeld = (keyOf: KeyOf, { table, reader }: Vouched): boolean =>
-  reader.rows(table).every(row => reader.holds(table, keyOf(row), row))
+  reader.held(table, keyOf)
 
 /**
  * The rows a vouched table holds that `earlier` (whose keys are held,

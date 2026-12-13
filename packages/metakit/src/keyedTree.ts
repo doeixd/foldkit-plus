@@ -9,6 +9,8 @@
  * a check that trusts a table it read before trusts every node it shares,
  * without freezing the arrays, which V8 reads several times slower once
  * frozen (`keyedIndex.ts`). A caller reads frozen copies (`ords`, `rows`, ...).
+ * Its classes make a node for this module only, so no caller builds one
+ * through `node.constructor` around arrays it keeps and changes.
  * A node built by hand is read by its own properties; a table holding one is
  * never vouched for (`keyedTable.ts`'s `made`). It imports only its index's
  * copying helpers and the mark every table carries (`loweredTable.ts`).
@@ -48,6 +50,13 @@ const nodes = /* @__PURE__ */ (() => {
   // The rows, or the kids, of a node made here, as they are kept: read, never written.
   let madeLeaf!: (node: object) => MadeNode | undefined
   let madeInner!: (node: object) => MadeNode | undefined
+  // Only this module holds it: a node built through `node.constructor` around arrays its caller
+  // keeps would be read as one that never changes.
+  const here: unique symbol = Symbol('made here')
+  const mustBeHere = (token: symbol): void => {
+    if (token !== here)
+      throw new TypeError("[metakit] a keyed table's node is made only by its module")
+  }
 
   class MadeLeaf implements Leaf {
     readonly leaf = true as const
@@ -56,10 +65,12 @@ const nodes = /* @__PURE__ */ (() => {
     readonly #keys: ReadonlyArray<unknown>
     readonly #rows: ReadonlyArray<unknown>
     constructor(
+      token: symbol,
       ords: ReadonlyArray<number>,
       keys: ReadonlyArray<unknown>,
       rows: ReadonlyArray<unknown>,
     ) {
+      mustBeHere(token)
       this.#ords = ords
       this.#keys = keys
       this.#rows = rows
@@ -87,11 +98,15 @@ const nodes = /* @__PURE__ */ (() => {
     readonly leaf = false as const
     readonly #mins: ReadonlyArray<number>
     readonly #kids: ReadonlyArray<Tree>
+    readonly size: number
     constructor(
+      token: symbol,
       mins: ReadonlyArray<number>,
       kids: ReadonlyArray<Tree>,
-      readonly size: number,
+      size: number,
     ) {
+      mustBeHere(token)
+      this.size = size
       this.#mins = mins
       this.#kids = kids
       Object.freeze(this)
@@ -122,9 +137,9 @@ const nodes = /* @__PURE__ */ (() => {
       ords: ReadonlyArray<number>,
       keys: ReadonlyArray<unknown>,
       rows: ReadonlyArray<unknown>,
-    ): Leaf => new MadeLeaf(ords, keys, rows),
+    ): Leaf => new MadeLeaf(here, ords, keys, rows),
     inner: (mins: ReadonlyArray<number>, kids: ReadonlyArray<Tree>, size: number): Inner =>
-      new MadeInner(mins, kids, size),
+      new MadeInner(here, mins, kids, size),
   }
 })()
 
