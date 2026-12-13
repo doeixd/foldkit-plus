@@ -8,6 +8,17 @@ const test = 'packages/metakit/test/soundness-parsed-reads.test.ts'
 
 export default [
   {
+    name: 'a projected-read entry does not carry the path it reads',
+    edits: [
+      {
+        file: '../src/exprRules.ts',
+        find: '          reads: read,\n',
+        replace: '',
+      },
+    ],
+    tests: [test],
+  },
+  {
     name: 'every rule is kept, whatever it reads',
     edits: [
       {

@@ -76,6 +76,7 @@ describe('a rule read through a node the parser projects (#758)', () => {
     expect(rules.map(rule => rule.at)).toEqual([['z']])
     expect(rootUnread(state)).toBe(1)
     expect(unread.find(check => check.at.length === 0)?.describe).toContain('"child.y"')
+    expect(unread.find(check => check.at.length === 0)?.reads).toEqual(['child', 'y'])
   })
 
   it('proves neither the issue’s second step nor the rule it rests on', async () => {
@@ -247,6 +248,11 @@ describe('a tagged union projects too (#758, row 225 A review H3)', () => {
       Expr.refine($ => Opt.isNone($.child.y)),
     )
     expect(rootUnread(state)).toBe(1)
+    expect(
+      Expr.rulesOfExact(state)
+        .unread.filter(Expr.isProjectedRead)
+        .map(check => check.reads),
+    ).toEqual([['child', 'y']])
     const load = Transition.make({
       state,
       input: Schema.Struct({ child }),

@@ -45,6 +45,11 @@ export interface UnreadCheck {
   readonly id: Option.Option<string>
   /** Human-readable description of the unread check. */
   readonly describe: string
+  /**
+   * For `PROJECTED_READ_ID`, the path the rule reads (from the schema's root;
+   * `[]` a whole value) whose stored form differs from the parsed one.
+   */
+  readonly reads?: ReadonlyArray<string>
 }
 
 /** Whether `check` is a rule read through a projecting node (`PROJECTED_READ_ID`). */
@@ -216,6 +221,7 @@ const collectChecks = (
         unread.push({
           at,
           id: Option.some(PROJECTED_READ_ID),
+          reads: read,
           describe: `reads ${read.length === 0 ? 'a value' : `"${Path.format(read)}"`} through a node whose parsed value may differ from what is stored`,
         })
       },
