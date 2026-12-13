@@ -34,13 +34,8 @@ import {
   type Json,
   type KeySchema,
 } from './keyCodec.js'
-import {
-  madeByKeyBy,
-  type KeySelector,
-  type Selection,
-  type SelectorShape,
-  type StructuredKey,
-} from './keySelection.js'
+import type { KeySelector, Selection, SelectorShape, StructuredKey } from './keySelection.js'
+import { madeByKeyBy } from './loweredTable.js'
 import type { KeyTypeCheck } from './keyTypes.js'
 import * as Node from './node.js'
 import {

@@ -49,15 +49,18 @@ const slotIn = (bitmap: number, bit: number): number => {
   return (Math.imul((below + (below >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24) | 0
 }
 
+/** The order key `bucket` holds `key` at, or undefined. */
+const ordIn = (bucket: Bucket | undefined, key: unknown): number | undefined => {
+  if (bucket === undefined) return undefined
+  const at = bucket.keys.indexOf(key)
+  return at === -1 ? undefined : bucket.ords[at]
+}
+
 export const lookup = (index: Index, key: unknown): number | undefined => {
   const hash = hashOf(key)
   let slot = index
   for (let shift = 0; slot !== undefined; shift += 5) {
-    if (isBucket(slot)) {
-      if (slot.hash !== hash) return undefined
-      const at = slot.keys.indexOf(key)
-      return at === -1 ? undefined : slot.ords[at]
-    }
+    if (isBucket(slot)) return slot.hash === hash ? ordIn(slot, key) : undefined
     const bit = bitOf(hash, shift)
     slot = slot.bitmap & bit ? slot.kids[slotIn(slot.bitmap, bit)] : undefined
   }
@@ -111,6 +114,68 @@ export const dissoc = (slot: Index, hash: number, key: unknown, shift: number): 
   // A bucket left alone is found by its full hash wherever it sits.
   if (kids.length === 1 && isBucket(kids[0]!)) return kids[0]
   return branch(kid === undefined ? slot.bitmap ^ bit : slot.bitmap, kids)
+}
+
+/** A key whose order key differs between two indexes: in the later one, then the earlier (undefined where it holds none). */
+export type Change = readonly [key: unknown, now: number | undefined, then: number | undefined]
+
+const entriesOf = (slot: Index, out: Map<unknown, number>): void => {
+  if (slot === undefined) return
+  if (isBucket(slot)) {
+    for (let at = 0; at < slot.keys.length; at++) out.set(slot.keys[at], slot.ords[at]!)
+    return
+  }
+  for (let at = 0; at < slot.kids.length; at++) entriesOf(slot.kids[at], out)
+}
+
+/**
+ * The keys whose order keys differ between `now` and `then`, appended to
+ * `out`. A node both share is skipped, so after one write this reads the
+ * write's path, not the index; where the two differ in shape, the entries
+ * under the differing node are compared.
+ */
+export const changes = (now: Index, then: Index, out: Array<Change>): void => {
+  if (now === then) return
+  if (now !== undefined && then !== undefined && !isBucket(now) && !isBucket(then)) {
+    // Slots alike: the kids pair up by position.
+    if (now.bitmap === then.bitmap) {
+      for (let at = 0; at < now.kids.length; at++) {
+        if (now.kids[at] !== then.kids[at]) changes(now.kids[at], then.kids[at], out)
+      }
+      return
+    }
+    for (let bits = now.bitmap | then.bitmap; bits !== 0; bits &= bits - 1) {
+      const bit = bits & -bits
+      changes(
+        now.bitmap & bit ? now.kids[slotIn(now.bitmap, bit)] : undefined,
+        then.bitmap & bit ? then.kids[slotIn(then.bitmap, bit)] : undefined,
+        out,
+      )
+    }
+    return
+  }
+  // A bucket, or none, on both sides: its few entries, compared in place.
+  if ((now === undefined || isBucket(now)) && (then === undefined || isBucket(then))) {
+    if (now !== undefined) {
+      for (let at = 0; at < now.keys.length; at++) {
+        const was = ordIn(then, now.keys[at])
+        if (was !== now.ords[at]) out.push([now.keys[at], now.ords[at], was])
+      }
+    }
+    if (then !== undefined) {
+      for (let at = 0; at < then.keys.length; at++) {
+        if (ordIn(now, then.keys[at]) === undefined)
+          out.push([then.keys[at], undefined, then.ords[at]])
+      }
+    }
+    return
+  }
+  const before = new Map<unknown, number>()
+  const after = new Map<unknown, number>()
+  entriesOf(then, before)
+  entriesOf(now, after)
+  for (const [key, ord] of after) if (before.get(key) !== ord) out.push([key, ord, before.get(key)])
+  for (const [key, ord] of before) if (!after.has(key)) out.push([key, undefined, ord])
 }
 
 /** The index of distinct `keys`, the i-th at order key i, built in one pass over each depth. */

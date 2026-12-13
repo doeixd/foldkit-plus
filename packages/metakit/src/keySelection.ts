@@ -26,13 +26,6 @@ export type SelectorShape =
   | { readonly struct: ReadonlyArray<readonly [name: string, field: string]> }
 
 /**
- * The structured keys `Key.by` made, whose `rowKey` reads exactly their
- * `fields`: a key a caller built by hand may read others, so the `Written`
- * stage checks a keyed list by its new rows only under one of these.
- */
-export const madeByKeyBy = new WeakSet<StructuredKey>() // state: a fact of a key fixed when `Key.by` makes it; it dies with the key
-
-/**
  * What `Arr.keyed` made a declaration with, found by the declaration's parser
  * (its `run`, which every copy of the node keeps and no annotation can
  * claim): the key it reads, and the rows a list holds that an earlier one did

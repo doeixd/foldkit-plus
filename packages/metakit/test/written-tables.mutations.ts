@@ -84,11 +84,65 @@ export default [
   },
   {
     name: 'read a row object held at another place before as unchanged',
+    edits: [{ file: table, find: 'was.ords[w] === here && was.keys', replace: 'was.keys' }],
+    tests,
+  },
+  {
+    name: 'read a row stored under another key at its place before as unchanged',
+    edits: [{ file: table, find: ' && was.keys[w] === key && ', replace: ' && ' }],
+    tests,
+  },
+  {
+    name: 'skip a branch of the index whose slots are alike',
     edits: [
       {
-        file: table,
-        find: '      if (was === row && ord === here) continue\n',
-        replace: '      if (was === row) continue\n',
+        file: index,
+        find: '        if (now.kids[at] !== then.kids[at]) changes(now.kids[at], then.kids[at], out)\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'skip a branch of the index whose slots differ',
+    edits: [
+      {
+        file: index,
+        find: '      const bit = bits & -bits\n      changes(',
+        replace: '      const bit = bits & -bits\n      if (false) changes(',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'skip a key a bucket of the index moved',
+    edits: [
+      {
+        file: index,
+        find: '        if (was !== now.ords[at]) out.push(',
+        replace: '        if (false) out.push(',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'skip a key a bucket of the index dropped',
+    edits: [
+      {
+        file: index,
+        find: '        if (ordIn(now, then.keys[at]) === undefined)\n',
+        replace: '        if (false)\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'skip a key the index moved where its shape changed',
+    edits: [
+      {
+        file: index,
+        find: '  for (const [key, ord] of after) if (before.get(key) !== ord) out.push(',
+        replace: '  for (const [key, ord] of after) if (false) out.push(',
       },
     ],
     tests,
@@ -98,7 +152,7 @@ export default [
     edits: [
       {
         file: table,
-        find: '      if (ord !== undefined && rowAtOrd(table, ord) === was) return false\n',
+        find: '    if (then !== undefined && then !== now && keyAtOrd(table, then, key)) return undefined\n',
         replace: '',
       },
     ],

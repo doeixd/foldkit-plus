@@ -18,7 +18,6 @@ import { declaredFieldOf } from '../fieldSelector.js'
 import { flatChecks } from '../flatChecks.js'
 import {
   keyedDeclarations,
-  madeByKeyBy,
   type KeySelector,
   type SelectableFields,
   type Selection,
@@ -27,6 +26,7 @@ import {
 } from '../keySelection.js'
 import type { KeyTypeCheck } from '../keyTypes.js'
 import type { SelectedKey } from '../keySelection.js'
+import { madeByKeyBy } from '../loweredTable.js'
 import {
   isKeyed,
   keyedFromRows,

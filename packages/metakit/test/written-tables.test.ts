@@ -16,6 +16,7 @@ import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { appendKeyed, keyed, rekeyed, remove, replace } from '@doeixd/metakit/lowered'
 import { checkOf } from '../src/checkOf.js'
+import { assoc, type Change, changes, dissoc, hashOf, indexed } from '../src/keyedIndex.js'
 import {
   entryAt,
   insertedAt,
@@ -487,6 +488,18 @@ describe('a row object held at two places is a new row (row 232, M)', () => {
     expect(refuses({ lines: big, total: 0 }, { lines: far, total: 0 })).toBe(true)
   })
 
+  it('a row left at its place under another key is not trusted for its key by the next step', () => {
+    const t0 = keyed('id', [line('a'), line('b')])
+    const [ord, key, row] = entryAt(t0, 0)
+    // The row of `a` stays where it was, stored under `z`, which its own key does not read.
+    const renamed = new KeyedTable('id', ...replacedAt(t0, ord, key, 'z', row))
+    expect(rowsNotIn(renamed, t0)).toEqual([['z', row]])
+    expect(refuses({ lines: t0, total: 0 }, { lines: renamed, total: 0 })).toBe(false)
+    const again = new KeyedTable('id', ...insertedAtOrd(renamed, 9, 'a', line('a', 2)))
+    expect(oracleRefuses(again)).toBe(true)
+    expect(refuses({ lines: renamed, total: 0 }, { lines: again, total: 0 })).toBe(true)
+  })
+
   it('a table whose index lost a key is not trusted for its keys by the next step', () => {
     const t0 = keyed('id', [line('a'), line('b')])
     const [ord, key, row] = entryAt(t0, 0)
@@ -497,6 +510,50 @@ describe('a row object held at two places is a new row (row 232, M)', () => {
     const again = new KeyedTable('id', ...insertedAtOrd(lost, 9, 'b', line('b', 2)))
     expect(oracleRefuses(again)).toBe(true)
     expect(refuses({ lines: lost, total: 0 }, { lines: again, total: 0 })).toBe(true)
+  })
+})
+
+describe("the keys one index moved from another's (row 232, performance)", () => {
+  it.each([1, 2, 3])('are the keys whose order keys differ, seed %i', seed => {
+    let s = seed
+    const pick = (n: number) => {
+      s = (Math.imul(s, 1103515245) + 12345) | 0
+      return ((s >>> 8) & 0xffff) % n
+    }
+    for (let run = 0; run < 40; run++) {
+      // Indexes of several shapes: a lone bucket, a branch, deep ones; each write shares the rest.
+      const size = [1, 2, 5, 70, 400][run % 5]!
+      const then = new Map<string, number>(Array.from({ length: size }, (_, i) => [`k${i}`, i]))
+      let before = indexed([...then.keys()])
+      const earlier = before
+      const now = new Map(then)
+      for (let write = 0; write < 1 + pick(4); write++) {
+        const key = `k${pick(size + 3)}`
+        if (pick(3) === 0) {
+          before = dissoc(before, hashOf(key), key, 0)
+          now.delete(key)
+        } else {
+          const ord = pick(1000)
+          before = assoc(before, hashOf(key), key, ord, 0)
+          now.set(key, ord)
+        }
+      }
+      const expected = [
+        ...[...now].flatMap(([key, ord]) =>
+          then.get(key) === ord ? [] : [[key, ord, then.get(key)]],
+        ),
+        ...[...then].flatMap(([key, ord]) => (now.has(key) ? [] : [[key, undefined, ord]])),
+      ]
+      const found: Array<Change> = []
+      changes(before, earlier, found)
+      const order = (list: ReadonlyArray<ReadonlyArray<unknown>>) =>
+        [...list].map(each => JSON.stringify(each)).sort()
+      expect(order(found)).toEqual(order(expected))
+      // A rebuilt index shares no node with the other, and answers alike.
+      const rebuilt: Array<Change> = []
+      changes(indexed([...then.keys()]), earlier, rebuilt)
+      expect(rebuilt).toEqual([])
+    }
   })
 })
 

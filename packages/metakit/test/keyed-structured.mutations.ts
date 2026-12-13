@@ -15,9 +15,9 @@ export default [
     edits: [
       {
         file: '../src/keyedIndex.ts',
-        find: 'const at = slot.keys.indexOf(key)\n      return at === -1 ? undefined : slot.ords[at]',
+        find: '  const at = bucket.keys.indexOf(key)\n',
         replace:
-          "const at = slot.keys.findIndex(held => String(held).split(',')[0] === String(key).split(',')[0])\n      return at === -1 ? undefined : slot.ords[at]",
+          "  const at = bucket.keys.findIndex(held => String(held).split(',')[0] === String(key).split(',')[0])\n",
       },
     ],
     tests: ['packages/metakit/test/keyed-collision.test.ts'],

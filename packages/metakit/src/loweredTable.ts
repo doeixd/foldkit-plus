@@ -5,6 +5,7 @@
  * whole check (`loweredWritten.ts`) asks both of a page that holds no keyed
  * list. It imports nothing.
  */
+import type { StructuredKey } from './keySelection.js'
 import type { KeyedTable } from './keyedTable.js'
 
 export const TableId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/metakit/KeyedTable') // global: a table made by one copy of the package is read by another only through this shared key
@@ -39,6 +40,15 @@ const vouched = new WeakMap<object, TableReader>() // state: the tables this cop
 export const vouch = (table: KeyedTable, reader: TableReader): void => {
   vouched.set(table, reader)
 }
+
+/**
+ * The structured keys `Key.by` made, whose `rowKey` reads exactly their
+ * `fields`: a key a caller built by hand may read others, so the `Written`
+ * stage checks a keyed list by its new rows only under one of these, and the
+ * lowered check reads a `Key.by` list's keys only by one of these. Here, not
+ * in `keySelection.ts`, so a page's lowered check keeps it without Effect.
+ */
+export const madeByKeyBy = new WeakSet<StructuredKey>() // state: a fact of a key fixed when `Key.by` makes it; it dies with the key
 
 /**
  * The reader of `value` where this copy of the package made it, from parts

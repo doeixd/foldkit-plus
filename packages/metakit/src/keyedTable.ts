@@ -19,6 +19,8 @@
  */
 import {
   assoc,
+  type Change,
+  changes,
   copied,
   dissoc,
   hashOf,
@@ -339,11 +341,11 @@ export const rowAt = (table: KeyedTable, ord: number): unknown => {
   return leaf.rows[slotOf(leaf.ords, ord)]
 }
 
-/** The row `table` holds at order key `ord`, or undefined where it holds none there. */
-const rowAtOrd = (table: KeyedTable, ord: number): unknown => {
+/** Whether `table` holds a row stored under `key` at order key `ord`. */
+const keyAtOrd = (table: KeyedTable, ord: number, key: unknown): boolean => {
   const leaf = leafAt(table.tree, ord)
   const slot = slotOf(leaf.ords, ord)
-  return leaf.ords[slot] === ord ? leaf.rows[slot] : undefined
+  return leaf.ords[slot] === ord && leaf.keys[slot] === key
 }
 
 /** Whether `table`'s index finds `row` itself by `key`. */
@@ -357,21 +359,29 @@ export const holdsAt = (table: KeyedTable, key: unknown, row: unknown): boolean 
  * `table` holds it by: each row of `table` unless `earlier` holds that same
  * object under the same key at the same order key. A subtree of `table` that
  * is a node of `earlier`'s tree holds rows of `earlier` only, so it is
- * skipped; a write shares every node off its path, so after one write this
- * reads one path and its leaf, not the table.
+ * skipped, and so is a node both indexes share; a write shares every node off
+ * its path, so after one write this reads its paths and leaf, not the table.
+ * A leaf it reads is compared with `earlier`'s place by place, so a row
+ * `earlier` held there costs no lookup.
  *
  * Undefined where `table`'s index disagrees with what it changed: where it
- * does not find each row it reads at that row's place by its key (so no two
- * rows it reads share a key), or where a row `earlier` held under a new row's
- * key stays at its place. So where `earlier`'s index found each of its rows
- * by its key, so does `table`'s: a write whose caller broke its precondition
- * (a key held twice) is not read as one row changed.
+ * does not find a new row at that row's place by its key (so no two rows
+ * share a key), or where a row stays under a key at the place `earlier` held
+ * it though the index has moved the key away or dropped it. So where
+ * `earlier`'s index found each of its rows at its place by its key, so does
+ * `table`'s: a write whose caller broke its precondition (a key held twice)
+ * is not read as one row changed.
  */
 export const rowsNotIn = (
   table: KeyedTable,
   earlier: KeyedTable,
 ): ReadonlyArray<readonly [unknown, unknown]> | undefined => {
   const fresh: Array<readonly [unknown, unknown]> = []
+  const moved: Array<Change> = []
+  changes(table.index, earlier.index, moved)
+  for (const [key, now, then] of moved) {
+    if (then !== undefined && then !== now && keyAtOrd(table, then, key)) return undefined
+  }
   // Whether `node` lies on `earlier`'s path to the node's first order key: then it is `earlier`'s.
   const shared = (node: Tree): boolean => {
     const ord = minOf(node)
@@ -388,18 +398,25 @@ export const rowsNotIn = (
       for (let at = 0; at < node.kids.length; at++) if (!visit(node.kids[at]!)) return false
       return true
     }
+    // `earlier`'s leaf at this leaf's first place, read alongside it in order.
+    let was = leafAt(earlier.tree, node.ords[0]!)
+    let w = 0
     for (let at = 0; at < node.size; at++) {
+      const here = node.ords[at]!
+      while (w < was.size && was.ords[w]! < here) w++
+      if (w === was.size) {
+        was = leafAt(earlier.tree, here)
+        w = slotOf(was.ords, here)
+      }
       const key = node.keys[at]
-      const here = node.ords[at]
+      const row = node.rows[at]
+      // A row is not new only where `earlier` held it at this place under this key; its key's
+      // order key is then `earlier`'s unless `moved` names it, which was checked above.
+      if (w < was.size && was.ords[w] === here && was.keys[w] === key && was.rows[w] === row) {
+        continue
+      }
       // The index finds this place by its key: of two places holding one key, it finds one only.
       if (ordOf(table, key) !== here) return false
-      const row = node.rows[at]
-      const ord = ordOf(earlier, key)
-      const was = ord === undefined ? undefined : rowAt(earlier, ord)
-      // A row is not new only where `earlier` held it at this place.
-      if (was === row && ord === here) continue
-      // A row `earlier` held under this key must not stay where it was.
-      if (ord !== undefined && rowAtOrd(table, ord) === was) return false
       fresh.push([key, row])
     }
     return true

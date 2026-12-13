@@ -9,9 +9,8 @@
  * are read from its rows, as the oracle reads them, never from the keys it
  * stores. It imports nothing of Effect.
  */
-import { madeByKeyBy } from './keySelection.js'
 import { isPlain, Refusal, rowKey } from './loweredBase.js'
-import { isTable, readerOf, type TableReader } from './loweredTable.js'
+import { isTable, madeByKeyBy, readerOf, type TableReader } from './loweredTable.js'
 import { frozen, isObject, isPlainArray } from './seal.js'
 import type { KeyedTable } from './keyedTable.js'
 import type { PortableCheck } from './valueCheck.js'
