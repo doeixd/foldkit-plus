@@ -81,7 +81,10 @@ test('Kept constructors infer input and output types without annotation', () => 
 
 test('a pipeline outcome is typed as the value it holds: rows in an array, a fold as its result', () => {
   const Lines = Arr.keyed(Line, each => each.id)
-  const collection = Kept.pipe(Lines, Kept.filter(Line, $ => $.inStock))
+  const collection = Kept.pipe(
+    Lines,
+    Kept.filter(Line, $ => $.inStock),
+  )
   expectTypeOf(collection).toEqualTypeOf<Kept.CollectionPipeline<Line, ReadonlyArray<Line>>>()
 
   const entries: ReadonlyArray<readonly [unknown, Line]> = []
@@ -92,7 +95,10 @@ test('a pipeline outcome is typed as the value it holds: rows in an array, a fol
     Kept.KeptOutcome<ReadonlyArray<Line>>
   >()
 
-  const total = Kept.pipeFold(collection, Kept.sum(Line, $ => $.price))
+  const total = Kept.pipeFold(
+    collection,
+    Kept.sum(Line, $ => $.price),
+  )
   expectTypeOf(Kept.evaluatePipeline(total, entries)).toEqualTypeOf<Kept.KeptOutcome<number>>()
 })
 
