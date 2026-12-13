@@ -138,3 +138,4 @@ Work built without the review its kind needs. It is not counted as done until th
 - Soundness pass, kept collections and change plans (fresh, after fixes): 2026-12-12 by Claude, 2 Highs, [report linked](./probes/soundness-kept-change-2026-12-12.md).
 - Soundness pass, the compiled path and pass pipeline (fresh, after items A to G): 2026-12-12 by Claude, 5 Highs, [report linked](./probes/soundness-compiled-2026-12-12.md).
 - Third fresh design review of revised row 215: 2026-12-12 by Codex gpt-6.3-astra, 5 Highs, [report linked](./probes/design-review-row215c-2026-12-12.md).
+- Fourth fresh design review of revised row 215: 2026-12-12 by Codex gpt-6.3-astra, 4 Highs, [report linked](./probes/design-review-row215d-2026-12-12.md).
