@@ -290,6 +290,7 @@ export const roles = {
   'ops/foldLaws.ts': 'value',
   'ops/folds.ts': 'value',
   'ops/for.ts': 'value',
+  'ops/forSource.ts': 'value',
   // What a call of a custom operation answers, beside `Node.applying`: the
   // implementation is passed in, and every reader applies a call through it.
   'ops/foreignCall.ts': 'value',

@@ -1,5 +1,5 @@
 /**
- * Mutations for `For` (`packages/metakit/src/ops/for.ts`):
+ * Mutations for `For` (`packages/metakit/src/ops/for.ts`, and `forSource.ts` for what it iterates):
  * `pnpm mutate packages/metakit/test/for.mutations.ts`.
  */
 const tests = ['packages/metakit/test/for.test.ts']
@@ -11,7 +11,7 @@ export default [
     name: 'For.range allows non-integer bounds',
     edits: [
       {
-        file: '../src/ops/for.ts',
+        file: '../src/ops/forSource.ts',
         find: '  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {',
         replace: '  if (false) {',
       },
@@ -22,7 +22,7 @@ export default [
     name: 'For.range allows start > end',
     edits: [
       {
-        file: '../src/ops/for.ts',
+        file: '../src/ops/forSource.ts',
         find: '  if (start > end) {',
         replace: '  if (false) {',
       },
@@ -33,7 +33,7 @@ export default [
     name: 'For.range skips K7 bound check',
     edits: [
       {
-        file: '../src/ops/for.ts',
+        file: '../src/ops/forSource.ts',
         find: '  if (length > DEFAULT_LIMITS.maxNodes) {',
         replace: '  if (false) {',
       },
@@ -44,7 +44,7 @@ export default [
     name: 'For.range excludes end bound',
     edits: [
       {
-        file: '../src/ops/for.ts',
+        file: '../src/ops/forSource.ts',
         find: '    for (let value = source.start, index = 0; value <= source.end; value++, index++) {',
         replace:
           '    for (let value = source.start, index = 0; value < source.end; value++, index++) {',
@@ -56,7 +56,7 @@ export default [
     name: 'For.fields accepts non-struct path',
     edits: [
       {
-        file: '../src/ops/for.ts',
+        file: '../src/ops/forSource.ts',
         find: '  if (!SchemaAST.isObjects(rawAst) || rawAst.indexSignatures.length > 0) {',
         replace: '  if (false) {',
       },
@@ -67,7 +67,7 @@ export default [
     name: 'resolveSource allows Schema.Array or TupleWithRest',
     edits: [
       {
-        file: '../src/ops/for.ts',
+        file: '../src/ops/forSource.ts',
         find: '    if (tupleAst.rest.length > 0) {',
         replace: '    if (false) {',
       },
@@ -166,7 +166,7 @@ export default [
     name: 'a constant table past the node bound runs the body before refusing',
     edits: [
       {
-        file: '../src/ops/for.ts',
+        file: '../src/ops/forSource.ts',
         find: '  if (values.length > DEFAULT_LIMITS.maxNodes) {',
         replace: '  if (false) {',
       },
@@ -177,7 +177,7 @@ export default [
     name: 'For.table accepts an empty name',
     edits: [
       {
-        file: '../src/ops/for.ts',
+        file: '../src/ops/forSource.ts',
         find: "  if (name.trim().length === 0) throw new Error('[metakit] For.table: the name must not be empty')",
         replace: '',
       },
