@@ -25,11 +25,18 @@ import type {
 } from '../keySelection.js'
 import type { KeyTypeCheck } from '../keyTypes.js'
 import type { SelectedKey } from '../keySelection.js'
-import { isKeyed, keyedFromRows, rowKey, type Keyed, type KeyedBy } from '../keyedList.js'
+import {
+  isKeyed,
+  keyedFromRows,
+  rowKey,
+  rowsSince,
+  type Keyed,
+  type KeyedBy,
+} from '../keyedList.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
-import { KEYED_ANNOTATION_KEY, schemaOf } from '../pathSchema.js'
+import { KEYED_ANNOTATION_KEY, keyedDeclarations, schemaOf } from '../pathSchema.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from './core.js'
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
@@ -366,6 +373,7 @@ export function keyed<S extends Schema.Top>(
         }),
     },
   )
+  keyedDeclarations.set(declaration.ast.run, { field: key, structured, rowsSince })
   // cast: `decodeTo` keeps the declaration's `Keyed` type and the array's encoded side; the codec's type names them so
   return list.pipe(
     Schema.decodeTo(declaration, {

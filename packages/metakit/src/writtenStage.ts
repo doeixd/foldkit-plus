@@ -31,7 +31,7 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
     for (const owner of owed) {
       const held = ownedAt(owner.at, candidate)
       if (Option.isNone(held)) continue
-      const checked = owner.check(Option.getOrUndefined(ownedAt(owner.at, before)), held.value)
+      const checked = owner.check(earlierAt(owner.at, before), held.value)
       if (Result.isSuccess(checked)) continue
       const place = storedPlace(candidate, owner.at)
       return Option.some(
@@ -62,6 +62,20 @@ const ownedAt = (at: ReadonlyArray<string>, candidate: unknown): Option.Option<u
     )
   }
   return current
+}
+
+/**
+ * What `at` held before the step, which a check reads only to take a
+ * shortcut: undefined where nothing is there, or where reading it throws (a
+ * getter of an opaque value the step replaced), so the check answers as part
+ * (a)'s does of the candidate alone.
+ */
+const earlierAt = (at: ReadonlyArray<string>, before: unknown): unknown => {
+  try {
+    return Option.getOrUndefined(ownedAt(at, before))
+  } catch {
+    return undefined
+  }
 }
 
 /** A segment as a stored path compares it: a declared field and a runtime key of one name are one place. */

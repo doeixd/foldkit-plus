@@ -28,7 +28,7 @@ import {
   SchemaParser,
 } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'
+import { keyedDeclarations, keyedListOf, setListOf, type KeyedDeclared } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { Segment } from './storedPath.js'
 import { indexKeys, keyOfRow, positionAst, storedPathOf, unwrap } from './wholeCheckPath.js'
@@ -356,8 +356,7 @@ type Plan = Data.TaggedEnum<{
   Fields: { readonly fields: ReadonlyMap<PropertyKey, SchemaAST.AST> }
   Items: { readonly node: SchemaAST.Arrays }
   Rows: {
-    readonly field: string
-    readonly structured: unknown
+    readonly declared: KeyedDeclared
     readonly parsed: SchemaAST.AST
     readonly walked: SchemaAST.AST
   }
@@ -404,13 +403,19 @@ const declaredFields = (
   return Option.some(fields)
 }
 
-/** A keyed list's plan: `Rows` where every field its key reads is a declared field of the row that parses to itself. */
-const rowsPlan = (node: SchemaAST.Declaration, list: SchemaAST.Arrays, field: string): Plan => {
-  const declared: unknown = node.annotations?.[KEYED_ANNOTATION_KEY]
-  const structured = Predicate.isObject(declared) ? declared['structured'] : undefined
+/**
+ * A keyed list's plan: `Rows` where `Arr.keyed` made the declaration (found
+ * by its parser, which an annotation copied onto another declaration cannot
+ * claim) and every field its key reads is a declared field of the row that
+ * parses to itself.
+ */
+const rowsPlan = (node: SchemaAST.Declaration, list: SchemaAST.Arrays): Plan => {
+  const declared = keyedDeclarations.get(node.run)
+  if (declared === undefined) return Plan.Whole({ type: node })
+  const { structured } = declared
   const reads: ReadonlyArray<unknown> =
     structured === undefined
-      ? [field]
+      ? [declared.field]
       : Predicate.isObject(structured) && Array.isArray(structured['fields'])
         ? structured['fields']
         : []
@@ -424,7 +429,7 @@ const rowsPlan = (node: SchemaAST.Declaration, list: SchemaAST.Arrays, field: st
       return type !== undefined && parsesToItself(type)
     })
   return keyKept && list.elements.length === 0 && list.rest.length === 1
-    ? Plan.Rows({ field, structured, parsed: node.typeParameters[0]!, walked: list.rest[0]! })
+    ? Plan.Rows({ declared, parsed: node.typeParameters[0]!, walked: list.rest[0]! })
     : Plan.Whole({ type: node })
 }
 
@@ -445,7 +450,7 @@ const planOf = (ast: SchemaAST.AST): Plan => {
         : SchemaAST.isArrays(node)
           ? Plan.Items({ node })
           : SchemaAST.isDeclaration(node) && Option.isSome(keyed)
-            ? rowsPlan(node, keyed.value.list, keyed.value.field)
+            ? rowsPlan(node, keyed.value.list)
             : Plan.Whole({ type: node })
   plans.set(ast, made)
   return made
@@ -486,12 +491,14 @@ const fieldsCertify = (
   }
   // What the parse reads of a declared field (`name in`, then its value) and the walk (own or not):
   // each read again of both, so a value that answers them other than its own keys say is caught.
+  // The parse reads `in`, or own presence for a name `Object.prototype` holds; the walk reads own
+  // presence and a data property: each read of both, whatever the own keys listed.
   for (const [name, type] of fields) {
     const present = name in after
-    if (present !== name in before || Object.hasOwn(after, name) !== Object.hasOwn(before, name)) {
-      return false
-    }
-    if (present && !certifies(type, was[name], now[name])) return false
+    const own = Object.hasOwn(after, name)
+    if (present !== name in before || own !== Object.hasOwn(before, name)) return false
+    if (own && !isDataField(after, name)) return false
+    if ((present || own) && !certifies(type, was[name], now[name])) return false
   }
   return true
 }
@@ -517,16 +524,11 @@ const rowsCertify = (
   before: unknown,
   after: unknown,
 ): boolean => {
-  if (!isHeldList(before) || !isHeldList(after)) return false
-  if (
-    Object.getPrototypeOf(before) !== Object.getPrototypeOf(after) ||
-    !after.whole ||
-    after.keyField !== plan.field ||
-    after.structured !== plan.structured
-  ) {
-    return false
-  }
-  const fresh = after.rowsSince(before)
+  if (!isHeldList(after)) return false
+  const { field, structured, rowsSince } = plan.declared
+  if (!after.whole || after.keyField !== field || after.structured !== structured) return false
+  // Read by the declaration's own module, never by a method the value carries.
+  const fresh = rowsSince(after, before)
   return (
     Option.isSome(fresh) &&
     fresh.value.every(row => {

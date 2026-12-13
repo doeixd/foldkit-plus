@@ -88,11 +88,23 @@ const duplicate = (field: string, key: unknown): Refusal =>
 const notARow = (row: unknown): Refusal => illTyped('keyed', 'a record', row)
 
 /**
- * The lists whose index holds each row by the key this module reads of it:
- * those made from rows here, and those a write made from one. A page's table
- * read by `fromTable` is not, since a page may have keyed it otherwise.
+ * The lists whose index holds each row by the key a parse of the row reads:
+ * those made from rows here, and those a write made from one with a row
+ * whose key fields read alike as own and as present (`keyReadAgrees`). A
+ * page's table read by `fromTable` is not, since a page may have keyed it
+ * otherwise. Each list is frozen when made, so nothing replaces its parts.
  */
 const keyedByRows = new WeakSet<KeyedTable>() // state: a fact of a list fixed when it is made; it dies with the list
+
+/**
+ * Whether `row`'s key fields read alike as this module reads them (an own
+ * property) and as Effect's parse of the row does (`in`), so the key a list
+ * holds a row by is the key the row decodes to.
+ */
+const keyReadAgrees = (row: unknown, field: string, structured?: StructuredKey): boolean =>
+  typeof row === 'object' &&
+  row !== null &&
+  (structured?.fields ?? [field]).every(name => name in row === Object.hasOwn(row, name))
 
 /** A list whose rows are found by the field `K`: see the module's documentation. */
 export class Keyed<out Row, out K extends string = string, out Q = unknown>
@@ -111,9 +123,11 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
     readonly whole = true,
   ) {
     super(keyField, index, tree, structured)
+    Object.freeze(this)
   }
 
-  #with(parts: Parts): Keyed<Row, K, Q> {
+  /** The list of `parts`, vouched for where this one is and the row it adds, if any, reads its key alike both ways. */
+  #with(parts: Parts, added?: unknown): Keyed<Row, K, Q> {
     const made = new Keyed<Row, K, Q>(
       this.keyField,
       parts[0],
@@ -121,7 +135,12 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
       this.structured,
       this.whole,
     )
-    if (keyedByRows.has(this)) keyedByRows.add(made)
+    if (
+      keyedByRows.has(this) &&
+      (added === undefined || keyReadAgrees(added, this.keyField, this.structured))
+    ) {
+      keyedByRows.add(made)
+    }
     return made
   }
 
@@ -162,7 +181,7 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
     const key = rowKey(row, this.keyField, this.structured)
     if (key instanceof Refusal) return key
     if (ordOf(this, key) !== undefined) return duplicate(this.keyField, key)
-    return this.#with(appended(this, key, row))
+    return this.#with(appended(this, key, row), row)
   }
 
   setAt(index: number, row: unknown): Keyed<Row, K, Q> | Refusal {
@@ -183,17 +202,6 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
     return pinOf(rows, this.structured)
   }
 
-  rowsSince(earlier: HeldList): Option.Option<ReadonlyArray<unknown>> {
-    if (!(earlier instanceof KeyedTable) || !keyedByRows.has(this) || !keyedByRows.has(earlier)) {
-      return Option.none()
-    }
-    const fresh = rowsNotIn(this, earlier)
-    // A new row is held by the key it holds: what makes the list's keys its rows' keys, distinct.
-    return fresh.every(([key, row]) => rowKey(row, this.keyField, this.structured) === key)
-      ? Option.some(fresh.map(([, row]) => row))
-      : Option.none()
-  }
-
   rebuild(rows: ReadonlyArray<unknown>): Keyed<Row, K, Q> | Refusal {
     // cast: a fold over this list's rows gives rows of its type
     return keyedFromRows(this.keyField, rows as ReadonlyArray<Row>, this.structured)
@@ -209,7 +217,7 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
       : rowKey(row, this.keyField, this.structured)
     if (next instanceof Refusal) return next
     if (next !== key && ordOf(this, next) !== undefined) return duplicate(this.keyField, next)
-    return this.#with(replacedAt(this, ord, key, next, row))
+    return this.#with(replacedAt(this, ord, key, next, row), row)
   }
 
   [Equal.symbol](that: unknown): boolean {
@@ -239,17 +247,39 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
   }
 }
 
+/**
+ * The rows `list` holds that `earlier` did not (the same object under the
+ * same key), read off the tree they share, where this module vouches for
+ * both (`keyedByRows`: a proxy of one, or a page's table, is neither) and
+ * each new row is held by the key `rowKey` reads of it; none otherwise.
+ * What the `Written` stage checks of a keyed list it checked before the step.
+ */
+export const rowsSince = (
+  list: unknown,
+  earlier: unknown,
+): Option.Option<ReadonlyArray<unknown>> => {
+  if (!(list instanceof Keyed) || !(earlier instanceof Keyed)) return Option.none()
+  if (!keyedByRows.has(list) || !keyedByRows.has(earlier)) return Option.none()
+  const fresh = rowsNotIn(list, earlier)
+  return fresh.every(([key, row]) => rowKey(row, list.keyField, list.structured) === key)
+    ? Option.some(fresh.map(([, row]) => row))
+    : Option.none()
+}
+
 /** The list of `rows` in order found by `keyField`, or the refusal of a key two rows hold or one no row may hold. */
 export const keyedFromRows = <Row, K extends string, Q = unknown>(
   keyField: K,
   rows: ReadonlyArray<Row>,
   structured?: StructuredKey,
 ): Keyed<Row, K, Q> | Refusal => {
+  // Copied by index into a plain array for `partsOf` to slice: a caller's array may slice or iterate otherwise.
+  const held: Array<Row> = []
+  for (let at = 0; at < rows.length; at++) held.push(rows[at]!)
   const keys: Array<unknown> = []
   const seen = new Set<unknown>()
-  // By index, as `partsOf` places them: an array's own iterator could give other rows.
-  for (let at = 0; at < rows.length; at++) {
-    const row = rows[at]!
+  let agrees = true
+  for (const row of held) {
+    agrees &&= keyReadAgrees(row, keyField, structured)
     const key =
       typeof row !== 'object' || row === null ? notARow(row) : rowKey(row, keyField, structured)
     if (key instanceof Refusal) return key
@@ -257,8 +287,8 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
     seen.add(key)
     keys.push(key)
   }
-  const made = new Keyed<Row, K, Q>(keyField, ...partsOf(keys, rows), structured)
-  keyedByRows.add(made)
+  const made = new Keyed<Row, K, Q>(keyField, ...partsOf(keys, held), structured)
+  if (agrees) keyedByRows.add(made)
   return made
 }
 

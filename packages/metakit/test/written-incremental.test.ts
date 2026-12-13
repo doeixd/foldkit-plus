@@ -8,11 +8,12 @@
  * cross-field filter, a list rule, a keyed row, a key, a union's member and
  * the cases of the design review (`docs/design/metakit/probes/design-review-225b-2026-12-13.md`).
  */
-import { Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema, SchemaIssue } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { keyed } from '@doeixd/metakit/lowered'
+import { rowsSince } from '../src/keyedList.js'
 import { isHeldList, setAt, type HeldList } from '../src/pathStore.js'
 import { certified, checkerOf, stepCheckOf } from '../src/wholeCheck.js'
 
@@ -334,10 +335,101 @@ describe("the design review's cases", () => {
   it("a page's table read by fromTable is not certified against, nor certified from", () => {
     const made = Keyed.make(Lines, [goodLine('a')])
     const read = Keyed.fromTable(keyed('id', [goodLine('a')]))
-    expect(read.rowsSince(made)).toEqual(Option.none())
-    expect(made.rowsSince(read)).toEqual(Option.none())
+    expect(rowsSince(read, made)).toEqual(Option.none())
+    expect(rowsSince(made, read)).toEqual(Option.none())
     const written = made.append(goodLine('b'))
-    expect(isHeldList(written) && Option.isSome(written.rowsSince(made))).toBe(true)
+    expect(rowsSince(written, made)).toEqual(Option.some([goodLine('b')]))
+  })
+})
+
+describe("the design review's second round", () => {
+  const hidden = (key: string, value: unknown) => new Proxy({ [key]: value }, { has: () => false })
+
+  it('H1: a field read as own, which `in` denies, is still certified only by its value', () => {
+    const Ctor = Schema.Struct({ constructor: Positive })
+    const before = hidden('constructor', 1)
+    const after = hidden('constructor', -1)
+    expect(Result.isSuccess(checkerOf(Ctor)(before))).toBe(true)
+    expect(Result.isFailure(checkerOf(Ctor)(after))).toBe(true)
+    expect(certified(Ctor, before, after)).toBe(false)
+  })
+
+  it('H1: an own field that is an accessor, which the own keys do not list, is not certified', () => {
+    const omit = (value: object) => new Proxy(value, { ownKeys: () => [] })
+    const X = Schema.Struct({ x: Positive })
+    expect(
+      certified(
+        X,
+        omit({ x: 1 }),
+        omit({
+          get x() {
+            return 1
+          },
+        }),
+      ),
+    ).toBe(false)
+  })
+
+  it('H2: a list holding a row whose key reads otherwise than it parses is not vouched for', () => {
+    // Its key is inherited: the list reads own fields, so it holds the row by null; a parse reads 'a'.
+    const inherited = Object.assign(Object.create({ id: 'a' }), { qty: 1, tags: [] })
+    const made = Keyed.make(Lines, [inherited])
+    const written = made.append(goodLine('b'))
+    expect(isHeldList(written) && rowsSince(written, made)).toEqual(Option.none())
+  })
+
+  it('H3: a list made from an array whose slice gives other rows holds the rows read by index', () => {
+    const rows = Object.freeze(
+      Object.defineProperty([goodLine('a')], 'slice', { value: () => [goodLine('b')] }),
+    )
+    const made = Keyed.make(Lines, rows)
+    expect(made.toArray()).toEqual([goodLine('a')])
+    expect(Keyed.has(made, 'a')).toBe(true)
+  })
+
+  it("H4: a declaration with a keyed list's annotations but its own parser is checked whole", () => {
+    const Copied = Schema.declareConstructor<unknown>()(
+      [Line],
+      () => (input, ast, options) =>
+        Keyed.isKeyed(input) && input.size < 2
+          ? Effect.succeed(input)
+          : Effect.fail(new SchemaIssue.InvalidType(ast, Option.some(input), options)),
+      { ...Lines.ast.annotations },
+    )
+    const before = Keyed.make(Lines, [goodLine('a')])
+    const after = before.append(goodLine('b'))
+    expect(Result.isSuccess(checkerOf(Copied)(before))).toBe(true)
+    expect(certified(Copied, before, after)).toBe(false)
+  })
+
+  it('H5: a list is compared by its module, never by a method or rows it carries', () => {
+    const before = Keyed.make(Lines, [goodLine('a')])
+    const bad = Keyed.make(Lines, [{ id: 'a', qty: -1, tags: [] }])
+    const disguised = new Proxy(bad, {
+      get: (target, key) => (key === 'toArray' ? () => before.toArray() : Reflect.get(target, key)),
+    })
+    expect(certified(Cart, { lines: before, total: 0 }, { lines: disguised, total: 0 })).toBe(false)
+    expect(() => Object.assign(bad, { toArray: () => [] })).toThrow()
+  })
+
+  it('M1: what the place held before the step is read only for a shortcut', () => {
+    const State = Schema.Struct({ v: Schema.Unknown })
+    const Child = Schema.Struct({ n: Int })
+    const base = Transition.make({
+      state: State,
+      input: State,
+      apply: ({ state, input }) => [Transition.set(state.v, input.v)],
+    })
+    const owned = Transition.assemble({ ...base, carried: [{ at: ['v', 'child'], schema: Child }] })
+    const old = {
+      v: Object.freeze({
+        get child(): unknown {
+          throw new Error('reading the child before the step')
+        },
+      }),
+    }
+    expect(Result.isSuccess(Transition.step(owned, old, { v: { child: { n: 1 } } }))).toBe(true)
+    expect(Result.isFailure(Transition.step(owned, old, { v: { child: { n: 'one' } } }))).toBe(true)
   })
 })
 
