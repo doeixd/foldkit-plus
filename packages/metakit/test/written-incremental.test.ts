@@ -146,6 +146,8 @@ const families: ReadonlyArray<Family> = [
       // A field that becomes an accessor, with the same value.
       (_, s) => Object.defineProperty({ ...s }, 'n', { get: () => s.n, enumerable: true }),
       (_, s) => Object.assign(Object.create(null), s),
+      // A key the struct does not declare, as an accessor.
+      (_, s) => Object.defineProperty({ ...s }, 'extra', { get: () => 1, enumerable: true }),
     ],
   },
   {
@@ -276,8 +278,9 @@ describe("the design review's cases", () => {
   })
 
   it('H2: a struct declaring one key twice is checked whole', () => {
-    const Aliased = Schema.StructWithRest(Schema.Struct({ '0': Int }), [
-      Schema.Record(Schema.Literal(0), Positive),
+    // The stricter declaration first: a map of one key would keep the later.
+    const Aliased = Schema.StructWithRest(Schema.Struct({ '0': Positive }), [
+      Schema.Record(Schema.Literal(0), Int),
     ])
     const { passes, step, whole } = answers(Aliased, { 0: 1 }, { 0: -1 })
     expect(passes).toBe(true)
@@ -342,8 +345,44 @@ describe("the design review's cases", () => {
   })
 })
 
+describe('what the certifier starts from', () => {
+  it('a state before that fails is not taken as passing, though the step left its failure alone', () => {
+    const before = { pair: { x: 0, y: 1 }, n: -1, nested: { a: 0, b: 'b' } }
+    const after = setAt(['nested', 'a'], before, 1)
+    expect(Result.isFailure(checkerOf(Plain)(after))).toBe(true)
+    expect(stepCheckOf(Plain)(before, after)).toEqual(checkerOf(Plain)(after))
+  })
+
+  it('a key field whose parse is a declaration is not read as stored', () => {
+    // Its representation says Option; its parse makes every key Some(0).
+    const Zeroed = Schema.declareConstructor<Option.Option<number>>()(
+      [Int],
+      () => (input, ast, options) =>
+        Option.isOption(input) && Option.isSome(input)
+          ? Effect.succeed(Option.some(0))
+          : Effect.fail(new SchemaIssue.InvalidType(ast, Option.some(input), options)),
+      { ...Schema.Option(Int).ast.annotations },
+    )
+    const Rows = Arr.keyed(Schema.Struct({ id: Zeroed }), each => each.id)
+    const before = Keyed.make(Rows, [{ id: Option.some(1) }])
+    const after = before.append({ id: Option.some(2) })
+    expect(Result.isSuccess(checkerOf(Rows)(before))).toBe(true)
+    expect(Result.isFailure(checkerOf(Rows)(after))).toBe(true)
+    expect(certified(Rows, before, after)).toBe(false)
+  })
+})
+
 describe("the design review's second round", () => {
   const hidden = (key: string, value: unknown) => new Proxy({ [key]: value }, { has: () => false })
+
+  it('H1: a field named as `Object.prototype` names one, made own with the same value, is not certified', () => {
+    const Ctor = Schema.Struct({ constructor: Schema.optionalKey(Positive) })
+    const before = {}
+    const after = { constructor: Object }
+    expect(Result.isSuccess(checkerOf(Ctor)(before))).toBe(true)
+    expect(Result.isFailure(checkerOf(Ctor)(after))).toBe(true)
+    expect(certified(Ctor, before, after)).toBe(false)
+  })
 
   it('H1: a field read as own, which `in` denies, is still certified only by its value', () => {
     const Ctor = Schema.Struct({ constructor: Positive })

@@ -478,21 +478,15 @@ const fieldsCertify = (
   before: unknown,
   after: unknown,
 ): boolean => {
-  if (!isPlainObject(before) || !isPlainObject(after)) return false
-  if (Object.getPrototypeOf(before) !== Object.getPrototypeOf(after)) return false
-  const keys = Reflect.ownKeys(after)
-  if (keys.length !== Reflect.ownKeys(before).length) return false
+  if (!isObject(before) || !isPlainObject(after)) return false
   const was = before as Record<PropertyKey, unknown>
   const now = after as Record<PropertyKey, unknown>
-  // What the walk reads of every own key: that it is a data property. A key the struct does not
-  // declare is read by neither check beyond that.
-  for (const key of keys) {
-    if (!Object.hasOwn(before, key) || !isDataField(after, key)) return false
-  }
-  // What the parse reads of a declared field (`name in`, then its value) and the walk (own or not):
-  // each read again of both, so a value that answers them other than its own keys say is caught.
-  // The parse reads `in`, or own presence for a name `Object.prototype` holds; the walk reads own
-  // presence and a data property: each read of both, whatever the own keys listed.
+  // The walk reads of every own key that it is a data property; neither check reads more of a key
+  // the struct does not declare.
+  for (const key of Reflect.ownKeys(after)) if (!isDataField(after, key)) return false
+  // The parse reads a declared field's presence by `in` (by own presence for a name
+  // `Object.prototype` holds), the walk by own presence, then a data property: each read of both,
+  // whatever the own keys listed.
   for (const [name, type] of fields) {
     const present = name in after
     const own = Object.hasOwn(after, name)
@@ -571,7 +565,7 @@ export const stepCheckOf = (schema: Schema.Top): StepCheck => {
   }
   // The checks of `before` and of the parts that differ are a shortcut the step need not take:
   // where one throws (a getter, a defect), the step answers as the whole check of `after` does.
-  const certified = (before: object, after: object): boolean => {
+  const shortcut = (before: object, after: object): boolean => {
     try {
       return passes(before) && certifies(type, before, after)
     } catch {
@@ -580,7 +574,7 @@ export const stepCheckOf = (schema: Schema.Top): StepCheck => {
   }
   return (before, after) => {
     if (!isObject(after)) return checkOfType(type, after)
-    if (isObject(before) && certified(before, after)) {
+    if (isObject(before) && shortcut(before, after)) {
       known.add(after)
       return passed
     }
