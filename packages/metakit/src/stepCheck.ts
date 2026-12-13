@@ -5,7 +5,7 @@
  * frozen before it is read, and only a part frozen in depth is trusted by a
  * later step; a part of any other kind is checked wherever it occurs.
  */
-import { Data, Option, Predicate, Result, type Schema, SchemaAST } from 'effect'
+import { Data, Option, Predicate, Redacted, Result, type Schema, SchemaAST } from 'effect'
 import { keyedDeclarations, type KeyedDeclared } from './keySelection.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
@@ -18,11 +18,13 @@ import {
   least,
   Passes,
   priorAt,
+  readOnce,
   seal,
   Sealed,
   type Verdict,
 } from './seal.js'
 import {
+  checkData,
   checkOfType,
   isDataField,
   isPlainObject,
@@ -30,6 +32,7 @@ import {
   parse,
   passed,
   walk,
+  WholeFailure,
 } from './wholeCheck.js'
 import { positionAst, unwrap } from './wholeCheckPath.js'
 
@@ -168,10 +171,23 @@ const passedOf = (node: SchemaAST.AST): WeakSet<object> => {
 /** What a split node falls back to where its parts do not decide: the whole check, or (for `certified`) a failure. */
 type Fallback = (node: SchemaAST.AST, value: object) => Verdict
 
-/** The whole check of `value`, sealed first so the parse and the walk read one value. */
+/** The parts a step's seal looks at in a value of another kind than plain data: a keyed list's rows, a `Redacted`'s value. */
+const contents = (value: object): ReadonlyArray<unknown> | undefined => {
+  if (isHeldList(value)) return value.toArray()
+  return Redacted.isRedacted(value) ? [Redacted.value(value)] : undefined
+}
+
+/** The seal of every one of `rows`, all of them before any is read. */
+const sealAll = (rows: ReadonlyArray<unknown>): Verdict => {
+  let shown: Verdict = Sealed
+  for (const row of rows) shown = least(shown, seal(row, contents))
+  return shown
+}
+
+/** The whole check of `value`, sealed first so the parse and the walk read one value, and an accessor is refused before either. */
 const wholeVerdict: Fallback = (node, value) => {
-  const sealed = seal(value)
-  return Result.isFailure(checkOfType(node, value)) ? Fails : sealed ? Sealed : Passes
+  const sealed = seal(value, contents)
+  return sealed === Fails || Result.isFailure(checkData(node, value)) ? Fails : sealed
 }
 
 const unsure: Fallback = () => Fails
@@ -193,7 +209,7 @@ const verdict = (
 ): Verdict => {
   const node = unwrap(ast)
   if (!isObject(value)) {
-    if (Result.isFailure(checkOfType(node, value))) return Fails
+    if (Result.isFailure(checkData(node, value))) return Fails
     return typeof value === 'function' ? Passes : Sealed
   }
   const known = passedOf(node)
@@ -318,18 +334,18 @@ const rowsVerdict = (
   if (!value.whole || value.keyField !== field || value.structured !== structured) return undefined
   if (was === undefined) {
     // A list the module vouches for holds no row a list compared with itself lacks.
-    const sealed = Option.isSome(rowsSince(value, value)) && value.toArray().every(row => seal(row))
-    return Result.isFailure(checkOfType(node, value)) ? Fails : sealed ? Sealed : Passes
+    const sealed = sealAll(value.toArray())
+    if (sealed === Fails || Result.isFailure(checkData(node, value))) return Fails
+    return sealed === Sealed && Option.isSome(rowsSince(value, value)) ? Sealed : Passes
   }
   const fresh = rowsSince(value, was)
   if (Option.isNone(fresh)) return undefined
-  let shown: Verdict = Sealed
+  const shown = sealAll(fresh.value)
+  if (shown === Fails) return Fails
   for (const row of fresh.value) {
-    const sealed = seal(row)
     if (Result.isFailure(parse(plan.parsed, row)) || Result.isFailure(walk(plan.walked, row))) {
       return Fails
     }
-    if (!sealed) shown = Passes
   }
   return shown
 }
@@ -346,11 +362,14 @@ export const certified = (
   before: unknown,
   after: unknown,
 ): boolean => {
-  try {
-    return verdict(SchemaAST.toType(schema.ast), before, after, unsure) !== Fails
-  } catch {
-    return false
-  }
+  const [shown, changed] = readOnce(() => {
+    try {
+      return verdict(SchemaAST.toType(schema.ast), before, after, unsure)
+    } catch {
+      return Fails
+    }
+  })
+  return shown !== Fails && !changed
 }
 
 /**
@@ -367,14 +386,19 @@ export type StepCheck = (before: unknown, after: unknown) => Outcome
 export const stepCheckOf = (schema: Schema.Top): StepCheck => {
   const type = SchemaAST.toType(schema.ast)
   return (before, after) => {
-    let shown: Verdict
-    // A read that throws (a getter, a revoked proxy) leaves the answer to the whole check of `after`.
-    try {
-      shown = verdict(type, before, after, wholeVerdict)
-    } catch {
-      shown = Fails
-    }
-    // A failure's place is the whole check's.
-    return shown === Fails ? checkOfType(type, after) : passed
+    const [shown, changed] = readOnce(() => {
+      // A read that throws (a revoked proxy) leaves the answer to the whole check of `after`.
+      try {
+        return verdict(type, before, after, wholeVerdict)
+      } catch {
+        return Fails
+      }
+    })
+    if (shown !== Fails && !changed) return passed
+    // A failure's place is the whole check's; a state whose Set or Map changed while it was read is refused whole where that passes.
+    const whole = checkOfType(type, after)
+    return Result.isFailure(whole) || !changed
+      ? whole
+      : Result.fail(WholeFailure.Invalid({ at: [] }))
   }
 }

@@ -379,8 +379,8 @@ export default [
     edits: [
       {
         file: lowered,
-        find: '    return sealed && keysHeld(keyOf, vouched) ? Sealed : Passes\n',
-        replace: '    return sealed ? Sealed : Passes\n',
+        find: '    return sealed === Sealed && keysHeld(keyOf, vouched) ? Sealed : Passes\n',
+        replace: '    return sealed === Sealed ? Sealed : Passes\n',
       },
     ],
     tests,

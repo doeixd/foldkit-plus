@@ -237,6 +237,7 @@ export const roles = {
   'loweredObserved.ts': 'reader',
   'loweredObservedTable.ts': 'reader',
   'loweredOps.ts': 'reader',
+  'loweredPlaces.ts': 'reader',
   'loweredRows.ts': 'reader',
   // A check's rules and a list's places, shared by the step's `admits` and the lowered whole check.
   'loweredRules.ts': 'value',
@@ -498,6 +499,7 @@ export const roles = {
   'vite.ts': 'reader',
   // The whole-check oracle a step runs after its writes, as checkOf is read for its input.
   'wholeCheck.ts': 'value',
+  'wholeCheckForms.ts': 'value',
   'wholeCheckPath.ts': 'value',
   'writeChecks.ts': 'reader',
   'writeHoldRun.ts': 'value',

@@ -109,7 +109,8 @@ const ceilings: Record<string, number> = {
   // 98,048 on 2026-12-13, plus 1%: row 232, the keyed tree's nodes keep their arrays in private
   // fields (`keyedTree`), a write's moved keys are read off the two indexes (`changes`), and the
   // lowered check reads a `Key.by` key by its declaration (`keyReader`).
-  '.': 99_050,
+  // entry 99,095 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+  '.': 100_100,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -230,7 +231,8 @@ const ceilings: Record<string, number> = {
   // 86,056 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   // 90,151 on 2026-12-12, plus 3%: the step's whole check of the state it leaves.
   // 93,292 on 2026-12-13, plus 1%: row 232, as `.`.
-  './machine': 94_250,
+  // entry 94,286 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+  './machine': 95_250,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -529,7 +531,8 @@ const ceilings: Record<string, number> = {
   // 59,757 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`, minus `writeHoldsCodec`) and footprint4 (`258ccbb3a`, `3c71b3033`).
   // 62,046 on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
   // 65,168 on 2026-12-12, plus 3%: the step's whole check of the state it leaves.
-  './transition': 67_200,
+  // entry 67,495 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+  './transition': 68_150,
   // 6,654 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 7,181 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   './bool': 7400,
@@ -608,7 +611,8 @@ const ceilings: Record<string, number> = {
   // 42,734 on 2026-12-13, plus 1%: row 231, the lowered check reads a table by its module and refuses
   // a key two rows hold (`loweredWrittenTable`).
   // 43,726 on 2026-12-13, plus 1%: row 232, as `.`.
-  './compile': 44_200,
+  // entry 44,536 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+  './compile': 45_000,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
@@ -623,7 +627,8 @@ const ceilings: Record<string, number> = {
   // `loweredTable`'s record of the tables made); `KeyedTable.since` is gone.
   // 11,075 on 2026-12-13, plus 1%: row 232, the lowered writers and check read a `Key.by` key by
   // its declaration, and the keyed tree and index read a write's changed rows and keys (`keyedTree`).
-  './lowered': 11_200,
+  // entry 11,933 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+  './lowered': 12_050,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -637,7 +642,8 @@ const ceilings: Record<string, number> = {
   // 8,617 on 2026-12-13, plus 2%: row 231, the keyed table freezes each node it makes and vouches for
   // the tables it made.
   // 9,437 on 2026-12-13, plus 1%: row 232, the keyed tree's nodes (`keyedTree`).
-  './lowered/observed': 9_550,
+  // entry 9,567 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+  './lowered/observed': 9_700,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
@@ -678,7 +684,8 @@ test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(su
 // 43,675 on 2026-12-12, plus 3%: the step's whole check of the state it leaves (`wholeCheck`,
 // `wholeCheckPath`, `storedPath`, Effect's `SchemaParser` and the `Cause` it reads the parse by).
 // 45,021 on 2026-12-13, plus 0.5%: row 230, the check freezes what it reads (`seal`).
-const coldStepCeiling = 45_250
+// step 45,746 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+const coldStepCeiling = 46_200
 // Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
 // gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
 // 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
@@ -696,7 +703,8 @@ const coldStepCeiling = 45_250
 // 18,935 on 2026-12-12, plus 3%: the step's whole check of the state it leaves (the check, the
 // stage and its refusal, and the part of Effect's parser the decode beside it does not load).
 // 19,986 on 2026-12-13 (19,071 without it), plus 2%: the `Written` stage checks what a step changed (row 229).
-const coldStepShareCeiling = 20_390
+// share 21,023 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+const coldStepShareCeiling = 21_250
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -981,12 +989,15 @@ const wholeChecking = [
   'stepCheck',
   'storedPlace',
   'wholeCheck',
+  'wholeCheckForms',
   'wholeCheckPath',
   'writtenStage',
 ]
 // Row 230: both checks freeze what they read (`seal`, which imports nothing).
 // Row 231: it reads a keyed table by the table module's functions, or as plain data (`loweredWrittenTable`).
+// Row 233: both refuse an accessor at its place before they read (`wholeCheckForms`, `loweredPlaces`).
 const loweredChecking = [
+  'loweredPlaces',
   'loweredRules',
   'loweredTable',
   'loweredWritten',
@@ -1109,7 +1120,8 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     // 133,719 / 405,291 on 2026-12-12, plus 2%: the step's whole check of the state it leaves.
     // 137,290 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
     // 137,850 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
-    ceilings: { rolldown: 138_300, esbuild: 413_400 },
+    // Rolldown 140,619 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+    ceilings: { rolldown: 142_050, esbuild: 413_400 },
   },
   counter: {
     source: `import { Schema } from 'effect'
@@ -1174,7 +1186,8 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
     // `transitionStep` 1,813, Effect's parser with its `Cause` and `Exit` about 5,100).
     // 136,141 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
     // 136,701 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
-    ceilings: { rolldown: 137_150, esbuild: 412_200 },
+    // Rolldown 139,470 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+    ceilings: { rolldown: 140_900, esbuild: 412_200 },
   },
   cart: {
     source: `import { Schema } from 'effect'
@@ -1252,7 +1265,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     // 147,766 / 417,642 on 2026-12-12, plus 2%: the step's whole check of the state it leaves.
     // 151,338 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
     // 151,899 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
-    ceilings: { rolldown: 152_350, esbuild: 426_000 },
+    // Rolldown 154,667 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+    ceilings: { rolldown: 156_250, esbuild: 426_000 },
   },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
   // will hand it, so the page holds the step's own code and none of the building.
@@ -1400,7 +1414,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // as plain data, and each row's key (`loweredWrittenTable`), whether the page holds one or not.
     // 12,417 / 12,675 on 2026-12-13, plus 1%: row 232, the check reads a `Key.by` key by its
     // declaration (`keyReader`, `madeByKeyBy`) and a node the table module made (`readMadeNode`).
-    ceilings: { rolldown: 12_550, esbuild: 12_850 },
+    // 15,037 / 15,302 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+    ceilings: { rolldown: 15_200, esbuild: 15_450 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1412,7 +1427,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 12,516 / 12,796 on 2026-12-13, plus 1%: row 230, as `counterLowered`.
     // 14,155 / 14,469 on 2026-12-13, plus 1%: row 231, as `counterLowered`.
     // 14,597 / 14,918 on 2026-12-13, plus 1%: row 232, as `counterLowered`.
-    ceilings: { rolldown: 14_750, esbuild: 15_100 },
+    // 17,221 / 17,540 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+    ceilings: { rolldown: 17_400, esbuild: 17_750 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1438,7 +1454,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 22,008 / 22,445 on 2026-12-13, plus 1%: row 231, as `counterLowered`, and the table frozen and vouched for.
     // 24,915 / 25,378 on 2026-12-13, plus 1%: row 232, as `counterLowered`, the tree's nodes in
     // private fields (`keyedTree`), and a write's rows and moved keys read by place (`changes`).
-    ceilings: { rolldown: 25_200, esbuild: 25_650 },
+    // 28,063 / 28,531 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+    ceilings: { rolldown: 28_350, esbuild: 28_850 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1451,7 +1468,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 11,548 / 11,808 on 2026-12-13, plus 1%: row 230, as `counterLowered`.
     // 13,189 / 13,478 on 2026-12-13, plus 1%: row 231, as `counterLowered`.
     // 13,631 / 13,925 on 2026-12-13, plus 1%: row 232, as `counterLowered`.
-    ceilings: { rolldown: 13_800, esbuild: 14_100 },
+    // 16,254 / 16,553 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+    ceilings: { rolldown: 16_450, esbuild: 16_750 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -1545,7 +1563,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // 156,532 / 426,250 on 2026-12-12, plus 2%: the step's whole check of the state it leaves.
     // 160,117 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
     // 160,677 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
-    ceilings: { rolldown: 161_150, esbuild: 434_800 },
+    // Rolldown 163,446 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+    ceilings: { rolldown: 165_100, esbuild: 434_800 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -1635,7 +1654,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // 170,359 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
     // 171,239 in Rolldown on 2026-12-13, plus 0.3%: row 231, the keyed table freezes each node it makes, vouches for the tables it made, and checks its index against the rows a write changed (`keyedTable`, `keyedIndex`, `loweredTable`).
     // 173,624 in Rolldown on 2026-12-13, plus 0.3%: row 232, the tree's nodes keep their arrays in private fields (`keyedTree`), a write's moved keys are read off the two indexes (`changes`), and a write is vouched for only where its table was.
-    ceilings: { rolldown: 174_150, esbuild: 494_500 },
+    // 176,865 / 497,842 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
+    ceilings: { rolldown: 178_650, esbuild: 499_350 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.

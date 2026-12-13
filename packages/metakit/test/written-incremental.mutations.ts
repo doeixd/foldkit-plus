@@ -11,7 +11,7 @@ export default [
     edits: [
       {
         file: lowered,
-        find: '    if (passesFrom(check, earlierAt(owned, before), held.value)) continue\n',
+        find: '    if (passes && !changed) continue\n',
         replace: '    continue\n',
       },
     ],
@@ -77,7 +77,7 @@ export default [
     edits: [
       {
         file: lowered,
-        find: '    if (wholeAt(check.rest[0]!, row) !== undefined) return Fails\n',
+        find: '  for (const row of fresh) if (dataAt(check.rest[0]!, row) !== undefined) return Fails\n',
         replace: '',
       },
     ],
@@ -93,8 +93,8 @@ export default [
     edits: [
       {
         file: step,
-        find: '  return Result.isFailure(checkOfType(node, value)) ? Fails : sealed ? Sealed : Passes\n}',
-        replace: '  return sealed ? Sealed : Passes\n}',
+        find: '  return sealed === Fails || Result.isFailure(checkData(node, value)) ? Fails : sealed\n}',
+        replace: '  return sealed\n}',
       },
     ],
     tests: law,
@@ -239,28 +239,17 @@ export default [
     edits: [
       {
         file: seal,
-        find: '  if (!(isPlainRecord(value) || isPlainArray(value)) || open.has(value) || !frozen(value)) {',
-        replace: '  if (open.has(value) || !frozen(value)) {',
-      },
-    ],
-    tests: law,
-  },
-  {
-    name: 'seal a value holding an accessor',
-    survives:
-      'equivalent in its answer: the whole check refuses an accessor wherever it reads one, so a value holding one passes only where nothing reads it, and what nothing reads cannot change a verdict',
-    edits: [
-      {
-        file: seal,
-        find: "descriptor === undefined || !('value' in descriptor) || ",
-        replace: 'descriptor === undefined || ',
+        find: '  let shown: Verdict = plain && frozen(value) ? Sealed : Passes\n',
+        replace: '  let shown: Verdict = frozen(value) ? Sealed : Passes\n',
       },
     ],
     tests: law,
   },
   {
     name: 'seal a function',
-    edits: [{ file: seal, find: "  if (typeof value === 'function') return false\n", replace: '' }],
+    edits: [
+      { file: seal, find: "  if (typeof value === 'function') return Passes\n", replace: '' },
+    ],
     tests: law,
   },
   {
@@ -281,7 +270,7 @@ export default [
     edits: [
       {
         file: step,
-        find: 'Option.isSome(rowsSince(value, value)) && ',
+        find: ' && Option.isSome(rowsSince(value, value))',
         replace: '',
       },
     ],
@@ -289,7 +278,13 @@ export default [
   },
   {
     name: 'seal a keyed list whose new row holds a part that cannot freeze',
-    edits: [{ file: step, find: '    if (!sealed) shown = Passes\n', replace: '' }],
+    edits: [
+      {
+        file: step,
+        find: '  const shown = sealAll(fresh.value)\n',
+        replace: '  const shown = sealAll(fresh.value) === Fails ? Fails : Sealed\n',
+      },
+    ],
     tests: law,
   },
   {
@@ -297,8 +292,9 @@ export default [
     edits: [
       {
         file: step,
-        find: '    } catch {\n      shown = Fails\n    }',
-        replace: '    } finally {\n    }',
+        find: '      } catch {\n        return Fails\n      }\n    })\n    if (shown !== Fails && !changed) return passed',
+        replace:
+          '      } finally {\n      }\n    })\n    if (shown !== Fails && !changed) return passed',
       },
     ],
     tests: law,

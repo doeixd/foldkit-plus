@@ -15,6 +15,7 @@
  * `Compile` declines a Schema whose check has no plain form, so every check
  * here is one the oracle makes. It imports nothing of Effect.
  */
+import { accessorAt, startsWith, storedPlace } from './loweredPlaces.js'
 import { holds, listPlaces, obeys } from './loweredRules.js'
 import { isPlain, type Origin, type Segment, type Why } from './loweredBase.js'
 import { isTable, readerOf } from './loweredTable.js'
@@ -29,6 +30,7 @@ import {
   tableRow,
 } from './loweredWrittenTable.js'
 import {
+  contentsOf,
   Fails,
   frozen,
   isObject,
@@ -37,6 +39,7 @@ import {
   least,
   Passes,
   priorAt,
+  readOnce,
   seal,
   Sealed,
   type Verdict,
@@ -140,7 +143,8 @@ const issueAt = (check: PortableCheck, value: unknown): Found => {
     case 'Set': {
       // Effect parses a set's elements as a list under the synthetic key `values`, no stored step.
       if (!(value instanceof Set)) return []
-      for (const element of value) if (issueAt(check.element, element) !== undefined) return []
+      for (const element of contentsOf(value))
+        if (issueAt(check.element, element) !== undefined) return []
       return undefined
     }
     case 'Tested':
@@ -196,7 +200,7 @@ const formAt = (check: PortableCheck, value: unknown): Found => {
       // Its elements in insertion order, by position, as the oracle walks them.
       if (!(value instanceof Set)) return []
       let at = 0
-      for (const element of value) {
+      for (const element of contentsOf(value)) {
         const found = formAt(check.element, element)
         if (found !== undefined) return below(index(at), found)
         at++
@@ -218,9 +222,23 @@ const isDataField = (owner: object, own: PropertyKey): boolean => {
   return descriptor !== undefined && descriptor.enumerable === true && 'value' in descriptor
 }
 
-/** The stored place of the first failure of `value`'s whole check under `check`; undefined where it passes. */
-const wholeAt = (check: PortableCheck, value: unknown): Found =>
+/** The stored place of the first failure of `value`'s whole check under `check`, which `seal` found holds no accessor; undefined where it passes. */
+const dataAt = (check: PortableCheck, value: unknown): Found =>
   issueAt(check, value) ?? formAt(check, value)
+
+/** The stored place of the first failure of `value`'s whole check: an accessor first, found before any part is read. */
+const wholeAt = (check: PortableCheck, value: unknown): Found =>
+  accessorAt(check, value) ?? dataAt(check, value)
+
+/** The rows a check reads of a table it does not read through its module (`seal`'s look at a keyed table). */
+const tableRows = (value: object): ReadonlyArray<unknown> | undefined => tableRead(value)?.rows()
+
+/** The seal of every one of `rows`, all of them before any is read. */
+const sealAll = (rows: ReadonlyArray<unknown>): Verdict => {
+  let shown: Verdict = Sealed
+  for (const row of rows) shown = least(shown, seal(row, tableRows))
+  return shown
+}
 
 /** Whether `value`, which `check` admits, is in decoded form under it: the half of the whole check `admits` does not make. */
 export const decoded = (check: PortableCheck, value: unknown): boolean =>
@@ -238,8 +256,8 @@ const passedOf = (check: PortableCheck): WeakSet<object> => {
 
 /** The whole check of `value`, sealed first so every read of it answers alike. */
 const wholeVerdict = (check: PortableCheck, value: object): Verdict => {
-  const sealed = seal(value)
-  return wholeAt(check, value) !== undefined ? Fails : sealed ? Sealed : Passes
+  const sealed = seal(value, tableRows)
+  return sealed === Fails || dataAt(check, value) !== undefined ? Fails : sealed
 }
 
 /**
@@ -251,7 +269,7 @@ const wholeVerdict = (check: PortableCheck, value: object): Verdict => {
  */
 const verdict = (check: PortableCheck, earlier: unknown, value: unknown): Verdict => {
   if (!isObject(value)) {
-    if (wholeAt(check, value) !== undefined) return Fails
+    if (dataAt(check, value) !== undefined) return Fails
     return typeof value === 'function' ? Passes : Sealed
   }
   const known = passedOf(check)
@@ -382,18 +400,15 @@ const rowsVerdict = (
   if (keyOf === undefined) return undefined
   const prior = was()
   if (prior === undefined || !isTable(prior) || readerOf(prior) === undefined) {
-    const sealed = read.rows().every(row => seal(row))
-    if (wholeAt(check, value) !== undefined) return Fails
-    return sealed && keysHeld(keyOf, vouched) ? Sealed : Passes
+    const sealed = sealAll(read.rows())
+    if (sealed === Fails || dataAt(check, value) !== undefined) return Fails
+    return sealed === Sealed && keysHeld(keyOf, vouched) ? Sealed : Passes
   }
   const fresh = freshRows(keyOf, vouched, prior)
   if (fresh === undefined) return undefined
-  let shown: Verdict = Sealed
-  for (const row of fresh) {
-    const sealed = seal(row)
-    if (wholeAt(check.rest[0]!, row) !== undefined) return Fails
-    if (!sealed) shown = Passes
-  }
+  const shown = sealAll(fresh)
+  if (shown === Fails) return Fails
+  for (const row of fresh) if (dataAt(check.rest[0]!, row) !== undefined) return Fails
   return shown
 }
 
@@ -439,44 +454,6 @@ const earlierAt = (at: ReadonlyArray<string>, before: unknown): unknown => {
   }
 }
 
-/** `target` as a stored path of `state`: a keyed row by its key, an array's element by its position. */
-const storedPlace = (state: unknown, target: ReadonlyArray<string>): ReadonlyArray<Segment> => {
-  const at: Array<Segment> = []
-  let current = state
-  for (const name of target) {
-    const table = tableRead(current)
-    if (table !== undefined) {
-      const row = table.rows()[Number(name)]
-      at.push(key(row, String(table.keyField)))
-      current = row
-    } else if (Array.isArray(current)) {
-      at.push(index(Number(name)))
-      current = current[Number(name)]
-    } else {
-      at.push(field(name))
-      current =
-        typeof current === 'object' && current !== null
-          ? (current as Record<string, unknown>)[name]
-          : undefined
-    }
-  }
-  return at
-}
-
-const nameOf = (segment: Segment): string => {
-  switch (segment._tag) {
-    case 'Field':
-      return String(segment.name)
-    case 'Index':
-      return String(segment.index)
-    case 'Key':
-      return String(segment.key)
-  }
-}
-
-const startsWith = (path: ReadonlyArray<Segment>, prefix: ReadonlyArray<Segment>): boolean =>
-  prefix.length <= path.length && prefix.every((segment, i) => nameOf(segment) === nameOf(path[i]!))
-
 /**
  * The refusal of the state a lowered step's writes left: the first Schema it
  * keeps (`owners`, each a check and the place it is kept at, the root first)
@@ -486,7 +463,9 @@ const startsWith = (path: ReadonlyArray<Segment>, prefix: ReadonlyArray<Segment>
  * that holds no value owes nothing. Undefined where every check passes.
  * `before` is the state the step began from: where a place held a value known
  * to pass, only what the step changed is read. Each plain object and array a
- * check reads is frozen first, so a state changed in place is never trusted.
+ * check reads is frozen first, so a state changed in place is never trusted;
+ * an accessor in what it reads is refused before any of it is read, and a
+ * `Set` that holds otherwise once the check is done refuses the state.
  */
 export const written = (
   owners: ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>,
@@ -497,11 +476,15 @@ export const written = (
   for (const [check, owned] of owners) {
     const held = ownedAt(owned, state)
     if (held === undefined) continue
-    if (passesFrom(check, earlierAt(owned, before), held.value)) continue
+    const [passes, changed] = readOnce(() =>
+      passesFrom(check, earlierAt(owned, before), held.value),
+    )
+    if (passes && !changed) continue
     const found = wholeAt(check, held.value)
-    if (found === undefined) continue
+    // A state whose Set changed while it was read is refused: where its check now fails, or whole.
+    if (found === undefined && !changed) continue
     const place = storedPlace(state, owned)
-    const at = [...place, ...found]
+    const at = [...place, ...(found ?? [])]
     const stored = targets.map(target => [target, storedPlace(state, target)] as const)
     const reaching =
       stored.find(([, path]) => startsWith(at, path) || startsWith(path, at)) ??

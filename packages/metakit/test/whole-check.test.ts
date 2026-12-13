@@ -245,13 +245,30 @@ describe('one parse, read through its Cause', () => {
     expect(later).toBe(0)
   })
 
-  it('rethrows a throwing getter as a defect, not Unavailable', () => {
+  it('rethrows a throwing filter as a defect, not Unavailable', () => {
+    const Throws = Int.check(
+      Schema.makeFilter(() => {
+        throw new Error('filter')
+      }),
+    )
+    expect(() => wholeCheck(Schema.Struct({ n: Throws }).ast, { n: 1 })).toThrow('filter')
+  })
+
+  it('refuses a getter at its place without running it (row 233)', () => {
+    let ran = 0
     const value = {
       get n(): number {
-        throw new Error('getter')
+        ran++
+        return 1
       },
     }
-    expect(() => wholeCheck(Schema.Struct({ n: Int }).ast, value)).toThrow('getter')
+    expect(invalidAt(Schema.Struct({ n: Int }), value)).toEqual([Segment.Field({ name: 'n' })])
+    // Under a field read as anything, too: a state holds data.
+    expect(invalidAt(Schema.Struct({ u: Schema.Unknown }), { u: value })).toEqual([
+      Segment.Field({ name: 'u' }),
+      Segment.Key({ key: 'n' }),
+    ])
+    expect(ran).toBe(0)
   })
 })
 

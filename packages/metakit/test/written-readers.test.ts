@@ -114,6 +114,47 @@ const eagerAt = (
   return Option.none()
 }
 
+// The slow form of the accessor rule (row 233): the first getter in own-key order, depth first, before any read.
+const eagerAccessor = (
+  ast: SchemaAST.AST,
+  value: unknown,
+  place: ReadonlyArray<Path.Segment>,
+): Option.Option<ReadonlyArray<Path.Segment>> => {
+  const node = SchemaAST.toType(ast)
+  if (typeof value !== 'object' || value === null) return Option.none()
+  const inner = Path.optionInner(node)
+  if (Option.isSome(inner)) {
+    return Option.isOption(value) && Option.isSome(value)
+      ? eagerAccessor(inner.value, value.value, place)
+      : Option.none()
+  }
+  for (const key of Reflect.ownKeys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)!
+    const index = Array.isArray(value) && key !== 'length' ? Number(key) : undefined
+    const property = SchemaAST.isObjects(node)
+      ? node.propertySignatures.find(each => each.name === key)
+      : undefined
+    const at = [
+      ...place,
+      index !== undefined
+        ? Path.Segment.Index({ index })
+        : property !== undefined
+          ? field(String(key))
+          : Path.Segment.Key({ key }),
+    ]
+    if (!('value' in descriptor)) return Option.some(at)
+    const type =
+      index !== undefined && SchemaAST.isArrays(node)
+        ? node.rest[0]
+        : (property?.type ??
+          (SchemaAST.isObjects(node) ? node.indexSignatures[0]?.type : undefined))
+    if (type === undefined) continue
+    const found = eagerAccessor(type, descriptor.value, at)
+    if (Option.isSome(found)) return found
+  }
+  return Option.none()
+}
+
 describe('the oracle names the place the slow form names', () => {
   const Inner = Schema.Struct({ a: Schema.Int, b: Schema.NullOr(Schema.String) })
   const Root = Schema.Struct({
@@ -160,7 +201,9 @@ describe('the oracle names the place the slow form names', () => {
         one: inner(),
       }
       if (!Schema.is(Root)(value)) continue
-      const expected = eagerAt(Root.ast, value, [])
+      const expected = Option.orElse(eagerAccessor(Root.ast, value, []), () =>
+        eagerAt(Root.ast, value, []),
+      )
       expect(failedAt(wholeCheck(Root.ast, value)), `seed ${seed}`).toEqual(expected)
       if (Option.isSome(expected)) failures++
     }

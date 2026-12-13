@@ -19,7 +19,6 @@ import {
   Data,
   Exit,
   Option,
-  Predicate,
   Redacted,
   Result,
   Schema,
@@ -30,7 +29,9 @@ import {
 import { optionInner } from './absenceShape.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
+import { contentsOf, readOnce } from './seal.js'
 import { Segment } from './storedPath.js'
+import { accessorAt, classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 import { indexKeys, keyOfRow, positionAst, storedPathOf, unwrap } from './wholeCheckPath.js'
 
 /** Why a value failed an owner's whole check, `at` from the place the check ran. */
@@ -85,79 +86,6 @@ export const parse = (ast: SchemaAST.AST, value: unknown): Outcome => {
   const failed = reasons.find(Cause.isFailReason)
   if (failed === undefined) throw Cause.squash(exit.cause)
   return invalid(storedPathOf(ast, value, failed.error))
-}
-
-/** The field struct a `Schema.Class` declaration holds; none for any other AST. */
-const classFields = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
-  SchemaAST.isDeclaration(ast) &&
-  ast.annotations?.['~constructor'] !== undefined &&
-  ast.typeParameters.length === 1
-    ? Option.some(SchemaAST.toType(ast.typeParameters[0]!))
-    : Option.none()
-
-/**
- * The Schema a `Schema.Redacted` declaration holds its value under; none for
- * any other AST. Effect's parse of a Redacted checks the value it hides, so
- * decoded form walks that value too: a Redacted is a known form, as an
- * `Option` is.
- */
-const redactedInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
-  SchemaAST.isDeclaration(ast) &&
-  Predicate.isObject(ast.annotations?.representation) &&
-  ast.annotations.representation['id'] === 'effect/schema/Redacted' &&
-  ast.typeParameters.length === 1
-    ? Option.some(ast.typeParameters[0]!)
-    : Option.none()
-
-/**
- * Effect's `HashMap.isHashMap`, read by the type id it tests (Effect 4.2's
- * `internal/hashMap`, which `HashMap` does not export): importing `HashMap`
- * would keep it in every page that steps, map or not. `test/whole-check.test.ts`
- * walks a `Schema.HashMap` through it, so a renamed id fails there.
- */
-const isHashMap = (value: unknown): boolean => Predicate.hasProperty(value, '~effect/HashMap')
-
-interface MapForm {
-  readonly key: SchemaAST.AST
-  readonly value: SchemaAST.AST
-  /** The entries of a value the parse accepted, as the parse reads them; none where it is not of this form. */
-  readonly entries: (value: unknown) => Option.Option<Iterable<readonly [unknown, unknown]>>
-}
-
-/**
- * The key and value Schemas of a `Schema.ReadonlyMap` or `Schema.HashMap`
- * declaration; none for any other AST. Effect's parse of either checks its
- * entries as a list of `[key, value]` pairs, so decoded form walks each key
- * and value too.
- */
-const mapOf = (ast: SchemaAST.AST): Option.Option<MapForm> => {
-  if (
-    !SchemaAST.isDeclaration(ast) ||
-    !Predicate.isObject(ast.annotations?.representation) ||
-    ast.typeParameters.length !== 2
-  ) {
-    return Option.none()
-  }
-  const [key, value] = ast.typeParameters as readonly [SchemaAST.AST, SchemaAST.AST]
-  switch (ast.annotations.representation['id']) {
-    case 'effect/schema/ReadonlyMap':
-      return Option.some({
-        key,
-        value,
-        entries: held => (held instanceof Map ? Option.some(held.entries()) : Option.none()),
-      })
-    case 'effect/schema/HashMap':
-      return Option.some({
-        key,
-        value,
-        entries: held =>
-          isHashMap(held) && Predicate.isIterable(held)
-            ? Option.some(held as Iterable<readonly [unknown, unknown]>) // cast: a HashMap iterates its `[key, value]` entries
-            : Option.none(),
-      })
-    default:
-      return Option.none()
-  }
 }
 
 /** The member of `union` Effect's parser accepts `value` through: the first that parses, or for `oneOf` the only one. */
@@ -277,7 +205,7 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
   if (Option.isSome(set)) {
     if (!(value instanceof Set)) return invalid([])
     let index = 0
-    for (const element of value) {
+    for (const element of contentsOf(value)) {
       const walked = walk(set.value.element, element)
       if (Result.isFailure(walked)) return below(Segment.Index({ index }), walked)
       index++
@@ -324,10 +252,27 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
 export const wholeCheck = (ast: SchemaAST.AST, value: unknown): Outcome =>
   checkOfType(SchemaAST.toType(ast), value)
 
-/** The whole check of `value` against an AST already on its type side. */
-export const checkOfType = (type: SchemaAST.AST, value: unknown): Outcome => {
+/** Effect's parse of `value`, then its decoded form: the whole check of a value a step's seal found holds no accessor. */
+export const checkData = (type: SchemaAST.AST, value: unknown): Outcome => {
   const parsed = parse(type, value)
   return Result.isFailure(parsed) ? parsed : walk(type, value)
+}
+
+/**
+ * The whole check of `value` against an AST already on its type side: an
+ * accessor it holds is refused first, before any part of it is read; then
+ * Effect's parse and decoded form. A value whose `Set` or `Map` holds
+ * otherwise once they are done (a proxy's trap changed it while the check
+ * read the rest) is refused: where its check then fails, or whole.
+ */
+export const checkOfType = (type: SchemaAST.AST, value: unknown): Outcome => {
+  const [outcome, changed] = readOnce(() => {
+    const held = accessorAt(type, value)
+    return Option.isSome(held) ? invalid(held.value) : checkData(type, value)
+  })
+  if (Result.isFailure(outcome) || !changed) return outcome
+  const now = checkData(type, value)
+  return Result.isFailure(now) ? now : invalid([])
 }
 
 /** One Schema's whole check of a value, as a step holds it. */

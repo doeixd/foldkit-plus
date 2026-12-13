@@ -99,6 +99,38 @@ const lineOf = (gen: Gen, id: string) => ({
 
 const goodLine = (id: string) => ({ id, qty: 1, tags: [1] })
 
+/** `row` with `field` a getter that gives `first` once and leaves `then` there as data. */
+const turning = (
+  row: Record<string, unknown>,
+  field: string,
+  first: unknown,
+  then: unknown,
+): Record<string, unknown> =>
+  Object.defineProperty(row, field, {
+    configurable: true,
+    enumerable: true,
+    get() {
+      Object.defineProperty(row, field, {
+        value: then,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      })
+      return first
+    },
+  })
+
+/** A struct read through a proxy whose read of `x` adds an element the Schema refuses to `tags`. */
+const addingTo = (tags: Set<unknown>): object =>
+  new Proxy(Object.freeze({ x: 1 }), {
+    get: (target, key, receiver) => {
+      if (key === 'x') tags.add('bad')
+      return Reflect.get(target, key, receiver)
+    },
+  })
+
+const Tagged = Schema.Struct({ tags: Sets.of(Int), p: Schema.Struct({ x: Int }), n: Int })
+
 /** A keyed write as a step makes one, or the list unchanged where the list refuses it. */
 const keyedWrite = (gen: Gen, list: HeldList): unknown => {
   const size = list.size
@@ -251,6 +283,13 @@ const families: ReadonlyArray<Family> = [
               s,
               gen.pick([1, 'a']),
             ),
+      // A row whose quantity is a getter that reads valid once, then leaves a failing value (row 233).
+      (gen, s) => {
+        if (s.lines.size === 0) return s
+        const at = gen.int(0, s.lines.size - 1)
+        const { id } = s.lines.toArray()[at] as { readonly id: string }
+        return setAt(['lines', String(at)], s, turning({ id, tags: [1] }, 'qty', 1, -1))
+      },
     ],
     spoil: s =>
       s.lines.size === 0 ? setAt(['total'], s, 0.5) : setAt(['lines', '0', 'qty'], s, -1),
@@ -306,6 +345,21 @@ const families: ReadonlyArray<Family> = [
       // An Option cannot be frozen in depth: it is checked wherever it occurs.
       Reflect.set(s.o, 'value', -1)
       Reflect.set(s.u, 'x', -1)
+    },
+  },
+  {
+    name: 'a set beside a struct whose reads change it (row 233)',
+    schema: Tagged,
+    start: () => ({ tags: new Set([1]), p: { x: 1 }, n: 0 }),
+    writes: [
+      (gen, s) => setAt(['n'], s, gen.int(0, 2)),
+      (gen, s) => setAt(['tags'], s, new Set([gen.pick([1, 2, 'bad'])])),
+      (_, s) => setAt(['p'], s, addingTo(s.tags)),
+      (_, s) => setAt(['p'], s, turning({}, 'x', 1, 'one')),
+    ],
+    spoil: s => setAt(['tags'], s, new Set(['bad'])),
+    mutate: s => {
+      s.tags.add('bad')
     },
   },
 ]
@@ -849,7 +903,6 @@ describe('a state is a value: a step freezes what it reads (row 230)', () => {
     const spoils: ReadonlyArray<(held: ReturnType<typeof fresh>) => void> = [
       held => held.s.add(-1),
       held => held.m.set('b', -1),
-      held => held.list.push(-1),
     ]
     for (const spoil of spoils) {
       const held = fresh()
@@ -859,6 +912,14 @@ describe('a state is a value: a step freezes what it reads (row 230)', () => {
       spoil(held)
       expect(Result.isFailure(Transition.step(step, first.success.state, { b: 2 }))).toBe(true)
     }
+    // A plain array an Option holds is frozen by the seal's look inside the Option (row 233).
+    const inOption = fresh()
+    Transition.step(
+      step,
+      { s: inOption.s, m: inOption.m, o: Option.some(inOption.list), c: inOption.box, b: 0 },
+      { b: 1 },
+    )
+    expect(Reflect.set(inOption.list, 1, -1)).toBe(false)
     // A class instance is not frozen by Effect, nor by the step: its change in place is checked.
     const held = fresh()
     const first = Transition.step(
