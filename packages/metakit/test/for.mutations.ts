@@ -188,9 +188,9 @@ export default [
     name: 'For.tuple collects past the depth a term may hold',
     edits: [
       {
-        file: '../src/ops/for.ts',
-        find: '        if (nodes.length >= DEFAULT_LIMITS.maxDepth) {',
-        replace: '        if (nodes.length > DEFAULT_LIMITS.maxDepth) {',
+        file: '../src/ops/arrMake.ts',
+        find: '  if (nodes.length >= DEFAULT_LIMITS.maxDepth) {',
+        replace: '  if (nodes.length > DEFAULT_LIMITS.maxDepth) {',
       },
     ],
     tests: foldTests,
@@ -199,9 +199,9 @@ export default [
     name: 'For.tuple collects the bodies in reverse',
     edits: [
       {
-        file: '../src/ops/for.ts',
-        find: '        return nodes.reduce<Node.Node>(',
-        replace: '        return [...nodes].reverse().reduce<Node.Node>(',
+        file: '../src/ops/arrMake.ts',
+        find: '  return nodes.reduce<Node.Node>(',
+        replace: '  return [...nodes].reverse().reduce<Node.Node>(',
       },
     ],
     tests: foldTests,

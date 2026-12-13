@@ -53,6 +53,12 @@ export type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never
   ? I
   : never
 
+type NonUnknown<T> = unknown extends T ? never : T
+type ExprEnv<T> = T extends Expr<infer E, unknown> ? NonUnknown<E> : never
+
+/** What every expression among the inputs `V` (a union) needs: `unknown` where none needs anything. */
+export type EnvOfEach<V> = [ExprEnv<V>] extends [never] ? unknown : UnionToIntersection<ExprEnv<V>>
+
 /** Wrap a raw `Node` as a typed `Expr<Env, A>`. */
 export const wrap = <Env, A>(node: Node.Node): Expr<Env, A> =>
   Object.assign(Object.create(exprProto) as Expr<Env, A>, {

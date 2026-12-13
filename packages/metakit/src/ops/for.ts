@@ -13,15 +13,15 @@ import { DEFAULT_LIMITS } from '../artifactLimits.js'
 import { recordOrigin, type ForCombination, type ForOriginEntry } from '../forOrigin.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { appendOp } from './arrOps.js'
+import { appendChain } from './arrMake.js'
 import * as Bool from './bool.js'
 import {
   isExpr,
   toNode,
   wrap,
+  type EnvOfEach,
   type ExprInput,
   type NullOf,
-  type UnionToIntersection,
   type ValueOfInput,
 } from './core.js'
 import {
@@ -58,10 +58,6 @@ export {
 
 /** `null` when a `For` tuple expression source may itself evaluate to null. */
 type SourceNull<S> = S extends Expr<never, infer A> ? (null extends A ? null : never) : never
-
-/** Intersect all required environments when a `For` body returns a union of `Expr`s or literals. */
-type InputEnv<R> = R extends Expr<infer Env, unknown> ? Env : never
-type BodyEnv<R> = [InputEnv<R>] extends [never] ? unknown : UnionToIntersection<InputEnv<R>>
 
 /** Count nodes in `root`, stopping once `limit` is exceeded. */
 const countNodesBounded = (root: Node.Node, limit: number): number => {
@@ -162,7 +158,7 @@ const expand = (
 export const every = <const S extends ForSource, R extends ExprInput<never, boolean | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & BodyEnv<R>, boolean | NullOf<R> | SourceNull<S>> =>
+): Expr<ForEnv<S> & EnvOfEach<R>, boolean | NullOf<R> | SourceNull<S>> =>
   wrap(
     expand('every', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(Bool.andOp, true, nodes),
@@ -173,7 +169,7 @@ export const every = <const S extends ForSource, R extends ExprInput<never, bool
 export const any = <const S extends ForSource, R extends ExprInput<never, boolean | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & BodyEnv<R>, boolean | NullOf<R> | SourceNull<S>> =>
+): Expr<ForEnv<S> & EnvOfEach<R>, boolean | NullOf<R> | SourceNull<S>> =>
   wrap(
     expand('any', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(Bool.orOp, false, nodes),
@@ -184,7 +180,7 @@ export const any = <const S extends ForSource, R extends ExprInput<never, boolea
 export const count = <const S extends ForSource, R extends ExprInput<never, boolean | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & BodyEnv<R>, number | NullOf<R> | SourceNull<S>> =>
+): Expr<ForEnv<S> & EnvOfEach<R>, number | NullOf<R> | SourceNull<S>> =>
   wrap(
     expand('count', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(
@@ -205,7 +201,7 @@ export const count = <const S extends ForSource, R extends ExprInput<never, bool
 export const sum = <const S extends ForSource, R extends ExprInput<never, number | null>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & BodyEnv<R>, number | NullOf<R> | SourceNull<S>> =>
+): Expr<ForEnv<S> & EnvOfEach<R>, number | NullOf<R> | SourceNull<S>> =>
   wrap(
     expand('sum', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(Num.addOp, 0, nodes),
@@ -216,7 +212,7 @@ export const sum = <const S extends ForSource, R extends ExprInput<never, number
 export const first = <const S extends ForSource, R extends ExprInput<never, unknown>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & BodyEnv<R>, ValueOfInput<R> | null> =>
+): Expr<ForEnv<S> & EnvOfEach<R>, ValueOfInput<R> | null> =>
   wrap(
     expand('first', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(Opt.coalesceOp, null, nodes),
@@ -247,24 +243,10 @@ export type ForTuple<S, U> = [ForEntry<S>] extends [{ readonly index: number }]
 export const tuple = <const S extends ForSource, R extends ExprInput<never, unknown>>(
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
-): Expr<ForEnv<S> & BodyEnv<R>, ForTuple<S, ValueOfInput<R>> | SourceNull<S>> =>
+): Expr<ForEnv<S> & EnvOfEach<R>, ForTuple<S, ValueOfInput<R>> | SourceNull<S>> =>
   wrap(
-    expand(
-      'tuple',
-      source,
-      body as (entry: unknown) => ExprInput<never, unknown>,
-      (nodes, label) => {
-        // A chain of appends is one deeper per position, and the codec holds a term to its depth.
-        if (nodes.length >= DEFAULT_LIMITS.maxDepth) {
-          throw new Error(
-            `[metakit] For.tuple: ${label} has ${nodes.length} positions, past the ${DEFAULT_LIMITS.maxDepth - 1} a term ${DEFAULT_LIMITS.maxDepth} deep can collect`,
-          )
-        }
-        return nodes.reduce<Node.Node>(
-          (list, node) => Node.Call({ op: appendOp, args: [list, node] }),
-          Node.Lit({ value: [] }),
-        )
-      },
+    expand('tuple', source, body as (entry: unknown) => ExprInput<never, unknown>, (nodes, label) =>
+      appendChain(nodes, `For.tuple: ${label}`),
     ),
   )
 
@@ -297,7 +279,7 @@ export const fold = <
   operation: O,
   body: (entry: ForEntry<S>) => R,
 ): Expr<
-  ForEnv<S> & BodyEnv<R>,
+  ForEnv<S> & EnvOfEach<R>,
   Schema.Schema.Type<O['descriptor']['result']> | NullOf<R> | SourceNull<S>
 > => {
   const op: Node.ForeignOp = operation.descriptor

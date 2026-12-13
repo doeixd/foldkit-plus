@@ -12,7 +12,7 @@ import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
 import { readFieldHold } from '../writeHoldRun.js'
 import * as Bool from './bool.js'
-import { toNode, wrap, type ExprInput } from './core.js'
+import { toNode, wrap, type EnvOfEach, type ExprInput } from './core.js'
 import * as Opt from './opt.js'
 import { getOp } from './recGet.js'
 import {
@@ -33,15 +33,6 @@ export { schemaOf }
 
 const nullLit: Node.Node = Node.Lit({ value: null })
 
-type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
-  x: infer I,
-) => void
-  ? I
-  : never
-
-type NonUnknown<T> = unknown extends T ? never : T
-type ExprEnv<T> = T extends Expr<infer E, unknown> ? NonUnknown<E> : never
-type EnvOfValues<V> = [ExprEnv<V>] extends [never] ? unknown : UnionToIntersection<ExprEnv<V>>
 type ExactKeys<F, Allowed> = { readonly [K in Exclude<keyof F, keyof Allowed>]: never }
 type Simplify<T> = { [K in keyof T]: T[K] } & {}
 type FieldKeyOf<E, F> = F extends Path.Field<E, infer K> ? K : never
@@ -291,7 +282,7 @@ export const make = <
 >(
   schema: S,
   fields: F & ExactKeys<F, MakeFields<S['Type']>>,
-): Expr<EnvOfValues<F[keyof F]>, S['Type']> => {
+): Expr<EnvOfEach<F[keyof F]>, S['Type']> => {
   const ast = schema.ast
   if (!SchemaAST.isObjects(ast)) {
     throw new Error('[metakit] Rec.make: expected a Schema.Struct')
@@ -321,21 +312,18 @@ export const make = <
     throw new Error(`[metakit] Rec.make: "${extra}" is not a field of this struct`)
   }
   const node = Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
-  return withRecordSchema(
-    wrap<EnvOfValues<F[keyof F]>, S['Type']>(node),
-    asStructSchema(schema, ast),
-  )
+  return withRecordSchema(wrap<EnvOfEach<F[keyof F]>, S['Type']>(node), asStructSchema(schema, ast))
 }
 
 /** Copy a record with one or more fields replaced (data-first or `.pipe`). */
 const with_: {
   <Env, R extends object | null, const C extends WithFields<NonNullable<R>>>(
     changes: C & ExactKeys<C, WithFields<NonNullable<R>>>,
-  ): (record: Expr<Env, R>) => Expr<Env & EnvOfValues<C[keyof C]>, R>
+  ): (record: Expr<Env, R>) => Expr<Env & EnvOfEach<C[keyof C]>, R>
   <Env, R extends object | null, const C extends WithFields<NonNullable<R>>>(
     record: Expr<Env, R>,
     changes: C & ExactKeys<C, WithFields<NonNullable<R>>>,
-  ): Expr<Env & EnvOfValues<C[keyof C]>, R>
+  ): Expr<Env & EnvOfEach<C[keyof C]>, R>
 } = /* @__PURE__ */ Function.dual(
   2,
   (record: Expr<never, object | null>, changes: Record<string, unknown>) => {

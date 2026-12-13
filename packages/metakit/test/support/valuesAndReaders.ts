@@ -284,6 +284,7 @@ export const roles = {
   'ops/arr.ts': 'value',
   'ops/arrIndex.ts': 'value',
   'ops/arrKeyed.ts': 'value',
+  'ops/arrMake.ts': 'value',
   'ops/arrOps.ts': 'value',
   'ops/bool.ts': 'value',
   'ops/calendarRange.ts': 'shared',

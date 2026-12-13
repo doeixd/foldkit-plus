@@ -41,6 +41,7 @@ import {
 } from './folds.js'
 
 export { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp }
+export { make, type ItemsFor } from './arrMake.js'
 export {
   at,
   atOp,

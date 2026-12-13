@@ -200,6 +200,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ElementOf` | type |
 | `IndexFor` | type |
 | `ItemAt` | type |
+| `ItemsFor` | type |
 | `KEYED_ANNOTATION_KEY` | const |
 | `KeyNameOf` | type |
 | `KeyedArray` | type |
@@ -235,6 +236,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `keyDeclarationOfAst` | const |
 | `keyDeclarationOfNode` | const |
 | `keyed` | function |
+| `make` | const |
 | `max` | const |
 | `min` | const |
 | `moveOp` | const |
