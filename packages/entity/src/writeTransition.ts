@@ -308,6 +308,7 @@ const build = (write: AnyWrite): WriteTransition => {
       Schema.toEncoded(write.input.schema) as unknown as Schema.Codec<WriteInput>,
     ),
     suppliedSchema: Option.some(Schema.Struct(supplied) as unknown as Schema.Codec<WriteSupplied>),
+    carried: [],
     when: wrap(joined(Bool.andOp, guard)) as WriteTransition['when'],
     writes,
     emits: [],

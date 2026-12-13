@@ -91,6 +91,49 @@ it('keeps whole a node whose check reads across its parts', () => {
   })
 })
 
+it('keeps the tag of a tagged union a write passes through, and cuts its members', () => {
+  const Phase = Schema.Union([
+    Schema.TaggedStruct('Low', { n: Positive, note: Schema.String }),
+    Schema.TaggedStruct('High', { n: Positive, note: Schema.String }),
+  ])
+  const Tagged = Schema.Struct({ phase: Phase })
+  const Bump = Transition.make({
+    state: Tagged,
+    input: Schema.Struct({ n: Schema.Int }),
+    apply: ({ state, input }) => [Transition.set(state.phase.n, input.n)],
+  })
+  const tagged = Machine.make({ state: Tagged, transitions: { Bump } })
+  const rules = Policy.make({
+    row: Tagged,
+    principal: Schema.Struct({}),
+    rules: () => ({ public: Expr.lit(true) }),
+  })
+  const at = Path.from(Tagged)
+  const plan = Result.getOrThrow(
+    resume(
+      tagged,
+      { phase: { _tag: 'Low', n: 1, note: 'private' } },
+      {
+        policy: rules,
+        principal: {},
+        bindings: {},
+        messages: [tagged.transitions.Bump],
+        grants: [at.phase._tag, at.phase.n].map(path => ({ path, rule: rules.rules.public })),
+      },
+    ),
+  )
+  expect(plan.paths).toEqual(
+    expect.arrayContaining([
+      ['phase', '_tag'],
+      ['phase', 'n'],
+    ]),
+  )
+  expect(plan.state).toEqual({ phase: { _tag: 'Low', n: 1 } })
+  const page = holding(tagged.transitions.Bump, plan)
+  expect(Result.isSuccess(step(page, plan.state, { n: 4 }))).toBe(true)
+  expect(whyOf(step(page, plan.state, { n: 0 }))).toMatchObject({ _tag: 'Invalid' })
+})
+
 it('refuses to resume where the node a check reads across is not granted whole', () => {
   const denied = resume(machine, start, options([Lower], [fields.box.lo]))
   expect(Result.isFailure(denied) && denied.failure.path).toEqual(['box'])

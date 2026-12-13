@@ -96,10 +96,19 @@ const needs = (arm: unknown) => {
   )
     ? whole
     : Option.getOrElse(readPaths(fp.reads), () => whole)
+  const targets = arm.writes.map(write => write.target)
   return {
-    reads: [...reads, ...arm.writes.map(write => write.target)],
+    reads: [...reads, ...targets],
     writes: writePaths(fp.writes),
     terms: Transition.readingNodes(arm),
+    // What the checks over the arm's writes read: each target widened, under every Schema the
+    // arm keeps, to the nodes whose check reads across their parts (`checkUnits`).
+    checked: [
+      ...Option.toArray(Option.map(arm.stateSchema, schema => ({ schema, at: [] }))),
+      ...arm.carried,
+    ].flatMap(({ schema, at }) =>
+      checkUnits(schema)(under(targets, at)).map(path => [...at, ...path]),
+    ),
   }
 }
 
@@ -146,11 +155,7 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
   }
   const denied = (paths: Paths) =>
     paths.find(path => !permitted.some(grant => contains(grant, path)))
-  // A unit of storage is also a unit of checking: the page holds whole each node whose check
-  // reads across its parts, so the Schema of what it holds checks what the state Schema does.
-  const units = checkUnits(machine.stateSchema)
-  const stored = storagePaths(machine.stateSchema, state)
-  const storage = (reads: Paths): Paths => units(stored(reads))
+  const storage = storagePaths(machine.stateSchema, state)
   const reach = reachable(machine, state, options)
   const paths: Array<Segments> = []
   for (const gate of Option.toArray(reach.gate)) {
@@ -169,8 +174,10 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
   const fixed = (path: Segments) => !writes.some(write => pathsOverlap(write, path))
   const live = new Map<string, { value: Expr.Specialized<S, unknown>; paths: Paths }>()
   const arms: Array<ArmSlice> = []
-  for (const { name, reads, affected, terms } of steps) {
-    const inputs = [...storage(reads)]
+  for (const { name, reads, checked, affected, terms } of steps) {
+    // The page holds whole each node a check over the arm's writes reads, so the Schema of what
+    // it holds checks what the arm's Schemas do.
+    const inputs = [...storage(reads), ...storage(checked)]
     const privateRead = denied(inputs)
     if (privateRead) return Result.fail(new PrivateOperand({ arm: name, path: privateRead }))
     const code = [...terms]
@@ -239,8 +246,6 @@ export const holding = <State, Input, Emit, Supplied>(
     stateSchema: Option.some(plan.schema as Schema.Codec<State, unknown, unknown, unknown>),
     carried: transition.carried.flatMap(({ schema, at }) => {
       const paths = under(plan.paths, at)
-      return paths.length === 0
-        ? []
-        : [{ schema: projectSchema(schema, checkUnits(schema)(paths)), at }]
+      return paths.length === 0 ? [] : [{ schema: projectSchema(schema, paths), at }]
     }),
   })

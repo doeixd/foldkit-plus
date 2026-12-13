@@ -262,8 +262,30 @@ export default [
     edits: [
       {
         file: '../src/graph/projection.ts',
-        find: '          if (Option.isNone(struct)) return path.slice(0, depth)',
-        replace: '          if (Option.isNone(struct)) return path',
+        find: '          if (Option.isNone(nodes)) return [...tags, path.slice(0, depth)]',
+        replace: '          if (Option.isNone(nodes)) return [...tags, path]',
+      },
+    ],
+    tests: projection,
+  },
+  {
+    name: 'a resumed page holds no more of what a check over its writes reads than the writes',
+    edits: [
+      {
+        file: '../src/graph/resume.ts',
+        find: '    const inputs = [...storage(reads), ...storage(checked)]',
+        replace: '    const inputs = [...storage(reads)]',
+      },
+    ],
+    tests: projection,
+  },
+  {
+    name: 'a path through a tagged union drops its tag',
+    edits: [
+      {
+        file: '../src/graph/projection.ts',
+        find: '            for (const tag of Option.toArray(node.tag)) tags.push([...path.slice(0, depth), tag])',
+        replace: '            for (const tag of Option.toArray(node.tag)) void tag',
       },
     ],
     tests: projection,

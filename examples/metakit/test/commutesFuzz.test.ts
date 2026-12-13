@@ -122,10 +122,11 @@ describe('Bug-Hunting Sweep 3: Commutativity soundness stress', () => {
     // Sanity check: MarkDone vs RenameItem (disjoint fields) commutes directly
     expect(Verdict.isTrue(Pairs.commutes(MarkDone, RenameItem))).toBe(true)
 
-    // Sanity check: Inc vs Dec (bounded adds) commutes
+    // Inc vs Dec (adds to a bounded total) does not decide: near either bound one order refuses
+    // a step the other takes, since each step checks the total it leaves.
     const incDec = pairs.find(p => p.name === 'Inc/Dec' || p.name === 'Dec/Inc')
     expect(incDec).toBeDefined()
-    expect(Verdict.isTrue(incDec!.verdict)).toBe(true)
+    expect(Verdict.isUnknown(incDec!.verdict)).toBe(true)
 
     // Sanity check: AddTag vs RemoveTag does NOT claim True
     const tagPair = pairs.find(p => p.name === 'AddTag/RemoveTag' || p.name === 'RemoveTag/AddTag')
