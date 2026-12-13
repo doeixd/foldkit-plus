@@ -244,6 +244,7 @@ export const roles = {
   // The mark of a keyed table, which the table and the lowered whole check share.
   'loweredTable.ts': 'shared',
   'loweredWritten.ts': 'reader',
+  'loweredWrittenTable.ts': 'reader',
   'machine.ts': 'entry',
   'machineEach.ts': 'value',
   'machineEachFold.ts': 'value',

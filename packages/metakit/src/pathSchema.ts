@@ -143,15 +143,24 @@ const listWithChecks = (declaration: SchemaAST.Declaration, list: SchemaAST.Arra
  */
 export const keyedListOf = (
   ast: SchemaAST.AST,
-): Option.Option<{ readonly field: string; readonly list: SchemaAST.Arrays }> => {
+): Option.Option<{
+  readonly field: string
+  readonly list: SchemaAST.Arrays
+  /** The key is a `Key.by` selection, which `field` names by its shape and no row holds at that field. */
+  readonly selected: boolean
+}> => {
   if (!SchemaAST.isDeclaration(ast)) return Option.none()
   const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
   if (typeof keyed !== 'object' || keyed === null || !('list' in keyed && 'field' in keyed)) {
     return Option.none()
   }
-  // cast: `Arr.keyed` stores its key field and the AST of its list under this key
-  const { field, list } = keyed as { readonly field: string; readonly list: SchemaAST.Arrays }
-  return Option.some({ field, list: listWithChecks(ast, list) })
+  // cast: `Arr.keyed` stores its key field, the AST of its list and any structured key under this key
+  const { field, list, structured } = keyed as {
+    readonly field: string
+    readonly list: SchemaAST.Arrays
+    readonly structured?: unknown
+  }
+  return Option.some({ field, list: listWithChecks(ast, list), selected: structured !== undefined })
 }
 
 /** The annotation key of a set declared with `Sets.of`. */

@@ -79,11 +79,14 @@ export interface StructOf<Test> {
 
 /**
  * An array: its fixed `elements`, then `rest` (the first for every element between, the others the last ones), and its length rules.
- * With `keyed`, the list of a keyed list (`Arr.keyed`) held by that key field: a `Keyed` of it, and no array.
+ * With `keyed`, the list of a keyed list (`Arr.keyed`) held by that key field: a `Keyed` of it, and no array,
+ * whose rows hold distinct keys. With `selected` too, the key is a `Key.by` selection, which `keyed`
+ * names by its shape and only the declaration's codec reads.
  */
 export interface ListOf<Test> {
   readonly _tag: 'List'
   readonly keyed?: string
+  readonly selected?: true
   readonly elements: ReadonlyArray<ElementOf<Test>>
   readonly rest: ReadonlyArray<CheckOf<Test>>
   readonly rules: ReadonlyArray<Rule>

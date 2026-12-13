@@ -345,7 +345,7 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: '        fresh.push([node.keys[at], node.rows[at]])\n',
+        find: '      fresh.push([key, row])\n',
         replace: '',
       },
     ],
@@ -356,8 +356,8 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: '    if (node.size === 0 || shared(node)) return\n',
-        replace: '    if (node.size === 0 || node !== table.tree) return\n',
+        find: '    if (node.size === 0 || shared(node)) return true\n',
+        replace: '    if (node.size === 0 || node !== table.tree) return true\n',
       },
     ],
     tests: law,

@@ -29,6 +29,7 @@ import {
   rowAt,
   rowsNotIn,
   type Parts,
+  vouchIfMade,
 } from './keyedTable.js'
 import { pinOf, type Pin } from './keyedPin.js'
 import { illTyped, Refusal } from './nodeOps.js'
@@ -92,7 +93,8 @@ const notARow = (row: unknown): Refusal => illTyped('keyed', 'a record', row)
  * those made from rows here, and those a write made from one with a row
  * whose key fields read alike as own and as present (`keyReadAgrees`). A
  * page's table read by `fromTable` is not, since a page may have keyed it
- * otherwise. Each list is frozen when made, so nothing replaces its parts.
+ * otherwise. Each list is frozen when made, and so is every node of its index
+ * and tree (`keyedTable.ts`), so nothing changes what it holds (row 231).
  */
 const keyedByRows = new WeakSet<KeyedTable>() // state: a fact of a list fixed when it is made; it dies with the list
 
@@ -129,6 +131,7 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
   ) {
     super(keyField, index, tree, structured)
     Object.freeze(this)
+    if (new.target === Keyed) vouchIfMade(this)
   }
 
   /** The list of `parts`, vouched for where this one is and the row it adds, if any, reads its key alike both ways. */
@@ -269,7 +272,8 @@ export const rowsSince = (
   if (!(list instanceof Keyed) || !(earlier instanceof Keyed)) return Option.none()
   if (!keyedByRows.has(list) || !keyedByRows.has(earlier)) return Option.none()
   const fresh = rowsNotIn(list, earlier)
-  return fresh.every(([key, row]) => rowKey(row, list.keyField, list.structured) === key)
+  return fresh !== undefined &&
+    fresh.every(([key, row]) => rowKey(row, list.keyField, list.structured) === key)
     ? Option.some(fresh.map(([, row]) => row))
     : Option.none()
 }

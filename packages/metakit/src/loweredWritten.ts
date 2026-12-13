@@ -17,7 +17,16 @@
  */
 import { holds, listPlaces, obeys } from './loweredRules.js'
 import { isPlain, type Origin, type Segment, type Why } from './loweredBase.js'
-import { isTable } from './loweredTable.js'
+import { isTable, readerOf } from './loweredTable.js'
+import {
+  freshRows,
+  keysDistinct,
+  keysHeld,
+  type ListCheck,
+  listOf,
+  tableRead,
+  tableRow,
+} from './loweredWrittenTable.js'
 import {
   Fails,
   frozen,
@@ -61,14 +70,6 @@ const plainOption = (value: unknown): { readonly held: unknown } | undefined => 
   return tag === 'Some' && 'value' in value ? { held: Reflect.get(value, 'value') } : undefined
 }
 
-type ListCheck = Extract<PortableCheck, { readonly _tag: 'List' }>
-
-/** The rows of a keyed list's value, where it is the table its check keys by that field. */
-const rowsOf = (check: ListCheck, value: unknown): ReadonlyArray<unknown> | undefined => {
-  if (check.keyed === undefined) return Array.isArray(value) ? value : undefined
-  return isTable(value) && value.keyField === check.keyed ? value.toArray() : undefined
-}
-
 /** The segment a list's item at `at` is found by: its position, or a keyed row's key. */
 const itemSegment = (check: ListCheck, rows: ReadonlyArray<unknown>, at: number): Segment =>
   check.keyed === undefined ? index(at) : key(rows[at], check.keyed)
@@ -102,8 +103,9 @@ const issueAt = (check: PortableCheck, value: unknown): Found => {
       return undefined
     }
     case 'List': {
-      const rows = rowsOf(check, value)
-      if (rows === undefined) return []
+      const list = listOf(check, value)
+      if (list === undefined) return []
+      const { rows, table } = list
       const places = listPlaces(check.elements, check.rest, rows.length)
       for (let at = 0; at < places.end; at++) {
         const place = places.at(at)
@@ -115,6 +117,14 @@ const issueAt = (check: PortableCheck, value: unknown): Found => {
         if (found !== undefined) return below(itemSegment(check, rows, at), found)
       }
       if (check.rest.length === 0 && rows.length > check.elements.length) return []
+      // The oracle rebuilds a keyed list from its rows, refusing a key two hold or one no row may hold.
+      if (
+        check.keyed !== undefined &&
+        table !== undefined &&
+        !keysDistinct(check.keyed, check.selected === true, table)
+      ) {
+        return []
+      }
       return check.rules.every(rule => obeys(rule, rows)) ? undefined : []
     }
     case 'Union':
@@ -160,7 +170,7 @@ const formAt = (check: PortableCheck, value: unknown): Found => {
       return undefined
     }
     case 'List': {
-      const rows = rowsOf(check, value) ?? []
+      const rows = listOf(check, value)?.rows ?? []
       if (check.keyed === undefined && Object.getPrototypeOf(value) !== Array.prototype) return []
       const places = listPlaces(check.elements, check.rest, rows.length)
       for (let at = 0; at < rows.length; at++) {
@@ -350,24 +360,31 @@ const listVerdict = (
 }
 
 /**
- * A keyed list's check from the rows it holds that the list before the step
- * did not, read off the tree they share; where nothing is known of the list
- * before, its whole check, and sealed where it and every row freeze.
+ * A keyed list's check from the rows it holds that the list before did not,
+ * where this copy of the package vouches for both tables (row 231); else its
+ * whole check, sealed where every row freezes and the index finds each by
+ * the key read from it. A table not vouched for is checked wherever it occurs.
  */
 const rowsVerdict = (
   check: ListCheck,
   was: () => object | undefined,
   value: object,
 ): Verdict | undefined => {
-  if (!isTable(value) || value.keyField !== check.keyed) return undefined
-  if (check.elements.length > 0 || check.rest.length !== 1) return undefined
-  const prior = was()
-  if (prior === undefined) {
-    const sealed = frozen(value) && value.toArray().every(row => seal(row))
-    return wholeAt(check, value) !== undefined ? Fails : sealed ? Sealed : Passes
+  const field = check.keyed
+  const read = tableRead(value)
+  const vouched = read?.vouched
+  if (field === undefined || read === undefined || vouched === undefined) return undefined
+  if (read.keyField !== field || check.elements.length > 0 || check.rest.length !== 1) {
+    return undefined
   }
-  // A table of another copy of the package may not read its rows since another.
-  const fresh = typeof value.since === 'function' ? value.since(prior) : undefined
+  const selected = check.selected === true
+  const prior = was()
+  if (prior === undefined || !isTable(prior) || readerOf(prior) === undefined) {
+    const sealed = read.rows().every(row => seal(row))
+    if (wholeAt(check, value) !== undefined) return Fails
+    return sealed && keysHeld(field, selected, vouched) ? Sealed : Passes
+  }
+  const fresh = freshRows(field, selected, vouched, prior)
   if (fresh === undefined) return undefined
   let shown: Verdict = Sealed
   for (const row of fresh) {
@@ -403,7 +420,7 @@ const ownedAt = (
     if (option !== undefined) current = option.held
     if (current === null || typeof current !== 'object') return undefined
     current = isTable(current)
-      ? current.toArray()[Number(segment)]
+      ? tableRow(current, segment)
       : (current as Record<string, unknown>)[segment]
   }
   const option = plainOption(current)
@@ -425,9 +442,10 @@ const storedPlace = (state: unknown, target: ReadonlyArray<string>): ReadonlyArr
   const at: Array<Segment> = []
   let current = state
   for (const name of target) {
-    if (isTable(current)) {
-      const row = current.toArray()[Number(name)]
-      at.push(key(row, current.keyField))
+    const table = tableRead(current)
+    if (table !== undefined) {
+      const row = table.rows()[Number(name)]
+      at.push(key(row, String(table.keyField)))
       current = row
     } else if (Array.isArray(current)) {
       at.push(index(Number(name)))

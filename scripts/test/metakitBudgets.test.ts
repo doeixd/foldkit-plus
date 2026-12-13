@@ -136,7 +136,9 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 19,713.
   // 20,384 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 21,426 on 2026-12-07, plus 3%: expr3 H1/H12 (`a72d5d4d5`, `76a8ee9bb`: `nodeText` Option order and `ops/folds` safe-integer sum).
-  './aggregates': 22100,
+  // 22,101 on 2026-12-13, plus 1%: row 231, the keyed table freezes each node it makes and vouches for
+  // the tables it made (`keyedTable`, `keyedIndex`, `loweredTable`).
+  './aggregates': 22_350,
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
@@ -247,11 +249,13 @@ const ceilings: Record<string, number> = {
   // 17,119 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's
   // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
   // Effect 4.2: 15,138.
-  './keyed': 15600,
+  // 15,753 on 2026-12-13, plus 1%: row 231, every node frozen when made, and the tables made vouched for.
+  './keyed': 15_950,
   // 35,680 on 2026-12-07, plus 3% (W12 item 24): kept collections and incremental folds (persistent
   // 32-way order-statistic B-tree, HAMT, RowDelta laws, operators, kept folds, resumability).
   // 37,053 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
-  './kept': 37800,
+  // 37,987 on 2026-12-13, plus 1%: row 231, the keyed table freezes each node it makes.
+  './kept': 38_400,
   // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
   // linear forms and the rules they decide by; no SQL, solver or checker.
   // 41,362 on 2026-12-07, plus 3% (W12 item 21): `Change.plans`, the rules over keyed rows,
@@ -555,7 +559,9 @@ const ceilings: Record<string, number> = {
   // 47,582 on 2026-12-13, plus ~0.5%: `Arr.make` and `arr.at`'s cannot-refuse fact (W12 item 35, row 228).
   // +330 on 2026-12-13 (47,779 to 48,109 in a tree holding other work), plus ~0.4%: a keyed list vouches for
   // its rows' keys and gives the rows a write added (`keyedList`, `keyedTable`, `keySelection`; row 229).
-  './arr': 48300,
+  // 48,443 on 2026-12-13, plus 1%: row 231, the keyed table freezes each node it makes and checks
+  // its index against the rows a write changed (`rowsNotIn`).
+  './arr': 48_950,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
@@ -591,7 +597,9 @@ const ceilings: Record<string, number> = {
   // `Transition.keeps.owners`, recorded at assembly, so this entry loads no Schema reader (53,710
   // the day before, when it called `checkOf` and brought in Effect's Schema).
   // 42,017 on 2026-12-13, plus 1%: row 230, the printed step hands `written` the state it began from.
-  './compile': 42_450,
+  // 42,734 on 2026-12-13, plus 1%: row 231, the lowered check reads a table by its module and refuses
+  // a key two rows hold (`loweredWrittenTable`).
+  './compile': 43_200,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
@@ -601,7 +609,10 @@ const ceilings: Record<string, number> = {
   // `loweredRules`, `loweredTable`).
   // 9,365 on 2026-12-13, plus 2%: row 230, the lowered check reads only what a step changed from
   // parts it froze and knows to pass (`loweredWritten`'s verdict, `seal`, `KeyedTable.since`).
-  './lowered': 9_550,
+  // 10,017 on 2026-12-13, plus 2%: row 231, the lowered check reads a table this copy made by its
+  // module's functions and any other as plain data, and reads each row's key (`loweredWrittenTable`,
+  // `loweredTable`'s record of the tables made); `KeyedTable.since` is gone.
+  './lowered': 10_250,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -612,7 +623,9 @@ const ceilings: Record<string, number> = {
   // and replay rebuild in `loweredObserved`/`loweredObservedTable`, machine core review H7, row 175).
   // 7,838 on 2026-12-07, plus 3%: machine2/footprint4 H4 (`17219a48f`, `9a57ab6db`: `loweredObserved`/`loweredObservedTable` Record/untagged-union/array replay).
   // 8,125 on 2026-12-07, plus 3%: machine3 H8/H9/H11 (`decodeWire` plan-guided replay, `scalarFieldKey` Option keys on plain arrays, `fallbackOnIllTyped`).
-  './lowered/observed': 8400,
+  // 8,617 on 2026-12-13, plus 2%: row 231, the keyed table freezes each node it makes and vouches for
+  // the tables it made.
+  './lowered/observed': 8_800,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
@@ -960,7 +973,14 @@ const wholeChecking = [
   'writtenStage',
 ]
 // Row 230: both checks freeze what they read (`seal`, which imports nothing).
-const loweredChecking = ['loweredRules', 'loweredTable', 'loweredWritten', 'seal']
+// Row 231: it reads a keyed table by the table module's functions, or as plain data (`loweredWrittenTable`).
+const loweredChecking = [
+  'loweredRules',
+  'loweredTable',
+  'loweredWritten',
+  'loweredWrittenTable',
+  'seal',
+]
 
 const uses: Record<string, Use> = {
   path: {
@@ -1364,7 +1384,9 @@ console.log(Increment({ count: 0 }, {}))`,
     // (`loweredWritten` and the rules it reads), which every lowered step runs.
     // 9,740 / 9,954 on 2026-12-13, plus 1%: row 230, the lowered check reads only what a step
     // changed, from parts it froze (`loweredWritten`'s verdict, `seal`); every lowered step runs it.
-    ceilings: { rolldown: 9_850, esbuild: 10_050 },
+    // 11,976 / 12,231 on 2026-12-13, plus 1%: row 231, the check reads a keyed table by its module or
+    // as plain data, and each row's key (`loweredWrittenTable`), whether the page holds one or not.
+    ceilings: { rolldown: 12_100, esbuild: 12_350 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1374,7 +1396,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 4,318 / 4,478 on 2026-12-07 (Brotli 1,727 / 1,788), plus 2%: expr3 H12 `loweredRows` (`76a8ee9bb`).
     // 9,915 / 10,164 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves.
     // 12,516 / 12,796 on 2026-12-13, plus 1%: row 230, as `counterLowered`.
-    ceilings: { rolldown: 12_650, esbuild: 12_950 },
+    // 14,155 / 14,469 on 2026-12-13, plus 1%: row 231, as `counterLowered`.
+    ceilings: { rolldown: 14_300, esbuild: 14_650 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1396,7 +1419,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 11,029 / 11,355 on 2026-12-07 (third design review H1, `56a988e92`: `loweredStep` carries `stepMachine`, which refuses a message that carries `supplied` for every compiled machine), plus 2%.
     // 16,700 / 17,077 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves.
     // 19,744 / 20,166 on 2026-12-13, plus 1%: row 230, as `counterLowered`.
-    ceilings: { rolldown: 19_950, esbuild: 20_400 },
+    // 22,008 / 22,445 on 2026-12-13, plus 1%: row 231, as `counterLowered`, and the table frozen and vouched for.
+    ceilings: { rolldown: 22_250, esbuild: 22_700 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1407,7 +1431,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 3,862 / 4,002 on 2026-12-07 (Brotli 1,592 / 1,643), plus 2%: expr3 `loweredBase`/`loweredOps` (`76a8ee9bb`).
     // 8,947 / 9,171 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves.
     // 11,548 / 11,808 on 2026-12-13, plus 1%: row 230, as `counterLowered`.
-    ceilings: { rolldown: 11_700, esbuild: 11_950 },
+    // 13,189 / 13,478 on 2026-12-13, plus 1%: row 231, as `counterLowered`.
+    ceilings: { rolldown: 13_350, esbuild: 13_650 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -1588,7 +1613,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // with its keyed list walked row by row.
     // 169,787 in Rolldown on 2026-12-13, plus 0.3%: the `Written` stage checks what a step changed (row 229: its plan, certifier and memo in `wholeCheck`, the keyed declarations in `keySelection`), measured as this change alone.
     // 170,359 in Rolldown on 2026-12-13, plus 0.3%: row 230, a step freezes what its check reads and trusts only what is frozen in depth (`stepCheck`).
-    ceilings: { rolldown: 170_900, esbuild: 494_500 },
+    // 171,239 in Rolldown on 2026-12-13, plus 0.3%: row 231, the keyed table freezes each node it makes, vouches for the tables it made, and checks its index against the rows a write changed (`keyedTable`, `keyedIndex`, `loweredTable`).
+    ceilings: { rolldown: 171_750, esbuild: 494_500 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.

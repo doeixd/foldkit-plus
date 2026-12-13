@@ -87,7 +87,10 @@ const read = (ast: SchemaAST.AST): Check => {
  * A list as a `Check.List`; `keyed` names the key field of a keyed list's list, whose uniqueness
  * check the `Keyed` holds by construction and which therefore states no rule.
  */
-const readList = (ast: SchemaAST.Arrays, keyed: Option.Option<string>): Check => {
+const readList = (
+  ast: SchemaAST.Arrays,
+  keyed: Option.Option<{ readonly field: string; readonly selected: boolean }>,
+): Check => {
   if (ast.rest.some(SchemaAST.isOptional)) return tested(ast)
   const checks = flatChecks(ast.checks).filter(
     check => !isKeyedCheckId(check.annotations?.representation?.id),
@@ -96,7 +99,11 @@ const readList = (ast: SchemaAST.Arrays, keyed: Option.Option<string>): Check =>
     onNone: () => tested(ast),
     onSome: rules =>
       Check.List({
-        ...Option.match(keyed, { onNone: () => ({}), onSome: field => ({ keyed: field }) }),
+        ...Option.match(keyed, {
+          onNone: () => ({}),
+          onSome: ({ field, selected }) =>
+            selected ? { keyed: field, selected: true as const } : { keyed: field },
+        }),
         elements: ast.elements.map(element => ({
           check: read(element),
           optional: SchemaAST.isOptional(element),
@@ -110,7 +117,7 @@ const readList = (ast: SchemaAST.Arrays, keyed: Option.Option<string>): Check =>
 const readNew = (ast: SchemaAST.AST): Check => {
   if (SchemaAST.isDeclaration(ast)) {
     const keyed = keyedListOf(ast)
-    if (Option.isSome(keyed)) return readList(keyed.value.list, Option.some(keyed.value.field))
+    if (Option.isSome(keyed)) return readList(keyed.value.list, keyed)
     // Asked only of a `Sets.of` declaration: `setListOf` refuses a raw `Schema.ReadonlySet`, which stays a test.
     const set = ast.annotations?.[SET_ANNOTATION_KEY] === undefined ? Option.none() : setListOf(ast)
     if (Option.isSome(set)) {

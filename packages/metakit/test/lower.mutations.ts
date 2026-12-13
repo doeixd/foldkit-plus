@@ -148,8 +148,8 @@ export default [
     edits: [
       {
         file: table,
-        find: '  key === was\n    ? table.index\n',
-        replace: '  key === key\n    ? table.index\n',
+        find: '    key === was\n      ? table.index\n',
+        replace: '    key === key\n      ? table.index\n',
       },
     ],
     tests,
@@ -181,7 +181,7 @@ export default [
     edits: [
       {
         file: table,
-        find: '  const kids = tree.kids.slice()\n  kids[at] = updated(',
+        find: '  const kids = copied(tree.kids)\n  kids[at] = updated(',
         replace: '  const kids = tree.kids as Array<Tree>\n  kids[at] = updated(',
       },
     ],

@@ -16,7 +16,7 @@ import {
   replacedAt,
   rowAt,
 } from './keyedTable.js'
-import { ABSENT, equalityRefusal, ill, Refusal, refusalOf, wellFormed } from './loweredBase.js'
+import { ABSENT, ill, keyFrom, Refusal, refusalOf, rowKey } from './loweredBase.js'
 import { append, elementOf } from './loweredOps.js'
 
 /** The rows of a fold's source: null gives null, and anything but a list is refused. */
@@ -149,24 +149,6 @@ export const patch = (
 }
 
 // Keyed lists -----------------------------------------------------------
-
-/** A key as a keyed list compares it, or the refusal of one no row may hold; null for null. */
-const keyFrom = (raw: unknown): unknown => {
-  if (raw === undefined || raw === null) return null
-  const refused = equalityRefusal('keyed', raw)
-  if (refused !== undefined) return refused
-  if (typeof raw === 'string') return wellFormed(raw)
-  if (typeof raw === 'number') return raw + 0
-  if (typeof raw === 'boolean') return raw
-  return ill('keyed', 'a scalar key', raw)
-}
-
-const rowKey = (row: unknown, field: string): unknown =>
-  keyFrom(
-    row !== null && typeof row === 'object' && Object.hasOwn(row, field)
-      ? (row as Record<string, unknown>)[field]
-      : undefined,
-  )
 
 /** `value` as a key a row may hold, or undefined for null, NaN, text holding a NUL or anything but a scalar. */
 export const keyOf = (value: unknown): unknown => {

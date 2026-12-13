@@ -14,7 +14,9 @@ import { Arr, Sets, Transition } from '@doeixd/metakit'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { keyed } from '@doeixd/metakit/lowered'
-import { rowsSince } from '../src/keyedList.js'
+import { Keyed as KeyedList, rowsSince } from '../src/keyedList.js'
+import { entryAt, insertedAtOrd, partsOf, replacedAt, type Tree } from '../src/keyedTable.js'
+import { Refusal } from '../src/nodeOps.js'
 import { isHeldList, setAt, type HeldList } from '../src/pathStore.js'
 import { certified, stepCheckOf } from '../src/stepCheck.js'
 import { checkOf } from '../src/checkOf.js'
@@ -123,6 +125,51 @@ const keyedWrite = (gen: Gen, list: HeldList): unknown => {
   }
 }
 
+/** The first leaf of a table's tree and the first bucket of its index, as plain data a caller can reach. */
+const firstLeaf = (tree: Tree): { readonly rows: ReadonlyArray<unknown> } =>
+  tree.leaf ? tree : firstLeaf(tree.kids[0]!)
+const firstBucket = (slot: unknown): unknown =>
+  typeof slot === 'object' && slot !== null && 'kids' in slot && Array.isArray(slot.kids)
+    ? firstBucket(slot.kids[0])
+    : slot
+
+/**
+ * A list holding other rows than its module made, as a caller can build one
+ * (row 231): a tree built by hand around rows with a key twice or a failing
+ * row, parts the module made from keys its rows do not hold, and a write
+ * whose precondition its caller broke (a key held twice, a row stored under a
+ * key it does not hold).
+ */
+const forgedWrite = (gen: Gen, list: KeyedList<{ readonly id: string }, 'id'>): unknown => {
+  const rows = list.toArray()
+  const plainTree = (held: ReadonlyArray<{ readonly id: string }>) => ({
+    leaf: true as const,
+    ords: held.map((_, i) => i),
+    keys: held.map(row => row.id),
+    rows: [...held],
+    size: held.length,
+  })
+  const ids = rows.map(row => row.id)
+  const id = gen.pick([...ids, 'new'])
+  switch (gen.int(0, 4)) {
+    case 0:
+      return new KeyedList('id', list.index, plainTree([...rows, lineOf(gen, id)]))
+    case 1:
+      return new KeyedList('id', list.index, plainTree(rows.map(row => ({ ...row }))))
+    case 2:
+      return new KeyedList('id', ...partsOf([...ids].reverse(), rows))
+    case 3: {
+      const last = rows.length === 0 ? 0 : entryAt(list, rows.length - 1)[0] + 1
+      return new KeyedList('id', ...insertedAtOrd(list, last, id, lineOf(gen, id)))
+    }
+    default: {
+      if (rows.length === 0) return list
+      const [ord, key] = entryAt(list, gen.int(0, rows.length - 1))
+      return new KeyedList('id', ...replacedAt(list, ord, key, key, lineOf(gen, id)))
+    }
+  }
+}
+
 const keyedStart = (gen: Gen) =>
   Keyed.make(
     Lines,
@@ -191,6 +238,7 @@ const families: ReadonlyArray<Family> = [
     start: gen => ({ lines: keyedStart(gen), total: 0 }),
     writes: [
       (gen, s) => setAt(['lines'], s, keyedWrite(gen, s.lines)),
+      (gen, s) => setAt(['lines'], s, forgedWrite(gen, s.lines)),
       (gen, s) =>
         s.lines.size === 0
           ? s
@@ -206,10 +254,17 @@ const families: ReadonlyArray<Family> = [
     ],
     spoil: s =>
       s.lines.size === 0 ? setAt(['total'], s, 0.5) : setAt(['lines', '0', 'qty'], s, -1),
-    mutate: s =>
+    mutate: s => {
       Option.map(s.lines.at(0), (row: object) => {
         Reflect.set(row, 'qty', -1)
-      }),
+      })
+      // The list's own tree and index, which a caller reaches through its fields (row 231).
+      if (s.lines.size > 0) {
+        Reflect.set(firstLeaf(s.lines.tree).rows, 0, { id: 'zz', qty: -1, tags: [] })
+        const bucket = firstBucket(s.lines.index)
+        if (typeof bucket === 'object' && bucket !== null) Reflect.set(bucket, 'hash', 0)
+      }
+    },
   },
   {
     name: 'a keyed list under a filter that reads across it',
@@ -274,6 +329,20 @@ const flickering = (state: object, spoiled: unknown): object => {
   )
 }
 
+/**
+ * What `make` gives, or `fallback` where a keyed list refuses the write: a list
+ * whose index disagrees with its rows (`forgedWrite`) may refuse a key its rows
+ * hold, as a step refuses it.
+ */
+const orAsIs = <A>(make: () => A, fallback: A): A => {
+  try {
+    return make()
+  } catch (error) {
+    if (error instanceof Refusal) return fallback
+    throw error
+  }
+}
+
 /** Every family's steps: each state passes, each step's next value is checked both ways. */
 const law = (seed: number) => {
   const gen = seeded(seed)
@@ -295,9 +364,13 @@ const law = (seed: number) => {
         if (gen.int(0, 3) === 0) family.mutate(state)
         const proxied =
           gen.int(0, 5) === 0 && typeof state === 'object' && state !== null
-            ? flickering(state, family.spoil(state))
+            ? flickering(
+                state,
+                orAsIs(() => family.spoil(state), state),
+              )
             : undefined
-        const next = gen.pick(family.writes)(gen, proxied ?? state)
+        const write = gen.pick(family.writes)
+        const next = orAsIs(() => write(gen, proxied ?? state), proxied ?? state)
         // Two whole checks of a value whose reads differ need not agree: only what a write made is compared.
         if (next === proxied) continue
         const whole = reference(next)

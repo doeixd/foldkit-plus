@@ -4,7 +4,10 @@
  * order key), and the rows in a persistent tree ordered by that number.
  * Finding, replacing, adding or dropping one row costs O(log n) and copies no
  * other row, and a table never changes: a write gives a new one sharing the
- * rest, so every older table stays as it was.
+ * rest, so every older table stays as it was. Every node of its tree and
+ * index is frozen when made, and a table this module made from parts it made
+ * together is vouched for (`loweredTable.ts`'s `readerOf`): the only tables a
+ * check that read one before may trust again (row 231).
  *
  * It imports only its index (`keyedIndex.ts`) and the mark every table carries (`loweredTable.ts`), so a page
  * running a lowered step (`@doeixd/metakit/lowered`) holds it without Effect. Keys arrive as callers compare them (scalars, text
@@ -14,8 +17,17 @@
  * between two that leave no number between them, the rows of a window around
  * it are numbered again.
  */
-import { assoc, dissoc, hashOf, type Index, indexed, lookup, spliced } from './keyedIndex.js'
-import { isTable, TableId } from './loweredTable.js'
+import {
+  assoc,
+  copied,
+  dissoc,
+  hashOf,
+  type Index,
+  indexed,
+  lookup,
+  spliced,
+} from './keyedIndex.js'
+import { isTable, TableId, type TableReader, vouch } from './loweredTable.js'
 
 export type { Index }
 
@@ -42,20 +54,33 @@ interface Inner {
 /** A table's rows, with their keys and order keys. */
 export type Tree = Leaf | Inner
 
+// Every node is frozen as it is made, with its arrays: a table never changes, and a check that
+// trusts a table it read before trusts every node it shares (row 231). A write makes O(log n)
+// nodes, so freezing costs what making them does.
 const leafOf = (
   ords: ReadonlyArray<number>,
   keys: ReadonlyArray<unknown>,
   rows: ReadonlyArray<unknown>,
-): Leaf => ({ leaf: true, ords, keys, rows, size: ords.length })
+): Leaf =>
+  Object.freeze({
+    leaf: true,
+    ords: Object.freeze(ords),
+    keys: Object.freeze(keys),
+    rows: Object.freeze(rows),
+    size: ords.length,
+  })
 
 const EMPTY: Leaf = /* @__PURE__ */ leafOf([], [], [])
 
 const minOf = (tree: Tree): number => (tree.leaf ? tree.ords[0]! : tree.mins[0]!)
 
+const innerWith = (mins: ReadonlyArray<number>, kids: ReadonlyArray<Tree>, size: number): Inner =>
+  Object.freeze({ leaf: false, mins: Object.freeze(mins), kids: Object.freeze(kids), size })
+
 const innerOf = (kids: ReadonlyArray<Tree>): Inner => {
   let size = 0
   for (const kid of kids) size += kid.size
-  return { leaf: false, mins: kids.map(minOf), kids, size }
+  return innerWith(kids.map(minOf), kids, size)
 }
 
 /** The child of `mins` an order key falls in. */
@@ -82,8 +107,11 @@ const slotOf = (ords: ReadonlyArray<number>, ord: number): number => {
   return lo
 }
 
-const bulk = (keys: ReadonlyArray<unknown>, rows: ReadonlyArray<unknown>): Tree => {
-  if (rows.length === 0) return EMPTY
+const bulk = (given: ReadonlyArray<unknown>, rowsGiven: ReadonlyArray<unknown>): Tree => {
+  if (rowsGiven.length === 0) return EMPTY
+  // Copied once: a caller's frozen array slices slowly (`copied`).
+  const keys = copied(given)
+  const rows = copied(rowsGiven)
   let level: Array<Tree> = []
   for (let i = 0; i < rows.length; i += FANOUT) {
     const ords = Array.from({ length: Math.min(FANOUT, rows.length - i) }, (_, j) => i + j)
@@ -110,9 +138,9 @@ const updated = (tree: Tree, ord: number, key: unknown, row: unknown): Tree => {
     return leafOf(tree.ords, keys, spliced(tree.rows, at, 1, row))
   }
   const at = childFor(tree.mins, ord)
-  const kids = tree.kids.slice()
+  const kids = copied(tree.kids)
   kids[at] = updated(kids[at]!, ord, key, row)
-  return { leaf: false, mins: tree.mins, kids, size: tree.size }
+  return innerWith(tree.mins, kids, tree.size)
 }
 
 /** `tree` with `row` at `ord`: one node, or two where it split. */
@@ -176,13 +204,13 @@ const ordAt = (tree: Tree, index: number): number => {
 /** `tree` with the rows from index `from` on (in this subtree) given the order keys `ords`, which keep their order. */
 const relabelled = (tree: Tree, from: number, ords: ReadonlyArray<number>): Tree => {
   if (tree.leaf) {
-    const next = tree.ords.slice()
+    const next = copied(tree.ords)
     for (let i = Math.max(0, from); i < Math.min(tree.size, from + ords.length); i++)
       next[i] = ords[i - from]!
     return leafOf(next, tree.keys, tree.rows)
   }
   let base = 0
-  const kids = tree.kids.map(kid => {
+  const kids = copied(tree.kids).map(kid => {
     const start = base
     base += kid.size
     return start < from + ords.length && start + kid.size > from
@@ -195,12 +223,13 @@ const relabelled = (tree: Tree, from: number, ords: ReadonlyArray<number>): Tree
 /** The smallest gap between two order keys near `a` and `b` left to halve: about thirty halvings above a double's precision there. */
 const minGap = (a: number, b: number): number => Math.max(1, Math.abs(a), Math.abs(b)) * 2 ** -30
 
+// By index, here and over every node's arrays: V8 iterates a frozen array slowly (`copied`).
 const pushRows = (tree: Tree, out: Array<unknown>): void => {
   if (tree.leaf) {
-    for (const row of tree.rows) out.push(row)
+    for (let at = 0; at < tree.rows.length; at++) out.push(tree.rows[at])
     return
   }
-  for (const kid of tree.kids) pushRows(kid, out)
+  for (let at = 0; at < tree.kids.length; at++) pushRows(tree.kids[at]!, out)
 }
 
 // The table ------------------------------------------------------------------
@@ -209,6 +238,37 @@ export { isTable, TableId }
 
 /** A table's index and rows, which a write gives for the caller to hold in its own kind of table. */
 export type Parts = readonly [Index, Tree]
+
+const madeParts = new WeakMap<Tree, Index>() // state: each tree this module made, with the index it made beside it; a table of the two is one this module vouches for; each dies with its tree
+
+/** `index` and `tree`, made here together, recorded so a table holding both is vouched for. */
+const made = (index: Index, tree: Tree): Parts => {
+  madeParts.set(tree, index)
+  return [index, tree]
+}
+
+const reader: TableReader = {
+  rows: table => table.toArray(),
+  // Wrapped: both are defined below.
+  holds: (table, key, row) => holdsAt(table, key, row),
+  since: (table, earlier) => rowsNotIn(table, earlier),
+}
+
+/**
+ * Vouches for `table` (`loweredTable.ts`'s `readerOf`) where it is frozen and
+ * holds an index and a tree this module made together. Only a constructor of
+ * the exact class calls it, after freezing the table whole, so no subclass
+ * can change what the table holds after it is vouched for.
+ */
+export const vouchIfMade = (table: KeyedTable): void => {
+  if (
+    Object.isFrozen(table) &&
+    madeParts.has(table.tree) &&
+    madeParts.get(table.tree) === table.index
+  ) {
+    vouch(table, reader)
+  }
+}
 
 /**
  * A list whose rows are found by the field `K`, held as a table: see the
@@ -229,7 +289,13 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
     readonly tree: Tree,
     /** The key's codec is carried by a structured declaration. */
     readonly structured?: import('./keySelection.js').StructuredKey,
-  ) {}
+  ) {
+    // A subclass (`Keyed`) freezes itself once its own fields are set, and vouches then.
+    if (new.target === KeyedTable) {
+      Object.freeze(this)
+      vouchIfMade(this)
+    }
+  }
 
   get size(): number {
     return this.tree.size
@@ -254,28 +320,14 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
     return this.toArray()[Symbol.iterator]()
   }
 
-  /**
-   * The rows this table holds that `earlier` did not (the same object under
-   * the same key), read off the tree they share; undefined where `earlier` is
-   * no table of this module found by the same field. What the lowered
-   * `Written` check reads of a keyed list it knew before the step.
-   */
-  since(earlier: unknown): ReadonlyArray<unknown> | undefined {
-    return earlier instanceof KeyedTable && earlier.keyField === this.keyField
-      ? rowsNotIn(this, earlier).map(([, row]) => row)
-      : undefined
-  }
-
   toJSON(): unknown {
     return this.toArray()
   }
 }
 
 /** The parts of a table holding `rows` in order, whose `keys` (one per row) are distinct. */
-export const partsOf = (keys: ReadonlyArray<unknown>, rows: ReadonlyArray<unknown>): Parts => [
-  indexed(keys),
-  bulk(keys, rows),
-]
+export const partsOf = (keys: ReadonlyArray<unknown>, rows: ReadonlyArray<unknown>): Parts =>
+  made(indexed(keys), bulk(keys, rows))
 
 /** The order key of the row whose key is `key`, or undefined where no row holds it. */
 export const ordOf = (table: KeyedTable, key: unknown): number | undefined =>
@@ -287,6 +339,19 @@ export const rowAt = (table: KeyedTable, ord: number): unknown => {
   return leaf.rows[slotOf(leaf.ords, ord)]
 }
 
+/** The row `table` holds at order key `ord`, or undefined where it holds none there. */
+const rowAtOrd = (table: KeyedTable, ord: number): unknown => {
+  const leaf = leafAt(table.tree, ord)
+  const slot = slotOf(leaf.ords, ord)
+  return leaf.ords[slot] === ord ? leaf.rows[slot] : undefined
+}
+
+/** Whether `table`'s index finds `row` itself by `key`. */
+export const holdsAt = (table: KeyedTable, key: unknown, row: unknown): boolean => {
+  const ord = ordOf(table, key)
+  return ord !== undefined && rowAt(table, ord) === row
+}
+
 /**
  * The rows of `table` that are not rows of `earlier`, each with the key
  * `table` holds it by: each row of `table` unless `earlier` holds that same
@@ -294,12 +359,20 @@ export const rowAt = (table: KeyedTable, ord: number): unknown => {
  * `earlier`'s tree holds rows of `earlier` only, so it is skipped; a write
  * shares every node off its path, so after one write this reads one path and
  * its leaf, not the table.
+ *
+ * Undefined where `table`'s index disagrees with what it changed (row 231):
+ * where it does not find each row it reads by its key, where two new rows
+ * share a key, or where a row `earlier` held under a new row's key stays at
+ * its place. So where `earlier`'s index found each of its rows by its key,
+ * so does `table`'s: a write whose caller broke its precondition (a key held
+ * twice) is not read as one row changed.
  */
 export const rowsNotIn = (
   table: KeyedTable,
   earlier: KeyedTable,
-): ReadonlyArray<readonly [unknown, unknown]> => {
+): ReadonlyArray<readonly [unknown, unknown]> | undefined => {
   const fresh: Array<readonly [unknown, unknown]> = []
+  const keys = new Set<unknown>()
   // Whether `node` lies on `earlier`'s path to the node's first order key: then it is `earlier`'s.
   const shared = (node: Tree): boolean => {
     const ord = minOf(node)
@@ -310,21 +383,27 @@ export const rowsNotIn = (
       at = at.kids[childFor(at.mins, ord)]!
     }
   }
-  const visit = (node: Tree): void => {
-    if (node.size === 0 || shared(node)) return
+  const visit = (node: Tree): boolean => {
+    if (node.size === 0 || shared(node)) return true
     if (!node.leaf) {
-      for (const kid of node.kids) visit(kid)
-      return
+      for (let at = 0; at < node.kids.length; at++) if (!visit(node.kids[at]!)) return false
+      return true
     }
     for (let at = 0; at < node.size; at++) {
-      const ord = ordOf(earlier, node.keys[at])
-      if (ord === undefined || rowAt(earlier, ord) !== node.rows[at]) {
-        fresh.push([node.keys[at], node.rows[at]])
-      }
+      const key = node.keys[at]
+      const row = node.rows[at]
+      if (!holdsAt(table, key, row)) return false
+      const ord = ordOf(earlier, key)
+      const was = ord === undefined ? undefined : rowAt(earlier, ord)
+      if (was === row) continue
+      // A row `earlier` held under this key must not stay where it was.
+      if (keys.has(key) || (ord !== undefined && rowAtOrd(table, ord) === was)) return false
+      keys.add(key)
+      fresh.push([key, row])
     }
+    return true
   }
-  visit(table.tree)
-  return fresh
+  return visit(table.tree) ? fresh : undefined
 }
 
 /** The order key, the key and the row at `index`, one the table holds. */
@@ -352,29 +431,21 @@ export const replacedAt = (
   was: unknown,
   key: unknown,
   row: unknown,
-): Parts => [
-  key === was
-    ? table.index
-    : assoc(dissoc(table.index, hashOf(was), was, 0), hashOf(key), key, ord, 0),
-  updated(table.tree, ord, key, row),
-]
+): Parts =>
+  made(
+    key === was
+      ? table.index
+      : assoc(dissoc(table.index, hashOf(was), was, 0), hashOf(key), key, ord, 0),
+    updated(table.tree, ord, key, row),
+  )
 
 /** The table without the row whose key is `key`, at order key `ord`. */
-export const removedAt = (table: KeyedTable, ord: number, key: unknown): Parts => [
-  dissoc(table.index, hashOf(key), key, 0),
-  removed(table.tree, ord) ?? EMPTY,
-]
+export const removedAt = (table: KeyedTable, ord: number, key: unknown): Parts =>
+  made(dissoc(table.index, hashOf(key), key, 0), removed(table.tree, ord) ?? EMPTY)
 
 /** The table with `row`, of key `key` no row holds, placed at order key `ord`. */
-export const insertedAtOrd = (
-  table: KeyedTable,
-  ord: number,
-  key: unknown,
-  row: unknown,
-): Parts => [
-  assoc(table.index, hashOf(key), key, ord, 0),
-  rooted(inserted(table.tree, ord, key, row)),
-]
+export const insertedAtOrd = (table: KeyedTable, ord: number, key: unknown, row: unknown): Parts =>
+  made(assoc(table.index, hashOf(key), key, ord, 0), rooted(inserted(table.tree, ord, key, row)))
 
 /** The table with `row`, of key `key` no row holds, after its last row: what a page's append needs, without renumbering. */
 export const appended = (table: KeyedTable, key: unknown, row: unknown): Parts => {
@@ -427,9 +498,9 @@ export const insertedAt = (
       if (onRelabel !== undefined) onRelabel(held, oldOrd, nextOrd)
       rekeyed = assoc(rekeyed, hashOf(held), held, nextOrd, 0)
     }
-    return [
+    return made(
       assoc(rekeyed, hashOf(key), key, ord, 0),
       rooted(inserted(relabelled(tree, lo, existing), ord, key, row)),
-    ]
+    )
   }
 }

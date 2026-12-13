@@ -149,6 +149,25 @@ export const equalityRefusal = (
   return undefined
 }
 
+/** A key as a keyed list compares it, or the refusal of one no row may hold; null for null. */
+export const keyFrom = (raw: unknown): unknown => {
+  if (raw === undefined || raw === null) return null
+  const refused = equalityRefusal('keyed', raw)
+  if (refused !== undefined) return refused
+  if (typeof raw === 'string') return wellFormed(raw)
+  if (typeof raw === 'number') return raw + 0
+  if (typeof raw === 'boolean') return raw
+  return ill('keyed', 'a scalar key', raw)
+}
+
+/** The key `row` holds at its own `field`, as a keyed table keys it, or the refusal of one no row may hold. */
+export const rowKey = (row: unknown, field: string): unknown =>
+  keyFrom(
+    row !== null && typeof row === 'object' && Object.hasOwn(row, field)
+      ? (row as Record<string, unknown>)[field]
+      : undefined,
+  )
+
 export const screenEquality = (at: string, values: ReadonlyArray<unknown>): void => {
   for (const value of values) {
     const refused = equalityRefusal(at, value)
