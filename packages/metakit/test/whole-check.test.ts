@@ -143,6 +143,17 @@ describe('decoded form, under the member Effect accepted', () => {
     expect(invalidAt(exact, { o: Option.none() })).toBe('passed')
     expect(invalidAt(exact, { x: 1, o: Option.some(2) })).toBe('passed')
   })
+
+  it('walks a keyed list held in a keyed row by its type side, not its declared encoding', () => {
+    const Parts = Arr.keyed(Schema.Struct({ pid: Schema.String }), each => each.pid)
+    const Rows = Arr.keyed(
+      Schema.Struct({ id: Schema.String, parts: Schema.NullOr(Parts) }),
+      each => each.id,
+    )
+    const parts = Keyed.make(Parts, [{ pid: 'x' }])
+    const value = { rows: Keyed.make(Rows, [{ id: 'a', parts }]) }
+    expect(invalidAt(Schema.Struct({ rows: Rows }), value)).toBe('passed')
+  })
 })
 
 describe('one parse, read through its Cause', () => {

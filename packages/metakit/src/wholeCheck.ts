@@ -70,9 +70,14 @@ const parseAt = (ast: SchemaAST.AST, value: unknown, place: ReadonlyArray<Segmen
   return invalid([...place, ...storedPathOf(ast, value, failed.error)])
 }
 
+/**
+ * `ast`'s type side, past any suspension. A held form's annotation keeps its
+ * list as declared, encoding included, so each node is projected where it is
+ * reached (Effect caches the projection).
+ */
 const unwrap = (ast: SchemaAST.AST): SchemaAST.AST => {
-  let current = ast
-  while (SchemaAST.isSuspend(current)) current = current.thunk()
+  let current = SchemaAST.toType(ast)
+  while (SchemaAST.isSuspend(current)) current = SchemaAST.toType(current.thunk())
   return current
 }
 
