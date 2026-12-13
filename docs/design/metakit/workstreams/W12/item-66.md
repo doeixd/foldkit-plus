@@ -30,6 +30,12 @@ No finding is left open for the maintainer.
 - *`observed-explicit`:* 174 admitted steps with the stage, against a floor of 150. Its six refusals are `RenameGridSku` duplicate-key `Evaluation` refusals, which the stage does not cause (none is `Invalid`). The 144 the previous builder saw does not reproduce on this tree.
 - *Not started:* arm binding in `Machine.make`; `Machine.each` selections; class rebuild on a field write; tuple writes past the end; entry and checkpoint-replay checks; the observed batch with `Unobservable`; the bundle host; witness types; corpus and golden files; executable identity.
 
+**Status of part (a) (2026-12-13): the stage's follow-ups.** Decisions in [row 227](../../decisions/227.md).
+- *Checks run:* `written-stage.mutations.ts`, never run before, runs 25 of 25 killed (its anchors followed the walk into `wholeCheckPath.ts`; one new test, a keyed row decoded form refuses named by its key); thirteen anchors in eight other specs the stage moved were re-anchored and run. Jev on the stage's published signatures approved after one fix (the skill's `Transition.assemble` takes `carried`).
+- *Built:* the observed batch with `Unobservable` (`transitionObserveDomain.ts`); a resumed page stepping bound to the Schema of what it holds (`graph/projection.ts`, `holding`), the resume test checked again; `Compile` reading `Transition.keeps.owners`, so `./compile` loads no Schema reader (41,071 bytes, against 53,710).
+- *Deleted:* the `in-range` rule that two adds commute, dead under the stage; `foldkit-remote` reads `WriteProperties.replays` instead.
+- *Not started:* as above, less the observed batch.
+
 **What the source does today:**
 - A step tests its input and supplied values with `admits` (`transitionStep.ts:83-103`), which reads a field with `in`, and tests nothing it writes.
 - A write past a tuple's end spreads the array into an object (`pathStore.ts:115-145`, `loweredStep.ts:22-72`).

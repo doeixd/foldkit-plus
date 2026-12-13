@@ -1,5 +1,5 @@
 /**
- * The wire's domain (row 225 A): what an observed write carries and
+ * The wire's domain: what an observed write carries and
  * `Machine.applyObserved` gives back exactly. A JSON value (null, a boolean,
  * a number, text, an array, a plain object) anywhere; a keyed list, a
  * declared set or an `Option` only where the state Schema's observed plan
@@ -22,8 +22,21 @@ const holding = <Tag extends 'Keyed' | 'KeyedStructured' | 'Set'>(
   const found = (each: ObservedPlan): each is Extract<ObservedPlan, { readonly _tag: Tag }> =>
     (tags as ReadonlyArray<string>).includes(each._tag)
   if (plan === undefined || found(plan)) return plan
-  if (plan._tag === 'Union') return plan.members.find(found)
-  return undefined
+  switch (plan._tag) {
+    case 'Union':
+      return plan.members.find(found)
+    case 'Keyed':
+    case 'KeyedStructured':
+    case 'Set':
+    case 'Option':
+    case 'Array':
+    case 'Tuple':
+    case 'Fields':
+    case 'Variants':
+      return undefined
+    default:
+      return plan satisfies never
+  }
 }
 
 const below = (
