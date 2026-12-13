@@ -75,15 +75,17 @@ describe('a Schema.Class owes its instance test and its field struct', () => {
 
   it('refuses a failing instance in a keyed row at the row by its key', () => {
     const Rows = Arr.keyed(Schema.Struct({ id: Schema.String, box: PositiveBox }), each => each.id)
-    const rows = Keyed.make(Rows, [{ id: 'a', box: new PositiveBox({ n: -1 }, { disableChecks: true }) }])
+    const rows = Keyed.make(Rows, [
+      { id: 'a', box: new PositiveBox({ n: -1 }, { disableChecks: true }) },
+    ])
     expect(invalidAt(Rows, rows)).toEqual([Segment.Key({ key: 'a' }), field('box'), field('n')])
   })
 
   it('refuses a failing instance a Redacted hides', () => {
     const Hidden = Schema.Redacted(PositiveBox)
-    expect(invalidAt(Hidden, Redacted.make(new PositiveBox({ n: -1 }, { disableChecks: true })))).toEqual([
-      field('n'),
-    ])
+    expect(
+      invalidAt(Hidden, Redacted.make(new PositiveBox({ n: -1 }, { disableChecks: true }))),
+    ).toEqual([field('n')])
   })
 
   it('refuses a plain look-alike by the instance test, at its place', () => {
