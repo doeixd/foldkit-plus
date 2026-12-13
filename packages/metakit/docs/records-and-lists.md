@@ -93,10 +93,12 @@ The complete [tic-tac-toe machine](../../../examples/metakit/src/tictactoe/index
 | --- | --- | --- |
 | `Machine.dispatch` | Places mark, flips turn, enters `Won` or `Drawn`, refuses occupied cells | Resets board, turn, and winner from any phase |
 | `Transition.footprint` | Reads `state.board`, `input.cell`, `state.turn`, `state.phase` | Writes `state.board`, `state.turn`, `state.winner`, `state.phase` |
-| `Prove.machine` | Reports `undecided` (write into a list); allowlist via `allowUnknown` | `PROVED (z3)` plus `startChecked: true` |
+| `Prove.machine` | `PROVED (z3)`, reading the written board cell by cell (pass `timeoutMs: 60_000`: the nine-cell win test takes about 20 seconds) | `PROVED (z3)` plus `startChecked: true` |
 | `Sql.toUpdate` | `LowerUnsupportedError` naming `the transition "Play"` and `arr.at` | Emits an executable SQLite/Postgres `UPDATE` |
 
 `For` also accepts `For.range(start, end)` for literal integer ranges, `For.fields(structPath)` for a struct's fields, and fixed `Schema.Tuple` paths, with `For.count`, `For.sum`, and `For.first`. Use `Arr` for variable-length `Schema.Array` lists.
+
+A cell read at a literal index, `Arr.at(board, 4)`, is the same term as the path `board[4]`: it hashes, prints and answers alike in every reader. So the win rule over a stored board reads nine cells, each one a read of its own (a bundle gives each a slot, and SQL reads each from the board's column), and `Expr.show` prints it as `For.any(table(8), ({ each }) => For.every(each, ({ each: each2 }) => (board[each2] == mover)))`.
 
 ## Build and update nested records with `Rec`
 
