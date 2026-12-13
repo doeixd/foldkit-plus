@@ -39,6 +39,12 @@ export type Why =
     }
   | { readonly _tag: 'Invalid'; readonly origin: Origin; readonly at: ReadonlyArray<Segment> }
   | {
+      readonly _tag: 'Unreadable'
+      readonly stage: 'Input' | 'Supplied' | 'Written'
+      readonly at: ReadonlyArray<Segment>
+      readonly kind: string
+    }
+  | {
       readonly _tag: 'Unavailable'
       readonly stage: 'Input' | 'Supplied' | 'Written'
       readonly at: ReadonlyArray<Segment>
@@ -58,7 +64,9 @@ export type Origin =
 /**
  * What a lowered step gives: the next state, the records it emitted and the
  * targets of the writes that changed the state, in order; or why it could not
- * run. A step that changes nothing gives the state it was given.
+ * run. The state is the copy the step's checks made of what its writes left;
+ * a step that changes nothing gives the state it was given where that is a
+ * state a step gave, whose parts can never change.
  */
 export type Outcome<State, Emit> =
   | {

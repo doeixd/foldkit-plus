@@ -29,8 +29,12 @@ import {
   rowAt,
   rowsNotIn,
   type Parts,
+  tableReader,
   vouchIfMade,
 } from './keyedTable.js'
+import { setTableBuilder, type TableReader } from './loweredTable.js'
+import { keyedCopyBy } from './keyedCopy.js'
+import { kindCopiers } from './stateCopyNodes.js'
 import { pinOf, type Pin } from './keyedPin.js'
 import { illTyped, Refusal } from './nodeOps.js'
 import type { Rows } from './nodeTree.js'
@@ -113,6 +117,32 @@ const keyReadAgrees = (row: unknown, field: string, structured?: StructuredKey):
   }
 }
 
+/** How a check reads a `Keyed`: as a table, a row replaced or the rows rebuilt giving a `Keyed` again. */
+const keyedReader: TableReader = {
+  ...tableReader,
+  replace: (table, key, row) => {
+    // cast: only a `Keyed` is vouched for with this reader
+    const replaced = (table as Keyed<unknown>).replace(key, row)
+    return replaced instanceof Refusal ? undefined : replaced
+  },
+  rebuild: (table, rows) => {
+    // cast: only a `Keyed` is vouched for with this reader
+    const list = table as Keyed<unknown>
+    const built = keyedFromRows(list.keyField, rows, list.structured)
+    if (built instanceof Refusal) throw built
+    return built
+  },
+}
+
+/** A list of `rows` by the plain field `keyField`, as the lowered check builds one in place of a table of another copy of the package; undefined where two rows hold one key. */
+const keyedOfRows = (
+  keyField: string,
+  rows: ReadonlyArray<unknown>,
+): Keyed<unknown> | undefined => {
+  const built = keyedFromRows(keyField, rows)
+  return built instanceof Refusal ? undefined : built
+}
+
 /** A list whose rows are found by the field `K`: see the module's documentation. */
 export class Keyed<out Row, out K extends string = string, out Q = unknown>
   extends KeyedTable<Row, K>
@@ -131,7 +161,8 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
   ) {
     super(keyField, index, tree, structured)
     Object.freeze(this)
-    if (new.target === Keyed) vouchIfMade(this)
+    setTableBuilder(keyedOfRows)
+    if (new.target === Keyed) vouchIfMade(this, keyedReader)
   }
 
   /** The list of `parts`, vouched for where this one is and the row it adds, if any, reads its key alike both ways. */
@@ -418,3 +449,6 @@ export const keys = <Row, K extends string, Q>(
 
 /** The rows of `list` in order. */
 export const toArray = <Row>(list: Keyed<Row>): ReadonlyArray<Row> => list.toArray()
+
+// A check copies a keyed list by its module's own reading of it.
+kindCopiers.set(Keyed.prototype, keyedCopyBy({ isKeyed, keyedFromRows, rowKey }))

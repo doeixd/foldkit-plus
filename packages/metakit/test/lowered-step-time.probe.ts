@@ -112,23 +112,32 @@ for (const n of sizes) {
     qty: 1 + (i % 50),
     stock: 100,
   }))
-  out['lowered']![n] = cases(n, { total: 0, lines: keyed('id', rows) }, (state, _tag, input) =>
-    lowered(state, { _tag, input }),
+  // A page steps on from the state a step gave: the start is copied once (row 240), by a first step.
+  const first = (outcome: unknown) => {
+    if (!(outcome as { ok: boolean }).ok) throw new Error('the first step was refused')
+    return (outcome as { state: unknown }).state
+  }
+  const at = { id: `id${n >> 1}`, qty: 1 }
+  out['lowered']![n] = cases(
+    n,
+    first(lowered({ total: 0, lines: keyed('id', rows) }, { _tag: 'SetQty', input: at })),
+    (state, _tag, input) => lowered(state, { _tag, input }),
   )
+  const dispatched = (state: unknown, tag: 'SetQty' | 'Insert', input: unknown) => {
+    const stepped = Machine.dispatch(
+      Cart,
+      state as typeof State.Type,
+      { _tag: tag, input } as never,
+    )
+    return Result.match(stepped, {
+      onFailure: () => ({ ok: false }),
+      onSuccess: ({ state: next }) => ({ ok: true, state: next }),
+    })
+  }
   out['interpreted']![n] = cases(
     n,
-    { total: 0, lines: Keyed.make(Lines, rows) },
-    (state, tag, input) => {
-      const stepped = Machine.dispatch(
-        Cart,
-        state as typeof State.Type,
-        { _tag: tag, input } as never,
-      )
-      return Result.match(stepped, {
-        onFailure: () => ({ ok: false }),
-        onSuccess: ({ state: next }) => ({ ok: true, state: next }),
-      })
-    },
+    first(dispatched({ total: 0, lines: Keyed.make(Lines, rows) }, 'SetQty', at)),
+    dispatched,
   )
 }
 console.log(JSON.stringify(out))

@@ -3,17 +3,35 @@
  * readers it re-exports (`machinePhaseGraph.ts`) both import it, and neither
  * imports the other.
  */
-import { Option, Result, Schema, SchemaIssue } from 'effect'
+import { Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import type { Machine } from './machineTypes.js'
+import { formatPlace } from './storedPath.js'
+import { checkOfType, WholeFailure } from './wholeCheck.js'
 
-/** `value` itself where it satisfies the Schema's type side and every check on it; otherwise a throw naming `label` and the failing field. */
+/**
+ * The copy of `value` a step's whole check makes and checks, where
+ * `value` is a state of the Schema; otherwise a throw naming `label` and the
+ * failing field. A step from the copy takes it as it is, so a step that
+ * changes nothing gives it back.
+ */
 export const checkedState = <State>(
   schema: Schema.Codec<State, unknown, unknown, unknown>,
   value: State,
   label: string,
 ): State => {
+  const checked = checkOfType(SchemaAST.toType(schema.ast), value)
+  // cast: the copy of a value its Schema's whole check admitted
+  if (Result.isSuccess(checked)) return checked.success as State
   const decoded = Schema.decodeUnknownResult(Schema.toType(schema))(value)
-  if (Result.isSuccess(decoded)) return value
+  if (Result.isSuccess(decoded)) {
+    // Effect's parse admits it: the copy or decoded form does not, and says where.
+    const why = WholeFailure.$match(checked.failure, {
+      Invalid: ({ at }) => `not in decoded form at ${formatPlace(at)}`,
+      Unreadable: ({ at, kind }) => `it holds ${kind} at ${formatPlace(at)}`,
+      Unavailable: () => 'its check could not finish synchronously',
+    })
+    throw new Error(`[metakit] ${label} is not a state of the machine: ${why}`)
+  }
   const { issues } = SchemaIssue.makeFormatterStandardSchemaV1()(decoded.failure.issue)
   const failed = issues
     .map(({ path, message }) => `${path?.map(String).join('.') || '(the state)'}: ${message}`)

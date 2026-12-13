@@ -1,9 +1,11 @@
 /**
- * Row 233: a state is data, read once. An accessor anywhere in a state is
- * refused at its place before any part of it is read, by the oracle, the
- * step and the lowered check alike; a `Set` a check read must hold the same
- * once the check is done. Each case is a probe of the fourth soundness
- * review of the lowered `Written` check.
+ * Rows 233, 239 and 240: a state is data, read once. A check reads a copy it
+ * made of the caller's value, each part once (`stateCopy.ts`), and the copy
+ * is the state: an accessor anywhere in it is refused at its place, never
+ * run, by the oracle, the step and the lowered check alike, and what code
+ * that runs during the read (a proxy's trap) does to the caller's value
+ * afterwards reaches no state. Each case is a probe of a soundness review of
+ * the `Written` check.
  */
 import { Hash, HashMap, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -20,8 +22,15 @@ import { checkerOf } from '../src/wholeCheck.js'
 const Positive = Schema.Int.check(Schema.isGreaterThan(0))
 
 /** The lowered check of `schema` on `after`, from `before`: its refusal, or undefined. */
-const lowered = (schema: Schema.Top, before: unknown, after: unknown) =>
-  written([[Option.getOrThrow(portableCheck(checkOf(schema))), []]], before, after, [])
+const lowered = (schema: Schema.Top, before: unknown, after: unknown) => {
+  const checked = written(
+    [[Option.getOrThrow(portableCheck(checkOf(schema))), []]],
+    before,
+    after,
+    [],
+  )
+  return checked.ok ? undefined : checked.why
+}
 
 /** `owner` with `key` a getter that counts its runs and runs `effect` once it is armed. */
 const getter = (
@@ -81,7 +90,7 @@ describe('a row read by a getter cannot change a row the check read (row 233, H2
     expect(probe.runs).toBe(0)
   })
 
-  it('a table a page made, whose first row does not seal, with a getter in a later row', () => {
+  it('a table a page made, whose first row holds a function, with a getter in a later row', () => {
     const Row = Schema.Struct({ id: Schema.String, qty: Positive, meta: Schema.Unknown })
     const State = Schema.Struct({ rows: Arr.keyed(Row, each => each.id) })
     const r1 = { id: 'b', qty: 1, meta: 0 }
@@ -92,10 +101,19 @@ describe('a row read by a getter cannot change a row the check read (row 233, H2
     const table = keyed('id', [{ id: 'a', qty: 1, meta: () => 0 }, r1, r2])
     probe.armed = true
     const runs = probe.runs
-    expect(lowered(State, undefined, { rows: table })?._tag).toBe('Invalid')
+    // A function is no value a copy rebuilds: refused at its place, named, before a later row is read.
+    expect(lowered(State, undefined, { rows: table })).toEqual({
+      _tag: 'Unreadable',
+      stage: 'Written',
+      at: [
+        { _tag: 'Field', name: 'rows' },
+        { _tag: 'Key', key: 'a' },
+        { _tag: 'Field', name: 'meta' },
+      ],
+      kind: 'a function',
+    })
     expect(probe.runs).toBe(runs)
-    // Every row was sealed before any was read: the row the getter would change is frozen.
-    expect(Object.isFrozen(r1)).toBe(true)
+    expect(Object.isFrozen(r1)).toBe(false)
     expect(r1.qty).toBe(1)
   })
 })
@@ -164,32 +182,43 @@ describe('an accessor is refused alike by the oracle, the step and the lowered c
   })
 })
 
-describe('a set read before a proxy changed it refuses the state (row 233, H3)', () => {
+/** A frozen struct `{ x: 1 }` whose own `x`, read by its descriptor, runs `effect` first: a proxy's trap. */
+const reading = (effect: () => void) =>
+  new Proxy(Object.freeze({ x: 1 }), {
+    getOwnPropertyDescriptor: (target, key) => {
+      if (key === 'x') effect()
+      return Reflect.getOwnPropertyDescriptor(target, key)
+    },
+  })
+
+describe('a set a proxy changes after it was read is the copy it was (rows 233 H3, 240)', () => {
   const State = Schema.Struct({ tags: Sets.of(Schema.Int), p: Schema.Struct({ x: Schema.Int }) })
   /** A state whose struct's read of `x` adds an element the Schema refuses to its set, once. */
   const trapped = () => {
     const tags = new Set([1])
-    let armed = true
-    const p = new Proxy(Object.freeze({ x: 1 }), {
-      get: (target, key, receiver) => {
-        if (armed && key === 'x') {
-          armed = false
-          tags.add(1.5)
-        }
-        return Reflect.get(target, key, receiver)
-      },
-    })
-    return { tags, p }
+    return { tags, p: reading(() => tags.add(1.5)) }
   }
 
-  it("by the lowered check, the oracle and the step's check", () => {
-    expect(lowered(State, undefined, trapped())?._tag).toBe('Invalid')
-    expect(Result.isFailure(checkerOf(State)(trapped()))).toBe(true)
-    expect(Result.isFailure(stepCheckOf(State)(undefined, trapped()))).toBe(true)
+  it("the lowered check, the oracle and the step's check admit the copy they read, which the trap never reaches", () => {
+    const copies: Array<unknown> = []
+    const lowerChecked = written(
+      [[Option.getOrThrow(portableCheck(checkOf(State))), []]],
+      undefined,
+      trapped(),
+      [],
+    )
+    if (lowerChecked.ok) copies.push(lowerChecked.state)
+    for (const checked of [checkerOf(State)(trapped()), stepCheckOf(State)(undefined, trapped())]) {
+      if (Result.isSuccess(checked)) copies.push(checked.success)
+    }
+    expect(copies).toHaveLength(3)
+    for (const copy of copies) {
+      expect(copy).toEqual({ tags: new Set([1]), p: { x: 1 } })
+      expect(Result.isSuccess(checkerOf(State)(copy))).toBe(true)
+    }
   })
 
-  it('a set a proxy empties of a failing element before it is read, and fills again after, is read as the check first saw it', () => {
-    // Under a union the struct is read whole, so the set is looked at before either proxy is read.
+  it('a set a proxy empties of a failing element before it is read, and fills again after, is the copy read between', () => {
     const Three = Schema.Union([
       Schema.Struct({
         p: Schema.Struct({ x: Schema.Int }),
@@ -199,37 +228,33 @@ describe('a set read before a proxy changed it refuses the state (row 233, H3)',
       Schema.Null,
     ])
     const tags = new Set([1, 1.5])
-    const reading = (effect: () => void) =>
-      new Proxy(Object.freeze({ x: 1 }), {
-        get: (target, key, receiver) => {
-          if (key === 'x') effect()
-          return Reflect.get(target, key, receiver)
-        },
-      })
     const state = {
       p: reading(() => tags.delete(1.5)),
       tags,
       q: reading(() => tags.add(1.5)),
     }
-    expect(lowered(Three, undefined, state)?._tag).toBe('Invalid')
+    const check = Option.getOrThrow(portableCheck(checkOf(Three)))
+    const checked = written([[check, []]], undefined, state, [])
+    expect(checked.ok && checked.state).toEqual({ p: { x: 1 }, tags: new Set([1]), q: { x: 1 } })
+    expect(tags).toEqual(new Set([1, 1.5]))
   })
 
-  it('a set that holds the same once the check is done is read as it was', () => {
+  it('a set read as it is holds what it held', () => {
     expect(lowered(State, undefined, { tags: new Set([1]), p: { x: 1 } })).toBeUndefined()
   })
 })
 
 /** The place of a refusal by the oracle, the step's check and the lowered one (where the Schema has a plain form), in that order. */
 const places = (schema: Schema.Top, state: unknown) => {
-  const at = (outcome: Result.Result<void, { readonly _tag: string }>) =>
+  const at = (outcome: Result.Result<unknown, { readonly _tag: string }>) =>
     Result.isFailure(outcome) && 'at' in outcome.failure ? outcome.failure.at : 'admitted'
   return [
     at(checkerOf(schema)(state)),
     at(stepCheckOf(schema)(undefined, state)),
     ...Option.toArray(
       Option.map(portableCheck(checkOf(schema)), check => {
-        const why = written([[check, []]], undefined, state, [])
-        return why !== undefined && 'at' in why ? why.at : 'admitted'
+        const checked = written([[check, []]], undefined, state, [])
+        return !checked.ok && 'at' in checked.why ? checked.why.at : 'admitted'
       }),
     ),
   ]
@@ -237,8 +262,8 @@ const places = (schema: Schema.Top, state: unknown) => {
 
 const Anything = Schema.Struct({ u: Schema.Unknown, n: Schema.Int })
 
-describe('a check reads a state that cannot change while it is read (row 239)', () => {
-  it('the oracle freezes what it reads, an instance of a class and an Option included', () => {
+describe('a check reads a copy it made, which nothing else reaches (rows 239, 240)', () => {
+  it("the oracle neither freezes nor changes the caller's value: it gives a copy, a class instance and an Option rebuilt", () => {
     class Box extends Schema.Class<Box>('Box239')({ n: Positive }) {}
     const State = Schema.Struct({
       o: Schema.Option(Positive),
@@ -246,61 +271,59 @@ describe('a check reads a state that cannot change while it is read (row 239)', 
       p: Schema.Struct({ x: Schema.Int }),
     })
     const state = { o: Option.some(1), c: new Box({ n: 1 }), p: { x: 1 } }
-    expect(Result.isSuccess(checkerOf(State)(state))).toBe(true)
-    expect([state, state.o, state.c, state.p].every(each => Object.isFrozen(each))).toBe(true)
+    const checked = checkerOf(State)(state)
+    if (Result.isFailure(checked)) throw new Error('the oracle refused')
+    expect([state, state.o, state.c, state.p].some(each => Object.isFrozen(each))).toBe(false)
+    const copy = checked.success as typeof state
+    expect([copy === state, copy.o === state.o, copy.c === state.c, copy.p === state.p]).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ])
+    expect(copy.c).toBeInstanceOf(Box)
+    expect(Option.getOrThrow(copy.o)).toBe(1)
   })
 
-  /** A state whose struct's read of `x` runs `effect`, as a proxy's trap may. */
-  const reading = <A>(held: A, effect: () => void) => ({
-    held,
-    p: new Proxy(Object.freeze({ x: 1 }), {
-      get: (target, key, receiver) => {
-        if (key === 'x') effect()
-        return Reflect.get(target, key, receiver)
-      },
-    }),
-  })
+  /** A state whose struct's read of `x` runs `effect` after `held` was read, as a proxy's trap may. */
+  const holding = <A>(held: A, effect: () => void) => ({ held, p: reading(effect) })
   const after = <S extends Schema.Top>(held: S) =>
     Schema.Struct({ held, p: Schema.Struct({ x: Schema.Int }) })
 
-  it('a Date changed by code that runs during the check refuses the state', () => {
+  it('a Date changed by code that runs during the check: the copy holds the time read once', () => {
     const State = after(Schema.Date.check(Schema.isGreaterThanDate(new Date(0))))
     const d = new Date(1000)
-    expect(Result.isFailure(checkerOf(State)(reading(d, () => d.setTime(-1000))))).toBe(true)
-    d.setTime(1000)
-    expect(
-      Result.isFailure(
-        stepCheckOf(State)(
-          undefined,
-          reading(d, () => d.setTime(-1000)),
-        ),
-      ),
-    ).toBe(true)
+    for (const check of [checkerOf(State), (v: unknown) => stepCheckOf(State)(undefined, v)]) {
+      d.setTime(1000)
+      const checked = check(holding(d, () => d.setTime(-1000)))
+      if (Result.isFailure(checked)) throw new Error('the check refused')
+      const copy = checked.success as { readonly held: Date }
+      expect([copy.held.getTime(), d.getTime()]).toEqual([1000, -1000])
+    }
   })
 
-  it("a typed array's bytes changed by code that runs during the check refuse the state", () => {
+  it("a typed array's bytes changed by code that runs during the check: the copy holds the bytes read once", () => {
     const State = after(
       Schema.Uint8Array.check(Schema.makeFilter(bytes => (bytes[0] === 1 ? undefined : 'not one'))),
     )
     const bytes = new Uint8Array([1])
-    expect(Result.isFailure(checkerOf(State)(reading(bytes, () => (bytes[0] = 0))))).toBe(true)
-    bytes[0] = 1
-    expect(Result.isSuccess(checkerOf(State)(reading(bytes, () => {})))).toBe(true)
+    const checked = checkerOf(State)(holding(bytes, () => (bytes[0] = 0)))
+    if (Result.isFailure(checked)) throw new Error('the oracle refused')
+    expect((checked.success as { readonly held: Uint8Array }).held[0]).toBe(1)
+    expect(Result.isFailure(checkerOf(State)(holding(bytes, () => {})))).toBe(true)
   })
 
-  it('an Effect HashMap is read through its entries and never frozen, so it still hashes', () => {
+  it('an Effect HashMap is refused at its place, named, and never frozen, so it still hashes', () => {
     const State = Schema.Struct({ h: Schema.HashMap(Schema.String, Positive) })
     const h = HashMap.make(['a', 1], ['b', 2])
-    expect(Result.isSuccess(stepCheckOf(State)(undefined, { h }))).toBe(true)
-    expect(Result.isSuccess(checkerOf(State)({ h }))).toBe(true)
+    const at = [Path.Segment.Field({ name: 'h' })]
+    expect(places(State, { h })).toEqual([at, at])
     expect(Object.isFrozen(h)).toBe(false)
     expect(typeof Hash.hash(h)).toBe('number')
-    const at = [Path.Segment.Field({ name: 'h' })]
-    expect(places(State, { h: HashMap.make(['a', -1]) })).toEqual([at, at])
   })
 })
 
-describe('a keyed list read whole has its rows frozen before any is read (row 239)', () => {
+describe('a keyed list read whole: its rows are copied before a later part is read (rows 239, 240)', () => {
   const Line = Schema.Struct({ id: Schema.String, qty: Positive })
   const Lines = Arr.keyed(Line, each => each.id)
   // Under a union a struct is read whole, its list's rows with it, before its proxy is read.
@@ -308,13 +331,7 @@ describe('a keyed list read whole has its rows frozen before any is read (row 23
     Schema.Struct({ lines: Lines, p: Schema.Struct({ x: Schema.Int }) }),
     Schema.Null,
   ])
-  const spoiling = (row: { qty: number }) =>
-    new Proxy(Object.freeze({ x: 1 }), {
-      get: (target, key, receiver) => {
-        if (key === 'x') Reflect.set(row, 'qty', -1)
-        return Reflect.get(target, key, receiver)
-      },
-    })
+  const spoiling = (row: { qty: number }) => reading(() => Reflect.set(row, 'qty', -1))
 
   it("by the step's check and the oracle", () => {
     for (const check of [
@@ -322,10 +339,10 @@ describe('a keyed list read whole has its rows frozen before any is read (row 23
       (state: unknown) => stepCheckOf(State)(undefined, state),
     ]) {
       const row = { id: 'a', qty: 1 }
-      expect(Result.isSuccess(check({ lines: Keyed.make(Lines, [row]), p: spoiling(row) }))).toBe(
-        true,
-      )
-      expect(row.qty).toBe(1)
+      const checked = check({ lines: Keyed.make(Lines, [row]), p: spoiling(row) })
+      if (Result.isFailure(checked)) throw new Error('the check refused')
+      const copy = checked.success as { readonly lines: Keyed.Keyed<{ readonly qty: number }> }
+      expect([Option.getOrThrow(copy.lines.get('a')).qty, row.qty]).toEqual([1, -1])
     }
   })
 
@@ -334,7 +351,7 @@ describe('a keyed list read whole has its rows frozen before any is read (row 23
     expect(
       lowered(State, undefined, { lines: keyed('id', [row]), p: spoiling(row) }),
     ).toBeUndefined()
-    expect(row.qty).toBe(1)
+    expect(row.qty).toBe(-1)
   })
 })
 
@@ -443,7 +460,7 @@ describe('the lowered check refuses a Redacted, whose value it cannot read (row 
 })
 
 describe('a step from the state a step left reads it as it was (row 239, probe b)', () => {
-  it('a later trap that changes an Option the step read is refused', () => {
+  it("a later trap that changes the caller's Option never reaches the state", () => {
     const State = Schema.Struct({
       v: Schema.Option(Positive),
       p: Schema.Struct({ x: Schema.Int }),
@@ -468,7 +485,8 @@ describe('a step from the state a step left reads it as it was (row 239, probe b
       const next = Transition.step(SetN, { ...first.success.state, p }, { n: 2 })
       if (Result.isSuccess(next))
         expect(Result.isSuccess(checkerOf(State)(next.success.state))).toBe(true)
-      expect(Option.getOrThrow(v)).toBe(1)
+      // The trap changed the caller's Option; the state holds the copy the first step made.
+      expect(Option.getOrThrow(first.success.state.v)).toBe(1)
     }
   })
 })

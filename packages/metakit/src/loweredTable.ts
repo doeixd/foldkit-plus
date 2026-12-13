@@ -36,6 +36,10 @@ export interface TableReader {
     table: KeyedTable,
     earlier: KeyedTable,
   ) => ReadonlyArray<readonly [unknown, unknown]> | undefined
+  /** The table of `table`'s kind with the row stored under `key` replaced by `row`, of the same key; undefined where no row is. */
+  readonly replace: (table: KeyedTable, key: unknown, row: unknown) => KeyedTable | undefined
+  /** The table of `table`'s kind and keys holding `rows`, one in place of each of its rows, of the same keys. */
+  readonly rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) => KeyedTable
 }
 
 const vouched = new WeakMap<object, TableReader>() // state: the tables this copy made from parts it made, each frozen whole when made, with their reader; each dies with its table
@@ -44,6 +48,27 @@ const vouched = new WeakMap<object, TableReader>() // state: the tables this cop
 export const vouch = (table: KeyedTable, reader: TableReader): void => {
   vouched.set(table, reader)
 }
+
+/** A table of rows by a plain key field, or none where a row holds no key a row may hold, or two hold one. */
+type TableBuilder = (keyField: string, rows: ReadonlyArray<unknown>) => KeyedTable | undefined
+
+let tableBuilder: TableBuilder | undefined // state: set by the table module the first time it makes a table; before that this copy made no table
+
+/** Hands over how the table module builds a table of rows by their key field; only `keyedTable.ts` calls it. */
+export const setTableBuilder = (build: TableBuilder): void => {
+  tableBuilder = build
+}
+
+/**
+ * A table of `rows` by `keyField`, built by the table module, so a page that
+ * holds no keyed list carries none of it: `'none'` where this copy never
+ * made a table, undefined where the rows hold no keys a table holds.
+ */
+export const buildTable = (
+  keyField: string,
+  rows: ReadonlyArray<unknown>,
+): KeyedTable | undefined | 'none' =>
+  tableBuilder === undefined ? 'none' : tableBuilder(keyField, rows)
 
 /** A node of a table's tree the table module made, read where it keeps its arrays. */
 export type MadeNode =

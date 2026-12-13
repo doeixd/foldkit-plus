@@ -163,9 +163,14 @@ describe('H1: Compile wraps Option on absent optionalKey(Option), patch rows, an
     const inNull = compiled(empty, { val: null })
     const lowNull = lowered(empty, { val: null })
     expect(Object.hasOwn(refNull.state, 'note')).toBe(false)
-    expect(inNull.ok && inNull.state === empty).toBe(true)
-    expect(lowNull.ok && lowNull.state === empty).toBe(true)
+    // The first step copies the page's own state (row 240); a step from the copy gives it back.
+    expect(inNull.ok && inNull.state).toEqual(empty)
     expect(lowNull).toEqual(inNull)
+    if (!inNull.ok || !lowNull.ok) throw new Error('a no-op was refused')
+    const inAgain = compiled(inNull.state, { val: null })
+    const lowAgain = lowered(lowNull.state, { val: null })
+    expect(inAgain.ok && inAgain.state === inNull.state).toBe(true)
+    expect(lowAgain.ok && lowAgain.state === lowNull.state).toBe(true)
 
     // Present Some -> null write -> None; present None -> null write -> no-op identity
     const heldSome: Compile.Held<typeof State.Type> = { note: { _tag: 'Some', value: 'hello' } }
@@ -174,10 +179,17 @@ describe('H1: Compile wraps Option on absent optionalKey(Option), patch rows, an
     expect(lowClear.ok && lowClear.state).toEqual({ note: { _tag: 'None' } })
 
     const heldNone: Compile.Held<typeof State.Type> = { note: { _tag: 'None' } }
-    const lowKeepNone = lowered(heldNone, { val: null })
-    expect(lowKeepNone.ok && lowKeepNone.state === heldNone).toBe(true)
-    const lowKeepSome = lowered(heldSome, { val: 'hello' })
-    expect(lowKeepSome.ok && lowKeepSome.state === heldSome).toBe(true)
+    // The first step copies the page's own state (row 240); a step from the copy gives it back.
+    for (const [held, val] of [
+      [heldNone, null],
+      [heldSome, 'hello'],
+    ] as const) {
+      const first = lowered(held, { val })
+      if (!first.ok) throw new Error('a no-op was refused')
+      expect(first.state).toEqual(held)
+      const again = lowered(first.state, { val })
+      expect(again.ok && again.state === first.state).toBe(true)
+    }
   })
 
   it('H1 #2: Transition.patch on keyed row with absent optionalKey(Option(String)) wraps non-null and leaves null absent', async () => {
@@ -214,8 +226,12 @@ describe('H1: Compile wraps Option on absent optionalKey(Option), patch rows, an
     // Absent key + null -> stays absent (no-op identity)
     const inNull = compiled(s0Page, { id: '1', note: null })
     const lowNull = lowered(s0Page, { id: '1', note: null })
-    expect(inNull.ok && inNull.state === s0Page).toBe(true)
-    expect(lowNull.ok && lowNull.state === s0Page).toBe(true)
+    // The first step copies the page's own state (row 240); a step from the copy gives it back.
+    if (!inNull.ok || !lowNull.ok) throw new Error('a no-op was refused')
+    const inAgain = compiled(inNull.state, { id: '1', note: null })
+    const lowAgain = lowered(lowNull.state, { id: '1', note: null })
+    expect(inAgain.ok && inAgain.state === inNull.state).toBe(true)
+    expect(lowAgain.ok && lowAgain.state === lowNull.state).toBe(true)
   })
 
   it('H1 #3: ByVariant union where variant A has optionalKey(Option) (absent) and variant B has NullOr', async () => {
@@ -248,7 +264,10 @@ describe('H1: Compile wraps Option on absent optionalKey(Option), patch rows, an
 
     // Variant A with absent shared + null -> stays absent (no-op)
     const lowANull = lowered(sA, { v: null })
-    expect(lowANull.ok && lowANull.state === sA).toBe(true)
+    if (!lowANull.ok) throw new Error('a no-op was refused')
+    // The first step copies the page's own state (row 240); a step from the copy gives it back.
+    const lowAgain = lowered(lowANull.state, { v: null })
+    expect(lowAgain.ok && lowAgain.state === lowANull.state).toBe(true)
 
     // Variant B -> raw string, not wrapped in Option
     const sB: Compile.Held<typeof State.Type> = { _tag: 'B', shared: null }

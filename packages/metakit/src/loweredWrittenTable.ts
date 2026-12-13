@@ -4,8 +4,8 @@
  * and froze whole is read through the table module's own functions
  * (`loweredTable.ts`'s `readerOf`); any other value carrying a table's mark (a
  * table of another copy of the package, or one built by hand) is read as
- * plain data: own data properties of objects and arrays it freezes as it reads
- * them, and a node the table module made (which never changes) where that
+ * plain data, each own data property read once (the copy a check makes
+ * then rebuilds it), and a node the table module made (which never changes) where that
  * module keeps its arrays. A node another copy made shows its arrays only
  * through accessors, so a table of another copy is refused. Neither is read
  * by a method or an accessor the value carries. Its keys
@@ -14,7 +14,7 @@
  */
 import { isPlain, Refusal, rowKey } from './loweredBase.js'
 import { isTable, madeByKeyBy, readerOf, readMadeNode, type TableReader } from './loweredTable.js'
-import { frozen, isObject, isPlainArray } from './seal.js'
+import { isObject, isPlainArray } from './stateCopy.js'
 import type { KeyedTable } from './keyedTable.js'
 import type { PortableCheck } from './valueCheck.js'
 
@@ -29,9 +29,8 @@ export interface TableRead {
   readonly vouched?: { readonly table: KeyedTable; readonly reader: TableReader }
 }
 
-/** `owner`'s own data property `key`, on an object frozen first so every read of it answers alike; undefined otherwise. */
+/** `owner`'s own data property `key`, read once without running a getter; undefined otherwise. */
 const own = (owner: object, key: string): { readonly value: unknown } | undefined => {
-  if (!frozen(owner)) return undefined
   const descriptor = Object.getOwnPropertyDescriptor(owner, key)
   return descriptor !== undefined && 'value' in descriptor ? { value: descriptor.value } : undefined
 }
@@ -54,7 +53,7 @@ const plainRows = (node: unknown, out: Array<unknown>, open: Set<object>): boole
   const items = own(node, leaf?.value === true ? 'rows' : 'kids')
   if (leaf === undefined || typeof leaf.value !== 'boolean' || items === undefined) return false
   const list = items.value
-  if (!isPlainArray(list) || !frozen(list)) return false
+  if (!isPlainArray(list)) return false
   open.add(node)
   for (let at = 0; at < list.length; at++) {
     const item = own(list, String(at))

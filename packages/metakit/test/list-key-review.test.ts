@@ -6,13 +6,14 @@ import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Transition } from '@doeixd/metakit'
 import { excludeOp, includeOp } from '../src/ops/arrOps.js'
+import { started } from './support/started.js'
 
 const Row = Schema.Struct({ sku: Schema.Option(Schema.String), n: Schema.Int })
 const Model = Schema.Struct({ rows: Schema.Array(Row) })
 const Move = Schema.Struct({ sku: Schema.String, to: Schema.Int })
 
 const row = (sku: string | null, n: number) => ({ sku: Option.fromNullOr(sku), n })
-const model = (...rows: ReadonlyArray<ReturnType<typeof row>>) => ({ rows })
+const model = (...rows: ReadonlyArray<ReturnType<typeof row>>) => started(Model, { rows })
 
 const moved = Transition.make({
   state: Model,

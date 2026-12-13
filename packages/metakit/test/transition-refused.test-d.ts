@@ -10,6 +10,7 @@ const cases = {
   GuardRefused: () => 'guard refused',
   Evaluation: () => 'evaluation refused',
   Invalid: ({ at }: { readonly at: ReadonlyArray<Path.Segment> }) => Path.formatPlace(at),
+  Unreadable: ({ kind }: { readonly kind: string }) => kind,
   Unavailable: ({ stage }: { readonly stage: Transition.CheckingStage }) => stage,
   Unobservable: ({ at }: { readonly at: ReadonlyArray<Path.Segment> }) => Path.formatPlace(at),
 }

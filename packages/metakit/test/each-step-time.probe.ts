@@ -52,7 +52,8 @@ const timed = (run: (i: number) => void): number => {
 
 const out: Record<string, Record<string, number>> = {}
 for (const n of sizes) {
-  const state = {
+  // A caller steps on from the state a step gave: the start is copied once (row 240), by this first step.
+  const start = {
     lines: Keyed.make(
       Lines,
       Array.from({ length: n }, (_, i) => ({
@@ -66,6 +67,9 @@ for (const n of sizes) {
     ),
   }
   const id = `id${n >> 1}`
+  const state = Result.getOrThrow(
+    Transition.step(lifted.Rename, start, { id, name: 'start' }),
+  ).state
   out[n] = {
     Add: timed(succeeding('Add', () => Transition.step(lifted.Add, state, { id }))),
     Rename: timed(

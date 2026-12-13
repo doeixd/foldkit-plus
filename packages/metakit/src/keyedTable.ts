@@ -88,11 +88,27 @@ const made = (from: Source | undefined, index: Index, tree: Tree): Parts => {
   return [index, tree]
 }
 
-const reader: TableReader = {
+/** The keys of `table`'s rows, in order. */
+const tableKeys = (table: KeyedTable): ReadonlyArray<unknown> => {
+  const keys: Array<unknown> = []
+  for (let at = 0; at < table.size; at++) keys.push(entryAt(table, at)[1])
+  return keys
+}
+
+/** How a check reads a plain `KeyedTable`; `Keyed` adds its own `replace` and `rebuild`, which keep it one. */
+export const tableReader: TableReader = {
   rows: table => table.toArray(),
-  // Wrapped: both are defined below.
+  // Wrapped: these are defined below.
   held: (table, keyOf) => heldInOrder(table, keyOf),
   since: (table, earlier) => rowsNotIn(table, earlier),
+  replace: (table, key, row) => {
+    const ord = ordOf(table, key)
+    return ord === undefined
+      ? undefined
+      : new KeyedTable(table.keyField, ...replacedAt(table, ord, key, key, row), table.structured)
+  },
+  rebuild: (table, rows) =>
+    new KeyedTable(table.keyField, ...partsOf(tableKeys(table), rows), table.structured),
 }
 
 /**
@@ -101,7 +117,7 @@ const reader: TableReader = {
  * the exact class calls it, after freezing the table whole, so no subclass
  * can change what the table holds after it is vouched for.
  */
-export const vouchIfMade = (table: KeyedTable): void => {
+export const vouchIfMade = (table: KeyedTable, reader: TableReader = tableReader): void => {
   if (
     Object.isFrozen(table) &&
     madeParts.has(table.tree) &&

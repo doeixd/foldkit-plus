@@ -1,42 +1,27 @@
 /**
  * The whole check a step runs on the value it leaves, reading only what
- * differs from parts known to pass, and answering as `checkerOf` does. A
- * state is a value, and the check holds it to that: each object it reads is
- * frozen before it is read where its kind allows, and remembered where not
- * (`seal.ts`); only a plain part frozen in depth is trusted by a later step,
- * a part of any other kind is checked wherever it occurs.
+ * differs from parts known to pass, and answering as `checkerOf` does. It
+ * never reads the caller's value but once: it copies the value
+ * (`stateCopy.ts`), taking as they are the parts MetaKit made, checks the
+ * copy, and gives the copy, which is the state. A part the copy holds is
+ * trusted by a later step only where it can never change (`made`).
  */
 import { Data, Option, Predicate, Result, type Schema, SchemaAST } from 'effect'
 import { keyedDeclarations, type KeyedDeclared } from './keySelection.js'
-import { isDataField } from './loweredRules.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import {
-  Fails,
-  frozen,
+  copying,
+  type Copying,
   isObject,
   isPlainArray,
   isScalar,
-  least,
-  Passes,
+  made,
   priorAt,
-  readOnce,
-  seal,
-  Sealed,
-  type Verdict,
-} from './seal.js'
-import {
-  checkData,
-  checkOfType,
-  isPlainObject,
-  type Outcome,
-  parse,
-  passed,
-  sealedCheck,
-  walk,
-  WholeFailure,
-} from './wholeCheck.js'
-import { accessorAt, formParts } from './wholeCheckForms.js'
+  Stop,
+} from './stateCopy.js'
+import { copyUnder } from './stateCopyForms.js'
+import { checkData, type Checked, isPlainObject, parse, stopped, walk } from './wholeCheck.js'
 import { positionAst, unwrap } from './wholeCheckPath.js'
 
 /**
@@ -160,9 +145,9 @@ const planOf = (ast: SchemaAST.AST): Plan => {
   return made
 }
 
-const passedUnder = new WeakMap<SchemaAST.AST, WeakSet<object>>() // state: the sealed objects that passed the check of a type node, which a later step starts from; each dies with its value
+const passedUnder = new WeakMap<SchemaAST.AST, WeakSet<object>>() // state: the values MetaKit made that passed the check of a type node, which a later step starts from; each dies with its value
 
-/** The sealed objects known to pass the check of the type node `node`. */
+/** The values known to pass the check of the type node `node`. */
 const passedOf = (node: SchemaAST.AST): WeakSet<object> => {
   const known = passedUnder.get(node)
   if (known !== undefined) return known
@@ -172,96 +157,73 @@ const passedOf = (node: SchemaAST.AST): WeakSet<object> => {
 }
 
 /** What a split node falls back to where its parts do not decide: the whole check, or (for `certified`) a failure. */
-type Fallback = (node: SchemaAST.AST, value: object) => Verdict
+type Fallback = (node: SchemaAST.AST, value: object) => boolean
+
+const wholePasses: Fallback = (node, value) => Result.isSuccess(checkData(node, value))
+
+const unsure: Fallback = () => false
 
 /**
- * The seal of every one of `rows`, all of them before any is read, each of
- * type `row`: `Fails` where one holds an accessor, an inherited declared
- * field among them (looked for only where a row is not plain data).
+ * Whether the copy `value` passes the whole check of `ast`, `earlier` the
+ * value the place held before the step. A value known to pass passes; a
+ * split node reads its parts, each the same way, and takes a scalar part as
+ * passing where `earlier` (one MetaKit made, known to pass or shown so now)
+ * holds the same scalar there. Every other node, and a split node whose
+ * parts do not decide, falls back. A value that passes and can never change
+ * is known to pass from then on.
  */
-const sealAll = (row: SchemaAST.AST, rows: ReadonlyArray<unknown>): Verdict => {
-  let shown: Verdict = Sealed
-  for (const each of rows) shown = least(shown, seal(each, formParts))
-  if (shown === Sealed) return shown
-  return rows.some(each => Option.isSome(accessorAt(row, each))) ? Fails : shown
-}
-
-/** The whole check of `value`, sealed first so the parse and the walk read one value, and an accessor is refused before either. */
-const wholeVerdict: Fallback = (node, value) => sealedCheck(node, value)[0]
-
-const unsure: Fallback = () => Fails
-
-/**
- * What the whole check of `ast` shows of `value`, `earlier` the value the
- * place held before the step. An object sealed and known to pass is taken as
- * passing; a split node reads its parts, each the same way, and takes a
- * scalar part as passing where `earlier` (sealed and passing, shown so now
- * where it is not known) holds the same scalar there. Every other node, and a
- * split node whose parts do not decide, falls back. `earlier` is read only
- * once it is sealed, so a value whose reads differ is never trusted.
- */
-const verdict = (
+const passes = (
   ast: SchemaAST.AST,
   earlier: unknown,
   value: unknown,
   fallback: Fallback,
-): Verdict => {
+): boolean => {
   const node = unwrap(ast)
-  if (!isObject(value)) {
-    if (Result.isFailure(checkData(node, value))) return Fails
-    return typeof value === 'function' ? Passes : Sealed
-  }
+  if (!isObject(value)) return Result.isSuccess(checkData(node, value))
   const known = passedOf(node)
-  if (known.has(value)) return Sealed
+  if (known.has(value)) return true
   const was = (): object | undefined => trusted(ast, known, earlier, value)
   const shown = Plan.$match(planOf(ast), {
-    Whole: () => wholeVerdict(node, value),
+    Whole: () => wholePasses(node, value),
     Fields: ({ fields }) =>
-      fieldsVerdict(fields, earlier, was(), value, fallback) ?? fallback(node, value),
+      fieldsPass(fields, earlier, was(), value, fallback) ?? fallback(node, value),
     Items: ({ node: list }) =>
-      itemsVerdict(list, earlier, was(), value, fallback) ?? fallback(node, value),
-    Rows: plan => rowsVerdict(plan, node, was(), value) ?? fallback(node, value),
+      itemsPass(list, earlier, was(), value, fallback) ?? fallback(node, value),
+    Rows: plan => rowsPass(plan, node, was(), value) ?? fallback(node, value),
   })
-  if (shown === Sealed) known.add(value)
+  if (shown && made.has(value)) known.add(value)
   return shown
 }
 
-/** `earlier` where it is sealed and passes the check of `ast`, shown now where it is not known; undefined otherwise. */
+/** `earlier` where MetaKit made it and it passes the check of `ast`, shown now where it is not known; undefined otherwise. */
 const trusted = (
   ast: SchemaAST.AST,
   known: WeakSet<object>,
   earlier: unknown,
   value: object,
 ): object | undefined => {
-  if (!isObject(earlier) || earlier === value) return undefined
+  if (!isObject(earlier) || earlier === value || !made.has(earlier)) return undefined
   if (known.has(earlier)) return earlier
-  // A value before the step whose reads throw is not trusted; the step reads `value` alone.
-  try {
-    return verdict(ast, undefined, earlier, wholeVerdict) === Sealed ? earlier : undefined
-  } catch {
-    return undefined
-  }
+  passes(ast, undefined, earlier, wholePasses)
+  return known.has(earlier) ? earlier : undefined
 }
 
 /**
  * A struct's whole check from its fields' (L1 of the design, with every
  * declared field present, so no rule for an absent one is read); undefined
- * where a field is absent, or the value is no plain object or will not freeze.
+ * where a field is absent or the value is no plain object.
  */
-const fieldsVerdict = (
+const fieldsPass = (
   fields: ReadonlyMap<PropertyKey, SchemaAST.AST>,
   earlier: unknown,
   was: object | undefined,
   value: object,
   fallback: Fallback,
-): Verdict | undefined => {
-  if (!isPlainObject(value) || !frozen(value)) return undefined
-  for (const key of Reflect.ownKeys(value)) if (!isDataField(value, key)) return Fails
+): boolean | undefined => {
+  if (!isPlainObject(value)) return undefined
   const record = value as Record<PropertyKey, unknown>
   const prior = was as Record<PropertyKey, unknown> | undefined
-  let shown: Verdict = Sealed
   for (const [name, type] of fields) {
-    // Every own key is a data property: tested above, on a value frozen so its keys stay.
     if (!Object.hasOwn(value, name)) return undefined
     const item = record[name]
     if (
@@ -272,132 +234,96 @@ const fieldsVerdict = (
     ) {
       continue
     }
-    const part = verdict(
-      type,
-      prior === undefined ? priorAt(earlier, name) : prior[name],
-      item,
-      fallback,
-    )
-    if (part === Fails) return Fails
-    shown = least(shown, part)
+    const before = prior === undefined ? priorAt(earlier, name) : prior[name]
+    if (!passes(type, before, item, fallback)) return false
   }
-  return shown
+  return true
 }
 
 /**
  * A list's whole check from its positions' (L2), where it holds each position
  * its AST requires, the elements after a rest included; undefined otherwise.
  */
-const itemsVerdict = (
+const itemsPass = (
   list: SchemaAST.Arrays,
   earlier: unknown,
   was: object | undefined,
   value: object,
   fallback: Fallback,
-): Verdict | undefined => {
+): boolean | undefined => {
   if (!isPlainArray(value)) return undefined
   if (value.length < list.elements.length + Math.max(0, list.rest.length - 1)) return undefined
-  if (!frozen(value)) return undefined
   // A position's AST follows the length, so a scalar is taken as before only at one length.
   const prior = isPlainArray(was) && was.length === value.length ? was : undefined
-  let shown: Verdict = Sealed
   for (let index = 0; index < value.length; index++) {
-    if (!isDataField(value, String(index))) return Fails
     const item = value[index]
     if (prior !== undefined && isScalar(item) && Object.is(prior[index], item)) continue
     const position = positionAst(list, index, value.length)
     if (Option.isNone(position)) return undefined
     const before = prior === undefined ? priorAt(was ?? earlier, String(index)) : prior[index]
-    const part = verdict(position.value, before, item, fallback)
-    if (part === Fails) return Fails
-    shown = least(shown, part)
+    if (!passes(position.value, before, item, fallback)) return false
   }
-  return shown
+  return true
 }
 
 /**
  * A keyed list's whole check from its rows' (L3): the rows it holds that
  * `was` did not, read by the declaration's own module, never by a method the
- * value carries. Where nothing is known of the list before, the list is
- * checked whole, and sealed where the module vouches for it (its tree is its
- * own and frozen) and every row seals.
+ * value carries. Where nothing is known of the list before, it is checked
+ * whole.
  */
-const rowsVerdict = (
+const rowsPass = (
   plan: Extract<Plan, { readonly _tag: 'Rows' }>,
   node: SchemaAST.AST,
   was: object | undefined,
   value: object,
-): Verdict | undefined => {
+): boolean | undefined => {
   if (!isHeldList(value)) return undefined
   const { field, structured, rowsSince } = plan.declared
   if (!value.whole || value.keyField !== field || value.structured !== structured) return undefined
-  if (was === undefined) {
-    // A list the module vouches for holds no row a list compared with itself lacks.
-    const sealed = sealAll(plan.parsed, value.toArray())
-    if (sealed === Fails || Result.isFailure(checkData(node, value))) return Fails
-    return sealed === Sealed && Option.isSome(rowsSince(value, value)) ? Sealed : Passes
-  }
+  if (was === undefined) return Result.isSuccess(checkData(node, value))
   const fresh = rowsSince(value, was)
   if (Option.isNone(fresh)) return undefined
-  const shown = sealAll(plan.parsed, fresh.value)
-  if (shown === Fails) return Fails
-  for (const row of fresh.value) {
-    if (Result.isFailure(parse(plan.parsed, row)) || Result.isFailure(walk(plan.walked, row))) {
-      return Fails
-    }
-  }
-  return shown
+  return fresh.value.every(
+    row => Result.isSuccess(parse(plan.parsed, row)) && Result.isSuccess(walk(plan.walked, row)),
+  )
 }
 
 /**
- * Whether the plan of `schema` shows `after` passes its whole check without
- * falling back where a split node's parts do not decide: what `stepCheckOf`
- * decides by its plan, which the differential law counts so it is not met by
- * falling back. It seals what it reads, as a step does; a read that throws
- * shows nothing.
+ * Whether the plan of `schema` shows the copy of `after` passes its whole
+ * check without falling back where a split node's parts do not decide: what
+ * `stepCheckOf` decides by its plan, which the differential law counts so it
+ * is not met by falling back. A value no copy can be made of shows nothing.
  */
 export const certified = (
   schema: { readonly ast: SchemaAST.AST },
   before: unknown,
   after: unknown,
 ): boolean => {
-  const [shown, changed] = readOnce(() => {
-    try {
-      return verdict(SchemaAST.toType(schema.ast), before, after, unsure)
-    } catch {
-      return Fails
-    }
-  })
-  return shown !== Fails && !changed
+  const type = SchemaAST.toType(schema.ast)
+  const copy = copyUnder(type, after, before, copying())
+  return !(copy instanceof Stop) && passes(type, before, copy, unsure)
 }
 
 /**
  * The whole check of `after`, the value a step leaves at an owner's place,
  * where `before` is the value there before the step: it answers as
- * `checkerOf`'s check of `after`, and reads only what differs from parts
- * sealed and known to pass. It freezes each plain object and array it reads,
- * so a state is a value: a part changed in place after a step is a
- * `TypeError` in strict code, never a state no check has read.
+ * `checkerOf`'s check of `after`, gives the copy it checked, and copies and
+ * reads only what differs from parts MetaKit made and knows to pass. The
+ * copies one step makes (`state`) are taken as they are by a later owner's
+ * check of the same step.
  */
-export type StepCheck = (before: unknown, after: unknown) => Outcome
+export type StepCheck = (before: unknown, after: unknown, state?: Copying) => Checked
 
 /** `schema`'s whole check of a step's next value, where the transition is assembled. */
 export const stepCheckOf = (schema: Schema.Top): StepCheck => {
   const type = SchemaAST.toType(schema.ast)
-  return (before, after) => {
-    const [shown, changed] = readOnce(() => {
-      // A read that throws (a revoked proxy) leaves the answer to the whole check of `after`.
-      try {
-        return verdict(type, before, after, wholeVerdict)
-      } catch {
-        return Fails
-      }
-    })
-    if (shown !== Fails && !changed) return passed
-    // A failure's place is the whole check's; a state whose Set or Map changed while it was read is refused whole where that passes.
-    const whole = checkOfType(type, after)
-    return Result.isFailure(whole) || !changed
-      ? whole
-      : Result.fail(WholeFailure.Invalid({ at: [] }))
+  return (before, after, state = copying()) => {
+    const copy = copyUnder(type, after, before, state)
+    if (copy instanceof Stop) return stopped(copy)
+    if (passes(type, before, copy, wholePasses)) return Result.succeed(copy)
+    // A failure's place is the whole check's.
+    const whole = checkData(type, copy)
+    return Result.isFailure(whole) ? whole : Result.succeed(copy)
   }
 }

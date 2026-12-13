@@ -1,0 +1,134 @@
+/**
+ * How a check copies a keyed list (`stateCopy.ts`): registered by the list's
+ * module as the copy of its kind (`kindCopiers`), so a page whose state holds
+ * no keyed list carries none of this.
+ */
+import { Option } from 'effect'
+import type { Keyed } from './keyedList.js'
+import { keyedDeclarations } from './keySelection.js'
+import { KeyedTable } from './keyedTable.js'
+import { readerOf } from './loweredTable.js'
+import { isRefusal } from './nodeOps.js'
+import { keyedListOf } from './pathSchema.js'
+import { type Copy, type Copying, priorAt, remember, settled, Stop } from './stateCopy.js'
+import { declarationsOf, flat, type KindCopy, type Nodes } from './stateCopyNodes.js'
+import { Segment } from './storedPath.js'
+import { positionAst } from './wholeCheckPath.js'
+
+/** What the copy reads of the list module, handed over where the module registers it (it imports this one). */
+export interface ListModule {
+  readonly isKeyed: (value: unknown) => value is Keyed<unknown>
+  readonly keyedFromRows: (
+    keyField: string,
+    rows: ReadonlyArray<unknown>,
+    structured?: Keyed<unknown>['structured'],
+  ) => Keyed<unknown> | import('./nodeOps.js').Refusal
+  readonly rowKey: (
+    row: unknown,
+    field: string,
+    structured?: Keyed<unknown>['structured'],
+  ) => unknown
+}
+
+/** The copy of a keyed list, by the list module's own functions. */
+export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): KindCopy => {
+  /**
+   * A keyed list's copy: where the list before (`earlier`) is one MetaKit
+   * made, only the rows this one holds that it did not are copied and put in
+   * place of their originals; otherwise every row is, and the list is built
+   * again from the copies, a list the table module vouches for where it holds
+   * them all. A value that only claims to be a list (a proxy of one) is
+   * refused: its rows are read by the table's own private state.
+   */
+  const keyedCopy = (
+    nodes: Nodes,
+    value: object,
+    earlier: unknown,
+    copy: Copy<Nodes>,
+    state: Copying,
+  ): unknown => {
+    if (!isKeyed(value)) return new Stop<Segment>([], 'a keyed list this package did not make')
+    const reader = readerOf(value)
+    // A list the table module vouches for is its own; any other is read by the table's private state, which a proxy lacks.
+    let rows: (() => ReadonlyArray<unknown>) | undefined
+    try {
+      const read = reader === undefined ? KeyedTable.prototype.toArray.call(value) : undefined
+      rows = () => read ?? value.toArray()
+    } catch {
+      return new Stop<Segment>([], 'a keyed list this package did not make')
+    }
+    if (!value.whole) return new Stop<Segment>([], undefined)
+    const lists = declarationsOf(nodes).flatMap(each => Option.toArray(keyedListOf(each)))
+    const rowGuide = (at: number, length: number): Nodes =>
+      flat(lists.flatMap(({ list }) => Option.toArray(positionAst(list, at, length))))
+    // A row is named by its key read as data, so no getter runs to name it.
+    const named = (row: unknown) =>
+      Segment.Key({
+        key: value.structured === undefined ? priorAt(row, value.keyField) : undefined,
+      })
+    // The rows since `earlier`, each with the key the table stores it under, read off the trees they share.
+    const fresh =
+      reader !== undefined &&
+      isKeyed(earlier) &&
+      readerOf(earlier) !== undefined &&
+      lists.every(({ list }) => list.elements.length === 0)
+        ? reader.since(value, earlier)
+        : undefined
+    const since = fresh === undefined ? undefined : sinceCopy(value, fresh, rowGuide(0, 1), copy)
+    if (since instanceof Stop) return since
+    if (since !== undefined) return remember(since.list, since.deep, state)
+    const held = rows()
+    const copies: Array<unknown> = []
+    let deep = true
+    let same = true
+    for (let at = 0; at < held.length; at++) {
+      const part = copy(rowGuide(at, held.length), held[at], undefined)
+      if (part instanceof Stop) return part.under(named(held[at]))
+      copies.push(part)
+      deep &&= settled(part)
+      same &&= part === held[at]
+    }
+    if (same && reader !== undefined) return remember(value, deep, state)
+    // Built again as the declaration builds a list from rows: by its own reading of the key.
+    const declared = declarationsOf(nodes)
+      .map(each => keyedDeclarations.get(each.run))
+      .find(each => each !== undefined && each.field === value.keyField)
+    const built = keyedFromRows(
+      value.keyField,
+      copies,
+      // cast: `Arr.keyed` records the structured key it builds its lists with. A list holding none keeps none, which its parse refuses.
+      declared === undefined || value.structured === undefined
+        ? value.structured
+        : (declared.structured as typeof value.structured),
+    )
+    return isRefusal(built) ? new Stop<Segment>([], undefined) : remember(built, deep, state)
+  }
+
+  /**
+   * `list` with a copy of each of the rows `fresh` names in place of its
+   * original, where each copy is held under the key the table stores it at;
+   * undefined where one is not (a row a write left under another key), so the
+   * list is copied whole and built again by the keys its rows hold.
+   */
+  const sinceCopy = (
+    list: Keyed<unknown>,
+    fresh: ReadonlyArray<readonly [unknown, unknown]>,
+    guide: Nodes,
+    copy: Copy<Nodes>,
+  ): Stop<Segment> | { readonly list: Keyed<unknown>; readonly deep: boolean } | undefined => {
+    let out = list
+    let deep = true
+    for (const [stored, row] of fresh) {
+      const part = copy(guide, row, undefined)
+      if (part instanceof Stop) return part.under(Segment.Key({ key: stored }))
+      if (rowKey(part, list.keyField, list.structured) !== stored) return undefined
+      const replaced = out.replace(stored, part)
+      if (isRefusal(replaced)) return undefined
+      out = replaced
+      deep &&= settled(part)
+    }
+    return { list: out, deep }
+  }
+
+  return keyedCopy
+}

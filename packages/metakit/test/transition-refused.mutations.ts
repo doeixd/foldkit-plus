@@ -6,9 +6,13 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: "          Why.Input(),\n        )\n        if (Option.isSome(refused)) return Result.fail(refused.value)\n        break\n      }\n      case 'Supplied': {\n        const refused = admission(\n          transition.keeps.supplied,\n          transition.accepts.supplied,\n          given,\n          stage,\n          Why.Supplied(),",
-        replace:
-          "          Why.Supplied(),\n        )\n        if (Option.isSome(refused)) return Result.fail(refused.value)\n        break\n      }\n      case 'Supplied': {\n        const refused = admission(\n          transition.keeps.supplied,\n          transition.accepts.supplied,\n          given,\n          stage,\n          Why.Input(),",
+        find: '          env.input,\n          stage,\n          Why.Input(),\n',
+        replace: '          env.input,\n          stage,\n          Why.Supplied(),\n',
+      },
+      {
+        file: '../src/transitionStep.ts',
+        find: '          env.supplied,\n          stage,\n          Why.Supplied(),\n',
+        replace: '          env.supplied,\n          stage,\n          Why.Input(),\n',
       },
     ],
     tests,

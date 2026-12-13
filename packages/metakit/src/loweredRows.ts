@@ -18,6 +18,7 @@ import {
 } from './keyedTable.js'
 import { ABSENT, ill, keyFrom, Refusal, refusalOf, rowKey } from './loweredBase.js'
 import { append, elementOf } from './loweredOps.js'
+import { setTableBuilder } from './loweredTable.js'
 
 /** The rows of a fold's source: null gives null, and anything but a list is refused. */
 export const rows = (id: string, source: unknown): ReadonlyArray<unknown> | null => {
@@ -321,6 +322,7 @@ const setOwn = (target: Record<string, unknown>, key: string, value: unknown): v
 }
 
 const buildKeyed = (by: KeyedBy, rows: ReadonlyArray<unknown>): KeyedTable => {
+  setTableBuilder(tableByField)
   const keys: Array<unknown> = []
   const seen = new Set<unknown>()
   for (const row of rows) {
@@ -330,6 +332,16 @@ const buildKeyed = (by: KeyedBy, rows: ReadonlyArray<unknown>): KeyedTable => {
     keys.push(key)
   }
   return new KeyedTable(by.keyField, ...partsOf(keys, rows), by.structured)
+}
+
+/** A table of `rows` by the plain field `keyField`, as the lowered check builds one in place of a table of another copy of the package; undefined where a row holds no key a row may hold, or two hold one. */
+const tableByField = (keyField: string, rows: ReadonlyArray<unknown>): KeyedTable | undefined => {
+  try {
+    return buildKeyed({ keyField }, rows)
+  } catch (error) {
+    if (error instanceof Refusal) return undefined
+    throw error
+  }
 }
 
 const holdAt = (

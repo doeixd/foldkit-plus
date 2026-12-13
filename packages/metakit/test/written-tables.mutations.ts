@@ -354,6 +354,8 @@ export default [
   },
   {
     name: 'walk a tree built by hand that holds itself',
+    survives:
+      'equivalent in its answer since row 240: the walk overflows the stack, which the copy catches as a value whose reading throws and refuses alike; it costs the walk, not the verdict',
     edits: [
       {
         file: read,
@@ -375,12 +377,12 @@ export default [
     tests,
   },
   {
-    name: 'seal a table whose index does not find each row by its key',
+    name: 'trust a table whose index does not find each row by its key',
     edits: [
       {
         file: lowered,
-        find: '    return sealed === Sealed && keysHeld(keyOf, vouched) ? Sealed : Passes\n',
-        replace: '    return sealed === Sealed ? Sealed : Passes\n',
+        find: '  if (whole && !keysHeld(keyOf, vouched)) keysUntrusted.add(value)\n',
+        replace: '',
       },
     ],
     tests,

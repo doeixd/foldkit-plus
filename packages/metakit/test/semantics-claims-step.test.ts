@@ -405,13 +405,17 @@ describe('§6 a step', () => {
       expect(step.emitted).toEqual([{ _tag: 'Added', was: 1, by: 1 }])
     })
 
-    it('in JavaScript, a step that changes nothing gives back the very state object it was given', () => {
+    it('in JavaScript, a step that changes nothing gives back the very state object a step gave', () => {
       const noop = Transition.make({
         state: State,
         input: NoInput,
         apply: ({ state }) => [Transition.set(state.a, state.a)],
       })
-      expect(Result.getOrThrow(Transition.step(noop, start, {})).state).toBe(start)
+      const given = Result.getOrThrow(Transition.step(noop, start, {})).state
+      // The first step copies the state the caller built; the copy is the state (row 240).
+      expect(given).not.toBe(start)
+      expect(given).toEqual(start)
+      expect(Result.getOrThrow(Transition.step(noop, given, {})).state).toBe(given)
     })
   })
 

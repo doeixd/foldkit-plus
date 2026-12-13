@@ -13,6 +13,7 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
+import { started } from './support/started.js'
 
 const Item = Schema.Struct({
   id: Schema.String,
@@ -207,7 +208,7 @@ describe('H9 / Core H5(1): writing to absent Schema.optionalKey(Schema.Option(T)
     expect(set5.state.opt).toEqual(Option.some(5))
 
     // Absent -> null stays absent with reference identity
-    const empty: typeof OptState.Type = {}
+    const empty: typeof OptState.Type = started(OptState, {})
     const setNull = Result.getOrThrow(Transition.step(SetOpt, empty, { v: null }))
     expect(setNull.state).toBe(empty)
     expect(Object.hasOwn(setNull.state, 'opt')).toBe(false)
@@ -728,7 +729,7 @@ describe('Core H4 (row 175.3): lift, compose and attach keep variant checks and 
       const liftedTag = Transition.lift(p, WriteTag)
       const liftedOpt = Transition.lift(p, WriteOpt)
 
-      const idleOuter: Outer = { title: 'hi', sub: { _tag: 'Idle' } }
+      const idleOuter: Outer = started(OuterState, { title: 'hi', sub: { _tag: 'Idle' } })
       const entered = Result.getOrThrow(Transition.step(liftedEnter, idleOuter, { label: 'go' }))
       expect(Schema.is(OuterState)(entered.state)).toBe(true)
       expect(entered.state.sub?._tag).toBe('Active')

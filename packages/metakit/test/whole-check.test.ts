@@ -5,7 +5,7 @@
  * `failures.ts`, `containers.ts`) and the fifth review's `forms.ts` and
  * `sync.ts`.
  */
-import { Effect, HashMap, Option, Result, Schema, SchemaIssue } from 'effect'
+import { Effect, HashMap, Option, Redacted, Result, Schema, SchemaIssue } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Sets } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -65,6 +65,27 @@ describe('a Schema.Class owes its instance test and its field struct', () => {
     expect(invalidAt(Box, box)).toEqual([field('child')])
   })
 
+  // Row 240: a copy holds only plain data and rebuilt instances, so what decoded form still finds
+  // is a class instance's fields, wherever it sits.
+  it('refuses a failing instance under a union by the member the parse accepted, at its field', () => {
+    const Either = Schema.Union([PositiveBox, Schema.Struct({ n: Int })])
+    const bad = new PositiveBox({ n: -1 }, { disableChecks: true })
+    expect(invalidAt(Either, bad)).toEqual([field('n')])
+  })
+
+  it('refuses a failing instance in a keyed row at the row by its key', () => {
+    const Rows = Arr.keyed(Schema.Struct({ id: Schema.String, box: PositiveBox }), each => each.id)
+    const rows = Keyed.make(Rows, [{ id: 'a', box: new PositiveBox({ n: -1 }, { disableChecks: true }) }])
+    expect(invalidAt(Rows, rows)).toEqual([Segment.Key({ key: 'a' }), field('box'), field('n')])
+  })
+
+  it('refuses a failing instance a Redacted hides', () => {
+    const Hidden = Schema.Redacted(PositiveBox)
+    expect(invalidAt(Hidden, Redacted.make(new PositiveBox({ n: -1 }, { disableChecks: true })))).toEqual([
+      field('n'),
+    ])
+  })
+
   it('refuses a plain look-alike by the instance test, at its place', () => {
     expect(invalidAt(PositiveBox, { n: 1 })).toEqual([])
   })
@@ -108,11 +129,6 @@ describe('decoded form, under the member Effect accepted', () => {
       'ReadonlyMap',
       Schema.ReadonlyMap,
       (entries: ReadonlyArray<readonly [unknown, unknown]>) => new Map(entries),
-    ],
-    [
-      'HashMap',
-      Schema.HashMap,
-      (entries: ReadonlyArray<readonly [unknown, unknown]>) => HashMap.fromIterable(entries),
     ],
   ] as const)(
     'refuses a %s entry whose key or value has a hidden field, at its key',
@@ -349,8 +365,14 @@ describe('binding declines what the whole check cannot walk', () => {
       box: PositiveBox,
       late: lateFor(1),
       map: Schema.ReadonlyMap(Schema.String, Int),
-      hash: Schema.HashMap(Int, Int),
     })
     expect(unwalkable(ok.ast)).toEqual(Option.none())
+  })
+
+  it('declines a Schema.HashMap, which no copy rebuilds (row 240)', () => {
+    const Hashed = Schema.Struct({ hash: Schema.HashMap(Int, Int) })
+    expect(Option.isSome(unwalkable(Hashed.ast))).toBe(true)
+    const checked = wholeCheck(Hashed.ast, { hash: HashMap.make([1, 1]) })
+    expect(Result.isFailure(checked) && checked.failure._tag).toBe('Unreadable')
   })
 })

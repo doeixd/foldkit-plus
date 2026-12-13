@@ -11,6 +11,7 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
+import { started } from './support/started.js'
 
 // Ids hold no NUL: a removal by a key that may hold one is refused by some elements and not others.
 const Todo = Schema.Struct({
@@ -41,14 +42,16 @@ const todo = (id: string, completed = false, title = id): Todo => ({
   note: Option.none(),
 })
 
-const model = (todos: ReadonlyArray<Todo>, tags: ReadonlyArray<string> = []): Model => ({
-  todos,
-  tags,
-  count: 3,
-  loose: 0,
-  ratio: 0.5,
-  title: 't',
-})
+/** A state a step gives, so a step that changes nothing gives it back as it is (row 240). */
+const model = (todos: ReadonlyArray<Todo>, tags: ReadonlyArray<string> = []): Model =>
+  started(Model, {
+    todos,
+    tags,
+    count: 3,
+    loose: 0,
+    ratio: 0.5,
+    title: 't',
+  })
 
 const Toggled = Transition.make({
   state: Model,

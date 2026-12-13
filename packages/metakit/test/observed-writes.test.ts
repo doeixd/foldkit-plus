@@ -2,17 +2,19 @@ import { Option, Result, Schema } from 'effect'
 import { Path, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import { expect, it } from 'vitest'
+import { started } from './support/started.js'
 
 const Todo = Schema.Struct({ id: Schema.String, title: Schema.String, done: Schema.Boolean })
 const Todos = Schema.Struct({ rows: Schema.Array(Todo), remaining: Schema.Int })
 const Empty = Schema.Struct({})
-const fixture: typeof Todos.Type = {
+// A state a step gives: one that changes nothing gives it back as it is (row 240).
+const fixture: typeof Todos.Type = started(Todos, {
   rows: [
     { id: 'one', title: 'First', done: false },
     { id: 'two', title: 'Second', done: false },
   ],
   remaining: 2,
-}
+})
 
 it('keeps no-op state writes empty and returns emitted records', () => {
   const Announce = Transition.make({

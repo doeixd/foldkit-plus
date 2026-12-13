@@ -9,6 +9,7 @@ import * as Graph from '@doeixd/metakit/graph'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import { describe, expect, expectTypeOf, it } from 'vitest'
+import { started } from './support/started.js'
 
 const Counter = Schema.Struct({ count: Schema.Int, label: Schema.String })
 type Counter = typeof Counter.Type
@@ -69,7 +70,13 @@ const Boards = Machine.compose({
 })
 
 const counter = (count: number): Counter => ({ count, label: 'c' })
-const start: Board = { title: 't', left: counter(0), right: counter(4), spare: null }
+// A state a step gives: a step copies only what it brings in, and gives back one it does not change (row 240).
+const start: Board = started(Board, {
+  title: 't',
+  left: counter(0),
+  right: counter(4),
+  spare: null,
+})
 
 it('names each child transition by the child, then its own tag', () => {
   expect(Object.keys(Boards.transitions)).toEqual([
@@ -130,7 +137,7 @@ describe('a child Message on the composed Machine does what it does on the child
   })
 
   it('a no-op gives back the Model it was given', () => {
-    const model: Board = { ...start, left: counter(3) }
+    const model: Board = started(Board, { ...start, left: counter(3) })
     const same = Machine.dispatch(Boards, model, { _tag: 'LeftLabelled', input: { label: 'c' } })
     expect(Result.isSuccess(same) && same.success.state).toBe(model)
   })
@@ -233,7 +240,7 @@ describe('nesting', () => {
       Back: Machine.lift(Path.from(Table).back, Pairs),
     },
   })
-  const pair = { left: counter(1), right: counter(2) }
+  const pair = started(Pair, { left: counter(1), right: counter(2) })
 
   it('a composed Machine is lifted as any other', () => {
     expect(Graph.footprints(Tables).FrontRightAdded.writes.must).toEqual([

@@ -148,6 +148,7 @@ const guardRefusalOf = (why: Transition.Why) =>
     Evaluation: () => undefined,
     Unwritable: () => undefined,
     Invalid: () => undefined,
+    Unreadable: () => undefined,
     Unavailable: () => undefined,
     Unobservable: () => undefined,
   })
@@ -162,6 +163,7 @@ const evalRefusalOf = (why: Transition.Why) =>
     Evaluation: ({ refusal }) => refusal,
     Unwritable: () => undefined,
     Invalid: () => undefined,
+    Unreadable: () => undefined,
     Unavailable: () => undefined,
     Unobservable: () => undefined,
   })

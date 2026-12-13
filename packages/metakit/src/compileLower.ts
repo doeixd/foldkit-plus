@@ -386,7 +386,7 @@ const lowerStep = (
       case 'Written':
         into.push(
           J.constant(
-            'invalid',
+            'checked',
             J.invoke(use(unit, 'written'), [
               kept(),
               // The state the step began from, so the check reads only what the writes changed.
@@ -395,14 +395,9 @@ const lowerStep = (
               hoist(unit, 't', J.value(transition.writes.map(write => write.target))),
             ]),
           ),
-          J.when(J.binary('!==', J.name('invalid'), J.value(undefined)), [
-            J.returns(
-              J.record([
-                ['ok', J.value(false)],
-                ['why', J.name('invalid')],
-              ]),
-            ),
-          ]),
+          // The checks give the copy they checked, which is the next state.
+          J.when(J.not(J.member(J.name('checked'), 'ok')), [J.returns(J.name('checked'))]),
+          J.run(J.assign('s', J.member(J.name('checked'), 'state'))),
         )
         break
       default:

@@ -202,6 +202,7 @@ const atGuard = (
         Evaluation: (): Guarded => 'holds',
         Unwritable: (): Guarded => 'holds',
         Invalid: (): Guarded => 'holds',
+        Unreadable: (): Guarded => 'holds',
         Unavailable: (): Guarded => 'holds',
         Unobservable: (): Guarded => 'holds',
       }),

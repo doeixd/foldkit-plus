@@ -6,7 +6,8 @@
  */
 import { Option, Result } from 'effect'
 import * as Path from './path.js'
-import { readAt } from './pathStore.js'
+import { readAt, storeAt } from './pathStore.js'
+import { copying } from './stateCopy.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { Origin, Refused, Why, whyOf } from './transitionStep.js'
@@ -24,25 +25,45 @@ export interface Owed {
  * Schema at the root first, then each carried one in placement order); a
  * place that holds no value owes nothing. Each check is handed what its
  * place held `before` the step too, so where that is known to pass it checks
- * only what the step changed.
+ * only what the step changed. It gives the state the checks made: each
+ * check's copy put at its place. The copies one step makes are shared, so a
+ * later owner inside an earlier one's place checks that copy as it is.
  */
 export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
-  refusal: (before, candidate, writes) => {
+  check: (before, candidate, writes) => {
+    const state = copying()
+    let next = candidate
     for (const owner of owed) {
-      const held = ownedAt(owner.at, candidate)
+      const held = ownedAt(owner.at, next)
       if (Option.isNone(held)) continue
-      const checked = owner.check(earlierAt(owner.at, before), held.value)
-      if (Result.isSuccess(checked)) continue
-      const place = storedPlace(candidate, owner.at)
-      return Option.some(
-        new Refused({
-          why: whyOf(checked.failure, 'Written', place, at =>
-            Why.Invalid({ origin: originOf(writes, candidate, place, at), at }),
-          ),
-        }),
-      )
+      const checked = owner.check(earlierAt(owner.at, before), held.value, state)
+      const place = (): ReadonlyArray<Segment> => storedPlace(next, owner.at)
+      if (Result.isFailure(checked)) {
+        return Result.fail(
+          new Refused({
+            why: whyOf(checked.failure, 'Written', place(), at =>
+              Why.Invalid({ origin: originOf(writes, next, place(), at), at }),
+            ),
+          }),
+        )
+      }
+      if (checked.success === held.value) continue
+      if (owner.at.length === 0) {
+        next = checked.success
+        continue
+      }
+      // A place no earlier owner copied (no Schema binds the root): its copy is put there.
+      try {
+        next = putOwned(owner.at, next, checked.success)
+      } catch {
+        return Result.fail(
+          new Refused({
+            why: Why.Invalid({ origin: Origin.Selection({ place: place() }), at: place() }),
+          }),
+        )
+      }
     }
-    return Option.none()
+    return Result.succeed(next)
   },
   under: path => writtenStage(owed.map(({ at, check }) => ({ at: [...path, ...at], check }))),
 })
@@ -62,6 +83,17 @@ const ownedAt = (at: ReadonlyArray<string>, candidate: unknown): Option.Option<u
     )
   }
   return current
+}
+
+/** `state` with `value` at the place `ownedAt` reads at `at`: through an `Option` on the way, kept one. */
+const putOwned = (at: ReadonlyArray<string>, state: unknown, value: unknown): unknown => {
+  if (Option.isOption(state)) {
+    return Option.isSome(state) ? Option.some(putOwned(at, state.value, value)) : state
+  }
+  const [head, ...rest] = at
+  if (head === undefined) return value
+  const child = Option.getOrUndefined(readAt([head], state, false))
+  return storeAt([head], state, putOwned(rest, child, value))
 }
 
 /**

@@ -95,7 +95,8 @@ const timed = (run: (i: number) => void): number => {
 
 const out: Record<string, Record<string, number>> = {}
 for (const n of sizes) {
-  const state = {
+  // A caller steps on from the state a step gave: the start is copied once (row 240), by a first step.
+  const start = {
     total: 0,
     lines: Keyed.make(
       Lines,
@@ -109,6 +110,9 @@ for (const n of sizes) {
     ),
   }
   const mid = `id${n >> 1}`
+  const state = Result.getOrThrow(
+    Transition.step(transitions.SetQty, start, { id: mid, qty: 1 }),
+  ).state
   const tenant = Id.value(TenantId, 'north')
   const warehouse = Id.value(WarehouseId, '1/2,"3"')
   const key = [tenant, warehouse, n >> 1] as const
@@ -132,14 +136,10 @@ for (const n of sizes) {
     ),
     SetStockQty: timed(
       succeeding('SetStockQty', i =>
-        Transition.step(
-          SetStockQty,
-          { inventory },
-          {
-            key,
-            qty: 2 + (i % 90),
-          },
-        ),
+        Transition.step(SetStockQty, patched.state, {
+          key,
+          qty: 2 + (i % 90),
+        }),
       ),
     ),
     Add: timed(succeeding('Add', () => Transition.step(transitions.Add, state, { id: mid }))),

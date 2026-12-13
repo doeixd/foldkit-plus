@@ -11,6 +11,7 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
+import { started } from './support/started.js'
 
 const Line = Schema.Struct({ sku: Schema.String, qty: Schema.Int })
 const Order = Schema.Struct({ lines: Schema.Array(Line) })
@@ -19,13 +20,15 @@ const lines = [
   { sku: 'a', qty: 1 },
   { sku: 'b', qty: 2 },
 ]
+// A state a step gives: one that changes nothing gives it back as it is (row 240).
+const order = started(Order, { lines })
 const step = (
   apply: (
     paths: Transition.TransitionPaths<typeof Order.Type, typeof Input.Type, {}>,
   ) => Transition.WriteEquation<typeof Order.Type, typeof Input.Type, unknown>,
 ) => {
   const transition = Transition.make({ state: Order, input: Input, apply: paths => [apply(paths)] })
-  return Result.getOrThrow(Transition.step(transition, { lines }, { sku: 'b' })).state.lines
+  return Result.getOrThrow(Transition.step(transition, order, { sku: 'b' })).state.lines
 }
 
 describe('a list write keyed by a selected field', () => {
@@ -51,7 +54,7 @@ describe('a list write keyed by a selected field', () => {
       step(({ state, input }) =>
         Transition.insert(state.lines, { sku: input.sku, qty: 5 }, { key: l => l.sku }),
       ),
-    ).toBe(lines)
+    ).toBe(order.lines)
   })
 
   it('throws for a selector that returns anything but one field of the element', () => {

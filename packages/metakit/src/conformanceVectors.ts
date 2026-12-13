@@ -193,6 +193,10 @@ const stepOutcome = (
         Unwritable: (): BundleOutcome => ({ step: 'refused', reason: 'unwritable' }),
         Invalid: (): BundleOutcome => ({ step: 'refused', reason: 'invalid' }),
         // The profile admits no callback, so no portable call suspends: local conformance holds this.
+        // A bundle's values are plain data, which a copy always rebuilds.
+        Unreadable: (): BundleOutcome => ({
+          outsideProfile: 'a value no check can read',
+        }),
         Unavailable: (): BundleOutcome => ({
           outsideProfile: 'a check could not finish synchronously',
         }),

@@ -1,0 +1,43 @@
+/**
+ * The type nodes the Effect side's copy (`stateCopyForms.ts`) is guided by
+ * at a place, and the kinds a module that makes values of its own registers
+ * a copy for (a keyed list, by `keyedList.ts`), so a page whose state holds
+ * none carries none of their code.
+ */
+import { SchemaAST } from 'effect'
+import type { Copy, Copying } from './stateCopy.js'
+import { unwrap } from './wholeCheckPath.js'
+
+/** The type nodes a place may hold a value of: a union's members, each past any suspension. */
+export type Nodes = ReadonlyArray<SchemaAST.AST>
+
+export const NONE: Nodes = []
+
+export const flat = (asts: Iterable<SchemaAST.AST>): Nodes => {
+  const out = new Set<SchemaAST.AST>()
+  const visit = (ast: SchemaAST.AST): void => {
+    const node = unwrap(ast)
+    if (SchemaAST.isUnion(node)) node.types.forEach(visit)
+    else out.add(node)
+  }
+  for (const ast of asts) visit(ast)
+  return [...out]
+}
+
+export const structsOf = (nodes: Nodes): ReadonlyArray<SchemaAST.Objects> =>
+  nodes.filter(SchemaAST.isObjects)
+
+export const declarationsOf = (nodes: Nodes): ReadonlyArray<SchemaAST.Declaration> =>
+  nodes.filter(SchemaAST.isDeclaration)
+
+/** A copy of a value of a kind its module registers, under the type nodes of its place. */
+export type KindCopy = (
+  nodes: Nodes,
+  value: object,
+  earlier: unknown,
+  copy: Copy<Nodes>,
+  state: Copying,
+) => unknown
+
+/** The copies of kinds a module registers, by the prototype its values hold; each registered once, when its module loads. */
+export const kindCopiers = new Map<object, KindCopy>() // state: grows as modules load; a prototype's copy never changes

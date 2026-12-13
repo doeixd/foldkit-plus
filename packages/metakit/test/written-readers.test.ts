@@ -114,7 +114,8 @@ const eagerAt = (
   return Option.none()
 }
 
-// The slow form of the accessor rule (row 233): the first getter in own-key order, depth first, before any read.
+// The slow form of the copy's rule (rows 233, 240): the first getter, property that is not enumerable data
+// or hole, in own-key order (a list's positions in order), depth first, before any parse.
 const eagerAccessor = (
   ast: SchemaAST.AST,
   value: unknown,
@@ -128,9 +129,12 @@ const eagerAccessor = (
       ? eagerAccessor(inner.value, value.value, place)
       : Option.none()
   }
-  for (const key of Reflect.ownKeys(value)) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)!
-    const index = Array.isArray(value) && key !== 'length' ? Number(key) : undefined
+  const keys = Array.isArray(value)
+    ? Array.from({ length: value.length }, (_, at) => String(at))
+    : Reflect.ownKeys(value)
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    const index = Array.isArray(value) ? Number(key) : undefined
     const property = SchemaAST.isObjects(node)
       ? node.propertySignatures.find(each => each.name === key)
       : undefined
@@ -142,7 +146,9 @@ const eagerAccessor = (
           ? field(String(key))
           : Path.Segment.Key({ key }),
     ]
-    if (!('value' in descriptor)) return Option.some(at)
+    if (descriptor === undefined || !('value' in descriptor) || descriptor.enumerable !== true) {
+      return Option.some(at)
+    }
     const type =
       index !== undefined && SchemaAST.isArrays(node)
         ? node.rest[0]

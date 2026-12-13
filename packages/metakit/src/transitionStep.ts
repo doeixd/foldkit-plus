@@ -49,6 +49,12 @@ export type Why = Data.TaggedEnum<{
   Unwritable: { readonly target: ReadonlyArray<string>; readonly detail: string }
   /** The next state is not a value of a Schema the step keeps, at the stored place `at`. */
   Invalid: { readonly origin: Origin; readonly at: ReadonlyArray<Segment> }
+  /** The value a stage checks holds, at `at`, `kind`: a value no copy can rebuild (a function, an `Error`, an instance of a class its Schema does not declare), which a state never holds. */
+  Unreadable: {
+    readonly stage: CheckingStage
+    readonly at: ReadonlyArray<Segment>
+    readonly kind: string
+  }
   /** A check the stage runs could not finish synchronously; `at` is the place it ran at (the root for `Input` and `Supplied`). */
   Unavailable: { readonly stage: CheckingStage; readonly at: ReadonlyArray<Segment> }
   /** An observed step wrote a value at `at` an observed write cannot carry exactly (`Machine.stepObserved`). */
@@ -78,6 +84,8 @@ export class Refused extends Data.TaggedError('Refused')<{
       Evaluation: ({ refusal }) => `evaluation refused: ${refusal.message}`,
       Unwritable: ({ target, detail }) => `"${Path.format(target)}" ${detail}`,
       Invalid: ({ at }) => `the next state is not a value of its Schema at ${formatPlace(at)}`,
+      Unreadable: ({ stage, at, kind }) =>
+        `the ${checked[stage]} holds ${kind} at ${formatPlace(at)}, which no check can read as a value`,
       Unavailable: ({ stage, at }) =>
         `a check of the ${checked[stage]} could not finish synchronously at ${formatPlace(at)}`,
       Unobservable: ({ at }) =>
@@ -114,7 +122,8 @@ export const stepWith = <State, Input, Emit, Supplied>(
   ) => void,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
   const given = supplied ?? ({} as Supplied)
-  const env: TransitionEnv<State, Input, Supplied> = { state, input, supplied: given }
+  // The input and supplied values are read from the copies their checks make, once they are checked.
+  let env: TransitionEnv<State, Input, Supplied> = { state, input, supplied: given }
   const refusals: Array<Node.Refusal> = []
   const valueOf = (node: Node.Node): unknown => {
     const value = evaluate(node, env)
@@ -129,25 +138,29 @@ export const stepWith = <State, Input, Emit, Supplied>(
   for (const stage of StepOrder) {
     switch (stage) {
       case 'Input': {
-        const refused = admission(
+        const admitted = admission(
           transition.keeps.input,
           transition.accepts.input,
-          input,
+          env.input,
           stage,
           Why.Input(),
         )
-        if (Option.isSome(refused)) return Result.fail(refused.value)
+        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
+        // cast: the copy the input's whole check made, of the input's type
+        env = { ...env, input: admitted.success as Input }
         break
       }
       case 'Supplied': {
-        const refused = admission(
+        const admitted = admission(
           transition.keeps.supplied,
           transition.accepts.supplied,
-          given,
+          env.supplied,
           stage,
           Why.Supplied(),
         )
-        if (Option.isSome(refused)) return Result.fail(refused.value)
+        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
+        // cast: the copy the supplied values' whole check made, of their type
+        env = { ...env, supplied: admitted.success as Supplied }
         break
       }
       case 'Guard': {
@@ -186,10 +199,11 @@ export const stepWith = <State, Input, Emit, Supplied>(
         break
       }
       case 'Written': {
-        const refused = Option.flatMap(transition.keeps.written, written =>
-          written.refusal(state, nextState, transition.writes),
-        )
-        if (Option.isSome(refused)) return Result.fail(refused.value)
+        if (Option.isNone(transition.keeps.written)) break
+        const checked = transition.keeps.written.value.check(state, nextState, transition.writes)
+        if (Result.isFailure(checked)) return Result.fail(checked.failure)
+        // cast: the copy the checks made of the next state, which they found a value of its Schema
+        nextState = checked.success as State
         break
       }
       default:
@@ -202,9 +216,10 @@ export const stepWith = <State, Input, Emit, Supplied>(
 }
 
 /**
- * The refusal of an input or supplied value: by its Schema's whole check
- * where the transition keeps one (a loaded transition keeps none), then by
- * the check recorded from the Schema, which the step keeps to.
+ * An input or supplied value as the step reads it, or its refusal: by its
+ * Schema's whole check where the transition keeps one (a loaded transition
+ * keeps none), which gives the copy it checked, then by the check recorded
+ * from the Schema, which the step keeps to.
  */
 const admission = (
   whole: Option.Option<WholeCheck>,
@@ -212,14 +227,16 @@ const admission = (
   value: unknown,
   stage: 'Input' | 'Supplied',
   refused: Why,
-): Option.Option<Refused> => {
+): Result.Result<unknown, Refused> => {
+  let read = value
   if (Option.isSome(whole)) {
     const checked = whole.value(value)
     if (Result.isFailure(checked)) {
-      return Option.some(new Refused({ why: whyOf(checked.failure, stage, [], () => refused) }))
+      return Result.fail(new Refused({ why: whyOf(checked.failure, stage, [], () => refused) }))
     }
+    read = checked.success
   }
-  return admits(check, value) ? Option.none() : Option.some(new Refused({ why: refused }))
+  return admits(check, read) ? Result.succeed(read) : Result.fail(new Refused({ why: refused }))
 }
 
 /** The reason a whole check's failure gives: `Unavailable` at `place`, or the stage's own refusal of `at`. */
@@ -232,6 +249,8 @@ export const whyOf = (
   switch (failure._tag) {
     case 'Invalid':
       return invalid([...place, ...failure.at])
+    case 'Unreadable':
+      return Why.Unreadable({ stage, at: [...place, ...failure.at], kind: failure.kind })
     case 'Unavailable':
       return Why.Unavailable({ stage, at: place })
     default:

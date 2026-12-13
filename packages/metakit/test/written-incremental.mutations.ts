@@ -1,40 +1,26 @@
-/** Rows 229 and 230: mutations of the incremental `Written` check, each killed by its differential law or a review's case. */
+/** Rows 229, 230 and 240: mutations of the incremental `Written` check, each killed by its differential law or a review's case. */
 const law = ['packages/metakit/test/written-incremental.test.ts']
 const step = '../src/stepCheck.ts'
 const keyed = '../src/keyedList.ts'
-const seal = '../src/seal.ts'
+const copy = '../src/stateCopy.ts'
+const forms = '../src/stateCopyForms.ts'
 const lowered = '../src/loweredWritten.ts'
 
 export default [
   {
     name: "admit a lowered step's next state without its check",
     edits: [
-      {
-        file: lowered,
-        find: '    if (passes && !changed) continue\n',
-        replace: '    continue\n',
-      },
+      { file: lowered, find: '    if (failed !== undefined) {\n', replace: '    if (false) {\n' },
     ],
     tests: law,
   },
   {
-    name: 'remember a lowered value that passed but is not sealed',
+    name: 'remember a lowered value that passed but can change',
     edits: [
       {
         file: lowered,
-        find: '  if (shown === Sealed) known.add(value)\n',
-        replace: '  if (shown !== Fails) known.add(value)\n',
-      },
-    ],
-    tests: law,
-  },
-  {
-    name: 'skip the lowered data-property test of a key the struct does not declare',
-    edits: [
-      {
-        file: lowered,
-        find: '  for (const own of Reflect.ownKeys(value)) if (!isDataField(value, own)) return Fails\n',
-        replace: '',
+        find: '  if (shown && made.has(value) && !keysUntrusted.has(value)) known.add(value)\n',
+        replace: '  if (shown && !keysUntrusted.has(value)) known.add(value)\n',
       },
     ],
     tests: law,
@@ -66,7 +52,7 @@ export default [
     edits: [
       {
         file: lowered,
-        find: 'value.length < check.elements.length + check.rest.length - 1 || ',
+        find: '  if (value.length < check.elements.length + check.rest.length - 1) return undefined\n',
         replace: '',
       },
     ],
@@ -77,8 +63,8 @@ export default [
     edits: [
       {
         file: lowered,
-        find: '  for (const row of fresh) if (dataAt(check.rest[0]!, row) !== undefined) return Fails\n',
-        replace: '',
+        find: '  if (fresh !== undefined) return fresh.every(row => dataAt(check.rest[0]!, row) === undefined)\n',
+        replace: '  if (fresh !== undefined) return true\n',
       },
     ],
     tests: law,
@@ -92,9 +78,9 @@ export default [
     name: 'pass a node checked whole without checking it',
     edits: [
       {
-        file: '../src/wholeCheck.ts',
-        find: '  return [Result.isFailure(outcome) ? Fails : sealed, outcome]\n',
-        replace: '  return [sealed, outcome]\n',
+        file: step,
+        find: 'const wholePasses: Fallback = (node, value) => Result.isSuccess(checkData(node, value))\n',
+        replace: 'const wholePasses: Fallback = () => true\n',
       },
     ],
     tests: law,
@@ -102,17 +88,6 @@ export default [
   {
     name: 'merge two declarations of one property key',
     edits: [{ file: step, find: '    if (fields.has(name)) return Option.none()\n', replace: '' }],
-    tests: law,
-  },
-  {
-    name: 'skip the data-property test of a key the struct does not declare',
-    edits: [
-      {
-        file: step,
-        find: '  for (const key of Reflect.ownKeys(value)) if (!isDataField(value, key)) return Fails\n',
-        replace: '',
-      },
-    ],
     tests: law,
   },
   {
@@ -127,9 +102,8 @@ export default [
     edits: [
       {
         file: step,
-        find: '    if (part === Fails) return Fails\n    shown = least(shown, part)\n  }\n  return shown\n}\n\n/**\n * A list',
-        replace:
-          '    if (part === Fails) continue\n    shown = least(shown, part)\n  }\n  return shown\n}\n\n/**\n * A list',
+        find: '    if (!passes(type, before, item, fallback)) return false\n',
+        replace: '    passes(type, before, item, fallback)\n',
       },
     ],
     tests: law,
@@ -139,9 +113,8 @@ export default [
     edits: [
       {
         file: step,
-        find: '    if (part === Fails) return Fails\n    shown = least(shown, part)\n  }\n  return shown\n}\n\n/**\n * A keyed',
-        replace:
-          '    if (part === Fails) continue\n    shown = least(shown, part)\n  }\n  return shown\n}\n\n/**\n * A keyed',
+        find: '    if (!passes(position.value, before, item, fallback)) return false\n',
+        replace: '    passes(position.value, before, item, fallback)\n',
       },
     ],
     tests: law,
@@ -197,117 +170,63 @@ export default [
     tests: law,
   },
   {
-    name: 'trust a state before the step that passes but is not sealed',
+    name: 'trust a state before the step that MetaKit did not make',
     edits: [
       {
         file: step,
-        find: '=== Sealed ? earlier : undefined',
-        replace: '!== Fails ? earlier : undefined',
+        find: '  if (!isObject(earlier) || earlier === value || !made.has(earlier)) return undefined\n',
+        replace: '  if (!isObject(earlier) || earlier === value) return undefined\n',
       },
     ],
     tests: law,
   },
   {
-    name: 'remember a value that passed but is not sealed',
+    name: 'remember a value that passed but can change',
     edits: [
       {
         file: step,
-        find: '  if (shown === Sealed) known.add(value)\n',
-        replace: '  if (shown !== Fails) known.add(value)\n',
+        find: '  if (shown && made.has(value)) known.add(value)\n',
+        replace: '  if (shown) known.add(value)\n',
       },
     ],
     tests: law,
   },
   {
-    name: 'leave a value unfrozen as its check reads it',
-    edits: [{ file: seal, find: '    Object.freeze(value)\n', replace: '' }],
-    tests: law,
-  },
-  {
-    name: 'trust a value that refused to freeze',
+    name: 'leave a copy unfrozen',
     edits: [
-      {
-        file: seal,
-        find: '    return true\n  } catch {\n    return false\n  }',
-        replace: '    return true\n  } catch {\n    return true\n  }',
-      },
+      { file: copy, find: '  Object.freeze(out)\n  ours.add(out)\n', replace: '  ours.add(out)\n' },
     ],
     tests: law,
   },
   {
-    name: 'seal a Set, a Map, a class instance or an Option as a plain object',
+    name: 'copy a function as it is',
     edits: [
       {
-        file: seal,
-        find: '  let shown: typeof Sealed | typeof Passes = plain && still ? Sealed : Passes\n',
-        replace: '  let shown: typeof Sealed | typeof Passes = still ? Sealed : Passes\n',
-      },
-    ],
-    tests: law,
-  },
-  {
-    name: 'seal a function',
-    edits: [
-      { file: seal, find: "  if (typeof value === 'function') return Passes\n", replace: '' },
-    ],
-    tests: law,
-  },
-  {
-    name: 'take a function a Schema passed as sealed',
-    edits: [
-      {
-        file: step,
-        find: "    return typeof value === 'function' ? Passes : Sealed\n",
-        replace: '    return Sealed\n',
-      },
-    ],
-    tests: law,
-  },
-  {
-    name: 'seal a keyed list the module does not vouch for',
-    survives:
-      'not reachable by a test: a list the module does not vouch for is a proxy of one or a page table read by `fromTable`, whose rows a page keeps as values; sealing it freezes rows no caller changes in place',
-    edits: [
-      {
-        file: step,
-        find: ' && Option.isSome(rowsSince(value, value))',
+        file: copy,
+        find: "  if (typeof value === 'function') return new Stop<S>([], 'a function')\n",
         replace: '',
       },
     ],
     tests: law,
   },
   {
-    name: 'seal a keyed list whose new row holds a part that cannot freeze',
+    name: 'record a keyed list whose rows can change as made',
     edits: [
       {
-        file: step,
-        find: '  const shown = sealAll(plan.parsed, fresh.value)\n',
-        replace: '  const shown = sealAll(plan.parsed, fresh.value) === Fails ? Fails : Sealed\n',
+        file: '../src/keyedCopy.ts',
+        find: '    if (same && reader !== undefined) return remember(value, deep, state)\n',
+        replace: '    if (same && reader !== undefined) return remember(value, true, state)\n',
       },
     ],
     tests: law,
   },
   {
-    name: 'let a read of the next state that throws out of the stage',
+    name: 'let a read of the next state that throws out of the copy',
     edits: [
       {
-        file: step,
-        find: '      } catch {\n        return Fails\n      }\n    })\n    if (shown !== Fails && !changed) return passed',
-        replace:
-          '      } finally {\n      }\n    })\n    if (shown !== Fails && !changed) return passed',
-      },
-    ],
-    tests: law,
-  },
-  {
-    name: 'let a check of the state before the step throw out of its walk',
-    survives:
-      "equivalent in its answer: the throw reaches the step's own catch, which answers by the whole check of the next state; it costs the shortcut, not the verdict",
-    edits: [
-      {
-        file: step,
-        find: '=== Sealed ? earlier : undefined\n  } catch {\n    return undefined\n  }',
-        replace: '=== Sealed ? earlier : undefined\n  } finally {\n  }',
+        file: copy,
+        find: "  } catch {\n    // A read that throws (a revoked proxy, a trap that throws) leaves nothing to check.\n    return new Stop<S>([], 'a value whose reading throws')\n  } finally {",
+        replace: '  } finally {',
       },
     ],
     tests: law,

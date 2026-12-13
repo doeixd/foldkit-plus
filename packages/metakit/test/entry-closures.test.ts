@@ -57,11 +57,11 @@ const entries = [
   // The laws take their oracles from the caller: their own modules and Effect, nothing else.
   { entry: './pass/laws', excludes: [/^(?!(?:passLaws|passes\/laws)\.ts$|effect$)/] },
   // What a lowered step calls on a page: its own modules, the keyed table with its index and tree
-  // (`keyedIndex`, `keyedTree`), and the freezing its whole check shares with the interpreter's
-  // (`seal`, row 230); not even Effect.
+  // (`keyedIndex`, `keyedTree`), and the copy its whole check shares with the interpreter's
+  // (`stateCopy`, row 240); not even Effect.
   {
     entry: './lowered',
-    excludes: [/^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|seal)\.ts$)/],
+    excludes: [/^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|stateCopy)\.ts$)/],
   },
   // What a lowered step calls for a structured keyed list: its own runtime entry and the keyed
   // table with its index and tree; not even Effect.

@@ -55,6 +55,7 @@ const atGuard = <S, I>(g: GeneratedTransition<S, I>, state: S, input: I): Guarde
         Evaluation: (): Guarded => 'holds',
         Unwritable: (): Guarded => 'holds',
         Invalid: (): Guarded => 'holds',
+        Unreadable: (): Guarded => 'holds',
         Unavailable: (): Guarded => 'holds',
         Unobservable: (): Guarded => 'holds',
       }),

@@ -30,14 +30,17 @@ import { optionInner } from './absenceShape.js'
 import { isDataField } from './loweredRules.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
-import { contentsOf, Fails, readOnce, seal, Sealed, type Verdict } from './seal.js'
+import { copying, type Copying, Stop } from './stateCopy.js'
+import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
-import { accessorAt, classFields, formParts, mapOf, redactedInner } from './wholeCheckForms.js'
+import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 import { indexKeys, keyOfRow, positionAst, storedPathOf, unwrap } from './wholeCheckPath.js'
 
 /** Why a value failed an owner's whole check, `at` from the place the check ran. */
 export type WholeFailure = Data.TaggedEnum<{
   Invalid: { readonly at: ReadonlyArray<Segment> }
+  /** The value holds, at `at`, `kind`: a value no copy can rebuild, which a state never holds. */
+  Unreadable: { readonly at: ReadonlyArray<Segment>; readonly kind: string }
   Unavailable: {}
 }>
 
@@ -46,6 +49,9 @@ export const WholeFailure = /* @__PURE__ */ Data.taggedEnum<WholeFailure>()
 export type Outcome = Result.Result<void, WholeFailure>
 
 export const passed: Outcome = Result.void
+
+/** A whole check's answer: the copy it checked, which is the value, or why it failed. */
+export type Checked = Result.Result<unknown, WholeFailure>
 
 const invalid = (at: ReadonlyArray<Segment>): Outcome => Result.fail(WholeFailure.Invalid({ at }))
 
@@ -59,6 +65,8 @@ const below = (segment: Segment, outcome: Outcome): Outcome =>
     ? outcome
     : WholeFailure.$match(outcome.failure, {
         Invalid: ({ at }) => invalid([segment, ...at]),
+        Unreadable: ({ at, kind }) =>
+          Result.fail(WholeFailure.Unreadable({ at: [segment, ...at], kind })),
         Unavailable: () => outcome,
       })
 
@@ -200,7 +208,7 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
   if (Option.isSome(set)) {
     if (!(value instanceof Set)) return invalid([])
     let index = 0
-    for (const element of contentsOf(value)) {
+    for (const element of value) {
       const walked = walk(set.value.element, element)
       if (Result.isFailure(walked)) return below(Segment.Index({ index }), walked)
       index++
@@ -240,51 +248,47 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
 }
 
 /**
- * The whole check of `value` against the Schema whose AST is `ast`: Effect's
- * type-side parse, then decoded form under the interpretation it accepted.
- * A failure's `at` is a stored path from `value`.
+ * The whole check of `value` against the Schema whose AST is `ast`, made on
+ * a copy of it (`checkOfType`): Effect's type-side parse, then decoded form
+ * under the interpretation it accepted. A failure's `at` is a stored path
+ * from `value`.
  */
-export const wholeCheck = (ast: SchemaAST.AST, value: unknown): Outcome =>
+export const wholeCheck = (ast: SchemaAST.AST, value: unknown): Checked =>
   checkOfType(SchemaAST.toType(ast), value)
 
-/** Effect's parse of `value`, then its decoded form: the whole check of a value a seal found holds no accessor. */
+/** Effect's parse of `value`, then its decoded form: the whole check of a copy a check made. */
 export const checkData = (type: SchemaAST.AST, value: unknown): Outcome => {
   const parsed = parse(type, value)
   return Result.isFailure(parsed) ? parsed : walk(type, value)
 }
 
-/**
- * The whole check of `value` under the type-side `type`, read so it cannot
- * change while it is read: every part of it frozen or remembered first
- * (`seal`), an accessor refused at its place before any part is read (looked
- * for by `type` unless the seal found it all plain data), then Effect's parse
- * and decoded form. With what the seal showed, which a step keeps.
- */
-export const sealedCheck = (type: SchemaAST.AST, value: unknown): readonly [Verdict, Outcome] => {
-  const sealed = seal(value, formParts)
-  if (sealed !== Sealed) {
-    const held = accessorAt(type, value)
-    if (Option.isSome(held)) return [Fails, invalid(held.value)]
-  }
-  const outcome = checkData(type, value)
-  return [Result.isFailure(outcome) ? Fails : sealed, outcome]
-}
+/** The failure a copy's `Stop` gives: an accessor or a property that is not data is `Invalid`; a value no copy rebuilds is `Unreadable`. */
+export const stopped = (stop: Stop<Segment>): Result.Result<never, WholeFailure> =>
+  Result.fail(
+    stop.kind === undefined
+      ? WholeFailure.Invalid({ at: stop.at })
+      : WholeFailure.Unreadable({ at: stop.at, kind: stop.kind }),
+  )
 
 /**
- * The whole check of `value` against an AST already on its type side
- * (`sealedCheck`). A value a part of which holds otherwise once the check is
- * done (code it ran, such as a proxy's trap, changed a `Set` or a `Date`) is
- * refused: where its check then fails, or whole.
+ * The whole check of `value` against an AST already on its type side: a
+ * copy of it made by one read (`stateCopy.ts`), then Effect's parse and
+ * decoded form of the copy, which nothing else can reach. With the copy,
+ * which is the value the check vouches for.
  */
-export const checkOfType = (type: SchemaAST.AST, value: unknown): Outcome => {
-  const [[, outcome], changed] = readOnce(() => sealedCheck(type, value))
-  if (Result.isFailure(outcome) || !changed) return outcome
-  const now = checkData(type, value)
-  return Result.isFailure(now) ? now : invalid([])
+export const checkOfType = (
+  type: SchemaAST.AST,
+  value: unknown,
+  state: Copying = copying(),
+): Checked => {
+  const copy = copyUnder(type, value, undefined, state)
+  if (copy instanceof Stop) return stopped(copy)
+  const checked = checkData(type, copy)
+  return Result.isFailure(checked) ? checked : Result.succeed(copy)
 }
 
-/** One Schema's whole check of a value, as a step holds it. */
-export type WholeCheck = (value: unknown) => Outcome
+/** One Schema's whole check of a value, as a step holds it: the copy it checked, or why it failed. */
+export type WholeCheck = (value: unknown) => Checked
 
 /** `schema`'s whole check, its type side found once. */
 export const checkerOf = (schema: Schema.Top): WholeCheck => {

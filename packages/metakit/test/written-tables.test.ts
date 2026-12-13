@@ -31,13 +31,16 @@ import { written } from '../src/loweredWritten.js'
 import { readerOf, TableId } from '../src/loweredTable.js'
 import { portableCheck } from '../src/valueCheck.js'
 import { checkerOf } from '../src/wholeCheck.js'
+import { started } from './support/started.js'
 
 const Positive = Schema.Int.check(Schema.isGreaterThan(0))
 const Line = Schema.Struct({ id: Schema.String, qty: Positive })
 const Lines = Arr.keyed(Line, each => each.id)
 const Cart = Schema.Struct({ lines: Lines, total: Schema.Int })
 
-const line = (id: string, qty = 1) => ({ id, qty })
+/** A row as a check copies it (row 240): a table of such rows a check takes as it is, so a later step trusts it. */
+const line = (id: string, qty = 1) =>
+  started(Schema.Struct({ id: Schema.String, qty: Schema.Int }), { id, qty })
 const bad = line('a', -1)
 
 const SetTotal = Transition.make({
@@ -81,9 +84,24 @@ const frozenWhole = (table: KeyedTable): boolean =>
   ) &&
   indexParts(table.index).every(Object.isFrozen)
 
-/** Whether the lowered check of `Cart` refuses `after`, from `before`. */
+/**
+ * `before` as a step gives it: the copy the lowered check makes of it, which
+ * holds its table as it is where its rows are copies already, so a later
+ * step trusts what it trusts (row 240).
+ */
+const settled = (owners: Parameters<typeof written>[0], before: unknown): unknown => {
+  if (before === undefined) return before
+  const checked = written(owners, undefined, before, [])
+  return checked.ok ? checked.state : before
+}
+
+const cartOwners: Parameters<typeof written>[0] = [
+  [Option.getOrThrow(portableCheck(checkOf(Cart))), []],
+]
+
+/** Whether the lowered check of `Cart` refuses `after`, from `before` as a step gave it. */
 const refuses = (before: unknown, after: unknown): boolean =>
-  written([[Option.getOrThrow(portableCheck(checkOf(Cart))), []]], before, after, []) !== undefined
+  !written(cartOwners, settled(cartOwners, before), after, []).ok
 
 /** The oracle's answer for a state holding a table, read as a `Keyed` list. */
 const oracleRefuses = (lines: KeyedTable, total = 0): boolean =>
@@ -252,13 +270,13 @@ describe('a key a plain check cannot read', () => {
     const State = Schema.Struct({ rows: Rows })
     const check = Option.getOrThrow(portableCheck(checkOf(State)))
     const made = Keyed.make(Rows, [{ id: 1, n: 0 }])
-    expect(written([[check, []]], undefined, { rows: made }, [])).toBeUndefined()
+    expect(written([[check, []]], undefined, { rows: made }, []).ok).toBe(true)
     const marked = {
       [TableId]: true,
       keyField: made.keyField,
       tree: { leaf: true, rows: [{ id: 1, n: 0 }] },
     }
-    expect(written([[check, []]], undefined, { rows: marked }, [])).not.toBeUndefined()
+    expect(written([[check, []]], undefined, { rows: marked }, []).ok).toBe(false)
   })
 })
 
@@ -272,7 +290,7 @@ const ByRows = Arr.keyed(
 const ByState = Schema.Struct({ rows: ByRows, x: Schema.Int })
 const byCheck = Option.getOrThrow(portableCheck(checkOf(ByState)))
 const byRefuses = (before: unknown, rows: KeyedTable): boolean =>
-  written([[byCheck, []]], before, { rows, x: 0 }, []) !== undefined
+  !written([[byCheck, []]], settled([[byCheck, []]], before), { rows, x: 0 }, []).ok
 const byOracleRefuses = (rows: KeyedTable): boolean =>
   Result.isFailure(checkerOf(ByState)({ rows: Keyed.fromTable(rows), x: 0 }))
 

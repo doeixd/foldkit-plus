@@ -172,7 +172,10 @@ describe('a page built with loadables() that runs a lowered step', { timeout: 18
     expect(await page.viaIndex('sha256:00')).toEqual({ _tag: 'None' })
     expect(kept.filter(id => /\/effect\//.test(id))).toEqual([])
     expect(
-      kept.filter(id => !/\/src\/lowered\w*\.ts$/.test(id) && /\/metakit\/src\//.test(id)),
+      // The copy a lowered step's whole check reads its state through (row 240) imports nothing.
+      kept.filter(
+        id => !/\/src\/(?:lowered\w*|stateCopy)\.ts$/.test(id) && /\/metakit\/src\//.test(id),
+      ),
     ).toEqual([])
   })
 })

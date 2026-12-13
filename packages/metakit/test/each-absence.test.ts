@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
+import { started } from './support/started.js'
 
 const Child = Schema.Struct({
   id: Schema.String,
@@ -115,7 +116,7 @@ describe('Machine.each addresses an element by Eq.is', () => {
 
 describe('Machine.each asks the guard only of the addressed element', () => {
   it.each(['Bump', 'BumpM'] as const)('%s on "a" ignores a guard refused on "b"', tag => {
-    const state = outer(item('a', 1), item('b', Number.MAX_SAFE_INTEGER))
+    const state = started(Outer, outer(item('a', 1), item('b', Number.MAX_SAFE_INTEGER)))
     const stepped = Result.getOrThrow(
       Machine.dispatch(app, state, { _tag: tag, input: { id: 'a' } }),
     )
@@ -140,7 +141,7 @@ describe('a step writes absence as absence', () => {
     const stepped = Result.getOrThrow(Transition.run(Drop, { o: 5, k: 1 }, {}))
     expect(stepped).toEqual({ k: 1 })
     expect(Object.hasOwn(stepped, 'o')).toBe(false)
-    const absent = { k: 1 }
+    const absent = started(Optional, { k: 1 })
     expect(Result.getOrThrow(Transition.run(Drop, absent, {}))).toBe(absent)
   })
 
@@ -150,7 +151,7 @@ describe('a step writes absence as absence', () => {
       input: Schema.Struct({}),
       apply: $ => [Transition.set($.state.o, $.state.o)],
     })
-    const absent = { k: 1 }
+    const absent = started(Optional, { k: 1 })
     expect(Result.getOrThrow(Transition.run(Copy, absent, {}))).toBe(absent)
   })
 
@@ -165,7 +166,7 @@ describe('a step writes absence as absence', () => {
       input: Schema.Struct({ id: Schema.String }),
       apply: $ => [Transition.patch($.state.rows, $.input.id, row => ({ o: row.o }))],
     })
-    const state = { rows: [{ id: 'a' }] }
+    const state = started(List, { rows: [{ id: 'a' }] })
     expect(Result.getOrThrow(Transition.run(Clear, state, { id: 'a' }))).toBe(state)
   })
 

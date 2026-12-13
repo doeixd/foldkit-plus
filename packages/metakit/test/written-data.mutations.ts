@@ -1,262 +1,191 @@
-/** Row 233: mutations of each guard that holds a state to data, read once. */
+/** Rows 233, 239 and 240: mutations of each guard of the copy a check reads a state through. */
 const tests = [
   'packages/metakit/test/written-data.test.ts',
+  'packages/metakit/test/written-copy.test.ts',
   'packages/metakit/test/written-incremental.test.ts',
   'packages/metakit/test/whole-check.test.ts',
-  'packages/metakit/test/written-readers.test.ts',
 ]
-const seal = '../src/seal.ts'
+const copy = '../src/stateCopy.ts'
+const forms = '../src/stateCopyForms.ts'
+const stage = '../src/writtenStage.ts'
 const lowered = '../src/loweredWritten.ts'
-const oracle = '../src/wholeCheck.ts'
 const step = '../src/stepCheck.ts'
-const forms = '../src/wholeCheckForms.ts'
-const places = '../src/loweredPlaces.ts'
-
-/** Row 239: a check reads a state that cannot change while it is read. */
-const row239 = [
-  {
-    name: 'the seal freezes only plain parts',
-    edits: [
-      {
-        file: seal,
-        find: '  const still = read !== readHashMap && frozen(value)\n',
-        replace: '  const still = read !== readHashMap && plain && frozen(value)\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the seal freezes a HashMap',
-    edits: [
-      {
-        file: seal,
-        find: '  const still = read !== readHashMap && frozen(value)\n',
-        replace: '  const still = frozen(value)\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: "a Date's time is not remembered",
-    edits: [{ file: seal, find: '  if (value instanceof Date) return readDate\n', replace: '' }],
-    tests,
-  },
-  {
-    name: "a typed array's bytes are not remembered",
-    edits: [
-      {
-        file: seal,
-        find: '  if (ArrayBuffer.isView(value) && !(value instanceof DataView)) return readBytes\n',
-        replace: '',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the oracle looks for no accessor where the seal passes',
-    edits: [
-      {
-        file: oracle,
-        find: '  if (sealed !== Sealed) {\n',
-        replace: '  if (sealed === Fails) {\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: "the oracle admits a Set's own property",
-    edits: [
-      {
-        file: forms,
-        find: '    if (own !== undefined) return Option.some([Segment.Key({ key: own })])\n',
-        replace: '',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the oracle admits an inherited field',
-    edits: [
-      {
-        file: forms,
-        find: '      ? node.propertySignatures.find(each => inherited(value, each.name))\n',
-        replace: '      ? node.propertySignatures.find(() => false)\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: "the lowered check admits a Set's own property",
-    edits: [
-      {
-        file: places,
-        find: "    if (own !== undefined) return [{ _tag: 'Key', key: own }]\n",
-        replace: '',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the lowered check admits an inherited field',
-    edits: [
-      {
-        file: places,
-        find: '  const unowned = names.fields?.find(each => inherited(value, each.name))\n',
-        replace: '  const unowned = names.fields?.find(() => false)\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the lowered check reads past a Redacted',
-    edits: [{ file: places, find: '  if (isRedacted(value)) return []\n', replace: '' }],
-    tests,
-  },
-  {
-    name: "the step reads a keyed row's inherited field",
-    edits: [
-      {
-        file: step,
-        find: '  return rows.some(each => Option.isSome(accessorAt(row, each))) ? Fails : shown\n',
-        replace: '  return shown\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: "the lowered check reads a keyed row's inherited field",
-    edits: [
-      {
-        file: lowered,
-        find: '  return rows.some(each => accessorAt(row, each) !== undefined) ? Fails : shown\n',
-        replace: '  return shown\n',
-      },
-    ],
-    tests,
-  },
-]
+const oracle = '../src/wholeCheck.ts'
 
 export default [
-  ...row239,
   {
-    name: 'seal an accessor as plain data',
+    name: 'a copy runs an accessor and copies what it gives',
     edits: [
       {
-        file: seal,
-        find: "      if (!('value' in descriptor) || seal(descriptor.value, tables, open) === Passes) {\n",
+        file: copy,
+        find: "  return descriptor === undefined || !('value' in descriptor) || descriptor.enumerable !== true\n    ? new Stop<S>([], undefined)\n    : { value: descriptor.value }\n",
         replace:
-          "      if ('value' in descriptor && seal(descriptor.value, tables, open) === Passes) {\n",
+          '  return descriptor === undefined\n    ? new Stop<S>([], undefined)\n    : { value: Reflect.get(value, key) }\n',
       },
     ],
     tests,
   },
   {
-    name: 'the lowered check names no accessor before it reads',
+    name: 'a copy takes a value it did not make as made',
     edits: [
       {
-        file: lowered,
-        find: '  accessorAt(check, value) ?? dataAt(check, value)\n',
-        replace: '  dataAt(check, value)\n',
+        file: copy,
+        find: '  if (!isObject(value) || made.has(value) || state.fresh.has(value)) return value\n',
+        replace:
+          '  if (!isObject(value) || Object.isFrozen(value) || made.has(value) || state.fresh.has(value)) return value\n',
       },
     ],
     tests,
   },
   {
-    name: 'the oracle reads a value before it looks for an accessor',
+    name: 'a copy holding a part that can change is recorded as made',
     edits: [
       {
-        file: oracle,
-        find: '    const held = accessorAt(type, value)\n',
-        replace: '    const held = Option.none()\n',
+        file: copy,
+        find: '  if (deep) made.add(out)\n  return out\n',
+        replace: '  made.add(out)\n  return out\n',
       },
     ],
     tests,
   },
   {
-    name: 'a set changed while the check read is never seen',
+    name: 'a copy admits a declared field it only inherits',
     edits: [
       {
-        file: seal,
-        find: '    for (const [value, before] of read) if (changedSince(value, before)) return [shown, true]\n',
+        file: copy,
+        find: '  const unowned = side.inherited(guide, out)\n  if (unowned !== undefined) return new Stop<S>([unowned], undefined)\n',
         replace: '',
       },
     ],
     tests,
   },
   {
-    name: 'the lowered check admits a state whose set changed while it read',
+    name: 'an object of another prototype is refused without looking for its inherited fields',
     edits: [
       {
-        file: lowered,
-        find: '    if (passes && !changed) continue\n',
-        replace: '    if (passes) continue\n',
+        file: copy,
+        find: '  const unowned = side.inherited(guide, value)\n  if (unowned !== undefined) return new Stop<S>([unowned], undefined)\n',
+        replace: '',
       },
     ],
     tests,
   },
   {
-    name: 'the step admits a state whose set changed while it read',
+    name: 'a Date is copied as the caller holds it',
     edits: [
       {
-        file: step,
-        find: '    if (shown !== Fails && !changed) return passed\n',
-        replace: '    if (shown !== Fails) return passed\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the oracle admits a state whose set changed while it read',
-    edits: [
-      {
-        file: oracle,
-        find: '  if (Result.isFailure(outcome) || !changed) return outcome\n',
-        replace: '  if (Result.isFailure(outcome) || true) return outcome\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the lowered check reads a set itself, not as it first read it',
-    edits: [
-      {
-        file: lowered,
-        find: '      for (const element of contentsOf(value))\n',
-        replace: '      for (const element of value)\n',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the lowered check stops sealing rows at the first that is not sealed',
-    edits: [
-      {
-        file: lowered,
-        find: '  for (const each of rows) shown = least(shown, seal(each, tableRows))\n',
+        file: copy,
+        find: '    return ownProperty(side as Guide<unknown, S>, value) ?? fresh(new Date(time), state)\n',
         replace:
-          '  for (const each of rows) {\n    shown = least(shown, seal(each, tableRows))\n    if (shown !== Sealed) break\n  }\n',
+          '    return ownProperty(side as Guide<unknown, S>, value) ?? (time, fresh(value, state))\n',
       },
     ],
     tests,
   },
   {
-    name: 'the lowered seal does not look through a keyed table',
+    name: 'a typed array is copied as the caller holds it',
     edits: [
       {
-        file: lowered,
-        find: 'const tableRows = (value: object): ReadonlyArray<unknown> | undefined => tableRead(value)?.rows()\n',
-        replace: 'const tableRows = (_: object): ReadonlyArray<unknown> | undefined => undefined\n',
+        file: copy,
+        find: '    const out = typedSlice.call(value)\n',
+        replace: '    const out = value\n',
       },
     ],
     tests,
   },
   {
-    name: "the step's seal does not look through a keyed list",
+    name: "a Date's own property is admitted",
+    edits: [
+      {
+        file: copy,
+        find: '    return ownProperty(side as Guide<unknown, S>, value) ?? fresh(new Date(time), state)\n',
+        replace: '    return fresh(new Date(time), state)\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an Error is copied as plain data',
+    edits: [
+      { file: copy, find: "    if (at === Error.prototype) return 'an Error'\n", replace: '' },
+    ],
+    tests,
+  },
+  {
+    name: "an Option's value is not read by its own property",
     edits: [
       {
         file: forms,
-        find: '  if (isHeldList(value)) return value.toArray()\n',
-        replace: '',
+        find: "  const held = ownExactly(value, ['value']) ? dataAt(value, 'value') : undefined\n",
+        replace: "  const held = { value: Reflect.get(value, 'value') }\n",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a class instance whose rebuild drops an own property is admitted',
+    edits: [
+      {
+        file: forms,
+        find: '    !ownExactly(rebuilt, keys) ||\n    keys.some(key => !Object.is(dataAt(rebuilt, key)?.value, input[key]))\n',
+        replace: '    false\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a later owner checks a copy of its own',
+    survives:
+      "equivalent: every part of an earlier owner's copy is a copy, which a later copy gives back as it is where it reads the same; the shared set only spares the second walk",
+    edits: [
+      {
+        file: stage,
+        find: '      const checked = owner.check(earlierAt(owner.at, before), held.value, state)\n',
+        replace: '      const checked = owner.check(earlierAt(owner.at, before), held.value)\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the stage gives the candidate, not the copy it checked',
+    edits: [
+      {
+        file: stage,
+        find: '    return Result.succeed(next)\n',
+        replace: '    return Result.succeed(candidate)\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the step check gives the value it was handed',
+    edits: [
+      {
+        file: step,
+        find: '    if (passes(type, before, copy, wholePasses)) return Result.succeed(copy)\n',
+        replace: '    if (passes(type, before, copy, wholePasses)) return Result.succeed(after)\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the oracle parses the value it was handed',
+    edits: [
+      {
+        file: oracle,
+        find: '  const checked = checkData(type, copy)\n',
+        replace: '  const checked = checkData(type, value)\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the lowered check gives the value it was handed',
+    edits: [
+      {
+        file: lowered,
+        find: '  return { ok: true, state: next }\n',
+        replace: '  return { ok: true, state }\n',
       },
     ],
     tests,

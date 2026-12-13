@@ -246,6 +246,7 @@ export const roles = {
   // The mark of a keyed table, which the table and the lowered whole check share.
   'loweredTable.ts': 'shared',
   'loweredWritten.ts': 'reader',
+  'loweredCopy.ts': 'reader',
   'loweredWrittenTable.ts': 'reader',
   'machine.ts': 'entry',
   'machineEach.ts': 'value',
@@ -448,8 +449,13 @@ export const roles = {
   'sqlStored.ts': 'reader',
   'sqlStoredCompile.ts': 'reader',
   'sqlText.ts': 'reader',
-  // What both step checks freeze as they read a state (row 230); it imports nothing.
-  'seal.ts': 'shared',
+  // The copy both step checks read a state through (row 240); it imports nothing.
+  'stateCopy.ts': 'shared',
+  // How the Effect side copies a state by its Schema (row 240).
+  'stateCopyForms.ts': 'value',
+  'stateCopyNodes.ts': 'value',
+  // A keyed list's copy, which its module registers (row 240).
+  'keyedCopy.ts': 'value',
   // The whole check of a step's next value, read from parts known to pass (rows 229 and 230).
   'stepCheck.ts': 'value',
   'store.ts': 'reader',

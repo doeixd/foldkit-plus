@@ -16,8 +16,8 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'written.refusal(state, nextState, transition.writes),',
-        replace: 'Option.none<Refused>(),',
+        find: '        const checked = transition.keeps.written.value.check(state, nextState, transition.writes)\n',
+        replace: '        const checked = Result.succeed(nextState)\n',
       },
     ],
     tests: stage,
@@ -175,15 +175,15 @@ export default [
         replace: 'return passed',
       },
     ],
-    tests: readers,
+    tests: [...readers, ...oracle],
   },
   {
     name: 'the lowered step skips the whole check',
     edits: [
       {
         file: '../src/loweredWritten.ts',
-        find: '    const found = wholeAt(check, held.value)',
-        replace: '    const found: ReadonlyArray<Segment> | undefined = undefined',
+        find: '    if (failed !== undefined) {\n',
+        replace: '    if (false) {\n',
       },
     ],
     tests: readers,
