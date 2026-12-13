@@ -20,7 +20,7 @@ import { optionInner } from './absenceShape.js'
 import { inherited } from './loweredRules.js'
 import { setListOf } from './pathSchema.js'
 import {
-  append,
+  add,
   create,
   descriptorOf,
   every,
@@ -32,6 +32,9 @@ import {
   protoOf,
   put,
   same,
+  scratch,
+  type Table,
+  table,
 } from './platform.js'
 import {
   type Copy,
@@ -56,27 +59,50 @@ const named = (name: PropertyKey): PropertyKey => (typeof name === 'number' ? `$
 
 /** The fields of `structs` and the key each is held at, read off each node once. */
 const fieldsOf = (structs: ReadonlyArray<SchemaAST.Objects>) => (key: PropertyKey) => {
-  const types: Array<SchemaAST.AST> = []
+  const types = scratch<SchemaAST.AST>()
   let declared = false
   for (let each = 0; each < structs.length; each++) {
     const { propertySignatures, indexSignatures } = structs[each]!
     for (let at = 0; at < propertySignatures.length; at++) {
       const property = propertySignatures[at]!
       if (named(property.name) !== key) continue
-      append(types, property.type)
+      add(types, property.type)
       declared = true
     }
     for (let at = 0; at < indexSignatures.length; at++) {
       const signature = indexSignatures[at]!
       // Asked of a record holding only `key`, so the caller's value is not read again.
-      if (indexKeys({ [key]: 0 }, signature.parameter).length > 0) append(types, signature.type)
+      if (indexKeys({ [key]: 0 }, signature.parameter).length > 0) add(types, signature.type)
     }
   }
   return {
     guide: types.length === 0 ? NONE : flat(types),
     segment:
       declared && typeof key !== 'number' ? Segment.Field({ name: key }) : Segment.Key({ key }),
+    declared,
   }
+}
+
+type Field = ReturnType<ReturnType<typeof fieldsOf>>
+
+const fieldReaders = facts<SchemaAST.Objects, (key: PropertyKey) => Field>() // state: a struct's reading of its fields, made once; each dies with its node
+
+/** `fieldsOf` a single struct, each declared field's answer kept: the walk asks it of every row. */
+const fieldsOfOne = (struct: SchemaAST.Objects): ((key: PropertyKey) => Field) => {
+  const known = fieldReaders.get(struct)
+  if (known !== undefined) return known
+  const answers: Table<PropertyKey, Field> = table()
+  const read = fieldsOf([struct])
+  const reader = (key: PropertyKey): Field => {
+    const found = answers.get(key)
+    if (found !== undefined) return found
+    const field = read(key)
+    // Only a declared field: a record's keys under an index signature are the caller's, and many.
+    if (field.declared) answers.set(key, field)
+    return field
+  }
+  fieldReaders.set(struct, reader)
+  return reader
 }
 
 const someProto: object = protoOf(Option.some(0))
@@ -88,12 +114,12 @@ const gathered = <N>(
   nodes: ReadonlyArray<N>,
   read: (node: N) => Option.Option<SchemaAST.AST>,
 ): Nodes => {
-  const out: Array<SchemaAST.AST> = []
+  let out: Array<SchemaAST.AST> | undefined
   for (let at = 0; at < nodes.length; at++) {
     const found = read(nodes[at]!)
-    if (Option.isSome(found)) append(out, found.value)
+    if (Option.isSome(found)) add((out ??= scratch()), found.value)
   }
-  return flat(out)
+  return out === undefined ? NONE : flat(out)
 }
 
 const effectGuide: Guide<Nodes, Segment> = {
@@ -101,7 +127,9 @@ const effectGuide: Guide<Nodes, Segment> = {
     const structs = structsOf(nodes)
     return structs.length === 0
       ? key => ({ guide: NONE, segment: Segment.Key({ key }) })
-      : fieldsOf(structs)
+      : structs.length === 1
+        ? fieldsOfOne(structs[0]!)
+        : fieldsOf(structs)
   },
   inherited: (nodes, copy) => {
     const structs = structsOf(nodes)
@@ -291,11 +319,11 @@ const classCopy = (
   state: Copying,
 ): unknown => {
   if (proto === null) return NOT_MINE
-  const forms: Array<ClassForm> = []
+  const forms = scratch<ClassForm>()
   const declarations = declarationsOf(nodes)
   for (let at = 0; at < declarations.length; at++) {
     const form = classFormOf(declarations[at]!)
-    if (form !== false) append(forms, form)
+    if (form !== false) add(forms, form)
   }
   let form: ClassForm | undefined
   let untaught: ClassForm | undefined

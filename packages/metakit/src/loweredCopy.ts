@@ -15,7 +15,18 @@ import { holds, listPlaces } from './loweredRules.js'
 import { buildTable, isTable, readerOf, type TableReader } from './loweredTable.js'
 import { type ListCheck, tableRead } from './loweredWrittenTable.js'
 import type { KeyedTable } from './keyedTable.js'
-import { append, asText, descriptorOf, filter, find, hasOwn, map, ownKeys } from './platform.js'
+import {
+  add,
+  append,
+  asText,
+  descriptorOf,
+  filter,
+  find,
+  hasOwn,
+  map,
+  ownKeys,
+  scratch,
+} from './platform.js'
 import {
   type Copy,
   copyOf,
@@ -67,11 +78,11 @@ const partsOf = (check: PortableCheck): Parts => {
 }
 
 const flat = (checks: ReadonlyArray<PortableCheck | undefined>): Checks => {
-  const out: Array<PortableCheck> = []
+  const out = scratch<PortableCheck>()
   const visit = (check: PortableCheck | undefined): void => {
     if (check === undefined) return
     const { members } = partsOf(check)
-    if (members === undefined) append(out, check)
+    if (members === undefined) add(out, check)
     else for (let at = 0; at < members.length; at++) visit(members[at])
   }
   for (let at = 0; at < checks.length; at++) visit(checks[at])
@@ -79,20 +90,20 @@ const flat = (checks: ReadonlyArray<PortableCheck | undefined>): Checks => {
 }
 
 const structs = (checks: Checks): ReadonlyArray<StructCheck> => {
-  const out: Array<StructCheck> = []
+  const out = scratch<StructCheck>()
   for (let at = 0; at < checks.length; at++) {
     const { struct } = partsOf(checks[at]!)
-    if (struct !== undefined) append(out, struct)
+    if (struct !== undefined) add(out, struct)
   }
   return out
 }
 
 /** The plain lists (not keyed) among `checks`, or the keyed ones. */
 const lists = (checks: Checks, keyed: boolean): ReadonlyArray<ListCheck> => {
-  const out: Array<ListCheck> = []
+  const out = scratch<ListCheck>()
   for (let at = 0; at < checks.length; at++) {
     const { list } = partsOf(checks[at]!)
-    if (list !== undefined && (list.keyed !== undefined) === keyed) append(out, list)
+    if (list !== undefined && (list.keyed !== undefined) === keyed) add(out, list)
   }
   return out
 }
@@ -117,7 +128,7 @@ const heldBy = (value: object): { readonly value: unknown } | undefined => {
 
 const loweredGuide: Guide<Checks, Segment> = {
   fields: checks => name => {
-    const parts: Array<PortableCheck> = []
+    const parts = scratch<PortableCheck>()
     let declared = false
     let option = false
     for (let at = 0; at < checks.length; at++) {
@@ -125,11 +136,11 @@ const loweredGuide: Guide<Checks, Segment> = {
       const found =
         struct === undefined ? undefined : find(struct.fields, each => each.name === name)
       if (found !== undefined) {
-        append(parts, found.check)
+        add(parts, found.check)
         declared = true
       }
       if (held !== undefined && name === 'value') {
-        append(parts, held)
+        add(parts, held)
         option = true
       }
     }

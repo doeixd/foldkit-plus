@@ -11,12 +11,13 @@ import {
   descriptorOf,
   facts,
   hasOwn,
-  includes,
+  create,
   isFiniteNumber,
   isSafeInteger,
   max,
   objectProto,
   ownKeys,
+  put,
 } from './platform.js'
 import type { Rule } from './valueCheck.js'
 
@@ -72,12 +73,15 @@ const obeysCases: {
 export const obeys = (rule: Rule, value: unknown): boolean =>
   (obeysCases[rule._tag] as (rule: Rule, value: unknown) => boolean)(rule, value)
 
-// Effect reads a field named after a member of `Object.prototype` only as an own property.
-const prototypeKeys: ReadonlyArray<PropertyKey> = concat(ownKeys(objectProto), ['__proto__'])
+// Effect reads a field named after a member of `Object.prototype` only as an own property:
+// those names, as the keys of a record of no prototype, so asking one runs nothing inherited.
+const prototypeKeys: object = create(null)
+const names = concat(ownKeys(objectProto), ['__proto__'])
+for (let at = 0; at < names.length; at++) put(prototypeKeys, names[at]!, true)
 
 /** Whether `record` holds the field `name`, as Effect's parser asks. */
 export const holds = (record: object, name: PropertyKey): boolean =>
-  includes(prototypeKeys, name) ? hasOwn(record, name) : name in record
+  hasOwn(prototypeKeys, name) ? hasOwn(record, name) : name in record
 
 /** Whether `owner`'s own `key` is an enumerable data property, as a decoded value's present fields are. */
 export const isDataField = (owner: object, key: PropertyKey): boolean => {

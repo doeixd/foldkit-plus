@@ -49,6 +49,21 @@ export const put = (out: object, key: PropertyKey, value: unknown): void => {
 
 /** `value` put after the last element of `out`, an array a copy is building. */
 export const append = (out: Array<unknown>, value: unknown): void => put(out, out.length, value)
+
+const protoSet = Object.setPrototypeOf
+
+/**
+ * A list MetaKit fills for its own reading, never a copy nor a value it
+ * hands out: it has no prototype, so `add` assigns past its end and no
+ * setter a caller puts on `Array.prototype` or `Object.prototype` runs,
+ * at a fraction of `put`'s cost. Read it by index only.
+ */
+export const scratch = <A>(): Array<A> => protoSet([], null)
+
+/** `value` after the last element of `out`, a list `scratch` made. */
+export const add = <A>(out: Array<A>, value: A): void => {
+  out[out.length] = value
+}
 const WeakSetOf = WeakSet
 const weakHas = WeakSet.prototype.has
 const weakAdd = WeakSet.prototype.add
@@ -72,6 +87,24 @@ export const seen = (): Seen => {
   return freeze({
     has: (value: unknown) => apply(setHas, held, [value]),
     add: (value: unknown) => void apply(setAdd, held, [value]),
+  })
+}
+
+/** What a check records by a key of any kind, scalars included. */
+export interface Table<K, V> {
+  readonly get: (key: K) => V | undefined
+  readonly set: (key: K, value: V) => void
+}
+
+const MapOf = Map
+const mapGet = Map.prototype.get
+const mapSet = Map.prototype.set
+
+export const table = <K, V>(): Table<K, V> => {
+  const held = new MapOf<K, V>()
+  return freeze({
+    get: (key: K): V | undefined => apply(mapGet, held, [key]),
+    set: (key: K, value: V) => void apply(mapSet, held, [key, value]),
   })
 }
 
@@ -116,11 +149,11 @@ const dataOf = (step: object, key: PropertyKey): unknown => descriptorOf(step, k
 
 /** What a built-in iterator gives, by its `next` captured at load. */
 export const drained = (iterator: unknown, next: Function): Array<unknown> => {
-  const out: Array<unknown> = []
+  const out = scratch<unknown>()
   for (;;) {
     const step: unknown = apply(next, iterator, [])
     if (typeof step !== 'object' || step === null || dataOf(step, 'done') === true) return out
-    append(out, dataOf(step, 'value'))
+    add(out, dataOf(step, 'value'))
   }
 }
 
@@ -162,21 +195,28 @@ export function find<A>(list: ArrayLike<A>, test: (item: A) => boolean): A | und
 export const includes = <A>(list: ArrayLike<A>, value: unknown): boolean =>
   some(list, item => item === value)
 
-/** Each element of `list` through `f`, in a new array. */
-export const map = <A, B>(list: ArrayLike<A>, f: (item: A, at: number) => B): Array<B> => {
-  const out: Array<B> = []
-  for (let at = 0, length = list.length; at < length; at++) append(out, f(list[at]!, at))
+/** None, shared: what `map` and `filter` give where they keep nothing. */
+const EMPTY: ReadonlyArray<never> = freeze([])
+
+/** Each element of `list` through `f`, in a new list. */
+export const map = <A, B>(list: ArrayLike<A>, f: (item: A, at: number) => B): ReadonlyArray<B> => {
+  if (list.length === 0) return EMPTY
+  const out = scratch<B>()
+  for (let at = 0, length = list.length; at < length; at++) add(out, f(list[at]!, at))
   return out
 }
 
-/** The elements of `list` `test` holds of, in a new array. */
-export function filter<A, B extends A>(list: ArrayLike<A>, test: (item: A) => item is B): Array<B>
-export function filter<A>(list: ArrayLike<A>, test: (item: A) => boolean): Array<A>
-export function filter<A>(list: ArrayLike<A>, test: (item: A) => boolean): Array<A> {
-  const out: Array<A> = []
+/** The elements of `list` `test` holds of, in a new list. */
+export function filter<A, B extends A>(
+  list: ArrayLike<A>,
+  test: (item: A) => item is B,
+): ReadonlyArray<B>
+export function filter<A>(list: ArrayLike<A>, test: (item: A) => boolean): ReadonlyArray<A>
+export function filter<A>(list: ArrayLike<A>, test: (item: A) => boolean): ReadonlyArray<A> {
+  let out: Array<A> | undefined
   for (let at = 0, length = list.length; at < length; at++)
-    if (test(list[at]!)) append(out, list[at])
-  return out
+    if (test(list[at]!)) add((out ??= scratch<A>()), list[at]!)
+  return out ?? EMPTY
 }
 
 /** `first`, then the elements of `rest`, in a new array. */
@@ -205,7 +245,7 @@ const mapNext: Function = Object.getPrototypeOf(new Map().entries()).next
 export const setItems = (set: object): Array<unknown> => drained(apply(setValues, set, []), setNext)
 
 /** A `Map`'s entries in insertion order, each `[key, value]`, read by functions captured at load. */
-export const mapItems = (held: object): Array<readonly [unknown, unknown]> =>
+export const mapItems = (held: object): ReadonlyArray<readonly [unknown, unknown]> =>
   map(
     drained(apply(mapEntries, held, []), mapNext),
     entry =>

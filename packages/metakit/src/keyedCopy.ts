@@ -9,7 +9,7 @@ import { keyedDeclarations } from './keySelection.js'
 import { KeyedTable } from './keyedTable.js'
 import { readerOf } from './loweredTable.js'
 import { isRefusal } from './nodeOps.js'
-import { append, apply, every, find, map } from './platform.js'
+import { add, append, apply, every, find, map, scratch } from './platform.js'
 import { keyedListOf } from './pathSchema.js'
 import { type Copy, type Copying, priorAt, remember, settled, Stop } from './stateCopy.js'
 import { declarationsOf, flat, type KindCopy, type Nodes } from './stateCopyNodes.js'
@@ -65,17 +65,17 @@ export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): Kin
       }
     }
     if (!value.whole) return new Stop<Segment>([], undefined)
-    const lists: Array<SchemaAST.Arrays> = []
+    const lists = scratch<SchemaAST.Arrays>()
     const declarations = declarationsOf(nodes)
     for (let at = 0; at < declarations.length; at++) {
       const found = keyedListOf(declarations[at]!)
-      if (Option.isSome(found)) append(lists, found.value.list)
+      if (Option.isSome(found)) add(lists, found.value.list)
     }
     const rowGuide = (at: number, length: number): Nodes => {
-      const guides: Array<SchemaAST.AST> = []
+      const guides = scratch<SchemaAST.AST>()
       for (let each = 0; each < lists.length; each++) {
         const position = positionAst(lists[each]!, at, length)
-        if (Option.isSome(position)) append(guides, position.value)
+        if (Option.isSome(position)) add(guides, position.value)
       }
       return flat(guides)
     }

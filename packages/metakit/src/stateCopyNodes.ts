@@ -5,7 +5,7 @@
  * none carries none of their code.
  */
 import { SchemaAST } from 'effect'
-import { append, facts, filter, includes } from './platform.js'
+import { add, facts, filter, includes, scratch } from './platform.js'
 import type { Copy, Copying } from './stateCopy.js'
 import { unwrap } from './wholeCheckPath.js'
 
@@ -15,12 +15,12 @@ export type Nodes = ReadonlyArray<SchemaAST.AST>
 export const NONE: Nodes = []
 
 export const flat = (asts: ReadonlyArray<SchemaAST.AST>): Nodes => {
-  const out: Array<SchemaAST.AST> = []
+  const out = scratch<SchemaAST.AST>()
   const visit = (ast: SchemaAST.AST): void => {
     const node = unwrap(ast)
     if (SchemaAST.isUnion(node)) {
       for (let at = 0; at < node.types.length; at++) visit(node.types[at]!)
-    } else if (!includes(out, node)) append(out, node)
+    } else if (!includes(out, node)) add(out, node)
   }
   for (let at = 0; at < asts.length; at++) visit(asts[at]!)
   return out
