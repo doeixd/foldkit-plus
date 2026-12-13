@@ -568,6 +568,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ForeignRewritePolicy` | interface |
 | `LeftAlone` | interface |
 | `LeftAloneReason` | type |
+| `NullAs` | const, type |
 | `Part` | interface |
 | `PartialEnv` | type |
 | `PartialOptions` | interface |
@@ -581,6 +582,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Specialized` | interface |
 | `UnreadCheck` | interface |
 | `all` | const |
+| `andThen` | const |
 | `any` | const |
 | `assumptionCondition` | const |
 | `eval` | const |
@@ -603,6 +605,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `matchTagsExhaustive` | const |
 | `not` | const |
 | `opaque` | const |
+| `orElse` | const |
 | `reads` | const |
 | `refine` | const |
 | `refinementsOf` | const |
