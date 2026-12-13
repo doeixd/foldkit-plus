@@ -26,6 +26,7 @@ it('Transition.can refuses a guard that is not a boolean as the step does', () =
     Unwritable: () => undefined,
     Invalid: () => undefined,
     Unavailable: () => undefined,
+    Unobservable: () => undefined,
   })
   expect(refusal).toBeDefined()
 

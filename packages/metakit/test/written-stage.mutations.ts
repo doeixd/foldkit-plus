@@ -3,6 +3,8 @@ const oracle = ['packages/metakit/test/whole-check.test.ts']
 const stage = ['packages/metakit/test/written-stage.test.ts']
 const readers = ['packages/metakit/test/written-readers.test.ts']
 const sql = ['packages/metakit/test/sql-refusal-kept.test.ts']
+const observed = ['packages/metakit/test/observed-domain.test.ts']
+const domain = '../src/transitionObserveDomain.ts'
 
 export default [
   {
@@ -199,5 +201,45 @@ export default [
       },
     ],
     tests: readers,
+  },
+  {
+    name: 'the observed step publishes a value the wire cannot carry',
+    edits: [
+      {
+        file: '../src/transitionObserve.ts',
+        find: 'onSome: at => Result.fail(new Refused({ why: Why.Unobservable({ at }) })),',
+        replace: 'onSome: () => Result.succeed({ ...result, writes }),',
+      },
+    ],
+    tests: observed,
+  },
+  {
+    name: 'a bigint is taken as a JSON value',
+    edits: [
+      {
+        file: domain,
+        find: '    default:\n      return outside',
+        replace: '    default:\n      return Option.none()',
+      },
+    ],
+    tests: observed,
+  },
+  {
+    name: 'an object that is not plain data is taken',
+    edits: [
+      { file: domain, find: '  }\n  return outside\n}', replace: '  }\n  return Option.none()\n}' },
+    ],
+    tests: observed,
+  },
+  {
+    name: 'a keyed row outside the wire is named by its position',
+    edits: [
+      {
+        file: domain,
+        find: '        return below(Segment.Key({ key }), found)',
+        replace: '        return below(Segment.Index({ index: 0 }), found)',
+      },
+    ],
+    tests: observed,
   },
 ]

@@ -149,6 +149,7 @@ const guardRefusalOf = (why: Transition.Why) =>
     Unwritable: () => undefined,
     Invalid: () => undefined,
     Unavailable: () => undefined,
+    Unobservable: () => undefined,
   })
 
 const evalRefusalOf = (why: Transition.Why) =>
@@ -162,6 +163,7 @@ const evalRefusalOf = (why: Transition.Why) =>
     Unwritable: () => undefined,
     Invalid: () => undefined,
     Unavailable: () => undefined,
+    Unobservable: () => undefined,
   })
 
 const startState = box({ id: 'a', meta: { count: 2 } }, { id: 'b', meta: { count: 0 } })

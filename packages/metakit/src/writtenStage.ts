@@ -6,8 +6,9 @@
  */
 import { Option, Result } from 'effect'
 import * as Path from './path.js'
-import { isHeldList, readAt, rowAtSegment } from './pathStore.js'
+import { readAt } from './pathStore.js'
 import { Segment } from './storedPath.js'
+import { storedPlace } from './storedPlace.js'
 import { Origin, Refused, Why, whyOf } from './transitionStep.js'
 import type { WrittenStage } from './transitionShape.js'
 import type { WholeCheck } from './wholeCheck.js'
@@ -59,37 +60,6 @@ const ownedAt = (at: ReadonlyArray<string>, candidate: unknown): Option.Option<u
     )
   }
   return current
-}
-
-/** `target` as a stored path of `candidate`: a held list's row by its key, an array's element by its position. */
-const storedPlace = (candidate: unknown, target: ReadonlyArray<string>): ReadonlyArray<Segment> => {
-  const at: Array<Segment> = []
-  let current = candidate
-  for (const name of target) {
-    if (isHeldList(current)) {
-      const row = rowAtSegment(current, name)
-      const value = Option.getOrUndefined(row)
-      at.push(
-        Segment.Key({
-          key:
-            typeof value === 'object' && value !== null
-              ? (value as Record<string, unknown>)[current.keyField]
-              : name,
-        }),
-      )
-      current = value
-    } else if (Array.isArray(current)) {
-      at.push(Segment.Index({ index: Number(name) }))
-      current = current[Number(name)]
-    } else {
-      at.push(Segment.Field({ name }))
-      current =
-        typeof current === 'object' && current !== null
-          ? (current as Record<string, unknown>)[name]
-          : undefined
-    }
-  }
-  return at
 }
 
 /** A segment as a stored path compares it: a declared field and a runtime key of one name are one place. */

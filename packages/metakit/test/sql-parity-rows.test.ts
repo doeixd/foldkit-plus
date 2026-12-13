@@ -1359,6 +1359,7 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
                   Unwritable: () => 'other',
                   Invalid: () => 'other',
                   Unavailable: () => 'other',
+                  Unobservable: () => 'other',
                 }),
             }),
           )

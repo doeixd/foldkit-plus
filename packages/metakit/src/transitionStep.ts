@@ -51,6 +51,8 @@ export type Why = Data.TaggedEnum<{
   Invalid: { readonly origin: Origin; readonly at: ReadonlyArray<Segment> }
   /** A check the stage runs could not finish synchronously; `at` is the place it ran at (the root for `Input` and `Supplied`). */
   Unavailable: { readonly stage: CheckingStage; readonly at: ReadonlyArray<Segment> }
+  /** An observed step wrote a value at `at` an observed write cannot carry exactly (`Machine.stepObserved`). */
+  Unobservable: { readonly at: ReadonlyArray<Segment> }
 }>
 
 export const Why = Data.taggedEnum<Why>()
@@ -78,6 +80,8 @@ export class Refused extends Data.TaggedError('Refused')<{
       Invalid: ({ at }) => `the next state is not a value of its Schema at ${formatPlace(at)}`,
       Unavailable: ({ stage, at }) =>
         `a check of the ${checked[stage]} could not finish synchronously at ${formatPlace(at)}`,
+      Unobservable: ({ at }) =>
+        `the value written at ${formatPlace(at)} cannot be observed: an observed write carries JSON values, and keyed lists, sets and Options only where the state Schema declares them`,
     })
   }
 

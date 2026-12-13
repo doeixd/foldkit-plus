@@ -442,6 +442,7 @@ export const roles = {
   'storeCheck.ts': 'reader',
   // A stored place as a refusal names it: plain data the step and its readers share.
   'storedPath.ts': 'shared',
+  'storedPlace.ts': 'shared',
   'syntax.ts': 'reader',
   'syntaxDual.ts': 'value',
   'temporal.ts': 'reader',
@@ -461,6 +462,7 @@ export const roles = {
   'transitionLists.ts': 'value',
   'transitionMake.ts': 'value',
   'transitionObserve.ts': 'reader',
+  'transitionObserveDomain.ts': 'reader',
   'transitionObservePlan.ts': 'reader',
   'transitionObservePrepare.ts': 'reader',
   'transitionObserveReplay.ts': 'reader',

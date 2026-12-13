@@ -906,8 +906,9 @@ const writeLoaded = async () => {
 // also keeps the check itself (`wholeCheck`, `wholeCheckPath`) and the `Written` stage assembly
 // builds from it (`writtenStage`), which a loaded step leaves out, and a lowered step keeps the
 // runtime's form of it (`loweredWritten`, with the table test it reads in `loweredTable`).
+// The stage names a write's target as a stored path (`storedPlace`), as the observed step does.
 const stepping = ['loweredRules', 'storedPath']
-const wholeChecking = [...stepping, 'wholeCheck', 'wholeCheckPath', 'writtenStage']
+const wholeChecking = [...stepping, 'storedPlace', 'wholeCheck', 'wholeCheckPath', 'writtenStage']
 const loweredChecking = ['loweredRules', 'loweredTable', 'loweredWritten']
 
 const uses: Record<string, Use> = {

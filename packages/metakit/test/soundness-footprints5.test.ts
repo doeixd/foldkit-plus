@@ -259,6 +259,8 @@ const stepAsOutcome = <S, I, E, Sup>(
           return { ok: false, why: { _tag: 'Invalid', origin: w.origin, at: w.at } }
         case 'Unavailable':
           return { ok: false, why: { _tag: 'Unavailable', stage: w.stage, at: w.at } }
+        case 'Unobservable':
+          throw new Error('Transition.step observes nothing, so it refuses nothing as unobservable')
       }
     },
     onSuccess: ({ state: next, emitted }) => ({

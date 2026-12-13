@@ -196,6 +196,10 @@ const stepOutcome = (
         Unavailable: (): BundleOutcome => ({
           outsideProfile: 'a check could not finish synchronously',
         }),
+        // Only an observed step refuses so, and a bundle's step observes nothing.
+        Unobservable: (): BundleOutcome => ({
+          outsideProfile: 'a written value cannot be observed',
+        }),
       }),
   })
 }

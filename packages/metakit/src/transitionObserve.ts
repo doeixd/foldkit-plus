@@ -14,13 +14,17 @@ import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
+import type { Segment } from './storedPath.js'
+import { storedPlace } from './storedPlace.js'
 import {
   evaluateStep,
   Refused,
   type StepResult,
   type SuppliedArgs,
   type Transition,
+  Why,
 } from './transition.js'
+import { outsideWire } from './transitionObserveDomain.js'
 import { holdInterp, observedPlanOf, planAt, rowPlanOf } from './transitionObservePlan.js'
 import { normalizeChange, readMember, scalarKey } from './transitionObservePrepare.js'
 import { deleteAt, replayMembership, requireDefined } from './transitionObserveReplay.js'
@@ -180,7 +184,12 @@ const rewritesTarget = (target: ReadonlyArray<string>, node: Node.Node): boolean
   return false
 }
 
-/** Run one step and return the observed state writes when it succeeds. */
+/**
+ * Run one step and return the observed state writes when it succeeds. Where
+ * the transition keeps its state Schema, a written value an observed write
+ * cannot carry exactly refuses the step as `Unobservable`
+ * (`transitionObserveDomain.ts`), and no write is reported.
+ */
 export const stepObserved = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   state: NoInfer<State>,
@@ -191,31 +200,43 @@ export const stepObserved = <State, Input, Emit, Supplied>(
   Refused
 > => {
   const writes: Array<ObservedWrite> = []
+  const plan = Option.map(transition.stateSchema, observedPlanOf)
+  let unobservable: Option.Option<ReadonlyArray<Segment>> = Option.none()
   // A write's key is read against the state before the step, as every right-hand side is.
   const env = { state, input, supplied: args[0] ?? {} }
   const valueOf = (node: Node.Node): unknown => evalNode(node, env, args[1]?.foreign)
-  return Result.map(
-    evaluateStep(transition, state, input, args, (write, before, after) => {
-      const { target } = write
-      const afterSlot = Path.get(Path.make<unknown, unknown>(target), after)
-      if (Option.isNone(afterSlot)) {
-        writes.push({ kind: 'delete', path: target })
-        return
-      }
-      const beforeRaw = stored(target, before)
-      const latest = afterSlot.value
-      const prior = Path.readable(beforeRaw)
-      const next = Path.readable(latest)
-      const observed =
-        isHeldList(prior) && isHeldList(next) && rewritesTarget(target, write.value.node)
-          ? prior.structured?.observe(target, write.value.node, prior, next, valueOf)
-          : undefined
-      for (const change of observed ??
-        observeWrite(target, wayOf(write), prior, next, latest, valueOf)) {
-        writes.push(normalizeChange(change))
-      }
+  const stepped = evaluateStep(transition, state, input, args, (write, before, after) => {
+    const { target } = write
+    const afterSlot = Path.get(Path.make<unknown, unknown>(target), after)
+    if (Option.isNone(afterSlot)) {
+      writes.push({ kind: 'delete', path: target })
+      return
+    }
+    const latest = afterSlot.value
+    if (Option.isSome(plan) && Option.isNone(unobservable)) {
+      const at = plan.value === undefined ? undefined : planAt(plan.value, after, target)
+      unobservable = Option.map(outsideWire(latest, at), inner => [
+        ...storedPlace(after, target),
+        ...inner,
+      ])
+    }
+    const beforeRaw = stored(target, before)
+    const prior = Path.readable(beforeRaw)
+    const next = Path.readable(latest)
+    const observed =
+      isHeldList(prior) && isHeldList(next) && rewritesTarget(target, write.value.node)
+        ? prior.structured?.observe(target, write.value.node, prior, next, valueOf)
+        : undefined
+    for (const change of observed ??
+      observeWrite(target, wayOf(write), prior, next, latest, valueOf)) {
+      writes.push(normalizeChange(change))
+    }
+  })
+  return Result.flatMap(stepped, result =>
+    Option.match(unobservable, {
+      onNone: () => Result.succeed({ ...result, writes }),
+      onSome: at => Result.fail(new Refused({ why: Why.Unobservable({ at }) })),
     }),
-    result => ({ ...result, writes }),
   )
 }
 
