@@ -662,6 +662,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `FoldOperation` | interface |
 | `ForCombination` | type |
 | `ForEntry` | type |
 | `ForEnv` | type |
@@ -669,17 +670,24 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ForFieldsTypeId` | const |
 | `ForOrigin` | interface |
 | `ForOriginEntry` | interface |
+| `ForOriginSource` | const, type |
 | `ForRange` | interface |
 | `ForRangeTypeId` | const |
 | `ForSource` | type |
+| `ForTable` | interface |
+| `ForTableTypeId` | const |
+| `ForTuple` | type |
 | `any` | const |
 | `count` | const |
 | `every` | const |
 | `fields` | const |
 | `first` | const |
+| `fold` | const |
 | `originOf` | const |
 | `range` | const |
 | `sum` | const |
+| `table` | const |
+| `tuple` | const |
 
 ## `@doeixd/metakit/graph`
 
@@ -1362,6 +1370,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Match` | const, interface |
 | `MonotoneDirection` | type |
 | `Node` | type |
+| `NodePrinter` | interface |
+| `Note` | interface |
 | `Op` | interface |
 | `OpId` | type |
 | `Opaque` | const, interface |
@@ -1396,6 +1406,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `keyWithin` | const |
 | `mapPaths` | const |
 | `mapRows` | const |
+| `notes` | const |
 | `ownerOf` | const |
 | `prefix` | const |
 | `refusedForEquality` | const |

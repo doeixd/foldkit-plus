@@ -85,4 +85,11 @@ export type {
   RowsReader,
 } from './nodeTree.js'
 export { key, keyWithin } from './nodeKey.js'
-export { mapPaths, prefix, substitutePaths } from './nodePaths.js'
+export {
+  mapPaths,
+  notes,
+  prefix,
+  substitutePaths,
+  type NodePrinter,
+  type Note,
+} from './nodePaths.js'

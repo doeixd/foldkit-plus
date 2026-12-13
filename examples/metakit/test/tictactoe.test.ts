@@ -178,6 +178,12 @@ describe('tictactoe: reads and phase graph', () => {
     expect(diagram).toContain('Won --> Playing: Reset')
     expect(diagram).toContain('Drawn --> Playing: Reset')
   })
+
+  it('prints the win rule as one iteration over the lines', () => {
+    expect(Machine.diagram(TicTacToeMachine)).toContain(
+      'Playing --> Won: Play when ((arr.at(state.board, input.cell) == "empty") && For.any(lines, ({ each }) => For.every(each, ({ each: each2 }) => (arr.at(arr.with(state.board, input.cell, state.turn), each2) == state.turn))))',
+    )
+  })
 })
 
 describe('tictactoe: For.every agrees with Arr.every over the 9-cell board', () => {

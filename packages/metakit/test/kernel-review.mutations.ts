@@ -166,8 +166,8 @@ export default [
   edit(
     'Expr.show returns undefined for Lit(undefined)',
     'exprShow.ts',
-    "        : value === undefined\n          ? 'null'\n          : JSON.stringify(value),",
-    '        : JSON.stringify(value),',
+    "          : value === undefined\n            ? 'null'\n            : JSON.stringify(value),",
+    '          : JSON.stringify(value),',
     residualizeTests,
   ),
   // Cause 7: lawsSchema optionalKey, argsWithinSchemas own-null, rewriteForeign identity/idempotent result screen (R-H9, R-H10, R-H11, J-H5)

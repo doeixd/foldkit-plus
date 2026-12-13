@@ -1,20 +1,27 @@
 /**
  * Compile-time iteration over shapes known when the term is built: constant
- * tables, fixed `Schema.Tuple` expressions, literal integer ranges
- * (`For.range`), and `Schema.Struct` fields (`For.fields`).
+ * tables (named with `For.table`), fixed `Schema.Tuple` expressions, literal
+ * integer ranges (`For.range`), and `Schema.Struct` fields (`For.fields`).
  *
- * Every combination expands to ordinary primitive nodes (`bool.and`, `bool.or`,
- * `num.add`, `If`, `null.coalesce`) in a balanced tree, adding no node kind
- * and no operator. Build-time origins are kept in a side table outside
- * `Node.key`, hashes, and the codec.
+ * Every combination expands to ordinary nodes (`bool.and`, `bool.or`,
+ * `num.add`, `If`, `null.coalesce`, `arr.append`, a declared operation),
+ * adding no node kind and no operator. Where each expansion came from is kept
+ * in the side table of `forOrigin.ts`, outside `Node.key`, hashes and the codec.
  */
-import { Option, SchemaAST } from 'effect'
+import { Option, SchemaAST, type Schema } from 'effect'
 import { absenceOf } from '../absence.js'
 import { DEFAULT_LIMITS } from '../artifactLimits.js'
+import {
+  ForOriginSource,
+  recordOrigin,
+  type ForCombination,
+  type ForOriginEntry,
+} from '../forOrigin.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr, Read } from '../path.js'
 import * as ArrIndex from './arrIndex.js'
+import { appendOp } from './arrOps.js'
 import * as Bool from './bool.js'
 import {
   isExpr,
@@ -30,8 +37,24 @@ import { present } from '../schemaAdmits.js'
 import * as Opt from './optOps.js'
 import * as Num from './num.js'
 
+export {
+  ForOriginSource,
+  originOf,
+  type ForCombination,
+  type ForOrigin,
+  type ForOriginEntry,
+} from '../forOrigin.js'
+
 export const ForRangeTypeId: unique symbol = Symbol.for('metakit/ForRange')
 export const ForFieldsTypeId: unique symbol = Symbol.for('metakit/ForFields')
+export const ForTableTypeId: unique symbol = Symbol.for('metakit/ForTable')
+
+/** A constant table with the name the printer gives it, built by `For.table`. */
+export interface ForTable<T extends ReadonlyArray<unknown>> {
+  readonly [ForTableTypeId]: true
+  readonly name: string
+  readonly values: T
+}
 
 /** A static inclusive integer range `[start, end]` built by `For.range`. */
 export interface ForRange<Start extends number, End extends number> {
@@ -53,28 +76,6 @@ export interface ForFields<in Env, out A extends Readonly<Record<string, unknown
   }>
   readonly label: string
 }
-
-/** The combinations `For` expands. */
-export type ForCombination = 'every' | 'any' | 'count' | 'sum' | 'first'
-
-/** One expanded entry recorded in a `ForOrigin`. */
-export interface ForOriginEntry {
-  readonly key: string | number
-  readonly node: Node.Node
-}
-
-/** Build-time origin of a term expanded by `For` (documentation only, outside hashes and codec). */
-export interface ForOrigin {
-  readonly combination: ForCombination
-  readonly sourceLabel: string
-  readonly entries: ReadonlyArray<ForOriginEntry>
-}
-
-const origins = new WeakMap<Node.Node, ForOrigin>() // state: side table of build-time For origins keyed by expanded root node; documentation only, never part of Node.key, hashes, or codec
-
-/** The `For` origin recorded for `node`, if it was built by a `For` combination. */
-export const originOf = (node: Node.Node): Option.Option<ForOrigin> =>
-  Option.fromUndefinedOr(origins.get(node))
 
 /** Only a literal integer number; rejects widened `number`. */
 type LiteralInt<N extends number> = number extends N ? never : N
@@ -144,38 +145,40 @@ type FieldsEntries<Env, A> = {
 export type ForSource =
   | ForRange<number, number>
   | ForFields<never, Readonly<Record<string, unknown>>>
+  | ForTable<ReadonlyArray<unknown>>
   | ReadonlyArray<unknown>
   | Expr<never, ReadonlyArray<unknown> | null>
 
 /** Reject `Schema.Array` and `Schema.TupleWithRest` expressions at the type level. */
-type CheckSource<S> =
-  S extends ForRange<number, number>
+type CheckSource<S> = S extends ForRange<number, number> | ForTable<ReadonlyArray<unknown>>
+  ? S
+  : S extends ForFields<never, Readonly<Record<string, unknown>>>
     ? S
-    : S extends ForFields<never, Readonly<Record<string, unknown>>>
-      ? S
-      : S extends Expr<never, infer A>
-        ? NonNullable<A> extends ReadonlyArray<unknown>
-          ? number extends NonNullable<A>['length']
-            ? never
-            : S
-          : never
-        : S extends ReadonlyArray<unknown>
-          ? S
-          : never
+    : S extends Expr<never, infer A>
+      ? NonNullable<A> extends ReadonlyArray<unknown>
+        ? number extends NonNullable<A>['length']
+          ? never
+          : S
+        : never
+      : S extends ReadonlyArray<unknown>
+        ? S
+        : never
 
 /** The argument passed to a `For` body for each position of `S`. */
 export type ForEntry<S> =
   S extends ForRange<infer Start, infer End>
     ? BuildRange<Start, End>
-    : S extends ForFields<infer Env, infer A>
-      ? FieldsEntries<Env, A>
-      : S extends Expr<infer Env, infer A>
-        ? NonNullable<A> extends ReadonlyArray<unknown>
-          ? TupleExprEntries<Env, NonNullable<A>, null extends A ? null : never>
-          : never
-        : S extends ReadonlyArray<unknown>
-          ? ConstantEntries<S>
-          : never
+    : S extends ForTable<infer T>
+      ? ConstantEntries<T>
+      : S extends ForFields<infer Env, infer A>
+        ? FieldsEntries<Env, A>
+        : S extends Expr<infer Env, infer A>
+          ? NonNullable<A> extends ReadonlyArray<unknown>
+            ? TupleExprEntries<Env, NonNullable<A>, null extends A ? null : never>
+            : never
+          : S extends ReadonlyArray<unknown>
+            ? ConstantEntries<S>
+            : never
 
 /** The environment required by iterating `S`. */
 export type ForEnv<S> =
@@ -214,10 +217,14 @@ const isForFields = (
 ): value is ForFields<unknown, Readonly<Record<string, unknown>>> =>
   typeof value === 'object' && value !== null && ForFieldsTypeId in value
 
+const isForTable = (value: unknown): value is ForTable<ReadonlyArray<unknown>> =>
+  typeof value === 'object' && value !== null && ForTableTypeId in value
+
 /**
  * Static inclusive integer range `[start, end]`, matching Effect's
  * `Array.range`. Both bounds must be literal safe integers with `start <= end`
- * and length within the node limit.
+ * and length within the node limit. A computed end makes a list whose length
+ * is data: fold it with `Arr`'s folds.
  */
 export const range = <const Start extends number, const End extends number>(
   start: Start & LiteralInt<Start>,
@@ -225,7 +232,7 @@ export const range = <const Start extends number, const End extends number>(
 ): ForRange<Start, End> => {
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
     throw new Error(
-      `[metakit] For.range: start (${start}) and end (${end}) must be literal safe integers`,
+      `[metakit] For.range: start (${String(start)}) and end (${String(end)}) must be literal safe integers; a range with a computed end is a list whose length is data, so fold it with Arr.every / Arr.any`,
     )
   }
   if (start > end) {
@@ -238,6 +245,19 @@ export const range = <const Start extends number, const End extends number>(
     )
   }
   return Object.freeze({ [ForRangeTypeId]: true as const, start, end })
+}
+
+/**
+ * A constant table with a name: `For.any(For.table('lines', LINES), …)`
+ * iterates `LINES` as a bare table does, and `Expr.show` prints the iteration
+ * as one over `lines`. The name is documentation only, outside every hash.
+ */
+export const table = <const T extends ReadonlyArray<unknown>>(
+  name: string,
+  values: T,
+): ForTable<T> => {
+  if (name.trim().length === 0) throw new Error('[metakit] For.table: the name must not be empty')
+  return Object.freeze({ [ForTableTypeId]: true as const, name, values })
 }
 
 /**
@@ -286,26 +306,63 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
 }
 
 interface ResolvedSource {
+  /** The source's text in a message. */
   readonly label: string
-  readonly items: ReadonlyArray<{ readonly key: string | number; readonly arg: unknown }>
+  readonly source: ForOriginSource
+  readonly items: ReadonlyArray<Item>
   readonly nullableSource: Option.Option<Node.Node>
+}
+
+/** One position: its key, the `each` the body is given, and the body's whole argument. */
+interface Item {
+  readonly key: string | number
+  readonly each: unknown
+  readonly arg: unknown
+}
+
+/** A constant table's positions, refused before any body runs where it has more than a term's greatest number of nodes. */
+const tableItems = (
+  values: ReadonlyArray<unknown>,
+  label: string,
+  combination: ForCombination,
+): ResolvedSource['items'] => {
+  if (values.length > DEFAULT_LIMITS.maxNodes) {
+    throw new Error(
+      `[metakit] For.${combination}: ${label} has ${values.length} elements, exceeding the ${DEFAULT_LIMITS.maxNodes}-node limit`,
+    )
+  }
+  return values.map((each, index) => ({ key: index, each, arg: { each, index } }))
 }
 
 const resolveSource = (source: unknown, combination: ForCombination): ResolvedSource => {
   if (isForRange(source)) {
-    const items: Array<{ readonly key: number; readonly arg: unknown }> = []
+    const items: Array<Item> = []
     for (let value = source.start, index = 0; value <= source.end; value++, index++) {
-      items.push({ key: index, arg: { each: value, index } })
+      items.push({ key: index, each: value, arg: { each: value, index } })
     }
-    return { label: `range(${source.start}..${source.end})`, items, nullableSource: Option.none() }
+    return {
+      label: `range(${source.start}..${source.end})`,
+      source: ForOriginSource.Range({ start: source.start, end: source.end }),
+      items,
+      nullableSource: Option.none(),
+    }
   }
   if (isForFields(source)) {
     return {
       label: source.label,
-      items: source.entries.map(({ name, each }) => ({
-        key: name,
-        arg: { name, each },
-      })),
+      source: ForOriginSource.Fields({ of: source.path.node }),
+      items: source.entries.map(({ name, each }) => ({ key: name, each, arg: { name, each } })),
+      nullableSource: Option.none(),
+    }
+  }
+  if (isForTable(source)) {
+    return {
+      label: source.name,
+      source: ForOriginSource.Table({
+        name: Option.some(source.name),
+        of: Node.Lit({ value: source.values }),
+      }),
+      items: tableItems(source.values, source.name, combination),
       nullableSource: Option.none(),
     }
   }
@@ -329,32 +386,30 @@ const resolveSource = (source: unknown, combination: ForCombination): ResolvedSo
         `[metakit] For.${combination}: "${Path.format(node.segments)}" is a variable-length list or tuple with rest; use Arr.every / Arr.any instead`,
       )
     }
-    const items: Array<{ readonly key: number; readonly arg: unknown }> = []
+    const items: Array<Item> = []
     for (let index = 0; index < tupleAst.elements.length; index++) {
       // cast: source is verified to be a tuple Path of length tupleAst.elements.length
       const each = ArrIndex.at(source as Expr<never, ReadonlyArray<unknown>>, index as never)
-      items.push({ key: index, arg: { each, index } })
+      items.push({ key: index, each, arg: { each, index } })
     }
     return {
       label: Path.format(node.segments),
+      source: ForOriginSource.Tuple({ of: node }),
       items,
       nullableSource: absenceOf(node.ast.value).mayBeAbsent ? Option.some(node) : Option.none(),
     }
   }
   if (Array.isArray(source)) {
-    if (source.length > DEFAULT_LIMITS.maxNodes) {
-      throw new Error(
-        `[metakit] For.${combination}: table(${source.length}) has ${source.length} elements, exceeding the ${DEFAULT_LIMITS.maxNodes}-node limit`,
-      )
-    }
+    const label = `table(${source.length})`
     return {
-      label: `table(${source.length})`,
-      items: source.map((each, index) => ({ key: index, arg: { each, index } })),
+      label,
+      source: ForOriginSource.Table({ name: Option.none(), of: Node.Lit({ value: source }) }),
+      items: tableItems(source, label, combination),
       nullableSource: Option.none(),
     }
   }
   throw new Error(
-    `[metakit] For.${combination}: unsupported source; expected a constant array, a fixed Schema.Tuple path, For.range, or For.fields`,
+    `[metakit] For.${combination}: unsupported source; expected a constant array, For.table, a fixed Schema.Tuple path, For.range, or For.fields`,
   )
 }
 
@@ -391,7 +446,7 @@ const countNodesBounded = (root: Node.Node, limit: number): number => {
 }
 
 /** Balance binary `op` over `nodes` preserving leaf order, matching `Expr.all` / `Expr.any`. */
-const balanced = (op: Node.Op, empty: unknown, nodes: ReadonlyArray<Node.Node>): Node.Node => {
+const balanced = (op: Node.AnyOp, empty: unknown, nodes: ReadonlyArray<Node.Node>): Node.Node => {
   if (nodes.length === 0) return Node.Lit({ value: empty })
   const join = (from: number, until: number): Node.Node => {
     if (until - from === 1) return nodes[from]!
@@ -405,17 +460,21 @@ const expand = (
   combination: ForCombination,
   source: unknown,
   body: (entry: unknown) => ExprInput<never, unknown>,
-  combine: (nodes: ReadonlyArray<Node.Node>) => Node.Node,
+  combine: (nodes: ReadonlyArray<Node.Node>, label: string) => Node.Node,
+  operation: Option.Option<Node.ForeignOp> = Option.none(),
 ): Node.Node => {
   const resolved = resolveSource(source, combination)
   const entries: Array<ForOriginEntry> = []
   const nodes: Array<Node.Node> = []
   for (const item of resolved.items) {
     const node = toNode(body(item.arg))
-    entries.push({ key: item.key, node })
+    // A table's element is passed as written, so it may be no term; as a
+    // literal node it is only compared by the printer, never evaluated or encoded.
+    const each = isExpr(item.each) ? item.each.node : Node.Lit({ value: item.each })
+    entries.push({ key: item.key, each, node })
     nodes.push(node)
   }
-  const combined = combine(nodes)
+  const combined = combine(nodes, resolved.label)
   const guarded = Option.match(resolved.nullableSource, {
     onNone: () => combined,
     onSome: sourceNode =>
@@ -440,9 +499,10 @@ const expand = (
     nodes.length === 1 && guarded === nodes[0]
       ? Object.assign(Object.create(Object.getPrototypeOf(guarded)), guarded)
       : guarded
-  origins.set(root, {
+  recordOrigin(root, {
     combination,
-    sourceLabel: resolved.label,
+    operation,
+    source: resolved.source,
     entries: Object.freeze(entries),
   })
   return root
@@ -512,3 +572,98 @@ export const first = <const S extends ForSource, R extends ExprInput<never, unkn
       balanced(Opt.coalesceOp, null, nodes),
     ),
   )
+
+/**
+ * A tuple of `U` as long as `I`'s literal indexes count, or a list of `U`
+ * where the positions are not counted in the type (a struct's fields).
+ */
+type Positions<U, I, Acc extends ReadonlyArray<unknown> = readonly []> = number extends I
+  ? ReadonlyArray<U>
+  : Acc['length'] extends I
+    ? Positions<U, I, readonly [...Acc, U]>
+    : Acc
+
+/** What `For.tuple` over `S` gives when its body gives `U`. */
+export type ForTuple<S, U> = [ForEntry<S>] extends [{ readonly index: number }]
+  ? Positions<U, ForEntry<S>['index']>
+  : ReadonlyArray<U>
+
+/**
+ * The body's results collected into a list, one element per position in the
+ * source's order: `arr.append` of each onto the empty list. Typed as a tuple
+ * of the union of the results, as long as the source, since one callback has
+ * one return type. A refused result refuses the whole; a null one is held.
+ */
+export const tuple = <const S extends ForSource, R extends ExprInput<never, unknown>>(
+  source: S & CheckSource<S>,
+  body: (entry: ForEntry<S>) => R,
+): Expr<ForEnv<S> & BodyEnv<R>, ForTuple<S, ValueOfInput<R>> | SourceNull<S>> =>
+  wrap(
+    expand(
+      'tuple',
+      source,
+      body as (entry: unknown) => ExprInput<never, unknown>,
+      (nodes, label) => {
+        // A chain of appends is one deeper per position, and the codec holds a term to its depth.
+        if (nodes.length >= DEFAULT_LIMITS.maxDepth) {
+          throw new Error(
+            `[metakit] For.tuple: ${label} has ${nodes.length} positions, past the ${DEFAULT_LIMITS.maxDepth - 1} a term ${DEFAULT_LIMITS.maxDepth} deep can collect`,
+          )
+        }
+        return nodes.reduce<Node.Node>(
+          (list, node) => Node.Call({ op: appendOp, args: [list, node] }),
+          Node.Lit({ value: [] }),
+        )
+      },
+    ),
+  )
+
+/** A declared operation `For.fold` combines with: two arguments, associative, with an identity on both sides. */
+export interface FoldOperation {
+  readonly descriptor: Node.ForeignOp & {
+    readonly args: readonly [Schema.Top, Schema.Top]
+    readonly result: Schema.Top
+    readonly claims: {
+      readonly associative: true | { readonly unlessRefused: true }
+      readonly identity: { readonly value: unknown; readonly side: 'both' }
+    }
+  }
+}
+
+/**
+ * The body's results combined by `operation`, a declared operation of two
+ * arguments that claims to be associative and an identity on both sides: the
+ * identity over no position, and otherwise `operation` balanced over the
+ * results in the source's order, so no grouping changes the answer. As every
+ * call, it is strict: a refused result refuses the whole. Throws where the
+ * operation states neither claim.
+ */
+export const fold = <
+  const S extends ForSource,
+  O extends FoldOperation,
+  R extends ExprInput<never, Schema.Schema.Type<O['descriptor']['result']> | null>,
+>(
+  source: S & CheckSource<S>,
+  operation: O,
+  body: (entry: ForEntry<S>) => R,
+): Expr<
+  ForEnv<S> & BodyEnv<R>,
+  Schema.Schema.Type<O['descriptor']['result']> | NullOf<R> | SourceNull<S>
+> => {
+  const op: Node.ForeignOp = operation.descriptor
+  const { associative, identity } = op.claims
+  if (op.args?.length !== 2 || associative === undefined || identity?.side !== 'both') {
+    throw new Error(
+      `[metakit] For.fold: "${Node.foreignName(op)}" must claim associative and an identity on both sides: the identity is the answer over no position, and associativity makes the answer the same however the positions are grouped`,
+    )
+  }
+  return wrap(
+    expand(
+      'fold',
+      source,
+      body as (entry: unknown) => ExprInput<never, unknown>,
+      nodes => balanced(op, identity.value, nodes),
+      Option.some(op),
+    ),
+  )
+}

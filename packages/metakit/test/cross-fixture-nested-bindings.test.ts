@@ -100,10 +100,10 @@ describe('nested folds are answered as the reference answers them', () => {
     expectJsAgrees(terms[name].expr, compiled.success, samples)
   })
 
-  // Finding: `Expr.show` writes every fold's element as `element`, so two folds
-  // that read different elements print the same text while evaluating differently.
-  it.fails('prints a read of the outer element apart from a read of the inner one', () => {
-    expect(Expr.show(crossKeys)).not.toBe(Expr.show(selfKeys))
+  // A fold's element is named by its depth, so the two folds print apart as they evaluate apart.
+  it('prints a read of the outer element apart from a read of the inner one', () => {
+    expect(Expr.show(crossKeys)).toBe('any(xs where any(ys where (element.k == element2.k)))')
+    expect(Expr.show(selfKeys)).toBe('any(xs where any(ys where (element.k == element.k)))')
   })
 })
 

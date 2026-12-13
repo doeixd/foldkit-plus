@@ -15,11 +15,37 @@ import {
 } from './nodeTree.js'
 
 /**
+ * The printer's view of a node, handed to a `Note` by `Expr.show`: the
+ * subterms it prints, and the node's text with its `k`th subterm as `part(k)`.
+ */
+export interface NodePrinter {
+  readonly parts: (node: Node) => ReadonlyArray<Node>
+  readonly showWith: (node: Node, part: (k: number) => string) => string
+}
+
+/**
+ * Documentation kept beside a term (the iteration a `For` expanded), outside
+ * `Node.key`, every hash and the codec. Its owner writes it to `notes`; the
+ * note says how it moves through a rewrite of reads and how it prints, so
+ * neither this module nor the printer holds its code, and a page that writes
+ * no note ships none.
+ */
+export interface Note {
+  /** The note for the node `rewrite` made of the one this note is on. */
+  readonly moved: (rewrite: (node: Node) => Node) => Note
+  /** The text of `node`, which this note is on. */
+  readonly show: (node: Node, printer: NodePrinter) => string
+}
+
+export const notes = new WeakMap<Node, Note>() // state: each noted node's documentation, weakly held; never part of Node.key, a hash or the codec
+
+/**
  * One rewrite of a term's reads: `free` gives the node for each read of the
  * environment and `opaque` the node for each opaque term; a bound read names
  * its binder, not a scope, so it is left as it is. The function
  * returned visits a node object once across all its calls and gives one node
- * for it, so a subterm shared in its input is shared in its output.
+ * for it, so a subterm shared in its input is shared in its output, and a
+ * noted node's note moves to the node it gives (`notes`).
  * Its memo is its own: two rewrites never share one.
  */
 export const rewriteReads = (
@@ -54,6 +80,8 @@ export const rewriteReads = (
             }),
           )
     memo.set(current, moved)
+    const note = notes.get(current)
+    if (note !== undefined && !notes.has(moved)) notes.set(moved, note.moved(visit))
     return moved
   }
   return visit

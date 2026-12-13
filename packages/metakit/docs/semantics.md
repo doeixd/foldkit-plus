@@ -145,6 +145,16 @@ Evaluation here is the reference evaluator: `Expr.evalResult` returns a refusal 
 - Both operands are `boolean | null`; a number or text operand is a type error. A null `right` is the result where it is read, and the result type has null where it may be.
 - Every reader answers as `If` does: evaluation, the interpreter, `Compile`, SQL (`CASE WHEN`) and the solver (`ite`).
 
+### Iteration known when the term is built: `For`
+
+`For` runs its body once per position of a shape the author can count in the source (a constant table, a fixed `Schema.Tuple`, `For.range` of two literal integers, the fields of a struct through `For.fields`) while the term is built, and combines the bodies with the ordinary operators. It adds no node kind: every reader sees the expansion, which is the term an author would write by hand, with the same key and hash.
+
+- `For.every` is the conjunction of the bodies by `bool.and` (`true` over none), `For.any` the disjunction by `bool.or` (`false`), `For.count` a sum of `If(body, 1, 0)`, `For.sum` a sum by `num.add` (`0`), `For.first` the first non-null body by `null.coalesce` (`null`), `For.tuple` the bodies appended in order to the empty list, and `For.fold(source, operation, body)` the bodies combined by an operation that claims associativity and an identity on both sides (its identity over none). Each combination is balanced, in the source's order.
+- Over a tuple that may be null, the result is null where the tuple is.
+- **Against the folds.** `Arr.every` and `Arr.any` settle past a refused element and count a null test as not passing (§1; "Each node kind" above); `For.every` and `For.any` are strict and three-valued, as `bool.and` and `bool.or` are. The two therefore give the same answer wherever no body can refuse (the kernel's `cannotRefuse` fact) and no body is null, and may part elsewhere: `For.every` refuses where one body refuses and another is false, and is null where a body is null and none is false, where `Arr.every` is `false` in both. Use `For` for a shape you can count in the source, a fold for a list whose length is data.
+- A source whose length is data (a `Schema.Array`, a tuple's rest, a range with a computed end) is a type error and a throw where the term is built, naming the fold to use. An expansion past K7's bound on nodes throws naming the source.
+- Where the expansion came from (the source, the combination, the operation and each position's term) is kept beside the term, outside `Node.key`, every hash, the codec and a bundle. `Expr.show` and the texts built from it print the term as the iteration; `rewriteReads` carries it to the term it returns, and any other pass that rebuilds the term drops it, so the printer shows the expansion, which is still true.
+
 ### Scope: what a reference refers to
 
 A binder gives a value a name inside part of a term. The calculus has one: a fold binds each element in turn for its body, and so does a list write that takes a body (`Transition.removeWhere`, `Transition.patchWhere`). A function (`Fn.make`) binds nothing when a term is read: calling it substitutes the arguments into its body where the call is built.

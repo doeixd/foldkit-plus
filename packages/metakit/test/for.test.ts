@@ -108,14 +108,18 @@ describe('For compile-time iteration', () => {
       expect(Option.isSome(origin)).toBe(true)
       if (Option.isSome(origin)) {
         expect(origin.value.combination).toBe('any')
-        expect(origin.value.sourceLabel).toBe('table(8)')
+        expect(origin.value.source).toEqual(
+          For.ForOriginSource.Table({ name: Option.none(), of: Node.Lit({ value: LINES }) }),
+        )
         expect(origin.value.entries).toHaveLength(8)
         expect(origin.value.entries[0]!.key).toBe(0)
         const innerOrigin = For.originOf(origin.value.entries[0]!.node)
         expect(Option.isSome(innerOrigin)).toBe(true)
         if (Option.isSome(innerOrigin)) {
           expect(innerOrigin.value.combination).toBe('every')
-          expect(innerOrigin.value.sourceLabel).toBe('table(3)')
+          expect(innerOrigin.value.source).toEqual(
+            For.ForOriginSource.Table({ name: Option.none(), of: Node.Lit({ value: LINES[0] }) }),
+          )
           expect(innerOrigin.value.entries).toHaveLength(3)
         }
       }
@@ -132,7 +136,7 @@ describe('For compile-time iteration', () => {
       expect(Option.isSome(origin)).toBe(true)
       if (Option.isSome(origin)) {
         expect(origin.value.combination).toBe('every')
-        expect(origin.value.sourceLabel).toBe('board')
+        expect(origin.value.source).toEqual(For.ForOriginSource.Tuple({ of: state.board.node }))
         expect(origin.value.entries).toHaveLength(9)
       }
     })
@@ -173,7 +177,7 @@ describe('For compile-time iteration', () => {
       const origin = For.originOf(anyXInFirstRow.node)
       expect(Option.isSome(origin)).toBe(true)
       if (Option.isSome(origin)) {
-        expect(origin.value.sourceLabel).toBe('range(0..2)')
+        expect(origin.value.source).toEqual(For.ForOriginSource.Range({ start: 0, end: 2 }))
         expect(origin.value.entries.map(e => e.key)).toEqual([0, 1, 2])
       }
     })
@@ -247,7 +251,7 @@ describe('For compile-time iteration', () => {
       expect(Option.isSome(origin)).toBe(true)
       if (Option.isSome(origin)) {
         expect(origin.value.combination).toBe('sum')
-        expect(origin.value.sourceLabel).toBe('fields($)')
+        expect(origin.value.source).toEqual(For.ForOriginSource.Fields({ of: vec.node }))
         expect(origin.value.entries.map(e => e.key)).toEqual(['x', 'y', 'z'])
       }
 
@@ -350,7 +354,15 @@ describe('For compile-time iteration', () => {
       ).toThrow(/range\(0\.\.599\).*2048/)
 
       const hugeTable = Array.from({ length: 2100 }, (_, i) => i)
-      expect(() => For.every(hugeTable, () => true)).toThrow(/table\(2100\).*2048/)
+      let calls = 0
+      expect(() =>
+        For.every(hugeTable, () => {
+          calls++
+          return true
+        }),
+      ).toThrow(/table\(2100\).*2048/)
+      // Refused from the table's length, before any body is built.
+      expect(calls).toBe(0)
 
       // Sanity: a small range with state works
       expect(

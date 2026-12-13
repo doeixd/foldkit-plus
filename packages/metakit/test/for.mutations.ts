@@ -3,6 +3,8 @@
  * `pnpm mutate packages/metakit/test/for.mutations.ts`.
  */
 const tests = ['packages/metakit/test/for.test.ts']
+const foldTests = ['packages/metakit/test/for-fold.test.ts']
+const showTests = ['packages/metakit/test/for-show.test.ts']
 
 export default [
   {
@@ -88,8 +90,8 @@ export default [
     edits: [
       {
         file: '../src/ops/for.ts',
-        find: '  origins.set(root, {',
-        replace: '  if (false) origins.set(root, {',
+        find: '  recordOrigin(root, {',
+        replace: '  if (false) recordOrigin(root, {',
       },
     ],
     tests,
@@ -159,5 +161,148 @@ export default [
       },
     ],
     tests,
+  },
+  {
+    name: 'a constant table past the node bound runs the body before refusing',
+    edits: [
+      {
+        file: '../src/ops/for.ts',
+        find: '  if (values.length > DEFAULT_LIMITS.maxNodes) {',
+        replace: '  if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'For.table accepts an empty name',
+    edits: [
+      {
+        file: '../src/ops/for.ts',
+        find: "  if (name.trim().length === 0) throw new Error('[metakit] For.table: the name must not be empty')",
+        replace: '',
+      },
+    ],
+    tests: foldTests,
+  },
+  {
+    name: 'For.tuple collects past the depth a term may hold',
+    edits: [
+      {
+        file: '../src/ops/for.ts',
+        find: '        if (nodes.length >= DEFAULT_LIMITS.maxDepth) {',
+        replace: '        if (nodes.length > DEFAULT_LIMITS.maxDepth) {',
+      },
+    ],
+    tests: foldTests,
+  },
+  {
+    name: 'For.tuple collects the bodies in reverse',
+    edits: [
+      {
+        file: '../src/ops/for.ts',
+        find: '        return nodes.reduce<Node.Node>(',
+        replace: '        return [...nodes].reverse().reduce<Node.Node>(',
+      },
+    ],
+    tests: foldTests,
+  },
+  {
+    name: 'For.fold accepts a one-sided identity',
+    edits: [
+      {
+        file: '../src/ops/for.ts',
+        find: " || identity?.side !== 'both') {",
+        replace: ' || identity === undefined) {',
+      },
+    ],
+    tests: foldTests,
+  },
+  {
+    name: 'For.fold over no position gives null, not the identity',
+    edits: [
+      {
+        file: '../src/ops/for.ts',
+        find: 'nodes => balanced(op, identity.value, nodes),',
+        replace: 'nodes => balanced(op, null, nodes),',
+      },
+    ],
+    tests: foldTests,
+  },
+  {
+    name: 'rewriteReads drops the origin',
+    edits: [
+      {
+        file: '../src/nodePaths.ts',
+        find: '    if (note !== undefined && !notes.has(moved)) notes.set(moved, note.moved(visit))\n',
+        replace: '',
+      },
+    ],
+    tests: showTests,
+  },
+  {
+    name: 'the printer ignores the notes',
+    edits: [
+      {
+        file: '../src/exprShow.ts',
+        find: '    if (note !== undefined) return note.show(current, printer)\n',
+        replace: '',
+      },
+    ],
+    tests: showTests,
+  },
+  {
+    name: 'the printer names every fold element alike',
+    edits: [
+      {
+        file: '../src/exprShow.ts',
+        find: "names.set(rows.binder, depth === 1 ? 'element' : `element${depth}`)",
+        replace: "names.set(rows.binder, 'element')",
+      },
+    ],
+    tests: showTests,
+  },
+  {
+    name: 'the printer keeps counting depth past a fold',
+    edits: [
+      {
+        file: '../src/exprShow.ts',
+        find: '        depth--\n',
+        replace: '',
+      },
+    ],
+    tests: showTests,
+  },
+  {
+    name: 'the printer never names a difference by the index',
+    edits: [
+      {
+        file: '../src/forOrigin.ts',
+        find: '        return named(keyBinding(first.scope[depth]!))',
+        replace: '        return Option.none()',
+      },
+    ],
+    tests: showTests,
+  },
+  {
+    name: 'the printer names each depth alike',
+    edits: [
+      {
+        file: '../src/forOrigin.ts',
+        find: '  depth === 0 ? binding : `${binding}${depth + 1}`',
+        replace: '  binding',
+      },
+    ],
+    tests: showTests,
+  },
+  {
+    name: 'the printer ignores the source of an iteration',
+    edits: [
+      {
+        file: '../src/forOrigin.ts',
+        find: '    if (Option.isSome(label) && terms.value.every(other => sameTerm(other, term!))) return label',
+        replace: '    if (Option.isSome(label)) return label',
+      },
+    ],
+    tests: showTests,
   },
 ]

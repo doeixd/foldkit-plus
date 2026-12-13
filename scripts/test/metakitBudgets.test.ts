@@ -101,7 +101,8 @@ const ceilings: Record<string, number> = {
   // machine core fixes (`20a4cce95`..`cdd8bb7d1`), and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 86,730 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`), expr3 H1-H15 (`a72d5d4d5`, `35c0d0e61`, `54efa718f`),
   // footprint4 (`258ccbb3a`..`9a57ab6db`), and fact-backed specialization (`50f1ded1a`).
-  '.': 89400,
+  // 91,235 on 2026-12-12, plus 1%: `For.tuple`, `For.fold`, `For.table` and the printer of a `For` (`forOrigin`, W12 item 35).
+  '.': 92200,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -114,7 +115,8 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 50,399.
   // 55,730 on 2026-12-07, plus 3%: prover soundness H1-H16 (`89f3862d7`..`c7adb5e3d`, `e59174043`),
   // expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
-  './abstract': 57500,
+  // 2026-12-12: +53, `Expr.show` reads a term's note and names a nested fold's element (W12 item 35).
+  './abstract': 57700,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
@@ -475,7 +477,8 @@ const ceilings: Record<string, number> = {
   // 43,874 on 2026-12-06, plus 3%: `604e5ceb4` (`guardExplainRedact`/`guardExplainReadings` Schema-guided redaction;
   // pages that step or judge keep none of it) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
   // 48,137 on 2026-12-07, plus 3%: `ops/factQuery` (`50f1ded1a`) and expr3 soundness fixes (`a72d5d4d5`, `35c0d0e61`, `76a8ee9bb`).
-  './expr': 49600,
+  // 2026-12-12: +327, `Expr.show` reads a term's note and names a nested fold's element (W12 item 35).
+  './expr': 50100,
   // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
   // given a built definition steps with no Schema (W12 item 41 i).
@@ -522,13 +525,16 @@ const ceilings: Record<string, number> = {
   // 41,460 on 2026-12-06: residualize/judge reader-review soundness fixes in `ops/kind` and `ops/partialRows`.
   // 42,251 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 45,890 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/arr*`/`ops/folds` (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
-  './arr': 47300,
+  // 2026-12-12: +33, `Expr.show` reads a term's note and names a nested fold's element (W12 item 35).
+  './arr': 47500,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 21,044 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/folds` (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
   // 21,734 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
-  './for': 22400,
+  // 23,688 on 2026-12-12, plus 2%: `For.tuple`, `For.fold`, `For.table`, and the origin with its printer,
+  // which ships only with `For` (`forOrigin`, W12 item 35).
+  './for': 24200,
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
   './rec': 36300,

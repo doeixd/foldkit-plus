@@ -156,6 +156,8 @@ export const roles = {
   'footprint.ts': 'value',
   'footprintRoot.ts': 'value',
   'footprintWalk.ts': 'value',
+  // Where a term `For` expanded came from: documentation the builder writes beside the term.
+  'forOrigin.ts': 'value',
   'graph.ts': 'reader',
   'graph/match.ts': 'reader',
   'graph/prune.ts': 'reader',

@@ -6,7 +6,10 @@
  */
 import { Schema } from 'effect'
 import { describe, expectTypeOf, it } from 'vitest'
+import * as Fn from '../src/fn.js'
+import * as Operation from '../src/operation.js'
 import * as Arr from '../src/ops/arr.js'
+import * as Bool from '../src/ops/bool.js'
 import * as Eq from '../src/ops/eq.js'
 import * as For from '../src/ops/for.js'
 import * as Num from '../src/ops/num.js'
@@ -89,6 +92,48 @@ describe('For type inference', () => {
     expectTypeOf(firstWin).toEqualTypeOf<
       Expr.Expr<Schema.Schema.Type<typeof Game>, 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | null>
     >()
+  })
+
+  it('types For.tuple as a tuple of the body results as long as the source', () => {
+    const state = Path.from(Game)
+    const taken = For.tuple(state.board, ({ each }) => Bool.not(Eq.is(each, 'empty')))
+    expectTypeOf(taken).toEqualTypeOf<
+      Expr.Expr<
+        Schema.Schema.Type<typeof Game>,
+        readonly [boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean]
+      >
+    >()
+    const mixed = For.tuple(For.range(0, 1), ({ index }) => (index === 0 ? 'a' : 1))
+    expectTypeOf(mixed).toEqualTypeOf<Expr.Expr<unknown, readonly ['a' | 1, 'a' | 1]>>()
+    const Point = Schema.Struct({ x: Schema.Int, y: Schema.Int })
+    const named = For.tuple(For.fields(Path.from(Point)), ({ each }) => each)
+    expectTypeOf(named).toEqualTypeOf<Expr.Expr<typeof Point.Type, ReadonlyArray<number>>>()
+  })
+
+  it('types For.fold by the operation result, and refuses an operation without the claims', () => {
+    const join = Operation.derived({
+      id: 'test.join',
+      definition: Fn.make({ a: Schema.String, b: Schema.String }, ({ a, b }) =>
+        Str.concat(a, b),
+      ).returns(Schema.String),
+      args: p => [p.a, p.b],
+      claims: { associative: true, identity: { value: '', side: 'both' } },
+    })
+    const word = For.fold(For.table('letters', ['a', 'b'] as const), join, ({ each }) => each)
+    expectTypeOf(word).toEqualTypeOf<Expr.Expr<unknown, string>>()
+
+    const unclaimed = Operation.derived({
+      id: 'test.unclaimed',
+      definition: Fn.make({ a: Schema.String, b: Schema.String }, ({ a, b }) =>
+        Str.concat(a, b),
+      ).returns(Schema.String),
+      args: p => [p.a, p.b],
+    })
+    // @ts-expect-error For.fold needs an operation claiming associativity and a two-sided identity
+    For.fold(['a'] as const, unclaimed, ({ each }) => each)
+
+    // @ts-expect-error the body must give the operation's result type
+    For.fold(['a'] as const, join, () => 1)
   })
 
   it('rejects Schema.Array, Schema.TupleWithRest, non-literal range, and non-struct fields', () => {
