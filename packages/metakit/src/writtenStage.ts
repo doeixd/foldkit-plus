@@ -7,7 +7,7 @@
 import { Option, Result } from 'effect'
 import * as Path from './path.js'
 import { readAt, storeAt } from './pathStore.js'
-import { copying } from './stateCopy.js'
+import { copying, standsAsGiven } from './stateCopy.js'
 import { someOf } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
@@ -32,6 +32,9 @@ export interface Owed {
  */
 export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
   check: (before, candidate, writes) => {
+    // A step whose writes changed nothing makes no state: it hands back the one it was given,
+    // checked again where a part a copy made may have changed in place since.
+    if (Object.is(candidate, before) && standsAsGiven(candidate)) return Result.succeed(candidate)
     const state = copying()
     let next = candidate
     for (const owner of owed) {

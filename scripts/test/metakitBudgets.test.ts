@@ -111,7 +111,8 @@ const ceilings: Record<string, number> = {
   // lowered check reads a `Key.by` key by its declaration (`keyReader`).
   // entry 99,095 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`), the seal looks through every part, and a Set or Map read is compared once the check is done.
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 101,188, plus 1%.
-  '.': 102_200,
+  // 2026-12-13, row 242: a copy is built by definition (`put`), a BigDecimal's prototype learned per declaration; measured 102,368, plus 1%.
+  '.': 103_400,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -235,7 +236,8 @@ const ceilings: Record<string, number> = {
   // 93,292 on 2026-12-13, plus 1%: row 232, as `.`.
   // entry 94,286 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`), the seal looks through every part, and a Set or Map read is compared once the check is done.
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 96,570, plus 1%.
-  './machine': 97_550,
+  // 2026-12-13, row 242: as `.`; measured 97,814, plus 1%.
+  './machine': 98_800,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -725,7 +727,8 @@ const coldStepCeiling = 48_750
 // share 21,330 on 2026-12-13, plus 1%: row 239, the oracle seals before it reads, and the seal freezes every object and remembers what a freeze cannot hold.
 // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 22,672, plus 1%.
 // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`), a BigDecimal's prototype learned from its Schema; measured 23,500, plus 1%.
-const coldStepShareCeiling = 23_750
+// 2026-12-13, row 242: a no-op re-checks what no freeze holds, a copy is built by definition (`put`), a BigDecimal's prototype learned per declaration; measured 23,917, plus 1%.
+const coldStepShareCeiling = 24_150
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -1710,7 +1713,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // 176,865 / 497,842 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 184,541 / 505,384, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 186,557 in Rolldown, plus 1%.
-    ceilings: { rolldown: 188_450, esbuild: 510_450 },
+    // 2026-12-13, row 242: as the cold step; measured 511,513 in esbuild, plus 1% (Rolldown within its ceiling).
+    ceilings: { rolldown: 188_450, esbuild: 516_650 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.

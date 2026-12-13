@@ -13,9 +13,9 @@ export default [
     name: 'check and copy a state no write changed',
     edits: [
       {
-        file: '../src/transitionStep.ts',
-        find: '(Object.is(nextState, state) && standsAsGiven(state))',
-        replace: 'false',
+        file: '../src/writtenStage.ts',
+        find: 'if (Object.is(candidate, before) && standsAsGiven(candidate))',
+        replace: 'if (false)',
       },
     ],
     tests: noop,

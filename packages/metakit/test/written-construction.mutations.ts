@@ -22,9 +22,9 @@ export default [
     name: 'Transition.step hands back unchecked any state no write changed',
     edits: [
       {
-        file: '../src/transitionStep.ts',
-        find: '(Object.is(nextState, state) && standsAsGiven(state))',
-        replace: 'Object.is(nextState, state)',
+        file: '../src/writtenStage.ts',
+        find: 'Object.is(candidate, before) && standsAsGiven(candidate)',
+        replace: 'Object.is(candidate, before)',
       },
     ],
     tests: cases,
