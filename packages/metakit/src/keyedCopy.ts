@@ -9,6 +9,7 @@ import { keyedDeclarations } from './keySelection.js'
 import { KeyedTable } from './keyedTable.js'
 import { readerOf } from './loweredTable.js'
 import { isRefusal } from './nodeOps.js'
+import { append } from './platform.js'
 import { keyedListOf } from './pathSchema.js'
 import { type Copy, type Copying, priorAt, remember, settled, Stop } from './stateCopy.js'
 import { declarationsOf, flat, type KindCopy, type Nodes } from './stateCopyNodes.js'
@@ -84,7 +85,7 @@ export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): Kin
     for (let at = 0; at < held.length; at++) {
       const part = copy(rowGuide(at, held.length), held[at], undefined)
       if (part instanceof Stop) return part.under(named(held[at]))
-      copies.push(part)
+      append(copies, part)
       deep &&= settled(part)
       same &&= part === held[at]
     }

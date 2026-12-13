@@ -8,6 +8,7 @@ import { Option, Result } from 'effect'
 import * as Path from './path.js'
 import { readAt, storeAt } from './pathStore.js'
 import { copying } from './stateCopy.js'
+import { someOf } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { Origin, Refused, Why, whyOf } from './transitionStep.js'
@@ -88,7 +89,7 @@ const ownedAt = (at: ReadonlyArray<string>, candidate: unknown): Option.Option<u
 /** `state` with `value` at the place `ownedAt` reads at `at`: through an `Option` on the way, kept one. */
 const putOwned = (at: ReadonlyArray<string>, state: unknown, value: unknown): unknown => {
   if (Option.isOption(state)) {
-    return Option.isSome(state) ? Option.some(putOwned(at, state.value, value)) : state
+    return Option.isSome(state) ? someOf(putOwned(at, state.value, value)) : state
   }
   const [head, ...rest] = at
   if (head === undefined) return value

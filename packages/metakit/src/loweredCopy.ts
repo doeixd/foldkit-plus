@@ -15,6 +15,7 @@ import { holds, listPlaces } from './loweredRules.js'
 import { buildTable, isTable, readerOf, type TableReader } from './loweredTable.js'
 import { type ListCheck, tableRead } from './loweredWrittenTable.js'
 import type { KeyedTable } from './keyedTable.js'
+import { append } from './platform.js'
 import {
   type Copy,
   copyOf,
@@ -256,7 +257,7 @@ const rowsCopy = (
         : undefined
       return part.under(key(stored))
     }
-    out.push(part)
+    append(out, part)
     deep &&= settled(part)
     same &&= part === row
   }

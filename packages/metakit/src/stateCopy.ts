@@ -28,13 +28,16 @@
  * share it.
  */
 import {
+  append,
   apply,
+  create,
   drained,
   facts,
   freeze,
   getter,
   marks,
   type Marks,
+  put,
   readWith,
   textOf,
 } from './platform.js'
@@ -44,11 +47,12 @@ export const made = marks() // state: grows as copies are made; a value is added
 
 /**
  * Values a copy made, those that can change (a `Set`, a `Date`, a class
- * instance) included: each is the platform's or MetaKit's own, never a proxy
- * and never holding a getter, so reading it runs no code of the caller's. A
- * later copy reads one again (it may have changed, its prototype included)
- * and gives it back as it is where every part reads the same, so a step that
- * changes nothing gives back the state a step gave.
+ * instance) included: built by the platform, by MetaKit, or by a
+ * `Schema.Class`'s constructor, which may return a proxy (never `made`, so
+ * checked again at every step like any instance). A later copy reads one
+ * again (it may have changed, its prototype included) and gives it back as
+ * it is where every part reads the same, so a step that changes nothing
+ * gives back the state a step gave.
  */
 export const ours = marks() // state: grows as copies are made; each dies with its value
 
@@ -59,6 +63,15 @@ export const isScalar = (value: unknown): boolean =>
 /** Whether `value` can never change: a scalar, or a value `made` records. */
 export const settled = (value: unknown): boolean =>
   isScalar(value) || (typeof value === 'object' && value !== null && made.has(value))
+
+/**
+ * Whether a step that leaves `state` as it began hands it back unchecked:
+ * the caller built it (never trusted) or nothing can change it (`made`).
+ * One a copy made holding a part that can change in place (a `Set`, a
+ * class instance) is checked again, and given back as it is if it passes.
+ */
+export const standsAsGiven = (state: unknown): boolean =>
+  !isObject(state) || made.has(state) || !ours.has(state)
 
 export const isObject = (value: unknown): value is object =>
   typeof value === 'object' && value !== null
@@ -233,7 +246,7 @@ const recordCopy = <G, S>(
   copy: Copy<G>,
   state: Copying,
 ): unknown => {
-  const out: Record<PropertyKey, unknown> = proto === null ? Object.create(null) : {}
+  const out: object = proto === null ? create(null) : {}
   const fieldOf = side.fields(guide, value)
   let deep = true
   let same = ours.has(value)
@@ -243,15 +256,8 @@ const recordCopy = <G, S>(
     if (read instanceof Stop) return read.under(segment)
     const part = copy(below, read.value, priorAt(earlier, key))
     if (part instanceof Stop) return part.under(segment)
-    // `__proto__` as an own key is a field, never the prototype.
-    if (key === '__proto__')
-      Object.defineProperty(out, key, {
-        value: part,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      })
-    else out[key] = part
+    // Defined, not assigned: `__proto__` as an own key is a field, and no inherited setter runs.
+    put(out, key, part)
     deep &&= settled(part)
     same &&= part === read.value
   }
@@ -294,7 +300,7 @@ const arrayCopy = <G, S>(
     if (read instanceof Stop) return read.under(segment)
     const part = copy(side.index(guide, at, length), read.value, priorAt(earlier, String(at)))
     if (part instanceof Stop) return part.under(segment)
-    out.push(part)
+    append(out, part)
     deep &&= settled(part)
     same &&= part === read.value
   }

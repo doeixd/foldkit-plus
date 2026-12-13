@@ -10,6 +10,7 @@ import { Absent } from './absent.js'
 import * as Node from './node.js'
 import * as Path from './path.js'
 import { isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
+import { standsAsGiven } from './stateCopy.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import type {
   Transition,
@@ -199,8 +200,13 @@ export const stepWith = <State, Input, Emit, Supplied>(
         break
       }
       case 'Written': {
-        // A step whose writes changed nothing makes no state: it hands back the one it was given.
-        if (Option.isNone(transition.keeps.written) || Object.is(nextState, state)) break
+        // A step whose writes changed nothing makes no state: it hands back the one it was given,
+        // checked again where a part a copy made may have changed in place since (row 242).
+        if (
+          Option.isNone(transition.keeps.written) ||
+          (Object.is(nextState, state) && standsAsGiven(state))
+        )
+          break
         const checked = transition.keeps.written.value.check(state, nextState, transition.writes)
         if (Result.isFailure(checked)) return Result.fail(checked.failure)
         // cast: the copy the checks made of the next state, which they found a value of its Schema

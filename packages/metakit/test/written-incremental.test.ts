@@ -10,7 +10,7 @@
  */
 import { Effect, Option, Predicate, Redacted, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Sets, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Path, Sets, Transition } from '@doeixd/metakit'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
@@ -412,6 +412,8 @@ const law = (seed: number) => {
     const portable = portableCheck(checkOf(family.schema))
     for (let run = 0; run < 12; run++) {
       let state = family.start(gen)
+      // Whether `state` is one a step gave, not one the caller built.
+      let stepped = false
       expect(Result.isSuccess(reference(state)), `${family.name}: a start passes`).toBe(true)
       // A caller may begin from a state that fails.
       if (gen.int(0, 3) === 0) state = family.spoil(state)
@@ -453,9 +455,11 @@ const law = (seed: number) => {
         // The lowered step's check, where the Schema has a plain form, answers alike.
         Option.map(portable, check => {
           const checked = written([[check, []]], from, next, [])
-          // A step no write changed makes no state (row 241): it hands back the one it was given.
+          // A step no write changed makes no state (row 241): it hands back the one it was given. One a
+          // step gave is checked again first, as a part no freeze holds may have changed in place (row 242).
           if (next === from) {
-            if (!checked.ok || checked.state !== from)
+            const handedBack = !(stepped && from === state) || Result.isSuccess(whole)
+            if (checked.ok !== handedBack || (checked.ok && checked.state !== from))
               disagreements.push(`${family.name}: lowered changed a state no write changed`)
             return
           }
@@ -467,7 +471,10 @@ const law = (seed: number) => {
         })
         // A machine keeps the state a step gives where it passes: the copy the check made (row 240).
         // cast: the copy of a value of the family's state, which its check admitted
-        if (Result.isSuccess(answer)) state = answer.success as typeof state
+        if (Result.isSuccess(answer)) {
+          state = answer.success as typeof state
+          stepped = true
+        }
       }
     }
   }
@@ -539,6 +546,7 @@ const victim = <S extends Schema.Top>(each: Victim<S>) => ({
       return [held, () => each.spoil(held)] as const
     }),
   returned: () => returnedLaw(each.schema, each.make, each.spoil, each.unmask),
+  opaque: () => opaqueLaw(each.schema, each.make, each.spoil, each.unmask),
 })
 
 /** A Date whose prototype answers `getTime` as 1000, whatever it holds. */
@@ -692,6 +700,94 @@ function returnedLaw<T>(
 }
 
 /**
+ * Every way a step runs a `Transition.opaque` whose `run` changes the part
+ * under `schema` in place and returns the state it was handed, from a state
+ * a step gave: `Transition.step`, `Machine.dispatch`, the step lifted into an
+ * outer state, and the lowered check handed that state as both before and
+ * after. The state each gives must be one the oracle admits, once the
+ * change's lie (`unmask`) ends: a step that seems to change nothing still
+ * reads again what no freeze holds (row 242).
+ */
+function opaqueLaw<T>(
+  schema: Schema.Top,
+  make: () => T,
+  spoil: (part: T) => boolean,
+  unmask: (part: object) => void = () => {},
+): ReadonlyArray<string> {
+  const State = Schema.Struct({ v: schema, n: Int })
+  const Outer = Schema.Struct({ inner: State, m: Int })
+  const oracle = checkerOf(State)
+  const portable = portableCheck(checkOf(State))
+  const SetN = Transition.make({
+    state: State,
+    input: Schema.Struct({ n: Int }),
+    apply: ({ state, input }) => [Transition.set(state.n, input.n)],
+  })
+  const SetM = Transition.make({
+    state: Outer,
+    input: Schema.Struct({ m: Int }),
+    apply: ({ state, input }) => [Transition.set(state.m, input.m)],
+  })
+  // The part the run changed, once it took the change.
+  let spoiled: Option.Option<unknown> = Option.none()
+  const change = (part: unknown) => {
+    // cast: the part a step gave at `v` is a copy of the victim
+    if (spoil(part as T)) spoiled = Option.some(part)
+  }
+  const InPlace = Transition.opaque({
+    name: 'InPlace',
+    state: State,
+    input: Schema.Struct({}),
+    reads: () => [],
+    writes: ({ state }) => [state.v],
+    run: state => {
+      change(state.v)
+      return state
+    },
+  })
+  const machine = Machine.make({ state: State, transitions: { InPlace } })
+  const Lifted = Transition.lift(Path.from(Outer).inner, InPlace)
+  const start = (): typeof State.Type => {
+    const first = Transition.step(SetN, { v: make(), n: 0 }, { n: 1 })
+    if (Result.isFailure(first)) throw new Error('the start was refused')
+    return first.success.state
+  }
+  const given = (outcome: Option.Option<{ readonly state: unknown }>) =>
+    Option.map(outcome, each => each.state)
+  const sides: Record<string, (state: typeof State.Type) => Option.Option<unknown>> = {
+    'Transition.step': state => given(Result.getSuccess(Transition.step(InPlace, state, {}))),
+    'Machine.dispatch': state =>
+      given(Result.getSuccess(Machine.dispatch(machine, state, { _tag: 'InPlace', input: {} }))),
+    // Lifted into an outer state a step gave, as a machine holds one.
+    lifted: state => {
+      const outer = Transition.step(SetM, { inner: state, m: 0 }, { m: 1 })
+      if (Result.isFailure(outer)) throw new Error('the outer start was refused')
+      return Option.map(
+        given(Result.getSuccess(Transition.step(Lifted, outer.success.state, {}))),
+        each => Reflect.get(Object(each), 'inner'),
+      )
+    },
+  }
+  Option.map(portable, check => {
+    sides['lowered'] = state => {
+      // The page's own opaque step changed its state in place and handed it back.
+      change(state.v)
+      const checked = written([[check, []]], state, state, [['v']])
+      return checked.ok ? Option.some(checked.state) : Option.none()
+    }
+  })
+  const found: Array<string> = []
+  for (const [name, side] of Object.entries(sides)) {
+    spoiled = Option.none()
+    const after = side(start())
+    if (Option.isNone(spoiled)) continue
+    unmask(Object(spoiled.value))
+    if (Option.isSome(after) && Result.isFailure(oracle(after.value))) found.push(name)
+  }
+  return found
+}
+
+/**
  * Every check, given a state in which a proxy's trap changes another part at
  * its `k`th run: the step's check, `Transition.step`, the oracle at an entry
  * and the lowered check. The state each that admits gives (the copy it
@@ -762,6 +858,12 @@ describe('the law holds while code that runs during a check changes the state (r
 describe('the law holds where the caller changes a state a step gave (row 241)', () => {
   it.each(victims.map(each => [each.name, each] as const))('%s', (_, each) => {
     expect(each.returned()).toEqual([])
+  })
+})
+
+describe('the law holds where an opaque step changes a part in place and hands its state back (row 242)', () => {
+  it.each(victims.map(each => [each.name, each] as const))('%s', (_, each) => {
+    expect(each.opaque()).toEqual([])
   })
 })
 

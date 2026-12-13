@@ -41,6 +41,7 @@ import {
   isScalar,
   made,
   priorAt,
+  standsAsGiven,
   Stop,
 } from './stateCopy.js'
 import { facts, type Marks, marks } from './platform.js'
@@ -433,7 +434,9 @@ export type Written =
  * knows to pass, only what the step changed is copied and read. A later
  * owner inside an earlier one's place checks that copy as it is. A `state`
  * that is `before` itself (no write changed anything) is given back as it
- * is, checked by no one, as `Transition.step` gives it.
+ * is, as `Transition.step` gives it: checked by no one where the page built
+ * it or nothing can change it, checked again where it holds a part a copy
+ * made that can change in place (a `Set`).
  */
 export const written = (
   owners: ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>,
@@ -441,8 +444,10 @@ export const written = (
   state: unknown,
   targets: ReadonlyArray<ReadonlyArray<string>>,
 ): Written => {
-  // A step whose writes changed nothing makes no state: it hands back the one it was given.
-  if (before !== undefined && Object.is(state, before)) return { ok: true, state }
+  // A step whose writes changed nothing makes no state: it hands back the one it was given,
+  // checked again where a part a copy made may have changed in place since.
+  if (before !== undefined && Object.is(state, before) && standsAsGiven(state))
+    return { ok: true, state }
   const copies: Copying = copying()
   let next = state
   for (const [check, owned] of owners) {

@@ -54,6 +54,13 @@ const strayWrite = (
  * footprint, and `run` computes the next state from the state, the input and
  * the supplied values. A step is refused where `when` is not true; `run`
  * throws where it changes a path `writes` does not name.
+ *
+ * `run` must not change its arguments: it returns the next state as a new
+ * value. Where it changes a part in place anyway (adds to a `Set`, sets a
+ * `Date`'s time, calls a class instance's method) and returns the state it
+ * was handed, MetaKit does not take the state as unchanged: a part it could
+ * not freeze is read and checked again, so a state that is no longer a
+ * value of its Schema is refused.
  */
 export const opaque = <
   S extends Schema.Top,

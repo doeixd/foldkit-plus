@@ -8,6 +8,29 @@
 
 export const apply = Reflect.apply
 export const freeze = Object.freeze
+export const create = Object.create
+const define = Reflect.defineProperty
+
+// The one descriptor `put` hands the platform: no prototype, so a `get` or `set` a caller adds to `Object.prototype` never joins it.
+const slot: PropertyDescriptor = Object.setPrototypeOf(
+  { value: undefined, enumerable: true, writable: true, configurable: true },
+  null,
+)
+
+/**
+ * Puts `value` at `key` of `out`, an object a copy is building, as an own
+ * enumerable data property. A plain assignment (or `push`) would run a
+ * setter `out`'s prototypes hold, which could leave an accessor in a copy
+ * MetaKit then trusts.
+ */
+export const put = (out: object, key: PropertyKey, value: unknown): void => {
+  slot.value = value
+  define(out, key, slot)
+  slot.value = undefined
+}
+
+/** `value` put after the last element of `out`, an array a copy is building. */
+export const append = (out: Array<unknown>, value: unknown): void => put(out, out.length, value)
 const WeakSetOf = WeakSet
 const weakHas = WeakSet.prototype.has
 const weakAdd = WeakSet.prototype.add
@@ -62,7 +85,7 @@ export const drained = (iterator: unknown, next: Function): Array<unknown> => {
   for (;;) {
     const step: unknown = apply(next, iterator, [])
     if (typeof step !== 'object' || step === null || dataOf(step, 'done') === true) return out
-    out[out.length] = dataOf(step, 'value')
+    append(out, dataOf(step, 'value'))
   }
 }
 

@@ -14,8 +14,8 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: ' || Object.is(nextState, state)) break\n',
-        replace: ') break\n',
+        find: '(Object.is(nextState, state) && standsAsGiven(state))',
+        replace: 'false',
       },
     ],
     tests: noop,
@@ -25,8 +25,8 @@ export default [
     edits: [
       {
         file: '../src/loweredWritten.ts',
-        find: '  if (before !== undefined && Object.is(state, before)) return { ok: true, state }\n',
-        replace: '',
+        find: 'if (before !== undefined && Object.is(state, before) && standsAsGiven(state))',
+        replace: 'if (false)',
       },
     ],
     tests: noop,
@@ -59,8 +59,8 @@ export default [
     edits: [
       {
         file: forms,
-        find: '      return decimalProtos.has(proto)\n',
-        replace: '      return true\n',
+        find: "  if (all.some(each => Taught.$is('Proto')(each) && each.proto === proto))\n",
+        replace: '  if (true)\n',
       },
     ],
     tests: cases,
