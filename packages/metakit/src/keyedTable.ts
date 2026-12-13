@@ -243,9 +243,26 @@ export type Parts = readonly [Index, Tree]
 
 const madeParts = new WeakMap<Tree, Index>() // state: each tree this module made, with the index it made beside it; a table of the two is one this module vouches for; each dies with its tree
 
-/** `index` and `tree`, made here together, recorded so a table holding both is vouched for. */
-const made = (index: Index, tree: Tree): Parts => {
-  madeParts.set(tree, index)
+/** A table's index and tree, each read once, and whether this module made the two together. */
+interface Source {
+  readonly index: Index
+  readonly tree: Tree
+  readonly made: boolean
+}
+
+const sourceOf = (table: KeyedTable): Source => {
+  const { index, tree } = table
+  return { index, tree, made: madeParts.has(tree) && madeParts.get(tree) === index }
+}
+
+/**
+ * `index` and `tree`, made here together from `from`'s parts, recorded so a
+ * table holding both is vouched for only where `from`'s were made here too:
+ * parts built by hand may hold nodes a caller keeps and changes, which a
+ * write would share.
+ */
+const made = (from: Source | undefined, index: Index, tree: Tree): Parts => {
+  if (from === undefined || from.made) madeParts.set(tree, index)
   return [index, tree]
 }
 
@@ -329,7 +346,7 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
 
 /** The parts of a table holding `rows` in order, whose `keys` (one per row) are distinct. */
 export const partsOf = (keys: ReadonlyArray<unknown>, rows: ReadonlyArray<unknown>): Parts =>
-  made(indexed(keys), bulk(keys, rows))
+  made(undefined, indexed(keys), bulk(keys, rows))
 
 /** The order key of the row whose key is `key`, or undefined where no row holds it. */
 export const ordOf = (table: KeyedTable, key: unknown): number | undefined =>
@@ -449,29 +466,44 @@ export const replacedAt = (
   was: unknown,
   key: unknown,
   row: unknown,
-): Parts =>
-  made(
+): Parts => {
+  const from = sourceOf(table)
+  return made(
+    from,
     key === was
-      ? table.index
-      : assoc(dissoc(table.index, hashOf(was), was, 0), hashOf(key), key, ord, 0),
-    updated(table.tree, ord, key, row),
+      ? from.index
+      : assoc(dissoc(from.index, hashOf(was), was, 0), hashOf(key), key, ord, 0),
+    updated(from.tree, ord, key, row),
   )
+}
 
 /** The table without the row whose key is `key`, at order key `ord`. */
-export const removedAt = (table: KeyedTable, ord: number, key: unknown): Parts =>
-  made(dissoc(table.index, hashOf(key), key, 0), removed(table.tree, ord) ?? EMPTY)
+export const removedAt = (table: KeyedTable, ord: number, key: unknown): Parts => {
+  const from = sourceOf(table)
+  return made(from, dissoc(from.index, hashOf(key), key, 0), removed(from.tree, ord) ?? EMPTY)
+}
+
+const insertedInto = (from: Source, ord: number, key: unknown, row: unknown): Parts =>
+  made(
+    from,
+    assoc(from.index, hashOf(key), key, ord, 0),
+    rooted(inserted(from.tree, ord, key, row)),
+  )
 
 /** The table with `row`, of key `key` no row holds, placed at order key `ord`. */
 export const insertedAtOrd = (table: KeyedTable, ord: number, key: unknown, row: unknown): Parts =>
-  made(assoc(table.index, hashOf(key), key, ord, 0), rooted(inserted(table.tree, ord, key, row)))
+  insertedInto(sourceOf(table), ord, key, row)
 
-/** The table with `row`, of key `key` no row holds, after its last row: what a page's append needs, without renumbering. */
-export const appended = (table: KeyedTable, key: unknown, row: unknown): Parts => {
-  let node = table.tree
+const appendedTo = (from: Source, key: unknown, row: unknown): Parts => {
+  let node = from.tree
   while (!node.leaf) node = node.kids[node.kids.length - 1]!
   const ord = node.size === 0 ? 0 : node.ords[node.size - 1]! + 1
-  return insertedAtOrd(table, ord, key, row)
+  return insertedInto(from, ord, key, row)
 }
+
+/** The table with `row`, of key `key` no row holds, after its last row: what a page's append needs, without renumbering. */
+export const appended = (table: KeyedTable, key: unknown, row: unknown): Parts =>
+  appendedTo(sourceOf(table), key, row)
 
 /**
  * The table with `row`, of key `key` no row holds, at `index` (0 to its
@@ -489,13 +521,15 @@ export const insertedAt = (
   row: unknown,
   onRelabel?: (relabelledKey: unknown, oldOrd: number, newOrd: number) => void,
 ): Parts => {
-  const { tree, size } = table
-  if (index === size) return appended(table, key, row)
+  const from = sourceOf(table)
+  const { tree } = from
+  const { size } = tree
+  if (index === size) return appendedTo(from, key, row)
   const after = ordAt(tree, index)
   const before = index > 0 ? ordAt(tree, index - 1) : undefined
   if (before === undefined || after - before >= 2 * minGap(before, after)) {
     const ord = before === undefined ? after - 1 : before + (after - before) / 2
-    return insertedAtOrd(table, ord, key, row)
+    return insertedInto(from, ord, key, row)
   }
   for (let reach = 8; ; reach *= 2) {
     const lo = Math.max(0, index - reach)
@@ -509,14 +543,17 @@ export const insertedAt = (
     const ords = Array.from({ length: count }, (_, i) => lower + gap * (i + 1))
     const ord = ords[index - lo]!
     const existing = [...ords.slice(0, index - lo), ...ords.slice(index - lo + 1)]
-    let rekeyed = table.index
+    let rekeyed = from.index
     for (let i = lo; i < hi; i++) {
-      const [oldOrd, held] = entryAt(table, i)
+      const [leaf, at] = leafAtIndex(tree, i)
+      const oldOrd = leaf.ords[at]!
+      const held = leaf.keys[at]
       const nextOrd = existing[i - lo]!
       if (onRelabel !== undefined) onRelabel(held, oldOrd, nextOrd)
       rekeyed = assoc(rekeyed, hashOf(held), held, nextOrd, 0)
     }
     return made(
+      from,
       assoc(rekeyed, hashOf(key), key, ord, 0),
       rooted(inserted(relabelled(tree, lo, existing), ord, key, row)),
     )

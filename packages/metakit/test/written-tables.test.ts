@@ -513,6 +513,58 @@ describe('a row object held at two places is a new row (row 232, M)', () => {
   })
 })
 
+describe('a write to a table built by hand is not vouched for (row 232)', () => {
+  it('its result shares a node a caller keeps, so it is checked wherever it occurs', () => {
+    const made = keyed('id', many)
+    // A tree whose first leaf is a plain object the caller keeps and can change.
+    const kept = nodes(made.tree).find(node => node.leaf)!
+    const loose = {
+      leaf: true as const,
+      ords: [...kept.ords],
+      keys: [...kept.keys],
+      rows: [...kept.rows],
+      size: kept.size,
+    }
+    const root = made.tree
+    if (root.leaf) throw new Error('a tree of 70 rows has inner nodes')
+    const tree = {
+      leaf: false as const,
+      mins: [...root.mins],
+      kids: [loose, ...root.kids.slice(1)],
+      size: root.size,
+    }
+    // Its constructor reaches any page through a table it holds, with no import.
+    const forged: KeyedTable = Reflect.construct(made.constructor, ['id', made.index, tree])
+    const written = replace(forged, 'id60', line('id60', 2))
+    expect(readerOf(written)).toBeUndefined()
+    const state = { lines: written, total: 0 }
+    expect(refuses(undefined, state)).toBe(false)
+    // Read as plain data, its arrays were frozen as the check read them; trusted, they were not.
+    Reflect.set(loose.rows, 0, bad)
+    expect(refuses(state, { lines: written, total: 1 })).toBe(oracleRefuses(written))
+  })
+
+  it('nor is a write to a table whose index a caller keeps', () => {
+    const made = keyed('id', many)
+    // The same index, copied into plain objects the caller keeps.
+    const thaw = (slot: unknown): unknown =>
+      typeof slot !== 'object' || slot === null
+        ? slot
+        : Object.fromEntries(
+            Object.entries(slot).map(([name, part]) => [
+              name,
+              Array.isArray(part) ? part.map(thaw) : part,
+            ]),
+          )
+    const forged: KeyedTable = Reflect.construct(made.constructor, [
+      'id',
+      thaw(made.index),
+      made.tree,
+    ])
+    expect(readerOf(replace(forged, 'id60', line('id60', 2)))).toBeUndefined()
+  })
+})
+
 describe("the keys one index moved from another's (row 232, performance)", () => {
   it.each([1, 2, 3])('are the keys whose order keys differ, seed %i', seed => {
     let s = seed

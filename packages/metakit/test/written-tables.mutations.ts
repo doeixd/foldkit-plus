@@ -76,6 +76,28 @@ export default [
     tests,
   },
   {
+    name: 'vouch for a write to a table built by hand (row 232)',
+    edits: [
+      {
+        file: table,
+        find: '  if (from === undefined || from.made) madeParts.set(tree, index)\n',
+        replace: '  madeParts.set(tree, index)\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'vouch for a write to a tree and an index not made together (row 232)',
+    edits: [
+      {
+        file: table,
+        find: 'made: madeParts.has(tree) && madeParts.get(tree) === index',
+        replace: 'made: madeParts.has(tree)',
+      },
+    ],
+    tests,
+  },
+  {
     name: "read a row as unchanged where the table's index does not find it at its place",
     edits: [
       { file: table, find: '      if (ordOf(table, key) !== here) return false\n', replace: '' },

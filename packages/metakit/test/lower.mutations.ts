@@ -150,8 +150,8 @@ export default [
     edits: [
       {
         file: table,
-        find: '    key === was\n      ? table.index\n',
-        replace: '    key === key\n      ? table.index\n',
+        find: '    key === was\n      ? from.index\n',
+        replace: '    key === key\n      ? from.index\n',
       },
     ],
     tests,
