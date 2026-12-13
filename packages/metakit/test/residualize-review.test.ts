@@ -782,6 +782,20 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
     })
   })
 
+  describe('H12: two reads that both carry a Schema but differ in Sets.of stay distinct', () => {
+    const SetEnv = Schema.Struct({ tags: Sets.of(Text.schema) })
+    const ListEnv = Schema.Struct({ tags: Schema.Array(Text.schema) })
+    const set = Path.forSchema(SetEnv).tags
+    const list = Path.forSchema(ListEnv).tags
+
+    it('does not fold Eq.is of a Sets.of read and a list read of one name to true', () => {
+      const env = { tags: new Set(['a']) }
+      const node = Node.Call({ op: coreOps['eq.is'], args: [set.node, list.node] })
+      expect(residualizeNode(node, {})).toEqual(node)
+      expectResidualNodeAgrees(node, {}, env)
+    })
+  })
+
   describe('H13: lookupPartial handles HeldList (Keyed) segments like readSegments', () => {
     const Line = Schema.Struct({ id: Schema.String, qty: Schema.Int })
     const Lines = Arr.keyed(Line, each => each.id)
