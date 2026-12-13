@@ -9,6 +9,7 @@ import { wrap } from './ops/core.js'
 import { isNullOp } from './ops/optOps.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
+import { projectedRead } from './parsedReads.js'
 import { readerAst } from './pathSchema.js'
 import { CheckMeaning, readCheck } from './schemaChecks.js'
 
@@ -25,15 +26,30 @@ export interface Refinement<A> {
   readonly message: Option.Option<string>
 }
 
+/**
+ * The id of an unread check that is a rule reading through a node whose
+ * parsed value may differ from storage (`projectedRead`): it holds of what
+ * Effect's parser hands the filter, so no reader may assume or prove it of
+ * the stored value.
+ */
+export const PROJECTED_READ_ID = 'metakit/projected-read' as const
+
 /** One check `Expr.rulesOfExact` could not express as an `Expr`. */
 export interface UnreadCheck {
   /** Property path the check sits on; `[]` is the schema itself. */
   readonly at: ReadonlyArray<string>
-  /** Representation id when the check carries one (e.g. `'effect/schema/isInt'`), otherwise none. */
+  /**
+   * Representation id when the check carries one (e.g. `'effect/schema/isInt'`),
+   * `PROJECTED_READ_ID` for a rule read through a projecting node, otherwise none.
+   */
   readonly id: Option.Option<string>
   /** Human-readable description of the unread check. */
   readonly describe: string
 }
+
+/** Whether `check` is a rule read through a projecting node (`PROJECTED_READ_ID`). */
+export const isProjectedRead = (check: UnreadCheck): boolean =>
+  Option.contains(check.id, PROJECTED_READ_ID)
 
 /** Result of `Expr.rulesOfExact`: every rule read, plus every check that could not be read. */
 export interface ExactRules<A> {
@@ -44,10 +60,13 @@ export interface ExactRules<A> {
 /**
  * Read every rule attached to `schema`, along with any checks `rulesOf` could
  * not express as an `Expr` (such as `effect/schema/isInt`, custom filters, or
- * checks inside multi-branch non-nullish unions).
+ * checks inside multi-branch non-nullish unions). A rule that reads where the
+ * parsed value may differ from storage (a field some union member does not
+ * declare, a struct read whole) is unread too, with id `PROJECTED_READ_ID`:
+ * it holds of what the parser hands the filter, not of the stored value.
  */
 export const rulesOfExact = <S extends Schema.Top>(schema: S): ExactRules<S['Type']> => {
-  const { rules, unread } = collectAstRefinements(schema.ast, [])
+  const { rules, unread } = collectAstRefinements(schema.ast, [], schema.ast)
   return {
     rules: rules.map(rule => ({
       at: rule.at,
@@ -181,20 +200,31 @@ const collectChecks = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>>,
   at: ReadonlyArray<string>,
   ast: SchemaAST.AST,
+  root: SchemaAST.AST,
   groupMessage: Option.Option<string>,
   out: Array<RuleNode>,
   unread: Array<UnreadCheck>,
 ): void => {
   const self = Node.Path({ segments: at, ast: Option.some(ast) })
+  // A rule holds of the parsed value; one that reads where storage may differ is unread.
+  const keep = (node: Node.Node, message: Option.Option<string>): void =>
+    Option.match(projectedRead(root, node), {
+      onNone: () => {
+        out.push({ at, node, message })
+      },
+      onSome: read => {
+        unread.push({
+          at,
+          id: Option.some(PROJECTED_READ_ID),
+          describe: `reads ${read.length === 0 ? 'a value' : `"${Path.format(read)}"`} through a node whose parsed value may differ from what is stored`,
+        })
+      },
+    })
   for (const check of checks) {
     const ann = check.annotations
     const message = Option.orElse(Option.fromUndefinedOr(ann?.message), () => groupMessage)
     if (ann !== undefined && REFINEMENT_ANNOTATION_KEY in ann) {
-      out.push({
-        at,
-        node: Node.prefix(ann[REFINEMENT_ANNOTATION_KEY] as Node.Node, at),
-        message,
-      })
+      keep(Node.prefix(ann[REFINEMENT_ANNOTATION_KEY] as Node.Node, at), message)
       continue
     }
     Match.valueTags(check, {
@@ -202,7 +232,7 @@ const collectChecks = (
         if (ann?.representation !== undefined) {
           const handled = CheckMeaning.$match(readCheck(check, self, ast), {
             Term: ({ expr }) => {
-              for (const node of splitAnd(expr)) out.push({ at, node, message })
+              for (const node of splitAnd(expr)) keep(node, message)
               return true
             },
             Kind: () => false,
@@ -210,12 +240,12 @@ const collectChecks = (
           })
           if (handled) return
         }
-        collectChecks(group.checks, at, ast, message, out, unread)
+        collectChecks(group.checks, at, ast, root, message, out, unread)
       },
       Filter: () => {
         CheckMeaning.$match(readCheck(check, self, ast), {
           Term: ({ expr }) => {
-            for (const node of splitAnd(expr)) out.push({ at, node, message })
+            for (const node of splitAnd(expr)) keep(node, message)
           },
           Kind: ({ id }) => {
             unread.push({
@@ -266,6 +296,7 @@ const guardNullable = (node: Node.Node, at: ReadonlyArray<string>): Node.Node =>
 const collectAstRefinements = (
   schemaAst: SchemaAST.AST,
   at: ReadonlyArray<string>,
+  root: SchemaAST.AST,
 ): { readonly rules: ReadonlyArray<RuleNode>; readonly unread: ReadonlyArray<UnreadCheck> } => {
   // A keyed list is read as the list of its rows, as a path to it reads it.
   const ast = readerAst(schemaAst)
@@ -276,7 +307,7 @@ const collectAstRefinements = (
       if (typeof prop.name === 'string') {
         const childAt = [...at, prop.name]
         const isOptionalKey = SchemaAST.isOptional(prop.type)
-        const child = collectAstRefinements(prop.type, childAt)
+        const child = collectAstRefinements(prop.type, childAt, root)
         for (const rule of child.rules) {
           out.push(
             isOptionalKey
@@ -291,7 +322,7 @@ const collectAstRefinements = (
     const nullish = ast.types.filter(t => SchemaAST.isNull(t) || SchemaAST.isUndefined(t))
     const presentMembers = ast.types.filter(t => !SchemaAST.isNull(t) && !SchemaAST.isUndefined(t))
     if (nullish.length > 0 && presentMembers.length === 1) {
-      const inner = collectAstRefinements(presentMembers[0]!, at)
+      const inner = collectAstRefinements(presentMembers[0]!, at, root)
       for (const rule of inner.rules) {
         out.push({
           at: rule.at,
@@ -302,7 +333,7 @@ const collectAstRefinements = (
       unread.push(...inner.unread)
     } else if (presentMembers.length > 1) {
       const hasNested = presentMembers.some(member => {
-        const sub = collectAstRefinements(member, at)
+        const sub = collectAstRefinements(member, at, root)
         return sub.rules.length > 0 || sub.unread.length > 0
       })
       if (hasNested) {
@@ -312,7 +343,7 @@ const collectAstRefinements = (
   } else {
     const optInner = Path.optionInner(ast)
     if (Option.isSome(optInner)) {
-      const inner = collectAstRefinements(optInner.value, at)
+      const inner = collectAstRefinements(optInner.value, at, root)
       for (const rule of inner.rules) {
         out.push({
           at: rule.at,
@@ -324,7 +355,7 @@ const collectAstRefinements = (
     }
   }
   if (ast.checks !== undefined) {
-    collectChecks(ast.checks, at, ast, Option.none(), out, unread)
+    collectChecks(ast.checks, at, ast, root, Option.none(), out, unread)
   }
   return { rules: out, unread }
 }

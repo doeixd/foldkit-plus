@@ -337,7 +337,9 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
       expect(Verdict.isTrue(Abstract.checkInvariant(S, Bool.not(Eq.is(E.obj, { a: 1 }))))).toBe(
         false,
       )
-      expect(Verdict.isTrue(Abstract.checkInvariant(S, Eq.is(E.obj, { a: 1 })))).toBe(true)
+      // The rule holds of the parsed `obj`, which drops keys storage may keep, so it is no fact
+      // about the stored value (#758).
+      expect(Verdict.isTrue(Abstract.checkInvariant(S, Eq.is(E.obj, { a: 1 })))).toBe(false)
       expect(Verdict.isFalse(await run(Prove.invariant(S, Eq.is(E.obj, { a: 1 }), opts)))).toBe(
         false,
       )

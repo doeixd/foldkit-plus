@@ -36,7 +36,9 @@ export const requirements = <
   const out: Array<Requirement<Rule>> = []
   const machine = declared.machine
   if (machine !== undefined) {
-    const ruled = Expr.rulesOf(machine.stateSchema).length > 0
+    const exact = Expr.rulesOfExact(machine.stateSchema)
+    // A rule read as unread because it holds only of the parsed value is still one a write can break.
+    const ruled = exact.rules.length > 0 || exact.unread.some(Expr.isProjectedRead)
     for (const [tag, { reads, writes }] of Object.entries(footprintsOf(machine))) {
       if (writes.length === 0) continue
       const readsState = Option.match(reads, { onNone: () => true, onSome: r => r.length > 0 })

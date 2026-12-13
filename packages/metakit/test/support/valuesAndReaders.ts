@@ -340,6 +340,8 @@ export const roles = {
   // Compares two orders' outcomes: what `walkPair` and the same-literal rule of `commutes` read.
   'pairsOutcome.ts': 'reader',
   'pairsWalk.ts': 'reader',
+  // Which rule reads agree with storage: what `Expr.rulesOfExact`, a value, reads of a Schema.
+  'parsedReads.ts': 'value',
   // The pass pipeline is build-side: a page imports none of it (rules 26 to 29).
   'pass.ts': 'reader',
   'passLaws.ts': 'reader',

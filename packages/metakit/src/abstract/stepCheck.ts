@@ -182,6 +182,13 @@ const fitsAt = (
       undecided('unsupported', `no Schema for "${Path.format(written)}"`, Path.format(written)),
     )
   }
+  // `fits` reads no rule that holds only of the parsed value (`isProjectedRead`), at or under the target.
+  let parsedOnly: Verdict.Verdict<never> = proved('zone')
+  for (const check of unread) {
+    if (Expr.isProjectedRead(check) && Path.isPrefix(written, [...root, ...check.at])) {
+      parsedOnly = kleeneAnd(parsedOnly, unreadGap(state, check, root))
+    }
+  }
   const inside = Array.from(fields.values()).filter(
     info =>
       info.kind !== 'struct' &&
@@ -189,7 +196,7 @@ const fitsAt = (
       info.segments.length > written.length,
   )
   if (inside.length === 0 || !Node.$is('Path')(value)) {
-    return Result.succeed(state.fits(value, whole))
+    return Result.succeed(kleeneAnd(state.fits(value, whole), parsedOnly))
   }
   // A struct written from a path: each field takes the field of the same name.
   if (!whole.nullable && !state.hasValue(value)) {
@@ -227,11 +234,15 @@ const fitsAt = (
   // Field by field leaves out a check on a struct at or under the target.
   for (const check of unread) {
     const at = [...root, ...check.at]
-    if (Path.isPrefix(written, at) && fields.get(pathKey(at))?.kind === 'struct') {
+    if (
+      !Expr.isProjectedRead(check) &&
+      Path.isPrefix(written, at) &&
+      fields.get(pathKey(at))?.kind === 'struct'
+    ) {
       verdict = kleeneAnd(verdict, unreadGap(state, check, root))
     }
   }
-  return Result.succeed(verdict)
+  return Result.succeed(kleeneAnd(verdict, parsedOnly))
 }
 
 /** Whether every unbound path in `node` is declared in `fields`. */

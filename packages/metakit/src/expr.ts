@@ -77,6 +77,8 @@ export { explain, type Explanation, type Part, type Reading } from './guardExpla
 export { match, matchOrElse, matchTags, matchTagsExhaustive } from './exprMatch.js'
 export { refine } from './exprRefine.js'
 export {
+  isProjectedRead,
+  PROJECTED_READ_ID,
   REFINEMENT_ANNOTATION_KEY,
   refinementsOf,
   rulesOf,

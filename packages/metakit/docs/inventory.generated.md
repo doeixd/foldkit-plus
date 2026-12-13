@@ -569,6 +569,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `LeftAlone` | interface |
 | `LeftAloneReason` | type |
 | `NullAs` | const, type |
+| `PROJECTED_READ_ID` | const |
 | `Part` | interface |
 | `PartialEnv` | type |
 | `PartialOptions` | interface |
@@ -595,6 +596,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `in` | const |
 | `inEnv` | const |
 | `isExpr` | const |
+| `isProjectedRead` | const |
 | `isSpecialized` | const |
 | `judge` | const |
 | `lift` | const |

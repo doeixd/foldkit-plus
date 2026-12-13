@@ -116,7 +116,8 @@ const ceilings: Record<string, number> = {
   // 55,730 on 2026-12-07, plus 3%: prover soundness H1-H16 (`89f3862d7`..`c7adb5e3d`, `e59174043`),
   // expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
   // 2026-12-12: +53, `Expr.show` reads a term's note and names a nested fold's element (W12 item 35).
-  './abstract': 57700,
+  // 58,861 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
+  './abstract': 59500,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
@@ -184,12 +185,14 @@ const ceilings: Record<string, number> = {
   // 60,970 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
   // 63,808 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 65,880 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
-  './drizzle': 67200,
+  // 68,255 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
+  './drizzle': 69000,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 46,726 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
-  './fn': 47700,
+  // 48,569 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
+  './fn': 49100,
   // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
   // 43,553 later that day: 45a811d37 keeps shared subterms shared, bcac8a9cc gives a lifted
   // transition its path's root Schema.
@@ -220,7 +223,8 @@ const ceilings: Record<string, number> = {
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
   // 39,178 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-  './inspect': 40400,
+  // 42,195 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
+  './inspect': 42700,
   // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 51,924 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
@@ -296,7 +300,8 @@ const ceilings: Record<string, number> = {
   // 53,250 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // Effect 4.2: 52,044.
   // 56,798 on 2026-12-07, plus 3%: prover soundness (`89f3862d7`..`c7adb5e3d`), expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
-  './policy': 58600,
+  // 59,574 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
+  './policy': 60200,
   // 30,347 bytes measured on 2026-11-29.
   // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 35,739 on 2026-12-05, plus 2%: a derived operation's implementation calls `Fn.runChecked`,
@@ -353,7 +358,8 @@ const ceilings: Record<string, number> = {
   // 33,848 on 2026-12-05, plus 2%: the obligations read each arm's footprint, as `./graph` (W12 item 2).
   // 35,064 on 2026-12-06, plus 3%: `20a4cce95` (`footprintWalk` reads/whole-row reads) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
   // 37,027 on 2026-12-07, plus 3%: footprint4 (`258ccbb3a`, `3c71b3033`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
-  './temporal': 38200,
+  // 39,503 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
+  './temporal': 39900,
   // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 43,893 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 46,745 on 2026-12-01 after 1405e6853 and 231b9eedf (W4 C4, C5): the contract hashes, the manifest and its diff.
@@ -383,7 +389,8 @@ const ceilings: Record<string, number> = {
   // 67,334 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 69,385 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
   // 70,920 on 2026-12-12, plus 2%: fronts on the keyed and aggregate doors (`d6aea92ee`) and each refusal's term (`sqlSource`, row 222).
-  './sql': 72300,
+  // 72,474 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
+  './sql': 73200,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -394,7 +401,8 @@ const ceilings: Record<string, number> = {
   // 88,209 on 2026-12-07, plus 3%: fifth SQL soundness pass and third design review H1/H4 (`56a988e92`).
   // 90,907 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 92,934 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
-  './sql/stored': 94_800,
+  // 96,002 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
+  './sql/stored': 96_900,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -415,7 +423,8 @@ const ceilings: Record<string, number> = {
   // 112,182 on 2026-12-07, plus 3%: prover soundness H1-H16 (`89f3862d7`..`c7adb5e3d`, `e59174043`), expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
   // 115,848 on 2026-12-12, plus 1%: the prover runs a goal through the front it is given (`passes/front`,
   // `passes/bottomUp`; compile-passes item G).
-  './prove': 117100,
+  // 118,042 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
+  './prove': 119300,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -478,7 +487,8 @@ const ceilings: Record<string, number> = {
   // pages that step or judge keep none of it) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
   // 48,137 on 2026-12-07, plus 3%: `ops/factQuery` (`50f1ded1a`) and expr3 soundness fixes (`a72d5d4d5`, `35c0d0e61`, `76a8ee9bb`).
   // 2026-12-12: +327, `Expr.show` reads a term's note and names a nested fold's element (W12 item 35).
-  './expr': 50100,
+  // 50,967 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
+  './expr': 51500,
   // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
   // given a built definition steps with no Schema (W12 item 41 i).

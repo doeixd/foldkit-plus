@@ -18,7 +18,7 @@ export default [
       {
         file: '../src/exprRules.ts',
         find: `          Term: ({ expr }) => {
-            for (const node of splitAnd(expr)) out.push({ at, node, message })
+            for (const node of splitAnd(expr)) keep(node, message)
           },`,
         replace: '          Term: () => {},',
       },
