@@ -36,7 +36,12 @@ import {
   type WriteSet,
 } from './write.js'
 
-/** A row's place in its table: whether it is there, and what it holds, as the store holds it. */
+/**
+ * A row's place in its table: whether it is there, and what it holds, as the
+ * store holds it. A column may be absent (an inserted row holds what it was
+ * given); one held is a value of its field's stored Schema, and a step that
+ * would leave one that is not (a decrement below a minimum) is refused.
+ */
 export interface WriteState {
   readonly present: boolean
   readonly row: Readonly<Record<string, unknown>>
@@ -226,12 +231,15 @@ const build = (write: AnyWrite): WriteTransition => {
     )
 
   const supplied: Record<string, Schema.Top> = {}
+  // Each column may be absent, as a store holds an inserted row (its values, not its id or a
+  // field it was not given) and as no row is held before an insert; a column held is a value
+  // of its stored Schema, which the step's `Written` stage checks of the row it leaves.
   const state: Record<string, Schema.Top> = {}
   for (const [key, field] of Object.entries(entity.fields)) {
-    state[key] = Schema.toEncoded(field.schema as unknown as Schema.Top)
+    state[key] = Schema.optionalKey(Schema.toEncoded(field.schema as unknown as Schema.Top))
   }
   const link = (relation: OneRelation): Schema.Top =>
-    relation.optional ? Schema.NullOr(Schema.String) : Schema.String
+    Schema.optionalKey(relation.optional ? Schema.NullOr(Schema.String) : Schema.String)
   for (const { relation } of write.links) state[relation.key] = link(relation)
 
   const writes: Array<Equation> = []

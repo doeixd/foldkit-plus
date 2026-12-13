@@ -104,6 +104,8 @@ const row = {
   reserved: 2,
   revision: 1,
   status: 'draft',
+  createdAt: 1,
+  createdBy: 'o1',
   // A stored row holds every link column: a link that points nowhere holds null.
   owner: 'o1',
   approver: 'o2',
@@ -243,6 +245,16 @@ describe('transitionOf: when each kind lands', () => {
     )
   })
 
+  it('refuses a row a field’s Schema refuses, and lands where a column is absent', () => {
+    // `stock` is a `Count`, at least 0.
+    expect(Option.isNone(stepped(take, present, { id: 'i1', quantity: 11 }))).toBe(true)
+    expect(Option.isSome(stepped(take, present, { id: 'i1', quantity: 10 }))).toBe(true)
+    const partial = { present: true, row: { stock: 10 } }
+    expect(stepped(restock, partial, { id: 'i1', quantity: 1 })).toEqual(
+      Option.some({ present: true, row: { stock: 11 } }),
+    )
+  })
+
   it('refuses a sum past the safe integer range, as an evaluation', () => {
     const big = { present: true, row: { ...row, stock: Number.MAX_SAFE_INTEGER } }
     expect(Option.isNone(stepped(restock, big, { id: 'i1', quantity: 1 }))).toBe(true)
@@ -297,8 +309,11 @@ describe('Pairs.commutes over entity writes', () => {
   const answer = (a: Parameters<typeof transitionOf>[0], b: Parameters<typeof transitionOf>[0]) =>
     Pairs.commutes(transitionOf(a), transitionOf(b))
 
-  it('two increments of one field commute', () => {
-    expect(Verdict.isTrue(answer(restock, restock))).toBe(true)
+  it('two increments of one field do not decide: which order refuses depends on the total', () => {
+    // An add is refused past the safe range and each step checks its row against its Schema,
+    // so `stock + 1` and `stock - 1` near a bound land in one order only.
+    expect(Verdict.isUnknown(answer(restock, restock))).toBe(true)
+    expect(Verdict.isUnknown(answer(restock, take))).toBe(true)
   })
 
   it('increments of different fields commute', () => {

@@ -25,6 +25,11 @@ const inTransition = (name: string, find: string, replace: string) =>
 
 export default [
   inTransition(
+    'every column is required of a stored row',
+    'state[key] = Schema.optionalKey(Schema.toEncoded(field.schema as unknown as Schema.Top))',
+    'state[key] = Schema.toEncoded(field.schema as unknown as Schema.Top)',
+  ),
+  inTransition(
     'an insert applies where the row is there',
     "Match.when('Insert', () => Node.Call({ op: Bool.notOp, args: [present] }))",
     "Match.when('Insert', () => present)",

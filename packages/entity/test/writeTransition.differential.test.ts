@@ -240,13 +240,26 @@ const compareWrite = (write: AnyWrite, seed: number): void => {
       key,
     ]),
   )
+  // A stored row holds a value of each field's stored Schema, as the transition's state Schema has it.
+  const storedOf = (schema: Schema.Top) => SchemaAST.toEncoded(schema.ast)
+  const holds = (schema: Schema.Top, value: unknown) =>
+    Schema.is(Schema.make(storedOf(schema)))(value)
   const row: Record<string, unknown> = {}
   for (const [key, field] of Object.entries(entity.fields)) {
     const copied = named.get(key)
-    row[key] =
-      copied !== undefined && Object.hasOwn(encodedInput, copied) && rng() < 0.6
-        ? encodedInput[copied]
-        : sampleOf(SchemaAST.toEncoded(field.schema.ast), rng, pools)
+    let value: unknown
+    for (let attempt = 0; attempt < 20; attempt++) {
+      value =
+        copied !== undefined && Object.hasOwn(encodedInput, copied) && rng() < 0.6
+          ? encodedInput[copied]
+          : sampleOf(storedOf(field.schema), rng, pools)
+      if (holds(field.schema, value)) break
+    }
+    if (!holds(field.schema, value)) {
+      outcomes.skipped++
+      return
+    }
+    row[key] = value
   }
   // A stored row holds every link column too, as the transition's state Schema has it.
   for (const relation of oneRelations(entity)) {
@@ -336,6 +349,14 @@ const compareWrite = (write: AnyWrite, seed: number): void => {
         const held = row[expected.value.field]
         after[expected.value.field] = typeof held === 'number' ? held + 1 : null
       }
+      // A row a field's stored Schema refuses is not one a store may hold (a decrement below a minimum).
+      const refused = Object.entries(entity.fields).some(
+        ([key, field]) =>
+          Object.hasOwn(after, key) &&
+          !applied.unknown.includes(key) &&
+          !holds(field.schema, after[key]),
+      )
+      if (refused) return Option.none()
       return Option.some({ row: after, unknown: applied.unknown })
     } catch (error) {
       if (error instanceof QueryEvaluateError) return Option.none()
