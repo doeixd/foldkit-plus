@@ -4,7 +4,8 @@
  */
 import type { Schema } from 'effect'
 import type { Language } from './language.js'
-import type { AnyOperation, ArgValue, CallResult, Operation } from './operationDefine.js'
+import type { ArgValue, CallResult } from './operationCall.js'
+import type { AnyOperation, Operation } from './operationDefine.js'
 import type { ExprInput, NullIn } from './ops/core.js'
 
 /** Dual callable for a binary `Operation` with `self` at index 0: `op(a, b)` or `pipe(a, op(b))`. */

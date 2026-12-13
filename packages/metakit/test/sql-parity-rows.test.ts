@@ -1558,6 +1558,12 @@ describe('generated terms over lists named like json_each, lists of lists and ca
     readonly day: Expr.Expr<E, number | null>
     readonly months: Expr.Expr<E, number | null>
   }
+  // A list column whatever its elements, for the terms that ask only of its length: lists of
+  // different elements have no common type, so TypeScript infers no one list type from their union.
+  const listColumn = <E>(
+    $: Columns<E>,
+    name: (typeof lists)[number],
+  ): Expr.Expr<E, ReadonlyArray<unknown> | null> => $[name]
   const buildInt = <E>(term: Int, $: Columns<E>): Expr.Expr<E, number | null> => {
     switch (term.op) {
       case 'day':
@@ -1567,7 +1573,7 @@ describe('generated terms over lists named like json_each, lists of lists and ca
       case 'lit':
         return Expr.lit(term.value)
       case 'count':
-        return Arr.count($[term.list])
+        return Arr.count(listColumn($, term.list))
       case 'startOfMonth':
         return Time.startOfMonth(buildInt(term.of, $))
       case 'addMonths':
@@ -1590,7 +1596,7 @@ describe('generated terms over lists named like json_each, lists of lists and ca
       case 'hasBoolean':
         return Arr.has($.type, term.needle === 'atom' ? $.atom : term.needle)
       case 'isEmpty':
-        return Arr.isEmpty($[term.list])
+        return Arr.isEmpty(listColumn($, term.list))
       case 'gt':
         return Ord.gt(buildInt(term.left, $), buildInt(term.right, $))
       case 'and':

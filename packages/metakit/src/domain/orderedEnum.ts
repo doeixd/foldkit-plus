@@ -9,7 +9,7 @@
 import { Option, Schema } from 'effect'
 import * as Node from '../node.js'
 import * as Bool from '../ops/bool.js'
-import { isExpr, toNode, wrap, type EnvOfInput, type ExprInput } from '../ops/core.js'
+import { isExpr, toNode, wrap, type ExprInput } from '../ops/core.js'
 import * as Num from '../ops/num.js'
 import * as Ord from '../ops/ord.js'
 import type { Expr } from '../path.js'
@@ -23,63 +23,28 @@ export interface OrderedEnum<Values extends readonly [string, ...Array<string>]>
   /** Largest value in the order (`values[values.length - 1]`). */
   readonly max: Values[number]
   /** Lower an enum expression or literal to its integer rank `0..values.length - 1`. */
-  readonly rank: <X extends ExprInput<never, Values[number]>>(
-    value: X,
-  ) => Expr<EnvOfInput<X>, number>
+  readonly rank: <E>(value: ExprInput<E, Values[number]>) => Expr<E, number>
   /** Next value in the order, or `null` at `max`. */
-  readonly next: <X extends ExprInput<never, Values[number]>>(
-    value: X,
-  ) => Expr<EnvOfInput<X>, Values[number] | null>
+  readonly next: <E>(value: ExprInput<E, Values[number]>) => Expr<E, Values[number] | null>
   /** Previous value in the order, or `null` at `min`. */
-  readonly prev: <X extends ExprInput<never, Values[number]>>(
-    value: X,
-  ) => Expr<EnvOfInput<X>, Values[number] | null>
+  readonly prev: <E>(value: ExprInput<E, Values[number]>) => Expr<E, Values[number] | null>
   /** Signed rank difference `rank(a) - rank(b)`. */
-  readonly distance: <
-    L extends ExprInput<never, Values[number]>,
-    R extends ExprInput<never, Values[number]>,
-  >(
-    left: L,
-    right: R,
-  ) => Expr<EnvOfInput<L> & EnvOfInput<R>, number>
-  readonly lt: <
-    L extends ExprInput<never, Values[number]>,
-    R extends ExprInput<never, Values[number]>,
-  >(
-    left: L,
-    right: R,
-  ) => Expr<EnvOfInput<L> & EnvOfInput<R>, boolean>
-  readonly lte: <
-    L extends ExprInput<never, Values[number]>,
-    R extends ExprInput<never, Values[number]>,
-  >(
-    left: L,
-    right: R,
-  ) => Expr<EnvOfInput<L> & EnvOfInput<R>, boolean>
-  readonly gt: <
-    L extends ExprInput<never, Values[number]>,
-    R extends ExprInput<never, Values[number]>,
-  >(
-    left: L,
-    right: R,
-  ) => Expr<EnvOfInput<L> & EnvOfInput<R>, boolean>
-  readonly gte: <
-    L extends ExprInput<never, Values[number]>,
-    R extends ExprInput<never, Values[number]>,
-  >(
-    left: L,
-    right: R,
-  ) => Expr<EnvOfInput<L> & EnvOfInput<R>, boolean>
-  readonly between: <
-    X extends ExprInput<never, Values[number]>,
-    Lo extends ExprInput<never, Values[number]>,
-    Hi extends ExprInput<never, Values[number]>,
-  >(
-    value: X,
-    lo: Lo,
-    hi: Hi,
-  ) => Expr<EnvOfInput<X> & EnvOfInput<Lo> & EnvOfInput<Hi>, boolean>
+  readonly distance: Binary<Values, number>
+  readonly lt: Binary<Values, boolean>
+  readonly lte: Binary<Values, boolean>
+  readonly gt: Binary<Values, boolean>
+  readonly gte: Binary<Values, boolean>
+  readonly between: <E1, E2, E3>(
+    value: ExprInput<E1, Values[number]>,
+    lo: ExprInput<E2, Values[number]>,
+    hi: ExprInput<E3, Values[number]>,
+  ) => Expr<E1 & E2 & E3, boolean>
 }
+
+type Binary<Values extends readonly [string, ...Array<string>], A> = <E1, E2>(
+  left: ExprInput<E1, Values[number]>,
+  right: ExprInput<E2, Values[number]>,
+) => Expr<E1 & E2, A>
 
 /** Construct an `OrderedEnum` from a non-empty ordered tuple of string literals. */
 export const make = <const Values extends readonly [string, ...Array<string>]>(
@@ -106,9 +71,7 @@ export const make = <const Values extends readonly [string, ...Array<string>]>(
     [DOMAIN_ANNOTATION_KEY]: { kind: 'orderedEnum', order: values },
   } as Schema.Annotations.Annotations)
 
-  const rank = <X extends ExprInput<never, Values[number]>>(
-    value: X,
-  ): Expr<EnvOfInput<X>, number> => {
+  const rank = <E>(value: ExprInput<E, Values[number]>): Expr<E, number> => {
     if (!isExpr(value)) {
       const idx = rankMap.get(value as string)
       if (idx === undefined) {
@@ -133,9 +96,7 @@ export const make = <const Values extends readonly [string, ...Array<string>]>(
 
   const shift =
     (delta: 1 | -1) =>
-    <X extends ExprInput<never, Values[number]>>(
-      value: X,
-    ): Expr<EnvOfInput<X>, Values[number] | null> => {
+    <E>(value: ExprInput<E, Values[number]>): Expr<E, Values[number] | null> => {
       if (!isExpr(value)) {
         const idx = rankMap.get(value as string)
         if (idx === undefined) {

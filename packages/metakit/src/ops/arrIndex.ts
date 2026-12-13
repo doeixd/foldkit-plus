@@ -18,10 +18,14 @@ import {
   type EnvOfInput,
   type ExprInput,
   type NoInferEach,
+  type NullIn,
   type NullOf,
   type UnionToIntersection,
   type ValueOfInput,
 } from './core.js'
+
+/** A list's value: the list or tuple, or null. */
+type Items = ReadonlyArray<unknown> | null
 import { present } from '../schemaAdmits.js'
 import { compileNodeElementHold } from '../writeHoldsOf.js'
 import { atOp, badIndex } from './arrAt.js'
@@ -226,19 +230,19 @@ const position = (path: AnyPath, index: number): Option.Option<AnyPath> => {
 export const at: {
   <const I extends ExprInput<never, number | null>>(
     index: I,
-  ): <L extends ExprInput<never, ReadonlyArray<unknown> | null>>(
-    list: L & (I extends IndexFor<L> ? unknown : never),
-  ) => Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>>
-  <L extends ExprInput<never, ReadonlyArray<unknown> | null>, I extends IndexFor<L>>(
-    list: L,
+  ): <EL, L extends Items>(
+    list: ExprInput<EL, L> & (I extends IndexFor<L> ? unknown : never),
+  ) => Expr<EL & EnvOfInput<I>, ItemAt<L, I>>
+  <EL, L extends Items, I extends IndexFor<L>>(
+    list: ExprInput<EL, L>,
     index: I,
-  ): Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>>
+  ): Expr<EL & EnvOfInput<I>, ItemAt<L, I>>
 } = Function.dual(
   2,
-  <L extends ExprInput<never, ReadonlyArray<unknown> | null>, I extends IndexFor<L>>(
-    list: L,
+  <EL, L extends Items, I extends IndexFor<L>>(
+    list: ExprInput<EL, L>,
     index: I,
-  ): Expr<EnvOfInput<L> & EnvOfInput<I>, ItemAt<L, I>> => {
+  ): Expr<EL & EnvOfInput<I>, ItemAt<L, I>> => {
     const indexNode = toNode<never, unknown>(index)
     checkPosition(toNode(list), Node.$is('Lit')(indexNode) ? indexNode.value : index, 'Arr.at')
     if (isPath(list) && Node.$is('Lit')(indexNode) && typeof indexNode.value === 'number') {
@@ -279,36 +283,28 @@ export const withCall = (
  * value must fit every position the index may name.
  */
 export const withAt: {
-  <const I extends ExprInput<never, number | null>, const V extends ExprInput<never, unknown>>(
+  <const I extends ExprInput<never, number | null>, EV, const V>(
     index: I,
-    value: V,
-  ): <L extends ExprInput<never, ReadonlyArray<unknown> | null>>(
-    list: L &
+    value: ExprInput<EV, V>,
+  ): <EL, L extends Items>(
+    list: ExprInput<EL, L> &
       (I extends IndexFor<L>
-        ? V extends ExprInput<never, NoInferEach<ValueAt<Held<L>, I>>>
+        ? [V] extends [NoInferEach<ValueAt<Held<L>, I>>]
           ? unknown
           : never
         : never),
-  ) => Expr<EnvOfInput<L> & EnvOfInput<I> & EnvOfInput<V>, Held<L> | NullOf<L> | NullOf<I>>
-  <
-    L extends ExprInput<never, ReadonlyArray<unknown> | null>,
-    I extends IndexFor<L>,
-    V extends ExprInput<never, NoInferEach<ValueAt<Held<L>, I>>>,
-  >(
-    list: L,
+  ) => Expr<EL & EnvOfInput<I> & EV, Held<L> | NullIn<L> | NullOf<I>>
+  <EL, L extends Items, I extends IndexFor<L>, EV>(
+    list: ExprInput<EL, L>,
     index: I,
-    value: V,
-  ): Expr<EnvOfInput<L> & EnvOfInput<I> & EnvOfInput<V>, Held<L> | NullOf<L> | NullOf<I>>
+    value: ExprInput<EV, NoInferEach<ValueAt<Held<L>, I>>>,
+  ): Expr<EL & EnvOfInput<I> & EV, Held<L> | NullIn<L> | NullOf<I>>
 } = Function.dual(
   3,
-  <
-    L extends ExprInput<never, ReadonlyArray<unknown> | null>,
-    I extends IndexFor<L>,
-    V extends ExprInput<never, NoInferEach<ValueAt<Held<L>, I>>>,
-  >(
-    list: L,
+  <EL, L extends Items, I extends IndexFor<L>, EV>(
+    list: ExprInput<EL, L>,
     index: I,
-    value: V,
-  ): Expr<EnvOfInput<L> & EnvOfInput<I> & EnvOfInput<V>, Held<L> | NullOf<L> | NullOf<I>> =>
+    value: ExprInput<EV, NoInferEach<ValueAt<Held<L>, I>>>,
+  ): Expr<EL & EnvOfInput<I> & EV, Held<L> | NullIn<L> | NullOf<I>> =>
     wrap(withCall(toNode(list), index, value, 'Arr.with')),
 )

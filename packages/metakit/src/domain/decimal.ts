@@ -5,7 +5,7 @@
  * `ord.*` and `eq.*`.
  */
 import { type BigDecimal, Option, Result, Schema } from 'effect'
-import type { EnvOfInput, ExprInput, ValueOfInput } from '../build.js'
+import type { ExprInput, NullIn } from '../build.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
 import * as Fixed from './fixed.js'
@@ -20,7 +20,6 @@ export type DecimalValue<S extends number = 2> = number & {
 export { InvalidDecimalError, roundHalfEven } from './fixed.js'
 
 type ScaleOf<V> = V extends DecimalValue<infer S> ? S : never
-type MaybeDecimalInput = ExprInput<never, DecimalValue<number> | null>
 
 /**
  * Construct an integer-backed fixed-scale `Decimal` Schema (default `scale: 2`).
@@ -115,18 +114,20 @@ export const between = ops.between
  * units outside the safe integer range is refused.
  */
 export const mul = <
-  L extends MaybeDecimalInput,
-  R extends MaybeDecimalInput,
+  E1,
+  E2,
+  L extends DecimalValue<number> | null,
+  R extends DecimalValue<number> | null,
   const T extends number,
 >(
-  left: L,
-  right: R,
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
   options: {
-    readonly leftScale: NoInfer<ScaleOf<ValueOfInput<L>>>
-    readonly rightScale: NoInfer<ScaleOf<ValueOfInput<R>>>
+    readonly leftScale: NoInfer<ScaleOf<L>>
+    readonly rightScale: NoInfer<ScaleOf<R>>
     readonly scale: T
   },
-): Expr<EnvOfInput<L> & EnvOfInput<R>, DecimalValue<T> | Fixed.NullIn<L | R>> => {
+): Expr<E1 & E2, DecimalValue<T> | NullIn<L> | NullIn<R>> => {
   Fixed.assertScale(options.leftScale, 'Decimal.mul')
   Fixed.assertScale(options.rightScale, 'Decimal.mul')
   Fixed.assertScale(options.scale, 'Decimal.mul')

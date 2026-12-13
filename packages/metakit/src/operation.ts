@@ -13,18 +13,14 @@ export {
   define,
   type AnyGenericOperation,
   type AnyOperation,
-  type ArgValue,
-  type Call,
-  type CallResult,
-  type EnvOfAll,
   type GenericOperation,
   type GenericSignature,
   type NotCore,
-  type NullOfAll,
   type Operation,
   type Shape,
   type Signature,
 } from './operationDefine.js'
+export type { ArgValue, Call, CallResult, EnvOfAll, NullOfAll } from './operationCall.js'
 export type { Claims, StoredClaims } from './operationClaims.js'
 export { compare, describe, validate, type OperationDescription } from './operationSchema.js'
 export {

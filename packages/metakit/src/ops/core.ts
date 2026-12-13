@@ -4,7 +4,7 @@
  */
 import { Equal, Hash, Inspectable, Pipeable } from 'effect'
 import * as Node from '../node.js'
-import { ExprTypeId, type Expr } from '../path.js'
+import { ExprTypeId, type Expr, type Path } from '../path.js'
 
 const exprProto = /*#__PURE__*/ (() => ({
   pipe(this: unknown) {
@@ -27,8 +27,19 @@ const exprProto = /*#__PURE__*/ (() => ({
   },
 }))()
 
-/** Either an `Expr<Env, A>` or a plain literal value `A`. */
-export type ExprInput<Env, A> = Expr<Env, A> | A
+/**
+ * Either an `Expr<Env, A>` or a plain literal value `A`. `Path` is named beside `Expr`, though
+ * every path is an expression, so that inference from a union of expressions and paths
+ * (`pick([Expr.lit(0), row.n])`) matches each member and reads the union of their values: a
+ * member no named form matches would be read as a literal, at a lower priority, and dropped.
+ */
+export type ExprInput<Env, A> = Expr<Env, A> | Path<Env, A> | A
+
+/**
+ * An operand of any value: an expression, whose environment `E` is inferred (a union of
+ * expressions too), or a literal. Not `ExprInput<E, unknown>`, which is `unknown` and infers nothing.
+ */
+export type AnyInput<E> = Expr<E, unknown> | {} | null
 
 /**
  * `NoInfer<A>`, applied to each member of a union: a value then does not widen `A`, and a

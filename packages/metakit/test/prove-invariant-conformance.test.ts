@@ -592,7 +592,7 @@ const goalOf = ({ random, pick }: Random, $: Path.PathAccessor<State, State>, de
       () => Ord.lte(x, x),
       () => {
         shapes.add('list')
-        return Ord.gte(Arr.count(pick([$.xs, $.tags])), 0)
+        return Ord.gte(pick([Arr.count($.xs), Arr.count($.tags)]), 0)
       },
       () => {
         shapes.add('each')

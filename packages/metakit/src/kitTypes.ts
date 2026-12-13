@@ -3,7 +3,7 @@
  * (re-exported by `@doeixd/metakit/kit`). Type-only: zero runtime bytes.
  */
 import type { Expr as ExprType } from './path.js'
-import type { EnvOfAll, NullOfAll } from './operationDefine.js'
+import type { EnvOfAll, NullOfAll } from './operationCall.js'
 import type { ExprInput } from './ops/core.js'
 
 export type { AddressText } from './address.js'
@@ -33,15 +33,14 @@ export type { Claims, StoredClaims } from './operationClaims.js'
 export type {
   AnyGenericOperation,
   AnyOperation,
-  EnvOfAll,
   GenericOperation,
   GenericSignature,
   NotCore,
-  NullOfAll,
   Operation,
   Shape,
   Signature,
 } from './operationDefine.js'
+export type { EnvOfAll, NullOfAll } from './operationCall.js'
 export type {
   ArgsOf,
   Implementable,

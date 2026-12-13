@@ -22,7 +22,7 @@ import { fieldsOf } from './fieldSelector.js'
 import type * as Path from './path.js'
 import * as Node from './node.js'
 import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
-import { toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './ops/core.js'
+import { toNode, wrap, type ExprInput, type NullIn } from './ops/core.js'
 import { readsOfNode } from './ops/reads.js'
 import {
   anyFold,
@@ -246,40 +246,37 @@ const related = <Row>(
   })
 }
 
-type Test = ExprInput<never, boolean | null>
-type Value = ExprInput<never, number | null>
+/** A body's test over a row: an expression or literal that is true, false or null. */
+type Test<Row, ER> = (each: Each<Row>) => ExprInput<ER, boolean | null>
 
 /** Whether some row pointing at `of` through `relation` passes `test` (`exists`): false over none. */
-export const any = <O extends RowInput, Row, R extends Test>(
-  of: O,
+export const any = <EO, O extends object | null, Row, ER>(
+  of: ExprInput<EO, O>,
   relation: Relation<Row>,
-  test: (each: Each<Row>) => R,
-): Expr<EnvOfInput<O> & EnvOfInput<R>, boolean | NullOf<O>> =>
-  wrap(related(anyFold, of, relation, { test }))
+  test: Test<Row, ER>,
+): Expr<EO & ER, boolean | NullIn<O>> => wrap(related(anyFold, of, relation, { test }))
 
 /** Whether every row pointing at `of` passes `test`: true over none, and a null test fails. */
-export const every = <O extends RowInput, Row, R extends Test>(
-  of: O,
+export const every = <EO, O extends object | null, Row, ER>(
+  of: ExprInput<EO, O>,
   relation: Relation<Row>,
-  test: (each: Each<Row>) => R,
-): Expr<EnvOfInput<O> & EnvOfInput<R>, boolean | NullOf<O>> =>
-  wrap(related(everyFold, of, relation, { test }))
+  test: Test<Row, ER>,
+): Expr<EO & ER, boolean | NullIn<O>> => wrap(related(everyFold, of, relation, { test }))
 
 /** How many rows point at `of`, or how many of them pass `test`. */
-export const count = <O extends RowInput, Row, R extends Test = true>(
-  of: O,
+export const count = <EO, O extends object | null, Row, ER = unknown>(
+  of: ExprInput<EO, O>,
   relation: Relation<Row>,
-  test?: (each: Each<Row>) => R,
-): Expr<EnvOfInput<O> & EnvOfInput<R>, number | NullOf<O>> =>
-  wrap(related(countFold, of, relation, { test }))
+  test?: Test<Row, ER>,
+): Expr<EO & ER, number | NullIn<O>> => wrap(related(countFold, of, relation, { test }))
 
 /** A fold of `value` over the rows pointing at `of` that pass `test`. */
-type Numeric<Result> = <O extends RowInput, Row, V extends Value, R extends Test = true>(
-  of: O,
+type Numeric<Result> = <EO, O extends object | null, Row, EV, ER = unknown>(
+  of: ExprInput<EO, O>,
   relation: Relation<Row>,
-  value: (each: Each<Row>) => V,
-  test?: (each: Each<Row>) => R,
-) => Expr<EnvOfInput<O> & EnvOfInput<V> & EnvOfInput<R>, Result | NullOf<O>>
+  value: (each: Each<Row>) => ExprInput<EV, number | null>,
+  test?: Test<Row, ER>,
+) => Expr<EO & EV & ER, Result | NullIn<O>>
 
 const numeric =
   (fold: Node.Fold) =>
@@ -306,21 +303,19 @@ export const max: Numeric<number | null> = numeric(maxFold) as Numeric<number | 
  * rows and skips null contributions.
  */
 export const reduce = <
-  O extends RowInput,
+  EO,
+  O extends object | null,
   Row,
   Op extends CommutativeMonoid,
-  V extends ExprInput<never, Schema.Schema.Type<Op['descriptor']['result']> | null>,
-  R extends Test = true,
+  EV,
+  ER = unknown,
 >(
-  of: O,
+  of: ExprInput<EO, O>,
   relation: Relation<Row>,
   op: Op,
-  value: (each: Each<Row>) => V,
-  test?: (each: Each<Row>) => R,
-): Expr<
-  EnvOfInput<O> & EnvOfInput<V> & EnvOfInput<R>,
-  Schema.Schema.Type<Op['descriptor']['result']> | NullOf<O>
-> => {
+  value: (each: Each<Row>) => ExprInput<EV, Schema.Schema.Type<Op['descriptor']['result']> | null>,
+  test?: Test<Row, ER>,
+): Expr<EO & EV & ER, Schema.Schema.Type<Op['descriptor']['result']> | NullIn<O>> => {
   assertCommutativeMonoid(op.descriptor, 'Relation.reduce')
   return wrap(related(reduceFold, of, relation, { op: op.descriptor, value, test }))
 }

@@ -20,7 +20,7 @@ import { setDeclaration } from '../setHeld.js'
 import * as Arr from './arr.js'
 import { setScalar } from './arrOps.js'
 import * as Bool from './bool.js'
-import { call, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
+import { call, type ExprInput, type NullIn } from './core.js'
 
 /**
  * Declare a set Schema over `element`, backed by Effect's `Schema.ReadonlySet`.
@@ -129,108 +129,68 @@ export const differenceOp: Node.Op<'set.difference'> = {
   properties: {},
 }
 
-/** Companion set operand: allows empty `[]` alongside any scalar set while catching mixed scalar kinds. */
-type MatchingSet<A extends NullableSet> = [SetElementOf<A>] extends [never]
-  ? NullableSet
-  : NullableSet<SetElementOf<A>>
+/** A set's value: a list of scalars, or null. */
+type Held = ReadonlyArray<SetElement> | null
 
-type MergedElement<A extends NullableSet, B extends NullableSet> = SetElementOf<A> | SetElementOf<B>
+/** The element of a set's value `S`. */
+type Elem<S extends Held> = NonNullable<S>[number]
+
+/** What may meet a set of value `S`: any scalar beside the empty `[]`, else its own element kind. */
+type Member<S extends Held> = [Elem<S>] extends [never] ? SetElement : Elem<S>
+
+// Two sets of one scalar kind: the left's value `A`, the right held to its element.
+type Pair<Result> = <E1, E2, A extends Held, B extends ReadonlyArray<Member<A>> | null>(
+  a: ExprInput<E1, A>,
+  b: ExprInput<E2, B>,
+) => Expr<E1 & E2, Result | NullIn<A> | NullIn<B>>
+
+type Merged = <E1, E2, A extends Held, B extends ReadonlyArray<Member<A>> | null>(
+  a: ExprInput<E1, A>,
+  b: ExprInput<E2, B>,
+) => Expr<E1 & E2, ReadonlyArray<Elem<A> | Elem<B>> | NullIn<A> | NullIn<B>>
 
 /** Set union `A ∪ B` in canonical ascending unique order. */
-export const union = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<
-  EnvOfInput<A> & EnvOfInput<B>,
-  ReadonlyArray<MergedElement<A, B>> | NullOf<A> | NullOf<B>
-> => call(unionOp, [a, b])
+export const union: Merged = (a, b) => call(unionOp, [a, b])
 
 /** Set intersection `A ∩ B` in canonical ascending unique order. */
-export const intersect = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<
-  EnvOfInput<A> & EnvOfInput<B>,
-  ReadonlyArray<MergedElement<A, B>> | NullOf<A> | NullOf<B>
-> => call(intersectOp, [a, b])
+export const intersect: Merged = (a, b) => call(intersectOp, [a, b])
 
 /** Set difference `A \ B` in canonical ascending unique order. */
-export const difference = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<
-  EnvOfInput<A> & EnvOfInput<B>,
-  ReadonlyArray<MergedElement<A, B>> | NullOf<A> | NullOf<B>
-> => call(differenceOp, [a, b])
+export const difference: Merged = (a, b) => call(differenceOp, [a, b])
 
 const contained = <Env, A>(a: NullableSet, b: NullableSet): Expr<Env, A> =>
   call(Arr.isEmptyOp, [call(differenceOp, [a, b])])
 
 /** True when every element of `a` is in `b` (`A ⊆ B`): `Arr.isEmpty(Sets.difference(a, b))`. */
-export const subset = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> => contained(a, b)
+export const subset: Pair<boolean> = (a, b) => contained(a, b)
 
 /** True when `a` and `b` share no elements (`A ∩ B = ∅`): `Arr.isEmpty(Sets.intersect(a, b))`. */
-export const disjoint = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> =>
-  call(Arr.isEmptyOp, [call(intersectOp, [a, b])])
+export const disjoint: Pair<boolean> = (a, b) => call(Arr.isEmptyOp, [call(intersectOp, [a, b])])
 
 /** Insert `value` into set `s` (`S ∪ {x}`), canonical ascending unique order. */
-export const include = <
-  S extends NullableSet,
-  V extends ExprInput<
-    never,
-    ([SetElementOf<S>] extends [never] ? SetElement : SetElementOf<S>) | null
-  >,
->(
-  s: S,
-  value: V,
-): Expr<
-  EnvOfInput<S> & EnvOfInput<V>,
-  | ReadonlyArray<SetElementOf<S> | Exclude<V extends ExprInput<never, infer X> ? X : never, null>>
-  | NullOf<S>
-> => call(Arr.includeOp, [s, value])
+export const include = <E1, E2, S extends Held, V extends Member<S> | null>(
+  s: ExprInput<E1, S>,
+  value: ExprInput<E2, V>,
+): Expr<E1 & E2, ReadonlyArray<Elem<S> | Exclude<V, null>> | NullIn<S>> =>
+  call(Arr.includeOp, [s, value])
 
 /** Remove `value` from set `s` (`S \ {x}`), canonical ascending unique order. */
-export const exclude = <
-  S extends NullableSet,
-  V extends ExprInput<
-    never,
-    ([SetElementOf<S>] extends [never] ? SetElement : SetElementOf<S>) | null
-  >,
->(
-  s: S,
-  value: V,
-): Expr<EnvOfInput<S> & EnvOfInput<V>, ReadonlyArray<SetElementOf<S>> | NullOf<S>> =>
-  call(Arr.excludeOp, [s, value])
+export const exclude = <E1, E2, S extends Held, V extends Member<S> | null>(
+  s: ExprInput<E1, S>,
+  value: ExprInput<E2, V>,
+): Expr<E1 & E2, ReadonlyArray<Elem<S>> | NullIn<S>> => call(Arr.excludeOp, [s, value])
 
 /** True when `value` is a member of `s` (`x ∈ S`). */
 export const has: {
-  <V extends ExprInput<never, SetElement | null>>(
-    value: V,
-  ): <S extends NullableSet>(
-    s: S &
-      (V extends ExprInput<
-        never,
-        ([SetElementOf<S>] extends [never] ? SetElement : SetElementOf<S>) | null
-      >
-        ? unknown
-        : never),
-  ) => Expr<EnvOfInput<S> & EnvOfInput<V>, boolean | NullOf<S> | NullOf<V>>
-  <
-    S extends NullableSet,
-    V extends ExprInput<
-      never,
-      ([SetElementOf<S>] extends [never] ? SetElement : SetElementOf<S>) | null
-    >,
-  >(
-    s: S,
-    value: V,
-  ): Expr<EnvOfInput<S> & EnvOfInput<V>, boolean | NullOf<S> | NullOf<V>>
+  <EV, V extends SetElement | null>(
+    value: ExprInput<EV, V>,
+  ): <ES, S extends Held>(
+    s: ExprInput<ES, S> & ([V] extends [Member<S> | null] ? unknown : never),
+  ) => Expr<ES & EV, boolean | NullIn<S> | NullIn<V>>
+  <ES, EV, S extends Held, V extends Member<S> | null>(
+    s: ExprInput<ES, S>,
+    value: ExprInput<EV, V>,
+  ): Expr<ES & EV, boolean | NullIn<S> | NullIn<V>>
 } = Arr.has
 
 /** Cardinality of `s` (`|S|`). */
@@ -243,37 +203,18 @@ export const isEmpty = Arr.isEmpty
 export const nonEmpty = Arr.nonEmpty
 
 /** Derived helper: `A ⊇ B` (`subset(b, a)`). */
-export const superset = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> => contained(b, a)
+export const superset: Pair<boolean> = (a, b) => contained(b, a)
 
 /** Derived helper: extensional set equality `A = B` (`A ⊆ B ∧ B ⊆ A`). */
-export const equal = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> =>
-  call(Bool.andOp, [contained(a, b), contained(b, a)])
+export const equal: Pair<boolean> = (a, b) => call(Bool.andOp, [contained(a, b), contained(b, a)])
 
 /** Derived helper: strict subset `A ⊂ B` (`A ⊆ B ∧ ¬(B ⊆ A)`). */
-export const properSubset = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> =>
+export const properSubset: Pair<boolean> = (a, b) =>
   call(Bool.andOp, [contained(a, b), call(Bool.notOp, [contained(b, a)])])
 
 /** Derived helper: `A` and `b` share at least one element (`A ∩ B ≠ ∅`). */
-export const overlaps = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> =>
-  call(Bool.notOp, [disjoint(a, b)])
+export const overlaps: Pair<boolean> = (a, b) => call(Bool.notOp, [disjoint(a, b)])
 
 /** Derived helper: symmetric difference `A △ B = (A \ B) ∪ (B \ A)`. */
-export const symDiff = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<
-  EnvOfInput<A> & EnvOfInput<B>,
-  ReadonlyArray<MergedElement<A, B>> | NullOf<A> | NullOf<B>
-> => call(unionOp, [call(differenceOp, [a, b]), call(differenceOp, [b, a])])
+export const symDiff: Merged = (a, b) =>
+  call(unionOp, [call(differenceOp, [a, b]), call(differenceOp, [b, a])])

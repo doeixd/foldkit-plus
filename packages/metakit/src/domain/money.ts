@@ -8,7 +8,7 @@
  */
 import { type BigDecimal, Option, Result, Schema } from 'effect'
 import * as Node from '../node.js'
-import { toNode, type EnvOfInput, type ExprInput, type ValueOfInput } from '../ops/core.js'
+import { toNode, type ExprInput, type NullIn } from '../ops/core.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY, domainOfAst } from './annotation.js'
 import type { DecimalValue } from './decimal.js'
@@ -142,7 +142,7 @@ export const isNot = ops.isNot
 /** `lo <= value <= hi`, all of one currency and scale. */
 export const between = ops.between
 
-type RateScale<R> = ValueOfInput<R> extends DecimalValue<infer S> ? S : never
+type RateScale<R> = R extends DecimalValue<infer S> ? S : never
 
 /**
  * Multiply an amount by a `Decimal` rate (a tax rate, an exchange rate) into
@@ -153,13 +153,15 @@ type RateScale<R> = ValueOfInput<R> extends DecimalValue<infer S> ? S : never
  * operand may be null); a product outside the safe integer range is refused.
  */
 export const mul = <
-  M extends ExprInput<never, MoneyValue<string, number> | null>,
-  R extends ExprInput<never, DecimalValue<number> | null>,
+  E1,
+  E2,
+  M extends MoneyValue<string, number> | null,
+  R extends DecimalValue<number> | null,
 >(
-  amount: M,
-  rate: R,
+  amount: ExprInput<E1, M>,
+  rate: ExprInput<E2, R>,
   options?: { readonly rateScale?: NoInfer<RateScale<R>> },
-): Expr<EnvOfInput<M> & EnvOfInput<R>, NonNullable<ValueOfInput<M>> | Fixed.NullIn<M | R>> => {
+): Expr<E1 & E2, NonNullable<M> | NullIn<M> | NullIn<R>> => {
   let rateScale: number | undefined = options?.rateScale
   if (rateScale === undefined) {
     const rateNode = toNode(rate)

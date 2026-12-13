@@ -394,15 +394,15 @@ export function keyed<S extends Schema.Top>(
  * `null`. Lowers directly to `Arr.find` + `Eq.is` with no new core operator.
  */
 export const byKey: {
-  <const V extends ExprInput<never, unknown>>(
-    keyValue: V,
-  ): <L extends NullableItems>(
-    list: L & (V extends ExprInput<never, NoInfer<KeyValueFor<L>>> ? unknown : never),
-  ) => Expr<EnvOfInput<L> & EnvOfInput<V>, ElementOf<L> | null>
-  <L extends NullableItems, V extends ExprInput<never, NoInfer<KeyValueFor<L>>>>(
-    list: L,
-    keyValue: V,
-  ): Expr<EnvOfInput<L> & EnvOfInput<V>, ElementOf<L> | null>
+  <EV, const V>(
+    keyValue: ExprInput<EV, V>,
+  ): <EL, L extends ReadonlyArray<unknown> | null>(
+    list: ExprInput<EL, L> & ([V] extends [NoInfer<KeyValueFor<L>>] ? unknown : never),
+  ) => Expr<EL & EV, ElementOf<L> | null>
+  <EL, L extends ReadonlyArray<unknown> | null, EV, V extends NoInfer<KeyValueFor<L>>>(
+    list: ExprInput<EL, L>,
+    keyValue: ExprInput<EV, V>,
+  ): Expr<EL & EV, ElementOf<L> | null>
 } = /* @__PURE__ */ Function.dual(
   2,
   (list: NullableItems, keyValue: ExprInput<never, unknown>): Expr<unknown, unknown> => {

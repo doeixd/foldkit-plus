@@ -18,7 +18,7 @@ import {
 import * as Node from '../node.js'
 import * as Bool from '../ops/bool.js'
 import { call } from '../ops/arity.js'
-import { toNode, type EnvOfInput, type ExprInput, type ValueOfInput } from '../ops/core.js'
+import { toNode, type ExprInput } from '../ops/core.js'
 import { HeldForm, readHeldValue } from '../heldForms.js'
 import * as Eq from '../ops/eq.js'
 import { mulScaledOp, roundHalfEvenBig } from '../ops/mulScaled.js'
@@ -154,64 +154,38 @@ export const mulExpr = <Env, A>(
   return call(mulScaledOp, [left.value, right.value, shift])
 }
 
-/** `null` when some input may be null, else `never`. */
-export type NullIn<I> = null extends ValueOfInput<I> ? null : never
-
-type Same<L> = ExprInput<never, ValueOfInput<L>>
-type Env2<L, R> = EnvOfInput<L> & EnvOfInput<R>
+// Two operands of one brand `A` (one currency and scale): `A` from the left, the right held to it.
+type Arithmetic<V extends number> = <E1, E2, A extends V>(
+  left: ExprInput<E1, A>,
+  right: ExprInput<E2, NoInfer<A>>,
+) => Expr<E1 & E2, A>
+type Comparison<V extends number> = <E1, E2, A extends V>(
+  left: ExprInput<E1, A>,
+  right: ExprInput<E2, NoInfer<A>>,
+) => Expr<E1 & E2, boolean>
 
 /** The symbolic operations `Decimal` and `Money` share, typed by their brand `V`. */
 export interface FixedOps<V extends number> {
-  readonly add: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, ValueOfInput<L>>
-  readonly sub: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, ValueOfInput<L>>
-  readonly neg: <X extends ExprInput<never, V>>(value: X) => Expr<EnvOfInput<X>, ValueOfInput<X>>
-  readonly mulInt: <L extends ExprInput<never, V>, F extends ExprInput<never, number>>(
-    amount: L,
-    factor: F,
-  ) => Expr<Env2<L, F>, ValueOfInput<L>>
-  readonly min: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, ValueOfInput<L>>
-  readonly max: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, ValueOfInput<L>>
-  readonly lt: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly lte: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly gt: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly gte: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly is: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly isNot: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly between: <X extends ExprInput<never, V>, Lo extends Same<X>, Hi extends Same<X>>(
-    value: X,
-    lo: Lo,
-    hi: Hi,
-  ) => Expr<EnvOfInput<X> & EnvOfInput<Lo> & EnvOfInput<Hi>, boolean>
+  readonly add: Arithmetic<V>
+  readonly sub: Arithmetic<V>
+  readonly neg: <E, A extends V>(value: ExprInput<E, A>) => Expr<E, A>
+  readonly mulInt: <E1, E2, A extends V>(
+    amount: ExprInput<E1, A>,
+    factor: ExprInput<E2, number>,
+  ) => Expr<E1 & E2, A>
+  readonly min: Arithmetic<V>
+  readonly max: Arithmetic<V>
+  readonly lt: Comparison<V>
+  readonly lte: Comparison<V>
+  readonly gt: Comparison<V>
+  readonly gte: Comparison<V>
+  readonly is: Comparison<V>
+  readonly isNot: Comparison<V>
+  readonly between: <E1, E2, E3, A extends V>(
+    value: ExprInput<E1, A>,
+    lo: ExprInput<E2, NoInfer<A>>,
+    hi: ExprInput<E3, NoInfer<A>>,
+  ) => Expr<E1 & E2 & E3, boolean>
 }
 
 type AnyNum = ExprInput<never, number>

@@ -277,6 +277,7 @@ export const roles = {
   'operationChecksDependencies.ts': 'reader',
   'operationChecksObligations.ts': 'reader',
   'operationChecksSamples.ts': 'reader',
+  'operationCall.ts': 'value',
   'operationClaims.ts': 'value',
   'operationDefine.ts': 'value',
   'operationDerived.ts': 'value',

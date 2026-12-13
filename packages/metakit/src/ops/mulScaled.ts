@@ -11,9 +11,8 @@
  */
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, type EnvOfInput, type NullOf } from './core.js'
+import { call, type ExprInput, type NullIn } from './core.js'
 import { notFinite } from './nonFinite.js'
-import type { NullableNumber } from './ord.js'
 
 /** The most places a product moves: two scales of 12 digits down to none. */
 export const MAX_SHIFT = 24
@@ -83,11 +82,11 @@ export const mulScaledOp: Node.Op<'num.mulScaled'> = {
  * The product of two integer counts of units, moved `shift` places down with
  * half-even rounding (up where `shift` is negative); null where an operand is.
  */
-export const mulScaled = <L extends NullableNumber, R extends NullableNumber>(
-  left: L,
-  right: R,
+export const mulScaled = <E1, E2, L extends number | null, R extends number | null>(
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
   options: { readonly shift: number },
-): Expr<EnvOfInput<L> & EnvOfInput<R>, number | NullOf<L> | NullOf<R>> => {
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => {
   if (!isShift(options.shift)) {
     throw new Error(
       `[metakit] Num.mulScaled: shift must be an integer from ${MIN_SHIFT} to ${MAX_SHIFT}, got ${options.shift}`,

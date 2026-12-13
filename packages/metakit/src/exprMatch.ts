@@ -129,16 +129,15 @@ export const matchOrElse = <
   Env,
   K extends string | null,
   const Cases extends { readonly [P in Exclude<K, null>]?: ExprInput<never, unknown> },
-  const Fallback extends ExprInput<never, unknown>,
+  EF,
+  const F,
 >(
   on: ExprType<Env, K>,
   cases: Cases,
-  otherwise: Fallback,
+  otherwise: ExprInput<EF, F>,
 ): ExprType<
-  Env &
-    UnionToIntersection<EnvOfInput<Exclude<Cases[keyof Cases], undefined>>> &
-    EnvOfInput<Fallback>,
-  ValueOfInput<Exclude<Cases[keyof Cases], undefined>> | ValueOfInput<Fallback>
+  Env & UnionToIntersection<EnvOfInput<Exclude<Cases[keyof Cases], undefined>>> & EF,
+  ValueOfInput<Exclude<Cases[keyof Cases], undefined>> | F
 > => {
   const entries = Object.entries(cases).filter(([, branch]) => branch !== undefined)
   checkCases(
@@ -298,7 +297,8 @@ export const matchTags = <
   Env,
   U extends object | null,
   const R extends Readonly<Record<string, ExprInput<never, unknown>>>,
-  const Fallback extends ExprInput<never, unknown>,
+  EF,
+  const F,
 >(
   on: PathType<Env, U>,
   cases: {
@@ -312,11 +312,11 @@ export const matchTags = <
         ? (...args: never[]) => R[P]
         : never
   },
-  otherwise: Fallback,
+  otherwise: ExprInput<EF, F>,
   ..._discriminant: [DiscriminantKey<Exclude<U, null>>] extends [never] ? [never] : []
 ): ExprType<
-  Env & UnionToIntersection<EnvOfInput<Exclude<R[keyof R], undefined>>> & EnvOfInput<Fallback>,
-  ValueOfInput<Exclude<R[keyof R], undefined>> | ValueOfInput<Fallback>
+  Env & UnionToIntersection<EnvOfInput<Exclude<R[keyof R], undefined>>> & EF,
+  ValueOfInput<Exclude<R[keyof R], undefined>> | F
 > =>
   // cast: cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
   wrap(buildTagMatch('matchTags', on, cases as never, Option.some(otherwise)))

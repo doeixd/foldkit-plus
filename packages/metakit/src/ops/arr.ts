@@ -18,16 +18,7 @@ import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } fro
 import * as Path from '../path.js'
 import type { Expr, PathAccessor } from '../path.js'
 import * as Bool from './bool.js'
-import {
-  call,
-  isExpr,
-  toNode,
-  wrap,
-  type EnvOfInput,
-  type ExprInput,
-  type NullOf,
-  type ValueOfInput,
-} from './core.js'
+import { call, isExpr, toNode, wrap, type ExprInput, type NullIn } from './core.js'
 import {
   anyFold,
   countFold,
@@ -240,53 +231,60 @@ const isDataFirst = (args: IArguments): boolean =>
  */
 type InferredNull<N> = undefined extends N ? never : N
 
+/** A list's value: the list, or null. */
+type Items = ReadonlyArray<unknown> | null
+
+/** The element of a list's value `L`. */
+type ElementIn<L extends Items> = NonNullable<L>[number]
+
+/** A body's test: an expression or literal that is true, false or null. */
+type Test<E, ER> = (each: Each<E>) => ExprInput<ER, boolean | null>
+
 /** Whether some element passes `test`: false over none. */
 export const any: {
-  <E, R extends ExprInput<never, boolean | null>, Env, N extends null | undefined = never>(
-    test: (each: Each<E>) => R,
-  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & EnvOfInput<R>, boolean | InferredNull<N>>
-  <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
-    list: L,
-    test: (each: Each<ElementOf<L>>) => R,
-  ): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L>>
+  <E, ER, Env, N extends null | undefined = never>(
+    test: Test<E, ER>,
+  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & ER, boolean | InferredNull<N>>
+  <EL, L extends Items, ER>(
+    list: ExprInput<EL, L>,
+    test: Test<ElementIn<L>, ER>,
+  ): Expr<EL & ER, boolean | NullIn<L>>
 } = /* @__PURE__ */ Function.dual(
   2,
-  <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
-    list: L,
-    test: (each: Each<ElementOf<L>>) => R,
-  ): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L>> =>
-    wrap(fold(anyFold)(list, { test: test as (each: Each<unknown>) => R })),
+  <EL, L extends Items, ER>(
+    list: ExprInput<EL, L>,
+    test: Test<ElementIn<L>, ER>,
+  ): Expr<EL & ER, boolean | NullIn<L>> => wrap(fold(anyFold)(list, { test: test as Body })),
 )
 
 /** Whether every element passes `test`: true over none. */
 export const every: {
-  <E, R extends ExprInput<never, boolean | null>, Env, N extends null | undefined = never>(
-    test: (each: Each<E>) => R,
-  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & EnvOfInput<R>, boolean | InferredNull<N>>
-  <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
-    list: L,
-    test: (each: Each<ElementOf<L>>) => R,
-  ): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L>>
+  <E, ER, Env, N extends null | undefined = never>(
+    test: Test<E, ER>,
+  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & ER, boolean | InferredNull<N>>
+  <EL, L extends Items, ER>(
+    list: ExprInput<EL, L>,
+    test: Test<ElementIn<L>, ER>,
+  ): Expr<EL & ER, boolean | NullIn<L>>
 } = /* @__PURE__ */ Function.dual(
   2,
-  <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
-    list: L,
-    test: (each: Each<ElementOf<L>>) => R,
-  ): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L>> =>
-    wrap(fold(everyFold)(list, { test: test as (each: Each<unknown>) => R })),
+  <EL, L extends Items, ER>(
+    list: ExprInput<EL, L>,
+    test: Test<ElementIn<L>, ER>,
+  ): Expr<EL & ER, boolean | NullIn<L>> => wrap(fold(everyFold)(list, { test: test as Body })),
 )
 
 /** The number of elements (always `>= 0`), or, with `test`, of the elements that pass it. */
 export const count: {
-  (): <A extends NullableItems>(items: A) => Expr<EnvOfInput<A>, number | NullOf<A>>
-  <E, R extends ExprInput<never, boolean | null>, Env, N extends null | undefined = never>(
-    test: (each: Each<E>) => R,
-  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & EnvOfInput<R>, number | InferredNull<N>>
-  <A extends NullableItems>(items: A): Expr<EnvOfInput<A>, number | NullOf<A>>
-  <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
-    list: L,
-    test: (each: Each<ElementOf<L>>) => R,
-  ): Expr<EnvOfInput<L> & EnvOfInput<R>, number | NullOf<L>>
+  (): <EL, L extends Items>(items: ExprInput<EL, L>) => Expr<EL, number | NullIn<L>>
+  <E, ER, Env, N extends null | undefined = never>(
+    test: Test<E, ER>,
+  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & ER, number | InferredNull<N>>
+  <EL, L extends Items>(items: ExprInput<EL, L>): Expr<EL, number | NullIn<L>>
+  <EL, L extends Items, ER>(
+    list: ExprInput<EL, L>,
+    test: Test<ElementIn<L>, ER>,
+  ): Expr<EL & ER, number | NullIn<L>>
 } = /* @__PURE__ */ Function.dual(
   isDataFirst,
   (list: NullableItems, test?: (each: Each<unknown>) => unknown): Expr<unknown, unknown> =>
@@ -297,33 +295,17 @@ type Body = (each: Each<unknown>) => unknown
 
 /** A numeric fold over `list`: `value` of each element that passes `test`. */
 type NumericFold<Result> = {
-  <
-    E,
-    V extends ExprInput<never, number | null>,
-    Env,
-    R extends ExprInput<never, boolean | null> = true,
-    N extends null | undefined = never,
-  >(
-    value: (each: Each<E>) => V,
-    test?: (each: Each<E>) => R,
+  <E, EV, Env, ER = unknown, N extends null | undefined = never>(
+    value: (each: Each<E>) => ExprInput<EV, number | null>,
+    test?: Test<E, ER>,
   ): (
     list: Expr<Env, ReadonlyArray<E> | N>,
-  ) => Expr<
-    Env & EnvOfInput<V> & EnvOfInput<R>,
-    Result | (Result extends null ? never : InferredNull<N>)
-  >
-  <
-    L extends NullableItems,
-    V extends ExprInput<never, number | null>,
-    R extends ExprInput<never, boolean | null> = true,
-  >(
-    list: L,
-    value: (each: Each<ElementOf<L>>) => V,
-    test?: (each: Each<ElementOf<L>>) => R,
-  ): Expr<
-    EnvOfInput<L> & EnvOfInput<V> & EnvOfInput<R>,
-    Result | (Result extends null ? never : NullOf<L>)
-  >
+  ) => Expr<Env & EV & ER, Result | (Result extends null ? never : InferredNull<N>)>
+  <EL, L extends Items, EV, ER = unknown>(
+    list: ExprInput<EL, L>,
+    value: (each: Each<ElementIn<L>>) => ExprInput<EV, number | null>,
+    test?: Test<ElementIn<L>, ER>,
+  ): Expr<EL & EV & ER, Result | (Result extends null ? never : NullIn<L>)>
 }
 
 const numeric = (kind: Node.Fold) =>
@@ -358,6 +340,9 @@ export interface CommutativeMonoid {
   }
 }
 
+/** The value a commutative monoid's result Schema decodes to. */
+type ResultOf<O extends CommutativeMonoid> = Schema.Schema.Type<O['descriptor']['result']>
+
 /** Verify at runtime that `op` carries the commutative-monoid claims `reduce` requires. */
 export const assertCommutativeMonoid = (op: Node.ForeignOp, caller: string): void => {
   const claims = op.claims
@@ -379,53 +364,25 @@ export const assertCommutativeMonoid = (op: Node.ForeignOp, caller: string): voi
  * and skips null contributions.
  */
 export const reduce: {
-  <
-    E,
-    O extends CommutativeMonoid,
-    Env,
-    V extends ExprInput<never, Schema.Schema.Type<O['descriptor']['result']> | null>,
-    T extends ExprInput<never, boolean | null> = true,
-    N extends null | undefined = never,
-  >(
+  <E, O extends CommutativeMonoid, Env, EV, ET = unknown, N extends null | undefined = never>(
     op: O,
-    value: (each: Each<E>) => V,
-    test?: (each: Each<E>) => T,
-  ): (
-    list: Expr<Env, ReadonlyArray<E> | N>,
-  ) => Expr<
-    Env & EnvOfInput<V> & EnvOfInput<T>,
-    Schema.Schema.Type<O['descriptor']['result']> | InferredNull<N>
-  >
-  <
-    L extends NullableItems,
-    O extends CommutativeMonoid,
-    V extends ExprInput<never, Schema.Schema.Type<O['descriptor']['result']> | null>,
-    T extends ExprInput<never, boolean | null> = true,
-  >(
-    list: L,
+    value: (each: Each<E>) => ExprInput<EV, ResultOf<O> | null>,
+    test?: Test<E, ET>,
+  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & EV & ET, ResultOf<O> | InferredNull<N>>
+  <EL, L extends Items, O extends CommutativeMonoid, EV, ET = unknown>(
+    list: ExprInput<EL, L>,
     op: O,
-    value: (each: Each<ElementOf<L>>) => V,
-    test?: (each: Each<ElementOf<L>>) => T,
-  ): Expr<
-    EnvOfInput<L> & EnvOfInput<V> & EnvOfInput<T>,
-    Schema.Schema.Type<O['descriptor']['result']> | NullOf<L>
-  >
+    value: (each: Each<ElementIn<L>>) => ExprInput<EV, ResultOf<O> | null>,
+    test?: Test<ElementIn<L>, ET>,
+  ): Expr<EL & EV & ET, ResultOf<O> | NullIn<L>>
 } = /* @__PURE__ */ Function.dual(
   isDataFirst,
-  <
-    L extends NullableItems,
-    O extends CommutativeMonoid,
-    V extends ExprInput<never, Schema.Schema.Type<O['descriptor']['result']> | null>,
-    T extends ExprInput<never, boolean | null> = true,
-  >(
-    list: L,
+  <EL, L extends Items, O extends CommutativeMonoid, EV, ET = unknown>(
+    list: ExprInput<EL, L>,
     op: O,
-    value: (each: Each<ElementOf<L>>) => V,
-    test?: (each: Each<ElementOf<L>>) => T,
-  ): Expr<
-    EnvOfInput<L> & EnvOfInput<V> & EnvOfInput<T>,
-    Schema.Schema.Type<O['descriptor']['result']> | NullOf<L>
-  > => {
+    value: (each: Each<ElementIn<L>>) => ExprInput<EV, ResultOf<O> | null>,
+    test?: Test<ElementIn<L>, ET>,
+  ): Expr<EL & EV & ET, ResultOf<O> | NullIn<L>> => {
     assertCommutativeMonoid(op.descriptor, 'Arr.reduce')
     const source = toNode(list)
     const element = elementAst(source)
@@ -450,34 +407,22 @@ export const max: NumericFold<number | null> = /* @__PURE__ */ numeric(maxFold) 
 
 /** Read the first element that passes `test`, or evaluate `value` on it. Returns null where none passes. */
 export const find: {
-  <E, R extends ExprInput<never, boolean | null>, Env>(
-    test: (each: Each<E>) => R,
-  ): (list: Expr<Env, ReadonlyArray<E> | null>) => Expr<Env & EnvOfInput<R>, Path.Read<E> | null>
-  <E, R extends ExprInput<never, boolean | null>, V extends ExprInput<never, unknown>, Env>(
-    test: (each: Each<E>) => R,
-    value: (each: Each<E>) => V,
-  ): (
-    list: Expr<Env, ReadonlyArray<E> | null>,
-  ) => Expr<
-    Env & EnvOfInput<R> & EnvOfInput<V>,
-    Exclude<V extends ExprInput<never, infer A> ? A : never, null> | null
-  >
-  <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
-    list: L,
-    test: (each: Each<ElementOf<L>>) => R,
-  ): Expr<EnvOfInput<L> & EnvOfInput<R>, Path.Read<ElementOf<L>> | null>
-  <
-    L extends NullableItems,
-    R extends ExprInput<never, boolean | null>,
-    V extends ExprInput<never, unknown>,
-  >(
-    list: L,
-    test: (each: Each<ElementOf<L>>) => R,
-    value: (each: Each<ElementOf<L>>) => V,
-  ): Expr<
-    EnvOfInput<L> & EnvOfInput<R> & EnvOfInput<V>,
-    Exclude<V extends ExprInput<never, infer A> ? A : never, null> | null
-  >
+  <E, ER, Env>(
+    test: Test<E, ER>,
+  ): (list: Expr<Env, ReadonlyArray<E> | null>) => Expr<Env & ER, Path.Read<E> | null>
+  <E, ER, EV, V, Env>(
+    test: Test<E, ER>,
+    value: (each: Each<E>) => ExprInput<EV, V>,
+  ): (list: Expr<Env, ReadonlyArray<E> | null>) => Expr<Env & ER & EV, Exclude<V, null> | null>
+  <EL, L extends Items, ER>(
+    list: ExprInput<EL, L>,
+    test: Test<ElementIn<L>, ER>,
+  ): Expr<EL & ER, Path.Read<ElementIn<L>> | null>
+  <EL, L extends Items, ER, EV, V>(
+    list: ExprInput<EL, L>,
+    test: Test<ElementIn<L>, ER>,
+    value: (each: Each<ElementIn<L>>) => ExprInput<EV, V>,
+  ): Expr<EL & ER & EV, Exclude<V, null> | null>
 } = /* @__PURE__ */ Function.dual(
   isDataFirst,
   (
@@ -487,9 +432,9 @@ export const find: {
   ): Expr<unknown, unknown> => wrap(fold(findFold)(list, { test, value })),
 )
 
-/** Preserve any `KeyedArray` brand on `L` while keeping `ReadonlyArray<ElementOf<L>>` immediately visible for inference. */
+/** Preserve any `KeyedArray` brand on `L` while keeping `ReadonlyArray<ElementIn<L>>` immediately visible for inference. */
 type KeyedBrandOf<L> =
-  NonNullable<ValueOfInput<L>> extends { readonly [KeyedBy]?: infer K }
+  NonNullable<L> extends { readonly [KeyedBy]?: infer K }
     ? [K] extends [undefined]
       ? unknown
       : { readonly [KeyedBy]?: K }
@@ -497,55 +442,49 @@ type KeyedBrandOf<L> =
 
 /** The elements that pass `test`, in order; the list itself where every one does. */
 export const keep: {
-  <E, R extends ExprInput<never, boolean | null>, Env, N extends null | undefined = never>(
-    test: (each: Each<E>) => R,
-  ): (
-    list: Expr<Env, ReadonlyArray<E> | N>,
-  ) => Expr<Env & EnvOfInput<R>, ReadonlyArray<E> | InferredNull<N>>
-  <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
-    list: L,
-    test: (each: Each<ElementOf<L>>) => R,
-  ): Expr<
-    EnvOfInput<L> & EnvOfInput<R>,
-    (ReadonlyArray<ElementOf<L>> & KeyedBrandOf<L>) | NullOf<L>
-  >
+  <E, ER, Env, N extends null | undefined = never>(
+    test: Test<E, ER>,
+  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & ER, ReadonlyArray<E> | InferredNull<N>>
+  <EL, L extends Items, ER>(
+    list: ExprInput<EL, L>,
+    test: Test<ElementIn<L>, ER>,
+  ): Expr<EL & ER, (ReadonlyArray<ElementIn<L>> & KeyedBrandOf<L>) | NullIn<L>>
 } = /* @__PURE__ */ Function.dual(
   2,
-  <L extends NullableItems, R extends ExprInput<never, boolean | null>>(
-    list: L,
-    test: (each: Each<ElementOf<L>>) => R,
-  ): Expr<
-    EnvOfInput<L> & EnvOfInput<R>,
-    (ReadonlyArray<ElementOf<L>> & KeyedBrandOf<L>) | NullOf<L>
-  > => wrap(fold(keepFold)(list, { test: test as (each: Each<unknown>) => R })),
+  <EL, L extends Items, ER>(
+    list: ExprInput<EL, L>,
+    test: Test<ElementIn<L>, ER>,
+  ): Expr<EL & ER, (ReadonlyArray<ElementIn<L>> & KeyedBrandOf<L>) | NullIn<L>> =>
+    wrap(fold(keepFold)(list, { test: test as Body })),
 )
 
 /** True when `items` has zero elements. */
-export const isEmpty = <A extends NullableItems>(
-  items: A,
-): Expr<EnvOfInput<A>, boolean | NullOf<A>> => call(isEmptyOp, [items])
+export const isEmpty = <E, L extends Items>(items: ExprInput<E, L>): Expr<E, boolean | NullIn<L>> =>
+  call(isEmptyOp, [items])
+
+/** A scalar a list may be asked whether it holds. */
+type Scalar = number | string | boolean | null
 
 /** True when `items` (a list of scalars) contains `value`. */
 export const has: {
-  <V extends ExprInput<never, number | string | boolean | null>>(
-    value: V,
-  ): <L extends NullableItems>(
-    items: L,
-  ) => Expr<EnvOfInput<L> & EnvOfInput<V>, boolean | NullOf<L> | NullOf<V>>
-  <L extends NullableItems, V extends ExprInput<never, number | string | boolean | null>>(
-    items: L,
-    value: V,
-  ): Expr<EnvOfInput<L> & EnvOfInput<V>, boolean | NullOf<L> | NullOf<V>>
+  <EV, V extends Scalar>(
+    value: ExprInput<EV, V>,
+  ): <EL, L extends Items>(
+    items: ExprInput<EL, L>,
+  ) => Expr<EL & EV, boolean | NullIn<L> | NullIn<V>>
+  <EL, L extends Items, EV, V extends Scalar>(
+    items: ExprInput<EL, L>,
+    value: ExprInput<EV, V>,
+  ): Expr<EL & EV, boolean | NullIn<L> | NullIn<V>>
 } = /* @__PURE__ */ Function.dual(
   2,
-  <L extends NullableItems, V extends ExprInput<never, number | string | boolean | null>>(
-    items: L,
-    value: V,
-  ): Expr<EnvOfInput<L> & EnvOfInput<V>, boolean | NullOf<L> | NullOf<V>> =>
-    call(hasOp, [items, value]),
+  <EL, L extends Items, EV, V extends Scalar>(
+    items: ExprInput<EL, L>,
+    value: ExprInput<EV, V>,
+  ): Expr<EL & EV, boolean | NullIn<L> | NullIn<V>> => call(hasOp, [items, value]),
 )
 
 /** Derived helper: `Bool.not(Arr.isEmpty(items))`. */
-export const nonEmpty = <A extends NullableItems>(
-  items: A,
-): Expr<EnvOfInput<A>, boolean | NullOf<A>> => call(Bool.notOp, [isEmpty(items)])
+export const nonEmpty = <E, L extends Items>(
+  items: ExprInput<E, L>,
+): Expr<E, boolean | NullIn<L>> => call(Bool.notOp, [isEmpty(items)])

@@ -3,7 +3,19 @@
 // `Read` and the accessor's fields distribute, so a constraint is what TypeScript reads.
 import { Option, Schema } from 'effect'
 import { expectTypeOf } from 'vitest'
-import { Eq, Num, Ord, Path, Transition } from '../src/index.js'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr as Exprs,
+  Num,
+  Opt,
+  Ord,
+  Path,
+  Sets,
+  Str,
+  Transition,
+} from '../src/index.js'
 import * as Operation from '../src/operation.js'
 import type { ExprInput } from '../src/ops/core.js'
 import type { Expr } from '../src/path.js'
@@ -177,6 +189,58 @@ export const literalOfParameter = <K extends 'a' | 'b'>(payload: Schema.Codec<K>
   return Eq.is($.k, $.j)
 }
 
+// Every operator family reads a parameter at its constraint: folds over a list of generic rows,
+// a conditional written back to the parameter's place, absence, text, sets and keyed lookups.
+export const families = <
+  A extends number,
+  Row extends { readonly done: boolean; readonly qty: number; readonly id: string },
+  T extends string,
+>(
+  payload: Schema.Codec<A>,
+  row: Schema.Codec<Row>,
+  text: Schema.Codec<T>,
+) =>
+  Transition.make({
+    state: Schema.Struct({
+      value: payload,
+      items: Schema.Array(row),
+      maybe: Schema.NullOr(payload),
+      name: text,
+      tags: Schema.Array(Schema.String),
+      count: Schema.Number,
+      flag: Schema.Boolean,
+    }),
+    input: Schema.Struct({ value: payload }),
+    when: ({ state }) =>
+      Bool.and(
+        Arr.any(state.items, item => item.done),
+        Bool.or(Str.startsWith(state.name, 'a'), Opt.isSome(state.maybe)),
+      ),
+    apply: ({ state, input }) => [
+      Transition.set(
+        state.value,
+        Exprs.when(Ord.gte(input.value, state.value), { then: input.value, else: state.value }),
+      ),
+      Transition.set(
+        state.count,
+        Num.add(
+          Arr.sum(state.items, item => item.qty),
+          Opt.getOrElse(state.maybe, state.value),
+        ),
+      ),
+      Transition.set(state.flag, Sets.has(state.tags, Str.lowerAscii(state.name))),
+      Transition.set(
+        state.count,
+        Arr.count(state.items, item => Ord.gte(item.qty, state.value)),
+      ),
+      Transition.set(
+        state.value,
+        // @ts-expect-error a sum of numbers is not an A
+        Arr.sum(state.items, item => item.qty),
+      ),
+    ],
+  })
+
 // A generic factory returning a field accessor: its declaration prints `Path.Accessor` by
 // name (CI's `tsc -b` emits declarations for this file; unexported, it failed with TS7056).
 export const itemOf = <Row extends { readonly qty: number }>(row: Schema.Codec<Row>) =>
@@ -227,3 +291,19 @@ larger(Schema.Number)(
   C.s,
 )
 expectTypeOf(larger(Schema.Number)(C.n, D.d)).toEqualTypeOf<Expr<CEnv & typeof DS.Type, number>>()
+
+// A union operand reads as the union of its members' values, paths among them: each member is
+// matched as an expression, none dropped as a literal.
+declare const oneOf: <A>(pool: ReadonlyArray<A>) => A
+const mixed = oneOf([Exprs.lit(-2), Exprs.lit(3), C.n])
+expectTypeOf(Num.mul(1, mixed)).toEqualTypeOf<Expr<CEnv, number>>()
+expectTypeOf(Ord.gte(oneOf([Exprs.lit(1), C.n]), 0)).toEqualTypeOf<Expr<CEnv, boolean>>()
+expectTypeOf(Eq.is(oneOf([Exprs.lit('a'), C.s]), 'b')).toEqualTypeOf<Expr<CEnv, boolean>>()
+
+// A literal is not a value of a factory's parameter, as a fallback either.
+export const fallback = <A extends number>(payload: Schema.Codec<A>) => {
+  const $ = Path.from(Schema.Struct({ a: Schema.NullOr(payload), b: payload }))
+  // @ts-expect-error 0 is not an A
+  Opt.getOrElse($.a, 0)
+  return Opt.getOrElse($.a, $.b)
+}

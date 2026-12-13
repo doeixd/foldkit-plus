@@ -6,7 +6,7 @@
  */
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
+import { call, type ExprInput, type NullIn } from './core.js'
 
 /** `and` when `decided` is false, `or` when it is true: a refusal first, then `decided` wins over null. */
 const kleene =
@@ -57,25 +57,18 @@ export const notOp: Node.Op<'bool.not'> = {
 }
 
 /** Conjunction of two boolean expressions. */
-export const and = <
-  L extends ExprInput<never, boolean | null>,
-  R extends ExprInput<never, boolean | null>,
->(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L> | NullOf<R>> =>
-  call(andOp, [left, right])
+export const and = <E1, E2, L extends boolean | null, R extends boolean | null>(
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
+): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => call(andOp, [left, right])
 
 /** Disjunction of two boolean expressions. */
-export const or = <
-  L extends ExprInput<never, boolean | null>,
-  R extends ExprInput<never, boolean | null>,
->(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L> | NullOf<R>> => call(orOp, [left, right])
+export const or = <E1, E2, L extends boolean | null, R extends boolean | null>(
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
+): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => call(orOp, [left, right])
 
 /** Logical negation of a boolean expression; the negation of null is null. */
-export const not = <X extends ExprInput<never, boolean | null>>(
-  value: X,
-): Expr<EnvOfInput<X>, boolean | NullOf<X>> => call(notOp, [value])
+export const not = <E, X extends boolean | null>(
+  value: ExprInput<E, X>,
+): Expr<E, boolean | NullIn<X>> => call(notOp, [value])

@@ -16,9 +16,9 @@ import {
   wrap,
   type EnvOfInput,
   type ExprInput,
+  type NullIn,
   type NullOf,
   type UnionToIntersection,
-  type ValueOfInput,
 } from './ops/core.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
@@ -74,33 +74,20 @@ export const any = <const Terms extends ReadonlyArray<ExprInput<never, boolean |
 export const not = Bool.not
 
 /** Logical implication (`condition => then`, equivalent to `!condition || then`). */
-export const implies = <
-  C extends ExprInput<never, boolean | null>,
-  T extends ExprInput<never, boolean | null>,
->(
-  condition: C,
-  then: T,
-): ExprType<EnvOfInput<C> & EnvOfInput<T>, boolean | NullOf<C> | NullOf<T>> =>
+export const implies = <E1, E2, C extends boolean | null, T extends boolean | null>(
+  condition: ExprInput<E1, C>,
+  then: ExprInput<E2, T>,
+): ExprType<E1 & E2, boolean | NullIn<C> | NullIn<T>> =>
   wrap(Node.Call({ op: Bool.orOp, args: [Bool.not(condition).node, toNode(then)] }))
 
 const RecordSchemaKey: unique symbol = Symbol.for('metakit/Rec.schema')
 
 /** Two-way conditional expression; a null condition gives null. */
-export const when = <
-  C extends ExprInput<never, boolean | null>,
-  const T extends ExprInput<never, unknown>,
-  const E extends ExprInput<never, unknown>,
->(
-  cond: C,
-  branches: { readonly then: T; readonly else: E },
-): ExprType<
-  EnvOfInput<C> & EnvOfInput<T> & EnvOfInput<E>,
-  ValueOfInput<T> | ValueOfInput<E> | NullOf<C>
-> => {
-  const expr = wrap<
-    EnvOfInput<C> & EnvOfInput<T> & EnvOfInput<E>,
-    ValueOfInput<T> | ValueOfInput<E> | NullOf<C>
-  >(
+export const when = <EC, ET, EE, C extends boolean | null, const T, const E>(
+  cond: ExprInput<EC, C>,
+  branches: { readonly then: ExprInput<ET, T>; readonly else: ExprInput<EE, E> },
+): ExprType<EC & ET & EE, T | E | NullIn<C>> => {
+  const expr = wrap<EC & ET & EE, T | E | NullIn<C>>(
     Node.If({
       cond: toNode(cond),
       then: toNode(branches.then),
@@ -135,7 +122,7 @@ export type NullAs = Data.TaggedEnum<{
 export const NullAs = /* @__PURE__ */ Data.taggedEnum<NullAs>()
 
 /** `null` where `nulls` lets a null left operand through to the result. */
-type NullKept<L, P extends NullAs> = P extends { readonly _tag: 'Null' } ? NullOf<L> : never
+type NullKept<L, P extends NullAs> = P extends { readonly _tag: 'Null' } ? NullIn<L> : never
 
 /** The condition of the `when` a short circuit is: `left`, with a null made the boolean `nulls` names. */
 const settled = (
@@ -158,14 +145,16 @@ const settled = (
  * it is read. This builds `when`, not a function: a function's call checks every argument.
  */
 export const andThen = <
-  L extends ExprInput<never, boolean | null>,
-  R extends ExprInput<never, boolean | null>,
+  E1,
+  E2,
+  L extends boolean | null,
+  R extends boolean | null,
   const P extends NullAs,
 >(
-  left: L,
-  right: R,
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
   nulls: P,
-): ExprType<EnvOfInput<L> & EnvOfInput<R>, ValueOfInput<R> | false | NullKept<L, P>> =>
+): ExprType<E1 & E2, R | false | NullKept<L, P>> =>
   wrap(when(settled(left, nulls), { then: right, else: false }).node)
 
 /**
@@ -177,14 +166,16 @@ export const andThen = <
  * where it is read. This builds `when`, not a function: a function's call checks every argument.
  */
 export const orElse = <
-  L extends ExprInput<never, boolean | null>,
-  R extends ExprInput<never, boolean | null>,
+  E1,
+  E2,
+  L extends boolean | null,
+  R extends boolean | null,
   const P extends NullAs,
 >(
-  left: L,
-  right: R,
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
   nulls: P,
-): ExprType<EnvOfInput<L> & EnvOfInput<R>, ValueOfInput<R> | true | NullKept<L, P>> =>
+): ExprType<E1 & E2, R | true | NullKept<L, P>> =>
   wrap(when(settled(left, nulls), { then: true, else: right }).node)
 
 /**
