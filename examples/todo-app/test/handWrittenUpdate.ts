@@ -9,13 +9,13 @@ import { Clock, Effect, Match } from 'effect'
 import * as Dom from 'foldkit/dom'
 import type * as Update from 'foldkit/update'
 import { fact } from 'foldkit-sync'
-import { Eq, Str, Transition } from '@doeixd/metakit'
+import { Eq, Expr, Str, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import type { EmitOf, MessageOf } from '@doeixd/metakit/machine'
 import { COMPOSER_ID, Message, Model, titleId, visibleTodos } from '../src/app.js'
 import { todoMachine } from '../src/surface.js'
 
-const filled = (text: Parameters<typeof Str.trim>[0]) => Eq.isNot(Str.trim(text), '')
+const filled = <E>(text: Expr.ExprInput<E, string | null>) => Eq.isNot(Str.trim(text), '')
 
 /** The application's machine as it was: the two Messages that made a todo emitted `Mint`. */
 export const handWrittenMachine = Machine.make({

@@ -307,3 +307,23 @@ export const fallback = <A extends number>(payload: Schema.Codec<A>) => {
   Opt.getOrElse($.a, 0)
   return Opt.getOrElse($.a, $.b)
 }
+
+// A helper over an operand reads what its operand reads: generic in the environment, it fits a
+// transition's typed state path. Typed by an operator's erased parameter
+// (`Parameters<typeof Str.trim>[0]`, an operand that reads nothing), a typed path is refused,
+// since claiming the helper reads nothing is the hole an `Expr<never, X>` operand closed.
+const filled = <E>(text: ExprInput<E, string | null>) => Eq.isNot(Str.trim(text), '')
+export const drafts = Transition.make({
+  state: Schema.Struct({ draft: Schema.String }),
+  input: Schema.Struct({ title: Schema.NullOr(Schema.String) }),
+  when: ({ state, input }) => Bool.and(filled(state.draft), filled(input.title)),
+  apply: ({ state }) => [Transition.set(state.draft, Str.trim(state.draft))],
+})
+const erased = (text: Parameters<typeof Str.trim>[0]) => Eq.isNot(Str.trim(text), '')
+export const refused = Transition.make({
+  state: Schema.Struct({ draft: Schema.String }),
+  input: Schema.Struct({}),
+  // @ts-expect-error the erased parameter reads nothing, and a state path reads the state
+  when: ({ state }) => erased(state.draft),
+  apply: () => [],
+})
