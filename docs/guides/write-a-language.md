@@ -377,15 +377,20 @@ Change `version` whenever you change what the pass writes. `@doeixd/metakit/sql/
 
 ## Make it generic
 
-The ledger you wrote for amounts in cents is the ledger you need for amounts in basis points, and the counter that guards a balance is the counter that guards a stock level. Copying each definition per Schema lets the copies drift, so write the shape once and apply it to a Schema.
+You often need the same definition at several Schemas: a list of entries whose amount is in cents (`Cents`, from the section "Add domain types that enforce units and order" above) and the same list with the amount in basis points (`Bps`, from "Define a primitive operation and check its laws"). Copying the definition per Schema lets the copies drift, so write it once and apply it to a Schema.
 
-MetaKit's terms carry no type variable. Genericity is TypeScript's: you write an ordinary function that takes a Schema and returns definitions built from it, and every reader (the evaluator, the SQL compiler, the prover) sees only what the call returned, a plain definition at that Schema.
+Expressions and operations, the terms you have built so far, carry no type variable. The genericity is TypeScript's: you write an ordinary function that takes a Schema and returns the Schemas, operations and machines built from it. The evaluator and the SQL compiler (see "Lower custom operations and plans to SQL on the server" below) only ever see what the call returned, a plain definition at that Schema.
 
-**A family** is such a function, from a Schema to a record of Schemas and operations. First declare an operation generic in a Schema: `over` takes the Schema the operation is instantiated at and returns its `args`, `returns` and `claims`. Then bind one JavaScript implementation to it, as with any operation:
+### A family: one function from a Schema to a record
+
+An operation can be declared generic in a Schema. In `Operation.define`, `over` is a function that takes the Schema the operation is used at and returns its `args`, `returns` and `claims` (the properties that `Conformance.checkOperation` tests: `commutative` means `larger(a, b)` equals `larger(b, a)`, `idempotent` means `larger(a, a)` equals `a`, `associative` means grouping does not change the result). `larger` itself is then not yet an operation; `larger(amount)` returns the operation at the Schema `amount`, and you call that like any operation, which is why a use reads `larger(amount)(x, y)`.
+
+You write one implementation for all instantiations, with `Operation.implement(larger, …)`. Its function is typed at `over`'s constraint, so `a` and `b` are plain numbers, and each instantiation checks its own Schema around the call. `over` takes `S extends Schema.Codec<number>` (a Schema that decodes to a number) because it only passes `S` on; it never places `S` as a field of a struct it builds, which is where the limit at the end of this section applies.
 
 ```ts
-import { Num, Ord, Transition } from '@doeixd/metakit'
-import * as Machine from '@doeixd/metakit/machine'
+import { Schema } from 'effect'
+import { Path } from '@doeixd/metakit'
+import * as Operation from '@doeixd/metakit/operation'
 
 const larger = Operation.define({
   id: 'billing.larger',
@@ -402,29 +407,56 @@ const largerImpls = Operation.implementations(
 )
 
 const ledger = <A extends number>(amount: Schema.Codec<A>) => {
-  const Entry = Schema.Struct({ id: Schema.String, amount })
+  const Entry = Schema.Struct({ id: Schema.String, amount, limit: amount })
   const $entry = Path.from(Entry)
-  return { Entry, larger: larger(amount), cap: larger(amount)($entry.amount, $entry.amount) }
+  return {
+    Entry,
+    larger: larger(amount),
+    atLeastLimit: larger(amount)($entry.amount, $entry.limit),
+  }
 }
 
 const inCents = ledger(Cents)
 const inBps = ledger(Bps)
 ```
 
-`ledger` needs no annotation at either call: `inCents.Entry` and `inBps.Entry` are ordinary Schemas, and `inCents.larger` is the operation `larger` at `Cents`. Calling `ledger` with a text Schema is an error on that argument.
-
-**A law on a family is checked once per instantiation.** `larger` claims that it is commutative, idempotent and associative, and those claims are about the numbers a Schema admits, so a pass at one Schema says nothing about another. Run `checkOperation` on each:
+`ledger` is a family. Neither call is annotated: `inCents.Entry` and `inBps.Entry` are ordinary Schemas, `inCents.larger` is the operation at `Cents`, and `inCents.atLeastLimit` is an expression over an entry. Passing a text Schema is an error on that argument:
 
 ```ts
-const centsReport = Conformance.checkOperation(inCents.larger, largerImpls)
-const bpsReport = Conformance.checkOperation(inBps.larger, largerImpls)
+import { Schema } from 'effect'
+
+// @ts-expect-error text is not a number Schema
+ledger(Schema.String)
 ```
 
-Both `centsReport.ok` and `bpsReport.ok` are `true`, and each report's `evidence` belongs to its own instantiation. Evaluating an expression that calls `inCents.larger` passes the same table as before: `Expr.eval(inCents.cap, { id: 'x', amount: 5 }, { foreign: largerImpls })` is `5`.
-
-**A machine factory** is the same idea for a transition or a machine: a function from a Schema to the machine. Take the parameter as `Schema.Codec<A>` (a Schema whose decoded type is `A`) and constrain `A` to what the body needs. The body may then do with `A` what its TypeScript constraint allows, as in any generic function. Here `A extends number` is compared with `Ord.gte` and added into a number place:
+A law on a family is checked once per instantiation. The claims above are about the numbers a Schema admits, so a pass at one Schema says nothing about another. Run `checkOperation` on each, and evaluate an expression by passing the implementation table as `foreign`, as earlier in this guide:
 
 ```ts
+import * as Conformance from '@doeixd/metakit/conformance'
+import { Expr } from '@doeixd/metakit'
+
+const centsReport = Conformance.checkOperation(inCents.larger, largerImpls)
+const bpsReport = Conformance.checkOperation(inBps.larger, largerImpls)
+const raised = Expr.eval(
+  inCents.atLeastLimit,
+  { id: 'x', amount: 5, limit: 8 },
+  { foreign: largerImpls },
+)
+```
+
+`centsReport.ok` and `bpsReport.ok` are `true`, each report's `evidence` belongs to its own instantiation, and `raised` is `8`.
+
+### A machine factory: one function from a Schema to a machine
+
+A `Transition` describes one state change as data: `state` and `input` are Schemas, `when` is a condition and `apply` lists the writes. Its `when` and `apply` callbacks receive `state` and `input` as paths, which are expressions that name a field and do not hold its value, so `Transition.set(state.value, x)` records a write of `x` to that field. A `Machine` groups named transitions over one state Schema. [Declare your `update`](./declare-update.md) teaches both from the start.
+
+A machine factory takes its parameter as `Schema.Codec<A>` (a Schema whose decoded type is `A`) and constrains `A` to what the body needs. The body may do with `A` what that constraint allows, as in any TypeScript function. With `A extends number`, the counter below compares `A` with `Ord.gte` (an ordering comparison), adds one with `Num.add` (number arithmetic) into a number place, and gets a new `A` from `larger(payload)`, the operation at the factory's Schema, written to the `A` place:
+
+```ts
+import { Schema } from 'effect'
+import { Num, Ord, Path, Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
+
 const counter = <A extends number>(payload: Schema.Codec<A>) => {
   const Counter = Schema.Struct({ value: payload, changes: Schema.Number })
   const set = Transition.make({
@@ -432,8 +464,8 @@ const counter = <A extends number>(payload: Schema.Codec<A>) => {
     input: Schema.Struct({ value: payload }),
     when: ({ state, input }) => Ord.gte(input.value, state.value),
     apply: ({ state, input }) => [
-      Transition.set(state.value, input.value),
-      Transition.set(state.changes, Num.add(state.changes, 1)),
+      Transition.set(state.value, larger(payload)(input.value, state.value)),
+      Transition.set(state.changes, Num.add(state.value, 1)),
     ],
   })
   return { Counter, machine: Machine.make({ state: Counter, transitions: { set } }) }
@@ -444,16 +476,49 @@ const Wallet = Schema.Struct({ owner: Schema.String, balance: balance.Counter })
 const walletBalance = Machine.lift(Path.from(Wallet).balance, balance.machine)
 ```
 
-`Machine.lift` places the machine at the `balance` field of `Wallet`, so its transitions now read and write the wallet's state. The same rule bounds what a body can do:
+`Machine.lift` returns the machine's transitions rewritten to read and write the `balance` field of a `Wallet`, so `walletBalance.transitions.set` is a transition over the wallet. Each bullet names the constraint it assumes:
 
-- An unconstrained `A` can be moved from one place to another and compared with `Eq.is` against another path of the same type.
-- A computed number is not an `A`. `Transition.set(state.value, Num.add(state.value, 1))` is an error, since the sum is a `number` and the place holds an `A`. Get a new `A` from an operation instantiated at the factory's Schema, as `larger(payload)` is.
-- `Eq.is` of a literal against a path of `K extends 'a' | 'b'` is an error, because a literal is not a `K`. Compare it with another path of `K`.
-- A parameter whose constraint does not make it a number (`string`, or no constraint) is an error on `Num.add`, on the line that adds.
+- With `A extends number`, a computed number is not an `A`: `Transition.set(state.value, Num.add(state.value, 1))` is an error, since the sum is a `number` and the place holds an `A`. Get a new `A` from `larger(payload)`, as above.
+- With `A` unconstrained, you can move a value from one place to another and compare two paths with `Eq.is` (an equality comparison), but `Num.add` is an error: nothing says `A` is a number. The same holds for `A extends string`.
+- With `K extends 'a' | 'b'` (a parameter that is one of two literal strings), `Eq.is` of a path against the literal `'a'` is an error, because a literal is not a `K`. Compare it with another path of `K`.
+
+```ts
+import { Schema } from 'effect'
+import { Eq, Num, Path } from '@doeixd/metakit'
+
+export const unconstrained = <A>(payload: Schema.Codec<A>) => {
+  const $ = Path.from(Schema.Struct({ a: payload, b: payload }))
+  // @ts-expect-error nothing says A is a number
+  Num.add($.a, 1)
+  return Eq.is($.a, $.b)
+}
+
+export const literal = <K extends 'a' | 'b'>(kind: Schema.Codec<K>) => {
+  const $ = Path.from(Schema.Struct({ k: kind, j: kind }))
+  // @ts-expect-error 'a' is not a K
+  Eq.is($.k, 'a')
+  return Eq.is($.k, $.j)
+}
+```
 
 Where a body needs more than its constraint gives, move the value in the generic factory and place a concrete machine with `Machine.lift`: a machine written for `Schema.Number` computes on a number.
 
-**Take the parameter as `Schema.Codec<A>`, not as the Schema type itself.** A struct that holds a field of a Schema type parameter hides all of its own fields from TypeScript, so `Path.from(Schema.Struct({ value: payload, count: Schema.Number })).count` is an error when `payload: P` and `P extends Schema.Top` (or `S extends Schema.Codec<number>`). The cause is in Effect, not MetaKit: its `Struct` type decides each field's optionality with a conditional on the field's Schema, and TypeScript cannot resolve a conditional on a type parameter until the call. `Schema.Codec<A>` is a type with no such conditional, and `Schema.Array(row)` keeps the fields as well. How to constrain a parameter that you also decode with is in [Writing a generic helper over a Schema](./generic-schema-helpers.md), which this section does not repeat.
+### The one limit: a Schema parameter as a field of a struct you build
+
+Take the parameter as `Schema.Codec<A>`, as above, and not as the Schema type itself. A struct built with a field whose type is a type parameter hides all of its fields from TypeScript, so with `payload: P` and `P extends Schema.Top` (Effect's base type of every Schema) this access is an error:
+
+```ts
+import { Schema } from 'effect'
+import { Path } from '@doeixd/metakit'
+
+export const holds = <P extends Schema.Top>(payload: P) => {
+  const $ = Path.from(Schema.Struct({ value: payload, count: Schema.Number }))
+  // @ts-expect-error the struct's fields are hidden while P is a type parameter
+  return $.count
+}
+```
+
+The cause is in Effect, not MetaKit: its `Struct` type decides each field's optionality with a conditional on the field's Schema, and TypeScript cannot resolve a conditional on a type parameter until the call. `S extends Schema.Codec<number>` fails the same way. Holding the parameter inside a list keeps the fields: `Schema.Array(row)`, where `row` is the Schema parameter, is fine. How to constrain a parameter you also decode with is in [Writing a generic helper over a Schema](./generic-schema-helpers.md#when-the-parameter-is-a-field-of-a-struct-you-build), which this section does not repeat.
 
 ## Test the whole language with one harness
 
