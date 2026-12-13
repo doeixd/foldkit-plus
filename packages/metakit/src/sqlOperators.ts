@@ -2,6 +2,7 @@
 import { Option, Result } from 'effect'
 import { isAlwaysInteger, isFraction, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { isShift } from './ops/num.js'
+import { lowerElementAt } from './sqlElementAt.js'
 import { lowerHas } from './sqlHas.js'
 import { lowerDiv, lowerRem } from './sqlIntegerDivision.js'
 import { mulScaledChunks } from './sqlMulScaled.js'
@@ -416,10 +417,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
   'arr.include': () => listWrite('arr.include'),
   'arr.exclude': () => listWrite('arr.exclude'),
   'arr.move': () => listWrite('arr.move'),
-  'arr.at': () =>
-    unsupported(
-      'arr.at: an element of a list held in a column at an index is not read by SQL; read the list in memory, or keep the elements in columns of their own',
-    ),
+  'arr.at': ({ args }, ctx) => lowerElementAt(args[0]!, args[1]!, ctx),
   'arr.with': () => listWrite('arr.with'),
   'rec.make': () =>
     unsupported(

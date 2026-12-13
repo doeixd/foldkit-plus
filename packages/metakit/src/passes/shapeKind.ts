@@ -216,6 +216,47 @@ export const astOperandKind = (ast: SchemaAST.AST): OperandKind =>
     }),
   )
 
+/**
+ * The Schemas of what `arr.at(list, index)` reads, where `list` is a path
+ * with a Schema: at a literal index, the position it names of each list or
+ * tuple (a tuple's rest past its positions; none where neither holds one, and
+ * the read is null); at any other index, every position and the rest.
+ */
+export const elementAstsAt = (
+  list: Node.Node,
+  index: Node.Node,
+): Option.Option<ReadonlyArray<SchemaAST.AST>> => {
+  if (!Node.$is('Path')(list) || Option.isNone(list.ast)) return Option.none()
+  const members = present(list.ast.value)
+  if (!members.every(SchemaAST.isArrays)) return Option.none()
+  const at = Node.$is('Lit')(index) && typeof index.value === 'number' ? index.value : undefined
+  return Option.some(
+    members.flatMap(member =>
+      at === undefined
+        ? [...member.elements, ...member.rest]
+        : at < 0
+          ? []
+          : at < member.elements.length
+            ? [member.elements[at]!]
+            : member.rest,
+    ),
+  )
+}
+
+/** The kind of what `arr.at(list, index)` reads. */
+const elementKindAt = (list: Node.Node, index: Node.Node): OperandKind => {
+  if (Node.$is('Lit')(list) && Array.isArray(list.value)) {
+    const values: ReadonlyArray<unknown> = list.value
+    return Node.$is('Lit')(index) && typeof index.value === 'number'
+      ? ofValue(values[index.value])
+      : joinKinds(values.map(ofValue))
+  }
+  return Option.match(elementAstsAt(list, index), {
+    onNone: (): OperandKind => 'unknown',
+    onSome: asts => joinKinds(asts.map(astOperandKind)),
+  })
+}
+
 /** The kind of `node`'s value as its Schema gives it, which SQL needs to compare it as evaluation does. */
 export const operandKind = (node: Node.Node): OperandKind =>
   Node.$match(node, {
@@ -223,11 +264,13 @@ export const operandKind = (node: Node.Node): OperandKind =>
     Path: ({ ast }) =>
       Option.match(ast, { onNone: (): OperandKind => 'unknown', onSome: astOperandKind }),
     Call: ({ op, args }) =>
-      op.returns === 'operand'
-        ? joinKinds(args.map(operandKind))
-        : op.returns === 'object'
-          ? 'unknown'
-          : op.returns,
+      !Node.isForeign(op) && op.id === 'arr.at'
+        ? elementKindAt(args[0]!, args[1]!)
+        : op.returns === 'operand'
+          ? joinKinds(args.map(operandKind))
+          : op.returns === 'object'
+            ? 'unknown'
+            : op.returns,
     If: ({ then, otherwise }) => joinKinds([operandKind(then), operandKind(otherwise)]),
     Match: ({ cases, otherwise }) =>
       joinKinds([

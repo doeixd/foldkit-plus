@@ -153,13 +153,17 @@ describe('a tuple (row 120)', () => {
     expect(Expr.evaluate(row.pair[1], value)).toBe(7)
   })
 
-  it.each(['sqlite', 'postgres'] as const)(
-    '%s holds it as a list and refuses a position by name',
-    dialect => {
-      for (const read of [Arr.at(row.pair, 0), row.pair[0]]) {
-        const lowered = Sql.toValue(read, { dialect, rowPrefix: row })
-        expect(reasonOf(lowered)).toMatch(/^arr\.at: /)
-      }
+  it.each([
+    ['sqlite', `json_extract("pair", '$[1]')`],
+    // `+ 0`: a number read as a value is held apart from -0, as every Postgres number is.
+    ['postgres', '(("pair")[2] + 0)'],
+  ] as const)(
+    '%s holds it as a list, reads Arr.at at a position, and refuses the position’s path by name',
+    (dialect, read) => {
+      expect(
+        Result.getOrThrow(Sql.toValue(Arr.at(row.pair, 1), { dialect, rowPrefix: row })).text,
+      ).toBe(read)
+      expect(reasonOf(Sql.toValue(row.pair[0], { dialect, rowPrefix: row }))).toMatch(/^arr\.at: /)
     },
   )
 
@@ -338,7 +342,7 @@ describe('the static readers', () => {
     const at = Sql.toValue(Arr.at($.list, $.index), { dialect })
     expect(reasonOf(at)).toMatch(/^arr\.at: /)
     const compared = Sql.toWhere(Eq.is(Arr.at($.list, $.index), 'a'), { dialect })
-    expect(reasonOf(compared)).toContain('"arr.at"')
+    expect(reasonOf(compared)).toMatch(/^arr\.at: .*only at a literal index/)
     const written = Sql.toUpdate('games', play, moveX, { dialect })
     expect(Result.isFailure(written) && JSON.stringify(written.failure)).toMatch(/arr\.(at|with)/)
     const blind = Transition.make({
@@ -350,7 +354,7 @@ describe('the static readers', () => {
     expect(reasonOf(update)).toMatch(/arr\.with: /)
   })
 
-  it("SQL refuses by name at each of row 78's computed indexes, read, compared and written", () => {
+  it("SQL refuses by name at each of row 78's computed indexes, read, compared and written, and reads a literal safe integer", () => {
     const drawn = shapeCounts([shapes.computedIndex])
     const Row = Schema.Struct({
       list: Schema.Array(Schema.Int),
@@ -360,8 +364,11 @@ describe('the static readers', () => {
     for (const dialect of ['sqlite', 'postgres'] as const) {
       for (const index of shapes.computedIndex.values) {
         drawn.drew(shapes.computedIndex)
+        // The answers of a read at a literal safe integer are held by `sql-element-at.test.ts`.
+        const literal = Sql.toValue(Arr.at(row.list, index), { dialect, rowPrefix: row })
+        expect(Result.isSuccess(literal)).toBe(Number.isSafeInteger(index))
+        if (Result.isFailure(literal)) expect(reasonOf(literal)).toMatch(/^arr\.at: /)
         const reads = [
-          Sql.toValue(Arr.at(row.list, index), { dialect, rowPrefix: row }),
           Sql.toWhere(Opt.isNone(Arr.at(row.list, row.at)), { dialect, rowPrefix: row }),
           Sql.toValue(Arr.with(row.list, row.at, index === null ? 0 : 1), {
             dialect,

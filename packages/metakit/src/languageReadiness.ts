@@ -172,6 +172,17 @@ const SQL_UNSUPPORTED_OPS = new Set<Node.CoreOpId>([
   'set.difference',
 ])
 
+/**
+ * `arr.at` of a list held in a column at a literal safe integer, which SQL
+ * reads as the dialect's element read at a constant position (`sqlElementAt.ts`,
+ * which also refuses a position holding no number, text or boolean).
+ */
+const readsHeldPosition = (id: Node.CoreOpId, args: ReadonlyArray<Node.Node>): boolean =>
+  id === 'arr.at' &&
+  Node.$is('Path')(args[0]!) &&
+  Node.$is('Lit')(args[1]!) &&
+  Number.isSafeInteger(args[1].value)
+
 const Z3_UNSUPPORTED_OPS = new Set<Node.CoreOpId>([
   'time.addMonths',
   'time.startOfMonth',
@@ -327,7 +338,7 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
             js: () => undefined,
             portable: () => undefined,
             sql: () => {
-              if (SQL_UNSUPPORTED_OPS.has(op.id)) {
+              if (SQL_UNSUPPORTED_OPS.has(op.id) && !readsHeldPosition(op.id, args)) {
                 unsupported.push({
                   path: at,
                   kind: 'unsupported-node',
