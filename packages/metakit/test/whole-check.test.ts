@@ -1,0 +1,268 @@
+/**
+ * The whole-check oracle of W12 item 66 (a): one type-side parse read
+ * through its `Cause`, then decoded form under the interpretation Effect
+ * accepted. The cases are the row 225 A review's (`oracle.ts`, `more.ts`,
+ * `failures.ts`, `containers.ts`) and the fifth review's `forms.ts` and
+ * `sync.ts`.
+ */
+import { Effect, Option, Result, Schema, SchemaIssue } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Arr, Sets } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
+import { Segment } from '../src/storedPath.js'
+import { unwalkable, wholeCheck, type WholeFailure } from '../src/wholeCheck.js'
+
+const failureOf = (schema: Schema.Top, value: unknown): Option.Option<WholeFailure> => {
+  const checked = wholeCheck(schema.ast, value)
+  return Result.isFailure(checked) ? Option.some(checked.failure) : Option.none()
+}
+
+const invalidAt = (
+  schema: Schema.Top,
+  value: unknown,
+): ReadonlyArray<Segment> | 'passed' | 'unavailable' =>
+  Option.match(failureOf(schema, value), {
+    onNone: () => 'passed' as const,
+    onSome: failure => (failure._tag === 'Invalid' ? failure.at : ('unavailable' as const)),
+  })
+
+const field = (name: string | symbol) => Segment.Field({ name })
+
+/** Suspends for `slow`, completes for any other number. */
+const lateFor = (slow: number) =>
+  Schema.declareConstructor<number>()(
+    [],
+    () => (input, ast, options) =>
+      typeof input !== 'number'
+        ? Effect.fail(new SchemaIssue.InvalidType(ast, Option.some(input), options))
+        : input === slow
+          ? Effect.as(Effect.sleep(1), input)
+          : Effect.succeed(input),
+  )
+
+const Int = Schema.Int
+const Positive = Int.check(Schema.isGreaterThan(0))
+
+class PositiveBox extends Schema.Class<PositiveBox>('PositiveBox')({ n: Positive }) {}
+
+const oneOfChild = Schema.Union(
+  [Schema.Struct({ x: Int }), Schema.Struct({ x: Int, y: Schema.optionalKey(Positive) })],
+  { mode: 'oneOf' },
+)
+class Box extends Schema.Class<Box>('Box')({ child: oneOfChild }) {}
+
+describe('a Schema.Class owes its instance test and its field struct', () => {
+  it('refuses an instance built with checks off as { n: -1 }, which Effect alone accepts', () => {
+    const bad = new PositiveBox({ n: -1 }, { disableChecks: true })
+    expect(Schema.is(Schema.toType(PositiveBox))(bad)).toBe(true)
+    expect(invalidAt(PositiveBox, bad)).toEqual([field('n')])
+    expect(invalidAt(PositiveBox, new PositiveBox({ n: 1 }))).toBe('passed')
+  })
+
+  it('refuses a Box whose constructor projected its oneOf child into a value both members match', () => {
+    const box = new Box({ child: { x: 1, y: 0 } })
+    expect(Schema.is(Schema.toType(Box))(box)).toBe(true)
+    expect(invalidAt(Box, box)).toEqual([field('child')])
+  })
+
+  it('refuses a plain look-alike by the instance test, at its place', () => {
+    expect(invalidAt(PositiveBox, { n: 1 })).toEqual([])
+  })
+
+  it('refuses a hidden nested field of an instance (forms.ts)', () => {
+    class C extends Schema.Class<C>('C')({ child: Schema.Struct({ x: Int }) }) {}
+    const other = new C({ child: { x: 1 } })
+    Object.defineProperty(other.child, 'x', { enumerable: false })
+    expect(Schema.is(C)(other)).toBe(true)
+    expect(invalidAt(C, other)).toEqual([field('child'), field('x')])
+  })
+})
+
+describe('decoded form, under the member Effect accepted', () => {
+  const hidden = Object.defineProperty({}, 'n', { value: 1 })
+
+  it('never lets Unknown rescue a hidden field the struct member accepted', () => {
+    const union = Schema.Union([Schema.Struct({ n: Int }), Schema.Unknown])
+    expect(Schema.is(union)(hidden)).toBe(true)
+    expect(invalidAt(union, hidden)).toEqual([field('n')])
+  })
+
+  it('owes a plain object at Struct({}), which Effect accepts any non-nullish value at', () => {
+    const empty = Schema.Struct({})
+    for (const value of ['str', [], 1]) {
+      expect(Schema.is(empty)(value)).toBe(true)
+      expect(invalidAt(empty, value)).toEqual([])
+    }
+    expect(invalidAt(empty, {})).toBe('passed')
+  })
+
+  it('refuses a set element with a hidden field', () => {
+    const set = Sets.of(Schema.Struct({ x: Int }))
+    const element = Object.defineProperty({}, 'x', { value: 1 })
+    expect(Schema.is(set)(new Set([element]))).toBe(true)
+    expect(invalidAt(set, new Set([element]))).toEqual([Segment.Index({ index: 0 }), field('x')])
+  })
+
+  it('walks every role of a record key: a declared field and the index signature it matches', () => {
+    const overlap = Schema.StructWithRest(Schema.Struct({ fixed: Int }), [
+      Schema.Record(Schema.String, Positive),
+    ])
+    expect(invalidAt(overlap, { fixed: 0 })).toEqual([field('fixed')])
+    const record = Schema.StructWithRest(
+      Schema.Struct({ fixed: Schema.Struct({ x: Int, y: Int }) }),
+      [Schema.Record(Schema.String, Schema.Struct({ x: Int }))],
+    )
+    expect(invalidAt(record, { fixed: { x: 1, y: 2 }, other: { x: 3 } })).toBe('passed')
+    const hiddenRow = Object.defineProperty({}, 'x', { value: 2 })
+    expect(invalidAt(record, { fixed: { x: 1, y: 2 }, other: hiddenRow })).toEqual([
+      Segment.Key({ key: 'other' }),
+      field('x'),
+    ])
+  })
+
+  it('refuses a hidden dynamic key Effect does not enumerate', () => {
+    const record = Schema.Record(Schema.String, Int)
+    const hiddenKey = Object.defineProperty({}, 'x', { value: false })
+    expect(Schema.is(record)(hiddenKey)).toBe(true)
+    expect(invalidAt(record, hiddenKey)).toEqual([Segment.Key({ key: 'x' })])
+  })
+
+  it('owes a dense array: a hole fails at its position', () => {
+    const list = Schema.Array(Schema.Unknown)
+    expect(invalidAt(list, new Array(1))).toEqual([Segment.Index({ index: 0 })])
+  })
+
+  it('refuses a partial keyed list, never throwing', () => {
+    const List = Arr.keyed(Schema.Struct({ id: Int }), row => row.id)
+    const partial = Keyed.partial(List, [{ id: 3 }])
+    expect(invalidAt(Schema.Struct({ rows: List }), { rows: partial })).toEqual([field('rows')])
+  })
+
+  it('accepts what Effect accepts in decoded form', () => {
+    const exact = Schema.Struct({ x: Schema.optionalKey(Int), o: Schema.Option(Int) })
+    expect(invalidAt(exact, { o: Option.none() })).toBe('passed')
+    expect(invalidAt(exact, { x: 1, o: Option.some(2) })).toBe('passed')
+  })
+})
+
+describe('one parse, read through its Cause', () => {
+  it('gives the verdict Schema.is gives, and one issue, for a filter that reads options.errors', () => {
+    const picky = Int.check(Schema.makeFilter((_n, _ast, options) => options.errors === 'first'))
+    const pair = Schema.Struct({ first: picky, second: Schema.String })
+    for (const value of [
+      { first: 1, second: 'ok' },
+      { first: 1, second: 2 },
+    ]) {
+      const at = invalidAt(pair, value)
+      expect(at === 'passed').toBe(Schema.is(pair)(value))
+      expect(at).toEqual([field('first')])
+    }
+  })
+
+  it('refuses a suspension as Unavailable, in either of two fields', () => {
+    const Nested = Schema.Struct({ a: lateFor(1), b: lateFor(1) })
+    expect(invalidAt(Nested, { a: 0, b: 1 })).toBe('unavailable')
+    expect(invalidAt(Nested, { a: 1, b: 0 })).toBe('unavailable')
+    expect(invalidAt(Nested, { a: 0, b: 0 })).toBe('passed')
+  })
+
+  it('never tries the next union member after a member that suspends (sync.ts)', () => {
+    let later = 0
+    const fallback = Schema.Number.check(
+      Schema.makeFilter(() => {
+        later++
+        return true
+      }),
+    )
+    expect(invalidAt(Schema.Union([lateFor(1), fallback]), 1)).toBe('unavailable')
+    expect(later).toBe(0)
+  })
+
+  it('rethrows a throwing getter as a defect, not Unavailable', () => {
+    const value = {
+      get n(): number {
+        throw new Error('getter')
+      },
+    }
+    expect(() => wholeCheck(Schema.Struct({ n: Int }).ast, value)).toThrow('getter')
+  })
+})
+
+describe('an issue path, as a stored path', () => {
+  const Row = Schema.Struct({ id: Int, qty: Positive })
+  const List = Arr.keyed(Row, row => row.id)
+  const symbol = Symbol('id')
+
+  it.each([
+    [
+      'a keyed row by its key',
+      Schema.Struct({ rows: List }),
+      {
+        rows: Keyed.make(List, [
+          { id: 99, qty: 0 },
+          { id: 1, qty: 0 },
+        ]),
+      },
+      [field('rows'), Segment.Key({ key: 99 }), field('qty')],
+    ],
+    [
+      'an Option at its place',
+      Schema.Struct({ opt: Schema.Option(Row) }),
+      { opt: Option.some({ id: 1, qty: 0 }) },
+      [field('opt')],
+    ],
+    [
+      'a declared set at its place',
+      Schema.Struct({ xs: Sets.of(Row) }),
+      { xs: new Set([{ id: 1, qty: 0 }]) },
+      [field('xs')],
+    ],
+    ['a symbol key', Schema.Struct({ [symbol]: Int }), { [symbol]: 'bad' }, [field(symbol)]],
+    [
+      'a dynamic key',
+      Schema.Record(Schema.String, Int),
+      { dynamic: false },
+      [Segment.Key({ key: 'dynamic' })],
+    ],
+    [
+      'a filter at its node, not its own path',
+      Int.check(Schema.makeFilter(() => ({ path: ['runtime'], issue: 'bad' }))),
+      0,
+      [],
+    ],
+    [
+      'an unmatched union member at the union',
+      Schema.Struct({ choice: Schema.Union([Schema.Struct({ id: Int }), Schema.Boolean]) }),
+      { choice: { id: false } },
+      [field('choice')],
+    ],
+    [
+      'an ambiguous oneOf at the union',
+      Schema.Struct({ c: oneOfChild }),
+      { c: { x: 1 } },
+      [field('c')],
+    ],
+  ] as const)('%s', (_name, schema, value, at) => {
+    expect(invalidAt(schema, value)).toEqual(at)
+  })
+})
+
+describe('binding declines what the whole check cannot walk', () => {
+  it('names a declaration with parameters it does not know', () => {
+    expect(
+      Option.isSome(unwalkable(Schema.Struct({ m: Schema.ReadonlyMap(Schema.String, Int) }).ast)),
+    ).toBe(true)
+  })
+
+  it('walks the held forms, Option, classes and parameterless declarations', () => {
+    const List = Arr.keyed(Schema.Struct({ id: Int }), row => row.id)
+    const ok = Schema.Struct({
+      rows: List,
+      set: Sets.of(Int),
+      opt: Schema.Option(Int),
+      box: PositiveBox,
+      late: lateFor(1),
+    })
+    expect(unwalkable(ok.ast)).toEqual(Option.none())
+  })
+})

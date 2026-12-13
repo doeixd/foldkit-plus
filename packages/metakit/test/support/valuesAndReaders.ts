@@ -434,6 +434,8 @@ export const roles = {
   'sqlText.ts': 'reader',
   'store.ts': 'reader',
   'storeCheck.ts': 'reader',
+  // A stored place as a refusal names it: plain data the step and its readers share.
+  'storedPath.ts': 'shared',
   'syntax.ts': 'reader',
   'syntaxDual.ts': 'value',
   'temporal.ts': 'reader',
@@ -474,6 +476,8 @@ export const roles = {
   'variantWrite.ts': 'value',
   'verdict.ts': 'shared',
   'vite.ts': 'reader',
+  // The whole-check oracle a step runs after its writes, as checkOf is read for its input.
+  'wholeCheck.ts': 'value',
   'writeChecks.ts': 'reader',
   'writeHoldRun.ts': 'value',
   'writeHolds.ts': 'value',
