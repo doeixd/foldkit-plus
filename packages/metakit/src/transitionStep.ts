@@ -199,7 +199,7 @@ export const stepWith = <State, Input, Emit, Supplied>(
         break
       }
       case 'Written': {
-        // The stage hands back a state no write changed (row 241), checked again where it must be (row 242).
+        // The stage hands back a state no write changed, checked again where a part of it may have changed in place.
         if (Option.isNone(transition.keeps.written)) break
         const checked = transition.keeps.written.value.check(state, nextState, transition.writes)
         if (Result.isFailure(checked)) return Result.fail(checked.failure)
