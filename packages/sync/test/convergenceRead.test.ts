@@ -68,7 +68,7 @@ describe('convergence', () => {
   it('says a rebase never changes what the pairs that commute showed, and possibly does for the others', () => {
     expect(rebase).toMatchObject({
       'Cleared/Cleared': 'never',
-      'Counted/Counted': 'never',
+      'Counted/Counted': 'possible',
       'Titled/Titled': 'possible',
       'Tagged/Tagged': 'possible',
     })
@@ -79,7 +79,8 @@ describe('convergence', () => {
     expect(why['Cleared/Cleared']).toBe(
       'a removeWhere and a removeWhere of "items": no element can refuse either',
     )
-    expect(why['Counted/Counted']).toContain('safe range')
+    // Each add checks its total against `count`'s bound, so which of two refuses depends on the order.
+    expect(why['Counted/Counted']).toBe('a add and a add of "count" do not decide')
     expect(why['Titled/Titled']).toContain('set')
   })
 
@@ -142,24 +143,22 @@ describe('settleConvergence', () => {
     expect(discharged).toEqual({
       'rebase Titled/Titled': 'order-matters',
       'rebase Tagged/Tagged': undefined,
+      'rebase Counted/Counted': undefined,
       'redelivery Titled': undefined,
       'redelivery Cleared': undefined,
       'redelivery Tagged': undefined,
       'redelivery Counted': undefined,
     })
-    expect(report.decided.map(({ name }) => name).sort()).toEqual([
-      'rebase Cleared/Cleared',
-      'rebase Counted/Counted',
-    ])
+    expect(report.decided.map(({ name }) => name)).toEqual(['rebase Cleared/Cleared'])
     expect(report.ok).toBe(true)
   })
 
   it('refutes a pair declared never to rebase whose two orders left different documents', async () => {
     const report = await settle({
-      orderMatters: over => over[0] === 'Counted',
+      orderMatters: over => over[0] === 'Cleared',
       redelivery: () => held,
     })
-    expect(report.refuted.map(({ name }) => name)).toEqual(['rebase Counted/Counted'])
+    expect(report.refuted.map(({ name }) => name)).toEqual(['rebase Cleared/Cleared'])
     expect(report.ok).toBe(false)
   })
 
