@@ -11,25 +11,27 @@ import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { Origin, Refused, Why, whyOf } from './transitionStep.js'
 import type { WrittenStage } from './transitionShape.js'
-import type { WholeCheck } from './wholeCheck.js'
+import type { StepCheck } from './wholeCheck.js'
 
 /** A whole check the step keeps, and the place of the state it checks. */
 export interface Owed {
   readonly at: ReadonlyArray<string>
-  readonly check: WholeCheck
+  readonly check: StepCheck
 }
 
 /**
  * The stage that checks each of `owed` on the candidate, in order (the bound
  * Schema at the root first, then each carried one in placement order); a
- * place that holds no value owes nothing.
+ * place that holds no value owes nothing. Each check is handed what its
+ * place held `before` the step too, so where that is known to pass it checks
+ * only what the step changed.
  */
 export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
-  refusal: (candidate, writes) => {
+  refusal: (before, candidate, writes) => {
     for (const owner of owed) {
       const held = ownedAt(owner.at, candidate)
       if (Option.isNone(held)) continue
-      const checked = owner.check(held.value)
+      const checked = owner.check(Option.getOrUndefined(ownedAt(owner.at, before)), held.value)
       if (Result.isSuccess(checked)) continue
       const place = storedPlace(candidate, owner.at)
       return Option.some(

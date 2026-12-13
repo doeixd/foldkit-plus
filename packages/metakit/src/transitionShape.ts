@@ -146,11 +146,12 @@ export interface Owner {
 
 /**
  * A step's `Written` stage, made where the transition was assembled
- * (`writtenStage.ts`): `refusal` checks the state a step's `writes` leave,
+ * (`writtenStage.ts`): `refusal` checks the state a step's `writes` leave from `before`,
  * and `under` is the same stage for a transition lifted to `path`.
  */
 export interface WrittenStage {
   readonly refusal: (
+    before: unknown,
     candidate: unknown,
     writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>,
   ) => Option.Option<Refused>

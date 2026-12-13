@@ -409,6 +409,46 @@ export const rowAt = (table: KeyedTable, ord: number): unknown => {
   return leaf.rows[slotOf(leaf.ords, ord)]
 }
 
+/**
+ * The rows of `table` that are not rows of `earlier`, each with the key
+ * `table` holds it by: each row of `table` unless `earlier` holds that same
+ * object under the same key. A subtree of `table` that is a node of
+ * `earlier`'s tree holds rows of `earlier` only, so it is skipped; a write
+ * shares every node off its path, so after one write this reads one path and
+ * its leaf, not the table.
+ */
+export const rowsNotIn = (
+  table: KeyedTable,
+  earlier: KeyedTable,
+): ReadonlyArray<readonly [unknown, unknown]> => {
+  const fresh: Array<readonly [unknown, unknown]> = []
+  // Whether `node` lies on `earlier`'s path to the node's first order key: then it is `earlier`'s.
+  const shared = (node: Tree): boolean => {
+    const ord = minOf(node)
+    let at = earlier.tree
+    for (;;) {
+      if (at === node) return true
+      if (at.leaf) return false
+      at = at.kids[childFor(at.mins, ord)]!
+    }
+  }
+  const visit = (node: Tree): void => {
+    if (node.size === 0 || shared(node)) return
+    if (!node.leaf) {
+      for (const kid of node.kids) visit(kid)
+      return
+    }
+    for (let at = 0; at < node.size; at++) {
+      const ord = ordOf(earlier, node.keys[at])
+      if (ord === undefined || rowAt(earlier, ord) !== node.rows[at]) {
+        fresh.push([node.keys[at], node.rows[at]])
+      }
+    }
+  }
+  visit(table.tree)
+  return fresh
+}
+
 /** The order key, the key and the row at `index`, one the table holds. */
 export const entryAt = (table: KeyedTable, index: number): readonly [number, unknown, unknown] => {
   const [leaf, at] = leafAtIndex(table.tree, index)

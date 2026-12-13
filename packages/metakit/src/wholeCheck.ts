@@ -28,7 +28,7 @@ import {
   SchemaParser,
 } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { keyedListOf, setListOf } from './pathSchema.js'
+import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { Segment } from './storedPath.js'
 import { indexKeys, keyOfRow, positionAst, storedPathOf, unwrap } from './wholeCheckPath.js'
@@ -336,6 +336,256 @@ export type WholeCheck = (value: unknown) => Outcome
 export const checkerOf = (schema: Schema.Top): WholeCheck => {
   const type = SchemaAST.toType(schema.ast)
   return value => checkOfType(type, value)
+}
+
+/**
+ * How a node's whole check splits over its parts (row 225 B, the design in
+ * `docs/design/metakit/probes/design-225b-incremental-2026-12-13.md`):
+ * - `Fields`, a struct with no checks of its own and no index signatures,
+ *   passes where each declared field present passes, with its own keys and
+ *   prototype as decoded form needs them;
+ * - `Items`, a list or tuple with no checks of its own, passes where each
+ *   position passes under the AST its index and the length choose;
+ * - `Rows`, a keyed list with no checks of its own whose key every row's
+ *   parse keeps, passes where each row passes, its keys distinct by the
+ *   list's own making;
+ * - `Whole`, every other node, is checked whole.
+ */
+type Plan = Data.TaggedEnum<{
+  Whole: { readonly type: SchemaAST.AST }
+  Fields: { readonly fields: ReadonlyMap<PropertyKey, SchemaAST.AST> }
+  Items: { readonly node: SchemaAST.Arrays }
+  Rows: {
+    readonly field: string
+    readonly structured: unknown
+    readonly parsed: SchemaAST.AST
+    readonly walked: SchemaAST.AST
+  }
+}>
+
+const Plan = /* @__PURE__ */ Data.taggedEnum<Plan>()
+
+const plans = new WeakMap<SchemaAST.AST, Plan>() // state: one AST's plan, made the first time it is asked (an AST never changes); it dies with the AST
+
+/**
+ * Whether a node's parse gives back the value it reads: a scalar or a union
+ * of them, checks allowed. No declaration: its callback chooses its output,
+ * whatever its annotations say.
+ */
+const parsesToItself = (ast: SchemaAST.AST): boolean => {
+  const node = unwrap(ast)
+  if (SchemaAST.isUnion(node)) return node.types.every(parsesToItself)
+  return (
+    SchemaAST.isString(node) ||
+    SchemaAST.isNumber(node) ||
+    SchemaAST.isBoolean(node) ||
+    SchemaAST.isLiteral(node) ||
+    SchemaAST.isTemplateLiteral(node) ||
+    SchemaAST.isEnum(node) ||
+    SchemaAST.isNull(node) ||
+    SchemaAST.isUndefined(node)
+  )
+}
+
+/**
+ * A struct's declared fields by the property key a value holds each at (a
+ * number name is its text, as `Reflect.ownKeys` gives it); none where two
+ * declarations name one key, whose obligations a map would merge.
+ */
+const declaredFields = (
+  node: SchemaAST.Objects,
+): Option.Option<ReadonlyMap<PropertyKey, SchemaAST.AST>> => {
+  const fields = new Map<PropertyKey, SchemaAST.AST>()
+  for (const property of node.propertySignatures) {
+    const name = typeof property.name === 'number' ? String(property.name) : property.name
+    if (fields.has(name)) return Option.none()
+    fields.set(name, property.type)
+  }
+  return Option.some(fields)
+}
+
+/** A keyed list's plan: `Rows` where every field its key reads is a declared field of the row that parses to itself. */
+const rowsPlan = (node: SchemaAST.Declaration, list: SchemaAST.Arrays, field: string): Plan => {
+  const declared: unknown = node.annotations?.[KEYED_ANNOTATION_KEY]
+  const structured = Predicate.isObject(declared) ? declared['structured'] : undefined
+  const reads: ReadonlyArray<unknown> =
+    structured === undefined
+      ? [field]
+      : Predicate.isObject(structured) && Array.isArray(structured['fields'])
+        ? structured['fields']
+        : []
+  const row = unwrap(node.typeParameters[0]!)
+  const fields = SchemaAST.isObjects(row) ? declaredFields(row) : Option.none()
+  const keyKept =
+    reads.length > 0 &&
+    Option.isSome(fields) &&
+    reads.every(name => {
+      const type = typeof name === 'string' ? fields.value.get(name) : undefined
+      return type !== undefined && parsesToItself(type)
+    })
+  return keyKept && list.elements.length === 0 && list.rest.length === 1
+    ? Plan.Rows({ field, structured, parsed: node.typeParameters[0]!, walked: list.rest[0]! })
+    : Plan.Whole({ type: node })
+}
+
+const planOf = (ast: SchemaAST.AST): Plan => {
+  const known = plans.get(ast)
+  if (known !== undefined) return known
+  const node = unwrap(ast)
+  const keyed = SchemaAST.isDeclaration(node) ? keyedListOf(node) : Option.none()
+  const fields =
+    SchemaAST.isObjects(node) && node.indexSignatures.length === 0
+      ? declaredFields(node)
+      : Option.none()
+  const made =
+    node.checks !== undefined
+      ? Plan.Whole({ type: node })
+      : Option.isSome(fields)
+        ? Plan.Fields({ fields: fields.value })
+        : SchemaAST.isArrays(node)
+          ? Plan.Items({ node })
+          : SchemaAST.isDeclaration(node) && Option.isSome(keyed)
+            ? rowsPlan(node, keyed.value.list, keyed.value.field)
+            : Plan.Whole({ type: node })
+  plans.set(ast, made)
+  return made
+}
+
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
+
+/**
+ * Whether `after` passes the whole check of `ast`, given that `before` passes
+ * it: true only where that is shown by checking what differs (false is
+ * "unsure", never a refusal). A value that is the same object, or the same
+ * scalar, passes as it did; a split node passes where its changed parts do.
+ */
+const certifies = (ast: SchemaAST.AST, before: unknown, after: unknown): boolean =>
+  Object.is(before, after) ||
+  Plan.$match(planOf(ast), {
+    Whole: ({ type }) => Result.isSuccess(checkOfType(type, after)),
+    Fields: ({ fields }) => fieldsCertify(fields, before, after),
+    Items: ({ node }) => itemsCertify(node, before, after),
+    Rows: plan => rowsCertify(plan, before, after),
+  })
+
+const fieldsCertify = (
+  fields: ReadonlyMap<PropertyKey, SchemaAST.AST>,
+  before: unknown,
+  after: unknown,
+): boolean => {
+  if (!isPlainObject(before) || !isPlainObject(after)) return false
+  if (Object.getPrototypeOf(before) !== Object.getPrototypeOf(after)) return false
+  const keys = Reflect.ownKeys(after)
+  if (keys.length !== Reflect.ownKeys(before).length) return false
+  const was = before as Record<PropertyKey, unknown>
+  const now = after as Record<PropertyKey, unknown>
+  // What the walk reads of every own key: that it is a data property. A key the struct does not
+  // declare is read by neither check beyond that.
+  for (const key of keys) {
+    if (!Object.hasOwn(before, key) || !isDataField(after, key)) return false
+  }
+  // What the parse reads of a declared field (`name in`, then its value) and the walk (own or not):
+  // each read again of both, so a value that answers them other than its own keys say is caught.
+  for (const [name, type] of fields) {
+    const present = name in after
+    if (present !== name in before || Object.hasOwn(after, name) !== Object.hasOwn(before, name)) {
+      return false
+    }
+    if (present && !certifies(type, was[name], now[name])) return false
+  }
+  return true
+}
+
+const itemsCertify = (node: SchemaAST.Arrays, before: unknown, after: unknown): boolean => {
+  if (!Array.isArray(before) || !Array.isArray(after)) return false
+  if (Object.getPrototypeOf(after) !== Array.prototype || after.length !== before.length) {
+    return false
+  }
+  for (let index = 0; index < after.length; index++) {
+    if (!isDataField(after, String(index))) return false
+    if (Object.is(before[index], after[index])) continue
+    const position = positionAst(node, index, after.length)
+    if (Option.isNone(position) || !certifies(position.value, before[index], after[index])) {
+      return false
+    }
+  }
+  return true
+}
+
+const rowsCertify = (
+  plan: Extract<Plan, { readonly _tag: 'Rows' }>,
+  before: unknown,
+  after: unknown,
+): boolean => {
+  if (!isHeldList(before) || !isHeldList(after)) return false
+  if (
+    Object.getPrototypeOf(before) !== Object.getPrototypeOf(after) ||
+    !after.whole ||
+    after.keyField !== plan.field ||
+    after.structured !== plan.structured
+  ) {
+    return false
+  }
+  const fresh = after.rowsSince(before)
+  return (
+    Option.isSome(fresh) &&
+    fresh.value.every(row => {
+      const parsed = parse(plan.parsed, row)
+      return Result.isSuccess(parsed) && Result.isSuccess(walk(plan.walked, row))
+    })
+  )
+}
+
+/**
+ * Whether the plan of `schema` shows `after` passes its whole check, given
+ * that `before` does, without the whole check: what `stepCheckOf` decides
+ * by itself, which the differential law counts so it is not met by falling back.
+ */
+export const certified = (schema: Schema.Top, before: unknown, after: unknown): boolean =>
+  certifies(SchemaAST.toType(schema.ast), before, after)
+
+const passedUnder = new WeakMap<SchemaAST.AST, WeakSet<object>>() // state: the objects the whole check of a type AST has passed, which a later step's certifier starts from; each dies with its value
+
+/**
+ * The whole check of `after`, the value a step leaves at an owner's place,
+ * where `before` is the value there before the step: it answers as
+ * `checkerOf`'s check of `after`, and checks only what differs where
+ * `before` is known to pass (it passed before, or passes now).
+ */
+export type StepCheck = (before: unknown, after: unknown) => Outcome
+
+/** `schema`'s whole check of a step's next value, its plan made here, where the transition is assembled. */
+export const stepCheckOf = (schema: Schema.Top): StepCheck => {
+  const type = SchemaAST.toType(schema.ast)
+  const plan = planOf(type)
+  if (plan._tag === 'Whole') return (_, after) => checkOfType(type, after)
+  const known = passedUnder.get(type) ?? new WeakSet<object>()
+  passedUnder.set(type, known)
+  const passes = (value: object): boolean => {
+    if (known.has(value)) return true
+    if (Result.isFailure(checkOfType(type, value))) return false
+    known.add(value)
+    return true
+  }
+  // The checks of `before` and of the parts that differ are a shortcut the step need not take:
+  // where one throws (a getter, a defect), the step answers as the whole check of `after` does.
+  const certified = (before: object, after: object): boolean => {
+    try {
+      return passes(before) && certifies(type, before, after)
+    } catch {
+      return false
+    }
+  }
+  return (before, after) => {
+    if (!isObject(after)) return checkOfType(type, after)
+    if (isObject(before) && certified(before, after)) {
+      known.add(after)
+      return passed
+    }
+    const outcome = checkOfType(type, after)
+    if (Result.isSuccess(outcome)) known.add(after)
+    return outcome
+  }
 }
 
 /**

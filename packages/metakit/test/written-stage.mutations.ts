@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'written.refusal(nextState, transition.writes),',
+        find: 'written.refusal(state, nextState, transition.writes),',
         replace: 'Option.none<Refused>(),',
       },
     ],

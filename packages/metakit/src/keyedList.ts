@@ -27,6 +27,7 @@ import {
   removedAt,
   replacedAt,
   rowAt,
+  rowsNotIn,
   type Parts,
 } from './keyedTable.js'
 import { pinOf, type Pin } from './keyedPin.js'
@@ -86,6 +87,13 @@ const duplicate = (field: string, key: unknown): Refusal =>
 
 const notARow = (row: unknown): Refusal => illTyped('keyed', 'a record', row)
 
+/**
+ * The lists whose index holds each row by the key this module reads of it:
+ * those made from rows here, and those a write made from one. A page's table
+ * read by `fromTable` is not, since a page may have keyed it otherwise.
+ */
+const keyedByRows = new WeakSet<KeyedTable>() // state: a fact of a list fixed when it is made; it dies with the list
+
 /** A list whose rows are found by the field `K`: see the module's documentation. */
 export class Keyed<out Row, out K extends string = string, out Q = unknown>
   extends KeyedTable<Row, K>
@@ -106,7 +114,15 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
   }
 
   #with(parts: Parts): Keyed<Row, K, Q> {
-    return new Keyed(this.keyField, parts[0], parts[1], this.structured, this.whole)
+    const made = new Keyed<Row, K, Q>(
+      this.keyField,
+      parts[0],
+      parts[1],
+      this.structured,
+      this.whole,
+    )
+    if (keyedByRows.has(this)) keyedByRows.add(made)
+    return made
   }
 
   at(index: number): Option.Option<Row> {
@@ -167,6 +183,17 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
     return pinOf(rows, this.structured)
   }
 
+  rowsSince(earlier: HeldList): Option.Option<ReadonlyArray<unknown>> {
+    if (!(earlier instanceof KeyedTable) || !keyedByRows.has(this) || !keyedByRows.has(earlier)) {
+      return Option.none()
+    }
+    const fresh = rowsNotIn(this, earlier)
+    // A new row is held by the key it holds: what makes the list's keys its rows' keys, distinct.
+    return fresh.every(([key, row]) => rowKey(row, this.keyField, this.structured) === key)
+      ? Option.some(fresh.map(([, row]) => row))
+      : Option.none()
+  }
+
   rebuild(rows: ReadonlyArray<unknown>): Keyed<Row, K, Q> | Refusal {
     // cast: a fold over this list's rows gives rows of its type
     return keyedFromRows(this.keyField, rows as ReadonlyArray<Row>, this.structured)
@@ -220,7 +247,9 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
 ): Keyed<Row, K, Q> | Refusal => {
   const keys: Array<unknown> = []
   const seen = new Set<unknown>()
-  for (const row of rows) {
+  // By index, as `partsOf` places them: an array's own iterator could give other rows.
+  for (let at = 0; at < rows.length; at++) {
+    const row = rows[at]!
     const key =
       typeof row !== 'object' || row === null ? notARow(row) : rowKey(row, keyField, structured)
     if (key instanceof Refusal) return key
@@ -228,7 +257,9 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
     seen.add(key)
     keys.push(key)
   }
-  return new Keyed(keyField, ...partsOf(keys, rows), structured)
+  const made = new Keyed<Row, K, Q>(keyField, ...partsOf(keys, rows), structured)
+  keyedByRows.add(made)
+  return made
 }
 
 /**
@@ -260,7 +291,9 @@ export const empty = <Row, K extends string, Q>(
   schema: Schema.Schema<Keyed<Row, K, Q>>,
 ): Keyed<Row, K, Q> => {
   const { field, structured } = keyOfSchema(schema)
-  return new Keyed(field, ...partsOf([], []), structured)
+  const made = new Keyed<Row, K, Q>(field, ...partsOf([], []), structured)
+  keyedByRows.add(made)
+  return made
 }
 
 /**

@@ -187,7 +187,7 @@ export const stepWith = <State, Input, Emit, Supplied>(
       }
       case 'Written': {
         const refused = Option.flatMap(transition.keeps.written, written =>
-          written.refusal(nextState, transition.writes),
+          written.refusal(state, nextState, transition.writes),
         )
         if (Option.isSome(refused)) return Result.fail(refused.value)
         break

@@ -1,0 +1,362 @@
+/**
+ * Row 225 B's first optimization, the `Written` stage checking what a step
+ * changed (`stepCheckOf`), held to part (a)'s whole check (`checkerOf`) by a
+ * generated differential law: for every state a step can begin from that
+ * passes, and every value a write leaves, the incremental answer is the whole
+ * check's answer. The writes are made as a step makes them (`setAt` copies
+ * the spine; a keyed list's own writes), and include writes that break a
+ * cross-field filter, a list rule, a keyed row, a key, a union's member and
+ * the cases of the design review (`docs/design/metakit/probes/design-review-225b-2026-12-13.md`).
+ */
+import { Option, Result, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Arr, Transition } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
+import { keyed } from '@doeixd/metakit/lowered'
+import { isHeldList, setAt, type HeldList } from '../src/pathStore.js'
+import { certified, checkerOf, stepCheckOf } from '../src/wholeCheck.js'
+
+const Int = Schema.Int
+const Positive = Int.check(Schema.isGreaterThan(0))
+
+/** A seeded generator, so a failure names the seed that found it. */
+const seeded = (seed: number) => {
+  let a = seed >>> 0
+  const next = (): number => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  return {
+    int: (lo: number, hi: number): number => lo + Math.floor(next() * (hi - lo + 1)),
+    pick: <A>(items: ReadonlyArray<A>): A => items[Math.floor(next() * items.length)]!,
+  }
+}
+type Gen = ReturnType<typeof seeded>
+
+/** A Schema, a way to make a state that passes it, and the writes a step could make of one. */
+interface Family {
+  readonly name: string
+  readonly schema: Schema.Top
+  readonly start: (gen: Gen) => unknown
+  readonly writes: ReadonlyArray<(gen: Gen, state: any) => unknown>
+}
+
+const Pair = Schema.Struct({ x: Int, y: Int }).check(
+  Schema.makeFilter(({ x, y }) => (x <= y ? undefined : 'x exceeds y')),
+)
+const Plain = Schema.Struct({
+  pair: Pair,
+  n: Positive,
+  opt: Schema.optionalKey(Positive),
+  nested: Schema.Struct({ a: Int, b: Schema.String }),
+})
+
+const Seq = Schema.Struct({
+  t: Schema.TupleWithRest(Schema.Tuple([Int, Schema.String]), [Positive]),
+  xs: Schema.Array(Positive).check(Schema.isMinLength(1)),
+  ys: Schema.Array(Int),
+})
+
+const Line = Schema.Struct({ id: Schema.String, qty: Positive, tags: Schema.Array(Int) })
+const Lines = Arr.keyed(Line, each => each.id)
+const Cart = Schema.Struct({ lines: Lines, total: Int })
+const Counted = Cart.check(
+  Schema.makeFilter(({ lines, total }) =>
+    total === lines.toArray().length ? undefined : 'total counts the lines',
+  ),
+)
+
+const Shape = Schema.Union([
+  Schema.TaggedStruct('A', { x: Positive }),
+  Schema.TaggedStruct('B', { y: Int }),
+])
+const Held = Schema.Struct({
+  u: Shape,
+  o: Schema.Option(Positive),
+  r: Schema.Record(Schema.Literal(0), Positive),
+})
+
+const lineOf = (gen: Gen, id: string) => ({
+  id,
+  qty: gen.int(-1, 4),
+  tags: Array.from({ length: gen.int(0, 2) }, () => gen.int(0, 3)),
+})
+
+const goodLine = (id: string) => ({ id, qty: 1, tags: [1] })
+
+/** A keyed write as a step makes one, or the list unchanged where the list refuses it. */
+const keyedWrite = (gen: Gen, list: HeldList): unknown => {
+  const size = list.size
+  const id = gen.pick([...list.toArray().map(row => (row as { id: string }).id), 'new', 'other'])
+  const kept = (made: unknown) => (isHeldList(made) ? made : list)
+  switch (gen.int(0, 5)) {
+    case 0:
+      return kept(list.append(lineOf(gen, id)))
+    case 1:
+      return list.remove(id)
+    case 2:
+      return size === 0 ? list : kept(list.setAt(gen.int(0, size - 1), lineOf(gen, id)))
+    case 3:
+      return list.move(id, gen.int(0, size))
+    case 4: {
+      const at = size === 0 ? 0 : gen.int(0, size - 1)
+      return Option.match(list.at(at), {
+        onNone: () => list,
+        onSome: row => kept(list.setAt(at, { ...(row as object), qty: gen.int(-1, 3) })),
+      })
+    }
+    default:
+      return kept(list.rebuild(list.toArray().filter(() => gen.int(0, 3) > 0)))
+  }
+}
+
+const keyedStart = (gen: Gen) =>
+  Keyed.make(
+    Lines,
+    Array.from({ length: gen.int(0, 70) }, (_, i) => goodLine(`id${i}`)),
+  )
+
+const families: ReadonlyArray<Family> = [
+  {
+    name: 'a struct with a filtered pair, an optional key and a nested struct',
+    schema: Plain,
+    start: gen => ({
+      pair: { x: gen.int(0, 2), y: 3 },
+      n: gen.int(1, 3),
+      ...(gen.int(0, 1) === 0 ? {} : { opt: 1 }),
+      nested: { a: 0, b: 'b' },
+    }),
+    writes: [
+      (gen, s) => setAt(['pair', 'x'], s, gen.int(-1, 5)),
+      (gen, s) => setAt(['pair', 'y'], s, gen.int(-1, 5)),
+      (gen, s) => setAt(['n'], s, gen.int(-1, 3)),
+      (gen, s) => setAt(['opt'], s, gen.int(-1, 2)),
+      (_, s) => {
+        const { opt: _opt, ...rest } = s
+        return rest
+      },
+      (gen, s) => setAt(['nested', 'a'], s, gen.pick([0, 1, 'one'])),
+      (gen, s) => setAt(['nested', 'b'], s, gen.pick(['c', 2])),
+      (gen, s) => setAt(['extra'], s, gen.int(0, 1)),
+      (gen, s) => setAt(['pair'], s, { x: gen.int(0, 4), y: gen.int(0, 4) }),
+      // A field that becomes an accessor, with the same value.
+      (_, s) => Object.defineProperty({ ...s }, 'n', { get: () => s.n, enumerable: true }),
+      (_, s) => Object.assign(Object.create(null), s),
+    ],
+  },
+  {
+    name: 'a tuple with a rest part, a list with a rule and a plain list',
+    schema: Seq,
+    start: gen => ({
+      t: [0, 's', ...Array.from({ length: gen.int(0, 3) }, () => 1)],
+      xs: Array.from({ length: gen.int(1, 4) }, () => gen.int(1, 3)),
+      ys: Array.from({ length: gen.int(0, 4) }, () => gen.int(-3, 3)),
+    }),
+    writes: [
+      (gen, s) => setAt(['t', String(gen.int(0, s.t.length))], s, gen.pick([-1, 0, 2, 'x'])),
+      (gen, s) => setAt(['xs', String(gen.int(0, s.xs.length))], s, gen.int(-1, 2)),
+      (_, s) => setAt(['xs'], s, s.xs.slice(1)),
+      (gen, s) => setAt(['ys', String(gen.int(0, s.ys.length))], s, gen.pick([1, 'y'])),
+      (_, s) => setAt(['t'], s, s.t.slice(0, -1)),
+    ],
+  },
+  {
+    name: 'a keyed list of rows',
+    schema: Cart,
+    start: gen => ({ lines: keyedStart(gen), total: 0 }),
+    writes: [
+      (gen, s) => setAt(['lines'], s, keyedWrite(gen, s.lines)),
+      (gen, s) =>
+        s.lines.size === 0
+          ? s
+          : setAt(['lines', String(gen.int(0, s.lines.size - 1)), 'qty'], s, gen.int(-1, 3)),
+      (gen, s) =>
+        s.lines.size === 0
+          ? s
+          : setAt(
+              ['lines', String(gen.int(0, s.lines.size - 1)), 'tags', '0'],
+              s,
+              gen.pick([1, 'a']),
+            ),
+    ],
+  },
+  {
+    name: 'a keyed list under a filter that reads across it',
+    schema: Counted,
+    start: gen => {
+      const lines = keyedStart(gen)
+      return { lines, total: lines.size }
+    },
+    writes: [
+      (gen, s) => setAt(['lines'], s, keyedWrite(gen, s.lines)),
+      (gen, s) => setAt(['total'], s, s.lines.size + gen.int(-1, 1)),
+    ],
+  },
+  {
+    name: 'a union, an Option and a record keyed by a number',
+    schema: Held,
+    start: () => ({ u: { _tag: 'A', x: 1 }, o: Option.some(1), r: { 0: 1 } }),
+    writes: [
+      (gen, s) =>
+        setAt(
+          ['u'],
+          s,
+          gen.pick([
+            { _tag: 'B', y: 0 },
+            { _tag: 'A', x: 0 },
+            { _tag: 'A', x: 2 },
+          ]),
+        ),
+      (gen, s) => setAt(['u', 'x'], s, gen.int(-1, 2)),
+      (gen, s) => setAt(['o'], s, gen.pick([Option.some(-1), Option.some(2), Option.none()])),
+      (gen, s) => setAt(['r', '0'], s, gen.int(-1, 2)),
+    ],
+  },
+]
+
+/** Every family's steps: each state passes, each step's next value is checked both ways. */
+const law = (seed: number) => {
+  const gen = seeded(seed)
+  let steps = 0
+  let certifiedSteps = 0
+  const disagreements: Array<string> = []
+  for (const family of families) {
+    const reference = checkerOf(family.schema)
+    const incremental = stepCheckOf(family.schema)
+    for (let run = 0; run < 12; run++) {
+      let state = family.start(gen)
+      expect(Result.isSuccess(reference(state)), `${family.name}: a start passes`).toBe(true)
+      for (let step = 0; step < 12; step++) {
+        const next = gen.pick(family.writes)(gen, state)
+        const whole = reference(next)
+        steps++
+        if (Result.isSuccess(whole) || !certified(family.schema, state, next)) {
+          if (certified(family.schema, state, next)) certifiedSteps++
+        } else disagreements.push(`${family.name}: certified a value the whole check refuses`)
+        const answer = incremental(state, next)
+        if (JSON.stringify(answer) !== JSON.stringify(whole))
+          disagreements.push(
+            `${family.name}: ${JSON.stringify(answer)} for ${JSON.stringify(whole)}`,
+          )
+        // A machine keeps the state a step leaves where it passes.
+        if (Result.isSuccess(whole)) state = next
+      }
+    }
+  }
+  return { steps, certifiedSteps, disagreements }
+}
+
+describe('the incremental Written check answers as the whole check (row 225 B)', () => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('over generated states and writes, seed %i', seed => {
+    const { steps, certifiedSteps, disagreements } = law(seed)
+    expect(disagreements).toEqual([])
+    // It decides most steps itself: the law is not met by always falling back.
+    expect(certifiedSteps / steps).toBeGreaterThan(0.3)
+  })
+})
+
+describe("the design review's cases", () => {
+  const answers = (schema: Schema.Top, before: unknown, after: unknown) => ({
+    passes: Result.isSuccess(checkerOf(schema)(before)),
+    step: stepCheckOf(schema)(before, after),
+    whole: checkerOf(schema)(after),
+  })
+
+  it('H1: a field named by a number is the field a value holds at its text', () => {
+    const Numbered = Schema.Record(Schema.Literal(0), Positive)
+    const { passes, step, whole } = answers(Numbered, { 0: 1 }, { 0: -1 })
+    expect(passes).toBe(true)
+    expect(Result.isFailure(whole)).toBe(true)
+    expect(step).toEqual(whole)
+    expect(certified(Numbered, { 0: 1 }, { 0: 2 })).toBe(true)
+  })
+
+  it('H2: a struct declaring one key twice is checked whole', () => {
+    const Aliased = Schema.StructWithRest(Schema.Struct({ '0': Int }), [
+      Schema.Record(Schema.Literal(0), Positive),
+    ])
+    const { passes, step, whole } = answers(Aliased, { 0: 1 }, { 0: -1 })
+    expect(passes).toBe(true)
+    expect(Result.isFailure(whole)).toBe(true)
+    expect(certified(Aliased, { 0: 1 }, { 0: -1 })).toBe(false)
+    expect(step).toEqual(whole)
+  })
+
+  it('H3: a list made from an array whose own iterator gives other rows holds its rows by their keys', () => {
+    const rows = [Object.freeze({ id: 'a', qty: 1, tags: [] })]
+    Object.defineProperty(rows, Symbol.iterator, {
+      value: function* () {
+        yield { id: 'b', qty: 1, tags: [] }
+      },
+    })
+    const lines = Keyed.make(Lines, rows)
+    expect(Keyed.has(lines, 'a')).toBe(true)
+    expect(Keyed.has(lines, 'b')).toBe(false)
+  })
+
+  it('H5: a value whose `in` answers otherwise than its own keys is checked whole', () => {
+    const Holder = Schema.Struct({ n: Schema.optionalKey(Positive) })
+    const lying = new Proxy(Object.freeze({}), {
+      has: (_, key) => key === 'n',
+      get: (_, key) => (key === 'n' ? -1 : undefined),
+    })
+    expect(certified(Holder, Object.freeze({}), lying)).toBe(false)
+  })
+
+  it('M1: a check of the state before that throws leaves the answer to the whole check', () => {
+    const Holder = Schema.Struct({ n: Int })
+    const broken = Object.defineProperty({}, 'n', {
+      get: () => {
+        throw new Error('a getter of the state before')
+      },
+      enumerable: true,
+    })
+    expect(stepCheckOf(Holder)(broken, { n: 1 })).toEqual(checkerOf(Holder)({ n: 1 }))
+  })
+
+  it('a struct with a filter is checked whole, so a write that breaks it is refused', () => {
+    expect(certified(Pair, { x: 0, y: 1 }, { x: 2, y: 1 })).toBe(false)
+    expect(certified(Pair, { x: 0, y: 1 }, { x: 1, y: 1 })).toBe(true)
+  })
+
+  it('a keyed row is checked by itself, and a row taking another key is refused', () => {
+    const before = { lines: Keyed.make(Lines, [goodLine('a'), goodLine('b')]), total: 0 }
+    const changed = setAt(['lines', '1', 'qty'], before, 2)
+    expect(certified(Cart, before, changed)).toBe(true)
+    const broken = setAt(['lines', '1', 'qty'], before, 0)
+    expect(certified(Cart, before, broken)).toBe(false)
+    expect(Result.isFailure(checkerOf(Cart)(broken))).toBe(true)
+  })
+
+  it("a page's table read by fromTable is not certified against, nor certified from", () => {
+    const made = Keyed.make(Lines, [goodLine('a')])
+    const read = Keyed.fromTable(keyed('id', [goodLine('a')]))
+    expect(read.rowsSince(made)).toEqual(Option.none())
+    expect(made.rowsSince(read)).toEqual(Option.none())
+    const written = made.append(goodLine('b'))
+    expect(isHeldList(written) && Option.isSome(written.rowsSince(made))).toBe(true)
+  })
+})
+
+describe('the stage takes the state a step began from', () => {
+  it('a keyed write that breaks a row is refused at the row, from a state it checked before', () => {
+    const SetQty = Transition.make({
+      state: Cart,
+      input: Schema.Struct({ id: Schema.String, qty: Int }),
+      apply: ({ state, input }) => [
+        Transition.patch(state.lines, input.id, () => ({ qty: input.qty })),
+      ],
+    })
+    const state = { lines: Keyed.make(Lines, [goodLine('a'), goodLine('b')]), total: 0 }
+    const first = Transition.step(SetQty, state, { id: 'b', qty: 2 })
+    expect(Result.isSuccess(first)).toBe(true)
+    if (Result.isFailure(first)) return
+    const refused = Transition.step(SetQty, first.success.state, { id: 'a', qty: 0 })
+    expect(Result.isFailure(refused) && refused.failure.reason).toBe(
+      'the next state is not a value of its Schema at lines.*.qty',
+    )
+  })
+})

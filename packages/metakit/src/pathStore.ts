@@ -56,6 +56,13 @@ export interface HeldList {
   readonly rebuild: (rows: ReadonlyArray<unknown>) => HeldList | Refusal
   /** The key a fold's test pins, which only the row holding it can pass: read by the list, so the evaluator keeps no reader of it. */
   readonly pinOf: (rows: Rows) => Option.Option<Pin>
+  /**
+   * The rows of this list that are not rows of `earlier` (the same object
+   * under the same key), found without reading the rows both share: what the
+   * `Written` stage checks of a list it checked before the step. None where
+   * `earlier` is not a list of this kind.
+   */
+  readonly rowsSince: (earlier: HeldList) => Option.Option<ReadonlyArray<unknown>>
 }
 
 export const isHeldList = (value: unknown): value is HeldList =>
