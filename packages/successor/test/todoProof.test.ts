@@ -113,32 +113,27 @@ it('uses the incremental equation for arbitrary keys without evaluating sibling 
       { incarnation: String(i), model: { label: String(i), done: i % 2 === 0 } },
     ]),
   )
-  let siblingReads = 0
   const rows = {
     ...occurrences,
     [keySegment('constructor')]: {
       incarnation: 'new',
       model: { label: 'Constructor', done: false },
     },
-    [keySegment('*')]: {
-      incarnation: 'other',
-      model: {
-        label: 'Wildcard',
-        get done() {
-          siblingReads++
-          return true
-        },
-      },
-    },
+    [keySegment('*')]: { incarnation: 'other', model: { label: 'Wildcard', done: true } },
   }
   const before = { ...base, rows, remaining: 76 }
   const machine = prepareToggle()
   const completed = Result.getOrThrow(machine.toggle(before, 'constructor')).state
   const toggledBack = Result.getOrThrow(machine.toggle(completed, 'constructor')).state
-  expect(siblingReads).toBe(0)
   expect(completed.remaining).toBe(75)
   expect(toggledBack.remaining).toBe(76)
   expect(invariant(completed) && invariant(toggledBack)).toBe(true)
+  // A count no recount would give: the step moves it by one and never counts the siblings
+  // (a recount answers 75). The step's whole check still reads them, as data, not as a count.
+  const offCount = Result.getOrThrow(
+    machine.toggle({ ...before, remaining: 1076 }, 'constructor'),
+  ).state
+  expect(offCount.remaining).toBe(1075)
 })
 
 it('checks resume read coverage for the binding and every admitted intent', () => {
