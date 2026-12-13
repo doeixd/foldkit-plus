@@ -78,6 +78,7 @@ export const keepsNone: Keeps = {
   input: Option.none(),
   supplied: Option.none(),
   written: Option.none(),
+  owners: [],
 }
 
 /**

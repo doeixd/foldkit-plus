@@ -238,6 +238,10 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
       keeps: {
         ...transition.keeps,
         written: Option.map(transition.keeps.written, written => written.under(path.segments)),
+        owners: transition.keeps.owners.map(({ at, check }) => ({
+          at: [...path.segments, ...at],
+          check,
+        })),
       },
       writes: Object.freeze(
         parts.writes.map((write, index): TransitionWrite<Outer, Input, unknown, Supplied> => {

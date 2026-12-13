@@ -13,7 +13,6 @@
  * place.
  */
 import { Option, Result } from 'effect'
-import { checkOf as checkOfSchema } from './checkOf.js'
 import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
 import { keyedInfoOf, lower, sameStateList } from './compileNode.js'
@@ -165,11 +164,8 @@ const lowerStep = (
       unit,
       'k',
       J.value(
-        [
-          ...Option.toArray(Option.map(transition.stateSchema, schema => ({ schema, at: [] }))),
-          ...transition.carried,
-        ].map(({ schema, at }) =>
-          Option.match(portableCheck(checkOfSchema(schema)), {
+        transition.keeps.owners.map(({ check: owned, at }) =>
+          Option.match(portableCheck(owned), {
             onNone: () =>
               refuse(
                 scope(at.length === 0 ? 'the state check' : `the check at ${Path.format(at)}`),

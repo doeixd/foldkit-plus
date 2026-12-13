@@ -169,6 +169,12 @@ export interface Keeps {
   readonly input: Option.Option<WholeCheck>
   readonly supplied: Option.Option<WholeCheck>
   readonly written: Option.Option<WrittenStage>
+  /**
+   * Each Schema the `Written` stage checks, as the plain check `checkOf`
+   * reads of it, at its place and in its order: what a reader that runs the
+   * stage without Effect's Schema lowers (`Compile`), so it loads no Schema reader.
+   */
+  readonly owners: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly check: Check }>
 }
 
 /** What a step requires of its input and supplied values, read from their Schemas when the transition was assembled. */

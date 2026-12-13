@@ -39,11 +39,17 @@ const keepsOf = (
   const owed = [
     ...Option.toArray(Option.map(parts.stateSchema, schema => ({ schema, at: [] }))),
     ...parts.carried,
-  ].map(({ schema, at }) => ({ at, check: checkerOf(schema) }))
+  ]
   return {
     input: Option.map(parts.inputSchema, checkerOf),
     supplied: Option.map(parts.suppliedSchema, checkerOf),
-    written: owed.length === 0 ? Option.none() : Option.some(writtenStage(owed)),
+    written:
+      owed.length === 0
+        ? Option.none()
+        : Option.some(
+            writtenStage(owed.map(({ schema, at }) => ({ at, check: checkerOf(schema) }))),
+          ),
+    owners: owed.map(({ schema, at }) => ({ at, check: checkOf(schema) })),
   }
 }
 

@@ -579,10 +579,11 @@ const ceilings: Record<string, number> = {
   // 36,731 on 2026-12-07, plus 3%: footprint4 H2 (`3762c1cf2`: `compileNode`/`compileScope` HoldPlan walk) and expr3 (`76a8ee9bb`).
   // 38,244 on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`); the printed module is unchanged.
   // 39,076 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize, and its lift over a transition and a machine); the printed module is unchanged.
-  // 53,710 on 2026-12-12, plus 3%: the lowered step runs the whole check of the state it leaves,
-  // and `compileLower` reads each kept Schema's plain check with `checkOf`, which brings the Schema
-  // walk (`checkOf`, `flatChecks`, `pathSchema` and Effect's Schema) into this build-time entry.
-  './compile': 55_400,
+  // 41,071 on 2026-12-13, plus 2%: the lowered step runs the whole check of the state it leaves
+  // (`loweredWritten`, `loweredRules`); `compileLower` reads each kept Schema's plain check from
+  // `Transition.keeps.owners`, recorded at assembly, so this entry loads no Schema reader (53,710
+  // the day before, when it called `checkOf` and brought in Effect's Schema).
+  './compile': 41_900,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the

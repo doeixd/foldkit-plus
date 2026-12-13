@@ -279,4 +279,15 @@ export default [
     ],
     tests: projection,
   },
+  {
+    name: 'assembly records no plain check of the Schemas the stage keeps',
+    edits: [
+      {
+        file: '../src/transitionAssemble.ts',
+        find: '    owners: owed.map(({ schema, at }) => ({ at, check: checkOf(schema) })),',
+        replace: '    owners: [],',
+      },
+    ],
+    tests: readers,
+  },
 ]
