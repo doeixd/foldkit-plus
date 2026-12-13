@@ -17,24 +17,40 @@
  * refused at its place without being run; a value of a kind no copy can
  * rebuild is refused at its place, named.
  *
- * What a copy holds that can never change (frozen plain data, an `Option`,
- * a class instance or an Effect data kind of such parts) is recorded in
- * `made`, and a later copy takes it as it is: a step copies only what it
- * brings in. It imports nothing, so both step checks share it.
+ * A copy is trusted as it is only where MetaKit made it and nothing that
+ * reaches it can change it or what its check reads (frozen plain data, an
+ * `Option` of such parts): it is recorded in `made`, and a later copy takes
+ * it as it is, so a step copies only what it brings in. Everything else (a
+ * built-in, a `BigDecimal`, a class instance) is read again at every check.
+ * Every platform function the copy calls is captured when MetaKit loads
+ * (`platform.ts`), so a caller that replaces a global or a built-in's method
+ * later changes no copy. It imports nothing of Effect, so both step checks
+ * share it.
  */
+import {
+  apply,
+  drained,
+  facts,
+  freeze,
+  getter,
+  marks,
+  type Marks,
+  readWith,
+  textOf,
+} from './platform.js'
 
-/** Values MetaKit made that can never change: each part a scalar or such a value; each dies with its value. */
-export const made = new WeakSet<object>() // state: grows as copies are made; a value is added once it and every part of it can never change
+/** Values MetaKit made that can never change, nor can what a check reads of them: each part a scalar or such a value; each dies with its value. */
+export const made = marks() // state: grows as copies are made; a value is added once it and every part of it can never change
 
 /**
- * Values a copy made, those that can change through their own methods (a
- * `Set`, a `Date`) included: each is the platform's or MetaKit's own, never
- * a proxy and never holding a getter, so reading it runs no code of the
- * caller's. A later copy reads one again (its methods may have changed it)
+ * Values a copy made, those that can change (a `Set`, a `Date`, a class
+ * instance) included: each is the platform's or MetaKit's own, never a proxy
+ * and never holding a getter, so reading it runs no code of the caller's. A
+ * later copy reads one again (it may have changed, its prototype included)
  * and gives it back as it is where every part reads the same, so a step that
  * changes nothing gives back the state a step gave.
  */
-export const ours = new WeakSet<object>() // state: grows as copies are made; each dies with its value
+export const ours = marks() // state: grows as copies are made; each dies with its value
 
 /** A value that can never change: neither an object nor a function. */
 export const isScalar = (value: unknown): boolean =>
@@ -84,11 +100,11 @@ export class Stop<S> {
 
 /** What one step's copying shares: the copies it made, which a second owner's check takes as they are, and the values being read, so a value that holds itself is refused. */
 export interface Copying {
-  readonly fresh: Set<object>
-  readonly open: Set<object>
+  readonly fresh: Marks
+  readonly open: Marks
 }
 
-export const copying = (fresh: Set<object> = new Set()): Copying => ({ fresh, open: new Set() })
+export const copying = (): Copying => ({ fresh: marks(), open: marks() })
 
 /** How a copy is made of the value at a place: the guide below it, and the copy itself or a `Stop`. */
 export type Copy<G> = (guide: G, value: unknown, earlier: unknown) => unknown
@@ -185,7 +201,7 @@ const objectCopy = <G, S>(
 
 /** `out` frozen, recorded as made this step, and as made for good where `deep`. */
 export const keep = <A extends object>(out: A, deep: boolean, state: Copying): A => {
-  Object.freeze(out)
+  freeze(out)
   ours.add(out)
   state.fresh.add(out)
   if (deep) made.add(out)
@@ -295,30 +311,69 @@ const ownProperty = <S>(
   return key === undefined ? undefined : new Stop<S>([side.keySegment(key)], undefined)
 }
 
-const getter = (proto: object, name: string): ((this: object) => unknown) =>
-  // cast: a built-in accessor of the platform, read once at load
-  Object.getOwnPropertyDescriptor(proto, name)!.get as (this: object) => unknown
-
-// `%TypedArray%.prototype`, whose `slice` copies a typed array's bytes by its internal slots.
-const typedProto: object = Object.getPrototypeOf(Uint8Array.prototype)
-const typedSlice = (typedProto as { readonly slice: (this: object) => object }).slice
+// The built-ins a copy rebuilds, each captured at load: a host lacking `URL` or `URLSearchParams` loses only their copiers.
+const SetOf = Set
+const setProto: object = Set.prototype
+const setValues = Set.prototype.values
+const setNext: Function = Object.getPrototypeOf(new Set().values()).next
+const setAdd = Set.prototype.add
+const MapOf = Map
+const mapProto: object = Map.prototype
+const mapEntries = Map.prototype.entries
+const mapNext: Function = Object.getPrototypeOf(new Map().entries()).next
+const mapPut = Map.prototype.set
+const DateOf = Date
+const dateProto: object = Date.prototype
+const dateTime = Date.prototype.getTime
+const RegExpOf = RegExp
+const regexpProto: object = RegExp.prototype
 const regexpSource = getter(RegExp.prototype, 'source')
 const regexpFlags = getter(RegExp.prototype, 'flags')
-// A host's `URL` may be a library's (jsdom's) with no accessor `href` on its
-// prototype; reading one then would throw at load in every page that imports
-// MetaKit, so such a `URL` simply has no copier and is refused at its place.
-const urlHref =
-  typeof URL === 'function'
-    ? // cast: a built-in accessor of the platform, read once at load
-      (Object.getOwnPropertyDescriptor(URL.prototype, 'href')?.get as
-        | ((this: object) => unknown)
-        | undefined)
-    : undefined
+// `%TypedArray%.prototype`, whose `length` and name read a typed array's internal slots and throw on any other value.
+const typedProto: object = Object.getPrototypeOf(Uint8Array.prototype)
+const typedLength = getter(typedProto, 'length')
+const typedName = getter(typedProto, Symbol.toStringTag)
+/** A typed array kind: its name, and its own constructor, which rebuilds one from another of its kind by its internal slots. */
+interface TypedKind {
+  readonly name: string
+  readonly Typed: new (from: object) => object
+}
+const typedArrays = facts<object, TypedKind>()
+for (const name of [
+  'Int8Array',
+  'Uint8Array',
+  'Uint8ClampedArray',
+  'Int16Array',
+  'Uint16Array',
+  'Int32Array',
+  'Uint32Array',
+  'Float16Array',
+  'Float32Array',
+  'Float64Array',
+  'BigInt64Array',
+  'BigUint64Array',
+]) {
+  const Typed: unknown = Reflect.get(globalThis, name)
+  if (typeof Typed === 'function' && isObject(Typed.prototype)) {
+    // cast: a typed array constructor of the platform, read once at load
+    typedArrays.set(Typed.prototype, { name, Typed: Typed as TypedKind['Typed'] })
+  }
+}
+const UrlOf = typeof URL === 'function' ? URL : undefined
+const urlProto: object | undefined = UrlOf?.prototype
+// A host's `URL` may be a library's (jsdom's) with no accessor `href` on its prototype: it has no copier.
+const urlHref = urlProto === undefined ? undefined : getter(urlProto, 'href')
+const ParamsOf = typeof URLSearchParams === 'function' ? URLSearchParams : undefined
+const paramsProto: object | undefined = ParamsOf?.prototype
+const paramsText: Function | undefined = ParamsOf?.prototype.toString
 
 /**
- * A built-in a state may hold, rebuilt from what was read of it once by the
- * platform's own functions, which read its internal slots; refused
- * otherwise. One a copy made is read as it is now and given back.
+ * A built-in a state may hold, of exactly its platform prototype, rebuilt
+ * from what was read of it once by the platform's own functions (captured
+ * at load), which read its internal slots; refused otherwise. One a copy
+ * made, with nothing of its own beside what its kind holds, is read again
+ * and given back as it is where every part reads the same: never trusted,
+ * since its own methods (and its prototype) can change it.
  */
 const builtinCopy = <G, S>(
   side: Guide<G, S>,
@@ -328,77 +383,73 @@ const builtinCopy = <G, S>(
   copy: Copy<G>,
   state: Copying,
 ): unknown => {
-  if (ours.has(value) && proto !== Set.prototype && proto !== Map.prototype) {
-    return (
-      ownProperty(
-        side as Guide<unknown, S>,
-        value,
-        key =>
-          (proto === RegExp.prototype && key === 'lastIndex') ||
-          (positionOf(key) !== undefined && Object.getPrototypeOf(proto) === typedProto),
-      ) ?? fresh(value, state)
-    )
-  }
-  if (proto === Set.prototype) {
-    const own = ownProperty(side as Guide<unknown, S>, value)
+  const plain = side as Guide<unknown, S>
+  if (proto === setProto) {
+    const own = ownProperty(plain, value)
     if (own !== undefined) return own
-    const out = new Set<unknown>()
+    const out = new SetOf<unknown>()
     const element = side.element(guide)
-    let at = 0
     let same = ours.has(value)
-    for (const each of [...Set.prototype.values.call(value)]) {
-      const part = copy(element, each, undefined)
+    const items = drained(apply(setValues, value, []), setNext)
+    for (let at = 0; at < items.length; at++) {
+      const part = copy(element, items[at], undefined)
       if (part instanceof Stop) return part.under(side.indexSegment(at))
-      out.add(part)
-      same &&= part === each
-      at++
+      apply(setAdd, out, [part])
+      same &&= part === items[at]
     }
     return fresh(same ? value : out, state)
   }
-  if (proto === Map.prototype) {
-    const own = ownProperty(side as Guide<unknown, S>, value)
+  if (proto === mapProto) {
+    const own = ownProperty(plain, value)
     if (own !== undefined) return own
-    const out = new Map<unknown, unknown>()
+    const out = new MapOf<unknown, unknown>()
     const [keyGuide, valueGuide] = side.entry(guide)
     let same = ours.has(value)
-    for (const [key, item] of [...Map.prototype.entries.call(value)]) {
+    for (const entry of drained(apply(mapEntries, value, []), mapNext)) {
+      const key = priorAt(entry, 0)
+      const item = priorAt(entry, 1)
       const keyCopy = copy(keyGuide, key, undefined)
       if (keyCopy instanceof Stop) return keyCopy.under(side.keySegment(key))
       const itemCopy = copy(valueGuide, item, undefined)
       if (itemCopy instanceof Stop) return itemCopy.under(side.keySegment(key))
-      out.set(keyCopy, itemCopy)
+      apply(mapPut, out, [keyCopy, itemCopy])
       same &&= keyCopy === key && itemCopy === item
     }
     return fresh(same ? value : out, state)
   }
-  if (proto === Date.prototype) {
-    const time = Date.prototype.getTime.call(value)
-    return ownProperty(side as Guide<unknown, S>, value) ?? fresh(new Date(time), state)
+  if (proto === dateProto) {
+    const time = Number(readWith(dateTime, value))
+    return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new DateOf(time), state)
   }
-  if (proto === RegExp.prototype) {
-    const rebuilt = new RegExp(String(regexpSource.call(value)), String(regexpFlags.call(value)))
+  if (proto === regexpProto) {
+    const rebuilt = new RegExpOf(textOf(regexpSource, value), textOf(regexpFlags, value))
+    // A copy's `lastIndex` is where a match left it: given back as it is only where it is none.
+    const kept = ours.has(value) && priorAt(value, 'lastIndex') === 0
     return (
-      ownProperty(side as Guide<unknown, S>, value, key => key === 'lastIndex') ??
-      fresh(rebuilt, state)
+      ownProperty(plain, value, key => key === 'lastIndex') ?? fresh(kept ? value : rebuilt, state)
     )
   }
-  if (proto !== null && Object.getPrototypeOf(proto) === typedProto) {
-    const out = typedSlice.call(value)
-    const length = (out as { readonly length: number }).length
-    return (
-      ownProperty(side as Guide<unknown, S>, value, key => {
-        const at = positionOf(key)
-        return at !== undefined && at < length
-      }) ?? fresh(out, state)
-    )
+  const typed = proto === null ? undefined : typedArrays.get(proto)
+  if (typed !== undefined) {
+    const length = Number(readWith(typedLength, value))
+    // A typed array of another kind under this kind's prototype would be converted, not copied.
+    if (textOf(typedName, value) !== typed.name) return new Stop<S>([], kindOf(proto))
+    const own = ownProperty(plain, value, key => {
+      const at = positionOf(key)
+      return at !== undefined && at < length
+    })
+    return own ?? fresh(ours.has(value) ? value : new typed.Typed(value), state)
   }
-  if (urlHref !== undefined && proto === URL.prototype) {
-    const href = String(urlHref.call(value))
-    return ownProperty(side as Guide<unknown, S>, value) ?? fresh(new URL(href), state)
+  if (proto !== null && proto === urlProto) {
+    // Named: a URL is a value a state may declare, which this host gives no way to read.
+    if (urlHref === undefined || UrlOf === undefined)
+      return new Stop<S>([], "a URL, whose href this host's URL class gives no accessor to read")
+    const href = textOf(urlHref, value)
+    return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new UrlOf(href), state)
   }
-  if (typeof URLSearchParams === 'function' && proto === URLSearchParams.prototype) {
-    const text = URLSearchParams.prototype.toString.call(value)
-    return ownProperty(side as Guide<unknown, S>, value) ?? fresh(new URLSearchParams(text), state)
+  if (proto !== null && proto === paramsProto && ParamsOf !== undefined) {
+    const text = textOf(paramsText, value)
+    return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new ParamsOf(text), state)
   }
   return new Stop<S>([], kindOf(proto))
 }

@@ -75,9 +75,8 @@ export default [
     edits: [
       {
         file: copy,
-        find: '    return ownProperty(side as Guide<unknown, S>, value) ?? fresh(new Date(time), state)\n',
-        replace:
-          '    return ownProperty(side as Guide<unknown, S>, value) ?? (time, fresh(value, state))\n',
+        find: 'fresh(ours.has(value) ? value : new DateOf(time), state)',
+        replace: '(time, fresh(value, state))',
       },
     ],
     tests,
@@ -87,8 +86,8 @@ export default [
     edits: [
       {
         file: copy,
-        find: '    const out = typedSlice.call(value)\n',
-        replace: '    const out = value\n',
+        find: 'fresh(ours.has(value) ? value : new typed.Typed(value), state)',
+        replace: 'fresh(value, state)',
       },
     ],
     tests,
@@ -98,8 +97,8 @@ export default [
     edits: [
       {
         file: copy,
-        find: '    return ownProperty(side as Guide<unknown, S>, value) ?? fresh(new Date(time), state)\n',
-        replace: '    return fresh(new Date(time), state)\n',
+        find: '    return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new DateOf(time), state)\n',
+        replace: '    return fresh(ours.has(value) ? value : new DateOf(time), state)\n',
       },
     ],
     tests,

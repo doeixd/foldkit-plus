@@ -7,15 +7,26 @@
  * the rows a step added, where the list before was one MetaKit made), a
  * `Redacted`, and Effect's `BigDecimal`, `HashMap`, `HashSet` and `Chunk`.
  */
-import { Option, Redacted, SchemaAST } from 'effect'
+import {
+  Exit,
+  Option,
+  Predicate,
+  Redacted,
+  Schema,
+  SchemaAST,
+  SchemaParser,
+  SchemaTransformation,
+} from 'effect'
 import { optionInner } from './absenceShape.js'
 import { inherited } from './loweredRules.js'
 import { setListOf } from './pathSchema.js'
+import { marks } from './platform.js'
 import {
   type Copy,
   copyOf,
   type Copying,
   type Guide,
+  isObject,
   keep,
   made,
   NOT_MINE,
@@ -94,7 +105,13 @@ const effectGuide: Guide<Nodes, Segment> = {
       return optionCopy(nodes, value, proto, earlier, copy, state)
     if (proto === redactedProto) return redactedCopy(nodes, value, copy, state)
     if (proto !== null && priorAt(proto, '~effect/BigDecimal') !== undefined) {
-      return bigDecimalCopy(value, proto, state)
+      declarationsOf(nodes).forEach(learnDecimal)
+      return decimalProtos.has(proto)
+        ? bigDecimalCopy(value, proto, state)
+        : new Stop<Segment>(
+            [],
+            'a BigDecimal whose prototype is not the one a BigDecimal Schema met so far makes',
+          )
     }
     const registered = proto === null ? undefined : kindCopiers.get(proto)
     if (registered !== undefined) return registered(nodes, value, earlier, copy, state)
@@ -161,19 +178,58 @@ const redactedCopy = (nodes: Nodes, value: object, copy: Copy<Nodes>, state: Cop
   return out
 }
 
+/** Effect's own `BigDecimal` prototypes (one per copy of Effect), each learned from a BigDecimal Schema's declaration. */
+const decimalProtos = marks() // state: grows as BigDecimal Schemas are met; never shrinks
+
+const decimalAsked = marks() // state: the declarations `learnDecimal` has read; each dies with its node
+
 /**
- * A `BigDecimal`'s copy, its value and scale read once into an object of
- * its prototype (found by Effect's type id on it, so this module bundles no
- * `BigDecimal` of its own). Not frozen: Effect caches its normalized form in
- * it. Not `made`: its prototype is the value's own, read once.
+ * Learns Effect's `BigDecimal` prototype from a BigDecimal Schema's
+ * declaration: its own JSON codec decodes `"0"` into a `BigDecimal` Effect
+ * made. So only a state that declares a `BigDecimal` reaches Effect's
+ * `BigDecimal` module, and every step page bundles none of it.
+ */
+const learnDecimal = (node: SchemaAST.Declaration): void => {
+  if (decimalAsked.has(node)) return
+  decimalAsked.add(node)
+  const { representation, toCodecJson } = node.annotations ?? {}
+  if (!Predicate.isObject(representation) || representation['id'] !== 'effect/schema/BigDecimal')
+    return
+  const link: unknown = typeof toCodecJson === 'function' ? toCodecJson([]) : undefined
+  if (
+    !(link instanceof SchemaAST.Link) ||
+    !(link.transformation instanceof SchemaTransformation.Transformation)
+  )
+    return
+  const codec = SchemaAST.decodeTo(link.to, SchemaAST.unknown, link.transformation)
+  // cast: Effect's own string-to-BigDecimal codec asks no service
+  const exit = SchemaParser.decodeUnknownExit(
+    Schema.make(codec) as Schema.ConstraintDecoder<unknown, never>,
+  )('0')
+  if (Exit.isSuccess(exit) && isObject(exit.value)) {
+    const proto: unknown = Object.getPrototypeOf(exit.value)
+    if (isObject(proto)) decimalProtos.add(proto)
+  }
+}
+
+/** The own keys a `BigDecimal` holds: its value and scale, and the normalized form Effect caches in it. */
+const decimalKeys: ReadonlyArray<PropertyKey> = ['value', 'scale', 'normalized']
+
+/**
+ * A `BigDecimal`'s copy, rebuilt at every check: its value and scale read
+ * once into a new object of Effect's own prototype (`proto`, one
+ * `learnDecimal` found). A normalized form it caches is dropped, so none a
+ * caller forged is read. Not frozen: Effect caches its normalized form in
+ * it. Never trusted: a caller can write into it.
  */
 const bigDecimalCopy = (value: object, proto: object, state: Copying): unknown => {
+  const other = Reflect.ownKeys(value).find(key => !decimalKeys.includes(key))
+  if (other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)
   const digits = dataAt(value, 'value')?.value
   const scale = dataAt(value, 'scale')?.value
   if (typeof digits !== 'bigint' || typeof scale !== 'number') {
     return new Stop<Segment>([], 'a BigDecimal whose value and scale cannot be read')
   }
-  if (ours.has(value)) return value
   const out: object = Object.create(proto)
   Object.defineProperty(out, 'value', {
     value: digits,
@@ -201,7 +257,8 @@ const bigDecimalCopy = (value: object, proto: object, state: Copying): unknown =
  * instance whose own properties its rebuild does not hold, the same, is
  * refused: it held state its fields do not give. State the class keeps
  * where no property shows it (`#private`) is what its constructor makes
- * from the fields.
+ * from the fields; its methods can change it later, so the copy is frozen
+ * but never trusted, and is checked again at every step.
  */
 const classCopy = (
   value: object,
@@ -220,7 +277,6 @@ const classCopy = (
   const fields = flat([own.value])
   const fieldOf = effectGuide.fields(fields, value)
   const input: Record<PropertyKey, unknown> = {}
-  let deep = true
   let same = ours.has(value)
   for (const key of Reflect.ownKeys(value)) {
     const { guide, segment } = fieldOf(key)
@@ -231,7 +287,6 @@ const classCopy = (
     const part = copy(guide, descriptor.value, priorAt(earlier, key))
     if (part instanceof Stop) return part.under(segment)
     input[key] = part
-    deep &&= settled(part)
     same &&= part === descriptor.value
   }
   if (same) return value
@@ -268,7 +323,8 @@ const classCopy = (
   }
   const unowned = effectGuide.inherited(fields, rebuilt)
   if (unowned !== undefined) return new Stop<Segment>([unowned], undefined)
-  return keep(rebuilt, deep, state)
+  // Never `made`: its methods can change what no freeze reaches (`#private`), so its checks run at every step.
+  return keep(rebuilt, false, state)
 }
 
 /**

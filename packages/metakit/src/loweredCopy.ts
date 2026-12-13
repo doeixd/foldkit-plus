@@ -96,6 +96,18 @@ const key = (at: unknown): Segment => ({ _tag: 'Key', key: at })
 /** Whether `value` carries the type id Effect's `Redacted.isRedacted` tests. */
 const isRedacted = (value: object): boolean => '~effect/Redacted' in value
 
+/** Whether `value` carries the type id Effect's `Option.isOption` tests. */
+const isEffectOption = (value: object): boolean => '~effect/Option' in value
+
+/** What a `Some` holds, where its only own property is its data `value`, as the Effect side reads one. */
+const heldBy = (value: object): { readonly value: unknown } | undefined => {
+  const keys = Reflect.ownKeys(value)
+  const descriptor = Object.getOwnPropertyDescriptor(value, 'value')
+  return keys.length === 1 && descriptor !== undefined && 'value' in descriptor
+    ? { value: descriptor.value }
+    : undefined
+}
+
 const loweredGuide: Guide<Checks, Segment> = {
   fields: checks => name => {
     const parts: Array<PortableCheck> = []
@@ -136,9 +148,16 @@ const loweredGuide: Guide<Checks, Segment> = {
   entry: () => [NONE, NONE],
   kind: (checks, value, _proto, earlier, copy, state) => {
     if (isTable(value)) return tableCopy(checks, value, earlier, copy, state)
-    return isRedacted(value)
-      ? new Stop<Segment>([], 'a Redacted, whose value a page cannot read')
-      : NOT_MINE
+    if (isRedacted(value))
+      return new Stop<Segment>([], 'a Redacted, whose value a page cannot read')
+    // An Effect `Option` (a page holds a plain one) is refused, as no copy here rebuilds one; but
+    // first where what it holds is, at that place, as the Effect side names an `Option` through it.
+    const held = isEffectOption(value) ? heldBy(value) : undefined
+    if (held !== undefined) {
+      const part = copy(loweredGuide.fields(checks, value)('value').guide, held.value, undefined)
+      if (part instanceof Stop) return part
+    }
+    return NOT_MINE
   },
   indexSegment: index => ({ _tag: 'Index', index }),
   keySegment: key,

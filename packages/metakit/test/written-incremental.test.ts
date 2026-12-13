@@ -8,7 +8,7 @@
  * cross-field filter, a list rule, a keyed row, a key, a union's member and
  * the cases of the design review (`docs/design/metakit/probes/design-review-225b-2026-12-13.md`).
  */
-import { Effect, Option, Redacted, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
+import { Effect, Option, Predicate, Redacted, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Sets, Transition } from '@doeixd/metakit'
 import * as Key from '@doeixd/metakit/key'
@@ -517,9 +517,11 @@ interface Victim<S extends Schema.Top> {
   readonly make: () => S['Type']
   /** The change; false where the part would not take it (frozen). */
   readonly spoil: (victim: S['Type']) => boolean
+  /** Ends a lie the change told (a prototype it swapped in), so the oracle reads what the part holds. */
+  readonly unmask?: (victim: object) => void
 }
 
-/** A victim as its name, whether its change applies to a fresh part, and the law over it. */
+/** A victim as its name, whether its change applies to a fresh part, and the laws over it. */
 const victim = <S extends Schema.Top>(each: Victim<S>) => ({
   name: each.name,
   spoils: () => each.spoil(each.make()),
@@ -528,7 +530,11 @@ const victim = <S extends Schema.Top>(each: Victim<S>) => ({
       const held = each.make()
       return [held, () => each.spoil(held)] as const
     }),
+  returned: () => returnedLaw(each.schema, each.make, each.spoil, each.unmask),
 })
+
+/** A Date whose prototype answers `getTime` as 1000, whatever it holds. */
+const lyingDate = Object.create(Date.prototype, { getTime: { value: () => 1000 } })
 
 const victims = [
   victim({
@@ -606,7 +612,71 @@ const victims = [
     make: () => new Counter({ x: 1 }),
     spoil: held => (held.bump(), true),
   }),
+  // Row 241: a built-in a step gave, changed and its prototype swapped for one that lies.
+  victim({
+    name: 'a Date whose prototype the caller swaps',
+    schema: Schema.Date.check(Schema.isGreaterThanDate(new Date(0))),
+    make: () => new Date(1000),
+    spoil: held => (
+      Date.prototype.setTime.call(held, -1000),
+      Reflect.setPrototypeOf(held, lyingDate)
+    ),
+    unmask: held => Reflect.setPrototypeOf(held, Date.prototype),
+  }),
 ]
+
+/**
+ * Every check, given back a state it gave whose part under `schema` the
+ * caller then changed in place (as a caller holding a state can): the
+ * state each that admits gives must be one the oracle admits, once the
+ * change's lie (`unmask`) ends. `Transition.step` and the step check start
+ * from the state they gave; the lowered check from its own.
+ */
+function returnedLaw<T>(
+  schema: Schema.Top,
+  make: () => T,
+  spoil: (part: T) => boolean,
+  unmask: (part: object) => void = () => {},
+): ReadonlyArray<string> {
+  const State = Schema.Struct({ v: schema, n: Int })
+  const oracle = checkerOf(State)
+  const step = stepCheckOf(State)
+  const portable = portableCheck(checkOf(State))
+  const SetN = Transition.make({
+    state: State,
+    input: Schema.Struct({ n: Int }),
+    apply: ({ state, input }) => [Transition.set(state.n, input.n)],
+  })
+  const sides: Record<string, (before: unknown, next: unknown) => Option.Option<unknown>> = {
+    'step check': (before, next) => Result.getSuccess(step(before, next)),
+    'Transition.step': (_, next) =>
+      // cast: the state a step gave, read back as the start of the next
+      Option.map(
+        Result.getSuccess(Transition.step(SetN, next as typeof State.Type, { n: 1 })),
+        each => each.state,
+      ),
+  }
+  Option.map(portable, check => {
+    sides['lowered'] = (before, next) => {
+      const checked = written([[check, []]], before, next, [])
+      return checked.ok ? Option.some(checked.state) : Option.none()
+    }
+  })
+  const found: Array<string> = []
+  for (const [name, check] of Object.entries(sides)) {
+    const first = check(undefined, { v: make(), n: 0 })
+    // A page holds a plain Option, never Effect's: the lowered check refuses that start alone.
+    if (Option.isNone(first) && name === 'lowered') continue
+    if (Option.isNone(first)) throw new Error(`${name} refused the start`)
+    const part: unknown = Reflect.get(Object(first.value), 'v')
+    // cast: the part a check gave at `v` is a copy of the victim it was handed
+    if (!spoil(part as T)) continue
+    const again = check(first.value, first.value)
+    if (Predicate.isObject(part)) unmask(part)
+    if (Option.isSome(again) && Result.isFailure(oracle(again.value))) found.push(name)
+  }
+  return found
+}
 
 /**
  * Every check, given a state in which a proxy's trap changes another part at
@@ -673,6 +743,12 @@ describe('the law holds while code that runs during a check changes the state (r
   it.each(victims.map(each => [each.name, each] as const))('%s', (_, each) => {
     expect(each.spoils()).toBe(true)
     expect(each.law()).toEqual([])
+  })
+})
+
+describe('the law holds where the caller changes a state a step gave (row 241)', () => {
+  it.each(victims.map(each => [each.name, each] as const))('%s', (_, each) => {
+    expect(each.returned()).toEqual([])
   })
 })
 

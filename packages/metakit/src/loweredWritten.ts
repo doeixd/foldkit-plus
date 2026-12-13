@@ -43,6 +43,7 @@ import {
   priorAt,
   Stop,
 } from './stateCopy.js'
+import { facts, type Marks, marks } from './platform.js'
 import type { PortableCheck } from './valueCheck.js'
 
 type Found = ReadonlyArray<Segment> | undefined
@@ -222,14 +223,14 @@ const dataAt = (check: PortableCheck, value: unknown): Found =>
 export const decoded = (check: PortableCheck, value: unknown): boolean =>
   formAt(check, value) === undefined
 
-const passedUnder = new WeakMap<PortableCheck, WeakSet<object>>() // state: the values MetaKit made that passed a check, which a later step starts from; each dies with its value
+const passedUnder = facts<PortableCheck, Marks>() // state: the values MetaKit made that passed a check, which a later step starts from; each dies with its value
 
-const keysUntrusted = new WeakSet<object>() // state: tables that passed whose index does not find each row by its key, never trusted by a later step; each dies with its table
+const keysUntrusted = marks() // state: tables that passed whose index does not find each row by its key, never trusted by a later step; each dies with its table
 
-const passedOf = (check: PortableCheck): WeakSet<object> => {
+const passedOf = (check: PortableCheck): Marks => {
   const known = passedUnder.get(check)
   if (known !== undefined) return known
-  const made = new WeakSet<object>()
+  const made = marks()
   passedUnder.set(check, made)
   return made
 }
@@ -274,7 +275,7 @@ const passes = (check: PortableCheck, earlier: unknown, value: unknown): boolean
 /** `earlier` where MetaKit made it and it passes `check`, shown now where it is not known; undefined otherwise. */
 const trusted = (
   check: PortableCheck,
-  known: WeakSet<object>,
+  known: Marks,
   earlier: unknown,
   value: object,
 ): object | undefined => {

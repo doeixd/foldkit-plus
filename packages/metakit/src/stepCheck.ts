@@ -10,6 +10,7 @@ import { Data, Option, Predicate, Result, type Schema, SchemaAST } from 'effect'
 import { keyedDeclarations, type KeyedDeclared } from './keySelection.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
+import { facts, type Marks, marks } from './platform.js'
 import {
   copying,
   type Copying,
@@ -145,13 +146,13 @@ const planOf = (ast: SchemaAST.AST): Plan => {
   return made
 }
 
-const passedUnder = new WeakMap<SchemaAST.AST, WeakSet<object>>() // state: the values MetaKit made that passed the check of a type node, which a later step starts from; each dies with its value
+const passedUnder = facts<SchemaAST.AST, Marks>() // state: the values MetaKit made that passed the check of a type node, which a later step starts from; each dies with its value
 
 /** The values known to pass the check of the type node `node`. */
-const passedOf = (node: SchemaAST.AST): WeakSet<object> => {
+const passedOf = (node: SchemaAST.AST): Marks => {
   const known = passedUnder.get(node)
   if (known !== undefined) return known
-  const made = new WeakSet<object>()
+  const made = marks()
   passedUnder.set(node, made)
   return made
 }
@@ -198,7 +199,7 @@ const passes = (
 /** `earlier` where MetaKit made it and it passes the check of `ast`, shown now where it is not known; undefined otherwise. */
 const trusted = (
   ast: SchemaAST.AST,
-  known: WeakSet<object>,
+  known: Marks,
   earlier: unknown,
   value: object,
 ): object | undefined => {

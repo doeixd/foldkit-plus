@@ -195,9 +195,7 @@ export default [
   },
   {
     name: 'leave a copy unfrozen',
-    edits: [
-      { file: copy, find: '  Object.freeze(out)\n  ours.add(out)\n', replace: '  ours.add(out)\n' },
-    ],
+    edits: [{ file: copy, find: '  freeze(out)\n  ours.add(out)\n', replace: '  ours.add(out)\n' }],
     tests: law,
   },
   {

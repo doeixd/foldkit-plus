@@ -5,6 +5,7 @@
  * none carries none of their code.
  */
 import { SchemaAST } from 'effect'
+import { facts } from './platform.js'
 import type { Copy, Copying } from './stateCopy.js'
 import { unwrap } from './wholeCheckPath.js'
 
@@ -40,4 +41,4 @@ export type KindCopy = (
 ) => unknown
 
 /** The copies of kinds a module registers, by the prototype its values hold; each registered once, when its module loads. */
-export const kindCopiers = new Map<object, KindCopy>() // state: grows as modules load; a prototype's copy never changes
+export const kindCopiers = facts<object, KindCopy>() // state: grows as modules load; a prototype's copy never changes
