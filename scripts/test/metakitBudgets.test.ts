@@ -548,7 +548,8 @@ const ceilings: Record<string, number> = {
   // 42,251 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 45,890 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/arr*`/`ops/folds` (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
   // 2026-12-12: +33, `Expr.show` reads a term's note and names a nested fold's element (W12 item 35).
-  './arr': 47500,
+  // 47,582 on 2026-12-13, plus ~0.5%: `Arr.make` and `arr.at`'s cannot-refuse fact (W12 item 35, row 228).
+  './arr': 47800,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
