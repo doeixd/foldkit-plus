@@ -405,7 +405,7 @@ export default [
     name: 'a number that may be a fraction is said to fit an integer member',
     edits: [
       {
-        file: '../src/prove/fits.ts',
+        file: '../src/prove/fitsKinds.ts',
         find: '(!isInteger(member) || isAlwaysInteger(value))',
         replace: 'true',
       },

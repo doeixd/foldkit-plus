@@ -513,6 +513,16 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'lists the members a union checks other than undefined',
     ),
   },
+  'wholeCheck.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'names a null leaf among the scalar nodes whose parse gives back the value it reads',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'names an undefined leaf among the scalar nodes whose parse gives back the value it reads',
+    ),
+  },
 }
 
 /** Every file's exceptions: its held-value and key-omitted reads together with its node-kind reads. */

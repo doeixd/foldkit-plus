@@ -108,9 +108,9 @@ describe('the prover knows nothing of the uniqueness of a keyed list', () => {
     })
     const verdict = await Effect.runPromise(Prove.transition(Cart, Insert, { timeoutMs: 20_000 }))
     expect(verdict._tag).toBe('Unknown')
-    // Declined where the solver meets the inserted list: its checks, or a fold over it.
+    // Declined where the solver meets the list's uniqueness fold: a keyed list sets no greatest length to unroll it by.
     expect(Verdict.isUnknown(verdict) ? verdict.reason : '').toMatch(
-      /a write into a list whose checks|over a list the solver holds no elements of/,
+      /the fold rows\.\w+ over "state\.lines", whose Schema sets no greatest length/,
     )
   }, 30_000)
 })

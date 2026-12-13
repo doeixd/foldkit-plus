@@ -1370,6 +1370,7 @@ import Cart from './KeyedCartLowered.mjs'
 console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a', qty: 1 } }))`,
     modules: [
       ...loweredChecking,
+      'keyedIndex',
       'keyedTable',
       'loweredBase',
       'loweredOps',
@@ -1510,6 +1511,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'fieldSelector',
       'flatChecks',
       'intCheck',
+      'keyedIndex',
       'keyedList',
       'keyedPin',
       'keyedTable',
@@ -1846,7 +1848,9 @@ test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))
     const kept = await reading(name, bundler)
     expect(kept.effect, `${name} in ${bundler} keeps a module of Effect`).toBe(false)
     // The runtime is the `lowered*` modules and the keyed table they hold a keyed list in.
-    expect(kept.modules.filter(module => !/^(lowered\w*|keyedTable)$/.test(module))).toEqual([])
+    expect(
+      kept.modules.filter(module => !/^(lowered\w*|keyedIndex|keyedTable)$/.test(module)),
+    ).toEqual([])
   },
   120_000,
 )
@@ -1918,6 +1922,7 @@ test.each(bundlers)(
   async bundler => {
     const kept = await reading('keyedStep', bundler)
     expect(kept.modules.filter(module => module.startsWith('keyed'))).toEqual([
+      'keyedIndex',
       'keyedList',
       'keyedPin',
       'keyedTable',
@@ -1931,7 +1936,10 @@ test.each(bundlers)(
   'the use keyedCartLowered, built by %s, keeps the table and none of the interpreter',
   async bundler => {
     const kept = await reading('keyedCartLowered', bundler)
-    expect(kept.modules.filter(module => module.startsWith('keyed'))).toEqual(['keyedTable'])
+    expect(kept.modules.filter(module => module.startsWith('keyed'))).toEqual([
+      'keyedIndex',
+      'keyedTable',
+    ])
     expect(kept.hashMap).toBe(false)
   },
   120_000,

@@ -6,7 +6,7 @@
  * other row, and a table never changes: a write gives a new one sharing the
  * rest, so every older table stays as it was.
  *
- * It imports only the mark every table carries (`loweredTable.ts`), so a page
+ * It imports only its index (`keyedIndex.ts`) and the mark every table carries (`loweredTable.ts`), so a page
  * running a lowered step (`@doeixd/metakit/lowered`) holds it without Effect. Keys arrive as callers compare them (scalars, text
  * well-formed, -0 as 0, never NaN), and a write's preconditions (the key is
  * held, or is not) are the caller's: `Keyed` and the lowered runtime refuse
@@ -14,148 +14,14 @@
  * between two that leave no number between them, the rows of a window around
  * it are numbered again.
  */
+import { assoc, dissoc, hashOf, type Index, indexed, lookup, spliced } from './keyedIndex.js'
 import { isTable, TableId } from './loweredTable.js'
 
-// The index: a hash array mapped trie of keys to order keys -----------------
-
-/** Entries whose keys share one full hash: one entry, or more where two hashes collide. */
-interface Bucket {
-  readonly hash: number
-  readonly keys: ReadonlyArray<unknown>
-  readonly ords: ReadonlyArray<number>
-}
-
-/** A node of 32 slots, of which `bitmap` says which are filled. */
-interface Branch {
-  readonly bitmap: number
-  readonly kids: ReadonlyArray<Slot>
-}
-
-type Slot = Bucket | Branch
-
-/** A table's index from key to order key; undefined holds no key. */
-export type Index = Slot | undefined
-
-const isBucket = (slot: Slot): slot is Bucket => 'hash' in slot
-
-/** FNV-1a over the key's text; keys of other types that print alike collide and are told apart by `===`. */
-const hashOf = (key: unknown): number => {
-  const text = typeof key === 'string' ? key : String(key)
-  let hash = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
-  return hash >>> 0
-}
-
-const bitOf = (hash: number, shift: number): number => 1 << ((hash >>> shift) & 31)
-
-const slotIn = (bitmap: number, bit: number): number => {
-  let below = bitmap & (bit - 1)
-  below -= (below >>> 1) & 0x55555555
-  below = (below & 0x33333333) + ((below >>> 2) & 0x33333333)
-  return (Math.imul((below + (below >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24) | 0
-}
-
-const lookup = (index: Index, key: unknown): number | undefined => {
-  const hash = hashOf(key)
-  let slot = index
-  for (let shift = 0; slot !== undefined; shift += 5) {
-    if (isBucket(slot)) {
-      if (slot.hash !== hash) return undefined
-      const at = slot.keys.indexOf(key)
-      return at === -1 ? undefined : slot.ords[at]
-    }
-    const bit = bitOf(hash, shift)
-    slot = slot.bitmap & bit ? slot.kids[slotIn(slot.bitmap, bit)] : undefined
-  }
-  return undefined
-}
-
-const assoc = (slot: Index, hash: number, key: unknown, ord: number, shift: number): Slot => {
-  if (slot === undefined) return { hash, keys: [key], ords: [ord] }
-  if (isBucket(slot)) {
-    if (slot.hash === hash) {
-      const at = slot.keys.indexOf(key)
-      if (at === -1) return { hash, keys: [...slot.keys, key], ords: [...slot.ords, ord] }
-      const ords = slot.ords.slice()
-      ords[at] = ord
-      return { hash, keys: slot.keys, ords }
-    }
-    // Two hashes differ in some five of their bits, at a depth of seven at most.
-    return assoc({ bitmap: bitOf(slot.hash, shift), kids: [slot] }, hash, key, ord, shift)
-  }
-  const bit = bitOf(hash, shift)
-  const at = slotIn(slot.bitmap, bit)
-  const kids = slot.kids.slice()
-  if (slot.bitmap & bit) kids[at] = assoc(kids[at], hash, key, ord, shift + 5)
-  else kids.splice(at, 0, { hash, keys: [key], ords: [ord] })
-  return { bitmap: slot.bitmap | bit, kids }
-}
-
-const dissoc = (slot: Index, hash: number, key: unknown, shift: number): Index => {
-  if (slot === undefined) return undefined
-  if (isBucket(slot)) {
-    const at = slot.hash === hash ? slot.keys.indexOf(key) : -1
-    if (at === -1) return slot
-    if (slot.keys.length === 1) return undefined
-    return {
-      hash,
-      keys: spliced(slot.keys, at, 1),
-      ords: spliced(slot.ords, at, 1),
-    }
-  }
-  const bit = bitOf(hash, shift)
-  if (!(slot.bitmap & bit)) return slot
-  const at = slotIn(slot.bitmap, bit)
-  const kid = dissoc(slot.kids[at], hash, key, shift + 5)
-  if (kid === slot.kids[at]) return slot
-  const kids = slot.kids.slice()
-  if (kid === undefined) kids.splice(at, 1)
-  else kids[at] = kid
-  if (kids.length === 0) return undefined
-  // A bucket left alone is found by its full hash wherever it sits.
-  if (kids.length === 1 && isBucket(kids[0]!)) return kids[0]
-  return { bitmap: kid === undefined ? slot.bitmap ^ bit : slot.bitmap, kids }
-}
-
-/** The index of distinct `keys`, the i-th at order key i, built in one pass over each depth. */
-const indexed = (keys: ReadonlyArray<unknown>): Index => {
-  const build = (
-    entries: ReadonlyArray<readonly [number, unknown, number]>,
-    shift: number,
-  ): Slot => {
-    const hash = entries[0]![0]
-    if (entries.every(entry => entry[0] === hash))
-      return { hash, keys: entries.map(entry => entry[1]), ords: entries.map(entry => entry[2]) }
-    const groups = new Map<number, Array<readonly [number, unknown, number]>>()
-    for (const entry of entries) {
-      const part = (entry[0] >>> shift) & 31
-      const group = groups.get(part)
-      if (group === undefined) groups.set(part, [entry])
-      else group.push(entry)
-    }
-    const parts = [...groups.keys()].sort((a, b) => a - b)
-    let bitmap = 0
-    for (const part of parts) bitmap |= 1 << part
-    return { bitmap, kids: parts.map(part => build(groups.get(part)!, shift + 5)) }
-  }
-  return keys.length === 0
-    ? undefined
-    : build(
-        keys.map((key, i) => [hashOf(key), key, i] as const),
-        0,
-      )
-}
+export type { Index }
 
 // The rows: a persistent B-tree ordered by order key -------------------------
 
 const FANOUT = 32
-
-/** A copy of `items` with `remove` items at `at` taken out and `add` put in. */
-const spliced = <A>(items: ReadonlyArray<A>, at: number, remove: number, ...add: Array<A>) => {
-  const out = items.slice()
-  out.splice(at, remove, ...add)
-  return out
-}
 
 interface Leaf {
   readonly leaf: true
@@ -379,7 +245,7 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
       const out: Array<unknown> = []
       pushRows(this.tree, out)
       // cast: the tree holds this table's rows, which are `Row`s
-      this.#rows = out as ReadonlyArray<Row>
+      this.#rows = Object.freeze(out) as ReadonlyArray<Row>
     }
     return this.#rows
   }

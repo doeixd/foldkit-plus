@@ -192,6 +192,7 @@ export const roles = {
   'keyed.ts': 'shared',
   'keyedList.ts': 'shared',
   // The table a keyed list is held in, by the interpreter and on a page alike: storage.
+  'keyedIndex.ts': 'shared',
   'keyedTable.ts': 'shared',
   'keyedTerms.ts': 'value',
   // Which key a fold's test pins, read off the test's shape: no evaluation.
@@ -390,6 +391,7 @@ export const roles = {
   'prove/change.ts': 'reader',
   'prove/evidence.ts': 'reader',
   'prove/fits.ts': 'reader',
+  'prove/fitsKinds.ts': 'reader',
   'prove/fn.ts': 'reader',
   'prove/frontPipelines.ts': 'reader',
   'prove/lower.ts': 'reader',

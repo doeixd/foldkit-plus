@@ -167,7 +167,13 @@ export default [
   },
   {
     name: 'the index counts one slot too many below a key',
-    edits: [{ file: table, find: '0x01010101) >>> 24) | 0', replace: '0x01010101) >>> 24) + 1' }],
+    edits: [
+      {
+        file: '../src/keyedIndex.ts',
+        find: '0x01010101) >>> 24) | 0',
+        replace: '0x01010101) >>> 24) + 1',
+      },
+    ],
     tests,
   },
   {
