@@ -216,6 +216,10 @@ export const astOperandKind = (ast: SchemaAST.AST): OperandKind =>
     }),
   )
 
+/** A literal safe integer index; any other index names no one position (a fraction is refused). */
+const literalPosition = (index: Node.Node): number | undefined =>
+  Node.$is('Lit')(index) && Number.isSafeInteger(index.value) ? Number(index.value) : undefined
+
 /**
  * The Schemas of what `arr.at(list, index)` reads, where `list` is a path
  * with a Schema: at a literal index, the position it names of each list or
@@ -229,7 +233,7 @@ export const elementAstsAt = (
   if (!Node.$is('Path')(list) || Option.isNone(list.ast)) return Option.none()
   const members = present(list.ast.value)
   if (!members.every(SchemaAST.isArrays)) return Option.none()
-  const at = Node.$is('Lit')(index) && typeof index.value === 'number' ? index.value : undefined
+  const at = literalPosition(index)
   return Option.some(
     members.flatMap(member =>
       at === undefined
@@ -247,9 +251,8 @@ export const elementAstsAt = (
 const elementKindAt = (list: Node.Node, index: Node.Node): OperandKind => {
   if (Node.$is('Lit')(list) && Array.isArray(list.value)) {
     const values: ReadonlyArray<unknown> = list.value
-    return Node.$is('Lit')(index) && typeof index.value === 'number'
-      ? ofValue(values[index.value])
-      : joinKinds(values.map(ofValue))
+    const at = literalPosition(index)
+    return at === undefined ? joinKinds(values.map(ofValue)) : ofValue(values[at])
   }
   return Option.match(elementAstsAt(list, index), {
     onNone: (): OperandKind => 'unknown',

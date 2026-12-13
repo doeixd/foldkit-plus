@@ -1,7 +1,8 @@
 /**
- * A list built from terms, one per position: `Arr.make(Board, [a, b, c])`
- * (row 120), the terms appended in order to the empty list. No operator of
- * its own: a reader sees the `arr.append` chain `For.tuple` also builds.
+ * A list built from terms, one per position: `Arr.make(Board, [a, b, c])`,
+ * the terms appended in order to the empty list. No operator of its own,
+ * since no reader loses a fact by the chain: a reader sees the `arr.append`
+ * chain `For.tuple` also builds.
  */
 import { SchemaAST, type Schema } from 'effect'
 import { DEFAULT_LIMITS } from '../artifactLimits.js'

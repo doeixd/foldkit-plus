@@ -101,8 +101,8 @@ export default [
     edits: [
       {
         file: '../src/passes/shapeKind.ts',
-        find: "  const at = Node.$is('Lit')(index) && typeof index.value === 'number' ? index.value : undefined",
-        replace: '  const at = undefined',
+        find: '  const at = literalPosition(index)\n  return Option.some(',
+        replace: '  const at = undefined\n  return Option.some(',
       },
     ],
     tests,

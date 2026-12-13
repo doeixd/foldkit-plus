@@ -1,8 +1,8 @@
 /**
  * The SQL lowering of `arr.at` at a literal index: the dialect's element read
- * at a constant position of a list held in a column (row 120), with no
- * subquery, so a `CHECK` can hold it. A tuple is held as a list is: JSON text
- * on SQLite, an array on Postgres.
+ * at a constant position of a list held in a column, with no subquery, so a
+ * `CHECK` can hold it. A tuple is held as a list is (one column, since Effect
+ * encodes a tuple as an array): JSON text on SQLite, an array on Postgres.
  */
 import { Option, Result } from 'effect'
 import * as Node from './node.js'
