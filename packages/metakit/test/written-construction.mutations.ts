@@ -107,23 +107,22 @@ export default [
     tests: cases,
   },
   {
-    name: 'give back a BigDecimal a copy made whatever normalized form it caches',
+    name: "hold a decimal's copy as its own normalized form, whatever trailing zeros it has",
     edits: [
       {
         file: forms,
-        find: "  const cached = dataAt(value, 'normalized')\n",
-        replace:
-          "  const cached = dataAt(value, 'normalized')\n  if (cached !== undefined) return true\n",
+        find: "  put(out, 'normalized', normal ?? out)\n",
+        replace: "  put(out, 'normalized', out)\n",
       },
     ],
     tests: cases,
   },
   {
-    name: 'never give back a BigDecimal a copy made',
+    name: 'never give back a BigDecimal a check made',
     edits: [
       {
         file: forms,
-        find: '  if (ours.has(value) && cachesRightly(value, parts.digits, parts.scale, proto)) {\n',
+        find: '  if (decimals.has(value)) {\n',
         replace: '  if (false) {\n',
       },
     ],

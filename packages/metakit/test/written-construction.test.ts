@@ -147,8 +147,8 @@ describe('H-1: an opaque step that changes a part in place and hands its state b
       n: 0,
     })
     const keep = inPlace(State, () => {})
-    // The first check cached the decimal's normalized form in it; it reads as Effect would hold it.
-    expect(Object.hasOwn(state.d, 'normalized')).toBe(true)
+    // The copy holds its normalized form from the start, so the integer filter wrote nothing into it.
+    expect(Object.isFrozen(state.d)).toBe(true)
     const kept = Transition.step(keep, state, {})
     expect(Result.isSuccess(kept) && kept.success.state).toBe(state)
     const SetN = Transition.make({
@@ -310,6 +310,21 @@ describe("H-3, M-1: a BigDecimal's prototype is learned from its own place's dec
     expect(answers(Schema.Struct({ d: fromNumber(), n: Int }), start)).toEqual(everywhere(named))
     given(Schema.Struct({ d: Schema.BigDecimal, n: Int }), { d: BigDecimal.make(3n, 0), n: 0 })
     expect(answers(Schema.Struct({ d: fromNumber(), n: Int }), start)).toEqual(everywhere(named))
+  })
+
+  it('a copy holds the normalized form Effect would cache, so Effect never writes into it and it is frozen', () => {
+    const State = Schema.Struct({ d: Schema.BigDecimal, n: Int })
+    const forms = [BigDecimal.make(150n, 2), BigDecimal.make(0n, 3), BigDecimal.make(-7n, 0)].map(
+      d => {
+        const copy = given(State, { d, n: 0 }).d
+        return [Object.isFrozen(copy), BigDecimal.format(copy), BigDecimal.normalize(copy).scale]
+      },
+    )
+    expect(forms).toEqual([
+      [true, '1.5', 1],
+      [true, '0', 0],
+      [true, '-7', 0],
+    ])
   })
 
   it('a BigDecimal under Schema.Unknown is refused, named, whatever BigDecimal Schema was met', () => {

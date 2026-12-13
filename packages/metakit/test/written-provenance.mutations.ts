@@ -66,15 +66,8 @@ export default [
     tests: cases,
   },
   {
-    name: 'give back a BigDecimal a copy made as it is',
-    edits: [
-      {
-        file: forms,
-        find: '  const other = Reflect.ownKeys(value).find(key => !decimalKeys.includes(key))\n',
-        replace:
-          '  if (ours.has(value)) return value\n  const other = Reflect.ownKeys(value).find(key => !decimalKeys.includes(key))\n',
-      },
-    ],
+    name: 'leave a BigDecimal copy open to rewriting',
+    edits: [{ file: forms, find: '  return freeze(out)\n', replace: '  return out\n' }],
     tests: cases,
   },
   {

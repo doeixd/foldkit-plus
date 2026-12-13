@@ -21,7 +21,7 @@ import {
 import { optionInner } from './absenceShape.js'
 import { inherited } from './loweredRules.js'
 import { setListOf } from './pathSchema.js'
-import { create, facts, put } from './platform.js'
+import { create, facts, freeze, marks, put } from './platform.js'
 import {
   type Copy,
   copyOf,
@@ -262,63 +262,52 @@ const decimalAt = (nodes: Nodes, value: object, proto: object, state: Copying): 
   )
 }
 
-/** A `BigDecimal`'s value and scale, where each is an own data property of the type Effect gives it. */
-const decimalParts = (
-  value: object,
-): { readonly digits: bigint; readonly scale: number } | undefined => {
-  const digits = dataAt(value, 'value')?.value
-  const scale = dataAt(value, 'scale')?.value
-  return typeof digits === 'bigint' && typeof scale === 'number' ? { digits, scale } : undefined
+const decimals = marks() // state: the BigDecimal copies a check made, each frozen with its normalized form; each dies with its value
+
+/** A frozen decimal of `proto` holding `digits` and `scale`, and `normal` as its normalized form (itself where none is given). */
+const decimalOf = (proto: object, digits: bigint, scale: number, normal?: object): object => {
+  const out: object = create(proto)
+  put(out, 'value', digits)
+  put(out, 'scale', scale)
+  put(out, 'normalized', normal ?? out)
+  return freeze(out)
 }
 
-/**
- * Whether the normalized form `value` caches (none, or Effect's
- * `normalize` of it) is the one Effect would make of its value and scale
- * now: a plain decimal of the same prototype without trailing zeros,
- * caching itself where it caches anything.
- */
-const cachesRightly = (value: object, digits: bigint, scale: number, proto: object): boolean => {
-  const cached = dataAt(value, 'normalized')
-  if (Object.hasOwn(value, 'normalized') && cached === undefined) return false
-  if (cached === undefined) return true
-  const form = cached.value
-  if (!isObject(form) || Object.getPrototypeOf(form) !== proto) return false
-  const parts = decimalParts(form)
+/** The normalized form Effect's `normalize` makes of `digits` and `scale` (zero at scale 0, else no trailing zeros); none where they are it already. */
+const normalOf = (proto: object, digits: bigint, scale: number): object | undefined => {
+  if (digits === 0n) return scale === 0 ? undefined : decimalOf(proto, 0n, 0)
   const text = `${digits}`
   let end = text.length
-  while (end > 1 && text[end - 1] === '0') end--
-  const zero = digits === 0n
-  return (
-    parts !== undefined &&
-    Reflect.ownKeys(form).every(key => decimalKeys.includes(key)) &&
-    (!Object.hasOwn(form, 'normalized') || dataAt(form, 'normalized')?.value === form) &&
-    parts.digits === (zero ? 0n : BigInt(text.slice(0, end))) &&
-    parts.scale === (zero ? 0 : scale - (text.length - end))
-  )
+  while (text[end - 1] === '0') end--
+  return end === text.length
+    ? undefined
+    : decimalOf(proto, BigInt(text.slice(0, end)), scale - (text.length - end))
 }
 
 /**
- * A `BigDecimal`'s copy: its value and scale read once into a new object of
- * Effect's own prototype (`proto`, one its place's declaration taught). A
- * normalized form it caches is dropped, so none a caller forged is read.
- * Not frozen: Effect caches its normalized form in it. Never trusted: a
- * caller can write into it, so one a copy made is read again at every
- * check and given back as it is only where it reads as Effect would hold it.
+ * A `BigDecimal`'s copy, on the prototype its place's declaration taught
+ * (`proto`): its value and scale read once, and the normalized form
+ * Effect's `normalize` would cache of them (no trailing zeros) put beside
+ * them, so Effect never writes into the copy and it is frozen whole. A
+ * normalized form the value caches is dropped, so none a caller forged is
+ * read. One a check made is given back as it is, once its place's
+ * prototype is its own; never `made`, since that would carry it to a
+ * place whose declaration teaches another prototype.
  */
 const bigDecimalCopy = (value: object, proto: object, state: Copying): unknown => {
-  const other = Reflect.ownKeys(value).find(key => !decimalKeys.includes(key))
-  if (other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)
-  const parts = decimalParts(value)
-  if (parts === undefined) {
-    return new Stop<Segment>([], 'a BigDecimal whose value and scale cannot be read')
-  }
-  if (ours.has(value) && cachesRightly(value, parts.digits, parts.scale, proto)) {
+  if (decimals.has(value)) {
     state.fresh.add(value)
     return value
   }
-  const out: object = create(proto)
-  put(out, 'value', parts.digits)
-  put(out, 'scale', parts.scale)
+  const other = Reflect.ownKeys(value).find(key => !decimalKeys.includes(key))
+  if (other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)
+  const digits = dataAt(value, 'value')?.value
+  const scale = dataAt(value, 'scale')?.value
+  if (typeof digits !== 'bigint' || typeof scale !== 'number') {
+    return new Stop<Segment>([], 'a BigDecimal whose value and scale cannot be read')
+  }
+  const out = decimalOf(proto, digits, scale, normalOf(proto, digits, scale))
+  decimals.add(out)
   ours.add(out)
   state.fresh.add(out)
   return out

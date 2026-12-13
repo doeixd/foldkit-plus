@@ -220,18 +220,20 @@ describe("H-2: a BigDecimal is rebuilt on Effect's own prototype at every check"
     expect(unsoundAtStart(Whole, () => ({ v: onePointFive(proto), n: 0 }), stop)).toEqual([])
   })
 
-  it('a copy a step gave whose value, scale and cached normalized form the caller rewrote', () => {
+  it('a copy a step gave cannot have its value, scale or cached normalized form rewritten (row 242: it is frozen)', () => {
     const spoil = (given: State) => {
       const d = held(given)
-      Reflect.set(d, 'value', 15n)
-      Reflect.set(d, 'scale', 1)
-      Reflect.set(d, 'normalized', BigDecimal.fromNumberUnsafe(2))
+      return [
+        Reflect.set(d, 'value', 15n),
+        Reflect.set(d, 'scale', 1),
+        Reflect.set(d, 'normalized', BigDecimal.fromNumberUnsafe(2)),
+      ]
     }
     expect(unsound(Whole, () => ({ v: BigDecimal.make(2n, 0), n: 0 }), spoil)).toEqual([])
     const step = sides(Whole).checks['step']!
     const first = Option.getOrThrow(step(undefined, { v: BigDecimal.make(2n, 0), n: 0 }))
-    spoil(first)
-    expect(Option.isNone(step(first, first))).toBe(true)
+    expect(spoil(first)).toEqual([false, false, false])
+    expect(Option.getOrThrow(step(first, first)).v).toBe(first.v)
   })
 
   it("the copy holds Effect's prototype and its value, and a step from it keeps working", () => {
