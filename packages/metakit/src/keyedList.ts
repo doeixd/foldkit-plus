@@ -94,7 +94,7 @@ const notARow = (row: unknown): Refusal => illTyped('keyed', 'a record', row)
  * whose key fields read alike as own and as present (`keyReadAgrees`). A
  * page's table read by `fromTable` is not, since a page may have keyed it
  * otherwise. Each list is frozen when made, and so is every node of its index
- * and tree (`keyedTable.ts`), so nothing changes what it holds (row 231).
+ * and tree (`keyedTable.ts`), so nothing changes what it holds.
  */
 const keyedByRows = new WeakSet<KeyedTable>() // state: a fact of a list fixed when it is made; it dies with the list
 

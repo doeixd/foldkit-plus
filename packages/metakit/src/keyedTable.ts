@@ -7,7 +7,7 @@
  * rest, so every older table stays as it was. Every node of its tree and
  * index is frozen when made, and a table this module made from parts it made
  * together is vouched for (`loweredTable.ts`'s `readerOf`): the only tables a
- * check that read one before may trust again (row 231).
+ * check that read one before may trust again.
  *
  * It imports only its index (`keyedIndex.ts`) and the mark every table carries (`loweredTable.ts`), so a page
  * running a lowered step (`@doeixd/metakit/lowered`) holds it without Effect. Keys arrive as callers compare them (scalars, text
@@ -55,7 +55,7 @@ interface Inner {
 export type Tree = Leaf | Inner
 
 // Every node is frozen as it is made, with its arrays: a table never changes, and a check that
-// trusts a table it read before trusts every node it shares (row 231). A write makes O(log n)
+// trusts a table it read before trusts every node it shares. A write makes O(log n)
 // nodes, so freezing costs what making them does.
 const leafOf = (
   ords: ReadonlyArray<number>,
@@ -360,7 +360,7 @@ export const holdsAt = (table: KeyedTable, key: unknown, row: unknown): boolean 
  * shares every node off its path, so after one write this reads one path and
  * its leaf, not the table.
  *
- * Undefined where `table`'s index disagrees with what it changed (row 231):
+ * Undefined where `table`'s index disagrees with what it changed:
  * where it does not find each row it reads by its key, where two new rows
  * share a key, or where a row `earlier` held under a new row's key stays at
  * its place. So where `earlier`'s index found each of its rows by its key,

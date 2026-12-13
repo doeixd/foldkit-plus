@@ -361,7 +361,7 @@ const listVerdict = (
 
 /**
  * A keyed list's check from the rows it holds that the list before did not,
- * where this copy of the package vouches for both tables (row 231); else its
+ * where this copy of the package vouches for both tables; else its
  * whole check, sealed where every row freezes and the index finds each by
  * the key read from it. A table not vouched for is checked wherever it occurs.
  */

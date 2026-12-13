@@ -25,7 +25,7 @@ export type Index = Slot | undefined
 const isBucket = (slot: Slot): slot is Bucket => 'hash' in slot
 
 // Every node is frozen as it is made, with its arrays: a table never changes, and a check that
-// trusts a table it read before trusts its index too (row 231).
+// trusts a table it read before trusts its index too.
 const bucket = (hash: number, keys: ReadonlyArray<unknown>, ords: ReadonlyArray<number>): Bucket =>
   Object.freeze({ hash, keys: Object.freeze(keys), ords: Object.freeze(ords) })
 

@@ -1,6 +1,6 @@
 /**
  * How the lowered whole check (`loweredWritten.ts`) reads a keyed list's
- * table (row 231). A table this copy of the package made, from parts it made,
+ * table. A table this copy of the package made, from parts it made,
  * and froze whole is read through the table module's own functions
  * (`loweredTable.ts`'s `readerOf`); any other value carrying a table's mark (a
  * table of another copy of the package, or one built by hand) is read as
