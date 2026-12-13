@@ -287,4 +287,17 @@ export default [
     ],
     tests,
   },
+  {
+    // Stands for Expr.show importing the printer of a `For` (W12 item 35).
+    name: 'the page that prints a term also builds a For',
+    edits: [
+      {
+        file: './metakitBudgets.test.ts',
+        find: "const without = await measure(root, shows(`Arr.every(board, cell => Eq.is(cell, 'x'))`), index)",
+        replace:
+          "const without = await measure(root, shows(`For.any(board, ({ each }) => Eq.is(each, 'x'))`), index)",
+      },
+    ],
+    tests,
+  },
 ]

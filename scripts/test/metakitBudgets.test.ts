@@ -702,6 +702,32 @@ test('a page that builds a Machine holds no module that names a write’s way', 
   expect(modules.filter(({ id }) => id.includes('/dist/transitionWay.'))).toEqual([])
 }, 120_000)
 
+test('a page that prints a term but builds no For ships none of For, and one that builds one ships its printer', async () => {
+  const shows = (body: string) =>
+    [
+      `import { Schema } from 'effect'`,
+      `import { Arr, Eq, Expr, For, Path } from 'pkg'`,
+      `const { board } = Path.from(Schema.Struct({ board: Schema.Tuple([Schema.String, Schema.String]) }))`,
+      `export const shown = Expr.show(${body})`,
+    ].join('\n')
+  const forModules = (modules: ReadonlyArray<{ readonly id: string }>) =>
+    modules
+      .map(({ id }) => id)
+      .filter(id => /\/dist\/(forOrigin|ops\/for|ops\/forSource)\.js$/.test(id))
+      .map(id => id.slice(id.indexOf('/dist/') + 6))
+      .sort()
+  const without = await measure(root, shows(`Arr.every(board, cell => Eq.is(cell, 'x'))`), index)
+  const within = await measure(
+    root,
+    shows(`For.every(board, ({ each }) => Eq.is(each, 'x'))`),
+    index,
+  )
+  // Row 131: the printer of a `For` is the note `For` leaves, so Expr.show holds no For code.
+  expect(without.modules.some(({ id }) => id.endsWith('/dist/exprShow.js'))).toBe(true)
+  expect(forModules(without.modules)).toEqual([])
+  expect(forModules(within.modules)).toEqual(['forOrigin.js', 'ops/for.js', 'ops/forSource.js'])
+}, 120_000)
+
 test('validating an operation ships numeric checks without the Schema check compiler', async () => {
   const page = [
     `import { Schema } from 'effect'`,
