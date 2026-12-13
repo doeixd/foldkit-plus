@@ -1,0 +1,170 @@
+/**
+ * How the Effect side's copy (`stateCopyForms.ts`) rebuilds a `BigDecimal`:
+ * on the prototype the declaration at its place teaches, learned from that
+ * declaration's JSON codec, so no step page bundles Effect's `BigDecimal`.
+ */
+import {
+  Data,
+  Exit,
+  Predicate,
+  Schema,
+  SchemaAST,
+  SchemaParser,
+  SchemaTransformation,
+} from 'effect'
+import {
+  create,
+  descriptorOf,
+  facts,
+  find,
+  freeze,
+  includes,
+  map,
+  marks,
+  ownKeys,
+  protoOf,
+  put,
+  some,
+} from './platform.js'
+import { type Copying, isObject, ours, Stop } from './stateCopy.js'
+import { declarationsOf, type Nodes } from './stateCopyNodes.js'
+import { Segment } from './storedPath.js'
+
+/** The type id Effect's `BigDecimal` prototype carries. */
+export const decimalId = '~effect/BigDecimal'
+
+/** The own keys a `BigDecimal` holds: its value and scale, and the normalized form Effect caches in it. */
+const decimalKeys: ReadonlyArray<PropertyKey> = ['value', 'scale', 'normalized']
+
+/** What a declaration teaches of a `BigDecimal` at its places: nothing (it declares none), the prototype to rebuild one on, or why it teaches none. */
+type Taught = Data.TaggedEnum<{
+  NotDecimal: {}
+  Proto: { readonly proto: object }
+  Untaught: { readonly why: string }
+}>
+
+const Taught = /* @__PURE__ */ Data.taggedEnum<Taught>()
+
+const taughtBy = facts<SchemaAST.Declaration, Taught>() // state: what each declaration teaches, learned the first time a BigDecimal meets it; each dies with its node
+
+/**
+ * The prototype a `BigDecimal` at a place of `node` is rebuilt on, learned
+ * from `node` alone and used only at its places: a declaration claiming
+ * Effect's BigDecimal representation carries its JSON codec, whose decode
+ * of `"0"` gives a `BigDecimal` its module made, so no step page bundles
+ * that module. MetaKit cannot ask Effect's `BigDecimal.make` without
+ * bundling it, so it refuses a prototype that holds what Effect's does not:
+ * a property named `value`, `scale` or `normalized` anywhere on its chain
+ * (a copy holds its own value and scale, and none of the three may be
+ * answered for by what it inherits). Past that, a declaration that claims
+ * the representation can teach its own prototype, but only to its own
+ * places, whose check is its own code anyway.
+ */
+const taught = (node: SchemaAST.Declaration): Taught => {
+  const known = taughtBy.get(node)
+  if (known !== undefined) return known
+  const learned = learn(node)
+  taughtBy.set(node, learned)
+  return learned
+}
+
+const learn = (node: SchemaAST.Declaration): Taught => {
+  const { representation, toCodecJson } = node.annotations ?? {}
+  if (!Predicate.isObject(representation) || representation['id'] !== 'effect/schema/BigDecimal')
+    return Taught.NotDecimal()
+  const link: unknown = typeof toCodecJson === 'function' ? toCodecJson([]) : undefined
+  if (
+    !(link instanceof SchemaAST.Link) ||
+    !(link.transformation instanceof SchemaTransformation.Transformation)
+  )
+    return Taught.Untaught({
+      why: 'a BigDecimal whose Schema gives no JSON codec to learn its prototype from',
+    })
+  const codec = SchemaAST.decodeTo(link.to, SchemaAST.unknown, link.transformation)
+  // cast: a JSON codec's decode, run on a string, asks no service
+  const exit = SchemaParser.decodeUnknownExit(
+    Schema.make(codec) as Schema.ConstraintDecoder<unknown, never>,
+  )('0')
+  if (Exit.isFailure(exit) || !isObject(exit.value))
+    return Taught.Untaught({
+      why: 'a BigDecimal whose Schema\'s JSON codec does not decode "0" into one, so no prototype is known to rebuild it on',
+    })
+  const proto: unknown = protoOf(exit.value)
+  if (!isObject(proto) || some(decimalKeys, key => key in proto))
+    return Taught.Untaught({
+      why: "a BigDecimal whose Schema's JSON codec makes one on a prototype that answers for its value, scale or normalized form, as Effect's does not",
+    })
+  return Taught.Proto({ proto })
+}
+
+/** A `BigDecimal` at a place of `nodes`: copied on the prototype a declaration of that place teaches, or refused, named. */
+export const decimalAt = (nodes: Nodes, value: object, proto: object, state: Copying): unknown => {
+  const all = map(declarationsOf(nodes), each => taught(each))
+  if (some(all, each => Taught.$is('Proto')(each) && each.proto === proto))
+    return bigDecimalCopy(value, proto, state)
+  const untaught = find(all, Taught.$is('Untaught'))
+  if (untaught !== undefined) return new Stop<Segment>([], untaught.why)
+  return new Stop<Segment>(
+    [],
+    some(all, Taught.$is('Proto'))
+      ? "a BigDecimal whose prototype is not the one its Schema's JSON codec makes"
+      : 'a BigDecimal at a place whose Schema declares none',
+  )
+}
+
+const decimals = marks() // state: the BigDecimal copies a check made, each frozen with its normalized form; each dies with its value
+
+/** A frozen decimal of `proto` holding `digits` and `scale`, and `normal` as its normalized form (itself where none is given). */
+const decimalOf = (proto: object, digits: bigint, scale: number, normal?: object): object => {
+  const out: object = create(proto)
+  put(out, 'value', digits)
+  put(out, 'scale', scale)
+  put(out, 'normalized', normal ?? out)
+  return freeze(out)
+}
+
+/** The normalized form Effect's `normalize` makes of `digits` and `scale` (zero at scale 0, else no trailing zeros); none where they are it already. */
+const normalOf = (proto: object, digits: bigint, scale: number): object | undefined => {
+  if (digits === 0n) return scale === 0 ? undefined : decimalOf(proto, 0n, 0)
+  let kept = digits
+  let at = scale
+  while (kept % 10n === 0n) {
+    kept /= 10n
+    at--
+  }
+  return kept === digits ? undefined : decimalOf(proto, kept, at)
+}
+
+const dataAt = (value: object, key: PropertyKey): unknown => {
+  const descriptor = descriptorOf(value, key)
+  return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined
+}
+
+/**
+ * A `BigDecimal`'s copy, on the prototype its place's declaration taught
+ * (`proto`): its value and scale read once, and the normalized form
+ * Effect's `normalize` would cache of them (no trailing zeros) put beside
+ * them, so Effect never writes into the copy and it is frozen whole. A
+ * normalized form the value caches is dropped, so none a caller forged is
+ * read. One a check made is given back as it is, once its place's
+ * prototype is its own; never `made`, since that would carry it to a
+ * place whose declaration teaches another prototype.
+ */
+const bigDecimalCopy = (value: object, proto: object, state: Copying): unknown => {
+  if (decimals.has(value)) {
+    state.fresh.add(value)
+    return value
+  }
+  const other = find(ownKeys(value), key => !includes(decimalKeys, key))
+  if (other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)
+  const digits = dataAt(value, 'value')
+  const scale = dataAt(value, 'scale')
+  if (typeof digits !== 'bigint' || typeof scale !== 'number') {
+    return new Stop<Segment>([], 'a BigDecimal whose value and scale cannot be read')
+  }
+  const out = decimalOf(proto, digits, scale, normalOf(proto, digits, scale))
+  decimals.add(out)
+  ours.add(out)
+  state.fresh.add(out)
+  return out
+}

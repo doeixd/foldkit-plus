@@ -65,17 +65,19 @@ const entries = [
     excludes: [/^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|stateCopy|platform)\.ts$)/],
   },
   // What a lowered step calls for a structured keyed list: its own runtime entry and the keyed
-  // table with its index and tree; not even Effect.
+  // table with its index and tree, whose records of the tables it vouches for are asked through
+  // the platform functions captured at load (`platform`, row 243); not even Effect.
   {
     entry: './lowered/structured',
-    excludes: [/^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex)\.ts$)/],
+    excludes: [/^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|platform)\.ts$)/],
   },
   // Zero-Effect observed-write fold for a cold page: its own runtime entry, not even Effect.
   {
     entry: './lowered/observed',
-    // The keyed table brings its index and tree (`keyedIndex.ts`, `keyedTree.ts`) and the mark every table carries (`loweredTable.ts`).
+    // The keyed table brings its index and tree (`keyedIndex.ts`, `keyedTree.ts`) and the mark every table carries (`loweredTable.ts`),
+    // whose records are asked through the platform functions captured at load (`platform.ts`, row 243).
     excludes: [
-      /^(?!(?:loweredObserved\w*|loweredBase|loweredTable|keyedTable|keyedTree|keyedIndex)\.ts$)/,
+      /^(?!(?:loweredObserved\w*|loweredBase|loweredTable|keyedTable|keyedTree|keyedIndex|platform)\.ts$)/,
     ],
   },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },

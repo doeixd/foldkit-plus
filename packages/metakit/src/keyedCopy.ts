@@ -3,13 +3,13 @@
  * module as the copy of its kind (`kindCopiers`), so a page whose state holds
  * no keyed list carries none of this.
  */
-import { Option } from 'effect'
+import { Option, type SchemaAST } from 'effect'
 import type { Keyed } from './keyedList.js'
 import { keyedDeclarations } from './keySelection.js'
 import { KeyedTable } from './keyedTable.js'
 import { readerOf } from './loweredTable.js'
 import { isRefusal } from './nodeOps.js'
-import { append } from './platform.js'
+import { append, apply, every, find, map } from './platform.js'
 import { keyedListOf } from './pathSchema.js'
 import { type Copy, type Copying, priorAt, remember, settled, Stop } from './stateCopy.js'
 import { declarationsOf, flat, type KindCopy, type Nodes } from './stateCopyNodes.js'
@@ -33,6 +33,8 @@ export interface ListModule {
 
 /** The copy of a keyed list, by the list module's own functions. */
 export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): KindCopy => {
+  // The table's own reading of its rows, captured when the list module registers this copy.
+  const tableRows = KeyedTable.prototype.toArray
   /**
    * A keyed list's copy: where the list before (`earlier`) is one MetaKit
    * made, only the rows this one holds that it did not are copied and put in
@@ -50,18 +52,33 @@ export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): Kin
   ): unknown => {
     if (!isKeyed(value)) return new Stop<Segment>([], 'a keyed list this package did not make')
     const reader = readerOf(value)
-    // A list the table module vouches for is its own; any other is read by the table's private state, which a proxy lacks.
-    let rows: (() => ReadonlyArray<unknown>) | undefined
-    try {
-      const read = reader === undefined ? KeyedTable.prototype.toArray.call(value) : undefined
-      rows = () => read ?? value.toArray()
-    } catch {
-      return new Stop<Segment>([], 'a keyed list this package did not make')
+    // A list the table module vouches for is read by its reader; any other by the table's private state, which a proxy lacks.
+    let rows: () => ReadonlyArray<unknown>
+    if (reader !== undefined) rows = () => reader.rows(value)
+    else {
+      try {
+        // cast: the table's own `toArray`, run on a value carrying the table's private state, gives its rows
+        const read = apply(tableRows, value, []) as ReadonlyArray<unknown>
+        rows = () => read
+      } catch {
+        return new Stop<Segment>([], 'a keyed list this package did not make')
+      }
     }
     if (!value.whole) return new Stop<Segment>([], undefined)
-    const lists = declarationsOf(nodes).flatMap(each => Option.toArray(keyedListOf(each)))
-    const rowGuide = (at: number, length: number): Nodes =>
-      flat(lists.flatMap(({ list }) => Option.toArray(positionAst(list, at, length))))
+    const lists: Array<SchemaAST.Arrays> = []
+    const declarations = declarationsOf(nodes)
+    for (let at = 0; at < declarations.length; at++) {
+      const found = keyedListOf(declarations[at]!)
+      if (Option.isSome(found)) append(lists, found.value.list)
+    }
+    const rowGuide = (at: number, length: number): Nodes => {
+      const guides: Array<SchemaAST.AST> = []
+      for (let each = 0; each < lists.length; each++) {
+        const position = positionAst(lists[each]!, at, length)
+        if (Option.isSome(position)) append(guides, position.value)
+      }
+      return flat(guides)
+    }
     // A row is named by its key read as data, so no getter runs to name it.
     const named = (row: unknown) =>
       Segment.Key({
@@ -72,7 +89,7 @@ export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): Kin
       reader !== undefined &&
       isKeyed(earlier) &&
       readerOf(earlier) !== undefined &&
-      lists.every(({ list }) => list.elements.length === 0)
+      every(lists, list => list.elements.length === 0)
         ? reader.since(value, earlier)
         : undefined
     const since = fresh === undefined ? undefined : sinceCopy(value, fresh, rowGuide(0, 1), copy)
@@ -91,9 +108,10 @@ export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): Kin
     }
     if (same && reader !== undefined) return remember(value, deep, state)
     // Built again as the declaration builds a list from rows: by its own reading of the key.
-    const declared = declarationsOf(nodes)
-      .map(each => keyedDeclarations.get(each.run))
-      .find(each => each !== undefined && each.field === value.keyField)
+    const declared = find(
+      map(declarations, each => keyedDeclarations.get(each.run)),
+      each => each !== undefined && each.field === value.keyField,
+    )
     const built = keyedFromRows(
       value.keyField,
       copies,
@@ -119,7 +137,9 @@ export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): Kin
   ): Stop<Segment> | { readonly list: Keyed<unknown>; readonly deep: boolean } | undefined => {
     let out = list
     let deep = true
-    for (const [stored, row] of fresh) {
+    for (let at = 0; at < fresh.length; at++) {
+      const stored = fresh[at]![0]
+      const row = fresh[at]![1]
       const part = copy(guide, row, undefined)
       if (part instanceof Stop) return part.under(Segment.Key({ key: stored }))
       if (rowKey(part, list.keyField, list.structured) !== stored) return undefined

@@ -10,7 +10,19 @@ import { Data, Option, Predicate, Result, type Schema, SchemaAST } from 'effect'
 import { keyedDeclarations, type KeyedDeclared } from './keySelection.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
-import { facts, type Marks, marks } from './platform.js'
+import {
+  append,
+  every,
+  facts,
+  find,
+  hasOwn,
+  isArray,
+  type Marks,
+  marks,
+  max,
+  same,
+  some,
+} from './platform.js'
 import {
   copying,
   type Copying,
@@ -18,7 +30,7 @@ import {
   isPlainArray,
   isScalar,
   made,
-  priorAt,
+  oursAt,
   Stop,
 } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
@@ -41,7 +53,7 @@ import { positionAst, unwrap } from './wholeCheckPath.js'
  */
 type Plan = Data.TaggedEnum<{
   Whole: { readonly type: SchemaAST.AST }
-  Fields: { readonly fields: ReadonlyMap<PropertyKey, SchemaAST.AST> }
+  Fields: { readonly fields: ReadonlyArray<Field> }
   Items: { readonly node: SchemaAST.Arrays }
   Rows: {
     readonly declared: KeyedDeclared
@@ -52,7 +64,13 @@ type Plan = Data.TaggedEnum<{
 
 const Plan = /* @__PURE__ */ Data.taggedEnum<Plan>()
 
-const plans = new WeakMap<SchemaAST.AST, Plan>() // state: one AST's plan, made the first time it is asked (an AST never changes); it dies with the AST
+/** A struct's declared field: the property key a value holds it at, and its type. */
+interface Field {
+  readonly name: PropertyKey
+  readonly type: SchemaAST.AST
+}
+
+const plans = facts<SchemaAST.AST, Plan>() // state: one AST's plan, made the first time it is asked (an AST never changes); it dies with the AST
 
 /**
  * Whether a node's parse gives back the value it reads: a scalar or a union
@@ -61,7 +79,7 @@ const plans = new WeakMap<SchemaAST.AST, Plan>() // state: one AST's plan, made 
  */
 const parsesToItself = (ast: SchemaAST.AST): boolean => {
   const node = unwrap(ast)
-  if (SchemaAST.isUnion(node)) return node.types.every(parsesToItself)
+  if (SchemaAST.isUnion(node)) return every(node.types, parsesToItself)
   return (
     SchemaAST.isString(node) ||
     SchemaAST.isNumber(node) ||
@@ -79,16 +97,14 @@ const parsesToItself = (ast: SchemaAST.AST): boolean => {
  * number name is its text, as `Reflect.ownKeys` gives it); none where two
  * declarations name one key, whose obligations a map would merge.
  */
-const declaredFields = (
-  node: SchemaAST.Objects,
-): Option.Option<ReadonlyMap<PropertyKey, SchemaAST.AST>> => {
-  const fields = new Map<PropertyKey, SchemaAST.AST>()
+const declaredFields = (node: SchemaAST.Objects): Option.Option<ReadonlyArray<Field>> => {
+  const fields: Array<Field> = []
   // By index, as Effect's parser reads them: an AST's arrays may iterate otherwise.
   for (let at = 0; at < node.propertySignatures.length; at++) {
     const property = node.propertySignatures[at]!
-    const name = typeof property.name === 'number' ? String(property.name) : property.name
-    if (fields.has(name)) return Option.none()
-    fields.set(name, property.type)
+    const name = typeof property.name === 'number' ? `${property.name}` : property.name
+    if (some(fields, field => field.name === name)) return Option.none()
+    append(fields, { name, type: property.type })
   }
   return Option.some(fields)
 }
@@ -106,7 +122,7 @@ const rowsPlan = (node: SchemaAST.Declaration, list: SchemaAST.Arrays): Plan => 
   const reads: ReadonlyArray<unknown> =
     structured === undefined
       ? [declared.field]
-      : Predicate.isObject(structured) && Array.isArray(structured['fields'])
+      : Predicate.isObject(structured) && isArray(structured['fields'])
         ? structured['fields']
         : []
   const row = unwrap(node.typeParameters[0]!)
@@ -114,9 +130,10 @@ const rowsPlan = (node: SchemaAST.Declaration, list: SchemaAST.Arrays): Plan => 
   const keyKept =
     reads.length > 0 &&
     Option.isSome(fields) &&
-    reads.every(name => {
-      const type = typeof name === 'string' ? fields.value.get(name) : undefined
-      return type !== undefined && parsesToItself(type)
+    every(reads, name => {
+      const field =
+        typeof name === 'string' ? find(fields.value, each => each.name === name) : undefined
+      return field !== undefined && parsesToItself(field.type)
     })
   return keyKept && list.elements.length === 0 && list.rest.length === 1
     ? Plan.Rows({ declared, parsed: node.typeParameters[0]!, walked: list.rest[0]! })
@@ -215,7 +232,7 @@ const trusted = (
  * where a field is absent or the value is no plain object.
  */
 const fieldsPass = (
-  fields: ReadonlyMap<PropertyKey, SchemaAST.AST>,
+  fields: ReadonlyArray<Field>,
   earlier: unknown,
   was: object | undefined,
   value: object,
@@ -224,18 +241,14 @@ const fieldsPass = (
   if (!isPlainObject(value)) return undefined
   const record = value as Record<PropertyKey, unknown>
   const prior = was as Record<PropertyKey, unknown> | undefined
-  for (const [name, type] of fields) {
-    if (!Object.hasOwn(value, name)) return undefined
+  for (let at = 0; at < fields.length; at++) {
+    const { name, type } = fields[at]!
+    if (!hasOwn(value, name)) return undefined
     const item = record[name]
-    if (
-      prior !== undefined &&
-      isScalar(item) &&
-      Object.hasOwn(prior, name) &&
-      Object.is(prior[name], item)
-    ) {
+    if (prior !== undefined && isScalar(item) && hasOwn(prior, name) && same(prior[name], item)) {
       continue
     }
-    const before = prior === undefined ? priorAt(earlier, name) : prior[name]
+    const before = prior === undefined ? oursAt(earlier, name) : prior[name]
     if (!passes(type, before, item, fallback)) return false
   }
   return true
@@ -253,15 +266,15 @@ const itemsPass = (
   fallback: Fallback,
 ): boolean | undefined => {
   if (!isPlainArray(value)) return undefined
-  if (value.length < list.elements.length + Math.max(0, list.rest.length - 1)) return undefined
+  if (value.length < list.elements.length + max(0, list.rest.length - 1)) return undefined
   // A position's AST follows the length, so a scalar is taken as before only at one length.
   const prior = isPlainArray(was) && was.length === value.length ? was : undefined
   for (let index = 0; index < value.length; index++) {
     const item = value[index]
-    if (prior !== undefined && isScalar(item) && Object.is(prior[index], item)) continue
+    if (prior !== undefined && isScalar(item) && same(prior[index], item)) continue
     const position = positionAst(list, index, value.length)
     if (Option.isNone(position)) return undefined
-    const before = prior === undefined ? priorAt(was ?? earlier, String(index)) : prior[index]
+    const before = prior === undefined ? oursAt(was ?? earlier, `${index}`) : prior[index]
     if (!passes(position.value, before, item, fallback)) return false
   }
   return true
@@ -285,7 +298,8 @@ const rowsPass = (
   if (was === undefined) return Result.isSuccess(checkData(node, value))
   const fresh = rowsSince(value, was)
   if (Option.isNone(fresh)) return undefined
-  return fresh.value.every(
+  return every(
+    fresh.value,
     row => Result.isSuccess(parse(plan.parsed, row)) && Result.isSuccess(walk(plan.walked, row)),
   )
 }

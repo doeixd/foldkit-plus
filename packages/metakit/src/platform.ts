@@ -1,9 +1,12 @@
 /**
- * The platform functions a check calls, captured when MetaKit loads, and
- * the records a check keeps of the objects it meets, asked of only through
- * them: a caller that later replaces a global, a built-in's method or
- * `Function.prototype.call` reaches neither a copy a check makes nor what
- * a check trusts. It imports nothing.
+ * The platform functions the copy and the checks call, captured when MetaKit
+ * loads; list helpers that read arrays by index; and the records a check
+ * keeps of what it meets, asked of only through them. A caller, or a
+ * proxy's trap mid-step, that replaces a global, a built-in's method, an
+ * iterator or `Function.prototype.call` reaches neither a copy a check makes
+ * nor what a check trusts. Effect's own functions, which a check also calls
+ * (its parser among them), read built-ins as they find them. It imports
+ * nothing.
  */
 
 export const apply = Reflect.apply
@@ -19,6 +22,7 @@ export const isSafeInteger = Number.isSafeInteger
 export const isFiniteNumber = Number.isFinite
 export const isInteger = Number.isInteger
 export const max = Math.max
+export const asText = String
 export const arrayProto: object = Array.prototype
 export const objectProto: object = Object.prototype
 export const errorProto: object = Error.prototype
@@ -52,6 +56,24 @@ const weakDelete = WeakSet.prototype.delete
 const WeakMapOf = WeakMap
 const weakGet = WeakMap.prototype.get
 const weakPut = WeakMap.prototype.set
+
+/** Values of any kind recorded as a check meets them, scalars included. */
+export interface Seen {
+  readonly has: (value: unknown) => boolean
+  readonly add: (value: unknown) => void
+}
+
+const SetOf = Set
+const setHas = Set.prototype.has
+const setAdd = Set.prototype.add
+
+export const seen = (): Seen => {
+  const held = new SetOf<unknown>()
+  return freeze({
+    has: (value: unknown) => apply(setHas, held, [value]),
+    add: (value: unknown) => void apply(setAdd, held, [value]),
+  })
+}
 
 /** Objects recorded as a check meets them. */
 export interface Marks {
@@ -192,5 +214,5 @@ export const mapItems = (held: object): Array<readonly [unknown, unknown]> =>
   )
 
 /** Whether `value` is an object whose prototype is exactly `proto`. */
-export const isOf = (value: unknown, proto: object): boolean =>
+export const isOf = (value: unknown, proto: object): value is object =>
   typeof value === 'object' && value !== null && protoOf(value) === proto

@@ -3,12 +3,12 @@
  * keeps none of the table's code still knows one, and the tables this copy of
  * the package vouches for, with the functions that read them: the lowered
  * whole check (`loweredWritten.ts`) asks both of a page that holds no keyed
- * list. It imports nothing.
+ * list. It imports only the platform's functions captured at load.
  */
-import type { StructuredKey } from './keySelection.js'
 import type { KeyedTable } from './keyedTable.js'
+import { facts, marks } from './platform.js'
 
-export const TableId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/metakit/KeyedTable') // global: a table made by one copy of the package is read by another only through this shared key
+export const TableId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/metakit/KeyedTable') // global, at load: a table made by one copy of the package is read by another only through this shared key
 
 /** Whether `value` is a keyed table, of this copy of the package or another. */
 export const isTable = (value: unknown): value is KeyedTable =>
@@ -42,7 +42,7 @@ export interface TableReader {
   readonly rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) => KeyedTable
 }
 
-const vouched = new WeakMap<object, TableReader>() // state: the tables this copy made from parts it made, each frozen whole when made, with their reader; each dies with its table
+const vouched = /* @__PURE__ */ facts<object, TableReader>() // state: the tables this copy made from parts it made, each frozen whole when made, with their reader; each dies with its table
 
 /** Records that the table module made `table` whole and frozen; only `keyedTable.ts` calls it. */
 export const vouch = (table: KeyedTable, reader: TableReader): void => {
@@ -95,7 +95,7 @@ export const readMadeNode = (node: unknown): MadeNode | undefined => madeNodeRea
  * lowered check reads a `Key.by` list's keys only by one of these. Here, not
  * in `keySelection.ts`, so a page's lowered check keeps it without Effect.
  */
-export const madeByKeyBy = new WeakSet<StructuredKey>() // state: a fact of a key fixed when `Key.by` makes it; it dies with the key
+export const madeByKeyBy = /* @__PURE__ */ marks() // state: a fact of a key fixed when `Key.by` makes it; it dies with the key
 
 /**
  * The reader of `value` where this copy of the package made it, from parts

@@ -1,11 +1,92 @@
 /**
- * The places the lowered whole check (`loweredWritten.ts`) names in a state
- * a lowered step left: a write's target as a stored path, and whether one
- * place is inside another. It imports nothing of Effect.
+ * The places the lowered whole check (`loweredWritten.ts`) reads and names
+ * in a state a lowered step left: the value a kept Schema owns at its place,
+ * and what that place held before the step; a write's target as a stored
+ * path, and whether one place is inside another. It imports nothing of
+ * Effect.
  */
 import type { Segment } from './loweredBase.js'
-import { tableRead } from './loweredWrittenTable.js'
-import { priorAt } from './stateCopy.js'
+import { put } from './loweredStep.js'
+import { isTable } from './loweredTable.js'
+import { tableRead, tableRow } from './loweredWrittenTable.js'
+import { append, asText, every, isArray, prepend } from './platform.js'
+import { isObject, ours, priorAt } from './stateCopy.js'
+
+/**
+ * A page's plain `Option` (`{ _tag: 'None' }` or `{ _tag: 'Some', value }`)
+ * as what it holds: the value of a some, null for a none; undefined for any
+ * other value.
+ */
+export const plainOption = (value: unknown): { readonly held: unknown } | undefined => {
+  if (typeof value !== 'object' || value === null || isArray(value)) return undefined
+  const record = value as Record<string, unknown>
+  // tag-check: open — a page's plain Option comes off the wire, its tag text compared with the two its encoding writes
+  const tag: unknown = record['_tag']
+  if (tag === 'None') return { held: null }
+  return tag === 'Some' && 'value' in value ? { held: record['value'] } : undefined
+}
+
+/**
+ * The value held at `at` under `state`, read as a lifted child reads its
+ * state, through a plain `Option`'s value; undefined where no value is there
+ * (absent, null or none), which owes nothing, or where a value on the way is
+ * not one `trusted` admits. The root always holds `state`.
+ */
+export const ownedAt = (
+  at: ReadonlyArray<string>,
+  state: unknown,
+  trusted: (value: unknown) => boolean = () => true,
+): { readonly value: unknown } | undefined => {
+  if (at.length === 0) return { value: state }
+  let current = state
+  for (let each = 0; each < at.length; each++) {
+    if (!trusted(current)) return undefined
+    const segment = at[each]!
+    const option = plainOption(current)
+    if (option !== undefined) current = option.held
+    if (current === null || typeof current !== 'object') return undefined
+    current = isTable(current)
+      ? tableRow(current, segment)
+      : (current as Record<string, unknown>)[segment]
+  }
+  if (isObject(current) && !trusted(current)) return undefined
+  const option = plainOption(current)
+  if (option !== undefined) current = option.held
+  return current === null || current === undefined ? undefined : { value: current }
+}
+
+/**
+ * What `at` held before the step, read only for a shortcut and only through
+ * values a copy made, so no trap of a state the page built runs once the
+ * step's copies are made: undefined where nothing is there, a value on the
+ * way is not one a copy made, or a read throws.
+ */
+export const earlierAt = (at: ReadonlyArray<string>, before: unknown): unknown => {
+  try {
+    return ownedAt(at, before, value => isObject(value) && ours.has(value))?.value
+  } catch {
+    return undefined
+  }
+}
+
+/** `state` with `value` at the place `ownedAt` reads at `at`, from position `from`: through a plain `Option` on the way, kept one. */
+export const putOwned = (
+  at: ReadonlyArray<string>,
+  state: unknown,
+  value: unknown,
+  from = 0,
+): unknown => {
+  const option = plainOption(state)
+  if (option !== undefined) {
+    return option.held === null
+      ? state
+      : { _tag: 'Some', value: putOwned(at, option.held, value, from) }
+  }
+  if (from >= at.length) return value
+  const head = at[from]!
+  const child = isTable(state) ? tableRow(state, head) : priorAt(state, head)
+  return put(state, prepend(head, []), putOwned(at, child, value, from + 1))
+}
 
 /** `target` as a stored path of `state`: a keyed row by its key, an array's element by its position. */
 export const storedPlace = (
@@ -14,17 +95,18 @@ export const storedPlace = (
 ): ReadonlyArray<Segment> => {
   const at: Array<Segment> = []
   let current = state
-  for (const name of target) {
+  for (let each = 0; each < target.length; each++) {
+    const name = target[each]!
     const table = tableRead(current)
     if (table !== undefined) {
-      const row = table.rows()[Number(name)]
-      at.push({ _tag: 'Key', key: priorAt(row, String(table.keyField)) })
+      const row = table.rows()[+name]
+      append(at, { _tag: 'Key', key: priorAt(row, asText(table.keyField)) })
       current = row
-    } else if (Array.isArray(current)) {
-      at.push({ _tag: 'Index', index: Number(name) })
+    } else if (isArray(current)) {
+      append(at, { _tag: 'Index', index: +name })
       current = priorAt(current, name)
     } else {
-      at.push({ _tag: 'Field', name })
+      append(at, { _tag: 'Field', name })
       current = priorAt(current, name)
     }
   }
@@ -34,14 +116,15 @@ export const storedPlace = (
 const nameOf = (segment: Segment): string => {
   switch (segment._tag) {
     case 'Field':
-      return String(segment.name)
+      return asText(segment.name)
     case 'Index':
-      return String(segment.index)
+      return asText(segment.index)
     case 'Key':
-      return String(segment.key)
+      return asText(segment.key)
   }
 }
 
 /** Whether `path` begins with `prefix`, its segments compared by what they name. */
 export const startsWith = (path: ReadonlyArray<Segment>, prefix: ReadonlyArray<Segment>): boolean =>
-  prefix.length <= path.length && prefix.every((segment, i) => nameOf(segment) === nameOf(path[i]!))
+  prefix.length <= path.length &&
+  every(prefix, (segment, at) => nameOf(segment) === nameOf(path[at]!))

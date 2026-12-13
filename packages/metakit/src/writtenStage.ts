@@ -7,7 +7,8 @@
 import { Option, Result } from 'effect'
 import * as Path from './path.js'
 import { readAt, storeAt } from './pathStore.js'
-import { copying, standsAsGiven } from './stateCopy.js'
+import { append, asText, concat, every, find, map, same } from './platform.js'
+import { copying, isObject, ours, standsAsGiven } from './stateCopy.js'
 import { someOf } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
@@ -34,10 +35,11 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
   check: (before, candidate, writes) => {
     // A step whose writes changed nothing makes no state: it hands back the one it was given,
     // checked again where a part a copy made may have changed in place since.
-    if (Object.is(candidate, before) && standsAsGiven(candidate)) return Result.succeed(candidate)
+    if (same(candidate, before) && standsAsGiven(candidate)) return Result.succeed(candidate)
     const state = copying()
     let next = candidate
-    for (const owner of owed) {
+    for (let each = 0; each < owed.length; each++) {
+      const owner = owed[each]!
       const held = ownedAt(owner.at, next)
       if (Option.isNone(held)) continue
       const checked = owner.check(earlierAt(owner.at, before), held.value, state)
@@ -69,8 +71,21 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
     }
     return Result.succeed(next)
   },
-  under: path => writtenStage(owed.map(({ at, check }) => ({ at: [...path, ...at], check }))),
+  under: path => writtenStage(map(owed, ({ at, check }) => ({ at: concat(path, at), check }))),
 })
+
+/** What a carried Schema's place holds one `segment` below `value`, an `Option` read as what it holds; none where nothing is there. */
+const into = (segment: string, value: unknown): Option.Option<unknown> =>
+  Option.flatMap(readAt(one(segment), value, false), held =>
+    Option.fromNullishOr(Path.readable(held)),
+  )
+
+/** `segment` alone, as a path `readAt` and `storeAt` take. */
+const one = (segment: string): ReadonlyArray<string> => {
+  const out: Array<string> = []
+  append(out, segment)
+  return out
+}
 
 /**
  * The value a carried Schema owns at `at`, read as a lifted child reads its
@@ -79,36 +94,41 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
  */
 const ownedAt = (at: ReadonlyArray<string>, candidate: unknown): Option.Option<unknown> => {
   let current: Option.Option<unknown> = Option.some(candidate)
-  for (const segment of at) {
-    current = Option.flatMap(current, value =>
-      Option.flatMap(readAt([segment], value, false), held =>
-        Option.fromNullishOr(Path.readable(held)),
-      ),
-    )
+  for (let each = 0; each < at.length; each++) {
+    const segment = at[each]!
+    current = Option.flatMap(current, value => into(segment, value))
   }
   return current
 }
 
-/** `state` with `value` at the place `ownedAt` reads at `at`: through an `Option` on the way, kept one. */
-const putOwned = (at: ReadonlyArray<string>, state: unknown, value: unknown): unknown => {
+/** `state` with `value` at the place `ownedAt` reads at `at`, from position `from`: through an `Option` on the way, kept one. */
+const putOwned = (at: ReadonlyArray<string>, state: unknown, value: unknown, from = 0): unknown => {
   if (Option.isOption(state)) {
-    return Option.isSome(state) ? someOf(putOwned(at, state.value, value)) : state
+    return Option.isSome(state) ? someOf(putOwned(at, state.value, value, from)) : state
   }
-  const [head, ...rest] = at
-  if (head === undefined) return value
-  const child = Option.getOrUndefined(readAt([head], state, false))
-  return storeAt([head], state, putOwned(rest, child, value))
+  if (from >= at.length) return value
+  const head = one(at[from]!)
+  const child = Option.getOrUndefined(readAt(head, state, false))
+  return storeAt(head, state, putOwned(at, child, value, from + 1))
 }
 
 /**
  * What `at` held before the step, which a check reads only to take a
- * shortcut: undefined where nothing is there, or where reading it throws (a
- * getter of an opaque value the step replaced), so the check answers as part
- * (a)'s does of the candidate alone.
+ * shortcut: read only through values a copy made, so no trap of a state the
+ * caller built runs once the step's copies are made; undefined where
+ * nothing is there, a value on the way is not one a copy made, or reading
+ * it throws, so the check answers as part (a)'s does of the candidate alone.
  */
 const earlierAt = (at: ReadonlyArray<string>, before: unknown): unknown => {
+  let current = before
   try {
-    return Option.getOrUndefined(ownedAt(at, before))
+    for (let each = 0; each < at.length; each++) {
+      if (!isObject(current) || !ours.has(current)) return undefined
+      const next = into(at[each]!, current)
+      if (Option.isNone(next)) return undefined
+      current = next.value
+    }
+    return current
   } catch {
     return undefined
   }
@@ -117,13 +137,14 @@ const earlierAt = (at: ReadonlyArray<string>, before: unknown): unknown => {
 /** A segment as a stored path compares it: a declared field and a runtime key of one name are one place. */
 const nameOf = (segment: Segment): string =>
   Segment.$match(segment, {
-    Field: ({ name }) => String(name),
-    Index: ({ index }) => String(index),
-    Key: ({ key }) => String(key),
+    Field: ({ name }) => asText(name),
+    Index: ({ index }) => asText(index),
+    Key: ({ key }) => asText(key),
   })
 
 const startsWith = (path: ReadonlyArray<Segment>, prefix: ReadonlyArray<Segment>): boolean =>
-  prefix.length <= path.length && prefix.every((segment, i) => nameOf(segment) === nameOf(path[i]!))
+  prefix.length <= path.length &&
+  every(prefix, (segment, at) => nameOf(segment) === nameOf(path[at]!))
 
 /**
  * Why the place `at` owed its check: the first listed write whose target is
@@ -136,11 +157,14 @@ const originOf = (
   place: ReadonlyArray<Segment>,
   at: ReadonlyArray<Segment>,
 ): Origin => {
-  const targets = writes.map(write => [write.target, storedPlace(candidate, write.target)] as const)
+  const targets = map(writes, write => ({
+    target: write.target,
+    stored: storedPlace(candidate, write.target),
+  }))
   const reaching =
-    targets.find(([, stored]) => startsWith(at, stored) || startsWith(stored, at)) ??
-    targets.find(([, stored]) => startsWith(stored, place))
+    find(targets, ({ stored }) => startsWith(at, stored) || startsWith(stored, at)) ??
+    find(targets, ({ stored }) => startsWith(stored, place))
   return reaching === undefined
     ? Origin.Selection({ place })
-    : Origin.Write({ target: reaching[0] })
+    : Origin.Write({ target: reaching.target })
 }

@@ -6,6 +6,8 @@
 import { Option, SchemaAST, type SchemaIssue } from 'effect'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
+import { append, find, includes, isArray, max } from './platform.js'
+import { positionOf } from './stateCopy.js'
 import { Segment } from './storedPath.js'
 
 /**
@@ -32,7 +34,7 @@ export const positionAst = (
   if (index < ast.elements.length) return Option.some(ast.elements[index]!)
   const { rest } = ast
   if (rest.length === 0) return Option.none()
-  const tailStart = Math.max(ast.elements.length, length - (rest.length - 1))
+  const tailStart = max(ast.elements.length, length - (rest.length - 1))
   return Option.some(index >= tailStart ? rest[1 + index - tailStart]! : rest[0]!)
 }
 
@@ -53,8 +55,9 @@ export const indexKeys = (input: object, parameter: SchemaAST.AST): ReadonlyArra
     }
   ).getIndexSignatureKeys(input, parameter)
 
-const isIndex = (key: PropertyKey): key is number | string =>
-  typeof key === 'number' || (typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key))
+/** `key` as a position of a list, where it names one. */
+const indexOf = (key: PropertyKey): number | undefined =>
+  typeof key === 'number' ? key : positionOf(key)
 
 /** The index signature of `ast` a key falls under, where one does. */
 const indexSignatureOf = (
@@ -62,8 +65,8 @@ const indexSignatureOf = (
   key: PropertyKey,
 ): Option.Option<SchemaAST.IndexSignature> =>
   Option.fromNullishOr(
-    ast.indexSignatures.find(signature =>
-      indexKeys({ [key]: true }, signature.parameter).includes(key),
+    find(ast.indexSignatures, signature =>
+      includes(indexKeys({ [key]: true }, signature.parameter), key),
     ),
   )
 
@@ -81,8 +84,8 @@ interface Step {
 const stepInto = (ast: SchemaAST.AST, value: unknown, key: PropertyKey): Option.Option<Step> => {
   if (SchemaAST.isDeclaration(ast)) {
     return Option.flatMap(keyedListOf(ast), ({ field, list }) => {
-      if (!isHeldList(value) || !isIndex(key)) return Option.none()
-      const index = Number(key)
+      const index = indexOf(key)
+      if (!isHeldList(value) || index === undefined) return Option.none()
       return Option.flatMap(value.at(index), row =>
         Option.map(positionAst(list, index, value.size), rowAst => ({
           segment: Segment.Key({ key: keyOfRow(row, field) }),
@@ -97,7 +100,7 @@ const stepInto = (ast: SchemaAST.AST, value: unknown, key: PropertyKey): Option.
       ? (value as Record<PropertyKey, unknown>)[key]
       : undefined
   if (SchemaAST.isObjects(ast)) {
-    const declared = ast.propertySignatures.find(property => property.name === key)
+    const declared = find(ast.propertySignatures, property => property.name === key)
     if (declared !== undefined) {
       return Option.some({
         segment: Segment.Field({ name: key as string | symbol }),
@@ -111,8 +114,8 @@ const stepInto = (ast: SchemaAST.AST, value: unknown, key: PropertyKey): Option.
       value: child,
     }))
   }
-  if (SchemaAST.isArrays(ast) && Array.isArray(value) && isIndex(key)) {
-    const index = Number(key)
+  const index = indexOf(key)
+  if (SchemaAST.isArrays(ast) && isArray(value) && index !== undefined) {
     return Option.map(positionAst(ast, index, value.length), position => ({
       segment: Segment.Index({ index }),
       ast: position,
@@ -143,10 +146,11 @@ export const storedPathOf = (
         issue = issue.issues[0]
         continue
       case 'Pointer': {
-        for (const key of issue.path) {
-          const step = stepInto(ast, value, key)
+        const path = issue.path
+        for (let each = 0; each < path.length; each++) {
+          const step = stepInto(ast, value, path[each]!)
           if (Option.isNone(step)) return at
-          at.push(step.value.segment)
+          append(at, step.value.segment)
           ast = unwrap(step.value.ast)
           value = step.value.value
         }

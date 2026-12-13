@@ -39,7 +39,10 @@ export interface KeyedDeclared {
   readonly rowsSince: (list: unknown, earlier: unknown) => Option.Option<ReadonlyArray<unknown>>
 }
 
-export const keyedDeclarations = facts<SchemaAST.Declaration['run'], KeyedDeclared>() // state: one entry per declaration `Arr.keyed` makes, fixed when it is made; it dies with the declaration
+export const keyedDeclarations = /* @__PURE__ */ facts<
+  SchemaAST.Declaration['run'],
+  KeyedDeclared
+>() // state: one entry per declaration `Arr.keyed` makes, fixed when it is made; it dies with the declaration
 
 /**
  * `key` frozen with every object and function it holds: each keyed list

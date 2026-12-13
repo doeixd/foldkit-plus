@@ -5,6 +5,7 @@
  * reads them too.
  */
 import { Option, Predicate, SchemaAST } from 'effect'
+import { isOf, mapItems, mapProto } from './platform.js'
 
 /** The field struct a `Schema.Class` declaration holds; none for any other AST. */
 export const classFields = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
@@ -32,7 +33,7 @@ interface MapForm {
   readonly key: SchemaAST.AST
   readonly value: SchemaAST.AST
   /** The entries of a value the parse accepted, a copy a check made; none where it is not of this form. */
-  readonly entries: (value: unknown) => Option.Option<Iterable<readonly [unknown, unknown]>>
+  readonly entriesOf: (value: unknown) => Option.Option<ReadonlyArray<readonly [unknown, unknown]>>
 }
 
 /**
@@ -50,13 +51,14 @@ export const mapOf = (ast: SchemaAST.AST): Option.Option<MapForm> => {
   ) {
     return Option.none()
   }
-  const [key, value] = ast.typeParameters as readonly [SchemaAST.AST, SchemaAST.AST]
+  const key = ast.typeParameters[0]!
+  const value = ast.typeParameters[1]!
   switch (ast.annotations.representation['id']) {
     case 'effect/schema/ReadonlyMap':
       return Option.some({
         key,
         value,
-        entries: held => (held instanceof Map ? Option.some(held.entries()) : Option.none()),
+        entriesOf: held => (isOf(held, mapProto) ? Option.some(mapItems(held)) : Option.none()),
       })
     default:
       return Option.none()

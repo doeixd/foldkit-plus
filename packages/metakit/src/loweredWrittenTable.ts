@@ -12,9 +12,10 @@
  * are read from its rows, as the oracle reads them, never from the keys it
  * stores. It imports nothing of Effect.
  */
-import { isPlain, Refusal, rowKey } from './loweredBase.js'
+import { Refusal, rowKey } from './loweredBase.js'
 import { isTable, madeByKeyBy, readerOf, readMadeNode, type TableReader } from './loweredTable.js'
-import { isObject, isPlainArray } from './stateCopy.js'
+import { append, descriptorOf, every, isArray, map, type Marks, marks, seen } from './platform.js'
+import { isObject, isPlainArray, isPlainRecord } from './stateCopy.js'
 import type { KeyedTable } from './keyedTable.js'
 import type { PortableCheck } from './valueCheck.js'
 
@@ -31,24 +32,24 @@ export interface TableRead {
 
 /** `owner`'s own data property `key`, read once without running a getter; undefined otherwise. */
 const own = (owner: object, key: string): { readonly value: unknown } | undefined => {
-  const descriptor = Object.getOwnPropertyDescriptor(owner, key)
+  const descriptor = descriptorOf(owner, key)
   return descriptor !== undefined && 'value' in descriptor ? { value: descriptor.value } : undefined
 }
 
 /** The rows of a tree read as plain data, appended to `out`; false where it is not plain data or holds a cycle. */
-const plainRows = (node: unknown, out: Array<unknown>, open: Set<object>): boolean => {
+const plainRows = (node: unknown, out: Array<unknown>, open: Marks): boolean => {
   const made = readMadeNode(node)
   if (made !== undefined) {
     // A node the table module made never changes; a kid of it may be built by hand.
     if (made.leaf) {
-      for (let at = 0; at < made.rows.length; at++) out.push(made.rows[at])
+      for (let at = 0; at < made.rows.length; at++) append(out, made.rows[at])
       return true
     }
     for (let at = 0; at < made.kids.length; at++)
       if (!plainRows(made.kids[at], out, open)) return false
     return true
   }
-  if (!isObject(node) || !isPlain(node) || open.has(node)) return false
+  if (!isObject(node) || !isPlainRecord(node) || open.has(node)) return false
   const leaf = own(node, 'leaf')
   const items = own(node, leaf?.value === true ? 'rows' : 'kids')
   if (leaf === undefined || typeof leaf.value !== 'boolean' || items === undefined) return false
@@ -56,9 +57,9 @@ const plainRows = (node: unknown, out: Array<unknown>, open: Set<object>): boole
   if (!isPlainArray(list)) return false
   open.add(node)
   for (let at = 0; at < list.length; at++) {
-    const item = own(list, String(at))
+    const item = own(list, `${at}`)
     if (item === undefined) return false
-    if (leaf.value) out.push(item.value)
+    if (leaf.value) append(out, item.value)
     else if (!plainRows(item.value, out, open)) return false
   }
   open.delete(node)
@@ -80,7 +81,7 @@ export const tableRead = (value: unknown): TableRead | undefined => {
   const keyField = own(value, 'keyField')
   const tree = own(value, 'tree')
   const rows: Array<unknown> = []
-  if (keyField === undefined || tree === undefined || !plainRows(tree.value, rows, new Set())) {
+  if (keyField === undefined || tree === undefined || !plainRows(tree.value, rows, marks())) {
     return undefined
   }
   return { keyField: keyField.value, rows: () => rows }
@@ -120,11 +121,12 @@ export const keyReader = (field: string, selected: boolean, read: TableRead): Ke
 export const keysDistinct = (field: string, selected: boolean, read: TableRead): boolean => {
   const keyOf = keyReader(field, selected, read)
   if (keyOf === undefined) return false
-  const seen = new Set<unknown>()
-  for (const row of read.rows()) {
-    const key = keyOf(row)
-    if (key === NO_KEY || seen.has(key)) return false
-    seen.add(key)
+  const keys = seen()
+  const rows = read.rows()
+  for (let at = 0; at < rows.length; at++) {
+    const key = keyOf(rows[at])
+    if (key === NO_KEY || keys.has(key)) return false
+    keys.add(key)
   }
   return true
 }
@@ -139,7 +141,7 @@ interface ListRead {
 
 /** The rows of a list's value, where it is a list or, for a keyed list, the table its check keys by that field. */
 export const listOf = (check: ListCheck, value: unknown): ListRead | undefined => {
-  if (check.keyed === undefined) return Array.isArray(value) ? { rows: value } : undefined
+  if (check.keyed === undefined) return isArray(value) ? { rows: value } : undefined
   const table = tableRead(value)
   return table !== undefined && table.keyField === check.keyed
     ? { rows: table.rows(), table }
@@ -148,7 +150,7 @@ export const listOf = (check: ListCheck, value: unknown): ListRead | undefined =
 
 /** The row at `segment` of a table, read as the check reads tables; undefined where it holds none. */
 export const tableRow = (table: unknown, segment: string): unknown =>
-  tableRead(table)?.rows()[Number(segment)]
+  tableRead(table)?.rows()[+segment]
 
 type Vouched = NonNullable<TableRead['vouched']>
 
@@ -176,7 +178,7 @@ export const freshRows = (
 ): ReadonlyArray<unknown> | undefined => {
   const fresh = reader.since(table, earlier)
   if (fresh === undefined) return undefined
-  return fresh.every(([stored, row]) => keyOf(row) === stored)
-    ? fresh.map(([, row]) => row)
+  return every(fresh, entry => keyOf(entry[1]) === entry[0])
+    ? map(fresh, entry => entry[1])
     : undefined
 }

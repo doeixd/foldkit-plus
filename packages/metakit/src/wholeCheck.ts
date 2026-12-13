@@ -29,8 +29,25 @@ import {
 import { optionInner } from './absenceShape.js'
 import { isDataField } from './loweredRules.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
+import { isTable, readerOf } from './loweredTable.js'
 import { isHeldList } from './pathStore.js'
-import { copying, type Copying, Stop } from './stateCopy.js'
+import {
+  concat,
+  facts,
+  find,
+  hasOwn,
+  isOf,
+  map,
+  marks,
+  objectProto,
+  ownKeys,
+  prepend,
+  protoOf,
+  setItems,
+  setProto,
+  some,
+} from './platform.js'
+import { copying, type Copying, isPlainArray, Stop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
@@ -64,15 +81,15 @@ const below = (segment: Segment, outcome: Outcome): Outcome =>
   Result.isSuccess(outcome)
     ? outcome
     : WholeFailure.$match(outcome.failure, {
-        Invalid: ({ at }) => invalid([segment, ...at]),
+        Invalid: ({ at }) => invalid(prepend(segment, at)),
         Unreadable: ({ at, kind }) =>
-          Result.fail(WholeFailure.Unreadable({ at: [segment, ...at], kind })),
+          Result.fail(WholeFailure.Unreadable({ at: prepend(segment, at), kind })),
         Unavailable: () => outcome,
       })
 
 type Parse = (value: unknown) => Exit.Exit<unknown, SchemaIssue.Issue>
 
-const parsers = new WeakMap<SchemaAST.AST, Parse>() // state: one type-side AST's parser, made once (an AST never changes); it dies with the AST
+const parsers = facts<SchemaAST.AST, Parse>() // state: one type-side AST's parser, made once (an AST never changes); it dies with the AST
 
 const parserOf = (ast: SchemaAST.AST): Parse => {
   const known = parsers.get(ast)
@@ -89,10 +106,12 @@ export const parse = (ast: SchemaAST.AST, value: unknown): Outcome => {
   const exit = parserOf(ast)(value)
   if (Exit.isSuccess(exit)) return passed
   const reasons = exit.cause.reasons
-  if (reasons.some(reason => Cause.isDieReason(reason) && Cause.isAsyncFiberError(reason.defect))) {
+  if (
+    some(reasons, reason => Cause.isDieReason(reason) && Cause.isAsyncFiberError(reason.defect))
+  ) {
     return Result.fail(WholeFailure.Unavailable())
   }
-  const failed = reasons.find(Cause.isFailReason)
+  const failed = find(reasons, Cause.isFailReason)
   if (failed === undefined) throw Cause.squash(exit.cause)
   return invalid(storedPathOf(ast, value, failed.error))
 }
@@ -104,7 +123,8 @@ const acceptedMember = (
 ): Result.Result<Option.Option<SchemaAST.AST>, WholeFailure> => {
   const oneOf = union.options?.mode === 'oneOf'
   let chosen: Option.Option<SchemaAST.AST> = Option.none()
-  for (const member of union.types) {
+  for (let at = 0; at < union.types.length; at++) {
+    const member = union.types[at]!
     const parsed = parse(member, value)
     if (Result.isFailure(parsed)) {
       if (parsed.failure._tag === 'Unavailable') return Result.fail(parsed.failure)
@@ -119,8 +139,8 @@ const acceptedMember = (
 
 export const isPlainObject = (value: unknown): value is object => {
   if (typeof value !== 'object' || value === null) return false
-  const proto = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
+  const proto: unknown = protoOf(value)
+  return proto === objectProto || proto === null
 }
 
 /**
@@ -136,24 +156,31 @@ const walkObjects = (ast: SchemaAST.Objects, value: unknown, plain: boolean): Ou
   const record = value as Record<PropertyKey, unknown>
   // Built only for a failure's segment: a declared name is a field, any other key a runtime key.
   const segmentOf = (key: PropertyKey): Segment =>
-    typeof key !== 'number' && ast.propertySignatures.some(property => property.name === key)
+    typeof key !== 'number' && some(ast.propertySignatures, property => property.name === key)
       ? Segment.Field({ name: key })
       : Segment.Key({ key })
-  for (const property of ast.propertySignatures) {
-    if (!Object.hasOwn(record, property.name)) continue
+  const properties = ast.propertySignatures
+  for (let at = 0; at < properties.length; at++) {
+    const property = properties[at]!
+    if (!hasOwn(record, property.name)) continue
     const walked = isDataField(record, property.name)
       ? walk(property.type, record[property.name])
       : invalid([])
     if (Result.isFailure(walked)) return below(segmentOf(property.name), walked)
   }
-  for (const signature of ast.indexSignatures) {
-    for (const key of indexKeys(record, signature.parameter)) {
+  const signatures = ast.indexSignatures
+  for (let at = 0; at < signatures.length; at++) {
+    const signature = signatures[at]!
+    const keys = indexKeys(record, signature.parameter)
+    for (let each = 0; each < keys.length; each++) {
+      const key = keys[each]!
       const walked = isDataField(record, key) ? walk(signature.type, record[key]) : invalid([])
       if (Result.isFailure(walked)) return below(segmentOf(key), walked)
     }
   }
-  for (const key of Reflect.ownKeys(record)) {
-    if (!isDataField(record, key)) return invalid([segmentOf(key)])
+  const keys = ownKeys(record)
+  for (let at = 0; at < keys.length; at++) {
+    if (!isDataField(record, keys[at]!)) return invalid([segmentOf(keys[at]!)])
   }
   return passed
 }
@@ -167,13 +194,11 @@ export const walk = (ast: SchemaAST.AST, value: unknown): Outcome => {
   if (SchemaAST.isDeclaration(node)) return walkDeclaration(node, value)
   if (SchemaAST.isObjects(node)) return walkObjects(node, value, true)
   if (SchemaAST.isArrays(node)) {
-    if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) {
-      return invalid([])
-    }
+    if (!isPlainArray(value)) return invalid([])
     for (let index = 0; index < value.length; index++) {
       const position = positionAst(node, index, value.length)
       const walked =
-        isDataField(value, String(index)) && Option.isSome(position)
+        isDataField(value, `${index}`) && Option.isSome(position)
           ? walk(position.value, value[index])
           : invalid([])
       if (Result.isFailure(walked)) return below(Segment.Index({ index }), walked)
@@ -196,8 +221,12 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
   if (Option.isSome(keyed)) {
     const { field, list } = keyed.value
     if (!isHeldList(value) || !value.whole) return invalid([])
-    const rows = value.toArray()
-    for (const [index, row] of rows.entries()) {
+    // Read by the table module's own functions, never by a method the list's prototype holds.
+    const reader = readerOf(value)
+    if (reader === undefined || !isTable(value)) return invalid([])
+    const rows = reader.rows(value)
+    for (let index = 0; index < rows.length; index++) {
+      const row = rows[index]
       const position = positionAst(list, index, rows.length)
       const walked = Option.isSome(position) ? walk(position.value, row) : invalid([])
       if (Result.isFailure(walked)) return below(Segment.Key({ key: keyOfRow(row, field) }), walked)
@@ -206,21 +235,22 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
   }
   const set = setListOf(ast)
   if (Option.isSome(set)) {
-    if (!(value instanceof Set)) return invalid([])
-    let index = 0
-    for (const element of value) {
-      const walked = walk(set.value.element, element)
+    if (!isOf(value, setProto)) return invalid([])
+    const elements = setItems(value)
+    for (let index = 0; index < elements.length; index++) {
+      const walked = walk(set.value.element, elements[index])
       if (Result.isFailure(walked)) return below(Segment.Index({ index }), walked)
-      index++
     }
     return passed
   }
   const map = mapOf(ast)
   if (Option.isSome(map)) {
-    const entries = map.value.entries(value)
+    const entries = map.value.entriesOf(value)
     if (Option.isNone(entries)) return invalid([])
     // An entry is found by its key, whether its key or its value is out of form.
-    for (const [key, held] of entries.value) {
+    for (let at = 0; at < entries.value.length; at++) {
+      const key = entries.value[at]![0]
+      const held = entries.value[at]![1]
       const walked = walk(map.value.key, key)
       const whole = Result.isFailure(walked) ? walked : walk(map.value.value, held)
       if (Result.isFailure(whole)) return below(Segment.Key({ key }), whole)
@@ -304,7 +334,7 @@ export const checkerOf = (schema: Schema.Top): WholeCheck => {
  * validated. A Schema that holds one is declined where it is bound.
  */
 export const unwalkable = (ast: SchemaAST.AST): Option.Option<string> => {
-  const seen = new Set<SchemaAST.AST>()
+  const seen = marks()
   const visit = (node: SchemaAST.AST): Option.Option<string> => {
     if (seen.has(node)) return Option.none()
     seen.add(node)
@@ -331,14 +361,17 @@ export const unwalkable = (ast: SchemaAST.AST): Option.Option<string> => {
       )
     }
     const children: ReadonlyArray<SchemaAST.AST> = SchemaAST.isObjects(node)
-      ? [...node.propertySignatures.map(p => p.type), ...node.indexSignatures.map(s => s.type)]
+      ? concat(
+          map(node.propertySignatures, p => p.type),
+          map(node.indexSignatures, s => s.type),
+        )
       : SchemaAST.isArrays(node)
-        ? [...node.elements, ...node.rest]
+        ? concat(node.elements, node.rest)
         : SchemaAST.isUnion(node)
           ? node.types
           : []
-    for (const child of children) {
-      const found = visit(child)
+    for (let at = 0; at < children.length; at++) {
+      const found = visit(children[at]!)
       if (Option.isSome(found)) return found
     }
     return Option.none()

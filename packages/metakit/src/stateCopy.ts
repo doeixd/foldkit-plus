@@ -1,31 +1,23 @@
 /**
- * The copy a check makes of a state before it reads it: the check
- * never reads the caller's value but once, into a value MetaKit made, and
- * that copy, not the caller's value, is the state a step gives. Code that
- * runs while a value is read (a proxy's trap, a getter) can then answer only
- * once, and whatever it answers is what is checked: nothing it does later
- * reaches the copy.
+ * The copy a check makes of a state before it reads it: the caller's value
+ * is read once, into a value MetaKit made, and that copy is the state a step
+ * gives, so code run while it is read (a proxy's trap, a getter) answers
+ * once and nothing it does later reaches the copy.
  *
- * A walk read once, guided by what a Schema says of each place (`Guide`, one
- * for the Effect side and one for the lowered side): a plain object or array
- * is read by its own data properties, each once, into a frozen plain copy; a
- * value of a kind the walk knows is rebuilt from what was read of it once
- * (a `Set`, a `Map`, a `Date`, a `RegExp` without its `lastIndex`, a typed
- * array, a `URL` and its search parameters here; an `Option`, a
- * `Schema.Class` instance, a keyed list and Effect's data kinds by the
- * guide). An accessor, own or a declared field held only by inheritance, is
- * refused at its place without being run; a value of a kind no copy can
- * rebuild is refused at its place, named.
+ * The walk is guided by what a Schema says of each place (`Guide`, one per
+ * side): a plain object or array is read by its own data properties into a
+ * frozen plain copy; a `Set`, `Map`, `Date`, `RegExp`, typed array, `URL` or
+ * search parameters is rebuilt from what was read of it, and an `Option`, a
+ * `Schema.Class` instance, a keyed list and a `BigDecimal` by the guide. An
+ * accessor, or a declared field held only by inheritance, is refused at its
+ * place without running; a value no copy rebuilds is refused, named.
  *
- * A copy is trusted as it is only where MetaKit made it and nothing that
- * reaches it can change it or what its check reads (frozen plain data, an
- * `Option` of such parts): it is recorded in `made`, and a later copy takes
- * it as it is, so a step copies only what it brings in. Everything else (a
- * built-in, a `BigDecimal`, a class instance) is read again at every check.
- * Every platform function the copy calls is captured when MetaKit loads
- * (`platform.ts`), so a caller that replaces a global or a built-in's method
- * later changes no copy. It imports nothing of Effect, so both step checks
- * share it.
+ * A copy is taken as it is later only where MetaKit made it and nothing
+ * reaching it can change it (`made`); everything else is read again at every
+ * check. The walk and the checks call platform functions only as captured at
+ * load (`platform.ts`), arrays read by index: a built-in a trap replaces
+ * mid-step reaches neither (`test/check-builtins.test.ts`). It imports
+ * nothing of Effect, so both step checks share it.
  */
 import {
   append,
@@ -61,12 +53,11 @@ export const made = marks() // state: grows as copies are made; a value is added
 
 /**
  * Values a copy made, those that can change (a `Set`, a `Date`, a class
- * instance) included: built by the platform, by MetaKit, or by a
- * `Schema.Class`'s constructor, which may return a proxy (never `made`, so
- * checked again at every step like any instance). A later copy reads one
- * again (it may have changed, its prototype included) and gives it back as
- * it is where every part reads the same, so a step that changes nothing
- * gives back the state a step gave.
+ * instance) included: built by the platform, by MetaKit, or by Effect's
+ * build of the class a place declares, whose own constructor may return a
+ * proxy (never `made`, so checked again at every step). A later copy reads
+ * one again and gives it back as it is where every part reads the same, so
+ * a step that changes nothing gives back the state a step gave.
  */
 export const ours = marks() // state: grows as copies are made; each dies with its value
 
@@ -100,6 +91,22 @@ export const priorAt = (earlier: unknown, key: PropertyKey): unknown => {
   } catch {
     return undefined
   }
+}
+
+/**
+ * What `earlier` holds at its own data property `key`, where a copy made
+ * `earlier` (so reading it runs no caller's code); undefined otherwise. A
+ * check reads what a place held before the step only for a shortcut, and
+ * only through this, so no trap of a state the caller built runs after the
+ * copy is made.
+ */
+export const oursAt = (earlier: unknown, key: PropertyKey): unknown =>
+  isObject(earlier) && ours.has(earlier) ? priorAt(earlier, key) : undefined
+
+/** An object whose prototype is `Object.prototype` or none, as decoded form holds a struct. */
+export const isPlainRecord = (value: object): boolean => {
+  const proto: unknown = protoOf(value)
+  return proto === objectProto || proto === null
 }
 
 /** An array whose prototype is `Array.prototype`, as decoded form holds a list. */
@@ -388,12 +395,11 @@ const paramsProto: object | undefined = ParamsOf?.prototype
 const paramsText: Function | undefined = ParamsOf?.prototype.toString
 
 /**
- * A built-in a state may hold, of exactly its platform prototype, rebuilt
- * from what was read of it once by the platform's own functions (captured
- * at load), which read its internal slots; refused otherwise. One a copy
- * made, with nothing of its own beside what its kind holds, is read again
- * and given back as it is where every part reads the same: never trusted,
- * since its own methods (and its prototype) can change it.
+ * A built-in of exactly its platform prototype, rebuilt from what the
+ * platform's own functions read of its internal slots; refused otherwise.
+ * One a copy made, holding nothing of its own beside its kind's, is read
+ * again and given back as it is where every part reads the same: its own
+ * methods can change it, so it is never trusted.
  */
 const builtinCopy = <G, S>(
   side: Guide<G, S>,

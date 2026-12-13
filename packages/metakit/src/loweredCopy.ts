@@ -15,7 +15,7 @@ import { holds, listPlaces } from './loweredRules.js'
 import { buildTable, isTable, readerOf, type TableReader } from './loweredTable.js'
 import { type ListCheck, tableRead } from './loweredWrittenTable.js'
 import type { KeyedTable } from './keyedTable.js'
-import { append } from './platform.js'
+import { append, asText, descriptorOf, filter, find, hasOwn, map, ownKeys } from './platform.js'
 import {
   type Copy,
   copyOf,
@@ -71,25 +71,31 @@ const flat = (checks: ReadonlyArray<PortableCheck | undefined>): Checks => {
   const visit = (check: PortableCheck | undefined): void => {
     if (check === undefined) return
     const { members } = partsOf(check)
-    if (members === undefined) out.push(check)
-    else members.forEach(visit)
+    if (members === undefined) append(out, check)
+    else for (let at = 0; at < members.length; at++) visit(members[at])
   }
-  checks.forEach(visit)
+  for (let at = 0; at < checks.length; at++) visit(checks[at])
   return out
 }
 
-const structs = (checks: Checks): ReadonlyArray<StructCheck> =>
-  checks.flatMap(each => {
-    const { struct } = partsOf(each)
-    return struct === undefined ? [] : [struct]
-  })
+const structs = (checks: Checks): ReadonlyArray<StructCheck> => {
+  const out: Array<StructCheck> = []
+  for (let at = 0; at < checks.length; at++) {
+    const { struct } = partsOf(checks[at]!)
+    if (struct !== undefined) append(out, struct)
+  }
+  return out
+}
 
 /** The plain lists (not keyed) among `checks`, or the keyed ones. */
-const lists = (checks: Checks, keyed: boolean): ReadonlyArray<ListCheck> =>
-  checks.flatMap(each => {
-    const { list } = partsOf(each)
-    return list === undefined || (list.keyed !== undefined) !== keyed ? [] : [list]
-  })
+const lists = (checks: Checks, keyed: boolean): ReadonlyArray<ListCheck> => {
+  const out: Array<ListCheck> = []
+  for (let at = 0; at < checks.length; at++) {
+    const { list } = partsOf(checks[at]!)
+    if (list !== undefined && (list.keyed !== undefined) === keyed) append(out, list)
+  }
+  return out
+}
 
 const field = (name: string | symbol): Segment => ({ _tag: 'Field', name })
 const key = (at: unknown): Segment => ({ _tag: 'Key', key: at })
@@ -102,8 +108,8 @@ const isEffectOption = (value: object): boolean => '~effect/Option' in value
 
 /** What a `Some` holds, where its only own property is its data `value`, as the Effect side reads one. */
 const heldBy = (value: object): { readonly value: unknown } | undefined => {
-  const keys = Reflect.ownKeys(value)
-  const descriptor = Object.getOwnPropertyDescriptor(value, 'value')
+  const keys = ownKeys(value)
+  const descriptor = descriptorOf(value, 'value')
   return keys.length === 1 && descriptor !== undefined && 'value' in descriptor
     ? { value: descriptor.value }
     : undefined
@@ -114,15 +120,16 @@ const loweredGuide: Guide<Checks, Segment> = {
     const parts: Array<PortableCheck> = []
     let declared = false
     let option = false
-    for (const check of checks) {
-      const { struct, option: held } = partsOf(check)
-      const found = struct?.fields.find(each => each.name === name)
+    for (let at = 0; at < checks.length; at++) {
+      const { struct, option: held } = partsOf(checks[at]!)
+      const found =
+        struct === undefined ? undefined : find(struct.fields, each => each.name === name)
       if (found !== undefined) {
-        parts.push(found.check)
+        append(parts, found.check)
         declared = true
       }
       if (held !== undefined && name === 'value') {
-        parts.push(held)
+        append(parts, held)
         option = true
       }
     }
@@ -131,9 +138,11 @@ const loweredGuide: Guide<Checks, Segment> = {
     return { guide: flat(parts), segment }
   },
   inherited: (checks, copy) => {
-    for (const check of structs(checks)) {
-      const unowned = check.fields.find(
-        each => !Object.hasOwn(copy, each.name) && holds(copy, each.name),
+    const all = structs(checks)
+    for (let at = 0; at < all.length; at++) {
+      const unowned = find(
+        all[at]!.fields,
+        each => !hasOwn(copy, each.name) && holds(copy, each.name),
       )
       if (unowned !== undefined) return field(unowned.name)
     }
@@ -141,11 +150,12 @@ const loweredGuide: Guide<Checks, Segment> = {
   },
   index: (checks, at, length) =>
     flat(
-      lists(checks, false)
-        .filter(list => at < list.elements.length || list.rest.length > 0)
-        .map(list => listPlaces(list.elements, list.rest, length).at(at).check),
+      map(
+        filter(lists(checks, false), list => at < list.elements.length || list.rest.length > 0),
+        list => listPlaces(list.elements, list.rest, length).at(at).check,
+      ),
     ),
-  element: checks => flat(checks.map(check => partsOf(check).element)),
+  element: checks => flat(map(checks, check => partsOf(check).element)),
   entry: () => [NONE, NONE],
   kind: (checks, value, _proto, earlier, copy, state) => {
     if (isTable(value)) return tableCopy(checks, value, earlier, copy, state)
@@ -177,7 +187,7 @@ const tableCopy = (
   copy: Copy<Checks>,
   state: Copying,
 ): unknown => {
-  const rowGuide = flat(lists(checks, true).map(list => list.rest[0]))
+  const rowGuide = flat(map(lists(checks, true), list => list.rest[0]))
   const reader = readerOf(value)
   if (reader !== undefined) {
     if (isObject(earlier) && isTable(earlier) && readerOf(earlier) !== undefined) {
@@ -224,7 +234,9 @@ const sinceCopy = (
 ): Stop<Segment> | { readonly table: KeyedTable; readonly deep: boolean } | undefined => {
   let out = table
   let deep = true
-  for (const [stored, row] of fresh) {
+  for (let at = 0; at < fresh.length; at++) {
+    const stored = fresh[at]![0]
+    const row = fresh[at]![1]
     const part = copy(guide, row, undefined)
     if (part instanceof Stop) return part.under(key(stored))
     const read =
@@ -249,12 +261,11 @@ const rowsCopy = (
   const out: Array<unknown> = []
   let deep = true
   let same = true
-  for (const row of rows) {
+  for (let at = 0; at < rows.length; at++) {
+    const row = rows[at]
     const part = copy(guide, row, undefined)
     if (part instanceof Stop) {
-      const stored = isObject(row)
-        ? Object.getOwnPropertyDescriptor(row, String(keyField))?.value
-        : undefined
+      const stored = isObject(row) ? descriptorOf(row, asText(keyField))?.value : undefined
       return part.under(key(stored))
     }
     append(out, part)

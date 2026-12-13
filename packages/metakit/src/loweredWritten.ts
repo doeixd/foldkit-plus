@@ -18,10 +18,16 @@
  * here is one the oracle makes. It imports nothing of Effect.
  */
 import { copyChecked } from './loweredCopy.js'
-import { startsWith, storedPlace } from './loweredPlaces.js'
+import {
+  earlierAt,
+  ownedAt,
+  plainOption,
+  putOwned,
+  startsWith,
+  storedPlace,
+} from './loweredPlaces.js'
 import { holds, isDataField, listPlaces, obeys } from './loweredRules.js'
-import { isPlain, type Origin, type Segment, type Why } from './loweredBase.js'
-import { put } from './loweredStep.js'
+import type { Origin, Segment, Why } from './loweredBase.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {
   freshRows,
@@ -31,20 +37,37 @@ import {
   type ListCheck,
   listOf,
   tableRead,
-  tableRow,
 } from './loweredWrittenTable.js'
 import {
   copying,
   type Copying,
   isObject,
   isPlainArray,
+  isPlainRecord,
   isScalar,
   made,
-  priorAt,
+  oursAt,
   standsAsGiven,
   Stop,
 } from './stateCopy.js'
-import { facts, type Marks, marks } from './platform.js'
+import {
+  concat,
+  every,
+  facts,
+  find,
+  hasOwn,
+  isArray,
+  isOf,
+  map,
+  type Marks,
+  marks,
+  ownKeys,
+  prepend,
+  same,
+  setItems,
+  setProto,
+  some,
+} from './platform.js'
 import type { PortableCheck } from './valueCheck.js'
 
 type Found = ReadonlyArray<Segment> | undefined
@@ -60,20 +83,7 @@ const key = (row: unknown, keyField: string): Segment => ({
 })
 
 const below = (segment: Segment, found: Found): Found =>
-  found === undefined ? undefined : [segment, ...found]
-
-/**
- * A page's plain `Option` (`{ _tag: 'None' }` or `{ _tag: 'Some', value }`)
- * as what it holds: the value of a some, null for a none; undefined for any
- * other value.
- */
-const plainOption = (value: unknown): { readonly held: unknown } | undefined => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-  // tag-check: open — a page's plain Option comes off the wire, its tag text compared with the two its encoding writes
-  const tag: unknown = Reflect.get(value, '_tag')
-  if (tag === 'None') return { held: null }
-  return tag === 'Some' && 'value' in value ? { held: Reflect.get(value, 'value') } : undefined
-}
+  found === undefined ? undefined : prepend(segment, found)
 
 /** The segment a list's item at `at` is found by: its position, or a keyed row's key. */
 const itemSegment = (check: ListCheck, rows: ReadonlyArray<unknown>, at: number): Segment =>
@@ -85,19 +95,20 @@ const issueAt = (check: PortableCheck, value: unknown): Found => {
     case 'Anything':
       return undefined
     case 'Literals':
-      return check.values.some(each => each === value) ? undefined : []
+      return some(check.values, each => each === value) ? undefined : []
     case 'Number':
-      return typeof value === 'number' && check.rules.every(rule => obeys(rule, value))
+      return typeof value === 'number' && every(check.rules, rule => obeys(rule, value))
         ? undefined
         : []
     case 'Text':
-      return typeof value === 'string' && check.rules.every(rule => obeys(rule, value))
+      return typeof value === 'string' && every(check.rules, rule => obeys(rule, value))
         ? undefined
         : []
     case 'Struct': {
       if (check.fields.length === 0) return value === null || value === undefined ? [] : undefined
-      if (typeof value !== 'object' || value === null || Array.isArray(value)) return []
-      for (const each of check.fields) {
+      if (typeof value !== 'object' || value === null || isArray(value)) return []
+      for (let at = 0; at < check.fields.length; at++) {
+        const each = check.fields[at]!
         if (!holds(value, each.name)) {
           if (each.optional) continue
           return [field(each.name)]
@@ -130,10 +141,10 @@ const issueAt = (check: PortableCheck, value: unknown): Found => {
       ) {
         return []
       }
-      return check.rules.every(rule => obeys(rule, rows)) ? undefined : []
+      return every(check.rules, rule => obeys(rule, rows)) ? undefined : []
     }
     case 'Union':
-      return check.members.some(member => issueAt(member, value) === undefined) ? undefined : []
+      return some(check.members, member => issueAt(member, value) === undefined) ? undefined : []
     case 'Option': {
       const option = plainOption(value)
       if (option === undefined) return []
@@ -143,8 +154,10 @@ const issueAt = (check: PortableCheck, value: unknown): Found => {
     }
     case 'Set': {
       // Effect parses a set's elements as a list under the synthetic key `values`, no stored step.
-      if (!(value instanceof Set)) return []
-      for (const element of value) if (issueAt(check.element, element) !== undefined) return []
+      if (!isOf(value, setProto)) return []
+      const elements = setItems(value)
+      for (let at = 0; at < elements.length; at++)
+        if (issueAt(check.element, elements[at]) !== undefined) return []
       return undefined
     }
     case 'Tested':
@@ -157,17 +170,20 @@ const issueAt = (check: PortableCheck, value: unknown): Found => {
 const formAt = (check: PortableCheck, value: unknown): Found => {
   switch (check._tag) {
     case 'Struct': {
-      if (typeof value !== 'object' || value === null || !isPlain(value)) return []
-      for (const each of check.fields) {
-        if (!Object.hasOwn(value, each.name)) continue
+      if (typeof value !== 'object' || value === null || !isPlainRecord(value)) return []
+      for (let at = 0; at < check.fields.length; at++) {
+        const each = check.fields[at]!
+        if (!hasOwn(value, each.name)) continue
         if (!isDataField(value, each.name)) return [field(each.name)]
         const found = formAt(each.check, (value as Record<string, unknown>)[each.name])
         if (found !== undefined) return below(field(each.name), found)
       }
-      for (const own of Reflect.ownKeys(value)) {
+      const keys = ownKeys(value)
+      for (let at = 0; at < keys.length; at++) {
+        const own = keys[at]!
         if (isDataField(value, own)) continue
         return [
-          typeof own === 'string' && check.fields.some(each => each.name === own)
+          typeof own === 'string' && some(check.fields, each => each.name === own)
             ? field(own)
             : { _tag: 'Key', key: own },
         ]
@@ -176,18 +192,18 @@ const formAt = (check: PortableCheck, value: unknown): Found => {
     }
     case 'List': {
       const rows = listOf(check, value)?.rows ?? []
-      if (check.keyed === undefined && Object.getPrototypeOf(value) !== Array.prototype) return []
+      if (check.keyed === undefined && !isPlainArray(value)) return []
       const places = listPlaces(check.elements, check.rest, rows.length)
       for (let at = 0; at < rows.length; at++) {
         const segment = itemSegment(check, rows, at)
-        if (check.keyed === undefined && !isDataField(rows, String(at))) return [segment]
+        if (check.keyed === undefined && !isDataField(rows, `${at}`)) return [segment]
         const found = formAt(places.at(at).check, rows[at])
         if (found !== undefined) return below(segment, found)
       }
       return undefined
     }
     case 'Union': {
-      const member = check.members.find(each => issueAt(each, value) === undefined)
+      const member = find(check.members, each => issueAt(each, value) === undefined)
       return member === undefined ? [] : formAt(member, value)
     }
     case 'Option': {
@@ -198,12 +214,11 @@ const formAt = (check: PortableCheck, value: unknown): Found => {
     }
     case 'Set': {
       // Its elements in insertion order, by position, as the oracle walks them.
-      if (!(value instanceof Set)) return []
-      let at = 0
-      for (const element of value) {
-        const found = formAt(check.element, element)
+      if (!isOf(value, setProto)) return []
+      const elements = setItems(value)
+      for (let at = 0; at < elements.length; at++) {
+        const found = formAt(check.element, elements[at])
         if (found !== undefined) return below(index(at), found)
-        at++
       }
       return undefined
     }
@@ -296,21 +311,22 @@ const structPasses = (
   was: () => object | undefined,
   value: object,
 ): boolean | undefined => {
-  if (check.fields.length === 0 || !isPlain(value)) return undefined
+  if (check.fields.length === 0 || !isPlainRecord(value)) return undefined
   const record = value as Record<string, unknown>
   const prior = was() as Record<string, unknown> | undefined
-  for (const each of check.fields) {
-    if (!Object.hasOwn(value, each.name)) return undefined
+  for (let at = 0; at < check.fields.length; at++) {
+    const each = check.fields[at]!
+    if (!hasOwn(value, each.name)) return undefined
     const item = record[each.name]
     if (
       prior !== undefined &&
       isScalar(item) &&
-      Object.hasOwn(prior, each.name) &&
-      Object.is(prior[each.name], item)
+      hasOwn(prior, each.name) &&
+      same(prior[each.name], item)
     ) {
       continue
     }
-    const before = prior === undefined ? priorAt(earlier, each.name) : prior[each.name]
+    const before = prior === undefined ? oursAt(earlier, each.name) : prior[each.name]
     if (!passes(each.check, before, item)) return false
   }
   return true
@@ -333,8 +349,8 @@ const listPasses = (
   const prior = isPlainArray(known) && known.length === value.length ? known : undefined
   for (let at = 0; at < value.length; at++) {
     const item = value[at]
-    if (prior !== undefined && isScalar(item) && Object.is(prior[at], item)) continue
-    const before = prior === undefined ? priorAt(known ?? earlier, String(at)) : prior[at]
+    if (prior !== undefined && isScalar(item) && same(prior[at], item)) continue
+    const before = prior === undefined ? oursAt(known ?? earlier, `${at}`) : prior[at]
     if (!passes(places.at(at).check, before, item)) return false
   }
   return true
@@ -364,56 +380,11 @@ const rowsPass = (
     prior === undefined || !isTable(prior) || readerOf(prior) === undefined
       ? undefined
       : freshRows(keyOf, vouched, prior)
-  if (fresh !== undefined) return fresh.every(row => dataAt(check.rest[0]!, row) === undefined)
+  if (fresh !== undefined) return every(fresh, row => dataAt(check.rest[0]!, row) === undefined)
   const whole = dataAt(check, value) === undefined
   // A table whose index does not find each row by the key read from it is never trusted for its keys.
   if (whole && !keysHeld(keyOf, vouched)) keysUntrusted.add(value)
   return whole
-}
-
-/**
- * The value held at `at` under `state`, read as a lifted child reads its
- * state, through a plain `Option`'s value; undefined where no value is there
- * (absent, null or none), which owes nothing. The root always holds `state`.
- */
-const ownedAt = (
-  at: ReadonlyArray<string>,
-  state: unknown,
-): { readonly value: unknown } | undefined => {
-  if (at.length === 0) return { value: state }
-  let current = state
-  for (const segment of at) {
-    const option = plainOption(current)
-    if (option !== undefined) current = option.held
-    if (current === null || typeof current !== 'object') return undefined
-    current = isTable(current)
-      ? tableRow(current, segment)
-      : (current as Record<string, unknown>)[segment]
-  }
-  const option = plainOption(current)
-  if (option !== undefined) current = option.held
-  return current === null || current === undefined ? undefined : { value: current }
-}
-
-/** What `at` held before the step, read only for a shortcut: undefined where nothing is there or a read throws. */
-const earlierAt = (at: ReadonlyArray<string>, before: unknown): unknown => {
-  try {
-    return ownedAt(at, before)?.value
-  } catch {
-    return undefined
-  }
-}
-
-/** `state` with `value` at the place `ownedAt` reads at `at`: through a plain `Option` on the way, kept one. */
-const putOwned = (at: ReadonlyArray<string>, state: unknown, value: unknown): unknown => {
-  const option = plainOption(state)
-  if (option !== undefined) {
-    return option.held === null ? state : { _tag: 'Some', value: putOwned(at, option.held, value) }
-  }
-  const [head, ...rest] = at
-  if (head === undefined) return value
-  const child = isTable(state) ? tableRow(state, head) : priorAt(state, head)
-  return put(state, [head], putOwned(rest, child, value))
 }
 
 /** What a lowered step's checks of its next state give: the copy they checked, which is the state, or why it is refused. */
@@ -423,20 +394,15 @@ export type Written =
 
 /**
  * The checks of the state a lowered step's writes left: each Schema it keeps
- * (`owners`, each a check and the place it is kept at, the root first) is
- * checked on a copy of the value at its place, and the copy put there; the
- * first whose check fails refuses the state as `Invalid` at the stored
- * place (or `Unreadable`, where the place holds a value no copy rebuilds),
- * its `origin` the first of `targets` (the step's writes, as listed) that
- * reaches it, else the first inside the Schema's place, else the selection
- * of that place. A place that holds no value owes nothing. `before` is the
- * state the step began from: where a place held a value MetaKit made and
- * knows to pass, only what the step changed is copied and read. A later
- * owner inside an earlier one's place checks that copy as it is. A `state`
- * that is `before` itself (no write changed anything) is given back as it
- * is, as `Transition.step` gives it: checked by no one where the page built
- * it or nothing can change it, checked again where it holds a part a copy
- * made that can change in place (a `Set`).
+ * (`owners`, each a check and its place, the root first) checks a copy of
+ * the value at its place, and the copy is put there. The first that fails
+ * refuses the state as `Invalid` at the stored place (`Unreadable` where it
+ * holds a value no copy rebuilds), its `origin` the first of `targets` that
+ * reaches it, else the first inside the Schema's place, else that place's
+ * selection. A place holding no value owes nothing. Where a place held,
+ * `before` the step, a value MetaKit made and knows to pass, only what the
+ * step changed is read. A `state` that is `before` itself is handed back
+ * as `Transition.step` hands it (`standsAsGiven`).
  */
 export const written = (
   owners: ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>,
@@ -446,34 +412,33 @@ export const written = (
 ): Written => {
   // A step whose writes changed nothing makes no state: it hands back the one it was given,
   // checked again where a part a copy made may have changed in place since.
-  if (before !== undefined && Object.is(state, before) && standsAsGiven(state))
+  if (before !== undefined && same(state, before) && standsAsGiven(state))
     return { ok: true, state }
   const copies: Copying = copying()
   let next = state
-  for (const [check, owned] of owners) {
+  for (let each = 0; each < owners.length; each++) {
+    const check = owners[each]![0]
+    const owned = owners[each]![1]
     const held = ownedAt(owned, next)
     if (held === undefined) continue
-    const copy = copyChecked(check, held.value, earlierAt(owned, before), copies)
+    const earlier = earlierAt(owned, before)
+    const copy = copyChecked(check, held.value, earlier, copies)
     const failed =
-      copy instanceof Stop
-        ? copy
-        : passes(check, earlierAt(owned, before), copy)
-          ? undefined
-          : dataAt(check, copy)
+      copy instanceof Stop ? copy : passes(check, earlier, copy) ? undefined : dataAt(check, copy)
     if (failed !== undefined) {
       const place = storedPlace(next, owned)
-      const at = [...place, ...(failed instanceof Stop ? failed.at : failed)]
+      const at = concat(place, failed instanceof Stop ? failed.at : failed)
       if (failed instanceof Stop && failed.kind !== undefined) {
         return { ok: false, why: { _tag: 'Unreadable', stage: 'Written', at, kind: failed.kind } }
       }
-      const stored = targets.map(target => [target, storedPlace(next, target)] as const)
+      const stored = map(targets, target => ({ target, path: storedPlace(next, target) }))
       const reaching =
-        stored.find(([, path]) => startsWith(at, path) || startsWith(path, at)) ??
-        stored.find(([, path]) => startsWith(path, place))
+        find(stored, ({ path }) => startsWith(at, path) || startsWith(path, at)) ??
+        find(stored, ({ path }) => startsWith(path, place))
       const origin: Origin =
         reaching === undefined
           ? { _tag: 'Selection', place }
-          : { _tag: 'Write', target: reaching[0] }
+          : { _tag: 'Write', target: reaching.target }
       return { ok: false, why: { _tag: 'Invalid', origin, at } }
     }
     // A place no earlier owner copied (no Schema binds the root): its copy is put there.

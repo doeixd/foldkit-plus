@@ -450,5 +450,5 @@ export const keys = <Row, K extends string, Q>(
 /** The rows of `list` in order. */
 export const toArray = <Row>(list: Keyed<Row>): ReadonlyArray<Row> => list.toArray()
 
-// A check copies a keyed list by its module's own reading of it.
-kindCopiers.set(Keyed.prototype, keyedCopyBy({ isKeyed, keyedFromRows, rowKey }))
+// A check copies a keyed list by its module's own reading of it, and calls its methods, which no holder may replace.
+kindCopiers.set(Object.freeze(Keyed.prototype), keyedCopyBy({ isKeyed, keyedFromRows, rowKey }))

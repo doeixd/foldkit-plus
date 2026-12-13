@@ -127,6 +127,8 @@ export const vouchIfMade = (table: KeyedTable, reader: TableReader = tableReader
   }
 }
 
+let sealed = false // state: set once the first table freezes the class's prototype
+
 /**
  * A list whose rows are found by the field `K`, held as a table: see the
  * module's documentation. Its JSON is its rows. `Keyed`, the interpreter's
@@ -147,6 +149,8 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
     /** The key's codec is carried by a structured declaration. */
     readonly structured?: import('./keySelection.js').StructuredKey,
   ) {
+    // Its methods are the table module's own: no holder of a table may replace one a check calls.
+    if (!sealed) sealed = Object.isFrozen(Object.freeze(KeyedTable.prototype))
     // A subclass (`Keyed`) freezes itself once its own fields are set, and vouches then.
     if (new.target === KeyedTable) {
       Object.freeze(this)
