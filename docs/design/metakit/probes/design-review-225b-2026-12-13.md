@@ -54,3 +54,18 @@ H1 also put an invalid state in the memo and changed the refusal order (an `Unav
 - **H5.** `rowsSince` is the module's function, reached through the declaration's record, and answers only between `Keyed` values it vouches for by identity (a proxy is not one); a `Keyed` is frozen when made. `HeldList` and `Keyed` carry no `rowsSince`. Test: "H5: a list is compared by its module".
 - **M1.** The read of the place before the step is guarded too. Test: "M1: what the place held before the step is read only for a shortcut".
 - **M2.** Recorded in the decision row. **M3.** `WrittenStage.refusal`'s new parameter is a published change, in the changelog.
+
+## Round 3, after `60c890335` (the builder's adversarial review on Codex's probes)
+
+Codex's third run wrote nine probes in `packages/metakit/.r225b3/` and was then stopped by its provider ("flagged for possible cybersecurity risk") before it reported. The builder ran every probe and reviewed the rest adversarially. **Verdict: five Highs, all fixed; one case put outside the domain.**
+
+- **H1. `setAt` at an index the list holds no row at corrupted the list** (`positions.ts`, `replace.ts`): `-1`, `0.5`, `NaN`, `Infinity`, or any index of an empty list, rewrote some other entry, giving a list whose index and rows disagree (an empty list holding a row; a row held by another's key), which the oracle took and a later insert made a duplicate of. A defect of `Keyed` itself: `setAt` now returns the list unchanged at an index it holds no row at.
+- **H2. `move` to `NaN` or a fraction corrupted the list** (`replace.ts`): the list held one row twice. `move` to `NaN` now returns the list, and a fraction moves to its whole part.
+- **H3. A structured key built by hand may read fields it does not name** (`structured.ts`): a `KeySelector` whose `rowKey` read an undeclared `alias` keyed rows the parse keys otherwise. `Key.by` records the keys it makes (`madeByKeyBy`), and `Arr.keyed` records its declaration for `Rows` only under a simple key or one of those.
+- **H4. A Schema node's arrays may iterate otherwise than they index** (`signatures.ts`): a hand-made `Objects` or `Arrays` with a custom iterator read its fields or rest part one way in the plan and another in Effect's parser. The plan's fields and `positionAst` read by index, as the parser does.
+- **H5. A row whose `in` throws made `Keyed.make` throw** (`presence.ts`), where it did not before: the vouching read now treats a throw as "not vouched for".
+- **Outside the domain: a row changed in place after a list holds it** (`lifetime.ts`). A row whose key field is changed after `Keyed.make` leaves the list holding it by its old key; the oracle reads its new key, and an insert makes a duplicate. The list itself is already wrong then (`Keyed.get` misses the row), so L0 is restated: nothing a state reaches may change after it is made, a row a keyed list holds included.
+- **A further finding of the builder's, on cost: a step from a copy of a state** (the keyed gate's `SetStockQty` steps from `{ inventory }`, a new root each time) checked the whole copy every step, since the memo knew only the root. The check of the state before the step now reads it from what the memo knows, part by part (a struct through its fields, a list through its positions), checking whole only a node that does not split or whose parts are not all there; each object it shows to pass is remembered. It is held to the same lemmas (L1, L2) with every declared field present both ways.
+
+`order.ts` and `trees.ts` (3,002 tree comparisons) agree with the oracle after these fixes. Tests: "the design review's third round" in `test/written-incremental.test.ts`; mutations added for each fix.
+
