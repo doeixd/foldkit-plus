@@ -229,7 +229,8 @@ const ceilings: Record<string, number> = {
   // 56,615 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partial`,
   // `ops/partialRows`, `ops/residualize`, `ops/judge`, `interpreterBackend` `rewritePolicy`).
   // 60,222 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`), `ops/factQuery` (`50f1ded1a`), and expr3 fixes (`a72d5d4d5`, `35c0d0e61`).
-  './interpreter': 62100,
+  // 62,102 on 2026-12-12: the judge reads a partly known keyed list, the refusal of one in evaluation (W12 item 42 (e)).
+  './interpreter': 62150,
   // 17,119 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's
   // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
   // Effect 4.2: 15,138.
@@ -604,7 +605,8 @@ test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(su
 // of rows holds it keyed (W12 item 44).
 // 36,465 on 2026-12-06, plus 3%: `cdd8bb7d1` (`variantWrite` union-field checks) and expr core fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
 // 39,880 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`: `writeHolds`/`writeHoldsOf` in `transitionAssemble`, minus `writeHoldsCodec`).
-const coldStepCeiling = 41_100
+// 2026-12-12: +23 for the refusal of a list the environment holds in part (`ops/eval`, W12 item 42 (e)).
+const coldStepCeiling = 41_150
 // Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
 // gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
 // 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
@@ -1139,7 +1141,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     // 26,020 / 34,064 later on 2026-12-05, plus 2%: the step calls the hold a keyed list's
     // declaration carries, so it keeps no `writeHolds` (W12 item 44).
     // 2026-12-07: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
-    ceilings: { rolldown: 31_000, esbuild: 40_000 },
+    // 2026-12-12: +13 in Rolldown, the refusal of a list held in part (`ops/eval`, W12 item 42 (e)).
+    ceilings: { rolldown: 31_100, esbuild: 40_000 },
   },
   // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
   // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
@@ -1183,7 +1186,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 36,770 / 47,729 on 2026-12-07 (Brotli 11,670 / 15,225), plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
     // 37,781 / 48,795 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     // 38,645 in Rolldown on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
-    ceilings: { rolldown: 39_400, esbuild: 49_800 },
+    // 2026-12-12: +71 in esbuild, the refusal of a list held in part (`ops/eval`, W12 item 42 (e)).
+    ceilings: { rolldown: 39_400, esbuild: 49_900 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -1221,7 +1225,8 @@ console.log(step(Increment, { count: 0 }, {}))`,
     // 35,208 / 46,100 on 2026-12-07 (Brotli 11,289 / 14,902), plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText`) and `writeHoldRun` (isolated from `writeHolds`/`writeHoldsOf`).
     // 36,219 / 47,166 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     // 37,083 in Rolldown on 2026-12-11, plus 2%: compile-passes item D: the step walks one kernel order of its stages (`writeStepOrder`, `writeStepChecks`).
-    ceilings: { rolldown: 37_800, esbuild: 48_150 },
+    // 2026-12-12: +92 in esbuild, the refusal of a list held in part (`ops/eval`, W12 item 42 (e)).
+    ceilings: { rolldown: 37_800, esbuild: 48_250 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
   // holds the printed step and the runtime functions it calls, and no Effect.

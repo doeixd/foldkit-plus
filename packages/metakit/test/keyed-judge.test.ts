@@ -8,9 +8,9 @@
  * every completion of the rows the list lacks.
  * `pnpm mutate packages/metakit/test/keyed-judge.mutations.ts`
  */
-import { Option, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Node, Num, Ord, Path } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { evalNode, Settled, settleNode } from '@doeixd/metakit/build'
 import * as Keyed from '@doeixd/metakit/keyed'
 
@@ -201,6 +201,57 @@ describe('the judge over a partly known keyed list', () => {
     const first = Node.Path({ segments: ['lines', '0', 'qty'], ast: Option.none() })
     expect(Settled.$is('Open')(settle(first, 'a', Keyed.partial(Lines, lines)))).toBe(true)
     expect(settle(first, 'a', Keyed.make(Lines, lines))).toEqual(Settled.Known({ value: 2 }))
+  })
+
+  it('evaluates any list op over a partial list as a refusal or as every completion does', () => {
+    const ops: Record<string, Node.Node> = {
+      ...Object.fromEntries(Object.entries(folds).map(([name, { node }]) => [name, node])),
+      'keep, not pinned': Arr.keep($.lines, row => row.on).node,
+      'keep, pinned': Arr.keep($.lines, pinned).node,
+      isEmpty: Arr.isEmpty($.lines).node,
+      at: Arr.at($.lines, 0).node,
+      with: Arr.with($.lines, 0, { id: 'a', qty: 1, on: true }).node,
+      byKey: Arr.byKey($.lines, $.input.id).node,
+      'row by index': Node.Path({ segments: ['lines', '0', 'qty'], ast: Option.none() }),
+      'the list': Node.Path({ segments: ['lines'], ast: Option.none() }),
+    }
+    let refused = 0
+    for (let seed = 1; seed <= 60; seed++) {
+      const { known, input, completion } = draws(seed)
+      for (const [name, node] of Object.entries(ops)) {
+        const value = seen(evalNode(node, { lines: Keyed.partial(Lines, known), input }))
+        if (
+          Node.isRefusal(value) ||
+          (typeof value === 'object' && value !== null && 'refused' in value)
+        ) {
+          refused++
+          continue
+        }
+        for (let completed = 0; completed < 8; completed++) {
+          const rows = completion()
+          expect(value, `${name}, seed ${seed}, ${JSON.stringify(rows)}`).toEqual(
+            seen(evalNode(node, { lines: Keyed.make(Lines, rows), input })),
+          )
+        }
+      }
+    }
+    expect(refused).toBeGreaterThan(60 * Object.keys(ops).length * 0.9)
+  })
+
+  it('is no value of the list Schema, so no state holds one', () => {
+    const partial = Keyed.partial(Lines, lines)
+    expect(Schema.is(Lines)(partial)).toBe(false)
+    expect(Schema.is(Lines)(Keyed.make(Lines, lines))).toBe(true)
+    expect(() => Schema.decodeUnknownSync(Schema.toType(Lines))(partial)).toThrow()
+    const State = Schema.Struct({ lines: Lines })
+    const install = Transition.make({
+      state: State,
+      input: Schema.Struct({ lines: Lines }),
+      apply: ({ state, input }) => [Transition.set(state.lines, input.lines)],
+    })
+    const stepped = Transition.step(install, { lines: Keyed.empty(Lines) }, { lines: partial })
+    // Refused, or what is installed is a whole list: never the partial one.
+    if (Result.isSuccess(stepped)) expect(Result.getOrThrow(stepped).state.lines.whole).toBe(true)
   })
 
   it('refuses a pinned evaluation over a partial list, whose row may be one it lacks', () => {

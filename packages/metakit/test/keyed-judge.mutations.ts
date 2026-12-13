@@ -3,6 +3,8 @@ const partialRows = '../src/ops/partialRows.ts'
 const partial = '../src/ops/partial.ts'
 const rows = '../src/ops/rows.ts'
 const folds = '../src/ops/folds.ts'
+const evaluate = '../src/ops/eval.ts'
+const declaration = '../src/ops/arrKeyed.ts'
 
 const test = 'packages/metakit/test/keyed-judge.test.ts'
 
@@ -65,28 +67,6 @@ export default [
       'every probe of the pin tests the key field; a pin of another field is not constructible with `Arr.keyed`',
   },
   {
-    name: 'a partial list is read by evaluation as the whole list',
-    edits: [
-      {
-        file: rows,
-        find: '!isHeldList(unwrapped) || unwrapped.whole',
-        replace: 'true',
-      },
-    ],
-    tests: [test],
-  },
-  {
-    name: 'evaluation probes a partial list by its pin',
-    edits: [
-      {
-        file: folds,
-        find: 'if (isHeldList(source) && source.whole) {',
-        replace: 'if (isHeldList(source)) {',
-      },
-    ],
-    tests: [test],
-  },
-  {
     name: 'a partial list is a known value where it is read whole',
     edits: [
       {
@@ -106,6 +86,33 @@ export default [
         replace: '',
       },
     ],
+    tests: [test],
+  },
+  {
+    name: 'evaluation reads a partial list as the list it is read as',
+    edits: [
+      {
+        file: evaluate,
+        find: 'return isHeldList(current) && !current.whole ? partialList() : readHeld(current)',
+        replace: 'return readHeld(current)',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'evaluation indexes a partial list',
+    edits: [
+      {
+        file: evaluate,
+        find: 'return value.whole ? Option.getOrNull(rowAtSegment(value, segment)) : partialList()',
+        replace: 'return Option.getOrNull(rowAtSegment(value, segment))',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'the list Schema admits a partial list',
+    edits: [{ file: declaration, find: '!input.whole ||', replace: '' }],
     tests: [test],
   },
 ] as const

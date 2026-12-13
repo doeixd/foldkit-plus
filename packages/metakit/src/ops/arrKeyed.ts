@@ -316,7 +316,12 @@ export function keyed<S extends Schema.Top>(
     ([rowCodec]) => {
       const rows = Schema.Array(rowCodec)
       return (input, ast, options) => {
-        if (!isKeyed(input) || input.keyField !== key || !input.structured !== !structured) {
+        if (
+          !isKeyed(input) ||
+          !input.whole ||
+          input.keyField !== key ||
+          !input.structured !== !structured
+        ) {
           return Effect.fail(new SchemaIssue.InvalidType(ast, Option.some(input), options))
         }
         const held = input.toArray()

@@ -21,10 +21,16 @@ export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) 
 export const valueOf = (value: unknown): unknown =>
   value === undefined ? null : normalizeRead(value)
 
+/** Reading a list the environment holds in part as the list: its size, order and indices are not the list's. Every evaluation of a list reads it through a path, so this is the one place that refuses it. */
+const partialList = (): Node.Refusal =>
+  new Node.Refusal({ reason: 'unsupported', at: 'path', detail: 'a list held in part' })
+
 /** One step of a path read: a held list's row by index, else an own property; null where absent. */
 export const readSegment = (current: unknown, segment: string): unknown => {
   const value = readable(current)
-  if (isHeldList(value)) return Option.getOrNull(rowAtSegment(value, segment))
+  if (isHeldList(value)) {
+    return value.whole ? Option.getOrNull(rowAtSegment(value, segment)) : partialList()
+  }
   if (
     value === null ||
     value === undefined ||
@@ -41,9 +47,9 @@ export const readSegments = (env: unknown, segments: ReadonlyArray<string>): unk
   let current: unknown = env
   for (const segment of segments) {
     current = readSegment(current, segment)
-    if (current === null) return null
+    if (current === null || Node.isRefusal(current)) return current
   }
-  return readHeld(current)
+  return isHeldList(current) && !current.whole ? partialList() : readHeld(current)
 }
 
 /** Keep the NUL screen for arrays whose elements refer back to them. */

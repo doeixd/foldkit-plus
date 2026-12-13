@@ -90,8 +90,7 @@ const fold = (
   kernelFold({
     id,
     evaluate: (rows, source, env, run, foreign) => {
-      // A partial list's row at a key may sit among the rows it lacks, so it is read by `elementsOf`, which refuses it.
-      if (isHeldList(source) && source.whole) {
+      if (isHeldList(source)) {
         const probed = probe(rows, source, env, run, foreign ?? {}, combine, fromPinned)
         if (Option.isSome(probed)) return probed.value
       }

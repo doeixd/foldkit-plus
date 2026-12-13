@@ -8,7 +8,7 @@ import { Data, Option } from 'effect'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
 import type { Pin } from '../keyedPin.js'
-import { type HeldList, isHeldList, rowsOf } from '../pathStore.js'
+import { type HeldList, rowsOf } from '../pathStore.js'
 import type { ForeignImplementations } from './eval.js'
 
 /** The environment a body reads for one element: `env` with the element under `binder`'s slot. */
@@ -52,8 +52,7 @@ export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): El
     List: () =>
       Option.match(rowsOf(unwrapped), {
         onNone: () => Elements.Value({ value: Node.illTyped(at(rows), 'a list', unwrapped) }),
-        onSome: elements =>
-          Elements.Held({ elements, whole: !isHeldList(unwrapped) || unwrapped.whole }),
+        onSome: elements => Elements.Held({ elements, whole: true }),
       }),
     Related: ({ relation }) => {
       const segment = Node.relatedSegment(relation)
