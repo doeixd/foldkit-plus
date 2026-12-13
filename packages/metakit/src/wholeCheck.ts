@@ -1,5 +1,5 @@
 /**
- * The whole-check oracle (row 225 A): whether a value is a value of a Schema,
+ * The whole-check oracle: whether a value is a value of a Schema,
  * by Effect's own parser, and held in decoded form under the interpretation
  * that parser accepted. A step runs it on every occurrence of its contract
  * after its writes; an entry runs it on what it installs.
