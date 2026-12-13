@@ -171,6 +171,8 @@ export default [
   },
   {
     name: 'trust a state before the step that MetaKit did not make',
+    survives:
+      'equivalent in its answer: only a value MetaKit made is ever known to pass, so the state before is trusted only where it is one; the guard spares reading a value the caller holds, whose reads run its code',
     edits: [
       {
         file: step,
