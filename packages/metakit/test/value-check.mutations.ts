@@ -27,7 +27,7 @@ export default [
   edit(
     'a field named after a member of Object.prototype is found on the prototype',
     rules,
-    'includes(prototypeKeys, name) ? hasOwn(record, name) : name in record',
+    'hasOwn(prototypeKeys, name) ? hasOwn(record, name) : name in record',
     'name in record',
   ),
   edit(
