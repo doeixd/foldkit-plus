@@ -58,8 +58,8 @@ export default [
     [...transitionTests, ...propertyTests],
     'rule 4: any two ways that meet commute',
     commutes,
-    'if (!same || condition === undefined || !holds(condition, x, wa, y, wb, options)) {',
-    'if (false) {',
+    '      if (whole && !decided) {',
+    '      if (false) {',
   ),
   mutation(
     transitionTests,

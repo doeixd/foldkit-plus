@@ -8,24 +8,25 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 const check = '../src/valueCheck.ts'
 const reader = '../src/checkOf.ts'
+const rules = '../src/loweredRules.ts'
 
 export default [
   edit(
     'an inclusive maximum compares NaN as JavaScript does, not as Effect orders it',
-    check,
+    rules,
     ': order(value as number, rule.bound) !== 1',
     ': (value as number) <= rule.bound',
   ),
   edit(
     'an exclusive minimum takes its bound',
-    check,
+    rules,
     '? order(value as number, rule.bound) === 1',
     '? order(value as number, rule.bound) !== -1',
   ),
   edit('a struct takes an array', check, '      !Array.isArray(value) &&\n', ''),
   edit(
     'a field named after a member of Object.prototype is found on the prototype',
-    check,
+    rules,
     'prototypeKeys.has(name) ? Object.hasOwn(record, name) : name in record',
     'name in record',
   ),
@@ -49,7 +50,7 @@ export default [
   ),
   edit(
     'the last elements after a rest are read by the rest',
-    check,
+    rules,
     'rest[index >= tailFrom ? index - tailFrom + 1 : 0]!',
     'rest[0]!',
   ),
@@ -59,8 +60,8 @@ export default [
     'Option.isOption(value) && (Option.isNone(value) || admits(check.value, value.value))',
     'Option.isOption(value) && admits(check.value, (value as { readonly value?: unknown }).value)',
   ),
-  edit('a pattern keeps its last index between tests', check, '    pattern.lastIndex = 0\n', ''),
-  edit('text holding a NUL is taken', check, "!(value as string).includes('\\u0000'),", 'true,'),
+  edit('a pattern keeps its last index between tests', rules, '    pattern.lastIndex = 0\n', ''),
+  edit('text holding a NUL is taken', rules, "!(value as string).includes('\\u0000'),", 'true,'),
   edit(
     'a Tested check is called portable',
     check,

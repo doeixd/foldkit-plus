@@ -6,9 +6,9 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: "why: Why.Input() }))\n        }\n        break\n      case 'Supplied':\n        if (!admits(transition.accepts.supplied, given)) {\n          return Result.fail(new Refused({ why: Why.Supplied() }))",
+        find: "          Why.Input(),\n        )\n        if (Option.isSome(refused)) return Result.fail(refused.value)\n        break\n      }\n      case 'Supplied': {\n        const refused = admission(\n          transition.keeps.supplied,\n          transition.accepts.supplied,\n          given,\n          stage,\n          Why.Supplied(),",
         replace:
-          "why: Why.Supplied() }))\n        }\n        break\n      case 'Supplied':\n        if (!admits(transition.accepts.supplied, given)) {\n          return Result.fail(new Refused({ why: Why.Input() }))",
+          "          Why.Supplied(),\n        )\n        if (Option.isSome(refused)) return Result.fail(refused.value)\n        break\n      }\n      case 'Supplied': {\n        const refused = admission(\n          transition.keeps.supplied,\n          transition.accepts.supplied,\n          given,\n          stage,\n          Why.Input(),",
       },
     ],
     tests,

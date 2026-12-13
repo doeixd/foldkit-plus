@@ -14,12 +14,12 @@ export default [
     tests,
   },
   {
-    name: 'the step ignores the input check',
+    name: 'the step ignores the recorded input and supplied checks',
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'if (!admits(transition.accepts.input, input)) {',
-        replace: 'if (false) {',
+        find: 'return admits(check, value) ? Option.none()',
+        replace: 'return true ? Option.none()',
       },
     ],
     tests,

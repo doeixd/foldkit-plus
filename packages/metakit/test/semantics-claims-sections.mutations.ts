@@ -140,8 +140,8 @@ export default [
   edit(
     'supplied values are not checked against their Schema',
     'transitionStep.ts',
-    '!admits(transition.accepts.supplied, given)',
-    'false',
+    '          Why.Supplied(),\n        )\n        if (Option.isSome(refused))',
+    '          Why.Supplied(),\n        )\n        if (Option.isSome(refused) && false)',
     [step],
   ),
   // §7: the profile.

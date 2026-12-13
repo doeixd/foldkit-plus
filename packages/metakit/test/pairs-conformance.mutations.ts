@@ -68,9 +68,9 @@ export default [
     edits: [
       {
         file: commutes,
-        find: '      if (!Path.meets(wa.target, wb.target)) continue',
+        find: '      const whole = Path.meets(wa.target, wb.target)',
         replace:
-          "      if (!Path.meets(wa.target, wb.target) || !['set', 'add', 'combine'].includes(wa.way._tag)) continue",
+          "      const whole = Path.meets(wa.target, wb.target) && ['set', 'add', 'combine'].includes(wa.way._tag)",
       },
     ],
     tests,

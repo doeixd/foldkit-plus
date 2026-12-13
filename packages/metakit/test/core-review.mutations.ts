@@ -223,8 +223,8 @@ const transitions = [
     edges,
     'an input outside its Schema is run',
     '../src/transitionStep.ts',
-    '!admits(transition.accepts.input, input)',
-    'false',
+    '          Why.Input(),\n        )\n        if (Option.isSome(refused))',
+    '          Why.Input(),\n        )\n        if (Option.isSome(refused) && false)',
   ),
   mutation(
     edges,
