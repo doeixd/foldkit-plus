@@ -6,7 +6,6 @@ import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Opt, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
-import { started } from './support/started.js'
 
 const Todo = Schema.Struct({ id: Schema.String, title: Schema.String })
 const Model = Schema.Struct({
@@ -17,13 +16,12 @@ const Model = Schema.Struct({
 type Model = typeof Model.Type
 const $ = Path.forSchema(Model)
 
-// States a step gives: one that changes nothing gives it back as it is (row 240).
-const idle: Model = started(Model, { editingId: Option.none(), undo: Option.none(), count: 0 })
-const busy: Model = started(Model, {
+const idle: Model = { editingId: Option.none(), undo: Option.none(), count: 0 }
+const busy: Model = {
   editingId: Option.some('t1'),
   undo: Option.some({ id: 't2', title: 'milk' }),
   count: 1,
-})
+}
 
 describe('reading', () => {
   it('reads the value of a some and null of a none', () => {

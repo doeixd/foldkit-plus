@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Sets, Transition } from '@doeixd/metakit'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
+import * as Machine from '@doeixd/metakit/machine'
 import { keyed } from '@doeixd/metakit/lowered'
 import { Keyed as KeyedList, rowsSince } from '../src/keyedList.js'
 import { entryAt, insertedAtOrd, partsOf, replacedAt, type Tree } from '../src/keyedTable.js'
@@ -451,7 +452,14 @@ const law = (seed: number) => {
           )
         // The lowered step's check, where the Schema has a plain form, answers alike.
         Option.map(portable, check => {
-          const refused = !written([[check, []]], from, next, []).ok
+          const checked = written([[check, []]], from, next, [])
+          // A step no write changed makes no state (row 241): it hands back the one it was given.
+          if (next === from) {
+            if (!checked.ok || checked.state !== from)
+              disagreements.push(`${family.name}: lowered changed a state no write changed`)
+            return
+          }
+          const refused = !checked.ok
           if (refused !== Result.isFailure(whole))
             disagreements.push(
               `${family.name}: lowered ${refused ? 'refuses' : 'admits'} ${JSON.stringify(whole)}`,
@@ -647,18 +655,23 @@ function returnedLaw<T>(
     input: Schema.Struct({ n: Int }),
     apply: ({ state, input }) => [Transition.set(state.n, input.n)],
   })
+  // Each check moves `n`, so no step is one that changes nothing, which hands its state back unchecked.
+  const moved = (state: unknown) => ({
+    ...Object(state),
+    n: Number(Reflect.get(Object(state), 'n')) + 1,
+  })
   const sides: Record<string, (before: unknown, next: unknown) => Option.Option<unknown>> = {
-    'step check': (before, next) => Result.getSuccess(step(before, next)),
+    'step check': (before, next) => Result.getSuccess(step(before, moved(next))),
     'Transition.step': (_, next) =>
       // cast: the state a step gave, read back as the start of the next
       Option.map(
-        Result.getSuccess(Transition.step(SetN, next as typeof State.Type, { n: 1 })),
+        Result.getSuccess(Transition.step(SetN, next as typeof State.Type, { n: moved(next).n })),
         each => each.state,
       ),
   }
   Option.map(portable, check => {
     sides['lowered'] = (before, next) => {
-      const checked = written([[check, []]], before, next, [])
+      const checked = written([[check, []]], before, moved(next), [])
       return checked.ok ? Option.some(checked.state) : Option.none()
     }
   })
@@ -1164,6 +1177,42 @@ describe('a state is the copy a step checked (row 240)', () => {
     expect(Result.isSuccess(second) && second.success.state).toBe(first.success.state)
   })
 
+  it('a step that changes nothing makes no state: it hands back the one the caller built, refused or not', () => {
+    const State = Schema.Struct({ a: Schema.Struct({ n: Positive }), b: Int })
+    const SetB = Transition.make({
+      state: State,
+      input: B,
+      when: ({ input }) => Eq.is(input.b, input.b),
+      apply: ({ state, input }) => [Transition.set(state.b, input.b)],
+    })
+    const built = { a: { n: 1 }, b: 0 }
+    const same = Transition.step(SetB, built, { b: 0 })
+    expect(Result.isSuccess(same) && same.success.state).toBe(built)
+    const machine = Machine.make({ state: State, transitions: { SetB } })
+    expect(Machine.update(machine, built, { _tag: 'SetB', input: { b: 0.5 } })[0]).toBe(built)
+    // The first step that changes something copies the state whole and checks it.
+    const changed = Transition.step(SetB, built, { b: 2 })
+    if (Result.isFailure(changed)) throw new Error('the changing step was refused')
+    expect([changed.success.state === built, changed.success.state.a === built.a]).toEqual([
+      false,
+      false,
+    ])
+    expect(Object.isFrozen(changed.success.state)).toBe(true)
+    // And refuses one it cannot admit, which a no-op handed back unchecked.
+    const bad = { a: { n: -1 }, b: 0 }
+    expect(Result.isSuccess(Transition.step(SetB, bad, { b: 0 }))).toBe(true)
+    expect(Result.isFailure(Transition.step(SetB, bad, { b: 1 }))).toBe(true)
+  })
+
+  it('the lowered check hands back a state no write changed, and checks one a write did', () => {
+    const State = Schema.Struct({ a: Schema.Struct({ n: Positive }), b: Int })
+    const owners = [[Option.getOrThrow(portableCheck(checkOf(State))), []]] as const
+    const built = { a: { n: -1 }, b: 0 }
+    const same = written(owners, built, built, [])
+    expect(same.ok && same.state).toBe(built)
+    expect(written(owners, built, { ...built, b: 1 }, []).ok).toBe(false)
+  })
+
   it('a keyed row the caller holds is copied: a change to it never reaches the state', () => {
     const row = goodLine('a')
     const SetTotal = Transition.make({
@@ -1360,7 +1409,7 @@ describe('a state is the copy a step checked (row 240)', () => {
     // A step that leaves the list as it is reads it, and does not take it as one that cannot change.
     expect(Result.isSuccess(Transition.step(SetB, first.success.state, { b: 2 }))).toBe(true)
     Reflect.apply(Set.prototype.add, held.value, [-1])
-    expect(Result.isFailure(Transition.step(SetB, first.success.state, { b: 0 }))).toBe(true)
+    expect(Result.isFailure(Transition.step(SetB, first.success.state, { b: 3 }))).toBe(true)
   })
 
   it('a value whose reading throws is refused at its place, named', () => {
@@ -1392,7 +1441,7 @@ describe("the lowered step's check reads a copy too (row 240)", () => {
     const state = { s, b: 0 }
     expect(refuses(State)(undefined, state)).toBe(false)
     s.add(-1)
-    expect(refuses(State)(state, state)).toBe(true)
+    expect(refuses(State)(state, { ...state, b: 1 })).toBe(true)
   })
 
   it("gives the copy it checked, which no change to the page's value reaches", () => {

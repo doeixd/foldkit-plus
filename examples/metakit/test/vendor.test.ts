@@ -4,9 +4,10 @@
  * parent, and compiled for SQLite first without its lowering and then with it.
  */
 import { DatabaseSync } from 'node:sqlite'
-import { Result } from 'effect'
+import { Option, Result } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 import * as Sql from '@doeixd/metakit/sql'
 import { Account, AccountMachine, Spend, fits, js, sql } from '../src/vendor/index.js'
 
@@ -52,7 +53,11 @@ describe('a vendor operator in a lifted transition', () => {
     expect('name' in Spend).toBe(false)
   })
 
-  it.each(cases)('evaluates %s, moving only the lifted meter', (_name, state, amount, used) => {
+  it.each(cases)('evaluates %s, moving only the lifted meter', (_name, built, amount, used) => {
+    // A state a check made, whose parts a step takes as they are; one the caller built is copied whole.
+    const state = Option.getOrThrow(
+      Machine.make({ state: Account, transitions: {}, start: built }).start,
+    )
     const result = Transition.run(ApiSpend, state, { amount }, undefined, { foreign: js })
     expect(Result.isSuccess(result) ? result.success.api.used : null).toBe(used)
     if (Result.isSuccess(result)) expect(result.success.storage).toBe(state.storage)

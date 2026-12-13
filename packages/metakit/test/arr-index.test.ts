@@ -32,7 +32,6 @@ import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 import { reasonOf } from './support/refusal.js'
 import { shapeCounts, shapes } from './support/shapes.js'
-import { started } from './support/started.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
 const Cell = Schema.Literals(['empty', 'X', 'O'])
@@ -236,7 +235,7 @@ const play = Transition.make({
     Transition.set(state.turn, Expr.when(Eq.is(input.player, 'X'), { then: 'O', else: 'X' })),
   ],
 })
-const start: Game = started(Game, { board: ['empty', 'X', 'empty'], turn: 'O' })
+const start: Game = { board: ['empty', 'X', 'empty'], turn: 'O' }
 const moveX: typeof Move.Type = { cell: 0, player: 'X' }
 
 describe('Transition.setAt', () => {

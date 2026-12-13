@@ -6,8 +6,42 @@ const cases = [
 const copy = '../src/stateCopy.ts'
 const forms = '../src/stateCopyForms.ts'
 const loweredCopy = '../src/loweredCopy.ts'
+const noop = ['packages/metakit/test/written-incremental.test.ts']
 
 export default [
+  {
+    name: 'check and copy a state no write changed',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: ' || Object.is(nextState, state)) break\n',
+        replace: ') break\n',
+      },
+    ],
+    tests: noop,
+  },
+  {
+    name: 'check and copy a lowered state no write changed',
+    edits: [
+      {
+        file: '../src/loweredWritten.ts',
+        find: '  if (before !== undefined && Object.is(state, before)) return { ok: true, state }\n',
+        replace: '',
+      },
+    ],
+    tests: noop,
+  },
+  {
+    name: 'a refused update hands back a copy of its state',
+    edits: [
+      {
+        file: '../src/machineRun.ts',
+        find: '    onFailure: () => [state, []] as const,\n',
+        replace: '    onFailure: () => [{ ...state }, []] as const,\n',
+      },
+    ],
+    tests: noop,
+  },
   {
     name: 'trust a built-in a copy made, whatever its prototype',
     edits: [

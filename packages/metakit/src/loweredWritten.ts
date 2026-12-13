@@ -431,7 +431,9 @@ export type Written =
  * of that place. A place that holds no value owes nothing. `before` is the
  * state the step began from: where a place held a value MetaKit made and
  * knows to pass, only what the step changed is copied and read. A later
- * owner inside an earlier one's place checks that copy as it is.
+ * owner inside an earlier one's place checks that copy as it is. A `state`
+ * that is `before` itself (no write changed anything) is given back as it
+ * is, checked by no one, as `Transition.step` gives it.
  */
 export const written = (
   owners: ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>,
@@ -439,6 +441,8 @@ export const written = (
   state: unknown,
   targets: ReadonlyArray<ReadonlyArray<string>>,
 ): Written => {
+  // A step whose writes changed nothing makes no state: it hands back the one it was given.
+  if (before !== undefined && Object.is(state, before)) return { ok: true, state }
   const copies: Copying = copying()
   let next = state
   for (const [check, owned] of owners) {

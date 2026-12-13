@@ -11,7 +11,6 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
-import { started } from './support/started.js'
 
 const Line = Schema.Struct({ sku: Schema.String, qty: Schema.Int })
 const Order = Schema.Struct({ lines: Schema.Array(Line) })
@@ -20,8 +19,7 @@ const lines = [
   { sku: 'a', qty: 1 },
   { sku: 'b', qty: 2 },
 ]
-// A state a step gives: one that changes nothing gives it back as it is (row 240).
-const order = started(Order, { lines })
+const order: typeof Order.Type = { lines }
 const step = (
   apply: (
     paths: Transition.TransitionPaths<typeof Order.Type, typeof Input.Type, {}>,

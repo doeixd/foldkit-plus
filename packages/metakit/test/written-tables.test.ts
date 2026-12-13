@@ -31,16 +31,13 @@ import { written } from '../src/loweredWritten.js'
 import { readerOf, TableId } from '../src/loweredTable.js'
 import { portableCheck } from '../src/valueCheck.js'
 import { checkerOf } from '../src/wholeCheck.js'
-import { started } from './support/started.js'
 
 const Positive = Schema.Int.check(Schema.isGreaterThan(0))
 const Line = Schema.Struct({ id: Schema.String, qty: Positive })
 const Lines = Arr.keyed(Line, each => each.id)
 const Cart = Schema.Struct({ lines: Lines, total: Schema.Int })
 
-/** A row as a check copies it (row 240): a table of such rows a check takes as it is, so a later step trusts it. */
-const line = (id: string, qty = 1) =>
-  started(Schema.Struct({ id: Schema.String, qty: Schema.Int }), { id, qty })
+const line = (id: string, qty = 1) => ({ id, qty })
 const bad = line('a', -1)
 
 const SetTotal = Transition.make({

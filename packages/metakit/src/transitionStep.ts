@@ -199,7 +199,8 @@ export const stepWith = <State, Input, Emit, Supplied>(
         break
       }
       case 'Written': {
-        if (Option.isNone(transition.keeps.written)) break
+        // A step whose writes changed nothing makes no state: it hands back the one it was given.
+        if (Option.isNone(transition.keeps.written) || Object.is(nextState, state)) break
         const checked = transition.keeps.written.value.check(state, nextState, transition.writes)
         if (Result.isFailure(checked)) return Result.fail(checked.failure)
         // cast: the copy the checks made of the next state, which they found a value of its Schema

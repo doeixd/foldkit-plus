@@ -7,7 +7,9 @@ import { Effect, Option, Result, Schema, SchemaIssue } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Num, Ord, Path, Transition, Verdict, type TransitionDef } from '@doeixd/metakit'
 import * as Pairs from '@doeixd/metakit/pairs'
+import { stepCheckOf } from '../src/stepCheck.js'
 import { evaluateStep } from '../src/transitionRun.js'
+import { writtenStage } from '../src/writtenStage.js'
 
 const Int = Schema.Int
 const Positive = Int.check(Schema.isGreaterThan(0))
@@ -223,11 +225,22 @@ describe('a carried Schema is checked at its place', () => {
     )
   })
 
-  it('blames the selection of a child that writes nothing', () => {
+  it('hands back the state a child that writes nothing was given: it makes none (row 241)', () => {
     const noWrite = Transition.make({ state: Checked, input: NoInput, apply: () => [] })
     const raw = Transition.lift(Path.of<{ readonly c: typeof Data.Type }>().c, noWrite)
-    expect(whyOf(raw, { c: { x: 0, y: 0 } }, {})).toEqual(
-      invalid(Transition.Origin.Selection({ place: [field('c')] }), [field('c'), field('y')]),
+    const given = { c: { x: 0, y: 0 } }
+    const stepped = Transition.step(raw, given, {})
+    expect(Result.isSuccess(stepped) && stepped.success.state).toBe(given)
+  })
+
+  it('blames the selection of a place no write reached', () => {
+    const stage = writtenStage([{ at: ['c'], check: stepCheckOf(Checked) }])
+    const checked = stage.check({ c: { x: 0, y: 1 } }, { c: { x: 0, y: 0 } }, [])
+    expect(Result.isFailure(checked) && checked.failure.why).toEqual(
+      Transition.Why.Invalid({
+        origin: Transition.Origin.Selection({ place: [field('c')] }),
+        at: [field('c'), field('y')],
+      }),
     )
   })
 })
