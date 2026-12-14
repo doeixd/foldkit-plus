@@ -3,7 +3,7 @@
  * `Relation`, handling cross-term commits (parent and pointing child changing
  * in the same commit) without double-counting.
  */
-import { Match } from 'effect'
+import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf, rankOf, rowAt } from './keyedTable.js'
 import {
   addedDelta,
@@ -122,12 +122,13 @@ export const stepJoin = <Parent, Child, Out>(
         if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
         parents = setAuxAt(parents, k, sync.newOrd, row)
         const res = readJoinKey(row, spec.parentKeyFields, 'kept.join')
-        if (!res.ok) parentRefusals = setAuxAt(parentRefusals, k, sync.newOrd, res.refusal)
+        if (Result.isFailure(res))
+          parentRefusals = setAuxAt(parentRefusals, k, sync.newOrd, res.failure)
         else {
-          parentJoinKey = parentJoinKey.set(k, res.key)
-          if (res.key !== null) {
-            const b = parentsByJoinKey.get(res.key) ?? emptyAuxTable<Parent>()
-            parentsByJoinKey = parentsByJoinKey.set(res.key, setAuxAt(b, k, sync.newOrd, row))
+          parentJoinKey = parentJoinKey.set(k, res.success)
+          if (res.success !== null) {
+            const b = parentsByJoinKey.get(res.success) ?? emptyAuxTable<Parent>()
+            parentsByJoinKey = parentsByJoinKey.set(res.success, setAuxAt(b, k, sync.newOrd, row))
           }
         }
         touchedParents.add(k)
@@ -147,12 +148,13 @@ export const stepJoin = <Parent, Child, Out>(
         parentRefusals = removeAuxKey(parentRefusals, k)
         detachParentKey()
         const res = readJoinKey(after, spec.parentKeyFields, 'kept.join')
-        if (!res.ok) parentRefusals = setAuxAt(parentRefusals, k, sync.newOrd, res.refusal)
+        if (Result.isFailure(res))
+          parentRefusals = setAuxAt(parentRefusals, k, sync.newOrd, res.failure)
         else {
-          parentJoinKey = parentJoinKey.set(k, res.key)
-          if (res.key !== null) {
-            const b = parentsByJoinKey.get(res.key) ?? emptyAuxTable<Parent>()
-            parentsByJoinKey = parentsByJoinKey.set(res.key, setAuxAt(b, k, sync.newOrd, after))
+          parentJoinKey = parentJoinKey.set(k, res.success)
+          if (res.success !== null) {
+            const b = parentsByJoinKey.get(res.success) ?? emptyAuxTable<Parent>()
+            parentsByJoinKey = parentsByJoinKey.set(res.success, setAuxAt(b, k, sync.newOrd, after))
           }
         }
         touchedParents.add(k)
@@ -217,21 +219,21 @@ export const stepJoin = <Parent, Child, Out>(
       Added: ({ row }) => {
         if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
         const res = readJoinKey(row, spec.foreignKeyFields, 'kept.join')
-        if (!res.ok) {
-          childRefusals = setAuxAt(childRefusals, ck, sync.newOrd, res.refusal)
+        if (Result.isFailure(res)) {
+          childRefusals = setAuxAt(childRefusals, ck, sync.newOrd, res.failure)
           return
         }
-        if (res.key !== null) {
-          childReverse = childReverse.set(ck, res.key)
+        if (res.success !== null) {
+          childReverse = childReverse.set(ck, res.success)
           const nextB = setAuxAt(
-            childrenByParent.get(res.key) ?? emptyAuxTable<Child>(),
+            childrenByParent.get(res.success) ?? emptyAuxTable<Child>(),
             ck,
             sync.newOrd,
             row,
           )
-          childrenByParent = childrenByParent.set(res.key, nextB)
-          stepChildFold(res.key, nextB, addedDelta(ck, row, rankOf(nextB, sync.newOrd)))
-          touchedJoinKeys.add(res.key)
+          childrenByParent = childrenByParent.set(res.success, nextB)
+          stepChildFold(res.success, nextB, addedDelta(ck, row, rankOf(nextB, sync.newOrd)))
+          touchedJoinKeys.add(res.success)
         }
       },
       Removed: ({ row }) => {
@@ -245,30 +247,30 @@ export const stepJoin = <Parent, Child, Out>(
         childRefusals = removeAuxKey(childRefusals, ck)
         const oldFk = childReverse.get(ck)
         const res = readJoinKey(after, spec.foreignKeyFields, 'kept.join')
-        if (!res.ok) {
+        if (Result.isFailure(res)) {
           if (oldFk !== undefined) detachChild(ck, oldFk, before)
-          childRefusals = setAuxAt(childRefusals, ck, sync.newOrd, res.refusal)
+          childRefusals = setAuxAt(childRefusals, ck, sync.newOrd, res.failure)
           return
         }
-        if (oldFk !== undefined && Object.is(oldFk, res.key)) {
-          const nextB = setAuxAt(childrenByParent.get(res.key)!, ck, sync.newOrd, after)
-          childrenByParent = childrenByParent.set(res.key, nextB)
-          stepChildFold(res.key, nextB, updatedDelta(ck, before, after))
-          touchedJoinKeys.add(res.key)
+        if (oldFk !== undefined && Object.is(oldFk, res.success)) {
+          const nextB = setAuxAt(childrenByParent.get(res.success)!, ck, sync.newOrd, after)
+          childrenByParent = childrenByParent.set(res.success, nextB)
+          stepChildFold(res.success, nextB, updatedDelta(ck, before, after))
+          touchedJoinKeys.add(res.success)
           return
         }
         if (oldFk !== undefined) detachChild(ck, oldFk, before)
-        if (res.key !== null) {
-          childReverse = childReverse.set(ck, res.key)
+        if (res.success !== null) {
+          childReverse = childReverse.set(ck, res.success)
           const nextB = setAuxAt(
-            childrenByParent.get(res.key) ?? emptyAuxTable<Child>(),
+            childrenByParent.get(res.success) ?? emptyAuxTable<Child>(),
             ck,
             sync.newOrd,
             after,
           )
-          childrenByParent = childrenByParent.set(res.key, nextB)
-          stepChildFold(res.key, nextB, addedDelta(ck, after, rankOf(nextB, sync.newOrd)))
-          touchedJoinKeys.add(res.key)
+          childrenByParent = childrenByParent.set(res.success, nextB)
+          stepChildFold(res.success, nextB, addedDelta(ck, after, rankOf(nextB, sync.newOrd)))
+          touchedJoinKeys.add(res.success)
         }
       },
       Moved: ({ row }) => {

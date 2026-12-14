@@ -25,9 +25,9 @@ export default [
     edits: [
       {
         file: folds,
-        find: "    if (!Number.isFinite(v)) {\n      return {\n        ok: false,\n        refusal: new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` }),",
+        find: "    if (!Number.isFinite(v)) {\n      return Result.fail(new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` }))",
         replace:
-          "    if (false as boolean) {\n      return {\n        ok: false,\n        refusal: new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` }),",
+          "    if (false as boolean) {\n      return Result.fail(new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` }))",
       },
     ],
     tests,
@@ -37,8 +37,8 @@ export default [
     edits: [
       {
         file: joinState,
-        find: '    if (!res.ok) return keptRefused(res.refusal)\n    if (res.key !== null) {',
-        replace: '    if (!res.ok) continue\n    if (res.key !== null) {',
+        find: '    if (Result.isFailure(res)) return keptRefused(res.failure)\n    if (res.success !== null) {',
+        replace: '    if (Result.isFailure(res)) continue\n    if (res.success !== null) {',
       },
     ],
     tests,
@@ -209,8 +209,8 @@ export default [
     edits: [
       {
         file: joinState,
-        find: 'return { ok: true, key: hasNull ? null : JSON.stringify(parts) }',
-        replace: 'return { ok: true, key: JSON.stringify(parts) }',
+        find: 'return Result.succeed(hasNull ? null : JSON.stringify(parts))',
+        replace: 'return Result.succeed(JSON.stringify(parts))',
       },
     ],
     tests,
@@ -231,8 +231,8 @@ export default [
     edits: [
       {
         file: joinState,
-        find: 'return { ok: true, key: hasNull ? null : JSON.stringify(parts) }',
-        replace: "return { ok: true, key: hasNull ? null : parts.join('|') }",
+        find: 'return Result.succeed(hasNull ? null : JSON.stringify(parts))',
+        replace: "return Result.succeed(hasNull ? null : parts.join('|'))",
       },
     ],
     tests,
@@ -242,8 +242,8 @@ export default [
     edits: [
       {
         file: joinState,
-        find: '    if (part.key === null) hasNull = true',
-        replace: '    if (part.key === null) return { ok: true, key: null }',
+        find: '    if (part.success === null) hasNull = true',
+        replace: '    if (part.success === null) return Result.succeed(null)',
       },
     ],
     tests,
@@ -275,7 +275,7 @@ export default [
     edits: [
       {
         file: distinct,
-        find: '      if (res.ok && reverse.get(k) === res.text) return\n',
+        find: '      if (Result.isSuccess(res) && reverse.get(k) === res.success.text) return\n',
         replace: '',
       },
     ],

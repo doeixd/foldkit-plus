@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: joinState,
-        find: 'return { ok: true, key: hasNull ? null : JSON.stringify(parts) }',
-        replace: 'return { ok: true, key: JSON.stringify(parts) }',
+        find: 'return Result.succeed(hasNull ? null : JSON.stringify(parts))',
+        replace: 'return Result.succeed(JSON.stringify(parts))',
       },
     ],
     tests: [row205],
@@ -39,8 +39,8 @@ export default [
     edits: [
       {
         file: joinState,
-        find: 'return { ok: true, key: hasNull ? null : JSON.stringify(parts) }',
-        replace: "return { ok: true, key: hasNull ? null : parts.join('|') }",
+        find: 'return Result.succeed(hasNull ? null : JSON.stringify(parts))',
+        replace: "return Result.succeed(hasNull ? null : parts.join('|'))",
       },
     ],
     tests: [row205],
@@ -72,7 +72,7 @@ export default [
     edits: [
       {
         file: distinctFile,
-        find: '      if (res.ok && reverse.get(k) === res.text) return\n',
+        find: '      if (Result.isSuccess(res) && reverse.get(k) === res.success.text) return\n',
         replace: '',
       },
     ],
@@ -95,8 +95,8 @@ export default [
     edits: [
       {
         file: distinctFile,
-        find: '    if (!res.ok) refusals = setAuxAt(refusals, k, ord, res.refusal)',
-        replace: '    if (!res.ok) return',
+        find: '    if (Result.isFailure(res)) refusals = setAuxAt(refusals, k, ord, res.failure)',
+        replace: '    if (Result.isFailure(res)) return',
       },
     ],
     tests: [row205, laws],

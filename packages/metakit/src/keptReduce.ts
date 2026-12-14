@@ -6,7 +6,7 @@
  * deletes/updates when `invertible` is also applied and implemented; otherwise
  * folds the held values in source order without re-reading rows.
  */
-import { Match } from 'effect'
+import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf, rowAt } from './keyedTable.js'
 import type { RowDelta } from './keptDelta.js'
 import { keptRefused, keptValue, type KeptOutcome, type KeptReduceSpec } from './keptMakeFolds.js'
@@ -137,20 +137,16 @@ export const stepReduceOne = <Row, V>(
   let dirty = state.dirty
   const hasImpl = Object.hasOwn(spec.implementations, Node.foreignName(spec.op))
 
-  const evalVal = (
-    row: Row,
-  ):
-    | { readonly ok: true; readonly value: V | null }
-    | { readonly ok: false; readonly refusal: Node.Refusal } => {
+  const evalVal = (row: Row): Result.Result<V | null, Node.Refusal> => {
     if (spec.where !== undefined) {
       const w = evalRowTerm(spec.where, row, outerEnv)
-      if (Node.isRefusal(w)) return { ok: false, refusal: w }
-      if (w !== true) return { ok: true, value: null }
+      if (Node.isRefusal(w)) return Result.fail(w)
+      if (w !== true) return Result.succeed(null)
     }
     const v = evalRowTerm(spec.value, row, outerEnv)
-    if (Node.isRefusal(v)) return { ok: false, refusal: v }
-    if (v === null || v === undefined) return { ok: true, value: null }
-    return { ok: true, value: v as V }
+    if (Node.isRefusal(v)) return Result.fail(v)
+    if (v === null || v === undefined) return Result.succeed(null)
+    return Result.succeed(v as V)
   }
 
   const combineIn = (val: V): void => {
@@ -177,10 +173,10 @@ export const stepReduceOne = <Row, V>(
     Added: ({ key, row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
       const res = evalVal(row)
-      if (!res.ok) refusals = setAuxAt(refusals, key, sync.newOrd, res.refusal)
-      else if (res.value !== null) {
-        values = setAuxAt(values, key, sync.newOrd, res.value)
-        combineIn(res.value)
+      if (Result.isFailure(res)) refusals = setAuxAt(refusals, key, sync.newOrd, res.failure)
+      else if (res.success !== null) {
+        values = setAuxAt(values, key, sync.newOrd, res.success)
+        combineIn(res.success)
       }
     },
     Removed: ({ key }) => {
@@ -202,23 +198,23 @@ export const stepReduceOne = <Row, V>(
       const hadOld = valOrd !== undefined
       const oldVal = hadOld ? (rowAt(values, valOrd) as V) : undefined
       const res = evalVal(after)
-      if (!res.ok) {
+      if (Result.isFailure(res)) {
         if (hadOld) {
           values = removeAuxKey(values, k)
           invertOut(oldVal!)
         }
-        refusals = setAuxAt(refusals, key, sync.newOrd, res.refusal)
-      } else if (res.value === null) {
+        refusals = setAuxAt(refusals, key, sync.newOrd, res.failure)
+      } else if (res.success === null) {
         if (hadOld) {
           values = removeAuxKey(values, k)
           invertOut(oldVal!)
         }
-      } else if (hadOld && Object.is(oldVal, res.value)) {
+      } else if (hadOld && Object.is(oldVal, res.success)) {
         return
       } else {
         if (hadOld) invertOut(oldVal!)
-        values = setAuxAt(values, key, sync.newOrd, res.value)
-        combineIn(res.value)
+        values = setAuxAt(values, key, sync.newOrd, res.success)
+        combineIn(res.success)
       }
     },
     Moved: ({ key }) => {

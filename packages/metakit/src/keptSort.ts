@@ -3,7 +3,7 @@
  * a 32-way order-statistic B-tree (`OrderIndex`), with Unicode code-point text
  * ordering, `-0` normalization, NaN/NUL refusal, and completeness enforcement.
  */
-import { Equal, Match } from 'effect'
+import { Equal, Match, Result } from 'effect'
 import { entryAt, type KeyedTable } from './keyedTable.js'
 import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
 import type { SortOp } from './keptMake.js'
@@ -46,33 +46,30 @@ const evalSortKey = <Row>(
   key: unknown,
   row: Row,
   outerEnv?: unknown,
-):
-  | { readonly ok: true; readonly key: SortTuple }
-  | { readonly ok: false; readonly refusal: Node.Refusal } => {
+): Result.Result<SortTuple, Node.Refusal> => {
   const parts = new Array<unknown>(orderBy.length + 1)
   for (let i = 0; i < orderBy.length; i++) {
     const raw = evalRowTerm(orderBy[i]!.term, row, outerEnv)
-    if (Node.isRefusal(raw)) return { ok: false, refusal: raw }
+    if (Node.isRefusal(raw)) return Result.fail(raw)
     if (raw === null || raw === undefined) {
       parts[i] = null
       continue
     }
     if (typeof raw === 'number') {
       if (!Number.isFinite(raw)) {
-        return {
-          ok: false,
-          refusal: new Node.Refusal({
+        return Result.fail(
+          new Node.Refusal({
             reason: 'non-finite',
             at: 'kept.sort',
             detail: `sort key is ${raw}`,
           }),
-        }
+        )
       }
       parts[i] = raw === 0 ? 0 : raw
       continue
     }
     if (typeof raw === 'string') {
-      if (raw.includes('\u0000')) return { ok: false, refusal: Node.unportable('kept.sort') }
+      if (raw.includes('\u0000')) return Result.fail(Node.unportable('kept.sort'))
       parts[i] = Node.wellFormed(raw)
       continue
     }
@@ -80,17 +77,12 @@ const evalSortKey = <Row>(
       parts[i] = raw
       continue
     }
-    return {
-      ok: false,
-      refusal: Node.illTyped(
-        'kept.sort',
-        'a comparable scalar (number, text, boolean, or null)',
-        raw,
-      ),
-    }
+    return Result.fail(
+      Node.illTyped('kept.sort', 'a comparable scalar (number, text, boolean, or null)', raw),
+    )
   }
   parts[orderBy.length] = keyOrder.of(key)
-  return { ok: true, key: parts }
+  return Result.succeed(parts)
 }
 
 const makeTupleComparator =
@@ -136,8 +128,8 @@ export const initSort = <Row>(
   let refusals = emptyAuxTable<Node.Refusal>()
   for (let i = 0; i < entries.length; i++) {
     const res = evalSortKey(spec, keyOrder, keys[i]!, entries[i]![1], outerEnv)
-    if (!res.ok) refusals = setAuxAt(refusals, keys[i]!, i, res.refusal)
-    else orderEntries.push({ key: keys[i]!, sortKey: res.key, value: entries[i]![1] })
+    if (Result.isFailure(res)) refusals = setAuxAt(refusals, keys[i]!, i, res.failure)
+    else orderEntries.push({ key: keys[i]!, sortKey: res.success, value: entries[i]![1] })
   }
   const index =
     orderEntries.length === 0
@@ -230,12 +222,12 @@ export const stepSortOne = <Row>(
     Added: ({ row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
       const res = evalSortKey(state.spec, state.keyOrder, k, row, state.outerEnv)
-      if (!res.ok) {
-        refusals = setAuxAt(refusals, k, sync.newOrd, res.refusal)
+      if (Result.isFailure(res)) {
+        refusals = setAuxAt(refusals, k, sync.newOrd, res.failure)
         return
       }
       const prevSize = index.size
-      const up = index.upsert(k, res.key, row)
+      const up = index.upsert(k, res.success, row)
       index = up.index
       emitWindowUpsert(
         prevSize,
@@ -262,17 +254,17 @@ export const stepSortOne = <Row>(
       if (sync.oldOrd === undefined || sync.newOrd === undefined) return
       refusals = removeAuxKey(refusals, k)
       const res = evalSortKey(state.spec, state.keyOrder, k, after, state.outerEnv)
-      if (!res.ok) {
+      if (Result.isFailure(res)) {
         const rem = index.remove(k)
         index = rem.index
         if (rem.removed !== undefined) {
           emitWindowRemove(index, k, rem.removed.value, rem.oldRank, limit, out)
         }
-        refusals = setAuxAt(refusals, k, sync.newOrd, res.refusal)
+        refusals = setAuxAt(refusals, k, sync.newOrd, res.failure)
         return
       }
       const prevSize = index.size
-      const up = index.upsert(k, res.key, after)
+      const up = index.upsert(k, res.success, after)
       index = up.index
       emitWindowUpsert(
         prevSize,
@@ -322,8 +314,8 @@ export const evaluateSort = <Row>(
   for (const [k, row] of entries) {
     const key = normKey(k)
     const res = evalSortKey(spec, keyOrder, key, row, outerEnv)
-    if (!res.ok) return keptRefused(res.refusal)
-    decorated.push({ key, sortKey: res.key, row })
+    if (Result.isFailure(res)) return keptRefused(res.failure)
+    decorated.push({ key, sortKey: res.success, row })
   }
   if (spec.limit !== undefined && !spec.complete) {
     return keptIncomplete('cannot answer a bounded sort over an incomplete collection')

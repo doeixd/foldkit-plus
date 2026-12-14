@@ -2,7 +2,7 @@
  * Persistent incremental fold keepers (`sum`, `count`, `min`, `max`, `every`,
  * `any`, and custom `reduce`) held to the kernel's `ops/folds.ts` reference.
  */
-import { Match, Option } from 'effect'
+import { Match, Option, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf } from './keyedTable.js'
 import type { RowDelta } from './keptDelta.js'
 import {
@@ -342,35 +342,28 @@ const stepExtremeOne = <Row, Tag extends 'Min' | 'Max'>(
   let refusals = relabelAuxTable(state.refusals, sync.relabelled)
   let order = state.order
 
-  const evalOne = (
-    row: Row,
-  ):
-    | { readonly ok: true; readonly value: number | null }
-    | { readonly ok: false; readonly refusal: Node.Refusal } => {
+  const evalOne = (row: Row): Result.Result<number | null, Node.Refusal> => {
     if (spec.where !== undefined) {
       const w = evalRowTerm(spec.where, row, outerEnv)
-      if (Node.isRefusal(w)) return { ok: false, refusal: w }
-      if (w !== true) return { ok: true, value: null }
+      if (Node.isRefusal(w)) return Result.fail(w)
+      if (w !== true) return Result.succeed(null)
     }
     const v = evalRowTerm(spec.value, row, outerEnv)
-    if (Node.isRefusal(v)) return { ok: false, refusal: v }
-    if (v === null || v === undefined) return { ok: true, value: null }
-    if (typeof v !== 'number') return { ok: false, refusal: Node.illTyped(at, 'a number', v) }
+    if (Node.isRefusal(v)) return Result.fail(v)
+    if (v === null || v === undefined) return Result.succeed(null)
+    if (typeof v !== 'number') return Result.fail(Node.illTyped(at, 'a number', v))
     if (!Number.isFinite(v)) {
-      return {
-        ok: false,
-        refusal: new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` }),
-      }
+      return Result.fail(new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` }))
     }
-    return { ok: true, value: v === 0 ? 0 : v }
+    return Result.succeed(v === 0 ? 0 : v)
   }
 
   Match.valueTags(delta, {
     Added: ({ key, row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
       const res = evalOne(row)
-      if (!res.ok) refusals = setAuxAt(refusals, key, sync.newOrd, res.refusal)
-      else if (res.value !== null) order = order.upsert(key, res.value, res.value).index
+      if (Result.isFailure(res)) refusals = setAuxAt(refusals, key, sync.newOrd, res.failure)
+      else if (res.success !== null) order = order.upsert(key, res.success, res.success).index
     },
     Removed: ({ key }) => {
       if (sync.oldOrd === undefined) return
@@ -381,13 +374,13 @@ const stepExtremeOne = <Row, Tag extends 'Min' | 'Max'>(
       if (sync.oldOrd === undefined || sync.newOrd === undefined) return
       refusals = removeAuxKey(refusals, key)
       const res = evalOne(after)
-      if (!res.ok) {
+      if (Result.isFailure(res)) {
         order = order.remove(key).index
-        refusals = setAuxAt(refusals, key, sync.newOrd, res.refusal)
-      } else if (res.value === null) {
+        refusals = setAuxAt(refusals, key, sync.newOrd, res.failure)
+      } else if (res.success === null) {
         order = order.remove(key).index
       } else {
-        order = order.upsert(key, res.value, res.value).index
+        order = order.upsert(key, res.success, res.success).index
       }
     },
     Moved: ({ key }) => {

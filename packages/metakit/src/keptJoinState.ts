@@ -2,7 +2,7 @@
  * Persistent state, initialization, reading, and reference evaluation for a
  * kept `JoinOp` over a declared `Relation`.
  */
-import { Match } from 'effect'
+import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf } from './keyedTable.js'
 import { evaluateFold, foldOutcome, initFold, type FoldState } from './keptFolds.js'
 import type { JoinOp } from './keptMake.js'
@@ -14,9 +14,7 @@ import { readSegments } from './ops/eval.js'
 
 const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
 
-type JoinKey =
-  | { readonly ok: true; readonly key: unknown }
-  | { readonly ok: false; readonly refusal: Node.Refusal }
+type JoinKey = Result.Result<unknown, Node.Refusal>
 
 /**
  * A row's join key: one field's scalar, or for several fields one text holding
@@ -29,32 +27,31 @@ export const readJoinKey = (row: unknown, fields: ReadonlyArray<string>, at: str
   let hasNull = false
   for (let i = 0; i < fields.length; i++) {
     const part = readJoinPart(row, fields[i]!, at)
-    if (!part.ok) return part
-    if (part.key === null) hasNull = true
-    parts[i] = part.key
+    if (Result.isFailure(part)) return part
+    if (part.success === null) hasNull = true
+    parts[i] = part.success
   }
-  return { ok: true, key: hasNull ? null : JSON.stringify(parts) }
+  return Result.succeed(hasNull ? null : JSON.stringify(parts))
 }
 
 const readJoinPart = (row: unknown, field: string, at: string): JoinKey => {
   // Read as a path in a row term reads it (`distinct`, `group` and `sort` read their keys so):
   // an `Option`'s value, null for a none or a missing field.
   const raw = readSegments(row, [field])
-  if (raw === null) return { ok: true, key: null }
+  if (raw === null) return Result.succeed(null)
   const refused = Node.refusedForEquality(at, raw)
-  if (refused !== undefined) return { ok: false, refusal: refused }
-  if (typeof raw === 'string') return { ok: true, key: Node.wellFormed(raw) }
+  if (refused !== undefined) return Result.fail(refused)
+  if (typeof raw === 'string') return Result.succeed(Node.wellFormed(raw))
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw)) {
-      return {
-        ok: false,
-        refusal: new Node.Refusal({ reason: 'non-finite', at, detail: `join key is ${raw}` }),
-      }
+      return Result.fail(
+        new Node.Refusal({ reason: 'non-finite', at, detail: `join key is ${raw}` }),
+      )
     }
-    return { ok: true, key: raw === 0 ? 0 : raw }
+    return Result.succeed(raw === 0 ? 0 : raw)
   }
-  if (typeof raw === 'boolean') return { ok: true, key: raw }
-  return { ok: false, refusal: Node.illTyped(at, 'a scalar join key', raw) }
+  if (typeof raw === 'boolean') return Result.succeed(raw)
+  return Result.fail(Node.illTyped(at, 'a scalar join key', raw))
 }
 
 /** Persistent state of a kept `JoinOp`. */
@@ -118,14 +115,14 @@ export const initJoin = <Parent, Child, Out>(
     const row = parentEntries[i]![1]
     parents = setAuxAt(parents, k, i, row)
     const res = readJoinKey(row, spec.parentKeyFields, 'kept.join')
-    if (!res.ok) {
-      parentRefusals = setAuxAt(parentRefusals, k, i, res.refusal)
+    if (Result.isFailure(res)) {
+      parentRefusals = setAuxAt(parentRefusals, k, i, res.failure)
       continue
     }
-    parentJoinKey = parentJoinKey.set(k, res.key)
-    if (res.key !== null) {
-      const bucket = parentsByJoinKey.get(res.key) ?? emptyAuxTable<Parent>()
-      parentsByJoinKey = parentsByJoinKey.set(res.key, setAuxAt(bucket, k, i, row))
+    parentJoinKey = parentJoinKey.set(k, res.success)
+    if (res.success !== null) {
+      const bucket = parentsByJoinKey.get(res.success) ?? emptyAuxTable<Parent>()
+      parentsByJoinKey = parentsByJoinKey.set(res.success, setAuxAt(bucket, k, i, row))
     }
   }
 
@@ -136,14 +133,14 @@ export const initJoin = <Parent, Child, Out>(
     const k = cKeys[i]!
     const row = childEntries[i]![1]
     const res = readJoinKey(row, spec.foreignKeyFields, 'kept.join')
-    if (!res.ok) {
-      childRefusals = setAuxAt(childRefusals, k, i, res.refusal)
+    if (Result.isFailure(res)) {
+      childRefusals = setAuxAt(childRefusals, k, i, res.failure)
       continue
     }
-    if (res.key !== null) {
-      childReverse = childReverse.set(k, res.key)
-      const bucket = childrenByParent.get(res.key) ?? emptyAuxTable<Child>()
-      childrenByParent = childrenByParent.set(res.key, setAuxAt(bucket, k, i, row))
+    if (res.success !== null) {
+      childReverse = childReverse.set(k, res.success)
+      const bucket = childrenByParent.get(res.success) ?? emptyAuxTable<Child>()
+      childrenByParent = childrenByParent.set(res.success, setAuxAt(bucket, k, i, row))
     }
   }
 
@@ -222,16 +219,16 @@ export const evaluateJoin = <Parent, Child, Out>(
   const parentKeyed: Array<readonly [unknown, Parent, unknown]> = []
   for (const [pk, row] of parentEntries) {
     const res = readJoinKey(row, spec.parentKeyFields, 'kept.join')
-    if (!res.ok) return keptRefused(res.refusal)
-    parentKeyed.push([normKey(pk), row, res.key] as const)
+    if (Result.isFailure(res)) return keptRefused(res.failure)
+    parentKeyed.push([normKey(pk), row, res.success] as const)
   }
   const childrenByKey = new Map<unknown, Array<Child>>()
   for (const [, row] of childEntries) {
     const res = readJoinKey(row, spec.foreignKeyFields, 'kept.join')
-    if (!res.ok) return keptRefused(res.refusal)
-    if (res.key !== null) {
-      const list = childrenByKey.get(res.key)
-      if (list === undefined) childrenByKey.set(res.key, [row])
+    if (Result.isFailure(res)) return keptRefused(res.failure)
+    if (res.success !== null) {
+      const list = childrenByKey.get(res.success)
+      if (list === undefined) childrenByKey.set(res.success, [row])
       else list.push(row)
     }
   }

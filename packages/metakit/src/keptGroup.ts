@@ -3,7 +3,7 @@
  * buckets + reverse HAMT (`rowKey -> groupKey`) + optional per-group kept fold
  * + canonical group order index.
  */
-import { Equal, Match } from 'effect'
+import { Equal, Match, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf, rankOf } from './keyedTable.js'
 import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
 import { evaluateFold, foldOutcome, initFold, stepFold, type FoldState } from './keptFolds.js'
@@ -46,30 +46,27 @@ const evalGroupKey = <Row>(
   term: GroupOp<Row, unknown, unknown>['key'],
   row: Row,
   outerEnv?: unknown,
-):
-  | { readonly ok: true; readonly key: unknown }
-  | { readonly ok: false; readonly refusal: Node.Refusal } => {
+): Result.Result<unknown, Node.Refusal> => {
   const raw = evalRowTerm(term, row, outerEnv)
-  if (Node.isRefusal(raw)) return { ok: false, refusal: raw }
-  if (raw === null || raw === undefined) return { ok: true, key: null }
+  if (Node.isRefusal(raw)) return Result.fail(raw)
+  if (raw === null || raw === undefined) return Result.succeed(null)
   const refused = Node.refusedForEquality('kept.group', raw)
-  if (refused !== undefined) return { ok: false, refusal: refused }
-  if (typeof raw === 'string') return { ok: true, key: Node.wellFormed(raw) }
+  if (refused !== undefined) return Result.fail(refused)
+  if (typeof raw === 'string') return Result.succeed(Node.wellFormed(raw))
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw)) {
-      return {
-        ok: false,
-        refusal: new Node.Refusal({
+      return Result.fail(
+        new Node.Refusal({
           reason: 'non-finite',
           at: 'kept.group',
           detail: `group key is ${raw}`,
         }),
-      }
+      )
     }
-    return { ok: true, key: raw === 0 ? 0 : raw }
+    return Result.succeed(raw === 0 ? 0 : raw)
   }
-  if (typeof raw === 'boolean') return { ok: true, key: raw }
-  return { ok: false, refusal: Node.illTyped('kept.group', 'a scalar group key', raw) }
+  if (typeof raw === 'boolean') return Result.succeed(raw)
+  return Result.fail(Node.illTyped('kept.group', 'a scalar group key', raw))
 }
 
 /** Initialize a persistent `GroupState`. */
@@ -85,11 +82,11 @@ export const initGroup = <Row, Out>(
   let refusals = emptyAuxTable<Node.Refusal>()
   for (let i = 0; i < entries.length; i++) {
     const res = evalGroupKey(spec.key, entries[i]![1], outerEnv)
-    if (!res.ok) {
-      refusals = setAuxAt(refusals, keys[i]!, i, res.refusal)
+    if (Result.isFailure(res)) {
+      refusals = setAuxAt(refusals, keys[i]!, i, res.failure)
       continue
     }
-    const gKey = res.key
+    const gKey = res.success
     const existing = buckets.get(gKey) ?? emptyAuxTable<Row>()
     buckets = buckets.set(gKey, setAuxAt(existing, keys[i]!, i, entries[i]![1]))
     reverse = reverse.set(keys[i]!, gKey)
@@ -228,11 +225,11 @@ export const stepGroupOne = <Row, Out>(
     Added: ({ row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
       const res = evalGroupKey(state.spec.key, row, state.outerEnv)
-      if (!res.ok) {
-        refusals = setAuxAt(refusals, k, sync.newOrd, res.refusal)
+      if (Result.isFailure(res)) {
+        refusals = setAuxAt(refusals, k, sync.newOrd, res.failure)
         return
       }
-      const gKey = res.key
+      const gKey = res.success
       const prevBucket = buckets.get(gKey) ?? emptyAuxTable<Row>()
       const nextBucket = setAuxAt(prevBucket, k, sync.newOrd, row)
       reverse = reverse.set(k, gKey)
@@ -256,7 +253,7 @@ export const stepGroupOne = <Row, Out>(
       const hadOld = reverse.has(k)
       const oldGroup = hadOld ? reverse.get(k) : undefined
       const res = evalGroupKey(state.spec.key, after, state.outerEnv)
-      if (!res.ok) {
+      if (Result.isFailure(res)) {
         if (hadOld) {
           reverse = reverse.remove(k)
           const oldB = buckets.get(oldGroup)
@@ -266,10 +263,10 @@ export const stepGroupOne = <Row, Out>(
             updateGroupOutput(oldGroup, removeAuxKey(oldB, k), removedDelta(k, before, oldRank))
           }
         }
-        refusals = setAuxAt(refusals, k, sync.newOrd, res.refusal)
+        refusals = setAuxAt(refusals, k, sync.newOrd, res.failure)
         return
       }
-      const nextGroup = res.key
+      const nextGroup = res.success
       if (hadOld && Object.is(oldGroup, nextGroup)) {
         const nextB = setAuxAt(buckets.get(nextGroup)!, k, sync.newOrd, after)
         updateGroupOutput(nextGroup, nextB, updatedDelta(k, before, after))
@@ -342,9 +339,9 @@ export const evaluateGroup = <Row, Out>(
   const groups = new Map<unknown, Array<Row>>()
   for (const [, row] of entries) {
     const res = evalGroupKey(spec.key, row, outerEnv)
-    if (!res.ok) return keptRefused(res.refusal)
-    const list = groups.get(res.key)
-    if (list === undefined) groups.set(res.key, [row])
+    if (Result.isFailure(res)) return keptRefused(res.failure)
+    const list = groups.get(res.success)
+    if (list === undefined) groups.set(res.success, [row])
     else list.push(row)
   }
   const sortedKeys = [...groups.keys()].sort(compareCanonicalKey)
