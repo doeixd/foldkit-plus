@@ -18,6 +18,7 @@ import {
   facts,
   find,
   freeze,
+  hasOwn,
   includes,
   map,
   marks,
@@ -74,8 +75,8 @@ const learn = (node: SchemaAST.Declaration): Taught => {
     return Taught.NotDecimal()
   const link: unknown = typeof toCodecJson === 'function' ? toCodecJson([]) : undefined
   if (
-    !(link instanceof SchemaAST.Link) ||
-    !(link.transformation instanceof SchemaTransformation.Transformation)
+    !(link instanceof SchemaAST.Link) || // at definition: once per declaration, of Effect's own AST
+    !(link.transformation instanceof SchemaTransformation.Transformation) // at definition
   )
     return Taught.Untaught({
       why: 'a BigDecimal whose Schema gives no JSON codec to learn its prototype from',
@@ -90,6 +91,7 @@ const learn = (node: SchemaAST.Declaration): Taught => {
       why: 'a BigDecimal whose Schema\'s JSON codec does not decode "0" into one, so no prototype is known to rebuild it on',
     })
   const proto: unknown = protoOf(exit.value)
+  // at definition: once per declaration; reads the chain, as a getter there would answer for one
   if (!isObject(proto) || some(decimalKeys, key => key in proto))
     return Taught.Untaught({
       why: "a BigDecimal whose Schema's JSON codec makes one on a prototype that answers for its value, scale or normalized form, as Effect's does not",
@@ -137,7 +139,7 @@ const normalOf = (proto: object, digits: bigint, scale: number): object | undefi
 
 const dataAt = (value: object, key: PropertyKey): unknown => {
   const descriptor = descriptorOf(value, key)
-  return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined
+  return descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
 }
 
 /**

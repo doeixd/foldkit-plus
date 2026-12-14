@@ -18,9 +18,8 @@ import {
   type PathRead,
   type PathSchema,
 } from './pathSchema.js'
-import { isHeldList, readAt as readStored, rowAtSegment, storeAt } from './pathStore.js'
+import { format, isHeldList, readAt as readStored, rowAtSegment, storeAt } from './pathStore.js'
 import { readHeld } from './nodeText.js'
-import { format } from './storedPath.js'
 
 export { optionInner } from './absenceShape.js'
 export {
@@ -34,10 +33,11 @@ export {
   type SetListInfo,
 } from './pathSchema.js'
 export { EVERY, isPosition, isPrefix, meets, sameSegment } from './pathSegments.js'
-export { format, formatPlace, Segment } from './storedPath.js'
+export { formatPlace, Segment } from './storedPath.js'
 // The held-value protocol a collection's own module reads through (a keyed list, a declared set):
 // how a value is held, and reading and storing a value at a path's segments.
 export {
+  format,
   HeldListId,
   isHeldList,
   readable,

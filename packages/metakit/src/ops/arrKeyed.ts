@@ -4,16 +4,7 @@
  * string) and are held as a `Keyed` value, and `Arr.byKey` looks up a row by
  * its declared key using `Arr.find` + `Eq.is` with no new core operator.
  */
-import {
-  Effect,
-  Function,
-  Option,
-  Schema,
-  SchemaAST,
-  SchemaGetter,
-  SchemaIssue,
-  SchemaParser,
-} from 'effect'
+import { Function, Option, Schema, SchemaAST, SchemaGetter, SchemaParser } from 'effect'
 import { declaredFieldOf } from '../fieldSelector.js'
 import { flatChecks } from '../flatChecks.js'
 import {
@@ -27,14 +18,8 @@ import {
 import type { KeyTypeCheck } from '../keyTypes.js'
 import type { SelectedKey } from '../keySelection.js'
 import { madeByKeyBy } from '../loweredTable.js'
-import {
-  isKeyed,
-  keyedFromRows,
-  rowKey,
-  rowsSince,
-  type Keyed,
-  type KeyedBy,
-} from '../keyedList.js'
+import { keyedFromRows, rowKey, rowsSince, type Keyed, type KeyedBy } from '../keyedList.js'
+import { keyedParsing } from '../keyedParse.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
@@ -312,38 +297,11 @@ export function keyed<S extends Schema.Top>(
   const keyDeclaration = { field: key, structured }
   const list = listOf(row, keyDeclaration, payload)
   const rowType = Schema.toType(row)
-  const fromRows = (
-    rows: ReadonlyArray<S['Type']>,
-  ): Effect.Effect<Keyed<S['Type']>, SchemaIssue.Issue> => {
-    const made = keyedFromRows(key, rows, structured)
-    return Node.isRefusal(made)
-      ? Effect.fail(new SchemaIssue.InvalidValue({ message: made.detail }, rows))
-      : Effect.succeed(made)
-  }
+  // What a step's parse of the list runs lives with the list (`keyedList.ts`), under its guard.
+  const { fromRows, parse } = keyedParsing<S['Type']>(key, structured)
   const declaration = Schema.declareConstructor<Keyed<S['Type']>>()(
     [rowType],
-    ([rowCodec]) => {
-      const rows = Schema.Array(rowCodec)
-      return (input, ast, options) => {
-        if (
-          !isKeyed(input) ||
-          !input.whole ||
-          input.keyField !== key ||
-          !input.structured !== !structured
-        ) {
-          return Effect.fail(new SchemaIssue.InvalidType(ast, Option.some(input), options))
-        }
-        const held = input.toArray()
-        return Effect.flatMap(
-          SchemaParser.decodeUnknownEffect(rows)(held, options),
-          // cast: the declaration's rows are `S['Type']`, which the decoded values have checked
-          decoded =>
-            decoded.every((each, index) => each === held[index])
-              ? Effect.succeed(input as Keyed<S['Type']>)
-              : fromRows(decoded),
-        )
-      }
-    },
+    ([rowCodec]) => parse(SchemaParser.decodeUnknownEffect(Schema.Array(rowCodec))),
     {
       representation: { id: KEYED_ANNOTATION_KEY, payload },
       // What a reader of a path to the list reads (`pathSchema.ts`); how rows are held by their

@@ -38,8 +38,8 @@ const reverts: ReadonlyArray<
   ],
   [
     'two paths whose segments join to one text are one name',
-    'storedPath',
-    "      if (code === BACKSLASH || code === DOT) out += '\\\\'\n",
+    'pathStore',
+    "      if (unit === '\\\\' || unit === '.') out += '\\\\'\n",
     '',
   ],
   [

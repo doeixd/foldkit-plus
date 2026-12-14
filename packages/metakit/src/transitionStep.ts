@@ -9,9 +9,9 @@ import { Data, Option, Result } from 'effect'
 import { Absent } from './absent.js'
 import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
 import type { Evaluate, Node } from './nodeTree.js'
-import { isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
+import { format, isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
 import { add, append, concat, isArray, isInteger, put, same, scratch, sliced } from './platform.js'
-import { format, formatPlace, type Segment } from './storedPath.js'
+import { formatPlace, type Segment } from './storedPath.js'
 import type {
   Transition,
   TransitionEnv,
@@ -100,7 +100,7 @@ export class Refused extends Data.TaggedError('Refused')<{
     return this.reason
   }
 
-  // Its brand, which no `Symbol.hasInstance`, prototype or proxy answers for (row 244).
+  // Its brand, which no `Symbol.hasInstance`, prototype or proxy answers for.
   readonly #refused = true
 
   static {
@@ -298,7 +298,7 @@ export const whyOf = (
 
 /**
  * The refusal of a guard's answer that is not exactly `true`; undefined for
- * `true`. No `Option`: Effect's shared `none` is no value of MetaKit's (row 244, M-1).
+ * `true`. No `Option`: Effect's shared `none` is no value of MetaKit's.
  */
 const guardRefusal = (answer: unknown): Refused | undefined => {
   if (answer === true) return undefined

@@ -116,7 +116,7 @@ export default [
     edits: [
       {
         file: keyed,
-        find: 'if (seen.has(key)) return duplicate(keyField, key)',
+        find: 'if (found.has(key)) return duplicate(keyField, key)',
         replace: '',
       },
     ],
@@ -129,7 +129,13 @@ export default [
   },
   {
     name: 'a key of -0 is held apart from 0',
-    edits: [{ file: keyed, find: "if (typeof value === 'number') return value + 0", replace: '' }],
+    edits: [
+      {
+        file: keyed,
+        find: "return value === value ? value + 0 : unordered('keyed')",
+        replace: "return value === value ? value : unordered('keyed')",
+      },
+    ],
     tests: [value],
   },
   {

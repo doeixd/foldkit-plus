@@ -11,7 +11,7 @@ import { readerOf } from './loweredTable.js'
 import { isRefusal } from './nodeOps.js'
 import { add, append, apply, every, find, map, scratch } from './platform.js'
 import { keyedListOf } from './pathSchema.js'
-import { type Copy, type Copying, priorAt, remember, settled, Stop } from './stateCopy.js'
+import { type Copy, type Copying, isStop, priorAt, remember, settled, Stop } from './stateCopy.js'
 import { declarationsOf, flat, type KindCopy, type Nodes } from './stateCopyNodes.js'
 import { Segment } from './storedPath.js'
 import { positionAst } from './wholeCheckPath.js'
@@ -93,7 +93,7 @@ export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): Kin
         ? reader.since(value, earlier)
         : undefined
     const since = fresh === undefined ? undefined : sinceCopy(value, fresh, rowGuide(0, 1), copy)
-    if (since instanceof Stop) return since
+    if (isStop(since)) return since
     if (since !== undefined) return remember(since.list, since.deep, state)
     const held = rows()
     const copies: Array<unknown> = []
@@ -101,7 +101,7 @@ export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): Kin
     let same = true
     for (let at = 0; at < held.length; at++) {
       const part = copy(rowGuide(at, held.length), held[at], undefined)
-      if (part instanceof Stop) return part.under(named(held[at]))
+      if (isStop(part)) return part.under(named(held[at]))
       append(copies, part)
       deep &&= settled(part)
       same &&= part === held[at]
@@ -141,9 +141,9 @@ export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): Kin
       const stored = fresh[at]![0]
       const row = fresh[at]![1]
       const part = copy(guide, row, undefined)
-      if (part instanceof Stop) return part.under(Segment.Key({ key: stored }))
+      if (isStop<Segment>(part)) return part.under(Segment.Key({ key: stored }))
       if (rowKey(part, list.keyField, list.structured) !== stored) return undefined
-      const replaced = out.replace(stored, part)
+      const replaced = out.replace(stored, part) // frozen method: `Keyed.prototype` is frozen
       if (isRefusal(replaced)) return undefined
       out = replaced
       deep &&= settled(part)

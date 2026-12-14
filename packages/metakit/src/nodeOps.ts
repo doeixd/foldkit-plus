@@ -1,7 +1,6 @@
 /** The closed set of primitive operators, refusals, operator descriptors and the foreign table. */
 import { Data, Option, type Schema, type SchemaAST } from 'effect'
 import type { Node } from './nodeTree.js'
-import { codeAt, isArray } from './platform.js'
 import type { OpProperties } from './properties.js'
 
 /** The closed set of 51 primitive operators. */
@@ -80,6 +79,9 @@ export type OpId = CoreOpId
 export const readable = (value: unknown): unknown =>
   Option.isOption(value) ? Option.getOrNull(value) : value
 
+/** Shared symbol carrying `rec.make` field hold metadata (`HoldPlan`, canonical descriptor, and keyed info). */
+export const FieldHoldKey: unique symbol = Symbol.for('metakit/Rec.keyedHold') // global: compile, nodeKey, artifact, and rec.make all read the same hold metadata
+
 export const HeldListId: unique symbol = Symbol.for('@doeixd/metakit/HeldList') // global: a list held by one copy of the package is read by another only through this shared key
 
 let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
@@ -99,7 +101,7 @@ export class Refusal extends Data.TaggedError('Refusal')<{
   readonly detail: string
 }> {
   // Its brand: a private field only this class's constructor gives, read by `#brand in`, which no
-  // `Symbol.hasInstance`, prototype or proxy can answer for (row 244, H-4).
+  // `Symbol.hasInstance`, prototype or proxy can answer for.
   readonly #brand = true
 
   override get message(): string {
@@ -114,7 +116,7 @@ export class Refusal extends Data.TaggedError('Refusal')<{
 
 // Effect's shared `none`, which every `Option.none()` gives and every step reads (a guard's answer,
 // a read of an absent place): frozen when MetaKit loads, so no caller gives it a `_tag` or `value`
-// of its own (row 244, M-1). Effect writes nothing on it after (its hash is kept in a `WeakMap`).
+// of its own. Effect writes nothing on it after (its hash is kept in a `WeakMap`).
 Object.freeze(Option.none()) // at load
 
 // A caller reaches the class as a refusal's `constructor`: nothing it holds may change.
@@ -132,6 +134,9 @@ export const illTyped = (at: string, expected: string, value: unknown): Refusal 
     detail: `expected ${expected}, got ${isArray(value) ? 'an array' : typeof value}`,
   })
 
+// Captured here, not from `platform.ts`, which a page reading terms keeps off.
+const isArray = Array.isArray // at load
+
 /** The refusal of text holding a NUL character, which every text, equality and `Match` operation gives. */
 export const unportable = (at: string): Refusal =>
   new Refusal({
@@ -144,40 +149,31 @@ export const unportable = (at: string): Refusal =>
 export const unordered = (at: string): Refusal =>
   new Refusal({ reason: 'non-finite', at, detail: 'NaN has no order and no equal' })
 
-/** Whether `text` holds a NUL character, read by code unit. */
-export const holdsNulText = (text: string): boolean => {
-  for (let at = 0; at < text.length; at++) if (codeAt(text, at) === 0) return true
-  return false
-}
+// Text is read by code unit, each a text of one unit compared as such: no string method runs.
 
-const REPLACEMENT = '�'
+const isHigh = (unit: string | undefined): boolean =>
+  unit !== undefined && unit >= '\uD800' && unit <= '\uDBFF'
+const isLow = (unit: string | undefined): boolean =>
+  unit !== undefined && unit >= '\uDC00' && unit <= '\uDFFF'
 
-/** `text` as SQLite's and Postgres's drivers hold it: each lone surrogate as U+FFFD, read by code unit. */
+/** `text` as SQLite's and Postgres's drivers hold it: each lone surrogate as U+FFFD. */
 export const wellFormed = (text: string): string => {
   // Most text holds no surrogate: it is given back as it is, and built again only where one is found.
   let surrogate = false
-  for (let at = 0; at < text.length && !surrogate; at++) {
-    const code = codeAt(text, at)
-    surrogate = code >= 0xd800 && code <= 0xdfff
-  }
+  for (let at = 0; at < text.length && !surrogate; at++)
+    surrogate = isHigh(text[at]) || isLow(text[at])
   if (!surrogate) return text
   let out = ''
   let changed = false
   for (let at = 0; at < text.length; at++) {
-    const code = codeAt(text, at)
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = at + 1 < text.length ? codeAt(text, at + 1) : 0
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        out += text[at]! + text[at + 1]!
-        at++
-        continue
-      }
-      out += REPLACEMENT
+    const unit = text[at]!
+    if (isHigh(unit) && isLow(text[at + 1])) {
+      out += unit + text[at + 1]!
+      at++
+    } else if (isHigh(unit) || isLow(unit)) {
+      out += '�'
       changed = true
-    } else if (code >= 0xdc00 && code <= 0xdfff) {
-      out += REPLACEMENT
-      changed = true
-    } else out += text[at]!
+    } else out += unit
   }
   return changed ? out : text
 }

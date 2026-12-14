@@ -22,17 +22,23 @@ export const isSafeInteger = Number.isSafeInteger
 export const isFiniteNumber = Number.isFinite
 export const isInteger = Number.isInteger
 export const max = Math.max
+export const min = Math.min
+export const trunc = Math.trunc
+export const imul = Math.imul
+export const isFrozen = Object.isFrozen
 export const asText = String
 export const asJson = JSON.stringify
+export const ownNames = Object.keys
 
 // A built-in method as a function of its receiver and arguments, bound at load to the method and to
 // `Function.prototype.call` as they were then: no later swap of either reaches a call of it.
 const call = Function.prototype.call
 
+const charCodeAt = String.prototype.charCodeAt
+
 /** The UTF-16 code unit of `text` at `at` (`String.prototype.charCodeAt`). */
-export const codeAt: (text: string, at: number) => number = /* @__PURE__ */ call.bind(
-  String.prototype.charCodeAt,
-) // at load
+// at load: bound once, to the method and `call` as they were then
+export const codeAt: (text: string, at: number) => number = /* @__PURE__ */ call.bind(charCodeAt)
 
 const exec = RegExp.prototype.exec
 
@@ -85,6 +91,18 @@ const listProto: object = /* @__PURE__ */ Object.freeze(
  * fraction of `put`'s cost. MetaKit reads it by index only.
  */
 export const scratch = <A>(): Array<A> => protoSet([], listProto)
+
+const ArrayOf = Array
+const arrayFrom = Array.from
+
+/**
+ * A new array of `length` elements, the i-th `f(i)`, an ordinary array a
+ * caller may read and keep: `Array.from` as it was at load, over a length
+ * with no prototype, defines each element, so no setter a caller puts on
+ * `Array.prototype` runs, at a fraction of `put`'s cost per element.
+ */
+export const filled = <A>(length: number, f: (at: number) => A): Array<A> =>
+  apply(arrayFrom, ArrayOf, [protoSet({ length }, null), (_: unknown, at: number) => f(at)])
 
 /** `value` after the last element of `out`, a list `scratch` made. */
 export const add = <A>(out: Array<A>, value: A): void => {

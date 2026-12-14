@@ -29,7 +29,8 @@ const source = (file: string): string => readFileSync(join(src, file), 'utf8')
 
 /** Each reader of a step, and the kernel order it walks. */
 const readers: ReadonlyArray<readonly [string, RegExp]> = [
-  ['transitionStep.ts', /for \(const stage of StepOrder\)[\s\S]*for \(const stage of WriteOrder\)/],
+  // By index (row 244): `stage` read off each list as the loop walks it.
+  ['transitionStep.ts', /const stage = StepOrder\[each\]![\s\S]*const stage = WriteOrder\[each\]!/],
   ['machineEachFold.ts', /runsBefore\(StepOrder,[\s\S]*for \(const stage of WriteOrder\)/],
   ['compileLower.ts', /WriteOrder\.flatMap\([\s\S]*for \(const stage of StepOrder\)/],
   ['sqlStatements.ts', /for \(const stage of StepOrder\)/],

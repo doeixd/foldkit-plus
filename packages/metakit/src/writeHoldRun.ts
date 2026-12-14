@@ -5,9 +5,21 @@
  * in `HoldPlan` compilation or reconstruction.
  */
 import { Option } from 'effect'
-import * as Node from './node.js'
-import { FieldHoldKey } from './nodeKey.js'
+import { FieldHoldKey, isRefusal } from './nodeOps.js'
 import { isHeldList, readable } from './pathStore.js'
+import {
+  append,
+  descriptorOf,
+  hasOwn,
+  isArray,
+  objectProto,
+  ownNames,
+  protoOf,
+  put,
+  same,
+  setItems,
+  setProto,
+} from './platform.js'
 import type { VariantTag } from './transitionShape.js'
 import type { HoldPlan, HoldPlanDescriptor } from './writeHolds.js'
 
@@ -54,13 +66,14 @@ export interface FieldHoldMeta {
 }
 
 export const isPlainRecord = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
+  if (typeof value !== 'object' || value === null || isArray(value)) return false
+  const proto: unknown = protoOf(value)
+  return proto === objectProto || proto === null
 }
 
 const rebuildList = (value: unknown, previous: unknown): unknown =>
-  isHeldList(previous) && Array.isArray(value) ? previous.rebuild(value) : value
+  // frozen method: a held list's own rebuild of its rows
+  isHeldList(previous) && isArray(value) ? previous.rebuild(value) : value
 
 /** Preserve the storage form known by the Schema, or by the previous value on a schema-less write. */
 export const holdWrite = (
@@ -72,16 +85,23 @@ export const holdWrite = (
   const held = Option.getOrUndefined(previous)
   const planned =
     plan === undefined ? value : plan.hold(value, held, state, Option.isNone(previous))
-  if (Node.isRefusal(planned)) return planned
+  if (isRefusal(planned)) return planned
   if (!Option.isOption(held)) return plan === undefined ? rebuildList(planned, held) : planned
 
   // A lifted write can know the child's Schema without knowing the parent wraps it in an Option.
   const inner = Option.getOrNull(held)
   const raw = readable(planned)
   const kept = rebuildList(raw, inner)
-  if (Node.isRefusal(kept)) return kept
-  if (Object.is(inner, kept)) return held
-  return Option.isOption(planned) && Object.is(raw, kept) ? planned : Option.fromNullOr(kept)
+  if (isRefusal(kept)) return kept
+  if (same(inner, kept)) return held
+  return Option.isOption(planned) && same(raw, kept) ? planned : Option.fromNullOr(kept)
+}
+
+/** Each of `items` through `plainHeld`, in a new array. */
+const plainEach = (items: ArrayLike<unknown>): Array<unknown> => {
+  const out: Array<unknown> = []
+  for (let at = 0; at < items.length; at++) append(out, plainHeld(items[at]))
+  return out
 }
 
 /**
@@ -94,30 +114,30 @@ export const plainHeld = (value: unknown): unknown => {
     const inner = readable(value)
     return inner === null ? null : plainHeld(inner)
   }
-  if (isHeldList(value)) return value.toArray().map(plainHeld)
-  if (value instanceof Set) return [...value].map(plainHeld)
-  if (Array.isArray(value)) return value.map(plainHeld)
+  if (isHeldList(value)) return plainEach(value.toArray()) // frozen method
+  if (typeof value === 'object' && value !== null && protoOf(value) === setProto)
+    return plainEach(setItems(value))
+  if (isArray(value)) return plainEach(value)
   if (isPlainRecord(value)) {
-    return Object.fromEntries(
-      Object.entries(value).flatMap(([key, each]) =>
-        each === undefined ? [] : [[key, plainHeld(each)] as const],
-      ),
-    )
+    const out: Record<string, unknown> = {}
+    const keys = ownNames(value)
+    for (let at = 0; at < keys.length; at++) {
+      const each = value[keys[at]!]
+      if (each !== undefined) put(out, keys[at]!, plainHeld(each))
+    }
+    return out
   }
   return value
 }
 
 /** Read the live `FieldHoldMeta` attached to a `rec.make` field spec tuple, if any. */
 export const readFieldHold = (spec: unknown): FieldHoldMeta | undefined => {
-  if (typeof spec !== 'object' || spec === null || !(FieldHoldKey in spec)) return undefined
-  const meta: unknown = Reflect.get(spec, FieldHoldKey)
-  if (
-    typeof meta === 'object' &&
-    meta !== null &&
-    'hold' in meta &&
-    typeof meta.hold === 'function'
-  ) {
-    return meta as FieldHoldMeta
+  if (typeof spec !== 'object' || spec === null) return undefined
+  const meta: unknown = descriptorOf(spec, FieldHoldKey)?.value
+  if (typeof meta === 'object' && meta !== null && hasOwn(meta, 'hold')) {
+    const hold: unknown = descriptorOf(meta, 'hold')?.value
+    // cast: a hold attached under the key with its `hold` function is the record `rec.make` attaches
+    if (typeof hold === 'function') return meta as FieldHoldMeta
   }
   return undefined
 }

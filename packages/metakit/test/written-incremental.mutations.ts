@@ -265,7 +265,7 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: '      fresh.push([key, row])\n',
+        find: '      add(fresh, [key, row] as const)\n',
         replace: '',
       },
     ],
@@ -309,7 +309,7 @@ export default [
     edits: [
       {
         file: keyed,
-        find: '  for (let at = 0; at < rows.length; at++) held.push(rows[at]!)',
+        find: '  for (let at = 0, length = rows.length; at < length; at++) add(held, rows[at]!)',
         replace: '  held.push(...rows.slice())',
       },
     ],
@@ -317,7 +317,13 @@ export default [
   },
   {
     name: 'leave a Keyed open to a method of its own',
-    edits: [{ file: keyed, find: '    Object.freeze(this)\n', replace: '' }],
+    edits: [
+      {
+        file: keyed,
+        find: '    freeze(this)\n    setTableBuilder(keyedOfRows)',
+        replace: '    setTableBuilder(keyedOfRows)',
+      },
+    ],
     tests: law,
   },
   {
@@ -325,7 +331,7 @@ export default [
     edits: [
       {
         file: keyed,
-        find: '    if (!Number.isInteger(index) || index < 0 || index >= this.size) return this\n',
+        find: '    if (!isInteger(index) || index < 0 || index >= this.size) return this\n',
         replace: '',
       },
     ],
@@ -333,7 +339,7 @@ export default [
   },
   {
     name: 'move a keyed row to no index',
-    edits: [{ file: keyed, find: '    if (Number.isNaN(index)) return this\n', replace: '' }],
+    edits: [{ file: keyed, find: '    if (index !== index) return this\n', replace: '' }],
     tests: law,
   },
   {

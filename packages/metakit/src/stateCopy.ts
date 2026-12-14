@@ -30,6 +30,7 @@ import {
   find,
   freeze,
   getter,
+  hasOwn,
   isArray,
   isInteger,
   mapItems,
@@ -38,7 +39,6 @@ import {
   type Marks,
   objectProto,
   ownKeys,
-  prepend,
   promiseProto,
   protoOf,
   put,
@@ -47,6 +47,7 @@ import {
   setProto,
   textOf,
 } from './platform.js'
+import { isStop, Stop } from './stateCopyStop.js'
 
 /** Values MetaKit made that can never change, nor can what a check reads of them: each part a scalar or such a value; each dies with its value. */
 export const made = marks() // state: grows as copies are made; a value is added once it and every part of it can never change
@@ -87,7 +88,7 @@ export const priorAt = (earlier: unknown, key: PropertyKey): unknown => {
     return undefined
   try {
     const descriptor = descriptorOf(earlier, key)
-    return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined
+    return descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
   } catch {
     return undefined
   }
@@ -113,24 +114,7 @@ export const isPlainRecord = (value: object): boolean => {
 export const isPlainArray = (value: unknown): value is ReadonlyArray<unknown> =>
   isArray(value) && protoOf(value) === arrayProto
 
-/**
- * Why a copy could not be made, `at` the place below the value copied:
- * `kind` names a value no copy can rebuild; undefined where the place holds
- * an accessor or a property that is not data, which the check refuses as
- * not a value of its Schema.
- */
-export class Stop<S> {
-  constructor(
-    public at: ReadonlyArray<S>,
-    readonly kind: string | undefined,
-  ) {}
-
-  /** The same refusal one `segment` further from the place copied (none: the same place). */
-  under(segment: S | undefined): this {
-    if (segment !== undefined) this.at = prepend(segment, this.at)
-    return this
-  }
-}
+export { isStop, Stop }
 
 /** What one step's copying shares: the copies it made, which a second owner's check takes as they are, and the values being read, so a value that holds itself is refused. */
 export interface Copying {
@@ -253,7 +237,7 @@ export const remember = <A extends object>(value: A, deep: boolean, state: Copyi
 /** A data property's value, or the `Stop` of an accessor or a property no decoded value holds (not enumerable). */
 const dataOf = <S>(value: object, key: PropertyKey): { readonly value: unknown } | Stop<S> => {
   const descriptor = descriptorOf(value, key)
-  return descriptor === undefined || !('value' in descriptor) || descriptor.enumerable !== true
+  return descriptor === undefined || !hasOwn(descriptor, 'value') || descriptor.enumerable !== true
     ? new Stop<S>([], undefined)
     : { value: descriptor.value }
 }
@@ -276,9 +260,9 @@ const recordCopy = <G, S>(
     const key = keys[at]!
     const { guide: below, segment } = fieldOf(key)
     const read = dataOf<S>(value, key)
-    if (read instanceof Stop) return read.under(segment)
+    if (isStop(read)) return read.under(segment)
     const part = copy(below, read.value, priorAt(earlier, key))
-    if (part instanceof Stop) return part.under(segment)
+    if (isStop(part)) return part.under(segment)
     // Defined, not assigned: `__proto__` as an own key is a field, and no inherited setter runs.
     put(out, key, part)
     deep &&= settled(part)
@@ -322,9 +306,9 @@ const arrayCopy = <G, S>(
   for (let at = 0; at < length; at++) {
     const segment = side.indexSegment(at)
     const read = dataOf<S>(value, `${at}`)
-    if (read instanceof Stop) return read.under(segment)
+    if (isStop(read)) return read.under(segment)
     const part = copy(side.index(guide, at, length), read.value, priorAt(earlier, `${at}`))
-    if (part instanceof Stop) return part.under(segment)
+    if (isStop(part)) return part.under(segment)
     append(out, part)
     deep &&= settled(part)
     same &&= part === read.value
@@ -419,7 +403,7 @@ const builtinCopy = <G, S>(
     const items = setItems(value)
     for (let at = 0; at < items.length; at++) {
       const part = copy(element, items[at], undefined)
-      if (part instanceof Stop) return part.under(side.indexSegment(at))
+      if (isStop(part)) return part.under(side.indexSegment(at))
       apply(setAdd, out, [part])
       same &&= part === items[at]
     }
@@ -438,9 +422,9 @@ const builtinCopy = <G, S>(
       const key = entries[at]![0]
       const item = entries[at]![1]
       const keyCopy = copy(keyGuide, key, undefined)
-      if (keyCopy instanceof Stop) return keyCopy.under(side.keySegment(key))
+      if (isStop(keyCopy)) return keyCopy.under(side.keySegment(key))
       const itemCopy = copy(valueGuide, item, undefined)
-      if (itemCopy instanceof Stop) return itemCopy.under(side.keySegment(key))
+      if (isStop(itemCopy)) return itemCopy.under(side.keySegment(key))
       apply(mapPut, out, [keyCopy, itemCopy])
       same &&= keyCopy === key && itemCopy === item
     }

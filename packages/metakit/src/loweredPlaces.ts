@@ -6,10 +6,20 @@
  * Effect.
  */
 import type { Segment } from './loweredBase.js'
-import { put } from './loweredStep.js'
 import { isTable } from './loweredTable.js'
 import { tableRead, tableRow } from './loweredWrittenTable.js'
-import { append, asText, every, isArray } from './platform.js'
+import {
+  append,
+  asText,
+  descriptorOf,
+  every,
+  hasOwn,
+  isArray,
+  matches,
+  ownKeys,
+  put as putAt,
+  same,
+} from './platform.js'
 import { isObject, ours, priorAt } from './stateCopy.js'
 
 /**
@@ -24,7 +34,7 @@ export const plainOption = (value: unknown): { readonly held: unknown } | undefi
   // tag-check: open, a page's plain Option comes off the wire, its tag text compared with the two its encoding writes
   if (tag === 'None') return { held: null }
   // tag-check: open, the same wire text
-  return tag === 'Some' && 'value' in value ? { held: record['value'] } : undefined
+  return tag === 'Some' && hasOwn(value, 'value') ? { held: record['value'] } : undefined
 }
 
 /**
@@ -86,7 +96,39 @@ export const putOwned = (
   if (from >= at.length) return value
   const head = at[from]!
   const child = isTable(state) ? tableRow(state, head) : priorAt(state, head)
-  return put(state, [head], putOwned(at, child, value, from + 1))
+  return withOwn(state, head, putOwned(at, child, value, from + 1))
+}
+
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+
+/**
+ * `state` with `value` at its own `key`, as a lowered step's write puts it
+ * (`loweredStep.ts`'s `put` of one segment): `state` itself where it holds
+ * that value there, or null onto a key it lacks; an array stays one.
+ */
+const withOwn = (state: unknown, key: string, value: unknown): unknown => {
+  const base =
+    state !== null && typeof state === 'object' ? (state as Record<string, unknown>) : undefined
+  const owned = base !== undefined && hasOwn(base, key)
+  if (!owned && value === null) return state
+  if (owned && same(base[key], value)) return state
+  if (isArray(state) && matches(ARRAY_INDEX, key) && +key <= state.length) {
+    const next: Array<unknown> = []
+    for (let at = 0; at < state.length; at++) append(next, state[at])
+    putAt(next, +key, value)
+    return next
+  }
+  // Its own enumerable properties copied, then `key` put: as an object spread gives them.
+  const out: Record<string, unknown> = {}
+  if (base !== undefined) {
+    const keys = ownKeys(base)
+    for (let at = 0; at < keys.length; at++) {
+      const descriptor = descriptorOf(base, keys[at]!)
+      if (descriptor?.enumerable === true) putAt(out, keys[at]!, base[keys[at] as string])
+    }
+  }
+  putAt(out, key, value)
+  return out
 }
 
 /** `target` as a stored path of `state`: a keyed row by its key, an array's element by its position. */

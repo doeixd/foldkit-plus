@@ -37,6 +37,7 @@ import {
   NOT_MINE,
   remember,
   settled,
+  isStop,
   Stop,
 } from './stateCopy.js'
 import type { PortableCheck } from './valueCheck.js'
@@ -121,7 +122,7 @@ const isEffectOption = (value: object): boolean => '~effect/Option' in value
 const heldBy = (value: object): { readonly value: unknown } | undefined => {
   const keys = ownKeys(value)
   const descriptor = descriptorOf(value, 'value')
-  return keys.length === 1 && descriptor !== undefined && 'value' in descriptor
+  return keys.length === 1 && descriptor !== undefined && hasOwn(descriptor, 'value')
     ? { value: descriptor.value }
     : undefined
 }
@@ -177,7 +178,7 @@ const loweredGuide: Guide<Checks, Segment> = {
     const held = isEffectOption(value) ? heldBy(value) : undefined
     if (held !== undefined) {
       const part = copy(loweredGuide.fields(checks, value)('value').guide, held.value, undefined)
-      if (part instanceof Stop) return part
+      if (isStop(part)) return part
     }
     return NOT_MINE
   },
@@ -205,12 +206,12 @@ const tableCopy = (
       const fresh = reader.since(value, earlier)
       const since =
         fresh === undefined ? undefined : sinceCopy(value, fresh, reader, rowGuide, copy)
-      if (since instanceof Stop) return since
+      if (isStop(since)) return since
       if (since !== undefined) return remember(since.table, since.deep, state)
     }
     const rows = reader.rows(value)
     const copies = rowsCopy(rows, rowGuide, copy, value.keyField)
-    if (copies instanceof Stop) return copies
+    if (isStop(copies)) return copies
     return remember(copies.same ? value : reader.rebuild(value, copies.rows), copies.deep, state)
   }
   const read = tableRead(value)
@@ -218,7 +219,7 @@ const tableCopy = (
     return new Stop<Segment>([], 'a keyed table whose rows cannot be read')
   }
   const copies = rowsCopy(read.rows(), rowGuide, copy, read.keyField)
-  if (copies instanceof Stop) return copies
+  if (isStop(copies)) return copies
   const built = buildTable(read.keyField, copies.rows)
   if (built === 'none')
     return new Stop<Segment>(
@@ -249,7 +250,7 @@ const sinceCopy = (
     const stored = fresh[at]![0]
     const row = fresh[at]![1]
     const part = copy(guide, row, undefined)
-    if (part instanceof Stop) return part.under(key(stored))
+    if (isStop<Segment>(part)) return part.under(key(stored))
     const read =
       table.structured === undefined ? rowKey(part, table.keyField) : table.structured.rowKey(part)
     if (read !== stored) return undefined
@@ -275,7 +276,7 @@ const rowsCopy = (
   for (let at = 0; at < rows.length; at++) {
     const row = rows[at]
     const part = copy(guide, row, undefined)
-    if (part instanceof Stop) {
+    if (isStop<Segment>(part)) {
       const stored = isObject(row) ? descriptorOf(row, asText(keyField))?.value : undefined
       return part.under(key(stored))
     }

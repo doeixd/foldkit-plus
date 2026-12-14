@@ -33,6 +33,8 @@ import { isTable, readerOf } from './loweredTable.js'
 import { isHeldList } from './pathStore.js'
 import {
   concat,
+  descriptorOf,
+  errorProto,
   facts,
   find,
   hasOwn,
@@ -47,7 +49,7 @@ import {
   setProto,
   some,
 } from './platform.js'
-import { copying, type Copying, isPlainArray, Stop } from './stateCopy.js'
+import { copying, type Copying, isPlainArray, isStop, Stop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
@@ -178,11 +180,25 @@ const walkObjects = (ast: SchemaAST.Objects, value: unknown, plain: boolean): Ou
       if (Result.isFailure(walked)) return below(segmentOf(key), walked)
     }
   }
+  // An `Error` class's own construction sets properties that are not enumerable (the platform's
+  // `stack` accessor, Effect's arguments): not state its fields describe, so not read. The value
+  // checked is a copy, built by the class's own construction, so none of them is a caller's.
+  const constructed = !plain && isError(record)
   const keys = ownKeys(record)
   for (let at = 0; at < keys.length; at++) {
-    if (!isDataField(record, keys[at]!)) return invalid([segmentOf(keys[at]!)])
+    const key = keys[at]!
+    if (isDataField(record, key)) continue
+    if (constructed && descriptorOf(record, key)?.enumerable === false) continue
+    return invalid([segmentOf(key)])
   }
   return passed
+}
+
+/** Whether `value`'s prototype chain holds `Error.prototype` as it was at load. */
+const isError = (value: object): boolean => {
+  for (let at: unknown = protoOf(value); typeof at === 'object' && at !== null; at = protoOf(at))
+    if (at === errorProto) return true
+  return false
 }
 
 /**
@@ -312,7 +328,7 @@ export const checkOfType = (
   state: Copying = copying(),
 ): Checked => {
   const copy = copyUnder(type, value, undefined, state)
-  if (copy instanceof Stop) return stopped(copy)
+  if (isStop<Segment>(copy)) return stopped(copy)
   const checked = checkData(type, copy)
   return Result.isFailure(checked) ? checked : Result.succeed(copy)
 }

@@ -452,6 +452,7 @@ export const roles = {
   'sqlText.ts': 'reader',
   // The copy both step checks read a state through (row 240); it imports nothing.
   'stateCopy.ts': 'shared',
+  'stateCopyStop.ts': 'shared',
   // How the Effect side copies a state by its Schema (row 240).
   'stateCopyForms.ts': 'value',
   // A BigDecimal's copy, on the prototype its place's declaration teaches (rows 241 to 243).
@@ -459,6 +460,8 @@ export const roles = {
   'stateCopyNodes.ts': 'value',
   // A keyed list's copy, which its module registers (row 240).
   'keyedCopy.ts': 'value',
+  // What a keyed list's declaration runs as it parses one (row 244).
+  'keyedParse.ts': 'value',
   // The whole check of a step's next value, read from parts known to pass (rows 229 and 230).
   'stepCheck.ts': 'value',
   'store.ts': 'reader',

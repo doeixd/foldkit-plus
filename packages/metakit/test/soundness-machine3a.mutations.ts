@@ -271,8 +271,8 @@ export default [
     edits: [
       {
         file: writeHoldRun,
-        find: '        each === undefined ? [] : [[key, plainHeld(each)] as const],',
-        replace: '        [[key, plainHeld(each)] as const],',
+        find: '      if (each !== undefined) put(out, keys[at]!, plainHeld(each))',
+        replace: '      put(out, keys[at]!, plainHeld(each))',
       },
     ],
     tests,

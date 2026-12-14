@@ -34,8 +34,9 @@ export default [
     edits: [
       {
         file: holdRun,
-        find: '  if (value instanceof Set) return [...value].map(plainHeld)',
-        replace: '  if (false && value instanceof Set) return [...value].map(plainHeld)',
+        find: "  if (typeof value === 'object' && value !== null && protoOf(value) === setProto)",
+        replace:
+          "  if (false && typeof value === 'object' && value !== null && protoOf(value) === setProto)",
       },
     ],
     tests,
@@ -45,8 +46,9 @@ export default [
     edits: [
       {
         file: holdRun,
-        find: '  if (isHeldList(value)) return value.toArray().map(plainHeld)',
-        replace: '  if (false && isHeldList(value)) return value.toArray().map(plainHeld)',
+        find: '  if (isHeldList(value)) return plainEach(value.toArray()) // frozen method',
+        replace:
+          '  if (false && isHeldList(value)) return plainEach(value.toArray()) // frozen method',
       },
     ],
     tests,
@@ -172,8 +174,8 @@ export default [
     edits: [
       {
         file: holdRun,
-        find: '  if (Node.isRefusal(planned)) return planned',
-        replace: '  if (plan !== undefined || Node.isRefusal(planned)) return planned',
+        find: '  if (isRefusal(planned)) return planned',
+        replace: '  if (plan !== undefined || isRefusal(planned)) return planned',
       },
     ],
     tests,

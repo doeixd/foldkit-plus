@@ -1,6 +1,6 @@
 /** A node's key: the string equal for two nodes exactly when they are the same term. */
 import { Option } from 'effect'
-import { foreignName, isForeign, type AnyOp } from './nodeOps.js'
+import { FieldHoldKey, foreignName, isForeign, type AnyOp } from './nodeOps.js'
 import { isPlainObject } from './plain.js'
 import {
   $match,
@@ -25,8 +25,7 @@ const identityOf = (value: object): number => {
   return id
 }
 
-/** Shared symbol carrying `rec.make` field hold metadata (`HoldPlan`, canonical descriptor, and keyed info). */
-export const FieldHoldKey: unique symbol = Symbol.for('metakit/Rec.keyedHold') // global: compile, nodeKey, artifact, and rec.make all read the same hold metadata
+export { FieldHoldKey }
 
 /**
  * Read the canonical serializable hold descriptor attached to a `rec.make`

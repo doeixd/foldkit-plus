@@ -81,12 +81,13 @@ for (let at = 0; at < names.length; at++) put(prototypeKeys, names[at]!, true)
 
 /** Whether `record` holds the field `name`, as Effect's parser asks. */
 export const holds = (record: object, name: PropertyKey): boolean =>
+  // reads the chain: Effect's parser asks `in`, so this asks it too
   hasOwn(prototypeKeys, name) ? hasOwn(record, name) : name in record
 
 /** Whether `owner`'s own `key` is an enumerable data property, as a decoded value's present fields are. */
 export const isDataField = (owner: object, key: PropertyKey): boolean => {
   const descriptor = descriptorOf(owner, key)
-  return descriptor !== undefined && descriptor.enumerable === true && 'value' in descriptor
+  return descriptor !== undefined && descriptor.enumerable === true && hasOwn(descriptor, 'value')
 }
 
 /**

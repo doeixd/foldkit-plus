@@ -14,7 +14,17 @@
  */
 import { Refusal, rowKey } from './loweredBase.js'
 import { isTable, madeByKeyBy, readerOf, readMadeNode, type TableReader } from './loweredTable.js'
-import { append, descriptorOf, every, isArray, map, type Marks, marks, seen } from './platform.js'
+import {
+  append,
+  descriptorOf,
+  every,
+  hasOwn,
+  isArray,
+  map,
+  type Marks,
+  marks,
+  seen,
+} from './platform.js'
 import { isObject, isPlainArray, isPlainRecord } from './stateCopy.js'
 import type { KeyedTable } from './keyedTable.js'
 import type { PortableCheck } from './valueCheck.js'
@@ -33,7 +43,9 @@ export interface TableRead {
 /** `owner`'s own data property `key`, read once without running a getter; undefined otherwise. */
 const own = (owner: object, key: string): { readonly value: unknown } | undefined => {
   const descriptor = descriptorOf(owner, key)
-  return descriptor !== undefined && 'value' in descriptor ? { value: descriptor.value } : undefined
+  return descriptor !== undefined && hasOwn(descriptor, 'value')
+    ? { value: descriptor.value }
+    : undefined
 }
 
 /** The rows of a tree read as plain data, appended to `out`; false where it is not plain data or holds a cycle. */

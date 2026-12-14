@@ -251,7 +251,7 @@ const transitions = [
     edges,
     'a write into an array makes it an object',
     '../src/pathStore.ts',
-    'if (isArray(current) && matches(ARRAY_INDEX, key) && +key <= current.length) {',
+    'if (isArray(current) && isIndex(key) && +key <= current.length) {',
     'if (false) {',
   ),
   mutation(

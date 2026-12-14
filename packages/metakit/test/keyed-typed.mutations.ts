@@ -11,7 +11,7 @@ const edit = (name: string, find: string, replace: string, file = keyedListFile)
 export default [
   edit(
     'lookupOrd: skips keyFrom normalization before index lookup',
-    'const held = keyFrom(key, list.structured)\n  return held === undefined || held instanceof Refusal ? undefined : ordOf(list, held)',
+    'const held = keyFrom(key, list.structured)\n  return held === undefined || isRefusal(held) ? undefined : ordOf(list, held)',
     'return ordOf(list, key)',
   ),
   edit(
@@ -31,8 +31,8 @@ export default [
   ),
   edit(
     'Keyed.keys: reverses key order',
-    ') as ReadonlyArray<KeyOf<Row, K, Q>>',
-    ').reverse() as ReadonlyArray<KeyOf<Row, K, Q>>',
+    '  return out\n}\n\n/** The rows of `list` in order. */',
+    '  return out.reverse()\n}\n\n/** The rows of `list` in order. */',
   ),
   edit(
     'lowered rowOf: skips keyFrom normalization before index lookup',

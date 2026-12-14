@@ -4,7 +4,6 @@ const partial = '../src/ops/partial.ts'
 const rows = '../src/ops/rows.ts'
 const folds = '../src/ops/folds.ts'
 const evaluate = '../src/ops/eval.ts'
-const declaration = '../src/ops/arrKeyed.ts'
 
 const test = 'packages/metakit/test/keyed-judge.test.ts'
 
@@ -112,7 +111,7 @@ export default [
   },
   {
     name: 'the list Schema admits a partial list',
-    edits: [{ file: declaration, find: '!input.whole ||', replace: '' }],
+    edits: [{ file: '../src/keyedParse.ts', find: '!input.whole ||', replace: '' }],
     tests: [test],
   },
 ] as const

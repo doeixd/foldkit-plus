@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: tree,
-        find: '      this.size = ords.length\n      Object.freeze(this)\n',
+        find: '      this.size = ords.length\n      freeze(this)\n',
         replace: '      this.size = ords.length\n',
       },
     ],
@@ -27,7 +27,7 @@ export default [
     edits: [
       {
         file: tree,
-        find: '      this.#kids = kids\n      Object.freeze(this)\n',
+        find: '      this.#kids = kids\n      freeze(this)\n',
         replace: '      this.#kids = kids\n',
       },
     ],
@@ -35,16 +35,12 @@ export default [
   },
   {
     name: "hand a caller a leaf's own rows (row 232)",
-    edits: [
-      { file: tree, find: 'return Object.freeze([...this.#rows])', replace: 'return this.#rows' },
-    ],
+    edits: [{ file: tree, find: 'return shown(this.#rows)', replace: 'return this.#rows' }],
     tests,
   },
   {
     name: "hand a caller an inner node's own children (row 232)",
-    edits: [
-      { file: tree, find: 'return Object.freeze([...this.#kids])', replace: 'return this.#kids' },
-    ],
+    edits: [{ file: tree, find: 'return shown(this.#kids)', replace: 'return this.#kids' }],
     tests,
   },
   {
@@ -52,7 +48,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '      this.#ords = ords\n      Object.freeze(this)\n',
+        find: '      this.#ords = ords\n      freeze(this)\n',
         replace: '      this.#ords = ords\n',
       },
     ],
@@ -63,7 +59,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '      this.#kids = kids\n      Object.freeze(this)\n',
+        find: '      this.#kids = kids\n      freeze(this)\n',
         replace: '      this.#kids = kids\n',
       },
     ],
@@ -71,9 +67,7 @@ export default [
   },
   {
     name: "hand a caller a bucket's own keys (row 232)",
-    edits: [
-      { file: index, find: 'return Object.freeze([...this.#keys])', replace: 'return this.#keys' },
-    ],
+    edits: [{ file: index, find: 'return shown(this.#keys)', replace: 'return this.#keys' }],
     tests,
   },
   {
@@ -89,7 +83,7 @@ export default [
   },
   {
     name: "leave a page's table unfrozen",
-    edits: [{ file: table, find: '      Object.freeze(this)\n', replace: '' }],
+    edits: [{ file: table, find: '      freeze(this)\n', replace: '' }],
     tests,
   },
   {
@@ -97,8 +91,9 @@ export default [
     edits: [
       {
         file: table,
-        find: '    madeParts.get(table.tree) === table.index\n',
-        replace: '    true\n',
+        find: 'if (isFrozen(table) && madeTogether(table.tree, table.index)) vouch(table, reader)',
+        replace:
+          'if (isFrozen(table) && madeParts.get(table.tree) !== undefined) vouch(table, reader)',
       },
     ],
     tests,
@@ -108,8 +103,8 @@ export default [
     edits: [
       {
         file: table,
-        find: '    madeParts.has(table.tree) &&\n    madeParts.get(table.tree) === table.index\n',
-        replace: '    true\n',
+        find: 'if (isFrozen(table) && madeTogether(table.tree, table.index)) vouch(table, reader)',
+        replace: 'if (isFrozen(table)) vouch(table, reader)',
       },
     ],
     tests,
@@ -119,8 +114,8 @@ export default [
     edits: [
       {
         file: table,
-        find: '  if (from === undefined || from.made) madeParts.set(tree, index)\n',
-        replace: '  madeParts.set(tree, index)\n',
+        find: "  if (from === undefined || from.made) madeParts.set(tree, index === undefined ? 'none' : index)\n",
+        replace: "  madeParts.set(tree, index === undefined ? 'none' : index)\n",
       },
     ],
     tests,
@@ -130,8 +125,8 @@ export default [
     edits: [
       {
         file: table,
-        find: 'made: madeParts.has(tree) && madeParts.get(tree) === index',
-        replace: 'made: madeParts.has(tree)',
+        find: 'return { index, tree, made: madeTogether(tree, index) }',
+        replace: 'return { index, tree, made: madeParts.get(tree) !== undefined }',
       },
     ],
     tests,
@@ -180,8 +175,8 @@ export default [
     edits: [
       {
         file: index,
-        find: '        if (was !== ords[at]) out.push(',
-        replace: '        if (false) out.push(',
+        find: '        if (was !== ords[at]) add(out,',
+        replace: '        if (false) add(out,',
       },
     ],
     tests,
@@ -191,8 +186,8 @@ export default [
     edits: [
       {
         file: index,
-        find: '        if (ordIn(now, keys[at]) === undefined) out.push(',
-        replace: '        if (false) out.push(',
+        find: '        if (ordIn(now, keys[at]) === undefined)\n          add(out,',
+        replace: '        if (false)\n          add(out,',
       },
     ],
     tests,
@@ -202,8 +197,8 @@ export default [
     edits: [
       {
         file: index,
-        find: '  for (const [key, ord] of after) if (before.get(key) !== ord) out.push(',
-        replace: '  for (const [key, ord] of after) if (false) out.push(',
+        find: '    if (was !== afterOrds[at]) add(out,',
+        replace: '    if (false) add(out,',
       },
     ],
     tests,
@@ -345,7 +340,7 @@ export default [
     edits: [
       {
         file: read,
-        find: "  return descriptor !== undefined && 'value' in descriptor ? { value: descriptor.value } : undefined",
+        find: "  return descriptor !== undefined && hasOwn(descriptor, 'value')\n    ? { value: descriptor.value }\n    : undefined",
         replace:
           '  return descriptor !== undefined ? { value: Reflect.get(owner, key) } : undefined',
       },

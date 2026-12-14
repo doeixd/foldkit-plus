@@ -23,8 +23,10 @@ import {
   add,
   create,
   descriptorOf,
+  errorProto,
   every,
   facts,
+  hasOwn,
   filter,
   find,
   includes,
@@ -47,6 +49,7 @@ import {
   ours,
   priorAt,
   settled,
+  isStop,
   Stop,
 } from './stateCopy.js'
 import { decimalAt, decimalId } from './stateCopyDecimal.js'
@@ -176,7 +179,9 @@ const ownExactly = (value: object, keys: ReadonlyArray<PropertyKey>): boolean =>
 
 const dataAt = (value: object, key: PropertyKey): { readonly value: unknown } | undefined => {
   const descriptor = descriptorOf(value, key)
-  return descriptor !== undefined && 'value' in descriptor ? { value: descriptor.value } : undefined
+  return descriptor !== undefined && hasOwn(descriptor, 'value')
+    ? { value: descriptor.value }
+    : undefined
 }
 
 const optionCopy = (
@@ -195,7 +200,7 @@ const optionCopy = (
   if (held === undefined) return new Stop<Segment>([], undefined)
   const inner = gathered(declarationsOf(nodes), optionInner)
   const part = copy(inner, held.value, priorAt(earlier, 'value'))
-  if (part instanceof Stop) return part
+  if (isStop(part)) return part
   return ours.has(value) && part === held.value ? value : keep(someOf(part), settled(part), state)
 }
 
@@ -223,7 +228,7 @@ const redactedCopy = (nodes: Nodes, value: object, copy: Copy<Nodes>, state: Cop
   }
   const inner = gathered(declarationsOf(nodes), redactedInner)
   const part = copy(inner, hidden, undefined)
-  if (part instanceof Stop) return part
+  if (isStop(part)) return part
   // Never `made`: `Redacted.unsafeWipe` changes one.
   const out =
     ours.has(value) && part === hidden
@@ -262,8 +267,8 @@ const classFormOf = (node: SchemaAST.Declaration): ClassForm | false => {
       : undefined
   const form: ClassForm | false =
     Option.isSome(own) &&
-    link instanceof SchemaAST.Link &&
-    link.transformation instanceof SchemaTransformation.Transformation
+    link instanceof SchemaAST.Link && // at definition: once per declaration, of Effect's own AST
+    link.transformation instanceof SchemaTransformation.Transformation // at definition
       ? {
           name: typeof identifier === 'string' ? identifier : 'a class',
           fields: flat([own.value]),
@@ -327,30 +332,37 @@ const classCopy = (
   }
   let form: ClassForm | undefined
   let untaught: ClassForm | undefined
+  let ancestor: ClassForm | undefined
   for (let at = 0; at < forms.length; at++) {
     const each = forms[at]!
     if (each.proto === proto) form = each
     else if (each.proto === undefined) untaught = each
-    else if (inheritsFrom(proto, each.proto)) return subclassOf(proto, each)
+    else if (inheritsFrom(proto, each.proto)) ancestor = each
   }
-  // A declaration whose class cannot be built from no fields is taught by the first instance it rebuilds.
+  // The exact class wins: an instance is refused as a subclass only where no form at its place is
+  // its own class. One whose class cannot be built from no fields is taught by the
+  // first instance it rebuilds.
   form ??= untaught
-  if (form === undefined) return NOT_MINE
+  if (form === undefined) return ancestor === undefined ? NOT_MINE : subclassOf(proto, ancestor)
   const fieldOf = effectGuide.fields(form.fields, value)
   const input: Record<PropertyKey, unknown> = {}
   let unchanged = ours.has(value)
-  const keys = ownKeys(value)
+  const keys = builtKeys(value, proto)
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
     const { guide, segment } = fieldOf(key)
     const descriptor = descriptorOf(value, key)
-    if (descriptor === undefined || !('value' in descriptor) || descriptor.enumerable !== true) {
+    if (
+      descriptor === undefined ||
+      !hasOwn(descriptor, 'value') ||
+      descriptor.enumerable !== true
+    ) {
       return new Stop<Segment>([segment ?? Segment.Key({ key })], undefined)
     }
     // Effect builds an instance of its fields alone: a key none declares is state they do not give.
     if (guide.length === 0) return unrebuilt(proto)
     const part = copy(guide, descriptor.value, priorAt(earlier, key))
-    if (part instanceof Stop) return part.under(segment)
+    if (isStop(part)) return part.under(segment)
     put(input, key, part)
     unchanged &&= part === descriptor.value
   }
@@ -361,17 +373,52 @@ const classCopy = (
     return new Stop<Segment>([], `an instance of ${form.name} its class does not rebuild`)
   form.proto ??= protoOf(rebuilt)
   if (form.proto !== proto) {
-    return isObject(form.proto) && inheritsFrom(proto, form.proto)
-      ? subclassOf(proto, form)
-      : NOT_MINE
+    if (isObject(form.proto) && inheritsFrom(proto, form.proto)) return subclassOf(proto, form)
+    return ancestor === undefined ? NOT_MINE : subclassOf(proto, ancestor)
   }
-  if (protoOf(rebuilt) !== proto || !ownExactly(rebuilt, keys) || !sameAt(rebuilt, input, keys))
+  if (
+    protoOf(rebuilt) !== proto ||
+    !sameKeys(builtKeys(rebuilt, proto), keys) ||
+    !constructedAlike(value, rebuilt, proto) ||
+    !sameAt(rebuilt, input, keys)
+  )
     return unrebuilt(proto)
   const unowned = effectGuide.inherited(form.fields, rebuilt)
   if (unowned !== undefined) return new Stop<Segment>([unowned], undefined)
   // Never `made`: its methods can change what no freeze reaches (`#private`), so its checks run at every step.
   return keep(rebuilt, false, state)
 }
+
+/**
+ * The own keys of an instance of the class at `proto` that its fields give:
+ * for an `Error` class, its enumerable ones. The rest (the `stack`, `message`
+ * and `cause` `Error` sets, the arguments Effect's `Data.Error` keeps) are
+ * what its own construction sets: Effect's decode builds the instance from its
+ * fields alone, so they are no state its Schema describes, and the copy reads
+ * none of the caller's (`constructedAlike` holds that they are the same keys).
+ */
+const builtKeys = (value: object, proto: object): ReadonlyArray<PropertyKey> => {
+  const keys = ownKeys(value)
+  if (!inheritsFrom(proto, errorProto)) return keys
+  return filter(keys, key => descriptorOf(value, key)?.enumerable === true)
+}
+
+/**
+ * Whether every own key of `value` that `builtKeys` leaves out is one
+ * `rebuilt`'s own construction set too, not enumerable: no other state rides
+ * on an `Error` class's instance unread.
+ */
+const constructedAlike = (value: object, rebuilt: object, proto: object): boolean =>
+  every(
+    ownKeys(value),
+    key =>
+      descriptorOf(value, key)?.enumerable === true ||
+      (inheritsFrom(proto, errorProto) && descriptorOf(rebuilt, key)?.enumerable === false),
+  )
+
+/** Whether `a` and `b` hold the same keys, each once. */
+const sameKeys = (a: ReadonlyArray<PropertyKey>, b: ReadonlyArray<PropertyKey>): boolean =>
+  a.length === b.length && every(a, key => includes(b, key))
 
 /** Whether `rebuilt` holds at each of `keys` the very value `input` does. */
 const sameAt = (

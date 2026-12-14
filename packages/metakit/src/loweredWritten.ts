@@ -48,6 +48,7 @@ import {
   made,
   oursAt,
   standsAsGiven,
+  isStop,
   Stop,
 } from './stateCopy.js'
 import {
@@ -423,12 +424,15 @@ export const written = (
     if (held === undefined) continue
     const earlier = earlierAt(owned, before)
     const copy = copyChecked(check, held.value, earlier, copies)
-    const failed =
-      copy instanceof Stop ? copy : passes(check, earlier, copy) ? undefined : dataAt(check, copy)
+    const failed = isStop<Segment>(copy)
+      ? copy
+      : passes(check, earlier, copy)
+        ? undefined
+        : dataAt(check, copy)
     if (failed !== undefined) {
       const place = storedPlace(next, owned)
-      const at = concat(place, failed instanceof Stop ? failed.at : failed)
-      if (failed instanceof Stop && failed.kind !== undefined) {
+      const at = concat(place, isStop<Segment>(failed) ? failed.at : failed)
+      if (isStop<Segment>(failed) && failed.kind !== undefined) {
         return { ok: false, why: { _tag: 'Unreadable', stage: 'Written', at, kind: failed.kind } }
       }
       const stored = map(targets, target => ({ target, path: storedPlace(next, target) }))

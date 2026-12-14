@@ -618,7 +618,7 @@ describe("the keys one index moved from another's (row 232, performance)", () =>
       changes(before, earlier, found)
       const order = (list: ReadonlyArray<ReadonlyArray<unknown>>) =>
         [...list].map(each => JSON.stringify(each)).sort()
-      expect(order(found)).toEqual(order(expected))
+      expect(order(found.map(({ key, now, then }) => [key, now, then]))).toEqual(order(expected))
       // A rebuilt index shares no node with the other, and answers alike.
       const rebuilt: Array<Change> = []
       changes(indexed([...then.keys()]), earlier, rebuilt)

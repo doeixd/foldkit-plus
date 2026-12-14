@@ -5,14 +5,30 @@
  * evaluation reads of a value held other than as it reads it: an `Option` as
  * its value or null, a held list as its rows. A step's writes and its
  * `Written` stage run it, so it calls built-ins only as `platform.ts`
- * captured them (row 244).
+ * captured them.
  */
 import { Option } from 'effect'
 import type { Pin } from './keyedPin.js'
 import type { StructuredKey } from './keySelection.js'
 import { HeldListId, isRefusal, readable, type Refusal } from './nodeOps.js'
 import type { Rows } from './nodeTree.js'
-import { append, hasOwn, isArray, matches, put, same } from './platform.js'
+
+// Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps
+// off: a step's writes and `Written` stage call them too, after a trap may have swapped a global.
+const hasOwn = Object.hasOwn // at load
+const isArray = Array.isArray // at load
+const same = Object.is // at load
+const apply = Reflect.apply // at load
+const ArrayOf = Array // at load
+const arrayFrom = Array.from // at load
+
+/** Whether `segment` names a list's element: digits, with no leading zero (`ARRAY_INDEX`), read by unit. */
+const isIndex = (segment: string): boolean => {
+  if (segment.length === 0 || (segment[0] === '0' && segment.length > 1)) return false
+  for (let at = 0; at < segment.length; at++)
+    if (!(segment[at]! >= '0' && segment[at]! <= '9')) return false
+  return true
+}
 
 export { HeldListId, readable }
 
@@ -72,13 +88,39 @@ export const rowsOf = (value: unknown): Option.Option<ReadonlyArray<unknown>> =>
       ? Option.some(value.toArray()) // frozen method: a held list's own reading of its rows
       : Option.none()
 
+/**
+ * Dot-joined form of a path (e.g. `"row.balance"`, or `"$"` for root), one
+ * text per path: a `.` or `\` inside a segment is written `\.` or `\\`, and a
+ * segment that is `$` alone is written `\$`, so the field `"a.b"` is `a\.b`
+ * and never the nested `a.b`. Readers that name a field by it (the solver's
+ * variables, a witness's keys) rely on that.
+ */
+export const format = (segments: ReadonlyArray<string>): string => {
+  if (segments.length === 0) return '$'
+  let out = ''
+  for (let each = 0; each < segments.length; each++) {
+    const segment = segments[each]!
+    if (each > 0) out += '.'
+    if (segment === '$') {
+      out += '\\$'
+      continue
+    }
+    for (let at = 0; at < segment.length; at++) {
+      const unit = segment[at]!
+      if (unit === '\\' || unit === '.') out += '\\'
+      out += unit
+    }
+  }
+  return out
+}
+
 /** A path segment naming a list's element: an index counted from 0, with no leading zero. */
 export const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 /** The row of `list` a path segment names: an index counted from 0, as an array's element is named; none for any other segment. */
 export const rowAtSegment = (list: HeldList, segment: string): Option.Option<unknown> =>
   // frozen method: a held list's own reading of a row (a `Keyed`'s prototype is frozen)
-  matches(ARRAY_INDEX, segment) ? list.at(+segment) : Option.none()
+  isIndex(segment) ? list.at(+segment) : Option.none()
 
 /** The value stored at `segments` under `from`, an `Option` included, or none where a segment is missing. */
 export const readAt = (segments: ReadonlyArray<string>, from: unknown): Option.Option<unknown> => {
@@ -100,12 +142,12 @@ export const readAt = (segments: ReadonlyArray<string>, from: unknown): Option.O
 }
 
 /** A copy of the array `list` with `value` at `index` (at most its length). */
-const withAt = (list: ReadonlyArray<unknown>, index: number, value: unknown): Array<unknown> => {
-  const next: Array<unknown> = []
-  for (let at = 0, length = list.length; at < length; at++) append(next, list[at])
-  put(next, index, value)
-  return next
-}
+const withAt = (list: ReadonlyArray<unknown>, index: number, value: unknown): Array<unknown> =>
+  // `Array.from` over a length with no prototype defines each element: no setter a caller puts on `Array.prototype` runs.
+  apply(arrayFrom, ArrayOf, [
+    { __proto__: null, length: index < list.length ? list.length : index + 1 },
+    (_: unknown, at: number) => (at === index ? value : list[at]),
+  ])
 
 /**
  * `env` with `stored` at `segments` (at least one), copied along the spine; an
@@ -137,7 +179,7 @@ export const storeAt = (
     const existingChild = hasOwn(base, key) ? base[key] : undefined
     const nextChild = index === segments.length - 1 ? stored : updateAt(existingChild, index + 1)
     // An array stays one: a spread would turn it into an object keyed by index.
-    if (isArray(current) && matches(ARRAY_INDEX, key) && +key <= current.length) {
+    if (isArray(current) && isIndex(key) && +key <= current.length) {
       return withAt(current, +key, nextChild)
     }
     return { ...base, [key]: nextChild }

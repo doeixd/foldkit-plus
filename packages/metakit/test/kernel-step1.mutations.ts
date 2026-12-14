@@ -413,15 +413,15 @@ const options = [
     optionTests,
     'a write to an Option field stores the bare value',
     '../src/writeHoldRun.ts',
-    'return Option.isOption(planned) && Object.is(raw, kept) ? planned : Option.fromNullOr(kept)',
+    'return Option.isOption(planned) && same(raw, kept) ? planned : Option.fromNullOr(kept)',
     'return kept',
   ),
   mutation(
     optionTests,
     'a write of what an Option already holds makes a new state',
     '../src/writeHoldRun.ts',
-    'if (Object.is(inner, kept)) return held',
-    'if (Object.is(inner, kept)) return Option.fromNullOr(kept)',
+    'if (same(inner, kept)) return held',
+    'if (same(inner, kept)) return Option.fromNullOr(kept)',
   ),
   mutation(
     optionTests,

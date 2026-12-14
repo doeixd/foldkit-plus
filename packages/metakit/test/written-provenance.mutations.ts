@@ -125,7 +125,7 @@ export default [
     edits: [
       {
         file: loweredCopy,
-        find: '      if (part instanceof Stop) return part\n',
+        find: '      if (isStop(part)) return part\n',
         replace: '',
       },
     ],

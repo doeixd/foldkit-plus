@@ -12,7 +12,7 @@ export default [
     edits: [
       {
         file: forms,
-        find: '    else if (inheritsFrom(proto, each.proto)) return subclassOf(proto, each)\n',
+        find: '    else if (inheritsFrom(proto, each.proto)) ancestor = each\n',
         replace: '    else if (inheritsFrom(proto, each.proto)) form = each\n',
       },
       {
@@ -22,8 +22,8 @@ export default [
       },
       {
         file: forms,
-        find: '  if (protoOf(rebuilt) !== proto ||',
-        replace: '  if (protoOf(rebuilt) !== form.proto ||',
+        find: '    protoOf(rebuilt) !== proto ||\n',
+        replace: '    protoOf(rebuilt) !== form.proto ||\n',
       },
     ],
     tests: cases,
@@ -62,7 +62,7 @@ export default [
     edits: [
       {
         file: '../src/keyedList.ts',
-        find: 'kindCopiers.set(Object.freeze(Keyed.prototype),',
+        find: 'kindCopiers.set(freeze(Keyed.prototype),',
         replace: 'kindCopiers.set(Keyed.prototype,',
       },
     ],
@@ -73,7 +73,7 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: 'if (!sealed) sealed = Object.isFrozen(Object.freeze(KeyedTable.prototype))',
+        find: 'if (!sealed) sealed = isFrozen(freeze(KeyedTable.prototype)) && isFrozen(freeze(KeyedTable))',
         replace: 'if (!sealed) sealed = true',
       },
     ],

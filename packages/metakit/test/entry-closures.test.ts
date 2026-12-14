@@ -62,7 +62,9 @@ const entries = [
   // not even Effect.
   {
     entry: './lowered',
-    excludes: [/^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|stateCopy|platform)\.ts$)/],
+    excludes: [
+      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|stateCopy|stateCopyStop|platform)\.ts$)/,
+    ],
   },
   // What a lowered step calls for a structured keyed list: its own runtime entry and the keyed
   // table with its index and tree, whose records of the tables it vouches for are asked through

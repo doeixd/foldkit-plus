@@ -10,8 +10,10 @@
  * made together is vouched for (`loweredTable.ts`'s `readerOf`): the only
  * tables a check that read one before may trust again.
  *
- * It imports only its index, its tree and the mark every table carries (`loweredTable.ts`), so a page
- * running a lowered step (`@doeixd/metakit/lowered`) holds it without Effect. Keys arrive as callers compare them (scalars, text
+ * It imports only its index, its tree, the mark every table carries (`loweredTable.ts`) and the
+ * platform's captured functions, so a page running a lowered step (`@doeixd/metakit/lowered`) holds
+ * it without Effect, and a step's writes and checks, which run it, call no built-in a caller can
+ * replace. Keys arrive as callers compare them (scalars, text
  * well-formed, -0 as 0, never NaN), and a write's preconditions (the key is
  * held, or is not) are the caller's: `Keyed` and the lowered runtime refuse
  * with their own refusals before they call here. Where an order key would fall
@@ -42,28 +44,29 @@ import {
   minsOf,
   ordAt,
   ordsOf,
-  pushRows,
   relabelled,
   removed,
   rooted,
+  rowsInto,
   rowsOf,
   slotOf,
   type Tree,
   updated,
 } from './keyedTree.js'
 import { isTable, TableId, type TableReader, vouch } from './loweredTable.js'
+import { add, facts, filled, freeze, isFrozen, max, min, scratch } from './platform.js'
 
 export type { Index, Tree }
 
 /** The smallest gap between two order keys near `a` and `b` left to halve: about thirty halvings above a double's precision there. */
-const minGap = (a: number, b: number): number => Math.max(1, Math.abs(a), Math.abs(b)) * 2 ** -30
+const minGap = (a: number, b: number): number => max(1, a < 0 ? -a : a, b < 0 ? -b : b) * 2 ** -30
 
 export { isTable, TableId }
 
 /** A table's index and rows, which a write gives for the caller to hold in its own kind of table. */
 export type Parts = readonly [Index, Tree]
 
-const madeParts = new WeakMap<Tree, Index>() // state: each tree this module made, with the index it made beside it; a table of the two is one this module vouches for; each dies with its tree
+const madeParts = /* @__PURE__ */ facts<Tree, Index | 'none'>() // state: each tree this module made, with the index it made beside it ('none' for no index); a table of the two is one this module vouches for; each dies with its tree
 
 /** A table's index and tree, each read once, and whether this module made the two together. */
 interface Source {
@@ -72,9 +75,13 @@ interface Source {
   readonly made: boolean
 }
 
+/** Whether this module made `tree` with `index` beside it. */
+const madeTogether = (tree: Tree, index: Index): boolean =>
+  madeParts.get(tree) === (index === undefined ? 'none' : index)
+
 const sourceOf = (table: KeyedTable): Source => {
   const { index, tree } = table
-  return { index, tree, made: madeParts.has(tree) && madeParts.get(tree) === index }
+  return { index, tree, made: madeTogether(tree, index) }
 }
 
 /**
@@ -84,32 +91,37 @@ const sourceOf = (table: KeyedTable): Source => {
  * write would share.
  */
 const made = (from: Source | undefined, index: Index, tree: Tree): Parts => {
-  if (from === undefined || from.made) madeParts.set(tree, index)
+  if (from === undefined || from.made) madeParts.set(tree, index === undefined ? 'none' : index)
   return [index, tree]
 }
 
 /** The keys of `table`'s rows, in order. */
 const tableKeys = (table: KeyedTable): ReadonlyArray<unknown> => {
-  const keys: Array<unknown> = []
-  for (let at = 0; at < table.size; at++) keys.push(entryAt(table, at)[1])
+  const keys = scratch<unknown>()
+  for (let at = 0; at < table.size; at++) add(keys, entryAt(table, at)[1])
   return keys
 }
 
-/** How a check reads a plain `KeyedTable`; `Keyed` adds its own `replace` and `rebuild`, which keep it one. */
-export const tableReader: TableReader = {
-  rows: table => table.toArray(),
+/** A plain `KeyedTable` of `parts`. */
+const tableOf = (table: KeyedTable, parts: Parts): KeyedTable =>
+  new KeyedTable(table.keyField, parts[0], parts[1], table.structured)
+
+/**
+ * How a check reads a plain `KeyedTable`; `Keyed` adds its own `replace` and
+ * `rebuild`, which keep it one. Frozen: a check calls its functions.
+ */
+export const tableReader: TableReader = /* @__PURE__ */ freeze({
+  rows: (table: KeyedTable) => table.toArray(), // frozen method
   // Wrapped: these are defined below.
-  held: (table, keyOf) => heldInOrder(table, keyOf),
-  since: (table, earlier) => rowsNotIn(table, earlier),
-  replace: (table, key, row) => {
+  held: (table: KeyedTable, keyOf: (row: unknown) => unknown) => heldInOrder(table, keyOf),
+  since: (table: KeyedTable, earlier: KeyedTable) => rowsNotIn(table, earlier),
+  replace: (table: KeyedTable, key: unknown, row: unknown) => {
     const ord = ordOf(table, key)
-    return ord === undefined
-      ? undefined
-      : new KeyedTable(table.keyField, ...replacedAt(table, ord, key, key, row), table.structured)
+    return ord === undefined ? undefined : tableOf(table, replacedAt(table, ord, key, key, row))
   },
-  rebuild: (table, rows) =>
-    new KeyedTable(table.keyField, ...partsOf(tableKeys(table), rows), table.structured),
-}
+  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) =>
+    tableOf(table, partsOf(tableKeys(table), rows)),
+})
 
 /**
  * Vouches for `table` (`loweredTable.ts`'s `readerOf`) where it is frozen and
@@ -118,13 +130,7 @@ export const tableReader: TableReader = {
  * can change what the table holds after it is vouched for.
  */
 export const vouchIfMade = (table: KeyedTable, reader: TableReader = tableReader): void => {
-  if (
-    Object.isFrozen(table) &&
-    madeParts.has(table.tree) &&
-    madeParts.get(table.tree) === table.index
-  ) {
-    vouch(table, reader)
-  }
+  if (isFrozen(table) && madeTogether(table.tree, table.index)) vouch(table, reader)
 }
 
 let sealed = false // state: set once the first table freezes the class's prototype
@@ -149,11 +155,12 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
     /** The key's codec is carried by a structured declaration. */
     readonly structured?: import('./keySelection.js').StructuredKey,
   ) {
-    // Its methods are the table module's own: no holder of a table may replace one a check calls.
-    if (!sealed) sealed = Object.isFrozen(Object.freeze(KeyedTable.prototype))
+    // Its methods are the table module's own: no holder of a table may replace one a check calls,
+    // nor change the class it reaches as `constructor`.
+    if (!sealed) sealed = isFrozen(freeze(KeyedTable.prototype)) && isFrozen(freeze(KeyedTable))
     // A subclass (`Keyed`) freezes itself once its own fields are set, and vouches then.
     if (new.target === KeyedTable) {
-      Object.freeze(this)
+      freeze(this)
       vouchIfMade(this)
     }
   }
@@ -169,16 +176,17 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
 
   toArray(): ReadonlyArray<Row> {
     if (this.#rows === undefined) {
-      const out: Array<unknown> = []
-      pushRows(this.tree, out)
+      const read = scratch<unknown>()
+      rowsInto(this.tree, read)
       // cast: the tree holds this table's rows, which are `Row`s
-      this.#rows = Object.freeze(out) as ReadonlyArray<Row>
+      this.#rows = freeze(filled(read.length, at => read[at])) as ReadonlyArray<Row>
     }
     return this.#rows
   }
 
+  // frozen method: a caller's own iteration of the rows, which no check runs
   [Symbol.iterator](): Iterator<Row> {
-    return this.toArray()[Symbol.iterator]()
+    return this.toArray()[Symbol.iterator]() // frozen method
   }
 
   toJSON(): unknown {
@@ -279,10 +287,11 @@ export const rowsNotIn = (
   table: KeyedTable,
   earlier: KeyedTable,
 ): ReadonlyArray<readonly [unknown, unknown]> | undefined => {
-  const fresh: Array<readonly [unknown, unknown]> = []
-  const moved: Array<Change> = []
+  const fresh = scratch<readonly [unknown, unknown]>()
+  const moved = scratch<Change>()
   changes(table.index, earlier.index, moved)
-  for (const [key, now, then] of moved) {
+  for (let at = 0; at < moved.length; at++) {
+    const { key, now, then } = moved[at]!
     if (then !== undefined && then !== now && keyAtOrd(table, then, key)) return undefined
   }
   // Whether `node` lies on `earlier`'s path to the node's first order key: then it is `earlier`'s.
@@ -338,7 +347,7 @@ export const rowsNotIn = (
       }
       // The index finds this place by its key: of two places holding one key, it finds one only.
       if (ordOf(table, key) !== here) return false
-      fresh.push([key, row])
+      add(fresh, [key, row] as const)
     }
     return true
   }
@@ -347,7 +356,7 @@ export const rowsNotIn = (
 
 /** The order key, the key and the row at `index`, one the table holds. */
 export const entryAt = (table: KeyedTable, index: number): readonly [number, unknown, unknown] => {
-  const [leaf, at] = leafAtIndex(table.tree, index)
+  const { leaf, at } = leafAtIndex(table.tree, index)
   return [ordsOf(leaf)[at]!, keysOf(leaf)[at], rowsOf(leaf)[at]]
 }
 
@@ -440,20 +449,21 @@ export const insertedAt = (
     return insertedInto(from, ord, key, row)
   }
   for (let reach = 8; ; reach *= 2) {
-    const lo = Math.max(0, index - reach)
-    const hi = Math.min(size, index + reach)
+    const lo = max(0, index - reach)
+    const hi = min(size, index + reach)
     const count = hi - lo + 1
     // Outside the window: the order keys of the rows beside it, or room past either end.
     const lower = lo > 0 ? ordAt(tree, lo - 1) : ordAt(tree, 0) - count - 1
     const upper = hi < size ? ordAt(tree, hi) : ordAt(tree, size - 1) + count + 1
     const gap = (upper - lower) / (count + 1)
     if (gap < minGap(lower, upper) && (lo > 0 || hi < size)) continue
-    const ords = Array.from({ length: count }, (_, i) => lower + gap * (i + 1))
-    const ord = ords[index - lo]!
-    const existing = [...ords.slice(0, index - lo), ...ords.slice(index - lo + 1)]
+    // The window's order keys, evenly spaced: the new row's at its place, the rest in order beside it.
+    const ord = lower + gap * (index - lo + 1)
+    const existing = scratch<number>()
+    for (let i = 0; i < count; i++) if (i !== index - lo) add(existing, lower + gap * (i + 1))
     let rekeyed = from.index
     for (let i = lo; i < hi; i++) {
-      const [leaf, at] = leafAtIndex(tree, i)
+      const { leaf, at } = leafAtIndex(tree, i)
       const oldOrd = ordsOf(leaf)[at]!
       const held = keysOf(leaf)[at]
       const nextOrd = existing[i - lo]!

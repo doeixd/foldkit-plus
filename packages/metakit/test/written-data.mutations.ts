@@ -18,7 +18,7 @@ export default [
     edits: [
       {
         file: copy,
-        find: "  return descriptor === undefined || !('value' in descriptor) || descriptor.enumerable !== true\n    ? new Stop<S>([], undefined)\n    : { value: descriptor.value }\n",
+        find: "  return descriptor === undefined || !hasOwn(descriptor, 'value') || descriptor.enumerable !== true\n    ? new Stop<S>([], undefined)\n    : { value: descriptor.value }\n",
         replace:
           '  return descriptor === undefined\n    ? new Stop<S>([], undefined)\n    : { value: Reflect.get(value, key) }\n',
       },
@@ -124,8 +124,8 @@ export default [
     edits: [
       {
         file: forms,
-        find: ' || !ownExactly(rebuilt, keys) || !sameAt(rebuilt, input, keys))',
-        replace: ')',
+        find: '    !sameKeys(builtKeys(rebuilt, proto), keys) ||\n    !constructedAlike(value, rebuilt, proto) ||\n    !sameAt(rebuilt, input, keys)\n  )',
+        replace: '    false\n  )',
       },
     ],
     tests: [...tests, 'packages/metakit/test/written-isolation.test.ts'],

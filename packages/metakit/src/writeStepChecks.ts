@@ -6,9 +6,8 @@
  */
 import { Option, Result } from 'effect'
 import { formatValue } from './ops/format.js'
-import { readAt } from './pathStore.js'
+import { format, readAt } from './pathStore.js'
 import { asJson, hasOwn, indexWhere, same, sliced, some } from './platform.js'
-import { format } from './storedPath.js'
 import type { TagWrite, VariantWrite } from './transitionShape.js'
 
 /** The tag the union at `at` holds in `before`; none where the union holds no value, which `missingParentProblem` refuses. */

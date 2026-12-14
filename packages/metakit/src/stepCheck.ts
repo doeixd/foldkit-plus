@@ -30,9 +30,11 @@ import {
   isScalar,
   made,
   oursAt,
+  isStop,
   Stop,
 } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
+import type { Segment } from './storedPath.js'
 import { checkData, type Checked, isPlainObject, parse, stopped, walk } from './wholeCheck.js'
 import { positionAst, unwrap } from './wholeCheckPath.js'
 
@@ -304,7 +306,7 @@ export const certified = (
 ): boolean => {
   const type = SchemaAST.toType(schema.ast)
   const copy = copyUnder(type, after, before, copying())
-  return !(copy instanceof Stop) && passes(type, before, copy, unsure)
+  return !isStop(copy) && passes(type, before, copy, unsure)
 }
 
 /**
@@ -322,7 +324,7 @@ export const stepCheckOf = (schema: Schema.Top): StepCheck => {
   const type = SchemaAST.toType(schema.ast)
   return (before, after, state = copying()) => {
     const copy = copyUnder(type, after, before, state)
-    if (copy instanceof Stop) return stopped(copy)
+    if (isStop<Segment>(copy)) return stopped(copy)
     if (passes(type, before, copy, wholePasses)) return Result.succeed(copy)
     // A failure's place is the whole check's.
     const whole = checkData(type, copy)
