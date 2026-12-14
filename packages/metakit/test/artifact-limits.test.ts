@@ -1,6 +1,7 @@
 import { Effect, Option, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
+import { Expr, Num } from '../src/index.js'
 import * as Node from '../src/node.js'
 import * as Operation from '../src/operation.js'
 import { wrap } from '../src/ops/core.js'
@@ -37,6 +38,32 @@ it('round-trips a 40,000-element literal list at its exact node budget', async (
   const encoded = await Effect.runPromise(Artifact.encodeExpr(expr, { limits }))
   const decoded = await Effect.runPromise(Artifact.decodeExpr(encoded, { ...options, limits }))
   expect(decoded.node).toEqual(expr.node)
+})
+
+it('counts each literal once in an expression at the exact node bound and refuses one node over (#744)', async () => {
+  const env = { x: Schema.Int }
+  // Path x (1) + Lit 1 (1) + Call add (1) + Lit 2 (1) + Call add (1) = 5 nodes.
+  const atBound = Expr.in(env, ({ x }) => Num.add(Num.add(x, 1), 2))
+  // One unary Call over the same expression: 6 nodes.
+  const oneOver = Num.neg(atBound)
+  const limits = { maxNodes: 5 }
+
+  const encodedAt = await Effect.runPromise(Artifact.encodeExpr(atBound, { limits }))
+  expect(encodedAt.nodes).toHaveLength(5)
+  const fpAt = await Effect.runPromise(Artifact.fingerprint(atBound, { limits }))
+  expect(fpAt).toMatch(/^sha256:[0-9a-f]{64}$/)
+  const decodedAt = await Effect.runPromise(
+    Artifact.decodeExpr(encodedAt, { env, result: Schema.Number, limits }),
+  )
+  expect(Expr.eval(decodedAt, { x: 10 })).toBe(13)
+
+  const expected = { _tag: 'ArtifactLimitError', kind: 'nodes', limit: 5, actual: 6 }
+  expect(await failure(Artifact.encodeExpr(oneOver, { limits }))).toMatchObject(expected)
+  expect(await failure(Artifact.fingerprint(oneOver, { limits }))).toMatchObject(expected)
+  const encodedOver = await Effect.runPromise(Artifact.encodeExpr(oneOver))
+  expect(
+    await failure(Artifact.decodeExpr(encodedOver, { env, result: Schema.Number, limits })),
+  ).toMatchObject(expected)
 })
 
 it('refuses a wire literal nested 100 levels deep at the first depth over the limit', async () => {

@@ -35,6 +35,17 @@ export default [
     tests,
   },
   {
+    name: 'decoding counts a literal twice (K37)',
+    edits: [
+      {
+        file: '../src/artifactEntry.ts',
+        find: '    size += literal?.size ?? 1',
+        replace: '    size += (literal?.size ?? 0) + 1',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'decoding ignores the string limit',
     edits: [
       {
