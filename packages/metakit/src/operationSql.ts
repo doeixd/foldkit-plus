@@ -6,9 +6,15 @@
  * (Drizzle `SQL`), using the `piece` tagged template whose holes are strictly
  * other `SqlPiece` values so no raw value enters SQL as text.
  */
-import { Result, type Schema } from 'effect'
+import { Option, Result, type Schema } from 'effect'
 import * as Node from './node.js'
-import { bindingKey, type ArgsOf, type Implementable } from './operationImplementations.js'
+import {
+  bindingKey,
+  boundTwice,
+  differenceFrom,
+  type ArgsOf,
+  type Implementable,
+} from './operationImplementations.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { unsupportedError } from './sqlPieces.js'
 
@@ -195,13 +201,43 @@ export interface ForeignLowerings {
   ) => Result.Result<S, LowerUnsupportedError>
 }
 
-/** Collect SQL lowerings, refusing duplicates for one `id@version`. */
+/**
+ * The lowering of `op` in `entries`, or none where there is none; a lowering
+ * under its name bound to another operation of it is refused by name.
+ */
+const loweringOf = (
+  entries: ReadonlyMap<string, SqlLowering>,
+  op: Node.ForeignOp,
+): Result.Result<SqlLowering | undefined, LowerUnsupportedError> => {
+  const entry = entries.get(Node.foreignName(op))
+  if (entry === undefined) return Result.succeed(undefined)
+  return Option.match(differenceFrom(entry.op, op), {
+    onNone: () => Result.succeed(entry),
+    onSome: how =>
+      Result.fail(
+        unsupportedError(
+          `the lowering of "${Node.foreignName(op)}" was declared for another operation of it (${how}); declare one with lowering(op, …) for the operation called.`,
+        ),
+      ),
+  })
+}
+
+/**
+ * Collect SQL lowerings, refusing duplicates for one `id@version`. A lowering
+ * is looked up for a call by `id@version` and serves only the operation it was
+ * declared for (an instantiation of a generic one's, any of them).
+ */
 export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings => {
   const entries = new Map<string, SqlLowering>()
   for (const item of list) {
-    if (entries.has(item.key)) {
-      throw new Error(
-        `[metakit/sql] lowerings: "${item.key}" is lowered twice; pass one lowering per operation and version.`,
+    const previous = entries.get(item.key)
+    if (previous !== undefined) {
+      throw boundTwice(
+        '[metakit/sql] lowerings',
+        item.key,
+        previous.op,
+        item.op,
+        'is lowered twice; pass one lowering per operation and version',
       )
     }
     entries.set(item.key, item)
@@ -211,34 +247,36 @@ export const lowerings = (...list: ReadonlyArray<SqlLowering>): ForeignLowerings
   const forDialect = (
     dialect: SqlDialect,
     op: Node.ForeignOp,
-  ): Result.Result<(...args: ReadonlyArray<SqlPiece>) => SqlPiece, LowerUnsupportedError> => {
-    const name = Node.foreignName(op)
-    const entry = entries.get(name)?.[dialect]
-    if (entry === undefined) {
-      return Result.fail(
-        unsupportedError(
-          `no ${dialect} lowering of "${name}"; declare one with lowering(${op.id}, { ${dialect} }) from metakit/operation/sql.`,
-        ),
-      )
-    }
-    return Result.succeed(entry)
-  }
+  ): Result.Result<(...args: ReadonlyArray<SqlPiece>) => SqlPiece, LowerUnsupportedError> =>
+    Result.flatMap(loweringOf(entries, op), found => {
+      const name = Node.foreignName(op)
+      const entry = found?.[dialect]
+      if (entry === undefined) {
+        return Result.fail(
+          unsupportedError(
+            `no ${dialect} lowering of "${name}"; declare one with lowering(${op.id}, { ${dialect} }) from metakit/operation/sql.`,
+          ),
+        )
+      }
+      return Result.succeed(entry)
+    })
 
   const aggregateForDialect = (
     dialect: SqlDialect,
     op: Node.ForeignOp,
-  ): Result.Result<(arg: SqlPiece) => SqlPiece, LowerUnsupportedError> => {
-    const name = Node.foreignName(op)
-    const entry = entries.get(name)?.aggregate?.[dialect]
-    if (entry === undefined) {
-      return Result.fail(
-        unsupportedError(
-          `Arr.reduce over "${name}" has no ${dialect} aggregate; declare lowering(${op.id}, { aggregate: { ${dialect} } }) or read the rows into memory.`,
-        ),
-      )
-    }
-    return Result.succeed(entry)
-  }
+  ): Result.Result<(arg: SqlPiece) => SqlPiece, LowerUnsupportedError> =>
+    Result.flatMap(loweringOf(entries, op), found => {
+      const name = Node.foreignName(op)
+      const entry = found?.aggregate?.[dialect]
+      if (entry === undefined) {
+        return Result.fail(
+          unsupportedError(
+            `Arr.reduce over "${name}" has no ${dialect} aggregate; declare lowering(${op.id}, { aggregate: { ${dialect} } }) or read the rows into memory.`,
+          ),
+        )
+      }
+      return Result.succeed(entry)
+    })
 
   // A lowering's text is written in parentheses, so an `OR` in it cannot bind
   // to the `AND` a guard or `whereId` writes beside it.

@@ -2,6 +2,7 @@
 import { Option, Schema } from 'effect'
 import * as Node from './node.js'
 import { genericOf } from './operationDefine.js'
+import { differenceFrom } from './operationImplementations.js'
 import {
   compare,
   describe as describeOp,
@@ -57,10 +58,22 @@ const instantiationsOfOne = (a: AnyOperation, b: AnyOperation): boolean => {
 const sameOperation = (a: AnyOperation, b: AnyOperation): boolean =>
   a === b || (instantiationsOfOne(a, b) && Option.isNone(compare(describeOp(a), describeOp(b))))
 
+/** `op`'s signature as `describe` prints it, to tell two operations of one `id@version` apart. */
+const signatureText = (op: AnyOperation): string => {
+  const { args, result } = describeOp(op)
+  return `(${args.join(', ')}) => ${result}`
+}
+
+/** `", as <one> and as <other>"` where `a` and `b` are two operations, for a refusal naming both. */
+const asBoth = (a: AnyOperation, b: AnyOperation): string =>
+  a === b ? '' : `, as ${signatureText(a)} and as ${signatureText(b)}`
+
 /**
  * Define a domain language from named families of operations, each refused by
  * `Operation.validate` if malformed. An operation appears once, but for the
- * instantiations of one generic operation, which share its `id@version`.
+ * instantiations of one generic operation, which share its `id@version`. A
+ * default lowering declared for another operation of an operation's
+ * `id@version` is refused.
  */
 export const make = <const Families extends FamilyMap>(
   families: Families,
@@ -68,6 +81,7 @@ export const make = <const Families extends FamilyMap>(
 ): Language<Families> => {
   const operations: Array<AnyOperation> = []
   const seen = new Map<string, AnyOperation>()
+  const defaults = options?.lowerings
 
   for (const familyName of Object.keys(families)) {
     const family = families[familyName]!
@@ -77,7 +91,14 @@ export const make = <const Families extends FamilyMap>(
       const previous = seen.get(key)
       if (previous !== undefined && !instantiationsOfOne(previous, op)) {
         throw new Error(
-          `[metakit/language] Language.make: operation "${key}" appears more than once in the language.`,
+          `[metakit/language] Language.make: operation "${key}" appears more than once in the language${asBoth(previous, op)}.`,
+        )
+      }
+      const lowered = defaults?.entries.get(key)
+      const how = lowered === undefined ? Option.none() : differenceFrom(lowered.op, op.descriptor)
+      if (Option.isSome(how)) {
+        throw new Error(
+          `[metakit/language] Language.make: the default lowering of "${key}" was declared for another operation of it (${how.value}), not for ${signatureText(op)}.`,
         )
       }
       seen.set(key, op)
@@ -85,7 +106,6 @@ export const make = <const Families extends FamilyMap>(
     }
   }
 
-  const defaults = options?.lowerings
   return {
     families,
     operations,
@@ -102,7 +122,11 @@ type LanguageKeys<F extends FamilyMap> = {
 }[keyof F] &
   string
 
-/** Check that a table implements every operation in the language and return that table. */
+/**
+ * Check that a table implements every operation in the language and return
+ * that table. An implementation bound to another operation of an operation's
+ * `id@version` does not implement it.
+ */
 export const complete = <
   F extends FamilyMap,
   Table extends OperationImplementations<LanguageKeys<NoInfer<F>>>,
@@ -111,13 +135,29 @@ export const complete = <
   table: Table,
 ): Table => {
   const missing: Array<string> = []
+  const misbound: Array<string> = []
   for (const op of language.operations) {
     const key = Node.foreignName(op.descriptor)
-    if (!Object.hasOwn(table, key)) missing.push(key)
+    if (!Object.hasOwn(table, key)) {
+      missing.push(`"${key}"`)
+      continue
+    }
+    const how = table[key]!.mismatch?.(op.descriptor)
+    if (how !== undefined && Option.isSome(how)) {
+      misbound.push(`"${key}" as ${signatureText(op)} (${how.value})`)
+    }
   }
-  if (missing.length > 0) {
+  if (missing.length > 0 || misbound.length > 0) {
+    const problems = [
+      ...(missing.length > 0 ? [`missing implementations for ${missing.join(', ')}`] : []),
+      ...(misbound.length > 0
+        ? [
+            `implementations bound to another operation of one id and version: ${misbound.join(', ')}`,
+          ]
+        : []),
+    ]
     throw new Error(
-      `[metakit/language] Language.complete("${implementationsMeta(table).name}"): missing implementations for ${missing.map(key => `"${key}"`).join(', ')}.`,
+      `[metakit/language] Language.complete("${implementationsMeta(table).name}"): ${problems.join('; ')}.`,
     )
   }
   return table
@@ -190,7 +230,7 @@ export const compose = <A extends FamilyMap, B extends FamilyMap>(
         ) {
           throw new LanguageConflictError({
             location: key,
-            detail: `operation "${key}" conflicts between "${existingKey.slot}" and "${slot}"`,
+            detail: `operation "${key}" conflicts between "${existingKey.slot}" and "${slot}"${asBoth(existingKey.op, op)}`,
           })
         }
         target[opName] = op

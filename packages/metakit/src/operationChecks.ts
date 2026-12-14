@@ -137,6 +137,12 @@ export const checkOperation = (
   const failures: Array<string> = []
   const discharges: Array<Temporal.Discharge> = []
   const boundImpl = Object.hasOwn(table, name) ? table[name] : undefined
+  const misbound = boundImpl?.mismatch?.(desc)
+  if (misbound !== undefined && Option.isSome(misbound)) {
+    failures.push(
+      `[metakit] ${name}: the implementation in "${tableName}" was bound to another operation of it (${misbound.value}); every call of this one is refused.`,
+    )
+  }
   const tried = new Set<ForeignClaimKind>()
   function* track<Sample>(claim: ForeignClaimKind, samples: Iterable<Sample>) {
     for (const sample of samples) {

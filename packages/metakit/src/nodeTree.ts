@@ -91,6 +91,14 @@ export interface ForeignImplementation {
    * value, null, or a `Node.Refusal`; a throw is refused as `failed`.
    */
   readonly run: (args: ReadonlyArray<unknown>, foreign?: ForeignImplementations) => unknown
+  /**
+   * How a call of `op` differs from the operation this implementation was
+   * bound to, or none where it is that operation. A reader refuses a call it
+   * names (`unsupported`), so an implementation bound to one operation never
+   * answers for another of the same `id@version`. Absent, the entry serves
+   * every call under its name.
+   */
+  readonly mismatch?: (op: ForeignOp) => Option.Option<string>
 }
 
 /**

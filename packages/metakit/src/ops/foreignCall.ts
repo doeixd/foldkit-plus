@@ -62,6 +62,13 @@ export const applyForeign = (
   const name = Node.foreignName(op)
   const implementation = Object.hasOwn(implementations, name) ? implementations[name] : undefined
   if (implementation === undefined) return Node.unsupported(op)
+  const mismatch = implementation.mismatch?.(op)
+  if (mismatch !== undefined && Option.isSome(mismatch)) {
+    return Node.unsupported(
+      op,
+      `the implementation given under this name was bound to another operation of it (${mismatch.value})`,
+    )
+  }
   return Node.applying(op, args, values => {
     if (op.checkArgs !== undefined) {
       for (let index = 0; index < op.checkArgs.length; index++) {

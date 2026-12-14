@@ -12,7 +12,7 @@ import { isNullOp } from './ops/optOps.js'
 import { readsOfNode } from './ops/reads.js'
 import type { Claims } from './operationClaims.js'
 import { declare, type AnyOperation, type NotCore, type Operation } from './operationDefine.js'
-import type { Implementation } from './operationImplementations.js'
+import { differenceFrom, type Implementation } from './operationImplementations.js'
 import type { Expr } from './path.js'
 
 // ---------------------------------------------------------------------------
@@ -202,6 +202,7 @@ export const derived = <
         if (Node.isRefusal(result.failure.cause)) return result.failure.cause
         throw result.failure
       },
+      mismatch: call => differenceFrom(op, call),
     },
     ...(spec.foreign === undefined ? {} : { requires: spec.foreign }),
   }

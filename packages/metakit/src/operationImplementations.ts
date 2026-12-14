@@ -1,4 +1,4 @@
-import type { Schema } from 'effect'
+import { Option, type Schema } from 'effect'
 import * as Node from './node.js'
 import type { ForeignImplementation, ForeignImplementations } from './ops/eval.js'
 import {
@@ -120,6 +120,84 @@ export const identityTable = <V>(
     table,
   )
 
+const sameSchema = (a: Schema.Top, b: Schema.Top): boolean => a === b || a.ast === b.ast
+
+const differenceFromGeneric = (
+  generic: AnyGenericOperation,
+  op: Node.ForeignOp,
+): Option.Option<string> => {
+  const of = genericOf(op)
+  if (of === generic) return Option.none()
+  return Option.some(
+    of === undefined
+      ? 'it is declared at fixed Schemas, and the binding is for a generic operation'
+      : 'it is an instantiation of another generic operation',
+  )
+}
+
+/**
+ * How a call of `op` differs from the operation a binding (an implementation
+ * or a lowering) names, or none where it is that operation: an instantiation
+ * of the bound generic (binding through an instantiation binds its generic),
+ * or a descriptor of the bound one's id, version, null rule and definition
+ * over the same Schema values. A Schema rebuilt with equal content is another
+ * value, so the binding refuses it: a refusal to re-bind, never a stand-in.
+ */
+export const differenceFrom = (bound: Implementable, op: Node.ForeignOp): Option.Option<string> => {
+  if (!('descriptor' in bound)) return differenceFromGeneric(bound, op)
+  const { descriptor } = bound
+  if (op === descriptor) return Option.none()
+  const generic = genericOf(descriptor)
+  if (generic !== undefined) return differenceFromGeneric(generic, op)
+  if (op.id !== descriptor.id || op.version !== descriptor.version) {
+    return Option.some(`it is ${Node.foreignName(op)}, not ${Node.foreignName(descriptor)}`)
+  }
+  if (genericOf(op) !== undefined) {
+    return Option.some('it is an instantiation of a generic operation')
+  }
+  if (op.args === undefined || op.result === undefined) {
+    return Option.some('it declares no Schemas')
+  }
+  if (op.args.length !== descriptor.args.length) {
+    return Option.some(`it takes ${op.args.length} arguments, not ${descriptor.args.length}`)
+  }
+  const arg = op.args.findIndex((schema, i) => !sameSchema(schema, descriptor.args[i]!))
+  if (arg !== -1) return Option.some(`argument ${arg + 1} is another Schema`)
+  if (!sameSchema(op.result, descriptor.result)) return Option.some('its result is another Schema')
+  if (op.nulls !== descriptor.nulls) return Option.some('its null rule differs')
+  if (op.definition !== descriptor.definition) return Option.some('its definition differs')
+  return Option.none()
+}
+
+/**
+ * How the operation `b` names differs from the one `a` names, or none where
+ * one binding of either serves the other's calls.
+ */
+const bindingDifference = (a: Implementable, b: Implementable): Option.Option<string> => {
+  if ('descriptor' in b) return differenceFrom(a, b.descriptor)
+  if ('descriptor' in a) return differenceFrom(b, a.descriptor)
+  return a === b ? Option.none() : Option.some('they are two generic operations')
+}
+
+/**
+ * The refusal of a second binding of `key` in one table, naming how the two
+ * operations differ where they are two operations of one `id@version`.
+ */
+export const boundTwice = (
+  where: string,
+  key: string,
+  a: Implementable,
+  b: Implementable,
+  twice: string,
+): Error =>
+  new Error(
+    Option.match(bindingDifference(a, b), {
+      onNone: () => `${where}: "${key}" ${twice}.`,
+      onSome: how =>
+        `${where}: "${key}" is bound for two operations of one id and version (${how}); an id and version name one operation, so give the other its own id or version.`,
+    }),
+  )
+
 /** The `id@version` an operation or a generic operation is bound under (`namedBy`). */
 export const bindingKey = (op: Implementable, caller: string): string =>
   Node.foreignName(namedBy(op, caller).descriptor)
@@ -147,6 +225,7 @@ export const implement = <O extends Implementable>(
     entry: {
       // cast: an instantiation checks each argument against its Schema before it runs (`applyForeign`).
       run: values => run(...(values as RunArgs<ArgsOf<O>, NullsOf<O>>)),
+      mismatch: call => differenceFrom(op, call),
     },
   }
 }
@@ -185,9 +264,14 @@ export const implementations = <const List extends ReadonlyArray<Implementation>
   const table: Record<string, ForeignImplementation> = {}
   const entries = new Map<string, Implementation>()
   for (const item of list) {
-    if (entries.has(item.key)) {
-      throw new Error(
-        `[metakit] Operation.implementations: "${item.key}" is implemented twice in "${name}"; pass one implementation per operation and version.`,
+    const previous = entries.get(item.key)
+    if (previous !== undefined) {
+      throw boundTwice(
+        '[metakit] Operation.implementations',
+        item.key,
+        previous.op,
+        item.op,
+        `is implemented twice in "${name}"; pass one implementation per operation and version`,
       )
     }
     entries.set(item.key, item)
