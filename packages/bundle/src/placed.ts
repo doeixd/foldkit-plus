@@ -110,7 +110,11 @@ export const seedsEqual = (a: unknown, b: unknown): boolean => {
   )
 }
 
-/** Thrown when a seed factory's args are read before any initialization derived them. */
+/**
+ * Thrown when a seed factory's args are read before any initialization derived them.
+ * A plain `Error`, not a `Schema.TaggedError`: it is thrown synchronously and caught
+ * in `assembly.ts`, so it never travels the Effect channel.
+ */
 export class UnresolvedArgsError extends Error {
   constructor(key: string, usage: string) {
     super(

@@ -43,6 +43,7 @@ export const describe = (
 ): Effect.Effect<ImageAsset, TransformFailed | OriginalTooLarge, Inspector> =>
   Effect.gen(function* () {
     const inspected = yield* Inspector.use(inspector => inspector.inspect(bytes))
+    // `crypto.subtle` directly, not Effect's `crypto/Digest`: that module is unstable and needs a service every caller is given.
     const digest = yield* Effect.promise(() => crypto.subtle.digest('SHA-256', bytes))
     return {
       key,

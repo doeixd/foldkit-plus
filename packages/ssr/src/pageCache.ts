@@ -101,7 +101,8 @@ export const samePage = (
 /**
  * Where a page is kept: by its build and its full URL, under the request's
  * origin, since the Workers Cache API keys by URL. A deploy's pages never
- * meet another build's.
+ * meet another build's. The digest is `crypto.subtle`, not Effect's `crypto/Digest`,
+ * which is unstable and needs a service every caller is given.
  */
 export const pageKey = (buildId: string, url: string): Effect.Effect<string> =>
   Effect.promise(() =>

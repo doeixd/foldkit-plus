@@ -304,6 +304,7 @@ const canonical = (value: unknown): string =>
       : inner,
   )
 
+// `crypto.subtle` directly, not Effect's `crypto/Digest`: that module is unstable and needs a service every caller is given.
 const sha256 = (text: string): Effect.Effect<string> =>
   Effect.promise(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).pipe(
     Effect.map(digest =>

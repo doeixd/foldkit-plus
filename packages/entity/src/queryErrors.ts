@@ -9,6 +9,10 @@ import { missingName, noOperators, type OperatorTable } from './expr/table.js'
 import { show } from './expr/show.js'
 import type { NowExpr, ViewerExpr } from './context.js'
 
+/**
+ * A plain `Error`, not a `Schema.TaggedError`: evaluation throws it synchronously
+ * and the run catches it nearby, so the Effect channel never carries it.
+ */
 export class QueryEvaluateError extends Error {
   /** What metakit's evaluator refused, when it is what refused the run. */
   readonly refusal: Option.Option<Node.Refusal>
