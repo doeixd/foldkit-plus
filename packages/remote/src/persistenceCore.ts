@@ -635,17 +635,16 @@ export const emptySnapshot: Snapshot = {
  * even that fits, so a stale smaller snapshot cannot outlive a larger store it
  * no longer describes.
  */
-export const saveSnapshot = (
+export const saveSnapshot = /* @__PURE__ */ Effect.fn('RemotePersistence.save')(function* (
   snapshot: Snapshot,
   options: { readonly key: string } & SnapshotOptions,
-) =>
-  Effect.gen(function* () {
-    const kv = yield* KeyValueStore.KeyValueStore
-    const now = yield* Clock.currentTimeMillis
-    const text = dehydrate(snapshot, { ...options, now })
-    if (text === undefined) yield* kv.remove(options.key)
-    else yield* kv.set(options.key, text)
-  })
+) {
+  const kv = yield* KeyValueStore.KeyValueStore
+  const now = yield* Clock.currentTimeMillis
+  const text = dehydrate(snapshot, { ...options, now })
+  if (text === undefined) yield* kv.remove(options.key)
+  else yield* kv.set(options.key, text)
+})
 
 /**
  * `RemotePersistence.restore`: reads the cache, without what has expired by the
@@ -653,18 +652,19 @@ export const saveSnapshot = (
  * yields `emptySnapshot` and removes the key, so the next `restore` is clean and
  * the planner refetches.
  */
-export const restoreSnapshot = (options: { readonly key: string } & SnapshotOptions) =>
-  Effect.gen(function* () {
-    const kv = yield* KeyValueStore.KeyValueStore
-    const raw = yield* kv.get(options.key)
-    if (raw === undefined) return emptySnapshot
-    const restored = hydrate(raw, { ...options, now: yield* Clock.currentTimeMillis })
-    if (Option.isNone(restored)) {
-      yield* kv.remove(options.key)
-      return emptySnapshot
-    }
-    return restored.value
-  })
+export const restoreSnapshot = /* @__PURE__ */ Effect.fn('RemotePersistence.restore')(function* (
+  options: { readonly key: string } & SnapshotOptions,
+) {
+  const kv = yield* KeyValueStore.KeyValueStore
+  const raw = yield* kv.get(options.key)
+  if (raw === undefined) return emptySnapshot
+  const restored = hydrate(raw, { ...options, now: yield* Clock.currentTimeMillis })
+  if (Option.isNone(restored)) {
+    yield* kv.remove(options.key)
+    return emptySnapshot
+  }
+  return restored.value
+})
 
 // A namespace, not an object, so a page keeps only the members it reads (rule 29).
 // Its members: `dehydrate` (the snapshot text, or `undefined` when it would exceed

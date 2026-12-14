@@ -290,39 +290,37 @@ export const mergeStored = (store: StoredOutbox, mine: StoredOutbox): StoredOutb
 }
 
 /** The record under `key` for `scope`: none when absent, of another scope or version, or not JSON. */
-export const readStored = (
+export const readStored = /* @__PURE__ */ Effect.fnUntraced(function* (
   key: string,
   scope: string,
-): Effect.Effect<StoredOutbox, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> =>
-  Effect.gen(function* () {
-    const kv = yield* KeyValueStore.KeyValueStore
-    const text = yield* kv.get(key)
-    if (text === undefined) return emptyStoredOutbox
-    const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(text)
-    return Option.match(parsed, {
-      onNone: () => emptyStoredOutbox,
-      onSome: record => (record.scope === scope ? fromRecord(record) : emptyStoredOutbox),
-    })
+): Effect.fn.Return<StoredOutbox, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> {
+  const kv = yield* KeyValueStore.KeyValueStore
+  const text = yield* kv.get(key)
+  if (text === undefined) return emptyStoredOutbox
+  const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(text)
+  return Option.match(parsed, {
+    onNone: () => emptyStoredOutbox,
+    onSome: record => (record.scope === scope ? fromRecord(record) : emptyStoredOutbox),
   })
+})
 
 /**
  * Whether the record under `key` holds writes waiting for another scope than
  * `scope`: a key that is not one per principal. Writing over it would lose
  * them, so it is not written.
  */
-export const othersWaiting = (
+export const othersWaiting = /* @__PURE__ */ Effect.fnUntraced(function* (
   key: string,
   scope: string,
-): Effect.Effect<boolean, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> =>
-  Effect.gen(function* () {
-    const text = yield* (yield* KeyValueStore.KeyValueStore).get(key)
-    return Option.exists(
-      Option.flatMap(Option.fromUndefinedOr(text), stored =>
-        Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(stored),
-      ),
-      record => record.scope !== scope && record.entries.length > 0,
-    )
-  })
+): Effect.fn.Return<boolean, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> {
+  const text = yield* (yield* KeyValueStore.KeyValueStore).get(key)
+  return Option.exists(
+    Option.flatMap(Option.fromUndefinedOr(text), stored =>
+      Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(stored),
+    ),
+    record => record.scope !== scope && record.entries.length > 0,
+  )
+})
 
 export const storedText = (outbox: StoredOutbox, scope: string): string =>
   JSON.stringify({
