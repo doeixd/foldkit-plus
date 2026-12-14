@@ -125,7 +125,7 @@ type LanguageKeys<F extends FamilyMap> = {
 /**
  * Check that a table implements every operation in the language and return
  * that table. An implementation bound to another operation of an operation's
- * `id@version` does not implement it.
+ * `id@version`, or carrying no operation binding, does not implement it.
  */
 export const complete = <
   F extends FamilyMap,
@@ -142,8 +142,15 @@ export const complete = <
       missing.push(`"${key}"`)
       continue
     }
-    const how = table[key]!.mismatch?.(op.descriptor)
-    if (how !== undefined && Option.isSome(how)) {
+    const entry = table[key]!
+    if (entry.mismatch === undefined) {
+      misbound.push(
+        `"${key}" as ${signatureText(op)} (not bound to an operation; use Operation.implement)`,
+      )
+      continue
+    }
+    const how = entry.mismatch(op.descriptor)
+    if (Option.isSome(how)) {
       misbound.push(`"${key}" as ${signatureText(op)} (${how.value})`)
     }
   }

@@ -3,6 +3,7 @@ import { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 import * as Node from './node.js'
 import * as Front from './passes/front.js'
 import type { OperationImplementations } from './operation.js'
+import { differenceFrom } from './operationImplementations.js'
 import type { Transition } from './transitionShape.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
 import type { Expr } from './path.js'
@@ -229,20 +230,53 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
       Match.tags({
         portable: () => undefined,
         js: ({ foreign }) => {
-          if (foreign === undefined || !Object.hasOwn(foreign, key)) {
+          const entry =
+            foreign !== undefined && Object.hasOwn(foreign, key) ? foreign[key] : undefined
+          if (entry === undefined) {
             unsupported.push({
               path: at,
               kind: 'missing-foreign',
               detail: `missing JS implementation for "${key}"`,
             })
+            return
+          }
+          if (entry.mismatch === undefined) {
+            unsupported.push({
+              path: at,
+              kind: 'missing-foreign',
+              detail: `JS implementation for "${key}" is not bound to an operation; use Operation.implement`,
+            })
+            return
+          }
+          const how = entry.mismatch(op)
+          if (Option.isSome(how)) {
+            unsupported.push({
+              path: at,
+              kind: 'missing-foreign',
+              detail: `JS implementation for "${key}" was bound to another operation of it (${how.value})`,
+            })
           }
         },
         sql: ({ dialect, lowerings }) => {
           const entry = lowerings?.entries.get(key)
-          const has =
-            entry !== undefined &&
-            (dialect === 'sqlite' ? entry.sqlite !== undefined : entry.postgres !== undefined)
-          if (!has) {
+          if (entry === undefined) {
+            unsupported.push({
+              path: at,
+              kind: 'missing-foreign',
+              detail: `missing ${dialect} SQL lowering for "${key}"`,
+            })
+            return
+          }
+          const how = differenceFrom(entry.op, op)
+          if (Option.isSome(how)) {
+            unsupported.push({
+              path: at,
+              kind: 'missing-foreign',
+              detail: `${dialect} SQL lowering for "${key}" was declared for another operation of it (${how.value})`,
+            })
+            return
+          }
+          if (entry[dialect] === undefined) {
             unsupported.push({
               path: at,
               kind: 'missing-foreign',

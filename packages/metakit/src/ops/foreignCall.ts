@@ -45,6 +45,50 @@ const firstNonFinite = (value: unknown, seen: Set<object>): number | undefined =
   return undefined
 }
 
+const plainBindings = new WeakMap<Node.ForeignImplementation, Node.ForeignOp>() // state: each unbound plain-record entry's first operation, so a second operation of the same id@version is refused; dies with the entry.
+
+const descriptorDifference = (bound: Node.ForeignOp, op: Node.ForeignOp): Option.Option<string> => {
+  if (op === bound) return Option.none()
+  if (op.id !== bound.id || op.version !== bound.version) {
+    return Option.some(`it is ${Node.foreignName(op)}, not ${Node.foreignName(bound)}`)
+  }
+  if (bound.args === undefined || bound.result === undefined) {
+    return op.args === undefined &&
+      op.result === undefined &&
+      op.returns === bound.returns &&
+      op.nulls === bound.nulls &&
+      op.definition === bound.definition
+      ? Option.none()
+      : Option.some('its signature differs')
+  }
+  if (op.args === undefined || op.result === undefined) {
+    return Option.some('it declares no Schemas')
+  }
+  if (op.args.length !== bound.args.length) {
+    return Option.some(`it takes ${op.args.length} arguments, not ${bound.args.length}`)
+  }
+  const arg = op.args.findIndex((s, i) => s !== bound.args![i] && s.ast !== bound.args![i]!.ast)
+  if (arg !== -1) return Option.some(`argument ${arg + 1} is another Schema`)
+  if (op.result !== bound.result && op.result.ast !== bound.result.ast) {
+    return Option.some('its result is another Schema')
+  }
+  if (op.nulls !== bound.nulls) return Option.some('its null rule differs')
+  if (op.definition !== bound.definition) return Option.some('its definition differs')
+  return Option.none()
+}
+
+const plainMismatch = (
+  implementation: Node.ForeignImplementation,
+  op: Node.ForeignOp,
+): Option.Option<string> => {
+  const bound = plainBindings.get(implementation)
+  if (bound === undefined) {
+    plainBindings.set(implementation, op)
+    return Option.none()
+  }
+  return descriptorDifference(bound, op)
+}
+
 /**
  * A foreign call over argument values: refused where no implementation of
  * its id and version is given (`unsupported`), where the one given throws
@@ -62,8 +106,11 @@ export const applyForeign = (
   const name = Node.foreignName(op)
   const implementation = Object.hasOwn(implementations, name) ? implementations[name] : undefined
   if (implementation === undefined) return Node.unsupported(op)
-  const mismatch = implementation.mismatch?.(op)
-  if (mismatch !== undefined && Option.isSome(mismatch)) {
+  const mismatch =
+    implementation.mismatch !== undefined
+      ? implementation.mismatch(op)
+      : plainMismatch(implementation, op)
+  if (Option.isSome(mismatch)) {
     return Node.unsupported(
       op,
       `the implementation given under this name was bound to another operation of it (${mismatch.value})`,

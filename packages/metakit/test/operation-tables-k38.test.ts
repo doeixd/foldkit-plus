@@ -5,7 +5,8 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Node, Ord, Path } from '../src/index.js'
+import { Bool, Eq, Expr, Node, Ord, Path } from '../src/index.js'
+import { call } from '../src/build.js'
 import * as Conformance from '../src/conformance.js'
 import * as Fn from '../src/fn.js'
 import * as Language from '../src/language.js'
@@ -208,5 +209,232 @@ describe('what a binding serves', () => {
       Option.getOrUndefined(derivedA.implementation.entry.mismatch!(derivedB.descriptor)),
     ).toBe('its definition differs')
     expect(Option.isNone(derivedA.implementation.entry.mismatch!(derivedA.descriptor))).toBe(true)
+  })
+})
+
+describe('plain-record implementation tables (#775 part 1)', () => {
+  it('serves one operation (and a redefinition over the same Schemas), and refuses a second of the same id@version', () => {
+    const plain: Node.ForeignImplementations = { 'pick.first@1': { run: ([x]) => x } }
+    expect(Expr.evaluate(atInt($.n, $.m), state, { foreign: plain })).toBe(1)
+    const again = firstOver(Schema.Int)
+    expect(Expr.evaluate(again($.n, $.m), state, { foreign: plain })).toBe(1)
+    const refused = refusalOf(Expr.evalResult(atText($.s, $.t), state, { foreign: plain }))
+    expect(refused.reason).toBe('unsupported')
+    expect(refused.detail).toBe(
+      'pick.first@1: the implementation given under this name was bound to another operation of it (argument 1 is another Schema)',
+    )
+  })
+
+  it('refuses a single expression that calls two operations of one id@version against a plain-record entry', () => {
+    const plain: Node.ForeignImplementations = { 'pick.first@1': { run: ([x]) => x } }
+    const both = Bool.and(Eq.is(atInt($.n, $.m), 1), Eq.is(atText($.s, $.t), 'a'))
+    const refused = refusalOf(Expr.evalResult(both, state, { foreign: plain }))
+    expect(refused.reason).toBe('unsupported')
+    expect(refused.detail).toContain('argument 1 is another Schema')
+  })
+
+  it('tells bare ForeignOp descriptors (without Schemas) apart from typed and differing bare ones', () => {
+    const bareNumber: Node.ForeignOp = {
+      _tag: 'Foreign',
+      id: 'pick.bare',
+      version: 1,
+      returns: 'number',
+      nulls: 'strict',
+      claims: {},
+    }
+    const bareNumberAgain: Node.ForeignOp = { ...bareNumber }
+    const bareText: Node.ForeignOp = { ...bareNumber, returns: 'text' }
+    const bareOwn: Node.ForeignOp = { ...bareNumber, nulls: 'own' }
+    const typed = Operation.define({
+      id: 'pick.bare',
+      args: [Schema.Int],
+      returns: Schema.Int,
+    })
+
+    const plain: Node.ForeignImplementations = { 'pick.bare@1': { run: ([x]) => x } }
+    expect(Expr.evaluate(call(bareNumber, [$.n]), state, { foreign: plain })).toBe(1)
+    expect(Expr.evaluate(call(bareNumberAgain, [$.n]), state, { foreign: plain })).toBe(1)
+    expect(
+      refusalOf(Expr.evalResult(call(bareText, [$.s]), state, { foreign: plain })).reason,
+    ).toBe('unsupported')
+    expect(refusalOf(Expr.evalResult(call(bareOwn, [$.n]), state, { foreign: plain })).reason).toBe(
+      'unsupported',
+    )
+    expect(refusalOf(Expr.evalResult(typed($.n), state, { foreign: plain })).reason).toBe(
+      'unsupported',
+    )
+
+    const typedFirst: Node.ForeignImplementations = { 'pick.bare@1': { run: ([x]) => x } }
+    expect(Expr.evaluate(typed($.n), state, { foreign: typedFirst })).toBe(1)
+    const bareAfterTyped = refusalOf(
+      Expr.evalResult(call(bareNumber, [$.n]), state, { foreign: typedFirst }),
+    )
+    expect(bareAfterTyped.reason).toBe('unsupported')
+    expect(bareAfterTyped.detail).toContain('it declares no Schemas')
+  })
+
+  it('plain-record entry distinguishes result, arity, null rule, definition, and a shared entry under two names', () => {
+    const shared: Node.ForeignImplementation = { run: ([x]) => x }
+    const plain: Node.ForeignImplementations = {
+      'pick.first@1': shared,
+      'pick.other@1': shared,
+    }
+    const own = Operation.define({
+      id: 'pick.first',
+      args: [Schema.Int, Schema.Int],
+      returns: Schema.Int,
+      nulls: 'own',
+    })
+    const toText = Operation.define({
+      id: 'pick.first',
+      args: [Schema.Int, Schema.Int],
+      returns: Schema.String,
+    })
+    const one = Operation.define({ id: 'pick.first', args: [Schema.Int], returns: Schema.Int })
+    const other = Operation.define({
+      id: 'pick.other',
+      args: [Schema.Int, Schema.Int],
+      returns: Schema.Int,
+    })
+    const derivedOp = Operation.derived({
+      id: 'pick.first',
+      definition: Fn.make({ a: Schema.Int, b: Schema.Int }, ({ a }) => a).returns(Schema.Int),
+      args: p => [p.a, p.b],
+    })
+
+    expect(Expr.evaluate(atInt($.n, $.m), state, { foreign: plain })).toBe(1)
+    expect(refusalOf(Expr.evalResult(own($.n, $.m), state, { foreign: plain })).detail).toContain(
+      'its null rule differs',
+    )
+    expect(
+      refusalOf(Expr.evalResult(toText($.n, $.m), state, { foreign: plain })).detail,
+    ).toContain('its result is another Schema')
+    expect(refusalOf(Expr.evalResult(one($.n), state, { foreign: plain })).detail).toContain(
+      'it takes 1 arguments, not 2',
+    )
+    expect(
+      refusalOf(Expr.evalResult(derivedOp($.n, $.m), state, { foreign: plain })).detail,
+    ).toContain('its definition differs')
+    expect(refusalOf(Expr.evalResult(other($.n, $.m), state, { foreign: plain })).detail).toContain(
+      'it is pick.other@1, not pick.first@1',
+    )
+  })
+
+  it('Language.complete and Language.readiness refuse an unbound plain-record entry carried in a table', () => {
+    const viaInt = Operation.derived({
+      id: 'pick.viaInt',
+      definition: Fn.make({ a: Schema.Int, b: Schema.Int }, ({ a, b }) => atInt(a, b)).returns(
+        Schema.Int,
+      ),
+      args: p => [p.a, p.b],
+      foreign: { 'pick.first@1': { run: ([x]) => x } },
+    })
+    const fromPlain = Operation.implementations('from-plain', viaInt.implementation)
+    const language = Language.make({ pick: { first: atText, viaInt } })
+    expect(() =>
+      // @ts-expect-error: pick.first@1 was brought from a plain record, not listed in implementations
+      Language.complete(language, fromPlain),
+    ).toThrow(
+      'Language.complete("from-plain"): implementations bound to another operation of one id and version: "pick.first@1" as (text, text) => text (not bound to an operation; use Operation.implement).',
+    )
+    const ready = Language.readiness(atText($.s, $.t), { _tag: 'js', foreign: fromPlain })
+    expect(ready.supported).toBe(false)
+    expect(ready.unsupportedNodes).toEqual([
+      {
+        path: '$',
+        kind: 'missing-foreign',
+        detail:
+          'JS implementation for "pick.first@1" is not bound to an operation; use Operation.implement',
+      },
+    ])
+  })
+})
+
+describe('Language.readiness bound checks (#775 part 2)', () => {
+  it("refuses the other operation's SQL lowering, while reporting missing dialect for the bound one", () => {
+    expect(
+      Language.readiness(atText(row.s, 'm'), {
+        _tag: 'sql',
+        dialect: 'sqlite',
+        lowerings: textSql,
+      }).supported,
+    ).toBe(true)
+
+    const misbound = Language.readiness(atText(row.s, 'm'), {
+      _tag: 'sql',
+      dialect: 'sqlite',
+      lowerings: intSql,
+    })
+    expect(misbound.supported).toBe(false)
+    expect(misbound.unsupportedNodes).toEqual([
+      {
+        path: '$',
+        kind: 'missing-foreign',
+        detail:
+          'sqlite SQL lowering for "pick.first@1" was declared for another operation of it (argument 1 is another Schema)',
+      },
+    ])
+
+    const wrongDialect = Language.readiness(atInt(row.n, 5), {
+      _tag: 'sql',
+      dialect: 'postgres',
+      lowerings: intSql,
+    })
+    expect(wrongDialect.supported).toBe(false)
+    expect(wrongDialect.unsupportedNodes).toEqual([
+      {
+        path: '$',
+        kind: 'missing-foreign',
+        detail: 'missing postgres SQL lowering for "pick.first@1"',
+      },
+    ])
+  })
+
+  it("refuses the other operation's JS implementation", () => {
+    expect(Language.readiness(atText($.s, $.t), { _tag: 'js', foreign: textJs }).supported).toBe(
+      true,
+    )
+    const misbound = Language.readiness(atText($.s, $.t), { _tag: 'js', foreign: intJs })
+    expect(misbound.supported).toBe(false)
+    expect(misbound.unsupportedNodes).toEqual([
+      {
+        path: '$',
+        kind: 'missing-foreign',
+        detail:
+          'JS implementation for "pick.first@1" was bound to another operation of it (argument 1 is another Schema)',
+      },
+    ])
+  })
+
+  it('checks generic lowerings against instantiations and refuses fixed operations of the same id', () => {
+    const larger = Operation.define({
+      id: 'pick.larger',
+      over: <S extends Schema.Codec<number>>(of: S) => ({ args: [of, of], returns: of }),
+    })
+    const fixed = Operation.define({
+      id: 'pick.larger',
+      args: [Schema.Number, Schema.Number],
+      returns: Schema.Number,
+    })
+    const largerSql = lowerings(lowering(larger, { sqlite: (a, b) => piece`max(${a}, ${b})` }))
+
+    expect(
+      Language.readiness(larger(Schema.Int)(row.n, row.m), {
+        _tag: 'sql',
+        dialect: 'sqlite',
+        lowerings: largerSql,
+      }).supported,
+    ).toBe(true)
+
+    const refused = Language.readiness(fixed(row.n, row.m), {
+      _tag: 'sql',
+      dialect: 'sqlite',
+      lowerings: largerSql,
+    })
+    expect(refused.supported).toBe(false)
+    expect(refused.unsupportedNodes[0]?.kind).toBe('missing-foreign')
+    expect(refused.unsupportedNodes[0]?.detail).toContain(
+      'it is declared at fixed Schemas, and the binding is for a generic operation',
+    )
   })
 })
