@@ -15,6 +15,12 @@ const store = '../src/outboxStore.ts'
 const status = '../src/outboxStatus.ts'
 
 export default [
+  edit(
+    'malformed send heads escape as JSON syntax errors',
+    outbox,
+    'decodeHead(text)',
+    'Schema.decodeUnknownSync(StoredWrite)(JSON.parse(text))',
+  ),
   // #284: a write made as one principal is never sent as another.
   edit(
     'a queue of another scope is sent',

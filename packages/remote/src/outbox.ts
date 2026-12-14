@@ -110,6 +110,7 @@ export interface OutboxWiring<AppModel> extends Wiring<
  * sender sends the write again under the same operation id.
  */
 const storeWithin = '5 seconds'
+const decodeHead = Schema.decodeSync(Schema.fromJsonString(StoredWrite))
 
 /**
  * Keeps a domain's durable writes (`mutate`'s `durable`) across a reload and
@@ -487,8 +488,7 @@ export const outbox = <AppModel>(
     dependenciesToStream: ({ key, scope, head, generation }) =>
       Option.match(head, {
         onNone: () => Stream.empty,
-        onSome: text =>
-          sent(key, scope, Schema.decodeUnknownSync(StoredWrite)(JSON.parse(text)), generation),
+        onSome: text => sent(key, scope, decodeHead(text), generation),
       }),
   }
 

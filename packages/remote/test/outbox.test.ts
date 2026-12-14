@@ -248,6 +248,14 @@ const setCount = (model: Model, id: string, value: number, now = 1000) =>
   Data.mutate(model, SetCount, { id, count: value }, { durable: true, now })
 
 describe('a durable write', () => {
+  it('reports malformed JSON in the send head as a Schema error', () => {
+    const send = entries['outbox.send']!
+    const dependencies = { ...send.modelToDependencies(page()), head: Option.some('{') }
+    expect(() => send.dependenciesToStream(dependencies, () => dependencies)).toThrow(
+      Schema.SchemaError,
+    )
+  })
+
   it('needs the outbox restore first, and says so', () => {
     expect(() => setCount(page(), 'i1', 2)).toThrow(/outbox's restore/)
   })
