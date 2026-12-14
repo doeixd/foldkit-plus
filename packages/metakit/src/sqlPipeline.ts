@@ -27,6 +27,7 @@ import {
   sqlLowerPass,
   sqliteCollation,
   sqlTargetId,
+  unsupportedError,
   type SqlDialect,
 } from './sqlPieces.js'
 import {
@@ -107,26 +108,49 @@ export interface CheckRequest {
   readonly column: ColumnName
 }
 
-type Rewritten = ExprRequest & { readonly original?: Node.Node }
+type Rewritten = ExprRequest & {
+  readonly original?: Node.Node
+  /** Why the term is not specialized: an `env` value no `Lit` holds, which the lowering refuses. */
+  readonly refused?: string
+}
 const withNode = (request: Rewritten, node: Node.Node): Rewritten =>
   node === request.node ? request : { ...request, node, original: request.original ?? request.node }
 
-/** Specialize the term under `env` where it is given, before the front's own rewrites. */
+/** Whether `value` is or holds a symbol, which no `Lit` has a key for (`nodeKey.ts`). */
+const holdsSymbol = (value: unknown, seen = new Set<unknown>()): boolean => {
+  if (typeof value === 'symbol') return true
+  if (typeof value !== 'object' || value === null || seen.has(value)) return false
+  seen.add(value)
+  return Object.values(value).some(each => holdsSymbol(each, seen))
+}
+
+/**
+ * Specialize the term under `env` where it is given, before the front's own
+ * rewrites. A symbol in `env` is left unspecialized and refused by name when
+ * lowered, as `toValue` always did: specializing would build a `Lit` that
+ * throws where the front keys it.
+ */
 const specializeExprPass = Pass.rewrite<ExprRequest>({
   id: 'metakit.specialize',
   version: 1,
-  rewrite: request => {
+  rewrite: (request: Rewritten) => {
     const env = request.options?.env
-    return env === undefined
-      ? request
-      : withNode(request, Front.run(Pipeline.start(under({ partial: env })), request.node))
+    if (env === undefined) return request
+    const symbol = Object.entries(env).find(([, value]) => holdsSymbol(value))
+    return symbol === undefined
+      ? withNode(request, Front.run(Pipeline.start(under({ partial: env })), request.node))
+      : {
+          ...request,
+          refused: `the parameter "${symbol[0]}" holds a symbol, which is not a value a column holds`,
+        }
   },
 })
 
 const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>({
   ...sqlLowerPass,
   kind: 'lower',
-  run: ({ node, original = node, options, observe }: Rewritten) => {
+  run: ({ node, original = node, options, observe, refused }: Rewritten) => {
+    if (refused !== undefined) return Result.fail(unsupportedError(refused, original))
     const dialect = options?.dialect ?? 'postgres'
     const { params, render } = renderer({
       dialect,
