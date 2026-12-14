@@ -781,7 +781,7 @@ or middleware) fails every call kind, reads and live streams included, with
 `_tag: 'Unauthenticated'` and `reason` when given: the session is gone; read it
 with `RemoteData.denied(error)` (`Option<Denied>`: `Unauthenticated` or `Forbidden`, read with `Denied.match`; not a mutation's `refusal`). Remote
 treats it as any failure (a live stream restarts with backoff, refused each
-time); the application signs in again and `forget`s. A read, a query or a mutation nothing answered (the
+time); the application signs in again and `forget`s. **One client, several principals (#767).** A client built per principal (a layer provided per request, as `pageReader` builds one) needs nothing. One coalesced client shared by requests of several principals (a server-side client answering many users) would join their calls, so ask each read or query as its principal: `read.pipe(Effect.provideService(AskedAs, Option.some(sessionId)))`. A request is then joined and batched only with others asked as the same, and each batch runs in the context of one of its askers, so a transport that reads whom it sends as from `AskedAs` (or a service of your own) sends each batch as its own principal. A transport that reads it from a global (a `Remote.http` `headers` function) cannot be shared: build it per principal. A read, a query or a mutation nothing answered (the
 request not sent, an RPC transport failure, or a response that is no Remote answer: not JSON, JSON that is not `{ result }`
 or `{ error }`, or a 408, 429, 502, 503 or 504) fails with `_tag:
 'Unreachable'` (`RemoteUnreachable`), which `RemoteClient`'s types name: a mutation may or may not have run;
