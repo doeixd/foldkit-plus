@@ -39,7 +39,8 @@ import {
 } from 'foldkit-entity'
 import { holderOf, type StoreHolder } from './held.js'
 import type { QueryDescriptor } from './query.js'
-import entityKeyPrefix, { type EntityKey, type EntityStore } from './store.js'
+import type { EntityStore } from './store.js'
+import { entityKeyPrefix, type EntityKey } from './storeKey.js'
 import type { WholeLists } from './whole.js'
 
 /**

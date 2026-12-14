@@ -17,12 +17,8 @@ import {
   type OneRelation,
   type Pinned,
 } from 'foldkit-entity'
-import entityKeyPrefix, {
-  entityKey,
-  type EntityEntry,
-  type EntityKey,
-  type EntityStore,
-} from './store.js'
+import type { EntityEntry, EntityStore } from './store.js'
+import { entityKey, entityKeyPrefix, type EntityKey } from './storeKey.js'
 import type { WholeList, WholeLists } from './whole.js'
 
 /** One row's values: the store's, or the row a write leaves, which holds what it sets besides. */

@@ -4,7 +4,7 @@ import { Entity as DomainEntity, Expr, Held, Order, Relation } from 'foldkit-ent
 import { Surface } from 'foldkit-surface'
 import { describe, expect, it } from 'vitest'
 import { holderOf } from '../src/held.js'
-import entityKeyPrefix from '../src/store.js'
+import { entityKeyPrefix } from '../src/storeKey.js'
 import {
   Entity,
   Query,

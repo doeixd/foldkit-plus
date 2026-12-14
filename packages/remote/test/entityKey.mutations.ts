@@ -1,5 +1,5 @@
 const tests = ['packages/remote/test/entityKey.test.ts']
-const store = '../src/store.ts'
+const store = '../src/storeKey.ts'
 const held = '../src/held.ts'
 
 const edit = (name: string, file: string, find: string, replace: string) => ({

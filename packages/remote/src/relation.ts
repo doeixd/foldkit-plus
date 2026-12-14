@@ -6,7 +6,7 @@
 import { SchemaAST, type Schema } from 'effect'
 import { SchemaShape } from 'foldkit-entity'
 import type { RelationRequirement } from './requirement.js'
-import { RELATION_ALIAS, refParts, type RefParts } from './store.js'
+import { RELATION_ALIAS, refParts, type RefParts } from './storeKey.js'
 
 export { refParts }
 
