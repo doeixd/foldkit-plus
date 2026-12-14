@@ -5,9 +5,26 @@
 **Workstream item:** [W12 item 58](../workstreams/W12/item-58.md) (stage 1 inventory for stage 3 slice)  
 **References:** [W12 item 55](../workstreams/W12/item-55.md) (`@doeixd/metakit/key`, `@doeixd/metakit/address`), [W12 item 57](../workstreams/W12/item-57.md) (regions and footprints), [`metakit-identity-DESIGN.md`](../../metakit-identity-DESIGN.md)
 
+## Verified (2026-12-13)
+
+| Finding | Verdict | Issue |
+|---|---|---|
+| 1. Query page memo omits the Schema | Confirmed by probe | #761 |
+| 2. Maintained state omits the Schema | Confirmed by probe | #761 |
+| 3. Read coalescer joins a call across `Data.forget` | Confirmed at the coalescer by probe; the generation stamp by reading | #762 |
+| 4. Store kept when an answer names another principal | Confirmed by probe (bites when the principal changes outside the tab) | #763 |
+| 5a. Persistence `scope` defaults to unscoped | Refuted: documented at `persistenceCore.ts:228-229`; `persistence()` requires it | none |
+| 5b. No Schema fingerprint in persistence; capture has no principal | Not a defect found: an undecodable row reads as a failure; a capture is per response | none |
+| 6. `insertsPlaced` memo omits `lists` | Plausible, unproven (the sibling `pendingPlaced` scopes on operators) | none yet |
+| Separator a: `refParts` never unescapes | Confirmed by probe | #764 |
+| Separator a': `idOfRef` | Refuted: returns only the id, which is correct | none |
+| Separator b: `matching`/`holderOf` raw prefix | Confirmed by probe (`holderOf` by reading) | #764 |
+| Separator c: `viewerKeyOf`/`liveHub`/`rowTag` | `viewerKeyOf` confirmed by reading; `rowTag` and `liveHub` harmless | #764 |
+| Separator d: sync `replaced` by reference | Confirmed by probe | #765 |
+
 ## Plain findings: caches that reuse entries across two principals or two Schemas today
 
-Auditing Remote's caches found **five concrete cross-principal or cross-Schema reuse defects** in current code (plus one cross-domain descriptor reuse defect). Each is detailed with full trace in Section 2.2:
+The initial audit of Remote's caches flagged five candidate cross-principal or cross-Schema reuse items (plus one cross-domain descriptor reuse item); four of the five (1–4) were confirmed by probe and filed (#761–#763), while item 5 was refuted or not confirmed as a defect (see "Verified (2026-12-13)" above). Each is detailed with full trace in Section 2.2:
 
 1. **Cross-Schema reuse in query page read memo** (`packages/remote/src/remote.ts:1745-1753`, `packages/remote/src/memo.ts:12,20-34`): `readPage` keys module-global `memoRead` on `[visible, connection, remote.optimistic.overlays, remote.placed]` and string key `` `${ref.identity}\u0000${relationKey}\u0000${String(sizeOf(remote))}\u0000${held}` ``, omitting `select.schema`; two Selections over the same entity and field names with different Schemas share one cached decoded `RemoteData<Page<Value>>`.
 2. **Cross-Schema reuse in maintained value cache** (`packages/remote/src/maintained/definition.ts:40,158-168,225-251`, `packages/remote/src/maintained/deltas.ts:224-231,548,569-575`): `states` keys kept values by `(definition, domain, reading.key)` where `Maintained.list` is a shared module singleton and `reading.key` contains only `over.ref.identity`, `relationKey` (field names), and `where`, omitting `over.selection.schema`; calling `Maintained.value` with two projections sharing query identity and field names but different Schemas returns the first Schema's cached rows (or mixes both Schemas on incremental `advance`).
