@@ -81,8 +81,8 @@ export default [
     edits: [
       {
         file: '../../remote/src/sse.ts',
-        find: 'if (Predicate.isObject(said) && Predicate.isObject(said.unauthenticated)) {',
-        replace: 'if (false) {',
+        find: "if ('unauthenticated' in said)",
+        replace: 'if (false)',
       },
     ],
     tests,
