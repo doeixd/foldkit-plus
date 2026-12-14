@@ -416,4 +416,82 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'Pass3-H1: snapshotHistory shallow-copies entries instead of deepFreezeClone',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `  const entries = deepFreezeClone(raw.entries) as ReadonlyArray<unknown>`,
+        replace: `  const entries = [...raw.entries] as ReadonlyArray<unknown>`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass3-H2: valueHasRedactedForAst skips Option<Struct> unwrapping',
+    edits: [
+      {
+        file: '../src/historyWitness.ts',
+        find: `    const opt = optionInner(cur)
+    if (Option.isSome(opt)) {
+      const held = readHeld(value)
+      return held !== null && valueHasRedactedForAst(opt.value, held, visiting)
+    }`,
+        replace: `    const opt = optionInner(cur)
+    if (false && Option.isSome(opt)) {
+      const held = readHeld(value)
+      return held !== null && valueHasRedactedForAst(opt.value, held, visiting)
+    }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass3-H2: valueHasRedactedForAst skips ReadonlyMap values',
+    edits: [
+      {
+        file: '../src/historyWitness.ts',
+        find: `    const map = mapOf(cur)
+    if (Option.isSome(map) && value instanceof Map) {`,
+        replace: `    const map = mapOf(cur)
+    if (false && Option.isSome(map) && value instanceof Map) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass3-H3: containsLiveRedacted ignores getter descriptors',
+    edits: [
+      {
+        file: '../src/historyRunner.ts',
+        find: `    if ('get' in desc || 'set' in desc) return true`,
+        replace: `    if (false && ('get' in desc || 'set' in desc)) return true`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass3-M1: isOptionalRedactedProp uses .some instead of .every over unions',
+    edits: [
+      {
+        file: '../src/historyEscape.ts',
+        find: `    return matching.length > 0 && matching.every(member => isOptionalRedactedProp(member, field))`,
+        replace: `    return matching.length > 0 && matching.some(member => isOptionalRedactedProp(member, field))`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass3-L1: History.witness skips claim.arm === tag check for Ensures',
+    edits: [
+      {
+        file: '../src/historyWitness.ts',
+        find: `        Ensures: ({ arm: claimArm }) => {
+          if (claimArm !== tag || Option.isNone(tr.ensures)) return false`,
+        replace: `        Ensures: () => {
+          if (Option.isNone(tr.ensures)) return false`,
+      },
+    ],
+    tests,
+  },
 ]

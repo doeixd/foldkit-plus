@@ -124,6 +124,16 @@ const isWireSomeRedacted = (value: Record<string, unknown>, keyCount: number): b
   value._tag === 'Some' &&
   isExactRedactedMarker(value.value)
 
+const hasFieldProp = (ast: SchemaAST.AST, field: string): boolean => {
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (SchemaAST.isObjects(cur)) {
+    return cur.propertySignatures.some(p => p.name === field) || cur.indexSignatures.length > 0
+  }
+  if (SchemaAST.isUnion(cur)) return cur.types.some(member => hasFieldProp(member, field))
+  const cls = classFields(cur)
+  return Option.isSome(cls) && hasFieldProp(cls.value, field)
+}
+
 const isOptionalRedactedProp = (ast: SchemaAST.AST, field: string): boolean => {
   const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   if (SchemaAST.isObjects(cur)) {
@@ -131,7 +141,8 @@ const isOptionalRedactedProp = (ast: SchemaAST.AST, field: string): boolean => {
     return prop !== undefined && absenceOf(prop.type).forms.omitted && isRedactedAst(prop.type)
   }
   if (SchemaAST.isUnion(cur)) {
-    return cur.types.some(member => isOptionalRedactedProp(member, field))
+    const matching = cur.types.filter(member => hasFieldProp(member, field))
+    return matching.length > 0 && matching.every(member => isOptionalRedactedProp(member, field))
   }
   const cls = classFields(cur)
   return Option.isSome(cls) && isOptionalRedactedProp(cls.value, field)

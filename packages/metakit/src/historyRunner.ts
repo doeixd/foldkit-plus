@@ -251,7 +251,9 @@ const containsLiveRedacted = (value: unknown, seen = new Set<object>()): boolean
   }
   for (const key of Reflect.ownKeys(value)) {
     const desc = Object.getOwnPropertyDescriptor(value, key)
-    if (desc !== undefined && 'value' in desc && containsLiveRedacted(desc.value, seen)) {
+    if (desc === undefined) continue
+    if ('get' in desc || 'set' in desc) return true
+    if ('value' in desc && containsLiveRedacted(desc.value, seen)) {
       return true
     }
   }
@@ -426,6 +428,10 @@ export const fromHost = (host: Host): Runner<never> => ({
               break
             default:
               return command satisfies never
+          }
+
+          if (containsLiveRedacted(stateWire) || containsLiveRedacted(cmdWire)) {
+            return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
           }
 
           const rawAnswer = yield* host

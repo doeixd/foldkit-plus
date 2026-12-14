@@ -3,16 +3,20 @@
  * verification helper routines (comparison, taint tracking, identity checks).
  */
 import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
+import { optionInner } from './absenceShape.js'
 import { absenceOf, readHeld } from './build.js'
 import * as Footprint from './footprint.js'
 import { canonical, type Digest, type Hashable } from './hash.js'
 import { isRefusal } from './nodeOps.js'
 import { evalNode } from './ops/eval.js'
+import { keyedListOf } from './pathSchema.js'
+import { isHeldList } from './pathStore.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import { transitionFingerprint, transitionParts } from './transitionHash.js'
 import { stepObserved } from './transitionObserve.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
+import { mapOf } from './wholeCheckForms.js'
 import { collectRedactedPaths } from './historyFlow.js'
 import {
   childElementAst,
@@ -173,6 +177,29 @@ const valueHasRedactedForAst = (
         Redacted.isRedacted(held) ||
         (isPlainRecord(held) && held._id === WIRE_REDACTED_ID)
       )
+    }
+    const opt = optionInner(cur)
+    if (Option.isSome(opt)) {
+      const held = readHeld(value)
+      return held !== null && valueHasRedactedForAst(opt.value, held, visiting)
+    }
+    const map = mapOf(cur)
+    if (Option.isSome(map) && value instanceof Map) {
+      for (const v of value.values()) {
+        if (valueHasRedactedForAst(map.value.value, v, visiting)) return true
+      }
+      return false
+    }
+    const keyed = keyedListOf(cur)
+    if (Option.isSome(keyed)) {
+      const rowAst = keyed.value.list.rest[0]
+      if (rowAst !== undefined) {
+        const rows = isHeldList(value) ? value.toArray() : Array.isArray(value) ? value : []
+        for (let i = 0; i < rows.length; i++) {
+          if (valueHasRedactedForAst(rowAst, rows[i], visiting)) return true
+        }
+      }
+      return false
     }
     if (SchemaAST.isObjects(cur) && isPlainRecord(value)) {
       for (const prop of cur.propertySignatures) {
@@ -432,8 +459,8 @@ export const witness = <M extends AnyMachine>(
       }
       stands = Match.valueTags(claim, {
         StateInvariant: () => false,
-        Ensures: () => {
-          if (Option.isNone(tr.ensures)) return false
+        Ensures: ({ arm: claimArm }) => {
+          if (claimArm !== tag || Option.isNone(tr.ensures)) return false
           const val = evalNode(tr.ensures.value.node, {
             state: input.before,
             next: stepped.success.state,
@@ -470,61 +497,6 @@ export const witness = <M extends AnyMachine>(
       entries: [{ command, outcome }],
     })
   })
-
-const copyPins = (pins: Pins): Pins => ({
-  stateSchema: pins.stateSchema,
-  arms: { ...pins.arms },
-  foreign: { ...pins.foreign },
-})
-
-/** Snapshot a history into a frozen plain value once so getters cannot TOCTOU between verify and hash. */
-export const snapshotHistory = <M extends AnyMachine>(
-  history: History<M> | Decoded<M>,
-): Decoded<M> => {
-  const raw = history as Decoded<M>
-  const entries = [...raw.entries]
-  const base = Match.valueTags(raw, {
-    Authored: h => ({
-      _tag: 'Authored' as const,
-      format: h.format,
-      mode: h.mode,
-      start: h.start,
-      invariants: [...h.invariants],
-      entries,
-    }),
-    Recorded: h => ({
-      _tag: 'Recorded' as const,
-      format: h.format,
-      mode: h.mode,
-      pins: copyPins(h.pins),
-      previous: h.previous,
-      start: h.start,
-      entries,
-    }),
-    Generated: h => ({
-      _tag: 'Generated' as const,
-      format: h.format,
-      mode: h.mode,
-      pins: copyPins(h.pins),
-      seed: h.seed,
-      bounds: { ...h.bounds },
-      assumptions: { ...h.assumptions },
-      start: h.start,
-      entries,
-    }),
-    Witness: h => ({
-      _tag: 'Witness' as const,
-      format: h.format,
-      mode: h.mode,
-      pins: copyPins(h.pins),
-      claim: h.claim,
-      reached: h.reached,
-      start: h.start,
-      entries,
-    }),
-  })
-  return Object.freeze(base) as unknown as Decoded<M>
-}
 
 /** Evaluate whether a `WitnessClaim` still stands on the final step of a verified run. */
 export const checkWitnessClaim = <M extends AnyMachine>(

@@ -646,4 +646,247 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const escDec = run(History.decode(EscM, escJson, DECODE_OPTS))
     expect(escDec.start).toEqual({ _id: 'metakit/custom' })
   })
+
+  it('Pass3-H1: deep snapshot defeats nested getter TOCTOU and async mutation TOCTOU in verify', async () => {
+    const goodAuthored = History.author(Bank, { a: 10, b: 0 })
+      .send(Bank.transitions.Transfer, { amount: 5 }, History.Expect.admitted())
+      .done()
+    const evilAuthored = History.author(Bank, { a: 10, b: 0 })
+      .send(Bank.transitions.Transfer, { amount: 9999 }, History.Expect.admitted())
+      .done()
+    const evilHash = run(History.hash(Bank, evilAuthored))
+
+    // 1. Synchronous nested getter TOCTOU on entries[0].command
+    let cmdReads = 0
+    const nestedToctou: History.Decoded<typeof Bank> = {
+      _tag: 'Authored',
+      format: 'metakit-history@1',
+      mode: 'host',
+      start: { a: 10, b: 0 },
+      invariants: [],
+      entries: [
+        {
+          get command() {
+            cmdReads++
+            return cmdReads <= 3
+              ? goodAuthored.entries[0]!.command
+              : evilAuthored.entries[0]!.command
+          },
+          expect: goodAuthored.entries[0]!.expect,
+        },
+      ],
+    }
+    const syncVer = run(History.verify(Bank, nestedToctou, History.runner, { budget: BUDGET }))
+    if (Option.isSome(syncVer.verified)) {
+      expect(syncVer.verified.value.hash).not.toBe(evilHash)
+    }
+
+    // 2. Async mutation TOCTOU during fromHost verify
+    const mutableDecoded = run(
+      History.decode(Bank, run(History.encode(Bank, goodAuthored)), DECODE_OPTS),
+    )
+    const asyncHost: History.Host = {
+      name: 'async-toctou-host',
+      fidelity: 'full',
+      target: Option.none(),
+      run: () =>
+        Effect.promise(async () => {
+          await Promise.resolve()
+          if (
+            mutableDecoded._tag === 'Authored' &&
+            mutableDecoded.entries[0]?.command._tag === 'Sent'
+          ) {
+            ;(mutableDecoded.entries[0].command.input as { amount: number }).amount = 9999
+          }
+          return {
+            _tag: 'Admitted' as const,
+            next: { a: 5, b: 5 },
+            emitted: [{ _tag: 'Transferred', amount: 5 }],
+          }
+        }),
+    }
+    const asyncVer = await Effect.runPromise(
+      History.verify(Bank, mutableDecoded, History.fromHost(asyncHost), { budget: BUDGET }),
+    )
+    if (Option.isSome(asyncVer.verified)) {
+      expect(asyncVer.verified.value.hash).not.toBe(evilHash)
+    }
+  })
+
+  it('Pass3-H2: commandHasRedacted catches Option<Struct> and ReadonlyMap nested redacted commands', () => {
+    const OptStructInput = Schema.Struct({
+      box: Schema.Option(
+        Schema.Struct({
+          secret: Schema.Option(Schema.Redacted(Schema.String)),
+        }),
+      ),
+    })
+    const OptStructState = Schema.Struct({ count: Schema.Int })
+    const StepOpt = Transition.make({
+      state: OptStructState,
+      input: OptStructInput,
+      apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+    })
+    const MOpt = Machine.make({ state: OptStructState, transitions: { StepOpt } })
+    const rec0 = Result.getOrThrow(History.recording(MOpt, { count: 0 }))
+    const s1 = Result.getOrThrow(
+      History.record(rec0, {
+        _tag: 'StepOpt',
+        input: { box: Option.some({ secret: Option.some(Redacted.make('NESTED_OPT_SECRET')) }) },
+      }),
+    )
+    const decodedOpt = run(
+      History.decode(
+        MOpt,
+        run(History.encode(MOpt, run(History.finish(s1.recording)))),
+        DECODE_OPTS,
+      ),
+    )
+    const verOpt = run(History.verify(MOpt, decodedOpt, History.runner, { budget: BUDGET }))
+    expect(verOpt.run._tag).toBe('Partial')
+    if (verOpt.run._tag === 'Partial') expect(verOpt.run.skipped.redacted).toBe(1)
+    expect(Option.isNone(verOpt.verified)).toBe(true)
+
+    // ReadonlyMap(String, Option(Redacted(String)))
+    const MapInput = Schema.Struct({
+      bag: Schema.ReadonlyMap(Schema.String, Schema.Option(Schema.Redacted(Schema.String))),
+    })
+    const StepMap = Transition.make({
+      state: OptStructState,
+      input: MapInput,
+      apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+    })
+    const MMap = Machine.make({ state: OptStructState, transitions: { StepMap } })
+    const recM = Result.getOrThrow(History.recording(MMap, { count: 0 }))
+    const sM = Result.getOrThrow(
+      History.record(recM, {
+        _tag: 'StepMap',
+        input: { bag: new Map([['k', Option.some(Redacted.make('NESTED_MAP_SECRET'))]]) },
+      }),
+    )
+    const decodedMap = run(
+      History.decode(
+        MMap,
+        run(History.encode(MMap, run(History.finish(sM.recording)))),
+        DECODE_OPTS,
+      ),
+    )
+    const verMap = run(History.verify(MMap, decodedMap, History.runner, { budget: BUDGET }))
+    expect(verMap.run._tag).toBe('Partial')
+    if (verMap.run._tag === 'Partial') expect(verMap.run.skipped.redacted).toBe(1)
+    expect(Option.isNone(verMap.verified)).toBe(true)
+  })
+
+  it('Pass3-H3: fromHost refuses Raw command with getter returning live Redacted', () => {
+    const NoEmit = Transition.make({
+      state: AccountState,
+      input: Schema.Struct({}),
+      apply: () => [],
+    })
+    const M = Machine.make({ state: AccountState, transitions: { NoEmit } })
+    let hostCalled = false
+    const spyHost: History.Host = {
+      name: 'spy-getter',
+      fidelity: 'full',
+      target: Option.none(),
+      run: () => {
+        hostCalled = true
+        return Effect.succeed({ _tag: 'Admitted', next: { a: 1, b: 0 }, emitted: [] })
+      },
+    }
+    const rawGetter = History.author(M, { a: 1, b: 0 })
+      .sendRaw(
+        {
+          message: {
+            _tag: 'NoEmit',
+            get secret() {
+              return Redacted.make('GETTER_HOST_SECRET')
+            },
+          },
+        },
+        History.Expect.admitted(),
+      )
+      .done()
+    const res = run(History.verify(M, rawGetter, History.fromHost(spyHost), { budget: BUDGET }))
+    expect(res.run._tag).toBe('Failed')
+    expect(hostCalled).toBe(false)
+
+    // Direct runner.prepare + step (without verify's snapshotHistory) must refuse getter accessors without invoking them
+    const prep = run(History.fromHost(spyHost).prepare(M, [], 'host'))
+    let getterInvoked = false
+    const directRes = run(
+      Effect.result(
+        prep.step(
+          { a: 1, b: 0 },
+          {
+            _tag: 'Raw',
+            message: {
+              _tag: 'NoEmit',
+              get secret() {
+                getterInvoked = true
+                return Redacted.make('DIRECT_GETTER_SECRET')
+              },
+            },
+          },
+        ),
+      ),
+    )
+    expect(Result.isFailure(directRes)).toBe(true)
+    expect(getterInvoked).toBe(false)
+    expect(hostCalled).toBe(false)
+  })
+
+  it('Pass3-M1 & L1: union plain optional field rejects unescaped marker, and witness checks Ensures arm match', () => {
+    // M1: union where A has optionalKey(Redacted) and B has optionalKey(String)
+    const VarA = Schema.TaggedStruct('A', {
+      s: Schema.optionalKey(Schema.Redacted(Schema.String)),
+    })
+    const VarB = Schema.TaggedStruct('B', {
+      s: Schema.optionalKey(Schema.String),
+    })
+    const UState = Schema.Struct({ box: Schema.Union([VarA, VarB]) })
+    const UM = Machine.make({
+      state: UState,
+      transitions: {
+        Noop: Transition.make({ state: UState, input: Schema.Struct({}), apply: () => [] }),
+      },
+    })
+    const badJson = JSON.stringify({
+      _tag: 'Authored',
+      format: 'metakit-history@1',
+      mode: 'host',
+      start: { box: { _tag: 'B', s: { _id: 'metakit/Redacted' } } },
+      invariants: [],
+      entries: [],
+    })
+    expect(Result.isFailure(run(Effect.result(History.decode(UM, badJson, DECODE_OPTS))))).toBe(
+      true,
+    )
+
+    // L1: witness rejects mismatched Ensures arm name
+    const BadTransfer = Transition.make({
+      state: AccountState,
+      input: TransferInput,
+      when: ({ input }) => Ord.gt(input.amount, 0),
+      apply: ({ state, input }) => [Transition.set(state.a, Num.sub(state.a, input.amount))],
+      ensures: ({ state, next }) => Eq.is(Num.add(next.a, next.b), Num.add(state.a, state.b)),
+    })
+    const Other = Transition.make({
+      state: AccountState,
+      input: TransferInput,
+      apply: () => [],
+    })
+    const BM = Machine.make({ state: AccountState, transitions: { BadTransfer, Other } })
+    const mismatch = run(
+      Effect.result(
+        History.witness(
+          BM,
+          BM.transitions.BadTransfer,
+          { before: { a: 10, b: 0 }, input: { amount: 5 } },
+          { _tag: 'Ensures', arm: 'Other' },
+        ),
+      ),
+    )
+    expect(Result.isFailure(mismatch)).toBe(true)
+  })
 })

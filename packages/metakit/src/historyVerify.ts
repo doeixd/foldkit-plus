@@ -39,6 +39,7 @@ import {
   type WitnessClaim,
 } from './historyTypes.js'
 import { equalWhyWire, matchesWhyPattern, stopWhyWire, type WhyWire } from './historyWire.js'
+import { snapshotHistory } from './historyReplay.js'
 import {
   armReadsTainted,
   checkIdentity,
@@ -51,7 +52,6 @@ import {
   passed,
   pathKey,
   sameInMemoryRedacted,
-  snapshotHistory,
   writeTargetPaths,
 } from './historyWitness.js'
 
