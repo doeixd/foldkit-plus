@@ -139,6 +139,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'checks that a host value held for an Option form is an Option before it converts the value to its stored form',
     ),
   },
+  'hostWire.ts': {
+    'Option.isOption': heldValue(
+      3,
+      'encodes held Option values to wire sentinels and compares held Option values structurally in wireValuesEqual',
+    ),
+  },
   'inspect.ts': {
     'SchemaAST.isOptional': keyOmitted(1, 'reports each field of a Schema as optional or required'),
   },
@@ -483,13 +489,6 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
     'SchemaAST.isUndefined': undefinedNode(
       1,
       'sets aside the undefined member of a union, which the parser and storage both read as absent',
-    ),
-  },
-  'prove/fits.ts': {
-    'SchemaAST.isNull': nullNode(1, 'a null leaf fits whatever a field of no value takes'),
-    'SchemaAST.isUndefined': undefinedNode(
-      1,
-      'an undefined leaf fits whatever a field of no value takes',
     ),
   },
   'prove/witness.ts': {

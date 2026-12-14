@@ -102,7 +102,7 @@ interface VerifiedRecord {
   readonly minAssurance: EvidenceAssurance
 }
 
-const verifiedRecords = /* @__PURE__ */ new WeakMap<ForeignRewritePolicy, VerifiedRecord>()
+const VerifiedRecordKey: unique symbol = Symbol('metakit/RewritePolicy.verifiedRecord')
 
 /** Permit a claim rewrite only when bound evidence at or above `minAssurance` (default `'tested'`) matches. */
 export const verified = (
@@ -110,9 +110,11 @@ export const verified = (
   options?: { readonly minAssurance?: EvidenceAssurance },
 ): ForeignRewritePolicy => {
   const policy = verifiedBase(evidence, options)
-  verifiedRecords.set(policy, {
-    evidence,
-    minAssurance: options?.minAssurance ?? 'tested',
+  Object.defineProperty(policy, VerifiedRecordKey, {
+    value: {
+      evidence,
+      minAssurance: options?.minAssurance ?? 'tested',
+    } satisfies VerifiedRecord,
   })
   return policy
 }
@@ -145,7 +147,7 @@ export const diagnose = (
   claim: ForeignClaimKind,
   foreign: Node.ForeignImplementations,
 ): ClaimRejection => {
-  const record = verifiedRecords.get(policy)
+  const record = (policy as { readonly [VerifiedRecordKey]?: VerifiedRecord })[VerifiedRecordKey]
   if (record === undefined) return ClaimRejection.PolicyRejected()
   const entries = record.evidence.filter(entry => entry instanceof ForeignRewriteEvidence)
   if (entries.length === 0) return ClaimRejection.NoEvidence()

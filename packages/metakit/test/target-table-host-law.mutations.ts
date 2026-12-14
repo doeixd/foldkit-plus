@@ -9,7 +9,7 @@ export default [
     name: 'Table.add skips duplicate key runtime guard',
     edits: [
       {
-        file: '../src/targetTable.ts',
+        file: '../src/targetTableBuilder.ts',
         find: `    if (Object.hasOwn(merged, key)) {\n      throw new Error(\`[metakit/targetTable] Table.add: duplicate key "\${key}"\`)`,
         replace: `    if (false && Object.hasOwn(merged, key)) {\n      throw new Error(\`[metakit/targetTable] Table.add: duplicate key "\${key}"\`)`,
       },
@@ -20,7 +20,7 @@ export default [
     name: 'Table.seal skips missing key runtime guard',
     edits: [
       {
-        file: '../src/targetTable.ts',
+        file: '../src/targetTableBuilder.ts',
         find: `      if (missing.length > 0) {\n        missing.sort(byCodeUnits)`,
         replace: `      if (false && missing.length > 0) {\n        missing.sort(byCodeUnits)`,
       },
@@ -31,7 +31,7 @@ export default [
     name: 'Table.seal does not sort keys canonically',
     edits: [
       {
-        file: '../src/targetTable.ts',
+        file: '../src/targetTableBuilder.ts',
         find: `    const keys = Object.freeze(Object.keys(acc).sort(byCodeUnits) as Array<Allowed>)`,
         replace: `    const keys = Object.freeze(Object.keys(acc) as Array<Allowed>)`,
       },

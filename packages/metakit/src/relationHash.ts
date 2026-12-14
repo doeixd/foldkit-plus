@@ -7,8 +7,7 @@
  * Schema-interface readers (and relations over unhashable Schemas remain valid
  * for in-memory evaluation).
  */
-import { Effect } from 'effect'
-import type { Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 import type { EncodeError } from './artifactSchema.js'
 import { digest, domains, type Digest, type Unhashable } from './hash.js'
 import { interfaceOfAst } from './schemaInterface.js'
@@ -29,12 +28,14 @@ export interface TypedRelationShape {
 // state: memoizes each immutable Relation's content digest for the life of the Relation object.
 const cache = new WeakMap<object, RelationId>()
 
+const isRelationTag = Schema.is(Schema.Literal('Relation'))
+
 /** Whether `value` is a typed two-ended `Relation` carrying both endpoint Schemas and key selectors. */
 export const isTypedRelation = (value: unknown): value is TypedRelationShape =>
   typeof value === 'object' &&
   value !== null &&
   '_tag' in value &&
-  value._tag === 'Relation' &&
+  isRelationTag(value._tag) &&
   'from' in value &&
   value.from !== undefined &&
   'to' in value &&

@@ -18,7 +18,7 @@ export default [
   mutation(
     'verified does not record evidence for diagnosis',
     policy,
-    "  verifiedRecords.set(policy, {\n    evidence,\n    minAssurance: options?.minAssurance ?? 'tested',\n  })",
+    "  Object.defineProperty(policy, VerifiedRecordKey, {\n    value: {\n      evidence,\n      minAssurance: options?.minAssurance ?? 'tested',\n    } satisfies VerifiedRecord,\n  })",
     '  void evidence',
   ),
   mutation(

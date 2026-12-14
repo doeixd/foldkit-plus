@@ -68,8 +68,8 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: '        Option.isNone(lookupPartial(partialEnv, segs, Option.none())),',
-        replace: '        true,',
+        find: '      segs => !isLiteralPrefix(rowPrefix.segments, segs) && !isBoundInPartial(partialEnv, segs),',
+        replace: '      segs => !isLiteralPrefix(rowPrefix.segments, segs) && true,',
       },
     ],
     tests,

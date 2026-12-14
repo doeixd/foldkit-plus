@@ -5,10 +5,10 @@
  * load `sqlLowering` or `ops/residualize`.
  */
 import { Option, Result } from 'effect'
+import { ARRAY_INDEX, isPlainObject } from '../build.js'
 import * as Expr from '../expr.js'
-import { lookupPartial } from '../ops/partial.js'
 import type { LowerUnsupportedError } from '../passes/error.js'
-import type * as Path from '../path.js'
+import * as Path from '../path.js'
 import { defaultRowPrefix, lowerPredicate, type Sql } from '../sqlLowering.js'
 import { matchSqlPiece, unsupportedError } from '../sqlPieces.js'
 import { columnNames } from '../sqlRender.js'
@@ -17,6 +17,57 @@ import { defaultColumn } from '../sqlText.js'
 import { minimizePaths } from './match.js'
 
 const POSTGRES_PARAMETER_LIMIT = 65_535
+
+const isWholePartial = (value: unknown): boolean => {
+  if (value === null || typeof value !== 'object') return true
+  const unwrapped = Path.readable(value)
+  if (!Object.is(unwrapped, value)) return isWholePartial(unwrapped)
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      if (!Object.hasOwn(value, i) || !isWholePartial(value[i])) return false
+    }
+    return true
+  }
+  if (Path.isHeldList(value)) {
+    if (!value.whole) return false
+    const rows = value.toArray()
+    for (let i = 0; i < rows.length; i++) {
+      if (!Object.hasOwn(rows, i) || !isWholePartial(rows[i])) return false
+    }
+    return true
+  }
+  if (value instanceof Set) {
+    for (const element of value) {
+      if (!isWholePartial(element)) return false
+    }
+    return true
+  }
+  return !isPlainObject(value)
+}
+
+const isBoundInPartial = (partial: unknown, segments: ReadonlyArray<string>): boolean => {
+  let current: unknown = partial
+  for (const segment of segments) {
+    current = Path.readable(current)
+    if (current === null) return true
+    if (Path.isHeldList(current)) {
+      if (!current.whole) return false
+      if (!ARRAY_INDEX.test(segment)) return true
+      const row = current.at(+segment)
+      if (Option.isNone(row)) return true
+      current = row.value
+      continue
+    }
+    if (current === undefined || typeof current !== 'object' || !Object.hasOwn(current, segment)) {
+      return false
+    }
+    const next = (current as Record<string, unknown>)[segment]
+    if (next === undefined) return false
+    current = next
+  }
+  current = Path.readable(current)
+  return current !== undefined && isWholePartial(current)
+}
 
 const isLiteralPrefix = (prefix: ReadonlyArray<string>, target: ReadonlyArray<string>): boolean => {
   if (prefix.length > target.length) return false
@@ -126,9 +177,7 @@ export const queryReadiness = <Env, A>(
   }
   const missing = minimizePaths(
     reads.value.filter(
-      segs =>
-        !isLiteralPrefix(rowPrefix.segments, segs) &&
-        Option.isNone(lookupPartial(partialEnv, segs, Option.none())),
+      segs => !isLiteralPrefix(rowPrefix.segments, segs) && !isBoundInPartial(partialEnv, segs),
     ),
   )
   if (missing.length > 0) {

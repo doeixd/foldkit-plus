@@ -4,7 +4,7 @@
  */
 import { Effect, Match } from 'effect'
 import { fingerprint } from '../artifactCanonical.js'
-import { showNode } from '../exprShow.js'
+import { show } from '../expr.js'
 import * as Node from '../node.js'
 import { toNode, wrap, type ExprInput } from '../ops/core.js'
 import type { Expr } from '../path.js'
@@ -132,12 +132,11 @@ const formatFact = (fact: ProveFact<any>): Verdict.AssumedFact =>
   matchFact<any, Verdict.AssumedFact>(fact, {
     WholeSlot: f => ({
       kind: 'whole-slot',
-      detail: `whole(${showNode(f.of.node)}, ${f.relation.name})`,
+      detail: `whole(${show(f.of)}, ${f.relation.name})`,
     }),
     Assumed: f => ({
       kind: f.evidence,
-      detail:
-        f.reason === undefined ? showNode(f.expr.node) : `${f.reason}: ${showNode(f.expr.node)}`,
+      detail: f.reason === undefined ? show(f.expr) : `${f.reason}: ${show(f.expr)}`,
     }),
   })
 

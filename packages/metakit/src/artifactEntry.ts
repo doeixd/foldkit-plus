@@ -162,40 +162,44 @@ export const measureTable = (
   let fanout = 0
   let readSize = 0
   for (const entry of nodes) {
-    const literal = Match.valueTags(entry, {
-      Lit: ({ value }) => literalSize(value),
-      Path: () => undefined,
-      Call: () => undefined,
-      If: () => undefined,
-      Match: () => undefined,
-      Rows: () => undefined,
-    })
-    size += literal?.size ?? 1
-    if (entry._tag === 'Path') {
-      if (entry.segments.length > limits.maxDepth) {
-        return Effect.fail(
-          new ArtifactLimitError({
+    let literal: { readonly size: number; readonly height: number } | undefined
+    const entryError = Match.valueTags(entry, {
+      Lit: ({ value }) => {
+        literal = literalSize(value)
+        return undefined
+      },
+      Path: ({ segments, read }) => {
+        if (segments.length > limits.maxDepth) {
+          return new ArtifactLimitError({
             kind: 'depth',
             limit: limits.maxDepth,
-            actual: entry.segments.length,
-          }),
-        )
-      }
-      if (entry.read !== null) {
-        readSize += literalSize(entry.read).size
-        if (readSize > maxReadSize) {
-          return Effect.fail(
-            new ArtifactLimitError({ kind: 'nodes', limit: maxReadSize, actual: readSize }),
-          )
+            actual: segments.length,
+          })
         }
-      }
-    } else if (entry._tag === 'Call') {
-      fanout += entry.args.length
-    } else if (entry._tag === 'Match') {
-      fanout += entry.cases.length
-    } else if (entry._tag === 'Rows') {
-      fanout += entry.set.length
-    }
+        if (read !== null) {
+          readSize += literalSize(read).size
+          if (readSize > maxReadSize) {
+            return new ArtifactLimitError({ kind: 'nodes', limit: maxReadSize, actual: readSize })
+          }
+        }
+        return undefined
+      },
+      Call: ({ args }) => {
+        fanout += args.length
+        return undefined
+      },
+      If: () => undefined,
+      Match: ({ cases }) => {
+        fanout += cases.length
+        return undefined
+      },
+      Rows: ({ set }) => {
+        fanout += set.length
+        return undefined
+      },
+    })
+    if (entryError !== undefined) return Effect.fail(entryError)
+    size += literal?.size ?? 1
     if (fanout > maxFanout) {
       return Effect.fail(
         new ArtifactLimitError({ kind: 'nodes', limit: maxFanout, actual: fanout }),
