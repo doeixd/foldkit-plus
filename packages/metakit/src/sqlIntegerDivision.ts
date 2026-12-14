@@ -22,8 +22,14 @@ const readOnZero = (
 
 export const lowerDiv: CheckedLowerer<'num.div'> = ({ args }, ctx) => {
   const [nNode, dNode, modeNode, onZeroNode] = args
-  if (!Node.$is('Lit')(modeNode) || !isRoundingMode(modeNode.value)) {
+  if (!Node.$is('Lit')(modeNode)) {
     return unsupported('num.div: rounding mode is not a literal', modeNode)
+  }
+  if (!isRoundingMode(modeNode.value)) {
+    return unsupported(
+      `num.div: ${JSON.stringify(modeNode.value)} is not a rounding mode`,
+      modeNode,
+    )
   }
   const onZeroResult = readOnZero('num.div', onZeroNode, false)
   if (Result.isFailure(onZeroResult)) return Result.fail(onZeroResult.failure)

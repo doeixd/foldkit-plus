@@ -134,11 +134,13 @@ const check = Result.getOrThrow(Sql.toCheck(Account, { dialect: 'postgres' }))
 console.log(check)
 ```
 
-It printed the rule, and the limit `Schema.Literals` puts on `status`. The constraint ends in `IS TRUE` because SQL lets a `CHECK` pass when its result is null, and here null fails, as it does in the Schema:
+It printed the rule, the limit `Schema.Literals` puts on `status`, and the whole number within ±(2^53−1) that `Schema.Int` asks of `balance` and `reserved`. The constraint ends in `IS TRUE` because SQL lets a `CHECK` pass when its result is null, and here null fails, as it does in the Schema:
 
 ```text
-CHECK (((("reserved" >= 0) AND ("reserved" <= "balance")) AND (("status" IS NOT NULL) AND ("status" IN ('open', 'frozen')))) IS TRUE)
+CHECK (((("reserved" >= 0) AND ("reserved" <= "balance")) AND (("status" IS NOT NULL) AND ("status" IN ('open', 'frozen'))) AND ("balance" IS NULL OR ("balance" = ROUND("balance") AND "balance" BETWEEN -9007199254740991 AND 9007199254740991)) AND ("reserved" IS NULL OR ("reserved" = ROUND("reserved") AND "reserved" BETWEEN -9007199254740991 AND 9007199254740991))) IS TRUE)
 ```
+
+A check SQL cannot state the same way, such as a text pattern, makes `toCheck` fail and name it; `Sql.toCheckPartial` writes the constraint without it and lists it in `omitted`.
 
 - **Built:** plain JavaScript (`@doeixd/metakit/compile`, functions over plain objects that load no Effect or Schema). Postgres and SQLite (`@doeixd/metakit/sql`: `toCheck` for a constraint, `toWhere` for a filter, `toUpdate` for a transition). Drizzle, the TypeScript SQL query builder (`@doeixd/metakit/drizzle`). Every target refuses what it cannot lower with one error, `LowerUnsupportedError`, naming the part; [Run one rule as JavaScript, SQL and a proof](./targets.md) shows it.
 - **Designed:** a native target that runs a definition outside JavaScript.

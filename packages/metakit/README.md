@@ -46,7 +46,7 @@ What it printed:
 
 ```text
 false
-CHECK (((("reserved" >= 0) AND ("reserved" <= "balance"))) IS TRUE)
+CHECK (((("reserved" >= 0) AND ("reserved" <= "balance")) AND ("balance" IS NULL OR ("balance" = ROUND("balance") AND "balance" BETWEEN -9007199254740991 AND 9007199254740991)) AND ("reserved" IS NULL OR ("reserved" = ROUND("reserved") AND "reserved" BETWEEN -9007199254740991 AND 9007199254740991))) IS TRUE)
 {
   balance: {
     type: 'integer',
@@ -57,13 +57,13 @@ CHECK (((("reserved" >= 0) AND ("reserved" <= "balance"))) IS TRUE)
 }
 ```
 
-The value with 20 reserved out of a balance of 10 fails the check. The database gets a constraint it enforces on every insert and update. The form learns that `reserved` cannot go below 0, so its input can say so before anything is sent. The bounds of ±9007199254740991 come from `Schema.Int`, which holds only integers JavaScript represents exactly.
+The value with 20 reserved out of a balance of 10 fails the check. The database gets a constraint it enforces on every insert and update, with the rule and each field's `Schema.Int` (a whole number within the range JavaScript holds exactly). The form learns that `reserved` cannot go below 0, so its input can say so before anything is sent. The bounds of ±9007199254740991 come from `Schema.Int`, which holds only integers JavaScript represents exactly.
 
 ## What the example did
 
 - **`Expr.refine`** attached the rule to the Schema as data. Inside it, `$` stands for the value being checked, so `$.reserved` is its `reserved` field. The result is still an Effect Schema: decoding, `Schema.is` and Effect's other tools work on it as before.
 - **`Schema.is`** is Effect's own check. It ran the rule because `Expr.refine` also gives the Schema an ordinary filter.
-- **`Sql.toCheck`** read the rule and wrote it as SQL, for Postgres here or SQLite with `dialect: 'sqlite'`. It returns a `Result`: a rule SQL cannot express the same way comes back as a failure naming the part it could not write, so `Result.getOrThrow` throws instead of storing a weaker constraint. The `IS TRUE` is there because SQL lets a `CHECK` pass when its result is null, and here null fails, as it does when the Schema checks the value.
+- **`Sql.toCheck`** read the rule and wrote it as SQL, for Postgres here or SQLite with `dialect: 'sqlite'`. It returns a `Result`: a rule or Schema check SQL cannot express the same way (a text pattern or length, say) comes back as a failure naming each one, so `Result.getOrThrow` throws instead of storing a weaker constraint. To store the weaker constraint anyway, ask for it: `Sql.toCheckPartial` gives the `CHECK` and an `omitted` list of the checks it leaves out. The `IS TRUE` is there because SQL lets a `CHECK` pass when its result is null, and here null fails, as it does when the Schema checks the value.
 - **`Inspect.toJsonSchema`** read the bounds each field can carry on its own, here `reserved >= 0`. The part that relates two fields, `reserved <= balance`, has no place in a field's JSON Schema, so the form leaves it to the Schema check.
 
 Everything this page names is built today.

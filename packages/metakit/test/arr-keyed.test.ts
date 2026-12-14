@@ -187,7 +187,7 @@ describe('Arr.keyed', () => {
     expect(exact.unread.some(u => Option.getOrUndefined(u.id) === 'metakit/keyed')).toBe(true)
 
     const sqlCheck = Result.getOrThrow(
-      Sql.toCheckExact(Schema.Struct({ items: KeyedItems }), { dialect: 'sqlite' }),
+      Sql.toCheckPartial(Schema.Struct({ items: KeyedItems }), { dialect: 'sqlite' }),
     )
     expect(sqlCheck.omitted.some(o => Option.getOrUndefined(o.id) === 'metakit/keyed')).toBe(true)
   })

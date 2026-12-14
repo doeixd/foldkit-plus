@@ -190,8 +190,17 @@ describe('a CHECK holds the win rule', () => {
     ),
   )
 
+  // The cells' literal set is in a list, which a CHECK does not read: `toCheck` refuses the Game,
+  // and the partial CHECK names it and holds the win rule over boards of those cells.
+  const partial = (dialect: 'sqlite' | 'postgres') => {
+    expect(Result.isFailure(Sql.toCheck(Game, { dialect }))).toBe(true)
+    const { sql, omitted } = Result.getOrThrow(Sql.toCheckPartial(Game, { dialect }))
+    expect(omitted.map(each => each.at)).toEqual([['board']])
+    return sql
+  }
+
   it('writes it with no subquery, and SQLite refuses the rows the Schema refuses', () => {
-    const check = Result.getOrThrow(Sql.toCheck(Game, { dialect: 'sqlite' }))
+    const check = partial('sqlite')
     expect(check).not.toMatch(/SELECT|json_each/)
     const db = new DatabaseSync(':memory:')
     try {
@@ -218,7 +227,7 @@ describe('a CHECK holds the win rule', () => {
   })
 
   it('writes it on Postgres with element reads of the array', () => {
-    const check = Result.getOrThrow(Sql.toCheck(Game, { dialect: 'postgres' }))
+    const check = partial('postgres')
     expect(check).not.toMatch(/SELECT|unnest/)
     expect(check).toContain('[5]')
   })

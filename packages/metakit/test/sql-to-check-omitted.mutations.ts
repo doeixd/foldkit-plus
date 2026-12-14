@@ -54,7 +54,7 @@ export default [
     tests,
   },
   {
-    name: 'lowerCheckExact drops omitted checks when no rules lowered',
+    name: 'lowerCheckPartial drops omitted checks when no rules lowered',
     edits: [
       {
         file: '../src/sqlStatements.ts',
@@ -66,7 +66,7 @@ export default [
     tests,
   },
   {
-    name: 'lowerCheckExact drops omitted checks when some rules lowered',
+    name: 'lowerCheckPartial drops omitted checks when some rules lowered',
     edits: [
       {
         file: '../src/sqlStatements.ts',
@@ -77,7 +77,7 @@ export default [
     tests,
   },
   {
-    name: 'Sql.toCheckExact drops omitted checks when rendering',
+    name: 'Sql.toCheckPartial drops omitted checks when rendering',
     edits: [
       {
         file: '../src/sqlPipeline.ts',

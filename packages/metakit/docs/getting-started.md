@@ -45,8 +45,11 @@ Because the invariant is data rather than a closure, `@doeixd/metakit/sql` compi
 import * as Sql from '@doeixd/metakit/sql'
 
 const check = Result.getOrThrow(Sql.toCheck(Account, { dialect: 'postgres' }))
-// check ->
-//   CHECK ((((("balance" >= 0) AND ("reserved" >= 0)) AND ("reserved" <= "balance"))) IS TRUE)
+// check -> the rule, the literals of `status`, and each `Schema.Int` as a whole number in the safe range:
+//   CHECK (((("balance" >= 0) AND (("reserved" >= 0) AND ("reserved" <= "balance")))
+//     AND (("status" IS NOT NULL) AND ("status" IN ('open', 'frozen')))
+//     AND ("balance" IS NULL OR ("balance" = ROUND("balance") AND "balance" BETWEEN -9007199254740991 AND 9007199254740991))
+//     AND ("reserved" IS NULL OR ("reserved" = ROUND("reserved") AND "reserved" BETWEEN -9007199254740991 AND 9007199254740991))) IS TRUE)
 
 const openHigh = Expr.in({ row: Account }, ({ row }) =>
   Expr.all(Eq.is(row.status, 'open'), Num.gte(row.balance, 20_000)),

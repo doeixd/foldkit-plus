@@ -20,7 +20,7 @@ const sqliteAccepts = (columnType: string, checkSql: string, value: unknown): bo
   }
 }
 
-describe('Sql.toCheck / Sql.toCheckExact with schemaChecks lowering and omitted reporting', () => {
+describe('Sql.toCheck / Sql.toCheckPartial with schemaChecks lowering and omitted reporting', () => {
   let pg: PGlite
   let tableSeq = 0
 
@@ -62,8 +62,8 @@ describe('Sql.toCheck / Sql.toCheckExact with schemaChecks lowering and omitted 
       v: Schema.Int.check(Schema.isMultipleOf(5)),
     })
 
-    const pgCheck = Result.getOrThrow(Sql.toCheckExact(Multiple, { dialect: 'postgres' }))
-    const sqCheck = Result.getOrThrow(Sql.toCheckExact(Multiple, { dialect: 'sqlite' }))
+    const pgCheck = Result.getOrThrow(Sql.toCheckPartial(Multiple, { dialect: 'postgres' }))
+    const sqCheck = Result.getOrThrow(Sql.toCheckPartial(Multiple, { dialect: 'sqlite' }))
 
     for (const ok of [10, 0, -5]) {
       expect(sqliteAccepts('INTEGER', sqCheck.sql, ok)).toBe(true)
@@ -131,17 +131,16 @@ describe('Sql.toCheck / Sql.toCheckExact with schemaChecks lowering and omitted 
   ])(
     'lowers $name and enforces it on PGlite (Schema.String) and SQLite (Text.schema), omitting NUL-admitting Schema.String on SQLite',
     async ({ id, pgSchema, sqSchema, accept, reject }) => {
-      const pgCheck = Result.getOrThrow(Sql.toCheckExact(pgSchema, { dialect: 'postgres' }))
-      const sqCheck = Result.getOrThrow(Sql.toCheckExact(sqSchema, { dialect: 'sqlite' }))
-      const sqStringCheck = Result.getOrThrow(Sql.toCheckExact(pgSchema, { dialect: 'sqlite' }))
+      const pgCheck = Result.getOrThrow(Sql.toCheckPartial(pgSchema, { dialect: 'postgres' }))
+      const sqCheck = Result.getOrThrow(Sql.toCheckPartial(sqSchema, { dialect: 'sqlite' }))
+      const sqStringCheck = Result.getOrThrow(Sql.toCheckPartial(pgSchema, { dialect: 'sqlite' }))
 
       expect(pgCheck.omitted).toEqual([])
-      expect(sqCheck.omitted.map(item => Option.getOrUndefined(item.id))).toEqual([
-        'metakit/text/noNul',
-      ])
+      expect(sqCheck.omitted).toEqual([])
       expect(sqStringCheck.omitted.map(item => Option.getOrUndefined(item.id))).toEqual([id])
       expect(Result.getOrThrow(Sql.toCheck(pgSchema, { dialect: 'postgres' }))).toBe(pgCheck.sql)
       expect(Result.getOrThrow(Sql.toCheck(sqSchema, { dialect: 'sqlite' }))).toBe(sqCheck.sql)
+      expect(Result.isFailure(Sql.toCheck(pgSchema, { dialect: 'sqlite' }))).toBe(true)
 
       for (const ok of accept) {
         expect(sqliteAccepts('TEXT', sqCheck.sql, ok)).toBe(true)
@@ -161,7 +160,7 @@ describe('Sql.toCheck / Sql.toCheckExact with schemaChecks lowering and omitted 
     })
 
     for (const dialect of ['sqlite', 'postgres'] as const) {
-      const check = Result.getOrThrow(Sql.toCheckExact(Unlowered, { dialect }))
+      const check = Result.getOrThrow(Sql.toCheckPartial(Unlowered, { dialect }))
       expect(check.sql).toBe('CHECK (TRUE)')
       expect(
         check.omitted.map(item => ({ at: item.at, id: Option.getOrUndefined(item.id) })),
@@ -182,14 +181,13 @@ describe('Sql.toCheck / Sql.toCheckExact with schemaChecks lowering and omitted 
       v: Domain.Text.schema.check(Schema.isStartingWith('pre_'), Schema.isPattern(/^[a-z_]+$/)),
     })
 
-    const pgCheck = Result.getOrThrow(Sql.toCheckExact(MixedPg, { dialect: 'postgres' }))
-    const sqCheck = Result.getOrThrow(Sql.toCheckExact(MixedSq, { dialect: 'sqlite' }))
+    const pgCheck = Result.getOrThrow(Sql.toCheckPartial(MixedPg, { dialect: 'postgres' }))
+    const sqCheck = Result.getOrThrow(Sql.toCheckPartial(MixedSq, { dialect: 'sqlite' }))
 
     expect(pgCheck.omitted.map(item => Option.getOrUndefined(item.id))).toEqual([
       'effect/schema/isPattern',
     ])
     expect(sqCheck.omitted.map(item => Option.getOrUndefined(item.id))).toEqual([
-      'metakit/text/noNul',
       'effect/schema/isPattern',
     ])
 
@@ -214,7 +212,7 @@ describe('Sql.toCheck / Sql.toCheckExact with schemaChecks lowering and omitted 
     expect(exact.unread[0]!.id).toEqual(Option.none())
     expect(exact.unread[0]!.describe).toContain('not forbidden')
 
-    const check = Result.getOrThrow(Sql.toCheckExact(Custom, { dialect: 'sqlite' }))
+    const check = Result.getOrThrow(Sql.toCheckPartial(Custom, { dialect: 'sqlite' }))
     expect(check.omitted).toEqual(exact.unread)
   })
 })

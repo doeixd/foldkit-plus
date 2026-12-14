@@ -293,7 +293,9 @@ describe('how values are written', () => {
       Expr.refine($ => Ord.gte($['we"ird'], 0)),
     )
     const check = Result.getOrThrow(Sql.toCheck(Odd))
-    expect(check).toBe('CHECK ((("we""ird" >= 0)) IS TRUE)')
+    expect(check).toBe(
+      'CHECK ((("we""ird" >= 0) AND ("we""ird" IS NULL OR ("we""ird" = ROUND("we""ird") AND "we""ird" BETWEEN -9007199254740991 AND 9007199254740991))) IS TRUE)',
+    )
     await pg.exec(`CREATE TABLE "odd" ("we""ird" INTEGER, ${check})`)
     await pg.exec(`INSERT INTO "odd" VALUES (1)`)
     await expect(pg.exec(`INSERT INTO "odd" VALUES (-1)`)).rejects.toThrow(/check constraint/)

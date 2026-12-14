@@ -997,7 +997,7 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
   })
 })
 
-describe('H9: Sql.toCheck, Sql.toCheckExact, and Drizzle.toCheck agree with Schema.is on NaN (Postgres) and NUL strings (SQLite)', () => {
+describe('H9: Sql.toCheck, Sql.toCheckPartial, and Drizzle.toCheck agree with Schema.is on NaN (Postgres) and NUL strings (SQLite)', () => {
   const renderDrizzleCheck = (
     built: {
       toQuery: (config: {
@@ -1037,7 +1037,7 @@ describe('H9: Sql.toCheck, Sql.toCheckExact, and Drizzle.toCheck agree with Sche
       schema: Schema.Codec<{ readonly x: number | null }> | Schema.Codec<{ readonly x: number }>,
       samples: ReadonlyArray<number | null>,
     ) => {
-      const exact = Result.getOrThrow(Sql.toCheckExact(schema, { dialect: 'postgres' }))
+      const exact = Result.getOrThrow(Sql.toCheckPartial(schema, { dialect: 'postgres' }))
       expect(exact.omitted).toEqual([])
       const drClause = renderDrizzleCheck(
         Result.getOrThrow(Drizzle.toCheck(schema, pgTbl, { dialect: 'postgres' })),
@@ -1089,10 +1089,11 @@ describe('H9: Sql.toCheck, Sql.toCheckExact, and Drizzle.toCheck agree with Sche
       ['effect/schema/isIncluding', Inc, 'a\u0000m'],
       ['effect/schema/isBetweenCodePoints', Cp, 'a\u0000'],
     ] as const) {
-      const exact = Result.getOrThrow(Sql.toCheckExact(schema, { dialect: 'sqlite' }))
+      const exact = Result.getOrThrow(Sql.toCheckPartial(schema, { dialect: 'sqlite' }))
       expect(exact.omitted.map(o => Option.getOrUndefined(o.id))).toEqual([id])
+      expect(Result.isFailure(Drizzle.toCheck(schema, sqTbl, { dialect: 'sqlite' }))).toBe(true)
       const drClause = renderDrizzleCheck(
-        Result.getOrThrow(Drizzle.toCheck(schema, sqTbl, { dialect: 'sqlite' })),
+        Result.getOrThrow(Drizzle.toCheckPartial(schema, sqTbl, { dialect: 'sqlite' })).sql,
         'h9_str',
       )
 
@@ -1107,9 +1108,9 @@ describe('H9: Sql.toCheck, Sql.toCheckExact, and Drizzle.toCheck agree with Sche
       }
     }
 
-    // Text.schema enforces isStartingWith on SQLite (and reports metakit/text/noNul in omitted).
-    const textExact = Result.getOrThrow(Sql.toCheckExact(SwText, { dialect: 'sqlite' }))
-    expect(textExact.omitted.map(o => Option.getOrUndefined(o.id))).toEqual(['metakit/text/noNul'])
+    // Text.schema enforces isStartingWith on SQLite, and its own NUL check.
+    const textExact = Result.getOrThrow(Sql.toCheckPartial(SwText, { dialect: 'sqlite' }))
+    expect(textExact.omitted).toEqual([])
     const dbText = new DatabaseSync(':memory:')
     try {
       dbText.exec(`CREATE TABLE "t" ("s" TEXT, ${textExact.sql})`)
@@ -1120,7 +1121,7 @@ describe('H9: Sql.toCheck, Sql.toCheckExact, and Drizzle.toCheck agree with Sche
     }
 
     // Expr.refine(Str.startsWith) still rejects NUL on SQLite, matching Schema.is === false.
-    const refineExact = Result.getOrThrow(Sql.toCheckExact(SwRefine, { dialect: 'sqlite' }))
+    const refineExact = Result.getOrThrow(Sql.toCheckPartial(SwRefine, { dialect: 'sqlite' }))
     expect(refineExact.omitted).toEqual([])
     const dbRef = new DatabaseSync(':memory:')
     try {

@@ -1,11 +1,12 @@
 /**
- * Helpers for `lowerCheckExact` (`sqlStatements.ts`): attaching Schema ASTs to
- * unbound rule paths and matching built-in Effect Schema checks whose dialect
+ * Helpers for `lowerCheckPartial` (`sqlStatements.ts`): attaching Schema ASTs
+ * to unbound rule paths, matching built-in Effect Schema checks whose dialect
  * behavior differs from `Expr.holds` (`isLessThan`/`isLessThanOrEqualTo` on
  * `NaN` in Postgres, and string checks on NUL-admitting `Schema.String` in
- * SQLite).
+ * SQLite), the checks of a value's kind (`kindRule`) and the rules a Schema's
+ * literal members state (`literalRules`).
  */
-import { Data, Match, Option, Result, Schema, SchemaAST } from 'effect'
+import { Data, Match, Option, Result, Schema, SchemaAST, String as Str } from 'effect'
 import { absenceOf } from './build.js'
 import { structsOf } from './abstract/readers.js'
 import type * as Expr from './expr.js'
@@ -361,6 +362,79 @@ export const lowerPgNanUpperBound = (
   return Result.succeed(clause)
 }
 
+const SAFE = String(Number.MAX_SAFE_INTEGER)
+const LARGEST = String(Number.MAX_VALUE)
+
+/**
+ * SQL true where `value` is a safe integer, as `Number.isSafeInteger`: whole
+ * and within ±(2^53−1). A range, not `ABS`, which overflows on the least
+ * Postgres `integer`; Postgres orders NaN above every number.
+ */
+export const safeInteger = (value: Sql): Sql =>
+  q`(${value} = ROUND(${value}) AND ${value} BETWEEN -${SAFE} AND ${SAFE})`
+
+/**
+ * The Schema checks of a value's kind, which `Expr.rulesOfExact` leaves
+ * unread, by id: the Schema a column holding the value is read as, and the
+ * SQL true where `value` is of the kind (none where the dialect's column
+ * cannot hold a value that is not).
+ */
+const kindChecks: Readonly<
+  Record<
+    string,
+    {
+      readonly kind: SchemaAST.AST
+      readonly holds: (value: Sql, dialect: SqlDialect) => Option.Option<Sql>
+    }
+  >
+> = {
+  'effect/schema/isInt': {
+    kind: Schema.Number.ast,
+    holds: value => Option.some(safeInteger(value)),
+  },
+  'effect/schema/isFinite': {
+    kind: Schema.Number.ast,
+    holds: value => Option.some(q`(${value} BETWEEN -${LARGEST} AND ${LARGEST})`),
+  },
+  // Postgres text cannot hold a NUL.
+  'metakit/text/noNul': {
+    kind: Schema.String.ast,
+    holds: (value, dialect) =>
+      dialect === 'sqlite' ? Option.some(q`instr(${value}, char(0)) = 0`) : Option.none(),
+  },
+}
+
+/**
+ * `check`, a check of a value's kind on a column, as SQL true where the
+ * column holds null or a value of the kind (no rule where the dialect's
+ * column cannot hold another); none where it is no such check, which then
+ * stays omitted.
+ */
+export const kindRule = (
+  check: Expr.UnreadCheck,
+  dialect: SqlDialect,
+): Option.Option<Result.Result<ReadonlyArray<Sql>, LowerUnsupportedError>> => {
+  const known = Option.flatMap(check.id, id =>
+    Option.fromUndefinedOr(Object.hasOwn(kindChecks, id) ? kindChecks[id] : undefined),
+  )
+  if (Option.isNone(known) || check.at.length === 0) return Option.none()
+  const { kind, holds } = known.value
+  const column = lowerNode(Node.Path({ segments: check.at, ast: Option.some(kind) }), {
+    dialect,
+    rowPrefix: wholeEnv,
+    observe: 'value',
+    check: true,
+  })
+  return Option.some(
+    Result.map(column, value =>
+      Option.match(holds(value, dialect), {
+        onNone: () => [],
+        onSome: rule => [q`(${value} IS NULL OR ${rule})`],
+      }),
+    ),
+  )
+}
+
 const isLiteralMember = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isLiteral(ast) || SchemaAST.isEnum(ast)
 
@@ -448,6 +522,16 @@ export const literalRules = (
     const kindAst = kinds.size === 1 && kind !== undefined ? kindAsts[kind] : undefined
     if (kindAst === undefined) {
       omit(at, 'a union of literals of more than one kind, or of a kind SQL holds no literal of')
+      return
+    }
+    // The database stores a lone surrogate as U+FFFD, so the column could not hold this literal
+    // and would hold the different text it becomes, which `Schema.is` refuses.
+    const unstorable = values.find(value => typeof value === 'string' && !Str.isWellFormed(value))
+    if (unstorable !== undefined) {
+      omit(
+        at,
+        `the literal ${JSON.stringify(unstorable)} holds a lone surrogate, which the database stores as U+FFFD`,
+      )
       return
     }
     rules.push([

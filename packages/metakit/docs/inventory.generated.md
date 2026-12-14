@@ -525,6 +525,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `DrizzleRelation` | interface |
 | `DrizzleRelations` | type |
 | `toCheck` | const |
+| `toCheckPartial` | const |
 | `toUpdate` | const |
 | `toWhere` | const |
 
@@ -1766,11 +1767,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ClaimOptions` | interface |
 | `ColumnName` | type |
 | `KeyedSqlTable` | interface |
+| `PartialCheck` | interface |
 | `RelatedFold` | type |
 | `RelationTable` | interface |
 | `RelationTables` | type |
 | `Sql` | type |
-| `SqlCheck` | interface |
 | `SqlContext` | interface |
 | `SqlDialect` | type |
 | `SqlFragment` | interface |
@@ -1784,7 +1785,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `sqlOps` | const |
 | `sqlTarget` | const |
 | `toCheck` | const |
-| `toCheckExact` | const |
+| `toCheckPartial` | const |
 | `toKeyWhere` | const |
 | `toKeyedTable` | const |
 | `toKeyedUpdate` | const |

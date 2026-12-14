@@ -22,7 +22,7 @@ import { recordFields } from './ops/rec.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import * as RewritePolicy from './ops/rewritePolicy.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
-import { LowerUnsupportedError, within } from './passes/error.js'
+import { LowerUnsupportedError, within, type UnsupportedPart } from './passes/error.js'
 import { run as runFront, standard as defaultFront, type Front } from './passes/front.js'
 import { specializingFront } from './passes/specialize.js'
 import * as Path from './path.js'
@@ -30,6 +30,7 @@ import { present } from './schemaAdmits.js'
 import {
   astsAt,
   collectBuiltinChecks,
+  kindRule,
   literalRules,
   lowerPgNanUpperBound,
   matchPgNanUpperBound,
@@ -54,6 +55,8 @@ import {
   literal,
   q,
   sqliteCollation,
+  sqlLowerPass,
+  sqlTargetId,
   textPiece,
   unsupportedError,
 } from './sqlPieces.js'
@@ -70,9 +73,9 @@ type Lowered = Result.Result<Sql, LowerUnsupportedError>
 const wholeEnv = Path.root()
 const stateRow = Path.of<{ readonly state: object }>().state
 
-/** A lowered Schema `CHECK` alongside every check `Expr.rulesOfExact` left unread. */
-export interface LoweredCheckExact {
-  readonly sql: Sql
+/** A `CHECK` condition alongside every check of its Schema it leaves out. */
+export interface PartialCheck<Text> {
+  readonly sql: Text
   readonly omitted: ReadonlyArray<Expr.UnreadCheck>
 }
 
@@ -81,12 +84,19 @@ export interface LoweredCheckExact {
  * true, plus `omitted` for every check `Expr.rulesOfExact` could not express
  * as an `Expr` or that SQL cannot enforce faithfully on `dialect`.
  */
-export const lowerCheckExact = (
+export const lowerCheckPartial = (
   schema: Schema.Top,
   dialect: SqlDialect,
-): Result.Result<LoweredCheckExact, LowerUnsupportedError> => {
+): Result.Result<PartialCheck<Sql>, LowerUnsupportedError> => {
   const { rules: schemaRules, unread: baseUnread } = Expr.rulesOfExact(schema)
-  const unread: Array<Expr.UnreadCheck> = [...baseUnread]
+  const unread: Array<Expr.UnreadCheck> = []
+  const kinds: Array<Sql> = []
+  for (const check of baseUnread) {
+    const kind = kindRule(check, dialect)
+    if (Option.isNone(kind)) unread.push(check)
+    else if (Result.isFailure(kind.value)) return Result.fail(kind.value.failure)
+    else kinds.push(...kind.value.success)
+  }
   const builtins = collectBuiltinChecks(schema.ast)
   const rules: Array<Sql> = []
   for (const rule of schemaRules) {
@@ -139,18 +149,36 @@ export const lowerCheckExact = (
     if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
     rules.push(lowered.success)
   }
+  rules.push(...kinds)
   if (rules.length === 0) return Result.succeed({ sql: textPiece('TRUE'), omitted: unread })
   const all = joined(rules, ' AND ')
   return Result.succeed({ sql: q`(${all}) IS TRUE`, omitted: unread })
 }
 
 /**
- * Every rule of `schema` as one condition that holds only when each rule is
- * true: a rule that is unknown of a null fails the check, as the Schema
- * refuses the value.
+ * `check`'s condition where it leaves no check of its Schema out; otherwise
+ * the refusal naming each one, so a `CHECK` weaker than its Schema is only
+ * ever stored by asking for it (`toCheckPartial`).
  */
-export const lowerCheck = (schema: Schema.Top, dialect: SqlDialect): Lowered =>
-  Result.map(lowerCheckExact(schema, dialect), ({ sql }) => sql)
+export const exactCheck = <Text>(
+  check: PartialCheck<Text>,
+): Result.Result<Text, LowerUnsupportedError> => {
+  const [first, ...rest] = check.omitted.map((omitted): UnsupportedPart => ({
+    at: omitted.at.length === 0 ? [] : [Path.format(omitted.at)],
+    node: Option.none(),
+    detail: `${omitted.describe}: SQL does not state this check here, so a CHECK without it stores values the Schema refuses`,
+    fix: 'toCheckPartial writes the CHECK without it and lists it in omitted',
+  }))
+  return first === undefined
+    ? Result.succeed(check.sql)
+    : Result.fail(
+        new LowerUnsupportedError({
+          target: sqlTargetId,
+          pass: sqlLowerPass,
+          parts: [first, ...rest],
+        }),
+      )
+}
 
 /** The front of a `WHERE`: specializing under its parameters where it has any, then `front`. */
 export const frontFor = (

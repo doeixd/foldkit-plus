@@ -2,12 +2,11 @@
  * The SQL target's pipelines: an expression through the shared front and the
  * SQL lowering to a parameterized fragment; a transition's step for one input
  * to a guarded `UPDATE`; a Schema's rules to a `CHECK`. `Sql.toWhere`,
- * `toValue`, `toUpdate` and `toCheckExact` run them, and a stored statement is
+ * `toValue`, `toUpdate` and `toCheckPartial` run them, and a stored statement is
  * keyed by their identity (`sqlStoredCompile.ts`).
  */
 import { atNode } from './sqlSource.js'
 import { Option, Result, type Schema } from 'effect'
-import type * as Expr from './expr.js'
 import type * as Node from './node.js'
 import type { ForeignLowerings } from './operationSql.js'
 import type { LowerUnsupportedError } from './passes/error.js'
@@ -31,12 +30,13 @@ import {
   type SqlDialect,
 } from './sqlPieces.js'
 import {
-  lowerCheckExact,
+  lowerCheckPartial,
   lowerUpdate,
   namingTransition,
   totalUnder,
   updateGuard,
   type ClaimOptions,
+  type PartialCheck,
 } from './sqlStatements.js'
 import {
   defaultColumn,
@@ -234,16 +234,12 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
 })
 
 /** A Schema's rules as one `CHECK (...)` clause, and every check it could not write. */
-const lowerCheckPass = Pass.sync<
-  CheckRequest,
-  { readonly sql: string; readonly omitted: ReadonlyArray<Expr.UnreadCheck> },
-  LowerUnsupportedError
->({
+const lowerCheckPass = Pass.sync<CheckRequest, PartialCheck<string>, LowerUnsupportedError>({
   ...sqlLowerPass,
   kind: 'lower',
   run: ({ schema, dialect, column }) => {
     const { render } = renderer({ dialect, column, inline: true })
-    return Result.flatMap(lowerCheckExact(schema, dialect), ({ sql, omitted }) =>
+    return Result.flatMap(lowerCheckPartial(schema, dialect), ({ sql, omitted }) =>
       Result.map(render(sql), clause => ({ sql: `CHECK (${clause})`, omitted })),
     )
   },

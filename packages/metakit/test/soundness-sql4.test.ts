@@ -617,10 +617,10 @@ describe('H4: every boolean predicate position enforces checkArgDomain(..., "boo
         `Sql.toUpdate emit.when safe field ${dialect}`,
       ).toBe(true)
 
-      // 5. toCheckExact / toCheck / Drizzle.toCheck
+      // 5. toCheckPartial / toCheck / Drizzle.toCheck
       expect(
-        Result.isFailure(Sql.toCheckExact(BadChk, { dialect })),
-        `Sql.toCheckExact ${dialect}`,
+        Result.isFailure(Sql.toCheckPartial(BadChk, { dialect })),
+        `Sql.toCheckPartial ${dialect}`,
       ).toBe(true)
       expect(
         Result.isFailure(Drizzle.toCheck(BadChk, sqChk, { dialect })),
@@ -1287,7 +1287,9 @@ describe('Seeded position-matrix sweeps per emitter class (where, value, update,
           ),
         ),
       )
-      expect(Result.isFailure(Sql.toCheckExact(badChk, { dialect })), `pos=check k=${k}`).toBe(true)
+      expect(Result.isFailure(Sql.toCheckPartial(badChk, { dialect })), `pos=check k=${k}`).toBe(
+        true,
+      )
     }
 
     // 3) Seeded parameter-typing sweep over absorb(Match/If -> null) + string literal on Postgres (20 cases)

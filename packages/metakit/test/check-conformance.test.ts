@@ -465,7 +465,7 @@ describe('CHECK conformance on SQLite', () => {
             inclusive ? Schema.isLessThanOrEqualTo(bound) : Schema.isLessThan(bound),
           ),
         })
-        const pgChk = Result.getOrThrow(Sql.toCheckExact(NumS, { dialect: 'postgres' }))
+        const pgChk = Result.getOrThrow(Sql.toCheckPartial(NumS, { dialect: 'postgres' }))
         expect(pgChk.omitted).toEqual([])
         await pg.exec(
           `DROP TABLE IF EXISTS "t_h9"; CREATE TABLE "t_h9" ("x" DOUBLE PRECISION, ${pgChk.sql});`,
@@ -480,12 +480,12 @@ describe('CHECK conformance on SQLite', () => {
         }
         const prefix = h9Rand.pick(['a', 'pre_', 'x'])
         const StrS = Schema.Struct({ s: Schema.String.check(Schema.isStartingWith(prefix)) })
-        const sqStrChk = Result.getOrThrow(Sql.toCheckExact(StrS, { dialect: 'sqlite' }))
+        const sqStrChk = Result.getOrThrow(Sql.toCheckPartial(StrS, { dialect: 'sqlite' }))
         expect(sqStrChk.omitted.map(o => Option.getOrUndefined(o.id))).toEqual([
           'effect/schema/isStartingWith',
         ])
         const TxtS = Schema.Struct({ s: Domain.Text.schema.check(Schema.isStartingWith(prefix)) })
-        const sqTxtChk = Result.getOrThrow(Sql.toCheckExact(TxtS, { dialect: 'sqlite' }))
+        const sqTxtChk = Result.getOrThrow(Sql.toCheckPartial(TxtS, { dialect: 'sqlite' }))
         const dbTxt = new DatabaseSync(':memory:')
         dbTxt.exec(`CREATE TABLE "t_h9s" ("s" TEXT, ${sqTxtChk.sql})`)
         expect(() =>

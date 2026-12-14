@@ -34,13 +34,15 @@ import {
 } from './sqlLowering.js'
 import { matchSqlPiece, sqliteCollation, unsupported, unsupportedError } from './sqlPieces.js'
 import {
-  lowerCheck,
+  exactCheck,
+  lowerCheckPartial,
   lowerUpdate,
   frontFor,
   namingTransition,
   totalUnder,
   updateGuard,
   type ClaimOptions,
+  type PartialCheck,
 } from './sqlStatements.js'
 import {
   bound,
@@ -302,18 +304,31 @@ const renderer = (
 }
 
 /**
- * Every rule of `schema` as a Drizzle `SQL` expression for `check(name, sql)`.
- * It fails where a rule is unknown of a null, as the Schema refuses that
- * value; literals are written into the text.
+ * Every rule of `schema` as a Drizzle `SQL` expression for `check(name, sql)`,
+ * as `Sql.toCheck` writes it: a check SQL cannot state the same way is a
+ * failure naming each one, never a weaker constraint.
  */
 export const toCheck = <S extends Schema.Top>(
   schema: S,
   table: Table,
   options?: { readonly dialect?: SqlDialect },
-): Result.Result<SQL, LowerUnsupportedError> => {
+): Result.Result<SQL, LowerUnsupportedError> =>
+  Result.flatMap(toCheckPartial(schema, table, options), exactCheck)
+
+/**
+ * `toCheck`'s expression with the checks SQL cannot state left out, and
+ * `omitted` naming each one, as `Sql.toCheckPartial` gives them.
+ */
+export const toCheckPartial = <S extends Schema.Top>(
+  schema: S,
+  table: Table,
+  options?: { readonly dialect?: SqlDialect },
+): Result.Result<PartialCheck<SQL>, LowerUnsupportedError> => {
   const dialect = options?.dialect ?? 'postgres'
   const { render } = renderer(table, { dialect, inline: true })
-  return Result.flatMap(lowerCheck(schema, dialect), pieces => render(pieces))
+  return Result.flatMap(lowerCheckPartial(schema, dialect), ({ sql, omitted }) =>
+    Result.map(render(sql), rendered => ({ sql: rendered, omitted })),
+  )
 }
 
 /** A boolean `Expr` as a Drizzle `SQL` predicate for `.where(...)`, which keeps a row only where it is true. */

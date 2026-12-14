@@ -342,9 +342,9 @@ describe('H5: a CHECK holds a literal set, or names it in omitted', () => {
 
   for (const dialect of dialects) {
     for (const [label, v, pgType, accepted, refused] of cases) {
-      it(`toCheckExact and toCheck write ${label} on ${dialect}`, async () => {
+      it(`toCheckPartial and toCheck write ${label} on ${dialect}`, async () => {
         const schema = Schema.Struct({ v })
-        const exact = Result.getOrThrow(Sql.toCheckExact(schema, { dialect }))
+        const exact = Result.getOrThrow(Sql.toCheckPartial(schema, { dialect }))
         expect(exact.omitted).toEqual([])
         expect(Result.getOrThrow(Sql.toCheck(schema, { dialect }))).toBe(exact.sql)
         for (const value of accepted) {
@@ -358,10 +358,10 @@ describe('H5: a CHECK holds a literal set, or names it in omitted', () => {
 
     it(`names a literal it cannot write in omitted on ${dialect}`, () => {
       const mixed = Schema.Struct({ v: Schema.Union([Schema.Literal('a'), Schema.Number]) })
-      const exact = Result.getOrThrow(Sql.toCheckExact(mixed, { dialect }))
+      const exact = Result.getOrThrow(Sql.toCheckPartial(mixed, { dialect }))
       expect(exact.omitted.map(each => each.at)).toEqual([['v']])
       const subsumed = Schema.Struct({ v: Schema.Union([Schema.Literal('a'), Schema.String]) })
-      expect(Result.getOrThrow(Sql.toCheckExact(subsumed, { dialect })).omitted).toEqual([])
+      expect(Result.getOrThrow(Sql.toCheckPartial(subsumed, { dialect })).omitted).toEqual([])
     })
   }
 

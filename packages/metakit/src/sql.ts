@@ -20,7 +20,13 @@ import type * as Path from './path.js'
 import type { SqlDialect, SqlPiece as SqlPieceType } from './sqlLowering.js'
 import * as Front from './passes/front.js'
 import { sqlCheckPipeline, sqlPipelines, type SqlOptions } from './sqlPipeline.js'
-import { totalUnder, updateProblem, type ClaimOptions } from './sqlStatements.js'
+import {
+  exactCheck,
+  totalUnder,
+  updateProblem,
+  type ClaimOptions,
+  type PartialCheck,
+} from './sqlStatements.js'
 import { defaultColumn, type ColumnName, type SqlFragment } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
 
@@ -38,7 +44,7 @@ export type SqlPiece = SqlPieceType
 export const SqlPiece = Data.taggedEnum<SqlPiece>()
 export { relatedSubquery } from './sqlRender.js'
 export type { ColumnName, RelationTable, RelationTables, SqlFragment, SqlParam } from './sqlText.js'
-export type { ClaimOptions } from './sqlStatements.js'
+export type { ClaimOptions, PartialCheck } from './sqlStatements.js'
 export { toKeyedTable, toKeyedUpdate, toKeyWhere, type KeyedSqlTable } from './sqlKeyed.js'
 export { sqlTarget, type SqlOptions } from './sqlPipeline.js'
 
@@ -66,39 +72,40 @@ export const readiness = (
   }
 }
 
-/** Rendered SQL `CHECK (...)` clause alongside every Schema check that could not be lowered into it. */
-export interface SqlCheck {
-  readonly sql: string
-  readonly omitted: ReadonlyArray<Expr.UnreadCheck>
-}
-
 /**
- * Every rule of `schema` as a SQL `CHECK (...)` clause, plus `omitted`:
- * every Schema check `Expr.rulesOfExact` could not express as an `Expr`
- * (such as `effect/schema/isPattern` or `effect/schema/isMaxLength` on strings).
- * The check fails where a rule is unknown of a null, as the Schema refuses
- * that value. Literals are written into the text, since DDL takes no parameters.
- */
-export const toCheckExact = <S extends Schema.Top>(
-  schema: S,
-  options?: { readonly dialect?: SqlDialect; readonly column?: ColumnName },
-): Result.Result<SqlCheck, LowerUnsupportedError> =>
-  Pipeline.runSync(sqlCheckPipeline, {
-    schema,
-    dialect: options?.dialect ?? 'postgres',
-    column: options?.column ?? defaultColumn,
-  })
-
-/**
- * Every rule of `schema` as a SQL `CHECK (...)` clause. The check fails where
- * a rule is unknown of a null, as the Schema refuses that value. Literals are
- * written into the text, since DDL takes no parameters.
+ * Every rule of `schema` as a SQL `CHECK (...)` clause, which the database
+ * tests every row it stores against. A rule that is unknown of a null fails the
+ * row, as the Schema refuses that value; literals are written into the text,
+ * since DDL takes no parameters. A check SQL cannot state the same way (a
+ * text pattern or length, a lone surrogate, a check inside a union of
+ * structs) is a failure naming each one, never a weaker `CHECK`:
+ * `toCheckPartial` is the way to accept one.
+ *
+ * A null column passes a check of its kind (`Schema.Int`, `Schema.Finite`,
+ * `Text.schema`); `NOT NULL` is the table's to say. SQLite stores NaN as
+ * null, and integer arithmetic is exact there only on an `INTEGER` column,
+ * so give a `Schema.Int` field one.
  */
 export const toCheck = <S extends Schema.Top>(
   schema: S,
   options?: { readonly dialect?: SqlDialect; readonly column?: ColumnName },
 ): Result.Result<string, LowerUnsupportedError> =>
-  Result.map(toCheckExact(schema, options), ({ sql }) => sql)
+  Result.flatMap(toCheckPartial(schema, options), exactCheck)
+
+/**
+ * `toCheck`'s clause with the checks SQL cannot state left out, and `omitted`
+ * naming each one: a `CHECK` that stores some values the Schema refuses,
+ * which you ask for knowing which.
+ */
+export const toCheckPartial = <S extends Schema.Top>(
+  schema: S,
+  options?: { readonly dialect?: SqlDialect; readonly column?: ColumnName },
+): Result.Result<PartialCheck<string>, LowerUnsupportedError> =>
+  Pipeline.runSync(sqlCheckPipeline, {
+    schema,
+    dialect: options?.dialect ?? 'postgres',
+    column: options?.column ?? defaultColumn,
+  })
 
 /**
  * A boolean `Expr` as a parameterized SQL `WHERE` predicate. Only true keeps
