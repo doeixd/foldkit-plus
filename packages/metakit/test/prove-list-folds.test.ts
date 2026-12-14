@@ -415,4 +415,58 @@ describe('timeoutMs bounds the checks before the solver (#730)', () => {
       Option.some({ kind: 'budget', detail: expect.any(String) }),
     )
   }, 120_000)
+
+  it('bounds the issue’s nine-cell board too', async () => {
+    const names = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'] as const
+    const State = Schema.Struct({
+      c0: Cell,
+      c1: Cell,
+      c2: Cell,
+      c3: Cell,
+      c4: Cell,
+      c5: Cell,
+      c6: Cell,
+      c7: Cell,
+      c8: Cell,
+      turn: Schema.Literals(['X', 'O']),
+    }).pipe(
+      Expr.refine(
+        $ => {
+          const one = (name: (typeof names)[number], player: 'X' | 'O') =>
+            Expr.when(Eq.is($[name], player), { then: 1, else: 0 })
+          const three = (
+            player: 'X' | 'O',
+            a: 'c0' | 'c3' | 'c6',
+            b: 'c1' | 'c4' | 'c7',
+            c: 'c2' | 'c5' | 'c8',
+          ) => Num.add(Num.add(one(a, player), one(b, player)), one(c, player))
+          const held = (player: 'X' | 'O') =>
+            Num.add(
+              Num.add(three(player, 'c0', 'c1', 'c2'), three(player, 'c3', 'c4', 'c5')),
+              three(player, 'c6', 'c7', 'c8'),
+            )
+          return Bool.and(
+            Expr.implies(Eq.is($.turn, 'X'), Eq.is(held('X'), held('O'))),
+            Expr.implies(Eq.is($.turn, 'O'), Eq.is(held('X'), Num.add(held('O'), 1))),
+          )
+        },
+        { message: 'counts' },
+      ),
+    )
+    const Reset = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        ...names.map(name => Transition.set(state[name], 'empty')),
+        Transition.set(state.turn, 'X'),
+      ],
+    })
+    const started = Date.now()
+    const verdict = await Effect.runPromise(Prove.transition(State, Reset, { timeoutMs: 50 }))
+    // Generous: the bound is on running unbounded, not on an exact time.
+    expect(Date.now() - started).toBeLessThan(20_000)
+    expect(Verdict.isUnknown(verdict) && verdict.obligation).toEqual(
+      Option.some({ kind: 'budget', detail: expect.any(String) }),
+    )
+  }, 120_000)
 })
