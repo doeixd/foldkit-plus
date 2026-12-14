@@ -157,8 +157,6 @@ export const stepWith = <State, Input, Emit, Supplied>(
   try {
     result = stages(evaluate, transition, state, input, supplied, notices)
   } catch (thrown) {
-    if (isRefusal(thrown))
-      return Result.fail(new Refused({ why: Why.Evaluation({ refusal: thrown }) }))
     return Result.fail(
       new Refused({
         why: Why.Unreadable({

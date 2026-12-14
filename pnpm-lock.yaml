@@ -3341,6 +3341,9 @@ importers:
       effect:
         specifier: 4.2.0
         version: 4.2.0
+      ses:
+        specifier: 2.3.1
+        version: 2.3.1
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(tsx@4.23.15)(typescript@7.0.2)(unrun@0.3.1)
@@ -5090,6 +5093,15 @@ packages:
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
+
+  '@endo/cache-map@1.1.0':
+    resolution: {integrity: sha512-owFGshs/97PDw9oguZqU/px8Lv1d0KjAUtDUiPwKHNXRVUE/jyettEbRoTbNJR1OaI8biMn6bHr9kVJsOh6dXw==}
+
+  '@endo/env-options@1.1.11':
+    resolution: {integrity: sha512-p9OnAPsdqoX4YJsE98e3NBVhIr2iW9gNZxHhAI2/Ul5TdRfoOViItzHzTqrgUVopw6XxA1u1uS6CykLMDUxarA==}
+
+  '@endo/immutable-arraybuffer@2.0.1':
+    resolution: {integrity: sha512-ocltySiYlxLHggOJl//spjS604xuy1D9zvtH8PSK7h37kzn+8JmPOVrMRaGnKHs7RaXbAyVNUTqaPnny6sfc6Q==}
 
   '@esbuild/aix-ppc64@0.28.1':
     resolution: {integrity: sha512-Svl7tq8k/08+p6CXPpRjQ1fKX+1odH/BQbb48fV6fj3CWHhsoIOoY87w1oHXm0qEpkIK3ZfVgp0hed3XBXzXMQ==}
@@ -9092,6 +9104,9 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
+  ses@2.3.1:
+    resolution: {integrity: sha512-nUAMbnq4fKq8F8eqtZSZ7VZZ6Hl36Y+N0pCb/XCEPGCVM6a0DDqBcvFJcSuC7pDdHZt7AvgDP8tCPTsvuGqmRw==}
+
   set-cookie-parser@3.1.2:
     resolution: {integrity: sha512-5/r/lTwbJ3zQ+qwdUFZYeRNqda7P5HD8zQKqlSjdGt1/S0cjLAphHusj4Y58ahDtWn/g32xrIS58/ikOvwl0Lw==}
 
@@ -10425,6 +10440,12 @@ snapshots:
     dependencies:
       tslib: 2.8.1
     optional: true
+
+  '@endo/cache-map@1.1.0': {}
+
+  '@endo/env-options@1.1.11': {}
+
+  '@endo/immutable-arraybuffer@2.0.1': {}
 
   '@esbuild/aix-ppc64@0.28.1':
     optional: true
@@ -13921,6 +13942,12 @@ snapshots:
     optional: true
 
   semver@7.8.5: {}
+
+  ses@2.3.1:
+    dependencies:
+      '@endo/cache-map': 1.1.0
+      '@endo/env-options': 1.1.11
+      '@endo/immutable-arraybuffer': 2.0.1
 
   set-cookie-parser@3.1.2: {}
 

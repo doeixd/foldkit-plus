@@ -6,14 +6,14 @@
  * `Object.prototype` holds is never read as one of Effect's parse options or
  * as an annotation of a Schema MetaKit reads.
  */
-import { Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Transition } from '@doeixd/metakit'
 import { checkOf } from '../src/checkOf.js'
 import { written } from '../src/loweredWritten.js'
 import { stepCheckOf } from '../src/stepCheck.js'
 import { portableCheck } from '../src/valueCheck.js'
-import { checkerOf } from '../src/wholeCheck.js'
+import { checkerOf, unwalkable } from '../src/wholeCheck.js'
 
 const Int = Schema.Int
 
@@ -184,17 +184,20 @@ describe("a key Object.prototype holds is not one of the check's", () => {
     ).toBe('refused')
   })
 
-  it('~constructor: a plain object at a struct is still read as one', () => {
-    const State = Schema.Struct({ s: Schema.Struct({ a: Int }), n: Int })
+  // A declaration the whole check cannot walk is declined where it is bound; one an inherited key
+  // made a class, a Redacted or a map would be walked as one. Effect's own declarations name their
+  // representation themselves, so these declare an identifier alone.
+  const opaque = <const P extends ReadonlyArray<Schema.Top>>(parameters: P) =>
+    Schema.declareConstructor<unknown>()(parameters, () => u => Effect.succeed(u), {
+      identifier: 'Opaque',
+    })
+  it.each([
+    ['~constructor', () => ({}), opaque([Int])],
+    ['representation', { id: 'effect/schema/Redacted' }, opaque([Int])],
+    ['representation', { id: 'effect/schema/ReadonlyMap' }, opaque([Int, Int])],
+  ])('%s: a declaration whose own annotations do not hold it is declined', (key, value, Held) => {
     expect(
-      inherited(
-        '~constructor',
-        () => ({}),
-        () => [
-          answer(() => checkerOf(State)({ s: { a: 1 }, n: 0 })),
-          answer(() => checkerOf(State)({ s: { a: 1.5 }, n: 0 })),
-        ],
-      ),
-    ).toEqual(['admitted', 'refused'])
+      inherited(key, value, () => Option.isSome(unwalkable(Schema.Struct({ h: Held }).ast))),
+    ).toBe(true)
   })
 })

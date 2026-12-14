@@ -33,10 +33,12 @@ import { isTable, readerOf } from './loweredTable.js'
 import { isHeldList } from './pathStore.js'
 import {
   concat,
+  create,
   descriptorOf,
   errorProto,
   facts,
   find,
+  freeze,
   hasOwn,
   isOf,
   map,
@@ -53,7 +55,7 @@ import {
 import { copying, isPlainArray, isStop, Stop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
-import { classFields, mapOf, parseOptions, redactedInner } from './wholeCheckForms.js'
+import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 import { indexKeys, keyOfRow, positionAst, storedPathOf, unwrap } from './wholeCheckPath.js'
 
 /** Why a value failed an owner's whole check, `at` from the place the check ran. */
@@ -94,6 +96,13 @@ type Parse = (value: unknown) => Exit.Exit<unknown, SchemaIssue.Issue>
 
 const parsers = facts<SchemaAST.AST, Parse>() // state: one type-side AST's parser, made once (an AST never changes); it dies with the AST
 
+/**
+ * The options every parse is given: Effect's defaults, as a frozen object
+ * with no prototype, so a key `Object.prototype` holds (`disableChecks`) is
+ * never read as one of them.
+ */
+const parseOptions: SchemaAST.ParseOptions = freeze(create(null))
+
 const parserOf = (ast: SchemaAST.AST): Parse => {
   const known = parsers.get(ast)
   if (known !== undefined) return known
@@ -112,12 +121,8 @@ const parserOf = (ast: SchemaAST.AST): Parse => {
  * reading throws.
  */
 export const parse = (ast: SchemaAST.AST, value: unknown): Outcome => {
-  let exit: Exit.Exit<unknown, SchemaIssue.Issue>
-  try {
-    exit = parserOf(ast)(value)
-  } catch (thrown) {
-    return threw(thrown)
-  }
+  // Effect's synchronous parse turns a check that throws into a defect of the exit.
+  const exit = parserOf(ast)(value)
   if (Exit.isSuccess(exit)) return passed
   const reasons = exit.cause.reasons
   if (

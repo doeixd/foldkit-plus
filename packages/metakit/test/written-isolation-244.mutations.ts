@@ -7,25 +7,15 @@ const one = (name: string, file: string, find: string, replace: string) => ({
   tests,
 })
 
-// Row 245: these probes' swaps last past the copy, so the step's frame refuses it
-// (`PlatformChanged`) whatever the list's code calls; `check-builtins.test.ts` still refuses a live
-// call in these modules, which is what holds the copy itself.
-const EVERY_FRAME =
-  "equivalent since row 245: the probe's swap lasts past the copy, so the frame refuses the step whatever the list's code calls; check-builtins refuses the live call"
-
 export default [
-  {
-    ...one(
-      'H-1: build a keyed list with a live Set',
-      'keyedList.ts',
-      '  const found = seen()\n',
-      '  const found = new Set<unknown>()\n',
-    ),
-    survives: EVERY_FRAME,
-  },
+  one(
+    'H-1: build a keyed list with a live Set',
+    'keyedList.ts',
+    '  const found = seen()\n',
+    '  const found = new Set<unknown>()\n',
+  ),
   {
     name: 'H-2, H-3: gather the rows a write added with a live push',
-    survives: EVERY_FRAME,
     edits: [
       {
         file: '../src/keyedTable.ts',

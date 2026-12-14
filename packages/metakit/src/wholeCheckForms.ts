@@ -5,15 +5,8 @@
  * reads them too.
  */
 import { Option, SchemaAST } from 'effect'
-import { create, freeze, isOf, mapItems, mapProto } from './platform.js'
+import { isOf, mapItems, mapProto } from './platform.js'
 import { priorAt } from './stateCopy.js'
-
-/**
- * The options every parse a check runs is given: Effect's defaults, as a
- * frozen object with no prototype, so a key `Object.prototype` holds
- * (`disableChecks`) is never read as one of them.
- */
-export const parseOptions: SchemaAST.ParseOptions = freeze(create(null))
 
 /**
  * The `id` of the representation a declaration's own annotations name, read
