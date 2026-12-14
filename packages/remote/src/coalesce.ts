@@ -19,7 +19,7 @@ import {
   type Schema,
 } from 'effect'
 import { AskedUnder } from './askedUnder.js'
-import { RemoteClient } from './client.js'
+import { AskedAs, RemoteClient } from './client.js'
 import { withDeadline } from './deadline.js'
 import { Requirement, type RelationRequirement } from './requirement.js'
 import { stableStringify } from './queryIdentity.js'
@@ -95,6 +95,29 @@ const RPC_FRAME_BYTES = 256
 
 const envelopeBytes = (operation: 'read' | 'query' | 'mutate', payload: unknown): number =>
   jsonBytes({ operation, payload })
+
+/**
+ * Under which generation (`AskedUnder`, #762) and as whom (`AskedAs`, #767) a
+ * request is asked. A call in flight is joined, and a batch shared, only by
+ * requests asked alike, and a batch runs in the context of one of its askers.
+ */
+const askedStamp: Effect.Effect<string> = Effect.gen(function* () {
+  return stableStringify([Option.getOrNull(yield* AskedUnder), Option.getOrNull(yield* AskedAs)])
+})
+
+/** A resolver batching only the requests asked alike, each batch after `window`. */
+const resolverOf = <A extends Request.Any & { readonly asked: string }>(
+  runAll: (entries: ReadonlyArray<Request.Entry<A>>) => Effect.Effect<void>,
+  options: ClientOptions,
+): RequestResolver.RequestResolver<A> => {
+  const resolver = RequestResolver.makeGrouped<A, string>({
+    key: entry => entry.request.asked,
+    resolver: runAll,
+  })
+  return options.window === undefined
+    ? resolver
+    : RequestResolver.setDelay(resolver, Duration.fromInputUnsafe(options.window))
+}
 
 /** A stable key for a requirement, so an equal requirement in flight is joined. */
 export const requirementKey = (requirement: Requirement): string =>
@@ -337,7 +360,7 @@ const waitHolding = <A, E, E2>(
   )
 
 class QueryRead extends Request.Class<
-  { readonly key: string; readonly request: QueryRequestValue },
+  { readonly key: string; readonly asked: string; readonly request: QueryRequestValue },
   Deferred.Deferred<QueryResultValue, QueryError>
 > {}
 
@@ -374,25 +397,23 @@ export const coalesceQueries = (
         }
         for (const entry of entries) yield* Request.succeed(entry, done.get(entry.request.key)!)
       })
-    let resolver = RequestResolver.make<QueryRead>(runAll)
-    if (options.window !== undefined) {
-      resolver = RequestResolver.setDelay(resolver, Duration.fromInputUnsafe(options.window))
-    }
+    const resolver = resolverOf(runAll, options)
     return request =>
-      AskedUnder.use(asked => {
-        // Joined only under the generation it was asked under (#762).
+      Effect.flatMap(askedStamp, asked => {
         const key = stableStringify([
           request.query,
           request.input,
           request.window,
           request.select ?? null,
-          Option.getOrNull(asked),
+          asked,
         ])
         return Effect.map(
           waitHolding(
             calls,
             [key],
-            Effect.map(Effect.request(new QueryRead({ key, request }), resolver), done => [done]),
+            Effect.map(Effect.request(new QueryRead({ key, asked, request }), resolver), done => [
+              done,
+            ]),
           ),
           ([result]) => result!,
         )
@@ -404,7 +425,7 @@ const tooLargeMessage = (options: ClientOptions): string =>
   `The request is larger than the server takes (${options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES} bytes)`
 
 class ReadRequirement extends Request.Class<
-  { readonly key: string } & Asked,
+  { readonly key: string; readonly asked: string } & Asked,
   Deferred.Deferred<BatchResult, ReadError>
 > {}
 
@@ -486,24 +507,19 @@ export const coalesceReads = (
         for (const entry of entries) yield* Request.succeed(entry, done.get(entry.request.key)!)
       })
 
-    let resolver = RequestResolver.make<ReadRequirement>(runAll)
-    if (options.window !== undefined) {
-      resolver = RequestResolver.setDelay(resolver, Duration.fromInputUnsafe(options.window))
-    }
+    const resolver = resolverOf(runAll, options)
 
     return batch => {
       if (batch.requests.length === 0) return Effect.succeed({ entities: [], settled: [] })
       const tokens = new Map(
         (batch.after ?? []).map(row => [`${row.entity}\u0000${row.id}`, row.token]),
       )
-      return AskedUnder.use(asked => {
-        const generation = Option.getOrNull(asked)
+      return Effect.flatMap(askedStamp, asked => {
         const requirements = batch.requests.map(requirement => {
           const token = tokens.get(`${requirement.entity}\u0000${requirement.id}`)
-          // A requirement read at a token is not joined with one read without it,
-          // or at another; nor one asked under another generation (#762).
+          // A requirement read at a token is not joined with one read without it, or at another.
           return {
-            key: stableStringify([requirementKey(requirement), token ?? null, generation]),
+            key: stableStringify([requirementKey(requirement), token ?? null, asked]),
             requirement,
             token,
           }
@@ -514,7 +530,7 @@ export const coalesceReads = (
           Effect.forEach(
             requirements,
             ({ key, requirement, token }) =>
-              Effect.request(new ReadRequirement({ key, requirement, token }), resolver),
+              Effect.request(new ReadRequirement({ key, asked, requirement, token }), resolver),
             { concurrency: 'unbounded' },
           ),
         ).pipe(

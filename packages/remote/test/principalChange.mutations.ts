@@ -1,10 +1,12 @@
 /**
- * One principal is never shown another's data: a call in flight is joined
- * only under the generation it began under (#762), and an answer naming
- * someone else forgets what was read for the one before (#763). Each step
- * broken in turn: `pnpm mutate packages/remote/test/principalChange.mutations.ts`.
+ * One principal is never shown another's data: a call in flight is joined,
+ * and a batch shared, only under the generation it began under (#762) and as
+ * the principal it was asked as (#767), and an answer naming someone else
+ * forgets what was read for the one before (#763). Each step broken in turn:
+ * `pnpm mutate packages/remote/test/principalChange.mutations.ts`.
  */
 const tests = [
+  'packages/remote/test/askedAs.test.ts',
   'packages/remote/test/askedUnder.test.ts',
   'packages/remote/test/heardPrincipal.test.ts',
   'packages/remote/test/outbox.test.ts',
@@ -27,16 +29,34 @@ const unhooked = (variant: string, before: string) =>
 
 export default [
   edit(
-    'a read joins a call begun under another generation',
+    'a read joins a call asked under another generation or as someone else',
     coalesce,
-    'stableStringify([requirementKey(requirement), token ?? null, generation])',
+    'stableStringify([requirementKey(requirement), token ?? null, asked])',
     'stableStringify([requirementKey(requirement), token ?? null])',
   ),
   edit(
-    'a query joins a call begun under another generation',
+    'a query joins a call asked under another generation or as someone else',
     coalesce,
-    '          Option.getOrNull(asked),\n',
+    '          asked,\n',
     '',
+  ),
+  edit(
+    'a request is stamped with no generation',
+    coalesce,
+    'stableStringify([Option.getOrNull(yield* AskedUnder), Option.getOrNull(yield* AskedAs)])',
+    'stableStringify([Option.getOrNull(yield* AskedAs)])',
+  ),
+  edit(
+    'a request is stamped as no one',
+    coalesce,
+    'stableStringify([Option.getOrNull(yield* AskedUnder), Option.getOrNull(yield* AskedAs)])',
+    'stableStringify([Option.getOrNull(yield* AskedUnder)])',
+  ),
+  edit(
+    "one batch holds two principals' requests",
+    coalesce,
+    'key: entry => entry.request.asked,',
+    "key: () => '',",
   ),
   edit(
     'the read entry asks every read under the first generation',

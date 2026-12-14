@@ -189,8 +189,8 @@ export default [
   edit(
     'a read at a token joins one without it',
     '../src/coalesce.ts',
-    'key: stableStringify([requirementKey(requirement), token ?? null, generation]),',
-    'key: stableStringify([requirementKey(requirement), generation]),',
+    'key: stableStringify([requirementKey(requirement), token ?? null, asked]),',
+    'key: stableStringify([requirementKey(requirement), asked]),',
   ),
   edit(
     'a cut ignores how many tokens a read carries',

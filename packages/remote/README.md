@@ -4443,6 +4443,25 @@ any more is interrupted ([Deadlines, aborts and limits](#clients-and-transports)
 `Remote.coalesced(layer, options)` adds the same behavior to a hand-written
 `RemoteClient` layer; `window` widens batching beyond work issued concurrently.
 
+A coalesced client joins and batches the requests of whoever uses it, so it
+must not answer two people with one call. A client built per principal (a
+layer provided per request, as `pageReader` in `foldkit-remote-server` builds
+one, or a page's own) is safe as it is. A client built once and shared by
+requests of several principals, as one server-side client answering many
+users would be, needs each request asked as its principal: provide `AskedAs`
+around it, naming whom the transport sends it as.
+
+```ts sketch
+Data.satisfy(model, sources).pipe(Effect.provideService(AskedAs, Option.some(sessionId)))
+```
+
+A request is then joined and batched only with others asked as the same, and
+each batch runs in the context of one of its own askers, so a transport that
+reads whom it sends as from that context (`AskedAs` itself, or a service of
+your own) sends each batch as its own principal. A transport that reads it
+from anywhere else, such as a `Remote.http` `headers` function reading a
+global, cannot be shared this way: build it per principal.
+
 ## Boundaries: what Remote manages vs. your app
 
 Remote manages:
@@ -4481,7 +4500,8 @@ transport and authentication belong to your RPC/HTTP layers.
 - The wire `LiveChange` union carries entity patches/deletes and connection
   insert/remove/invalidate changes; `RemoteServer.live` serves them as a stream.
 - Coalescing is scoped to one `RemoteClient` layer. Separate layers do not share
-  batches.
+  batches. One layer shared by several principals at once joins their requests
+  unless each is asked as its own (`AskedAs`, in [The transport seam](#the-transport-seam)).
 - Retention keeps what active Surfaces (and explicit retain entries) reach, and
   what the Surfaces left reached while it fits the budget (`Remote.make({
   budget })`, entries of rows and lists). Past it, the Surface left longest ago
