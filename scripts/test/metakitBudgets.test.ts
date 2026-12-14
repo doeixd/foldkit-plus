@@ -296,7 +296,8 @@ const ceilings: Record<string, number> = {
   // 34,651 on 2026-12-06: W12 item 56 `Key.by` and its structured pin, term, observe and
   // replay helpers (`keyedTerms`), carried on the declaration so scalar-only pages import none of it.
   // 39,749 on 2026-12-07, plus 3%: expr3 HoldPlan and `nodeText` Option ordering (`a72d5d4d5`, `76a8ee9bb`).
-  './key': 41000,
+  // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 41,028 (CI 41,006 before), plus 1%.
+  './key': 41_450,
   // 30,773 bytes measured on 2026-12-05, plus 3%: an address over the key's codec (W12 item 55).
   './address': 31700,
   // 33,711 bytes measured on 2026-11-29.
@@ -691,7 +692,8 @@ const ceilings: Record<string, number> = {
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 2,029, plus 1%.
-  './lowered/structured': 2050,
+  // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 2,076, plus 1%.
+  './lowered/structured': 2100,
   // 5,145 on 2026-12-06, plus 3%: zero-Effect observed-write fold (`loweredObserved`, `loweredBase`,
   // `keyedTable`), kept off ordinary lowered pages (design review H5).
   // 6,132 on 2026-12-06, plus 3%: `50347ba6b` (explicit `delete`/`keyed-field-delete` observed writes
@@ -704,7 +706,8 @@ const ceilings: Record<string, number> = {
   // entry 9,567 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 9,835, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 10,581, plus 1%.
-  './lowered/observed': 10_700,
+  // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 10,702, plus 1%.
+  './lowered/observed': 10_850,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
@@ -1532,7 +1535,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 20,802 / 21,130, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 22,009 / 22,360, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 22,944 in Rolldown / 23,344 in esbuild, plus 1%.
-    ceilings: { rolldown: 23_200, esbuild: 23_600 },
+    // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 23,608 in esbuild, plus 1%.
+    ceilings: { rolldown: 23_200, esbuild: 23_850 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1601,7 +1605,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 22,022 / 22,381, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 23,231 / 23,620, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 24,205 in Rolldown / 24,638 in esbuild, plus 1%.
-    ceilings: { rolldown: 24_450, esbuild: 24_900 },
+    // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 24,451 in Rolldown / 24,902 in esbuild, plus 1%.
+    ceilings: { rolldown: 24_700, esbuild: 25_150 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -2081,7 +2086,10 @@ test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))
     // The runtime is the `lowered*` modules, the keyed table they hold a keyed list in, `stateCopy` and `platform`.
     expect(
       kept.modules.filter(
-        module => !/^(lowered\w*|keyedIndex|keyedTable|keyedTree|stateCopy|stateCopyStop|platform)$/.test(module),
+        module =>
+          !/^(lowered\w*|keyedIndex|keyedTable|keyedTree|stateCopy|stateCopyStop|platform)$/.test(
+            module,
+          ),
       ),
     ).toEqual([])
   },

@@ -19,7 +19,7 @@
  */
 import { copied, spliced } from './keyedIndex.js'
 import { type MadeNode, setMadeNodeReader } from './loweredTable.js'
-import { add, filled, freeze, listOf, max, min, scratch } from './platform.js'
+import { add, filled, freeze, listOf, max, min, scratch, sliced } from './platform.js'
 
 const FANOUT = 32
 
@@ -185,7 +185,7 @@ const innerOf = (kids: ReadonlyArray<Tree>): Inner => {
 
 /** The items of `items` from `from` up to `to`, as a node keeps them. */
 const part = <A>(items: ReadonlyArray<A>, from: number, to: number): Array<A> =>
-  filled(max(0, min(to, items.length) - from), at => items[from + at]!)
+  sliced(items, from, to)
 
 /** The child of `mins` an order key falls in. */
 export const childFor = (mins: ReadonlyArray<number>, ord: number): number => {

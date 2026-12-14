@@ -6,7 +6,6 @@
  */
 import {
   add,
-  append,
   asText,
   codeAt,
   filled,
@@ -14,6 +13,7 @@ import {
   hasOwn,
   imul,
   listOf,
+  splicedOf,
   scratch,
   table,
 } from './platform.js'
@@ -374,27 +374,10 @@ export const copied = <A>(items: ReadonlyArray<A>): Array<A> => listOf(items)
 
 const NONE: ReadonlyArray<never> = /* @__PURE__ */ freeze([])
 
-/**
- * A copy of `items` with `remove` items at `at` taken out and those of `put`
- * in, as `copied` keeps one: copied whole, then moved within it, each move a
- * write to an element it holds; a place past its end is defined (`append`).
- */
+/** A copy of `items` with `remove` items at `at` taken out and those of `put` in, as `copied` keeps one. */
 export const spliced = <A>(
   items: ReadonlyArray<A>,
   at: number,
   remove: number,
   put: ReadonlyArray<A> = NONE,
-): Array<A> => {
-  const out = listOf(items)
-  const length = items.length
-  const shift = put.length - remove
-  for (let each = 0; each < shift; each++) append(out, undefined)
-  if (shift > 0)
-    for (let each = length - 1; each >= at + remove; each--) out[each + shift] = out[each]!
-  if (shift < 0) {
-    for (let each = at + remove; each < length; each++) out[each + shift] = out[each]!
-    out.length = length + shift
-  }
-  for (let each = 0; each < put.length; each++) out[at + each] = put[each]!
-  return out
-}
+): Array<A> => splicedOf(items, at, remove, put)

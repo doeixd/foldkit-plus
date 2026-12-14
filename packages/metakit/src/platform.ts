@@ -106,14 +106,40 @@ export const filled = <A>(length: number, f: (at: number) => A): Array<A> =>
 
 const arrayOf = Array.of
 
+// `Array.prototype.toSpliced` as it was at load: it makes its result by `ArrayCreate` (never a
+// species a caller set), reads its receiver by index and defines each element, so no setter a
+// caller puts on a prototype runs; it is native, and the cheapest way to make a list safely. A
+// host older than it (2023) gets `Array.of`, as safe and slower.
+const splicing: unknown = /* @__PURE__ */ descriptorOf(arrayProto, 'toSpliced')?.value
+const toSpliced = typeof splicing === 'function' ? splicing : undefined
+const NO_ARGS: ReadonlyArray<never> = /* @__PURE__ */ freeze([])
+
+/** A new ordinary array holding the elements of `items`, each read by index and defined. */
+export const listOf = <A>(items: ArrayLike<A>): Array<A> =>
+  toSpliced === undefined ? apply(arrayOf, ArrayOf, items) : apply(toSpliced, items, NO_ARGS)
+
 /**
- * A new ordinary array holding the elements of `items`, read by index (a
- * function's arguments are read so, by no iterator): `Array.of` as it was at
- * load defines each, so no setter a caller puts on `Array.prototype` runs.
- * Several times faster than filling one: for a list of a node's few items,
- * not one of many thousands, which would pass as as many arguments.
+ * A new ordinary array holding `items` with `remove` of them at `at` taken
+ * out and those of `put` in, each read by index and defined.
  */
-export const listOf = <A>(items: ArrayLike<A>): Array<A> => apply(arrayOf, ArrayOf, items)
+export const splicedOf = <A>(
+  items: ArrayLike<A>,
+  at: number,
+  remove: number,
+  put: ArrayLike<A> = NO_ARGS,
+): Array<A> => {
+  if (toSpliced === undefined) {
+    const out: Array<A> = []
+    for (let each = 0; each < at; each++) append(out, items[each])
+    for (let each = 0; each < put.length; each++) append(out, put[each])
+    for (let each = at + remove; each < items.length; each++) append(out, items[each])
+    return out
+  }
+  // The call's arguments: `at`, `remove`, then each of `put`, themselves made by `toSpliced`.
+  const args: ArrayLike<unknown> =
+    put.length === 0 ? [at, remove] : apply(toSpliced, put, [0, 0, at, remove])
+  return apply(toSpliced, items, args)
+}
 
 /** `value` after the last element of `out`, a list `scratch` made. */
 export const add = <A>(out: Array<A>, value: A): void => {
@@ -265,8 +291,9 @@ const EMPTY: ReadonlyArray<never> = /* @__PURE__ */ freeze([])
 /** Each element of `list` through `f`, in a new list. */
 export const map = <A, B>(list: ArrayLike<A>, f: (item: A, at: number) => B): ReadonlyArray<B> => {
   if (list.length === 0) return EMPTY
-  const out = scratch<B>()
-  for (let at = 0, length = list.length; at < length; at++) add(out, f(list[at]!, at))
+  // A copy of `list`, each place then written with its image: a write to an element it holds.
+  const out = listOf(list) as Array<unknown> as Array<B>
+  for (let at = 0, length = list.length; at < length; at++) out[at] = f(list[at]!, at)
   return out
 }
 
@@ -278,33 +305,33 @@ export function filter<A, B extends A>(
 export function filter<A>(list: ArrayLike<A>, test: (item: A) => boolean): ReadonlyArray<A>
 export function filter<A>(list: ArrayLike<A>, test: (item: A) => boolean): ReadonlyArray<A> {
   let out: Array<A> | undefined
-  for (let at = 0, length = list.length; at < length; at++)
-    if (test(list[at]!)) add((out ??= scratch<A>()), list[at]!)
-  return out ?? EMPTY
+  let kept = 0
+  for (let at = 0, length = list.length; at < length; at++) {
+    const item = list[at]!
+    if (!test(item)) continue
+    // A copy of `list`, made at the first kept element; each kept one written at its place in it.
+    out ??= listOf(list)
+    out[kept++] = item
+  }
+  if (out === undefined) return EMPTY
+  out.length = kept
+  return out
 }
 
 /** `first`, then the elements of `rest`, in a new array. */
-export const prepend = <A>(first: A, rest: ArrayLike<A>): Array<A> => {
-  const out: Array<A> = [first]
-  for (let at = 0, length = rest.length; at < length; at++) append(out, rest[at])
-  return out
-}
+export const prepend = <A>(first: A, rest: ArrayLike<A>): Array<A> => splicedOf(rest, 0, 0, [first])
 
 /** The elements of `list` from index `from` up to `to` (its length where none), in a new array. */
 export const sliced = <A>(list: ArrayLike<A>, from: number, to: number = list.length): Array<A> => {
-  const out: Array<A> = []
-  for (let at = max(0, from), end = to < list.length ? to : list.length; at < end; at++)
-    append(out, list[at])
-  return out
+  const end = to < list.length ? to : list.length
+  const start = max(0, from)
+  if (start >= end) return []
+  return splicedOf(splicedOf(list, end, list.length - end), 0, start)
 }
 
 /** The elements of `a`, then those of `b`, in a new array. */
-export const concat = <A>(a: ArrayLike<A>, b: ArrayLike<A>): Array<A> => {
-  const out: Array<A> = []
-  for (let at = 0, length = a.length; at < length; at++) append(out, a[at])
-  for (let at = 0, length = b.length; at < length; at++) append(out, b[at])
-  return out
-}
+export const concat = <A>(a: ArrayLike<A>, b: ArrayLike<A>): Array<A> =>
+  splicedOf(a, a.length, 0, b)
 
 export const setProto: object = Set.prototype
 const setValues = Set.prototype.values
