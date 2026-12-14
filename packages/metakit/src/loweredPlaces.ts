@@ -6,93 +6,161 @@
  * Effect.
  */
 import type { Segment } from './loweredBase.js'
+import { flat } from './loweredCopy.js'
+import { listPlaces } from './loweredRules.js'
 import { isTable } from './loweredTable.js'
 import { tableRead, tableRow } from './loweredWrittenTable.js'
 import {
   append,
   asText,
+  concat,
   descriptorOf,
   every,
+  filter,
+  find,
   hasOwn,
   isArray,
+  map,
   matches,
   ownKeys,
   put as putAt,
   same,
 } from './platform.js'
 import { isObject, ours, priorAt } from './stateCopy.js'
+import type { PortableCheck } from './valueCheck.js'
 
 /**
  * A page's plain `Option` (`{ _tag: 'None' }` or `{ _tag: 'Some', value }`)
  * as what it holds: the value of a some, null for a none; undefined for any
- * other value.
+ * other value. Read by own data properties, so no getter runs; a value a
+ * check names an `Option` is read so only where the check declares one.
  */
 export const plainOption = (value: unknown): { readonly held: unknown } | undefined => {
   if (typeof value !== 'object' || value === null || isArray(value)) return undefined
-  const record = value as Record<string, unknown>
-  const tag: unknown = record['_tag']
+  const tag: unknown = priorAt(value, '_tag')
   // tag-check: open, a page's plain Option comes off the wire, its tag text compared with the two its encoding writes
   if (tag === 'None') return { held: null }
   // tag-check: open, the same wire text
-  return tag === 'Some' && hasOwn(value, 'value') ? { held: record['value'] } : undefined
+  return tag === 'Some' && hasOwn(value, 'value') ? { held: priorAt(value, 'value') } : undefined
+}
+
+/** The Schemas a lowered step keeps: each a check and its place, the root's first. */
+export type Owners = ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>
+
+/** The checks `checks` (no union among them) make of `value`'s part at `segment`: a struct's field, a list's place, a keyed list's row. */
+const checksAt = (
+  checks: ReadonlyArray<PortableCheck>,
+  segment: string,
+  value: unknown,
+): ReadonlyArray<PortableCheck> => {
+  const out: Array<PortableCheck | undefined> = []
+  for (let at = 0; at < checks.length; at++) {
+    const check = checks[at]!
+    switch (check._tag) {
+      case 'Struct':
+        append(out, find(check.fields, each => each.name === segment)?.check)
+        break
+      case 'List':
+        if (check.keyed !== undefined) append(out, check.rest[0])
+        else if (isArray(value)) {
+          const places = listPlaces(check.elements, check.rest, value.length)
+          if (+segment < places.end) append(out, places.placeAt(+segment).check)
+        }
+        break
+      case 'Anything':
+      case 'Literals':
+      case 'Number':
+      case 'Text':
+      case 'Union':
+      case 'Option':
+      case 'Set':
+      case 'Tested':
+        break
+    }
+  }
+  return flat(out)
+}
+
+/** The checks of the value an `Option` among `checks` holds; undefined where none of them is an `Option`. */
+const optionHeld = (
+  checks: ReadonlyArray<PortableCheck>,
+): ReadonlyArray<PortableCheck> | undefined => {
+  const held = filter(checks, check => check._tag === 'Option')
+  return held.length === 0
+    ? undefined
+    : flat(map(held, check => (check._tag === 'Option' ? check.value : undefined)))
 }
 
 /**
- * The value held at `at` under `state`, read as a lifted child reads its
- * state, through a plain `Option`'s value; undefined where no value is there
- * (absent, null or none), which owes nothing, or where a value on the way is
- * not one `trusted` admits. The root always holds `state`.
+ * The value the owner `owners[index]` checks under `state`, read as a lifted
+ * child reads its state: through a plain `Option`'s value only where the
+ * check of an earlier owner whose place holds this one declares an `Option`
+ * there, so a value of a struct tagged `None` or `Some` is never taken for
+ * one. Each part is read by its own data property. Undefined where no value
+ * is there (absent, null or none), which owes nothing, or where a value on
+ * the way is not one `trusted` admits. The root always holds `state`.
  */
 export const ownedAt = (
-  at: ReadonlyArray<string>,
+  owners: Owners,
+  index: number,
   state: unknown,
   trusted: (value: unknown) => boolean = () => true,
 ): { readonly value: unknown } | undefined => {
+  const at = owners[index]![1]
   if (at.length === 0) return { value: state }
+  let checks: ReadonlyArray<PortableCheck> = []
   let current = state
-  for (let each = 0; each < at.length; each++) {
-    if (!trusted(current)) return undefined
-    const segment = at[each]!
-    const option = plainOption(current)
-    if (option !== undefined) current = option.held
+  for (let each = 0; each <= at.length; each++) {
+    if (each === at.length ? isObject(current) && !trusted(current) : !trusted(current))
+      return undefined
+    const held = each === 0 ? undefined : optionHeld(checks)
+    const option = held === undefined ? undefined : plainOption(current)
+    if (option !== undefined) {
+      if (option.held === null) return undefined
+      current = option.held
+      checks = held!
+    }
+    // An earlier owner placed here checks the value its place holds.
+    for (let owner = 0; owner < index; owner++) {
+      const place = owners[owner]![1]
+      if (place.length === each && every(place, (name, k) => name === at[k]))
+        checks = concat(checks, flat([owners[owner]![0]]))
+    }
+    if (each === at.length) break
     if (current === null || typeof current !== 'object') return undefined
-    current = isTable(current)
-      ? tableRow(current, segment)
-      : (current as Record<string, unknown>)[segment]
+    const segment = at[each]!
+    checks = checksAt(checks, segment, current)
+    current = isTable(current) ? tableRow(current, segment) : priorAt(current, segment)
   }
-  if (isObject(current) && !trusted(current)) return undefined
-  const option = plainOption(current)
-  if (option !== undefined) current = option.held
   return current === null || current === undefined ? undefined : { value: current }
 }
 
 /**
- * What `at` held before the step, read only for a shortcut and only through
- * values a copy made, so no trap of a state the page built runs once the
- * step's copies are made: undefined where nothing is there, a value on the
- * way is not one a copy made, or a read throws.
+ * What the owner `owners[index]`'s place held before the step, read only
+ * for a shortcut and only through values a copy made, so no trap of a state
+ * the page built runs once the step's copies are made: undefined where
+ * nothing is there, a value on the way is not one a copy made, or a read
+ * throws.
  */
-export const earlierAt = (at: ReadonlyArray<string>, before: unknown): unknown => {
+export const earlierAt = (owners: Owners, index: number, before: unknown): unknown => {
   try {
-    return ownedAt(at, before, value => isObject(value) && ours.has(value))?.value
+    return ownedAt(owners, index, before, value => isObject(value) && ours.has(value))?.value
   } catch {
     return undefined
   }
 }
 
-/** `state` with `value` at the place `ownedAt` reads at `at`, from position `from`: through a plain `Option` on the way, kept one. */
+/**
+ * `state` with `value` at `at`, from position `from`. Only a place no
+ * earlier owner's copy holds is put, and only an earlier owner's check
+ * declares an `Option`, so none is opened on the way.
+ */
 export const putOwned = (
   at: ReadonlyArray<string>,
   state: unknown,
   value: unknown,
   from = 0,
 ): unknown => {
-  const option = plainOption(state)
-  if (option !== undefined) {
-    return option.held === null
-      ? state
-      : { _tag: 'Some', value: putOwned(at, option.held, value, from) }
-  }
   if (from >= at.length) return value
   const head = at[from]!
   const child = isTable(state) ? tableRow(state, head) : priorAt(state, head)

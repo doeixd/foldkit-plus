@@ -21,6 +21,7 @@ import { copyChecked } from './loweredCopy.js'
 import {
   earlierAt,
   ownedAt,
+  type Owners,
   plainOption,
   putOwned,
   startsWith,
@@ -406,7 +407,7 @@ export type Written =
  * as `Transition.step` hands it (`standsAsGiven`).
  */
 export const written = (
-  owners: ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>,
+  owners: Owners,
   before: unknown,
   state: unknown,
   targets: ReadonlyArray<ReadonlyArray<string>>,
@@ -420,9 +421,9 @@ export const written = (
   for (let each = 0; each < owners.length; each++) {
     const check = owners[each]![0]
     const owned = owners[each]![1]
-    const held = ownedAt(owned, next)
+    const held = ownedAt(owners, each, next)
     if (held === undefined) continue
-    const earlier = earlierAt(owned, before)
+    const earlier = earlierAt(owners, each, before)
     const copy = copyChecked(check, held.value, earlier, copies)
     const failed = isStop<Segment>(copy)
       ? copy
@@ -445,8 +446,10 @@ export const written = (
           : { _tag: 'Write', target: reaching.target }
       return { ok: false, why: { _tag: 'Invalid', origin, at } }
     }
-    // A place no earlier owner copied (no Schema binds the root): its copy is put there.
-    if (copy !== held.value) next = putOwned(owned, next, copy)
+    // The root's copy is the state; a carried place's copy is put at its place, which the copy
+    // before it made, so the candidate is never read again once it is copied.
+    if (owned.length === 0) next = copy
+    else if (copy !== held.value) next = putOwned(owned, next, copy)
   }
   return { ok: true, state: next }
 }

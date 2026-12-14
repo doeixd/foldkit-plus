@@ -78,7 +78,8 @@ const partsOf = (check: PortableCheck): Parts => {
   }
 }
 
-const flat = (checks: ReadonlyArray<PortableCheck | undefined>): Checks => {
+/** `checks` with every union replaced by its members, at any depth. */
+export const flat = (checks: ReadonlyArray<PortableCheck | undefined>): Checks => {
   const out = scratch<PortableCheck>()
   const visit = (check: PortableCheck | undefined): void => {
     if (check === undefined) return
