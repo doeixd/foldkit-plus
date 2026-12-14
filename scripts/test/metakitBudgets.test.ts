@@ -113,7 +113,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 101,188, plus 1%.
   // 2026-12-13, row 242: a copy is built by definition (`put`), a BigDecimal's prototype learned per declaration; measured 102,368, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 103,567, plus 1%.
-  '.': 104_700,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 105,750, plus 1%.
+  '.': 106_850,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -128,7 +129,8 @@ const ceilings: Record<string, number> = {
   // expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
   // 2026-12-12: +53, `Expr.show` reads a term's note and names a nested fold's element (W12 item 35).
   // 58,861 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
-  './abstract': 59500,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 60,008, plus 1%.
+  './abstract': 60650,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
@@ -145,7 +147,8 @@ const ceilings: Record<string, number> = {
   // 21,426 on 2026-12-07, plus 3%: expr3 H1/H12 (`a72d5d4d5`, `76a8ee9bb`: `nodeText` Option order and `ops/folds` safe-integer sum).
   // 22,101 on 2026-12-13, plus 1%: row 231, the keyed table freezes each node it makes and vouches for
   // the tables it made (`keyedTable`, `keyedIndex`, `loweredTable`).
-  './aggregates': 22_350,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 22,882, plus 1%.
+  './aggregates': 23_150,
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
@@ -201,13 +204,15 @@ const ceilings: Record<string, number> = {
   // 65,880 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
   // 68,255 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
   // 71,705 on 2026-12-12, plus 3%: the step's whole check of the state it leaves, and the SQL screen.
-  './drizzle': 73_900,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 74,251, plus 1%.
+  './drizzle': 75_000,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 46,726 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 48,569 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
-  './fn': 49100,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 49,516, plus 1%.
+  './fn': 50050,
   // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
   // 43,553 later that day: 45a811d37 keeps shared subterms shared, bcac8a9cc gives a lifted
   // transition its path's root Schema.
@@ -239,13 +244,15 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 96,570, plus 1%.
   // 2026-12-13, row 242: as `.`; measured 97,814, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 99,051, plus 1%.
-  './machine': 100_100,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 101,189, plus 1%.
+  './machine': 102_250,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
   // 39,178 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 42,195 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
-  './inspect': 42700,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 42,800, plus 1%.
+  './inspect': 43250,
   // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 51,924 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
@@ -268,14 +275,16 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 17,903, plus 1%.
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 18,256, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 18,682, plus 1%.
-  './keyed': 18_900,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 19,406, plus 1%.
+  './keyed': 19_650,
   // 35,680 on 2026-12-07, plus 3% (W12 item 24): kept collections and incremental folds (persistent
   // 32-way order-statistic B-tree, HAMT, RowDelta laws, operators, kept folds, resumability).
   // 37,053 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 37,987 on 2026-12-13, plus 1%: row 231, the keyed table freezes each node it makes.
   // 38,782 on 2026-12-13, plus 1%: row 232, as `./keyed`.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 39,260 at most, plus 1%.
-  './kept': 39_700,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 40,619, plus 1%.
+  './kept': 41_050,
   // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
   // linear forms and the rules they decide by; no SQL, solver or checker.
   // 41,362 on 2026-12-07, plus 3% (W12 item 21): `Change.plans`, the rules over keyed rows,
@@ -308,7 +317,8 @@ const ceilings: Record<string, number> = {
   // 30,511 on 2026-12-06: residualize/judge reader-review soundness fixes (`ops/kind`, `ops/partial`, `ops/residualize`).
   // 30,851 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
   // 34,245 on 2026-12-07, plus 3%: fact-backed specialization (`50f1ded1a`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
-  './graph/prune': 35300,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 35,600, plus 1%.
+  './graph/prune': 36000,
   // 42,482 bytes measured on 2026-11-30 (was 42,020: 294a21ac0 and 326d2bcbc, the month operations' refusal test it lowers through).
   // 44,194 later that day: the SQL fixes of #709 it lowers through, and the partial reads of
   // 2b4ba4332 and b5a6bff76 (a list or related rows known in part stays open).
@@ -322,7 +332,8 @@ const ceilings: Record<string, number> = {
   // 51,054 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
   // 54,001 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 55,193 on 2026-12-12, plus 2%: each SQL refusal carries the term it refused (`sqlSource`, row 222).
-  './graph/readiness': 56300,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 56,688, plus 1%.
+  './graph/readiness': 57300,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
@@ -332,14 +343,16 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 52,044.
   // 56,798 on 2026-12-07, plus 3%: prover soundness (`89f3862d7`..`c7adb5e3d`), expr3 H7/H8 (`54efa718f`), and `Abstract.facts` (`50f1ded1a`).
   // 59,574 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
-  './policy': 60200,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 60,552, plus 1%.
+  './policy': 61200,
   // 30,347 bytes measured on 2026-11-29.
   // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 35,739 on 2026-12-05, plus 2%: a derived operation's implementation calls `Fn.runChecked`,
   // which caches the checked runner by function (W12 item 41 b).
   // Effect 4.2: 34,193.
   // 36,015 on 2026-12-07, plus 3%: expr3 kernel fixes (`a72d5d4d5`, `35c0d0e61`, `76a8ee9bb`).
-  './operation': 37100,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 37,420, plus 1%.
+  './operation': 37800,
   // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
   // Effect 4.2: 6,274 (the ceiling had not followed the entry's earlier drop).
   // 6,641 on 2026-12-12, plus 2%: a missing lowering is the one LowerUnsupportedError, its parts and message (compile-passes item F).
@@ -370,7 +383,8 @@ const ceilings: Record<string, number> = {
   // 5,300 bytes measured on 2026-12-07, plus 3% (W12 item 59): browser-safe DSL kit (refs, carriers, staged builders, dual).
   // 10,277 on 2026-12-12, plus 3% (compile-passes item G): `Pass`, `Pipeline`, `Front` and `Normalize`, whose
   // fronts read terms through `node` and `path`; a page building terms already holds those from the root entry.
-  './kit': 10600,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 10,601, plus 1%.
+  './kit': 10750,
   // 54,005 bytes measured on 2026-11-29.
   // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 56,221 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
@@ -392,7 +406,8 @@ const ceilings: Record<string, number> = {
   // 35,064 on 2026-12-06, plus 3%: `20a4cce95` (`footprintWalk` reads/whole-row reads) and expr core fixes (`7fea1e6fd`..`45cc248f1`).
   // 37,027 on 2026-12-07, plus 3%: footprint4 (`258ccbb3a`, `3c71b3033`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
   // 39,503 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
-  './temporal': 39900,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 40,129, plus 1%.
+  './temporal': 40550,
   // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 43,893 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 46,745 on 2026-12-01 after 1405e6853 and 231b9eedf (W4 C4, C5): the contract hashes, the manifest and its diff.
@@ -400,7 +415,8 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 52,933.
   // 57,876 on 2026-12-07, plus 3%: expr3 HoldPlan artifact codec (`76a8ee9bb`) and kernel fixes (`a72d5d4d5`, `35c0d0e61`).
   // 60,744 on 2026-12-13, plus 1%: a tuple's position is its path, read by SQL and the printer (W12 item 35, row 228).
-  './tooling': 61400,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 61,510, plus 1%.
+  './tooling': 62150,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -425,7 +441,8 @@ const ceilings: Record<string, number> = {
   // 70,920 on 2026-12-12, plus 2%: fronts on the keyed and aggregate doors (`d6aea92ee`) and each refusal's term (`sqlSource`, row 222).
   // 72,474 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
   // 76,180 on 2026-12-12, plus 3%: the step's whole check of the state it leaves, and the SQL screen.
-  './sql': 78_500,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 78,795, plus 1%.
+  './sql': 79_600,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -438,7 +455,8 @@ const ceilings: Record<string, number> = {
   // 92,934 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
   // 96,002 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
   // 99,407 on 2026-12-12, plus 3%: the step's whole check of the state it leaves, and the SQL screen.
-  './sql/stored': 102_400,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 102,436, plus 1%.
+  './sql/stored': 103_500,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -462,7 +480,8 @@ const ceilings: Record<string, number> = {
   // 118,042 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
   // 120,462 on 2026-12-13, plus 1%: the solver reads a fixed-length list and a write into it by
   // its positions (`prove/lowerLists`, `prove/fits`; W12 item 35, row 228).
-  './prove': 121700,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 122,935, plus 1%.
+  './prove': 124200,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -499,14 +518,16 @@ const ceilings: Record<string, number> = {
   // 50,521 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`: `heldForms`, `nodeText`, `path`).
   // 57,225 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`) and expr3 kernel fixes (`a72d5d4d5`, `35c0d0e61`).
   // 59,100 on 2026-12-11, plus 2%: base exports `valueOf`, `readHeld`, `isPlainObject`, `ARRAY_INDEX`, `pathReadOf`, `emitFieldsProblem`, `writeTargetsProblem` (`66ac8b48d`).
-  './build': 60300,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 60,558, plus 1%.
+  './build': 61200,
   // 14,965 bytes measured on 2026-11-29.
   // 15,523 on 2026-12-01, after 697c7dff3 gives a path the Schema of a field every member of a union declares (#712).
   // 16,790 on 2026-12-02: W12 items 25/27/28/29/32/35 (`absence`, `unionDiscriminant`, #724) and #729/#730.
   // 17,303 on 2026-12-05 (CI, at 7a2ff4217), plus 3%: `absenceOf` reports a type's present
   // members (W12 item 27) and a path's keyed list carries its length checks (item 30).
   // 20,082 on 2026-12-07, plus 3%: expr3 `pathSchema` HoldPlan support (`76a8ee9bb`) and `nodeText` Option order (`a72d5d4d5`).
-  './relation': 20700,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 21,332, plus 1%.
+  './relation': 21550,
   // The namespaces of the root entry, each by itself, measured on 2026-12-04 at 13311ca00.
   // 8,522 on 2026-12-06, plus 3%: `7fea1e6fd`/`45cc248f1` (`nodeText` unified held-value boundary, `nodeOps`/`nodePaths`).
   // 9,280 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: `nodeText` Option canonical order & recursive equality) and `nodeKey` (`76a8ee9bb`).
@@ -518,7 +539,8 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 13,652.
   // 16,088 on 2026-12-07, plus 3%: expr3 `path`/`pathSchema` HoldPlan integration (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
   // 16,621 on 2026-12-13, plus 0.5%: row 230, `KeyedTable.since`, the rows a table holds that an earlier did not.
-  './path': 16_700,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 17,628, plus 1%.
+  './path': 17_850,
   // 6,947 on 2026-12-11, plus 3%: the entry's first ceiling (compile-passes items A and B: `Pass.fact`, `annotate`, `Pipeline`).
   './pass': 7200,
   // 6,168 on 2026-12-11, plus 3%: the entry's first ceiling (the pass laws, which answer counted `Result`s).
@@ -531,7 +553,8 @@ const ceilings: Record<string, number> = {
   // 48,137 on 2026-12-07, plus 3%: `ops/factQuery` (`50f1ded1a`) and expr3 soundness fixes (`a72d5d4d5`, `35c0d0e61`, `76a8ee9bb`).
   // 2026-12-12: +327, `Expr.show` reads a term's note and names a nested fold's element (W12 item 35).
   // 50,967 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
-  './expr': 51500,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 52,109, plus 1%.
+  './expr': 52650,
   // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
   // given a built definition steps with no Schema (W12 item 41 i).
@@ -550,14 +573,16 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 69,042, plus 1%.
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`), a BigDecimal's prototype learned from its Schema; measured 69,849, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 71,477, plus 1%.
-  './transition': 72_200,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 72,763, plus 1%.
+  './transition': 73_500,
   // 6,654 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 7,181 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   './bool': 7400,
   // Effect 4.2: 13,650.
   // 14,164 on 2026-12-06, plus 3%: `7fea1e6fd`/`c2d62c205` (`nodeText` held-value boundary and refusal-before-null in `ops/eq`).
   // 14,959 on 2026-12-07, plus 3%: expr3 H1/H6/H14 (`a72d5d4d5`, `35c0d0e61`: `nodeText` Option order & eq.in screening).
-  './eq': 15500,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 15,546, plus 1%.
+  './eq': 15750,
   // null and opt (one entry, `opt`, since 2026-12-05, its operators in `ops/optOps`): 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
   // rewrite from the laws table onto its descriptor (rule 27): the entry now carries what the
   // judge used to look up, and the judge no longer carries it for every operator.
@@ -567,7 +592,8 @@ const ceilings: Record<string, number> = {
   // 13,384 on 2026-12-05, plus 3%: `Ord` reads a Schema's numeric bounds through `readNumericCheck`,
   // so the entry carries `schemaNumericChecks` and `intCheck` and `keyedPin` (W12 items 28 and 42).
   // 13,890 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
-  './ord': 14300,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 14,327, plus 1%.
+  './ord': 14500,
   // 8,353 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 8,900 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   './num': 9200,
@@ -592,7 +618,8 @@ const ceilings: Record<string, number> = {
   // 49,214 on 2026-12-13, plus 1%: row 232, as `./keyed`.
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 50,328, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 51,193, plus 1%.
-  './arr': 51_800,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 52,552, plus 1%.
+  './arr': 53_100,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
@@ -600,17 +627,20 @@ const ceilings: Record<string, number> = {
   // 21,734 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   // 23,688 on 2026-12-12, plus 2%: `For.tuple`, `For.fold`, `For.table`, and the origin with its printer,
   // which ships only with `For` (`forOrigin`, W12 item 35).
-  './for': 24200,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 24,714, plus 1%.
+  './for': 25000,
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
-  './rec': 36300,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 36,555, plus 1%.
+  './rec': 36950,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   // Effect 4.2: 16,597 in one run and over 16,600 in the next.
   // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries
   // `setHeld` on its annotation so pages with no set keep none of it (row 125, W12 item 30).
   // 31,461 on 2026-12-06, plus 3%: `7fea1e6fd` (Set canonicalization and unified held-value boundary).
   // 33,955 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: canonicalizeSet Option order) and unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`).
-  './sets': 35000,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 35,621, plus 1%.
+  './sets': 36000,
   // 107 on 2026-12-06 (was 3,339 on 2026-12-05): zero-Effect hash index (`loadables.ts`, plain tagged
   // absence instead of Effect `Option`; design review H5).
   './loadables': 200,
@@ -655,11 +685,13 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 13,427, plus 1%.
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 14,041, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 14,690, plus 1%.
-  './lowered': 14_900,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 15,408, plus 1%.
+  './lowered': 15_600,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
-  './lowered/structured': 1650,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 2,029, plus 1%.
+  './lowered/structured': 2050,
   // 5,145 on 2026-12-06, plus 3%: zero-Effect observed-write fold (`loweredObserved`, `loweredBase`,
   // `keyedTable`), kept off ordinary lowered pages (design review H5).
   // 6,132 on 2026-12-06, plus 3%: `50347ba6b` (explicit `delete`/`keyed-field-delete` observed writes
@@ -671,7 +703,8 @@ const ceilings: Record<string, number> = {
   // 9,437 on 2026-12-13, plus 1%: row 232, the keyed tree's nodes (`keyedTree`).
   // entry 9,567 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 9,835, plus 1%.
-  './lowered/observed': 10_000,
+  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 10,581, plus 1%.
+  './lowered/observed': 10_700,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
@@ -716,7 +749,8 @@ test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(su
 // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 47,395, plus 1%.
 // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`), a BigDecimal's prototype learned from its Schema; measured 48,223, plus 1%.
 // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 49,658, plus 1%.
-const coldStepCeiling = 50_200
+// 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 50,831, plus 1%.
+const coldStepCeiling = 51_350
 // Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
 // gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
 // 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
@@ -740,7 +774,8 @@ const coldStepCeiling = 50_200
 // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`), a BigDecimal's prototype learned from its Schema; measured 23,500, plus 1%.
 // 2026-12-13, row 242: a no-op re-checks what no freeze holds, a copy is built by definition (`put`), a BigDecimal's prototype learned per declaration; measured 23,917, plus 1%.
 // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 24,935, plus 1%.
-const coldStepShareCeiling = 25_200
+// 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 26,108, plus 1%.
+const coldStepShareCeiling = 26_400
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -1069,7 +1104,8 @@ console.log(Expr.lit(1))`,
     modules: ['exprTerms', 'nodeKey', 'nodeOps', 'nodeTree', 'ops/core', 'path', 'plain'],
     // 16,148 in Rolldown on 2026-12-07, plus 2%: sixth footprint soundness pass H3/H6 (`path` root anchor and `nodeKey` Absent key).
     // 17,641 / 26,068 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
-    ceilings: { rolldown: 18_000, esbuild: 26_600 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 18,144 in Rolldown / 26,674 in esbuild, plus 1%.
+    ceilings: { rolldown: 18_350, esbuild: 26_950 },
   },
   compare: {
     source: `import * as Expr from '@doeixd/metakit/expr'
@@ -1094,7 +1130,8 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
     // 23,201 / 31,755 on 2026-12-06, plus 2%: `7fea1e6fd`/`c2d62c205`/`45cc248f1` (`nodeText` held-value boundary and expr core fixes).
     // 26,134 / 34,775 on 2026-12-07, plus 2%: expr3 H1 (`a72d5d4d5`: `nodeText` Option canonical order & recursive equality).
     // 26,916 / 35,629 on 2026-12-11, plus 2%: the fold record `Node.key` reads (expression soundness round 4 H1, #756).
-    ceilings: { rolldown: 27_460, esbuild: 36_350 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 28,024 in Rolldown / 36,746 in esbuild, plus 1%.
+    ceilings: { rolldown: 28_350, esbuild: 37_150 },
   },
   step: {
     source: `import { Schema } from 'effect'
@@ -1416,7 +1453,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 39,878 / 51,095 on 2026-12-12, plus 2%: as `stepAlone`, the refusals of the step's whole check
     // (W12 item 66) without its `Written` stage (`writtenStage`), which a loaded step keeps none of.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 41,344 / 52,612, plus 1%.
-    ceilings: { rolldown: 41_800, esbuild: 53_150 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 43,591 in Rolldown / 54,942 in esbuild, plus 1%.
+    ceilings: { rolldown: 44_050, esbuild: 55_500 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -1459,7 +1497,8 @@ console.log(step(Increment, { count: 0 }, {}))`,
     // 38,316 / 49,466 on 2026-12-12, plus 2%: as `stepAlone`, the refusals of the step's whole check
     // (W12 item 66) without its `Written` stage (`writtenStage`), which a loaded step keeps none of.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 39,783 / 50,983, plus 1%.
-    ceilings: { rolldown: 40_200, esbuild: 51_500 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 42,029 in Rolldown / 53,318 in esbuild, plus 1%.
+    ceilings: { rolldown: 42_450, esbuild: 53_900 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
   // holds the printed step and the runtime functions it calls, and no Effect.
