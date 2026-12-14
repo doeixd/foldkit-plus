@@ -1167,6 +1167,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `branch` | const |
 | `concat` | const |
 | `contains` | const |
+| `copied` | const |
 | `count` | const |
 | `decoded` | const |
 | `eachGuard` | const |

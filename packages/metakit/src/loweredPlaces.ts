@@ -85,11 +85,13 @@ const checksAt = (
 const optionHeld = (
   checks: ReadonlyArray<PortableCheck>,
 ): ReadonlyArray<PortableCheck> | undefined => {
-  const held = filter(checks, check => check._tag === 'Option')
-  return held.length === 0
-    ? undefined
-    : flat(map(held, check => (check._tag === 'Option' ? check.value : undefined)))
+  const held = filter(checks, isOption)
+  return held.length === 0 ? undefined : flat(map(held, check => check.value))
 }
+
+const isOption = (
+  check: PortableCheck,
+): check is Extract<PortableCheck, { readonly _tag: 'Option' }> => check._tag === 'Option'
 
 /**
  * The value the owner `owners[index]` checks under `state`, read as a lifted
