@@ -1,0 +1,128 @@
+/**
+ * One typed, portable history representation (`@doeixd/metakit/history`) for
+ * authored tests, recorded runs, generated sequences, and prover witnesses.
+ *
+ * `History<M>` carries a module-private brand set only by in-process
+ * constructors (`author`, `recording`/`finish`, `witness`, `adopt`, `cut`).
+ * Decoding bytes through `decode` or `History.schema(machine)` yields
+ * `Decoded<M>`, which `verify` accepts and `replay`/`cut`/`adopt` refuse at
+ * compile time.
+ */
+export {
+  AdoptError,
+  Foreign,
+  FORMAT,
+  HISTORY_DOMAIN,
+  HistoryDecodeError,
+  HistoryEncodeError,
+  HistorySchemaError,
+  ReplayError,
+  RunFailed,
+  UnrecordableError,
+  WitnessError,
+  type AnyMachine,
+  type ArmOf,
+  type Authored,
+  type AuthoredCommand,
+  type AuthoredData,
+  type AuthoredEntry,
+  type CheckingStage,
+  type ClientArmOf,
+  type ClientTagOf,
+  type Command,
+  type Decoded,
+  type DecodeOptions,
+  type Difference,
+  type EmitOfMachine,
+  type ExactEntry,
+  type Expectation,
+  type ForeignService,
+  type Generated,
+  type GeneratedData,
+  type History,
+  type HistoryMode,
+  type MessageOfMachine,
+  type Outcome,
+  type Pins,
+  type PostPredicate,
+  type Prepared,
+  type RawCommand,
+  type Reached,
+  type Recorded,
+  type RecordedCommand,
+  type RecordedData,
+  type RecordedEntry,
+  type RejectedCommand,
+  type RejectedOutcome,
+  type RejectedWhy,
+  type Replayable,
+  type RunHistory,
+  type Runner,
+  type SentCommand,
+  type Skipped,
+  type StateOf,
+  type StatePredicate,
+  type StepAnswer,
+  type TagOf,
+  type TargetIdentity,
+  type TransitionsOf,
+  type Verification,
+  type VerificationIdentity,
+  type VerificationRun,
+  type Verified,
+  type VerifyBudget,
+  type Witness,
+  type WitnessClaim,
+  type WitnessData,
+} from './historyTypes.js'
+
+export {
+  equalWhyWire,
+  isStepOneRefusal,
+  matchesWhyPattern,
+  OriginWire,
+  originToWire,
+  RejectedWhyWire,
+  SegmentWire,
+  segmentsToWire,
+  stopStringPathAtRedacted,
+  stopWhyWire,
+  stopWirePlaceAtRedacted,
+  toRejectedWhy,
+  WhyWire,
+  whyToWire,
+  type WhyPattern,
+} from './historyWire.js'
+
+export { REDACTED_MARKER, WIRE_REDACTED_ID } from './historyRedact.js'
+
+export { decode, encode, encodeValue, hash } from './historyCodec.js'
+
+export { schema } from './historySchema.js'
+
+export {
+  adopt,
+  author,
+  Expect,
+  type AuthorBuilder,
+  type ExpectSpec,
+  type PostPredicateBuilder,
+  type StatePredicateBuilder,
+} from './historyAuthor.js'
+
+export { finish, record, recording, type Recording, type RecordStep } from './historyRecord.js'
+
+export { cut, replay } from './historyReplay.js'
+
+export {
+  foreignLayer,
+  fromHost,
+  runner,
+  type Host,
+  type HostAnswer,
+  type HostRequest,
+} from './historyRunner.js'
+
+export { verify } from './historyVerify.js'
+
+export { passed, projectBundleOutcome, witness, type ProverWitnessInput } from './historyWitness.js'

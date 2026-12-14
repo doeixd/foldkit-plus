@@ -1,0 +1,361 @@
+/**
+ * Reference runner (`History.runner`), foreign-service layer helper, and
+ * host-lifting adapter (`History.fromHost`).
+ *
+ * Foreign operations under `verify` come only from the `History.Foreign`
+ * service; without it, an arm calling a foreign operation fails `prepare` with
+ * `LowerUnsupportedError`.
+ */
+import { Effect, Layer, Option, Result, Schema, SchemaAST } from 'effect'
+import type { Digest } from './hash.js'
+import { dispatched, type MessageWhy } from './loweredStep.js'
+import { isClientArm } from './machineTypes.js'
+import type { ForeignImplementations } from './ops/eval.js'
+import { LowerUnsupportedError, refusal } from './passes/error.js'
+import { transitionFingerprint, transitionParts } from './transitionHash.js'
+import { step as runTransitionStep } from './transitionRun.js'
+import type { Transition } from './transitionShape.js'
+import { Why } from './transitionStep.js'
+import { collectRedactedPaths } from './historyFlow.js'
+import { buildHistoryValueCodec, escapeWireValue, unescapeWireValue } from './historyRedact.js'
+import { collectForeignOps } from './historyRecord.js'
+import {
+  Foreign,
+  RunFailed,
+  type AnyMachine,
+  type EmitOfMachine,
+  type ForeignService,
+  type HistoryMode,
+  type Prepared,
+  type RawCommand,
+  type Runner,
+  type SentCommand,
+  type StateOf,
+  type StepAnswer,
+  type TagOf,
+  type TargetIdentity,
+} from './historyTypes.js'
+import { stopWhyWire, WhyWire, whyToWire } from './historyWire.js'
+
+const REFERENCE_PASS = { id: 'reference', version: 1 } as const
+const HOST_PASS = { id: 'host', version: 1 } as const
+
+/** Create a `Layer` providing `History.Foreign` implementations and their optional stable identities. */
+export const foreignLayer = (
+  implementations: ForeignImplementations,
+  identities: Readonly<Record<string, Option.Option<string>>> = {},
+): Layer.Layer<Foreign> => Layer.succeed(Foreign, { implementations, identities })
+
+const messageRefusal = (why: MessageWhy): Why => {
+  switch (why._tag) {
+    case 'Supplied':
+      return Why.Supplied()
+    case 'Input':
+      return Why.Input()
+    case 'UnknownMessage':
+      return Why.UnknownMessage({ tag: why.tag })
+    case 'Unreadable':
+      return Why.Unreadable({ stage: why.stage, at: [], kind: why.kind })
+    default:
+      return why satisfies never
+  }
+}
+
+/**
+ * The reference runner: executes steps through MetaKit's own `Transition.step`
+ * at `full` fidelity, using only foreign implementations supplied by
+ * `History.Foreign`.
+ */
+export const runner: Runner<never> = {
+  name: 'reference',
+  fidelity: 'full',
+  target: Option.some({ id: 'metakit/reference', version: '1' }),
+  prepare: <M extends AnyMachine>(
+    machine: M,
+    arms: ReadonlyArray<TagOf<M>>,
+    mode: HistoryMode,
+  ): Effect.Effect<Prepared<M, never>, LowerUnsupportedError, never> =>
+    Effect.gen(function* () {
+      const foreignService = yield* Effect.serviceOption(Foreign)
+      const foreignImpls: ForeignImplementations | undefined = Option.match(foreignService, {
+        onNone: () => undefined,
+        onSome: svc => svc.implementations,
+      })
+
+      const hashes = new Map<TagOf<M>, Option.Option<Digest<'transition'>>>()
+      for (const tag of arms) {
+        const arm = machine.transitions[tag] as
+          | Transition<unknown, unknown, unknown, unknown>
+          | undefined
+        if (arm === undefined) continue
+        const requiredForeign = new Set<string>()
+        for (const part of transitionParts({ ...arm, ensures: Option.none() })) {
+          collectForeignOps(part.node, requiredForeign)
+        }
+        for (const opName of requiredForeign) {
+          if (foreignImpls === undefined || !Object.hasOwn(foreignImpls, opName)) {
+            return yield* refusal(
+              'reference',
+              REFERENCE_PASS,
+              `missing foreign implementation "${opName}"`,
+              {
+                at: [tag],
+              },
+            )
+          }
+        }
+        const hashed = yield* transitionFingerprint(arm).pipe(
+          Effect.map(Option.some),
+          Effect.catch(() => Effect.succeed(Option.none<Digest<'transition'>>())),
+        )
+        hashes.set(tag, hashed)
+      }
+
+      const clientOnly = mode === 'client'
+      const stateAst = machine.stateSchema.ast
+      const readerOpts = foreignImpls === undefined ? undefined : { foreign: foreignImpls }
+
+      const step = (
+        state: StateOf<M>,
+        command: SentCommand<M> | RawCommand,
+      ): Effect.Effect<StepAnswer<M>, RunFailed> =>
+        Effect.sync(() => {
+          const message =
+            command._tag === 'Sent' ? { _tag: command.arm, input: command.input } : command.message
+          const suppliedOpt =
+            command._tag === 'Sent'
+              ? { supplied: command.supplied, ...readerOpts }
+              : command.supplied === undefined
+                ? readerOpts
+                : { supplied: command.supplied, ...readerOpts }
+
+          const read = dispatched(
+            machine.transitions,
+            message as { readonly _tag: string; readonly input: unknown },
+            suppliedOpt,
+            arm => !clientOnly || isClientArm(arm),
+          )
+
+          if (!read.ok) {
+            const why = messageRefusal(read.why)
+            const wire = whyToWire(why, stateAst)
+            if (Result.isFailure(wire)) {
+              return Result.fail(new RunFailed({ reason: 'internal', at: wire.failure.at }))
+            }
+            return Result.succeed<StepAnswer<M>>({ _tag: 'Refused', why: wire.success })
+          }
+
+          const transition = read.arm as Transition<StateOf<M>, unknown, EmitOfMachine<M>, unknown>
+          const res = runTransitionStep(transition, state, read.input, read.supplied, readerOpts)
+          if (Result.isFailure(res)) {
+            const wire = whyToWire(res.failure.why, stateAst)
+            if (Result.isFailure(wire)) {
+              return Result.fail(new RunFailed({ reason: 'internal', at: wire.failure.at }))
+            }
+            return Result.succeed<StepAnswer<M>>({ _tag: 'Refused', why: wire.success })
+          }
+          return Result.succeed<StepAnswer<M>>({
+            _tag: 'Admitted',
+            next: res.success.state,
+            emitted: res.success.emitted,
+          })
+        }).pipe(Effect.flatMap(Effect.fromResult))
+
+      return { hashes, step }
+    }),
+}
+
+/** Wire request sent to a trusted in-domain host by `History.fromHost`. */
+export interface HostRequest {
+  readonly mode: HistoryMode
+  readonly state: unknown
+  readonly command:
+    | {
+        readonly _tag: 'Sent'
+        readonly arm: string
+        readonly input: unknown
+        readonly supplied: unknown
+      }
+    | { readonly _tag: 'Raw'; readonly message: unknown; readonly supplied?: unknown }
+}
+
+/** Wire answer returned by a host. */
+export type HostAnswer =
+  | { readonly _tag: 'Admitted'; readonly next: unknown; readonly emitted: ReadonlyArray<unknown> }
+  | { readonly _tag: 'Refused'; readonly why: unknown }
+  | { readonly _tag: 'Crashed' }
+
+/** An out-of-process runner inside the application's trust domain. */
+export interface Host {
+  readonly name: string
+  readonly fidelity: 'full' | 'state-only'
+  readonly target: Option.Option<TargetIdentity>
+  readonly run: (request: HostRequest) => Effect.Effect<HostAnswer, unknown>
+}
+
+const HostAnswerSchema = Schema.Union([
+  Schema.TaggedStruct('Admitted', {
+    next: Schema.Unknown,
+    emitted: Schema.Array(Schema.Unknown),
+  }),
+  Schema.TaggedStruct('Refused', {
+    why: WhyWire,
+  }),
+  Schema.TaggedStruct('Crashed', {}),
+]).pipe(Schema.toTaggedUnion('_tag'))
+
+/**
+ * Lift a trusted host into a `Runner`.
+ *
+ * Refuses any arm whose Schemas contain a redacted place (no secret is sent
+ * across the host boundary), writes requests through the rewritten redacting
+ * Schemas, decodes host answers strictly (`onExcessProperty: 'error'`,
+ * unescaped markers refused, places re-stopped at redacted ancestors), and
+ * maps `Crashed` or transport errors to `RunFailed` without copying text.
+ */
+export const fromHost = (host: Host): Runner<never> => ({
+  name: host.name,
+  fidelity: host.fidelity,
+  target: host.target,
+  prepare: <M extends AnyMachine>(
+    machine: M,
+    arms: ReadonlyArray<TagOf<M>>,
+    mode: HistoryMode,
+  ): Effect.Effect<Prepared<M, never>, LowerUnsupportedError, never> =>
+    Effect.gen(function* () {
+      const stateAst = SchemaAST.toType(machine.stateSchema.ast)
+      const stateRedacted = collectRedactedPaths(stateAst, ['state'])
+      const stateCodecRes = buildHistoryValueCodec(machine.stateSchema, 'state')
+      if (Result.isFailure(stateCodecRes)) {
+        return yield* refusal(host.name, HOST_PASS, stateCodecRes.failure.reason, {
+          at: stateCodecRes.failure.place,
+        })
+      }
+      const encodeState = Schema.encodeSync(stateCodecRes.success)
+      const decodeState = Schema.decodeUnknownSync(stateCodecRes.success)
+
+      const hashes = new Map<TagOf<M>, Option.Option<Digest<'transition'>>>()
+      const armEncoders = new Map<
+        string,
+        {
+          readonly encodeInput: (v: unknown) => unknown
+          readonly encodeSupplied: (v: unknown) => unknown
+        }
+      >()
+
+      for (const tag of arms) {
+        const arm = machine.transitions[tag] as
+          | Transition<unknown, unknown, unknown, unknown>
+          | undefined
+        if (arm === undefined) continue
+        const inputRedacted = Option.match(arm.inputSchema, {
+          onNone: (): ReadonlyArray<ReadonlyArray<string>> => [],
+          onSome: s => collectRedactedPaths(SchemaAST.toType(s.ast), ['input']),
+        })
+        const suppliedRedacted = Option.match(arm.suppliedSchema, {
+          onNone: (): ReadonlyArray<ReadonlyArray<string>> => [],
+          onSome: s => collectRedactedPaths(SchemaAST.toType(s.ast), ['supplied']),
+        })
+        if (stateRedacted.length > 0 || inputRedacted.length > 0 || suppliedRedacted.length > 0) {
+          return yield* refusal(host.name, HOST_PASS, 'arm touches a redacted schema place', {
+            at: [tag],
+          })
+        }
+        const hashed = yield* transitionFingerprint(arm).pipe(
+          Effect.map(Option.some),
+          Effect.catch(() => Effect.succeed(Option.none<Digest<'transition'>>())),
+        )
+        hashes.set(tag, hashed)
+
+        const inputCodec = Option.match(arm.inputSchema, {
+          onNone: () => (v: unknown) => v,
+          onSome: s => {
+            const built = buildHistoryValueCodec(s, `${tag}.input`)
+            return Result.isSuccess(built) ? Schema.encodeSync(built.success) : (v: unknown) => v
+          },
+        })
+        const suppliedCodec = Option.match(arm.suppliedSchema, {
+          onNone: () => (v: unknown) => v,
+          onSome: s => {
+            const built = buildHistoryValueCodec(s, `${tag}.supplied`)
+            return Result.isSuccess(built) ? Schema.encodeSync(built.success) : (v: unknown) => v
+          },
+        })
+        armEncoders.set(tag, { encodeInput: inputCodec, encodeSupplied: suppliedCodec })
+      }
+
+      const step = (
+        state: StateOf<M>,
+        command: SentCommand<M> | RawCommand,
+      ): Effect.Effect<StepAnswer<M>, RunFailed> =>
+        Effect.gen(function* () {
+          const stateWire = escapeWireValue(encodeState(state))
+          const cmdWire: HostRequest['command'] =
+            command._tag === 'Sent'
+              ? {
+                  _tag: 'Sent',
+                  arm: command.arm,
+                  input: escapeWireValue(
+                    (armEncoders.get(command.arm)?.encodeInput ?? ((v: unknown) => v))(
+                      command.input,
+                    ),
+                  ),
+                  supplied: escapeWireValue(
+                    (armEncoders.get(command.arm)?.encodeSupplied ?? ((v: unknown) => v))(
+                      command.supplied,
+                    ),
+                  ),
+                }
+              : {
+                  _tag: 'Raw',
+                  message: escapeWireValue(command.message),
+                  ...(command.supplied === undefined
+                    ? {}
+                    : { supplied: escapeWireValue(command.supplied) }),
+                }
+
+          const rawAnswer = yield* host
+            .run({ mode, state: stateWire, command: cmdWire })
+            .pipe(Effect.mapError(() => new RunFailed({ reason: 'crashed', at: [] })))
+
+          const parsed = yield* Schema.decodeUnknownEffect(HostAnswerSchema)(rawAnswer, {
+            onExcessProperty: 'error',
+          }).pipe(Effect.mapError(() => new RunFailed({ reason: 'invalid-answer', at: [] })))
+
+          if (parsed._tag === 'Crashed') {
+            return yield* new RunFailed({ reason: 'crashed', at: [] })
+          }
+          if (parsed._tag === 'Refused') {
+            return { _tag: 'Refused', why: stopWhyWire(parsed.why, stateAst) } as StepAnswer<M>
+          }
+
+          const unescapedNext = unescapeWireValue(parsed.next, stateAst)
+          if (Result.isFailure(unescapedNext)) {
+            return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
+          }
+          let nextState: StateOf<M>
+          try {
+            nextState = decodeState(unescapedNext.success, {
+              onExcessProperty: 'error',
+            }) as StateOf<M>
+          } catch {
+            return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
+          }
+
+          const emitted: Array<EmitOfMachine<M>> = []
+          for (const item of parsed.emitted) {
+            const unesc = unescapeWireValue(item)
+            if (Result.isFailure(unesc)) {
+              return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
+            }
+            emitted.push(unesc.success as EmitOfMachine<M>)
+          }
+
+          return { _tag: 'Admitted', next: nextState, emitted } as StepAnswer<M>
+        })
+
+      return { hashes, step }
+    }),
+})
+
+export type { ForeignService }
