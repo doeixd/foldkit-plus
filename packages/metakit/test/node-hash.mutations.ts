@@ -17,6 +17,28 @@ export default [
     tests,
   },
   {
+    name: 'visit skips the descent node bound (#743)',
+    edits: [
+      {
+        file: '../src/artifactTable.ts',
+        find: '        if (depth + 1 > limits.maxNodes) {',
+        replace: '        if (false && depth + 1 > limits.maxNodes) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'visit skips the descent depth bound (#743)',
+    edits: [
+      {
+        file: '../src/artifactTable.ts',
+        find: '        if (depth > limits.maxDepth) {',
+        replace: '        if (false && depth > limits.maxDepth) {',
+      },
+    ],
+    tests,
+  },
+  {
     name: "a bundle's fingerprint is not its root's hash",
     edits: [
       {

@@ -66,21 +66,23 @@ const unionOf = (sets: ReadonlyArray<ReadonlySet<Node.Binder>>): ReadonlySet<Nod
   return new Set(nonEmpty.flatMap(set => [...set]))
 }
 
-const freeBinders = (node: Node.Node): ReadonlySet<Node.Binder> => {
+/** Free binders of `node` once every child of `node` is already in `freeCache`. */
+const cacheFreeBinders = (node: Node.Node): ReadonlySet<Node.Binder> => {
   const known = freeCache.get(node)
   if (known !== undefined) return known
+  const of = (child: Node.Node) => freeCache.get(child) ?? none
   const free = Node.$match(node, {
     Lit: () => none,
     Opaque: () => none,
     Path: ({ bound }) => (bound === undefined ? none : new Set([bound])),
-    Call: ({ args }) => unionOf(args.map(freeBinders)),
-    If: ({ cond, then: t, otherwise }) => unionOf([cond, t, otherwise].map(freeBinders)),
+    Call: ({ args }) => unionOf(args.map(of)),
+    If: ({ cond, then: t, otherwise }) => unionOf([cond, t, otherwise].map(of)),
     Match: ({ on, cases, otherwise }) =>
-      unionOf([on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].map(freeBinders)),
+      unionOf([on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].map(of)),
     Rows: rows => {
-      const body = unionOf(Node.rowsBody(rows).map(freeBinders))
+      const body = unionOf(Node.rowsBody(rows).map(of))
       return unionOf([
-        freeBinders(Node.rowsSource(rows.over)),
+        of(Node.rowsSource(rows.over)),
         body.has(rows.binder) ? new Set([...body].filter(b => b !== rows.binder)) : body,
       ])
     },
@@ -90,8 +92,7 @@ const freeBinders = (node: Node.Node): ReadonlySet<Node.Binder> => {
 }
 
 /** What a node's encoding depends on besides the node: the distance to each fold it reads outside itself. */
-const scopeKey = (node: Node.Node, scope: ReadonlyArray<Node.Binder>): string => {
-  const free = freeBinders(node)
+const scopeKey = (free: ReadonlySet<Node.Binder>, scope: ReadonlyArray<Node.Binder>): string => {
   if (free.size === 0) return ''
   return [...free]
     .map(binder => scope.length - 1 - scope.lastIndexOf(binder))
@@ -166,28 +167,46 @@ export const tableWith = (
     const visit = (
       node: Node.Node,
       scope: ReadonlyArray<Node.Binder>,
+      depth: number,
     ): Effect.Effect<number, EncodeError> =>
       Effect.suspend(() => {
-        const key = scopeKey(node, scope)
-        let seen = memo.get(node)
-        if (seen === undefined) memo.set(node, (seen = new Map()))
-        const known = seen.get(key)
-        if (known !== undefined) return Effect.succeed(known)
-        const at = seen
-        return describe(node, scope).pipe(
+        if (depth + 1 > limits.maxNodes) {
+          return Effect.fail(
+            new ArtifactLimitError({ kind: 'nodes', limit: limits.maxNodes, actual: depth + 1 }),
+          )
+        }
+        if (depth > limits.maxDepth) {
+          return Effect.fail(
+            new ArtifactLimitError({ kind: 'depth', limit: limits.maxDepth, actual: depth }),
+          )
+        }
+        const seen = memo.get(node)
+        if (seen !== undefined) {
+          const known = seen.get(scopeKey(freeCache.get(node)!, scope))
+          if (known !== undefined) return Effect.succeed(known)
+        }
+        return describe(node, scope, depth).pipe(
           Effect.flatMap(add),
-          Effect.tap(index => Effect.sync(() => at.set(key, index))),
+          Effect.tap(index =>
+            Effect.sync(() => {
+              const key = scopeKey(cacheFreeBinders(node), scope)
+              let at = memo.get(node)
+              if (at === undefined) memo.set(node, (at = new Map()))
+              at.set(key, index)
+            }),
+          ),
         )
       })
 
     const describe = (
       node: Node.Node,
       scope: ReadonlyArray<Node.Binder>,
+      depth: number,
     ): Effect.Effect<Described, EncodeError> =>
       Effect.gen(function* () {
         const kids: Array<number> = []
         const child = (of: Node.Node, within: ReadonlyArray<Node.Binder> = scope) =>
-          Effect.map(visit(of, within), index => {
+          Effect.map(visit(of, within, depth + 1), index => {
             kids.push(index)
             return index
           })
@@ -338,7 +357,7 @@ export const tableWith = (
       })
 
     return Effect.map(
-      Effect.forEach(roots, root => visit(root, [])),
+      Effect.forEach(roots, root => visit(root, [], 0)),
       (indices): NodeTable => ({ entries, hashes, roots: indices }),
     )
   })

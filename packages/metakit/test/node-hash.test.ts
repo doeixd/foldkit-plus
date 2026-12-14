@@ -12,6 +12,7 @@ import { wrap } from '../src/build.js'
 import * as Fn from '../src/fn.js'
 import * as Language from '../src/language.js'
 import * as Node from '../src/node.js'
+import { anyFold } from '../src/ops/folds.js'
 import * as Path from '../src/path.js'
 import { generate } from './support/generate.js'
 import { canonicalText, rootHash } from './support/nodeHash.js'
@@ -133,6 +134,18 @@ describe('identity is of the encoding (row 124 terms)', () => {
 })
 
 describe('a term past the bound', () => {
+  const trackNodes = () => {
+    const touched = new Set<Node.Node>()
+    const spy = <N extends Node.Node>(node: N): N =>
+      new Proxy(node, {
+        get(target, prop, receiver) {
+          touched.add(target)
+          return Reflect.get(target, prop, receiver)
+        },
+      })
+    return { touched, spy }
+  }
+
   it('is refused before the rest of it is walked: 2^40 tree nodes in milliseconds', async () => {
     let term: Expression<Path.EnvOf<typeof Env>, number> = Path.forSchema(Schema.Struct(Env)).a
     for (let i = 0; i < 40; i++) term = Num.add(term, term)
@@ -145,6 +158,108 @@ describe('a term past the bound', () => {
       actual: 21,
     })
     expect(performance.now() - started).toBeLessThan(250)
+  })
+
+  it('refuses a wide tree without walking past the node bound (#743)', async () => {
+    const { touched, spy } = trackNodes()
+    let next = 0
+    const build = (level: number): Node.Node =>
+      level === 0
+        ? spy(Node.Lit({ value: next++ }))
+        : spy(Node.Call({ op: Num.addOp, args: [build(level - 1), build(level - 1)] }))
+    // 2^12 - 1 = 4,095 distinct nodes at depth 11 (within maxDepth: 64).
+    const root = build(11)
+    const refused = await run(
+      Effect.flip(Artifact.fingerprint(wrap<never, number>(root), { limits: { maxNodes: 20 } })),
+    )
+    expect(refused).toMatchObject({
+      _tag: 'ArtifactLimitError',
+      kind: 'nodes',
+      limit: 20,
+      actual: 21,
+    })
+    expect(touched.size).toBeLessThanOrEqual(40)
+  })
+
+  it('refuses a deep chain on descent before walking to its leaves (#743)', async () => {
+    const buildChain = (length: number) => {
+      const { touched, spy } = trackNodes()
+      let current: Node.Node = spy(Node.Lit({ value: 0 }))
+      for (let i = 1; i < length; i++) {
+        current = spy(Node.Call({ op: Num.addOp, args: [current, spy(Node.Lit({ value: i }))] }))
+      }
+      return { root: current, touched }
+    }
+
+    const byNodes = buildChain(2_000)
+    expect(
+      await run(
+        Effect.flip(
+          Artifact.fingerprint(wrap<never, number>(byNodes.root), {
+            limits: { maxNodes: 20, maxDepth: 5_000 },
+          }),
+        ),
+      ),
+    ).toMatchObject({
+      _tag: 'ArtifactLimitError',
+      kind: 'nodes',
+      limit: 20,
+      actual: 21,
+    })
+    expect(byNodes.touched.size).toBeLessThanOrEqual(25)
+
+    const byDepth = buildChain(2_000)
+    expect(
+      await run(Effect.flip(Artifact.fingerprint(wrap<never, number>(byDepth.root)))),
+    ).toMatchObject({
+      _tag: 'ArtifactLimitError',
+      kind: 'depth',
+      limit: 64,
+      actual: 65,
+    })
+    expect(byDepth.touched.size).toBeLessThanOrEqual(70)
+  })
+
+  it('refuses a wide fold body without pre-walking for free binders (#743)', async () => {
+    const { touched, spy } = trackNodes()
+    const binder = Node.binder()
+    let next = 0
+    const build = (level: number): Node.Node =>
+      level === 0
+        ? spy(
+            Node.Call({
+              op: Num.addOp,
+              args: [
+                spy(
+                  Node.Path({ segments: ['q'], bound: binder, ast: Option.some(Schema.Int.ast) }),
+                ),
+                spy(Node.Lit({ value: next++ })),
+              ],
+            }),
+          )
+        : spy(Node.Call({ op: Num.addOp, args: [build(level - 1), build(level - 1)] }))
+    const rows = Node.Rows({
+      fold: anyFold,
+      over: Node.RowsOver.List({
+        list: Node.Path({ segments: ['xs'], ast: Option.none() }),
+      }),
+      where: Option.some(build(10)),
+      value: Option.none(),
+      set: [],
+      binder,
+    })
+    expect(
+      await run(
+        Effect.flip(Artifact.fingerprint(wrap<never, boolean>(rows), { limits: { maxNodes: 20 } })),
+      ),
+    ).toMatchObject({
+      _tag: 'ArtifactLimitError',
+      kind: 'nodes',
+      limit: 20,
+      actual: 21,
+    })
+    // 2^11 - 1 internal nodes + 2^10 leaf triples > 4,000 distinct nodes; only a few dozen are touched.
+    expect(touched.size).toBeLessThanOrEqual(50)
   })
 
   it('writes each entry as canonical JSON, children by index', async () => {
