@@ -2,6 +2,8 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 61". The workstream's needs and its closing done-when are in its index.
 
+Latest status: see the note of 2026-12-13, parts a, b, d below.
+
 **Status (2026-12-11).** Not started. Added from `#749` by row 204 ([the review](../../probes/fable-rfc-754-749-2026-12-11.md), which probed the cases below with a scratch type test under `pnpm typecheck:fast`). Probed: a family as a plain function and a consumer over two implementations pass with no annotation; a factory that moves a generic value and places a concrete machine passes; an operator on a generically typed path in a generic body, and a factory generic in the Schema itself (`P extends Schema.Top`), do not type-check.
 
 **Status (2026-12-13).** Still not started. Changed by the second review of `#749` ([report](../../probes/review-rfc-749-2026-12-13.md); rows 236 and 238): part (e) is added and comes first, parts (a), (b) and (d) are reworded to wait on it, part (c)'s example becomes two representations with a correspondence, and part (f) is added. Probed on a model of the types: with `Read` and the accessor's fields written distributively, a factory with `A extends number` computes on its parameter and one with `Row extends { qty: number }` reaches `qty`; against the source, a parameter held inside `Schema.Array(row)` keeps the struct's fields.
