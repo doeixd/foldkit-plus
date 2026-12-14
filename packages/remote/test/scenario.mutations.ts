@@ -64,8 +64,8 @@ export default [
     edits: [
       {
         file: scenario,
-        find: '          !wrong.some(({ backend }) => backend === runner.name),',
-        replace: '          true,',
+        find: '!wrong.some(({ backend }) => backend === runner.name),',
+        replace: 'true,',
       },
     ],
     tests,
@@ -97,7 +97,7 @@ export default [
     edits: [
       {
         file: scenario,
-        find: '          steps.some(({ backend }) => backend === runner.name) &&\n',
+        find: 'steps.some(({ backend }) => backend === runner.name) &&\n',
         replace: '',
       },
     ],

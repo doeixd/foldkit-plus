@@ -237,80 +237,79 @@ export const remote = <AppModel, Principal>(
   options: RemoteRunnerOptions<AppModel, Principal>,
 ): ScenarioRunner<Principal> => ({
   name: 'remote',
-  run: scenario =>
-    Effect.gen(function* () {
-      const [mutation, input] = scenario.when
-      const id = target(scenario)
-      const entities = [...new Set(scenario.given.map(({ entity }) => entity))]
-      const holds = entities.map(entity => ({
-        entity,
-        ids: scenario.given
-          .filter(each => each.entity === entity)
-          .map(({ row }) => String(row['id'])),
-      }))
-      // Nobody it refuses may read the row, and the client cannot know who asks, so the
-      // prediction is compared only for a write the principal may make.
-      const readable = Match.valueTags(scenario.expect, {
-        Accepted: () => true,
-        Refused: () => true,
-        Forbidden: () => false,
-        Unauthenticated: () => false,
-      })
-      const report = readable
-        ? yield* Law.check(options.data, {
-            model: options.model,
-            holds,
-            mutation,
-            input,
-            now: scenario.now,
-          }).pipe(Effect.provide(options.backend(scenario.given, scenario.principal)))
-        : undefined
-      const served = Effect.gen(function* () {
-        const client = yield* RemoteClient
-        const decision = yield* decisionOf(
+  run: Effect.fn('Scenario.remote')(function* (scenario: WriteScenario<Principal>) {
+    const [mutation, input] = scenario.when
+    const id = target(scenario)
+    const entities = [...new Set(scenario.given.map(({ entity }) => entity))]
+    const holds = entities.map(entity => ({
+      entity,
+      ids: scenario.given
+        .filter(each => each.entity === entity)
+        .map(({ row }) => String(row['id'])),
+    }))
+    // Nobody it refuses may read the row, and the client cannot know who asks, so the
+    // prediction is compared only for a write the principal may make.
+    const readable = Match.valueTags(scenario.expect, {
+      Accepted: () => true,
+      Refused: () => true,
+      Forbidden: () => false,
+      Unauthenticated: () => false,
+    })
+    const report = readable
+      ? yield* Law.check(options.data, {
+          model: options.model,
+          holds,
           mutation,
-          client.mutate({
-            requestId: scenario.operation,
-            operation: scenario.operation,
-            mutation: mutation.name,
-            input: encodedInput(scenario),
-            now: scenario.now,
-          }),
-        )
-        const wanted = expectedRow(scenario)
-        const entity = mutation.write.input.entity.name
-        const read = yield* client.read({
-          version: REMOTE_PROTOCOL_VERSION,
-          requests: [{ entity, id, fields: Object.keys(wanted) }],
-        })
-        const held = read.entities.find(each => each.entity === entity && each.id === id)
-        return { decision, wanted, held: (held?.values ?? {}) as Row }
-      })
-      const after = yield* served.pipe(
-        Effect.provide(options.backend(scenario.given, scenario.principal)),
+          input,
+          now: scenario.now,
+        }).pipe(Effect.provide(options.backend(scenario.given, scenario.principal)))
+      : undefined
+    const served = Effect.gen(function* () {
+      const client = yield* RemoteClient
+      const decision = yield* decisionOf(
+        mutation,
+        client.mutate({
+          requestId: scenario.operation,
+          operation: scenario.operation,
+          mutation: mutation.name,
+          input: encodedInput(scenario),
+          now: scenario.now,
+        }),
       )
-      return [
-        ...(report === undefined
-          ? []
-          : [{ backend: 'remote', step: 'law', expected: [], actual: report.disagreed }]),
-        {
-          backend: 'remote',
-          step: 'decision',
-          expected: expectedDecision(scenario),
-          actual: after.decision,
-        },
-        ...(readable
-          ? [
-              {
-                backend: 'remote',
-                step: 'row',
-                expected: after.wanted,
-                actual: pick(after.held, after.wanted),
-              },
-            ]
-          : []),
-      ]
-    }),
+      const wanted = expectedRow(scenario)
+      const entity = mutation.write.input.entity.name
+      const read = yield* client.read({
+        version: REMOTE_PROTOCOL_VERSION,
+        requests: [{ entity, id, fields: Object.keys(wanted) }],
+      })
+      const held = read.entities.find(each => each.entity === entity && each.id === id)
+      return { decision, wanted, held: (held?.values ?? {}) as Row }
+    })
+    const after = yield* served.pipe(
+      Effect.provide(options.backend(scenario.given, scenario.principal)),
+    )
+    return [
+      ...(report === undefined
+        ? []
+        : [{ backend: 'remote', step: 'law', expected: [], actual: report.disagreed }]),
+      {
+        backend: 'remote',
+        step: 'decision',
+        expected: expectedDecision(scenario),
+        actual: after.decision,
+      },
+      ...(readable
+        ? [
+            {
+              backend: 'remote',
+              step: 'row',
+              expected: after.wanted,
+              actual: pick(after.held, after.wanted),
+            },
+          ]
+        : []),
+    ]
+  }),
 })
 
 /** The invariants a write could break: each pair of its name whose invariant reads a member it writes. */
@@ -397,35 +396,41 @@ export const run = <Principal>(
   options: { readonly report?: LawsReport | undefined } = {},
 ): Effect.Effect<ScenarioResult, unknown, never> => {
   if (options.report !== undefined) checkAgainst(scenario, options.report)
-  return Effect.gen(function* () {
-    const steps = (yield* Effect.forEach(runners, runner => runner.run(scenario))).flat()
-    const wrong = mismatches(steps)
-    const [mutation] = scenario.when
-    const laws =
-      options.report === undefined || !lands(scenario.expect)
-        ? []
-        : lawsOf(options.report, mutation.name)
-    const evidence = runners
-      .filter(
-        runner =>
-          steps.some(({ backend }) => backend === runner.name) &&
-          !wrong.some(({ backend }) => backend === runner.name),
-      )
-      .flatMap(runner =>
-        laws.map(law =>
-          issuer.issue(
-            Evidence.Scenario({
-              transition: `write:${mutation.name}`,
-              law,
-              name: scenario.name,
-              runner: runner.name,
-            }),
-          ),
-        ),
-      )
-    return { steps, mismatches: wrong, evidence }
-  })
+  return runChecked(scenario, runners, options)
 }
+
+const runChecked = /* @__PURE__ */ Effect.fn('Scenario.run')(function* <Principal>(
+  scenario: WriteScenario<Principal>,
+  runners: ReadonlyArray<ScenarioRunner<Principal>>,
+  options: { readonly report?: LawsReport | undefined },
+) {
+  const steps = (yield* Effect.forEach(runners, runner => runner.run(scenario))).flat()
+  const wrong = mismatches(steps)
+  const [mutation] = scenario.when
+  const laws =
+    options.report === undefined || !lands(scenario.expect)
+      ? []
+      : lawsOf(options.report, mutation.name)
+  const evidence = runners
+    .filter(
+      runner =>
+        steps.some(({ backend }) => backend === runner.name) &&
+        !wrong.some(({ backend }) => backend === runner.name),
+    )
+    .flatMap(runner =>
+      laws.map(law =>
+        issuer.issue(
+          Evidence.Scenario({
+            transition: `write:${mutation.name}`,
+            law,
+            name: scenario.name,
+            runner: runner.name,
+          }),
+        ),
+      ),
+    )
+  return { steps, mismatches: wrong, evidence }
+})
 
 /** A state the report's arrow or pair needs a row in, and none of `starts` is. */
 const noStart = (what: string): never => {
