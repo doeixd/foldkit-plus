@@ -120,6 +120,31 @@ describe('sessions', () => {
     expect(first).not.toBe(second)
   })
 
+  it.each([
+    ['all-zero bytes', new Uint8Array(24), '0'.repeat(48)],
+    [
+      'bytes below 0x10 and at or above 0x80',
+      new Uint8Array([
+        0x00, 0x01, 0x09, 0x0a, 0x0f, 0x10, 0x7f, 0x80, 0x81, 0x90, 0x9f, 0xa0, 0xaf, 0xb0, 0xbf,
+        0xc0, 0xcf, 0xd0, 0xdf, 0xe0, 0xef, 0xf0, 0xfe, 0xff,
+      ]),
+      '0001090a0f107f8081909fa0afb0bfc0cfd0dfe0eff0feff',
+    ],
+    ['all-0xff bytes', new Uint8Array(24).fill(0xff), 'f'.repeat(48)],
+  ])('encodes the minted session id as lowercase hex for %s', async (_, sample, expected) => {
+    const spy = vi.spyOn(crypto, 'getRandomValues').mockImplementation(target => {
+      new Uint8Array(target.buffer, target.byteOffset, target.byteLength).set(sample)
+      return target
+    })
+    try {
+      const server = makeServer()
+      const id = sessionOf(await server.handle(post(initialize)))
+      expect(id).toBe(expected)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('answers a request carrying its session id', async () => {
     const server = makeServer()
     const id = sessionOf(await server.handle(post(initialize)))

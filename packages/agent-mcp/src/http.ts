@@ -1,4 +1,5 @@
 import { Effect, Result } from 'effect'
+import { Hex } from 'effect/encoding'
 import type { Agent } from 'foldkit-agent'
 import type { ReportDiagnostic } from 'foldkit-surface'
 import { authenticateDefect, reportTo, transportEndDefect } from './diagnostics.js'
@@ -162,7 +163,7 @@ const empty = (status: number, headers: Record<string, string> = {}): HttpRespon
 const newSessionId = (): string => {
   const bytes = new Uint8Array(24)
   crypto.getRandomValues(bytes)
-  return [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  return Hex.encode(bytes)
 }
 
 /** The media type alone, with any parameters (`; charset=utf-8`, `; q=0.9`) dropped. */
