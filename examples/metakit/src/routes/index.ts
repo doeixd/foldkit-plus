@@ -73,7 +73,40 @@ export interface Route<S extends Schema.Codec<unknown, unknown> = Schema.Codec<u
   readonly many: ReadonlyArray<string>
 }
 
+const wellFormed = (text: string): boolean => {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1)
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return false
+      i += 1
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return false
+    }
+  }
+  return true
+}
+
 const unwritable = (text: string) => text === '' || text === '.' || text === '..'
+
+const hasNul = (text: string): boolean => text.includes(String.fromCharCode(0))
+
+/** Text a URL and a MetaKit operation can carry in a search value: well-formed Unicode with no lone surrogate or NUL. */
+export const UrlText = Schema.String.check(
+  Schema.makeFilter(text => wellFormed(text) && !hasNul(text), {
+    identifier: 'UrlText',
+    description: 'portable text with no lone surrogate or NUL',
+  }),
+)
+
+/** Text a URL can carry as a path segment: well-formed Unicode and not empty, "." or "..". */
+export const SegmentText = UrlText.check(
+  Schema.isMinLength(1),
+  Schema.makeFilter(text => !unwritable(text), {
+    identifier: 'SegmentText',
+    description: 'a path segment (not empty, "." or "..")',
+  }),
+)
 
 const fixedTexts = (segments: ReadonlyArray<Segment>) =>
   segments.filter(Segment.$is('Literal')).map(s => s.text)
@@ -197,6 +230,7 @@ export const routes = <const R extends readonly [Route, ...ReadonlyArray<Route>]
   const members: Array<R[number]['schema']> = []
   for (const route of list) members.push(route.schema)
   const schema = Schema.Union(members)
+  const valueSchema = Schema.toType(schema)
 
   /** The decoded fields a route reads from one URL, or why this URL is not its. */
   const given = (route: Route, parts: Parts): Result.Result<Record<string, unknown>, string> => {
@@ -298,5 +332,5 @@ export const routes = <const R extends readonly [Route, ...ReadonlyArray<Route>]
       return `/${pieces.join('/')}${pairs.length > 0 ? `?${pairs.join('&')}` : ''}`
     })
 
-  return { schema, parse, print, list }
+  return { schema, valueSchema, parse, print, list }
 }

@@ -19,12 +19,12 @@ export const User = Route.make('User', {
 export const Search = Route.make('Search', {
   params: {},
   path: ['search'],
-  one: { q: Schema.String, page: Id },
-  many: { tag: Schema.String },
+  one: { q: Route.UrlText, page: Id },
+  many: { tag: Route.UrlText },
 })
 
-const owner = Route.param(Schema.String)
-const name = Route.param(Schema.String)
+const owner = Route.param(Route.SegmentText)
+const name = Route.param(Route.SegmentText)
 export const File = Route.make('File', {
   params: { owner, name },
   path: ['files', owner, name],
@@ -34,16 +34,29 @@ export const File = Route.make('File', {
 
 export const App = Route.routes([Home, User, Search, File])
 
-/**
- * What an Operation can take is numbers, booleans and text, so a route value
- * is not an argument. The text piece of the printer is: percent-encoding one
- * segment, refused for a lone surrogate.
- */
+/** Percent-encoding one URL segment, refused for a lone surrogate. */
 export const escape = Operation.define({
   id: 'route.escape',
   version: 1,
   args: [Schema.String],
   returns: Schema.String,
+})
+
+/** Print a route value as its canonical URL. */
+export const print = Operation.define({
+  id: 'route.print',
+  version: 1,
+  args: [App.valueSchema],
+  returns: Schema.String,
+})
+
+/** Parse a URL back into a route value, undoing `print` on every value a URL can carry. */
+export const parse = Operation.define({
+  id: 'route.parse',
+  version: 1,
+  args: [Schema.String],
+  returns: App.valueSchema,
+  claims: { retraction: { of: print } },
 })
 
 export const js = Operation.implementations(
@@ -52,5 +65,15 @@ export const js = Operation.implementations(
     const escaped = Route.escapeText(text)
     if (Result.isFailure(escaped)) throw escaped.failure
     return escaped.success
+  }),
+  Operation.implement(print, value => {
+    const printed = App.print(value)
+    if (Result.isFailure(printed)) throw printed.failure
+    return printed.success
+  }),
+  Operation.implement(parse, url => {
+    const found = App.parse(url)
+    if (Result.isFailure(found)) throw found.failure
+    return found.success
   }),
 )

@@ -111,6 +111,61 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'parse drops its retraction claim on print',
+    edits: [
+      {
+        file: '../src/routes/app.ts',
+        find: 'claims: { retraction: { of: print } },',
+        replace: 'claims: {},',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'UrlText admits a lone surrogate',
+    edits: [
+      {
+        file: '../src/routes/index.ts',
+        find: 'Schema.makeFilter(text => wellFormed(text) && !hasNul(text), {',
+        replace: 'Schema.makeFilter(text => !hasNul(text), {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'UrlText admits a NUL character',
+    edits: [
+      {
+        file: '../src/routes/index.ts',
+        find: 'Schema.makeFilter(text => wellFormed(text) && !hasNul(text), {',
+        replace: 'Schema.makeFilter(text => wellFormed(text), {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'wellFormed refuses a valid surrogate pair',
+    edits: [
+      {
+        file: '../src/routes/index.ts',
+        find: 'if (!(next >= 0xdc00 && next <= 0xdfff)) return false',
+        replace: 'return false',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'SegmentText admits dot segments',
+    edits: [
+      {
+        file: '../src/routes/index.ts',
+        find: 'Schema.makeFilter(text => !unwritable(text), {',
+        replace: 'Schema.makeFilter(() => true, {',
+      },
+    ],
+    tests,
+  },
 ] satisfies ReadonlyArray<{
   readonly name: string
   readonly edits: ReadonlyArray<{

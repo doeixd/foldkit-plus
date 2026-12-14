@@ -1,12 +1,12 @@
 /**
  * The typed route language (W5 step 2): a union of routes with Schemas for
  * path parameters and search, one parser and one printer, held to agree by
- * two laws over generated values and URLs.
+ * two laws:
  *
- * - `parse(print(r))` is `r` for every route value the Schemas admit and the
- *   printer accepts. The printer refuses the values whose parameter text is
- *   empty, "." or ".." (no URL carries it as a segment) or holds a lone
- *   surrogate (it has no percent-encoding), and no others.
+ * - `parse(print(r))` is `r` for every route value a URL can carry, stated as
+ *   `retraction: { of: print }` on the `parse` Operation and checked by
+ *   `Conformance.checkOperation` over `App.valueSchema` (`Route.SegmentText`
+ *   for path parameters, `Route.UrlText` for search values).
  * - `print(parse(u))` is the URL's canonical form for every URL the parser
  *   accepts, and the canonical form is a fixed point of both.
  */
@@ -17,7 +17,7 @@ import { generator } from '@doeixd/metakit/temporal'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Route from '../src/routes/index.js'
-import { App, File, Home, Search, User, escape, js } from '../src/routes/app.js'
+import { App, File, Home, Search, User, escape, js, parse, print } from '../src/routes/app.js'
 
 type Value = typeof App.schema.Type
 
@@ -55,6 +55,12 @@ describe('the printer and the parser, by hand', () => {
   it.each(table)('prints %j as %s and reads it back', (value, text) => {
     expect(url(value)).toBe(text)
     expect(parsed(text)).toEqual(value)
+  })
+
+  it('admits a valid surrogate pair in path and search text', () => {
+    const file = File.schema.make({ owner: 'a/b', name: '😀' })
+    expect(url(file)).toBe('/files/a%2Fb/%F0%9F%98%80')
+    expect(parsed('/files/a%2Fb/%F0%9F%98%80')).toEqual(file)
   })
 
   // Each row: what is written, what it canonically is.
@@ -138,17 +144,37 @@ describe('what the parser refuses, and why', () => {
 })
 
 describe('what the printer refuses', () => {
+  const rawOwner = Route.param(Schema.String)
+  const rawFile = Route.make('RawFile', {
+    params: { owner: rawOwner },
+    path: ['raw', rawOwner],
+    one: { q: Schema.String },
+    many: {},
+  })
+  const rawApp = Route.routes([rawFile])
+
   it.each(['', '.', '..'])('the parameter %j, which a URL cannot carry as a segment', owner => {
-    const printed = App.print(File.schema.make({ owner, name: 'x' }))
+    expect(() => File.schema.make({ owner, name: 'x' })).toThrow()
+    expect(Result.isFailure(App.print({ _tag: 'File', owner, name: 'x' }))).toBe(true)
+    const printed = rawApp.print(rawFile.schema.make({ owner, q: Option.none() }))
     expect(Result.isFailure(printed) && printed.failure.reason).toMatch(/"owner" is empty/)
   })
 
-  it('a lone surrogate, which has no percent-encoding', () => {
-    const printed = App.print(File.schema.make({ owner: '\uD800', name: 'x' }))
+  it('a lone surrogate or NUL, which a URL or MetaKit operation cannot carry', () => {
+    const high = String.fromCharCode(0xd800)
+    const low = String.fromCharCode(0xdc00)
+    const nul = String.fromCharCode(0)
+    expect(() => File.schema.make({ owner: high, name: 'x' })).toThrow()
+    expect(() => File.schema.make({ owner: nul, name: 'x' })).toThrow()
+    expect(() =>
+      Search.schema.make({ q: Option.some(low), page: Option.none(), tag: [] }),
+    ).toThrow()
+    expect(() =>
+      Search.schema.make({ q: Option.some(nul), page: Option.none(), tag: [] }),
+    ).toThrow()
+    const printed = rawApp.print(rawFile.schema.make({ owner: high, q: Option.none() }))
     expect(Result.isFailure(printed) && printed.failure.reason).toMatch(/lone surrogate/)
-    const inSearch = App.print(
-      Search.schema.make({ q: Option.some('\uDC00'), page: Option.none(), tag: [] }),
-    )
+    const inSearch = rawApp.print(rawFile.schema.make({ owner: 'a', q: Option.some(low) }))
     expect(Result.isFailure(inSearch)).toBe(true)
   })
 
@@ -244,87 +270,10 @@ describe('what a definition refuses before any URL is read', () => {
   })
 })
 
-// A seeded walk: the same seed draws the same values everywhere.
-const awkward = [
-  '',
-  ' ',
-  'a b',
-  'a/b',
-  '%',
-  '%41',
-  '%2F',
-  '+',
-  'a+b',
-  '?',
-  '&',
-  '=',
-  '#',
-  'x=1&y=2',
-  '..',
-  '.',
-  '~',
-  'ünï',
-  '日本',
-  '😀',
-  '\u0000',
-  '\n',
-  'é',
-  'é',
-]
-const alphabet = [...'abcXYZ019 -._~/?&=#%+é日😀']
-
-describe('the laws, over generated values and URLs', () => {
+// A seeded walk: the same seed draws the same URLs everywhere.
+describe('the canonical URL law, over generated URLs', () => {
   const pick = <A>(next: () => number, from: ReadonlyArray<A>): A =>
     from[Math.floor(next() * from.length)]!
-  const text = (next: () => number): string =>
-    next() < 0.5
-      ? pick(next, awkward)
-      : Array.from({ length: Math.floor(next() * 6) }, () => pick(next, alphabet)).join('')
-  const some = <A>(next: () => number, make: () => A): Option.Option<A> =>
-    next() < 0.5 ? Option.none() : Option.some(make())
-
-  const valueOf = (next: () => number): Value => {
-    const route = Math.floor(next() * 4)
-    if (route === 0) return Home.schema.make({})
-    if (route === 1) {
-      return User.schema.make({
-        id: 1 + Math.floor(next() * 2 ** 31),
-        tab: some(next, () => pick(next, ['posts', 'likes'] as const)),
-      })
-    }
-    if (route === 2) {
-      return Search.schema.make({
-        q: some(next, () => text(next)),
-        page: some(next, () => 1 + Math.floor(next() * 1000)),
-        tag: Array.from({ length: Math.floor(next() * 4) }, () => text(next)),
-      })
-    }
-    return File.schema.make({ owner: text(next), name: text(next) })
-  }
-
-  it('parse(print(r)) is r, and print refuses exactly the parameter no URL carries', () => {
-    const next = generator(2026)
-    let printable = 0
-    let refused = 0
-    for (let i = 0; i < 4000; i++) {
-      const value = valueOf(next)
-      const printed = App.print(value)
-      const unwritable = (text: string) => text === '' || text === '.' || text === '..'
-      const refusedValue =
-        value._tag === 'File' && (unwritable(value.owner) || unwritable(value.name))
-      expect(Result.isFailure(printed), JSON.stringify(value)).toBe(refusedValue)
-      if (Result.isFailure(printed)) {
-        refused += 1
-        continue
-      }
-      printable += 1
-      const back = App.parse(printed.success)
-      expect(Result.isSuccess(back), printed.success).toBe(true)
-      expect(Result.isSuccess(back) && back.success, printed.success).toEqual(value)
-    }
-    expect(printable).toBeGreaterThan(3000)
-    expect(refused).toBeGreaterThan(20)
-  })
 
   const pathPieces = [
     'users',
@@ -442,9 +391,37 @@ describe('what the language shares with MetaKit, and what it could not', () => {
     ).toThrow(/an operation takes and gives numbers, booleans, text, structs, or tagged unions/)
   })
 
-  it('checkOperation has nothing to check: no claim says parse undoes print', () => {
-    const report = Conformance.checkOperation(escape, js)
-    expect(report.failures).toEqual([])
-    expect(report.discharges).toEqual([])
+  it('checkOperation checks parse as a retraction of print over App.valueSchema', () => {
+    expect(Operation.validate(print)).toBe(print)
+    expect(Operation.validate(parse)).toBe(parse)
+    expect(Conformance.lawObligations([parse], [js]).map(o => o.name)).toEqual([
+      'law:route.parse@1/retraction/js',
+    ])
+    for (const seed of [1, 2, 3]) {
+      const report = Conformance.checkOperation(parse, js, { seed })
+      expect(report.failures).toEqual([])
+      expect(report.ok).toBe(true)
+      const discharge = report.discharges.find(
+        d => d.obligation === 'law:route.parse@1/retraction/js',
+      )
+      expect(discharge?.result._tag).toBe('Held')
+      expect(discharge?.result._tag === 'Held' && discharge.result.runs).toBeGreaterThanOrEqual(100)
+    }
+    const broken = Operation.implementations(
+      'broken',
+      Operation.implement(print, value => {
+        const printed = App.print(value)
+        if (Result.isFailure(printed)) throw printed.failure
+        return printed.success
+      }),
+      Operation.implement(parse, () => Home.schema.make({})),
+    )
+    const failed = Conformance.checkOperation(parse, broken)
+    expect(failed.ok).toBe(false)
+    expect(failed.failures[0]).toMatch(/route\.parse@1 claims retraction of route\.print@1/)
+    const brokenDischarge = failed.discharges.find(
+      d => d.obligation === 'law:route.parse@1/retraction/broken',
+    )
+    expect(brokenDischarge?.result._tag).toBe('Broken')
   })
 })
