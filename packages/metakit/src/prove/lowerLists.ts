@@ -191,6 +191,13 @@ export const elementAt = (
         ? positionRead(tuple, at)
         : Node.Lit({ value: null })
     }
+    if (length === 0) {
+      return Node.If({
+        cond: Node.Call({ op: isOp, args: [index, Node.Lit({ value: 0 })] }),
+        then: Node.Lit({ value: null }),
+        otherwise: Node.Lit({ value: null }),
+      })
+    }
     return Array.from({ length }, (_, at) => at).reduceRight<Node.Node>(
       (otherwise, at) =>
         Node.If({
@@ -396,14 +403,18 @@ export const lowerListFold = (
       case 'sum': {
         const read = values()
         let total: ZArith = z3.Int.val(0)
+        const elementUnsafe: Array<ZBool> = []
         for (const { passes, term } of read) {
           const value = number(term)
           if (!z3.isInt(value)) throw unsupported('rows.sum of values that may be fractions')
-          total = total.add(z3.If(z3.And(passes, z3.Not(term.isNull)), value, z3.Int.val(0)))
+          const active = z3.And(passes, z3.Not(term.isNull))
+          elementUnsafe.push(z3.And(active, unsafe(value)))
+          total = total.add(z3.If(active, value, z3.Int.val(0)))
         }
         const refused = z3.Or(
           testRefused,
           anyOf(read.map(({ passes, term }) => z3.And(passes, term.refused))),
+          anyOf(elementUnsafe),
         )
         return { value: total, isNull: never, refused: z3.Or(refused, unsafe(total)), kind: 'num' }
       }

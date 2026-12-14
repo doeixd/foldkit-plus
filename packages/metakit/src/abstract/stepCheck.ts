@@ -22,7 +22,7 @@ import {
 } from './afterWrites.js'
 import { collectFields, pathKey, takesAbsence, type FieldInfo } from './fields.js'
 import { normalize, normalizeWritten } from './normalize.js'
-import { hasWrapperChecks, isRecordWrite, readRecordWrite } from './recordFits.js'
+import { hasWrapperChecks, holdCompatible, isRecordWrite, readRecordWrite } from './recordFits.js'
 import { abstractOf } from './rowOf.js'
 import { takesExactly } from '../variantWrite.js'
 import { AbstractState } from './state.js'
@@ -205,9 +205,16 @@ const fitsAt = (
       parsedOnly = kleeneAnd(parsedOnly, unreadGap(state, check, root))
     }
   }
-  const inside = Array.from(fields.values()).filter(
+  const allFields = Array.from(fields.values())
+  const hasChild = (parent: FieldInfo): boolean =>
+    allFields.some(
+      child =>
+        child.segments.length > parent.segments.length &&
+        Path.isPrefix(parent.segments, child.segments),
+    )
+  const inside = allFields.filter(
     info =>
-      info.kind !== 'struct' &&
+      (info.kind !== 'struct' || !hasChild(info)) &&
       Path.isPrefix(written, info.segments) &&
       info.segments.length > written.length,
   )
@@ -215,7 +222,15 @@ const fitsAt = (
     return Result.succeed(kleeneAnd(state.fits(value, whole), parsedOnly))
   }
   // A struct written from a path: each field takes the field of the same name.
-  if (!whole.nullable && !state.hasValue(value)) {
+  const wholeAbsence = absenceOf(whole.ast)
+  const rootAcceptsNull =
+    wholeAbsence.nullWrite === 'fits' ||
+    (wholeAbsence.nullWrite === 'whereAbsent' &&
+      Option.exists(
+        state.nullness(Node.Path({ segments: written, ast: Option.none() })),
+        absent => absent,
+      ))
+  if (!rootAcceptsNull && !state.hasValue(value)) {
     return Result.fail(
       undecided(
         'refused',
@@ -318,7 +333,7 @@ const recordFits = (
   const unless = (reason: string, ...parts: ReadonlyArray<Verdict.Verdict<never>>) =>
     parts.every(Verdict.isTrue) ? proved('zone') : undecided('imprecise', reason)
   return readRecordWrite(held, target, value, {
-    record: (member, given) => {
+    record: (member, given, specs) => {
       if ((member.checks ?? []).length > 0) {
         return state.gap(
           `a check on a variant of "${Path.format(target)}" is one no reader can read, and the variant is written whole`,
@@ -328,11 +343,28 @@ const recordFits = (
       const own = new Map<string, FieldInfo>()
       collectFields(member, ['state', ...target], own)
       let verdict: Verdict.Verdict<never> = proved('zone')
-      for (const [name, field] of given) {
+      for (const { name, node: field, option, omitNull, hold } of specs) {
         const at = [...target, name]
         const info = own.get(pathKey(['state', ...at]))
         if (info === undefined) {
           return undecided('unsupported', `no Schema for "${Path.format(at)}"`, Path.format(at))
+        }
+        const targetAbsence = absenceOf(info.ast)
+        if (option && !targetAbsence.isOption) {
+          return state.gap(
+            `"${Path.format(at)}" is built as an Option, which the target Schema does not take`,
+            Path.format(at),
+          )
+        }
+        if (hold !== undefined && !holdCompatible(hold, info.ast)) {
+          return state.gap(
+            `"${Path.format(at)}" is built with a held representation the target Schema does not take`,
+            Path.format(at),
+          )
+        }
+        if (omitNull && !targetAbsence.forms.omitted && !state.hasValue(field)) {
+          verdict = kleeneAnd(verdict, state.unvalued(field))
+          continue
         }
         // The record holds the key, so null is a value of the field only where it takes one.
         const present: FieldInfo = {

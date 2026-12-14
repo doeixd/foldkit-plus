@@ -334,7 +334,7 @@ export default [
     edits: [
       {
         file: '../src/prove/fits.ts',
-        find: 'if (present(info.ast).some(SchemaAST.isArrays) && !admitsEveryValue(info.ast)) {',
+        find: 'if (present(info.ast).some(SchemaAST.isArrays)) {',
         replace: 'if (false) {',
       },
     ],

@@ -35,6 +35,10 @@ export const termContext = (base: BaseContext) => {
     return made
   }
 
+  const f64 = z3.Float.sort64()
+  const rne = z3.FloatRM.RNE()
+  const fpSafe = z3.Float.val(Number.MAX_SAFE_INTEGER, f64)
+
   const literal = (value: unknown): Term => {
     if (value === null || value === undefined) {
       return { value: z3.Int.val(0), isNull: z3.Bool.val(true), refused: never, kind: 'null' }
@@ -42,7 +46,7 @@ export const termContext = (base: BaseContext) => {
     if (typeof value === 'boolean') return present(z3.Bool.val(value), 'bool')
     if (typeof value === 'number' && Number.isFinite(value)) {
       return present(
-        Number.isInteger(value) ? z3.Int.val(BigInt(value)) : z3.Real.val(value),
+        Number.isInteger(value) ? z3.Int.val(BigInt(value)) : z3.Float.val(value, f64),
         'num',
       )
     }
@@ -53,12 +57,9 @@ export const termContext = (base: BaseContext) => {
   const mergeKind = (a: Kind, b: Kind): Kind => {
     if (a === 'null') return b
     if (b === 'null' || a === b) return a
-    return 'other'
+    throw unsupported(`mixed branch kinds ${a} and ${b}`)
   }
   /** The values of two branches in one sort; a null branch borrows the other's, which is never read. */
-  const f64 = z3.Float.sort64()
-  const rne = z3.FloatRM.RNE()
-  const fpSafe = z3.Float.val(Number.MAX_SAFE_INTEGER, f64)
   const unsafeFp = (value: ZFP): ZBool => value.abs().gt(fpSafe)
   const fpInteger = (value: ZFP): ZBool => {
     // The exponent determines how many low significand bits are fractional.
@@ -89,12 +90,15 @@ export const termContext = (base: BaseContext) => {
     return z3.isArith(left) && z3.isArith(right) ? aligned(left, right) : [left, right]
   }
   /** `cond ? a : b`, where `cond` is not null. */
-  const choose = (cond: ZBool, a: Term, b: Term): Term => ({
-    value: expr(z3.If(cond, ...branches(a, b))),
-    isNull: z3.If(cond, a.isNull, b.isNull),
-    refused: z3.If(cond, a.refused, b.refused),
-    kind: mergeKind(a.kind, b.kind),
-  })
+  const choose = (cond: ZBool, a: Term, b: Term): Term => {
+    const kind = mergeKind(a.kind, b.kind)
+    return {
+      value: expr(z3.If(cond, ...branches(a, b))),
+      isNull: z3.If(cond, a.isNull, b.isNull),
+      refused: z3.If(cond, a.refused, b.refused),
+      kind,
+    }
+  }
   /** `chosen` under a subject or condition that, null or refused, is the answer itself. */
   const under = (subject: Term, chosen: Term): Term => ({
     ...chosen,

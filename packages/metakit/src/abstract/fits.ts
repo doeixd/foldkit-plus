@@ -167,10 +167,13 @@ export function refusedCases(
  */
 const keyedWrite = (ast: SchemaAST.AST, literal: unknown): 'fits' | 'duplicate' | 'none' => {
   if (!Array.isArray(literal)) return 'none'
-  const lists = (member: SchemaAST.AST): ReadonlyArray<SchemaAST.Arrays> =>
-    SchemaAST.isUnion(member)
+  const lists = (member: SchemaAST.AST): ReadonlyArray<SchemaAST.Arrays> => {
+    const inner = Path.optionInner(member)
+    if (Option.isSome(inner)) return lists(inner.value)
+    return SchemaAST.isUnion(member)
       ? member.types.flatMap(lists)
       : Option.toArray(Option.map(Path.keyedListOf(member), keyed => keyed.list))
+  }
   for (const list of lists(ast)) {
     if (takesExactly(list, literal)) return 'fits'
     if (takesExactly(Schema.Array(Schema.make<Schema.Top>(list.rest[0]!)).ast, literal)) {
@@ -201,31 +204,38 @@ export function fits(
 ): Verdict.Verdict<never> {
   const absence = absenceOf(info.ast)
   const acceptsNull = absence.nullWrite === 'fits'
+  const nullMsg = `null written onto the optional key "${Path.format(info.segments)}" fits only where the key is`
   return Node.$match(value, {
     Lit: ({ value: literal }) => {
-      if (takesExactly(info.ast, literal ?? null)) return proved('concrete')
-      const keyed = keyedWrite(info.ast, literal)
-      if (keyed === 'fits') return proved('concrete')
-      if (keyed === 'duplicate') {
-        return undecided(
-          'unsupported',
-          `the step refuses a list written to "${Path.format(info.segments)}" with two rows of one key, so no state results`,
-          Path.format(info.segments),
-        )
+      const held =
+        absence.isOption && !absence.isNestedOption
+          ? Option.fromNullOr(literal ?? null)
+          : (literal ?? null)
+      if (takesExactly(info.ast, held)) return proved('concrete')
+      if (Option.isNone(wrapperUnread(info.ast))) {
+        const keyed = keyedWrite(info.ast, literal)
+        if (keyed === 'fits') return proved('concrete')
+        if (keyed === 'duplicate') {
+          return undecided(
+            'unsupported',
+            `the step refuses a list written to "${Path.format(info.segments)}" with two rows of one key, so no state results`,
+            Path.format(info.segments),
+          )
+        }
+        if (setWrite(info.ast, literal)) return proved('concrete')
       }
-      if (setWrite(info.ast, literal)) return proved('concrete')
-      if ((literal ?? null) !== null || absence.nullWrite !== 'whereAbsent') return refuted()
+      if ((literal ?? null) !== null || !absence.forms.omitted) return refuted()
       // A step's parents hold values (`stepState`), so it is this key's own presence that decides.
       return Option.match(
         this.nullness(Node.Path({ segments: info.segments, ast: Option.none() })),
         {
-          onNone: () =>
-            undecided(
-              'imprecise',
-              `null written onto the optional key "${Path.format(info.segments)}" fits only where the key is absent`,
-              Path.format(info.segments),
-            ),
-          onSome: absent => (absent ? proved('zone') : refuted()),
+          onNone: () => undecided('imprecise', `${nullMsg} absent`, Path.format(info.segments)),
+          onSome: absent =>
+            !absent
+              ? refuted()
+              : absence.nullWrite === 'whereAbsent'
+                ? proved('zone')
+                : undecided('imprecise', `${nullMsg} omitted`, Path.format(info.segments)),
         },
       )
     },
@@ -256,15 +266,23 @@ export function fits(
       return !acceptsNull && !this.hasValue(branch.cond) ? this.unvalued(branch.cond) : branches
     },
     Match: match => {
+      if (Option.exists(this.nullness(match.on), isNull => isNull)) {
+        return Option.match(match.otherwise, {
+          onSome: arm => this.fits(arm, info),
+          onNone: () => this.fits(Node.Lit({ value: null }), info),
+        })
+      }
       if (!acceptsNull && Option.isNone(match.otherwise) && !this.hasValue(match.on)) {
         return this.unvalued(match.on)
       }
-      return agreeCases(
-        value,
-        [...match.cases.map(([, arm]) => arm), ...Option.toArray(match.otherwise)].map(arm =>
-          this.fits(arm, info),
-        ),
-      )
+      const arms = [
+        ...match.cases.map(([, arm]) => this.fits(arm, info)),
+        ...Option.toArray(Option.map(match.otherwise, arm => this.fits(arm, info))),
+        ...(Option.isNone(match.otherwise) && !this.hasValue(match.on)
+          ? [this.fits(Node.Lit({ value: null }), info)]
+          : []),
+      ]
+      return agreeCases(value, arms)
     },
     Path: path => fitsTerm.call(this, path, info, acceptsNull),
     Call: call => fitsTerm.call(this, call, info, acceptsNull),
@@ -304,6 +322,35 @@ const numberTypeGap = (
   return Option.none()
 }
 
+const typeGap = (
+  state: AbstractState,
+  value: Node.PathNode | Node.Call,
+  info: FieldInfo,
+): Option.Option<Verdict.Verdict<never>> => {
+  if (info.kind === 'number') return numberTypeGap(state, value, info)
+  const source = state.fieldOf(value)
+  const sourceKind = Option.match(source, { onNone: () => 'other', onSome: s => s.kind })
+  const gap = () =>
+    Option.some(state.gap(`"${show(value)}" is not known to be what the field takes`, show(value)))
+  switch (info.kind) {
+    case 'boolean':
+      return sourceKind === 'boolean' || (Node.$is('Call')(value) && value.op.returns === 'boolean')
+        ? Option.none()
+        : gap()
+    case 'text':
+      return Option.exists(source, s => membersWithin(s.ast, info.ast)) ||
+        sourceKind === 'text' ||
+        (Node.$is('Call')(value) && value.op.returns === 'text')
+        ? Option.none()
+        : gap()
+    case 'struct':
+      return gap()
+    case 'other':
+    case 'literal':
+      return Option.none()
+  }
+}
+
 function fitsTerm(
   this: AbstractState,
   value: Node.PathNode | Node.Call,
@@ -319,10 +366,10 @@ function fitsTerm(
       check,
     )
   }
-  // What makes a value one of a number field's type is a fact the solver does not read either, so a
-  // value that may be NaN or infinite is that fact's gap before it is a value that may be missing.
+  // What makes a value one of the field's type is a fact the solver does not read either, so a
+  // type mismatch (or a number that may be NaN/infinite) is that fact's gap before unvalued.
   if (!acceptsNull && !this.hasValue(value)) {
-    return Option.getOrElse(numberTypeGap(this, value, info), () => this.unvalued(value))
+    return Option.getOrElse(typeGap(this, value, info), () => this.unvalued(value))
   }
   // Where the field takes null, what is left to show is of a value that is not.
   const state = this.clone()
@@ -336,15 +383,12 @@ function fitsTerm(
     state.markNotNull(value)
   }
   if (!state.propagate()) return proved('zone')
+  const gap = typeGap(state, value, info)
+  if (Option.isSome(gap)) return gap.value
   const source = state.fieldOf(value)
-  const sourceKind = Option.match(source, { onNone: () => 'other', onSome: s => s.kind })
   const reason = `"${show(value)}" is not known to be what the field takes`
-  // Whether a value is of the field's type is a question only this reader asks.
-  const unknown = () => state.gap(reason, show(value))
   const byKind: Readonly<Record<FieldKind, () => Verdict.Verdict<never>>> = {
     number: () => {
-      const gap = numberTypeGap(state, value, info)
-      if (Option.isSome(gap)) return gap.value
       if (info.finite && !state.hasValue(value)) return state.unvalued(value)
       const lit = (bound: number): Node.Node => Node.Lit({ value: bound })
       return kleeneAnd(
@@ -356,15 +400,11 @@ function fitsTerm(
           : proved('interval'),
       )
     },
-    boolean: () =>
-      sourceKind === 'boolean' || (Node.$is('Call')(value) && value.op.returns === 'boolean')
-        ? proved('zone')
-        : unknown(),
+    boolean: () => proved('zone'),
     text: () => {
       // A member Schema object shared by both sides admits the same values.
       if (Option.exists(source, s => membersWithin(s.ast, info.ast))) return proved('zone')
       const made = Node.$is('Call')(value) && value.op.returns === 'text'
-      if (sourceKind !== 'text' && !made) return unknown()
       const checks = textChecksOf(present(info.ast)[0]!)
       if (!checks.modelled) return undecided('unsupported', reason, show(value))
       // A text operation refuses a NUL, so what it gives holds none.
@@ -422,10 +462,11 @@ function fitsTerm(
         },
       })
     },
-    struct: () => unknown(),
+    struct: () => proved('zone'),
     other: () =>
-      // A member Schema object shared by both sides admits the same values.
-      Option.exists(source, s => membersWithin(s.ast, info.ast)) ? proved('zone') : unknown(),
+      Option.exists(source, s => membersWithin(s.ast, info.ast))
+        ? proved('zone')
+        : state.gap(reason, show(value)),
   }
   return byKind[info.kind]()
 }

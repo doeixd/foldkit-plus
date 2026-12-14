@@ -200,8 +200,10 @@ const machineDeclines: Ceilings = {
     'a counterexample that reads a term the solver holds opaque (text concatenated from a control character), which cannot replay',
   ],
 }
+// 2026-12-14 (abstract/prove soundness fixes): mixed float/int branches now soundly decline
+// (`constantMachineDeclines.unsupported` 35 -> 41).
 const constantMachineDeclines: Ceilings = {
-  unsupported: [35, unsupported],
+  unsupported: [41, unsupported],
   unreplayed: [8, noReplay],
 }
 

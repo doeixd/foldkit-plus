@@ -140,10 +140,14 @@ const opaque =
 // 2026-12-07 (expr3 H7/H8 `54efa718f` + `ops/integerTerm` safe-int literals `9ee1be5aa`):
 // operand-kind checks move 2 checker declines from `imprecise` (129 -> 127) to `refused` (42 -> 44),
 // and safe-integer literal recognition lowers `fnDeclines.unsupported` (62 -> 57).
+// 2026-12-14 (abstract/prove soundness fixes): `typeGap` + Z3 fixes shift declines from
+// `refused`/`imprecise` to `unsupported` (`checkerDeclines` 625/127/44 -> 630/126/40,
+// `constantProverDeclines` 34 -> 35, `fnDeclines` 57 -> 58, `constantFnDeclines` 15/10 -> 18/8,
+// `replaceCheckerDeclines` 42/5 -> 44/3).
 const checkerDeclines: Ceilings = {
-  unsupported: [625, checkerUnsupported],
-  imprecise: [127, checkerImprecise],
-  refused: [44, refused],
+  unsupported: [630, checkerUnsupported],
+  imprecise: [126, checkerImprecise],
+  refused: [40, refused],
 }
 const proverDeclines: Ceilings = {
   unsupported: [54, proverUnsupported],
@@ -158,16 +162,17 @@ const constantCheckerDeclines: Ceilings = {
 }
 const constantProverDeclines: Ceilings = {
   // 2026-12-06 (prover soundness pass H3/H11): unreadable wrapper checks on `state` block Z3 `True` via `gap` and witness-free Tier 3 `False` is removed, raising `unsupported` 30 -> 34.
-  unsupported: [34, proverUnsupported],
+  // 2026-12-14 (abstract/prove soundness fixes): `unsupported` 34 -> 35.
+  unsupported: [35, proverUnsupported],
   // The most any run has given: 7, on two runs before K35 (one gave 4 and one 3 after it).
   unreplayed: [7, noReplay],
 }
 const constantProverBehindChecker: Ceilings = {}
 // On this seed the solver once ran out of time on one function, which then gave one fewer `unreplayed`.
-const fnDeclines: Ceilings = { unsupported: [57, proverUnsupported], unreplayed: [2, noReplay] }
+const fnDeclines: Ceilings = { unsupported: [58, proverUnsupported], unreplayed: [2, noReplay] }
 const constantFnDeclines: Ceilings = {
-  unsupported: [15, proverUnsupported],
-  refused: [10, 'the result compares a field that may hold NaN, which no reader orders'],
+  unsupported: [18, proverUnsupported],
+  refused: [8, 'the result compares a field that may hold NaN, which no reader orders'],
 }
 
 const report = (drawn: number, reader: string, failures: ReadonlyArray<string>): string =>
@@ -278,14 +283,14 @@ const replaceTransitions = generateVariantTransitions(replaceSeed, replaceCount,
  */
 const replaceCheckerDeclines: Ceilings = {
   unsupported: [
-    42,
+    44,
     "the checker holds no field of a union's variants, so it has no Schema for a field read from one (`ph.draft` copied into the record)",
   ],
   imprecise: [
     32,
     'a branch or an arm of the variant written whole may not fit, if it is taken, or a value it cannot show is one the field takes',
   ],
-  refused: [5, refused],
+  refused: [3, refused],
 }
 // 2026-12-06 (prover soundness pass H11): refusing witness-free Tier 3 `False` turns an
 // unreplayable multi-schema variant refutation (#133) into `unreplayed` (0 -> 1).

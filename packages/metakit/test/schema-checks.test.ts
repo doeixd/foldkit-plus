@@ -200,19 +200,19 @@ describe('schemaChecks', () => {
       },
       {
         name: 'isStartingWith',
-        schema: Schema.String.check(Schema.isStartingWith('pre_')),
+        schema: Text.schema.check(Schema.isStartingWith('pre_')),
         passing: ['pre_', 'pre_abc', 'pre_😀'],
         failing: ['', 'pre', '_pre_', 'PRE_abc'],
       },
       {
         name: 'isEndingWith',
-        schema: Schema.String.check(Schema.isEndingWith('_end')),
+        schema: Text.schema.check(Schema.isEndingWith('_end')),
         passing: ['_end', 'abc_end', '😀_end'],
         failing: ['', 'end', '_end_', 'abc_END'],
       },
       {
         name: 'isIncluding',
-        schema: Schema.String.check(Schema.isIncluding('mid')),
+        schema: Text.schema.check(Schema.isIncluding('mid')),
         passing: ['mid', 'a_mid_b', '😀mid😀'],
         failing: ['', 'mi', 'MID', 'm_i_d'],
       },
@@ -242,19 +242,19 @@ describe('schemaChecks', () => {
       },
       {
         name: 'string isMinCodePoints (with astral Unicode)',
-        schema: Schema.String.check(Schema.isMinCodePoints(2)),
+        schema: Text.schema.check(Schema.isMinCodePoints(2)),
         passing: ['ab', '😀😀', 'a😀'],
         failing: ['', 'a', '😀'],
       },
       {
         name: 'string isMaxCodePoints (with astral Unicode)',
-        schema: Schema.String.check(Schema.isMaxCodePoints(2)),
+        schema: Text.schema.check(Schema.isMaxCodePoints(2)),
         passing: ['', 'a', '😀', '😀😀', 'ab'],
         failing: ['abc', '😀😀😀', 'a😀b'],
       },
       {
         name: 'string isBetweenCodePoints (with astral Unicode)',
-        schema: Schema.String.check(Schema.isBetweenCodePoints(1, 2)),
+        schema: Text.schema.check(Schema.isBetweenCodePoints(1, 2)),
         passing: ['a', '😀', 'ab', '😀😀'],
         failing: ['', 'abc', '😀😀😀'],
       },
@@ -347,19 +347,19 @@ describe('schemaChecks', () => {
     })
 
     it('refuses text test with lone surrogate in literal', () => {
-      const start = Schema.String.check(Schema.isStartingWith('\uD800'))
+      const start = Text.schema.check(Schema.isStartingWith('\uD800'))
       expectRefused(readCheck(lastCheck(start), SELF, start.ast), [
         'effect/schema/isStartingWith',
         'lone surrogate',
       ])
 
-      const end = Schema.String.check(Schema.isEndingWith('\uDC00'))
+      const end = Text.schema.check(Schema.isEndingWith('\uDC00'))
       expectRefused(readCheck(lastCheck(end), SELF, end.ast), [
         'effect/schema/isEndingWith',
         'lone surrogate',
       ])
 
-      const inc = Schema.String.check(Schema.isIncluding('\uD800'))
+      const inc = Text.schema.check(Schema.isIncluding('\uD800'))
       expectRefused(readCheck(lastCheck(inc), SELF, inc.ast), [
         'effect/schema/isIncluding',
         'lone surrogate',

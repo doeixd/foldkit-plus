@@ -17,6 +17,7 @@ import { isOp } from './ops/eq.js'
 import { gtOp, gteOp, ltOp, lteOp } from './ops/ord.js'
 import { containsOp, endsWithOp, lenOp, startsWithOp } from './ops/str.js'
 import { optionInner } from './path.js'
+import { isText } from './schemaAdmits.js'
 import { checkFields, finiteNum, NUMERIC_CHECKS, NumericCheck } from './schemaNumericChecks.js'
 
 /** Value sort refined by a `Kind` check. */
@@ -79,7 +80,14 @@ const refused =
 // Lowered `str.*` terms assume well-formed NUL-free text (matching SQLite/Postgres drivers).
 const textTest =
   (op: Node.Op, key: string): CheckHandler =>
-  (id, payload, subject) => {
+  (id, payload, subject, ast) => {
+    const members = presentMembers(ast)
+    if (members.length === 0 || !members.every(isText)) {
+      return CheckMeaning.Refused({
+        id,
+        reason: `${id}: requires NUL-free text (Text.schema); plain Schema.String admits NUL characters that str.* refuses`,
+      })
+    }
     const value = payload[key]
     if (typeof value !== 'string') {
       return CheckMeaning.Refused({ id, reason: `${id}: expected string "${key}" in payload` })
@@ -155,8 +163,16 @@ const lengthCheck =
 // Lowered `str.*` terms (`str.len`) assume well-formed NUL-free text.
 const codePointCheck =
   (mode: 'min' | 'max' | 'between', key: string): CheckHandler =>
-  (id, payload, subject) =>
-    measureBound(id, call(lenOp, [subject]), payload, mode, key)
+  (id, payload, subject, ast) => {
+    const members = presentMembers(ast)
+    if (members.length === 0 || !members.every(isText)) {
+      return CheckMeaning.Refused({
+        id,
+        reason: `${id}: requires NUL-free text (Text.schema); plain Schema.String admits NUL characters that str.len refuses`,
+      })
+    }
+    return measureBound(id, call(lenOp, [subject]), payload, mode, key)
+  }
 
 const PATTERN_REASON =
   'regular expressions have no portable core operator across JS, SQLite, Postgres, and Z3'

@@ -100,7 +100,7 @@ const refusedCases: ReadonlyArray<{
     schema: Schema.Struct({ code: Schema.String.check(Schema.isStartingWith('a')) }),
     at: 'code',
     names: 'effect/schema/isStartingWith',
-    on: ['sqlite'],
+    on: dialects,
   },
 ]
 
@@ -128,10 +128,9 @@ describe('toCheck refuses a Schema with a check SQL cannot state, by name', () =
     }
   }
 
-  it('keeps a check a dialect states: a text check on Text.schema on SQLite, any text on Postgres', () => {
-    const Code = Schema.Struct({ code: Schema.String.check(Schema.isStartingWith('a')) })
+  it('keeps a check a dialect states: a text check on Text.schema on SQLite and Postgres', () => {
     const TextCode = Schema.Struct({ code: Text.schema.check(Schema.isStartingWith('a')) })
-    expect(Result.isSuccess(Sql.toCheck(Code, { dialect: 'postgres' }))).toBe(true)
+    expect(Result.isSuccess(Sql.toCheck(TextCode, { dialect: 'postgres' }))).toBe(true)
     expect(Result.isSuccess(Sql.toCheck(TextCode, { dialect: 'sqlite' }))).toBe(true)
   })
 

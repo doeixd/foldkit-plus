@@ -83,8 +83,9 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: '  const unknown = () => state.gap(reason, show(value))',
-        replace: '  const unknown = () => Verdict.Unknown(reason)',
+        find: '  const gap = () =>\n    Option.some(state.gap(`"${show(value)}" is not known to be what the field takes`, show(value)))',
+        replace:
+          '  const gap = () =>\n    Option.some(Verdict.Unknown(`"${show(value)}" is not known to be what the field takes`))',
       },
     ],
     tests,

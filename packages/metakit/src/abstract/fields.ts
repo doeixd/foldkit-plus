@@ -1,4 +1,4 @@
-import { Option, Schema, SchemaAST } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
@@ -88,29 +88,17 @@ export const collectFields = (
   fields: Map<string, FieldInfo>,
   under = false,
   underOptional = false,
-  absent?: Absent,
 ): void => {
   const absence = absenceOf(ast)
-  const effectiveAbsent = absent ?? absence.forms
   const optional = underOptional || absence.forms.omitted
-  // A direct `Option` reads as its value or null, and a write of null stores a none.
+  // A direct `Option` reads as its value or null, and a write of null stores a none; keep its
+  // real AST so wrapper checks attached to `Schema.Option(S)` stay visible to readers.
   const directOption =
     absence.isOption &&
     !absence.isNestedOption &&
     !absence.forms.null &&
     !absence.forms.undefined &&
     !absence.forms.omitted
-  if (directOption) {
-    collectFields(
-      Schema.NullOr(Schema.make(absence.inner)).ast,
-      prefix,
-      fields,
-      under,
-      optional,
-      effectiveAbsent,
-    )
-    return
-  }
   const nullable = under || absence.mayBeAbsent || optional
   const base: FieldInfo = {
     segments: prefix,
@@ -121,14 +109,14 @@ export const collectFields = (
     nulFree: false,
     nullable,
     optional,
-    absent: effectiveAbsent,
+    absent: absence.forms,
     interval: Interval.top,
     literals: Option.none(),
   }
   const set = (info: Partial<FieldInfo>): void => {
     fields.set(pathKey(prefix), { ...base, ...info })
   }
-  if (absence.isOption) {
+  if (absence.isOption && !directOption) {
     set({})
     return
   }

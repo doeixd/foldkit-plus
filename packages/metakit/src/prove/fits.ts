@@ -84,19 +84,6 @@ const textFits = (info: PathInfo, value: Node.Node): ReadonlyArray<Node.Node> =>
 }
 
 /**
- * Whether `ast` admits every value of its type: no check and no literal at
- * any depth, so a written value of the type fits it whatever it holds.
- */
-const admitsEveryValue = (ast: SchemaAST.AST): boolean => {
-  if ((ast.checks ?? []).length > 0) return false
-  if (SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast)) return true
-  if (SchemaAST.isString(ast) || SchemaAST.isNumber(ast) || SchemaAST.isBoolean(ast)) return true
-  if (SchemaAST.isUnion(ast)) return ast.types.every(admitsEveryValue)
-  if (SchemaAST.isArrays(ast)) return [...ast.elements, ...ast.rest].every(admitsEveryValue)
-  return false
-}
-
-/**
  * Whether every check on a list is a length bound, which the state's rules say, or
  * the uniqueness of a keyed list's key, which a step keeps by refusing a write that
  * repeats one (`duplicate-key`).
@@ -157,7 +144,13 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
   const [list] = present(ast)
   if (list === undefined || !SchemaAST.isArrays(list)) throw undecided()
   return Node.$match(value, {
-    Lit: ({ value: written }) => [lit(Schema.is(Schema.make<Schema.Top>(ast))(written))],
+    Lit: ({ value: written }) => {
+      if (!onlyLengthChecks(list.checks)) {
+        if (!Array.isArray(written)) return [lit(false)]
+        throw undecided()
+      }
+      return [lit(Schema.is(Schema.make<Schema.Top>(ast))(written))]
+    },
     Path: path => {
       if (shape.paths.get(readName(path))?.ast === ast) return []
       throw undecided()
@@ -203,6 +196,24 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
           ),
         ]
       }
+      if (
+        (op.id === 'set.union' || op.id === 'set.intersect' || op.id === 'set.difference') &&
+        args.length === 2 &&
+        onlyLengthChecks(list.checks) &&
+        list.elements.length === 0 &&
+        list.rest.length === 1
+      ) {
+        return [...listFits(ast, args[0]!, shape), ...listFits(ast, args[1]!, shape)]
+      }
+      if (
+        op.id === 'arr.move' &&
+        args[0] !== undefined &&
+        onlyLengthChecks(list.checks) &&
+        list.elements.length === 0 &&
+        list.rest.length === 1
+      ) {
+        return listFits(ast, args[0], shape)
+      }
       const [base, element] = args
       const added = op.id === 'arr.append' || op.id === 'arr.include'
       // An element appended to a fitting list lands past its fixed positions, in its rest,
@@ -244,6 +255,14 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
     },
     Rows: rows => {
       if (!onlyLengthChecks(list.checks)) throw undecided()
+      if (
+        rows.fold.id === 'keep' &&
+        Node.RowsOver.$is('List')(rows.over) &&
+        list.elements.length === 0 &&
+        list.rest.length === 1
+      ) {
+        return listFits(ast, rows.over.list, shape)
+      }
       return patchFits(ast, list, rows, shape, patchedField, undecided)
     },
   })
@@ -355,20 +374,33 @@ export const writtenFits = (
   value: Node.Node,
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
-  if (present(info.ast).some(SchemaAST.isArrays) && !admitsEveryValue(info.ast)) {
+  if (present(info.ast).some(SchemaAST.isArrays)) {
     return guardNull(info, value, shape, listFits(info.ast, value, shape))
   }
   const bound = (op: Node.Op, limit: Option.Option<number>): ReadonlyArray<Node.Node> =>
     Option.match(limit, { onNone: () => [], onSome: at => [call(op, value, lit(at))] })
+  const literalGoals = (): ReadonlyArray<Node.Node> => {
+    if (info.literals.length === 0 || info.sort === 'other') return []
+    if (
+      info.sort === 'text' &&
+      info.literals.some(item => typeof item === 'string' && item.includes('\uFFFD'))
+    ) {
+      if (Node.$is('Lit')(value)) {
+        return [lit(typeof value.value === 'string' && info.literals.includes(value.value))]
+      }
+      throw unsupported(
+        'a text literal containing U+FFFD cannot distinguish lone surrogates in the solver',
+      )
+    }
+    return [call(inOp, value, lit(info.literals))]
+  }
   const fits = [
     ...bound(gteOp, info.min),
     ...bound(lteOp, info.max),
     ...bound(gtOp, info.exclusiveMin),
     ...bound(ltOp, info.exclusiveMax),
     ...(info.sort === 'text' ? textFits(info, value) : []),
-    ...(info.literals.length > 0 && info.sort !== 'other'
-      ? [call(inOp, value, lit(info.literals))]
-      : []),
+    ...literalGoals(),
   ]
   return guardNull(info, value, shape, fits)
 }

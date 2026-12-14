@@ -1,8 +1,10 @@
-import { Option } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import { abstractOps, noCandidate } from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { countOp } from '../ops/arrOps.js'
 import { addOp } from '../ops/num.js'
+import * as Path from '../path.js'
+import { present as presentMembers } from '../schemaAdmits.js'
 import { elementAt, isPositionWrite } from './lowerLists.js'
 import { lowerRows } from './lowerRows.js'
 import type { LowerCtx } from './lowerTerms.js'
@@ -27,6 +29,33 @@ export const nodeLowering = (
   const { z3, shape, flagVar, anyOf, anyRefused, anyNull, bool, present, literal, choose, under } =
     ctx
   const { vars, nanReads, opaque, codeOf } = ctx
+
+  const mayBeKeyed = (node: Node.Node): boolean =>
+    Node.$match(node, {
+      Lit: ({ value }) => !Array.isArray(value),
+      Path: path => {
+        const info = shape.paths.get(readName(path))
+        if (info === undefined) return true
+        if (info.held !== undefined && Option.isSome(Path.keyedListOf(info.held))) return true
+        if (info.distinct === true) return false
+        return !presentMembers(info.ast).every(SchemaAST.isArrays)
+      },
+      Call: ({ op, args }) =>
+        Node.isForeign(op) ||
+        !(
+          op.id === 'arr.append' ||
+          op.id === 'arr.with' ||
+          op.id === 'arr.move' ||
+          op.id === 'arr.include' ||
+          op.id === 'arr.exclude'
+        ) ||
+        args[0] === undefined ||
+        mayBeKeyed(args[0]),
+      If: ({ then, otherwise }) => mayBeKeyed(then) || mayBeKeyed(otherwise),
+      Match: () => true,
+      Opaque: () => true,
+      Rows: () => true,
+    })
 
   const lower = (node: Node.Node): Term =>
     Node.$match(node, {
@@ -66,7 +95,8 @@ export const nodeLowering = (
           appended !== undefined &&
           Node.$is('Call')(appended) &&
           appended.op.id === 'arr.append' &&
-          appended.args.length === 2
+          appended.args.length === 2 &&
+          !mayBeKeyed(appended.args[0]!)
         ) {
           const [base, element] = appended.args
           const grown = lower(
@@ -83,8 +113,10 @@ export const nodeLowering = (
           if (Option.isSome(read)) return lower(read.value)
         }
         // A write into a tuple read position by position is never null or refused; as a whole it
-        // is a value the solver names by its term, as it names a literal list.
+        // is a value the solver names by its term, as it names a literal list. Lower its operands
+        // first so any NaN in the base tuple's untouched slots or written value is tracked.
         if (op.id === 'arr.with' && isPositionWrite(ctx, node)) {
+          for (const arg of args) lower(arg)
           return present(z3.Real.const(`list:${Node.key(node)}`), 'other')
         }
         const operands = args.map(lower)
@@ -109,7 +141,7 @@ export const nodeLowering = (
       },
       Match: ({ on, cases, otherwise }) => {
         const target = lower(on)
-        if (!z3.isArith(target.value) || target.kind === 'num' || target.kind === 'bool') {
+        if (!z3.isArith(target.value) || (target.kind !== 'text' && target.kind !== 'null')) {
           throw unsupported(`a match on a ${target.kind}`)
         }
         const code = target.value

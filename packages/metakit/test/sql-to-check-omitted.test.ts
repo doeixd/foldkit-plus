@@ -79,68 +79,75 @@ describe('Sql.toCheck / Sql.toCheckPartial with schemaChecks lowering and omitte
     {
       name: 'isStartingWith',
       id: 'effect/schema/isStartingWith',
-      pgSchema: Schema.Struct({ v: Schema.String.check(Schema.isStartingWith('pre_')) }),
-      sqSchema: Schema.Struct({ v: Domain.Text.schema.check(Schema.isStartingWith('pre_')) }),
+      stringSchema: Schema.Struct({ v: Schema.String.check(Schema.isStartingWith('pre_')) }),
+      textSchema: Schema.Struct({ v: Domain.Text.schema.check(Schema.isStartingWith('pre_')) }),
       accept: ['pre_ok', 'pre_'],
       reject: ['nope', 'xpre_', ''],
     },
     {
       name: 'isEndingWith',
       id: 'effect/schema/isEndingWith',
-      pgSchema: Schema.Struct({ v: Schema.String.check(Schema.isEndingWith('_suf')) }),
-      sqSchema: Schema.Struct({ v: Domain.Text.schema.check(Schema.isEndingWith('_suf')) }),
+      stringSchema: Schema.Struct({ v: Schema.String.check(Schema.isEndingWith('_suf')) }),
+      textSchema: Schema.Struct({ v: Domain.Text.schema.check(Schema.isEndingWith('_suf')) }),
       accept: ['ok_suf', '_suf'],
       reject: ['nope', '_sufx', ''],
     },
     {
       name: 'isIncluding',
       id: 'effect/schema/isIncluding',
-      pgSchema: Schema.Struct({ v: Schema.String.check(Schema.isIncluding('mid')) }),
-      sqSchema: Schema.Struct({ v: Domain.Text.schema.check(Schema.isIncluding('mid')) }),
+      stringSchema: Schema.Struct({ v: Schema.String.check(Schema.isIncluding('mid')) }),
+      textSchema: Schema.Struct({ v: Domain.Text.schema.check(Schema.isIncluding('mid')) }),
       accept: ['a_mid_b', 'mid', 'mid_end'],
       reject: ['nope', 'mi', ''],
     },
     {
       name: 'isMaxCodePoints(3)',
       id: 'effect/schema/isMaxCodePoints',
-      pgSchema: Schema.Struct({ v: Schema.String.check(Schema.isMaxCodePoints(3)) }),
-      sqSchema: Schema.Struct({ v: Domain.Text.schema.check(Schema.isMaxCodePoints(3)) }),
+      stringSchema: Schema.Struct({ v: Schema.String.check(Schema.isMaxCodePoints(3)) }),
+      textSchema: Schema.Struct({ v: Domain.Text.schema.check(Schema.isMaxCodePoints(3)) }),
       accept: ['😀😀😀', 'abc', ''],
       reject: ['😀😀😀😀', 'abcd'],
     },
     {
       name: 'isMinCodePoints(2)',
       id: 'effect/schema/isMinCodePoints',
-      pgSchema: Schema.Struct({ v: Schema.String.check(Schema.isMinCodePoints(2)) }),
-      sqSchema: Schema.Struct({ v: Domain.Text.schema.check(Schema.isMinCodePoints(2)) }),
+      stringSchema: Schema.Struct({ v: Schema.String.check(Schema.isMinCodePoints(2)) }),
+      textSchema: Schema.Struct({ v: Domain.Text.schema.check(Schema.isMinCodePoints(2)) }),
       accept: ['😀😀', 'ab', 'abc'],
       reject: ['😀', 'a', ''],
     },
     {
       name: 'isBetweenCodePoints(2..3)',
       id: 'effect/schema/isBetweenCodePoints',
-      pgSchema: Schema.Struct({
+      stringSchema: Schema.Struct({
         v: Schema.String.check(Schema.isBetweenCodePoints(2, 3)),
       }),
-      sqSchema: Schema.Struct({
+      textSchema: Schema.Struct({
         v: Domain.Text.schema.check(Schema.isBetweenCodePoints(2, 3)),
       }),
       accept: ['😀😀', '😀😀😀', 'ab'],
       reject: ['😀', '😀😀😀😀', ''],
     },
   ])(
-    'lowers $name and enforces it on PGlite (Schema.String) and SQLite (Text.schema), omitting NUL-admitting Schema.String on SQLite',
-    async ({ id, pgSchema, sqSchema, accept, reject }) => {
-      const pgCheck = Result.getOrThrow(Sql.toCheckPartial(pgSchema, { dialect: 'postgres' }))
-      const sqCheck = Result.getOrThrow(Sql.toCheckPartial(sqSchema, { dialect: 'sqlite' }))
-      const sqStringCheck = Result.getOrThrow(Sql.toCheckPartial(pgSchema, { dialect: 'sqlite' }))
+    'lowers $name on Text.schema and enforces it on PGlite and SQLite, omitting NUL-admitting Schema.String on both',
+    async ({ id, stringSchema, textSchema, accept, reject }) => {
+      const pgCheck = Result.getOrThrow(Sql.toCheckPartial(textSchema, { dialect: 'postgres' }))
+      const sqCheck = Result.getOrThrow(Sql.toCheckPartial(textSchema, { dialect: 'sqlite' }))
+      const pgStringCheck = Result.getOrThrow(
+        Sql.toCheckPartial(stringSchema, { dialect: 'postgres' }),
+      )
+      const sqStringCheck = Result.getOrThrow(
+        Sql.toCheckPartial(stringSchema, { dialect: 'sqlite' }),
+      )
 
       expect(pgCheck.omitted).toEqual([])
       expect(sqCheck.omitted).toEqual([])
+      expect(pgStringCheck.omitted.map(item => Option.getOrUndefined(item.id))).toEqual([id])
       expect(sqStringCheck.omitted.map(item => Option.getOrUndefined(item.id))).toEqual([id])
-      expect(Result.getOrThrow(Sql.toCheck(pgSchema, { dialect: 'postgres' }))).toBe(pgCheck.sql)
-      expect(Result.getOrThrow(Sql.toCheck(sqSchema, { dialect: 'sqlite' }))).toBe(sqCheck.sql)
-      expect(Result.isFailure(Sql.toCheck(pgSchema, { dialect: 'sqlite' }))).toBe(true)
+      expect(Result.getOrThrow(Sql.toCheck(textSchema, { dialect: 'postgres' }))).toBe(pgCheck.sql)
+      expect(Result.getOrThrow(Sql.toCheck(textSchema, { dialect: 'sqlite' }))).toBe(sqCheck.sql)
+      expect(Result.isFailure(Sql.toCheck(stringSchema, { dialect: 'postgres' }))).toBe(true)
+      expect(Result.isFailure(Sql.toCheck(stringSchema, { dialect: 'sqlite' }))).toBe(true)
 
       for (const ok of accept) {
         expect(sqliteAccepts('TEXT', sqCheck.sql, ok)).toBe(true)
@@ -174,15 +181,12 @@ describe('Sql.toCheck / Sql.toCheckPartial with schemaChecks lowering and omitte
   })
 
   it('enforces lowerable checks while reporting omitted checks on the same field', async () => {
-    const MixedPg = Schema.Struct({
-      v: Schema.String.check(Schema.isStartingWith('pre_'), Schema.isPattern(/^[a-z_]+$/)),
-    })
-    const MixedSq = Schema.Struct({
+    const Mixed = Schema.Struct({
       v: Domain.Text.schema.check(Schema.isStartingWith('pre_'), Schema.isPattern(/^[a-z_]+$/)),
     })
 
-    const pgCheck = Result.getOrThrow(Sql.toCheckPartial(MixedPg, { dialect: 'postgres' }))
-    const sqCheck = Result.getOrThrow(Sql.toCheckPartial(MixedSq, { dialect: 'sqlite' }))
+    const pgCheck = Result.getOrThrow(Sql.toCheckPartial(Mixed, { dialect: 'postgres' }))
+    const sqCheck = Result.getOrThrow(Sql.toCheckPartial(Mixed, { dialect: 'sqlite' }))
 
     expect(pgCheck.omitted.map(item => Option.getOrUndefined(item.id))).toEqual([
       'effect/schema/isPattern',

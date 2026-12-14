@@ -40,7 +40,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: '    return Option.getOrElse(numberTypeGap(this, value, info), () => this.unvalued(value))',
+        find: '    return Option.getOrElse(typeGap(this, value, info), () => this.unvalued(value))',
         replace: '    return this.unvalued(value)',
       },
     ],
@@ -135,9 +135,9 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: "      if ((literal ?? null) !== null || absence.nullWrite !== 'whereAbsent') return refuted()",
+        find: '      if ((literal ?? null) !== null || !absence.forms.omitted) return refuted()',
         replace:
-          "      if ((literal ?? null) !== null || absence.nullWrite !== 'whereAbsent') return typeof literal === 'string' ? Verdict.Unknown('string literal unchecked') : refuted()",
+          "      if ((literal ?? null) !== null || !absence.forms.omitted) return typeof literal === 'string' ? Verdict.Unknown('string literal unchecked') : refuted()",
       },
     ],
     tests,

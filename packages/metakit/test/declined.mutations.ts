@@ -115,8 +115,8 @@ export default [
     edits: [
       {
         file: '../src/prove/fits.ts',
-        find: '    Lit: ({ value: written }) => [lit(Schema.is(Schema.make<Schema.Top>(ast))(written))],',
-        replace: '    Lit: () => {\n      throw undecided()\n    },',
+        find: '      return [lit(Schema.is(Schema.make<Schema.Top>(ast))(written))]',
+        replace: '      throw undecided()',
       },
     ],
     tests: [test('transition-conformance'), test('machine-conformance')],

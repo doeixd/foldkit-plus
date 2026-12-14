@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: "      Option.exists(source, s => membersWithin(s.ast, info.ast)) ? proved('zone') : unknown(),",
-        replace: '      unknown(),',
+        find: "      Option.exists(source, s => membersWithin(s.ast, info.ast))\n        ? proved('zone')\n        : state.gap(reason, show(value)),",
+        replace: '      state.gap(reason, show(value)),',
       },
     ],
     tests,
@@ -44,7 +44,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: "      Option.exists(source, s => membersWithin(s.ast, info.ast)) ? proved('zone') : unknown(),",
+        find: "      Option.exists(source, s => membersWithin(s.ast, info.ast))\n        ? proved('zone')\n        : state.gap(reason, show(value)),",
         replace: "      proved('zone'),",
       },
     ],

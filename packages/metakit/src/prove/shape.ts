@@ -278,6 +278,24 @@ const astNulFree = (
   }
 }
 
+const setListWithChecksCache = new WeakMap<SchemaAST.AST, SchemaAST.Arrays>()
+
+const setListWithChecks = (
+  declaration: SchemaAST.AST,
+  list: SchemaAST.Arrays,
+): SchemaAST.Arrays => {
+  const own = declaration.checks
+  if (own === undefined || own.length === 0) return list
+  const known = setListWithChecksCache.get(declaration)
+  if (known !== undefined) return known
+  const checks = [...(list.checks ?? []), ...own]
+  const made = Object.assign(Object.create(Object.getPrototypeOf(list)), list, {
+    checks,
+  }) as SchemaAST.Arrays
+  setListWithChecksCache.set(declaration, made)
+  return made
+}
+
 /** Read `ast` at `segments` into `shape`: every struct and field under it, with what may be null. */
 const readShape = (
   ast: SchemaAST.AST,
@@ -309,7 +327,7 @@ const readShape = (
       const set = Path.setListOf(current)
       if (Option.isSome(set)) {
         held = current
-        current = set.value.list
+        current = setListWithChecks(current, set.value.list)
         distinct = true
       }
     }

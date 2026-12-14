@@ -441,8 +441,8 @@ const options = [
     optionTests,
     'the checker reads an Option field as the Option',
     '../src/abstract/fields.ts',
-    'if (directOption) {\n    collectFields(',
-    'if (false) {\n    collectFields(',
+    'if (absence.isOption && !directOption) {',
+    'if (absence.isOption) {',
   ),
 ]
 

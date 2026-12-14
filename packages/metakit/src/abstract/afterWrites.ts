@@ -36,7 +36,12 @@ export const isDistinctSetExpr = (
       return (
         value.every(
           el => typeof el === 'string' || typeof el === 'number' || typeof el === 'boolean',
-        ) && new Set(value.map(el => (Object.is(el, -0) ? 0 : el))).size === value.length
+        ) &&
+        new Set(
+          value.map(el =>
+            typeof el === 'string' ? Node.wellFormed(el) : Object.is(el, -0) ? 0 : el,
+          ),
+        ).size === value.length
       )
     },
     Path: ({ segments, bound }) => bound === undefined && isSetPath(segments),

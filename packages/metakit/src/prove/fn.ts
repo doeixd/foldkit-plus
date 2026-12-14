@@ -17,6 +17,8 @@ import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { explain, LowerUnsupportedError } from '../passes/error.js'
+import { unionFits } from './fits.js'
+import { unsupported } from './lower.js'
 import { shapeOf } from './shape.js'
 import { throughStore } from './evidence.js'
 import { DEFAULT_TIMEOUT_MS, refute, type Proof, type SolverUnavailableError } from './solve.js'
@@ -103,10 +105,23 @@ const proveFnNow = <P extends ParamSchemas, R>(
     return [
       ...Option.match(Option.fromUndefinedOr(target.paths.get(Path.format([]))), {
         onNone: () => [],
-        onSome: info => [
-          ...writtenFits(info, value, shape),
-          ...copyFits(target, info, value, shape),
-        ],
+        onSome: info => {
+          if (info.isOption === true) {
+            throw unsupported(
+              'a function return or obligation Schema expecting an Option (expression evaluation unwraps Options)',
+            )
+          }
+          if (info.distinct === true) {
+            throw unsupported(
+              'a function return or obligation Schema expecting a ReadonlySet (expression evaluation produces arrays)',
+            )
+          }
+          return [
+            ...writtenFits(info, value, shape),
+            ...unionFits(info, value, shape),
+            ...copyFits(target, info, value, shape),
+          ]
+        },
       }),
       ...Expr.refinementsOf(schema).map(rule => substituteRoot(rule.node, value)),
     ]
@@ -192,9 +207,11 @@ const proveFnNow = <P extends ParamSchemas, R>(
     )
   }
 
+  const decodeParams = Schema.decodeUnknownResult(fn.paramsSchema)
   return Effect.map(
     refute(slices, given, goals, options, env => {
       const paramsVal = at(env, ['params']) as { readonly [K in keyof P]: P[K]['Type'] }
+      if (Result.isFailure(decodeParams(paramsVal))) return false
       for (const w of fn.whereClauses) {
         if (!holdsOf(w.node, paramsVal)) return false
       }

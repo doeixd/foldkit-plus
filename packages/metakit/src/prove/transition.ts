@@ -20,6 +20,7 @@ import { countOp } from '../ops/arrOps.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { inOp, isOp } from '../ops/eq.js'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
+import { addOp } from '../ops/num.js'
 import { coalesceOp, isNullOp } from '../ops/optOps.js'
 import { lteOp } from '../ops/ord.js'
 import { textChecksOf } from '../ops/textChecks.js'
@@ -105,7 +106,9 @@ export const copyFits = (
     if (
       source === undefined ||
       (source.sort === 'struct') !== (info.sort === 'struct') ||
-      source.absent.none !== info.absent.none
+      source.absent.none !== info.absent.none ||
+      (source.held !== undefined) !== (info.held !== undefined) ||
+      source.distinct !== info.distinct
     ) {
       throw unlike()
     }
@@ -124,6 +127,27 @@ export const copyFits = (
       )
     }
     if (info.sort === 'struct' || narrower(source, info)) continue
+    if (!presentMembers(info.ast).some(SchemaAST.isArrays)) {
+      if (SchemaAST.isUnion(info.ast)) {
+        if (info.literals.length > 0 && info.sort !== 'other') {
+          const ok =
+            source.ast === info.ast ||
+            Option.exists(
+              writtenKind(read, shape),
+              kind =>
+                (info.sort === 'text' && kind === 'text') ||
+                (info.sort === 'bool' && kind === 'boolean') ||
+                ((info.sort === 'int' || info.sort === 'real') && kind === 'number'),
+            )
+          if (!ok) throw unlike()
+        }
+      } else if (
+        !(info.sort === 'int' && source.sort === 'real') &&
+        !fitsScalarType(info.ast, read, shape)
+      ) {
+        throw unlike()
+      }
+    }
     // Where the source's leaf holds no value, the goal above has said whether the target's takes it.
     goals.push(
       ...writtenFits({ ...info, nullWrite: 'fits' }, read, shape),
@@ -389,9 +413,21 @@ const solveTransition = <State, Input, Emit, Supplied>(
       )
       .map(({ value }) => Node.key(value)),
   )
-  // A top-level transition patch that refuses aborts the step, so after writes its count is its list's.
+  const writtenAppends = new Set(
+    writes
+      .filter(
+        ({ value, deduplicates }) =>
+          deduplicates !== true &&
+          Node.$is('Call')(value) &&
+          value.op.id === 'arr.append' &&
+          value.args.length === 2,
+      )
+      .map(({ value }) => Node.key(value)),
+  )
+  // A top-level transition patch or append that refuses aborts the step, so after writes its count
+  // is its list's (or its list's plus one).
   const countWrittenPatches = (node: Node.Node): Node.Node =>
-    writtenPatches.size === 0
+    writtenPatches.size === 0 && writtenAppends.size === 0
       ? node
       : Node.$match(node, {
           Lit: lit => lit,
@@ -404,13 +440,24 @@ const solveTransition = <State, Input, Emit, Supplied>(
               !Node.isForeign(op) &&
               op.id === 'arr.count' &&
               inner.length === 1 &&
-              arg !== undefined &&
-              writtenPatches.has(Node.key(arg)) &&
-              Node.$is('Rows')(arg) &&
-              arg.fold.id === 'patch' &&
-              Node.RowsOver.$is('List')(arg.over)
+              arg !== undefined
             ) {
-              return call(countOp, arg.over.list)
+              if (
+                writtenPatches.has(Node.key(arg)) &&
+                Node.$is('Rows')(arg) &&
+                arg.fold.id === 'patch' &&
+                Node.RowsOver.$is('List')(arg.over)
+              ) {
+                return call(countOp, arg.over.list)
+              }
+              if (
+                writtenAppends.has(Node.key(arg)) &&
+                Node.$is('Call')(arg) &&
+                arg.op.id === 'arr.append' &&
+                arg.args.length === 2
+              ) {
+                return call(addOp, call(countOp, arg.args[0]!), lit(1))
+              }
             }
             return Node.Call({ op, args: inner })
           },
@@ -485,6 +532,8 @@ const solveTransition = <State, Input, Emit, Supplied>(
         !Node.$is('Call')(value) ||
         value.op.id !== 'arr.append' ||
         value.args.length !== 2 ||
+        !Node.$is('Path')(value.args[0]!) ||
+        readName(value.args[0]!) !== Path.format(list.segments) ||
         !Node.$is('Path')(value.args[1]!)
       ) {
         return []

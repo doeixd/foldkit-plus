@@ -113,8 +113,9 @@ export default [
     edits: [
       {
         file: '../src/prove/shape.ts',
-        find: '        current = set.value.list\n        distinct = true',
-        replace: '        current = set.value.list\n        distinct = false',
+        find: '        current = setListWithChecks(current, set.value.list)\n        distinct = true',
+        replace:
+          '        current = setListWithChecks(current, set.value.list)\n        distinct = false',
       },
     ],
     tests,

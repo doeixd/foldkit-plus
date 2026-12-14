@@ -45,7 +45,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: "if ((literal ?? null) !== null || absence.nullWrite !== 'whereAbsent') return refuted()",
+        find: 'if ((literal ?? null) !== null || !absence.forms.omitted) return refuted()',
         replace: 'if (true) return refuted()',
       },
     ],
@@ -56,8 +56,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: "        onSome: absent => (absent ? proved('zone') : refuted()),",
-        replace: "        onSome: () => proved('zone'),",
+        find: "          onSome: absent =>\n            !absent\n              ? refuted()\n              : absence.nullWrite === 'whereAbsent'\n                ? proved('zone')\n                : undecided('imprecise', `${nullMsg} omitted`, Path.format(info.segments)),",
+        replace: "          onSome: () => proved('zone'),",
       },
     ],
     tests,
