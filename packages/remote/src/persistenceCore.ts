@@ -26,6 +26,7 @@ import { type Edge } from './connection.js'
 import { checkedMaxAge } from './persist.js'
 import { stableStringify } from './queryIdentity.js'
 import { recent } from './recent.js'
+import { RedactedNotStorableError, redactedValues } from './redacted.js'
 import { own } from './record.js'
 import { reachable, type RetentionRoots } from './retain.js'
 import type { RemoteMessage, RemoteModel } from './model.js'
@@ -550,7 +551,10 @@ export function dehydrate(
 export function dehydrate(snapshot: Snapshot, options?: ClockedOptions): string | undefined
 export function dehydrate(snapshot: Snapshot, options: ClockedOptions = {}): string | undefined {
   const live = options.now === undefined ? snapshot : unexpired(snapshot, options.now)
-  const text = stableStringify(serializeStore(live, options.scope))
+  const serialized = serializeStore(live, options.scope)
+  const secrets = redactedValues(serialized)
+  if (secrets.length > 0) throw new RedactedNotStorableError('the cache snapshot', secrets)
+  const text = stableStringify(serialized)
   if (options.maxBytes === undefined || !exceeds(text, options.maxBytes)) return text
   if (live.recency.length === 0) return undefined
   const fit = stableStringify(

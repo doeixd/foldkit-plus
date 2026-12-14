@@ -3387,6 +3387,14 @@ when it expires (see [How long a saved read lasts](#how-long-a-saved-read-lasts)
 Session machinery (live cursors, optimistic layers, mutation bookkeeping, gaps,
 retention roots) is never in one.
 
+A `Schema.Redacted` value cannot be stored: written as JSON it becomes
+`"<redacted>"` and the value is lost on restore. `dehydrate` throws an
+error naming the field of a row that holds one, and
+`Data.mutate(…, { durable: true })` throws the same at the call when the
+mutation's `Input` has a `Redacted` field at any depth. Keep a reference to the
+secret in the row or input instead, or make the write in memory (without
+`durable`).
+
 <!-- docs-check standalone
 import { Schema } from 'effect'
 import { Bundle } from 'foldkit-bundle'
