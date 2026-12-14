@@ -25,6 +25,16 @@ const INTEGER_OP_IDS: ReadonlyArray<Node.CoreOpId> = [
 ]
 const integerOps: ReadonlySet<string> = new Set(INTEGER_OP_IDS) // state: a fixed set read once, never written; a second copy builds the same one
 
+/** Each operand an integer term or literal, one at least a term; asks each operand once, or a nested chain doubles per level. */
+const termsAndLiterals = (operands: ReadonlyArray<Node.Node>): boolean => {
+  let term = false
+  for (const operand of operands) {
+    if (isIntegerTerm(operand)) term = true
+    else if (!isIntegerLiteral(operand)) return false
+  }
+  return term
+}
+
 /** Whether `node` reads the row and yields a safe integer, null, or a refusal under its path Schemas. */
 export const isIntegerTerm = (node: Node.Node): boolean =>
   Node.$match(node, {
@@ -33,12 +43,8 @@ export const isIntegerTerm = (node: Node.Node): boolean =>
     Call: ({ op, args }) =>
       op.id === 'str.len' ||
       op.id === 'arr.count' ||
-      ((op.id === 'num.div' || op.id === 'num.rem') &&
-        args.slice(0, 2).some(isIntegerTerm) &&
-        args.slice(0, 2).every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))) ||
-      (integerOps.has(op.id) &&
-        args.some(isIntegerTerm) &&
-        args.every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))),
+      ((op.id === 'num.div' || op.id === 'num.rem') && termsAndLiterals(args.slice(0, 2))) ||
+      (integerOps.has(op.id) && termsAndLiterals(args)),
     If: ({ then, otherwise }) => isIntegerTerm(then) && isIntegerTerm(otherwise),
     Match: ({ cases, otherwise }) =>
       cases.every(([, branch]) => isIntegerTerm(branch)) &&
