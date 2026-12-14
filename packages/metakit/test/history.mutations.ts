@@ -151,10 +151,10 @@ export default [
       {
         file: '../src/historyAuthor.ts',
         find: `    if (entry.command._tag === 'Rejected') {
-      return Result.fail(new AdoptError({ entry: i }))
+      return Result.fail(new AdoptError({ reason: 'rejected-entry', entry: i }))
     }`,
         replace: `    if (false && entry.command._tag === 'Rejected') {
-      return Result.fail(new AdoptError({ entry: i }))
+      return Result.fail(new AdoptError({ reason: 'rejected-entry', entry: i }))
     }`,
       },
     ],

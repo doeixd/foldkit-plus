@@ -22,57 +22,62 @@ import type { AnyMachine, HistorySchemaError } from './historyTypes.js'
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
-/** Collect all redacted path prefixes under `ast`, rooted at `prefix`. */
+/** Collect all redacted path prefixes under `ast`, rooted at `prefix` (ancestor-stack cycle detection). */
 export const collectRedactedPaths = (
   ast: SchemaAST.AST,
   prefix: ReadonlyArray<string>,
   out: Array<ReadonlyArray<string>> = [],
-  seen = new Set<SchemaAST.AST>(),
+  visiting = new Set<SchemaAST.AST>(),
 ): ReadonlyArray<ReadonlyArray<string>> => {
-  if (seen.has(ast)) return out
-  seen.add(ast)
-  if (SchemaAST.isSuspend(ast)) return collectRedactedPaths(ast.thunk(), prefix, out, seen)
-  if (isRedactedAst(ast) || isOptionOfRedacted(ast) || Option.isSome(isNullOrRedacted(ast))) {
-    out.push(prefix)
-    return out
-  }
-  const opt = optionInner(ast)
-  if (Option.isSome(opt)) return collectRedactedPaths(opt.value, prefix, out, seen)
-  const cls = classFields(ast)
-  if (Option.isSome(cls)) return collectRedactedPaths(cls.value, prefix, out, seen)
-  const keyed = keyedListOf(ast)
-  if (Option.isSome(keyed)) {
-    const row = keyed.value.list.rest[0]
-    if (row !== undefined) collectRedactedPaths(row, [...prefix, '*'], out, seen)
-    return out
-  }
-  const map = mapOf(ast)
-  if (Option.isSome(map)) return collectRedactedPaths(map.value.value, [...prefix, '*'], out, seen)
-  if (SchemaAST.isUnion(ast)) {
-    for (const member of ast.types) collectRedactedPaths(member, prefix, out, seen)
-    return out
-  }
-  if (SchemaAST.isObjects(ast)) {
-    for (const prop of ast.propertySignatures) {
-      if (typeof prop.name === 'string') {
-        collectRedactedPaths(prop.type, [...prefix, prop.name], out, seen)
+  if (visiting.has(ast)) return out
+  visiting.add(ast)
+  try {
+    if (SchemaAST.isSuspend(ast)) return collectRedactedPaths(ast.thunk(), prefix, out, visiting)
+    if (isRedactedAst(ast) || isOptionOfRedacted(ast) || Option.isSome(isNullOrRedacted(ast))) {
+      out.push(prefix)
+      return out
+    }
+    const opt = optionInner(ast)
+    if (Option.isSome(opt)) return collectRedactedPaths(opt.value, prefix, out, visiting)
+    const cls = classFields(ast)
+    if (Option.isSome(cls)) return collectRedactedPaths(cls.value, prefix, out, visiting)
+    const keyed = keyedListOf(ast)
+    if (Option.isSome(keyed)) {
+      const row = keyed.value.list.rest[0]
+      if (row !== undefined) collectRedactedPaths(row, [...prefix, '*'], out, visiting)
+      return out
+    }
+    const map = mapOf(ast)
+    if (Option.isSome(map))
+      return collectRedactedPaths(map.value.value, [...prefix, '*'], out, visiting)
+    if (SchemaAST.isUnion(ast)) {
+      for (const member of ast.types) collectRedactedPaths(member, prefix, out, visiting)
+      return out
+    }
+    if (SchemaAST.isObjects(ast)) {
+      for (const prop of ast.propertySignatures) {
+        if (typeof prop.name === 'string') {
+          collectRedactedPaths(prop.type, [...prefix, prop.name], out, visiting)
+        }
       }
+      for (const sig of ast.indexSignatures) {
+        collectRedactedPaths(sig.type, [...prefix, '*'], out, visiting)
+      }
+      return out
     }
-    for (const sig of ast.indexSignatures) {
-      collectRedactedPaths(sig.type, [...prefix, '*'], out, seen)
+    if (SchemaAST.isArrays(ast)) {
+      for (let i = 0; i < ast.elements.length; i++) {
+        collectRedactedPaths(ast.elements[i]!, [...prefix, String(i)], out, visiting)
+      }
+      for (const rest of ast.rest) {
+        collectRedactedPaths(rest, [...prefix, '*'], out, visiting)
+      }
+      return out
     }
     return out
+  } finally {
+    visiting.delete(ast)
   }
-  if (SchemaAST.isArrays(ast)) {
-    for (let i = 0; i < ast.elements.length; i++) {
-      collectRedactedPaths(ast.elements[i]!, [...prefix, String(i)], out, seen)
-    }
-    for (const rest of ast.rest) {
-      collectRedactedPaths(rest, [...prefix, '*'], out, seen)
-    }
-    return out
-  }
-  return out
 }
 
 const pathMatchesPrefix = (path: ReadonlyArray<string>, prefix: ReadonlyArray<string>): boolean => {
@@ -145,10 +150,24 @@ const nodeReadsRedacted = (
 const isRedactedStateTarget = (
   target: ReadonlyArray<string>,
   stateRedacted: ReadonlyArray<ReadonlyArray<string>>,
-): boolean =>
-  stateRedacted.some(
-    p => p.length <= target.length + 1 && pathMatchesPrefix(['state', ...target], p),
-  )
+): boolean => {
+  const full = ['state', ...target]
+  return stateRedacted.some(p => {
+    if (p.length > full.length) return false
+    for (let i = 0; i < p.length; i++) {
+      const schemaSeg = p[i]!
+      const targetSeg = full[i]!
+      if (targetSeg === '*') return false
+      if (schemaSeg !== '*' && schemaSeg !== targetSeg) return false
+    }
+    return true
+  })
+}
+
+const isRecMakeFieldSpecs = (
+  value: unknown,
+): value is ReadonlyArray<readonly [string, ...Array<unknown>]> =>
+  Array.isArray(value) && value.every(entry => Array.isArray(entry) && typeof entry[0] === 'string')
 
 /** Verify that no arm of `machine` copies a redacted value into a plain state place or emit. */
 export const checkMachineSecretFlow = (
@@ -174,15 +193,22 @@ export const checkMachineSecretFlow = (
     ): Result.Result<void, HistorySchemaError> => {
       if (isRedactedStateTarget(target, stateRedacted)) return Result.void
       if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'rec.make') {
-        for (let i = 0; i + 1 < node.args.length; i += 2) {
-          const keyNode = node.args[i]!
-          const valNode = node.args[i + 1]!
-          const fieldName =
-            Node.$is('Lit')(keyNode) && typeof keyNode.value === 'string' ? keyNode.value : '*'
-          const sub = checkWrite([...target, fieldName], valNode)
-          if (Result.isFailure(sub)) return sub
+        const specArg = node.args[0]
+        if (
+          specArg !== undefined &&
+          Node.$is('Lit')(specArg) &&
+          isRecMakeFieldSpecs(specArg.value) &&
+          specArg.value.length === node.args.length - 1
+        ) {
+          for (let k = 0; k < specArg.value.length; k++) {
+            const fieldName = specArg.value[k]![0]
+            const valNode = node.args[k + 1]!
+            const sub = checkWrite([...target, fieldName], valNode)
+            if (Result.isFailure(sub)) return sub
+          }
+          return Result.void
         }
-        return Result.void
+        // Malformed rec.make fails closed by checking the whole node.
       }
       const leak = nodeReadsRedacted(node, allRedacted)
       if (Option.isSome(leak)) {

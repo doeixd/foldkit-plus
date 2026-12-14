@@ -28,6 +28,9 @@ const replayPrefix = <M extends AnyMachine>(
   if (!isBrandedHistory(history)) {
     return Result.fail(new ReplayError({ reason: 'unbranded', at: [] }))
   }
+  if (history._tag !== 'Recorded' && history._tag !== 'Generated') {
+    return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
+  }
   if (history._tag === 'Recorded' && Option.isSome(history.previous)) {
     return Result.fail(new ReplayError({ reason: 'has-previous', at: [] }))
   }
@@ -77,6 +80,12 @@ export const cut = <M extends AnyMachine, H extends Replayable<M>>(
   history: H,
   n: number,
 ): Result.Result<H, ReplayError> => {
+  if (!isBrandedHistory(history)) {
+    return Result.fail(new ReplayError({ reason: 'unbranded', at: [] }))
+  }
+  if (history._tag !== 'Recorded' && history._tag !== 'Generated') {
+    return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
+  }
   if (!Number.isInteger(n) || n < 0 || n > history.entries.length) {
     return Result.fail(new ReplayError({ reason: 'out-of-range', at: [] }))
   }

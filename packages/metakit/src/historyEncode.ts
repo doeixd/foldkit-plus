@@ -1,0 +1,320 @@
+/**
+ * History JSON encoding (`encode`, `encodeValue`) and `metakit/history@1`
+ * content hashing (`hash`, `hashAny`).
+ */
+import { Effect, Match, Option, Schema, SchemaAST } from 'effect'
+import { digest, type Digest, type Hashable, type Unhashable } from './hash.js'
+import type { ObservedWrite } from './transitionObserveSchema.js'
+import { escapeWireValue } from './historyEscape.js'
+import { childElementAst, childFieldAst } from './historyRedact.js'
+import { encodeExprCore, getMachineCodecs } from './historySchema.js'
+import {
+  HISTORY_DOMAIN,
+  HistoryEncodeError,
+  HistorySchemaError,
+  isVerifiedHistory,
+  type AnyMachine,
+  type Authored,
+  type AuthoredData,
+  type Decoded,
+  type Generated,
+  type GeneratedData,
+  type History,
+  type Outcome,
+  type Pins,
+  type RecordedData,
+  type RejectedOutcome,
+  type Verified,
+  type Witness,
+  type WitnessData,
+} from './historyTypes.js'
+
+/** Resolve the Schema AST at `path` under `rootAst` (for write-value escaping/unescaping). */
+export const astAtWritePath = (
+  rootAst: SchemaAST.AST,
+  path: ReadonlyArray<string>,
+): SchemaAST.AST | undefined => {
+  let cur: SchemaAST.AST | undefined = SchemaAST.toType(rootAst)
+  for (const seg of path) {
+    if (cur === undefined) return undefined
+    const byField = childFieldAst(cur, seg)
+    if (byField !== undefined) {
+      cur = byField
+      continue
+    }
+    if (/^\d+$/.test(seg)) {
+      cur = childElementAst(cur, Number(seg))
+      continue
+    }
+    return undefined
+  }
+  return cur
+}
+
+const encodeOptionString = (opt: Option.Option<string>): Hashable =>
+  Option.match(opt, {
+    onNone: () => ({ _tag: 'None' }),
+    onSome: value => ({ _tag: 'Some', value }),
+  })
+
+const encodePins = (pins: Pins): Hashable => ({
+  stateSchema: pins.stateSchema,
+  arms: Object.fromEntries(Object.entries(pins.arms).map(([k, v]) => [k, encodeOptionString(v)])),
+  foreign: Object.fromEntries(
+    Object.entries(pins.foreign).map(([k, v]) => [k, encodeOptionString(v)]),
+  ),
+})
+
+const encodeWriteWire = (stateAst: SchemaAST.AST, w: ObservedWrite): Hashable => {
+  if (w.kind === 'path' || w.kind === 'membership') {
+    const valAst = astAtWritePath(stateAst, w.path)
+    return { kind: w.kind, path: w.path, value: escapeWireValue(w.value, valAst) as Hashable }
+  }
+  if (w.kind === 'keyed-field') {
+    const listAst = astAtWritePath(stateAst, w.path)
+    const rowAst = listAst !== undefined ? childElementAst(listAst, 0) : undefined
+    const fieldAst = rowAst !== undefined ? childFieldAst(rowAst, w.field) : undefined
+    return {
+      kind: w.kind,
+      path: w.path,
+      key: w.key as unknown as Hashable,
+      field: w.field,
+      value: escapeWireValue(w.value, fieldAst) as Hashable,
+    }
+  }
+  if (w.kind === 'keyed-insert') {
+    const listAst = astAtWritePath(stateAst, w.path)
+    const rowAst = listAst !== undefined ? childElementAst(listAst, 0) : undefined
+    return {
+      kind: w.kind,
+      path: w.path,
+      key: w.key as unknown as Hashable,
+      index: w.index,
+      value: escapeWireValue(w.value, rowAst) as Hashable,
+    }
+  }
+  return w as unknown as Hashable
+}
+
+/** Encode a history into its canonical JSON-ready wire object. */
+export const encodeValue = <M extends AnyMachine>(
+  machine: M,
+  history: History<M> | Decoded<M>,
+): Effect.Effect<Hashable, HistoryEncodeError | HistorySchemaError> =>
+  Effect.gen(function* () {
+    const codecs = yield* Effect.fromResult(getMachineCodecs(machine))
+    const encodeState = Schema.encodeSync(codecs.stateCodec)
+    const startWire = encodeState(history.start) as Hashable
+    const stateAst = machine.stateSchema.ast
+
+    const encodeSent = (
+      cmd: { readonly arm: string; readonly input: unknown; readonly supplied: unknown },
+      idx: number,
+    ) =>
+      Effect.gen(function* () {
+        const ac = yield* Effect.fromResult(codecs.armCodec(cmd.arm))
+        try {
+          return {
+            _tag: 'Sent',
+            arm: cmd.arm,
+            input: Schema.encodeSync(ac.input)(cmd.input) as Hashable,
+            supplied: Schema.encodeSync(ac.supplied)(cmd.supplied) as Hashable,
+          } as Hashable
+        } catch {
+          return yield* new HistoryEncodeError({
+            phase: 'schema',
+            entry: idx,
+            detail: 'command does not match arm schema',
+          })
+        }
+      })
+
+    const encodeOutcome = (
+      outcome: Outcome<M> | RejectedOutcome,
+      armTag: Option.Option<string>,
+      idx: number,
+    ): Effect.Effect<Hashable, HistoryEncodeError | HistorySchemaError> =>
+      Effect.gen(function* () {
+        if (outcome._tag === 'Refused') {
+          return { _tag: 'Refused', why: outcome.why as unknown as Hashable }
+        }
+        let emittedWire: ReadonlyArray<Hashable> = outcome.emitted.map(
+          e => escapeWireValue(e) as Hashable,
+        )
+        if (Option.isSome(armTag)) {
+          const ac = yield* Effect.fromResult(codecs.armCodec(armTag.value))
+          if (Option.isSome(ac.emitted)) {
+            const enc = Schema.encodeSync(ac.emitted.value)
+            try {
+              emittedWire = outcome.emitted.map(e => enc(e) as Hashable)
+            } catch {
+              return yield* new HistoryEncodeError({
+                phase: 'schema',
+                entry: idx,
+                detail: 'emitted record does not match arm schema',
+              })
+            }
+          }
+        }
+        return {
+          _tag: 'Admitted',
+          writes: outcome.writes.map(w => encodeWriteWire(stateAst, w)),
+          emitted: emittedWire,
+        }
+      })
+
+    return yield* Match.valueTags(history as Decoded<M>, {
+      Recorded: (h: RecordedData<M>) =>
+        Effect.gen(function* () {
+          const entries: Array<Hashable> = []
+          for (let i = 0; i < h.entries.length; i++) {
+            const e = h.entries[i]!
+            const command =
+              e.command._tag === 'Sent'
+                ? yield* encodeSent(e.command, i)
+                : ({ _tag: 'Rejected', arm: encodeOptionString(e.command.arm) } as Hashable)
+            const armTag = e.command._tag === 'Sent' ? Option.some(e.command.arm) : e.command.arm
+            const outcome = yield* encodeOutcome(e.outcome, armTag, i)
+            entries.push({ command, outcome })
+          }
+          return {
+            _tag: 'Recorded',
+            format: h.format,
+            mode: h.mode,
+            pins: encodePins(h.pins),
+            previous: encodeOptionString(h.previous),
+            start: startWire,
+            entries,
+          } as Hashable
+        }),
+      Authored: (h: AuthoredData<M>) =>
+        Effect.gen(function* () {
+          const invariants = yield* Effect.forEach(h.invariants, inv => encodeExprCore(inv))
+          const entries: Array<Hashable> = []
+          for (let i = 0; i < h.entries.length; i++) {
+            const e = h.entries[i]!
+            const command =
+              e.command._tag === 'Sent'
+                ? yield* encodeSent(e.command, i)
+                : ({
+                    _tag: 'Raw',
+                    message: escapeWireValue(e.command.message) as Hashable,
+                    ...(e.command.supplied === undefined
+                      ? {}
+                      : { supplied: escapeWireValue(e.command.supplied) as Hashable }),
+                  } as Hashable)
+            const armTag = e.command._tag === 'Sent' ? Option.some(e.command.arm) : Option.none()
+            const expect: Hashable = yield* Match.valueTags(e.expect, {
+              Exact: ({ outcome }) =>
+                Effect.map(encodeOutcome(outcome, armTag, i), o => ({ _tag: 'Exact', outcome: o })),
+              Admitted: ({ predicates, emitted }) =>
+                Effect.gen(function* () {
+                  const encPreds = yield* Effect.forEach(predicates, p => encodeExprCore(p, i))
+                  const encEmitted = Option.match(emitted, {
+                    onNone: (): Hashable => ({ _tag: 'None' }),
+                    onSome: list => ({
+                      _tag: 'Some',
+                      value: list.map(item => escapeWireValue(item) as Hashable),
+                    }),
+                  })
+                  return { _tag: 'Admitted', predicates: encPreds, emitted: encEmitted } as Hashable
+                }),
+              Refused: ({ pattern }) =>
+                Effect.succeed<Hashable>({
+                  _tag: 'Refused',
+                  pattern: pattern as unknown as Hashable,
+                }),
+            })
+            entries.push({ command, expect })
+          }
+          return {
+            _tag: 'Authored',
+            format: h.format,
+            mode: h.mode,
+            start: startWire,
+            invariants,
+            entries,
+          } as Hashable
+        }),
+      Generated: (h: GeneratedData<M>) =>
+        Effect.forEach(h.entries, (e, i) =>
+          Effect.all({
+            command: encodeSent(e.command, i),
+            outcome: encodeOutcome(e.outcome, Option.some(e.command.arm), i),
+          }),
+        ).pipe(
+          Effect.map((entries): Hashable => ({
+            _tag: 'Generated',
+            format: h.format,
+            mode: h.mode,
+            pins: encodePins(h.pins),
+            seed: h.seed,
+            bounds: h.bounds,
+            assumptions: h.assumptions,
+            start: startWire,
+            entries,
+          })),
+        ),
+      Witness: (h: WitnessData<M>) =>
+        Effect.gen(function* () {
+          const claim: Hashable = yield* Match.valueTags(h.claim, {
+            StateInvariant: c => Effect.succeed<Hashable>(c as unknown as Hashable),
+            Ensures: c => Effect.succeed<Hashable>(c as unknown as Hashable),
+            Predicate: ({ expr }) =>
+              Effect.map(encodeExprCore(expr), encoded => ({ _tag: 'Predicate', expr: encoded })),
+          })
+          const entries = yield* Effect.forEach(h.entries, (e, i) =>
+            Effect.all({
+              command: encodeSent(e.command, i),
+              outcome: encodeOutcome(e.outcome, Option.some(e.command.arm), i),
+            }),
+          )
+          return {
+            _tag: 'Witness',
+            format: h.format,
+            mode: h.mode,
+            pins: encodePins(h.pins),
+            claim,
+            reached: h.reached,
+            start: startWire,
+            entries,
+          } as Hashable
+        }),
+    })
+  })
+
+/** Encode a history to a JSON string. */
+export const encode = <M extends AnyMachine>(
+  machine: M,
+  history: History<M> | Decoded<M>,
+  options?: { readonly space?: number },
+): Effect.Effect<string, HistoryEncodeError | HistorySchemaError> =>
+  Effect.map(encodeValue(machine, history), wire => JSON.stringify(wire, undefined, options?.space))
+
+/** Internal: hash any history (including `Recorded` for segment chaining and `Verified`). */
+export const hashAny = <M extends AnyMachine>(
+  machine: M,
+  history: History<M> | Decoded<M>,
+): Effect.Effect<Digest<'history'>, HistoryEncodeError | HistorySchemaError | Unhashable> =>
+  Effect.flatMap(encodeValue(machine, history), wire => digest(HISTORY_DOMAIN, wire))
+
+/**
+ * Content hash (`metakit/history@1`) of an `Authored`, `Generated`, `Witness`,
+ * `Decoded`, or `Verified` history over its canonical wire form.
+ * Refuses `Recorded` histories and unbranded `{ history, hash }` objects at runtime.
+ */
+export const hash = <M extends AnyMachine>(
+  machine: M,
+  history: Authored<M> | Generated<M> | Witness<M> | Decoded<M> | Verified<M>,
+): Effect.Effect<Digest<'history'>, HistoryEncodeError | HistorySchemaError | Unhashable> => {
+  if (isVerifiedHistory<M>(history)) return Effect.succeed(history.hash)
+  if (!('_tag' in history) || history._tag === 'Recorded') {
+    return Effect.fail(
+      new HistoryEncodeError({
+        phase: 'hash',
+        detail: 'Recorded histories and unverified certificates are not hashed publicly',
+      }),
+    )
+  }
+  return hashAny(machine, history)
+}

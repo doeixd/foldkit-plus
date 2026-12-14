@@ -54,6 +54,14 @@ export const validateJsonLimits = (
       }),
     )
   }
+  if (json.length > options.maxBytes) {
+    return Result.fail(
+      new HistoryDecodeError({
+        phase: 'bytes',
+        detail: `input length exceeds maxBytes (${options.maxBytes})`,
+      }),
+    )
+  }
   const bytes = textEncoder.encode(json).byteLength
   if (bytes > options.maxBytes) {
     return Result.fail(
@@ -129,11 +137,13 @@ const withEscapes = (
         }
         try {
           return Effect.succeed(decodeBase(unescaped.success, { onExcessProperty: 'error' }))
-        } catch (err) {
-          return Effect.fail(new SchemaIssue.InvalidValue({ message: String(err) }))
+        } catch {
+          return Effect.fail(
+            new SchemaIssue.InvalidValue({ message: 'value does not match schema' }),
+          )
         }
       }),
-      encode: SchemaGetter.transform((val: unknown) => escapeWireValue(encodeBase(val))),
+      encode: SchemaGetter.transform((val: unknown) => escapeWireValue(encodeBase(val), rawAst)),
     }),
   ) as Schema.Codec<unknown, unknown>
 }
@@ -325,10 +335,10 @@ export const getMachineCodecs = (
     previous: Schema.Option(Schema.String),
     start: stateCodec,
     entries: Schema.Array(
-      Schema.Struct({
-        command: Schema.Union([SentCommandSchema, RejectedCommandSchema]),
-        outcome: Schema.Union([ExactOutcomeSchema, RejectedOutcomeSchema]),
-      }),
+      Schema.Union([
+        Schema.Struct({ command: SentCommandSchema, outcome: ExactOutcomeSchema }),
+        Schema.Struct({ command: RejectedCommandSchema, outcome: RejectedOutcomeSchema }),
+      ]),
     ),
   })
 

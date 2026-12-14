@@ -6,7 +6,6 @@
  * minting a branded `Verified<M>` certificate only when `passed` holds.
  */
 import { Effect, Match, Option, Result } from 'effect'
-import { isRefusal } from './nodeOps.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { transitionParts } from './transitionHash.js'
 import { applyObserved } from './transitionObserve.js'
@@ -61,6 +60,22 @@ export const verify = <M extends AnyMachine, R = never>(
     const { budget } = options
     const h = history as Decoded<M>
 
+    if (
+      !Number.isFinite(budget.steps) ||
+      budget.steps < 0 ||
+      !Number.isFinite(budget.evaluations) ||
+      budget.evaluations < 0
+    ) {
+      return {
+        identity:
+          h._tag === 'Authored'
+            ? { _tag: 'Unpinned' }
+            : { _tag: 'Drifted', state: Option.none(), arms: [], foreign: [] },
+        run: { _tag: 'Exceeded', budget: 'steps', entry: 0 },
+        verified: Option.none(),
+      }
+    }
+
     const foreignSvc = yield* Effect.serviceOption(Foreign)
     const foreignIdentities: Readonly<Record<string, Option.Option<string>>> = Option.match(
       foreignSvc,
@@ -90,19 +105,6 @@ export const verify = <M extends AnyMachine, R = never>(
         }
       }
       identity = checked.identity
-    }
-
-    if (
-      !Number.isFinite(budget.steps) ||
-      budget.steps < 0 ||
-      !Number.isFinite(budget.evaluations) ||
-      budget.evaluations < 0
-    ) {
-      return {
-        identity,
-        run: { _tag: 'Exceeded', budget: 'steps', entry: 0 },
-        verified: Option.none(),
-      }
     }
 
     const preparedRes = yield* runner.prepare(machine, uniqueArms, h.mode).pipe(Effect.result)
@@ -214,6 +216,11 @@ export const verify = <M extends AnyMachine, R = never>(
     const totalSkipped = () => skipped.rejected + skipped.redacted + skipped.tainted
 
     for (let i = 0; i < h.entries.length; i++) {
+      if (stepsUsed >= budget.steps) {
+        return yield* finishRun({ _tag: 'Exceeded', budget: 'steps', entry: i })
+      }
+      stepsUsed++
+
       const entry = h.entries[i]!
       const cmd = entry.command
 
@@ -246,11 +253,6 @@ export const verify = <M extends AnyMachine, R = never>(
           continue
         }
       }
-
-      if (stepsUsed >= budget.steps) {
-        return yield* finishRun({ _tag: 'Exceeded', budget: 'steps', entry: i })
-      }
-      stepsUsed++
 
       const stepRes = yield* prepared.step(currentState, cmd).pipe(Effect.result)
       if (Result.isFailure(stepRes)) {
@@ -444,38 +446,43 @@ export const verify = <M extends AnyMachine, R = never>(
 
     if (h._tag === 'Witness' && h.entries.length > 0 && lastAnswer !== undefined) {
       const lastIdx = h.entries.length - 1
-      const stands = yield* Match.valueTags(h.claim, {
+      const standsRes = yield* Match.valueTags(h.claim, {
         StateInvariant: ({ at, origin }) =>
           Effect.succeed(
-            lastAnswer!._tag === 'Refused' &&
-              lastAnswer!.why._tag === 'Invalid' &&
-              lastAnswer!.why.origin._tag === origin &&
-              JSON.stringify(lastAnswer!.why.at) === JSON.stringify(at),
+            Result.succeed(
+              lastAnswer!._tag === 'Refused' &&
+                lastAnswer!.why._tag === 'Invalid' &&
+                lastAnswer!.why.origin._tag === origin &&
+                JSON.stringify(lastAnswer!.why.at) === JSON.stringify(at),
+            ),
           ),
         Ensures: ({ arm }) => {
           if (lastAnswer!._tag !== 'Admitted' || lastCommand === undefined) {
-            return Effect.succeed(false)
+            return Effect.succeed(Result.succeed(false))
           }
           const tr = machine.transitions[arm] as
             | Transition<unknown, unknown, unknown, unknown>
             | undefined
-          if (tr === undefined || Option.isNone(tr.ensures)) return Effect.succeed(false)
+          if (tr === undefined || Option.isNone(tr.ensures)) {
+            return Effect.succeed(Result.succeed(false))
+          }
           const env = {
             state: prevState,
             next: lastAnswer!.next,
             input: lastCommand.input,
             supplied: lastCommand.supplied,
           }
-          const val = evalNode(tr.ensures.value.node, env, foreignImpls)
-          return Effect.succeed(val === false || val === null || isRefusal(val))
+          const checked = evalBool(tr.ensures.value.node, env, lastIdx)
+          return Effect.succeed(Result.map(checked, ok => !ok))
         },
         Predicate: ({ expr }) => {
-          if (lastAnswer!._tag !== 'Admitted') return Effect.succeed(false)
-          const val = evalNode(expr.node, lastAnswer!.next, foreignImpls)
-          return Effect.succeed(val === false || val === null || isRefusal(val))
+          if (lastAnswer!._tag !== 'Admitted') return Effect.succeed(Result.succeed(false))
+          const checked = evalBool(expr.node, lastAnswer!.next, lastIdx)
+          return Effect.succeed(Result.map(checked, ok => !ok))
         },
       })
-      if (!stands) {
+      if (Result.isFailure(standsRes)) return yield* finishRun(standsRes.failure)
+      if (!standsRes.success) {
         return yield* finishRun({
           _tag: 'Differs',
           entry: lastIdx,

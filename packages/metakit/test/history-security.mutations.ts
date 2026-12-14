@@ -1,0 +1,250 @@
+/**
+ * Security mutation spec for MetaKit History (H1-H7, M1-M5, L1-L3):
+ * `pnpm mutate packages/metakit/test/history-security.mutations.ts`.
+ */
+const tests = ['packages/metakit/test/history-security.test.ts']
+
+export default [
+  {
+    name: 'H1: isBrandedHistory falls back to prototype chain',
+    edits: [
+      {
+        file: '../src/historyTypes.ts',
+        find: `export const isBrandedHistory = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && brandedHistories.has(value)`,
+        replace: `export const isBrandedHistory = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && (brandedHistories.has(value) || brandedHistories.has(Object.getPrototypeOf(value)))`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H2: replayPrefix omits runtime _tag guard for Witness/Authored',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `  if (history._tag !== 'Recorded' && history._tag !== 'Generated') {
+    return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
+  }
+  if (history._tag === 'Recorded' && Option.isSome(history.previous)) {`,
+        replace: `  if (false && history._tag !== 'Recorded' && history._tag !== 'Generated') {
+    return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
+  }
+  if (history._tag === 'Recorded' && Option.isSome(history.previous)) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H3: rec.make secret-flow check skips field values',
+    edits: [
+      {
+        file: '../src/historyFlow.ts',
+        find: `          for (let k = 0; k < specArg.value.length; k++) {
+            const fieldName = specArg.value[k]![0]
+            const valNode = node.args[k + 1]!
+            const sub = checkWrite([...target, fieldName], valNode)
+            if (Result.isFailure(sub)) return sub
+          }`,
+        replace: `          for (let k = 0; k < specArg.value.length; k += 2) {
+            const fieldName = specArg.value[k]![0]
+            const valNode = node.args[k + 1]!
+            const sub = checkWrite([...target, fieldName], valNode)
+            if (Result.isFailure(sub)) return sub
+          }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H4: validateAst keeps global seen set across sibling fields',
+    edits: [
+      {
+        file: '../src/historyRedact.ts',
+        find: `  try {
+    return validateAstInner(ast, place, allowRedactedHere, visiting)
+  } finally {
+    visiting.delete(ast)
+  }`,
+        replace: `  return validateAstInner(ast, place, allowRedactedHere, visiting)`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H4: collectRedactedPaths keeps global seen set across sibling fields',
+    edits: [
+      {
+        file: '../src/historyFlow.ts',
+        find: `  } finally {
+    visiting.delete(ast)
+  }`,
+        replace: `  } finally {
+    // leaked visiting entry
+  }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H5: SymbolField does not step into struct symbol properties',
+    edits: [
+      {
+        file: '../src/historyWire.ts',
+        find: `      if (next.some(isRedactedBranch) || next.length === 0) return Result.succeed(out)`,
+        replace: `      if (false && next.some(isRedactedBranch)) return Result.succeed(out)`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H6: fromHost skips stateRedacted check before arms loop',
+    edits: [
+      {
+        file: '../src/historyRunner.ts',
+        find: `      if (stateRedacted.length > 0) {
+        return yield* refusal(host.name, HOST_PASS, 'machine state contains a redacted schema place', {
+          at: ['state'],
+        })
+      }`,
+        replace: `      if (false && stateRedacted.length > 0) {
+        return yield* refusal(host.name, HOST_PASS, 'machine state contains a redacted schema place', {
+          at: ['state'],
+        })
+      }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H6: fromHost skips strict emitted decode',
+    edits: [
+      {
+        file: '../src/historyRunner.ts',
+        find: `            if (ac !== undefined && Option.isSome(ac.emittedDecode)) {
+              try {
+                emitted.push(
+                  ac.emittedDecode.value.decode(unesc.success, {
+                    onExcessProperty: 'error',
+                  }) as EmitOfMachine<M>,
+                )
+              } catch {
+                return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
+              }
+            } else {`,
+        replace: `            if (false && ac !== undefined && Option.isSome(ac.emittedDecode)) {
+              emitted.push(unesc.success as EmitOfMachine<M>)
+            } else {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H7: setOwnSafe assigns __proto__ directly',
+    edits: [
+      {
+        file: '../src/historyEscape.ts',
+        find: `  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
+  } else {`,
+        replace: `  if (false && key === '__proto__') {
+    target[key] = value
+  } else {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'M1: escapeWireValue preserves metakit/Redacted at non-redacted positions',
+    edits: [
+      {
+        file: '../src/historyEscape.ts',
+        find: `  if (
+    curAst !== undefined &&
+    isExactRedactedMarker(value) &&
+    (isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst)))
+  ) {
+    return value
+  }`,
+        replace: `  if (isExactRedactedMarker(value)) {
+    return value
+  }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'M2: verify skips charging budget on Rejected entries',
+    edits: [
+      {
+        file: '../src/historyVerify.ts',
+        find: `    for (let i = 0; i < h.entries.length; i++) {
+      if (stepsUsed >= budget.steps) {
+        return yield* finishRun({ _tag: 'Exceeded', budget: 'steps', entry: i })
+      }
+      stepsUsed++
+
+      const entry = h.entries[i]!`,
+        replace: `    for (let i = 0; i < h.entries.length; i++) {
+      const entry = h.entries[i]!`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'M3: hash trusts unbranded { history, hash } object',
+    edits: [
+      {
+        file: '../src/historyEncode.ts',
+        find: `  if (isVerifiedHistory<M>(history)) return Effect.succeed(history.hash)`,
+        replace: `  if ('history' in history) return Effect.succeed(history.hash)`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'M5: optionalKey(Redacted) marker is not omitted on decode',
+    edits: [
+      {
+        file: '../src/historyEscape.ts',
+        find: `    if (
+      curAst !== undefined &&
+      isOptionalRedactedProp(curAst, k) &&
+      isExactRedactedMarker(value[k])
+    ) {
+      continue
+    }`,
+        replace: `    if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k) && isExactRedactedMarker(value[k])) {
+      continue
+    }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'L1: decode allows non-exact Authored expectation on redacted command',
+    edits: [
+      {
+        file: '../src/historyCodec.ts',
+        find: `              if (arm !== undefined && commandHasRedacted(arm, command)) {
+                return yield* new HistoryDecodeError({
+                  phase: 'schema',
+                  detail: \`entry \${i}: non-exact expectation cannot hold a redacted command\`,
+                })
+              }`,
+        replace: `              if (false && arm !== undefined && commandHasRedacted(arm, command)) {
+                return yield* new HistoryDecodeError({
+                  phase: 'schema',
+                  detail: \`entry \${i}: non-exact expectation cannot hold a redacted command\`,
+                })
+              }`,
+      },
+    ],
+    tests,
+  },
+]

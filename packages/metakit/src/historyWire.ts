@@ -134,10 +134,10 @@ const unwrapToBranches = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
 export const isRedactedBranch = (ast: SchemaAST.AST): boolean =>
   unwrapToBranches(ast).some(branch => Option.isSome(redactedInner(branch)))
 
-/** Step `ast` by one string field name, returning all matching child ASTs. */
+/** Step `ast` by one property key (string or registered symbol), returning all matching child ASTs. */
 const stepAstField = (
   asts: ReadonlyArray<SchemaAST.AST>,
-  name: string,
+  name: string | symbol,
 ): ReadonlyArray<SchemaAST.AST> => {
   const next: Array<SchemaAST.AST> = []
   for (const raw of asts) {
@@ -145,7 +145,9 @@ const stepAstField = (
       if (SchemaAST.isObjects(ast)) {
         const prop = ast.propertySignatures.find(p => p.name === name)
         if (prop !== undefined) next.push(prop.type)
-        else for (const sig of ast.indexSignatures) next.push(sig.type)
+        else if (typeof name === 'string') {
+          for (const sig of ast.indexSignatures) next.push(sig.type)
+        }
       }
     }
   }
@@ -221,12 +223,11 @@ export const stopWirePlaceAtRedacted = (
     const seg = place[i]!
     const next = Match.valueTags(seg, {
       Field: ({ name }) => stepAstField(current, name),
-      SymbolField: () => [] as ReadonlyArray<SchemaAST.AST>,
+      SymbolField: ({ key }) => stepAstField(current, Symbol.for(key)),
       Index: ({ index }) => stepAstElement(current, index),
       Key: () => stepAstElement(current),
     })
-    if (next.some(isRedactedBranch)) return place.slice(0, i + 1)
-    if (next.length === 0) return place
+    if (next.some(isRedactedBranch) || next.length === 0) return place.slice(0, i + 1)
     current = next
   }
   return place
@@ -264,11 +265,11 @@ export const segmentsToWire = (
     if (current.length > 0) {
       const next = Match.valueTags(converted.success, {
         Field: ({ name }) => stepAstField(current, name),
-        SymbolField: () => [] as ReadonlyArray<SchemaAST.AST>,
+        SymbolField: ({ key }) => stepAstField(current, Symbol.for(key)),
         Index: ({ index }) => stepAstElement(current, index),
         Key: () => stepAstElement(current),
       })
-      if (next.some(isRedactedBranch)) return Result.succeed(out)
+      if (next.some(isRedactedBranch) || next.length === 0) return Result.succeed(out)
       current = next
     }
   }

@@ -238,24 +238,17 @@ export type RunHistory<M> = Recorded<M> | Generated<M> | Witness<M>
 /** Histories whose entries came from running the rule and may be replayed or cut. */
 export type Replayable<M> = Recorded<M> | Generated<M>
 
-const MADE_SYMBOL = Symbol('metakit/History.Made')
+const brandedHistories = new WeakSet<object>()
 
 /** Internal: attach the in-process brand to a history value. */
 export const brandHistory = <T extends object>(value: T): T & { readonly [Made]: true } => {
-  Object.defineProperty(value, MADE_SYMBOL, {
-    value: true,
-    enumerable: false,
-    writable: false,
-    configurable: false,
-  })
+  brandedHistories.add(value)
   return value as T & { readonly [Made]: true }
 }
 
-/** Internal: runtime check that a history carries the in-process brand. */
+/** Internal: runtime check that a history was constructed in-process (immune to prototype forgery). */
 export const isBrandedHistory = (value: unknown): boolean =>
-  typeof value === 'object' &&
-  value !== null &&
-  (value as Readonly<Record<symbol, unknown>>)[MADE_SYMBOL] === true
+  typeof value === 'object' && value !== null && brandedHistories.has(value)
 
 /** Identity of a lowering target attached to a runner. */
 export interface TargetIdentity {
@@ -278,19 +271,18 @@ export interface Verified<M> {
   readonly foreignIdentities: Readonly<Record<string, string>>
 }
 
-const VERIFIED_SYMBOL = Symbol('metakit/History.Verified')
+const verifiedHistories = new WeakSet<object>()
 
 /** Internal: construct a branded `Verified<M>` certificate. */
 export const brandVerified = <M>(data: Omit<Verified<M>, typeof VerifiedBrand>): Verified<M> => {
   const out = { ...data }
-  Object.defineProperty(out, VERIFIED_SYMBOL, {
-    value: true,
-    enumerable: false,
-    writable: false,
-    configurable: false,
-  })
+  verifiedHistories.add(out)
   return out as Verified<M>
 }
+
+/** Internal: runtime check that a value is a `Verified<M>` minted by `verify`. */
+export const isVerifiedHistory = <M>(value: unknown): value is Verified<M> =>
+  typeof value === 'object' && value !== null && verifiedHistories.has(value)
 
 /** Required, finite budget for `verify`. */
 export interface VerifyBudget {
@@ -495,7 +487,7 @@ export class UnrecordableError extends Data.TaggedError('UnrecordableError')<{
 
 /** Error raised when `replay` or `cut` cannot apply a write or index. */
 export class ReplayError extends Data.TaggedError('ReplayError')<{
-  readonly reason: 'has-previous' | 'out-of-range' | 'write-failed' | 'unbranded'
+  readonly reason: 'has-previous' | 'out-of-range' | 'write-failed' | 'unbranded' | 'invalid-origin'
   readonly entry?: number | undefined
   readonly at: ReadonlyArray<string>
 }> {
@@ -505,12 +497,14 @@ export class ReplayError extends Data.TaggedError('ReplayError')<{
   }
 }
 
-/** Error raised when `adopt` refuses a history containing a `Rejected` entry. */
+/** Error raised when `adopt` refuses an unbranded, non-run, or `Rejected`-holding history. */
 export class AdoptError extends Data.TaggedError('AdoptError')<{
-  readonly entry: number
+  readonly reason: 'unbranded' | 'invalid-origin' | 'rejected-entry'
+  readonly entry?: number | undefined
 }> {
   override get message(): string {
-    return `[metakit/history] adopt: entry ${this.entry} is Rejected and cannot be adopted`
+    const at = this.entry === undefined ? '' : ` at entry ${this.entry}`
+    return `[metakit/history] adopt (${this.reason})${at}`
   }
 }
 

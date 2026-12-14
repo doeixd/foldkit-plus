@@ -269,13 +269,16 @@ export const adopt = <M extends AnyMachine>(
   history: RunHistory<M>,
 ): Result.Result<Authored<M>, AdoptError> => {
   if (!isBrandedHistory(history)) {
-    throw new Error('[metakit/history] adopt requires an in-process branded History')
+    return Result.fail(new AdoptError({ reason: 'unbranded' }))
+  }
+  if (history._tag !== 'Recorded' && history._tag !== 'Generated' && history._tag !== 'Witness') {
+    return Result.fail(new AdoptError({ reason: 'invalid-origin' }))
   }
   const entries: Array<AuthoredEntry<M>> = []
   for (let i = 0; i < history.entries.length; i++) {
     const entry = history.entries[i]!
     if (entry.command._tag === 'Rejected') {
-      return Result.fail(new AdoptError({ entry: i }))
+      return Result.fail(new AdoptError({ reason: 'rejected-entry', entry: i }))
     }
     entries.push({
       command: entry.command,

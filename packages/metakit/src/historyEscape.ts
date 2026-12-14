@@ -1,0 +1,272 @@
+/**
+ * Strict `metakit/` wire envelope escaping and unescaping for MetaKit histories.
+ *
+ * Only preserves `{ _id: 'metakit/Redacted' }` unescaped at schema positions
+ * that are explicitly redacted; everywhere else (including untyped positions),
+ * any plain object whose `_id` starts with `metakit/` is wrapped in
+ * `{ _id: 'metakit/Escape', value }`. Defines `__proto__` via
+ * `Object.defineProperty` so decoding can never pollute prototypes.
+ */
+import { Option, Result, SchemaAST } from 'effect'
+import { optionInner } from './absenceShape.js'
+import {
+  decodeWireLeaf,
+  encodeNonFinite,
+  isWireEscape,
+  WIRE_ESCAPE_ID,
+  WIRE_NON_FINITE_ID,
+  WIRE_NOT_SENTINEL,
+  WIRE_UNDEFINED,
+  WIRE_UNDEFINED_ID,
+} from './loweredObservedTable.js'
+import { keyedListOf, setListOf } from './pathSchema.js'
+import { isPlainRecord } from './transitionObserveSchema.js'
+import { classFields, redactedInner } from './wholeCheckForms.js'
+import { HistoryDecodeError } from './historyTypes.js'
+
+/** Wire marker written in place of any `Schema.Redacted` value. */
+export const WIRE_REDACTED_ID = 'metakit/Redacted'
+export const REDACTED_MARKER = Object.freeze({ _id: 'metakit/Redacted' as const })
+
+export const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))
+
+export const isNullOrRedacted = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
+  if (!SchemaAST.isUnion(ast) || ast.types.length !== 2) return Option.none()
+  const [a, b] = ast.types
+  if (SchemaAST.isNull(a!) && isRedactedAst(b!)) return Option.some(b!)
+  if (SchemaAST.isNull(b!) && isRedactedAst(a!)) return Option.some(a!)
+  return Option.none()
+}
+
+export const isOptionOfRedacted = (ast: SchemaAST.AST): boolean =>
+  Option.exists(optionInner(ast), isRedactedAst)
+
+export const childFieldAst = (ast: SchemaAST.AST, field: string): SchemaAST.AST | undefined => {
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  const opt = optionInner(cur)
+  if (Option.isSome(opt)) return field === 'value' ? opt.value : undefined
+  if (SchemaAST.isObjects(cur)) {
+    const prop = cur.propertySignatures.find(p => p.name === field)
+    if (prop !== undefined) return prop.type
+    if (cur.indexSignatures.length > 0) return cur.indexSignatures[0]!.type
+  }
+  if (SchemaAST.isUnion(cur)) {
+    for (const member of cur.types) {
+      const found = childFieldAst(member, field)
+      if (found !== undefined) return found
+    }
+  }
+  const cls = classFields(cur)
+  if (Option.isSome(cls)) return childFieldAst(cls.value, field)
+  return undefined
+}
+
+export const childElementAst = (ast: SchemaAST.AST, index: number): SchemaAST.AST | undefined => {
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  const keyed = keyedListOf(cur)
+  if (Option.isSome(keyed)) return keyed.value.list.rest[0]
+  const setList = setListOf(cur)
+  if (Option.isSome(setList)) return setList.value.element
+  if (SchemaAST.isArrays(cur)) {
+    return index < cur.elements.length ? cur.elements[index] : cur.rest[0]
+  }
+  return undefined
+}
+
+const KNOWN_METAKIT_IDS = new Set([
+  WIRE_REDACTED_ID,
+  WIRE_UNDEFINED_ID,
+  WIRE_NON_FINITE_ID,
+  WIRE_ESCAPE_ID,
+])
+
+const isMetakitId = (value: unknown): value is string =>
+  typeof value === 'string' && value.startsWith('metakit/')
+
+const setOwnSafe = (target: Record<string, unknown>, key: string, value: unknown): void => {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
+  } else {
+    target[key] = value
+  }
+}
+
+const isExactRedactedMarker = (value: unknown): boolean =>
+  isPlainRecord(value) &&
+  Object.keys(value).length === 1 &&
+  Object.hasOwn(value, '_id') &&
+  value._id === WIRE_REDACTED_ID
+
+const isOptionalRedactedProp = (ast: SchemaAST.AST, field: string): boolean => {
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (SchemaAST.isObjects(cur)) {
+    const prop = cur.propertySignatures.find(p => p.name === field)
+    return prop !== undefined && SchemaAST.isOptional(prop.type) && isRedactedAst(prop.type)
+  }
+  if (SchemaAST.isUnion(cur)) {
+    return cur.types.some(member => isOptionalRedactedProp(member, field))
+  }
+  const cls = classFields(cur)
+  return Option.isSome(cls) && isOptionalRedactedProp(cls.value, field)
+}
+
+/**
+ * Escape real JSON values whose `_id` starts with `metakit/` and lossless
+ * non-finite / undefined leaves. Only preserves `{ _id: 'metakit/Redacted' }`
+ * unescaped when `ast` is explicitly a redacted schema position.
+ */
+export const escapeWireValue = (value: unknown, ast?: SchemaAST.AST): unknown => {
+  if (value === undefined) return WIRE_UNDEFINED
+  if (typeof value === 'number') return encodeNonFinite(value) ?? value
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) {
+    return value.map((item, i) =>
+      escapeWireValue(item, ast !== undefined ? childElementAst(ast, i) : undefined),
+    )
+  }
+  if (!isPlainRecord(value)) return value
+
+  const curAst = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (
+    curAst !== undefined &&
+    isExactRedactedMarker(value) &&
+    (isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst)))
+  ) {
+    return value
+  }
+  if (
+    curAst !== undefined &&
+    isOptionOfRedacted(curAst) &&
+    Object.keys(value).length === 2 &&
+    value._tag === 'Some' &&
+    isExactRedactedMarker(value.value)
+  ) {
+    return value
+  }
+
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(value)) {
+    const childAst = curAst !== undefined ? childFieldAst(curAst, key) : undefined
+    setOwnSafe(out, key, escapeWireValue(value[key], childAst))
+  }
+  if (Object.hasOwn(value, '_id') && isMetakitId(value._id)) {
+    return { _id: WIRE_ESCAPE_ID, value: out }
+  }
+  return out
+}
+
+/**
+ * Unescape `metakit/` envelopes strictly, refusing malformed or unexpected
+ * markers, omitting `optionalKey(Redacted)` markers so absence is installed,
+ * and defining `__proto__` safely via `Object.defineProperty`.
+ */
+export const unescapeWireValue = (
+  value: unknown,
+  ast?: SchemaAST.AST,
+): Result.Result<unknown, HistoryDecodeError> => {
+  if (value === null || typeof value !== 'object') return Result.succeed(value)
+  if (Array.isArray(value)) {
+    const out: Array<unknown> = []
+    for (let i = 0; i < value.length; i++) {
+      const elemAst = ast !== undefined ? childElementAst(ast, i) : undefined
+      const decoded = unescapeWireValue(value[i], elemAst)
+      if (Result.isFailure(decoded)) return Result.fail(decoded.failure)
+      out.push(decoded.success)
+    }
+    return Result.succeed(out)
+  }
+  if (!isPlainRecord(value)) return Result.succeed(value)
+
+  const curAst = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  const keys = Object.keys(value)
+  const id = Object.hasOwn(value, '_id') ? value._id : undefined
+
+  if (isMetakitId(id)) {
+    if (!KNOWN_METAKIT_IDS.has(id)) {
+      return Result.fail(
+        new HistoryDecodeError({ phase: 'envelope', detail: `unknown metakit envelope "${id}"` }),
+      )
+    }
+    if (id === WIRE_REDACTED_ID) {
+      if (keys.length !== 1) {
+        return Result.fail(
+          new HistoryDecodeError({
+            phase: 'envelope',
+            detail: 'metakit/Redacted envelope must have only _id',
+          }),
+        )
+      }
+      if (
+        curAst === undefined ||
+        (!isRedactedAst(curAst) && !Option.isSome(isNullOrRedacted(curAst)))
+      ) {
+        return Result.fail(
+          new HistoryDecodeError({
+            phase: 'envelope',
+            detail: 'unescaped metakit/Redacted marker at a non-redacted schema position',
+          }),
+        )
+      }
+      return Result.succeed(value)
+    }
+    const leaf = decodeWireLeaf(value)
+    if (leaf !== WIRE_NOT_SENTINEL) return Result.succeed(leaf)
+    if (isWireEscape(value)) {
+      const inner = value.value
+      if (!isPlainRecord(inner) || !Object.hasOwn(inner, '_id') || !isMetakitId(inner._id)) {
+        return Result.fail(
+          new HistoryDecodeError({
+            phase: 'envelope',
+            detail: 'metakit/Escape must wrap a plain object whose _id starts with "metakit/"',
+          }),
+        )
+      }
+      const out: Record<string, unknown> = {}
+      for (const k of Object.keys(inner)) {
+        const sub = unescapeWireValue(
+          inner[k],
+          curAst !== undefined ? childFieldAst(curAst, k) : undefined,
+        )
+        if (Result.isFailure(sub)) return Result.fail(sub.failure)
+        setOwnSafe(out, k, sub.success)
+      }
+      return Result.succeed(out)
+    }
+    return Result.fail(
+      new HistoryDecodeError({ phase: 'envelope', detail: `malformed metakit envelope "${id}"` }),
+    )
+  }
+
+  if (
+    curAst !== undefined &&
+    isOptionOfRedacted(curAst) &&
+    keys.length === 2 &&
+    value._tag === 'Some' &&
+    isExactRedactedMarker(value.value)
+  ) {
+    return Result.succeed(value)
+  }
+
+  const out: Record<string, unknown> = {}
+  for (const k of keys) {
+    if (
+      curAst !== undefined &&
+      isOptionalRedactedProp(curAst, k) &&
+      isExactRedactedMarker(value[k])
+    ) {
+      continue
+    }
+    const sub = unescapeWireValue(
+      value[k],
+      curAst !== undefined ? childFieldAst(curAst, k) : undefined,
+    )
+    if (Result.isFailure(sub)) return Result.fail(sub.failure)
+    setOwnSafe(out, k, sub.success)
+  }
+  return Result.succeed(out)
+}
