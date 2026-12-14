@@ -17,8 +17,20 @@ export default [
   one(
     'M-1: reading the state as given that throws throws out of the step',
     'transitionStep.ts',
-    '  } catch (thrown) {\n    return Result.fail(',
-    '  } catch (thrown) {\n    throw thrown\n    return Result.fail(',
+    '    if (notAState !== undefined) return Result.fail(notAState)\n',
+    '',
+  ),
+  one(
+    'M-1: every throw a step meets is refused, a broken contract too',
+    'transitionStep.ts',
+    '    if (notAState !== undefined) return Result.fail(notAState)\n    throw thrown\n',
+    '    if (notAState !== undefined) return Result.fail(notAState)\n    return Result.fail(new Refused({ why: Why.Unavailable({ stage: "Written", at: [] }) }))\n',
+  ),
+  one(
+    "M-1: naming a refused place runs a field's getter",
+    'storedPlace.ts',
+    '      append(at, Segment.Field({ name }))\n      current = priorAt(current, name)',
+    '      append(at, Segment.Field({ name }))\n      current = (current as Record<string, unknown>)[name]',
   ),
   one(
     "the parse's options inherit from Object.prototype",

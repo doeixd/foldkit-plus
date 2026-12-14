@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Transition } from '@doeixd/metakit'
+import { Num, Transition } from '@doeixd/metakit'
 import { checkOf } from '../src/checkOf.js'
 import { written } from '../src/loweredWritten.js'
 import { stepCheckOf } from '../src/stepCheck.js'
@@ -96,6 +96,33 @@ describe('M-1: a check that meets a throw refuses, on every side', () => {
   it('the input holds a proxy whose traps throw, the step writes it', () => {
     expect(answer(() => Transition.step(W, { v: 0, n: 0 }, { v: throwing({ a: 1 }) }))).toBe(
       'refused',
+    )
+  })
+
+  it('a state whose getter the step reads names the getter, refused as no state', () => {
+    const Count = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+    })
+    const state = withThrowingGetter({ v: 0 }, 'n')
+    const result = Transition.step(Count, state as never, {})
+    expect(Result.getFailure(result).pipe(Option.map(refused => refused.why._tag))).toEqual(
+      Option.some('Invalid'),
+    )
+  })
+
+  it('over a valid state, a throw that is not the state’s is thrown on: an opaque writing past its writes', () => {
+    const Sneaky = Transition.opaque({
+      name: 'sneaky',
+      state: State,
+      input: Schema.Struct({}),
+      reads: ({ state }) => [state.n],
+      writes: ({ state }) => [state.n],
+      run: state => ({ ...state, v: 'changed' }),
+    })
+    expect(() => Transition.step(Sneaky, { v: 0, n: 0 }, {})).toThrow(
+      /which its writes do not name/,
     )
   })
 

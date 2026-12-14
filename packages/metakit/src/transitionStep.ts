@@ -10,18 +10,7 @@ import { Absent } from './absent.js'
 import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
 import type { Evaluate, Node } from './nodeTree.js'
 import { format, isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
-import {
-  add,
-  append,
-  concat,
-  isArray,
-  isInteger,
-  put,
-  same,
-  scratch,
-  sliced,
-  thrownText,
-} from './platform.js'
+import { add, append, concat, isArray, isInteger, put, same, scratch, sliced } from './platform.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import type {
   Transition,
@@ -137,8 +126,12 @@ export type StepResult<State, Emit> = {
  * for each write that changed the state. An opaque term that steps a
  * transition (as `Machine.each` steps a child) hands it the `evaluate` its
  * own `run` was handed, so the step is read by whichever reader runs the term.
- * The state is read as given until the `Written` stage copies it: where
- * reading it throws (a proxy's trap), the step is refused as `Unreadable`.
+ * The state is read as given until the `Written` stage copies it. Where
+ * something the step ran throws, the state as given is checked as the
+ * `Written` stage checks it: one that is no state (a proxy whose trap
+ * throws, an accessor) is refused where that check refuses it. Over a state
+ * that passes it, the throw came from elsewhere (an opaque term's own code,
+ * a contract MetaKit enforces by throwing) and is thrown on.
  */
 export const stepWith = <State, Input, Emit, Supplied>(
   evaluate: Evaluate,
@@ -157,15 +150,9 @@ export const stepWith = <State, Input, Emit, Supplied>(
   try {
     result = stages(evaluate, transition, state, input, supplied, notices)
   } catch (thrown) {
-    return Result.fail(
-      new Refused({
-        why: Why.Unreadable({
-          stage: 'Written',
-          at: [],
-          kind: `a value whose reading threw (${thrownText(thrown)})`,
-        }),
-      }),
-    )
+    const notAState = refusedAsGiven(transition, state)
+    if (notAState !== undefined) return Result.fail(notAState)
+    throw thrown
   }
   // `onWrite` hears of a write only once the whole step has passed `Written`.
   if (onWrite !== undefined && notices !== undefined && Result.isSuccess(result))
@@ -174,6 +161,24 @@ export const stepWith = <State, Input, Emit, Supplied>(
       onWrite(write, before, after)
     }
   return result
+}
+
+/**
+ * Why the `Written` stage refuses `state` as given, read whole (no earlier
+ * state vouches for a part); undefined where it admits it, where the
+ * transition keeps no Schema, or where that check throws too.
+ */
+const refusedAsGiven = <State, Input, Emit, Supplied>(
+  transition: Transition<State, Input, Emit, Supplied>,
+  state: State,
+): Refused | undefined => {
+  if (Option.isNone(transition.keeps.written)) return undefined
+  try {
+    const checked = transition.keeps.written.value.check(undefined, state, transition.writes)
+    return Result.isFailure(checked) ? checked.failure : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** `stepWith`'s stages: each write that changed the state is added to `notices`, where given. */
