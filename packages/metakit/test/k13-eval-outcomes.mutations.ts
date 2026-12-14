@@ -18,11 +18,11 @@ export default [
       {
         file: '../src/ops/format.ts',
         find: `  try {
-    return String(value) || '<unprintable value>'
+    return asText(value) || '<unprintable value>'
   } catch {
     return '<unprintable value>'
   }`,
-        replace: `  return String(value) || '<unprintable value>'`,
+        replace: `  return asText(value) || '<unprintable value>'`,
       },
     ],
     tests,

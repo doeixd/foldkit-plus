@@ -32,7 +32,7 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'notices.push([write, nextState, written.success])',
+        find: 'add(notices, { write, before: nextState, after: written.success })',
         replace: 'onWrite(write, nextState, written.success)',
       },
     ],

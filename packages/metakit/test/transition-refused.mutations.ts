@@ -22,8 +22,8 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'return Option.some(new Refused({ why: Why.GuardRefused({ refusal }) }))',
-        replace: 'return Option.some(new Refused({ why: Why.Guard({ answer: false }) }))',
+        find: 'return new Refused({ why: Why.GuardRefused({ refusal }) })',
+        replace: 'return new Refused({ why: Why.Guard({ answer: false }) })',
       },
     ],
     tests,
@@ -55,7 +55,7 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: '    if (refusal.cause instanceof Refused) return Result.fail(refusal.cause)\n',
+        find: '          if (isRefused(refusal.cause)) return Result.fail(refusal.cause)\n',
         replace: '',
       },
     ],

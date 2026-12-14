@@ -6,9 +6,9 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: '  if (answer === true) return Option.none()',
+        find: '  if (answer === true) return undefined',
         replace:
-          '  if (answer === true || answer === null || answer === undefined) return Option.none()',
+          '  if (answer === true || answer === null || answer === undefined) return undefined',
       },
     ],
     tests,

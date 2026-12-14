@@ -7,6 +7,7 @@
 import { Option, Result } from 'effect'
 import { formatValue } from './ops/format.js'
 import { readAt } from './pathStore.js'
+import { asJson, hasOwn, indexWhere, same, sliced, some } from './platform.js'
 import { format } from './storedPath.js'
 import type { TagWrite, VariantWrite } from './transitionShape.js'
 
@@ -16,7 +17,7 @@ const heldTag = (before: unknown, { at, tag }: TagWrite): Option.Option<unknown>
     union === null || union === undefined
       ? Option.none()
       : Option.some(
-          typeof union === 'object' && Object.hasOwn(union, tag)
+          typeof union === 'object' && hasOwn(union, tag)
             ? (union as Readonly<Record<string, unknown>>)[tag]
             : undefined,
         ),
@@ -37,24 +38,28 @@ export const variantProblem = (
   const { checks, tagWrite } = walked.success
   if (Option.isSome(tagWrite)) {
     const held = heldTag(before, tagWrite.value)
-    if (Option.isSome(held) && !Object.is(held.value, value)) {
+    if (Option.isSome(held) && !same(held.value, value)) {
       return Option.some(
         `changes the variant of "${format(tagWrite.value.at)}" from ${formatValue(held.value)} to ${formatValue(value)}: write the whole value`,
       )
     }
   }
-  for (const check of checks) {
+  for (let each = 0; each < checks.length; each++) {
+    const check = checks[each]!
     const { at, allowed } = check
     const held = heldTag(before, check)
     if (Option.isNone(held)) continue
     const variant = held.value
-    if (allowed.some(each => Object.is(each, variant))) continue
+    if (some(allowed, tag => same(tag, variant))) continue
+    let names = ''
+    for (let tag = 0; tag < allowed.length; tag++)
+      names += `${tag > 0 ? ', ' : ''}${asJson(allowed[tag])}`
     const owners =
       allowed.length === 0
         ? 'a field of no variant'
-        : `a field of the variant${allowed.length > 1 ? 's' : ''} ${allowed.map(each => JSON.stringify(each)).join(', ')} only`
+        : `a field of the variant${allowed.length > 1 ? 's' : ''} ${names} only`
     return Option.some(
-      `is ${owners}, and "${format(at)}" holds the variant ${JSON.stringify(variant)}: write the whole value`,
+      `is ${owners}, and "${format(at)}" holds the variant ${asJson(variant)}: write the whole value`,
     )
   }
   return Option.none()
@@ -65,15 +70,13 @@ export const insideOptionProblem = (
   state: unknown,
   target: ReadonlyArray<string>,
 ): Option.Option<string> => {
-  const inside = target
-    .slice(0, -1)
-    .findIndex((_, index) =>
-      Option.exists(readAt(target.slice(0, index + 1), state), held => Option.isOption(held)),
-    )
+  const inside = indexWhere(sliced(target, 0, target.length - 1), (_, index) =>
+    Option.exists(readAt(sliced(target, 0, index + 1), state), held => Option.isOption(held)),
+  )
   return inside === -1
     ? Option.none()
     : Option.some(
-        `is inside the Option at "${format(target.slice(0, inside + 1))}": write the whole value`,
+        `is inside the Option at "${format(sliced(target, 0, inside + 1))}": write the whole value`,
       )
 }
 
@@ -82,13 +85,13 @@ export const missingParentProblem = (
   state: unknown,
   target: ReadonlyArray<string>,
 ): Option.Option<string> => {
-  const missing = target.slice(0, -1).findIndex((_, index) => {
-    const held = readAt(target.slice(0, index + 1), state)
+  const missing = indexWhere(sliced(target, 0, target.length - 1), (_, index) => {
+    const held = readAt(sliced(target, 0, index + 1), state)
     return Option.isNone(held) || held.value === null || held.value === undefined
   })
   return missing === -1
     ? Option.none()
     : Option.some(
-        `is under "${format(target.slice(0, missing + 1))}", which holds no value: write the whole value`,
+        `is under "${format(sliced(target, 0, missing + 1))}", which holds no value: write the whole value`,
       )
 }

@@ -38,8 +38,8 @@ const reverts: ReadonlyArray<
   ],
   [
     'two paths whose segments join to one text are one name',
-    'path',
-    "        .map(segment => (segment === '$' ? '\\\\$' : segment.replace(/[\\\\.]/g, '\\\\$&')))\n",
+    'storedPath',
+    "      if (code === BACKSLASH || code === DOT) out += '\\\\'\n",
     '',
   ],
   [

@@ -327,8 +327,8 @@ export default [
   // M8: Path.get null vs Option.none() + Rec.with on Arr.at/Expr.when
   mutation(
     'M8: readAt returns Option.none() instead of Option.some(null) through null on logical path',
-    'pathStore.ts',
-    '    if (logical && current === null) return Option.some(null)',
+    'path.ts',
+    '    if (current === null || current === undefined) return Option.some(null)',
     '',
   ),
   mutation(

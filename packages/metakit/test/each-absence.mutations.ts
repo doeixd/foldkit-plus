@@ -67,8 +67,8 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'if ((value === null || value === Absent) && Option.isNone(readAt(target, state, false))) {',
-        replace: 'if (value === Absent && Option.isNone(readAt(target, state, false))) {',
+        find: 'if ((value === null || value === Absent) && Option.isNone(readAt(target, state))) {',
+        replace: 'if (value === Absent && Option.isNone(readAt(target, state))) {',
       },
     ],
     tests,

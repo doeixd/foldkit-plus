@@ -154,9 +154,9 @@ export default [
   // H12: Path.get routes logical reads through readHeld
   mutation(
     'H12: readAt skips readHeld on logical reads',
-    'pathStore.ts',
-    `  return Option.some(logical ? readHeld(current) : current)`,
-    `  return Option.some(logical && Option.isOption(current) ? readable(current) : current)`,
+    'path.ts',
+    `  return Option.some(readHeld(current))`,
+    `  return Option.some(Option.isOption(current) ? Option.getOrNull(current) : current)`,
   ),
   // H13: eq.in treats sparse array holes as null
   mutation(

@@ -277,7 +277,10 @@ describe('Transition', () => {
 
     // Refused when guard fails
     const refused = Transition.run(Withdraw, open, { amount: 90 })
-    expect(Result.isFailure(refused)).toBe(true)
+    // The guard refuses it, before the state's own check would.
+    expect(Result.getFailure(refused).pipe(Option.map(failure => failure.why._tag))).toEqual(
+      Option.some('Guard'),
+    )
   })
 
   it('lifts child transitions into a parent model with propagated footprints', () => {

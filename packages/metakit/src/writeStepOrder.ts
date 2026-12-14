@@ -6,6 +6,7 @@
  * goes into a list here, and every reader's `switch` over it, which ends in
  * `stage satisfies never`, stops compiling until the reader handles it.
  */
+import { indexWhere } from './platform.js'
 
 /**
  * A step's stages, in order: the input's check, the supplied values' check,
@@ -40,4 +41,4 @@ export type WriteStage = (typeof WriteOrder)[number]
 
 /** Whether stage `a` runs before stage `b`, for a reader that runs two stages as one. */
 export const runsBefore = <S extends string>(order: ReadonlyArray<S>, a: S, b: S): boolean =>
-  order.indexOf(a) < order.indexOf(b)
+  indexWhere(order, each => each === a) < indexWhere(order, each => each === b)

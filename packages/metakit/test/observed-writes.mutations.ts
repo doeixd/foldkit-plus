@@ -12,7 +12,7 @@ export default [
   ),
   mutation(
     'a no-op write is reported as a change',
-    'if (onWrite !== undefined && !Object.is(nextState, written.success))',
+    'if (onWrite !== undefined && !same(nextState, written.success))',
     'if (onWrite !== undefined)',
     'transitionStep',
   ),

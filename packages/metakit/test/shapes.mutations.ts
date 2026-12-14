@@ -588,7 +588,7 @@ export default [
     edits: [
       {
         file: '../src/writeStepChecks.ts',
-        find: 'if (Option.isSome(held) && !Object.is(held.value, value)) {',
+        find: 'if (Option.isSome(held) && !same(held.value, value)) {',
         replace: 'if (false) {',
       },
     ],

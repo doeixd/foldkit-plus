@@ -24,21 +24,21 @@ export default [
   edit(
     'null written onto an absent key is stored as a null key',
     'transitionStep.ts',
-    'if ((value === null || value === Absent) && Option.isNone(readAt(target, state, false))) {',
-    'if (value === Absent && Option.isNone(readAt(target, state, false))) {',
+    'if ((value === null || value === Absent) && Option.isNone(readAt(target, state))) {',
+    'if (value === Absent && Option.isNone(readAt(target, state))) {',
     [readers],
   ),
   edit(
     'a write to a field the held variant lacks goes through',
     'writeStepChecks.ts',
-    'if (allowed.some(each => Object.is(each, variant))) continue',
+    'if (some(allowed, tag => same(tag, variant))) continue',
     'continue',
     [readers, step],
   ),
   edit(
     'a tag written alone to another variant goes through',
     'writeStepChecks.ts',
-    'if (Option.isSome(held) && !Object.is(held.value, value)) {',
+    'if (Option.isSome(held) && !same(held.value, value)) {',
     'if (false) {',
     [readers, step],
   ),
@@ -119,8 +119,8 @@ export default [
   edit(
     'a guard that answers null lets the step go on',
     'transitionStep.ts',
-    '  if (answer === true) return Option.none()',
-    '  if (answer === true || answer === null) return Option.none()',
+    '  if (answer === true) return undefined',
+    '  if (answer === true || answer === null) return undefined',
     [step],
   ),
   edit(

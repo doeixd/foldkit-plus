@@ -398,7 +398,7 @@ const options = [
   mutation(
     optionTests,
     'evaluation reads an Option as the Option',
-    '../src/nodeText.ts',
+    '../src/nodeOps.ts',
     'Option.isOption(value) ? Option.getOrNull(value) : value',
     'value',
   ),

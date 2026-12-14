@@ -248,7 +248,7 @@ export default [
     transitionTests,
     'an entry is emitted whatever its condition',
     '../src/transitionStep.ts',
-    'const fires = Option.match(entry.when, { onNone: () => true, onSome: valueOf })',
+    'const fires = Option.isNone(entry.when) ? true : valueOf(entry.when.value)',
     'const fires = true',
   ),
 

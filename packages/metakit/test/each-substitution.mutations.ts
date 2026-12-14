@@ -24,8 +24,8 @@ export default [
     edits: [
       {
         file: '../src/writeStepChecks.ts',
-        find: '  for (const check of checks) {',
-        replace: '  for (const check of []) {',
+        find: '  for (let each = 0; each < checks.length; each++) {',
+        replace: '  for (let each = 0; each < 0; each++) {',
       },
     ],
     tests,

@@ -21,8 +21,8 @@ export default [
     edits: [
       {
         file: transitionStep,
-        find: '    if (Node.isRefusal(err)) {',
-        replace: '    if (false && Node.isRefusal(err)) {',
+        find: '    if (isRefusal(err)) {',
+        replace: '    if (false && isRefusal(err)) {',
       },
     ],
     tests,
@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: transitionStep,
-        find: '    if (Node.isRefusal(next)) throw next',
-        replace: '    if (false && Node.isRefusal(next)) throw next',
+        find: '    if (isRefusal(next)) throw next',
+        replace: '    if (false && isRefusal(next)) throw next',
       },
     ],
     tests,

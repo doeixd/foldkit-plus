@@ -217,6 +217,15 @@ export function find<A>(list: ArrayLike<A>, test: (item: A) => boolean): A | und
   return undefined
 }
 
+/** The index of the first element of `list` `test` holds of; -1 where none. */
+export const indexWhere = <A>(
+  list: ArrayLike<A>,
+  test: (item: A, at: number) => boolean,
+): number => {
+  for (let at = 0, length = list.length; at < length; at++) if (test(list[at]!, at)) return at
+  return -1
+}
+
 /** Whether `list` holds `value` (by `===`). */
 export const includes = <A>(list: ArrayLike<A>, value: unknown): boolean =>
   some(list, item => item === value)

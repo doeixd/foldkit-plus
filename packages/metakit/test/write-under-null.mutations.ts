@@ -21,14 +21,14 @@ export default [
     edits: [
       {
         file: '../src/writeStepChecks.ts',
-        find: `  const missing = target.slice(0, -1).findIndex((_, index) => {
-    const held = readAt(target.slice(0, index + 1), state, false)
+        find: `  const missing = indexWhere(sliced(target, 0, target.length - 1), (_, index) => {
+    const held = readAt(sliced(target, 0, index + 1), state)
     return Option.isNone(held) || held.value === null || held.value === undefined
   })`,
         replace: `  const missing =
     target.length > 1
       ? (() => {
-          const held = readAt(target.slice(0, -1), state, false)
+          const held = readAt(sliced(target, 0, target.length - 1), state)
           return Option.isNone(held) || held.value === null || held.value === undefined
             ? target.length - 2
             : -1
