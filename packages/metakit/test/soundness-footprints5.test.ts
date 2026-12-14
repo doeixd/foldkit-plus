@@ -263,8 +263,6 @@ const stepAsOutcome = <S, I, E, Sup>(
           return { ok: false, why: { _tag: 'Unavailable', stage: w.stage, at: w.at } }
         case 'Unobservable':
           throw new Error('Transition.step observes nothing, so it refuses nothing as unobservable')
-        case 'PlatformChanged':
-          return { ok: false, why: { _tag: 'PlatformChanged', name: w.name } }
       }
     },
     onSuccess: ({ state: next, emitted }) => ({

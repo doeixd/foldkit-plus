@@ -10,8 +10,18 @@ import { Absent } from './absent.js'
 import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
 import type { Evaluate, Node } from './nodeTree.js'
 import { format, isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
-import { add, append, concat, isArray, isInteger, put, same, scratch, sliced } from './platform.js'
-import { watchEnd, watchStart } from './platformWatch.js'
+import {
+  add,
+  append,
+  concat,
+  isArray,
+  isInteger,
+  put,
+  same,
+  scratch,
+  sliced,
+  thrownText,
+} from './platform.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import type {
   Transition,
@@ -61,8 +71,6 @@ export type Why = Data.TaggedEnum<{
   Unavailable: { readonly stage: CheckingStage; readonly at: ReadonlyArray<Segment> }
   /** An observed step wrote a value at `at` an observed write cannot carry exactly (`Machine.stepObserved`). */
   Unobservable: { readonly at: ReadonlyArray<Segment> }
-  /** The built-in `name` (`Array.prototype.map`) was replaced while the step read its values, so no check of them can be relied on. */
-  PlatformChanged: { readonly name: string }
 }>
 
 export const Why = Data.taggedEnum<Why>()
@@ -96,7 +104,6 @@ export class Refused extends Data.TaggedError('Refused')<{
         `a check of the ${checked[stage]} could not finish synchronously at ${formatPlace(at)}`,
       Unobservable: ({ at }) =>
         `the value written at ${formatPlace(at)} cannot be observed: an observed write carries JSON values, and keyed lists, sets and Options only where the state Schema declares them`,
-      PlatformChanged: ({ name }) => `${name} was replaced while the step read its values`,
     })
   }
 
@@ -130,7 +137,8 @@ export type StepResult<State, Emit> = {
  * for each write that changed the state. An opaque term that steps a
  * transition (as `Machine.each` steps a child) hands it the `evaluate` its
  * own `run` was handed, so the step is read by whichever reader runs the term.
- * A built-in replaced while the step runs refuses it (`PlatformChanged`).
+ * The state is read as given until the `Written` stage copies it: where
+ * reading it throws (a proxy's trap), the step is refused as `Unreadable`.
  */
 export const stepWith = <State, Input, Emit, Supplied>(
   evaluate: Evaluate,
@@ -144,17 +152,23 @@ export const stepWith = <State, Input, Emit, Supplied>(
     after: State,
   ) => void,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
-  const frame = watchStart()
-  let result: Result.Result<StepResult<State, Emit>, Refused>
   const notices = onWrite === undefined ? undefined : scratch<Notice<State, Input, Supplied>>()
-  let changed: string | undefined
+  let result: Result.Result<StepResult<State, Emit>, Refused>
   try {
-    result = stepWithin(evaluate, transition, state, input, supplied, notices)
-  } finally {
-    changed = watchEnd(frame)
+    result = stages(evaluate, transition, state, input, supplied, notices)
+  } catch (thrown) {
+    if (isRefusal(thrown))
+      return Result.fail(new Refused({ why: Why.Evaluation({ refusal: thrown }) }))
+    return Result.fail(
+      new Refused({
+        why: Why.Unreadable({
+          stage: 'Written',
+          at: [],
+          kind: `a value whose reading threw (${thrownText(thrown)})`,
+        }),
+      }),
+    )
   }
-  if (changed !== undefined)
-    return Result.fail(new Refused({ why: Why.PlatformChanged({ name: changed }) }))
   // `onWrite` hears of a write only once the whole step has passed `Written`.
   if (onWrite !== undefined && notices !== undefined && Result.isSuccess(result))
     for (let at = 0; at < notices.length; at++) {
@@ -164,14 +178,14 @@ export const stepWith = <State, Input, Emit, Supplied>(
   return result
 }
 
-/** `stepWith` within its frame: each write that changed the state is added to `notices`, where given. */
-const stepWithin = <State, Input, Emit, Supplied>(
+/** `stepWith`'s stages: each write that changed the state is added to `notices`, where given. */
+const stages = <State, Input, Emit, Supplied>(
   evaluate: Evaluate,
   transition: Transition<State, Input, Emit, Supplied>,
   state: State,
   input: Input,
   supplied: Supplied | undefined,
-  notices?: Array<Notice<State, Input, Supplied>>,
+  notices: Array<Notice<State, Input, Supplied>> | undefined,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
   const given = supplied ?? ({} as Supplied)
   // The input and supplied values are read from the copies their checks make, once they are checked.
@@ -318,8 +332,6 @@ export const whyOf = (
       return Why.Unreadable({ stage, at: concat(place, failure.at), kind: failure.kind })
     case 'Unavailable':
       return Why.Unavailable({ stage, at: place })
-    case 'PlatformChanged':
-      return Why.PlatformChanged({ name: failure.name })
     default:
       return failure satisfies never
   }
@@ -447,7 +459,7 @@ const removeAt = (current: unknown, target: ReadonlyArray<string>, index: number
     if (Option.isNone(row)) return current
     const idx = +key
     // held list's method: a `Keyed`'s, frozen, or a caller's, whose answer the `Written` stage's
-    // copy refuses (it rebuilds only a `Keyed`), as the step's frame refuses a built-in it replaces
+    // copy refuses (it rebuilds only a `Keyed`)
     const rows = current.toArray()
     const next =
       index === target.length - 1

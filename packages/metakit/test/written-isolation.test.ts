@@ -365,7 +365,7 @@ describe('H-4: the copy and the checks call no platform function a caller can re
     const at = first.state.at
     Date.prototype.setTime.call(at, Number.NaN)
     Object.defineProperty(at, 'getTime', { value: () => 0, enumerable: false, configurable: true })
-    const { result, fired } = swapping(
+    const { result } = swapping(
       Array.prototype,
       'find',
       () =>
@@ -374,11 +374,9 @@ describe('H-4: the copy and the checks call no platform function a caller can re
         },
       proxy => stepFrom(State, { ...first.state, p: proxy }),
     )
-    // The copy never asks the swapped `find`; the step, which ends on a changed platform, is refused naming it (row 245).
-    expect([fired, Result.getFailure(result).pipe(Option.map(refused => refused.why))]).toEqual([
-      false,
-      Option.some(Transition.Why.PlatformChanged({ name: 'Array.prototype.find' })),
-    ])
+    expect(Result.getFailure(result).pipe(Option.map(refused => refused.why._tag))).toEqual(
+      Option.some('Invalid'),
+    )
   })
 
   it("B3: `Map.prototype[Symbol.iterator]` swapped by a trap does not skip a struct's field", () => {

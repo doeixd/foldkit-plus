@@ -3,15 +3,7 @@
  * on the prototype the declaration at its place teaches, learned from that
  * declaration's JSON codec, so no step page bundles Effect's `BigDecimal`.
  */
-import {
-  Data,
-  Exit,
-  Predicate,
-  Schema,
-  SchemaAST,
-  SchemaParser,
-  SchemaTransformation,
-} from 'effect'
+import { Data, Exit, Schema, SchemaAST, SchemaParser, SchemaTransformation } from 'effect'
 import {
   create,
   descriptorOf,
@@ -27,9 +19,10 @@ import {
   put,
   some,
 } from './platform.js'
-import { type Copying, isObject, ours, Stop } from './stateCopy.js'
+import { type Copying, isObject, ours, priorAt, Stop } from './stateCopy.js'
 import { declarationsOf, type Nodes } from './stateCopyNodes.js'
 import { Segment } from './storedPath.js'
+import { representationOf } from './wholeCheckForms.js'
 
 /** The type id Effect's `BigDecimal` prototype carries. */
 export const decimalId = '~effect/BigDecimal'
@@ -70,9 +63,9 @@ const taught = (node: SchemaAST.Declaration): Taught => {
 }
 
 const learn = (node: SchemaAST.Declaration): Taught => {
-  const { representation, toCodecJson } = node.annotations ?? {}
-  if (!Predicate.isObject(representation) || representation['id'] !== 'effect/schema/BigDecimal')
-    return Taught.NotDecimal()
+  // Own keys only: a key `Object.prototype` holds is no annotation of this node.
+  if (representationOf(node) !== 'effect/schema/BigDecimal') return Taught.NotDecimal()
+  const toCodecJson = priorAt(node.annotations, 'toCodecJson')
   const link: unknown = typeof toCodecJson === 'function' ? toCodecJson([]) : undefined
   if (
     !(link instanceof SchemaAST.Link) || // at definition: once per declaration, of Effect's own AST

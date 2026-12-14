@@ -81,8 +81,6 @@ export type Why =
       readonly stage: 'Input' | 'Supplied' | 'Written'
       readonly at: ReadonlyArray<Segment>
     }
-  | { readonly _tag: 'PlatformChanged'; readonly name: string }
-
 /** A step into a stored value, as `Path.Segment` gives it, in plain data. */
 export type Segment =
   | { readonly _tag: 'Field'; readonly name: string | symbol }

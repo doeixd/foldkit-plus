@@ -14,8 +14,8 @@ import type { Keeps, NoSupplied, Transition } from './transitionShape.js'
 import { recorded, type TransitionParts } from './transitionRecorded.js'
 import { Check } from './valueCheck.js'
 import { variantOf } from './variantWrite.js'
-import { stepCheckWithin } from './stepCheck.js'
-import { checkerWithin, unwalkable } from './wholeCheck.js'
+import { stepCheckOf } from './stepCheck.js'
+import { checkerOf, unwalkable } from './wholeCheck.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 import { writtenStage } from './writtenStage.js'
 
@@ -42,13 +42,13 @@ const keepsOf = (
     ...parts.carried,
   ]
   return {
-    input: Option.map(parts.inputSchema, checkerWithin),
-    supplied: Option.map(parts.suppliedSchema, checkerWithin),
+    input: Option.map(parts.inputSchema, checkerOf),
+    supplied: Option.map(parts.suppliedSchema, checkerOf),
     written:
       owed.length === 0
         ? Option.none()
         : Option.some(
-            writtenStage(owed.map(({ schema, at }) => ({ at, check: stepCheckWithin(schema) }))),
+            writtenStage(owed.map(({ schema, at }) => ({ at, check: stepCheckOf(schema) }))),
           ),
     owners: owed.map(({ schema, at }) => ({ at, check: checkOf(schema) })),
   }

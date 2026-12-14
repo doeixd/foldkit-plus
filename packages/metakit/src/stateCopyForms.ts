@@ -55,7 +55,7 @@ import {
 import { decimalAt, decimalId } from './stateCopyDecimal.js'
 import { declarationsOf, flat, kindCopiers, NONE, type Nodes, structsOf } from './stateCopyNodes.js'
 import { Segment } from './storedPath.js'
-import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
+import { classFields, mapOf, parseOptions, redactedInner } from './wholeCheckForms.js'
 import { indexKeys, positionAst } from './wholeCheckPath.js'
 
 const named = (name: PropertyKey): PropertyKey => (typeof name === 'number' ? `${name}` : name)
@@ -259,8 +259,9 @@ const classFormOf = (node: SchemaAST.Declaration): ClassForm | false => {
   const known = classForms.get(node)
   if (known !== undefined) return known
   const own = classFields(node)
-  const identifier: unknown = node.annotations?.identifier
-  const describe: unknown = node.annotations?.['~constructor']
+  // Own keys only: a key `Object.prototype` holds is no annotation of this node.
+  const identifier = priorAt(node.annotations, 'identifier')
+  const describe = priorAt(node.annotations, '~constructor')
   const link: unknown =
     Option.isSome(own) && typeof describe === 'function'
       ? priorAt(describe(node.typeParameters), 'link')
@@ -277,6 +278,7 @@ const classFormOf = (node: SchemaAST.Declaration): ClassForm | false => {
             Schema.make(
               SchemaAST.decodeTo(SchemaAST.unknown, SchemaAST.unknown, link.transformation),
             ) as Schema.ConstraintDecoder<unknown, never>,
+            parseOptions,
           ),
           proto: undefined,
         }

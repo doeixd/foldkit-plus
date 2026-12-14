@@ -1,14 +1,15 @@
 /**
  * What `check-builtins.test.ts` refuses in the modules a step runs (rows 243
- * and 244): any call a caller, or a proxy's trap mid-step, can redirect by
- * replacing a built-in, a prototype's method or a class's static. A line run
+ * and 244, kept as hygiene by row 246): any call looked up on its receiver
+ * when it runs, a prototype's method or a class's static, which a value a
+ * caller handed can answer with its own. A line run
  * only at load, or where a Schema is bound, says so in a comment holding `at
  * load` or `at definition` (on it or the line above); a call of a method of
  * a MetaKit class whose prototype is frozen says `frozen method`; a call of a
  * method of a value that only claims to be a held list (its public
  * `HeldListId`), a `Keyed`'s frozen one or a caller's, says `held list's method`
- * (row 245: a caller's runs before the copy, which rebuilds only a `Keyed`,
- * and a built-in it replaces refuses the step); and an `in` meant to read
+ * (a caller's runs before the copy, which rebuilds only a `Keyed`); and an
+ * `in` meant to read
  * the prototype chain as Effect's parse reads it says `reads the chain`. A
  * module's own constant outside every function is read at load too, unless
  * it holds a collection whose methods a step then calls. Strings and
@@ -26,7 +27,7 @@ export interface Allowed {
    * from its own trap.
    */
   readonly receivers: ReadonlySet<string>
-  /** Names a platform record (`seen`, `table`, `marks`, `trustMarks`, `facts`) is bound to, whose own methods are frozen. */
+  /** Names a platform record (`seen`, `table`, `marks`, `facts`) is bound to, whose own methods are frozen. */
   readonly records: ReadonlySet<string>
 }
 
@@ -302,7 +303,7 @@ export const allowance = (
   const records = new Set([
     ...declared(
       new RegExp(
-        String.raw`([\w$]+)\s*(?::[^=\n]+)?=\s*${pure}(?:seen|table|marks|trustMarks|facts)\s*(?:<[\s\S]*?>)?\(\)`,
+        String.raw`([\w$]+)\s*(?::[^=\n]+)?=\s*${pure}(?:seen|table|marks|facts)\s*(?:<[\s\S]*?>)?\(\)`,
         'g',
       ),
     ),

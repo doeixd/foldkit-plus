@@ -47,16 +47,10 @@ import {
   setProto,
   textOf,
 } from './platform.js'
-import { trustMarks } from './platformWatch.js'
 import { isStop, Stop } from './stateCopyStop.js'
 
-/**
- * Values MetaKit made that can never change, nor can what a check reads of
- * them: each part a scalar or such a value; each dies with its value. Kept
- * only where the check that made one ran on the platform MetaKit loaded on
- * (`trustMarks`).
- */
-export const made = trustMarks() // state: grows as copies are made; a value is added once it and every part of it can never change
+/** Values MetaKit made that can never change, nor can what a check reads of them: each part a scalar or such a value; each dies with its value. */
+export const made = marks() // state: grows as copies are made; a value is added once it and every part of it can never change
 
 /**
  * Values a copy made, those that can change (a `Set`, a `Date`, a class

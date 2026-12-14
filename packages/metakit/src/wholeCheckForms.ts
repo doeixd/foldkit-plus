@@ -4,13 +4,28 @@
  * a map's keys and values. The copy a check makes (`stateCopyForms.ts`)
  * reads them too.
  */
-import { Option, Predicate, SchemaAST } from 'effect'
-import { isOf, mapItems, mapProto } from './platform.js'
+import { Option, SchemaAST } from 'effect'
+import { create, freeze, isOf, mapItems, mapProto } from './platform.js'
+import { priorAt } from './stateCopy.js'
+
+/**
+ * The options every parse a check runs is given: Effect's defaults, as a
+ * frozen object with no prototype, so a key `Object.prototype` holds
+ * (`disableChecks`) is never read as one of them.
+ */
+export const parseOptions: SchemaAST.ParseOptions = freeze(create(null))
+
+/**
+ * The `id` of the representation a declaration's own annotations name, read
+ * by own keys only: a key `Object.prototype` holds is no annotation of it.
+ */
+export const representationOf = (ast: SchemaAST.Declaration): unknown =>
+  priorAt(priorAt(ast.annotations, 'representation'), 'id')
 
 /** The field struct a `Schema.Class` declaration holds; none for any other AST. */
 export const classFields = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
   SchemaAST.isDeclaration(ast) &&
-  ast.annotations?.['~constructor'] !== undefined &&
+  priorAt(ast.annotations, '~constructor') !== undefined &&
   ast.typeParameters.length === 1
     ? Option.some(SchemaAST.toType(ast.typeParameters[0]!))
     : Option.none()
@@ -23,8 +38,7 @@ export const classFields = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
  */
 export const redactedInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
   SchemaAST.isDeclaration(ast) &&
-  Predicate.isObject(ast.annotations?.representation) &&
-  ast.annotations.representation['id'] === 'effect/schema/Redacted' &&
+  representationOf(ast) === 'effect/schema/Redacted' &&
   ast.typeParameters.length === 1
     ? Option.some(ast.typeParameters[0]!)
     : Option.none()
@@ -44,16 +58,10 @@ interface MapForm {
  * and value too.
  */
 export const mapOf = (ast: SchemaAST.AST): Option.Option<MapForm> => {
-  if (
-    !SchemaAST.isDeclaration(ast) ||
-    !Predicate.isObject(ast.annotations?.representation) ||
-    ast.typeParameters.length !== 2
-  ) {
-    return Option.none()
-  }
+  if (!SchemaAST.isDeclaration(ast) || ast.typeParameters.length !== 2) return Option.none()
   const key = ast.typeParameters[0]!
   const value = ast.typeParameters[1]!
-  switch (ast.annotations.representation['id']) {
+  switch (representationOf(ast)) {
     case 'effect/schema/ReadonlyMap':
       return Option.some({
         key,

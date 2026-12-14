@@ -34,7 +34,6 @@ const entries: Readonly<Record<string, string>> = {
     "the functions a structured key (`Key.by`) carries, which the copy of a keyed list and a write call, reached through the declaration's value, not an import",
   'domain/text.ts': "`Text.schema`'s filter, which Effect's parse runs in a step's check",
   'domain/wellFormed.ts': "`Text.wellFormed`'s and `Id.make`'s filter, which Effect's parse runs",
-  'platformWatch.ts': 'the frame every check runs in, which compares the platform when it ends',
 }
 
 /** A module the closure reaches that no step calls into, and why. */

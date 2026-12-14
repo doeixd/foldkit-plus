@@ -60,6 +60,7 @@ import {
   hasOwn,
   isInteger,
   map,
+  marks,
   max,
   min,
   same,
@@ -67,7 +68,6 @@ import {
   seen,
   trunc,
 } from './platform.js'
-import { trustMarks } from './platformWatch.js'
 
 /** Phantom symbol carrying the declared key field name on a keyed list's type. */
 export declare const KeyedBy: unique symbol
@@ -133,7 +133,7 @@ const notARow = (row: unknown): Refusal => illTyped('keyed', 'a record', row)
  * otherwise. Each list is frozen when made, and so is every node of its index
  * and tree (`keyedTable.ts`), so nothing changes what it holds.
  */
-const keyedByRows = /* @__PURE__ */ trustMarks() // state: a fact of a list fixed when it is made; it dies with the list
+const keyedByRows = /* @__PURE__ */ marks() // state: a fact of a list fixed when it is made; it dies with the list
 
 /**
  * Whether `row`'s key fields read alike as this module reads them (an own

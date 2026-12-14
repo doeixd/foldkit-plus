@@ -389,8 +389,6 @@ export const roles = {
   'place.ts': 'value',
   'plain.ts': 'shared',
   'platform.ts': 'shared',
-  // The frame every check runs in, which compares the platform when it ends (row 245).
-  'platformWatch.ts': 'shared',
   'policy.ts': 'entry',
   'policyChecks.ts': 'reader',
   'policyMake.ts': 'value',

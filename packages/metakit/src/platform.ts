@@ -30,6 +30,15 @@ export const asText = String
 export const asJson = JSON.stringify
 export const ownNames = Object.keys
 
+/** What a check caught, as text: a caller's thrown value may throw again when shown. */
+export const thrownText = (thrown: unknown): string => {
+  try {
+    return asText(thrown)
+  } catch {
+    return 'a value that cannot be shown'
+  }
+}
+
 // A built-in method as a function of its receiver and arguments, bound at load to the method and to
 // `Function.prototype.call` as they were then: no later swap of either reaches a call of it.
 const call = Function.prototype.call

@@ -28,9 +28,7 @@ export const checkedState = <State>(
     const why = WholeFailure.$match(checked.failure, {
       Invalid: ({ at }) => `not in decoded form at ${formatPlace(at)}`,
       Unreadable: ({ at, kind }) => `it holds ${kind} at ${formatPlace(at)}`,
-      Unavailable: () => 'its check could not finish synchronously',
-      PlatformChanged: ({ name }) => `${name} was replaced while it was checked`,
-    })
+      Unavailable: () => 'its check could not finish synchronously',    })
     throw new Error(`[metakit] ${label} is not a state of the machine: ${why}`)
   }
   const { issues } = SchemaIssue.makeFormatterStandardSchemaV1()(decoded.failure.issue)

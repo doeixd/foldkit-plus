@@ -7,7 +7,7 @@
  * The verdict and the first issue come from one type-side parse
  * (`SchemaParser.decodeUnknownExit` with default options), read through its
  * `Cause`: an issue is `Invalid`, a check that could not finish synchronously
- * is `Unavailable`, and any other defect is rethrown. Decoded form is then
+ * is `Unavailable`, and a check that throws is `Unreadable`. Decoded form is then
  * walked on the stored value: a union under the member Effect chose (a
  * representation failure never tries the next member), a `Schema.Class`
  * instance under its field struct as well as its instance test, a keyed list,
@@ -48,12 +48,12 @@ import {
   setItems,
   setProto,
   some,
+  thrownText,
 } from './platform.js'
-import { watchEnd, watchStart } from './platformWatch.js'
 import { copying, isPlainArray, isStop, Stop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
-import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
+import { classFields, mapOf, parseOptions, redactedInner } from './wholeCheckForms.js'
 import { indexKeys, keyOfRow, positionAst, storedPathOf, unwrap } from './wholeCheckPath.js'
 
 /** Why a value failed an owner's whole check, `at` from the place the check ran. */
@@ -62,8 +62,6 @@ export type WholeFailure = Data.TaggedEnum<{
   /** The value holds, at `at`, `kind`: a value no copy can rebuild, which a state never holds. */
   Unreadable: { readonly at: ReadonlyArray<Segment>; readonly kind: string }
   Unavailable: {}
-  /** The built-in `name` was replaced while the check ran. */
-  PlatformChanged: { readonly name: string }
 }>
 
 export const WholeFailure = /* @__PURE__ */ Data.taggedEnum<WholeFailure>()
@@ -90,7 +88,6 @@ const below = (segment: Segment, outcome: Outcome): Outcome =>
         Unreadable: ({ at, kind }) =>
           Result.fail(WholeFailure.Unreadable({ at: prepend(segment, at), kind })),
         Unavailable: () => outcome,
-        PlatformChanged: () => outcome,
       })
 
 type Parse = (value: unknown) => Exit.Exit<unknown, SchemaIssue.Issue>
@@ -102,14 +99,25 @@ const parserOf = (ast: SchemaAST.AST): Parse => {
   if (known !== undefined) return known
   // cast: a state's type side asks no service; one that does fails its parse, read below as a defect
   const schema = Schema.make(ast) as Schema.ConstraintDecoder<unknown, never>
-  const made = SchemaParser.decodeUnknownExit(schema)
+  const made = SchemaParser.decodeUnknownExit(schema, parseOptions)
   parsers.set(ast, made)
   return made
 }
 
-/** The one parse of `value` under the type-side `ast`, its issue translated to a stored path from `value`. */
+/**
+ * The one parse of `value` under the type-side `ast`, its issue translated
+ * to a stored path from `value`. A check of the Schema's own that throws (a
+ * filter, a transformation) refuses the value at the place parsed as
+ * `Unreadable`, naming what it threw, as the copy refuses a value whose
+ * reading throws.
+ */
 export const parse = (ast: SchemaAST.AST, value: unknown): Outcome => {
-  const exit = parserOf(ast)(value)
+  let exit: Exit.Exit<unknown, SchemaIssue.Issue>
+  try {
+    exit = parserOf(ast)(value)
+  } catch (thrown) {
+    return threw(thrown)
+  }
   if (Exit.isSuccess(exit)) return passed
   const reasons = exit.cause.reasons
   if (
@@ -118,9 +126,14 @@ export const parse = (ast: SchemaAST.AST, value: unknown): Outcome => {
     return Result.fail(WholeFailure.Unavailable())
   }
   const failed = find(reasons, Cause.isFailReason)
-  if (failed === undefined) throw Cause.squash(exit.cause)
+  if (failed === undefined) return threw(Cause.squash(exit.cause))
   return invalid(storedPathOf(ast, value, failed.error))
 }
+
+const threw = (thrown: unknown): Outcome =>
+  Result.fail(
+    WholeFailure.Unreadable({ at: [], kind: `a value whose check threw (${thrownText(thrown)})` }),
+  )
 
 /** The member of `union` Effect's parser accepts `value` through: the first that parses, or for `oneOf` the only one. */
 const acceptedMember = (
@@ -329,40 +342,17 @@ export const stopped = (stop: Stop<Segment>): Result.Result<never, WholeFailure>
   )
 
 /**
- * The whole check of `value` against an AST already on its type side, within
- * a check already watched (`watched`): a copy of it made by one read
- * (`stateCopy.ts`), then Effect's parse and decoded form of the copy, which
- * nothing else can reach. With the copy, which is the value the check
- * vouches for.
+ * The whole check of `value` against an AST already on its type side: a
+ * copy of it made by one read (`stateCopy.ts`), then Effect's parse and
+ * decoded form of the copy, which nothing else can reach. With the copy,
+ * which is the value the check vouches for.
  */
-const checkWithin = (type: SchemaAST.AST, value: unknown): Checked => {
+export const checkOfType = (type: SchemaAST.AST, value: unknown): Checked => {
   const copy = copyUnder(type, value, undefined, copying())
   if (isStop<Segment>(copy)) return stopped(copy)
   const checked = checkData(type, copy)
   return Result.isFailure(checked) ? checked : Result.succeed(copy)
 }
-
-/**
- * `check` run as one frame of `platformWatch.ts`: refused as
- * `PlatformChanged` where a built-in it may call was replaced while it ran.
- */
-export const watched = (check: () => Checked): Checked => {
-  const frame = watchStart()
-  let checked: Checked
-  let changed: string | undefined
-  try {
-    checked = check()
-  } finally {
-    changed = watchEnd(frame)
-  }
-  return changed === undefined
-    ? checked
-    : Result.fail(WholeFailure.PlatformChanged({ name: changed }))
-}
-
-/** `checkWithin`, watched: the oracle, and the check of a machine's start. */
-export const checkOfType = (type: SchemaAST.AST, value: unknown): Checked =>
-  watched(() => checkWithin(type, value))
 
 /** One Schema's whole check of a value, as a step holds it: the copy it checked, or why it failed. */
 export type WholeCheck = (value: unknown) => Checked
@@ -371,12 +361,6 @@ export type WholeCheck = (value: unknown) => Checked
 export const checkerOf = (schema: Schema.Top): WholeCheck => {
   const type = SchemaAST.toType(schema.ast)
   return value => checkOfType(type, value)
-}
-
-/** `checkerOf` within a step, which watches the platform itself: the check of its input and supplied values. */
-export const checkerWithin = (schema: Schema.Top): WholeCheck => {
-  const type = SchemaAST.toType(schema.ast)
-  return value => checkWithin(type, value)
 }
 
 /**

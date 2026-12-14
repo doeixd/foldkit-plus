@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Sets } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { Segment } from '../src/storedPath.js'
-import { unwalkable, wholeCheck, type WholeFailure } from '../src/wholeCheck.js'
+import { unwalkable, wholeCheck, WholeFailure } from '../src/wholeCheck.js'
 
 const failureOf = (schema: Schema.Top, value: unknown): Option.Option<WholeFailure> => {
   const checked = wholeCheck(schema.ast, value)
@@ -263,13 +263,17 @@ describe('one parse, read through its Cause', () => {
     expect(later).toBe(0)
   })
 
-  it('rethrows a throwing filter as a defect, not Unavailable', () => {
+  it('refuses a value a filter throws on as Unreadable, naming what it threw, not Unavailable (row 246)', () => {
     const Throws = Int.check(
       Schema.makeFilter(() => {
         throw new Error('filter')
       }),
     )
-    expect(() => wholeCheck(Schema.Struct({ n: Throws }).ast, { n: 1 })).toThrow('filter')
+    expect(wholeCheck(Schema.Struct({ n: Throws }).ast, { n: 1 })).toEqual(
+      Result.fail(
+        WholeFailure.Unreadable({ at: [], kind: 'a value whose check threw (Error: filter)' }),
+      ),
+    )
   })
 
   it('refuses a getter at its place without running it (row 233)', () => {
