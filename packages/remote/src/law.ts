@@ -17,7 +17,7 @@ import { belongsEncoded } from './matching.js'
 import { judgedByWrite } from './mutation.js'
 import type { RemoteMessage, RemoteModel } from './model.js'
 import { patchedFields } from './shown.js'
-import { entityKey, type EntityStore } from './store.js'
+import { entityKey, refParts, type EntityStore } from './store.js'
 import { tableOf } from './table.js'
 import { wholeListsOf } from './whole.js'
 import { REMOTE_PROTOCOL_VERSION } from './wire.js'
@@ -235,10 +235,7 @@ export const check = <AppModel>(
     }
 
     // 4. What the server holds after it, read as the same principal.
-    const rows = [...predicted.keys()].map(key => {
-      const at = key.indexOf(':')
-      return { entity: key.slice(0, at), id: key.slice(at + 1) }
-    })
+    const rows = [...predicted.keys()].map(refParts)
     const after = yield* client.read({
       version: REMOTE_PROTOCOL_VERSION,
       requests: rows.map(row => ({

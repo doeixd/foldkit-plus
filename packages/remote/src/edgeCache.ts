@@ -6,6 +6,7 @@
  */
 import { Duration, Option } from 'effect'
 import { Metadata } from 'foldkit-metadata'
+import { entityKey } from './storeKey.js'
 import { cachePolicy, type CacheOptions, type CachePolicy } from 'foldkit-surface'
 
 export {
@@ -33,7 +34,7 @@ const key = Metadata.key<CachePolicy>('foldkit-remote/cache', {
 })
 
 /** The tag of one row, as a store keys what a write names. */
-export const rowTag = (entity: string, id: string): string => `row:${entity}:${id}`
+export const rowTag = (entity: string, id: string): string => `row:${entityKey(entity, id)}`
 
 /** The tag of every list of an entity's rows: a write to any of them can move one in or out. */
 export const listTag = (entity: string): string => `list:${entity}`

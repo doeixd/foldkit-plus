@@ -32,6 +32,7 @@ import { own, put } from './record.js'
 import { refParts } from './relation.js'
 import type { RelationRequirement } from './requirement.js'
 import { emptyStore, entityKey, type EntityStore } from './store.js'
+import { entityKeyPrefix } from './storeKey.js'
 import { DerivedBy } from './derived.js'
 import type { NormalizedPatch, PendingDelete, PendingPatch } from './ledger.js'
 
@@ -199,7 +200,7 @@ const movedBy = (
         member,
         Object.keys(store).filter(
           key =>
-            key.startsWith(`${member.owner}:`) &&
+            key.startsWith(entityKeyPrefix(member.owner)) &&
             Option.contains(holding(key, member.field), bound.id),
         ),
       )
@@ -481,7 +482,9 @@ const clearedBy = (
   const at = entityKey(entity.name, id)
   return DomainEntity.clearing(entity).flatMap(({ relation, owner }) =>
     Object.entries(store).flatMap(([held, entry]) =>
-      entry.tombstone || !held.startsWith(`${owner.name}:`) || entry.values[relation.key] !== at
+      entry.tombstone ||
+      !held.startsWith(entityKeyPrefix(owner.name)) ||
+      entry.values[relation.key] !== at
         ? []
         : [{ owner, id: refParts(held).id, relation: relation.key }],
     ),
@@ -514,7 +517,7 @@ const cascadedBy = (
     if (index === undefined) {
       index = new Map()
       for (const [held, entry] of Object.entries(store)) {
-        if (entry.tombstone || !held.startsWith(`${owner}:`)) continue
+        if (entry.tombstone || !held.startsWith(entityKeyPrefix(owner))) continue
         const ref = entry.values[key]
         if (typeof ref !== 'string') continue
         index.set(ref, [...(index.get(ref) ?? []), held])

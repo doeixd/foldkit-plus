@@ -32,6 +32,7 @@ import { belongsEncoded, type BelongsOptions } from './matching.js'
 import type { RemoteModel } from './model.js'
 import type { ConnectionSpec, QueryDescriptor } from './query.js'
 import { entityKey, type EntityKey, type EntityStore } from './store.js'
+import { entityKeyPrefix } from './storeKey.js'
 import { EntityChange } from './changes.js'
 
 export { EntityChange, changesOf } from './changes.js'
@@ -244,7 +245,7 @@ export const rejudged = (
       pages = withoutEdge(pages, held.key)
   if (connection.filtered.length > 0) return pages
   const entity = body.entity.name
-  const prefix = `${entity}:`
+  const prefix = entityKeyPrefix(entity)
   for (const key of Object.keys(store)) {
     if (!key.startsWith(prefix) || holds.has(key) || belongs(key) !== 'yes') continue
     const joined = edge({ entity, id: key.slice(prefix.length) })
