@@ -3,7 +3,9 @@
  * MetaKit hashes one digest per distinct node of a definition; Web Crypto's
  * `subtle.digest` is asynchronous, and awaiting it per node cost three to
  * seven times the old one-digest tree form in Node (the measurement is in
- * `docs/design/metakit-hash-per-node-DESIGN.md`).
+ * `docs/design/metakit-hash-per-node-DESIGN.md`). Effect's `effect/crypto/Digest`
+ * wraps `subtle.digest` behind an unstable service, so it carries the same
+ * asynchronous cost and requires a service every caller must provide.
  */
 
 // The first 32 bits of the fractional parts of the cube roots of the first 64 primes.

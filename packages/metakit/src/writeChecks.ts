@@ -146,7 +146,12 @@ const writesOf = (
   }
 }
 
-/** mulberry32: the states are the same on every run. */
+/**
+ * Seeded generator (mulberry32), so the checked states are the same on every run.
+ * Not Effect's `Random.withSeed`: it works only inside an Effect, and Effect does not
+ * promise its sequence across versions, while this pure check must draw the same sample
+ * outside an Effect and after an upgrade.
+ */
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)

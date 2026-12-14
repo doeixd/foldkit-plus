@@ -10,7 +10,11 @@ import type { AbstractState } from './state.js'
 
 export const MAX_SPLITS = 8
 
-/** Thrown by `checkTime` once the deadline `withinTime` set has passed. */
+/**
+ * Thrown by `checkTime` once the deadline `withinTime` set has passed.
+ * A plain `Error`, not a `Schema.TaggedError`: the synchronous checker throws it
+ * for `withinTime` to catch on the same stack, so it never travels the Effect channel.
+ */
 class OutOfTime extends Error {}
 
 let deadline = Infinity // state: when the innermost `withinTime` on the stack of one synchronous call ends; restored as each returns

@@ -34,7 +34,12 @@ const values: ReadonlyArray<unknown> = [0, 1, -3, 0.5, MAX, -MAX, null, refused]
 const tests: ReadonlyArray<unknown> = [true, false, null, refused]
 const pool: ReadonlyArray<Element> = values.flatMap(v => tests.map(t => ({ v, t })))
 
-/** mulberry32: the lists are the same on every run. */
+/**
+ * Seeded generator (mulberry32), so the checked lists are the same on every run.
+ * Not Effect's `Random.withSeed`: it works only inside an Effect, and Effect does not
+ * promise its sequence across versions, while this pure check must draw the same sample
+ * outside an Effect and after an upgrade.
+ */
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)

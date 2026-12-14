@@ -78,7 +78,11 @@ interface GuardPlan {
   readonly conditions: Conditions
 }
 
-/** A Schema check with no guard condition; the guarded call rethrows it as `UnstatedGuard`. */
+/**
+ * A Schema check with no guard condition; the guarded call rethrows it as `UnstatedGuard`.
+ * A plain `Error`, not a `Schema.TaggedError`: planning throws it synchronously and
+ * `fnGuardedCall.ts` catches it nearby, so it never travels the Effect channel.
+ */
 export class UnstatedCheck extends Error {
   constructor(
     readonly describe: string,

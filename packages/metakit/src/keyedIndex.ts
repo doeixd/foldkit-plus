@@ -1,8 +1,9 @@
 /**
  * The index of a keyed table (`keyedTable.ts`): a hash array mapped trie from
  * each row's key to its order key. A write gives a new index sharing the rest,
- * so every older index stays as it was. A step's writes and checks run it, so
- * it calls built-ins only as `platform.ts` captured them.
+ * so every older index stays as it was. A step's writes and checks run it on
+ * the lowered page path with no Effect dependency, so it calls built-ins only
+ * as `platform.ts` captured them.
  */
 import {
   add,
@@ -127,7 +128,11 @@ const bucket = (hash: number, keys: ReadonlyArray<unknown>, ords: ReadonlyArray<
   nodes.bucket(hash, keys, ords)
 const branch = (bitmap: number, kids: ReadonlyArray<Slot>): Branch => nodes.branch(bitmap, kids)
 
-/** FNV-1a over the key's text; keys of other types that print alike collide and are told apart by `===`. */
+/**
+ * FNV-1a over the key's text; keys of other types that print alike collide and
+ * are told apart by `===`. Not Effect's `Hash.hash`: this module runs on a page
+ * with no Effect dependency and calls only captured built-ins.
+ */
 export const hashOf = (key: unknown): number => {
   const text = typeof key === 'string' ? key : asText(key)
   let hash = 0x811c9dc5

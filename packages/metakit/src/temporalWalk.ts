@@ -47,7 +47,12 @@ export interface WalkOptions {
   readonly runs?: number
 }
 
-/** A small seeded generator (mulberry32): the same seed gives the same orders everywhere. */
+/**
+ * A small seeded generator (mulberry32): the same seed gives the same orders everywhere.
+ * Not Effect's `Random.withSeed`: it works only inside an Effect, and Effect does not
+ * promise its sequence across versions, while a walk's printed seed must replay outside
+ * an Effect and after an upgrade.
+ */
 export const generator = (seed: number): (() => number) => {
   let a = seed >>> 0
   return () => {

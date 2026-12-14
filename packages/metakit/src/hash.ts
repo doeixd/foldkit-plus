@@ -2,6 +2,11 @@
  * The one place MetaKit hashes a definition: the canonical JSON rules, the
  * domain tags and SHA-256. The rules are written out in `docs/semantics.md`
  * ("Content hashes") so a consumer outside this repository can recompute a hash.
+ *
+ * Not Effect's `Hash.hash`: it is 32-bit and per-process (functions and
+ * by-reference objects get random cached hashes), whereas a content hash must
+ * match across processes and versions. Not `effect/crypto/Digest`: it is
+ * unstable, asynchronous, and requires a service.
  */
 import { Effect, Result, Schema } from 'effect'
 import { sha256Hex } from './hashSha256.js'
