@@ -6,6 +6,10 @@
  * in flight that no caller waits on any more is interrupted. The planner
  * stays pure; this is the transport seam's concern, and the store is still
  * the only cache.
+ *
+ * Effect's RequestResolver.withCache shares results by request. We need
+ * waiter counts per key so a restarting read can rejoin a batch during
+ * the frame before we cancel it.
  */
 import {
   Deferred,

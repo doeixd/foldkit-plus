@@ -72,6 +72,8 @@ const write = (value: unknown, ancestors: Set<object>, strict: boolean): string 
   return text
 }
 
+// A live list must have the same name on both ends, and queryRequest parses
+// the input back out. Effect's Hash can collide and PrimaryKey leaves the encoding to us.
 /**
  * The canonical text of a value: object keys sorted, undefined-valued keys
  * dropped, so equal values encode equally and, for what JSON and its extensions

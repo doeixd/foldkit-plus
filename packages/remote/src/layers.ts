@@ -37,8 +37,8 @@ import { wholeListsOf } from './whole.js'
 // change, so reads and plans across renders of one Model share it. Keyed on
 // the layers rather than the whole optimistic state, which also changes with
 // every overlay (a live insert, a page pruning one) that no layer is part of.
-// By the client's table, then the layers, then the kept values, then the store: a
-// prediction depends on all four.
+// Effect's Cache.make holds keys strongly and compares them with Equal.
+// A prediction should live only as long as the exact snapshots it came from.
 const noForeign = {}
 const visibleStores = new WeakMap<
   MemoryOperators,

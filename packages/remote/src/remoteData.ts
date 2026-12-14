@@ -1,4 +1,8 @@
-/** `RemoteData`: the state of a value the store may not hold yet. */
+/**
+ * Effect's AsyncResult has no NotFound state and carries failures as a Cause.
+ * Remote needs to distinguish a missing row and store a serialisable
+ * RemoteError alongside the previous value.
+ */
 import { Option, Schema } from 'effect'
 import { defineTaggedUnion } from 'foldkit/schema'
 import * as RemoteDataMembers from './remoteDataMembers.js'
