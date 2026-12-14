@@ -23,7 +23,12 @@ import type { MemoryOperators } from './operators.js'
 import { own, put } from './record.js'
 import { oneRelations } from './rows.js'
 import { Write, type AnyWrite } from './write.js'
-import { transitionOf, type WriteState, type WriteTransition } from './writeTransition.js'
+import {
+  TransitionUnreadable,
+  transitionOf,
+  type WriteState,
+  type WriteTransition,
+} from './writeTransition.js'
 
 type AnyField = EntityField<string, string, Schema.Constraint>
 
@@ -119,8 +124,7 @@ const build = (write: AnyWrite, assumed: ReadonlyArray<Invariant>): Built => {
     transition = transitionOf(write)
   } catch (error) {
     // Only what `transitionOf` itself refuses to translate: a programming error stays loud.
-    if (error instanceof Error && error.message.startsWith('[foldkit-entity] transitionOf'))
-      throw new Unreadable(error.message.replace(/^\[foldkit-entity\] transitionOf [^:]*: /, ''))
+    if (error instanceof TransitionUnreadable) throw new Unreadable(error.reason)
     throw error
   }
   const assume: Array<ReturnType<typeof expr>> = []

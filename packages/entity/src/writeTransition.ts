@@ -71,8 +71,18 @@ const wrap = (node: Node.Node): Equation['value'] => Expr.fromNode(node)
 const read = (segments: ReadonlyArray<string>, schema: Schema.Top): Node.Node =>
   Node.Path({ segments, ast: Option.some(Schema.toEncoded(schema).ast) })
 
-const fail = (write: AnyWrite, message: string): never => {
-  throw new Error(`[foldkit-entity] transitionOf ${write.input.entity.name}: ${message}`)
+/** A write `transitionOf` cannot translate, and why. */
+export class TransitionUnreadable extends Schema.TaggedError<TransitionUnreadable>()(
+  'TransitionUnreadable',
+  { entity: Schema.String, reason: Schema.String },
+) {
+  override get message(): string {
+    return `[foldkit-entity] transitionOf ${this.entity}: ${this.reason}`
+  }
+}
+
+const fail = (write: AnyWrite, reason: string): never => {
+  throw new TransitionUnreadable({ entity: write.input.entity.name, reason })
 }
 
 /** Whether a key of the input may be left out: it is optional, or takes `undefined` or an empty `Option`. */

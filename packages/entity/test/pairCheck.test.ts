@@ -7,6 +7,7 @@ import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Entity, Expr, Relation, Write } from '../src/index.js'
 import { Laws, type LawVerdict } from '../src/laws.js'
+import { transitionOf } from '../src/writeTransition.js'
 
 /** The verdict on the write's pair with `rule`, or its only pair. */
 const verdictOf = (
@@ -123,6 +124,11 @@ describe('A rule or a write that reads another row', () => {
       _tag: 'Undecided',
       reason: expect.stringContaining('reads its row and its input alone'),
     })
+    // The reason is the error's own field, not text cut from a message.
+    expect(verdict).not.toMatchObject({ reason: expect.stringContaining('transitionOf') })
+    expect(() => transitionOf(write)).toThrowError(
+      expect.objectContaining({ _tag: 'TransitionUnreadable', entity: 'PairClaim' }),
+    )
   })
 })
 

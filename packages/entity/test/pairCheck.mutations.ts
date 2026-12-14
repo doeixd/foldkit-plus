@@ -48,8 +48,19 @@ export default [
     edits: [
       {
         file: '../src/pairCheck.ts',
-        find: "if (error instanceof Error && error.message.startsWith('[foldkit-entity] transitionOf'))",
+        find: 'if (error instanceof TransitionUnreadable)',
         replace: 'if (false)',
+      },
+    ],
+    tests: [pair],
+  },
+  {
+    name: 'a write transitionOf cannot translate throws a plain Error',
+    edits: [
+      {
+        file: '../src/writeTransition.ts',
+        find: 'throw new TransitionUnreadable({ entity: write.input.entity.name, reason })',
+        replace: 'throw new Error(reason)',
       },
     ],
     tests: [pair],
