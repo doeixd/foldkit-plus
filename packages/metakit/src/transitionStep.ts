@@ -7,10 +7,11 @@
  */
 import { Data, Option, Result } from 'effect'
 import { Absent } from './absent.js'
-import * as Node from './node.js'
-import * as Path from './path.js'
+import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
+import type { Evaluate, Node } from './nodeTree.js'
 import { isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
-import { formatPlace, type Segment } from './storedPath.js'
+import { add, append, concat, isArray, isInteger, put, same, scratch, sliced } from './platform.js'
+import { format, formatPlace, type Segment } from './storedPath.js'
 import type {
   Transition,
   TransitionEnv,
@@ -44,8 +45,8 @@ export type Why = Data.TaggedEnum<{
   Supplied: {}
   UnknownMessage: { readonly tag: string }
   Guard: { readonly answer: false | null }
-  GuardRefused: { readonly refusal: Node.Refusal }
-  Evaluation: { readonly refusal: Node.Refusal }
+  GuardRefused: { readonly refusal: Refusal }
+  Evaluation: { readonly refusal: Refusal }
   Unwritable: { readonly target: ReadonlyArray<string>; readonly detail: string }
   /** The next state is not a value of a Schema the step keeps, at the stored place `at`. */
   Invalid: { readonly origin: Origin; readonly at: ReadonlyArray<Segment> }
@@ -70,6 +71,8 @@ const checked: Readonly<Record<CheckingStage, string>> = {
   Written: 'next state',
 }
 
+let refusedBrand!: (value: unknown) => value is Refused // state: the brand check, set once by the class's static block
+
 /** A failed step or dispatch. Match on `why` for the cause, or read `reason` for its text. */
 export class Refused extends Data.TaggedError('Refused')<{
   readonly why: Why
@@ -82,7 +85,7 @@ export class Refused extends Data.TaggedError('Refused')<{
       Guard: () => 'transition guard evaluated to false',
       GuardRefused: () => 'transition guard evaluated to false',
       Evaluation: ({ refusal }) => `evaluation refused: ${refusal.message}`,
-      Unwritable: ({ target, detail }) => `"${Path.format(target)}" ${detail}`,
+      Unwritable: ({ target, detail }) => `"${format(target)}" ${detail}`,
       Invalid: ({ at }) => `the next state is not a value of its Schema at ${formatPlace(at)}`,
       Unreadable: ({ stage, at, kind }) =>
         `the ${checked[stage]} holds ${kind} at ${formatPlace(at)}, which no check can read as a value`,
@@ -96,7 +99,22 @@ export class Refused extends Data.TaggedError('Refused')<{
   override get message(): string {
     return this.reason
   }
+
+  // Its brand, which no `Symbol.hasInstance`, prototype or proxy answers for (row 244).
+  readonly #refused = true
+
+  static {
+    refusedBrand = (value: unknown): value is Refused =>
+      typeof value === 'object' && value !== null && #refused in value
+  }
 }
+
+// A caller reaches the class as a refusal's `constructor`: nothing it holds may change.
+Object.freeze(Refused) // at load
+Object.freeze(Refused.prototype) // at load
+
+/** Whether `value` is a refusal this class made, by its private brand. */
+export const isRefused = (value: unknown): value is Refused => refusedBrand(value)
 
 export type StepResult<State, Emit> = {
   readonly state: State
@@ -110,7 +128,7 @@ export type StepResult<State, Emit> = {
  * own `run` was handed, so the step is read by whichever reader runs the term.
  */
 export const stepWith = <State, Input, Emit, Supplied>(
-  evaluate: Node.Evaluate,
+  evaluate: Evaluate,
   transition: Transition<State, Input, Emit, Supplied>,
   state: State,
   input: Input,
@@ -124,18 +142,19 @@ export const stepWith = <State, Input, Emit, Supplied>(
   const given = supplied ?? ({} as Supplied)
   // The input and supplied values are read from the copies their checks make, once they are checked.
   let env: TransitionEnv<State, Input, Supplied> = { state, input, supplied: given }
-  const refusals: Array<Node.Refusal> = []
-  const valueOf = (node: Node.Node): unknown => {
+  const refusals = scratch<Refusal>()
+  const valueOf = (node: Node): unknown => {
     const value = evaluate(node, env)
-    if (Node.isRefusal(value)) refusals.push(value)
+    if (isRefusal(value)) add(refusals, value)
     return value
   }
-  let computed: ReadonlyArray<unknown> = []
+  const computed = scratch<unknown>()
   const emitted: Array<Emit> = []
   // `onWrite` hears of a write only once the whole step has passed `Written`.
-  const notices: Array<readonly [WriteEquation<State, Input, unknown, Supplied>, State, State]> = []
+  const notices = scratch<Notice<State, Input, Supplied>>()
   let nextState = state
-  for (const stage of StepOrder) {
+  for (let each = 0; each < StepOrder.length; each++) {
+    const stage = StepOrder[each]!
     switch (stage) {
       case 'Input': {
         const admitted = admission(
@@ -165,35 +184,43 @@ export const stepWith = <State, Input, Emit, Supplied>(
       }
       case 'Guard': {
         const refused = guardRefusal(evaluate(transition.when.node, env))
-        if (Option.isSome(refused)) return Result.fail(refused.value)
+        if (refused !== undefined) return Result.fail(refused)
         break
       }
-      case 'WriteValues':
-        computed = transition.writes.map(eq => valueOf(eq.value.node))
+      case 'WriteValues': {
+        const { writes } = transition
+        for (let at = 0; at < writes.length; at++) add(computed, valueOf(writes[at]!.value.node))
         break
-      case 'EmitValues':
-        for (const entry of transition.emits) {
-          const fires = Option.match(entry.when, { onNone: () => true, onSome: valueOf })
+      }
+      case 'EmitValues': {
+        const { emits } = transition
+        for (let at = 0; at < emits.length; at++) {
+          const entry = emits[at]!
+          const fires = Option.isNone(entry.when) ? true : valueOf(entry.when.value)
           if (fires !== true) continue
-          emitted.push({
-            _tag: entry.tag,
-            ...Object.fromEntries(entry.fields.map(([name, node]) => [name, valueOf(node)])),
-          } as Emit)
+          const record: Record<string, unknown> = { _tag: entry.tag }
+          for (let field = 0; field < entry.fields.length; field++) {
+            const named = entry.fields[field]!
+            put(record, named[0], valueOf(named[1]))
+          }
+          // cast: an emitted record is its tag and the values of the fields its entry names
+          append(emitted, record as Emit)
         }
         break
+      }
       case 'Writes': {
         // A value refused, the first refusal refuses the step and no write is made.
         const refusal = refusals[0]
         if (refusal !== undefined) {
-          if (refusal.cause instanceof Refused) return Result.fail(refusal.cause)
+          if (isRefused(refusal.cause)) return Result.fail(refusal.cause)
           return Result.fail(new Refused({ why: Why.Evaluation({ refusal }) }))
         }
-        for (const [index, computedValue] of computed.entries()) {
+        for (let index = 0; index < computed.length; index++) {
           const write = transition.writes[index]!
-          const written = writeOne(state, nextState, write, computedValue)
+          const written = writeOne(state, nextState, write, computed[index])
           if (Result.isFailure(written)) return Result.fail(written.failure)
-          if (onWrite !== undefined && !Object.is(nextState, written.success))
-            notices.push([write, nextState, written.success])
+          if (onWrite !== undefined && !same(nextState, written.success))
+            add(notices, { write, before: nextState, after: written.success })
           nextState = written.success
         }
         break
@@ -212,8 +239,18 @@ export const stepWith = <State, Input, Emit, Supplied>(
     }
   }
   if (onWrite !== undefined)
-    for (const [write, before, after] of notices) onWrite(write, before, after)
+    for (let at = 0; at < notices.length; at++) {
+      const { write, before, after } = notices[at]!
+      onWrite(write, before, after)
+    }
   return Result.succeed({ state: nextState, emitted })
+}
+
+/** A write that changed the state, which `onWrite` hears of once the step has passed. */
+interface Notice<State, Input, Supplied> {
+  readonly write: WriteEquation<State, Input, unknown, Supplied>
+  readonly before: State
+  readonly after: State
 }
 
 /**
@@ -249,9 +286,9 @@ export const whyOf = (
 ): Why => {
   switch (failure._tag) {
     case 'Invalid':
-      return invalid([...place, ...failure.at])
+      return invalid(concat(place, failure.at))
     case 'Unreadable':
-      return Why.Unreadable({ stage, at: [...place, ...failure.at], kind: failure.kind })
+      return Why.Unreadable({ stage, at: concat(place, failure.at), kind: failure.kind })
     case 'Unavailable':
       return Why.Unavailable({ stage, at: place })
     default:
@@ -259,16 +296,17 @@ export const whyOf = (
   }
 }
 
-/** The refusal of a guard's answer that is not exactly `true`. */
-const guardRefusal = (answer: unknown): Option.Option<Refused> => {
-  if (answer === true) return Option.none()
+/**
+ * The refusal of a guard's answer that is not exactly `true`; undefined for
+ * `true`. No `Option`: Effect's shared `none` is no value of MetaKit's (row 244, M-1).
+ */
+const guardRefusal = (answer: unknown): Refused | undefined => {
+  if (answer === true) return undefined
   if (answer === false || answer === null || answer === undefined) {
-    return Option.some(new Refused({ why: Why.Guard({ answer: answer ?? null }) }))
+    return new Refused({ why: Why.Guard({ answer: answer ?? null }) })
   }
-  const refusal = Node.isRefusal(answer)
-    ? answer
-    : Node.illTyped('transition guard', 'a boolean', answer)
-  return Option.some(new Refused({ why: Why.GuardRefused({ refusal }) }))
+  const refusal = isRefusal(answer) ? answer : illTyped('transition guard', 'a boolean', answer)
+  return new Refused({ why: Why.GuardRefused({ refusal }) })
 }
 
 /**
@@ -288,7 +326,8 @@ const writeOne = <State>(
   const { target } = write
   let value = computedValue
   let next = current
-  for (const stage of WriteOrder) {
+  for (let each = 0; each < WriteOrder.length; each++) {
+    const stage = WriteOrder[each]!
     switch (stage) {
       case 'Variant': {
         const variant = unwritable(target, variantProblem(before, computedValue, write.variant))
@@ -299,11 +338,11 @@ const writeOne = <State>(
         if (value !== Absent) {
           value = holdWrite(
             value,
-            readAt(target, current, false),
+            readAt(target, current),
             current,
             write.holds ?? write.optionHold,
           )
-          if (Node.isRefusal(value)) {
+          if (isRefusal(value)) {
             return Result.fail(new Refused({ why: Why.Evaluation({ refusal: value }) }))
           }
         }
@@ -349,7 +388,7 @@ const putAt = <State>(
   value: unknown,
 ): Result.Result<State, Refused> => {
   // An absent key reads as null, so null written onto one, or a deletion, leaves it absent.
-  if ((value === null || value === Absent) && Option.isNone(readAt(target, state, false))) {
+  if ((value === null || value === Absent) && Option.isNone(readAt(target, state))) {
     return Result.succeed(state)
   }
   if (value === Absent && target.length === 0) {
@@ -364,7 +403,7 @@ const putAt = <State>(
     if (value === Absent) return Result.succeed(removeAt(state, target, 0) as State)
     return Result.succeed(setAt(target, state, value))
   } catch (err) {
-    if (Node.isRefusal(err)) {
+    if (isRefusal(err)) {
       return Result.fail(new Refused({ why: Why.Evaluation({ refusal: err }) }))
     }
     throw err
@@ -377,29 +416,33 @@ const removeAt = (current: unknown, target: ReadonlyArray<string>, index: number
   if (isHeldList(current)) {
     const row = rowAtSegment(current, key)
     if (Option.isNone(row)) return current
-    const idx = Number(key)
+    const idx = +key
+    // frozen method: a held list's own reading of its rows and its own writes
+    const rows = current.toArray()
     const next =
       index === target.length - 1
-        ? current.rebuild([...current.toArray().slice(0, idx), ...current.toArray().slice(idx + 1)])
-        : current.setAt(idx, removeAt(row.value, target, index + 1))
-    if (Node.isRefusal(next)) throw next
+        ? current.rebuild(concat(sliced(rows, 0, idx), sliced(rows, idx + 1))) // frozen method
+        : current.setAt(idx, removeAt(row.value, target, index + 1)) // frozen method
+    if (isRefusal(next)) throw next
     return next
   }
   const record = current as Readonly<Record<string, unknown>>
   if (index === target.length - 1) {
-    if (Array.isArray(current)) {
-      const idx = Number(key)
-      return Number.isInteger(idx) && idx >= 0 && idx < current.length
-        ? [...current.slice(0, idx), ...current.slice(idx + 1)]
+    if (isArray(current)) {
+      const idx = +key
+      return isInteger(idx) && idx >= 0 && idx < current.length
+        ? concat(sliced(current, 0, idx), sliced(current, idx + 1))
         : current
     }
-    const { [key]: _removed, ...rest } = record
+    // An object spread copies own enumerable data and calls no built-in a caller can replace.
+    const rest: Record<string, unknown> = { ...record }
+    delete rest[key]
     return rest
   }
   const child = removeAt(record[key], target, index + 1)
-  if (Array.isArray(current)) {
-    const next: Array<unknown> = [...current]
-    next[Number(key)] = child
+  if (isArray(current)) {
+    const next = sliced(current, 0)
+    put(next, +key, child)
     return next
   }
   return { ...record, [key]: child }

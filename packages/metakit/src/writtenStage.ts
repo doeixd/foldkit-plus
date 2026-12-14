@@ -5,8 +5,7 @@
  * what made it owe its check.
  */
 import { Option, Result } from 'effect'
-import * as Path from './path.js'
-import { readAt, storeAt } from './pathStore.js'
+import { readable, readAt, storeAt } from './pathStore.js'
 import { asText, concat, every, find, map, same } from './platform.js'
 import { copying, isObject, ours, standsAsGiven } from './stateCopy.js'
 import { someOf } from './stateCopyForms.js'
@@ -76,7 +75,7 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
 
 /** What a carried Schema's place holds one `segment` below `value`, an `Option` read as what it holds; none where nothing is there. */
 const into = (segment: string, value: unknown): Option.Option<unknown> =>
-  Option.flatMap(readAt([segment], value, false), held => Option.fromNullishOr(Path.readable(held)))
+  Option.flatMap(readAt([segment], value), held => Option.fromNullishOr(readable(held)))
 
 /**
  * The value a carried Schema owns at `at`, read as a lifted child reads its
@@ -99,7 +98,7 @@ const putOwned = (at: ReadonlyArray<string>, state: unknown, value: unknown, fro
   }
   if (from >= at.length) return value
   const head = [at[from]!]
-  const child = Option.getOrUndefined(readAt(head, state, false))
+  const child = Option.getOrUndefined(readAt(head, state))
   return storeAt(head, state, putOwned(at, child, value, from + 1))
 }
 

@@ -478,7 +478,7 @@ export const applyHoldPlan = (
       return applyHoldPlan(value, matched[1], samePrev, state, false, false)
     },
     ByVariant: ({ at, tag, members }) => {
-      const holder = readAt(at, state, false)
+      const holder = readAt(at, state)
       if (Option.isNone(holder)) return value
       const union = holder.value
       if (union === null || typeof union !== 'object' || !Object.hasOwn(union, tag)) return value

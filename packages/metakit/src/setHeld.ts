@@ -32,7 +32,7 @@ const writeSet = (
   option: boolean,
 ): unknown => {
   const empty = segments.length === 0
-  const held = empty ? Option.some(env) : readAt(segments, env, false)
+  const held = empty ? Option.some(env) : readAt(segments, env)
   const built = Array.isArray(value) ? new Set(value) : value
   const stored = option ? (value === null ? Option.none() : Option.some(built)) : built
   if (Option.exists(held, current => sameSet(option ? readable(current) : current, built))) {

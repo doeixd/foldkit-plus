@@ -18,7 +18,9 @@ import {
   type PathRead,
   type PathSchema,
 } from './pathSchema.js'
-import { readAt, storeAt } from './pathStore.js'
+import { isHeldList, readAt as readStored, rowAtSegment, storeAt } from './pathStore.js'
+import { readHeld } from './nodeText.js'
+import { format } from './storedPath.js'
 
 export { optionInner } from './absenceShape.js'
 export {
@@ -32,10 +34,17 @@ export {
   type SetListInfo,
 } from './pathSchema.js'
 export { EVERY, isPosition, isPrefix, meets, sameSegment } from './pathSegments.js'
-export { formatPlace, Segment } from './storedPath.js'
+export { format, formatPlace, Segment } from './storedPath.js'
 // The held-value protocol a collection's own module reads through (a keyed list, a declared set):
 // how a value is held, and reading and storing a value at a path's segments.
-export { HeldListId, isHeldList, readable, readAt, storeAt, type HeldList } from './pathStore.js'
+export {
+  HeldListId,
+  isHeldList,
+  readable,
+  readAt as readStored,
+  storeAt,
+  type HeldList,
+} from './pathStore.js'
 export { FieldHoldKey, readFieldHoldDescriptor } from './nodeKey.js'
 
 export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr') // global: a term built by one copy of the package is recognised by another only through this shared key
@@ -228,6 +237,36 @@ export function compose<Outer, Mid, Inner>(
   )
 }
 
+/**
+ * The value at `segments` under `from`, or none where a segment is missing.
+ * `logical` reads through an `Option` to its value, or null for a none, as a
+ * path built from a Schema does; otherwise storage is read, an `Option` included.
+ */
+export const readAt = (
+  segments: ReadonlyArray<string>,
+  from: unknown,
+  logical: boolean,
+): Option.Option<unknown> => {
+  if (!logical) return readStored(segments, from)
+  let current = from
+  for (const segment of segments) {
+    if (Option.isOption(current)) {
+      if (Option.isNone(current)) return Option.some(null)
+      current = current.value
+    }
+    if (current === null || current === undefined) return Option.some(null)
+    if (isHeldList(current)) {
+      const row = rowAtSegment(current, segment)
+      if (Option.isNone(row)) return row
+      current = row.value
+      continue
+    }
+    if (typeof current !== 'object' || !Object.hasOwn(current, segment)) return Option.none()
+    current = (current as Record<string, unknown>)[segment]
+  }
+  return Option.some(readHeld(current))
+}
+
 const getRaw = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
   const bound = path.node.bound
   let current: unknown = env
@@ -270,7 +309,7 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
         )
       }
       if (index === path.segments.length - 1) break
-      const next = readAt([path.segments[index]!], current, false)
+      const next = readStored([path.segments[index]!], current)
       if (Option.isNone(next)) break
       current = next.value
     }
@@ -279,8 +318,7 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
   const rawAst = rawAstOf(path)
   const planAst = Option.isSome(root) ? root.value.ast : Option.getOrUndefined(rawAst)
   if (planAst !== undefined) {
-    const prevOpt =
-      path.segments.length === 0 ? Option.some(env) : readAt(path.segments, env, false)
+    const prevOpt = path.segments.length === 0 ? Option.some(env) : readStored(path.segments, env)
     const prevVal = Option.getOrUndefined(prevOpt)
     const holdPlanOf = findHoldPlanOf(planAst)
     if (holdPlanOf !== undefined) {
@@ -317,20 +355,6 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
   // cast: a write at a place copies `env`'s own shape with one value replaced
   return storeAt(path.segments, env, stored) as Env
 }
-
-/**
- * Dot-joined form of a path (e.g. `"row.balance"`, or `"$"` for root), one
- * text per path: a `.` or `\` inside a segment is written `\.` or `\\`, and a
- * segment that is `$` alone is written `\$`, so the field `"a.b"` is `a\.b`
- * and never the nested `a.b`. Readers that name a field by it (the solver's
- * variables, a witness's keys) rely on that.
- */
-export const format = (segments: ReadonlyArray<string>): string =>
-  segments.length === 0
-    ? '$'
-    : segments
-        .map(segment => (segment === '$' ? '\\$' : segment.replace(/[\\.]/g, '\\$&')))
-        .join('.')
 
 /**
  * What a path reads: an `Option` reads as its value or null, and an absent/undefined field reads as null.

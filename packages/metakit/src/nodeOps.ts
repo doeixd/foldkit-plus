@@ -1,6 +1,7 @@
 /** The closed set of primitive operators, refusals, operator descriptors and the foreign table. */
 import { Data, Option, type Schema, type SchemaAST } from 'effect'
 import type { Node } from './nodeTree.js'
+import { codeAt, isArray } from './platform.js'
 import type { OpProperties } from './properties.js'
 
 /** The closed set of 51 primitive operators. */
@@ -75,6 +76,14 @@ export type OpId = CoreOpId
  * branch taken, and an `any` (`every`) fold is true (false) once one element
  * settles it, as SQL's `EXISTS` is. A predicate that is refused does not hold.
  */
+/** What evaluation reads of a held value: an `Option`'s value, or null for a none. */
+export const readable = (value: unknown): unknown =>
+  Option.isOption(value) ? Option.getOrNull(value) : value
+
+export const HeldListId: unique symbol = Symbol.for('@doeixd/metakit/HeldList') // global: a list held by one copy of the package is read by another only through this shared key
+
+let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
+
 export class Refusal extends Data.TaggedError('Refusal')<{
   readonly reason:
     | 'unsafe-integer'
@@ -89,20 +98,89 @@ export class Refusal extends Data.TaggedError('Refusal')<{
   readonly at: string
   readonly detail: string
 }> {
+  // Its brand: a private field only this class's constructor gives, read by `#brand in`, which no
+  // `Symbol.hasInstance`, prototype or proxy can answer for (row 244, H-4).
+  readonly #brand = true
+
   override get message(): string {
     return `${this.at}: ${this.detail}`
   }
+
+  static {
+    refused = (value: unknown): value is Refusal =>
+      typeof value === 'object' && value !== null && #brand in value
+  }
 }
 
-export const isRefusal = (value: unknown): value is Refusal => value instanceof Refusal
+// Effect's shared `none`, which every `Option.none()` gives and every step reads (a guard's answer,
+// a read of an absent place): frozen when MetaKit loads, so no caller gives it a `_tag` or `value`
+// of its own (row 244, M-1). Effect writes nothing on it after (its hash is kept in a `WeakMap`).
+Object.freeze(Option.none()) // at load
+
+// A caller reaches the class as a refusal's `constructor`: nothing it holds may change.
+Object.freeze(Refusal) // at load
+Object.freeze(Refusal.prototype) // at load
+
+/** Whether `value` is a refusal this class made: by its private brand, never `instanceof`. */
+export const isRefusal = (value: unknown): value is Refusal => refused(value)
 
 /** The refusal of an operand that is not of the operator's type. */
 export const illTyped = (at: string, expected: string, value: unknown): Refusal =>
   new Refusal({
     reason: 'ill-typed',
     at,
-    detail: `expected ${expected}, got ${Array.isArray(value) ? 'an array' : typeof value}`,
+    detail: `expected ${expected}, got ${isArray(value) ? 'an array' : typeof value}`,
   })
+
+/** The refusal of text holding a NUL character, which every text, equality and `Match` operation gives. */
+export const unportable = (at: string): Refusal =>
+  new Refusal({
+    reason: 'unportable',
+    at,
+    detail: 'text holding a NUL character, which Postgres cannot store',
+  })
+
+/** The refusal of NaN by an operation that orders or compares numbers, as the databases part over it. */
+export const unordered = (at: string): Refusal =>
+  new Refusal({ reason: 'non-finite', at, detail: 'NaN has no order and no equal' })
+
+/** Whether `text` holds a NUL character, read by code unit. */
+export const holdsNulText = (text: string): boolean => {
+  for (let at = 0; at < text.length; at++) if (codeAt(text, at) === 0) return true
+  return false
+}
+
+const REPLACEMENT = '�'
+
+/** `text` as SQLite's and Postgres's drivers hold it: each lone surrogate as U+FFFD, read by code unit. */
+export const wellFormed = (text: string): string => {
+  // Most text holds no surrogate: it is given back as it is, and built again only where one is found.
+  let surrogate = false
+  for (let at = 0; at < text.length && !surrogate; at++) {
+    const code = codeAt(text, at)
+    surrogate = code >= 0xd800 && code <= 0xdfff
+  }
+  if (!surrogate) return text
+  let out = ''
+  let changed = false
+  for (let at = 0; at < text.length; at++) {
+    const code = codeAt(text, at)
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = at + 1 < text.length ? codeAt(text, at + 1) : 0
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += text[at]! + text[at + 1]!
+        at++
+        continue
+      }
+      out += REPLACEMENT
+      changed = true
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      out += REPLACEMENT
+      changed = true
+    } else out += text[at]!
+  }
+  return changed ? out : text
+}
 
 /** What an operator's result is, which decides the properties that may return an operand of it. */
 export type ValueKind = 'number' | 'boolean' | 'text'

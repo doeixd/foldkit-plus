@@ -379,7 +379,7 @@ const writeStepRefusal = (
         } else {
           const raw = rhsValues[step.index]
           if (raw !== Absent) {
-            const kept = holdWrite(raw, readAt(target, element, false), element, hold)
+            const kept = holdWrite(raw, readAt(target, element), element, hold)
             if (Node.isRefusal(kept)) return kept
           }
         }

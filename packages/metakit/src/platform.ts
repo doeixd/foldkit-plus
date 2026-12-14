@@ -23,6 +23,22 @@ export const isFiniteNumber = Number.isFinite
 export const isInteger = Number.isInteger
 export const max = Math.max
 export const asText = String
+export const asJson = JSON.stringify
+
+// A built-in method as a function of its receiver and arguments, bound at load to the method and to
+// `Function.prototype.call` as they were then: no later swap of either reaches a call of it.
+const call = Function.prototype.call
+
+/** The UTF-16 code unit of `text` at `at` (`String.prototype.charCodeAt`). */
+export const codeAt: (text: string, at: number) => number = /* @__PURE__ */ call.bind(
+  String.prototype.charCodeAt,
+) // at load
+
+const exec = RegExp.prototype.exec
+
+/** Whether `pattern` (not global, nor sticky) matches `text`, by `RegExp.prototype.exec` as it was at load. */
+export const matches = (pattern: RegExp, text: string): boolean =>
+  apply(exec, pattern, [text]) !== null
 export const arrayProto: object = Array.prototype
 export const objectProto: object = Object.prototype
 export const errorProto: object = Error.prototype
@@ -233,6 +249,14 @@ export function filter<A>(list: ArrayLike<A>, test: (item: A) => boolean): Reado
 export const prepend = <A>(first: A, rest: ArrayLike<A>): Array<A> => {
   const out: Array<A> = [first]
   for (let at = 0, length = rest.length; at < length; at++) append(out, rest[at])
+  return out
+}
+
+/** The elements of `list` from index `from` up to `to` (its length where none), in a new array. */
+export const sliced = <A>(list: ArrayLike<A>, from: number, to: number = list.length): Array<A> => {
+  const out: Array<A> = []
+  for (let at = max(0, from), end = to < list.length ? to : list.length; at < end; at++)
+    append(out, list[at])
   return out
 }
 

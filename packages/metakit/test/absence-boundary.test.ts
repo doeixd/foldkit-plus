@@ -142,10 +142,13 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'inspect.ts': {
     'SchemaAST.isOptional': keyOmitted(1, 'reports each field of a Schema as optional or required'),
   },
+  'nodeOps.ts': {
+    'Option.isOption': heldValue(1, 'defines `readable`, the one held-value Option boundary'),
+  },
   'nodeText.ts': {
     'Option.isOption': heldValue(
-      9,
-      'defines `readable` (the one held-value Option boundary), Option canonical order/equality, and walks held values for text, NUL and unordered numbers',
+      8,
+      'Option canonical order/equality, and walks held values for text, NUL and unordered numbers',
     ),
   },
   'operationDerived.ts': {
@@ -194,8 +197,8 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'path.ts': {
     'Option.isOption': heldValue(
-      1,
-      'refuses to read a field inside a held Option, which the path accessor was built to avoid',
+      2,
+      'refuses to read a field inside a held Option, which the path accessor was built to avoid, and walks logical segments through a held Option',
     ),
   },
   'pathSchema.ts': {
@@ -206,12 +209,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     'SchemaAST.isOptional': keyOmitted(
       2,
       'a literal member that tells union variants apart must be a required key, and Path.set tracks optional struct keys',
-    ),
-  },
-  'pathStore.ts': {
-    'Option.isOption': heldValue(
-      1,
-      "the store's walk goes through a held Option when reading logical segments",
     ),
   },
   'prove/shape.ts': {

@@ -3,14 +3,16 @@
  * storage half of `Path.get` and `Path.set`, which the step calls directly so
  * a page that only steps keeps no reader of a path's Schema. And what
  * evaluation reads of a value held other than as it reads it: an `Option` as
- * its value or null, a held list as its rows.
+ * its value or null, a held list as its rows. A step's writes and its
+ * `Written` stage run it, so it calls built-ins only as `platform.ts`
+ * captured them (row 244).
  */
 import { Option } from 'effect'
 import type { Pin } from './keyedPin.js'
 import type { StructuredKey } from './keySelection.js'
-import { isRefusal, type Refusal } from './nodeOps.js'
-import { HeldListId, readable, readHeld } from './nodeText.js'
+import { HeldListId, isRefusal, readable, type Refusal } from './nodeOps.js'
 import type { Rows } from './nodeTree.js'
+import { append, hasOwn, isArray, matches, put, same } from './platform.js'
 
 export { HeldListId, readable }
 
@@ -58,15 +60,16 @@ export interface HeldList {
   readonly pinOf: (rows: Rows) => Option.Option<Pin>
 }
 
+/** Whether `value` holds the held-list mark as its own: one inherited from a prototype a caller changed is not. */
 export const isHeldList = (value: unknown): value is HeldList =>
-  typeof value === 'object' && value !== null && HeldListId in value
+  typeof value === 'object' && value !== null && hasOwn(value, HeldListId)
 
 /** The rows of a list value in order: an array as it is, a held list's rows; none for any other value. */
 export const rowsOf = (value: unknown): Option.Option<ReadonlyArray<unknown>> =>
-  Array.isArray(value)
+  isArray(value)
     ? Option.some(value)
     : isHeldList(value)
-      ? Option.some(value.toArray())
+      ? Option.some(value.toArray()) // frozen method: a held list's own reading of its rows
       : Option.none()
 
 /** A path segment naming a list's element: an index counted from 0, with no leading zero. */
@@ -74,38 +77,34 @@ export const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 /** The row of `list` a path segment names: an index counted from 0, as an array's element is named; none for any other segment. */
 export const rowAtSegment = (list: HeldList, segment: string): Option.Option<unknown> =>
-  ARRAY_INDEX.test(segment) ? list.at(Number(segment)) : Option.none()
+  // frozen method: a held list's own reading of a row (a `Keyed`'s prototype is frozen)
+  matches(ARRAY_INDEX, segment) ? list.at(+segment) : Option.none()
 
-/**
- * The value at `segments` under `from`, or none where a segment is missing.
- * `logical` reads through an `Option` to its value, or null for a none, as a
- * path built from a Schema does; otherwise storage is read, an `Option` included.
- */
-export const readAt = (
-  segments: ReadonlyArray<string>,
-  from: unknown,
-  logical: boolean,
-): Option.Option<unknown> => {
+/** The value stored at `segments` under `from`, an `Option` included, or none where a segment is missing. */
+export const readAt = (segments: ReadonlyArray<string>, from: unknown): Option.Option<unknown> => {
   let current = from
-  for (const segment of segments) {
-    if (logical && Option.isOption(current)) {
-      if (Option.isNone(current)) return Option.some(null)
-      current = current.value
-    }
-    if (logical && current === null) return Option.some(null)
-    if (logical && current === undefined) return Option.some(null)
+  for (let each = 0; each < segments.length; each++) {
+    const segment = segments[each]!
     if (isHeldList(current)) {
       const row = rowAtSegment(current, segment)
       if (Option.isNone(row)) return row
       current = row.value
       continue
     }
-    if (current === null || typeof current !== 'object' || !Object.hasOwn(current, segment)) {
+    if (current === null || typeof current !== 'object' || !hasOwn(current, segment)) {
       return Option.none()
     }
     current = (current as Record<string, unknown>)[segment]
   }
-  return Option.some(logical ? readHeld(current) : current)
+  return Option.some(current)
+}
+
+/** A copy of the array `list` with `value` at `index` (at most its length). */
+const withAt = (list: ReadonlyArray<unknown>, index: number, value: unknown): Array<unknown> => {
+  const next: Array<unknown> = []
+  for (let at = 0, length = list.length; at < length; at++) append(next, list[at])
+  put(next, index, value)
+  return next
 }
 
 /**
@@ -124,8 +123,9 @@ export const storeAt = (
     if (isHeldList(current)) {
       const row = rowAtSegment(current, key)
       if (Option.isSome(row)) {
+        // frozen method: a held list's own write of a row
         const next = current.setAt(
-          Number(key),
+          +key,
           index === segments.length - 1 ? stored : updateAt(row.value, index + 1),
         )
         if (isRefusal(next)) throw next
@@ -134,13 +134,11 @@ export const storeAt = (
     }
     const base =
       current !== null && typeof current === 'object' ? (current as Record<string, unknown>) : {}
-    const existingChild = Object.hasOwn(base, key) ? base[key] : undefined
+    const existingChild = hasOwn(base, key) ? base[key] : undefined
     const nextChild = index === segments.length - 1 ? stored : updateAt(existingChild, index + 1)
     // An array stays one: a spread would turn it into an object keyed by index.
-    if (Array.isArray(current) && ARRAY_INDEX.test(key) && Number(key) <= current.length) {
-      const next: Array<unknown> = [...current]
-      next[Number(key)] = nextChild
-      return next
+    if (isArray(current) && matches(ARRAY_INDEX, key) && +key <= current.length) {
+      return withAt(current, +key, nextChild)
     }
     return { ...base, [key]: nextChild }
   }
@@ -148,8 +146,10 @@ export const storeAt = (
 }
 
 /** `env` with `value` stored at `segments` (none: `value` is the whole of it), or `env` itself where it holds that value there already. */
-export const setAt = <Env>(segments: ReadonlyArray<string>, env: Env, value: unknown): Env =>
-  Option.exists(readAt(segments, env, false), held => Object.is(held, value))
+export const setAt = <Env>(segments: ReadonlyArray<string>, env: Env, value: unknown): Env => {
+  const held = readAt(segments, env)
+  return Option.isSome(held) && same(held.value, value)
     ? env
     : // cast: a write at a place copies `env`'s own shape with one value replaced; at no place it is the value written
       ((segments.length === 0 ? value : storeAt(segments, env, value)) as Env)
+}

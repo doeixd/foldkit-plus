@@ -1,13 +1,10 @@
 /** How every reader sees text, held values (`Option`, `Set`, `HeldList`) and the values built from them: lone surrogates, NUL characters, canonical set order, and NaN. */
 import { Option } from 'effect'
-import { Refusal } from './nodeOps.js'
+import { HeldListId, readable, Refusal, unordered, unportable, wellFormed } from './nodeOps.js'
 import { isPlainObject } from './plain.js'
 
-/** What evaluation reads of a held value: an `Option`'s value, or null for a none. */
-export const readable = (value: unknown): unknown =>
-  Option.isOption(value) ? Option.getOrNull(value) : value
-
-export const HeldListId: unique symbol = Symbol.for('@doeixd/metakit/HeldList') // global: a list held by one copy of the package is read by another only through this shared key
+// Each lives where a step reads it (`nodeOps.ts`), which the step's guard holds to the built-ins captured at load.
+export { HeldListId, readable, unordered, unportable, wellFormed }
 
 interface ReadableHeldList {
   readonly [HeldListId]: true
@@ -51,12 +48,6 @@ export const unheld = (value: unknown, ancestors: ReadonlySet<object> = new Set(
 }
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
-
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
-const REPLACEMENT = String.fromCharCode(0xfffd)
-
-/** `text` as SQLite's and Postgres's drivers hold it: each lone surrogate as U+FFFD. */
-export const wellFormed = (text: string): string => text.replace(LONE_SURROGATE, REPLACEMENT)
 
 /** -1, 0 or 1 as `a` is before, at or after `b` by Unicode code point (not UTF-16 code unit). */
 export const byCodePoint = (a: string, b: string): number => {
@@ -387,18 +378,6 @@ const valueHoldsNul = (value: unknown, seen: Set<object>): boolean => {
 /** Whether one of `values` (or a nested array/plain-object candidate) is text holding a NUL character. */
 export const holdsNul = (values: ReadonlyArray<unknown>): boolean =>
   values.some(value => valueHoldsNul(value, new Set()))
-
-/** The refusal of text holding a NUL character, which every text, equality and `Match` operation gives. */
-export const unportable = (at: string): Refusal =>
-  new Refusal({
-    reason: 'unportable',
-    at,
-    detail: 'text holding a NUL character, which Postgres cannot store',
-  })
-
-/** The refusal of NaN by an operation that orders or compares numbers, as the databases part over it. */
-export const unordered = (at: string): Refusal =>
-  new Refusal({ reason: 'non-finite', at, detail: 'NaN has no order and no equal' })
 
 const refusedForEqualityInner = (
   at: string,

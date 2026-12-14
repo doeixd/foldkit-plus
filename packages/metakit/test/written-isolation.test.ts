@@ -135,26 +135,23 @@ it('a class whose constructor rewrites its fields gives no copy that holds what 
 })
 
 describe('L-1: Effect’s none is read again like any Option', () => {
-  it('A3, B5: a none given own `_tag` and `value` is refused by every check, none of which throws', () => {
-    const State = Schema.Struct({ o: Schema.Option(Int), n: Int })
+  it('A3, B5, 244 C: the shared none is frozen once MetaKit loads, so no caller gives it a `_tag` or `value`', () => {
     const shared = Option.none()
-    try {
-      Object.defineProperty(shared, '_tag', { value: 'Some', configurable: true, enumerable: true })
-      Object.defineProperty(shared, 'value', {
-        value: 'not an int',
-        configurable: true,
-        enumerable: true,
-      })
-      const state = { o: shared, n: 0 }
-      expect(checkerOf(State)(state)).toEqual(
-        Result.fail(WholeFailure.Invalid({ at: [Segment.Field({ name: 'o' })] })),
-      )
-      expect(Result.isFailure(stepCheckOf(State)(undefined, state))).toBe(true)
-    } finally {
-      Reflect.deleteProperty(shared, '_tag')
-      Reflect.deleteProperty(shared, 'value')
-    }
+    expect(Object.isFrozen(shared)).toBe(true)
+    expect(Reflect.defineProperty(shared, '_tag', { value: 'Some', enumerable: true })).toBe(false)
+    expect(Reflect.defineProperty(shared, 'value', { value: 1, enumerable: true })).toBe(false)
     expect(Option.isNone(Option.none())).toBe(true)
+  })
+
+  it('A3: a none of its own given a `value` is still refused at its place', () => {
+    const State = Schema.Struct({ o: Schema.Option(Int), n: Int })
+    const own = Object.create(Object.getPrototypeOf(Option.none()))
+    Object.defineProperty(own, '_tag', { value: 'Some', enumerable: true })
+    Object.defineProperty(own, 'value', { value: 'not an int', enumerable: true })
+    expect(checkerOf(State)({ o: own, n: 0 })).toEqual(
+      Result.fail(WholeFailure.Invalid({ at: [Segment.Field({ name: 'o' })] })),
+    )
+    expect(admitted(State, () => ({ o: own, n: 0 }))).toEqual(none)
   })
 })
 
