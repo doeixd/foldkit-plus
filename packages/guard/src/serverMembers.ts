@@ -5,7 +5,7 @@
  * applies them. A subpath, so the shared declaration the browser imports never
  * brings the server along.
  */
-import { Effect, Match, Option, Schema, SchemaAST, identity } from 'effect'
+import { Effect, Equal, Match, Option, Schema, SchemaAST, identity } from 'effect'
 import {
   Entity,
   Expr,
@@ -68,9 +68,8 @@ export type { ComputeRefused, GuardDiagnostic, UnpinnedWrites } from './diagnost
 
 const noMembers = (record: EntityRecord) => record
 
-/** Two stored values, which are JSON: equal when they encode the same. */
-const sameStored = (left: unknown, right: unknown): boolean =>
-  JSON.stringify(left) === JSON.stringify(right)
+/** Two stored values: equal by value, so a database handing an object back with its keys reordered (Postgres jsonb) has not changed it. */
+const sameStored = (left: unknown, right: unknown): boolean => Equal.equals(left, right)
 
 /** The members of `fields` that have a Read rule, once each. */
 const hiddenOf = (
