@@ -1,33 +1,20 @@
 # Run one rule as JavaScript, SQL and a proof
 
-You write a rule once, say "an order may ship only when it is paid", and you want it in three places: as plain code on a page, as a `WHERE` clause in the database, and checked by a solver before you deploy. Each place speaks a different language, and each can meet a part of the rule it cannot say: a custom operation the database has no SQL for, a check the solver does not model. When that happens you want the same answer from all three: which part, which term, and which step of the translation gave up.
+You want to run a withdrawal rule in a browser, enforce it in a database and check that it keeps the balance nonnegative. What if the database can express only half the rule? Dropping the other half changes which withdrawals succeed.
 
-In MetaKit a rule is a **definition**: an expression (a typed term over an environment, built with `Expr`), a transition (a named change to a state: a guard that says when it may run, and the writes it makes), a machine (named transitions over one state, each one of its arms), or a Schema's rules. MetaKit calls each language a definition is translated into a **target**, and translating it **lowering** it. A target is a value you can read: what kinds of definition it lowers, the steps it takes, and what its output needs when it runs. Every target refuses what it cannot lower with one error, `LowerUnsupportedError`.
+Write the rule once as data. Each translation must preserve the answer you ask for or tell you which part it cannot translate. The [account demo](../../../examples/metakit/src/demo.ts) runs withdrawals, updates a database and checks the rule with a solver, a program that searches for counterexamples.
 
-## The three targets
+MetaKit calls the language you translate to a **target** and the translation **lowering**. If you're adding a target, start with a case it must refuse. That tells you what information you need to keep through the translation.
 
-A target is a `Target` (from `@doeixd/metakit/pass`). It has four parts:
-
-- `id`: its name, which its refusals carry.
-- `capabilities`: each kind of definition it lowers, as a pipeline of passes. A **pass** is one small step with a name and a version; a **pipeline** runs passes left to right (`Pipeline.runSync`, or `Pipeline.runEffect` once a pass is effectful). There are four capabilities: `lowerExpr` (an expression), `lowerStep` (a transition's step: running it once on a state and an input), `checkSchema` (a Schema's rules as the target's check) and `prove` (a question answered by a solver).
-- `endings`: passes that turn the target's tree (its syntax as data) into output.
-- `runtime`: the entries its output imports when it runs.
-
-| Target | From | `capabilities` | `endings` | `runtime` |
-| --- | --- | --- | --- | --- |
-| `Compile.jsTarget`, id `js` | `@doeixd/metakit/compile` | `lowerExpr`, `lowerStep` | `print`: the module as ES module source | `@doeixd/metakit/lowered`, `@doeixd/metakit/lowered/structured` |
-| `Sql.sqlTarget`, id `sql` | `@doeixd/metakit/sql` | `lowerExpr`, `lowerStep`, `checkSchema` | none: its lowering pass writes the text | none |
-| `Prove.z3Target`, id `z3` | `@doeixd/metakit/prove` | `prove` | none: its output is the solver's answer | none |
-
-The types say which capabilities a target has: `Compile.jsTarget.capabilities.checkSchema` is a type error, and `Target.CapabilitiesOf<typeof Sql.sqlTarget>` is `'lowerExpr' | 'lowerStep' | 'checkSchema'`.
-
-You rarely run a pipeline yourself: `Compile.expr`, `Compile.transition`, `Sql.toWhere`, `Sql.toValue`, `Sql.toUpdate` and `Sql.toCheckExact` run these. `Compile.machine` and `Compile.machineClient` run pipelines of their own that lower every arm of a machine; they are not capabilities.
-
-Every pipeline that lowers a term begins with the **front**: the rewrites each target runs a term through first, so JavaScript, SQL and the solver read the same term. The standard front, `Front.standard` (from `@doeixd/metakit/kit`), holds one pass, `Normalize.pass`, which writes a literal `-0` as `0` and `undefined` as `null`. A language adds its own rewrite after it and passes the front as the `front` option of `Compile.*`, `Sql.*`, `Drizzle.*` and `Prove.invariant`, `Prove.transition` and `Prove.machine`; [Write your own typed language](../../../docs/guides/write-a-language.md#rewrite-your-terms-once-for-every-target) shows one.
+> Read at `10dc81c87`. Paths without a prefix start in `packages/metakit/src`. See `../../../examples/metakit/src/demo.ts:37-58,109-118,148-199` and `passes/target.ts:1-6`.
 
 ## Read a refusal
 
-The rule below calls a custom operation, `halve`, declared to take an integer, on a field that holds any number. No target can lower it: JavaScript writes no custom operation, SQL cannot tell the argument is an integer, and the solver models no custom operation. Here the JavaScript target refuses it.
+This example uses `@doeixd/metakit` and `effect` (`^4.1.0`). A `Schema` describes allowed values. `Operation.define` declares `halve` for integers. TypeScript accepts the number field `n` here, but the JavaScript target cannot translate this custom operation even for integers.
+
+`Expr.in` builds a rule over a row. `Ord.gt` asks whether the result exceeds zero.
+
+A **pass** is one named, versioned translation step. A **pipeline** runs passes in order. `Compile.jsTarget` selects JavaScript and `capabilities.lowerExpr` selects its expression pipeline. Run it on `positive.node`, the rule's tree of operations, and inspect the returned `Result`, Effect's success or failure value.
 
 ```ts
 import { Result, Schema } from 'effect'
@@ -36,7 +23,12 @@ import * as Compile from '@doeixd/metakit/compile'
 import * as Operation from '@doeixd/metakit/operation'
 import { Pipeline } from '@doeixd/metakit/pass'
 
-const halve = Operation.define({ id: 'shop.halve', version: 1, args: [Schema.Int], returns: Schema.Int })
+const halve = Operation.define({
+  id: 'shop.halve',
+  version: 1,
+  args: [Schema.Int],
+  returns: Schema.Int,
+})
 const Row = Schema.Struct({ n: Schema.Number })
 const positive = Expr.in({ row: Row }, ({ row }) => Ord.gt(halve(row.n), 0))
 
@@ -50,52 +42,137 @@ if (Result.isFailure(lowered)) {
 // [js/metakit.js.lowerExpr@1] expression: the custom operation shop.halve@1 has no lowering
 ```
 
-`positive.node` is the expression's term, the tree of operations it is made of. Run `Sql.sqlTarget.capabilities.lowerExpr` or `Prove.z3Target.capabilities.prove` on the same term and each fails the same way, with its own `target`, its own pass and its own words in `detail`.
+Both `Schema.Number` and `Schema.Int` describe TypeScript `number` values. Lowering inspects the call without running `halve`. SQL cannot establish that `n` is an integer. Z3, the solver, cannot model the custom call. [All three pipelines](../test/target-refusal.test.ts) identify the same call in the original tree.
 
-A `LowerUnsupportedError` holds:
+Construct the public `LowerUnsupportedError` from `@doeixd/metakit/pass` with a single object. Set `target` to your target's ID, `pass` to the failing pass's `meta` (name and version) and `parts` to a nonempty list of problems.
 
-- `target`: the target's `id`.
-- `pass`: the name and version of the pass that refused, one of the passes of the pipeline that ran.
-- `parts`: every part it could not lower, at least one. A part has:
-  - `at`, the places around it from the outermost (a machine's arm, then a write such as `the write to balance`), empty where the part is the whole definition;
-  - `node`, the term it refused, as `Option.some` of the very node your definition holds, where the refusal is of one term (here, the call of `halve`);
-  - `detail`, why;
-  - and an optional `fix`.
+- `at` lists enclosing places, outermost first. Here `['expression']` locates the call in the expression. For a whole definition use an empty list.
+- `node` identifies the offending term, a subtree of the rule. Wrap the original node in Effect's `Option.some` so a caller can distinguish two calls to `halve` by reference. Use `Option.none()` for a problem like a missing state Schema.
+- `detail` explains why. Add `fix` when you can suggest a correction.
 
-Its `message` is `[target/pass@version]` and then each part's places and detail.
+How you receive the error depends on the entry point.
 
-How each function gives it to you:
+- `Compile.expr` throws it. `Sql.toWhere` and its counterpart in Drizzle, a SQL query builder, return a failed `Result`. Once all inputs outside the row are known, `queryReadiness` reports SQL preparation failures under `unsupported`.
+- A transition describes a state change. `Sql.toUpdate` can also return `Transition.Refused` when the transition rejects its input. That says something about one call, while a lowering error says something about the definition.
+- The raw Z3 pipeline can fail with the error. The default solver turns it into an undecided answer. The proof reports `Unknown` with the reason and an `unsupported` obligation, a record of what remains to check.
 
-- `Compile.*` throws it.
-- `Sql.*` and `Drizzle.*` (the same SQL as Drizzle ORM `SQL` values) return it as the failure of a `Result`. Beside it is `Transition.Refused`, for an input the transition's input Schema refuses. Where the transition is a machine's arm, its parts are placed under `the transition "Name"`.
-- `queryReadiness` (`@doeixd/metakit/graph/readiness`), which asks whether a query can run once its parameters are known, reports it as `unsupported`.
-- The proof functions (`Prove.invariant`, `Prove.transition`, `Prove.machine`) never fail with it. A goal the solver cannot lower is proved neither true nor false: the answer is `Unknown`, with an obligation (the note of what was left undecided) of kind `unsupported` whose detail is the parts' places and details.
-- `Prove.z3Target`'s `prove` capability, run yourself, fails with the error itself.
+**Returning failures is a design choice for review.** I recommend a typed failure from each pipeline, as in the example. Callers can then locate the term without parsing a message, and a proof can remain undecided without reporting a false counterexample.
 
-Every SQL refusal names the pass `metakit.sql.lower`, including one that comes while the SQL text is being written. SQL chooses some things only as it writes the text: a dialect's SQL for a custom operation, the table a relation reads, the column a path names. Every solver refusal names `metakit.z3.lower`.
+> Read at `10dc81c87`. `../package.json:350-353`, `exprTerms.ts:211-216`, `operationCall.ts:27-33,51-59`, `ops/ord.ts:64-69`, `operationDefine.ts:134-165,439-462`, `pass.ts:11-14`, `passes/error.ts:10-59`, `compileLower.ts:99-108,509-512`, `passes/pipeline.ts:150-161`, `compileJsPipeline.ts:36-52,70`, `compileNode.ts:327-328`, `compileScope.ts:258-262`, `compileStep.ts:197-205`, `sqlLowering.ts:499-505`, `sql.ts:103-111,158-199`, `sqlStatements.ts:614-629`, `drizzle.ts:320-337`, `graph/readiness.ts:44-66`, `prove/lowerNode.ts:58-60`, `prove/solve.ts:370-406,455-469`, `../test/target-refusal.test.ts:19-98`.
 
-## Stored SQL is keyed by its pipeline
+## What does a target supply?
 
-`@doeixd/metakit/sql/stored` keeps compiled statements in an `EvidenceStore`, a store you provide that keeps a value under a key, so a statement compiled once is read back the next time. A statement's key holds the package version and its pipeline's identity (`Pipeline.identity`: each pass's `id@version`, in order), so a `WHERE` is keyed by `metakit.specialize@1->metakit.normalize@1->metakit.sql.lower@1`: the term is specialized under the parameters you give, run through the front's one pass, then lowered. Given a front holding a pass of your own, the key names that pass too. A change to a pass that could change a statement's text bumps that pass's `version`, and every statement it wrote is compiled again.
+Use `Target.make` from `@doeixd/metakit/pass`. Supply an `id` and a pipeline for each job the target supports (`capabilities`). `endings` maps names to passes that turn the target's syntax tree into output. `runtime` lists the modules that output can import.
 
-## What a target supplies, and what it must not do
+| Target                                            | What you can ask for                     | What you receive                                       |
+| ------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------ |
+| `Compile.jsTarget` from `@doeixd/metakit/compile` | An expression or one transition step     | A JavaScript module as data                            |
+| `Sql.sqlTarget` from `@doeixd/metakit/sql`        | An expression, a step or a Schema check  | SQL with parameters, or a check with any omitted rules |
+| `Prove.z3Target` from `@doeixd/metakit/prove`     | Whether assumptions allow a goal to fail | A solver answer                                        |
 
-A target supplies:
+The jobs are called `lowerExpr`, `lowerStep`, `checkSchema` and `prove`. `Target.CapabilitiesOf` gives the names available on a particular target. A machine groups named transitions. `Compile.machine` and `Compile.machineClient` use separate pipelines to lower its transitions.
 
-- a tree of its syntax as data (a module of JavaScript statements for JavaScript, SQL pieces for SQL, the solver's terms for Z3);
-- the passes that lower each capability to that tree, and the endings that write it out;
-- one refusal, `LowerUnsupportedError`, naming the part, its term and the pass;
-- the entries its output imports at run time, where it imports any;
-- a lowering for each operator it accepts, refusing the others by name.
+Give each target the same initial rewrites, called the **front**. The default `Front.standard` from `@doeixd/metakit/kit` rewrites a literal `-0` to `0` and `undefined` to `null`. It leaves values inside a literal list or record alone. SQL first substitutes any known expression inputs. For a proof, the front runs on the definition before the solver gets its question.
 
-A target must not read a field a MetaKit module keeps private. It must not put into its output a value it did not write through its own printer, such as an object pasted into JavaScript source or a string spliced into SQL: only its printer knows how to write a value so that it reads back the same.
+For an expression target, use `Pass.sync` with an `id`, a numeric `version`, `kind` set to `'lower'` and a `run` function returning a `Result`. Append that pass to `Front.standard` with `Pipeline.andThen`. Give `Target.make` the pipeline as `capabilities.lowerExpr`. If you need neither an ending nor an import, use `{}` for `endings` and `[]` for `runtime`.
 
-Each target is held to the reference evaluator (MetaKit's own evaluator, whose answer says what a term means) by tests that generate inputs and compare answers:
+> Read at `10dc81c87`. `pass.ts:11-14`, `passes/target.ts:14-64`, `passes/pass.ts:10-18,94-118`, `passes/pipeline.ts:95-119`, `compileJsPipeline.ts:85-99,111-127`, `compileStep.ts:155-189`, `sqlPipeline.ts:114-155,212-245,262-280`, `prove/solve.ts:82-107,385-406`, `kit.ts:17-18`, `passes/front.ts:23-30`, `passes/normalize.ts:1-23`, `prove.ts:69-84`, `prove/transition.ts:306-323`.
 
-- For JavaScript these are `Law.runs` and `Law.prints` from `@doeixd/metakit/pass/laws`.
-- For SQL they are the conformance and parity tests, run on SQLite and Postgres.
-- For the solver they are replayed counterexamples: a `True` is never contradicted by evaluation, and a `False` comes with a witness that replays.
+## How do you keep data out of the source text?
 
-The laws are bound to a target's passes by reference. The `Target` value therefore carries no test code, and importing it pulls no test harness into the code you build.
+Build a tree of the target's syntax as data. Keep values distinct from instructions. The **printer** converts that tree to the final form. Never paste a value the printer did not print. Bind it separately, quote it according to the language, or use a typed constructor.
 
-Every target today runs in your own process. A target whose output runs in a host of its own, such as a WebAssembly module, would answer each call's value or refusal as data, as a lowered JavaScript step answers `{ ok: false, why }`, and would be held to the reference the same way.
+- JavaScript's `print` ending writes the module as source. It quotes property names and writes `__proto__` as a computed key so it creates an ordinary field. You can run the same tree directly or print a compiled function with `Compile.source`.
+- SQL builds ordered pieces for text, columns and values. The expression pass renders each bound value as a placeholder and records its parameter in order, including repetitions. A `CHECK` constraint uses the literal printer instead.
+- Z3 builds solver terms with separate flags for null and refusal. Its pass submits terms to the solver directly. It needs no text printer.
+
+**Where to print is a design choice for review.** I recommend a separate ending for emitted source so you can test printing independently. For a solver that consumes its own terms, pass them directly to its API. Printing and reparsing them would add another translation to check.
+
+> Read at `10dc81c87`. `compileJs.ts:12-63,112-134,147-166,344-360`, `compileJsPipeline.ts:72-78,122-127`, `compileStep.ts:112-119,197-205`, `sqlPieces.ts:28-56,101`, `sqlText.ts:100-126`, `sqlPipeline.ts:126-155,217-225,278`, `prove/lowerTypes.ts:17-27`, `prove/lower.ts:34-67`, `prove/solve.ts:138-145,385-405`.
+
+## Where does each operator's translation belong?
+
+Keep the translation beside the operator it implements, either on its descriptor (the data defining the operator) or in a neighbouring module. The **reader**, the code that interprets or translates a definition, imports the translation. A value such as an operator or transition must never import a reader. Only a reader that needs every operator should assemble the complete table.
+
+SQL has a table covering every built-in operator, including explicit refusals for list writes. Z3 assembles a complete table from groups. JavaScript handles some calls separately and looks up others in a partial table. It names the operator when it finds no entry. For custom operations SQL can select a translation by database dialect, the particular SQL a database speaks.
+
+**Operator coverage is a design choice for review.** I recommend a checked table assembled from groups, as in Z3. Make each entry translate or refuse by name. A new built-in then forces a decision at compile time, even for a target that cannot implement it.
+
+Use only names exported by the owning package entry. Never import a value module's private helper, recover a hidden field through a cast or symbol, or install a callback in another module to get around that boundary. If a required fact is missing, record it and refuse the affected part until a typed public way to read it exists.
+
+> Read at `10dc81c87`. `sqlLowering.ts:86-100`, `sqlOperators.ts:91-96,415-432`, `operationSql.ts:115-142,199-225`, `prove/lower.ts:59-67`, `compileNode.ts:42-74,327-351,481-487`, `../test/support/valuesAndReaders.ts:1-28`, `../test/base-boundary.test.ts:131-169,284-309`.
+
+## Which version should run the output?
+
+Name the helpers your output calls and the version it expects. The **runtime** supplies those helpers. A **prelude** loads them before the program runs.
+
+JavaScript lists `@doeixd/metakit/lowered` and `@doeixd/metakit/lowered/structured`, the latter for structured keys such as a pair of fields. The printer imports only the names used. SQL and Z3 list no runtime imports. The Z3 backend separately records its encoding (how it represents rules as solver terms) and reads the solver package version.
+
+`Target.runtime` lists names only. Stored SQL (`@doeixd/metakit/sql/stored`) uses two version inputs in its lookup key. One is the compiler version. The other is `Pipeline.identity`, which lists each pass's name and version in order.
+
+**Runtime compatibility is a design choice for review.** I recommend recording the required runtime or prelude version alongside the output and including it in the cache key. Reject a mismatch before running. A helper can change its answer while the printed call stays identical.
+
+> Read at `10dc81c87`. `passes/target.ts:38-45`, `compileScope.ts:15-22,66-77`, `compileLower.ts:442-450`, `compileJs.ts:147-166`, `lowered.ts:14-41`, `loweredStructured.ts:1-24`, `keySelection.ts:16-29,70-81`, `sqlPipeline.ts:271-280`, `prove/solve.ts:284-292,370-374,401-406`, `passes/pipeline.ts:141-143`, `sqlStoredCompile.ts:41-79,143-176`.
+
+## How do you know the target agrees?
+
+Before relying on an answer, generate calls and run them through both the target and the **reference**, the implementation that defines the rule's meaning. Use `evalNode` from `@doeixd/metakit/build` for an expression and `evaluateStep` from `@doeixd/metakit/transition` for a transition.
+
+- For an expression, compare values, nulls and refusals with their reasons. For a step, compare the next state, changed paths and emitted records in order, or the reason the step refused. Pass `onWrite` to `evaluateStep` to capture the writes that changed state.
+- For SQL, execute the statement on each supported database. A `WHERE` keeps a row only for true. A selected value can represent a refused calculation as `NULL` or a database error. Test an enclosing operation that could mistake refusal for null, such as one that substitutes a default.
+- For a proof of `True`, evaluate the predicate on every generated input in scope. For a transition, run each step and decode the resulting state against its Schema. A write rejected for violating that Schema also contradicts the proof.
+- Replay each `False` witness, the input said to break the rule. Check that the input is allowed and actually breaks it. Count `Unknown` answers where the reference finds a counterexample and fail above a fixed ceiling.
+
+Use the [shared test cases](../src/conformanceShapes.ts), grouped by input shape. Include null, `NaN`, `-0`, text containing a zero byte, both safe integer limits and values just beyond, lists containing these, partially known operands and values rejected by their Schema. Test pairs, branches the rule skips and fields whose names collide with generated names, such as a database helper's columns. Fail if the generator misses an applicable shape or the target declines every translation. Add each newly discovered disagreement to the generator before fixing it.
+
+For JavaScript, `Law.runs` from `@doeixd/metakit/pass/laws` compares execution of the tree with the reference. `Law.prints` compares the loaded output with that tree. Bind the test to the pass by reference. Change a translation to give a wrong answer and verify that the test fails. List it beside the reader in the [inventory](./inventory.md#answering-readers).
+
+> Read at `10dc81c87`. `build.ts:56-66`, `transition.ts:49`, `ops/eval.ts:138-166`, `transitionRun.ts:36-62`, `transitionStep.ts:101-112,190-216`, `loweredBase.ts:71-78,252-254`, `sql.ts:103-125`, `sqlOperators.ts:218-232`, `conformanceLowerings.ts:155-197,285-300`, `conformanceShapes.ts:9-62`, `passes/laws.ts:68-98,144-194`, `../test/pass-pipeline.test.ts:191-225,267-320`, `../test/conformance.test.ts:264-271`, `../test/transition-conformance.test.ts:46-83,340-364,381-388`, `../test/prove-invariant-conformance.test.ts:690-738`, `../test/support/shapes.ts:31-49`.
+
+## How do you test a host in another process?
+
+A **host** runs the translated program. Send it one program and many calls together, so startup costs apply once and a refusal on one call leaves the rest testable.
+
+**The batch format is a design choice for review.** I recommend one versioned request containing the program, required runtime version and calls with distinct IDs. Each call carries its inputs, including its starting state for an independent step. Encode special values explicitly where the transport would lose them, including `NaN` and `-0`.
+
+Return one tagged result per ID as data. A success carries a value (possibly null) or the step's state, writes and emitted records. A refusal carries its reason and location. For example, if calls A, B and C return zero, refuse an invalid input and return null, the test must receive all three answers.
+
+Check the version and decode the replies before comparing by ID. Fail the test on a crash, malformed reply, missing ID, duplicate ID or unexpected ID. None tells you that the rule refused. JavaScript already distinguishes expression failures (`refusal`) from step failures (`why`).
+
+> Read at `10dc81c87`. `compileLower.ts:51-52,407-427,505-542`, `loweredBase.ts:28-39,71-78,252-254`, `loweredStep.ts:208-212`.
+
+## Which private dependencies need review?
+
+These findings are for maintainers. If you are writing a target, avoid these dependencies. MetaKit's rule 23 requires you to use a value's public interface. A public re-export counts even if the import names the original file.
+
+Count each hidden field, private import source and installed callback once. The import list covers modules that define other values. It excludes shared utilities and the reader's own implementation.
+
+**Hidden fields in JavaScript**
+
+1. `compileNode.ts:259-275` searches symbols by description for `metakit/Rec.keyedHold` and reads `plan`, `field` and `structured` to rebuild a record field. See `nodeKey.ts:29` and `writeHolds.ts:654-670`.
+2. `compileRows.ts:192,239-245` recovers the key for a per-row guard through `metakit/eachGuard`. See `machineEachFold.ts:36,177`.
+3. `compileRows.ts:193,207-208` recovers a refusal reason through `metakit/eachPatch`. See `machineEachFold.ts:39,506`.
+
+**Imports from other value modules**
+
+4. `absent.ts:7` supplies the deletion marker `Absent` to `compileNode.ts:11,534`. The runtime recreates it in `loweredBase.ts:81`.
+5. `compileLower.ts:33,472-474` selects client-callable transitions with `machineTypes.ts:209-214` (`isClientArm`).
+6. `compileNode.ts:40,250,393` uses `HoldPlan` and `isPlainOptionPlan` from `writeHolds.ts:26-66,639` to recognise stored representations. `passes/held.ts:20,57-58` also uses `HoldPlan`.
+7. `passes/held.ts:21,40-43` derives those representations from a Schema with `compileHoldPlan` from `writeHoldsOf.ts:382`.
+8. `compileRows.ts:20,348` and `sqlKeyed.ts:9,325` recognise a lookup by key with `pinOf` from `keyedPin.ts:83`.
+9. `sql.ts:14,185` and `sqlStoredCompile.ts:15,281` extract the chosen key field with `fieldOf` from `fieldSelector.ts:42`.
+10. SQL uses `bindingKey`, `identityTable`, `namedBy` and `Identified` from `operationImplementations.ts:84-124` to identify custom operations. See `operationSql.ts:11,142` and `sqlStoredCompile.ts:19,96,126-136`.
+11. SQL and Z3 use `taggedUnion`, `variantChecks` or `takesExactly` from `variantWrite.ts:105,140,413` to inspect variants and permitted writes. See `sqlPresence.ts:13,63`, `sqlStatements.ts:65,232,311`, `prove/shape.ts:10,509`, `prove/fits.ts:17,261` and `prove/transition.ts:30,236,459`.
+12. `prove/patchRows.ts:14,260` checks which list a write reads with `readsList` and `readsTargetOf` from `transitionPatch.ts:8-17`.
+13. `prove/witness.ts:11,294-302` uses `recorded` from `transitionRecorded.ts:95` to replay a rejected write without its final state check.
+14. All three reach beyond the exported error type for `refusal`, `within` or `explain` in `passes/error.ts:38-68`. See `compileLower.ts:42`, `compileScope.ts:11`, `sqlPieces.ts:5`, `sqlStatements.ts:25`, `prove/lowerTypes.ts:3`, `prove/fn.ts:19`, `prove/solve.ts:20` and `prove/transition.ts:34`.
+15. SQL and Z3 read bounds through `numberShape`, `lengthIn` and the types `End` and `NumberShape` from `passes/shapeSchema.ts:29-49,172,291`. See `sqlStatements.ts:19,683` and `prove/shape.ts:7,98,154`.
+
+**Callbacks installed in the JavaScript runtime**
+
+16. `loweredRows.ts:21,325` installs a table builder in `loweredTable.ts:55-71`. `loweredCopy.ts:222` calls it when copying rows.
+17. `keyedTree.ts:127` installs a way to read tree nodes in `loweredTable.ts:78-89`. `loweredWrittenTable.ts:41` uses it to inspect a table.
+
+> Read at `10dc81c87`. For module roles and exports see `../test/support/valuesAndReaders.ts:7-28,364-378`, `../package.json:30-339`, `pass.ts:11-14` and `../test/base-boundary.test.ts:131-176,284-309`.
+
+What should a rule return? See [expression and transition semantics](./semantics.md). How can you share a rewrite? See [rewrite your terms once for every target](../../../docs/guides/write-a-language.md#rewrite-your-terms-once-for-every-target).
