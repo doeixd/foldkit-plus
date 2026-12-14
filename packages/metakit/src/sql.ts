@@ -116,7 +116,9 @@ export const toWhere = <Env, D extends SqlDialect = 'postgres'>(
  * error the database raises. That `NULL` is an answer only where nothing uses
  * it as a value: an aggregate, an `UPDATE` and an operation that handles null
  * itself would, so there the lowering writes the test of refusal beside the
- * value, and refuses a term it cannot write that test for. A SQL value has one
+ * value, and refuses a term it cannot write that test for. Text holding a lone
+ * surrogate comes back with it as `U+FFFD`, as the drivers store it
+ * (`docs/semantics.md`, "Text normalization"). A SQL value has one
  * type, so a conditional whose arms are different kinds of value (a number and
  * text) is refused, and SQL keeps no order of rows, so a related `sum` of a
  * value that may hold a fraction, whose total depends on that order, is too.
