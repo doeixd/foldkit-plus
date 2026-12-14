@@ -6,10 +6,87 @@
  */
 import { Option, Result } from 'effect'
 import * as Expr from '../expr.js'
+import { lookupPartial } from '../ops/partial.js'
 import type { LowerUnsupportedError } from '../passes/error.js'
-import * as Path from '../path.js'
-import { defaultRowPrefix, lowerNode } from '../sqlLowering.js'
+import type * as Path from '../path.js'
+import { defaultRowPrefix, lowerPredicate, type Sql } from '../sqlLowering.js'
+import { matchSqlPiece, unsupportedError } from '../sqlPieces.js'
+import { columnNames } from '../sqlRender.js'
+import { atPiece } from '../sqlSource.js'
+import { defaultColumn } from '../sqlText.js'
 import { minimizePaths } from './match.js'
+
+const POSTGRES_PARAMETER_LIMIT = 65_535
+
+const isLiteralPrefix = (prefix: ReadonlyArray<string>, target: ReadonlyArray<string>): boolean => {
+  if (prefix.length > target.length) return false
+  for (let i = 0; i < prefix.length; i++) {
+    if (prefix[i] !== target[i]) return false
+  }
+  return true
+}
+
+const checkStructural = (sql: Sql): Result.Result<void, LowerUnsupportedError> => {
+  let paramCount = 0
+  const column = columnNames(defaultColumn)
+  const relatedColumnNames = new Map<string, ReturnType<typeof columnNames>>()
+  const walk = (
+    pieces: Sql,
+    related?: ReturnType<typeof columnNames>,
+  ): Result.Result<void, LowerUnsupportedError> => {
+    for (const piece of pieces) {
+      const step: Result.Result<unknown, LowerUnsupportedError> = matchSqlPiece(piece, {
+        Text: () => Result.succeed(undefined),
+        Column: ({ segments }) => column(segments),
+        Value: () => {
+          paramCount++
+          return paramCount > POSTGRES_PARAMETER_LIMIT
+            ? Result.fail(
+                unsupportedError(
+                  `postgres binds at most ${POSTGRES_PARAMETER_LIMIT} parameters in one statement, and this one binds more`,
+                ),
+              )
+            : Result.succeed(undefined)
+        },
+        Foreign: ({ args }) => {
+          for (const arg of args) {
+            const checked = walk(arg, related)
+            if (Result.isFailure(checked)) return checked
+          }
+          return Result.succeed(undefined)
+        },
+        Each: ({ segments }) =>
+          related === undefined
+            ? Result.fail(unsupportedError('a related row is read outside its rows'))
+            : related(segments),
+        Rows: ({ of, relation, value, where }) => {
+          if (of.length > 0) {
+            return Result.fail(
+              unsupportedError(`rows related to a row reached through "${of.join('.')}"`),
+            )
+          }
+          let relColumn = relatedColumnNames.get(relation)
+          if (relColumn === undefined) {
+            relColumn = columnNames(defaultColumn)
+            relatedColumnNames.set(relation, relColumn)
+          }
+          if (Option.isSome(value)) {
+            const checked = walk(value.value, relColumn)
+            if (Result.isFailure(checked)) return checked
+          }
+          if (Option.isSome(where)) {
+            const checked = walk(where.value, relColumn)
+            if (Result.isFailure(checked)) return checked
+          }
+          return Result.succeed(undefined)
+        },
+      })
+      if (Result.isFailure(step)) return Result.fail(atPiece(step.failure, piece))
+    }
+    return Result.succeed(undefined)
+  }
+  return walk(sql)
+}
 
 export type QueryReadiness<Env, A> =
   | {
@@ -48,14 +125,21 @@ export const queryReadiness = <Env, A>(
     return { ready: false, missing: Option.none(), unsupported: Option.none(), residual }
   }
   const missing = minimizePaths(
-    reads.value.filter(segs => !Path.isPrefix(rowPrefix.segments, segs)),
+    reads.value.filter(
+      segs =>
+        !isLiteralPrefix(rowPrefix.segments, segs) &&
+        Option.isNone(lookupPartial(partialEnv, segs, Option.none())),
+    ),
   )
   if (missing.length > 0) {
     return { ready: false, missing: Option.some(missing), unsupported: Option.none(), residual }
   }
   const prepared =
     options?.prepare === undefined
-      ? lowerNode(residual.node, { dialect: 'postgres', rowPrefix })
+      ? Result.flatMap(
+          lowerPredicate(residual.node, { dialect: 'postgres', rowPrefix }, 'toWhere'),
+          checkStructural,
+        )
       : options.prepare(residual)
   return Result.match(prepared, {
     onSuccess: (): QueryReadiness<Env, A> => ({ ready: true, residual }),

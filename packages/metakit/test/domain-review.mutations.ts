@@ -235,7 +235,7 @@ export default [
     ...mutation(
       "Postgres's min stays a bigint",
       aggregatesSql,
-      'postgres ? `${fold}(${x})::DOUBLE PRECISION` : `${fold}(${x})`',
+      'postgres ? `(${fold}(${x})::DOUBLE PRECISION + 0)` : `${fold}(${x})`',
       '`${fold}(${x})`',
       aggregateTests,
     ),

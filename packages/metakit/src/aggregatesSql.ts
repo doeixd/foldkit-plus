@@ -39,6 +39,7 @@ import { combineChecks, nonFiniteScreens } from './sqlBuilders.js'
 import type { Sql as Pieces } from './sqlLowering.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerNode, lowerRefusal, type SqlDialect } from './sqlLowering.js'
+import { checkArgDomain } from './sqlOperandKinds.js'
 import { joined, unsupportedError } from './sqlPieces.js'
 import * as Front from './passes/front.js'
 import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
@@ -106,11 +107,17 @@ export const toSql = <Row>(
       readonly value: SqlFragment
       readonly outside?: SqlFragment
     },
-    reading: { readonly numeric?: true; readonly settles?: (x: string) => string } = {},
+    reading: {
+      readonly domain: 'number' | 'boolean'
+      readonly numeric?: true
+      readonly settles?: (x: string) => string
+    },
   ): Result.Result<AggregateSql, LowerUnsupportedError> => {
     const at = { dialect, rowPrefix: Path.root() }
     const node = Front.run(options?.front ?? Front.standard, expr.node)
     const locate = (error: LowerUnsupportedError) => atNode(error, expr.node, node)
+    const checked = checkArgDomain(`Rows.${fold}`, node, reading.domain)
+    if (Result.isFailure(checked)) return Result.fail(locate(checked.failure))
     const lowered = lowerNode(node, at)
     if (Result.isFailure(lowered)) return Result.fail(locate(lowered.failure))
     const x = rendered(lowered.success)
@@ -157,12 +164,13 @@ export const toSql = <Row>(
     (x: SqlFragment): { readonly value: SqlFragment } => ({
       value: { text: text(x.text), params: x.params },
     })
-  const numeric = { numeric: true } as const
-  // Postgres casts, so an integer column's extreme reads as a number, as a sum's does.
+  const numeric = { domain: 'number', numeric: true } as const
+  const boolean = { domain: 'boolean' } as const
+  // Postgres casts so an integer column's extreme reads as a number, and `+ 0` normalizes `-0.0` to `0`.
   const extremum =
     (fold: 'MIN' | 'MAX') =>
     (x: string): string =>
-      postgres ? `${fold}(${x})::DOUBLE PRECISION` : `${fold}(${x})`
+      postgres ? `(${fold}(${x})::DOUBLE PRECISION + 0)` : `${fold}(${x})`
   const counted = (inner: string): string => {
     const total = `COALESCE(SUM(CASE WHEN ${inner} THEN 1 ELSE 0 END), 0)`
     return postgres ? `${total}::INTEGER` : total
@@ -197,20 +205,22 @@ export const toSql = <Row>(
           const x = postgres ? `CAST(${text} AS DOUBLE PRECISION)` : text
           const fraction = postgres ? `${x} <> trunc(${x})` : `${x} <> CAST(${x} AS INTEGER)`
           const unsafe = `COALESCE(MAX(CASE WHEN ${fraction} OR ${x} NOT BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE} THEN 1 END), 0) = 1`
-          const total = `COALESCE(SUM(CAST(${text} AS ${postgres ? 'NUMERIC' : 'INTEGER'})), 0)`
+          const total = postgres
+            ? `COALESCE(SUM(CAST(${text} AS NUMERIC)), 0)`
+            : `COALESCE(SUM(CASE WHEN ${text} BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE} THEN CAST(${text} AS INTEGER) END), 0)`
           const value = postgres ? `${total}::DOUBLE PRECISION` : total
           // PostgreSQL reuses its numbered placeholders. SQLite binds each occurrence:
-          // `unsafe` names the contribution three times, `total` once.
+          // `unsafe` names the contribution three times, `total` twice.
           const each = (times: number) =>
             postgres ? [] : Array.from({ length: times }, () => params).flat()
           return {
             value: {
               text: `(CASE WHEN NOT (${unsafe}) AND ${total} BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE} THEN ${value} END)`,
-              params: postgres ? params : each(5),
+              params: postgres ? params : each(7),
             },
             outside: {
               text: `(${unsafe} OR ${total} NOT BETWEEN ${-MAX_SAFE} AND ${MAX_SAFE})`,
-              params: each(4),
+              params: each(5),
             },
           }
         },
@@ -224,7 +234,7 @@ export const toSql = <Row>(
             value: { text: postgres ? 'COUNT(*)::INTEGER' : 'COUNT(*)', params: [] },
             refused: Option.none(),
           }),
-        onSome: p => kept(p, around(counted)),
+        onSome: p => kept(p, around(counted), boolean),
       }),
     Min: ({ expr }) => kept(expr, around(extremum('MIN')), numeric),
     Max: ({ expr }) => kept(expr, around(extremum('MAX')), numeric),
@@ -236,7 +246,7 @@ export const toSql = <Row>(
             ? `COALESCE(BOOL_AND(COALESCE(${x}, FALSE)), TRUE)`
             : `COALESCE(MIN(CASE WHEN ${x} THEN 1 ELSE 0 END), 1)`,
         ),
-        { settles: x => `(${x}) IS NOT TRUE` },
+        { domain: 'boolean', settles: x => `(${x}) IS NOT TRUE` },
       ),
     Any: ({ expr }) =>
       kept(
@@ -246,7 +256,7 @@ export const toSql = <Row>(
             ? `COALESCE(BOOL_OR(${x}), FALSE)`
             : `COALESCE(MAX(CASE WHEN ${x} THEN 1 ELSE 0 END), 0)`,
         ),
-        { settles: x => `(${x}) IS TRUE` },
+        { domain: 'boolean', settles: x => `(${x}) IS TRUE` },
       ),
   })
 }

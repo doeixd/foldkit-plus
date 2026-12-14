@@ -60,8 +60,16 @@ export default [
   {
     name: 'SQL any and every are refused on any refused row',
     edits: [
-      { file: aggregatesSql, find: '{ settles: x => `(${x}) IS NOT TRUE` },', replace: '{},' },
-      { file: aggregatesSql, find: '{ settles: x => `(${x}) IS TRUE` },', replace: '{},' },
+      {
+        file: aggregatesSql,
+        find: "{ domain: 'boolean', settles: x => `(${x}) IS NOT TRUE` },",
+        replace: "{ domain: 'boolean' },",
+      },
+      {
+        file: aggregatesSql,
+        find: "{ domain: 'boolean', settles: x => `(${x}) IS TRUE` },",
+        replace: "{ domain: 'boolean' },",
+      },
     ],
     tests,
   },

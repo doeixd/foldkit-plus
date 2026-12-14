@@ -170,8 +170,8 @@ export default [
   mutation(
     'an empty row prefix reads every path as a missing parameter',
     readiness,
-    'segs => !Path.isPrefix(rowPrefix.segments, segs)',
-    'segs => rowPrefix.segments.length === 0 || !Path.isPrefix(rowPrefix.segments, segs)',
+    '!isLiteralPrefix(rowPrefix.segments, segs)',
+    '(rowPrefix.segments.length === 0 || !isLiteralPrefix(rowPrefix.segments, segs))',
     graphTests,
   ),
   mutation(

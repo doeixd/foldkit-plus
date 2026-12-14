@@ -48,8 +48,8 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: '!Path.isPrefix(rowPrefix.segments, segs)',
-        replace: '!Path.isPrefix([], segs)',
+        find: '!isLiteralPrefix(rowPrefix.segments, segs)',
+        replace: '!isLiteralPrefix([], segs)',
       },
     ],
     tests: ['packages/metakit/test/graph.test.ts'],

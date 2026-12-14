@@ -18,7 +18,7 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: "      ? lowerNode(residual.node, { dialect: 'postgres', rowPrefix })",
+        find: "      ? Result.flatMap(\n          lowerPredicate(residual.node, { dialect: 'postgres', rowPrefix }, 'toWhere'),\n          checkStructural,\n        )",
         replace: '      ? Result.succeed(undefined)',
       },
     ],
