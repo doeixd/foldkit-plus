@@ -103,14 +103,24 @@ export default [
       {
         file: '../src/historyRunner.ts',
         find: `      if (stateRedacted.length > 0) {
-        return yield* refusal(host.name, HOST_PASS, 'machine state contains a redacted schema place', {
-          at: ['state'],
-        })
+        return yield* refusal(
+          host.name,
+          HOST_PASS,
+          'machine state contains a redacted schema place',
+          {
+            at: ['state'],
+          },
+        )
       }`,
         replace: `      if (false && stateRedacted.length > 0) {
-        return yield* refusal(host.name, HOST_PASS, 'machine state contains a redacted schema place', {
-          at: ['state'],
-        })
+        return yield* refusal(
+          host.name,
+          HOST_PASS,
+          'machine state contains a redacted schema place',
+          {
+            at: ['state'],
+          },
+        )
       }`,
       },
     ],

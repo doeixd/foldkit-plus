@@ -21,8 +21,8 @@ export default [
     edits: [
       {
         file: '../src/hostWire.ts',
-        find: `  if (depth > budget.limits.maxDepth) return`,
-        replace: `  if (false && depth > budget.limits.maxDepth) return`,
+        find: `  if (depth > budget.limits.maxDepth)\n    return`,
+        replace: `  if (false && depth > budget.limits.maxDepth)\n    return`,
       },
     ],
     tests,
@@ -32,8 +32,8 @@ export default [
     edits: [
       {
         file: '../src/hostWire.ts',
-        find: `  if (budget.nodes > budget.limits.maxNodes) return`,
-        replace: `  if (false && budget.nodes > budget.limits.maxNodes) return`,
+        find: `  if (budget.nodes > budget.limits.maxNodes)\n    return`,
+        replace: `  if (false && budget.nodes > budget.limits.maxNodes)\n    return`,
       },
     ],
     tests,

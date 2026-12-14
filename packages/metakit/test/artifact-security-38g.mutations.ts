@@ -72,7 +72,7 @@ export default [
     edits: [
       {
         file: '../src/artifactClaims.ts',
-        find: 'const bounded = (text: string): string =>\n  text.length <= MAX_DETAIL_TEXT ? text : `${text.slice(0, MAX_DETAIL_TEXT)}… (${text.length} chars)`',
+        find: 'const bounded = (text: string): string =>\n  text.length <= MAX_DETAIL_TEXT\n    ? text\n    : `${text.slice(0, MAX_DETAIL_TEXT)}… (${text.length} chars)`',
         replace: 'const bounded = (text: string): string => text',
       },
     ],
