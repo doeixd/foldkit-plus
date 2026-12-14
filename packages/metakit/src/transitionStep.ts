@@ -446,12 +446,13 @@ const removeAt = (current: unknown, target: ReadonlyArray<string>, index: number
     const row = rowAtSegment(current, key)
     if (Option.isNone(row)) return current
     const idx = +key
-    // frozen method: a held list's own reading of its rows and its own writes
+    // held list's method: a `Keyed`'s, frozen, or a caller's, whose answer the `Written` stage's
+    // copy refuses (it rebuilds only a `Keyed`), as the step's frame refuses a built-in it replaces
     const rows = current.toArray()
     const next =
       index === target.length - 1
-        ? current.rebuild(concat(sliced(rows, 0, idx), sliced(rows, idx + 1))) // frozen method
-        : current.setAt(idx, removeAt(row.value, target, index + 1)) // frozen method
+        ? current.rebuild(concat(sliced(rows, 0, idx), sliced(rows, idx + 1))) // held list's method
+        : current.setAt(idx, removeAt(row.value, target, index + 1)) // held list's method
     if (isRefusal(next)) throw next
     return next
   }

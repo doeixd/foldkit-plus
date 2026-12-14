@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { type Allowed, allowance, closureOf, offences } from './support/builtinGuard.js'
+import { type Allowed, allowance, closureOf, importsOf, offences } from './support/builtinGuard.js'
 
 /** Where a step starts: each module a step calls first, with how it gets there. */
 const entries: Readonly<Record<string, string>> = {
@@ -96,9 +96,42 @@ describe('the modules a step runs call only built-ins captured at load', () => {
         '  Refusal.from(x)',
         '  text.charCodeAt(at)',
         '  xs.map(f) // the names a host gives',
+        // Row 245 (L-1): the forms the eleventh review found the guard passed.
+        '  xs!.map(f)',
+        '  rows[0]!.push(x)',
+        "  'a,b'.split(',')",
+        '  `a`.split(``)',
+        "  xs['push'](x)",
+        '  xs[method](x)',
+        '    .map(f)',
+        '  arr.toSorted()',
+        '  arr.with(0, 1)',
+        '  arr.toSpliced(0, 1)',
+        '  text.localeCompare(x)',
+        '  text.normalize()',
+        '  d.getTime()',
+        '  it.next()',
+        '  x.toString()',
+        '  x.valueOf()',
       ].map(line => found(line)),
       // A global's static counts twice: a capital receiver, and a global namespace.
-    ).toEqual([1, 1, 1, 1, 2, 2, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+    ).toEqual([
+      1, 1, 1, 1, 2, 2, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1,
+    ])
+    expect(
+      [
+        "import './x.js'",
+        "const m = await import('./x.js')",
+        'import { a } from "./x.js"',
+        "import type { a } from './x.js'",
+      ].map(line => importsOf(line)),
+    ).toEqual([
+      [{ from: './x.js', names: [] }],
+      [{ from: './x.js', names: [] }],
+      [{ from: './x.js', names: ['a'] }],
+      [],
+    ])
     const allowed: Allowed = {
       receivers: new Set(['Option', 'Segment']),
       records: new Set(['known']),
@@ -117,7 +150,8 @@ describe('the modules a step runs call only built-ins captured at load', () => {
         "  fail('a value held in a list')",
         '  const text = `${at.size} in ${where}`',
         '  out.replace(key, row) // frozen method: Keyed.prototype is frozen',
+        "  list.toArray() // held list's method: a Keyed's, or a caller's the copy refuses",
       ].map(line => found(line, allowed)),
-    ).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    ).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
   })
 })

@@ -4,12 +4,15 @@
  * replacing a built-in, a prototype's method or a class's static. A line run
  * only at load, or where a Schema is bound, says so in a comment holding `at
  * load` or `at definition` (on it or the line above); a call of a method of
- * a MetaKit class whose prototype is frozen says `frozen method`, and an `in`
- * meant to read the prototype chain as Effect's parse reads it says `reads
- * the chain`. A module's
- * own constant outside every function is read at load too, unless it holds a
- * collection whose methods a step then calls. Strings and comments are read
- * as blanks, so their text never matches.
+ * a MetaKit class whose prototype is frozen says `frozen method`; a call of a
+ * method of a value that only claims to be a held list (its public
+ * `HeldListId`), a `Keyed`'s frozen one or a caller's, says `held list's method`
+ * (row 245: a caller's runs before the copy, which rebuilds only a `Keyed`,
+ * and a built-in it replaces refuses the step); and an `in` meant to read
+ * the prototype chain as Effect's parse reads it says `reads the chain`. A
+ * module's own constant outside every function is read at load too, unless
+ * it holds a collection whose methods a step then calls. Strings and
+ * comments are read as blanks, so their text never matches.
  */
 
 import { posix } from 'node:path'
@@ -36,21 +39,25 @@ interface Rule {
   readonly atLoad?: boolean
 }
 
-/** Array, String and RegExp methods, and a function's own: each looked up on its prototype when called. */
+/** Array, String, Date, RegExp and iterator methods, and a function's own and an object's: each looked up on its prototype when called. */
 const METHODS =
-  /^(?:find|findIndex|findLast|findLastIndex|some|every|map|filter|flatMap|flat|forEach|reduce|reduceRight|includes|indexOf|lastIndexOf|push|pop|shift|unshift|splice|slice|concat|join|sort|reverse|fill|entries|keys|values|at|replace|replaceAll|split|startsWith|endsWith|trim|charCodeAt|codePointAt|toLowerCase|toUpperCase|padStart|padEnd|repeat|match|matchAll|search|substring|test|exec|call|apply|bind)$/
+  /^(?:find|findIndex|findLast|findLastIndex|some|every|map|filter|flatMap|flat|forEach|reduce|reduceRight|includes|indexOf|lastIndexOf|push|pop|shift|unshift|splice|toSpliced|slice|concat|join|sort|toSorted|reverse|toReversed|with|fill|entries|keys|values|at|replace|replaceAll|split|startsWith|endsWith|trim|charCodeAt|codePointAt|localeCompare|normalize|toLowerCase|toUpperCase|padStart|padEnd|repeat|match|matchAll|search|substring|test|exec|getTime|next|toString|valueOf|call|apply|bind)$/
 
 /** A collection's methods, safe only on a platform record. */
 const RECORD_METHODS = /^(?:has|get|set|add|delete)$/
 
-/** Each method call of `code`: its receiver (a name, or `)` or `]` for a value computed there) and its method. */
+/**
+ * Each method call of `code`: its receiver (a name; `)`, `]`, a non-null
+ * assertion's operand or a literal's quote for a value computed there; empty
+ * where the line goes on from the line above) and its method.
+ */
 const calls = (
   code: string,
 ): ReadonlyArray<{ readonly receiver: string; readonly method: string }> =>
-  Array.from(code.matchAll(/([\w$]+|[)\]])\s*\??\.\s*([\w$]+)\s*\(/g), ([, receiver, method]) => ({
-    receiver: receiver!,
-    method: method!,
-  }))
+  Array.from(
+    code.matchAll(/(^\s*|[\w$]+|[)\]'"`])\s*!?\s*\??\.\s*([\w$]+)\s*\(/g),
+    ([, receiver, method]) => ({ receiver: receiver!.trim(), method: method! }),
+  )
 
 const trusted = (receiver: string, allowed: Allowed): boolean => allowed.receivers.has(receiver)
 
@@ -76,6 +83,10 @@ export const forbidden: ReadonlyArray<Rule> = [
     why: "a class's or a global's static, which a caller can replace (only platform's captures, Effect's namespaces and tagged enums are fixed)",
     offends: (code, allowed) =>
       calls(code).some(({ receiver }) => /^[A-Z]/.test(receiver) && !trusted(receiver, allowed)),
+  },
+  {
+    why: 'a computed call (`xs[name](`), whose method is looked up when called',
+    offends: code => /[\w$)\]]\s*!?\s*\[[^\]]*\]\s*\(/.test(code),
   },
   {
     why: 'an optional call, of a value a caller may have handed',
@@ -195,9 +206,9 @@ export const blanked = (source: string): string => {
   return out
 }
 
-/** Whether a line's comment says it runs only at load, where a Schema is bound, or calls a frozen class's method. */
+/** Whether a line's comment says it runs only at load, where a Schema is bound, or calls a frozen class's method or a held list's. */
 const marked = (line: string): boolean =>
-  /\/\/.*\b(at (load|definition)|frozen method|reads the chain)\b/.test(line)
+  /\/\/.*\b(at (load|definition)|frozen method|held list's method|reads the chain)\b/.test(line)
 
 /** A module's own constant, outside every function, so read once at load: `const x = Object.freeze`. */
 const loadTime = (code: string): boolean => /^(export )?const [^=]+= (?!.*=>)/.test(code)
@@ -221,10 +232,22 @@ export const offences = (source: string, allowed: Allowed = NOTHING): ReadonlyAr
 /** A module's value imports: each source, with the names it binds (a namespace import as its one name). */
 export const importsOf = (
   source: string,
+): ReadonlyArray<{ readonly from: string; readonly names: ReadonlyArray<string> }> => {
+  const code = blankedImports(source)
+  // `import './x.js'` and `import('./x.js')` run the module too, binding no name.
+  const bare = Array.from(
+    code.matchAll(/^import\s+(['"])([^'"]+)\1|\bimport\(\s*(['"])([^'"]+)\3\s*\)/gm),
+    ([, , plain, , dynamic]) => ({ from: (plain ?? dynamic)!, names: [] }),
+  )
+  return [...importsFrom(code), ...bare]
+}
+
+const importsFrom = (
+  code: string,
 ): ReadonlyArray<{ readonly from: string; readonly names: ReadonlyArray<string> }> =>
   Array.from(
-    blankedImports(source).matchAll(/^(import|export)\s+(type\s+)?([^;']*?)\s*from\s+'([^']+)'/gm),
-  ).flatMap(([, , type, clause, from]) => {
+    code.matchAll(/^(import|export)\s+(type\s+)?([^;'"]*?)\s*from\s+(['"])([^'"]+)\4/gm),
+  ).flatMap(([, , type, clause, , from]) => {
     if (type !== undefined) return []
     const namespace = /\*\s+as\s+([\w$]+)/.exec(clause!)
     const braced = /\{([^}]*)\}/.exec(clause!)

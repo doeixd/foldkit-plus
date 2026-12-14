@@ -85,7 +85,7 @@ export const rowsOf = (value: unknown): Option.Option<ReadonlyArray<unknown>> =>
   isArray(value)
     ? Option.some(value)
     : isHeldList(value)
-      ? Option.some(value.toArray()) // frozen method: a held list's own reading of its rows
+      ? Option.some(value.toArray()) // held list's method: a `Keyed`'s, frozen, or a caller's
       : Option.none()
 
 /**
@@ -119,7 +119,7 @@ export const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 /** The row of `list` a path segment names: an index counted from 0, as an array's element is named; none for any other segment. */
 export const rowAtSegment = (list: HeldList, segment: string): Option.Option<unknown> =>
-  // frozen method: a held list's own reading of a row (a `Keyed`'s prototype is frozen)
+  // held list's method: a `Keyed`'s, frozen, or a caller's, whose answer a step's copy refuses
   isIndex(segment) ? list.at(+segment) : Option.none()
 
 /** The value stored at `segments` under `from`, an `Option` included, or none where a segment is missing. */
@@ -165,7 +165,7 @@ export const storeAt = (
     if (isHeldList(current)) {
       const row = rowAtSegment(current, key)
       if (Option.isSome(row)) {
-        // frozen method: a held list's own write of a row
+        // held list's method: a `Keyed`'s, frozen, or a caller's, whose answer a step's copy refuses
         const next = current.setAt(
           +key,
           index === segments.length - 1 ? stored : updateAt(row.value, index + 1),

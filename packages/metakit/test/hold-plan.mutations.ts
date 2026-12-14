@@ -46,9 +46,9 @@ export default [
     edits: [
       {
         file: holdRun,
-        find: '  if (isHeldList(value)) return plainEach(value.toArray()) // frozen method',
+        find: "  if (isHeldList(value)) return plainEach(value.toArray()) // held list's method",
         replace:
-          '  if (false && isHeldList(value)) return plainEach(value.toArray()) // frozen method',
+          "  if (false && isHeldList(value)) return plainEach(value.toArray()) // held list's method",
       },
     ],
     tests,

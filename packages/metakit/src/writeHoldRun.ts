@@ -72,7 +72,7 @@ export const isPlainRecord = (value: unknown): value is Readonly<Record<string, 
 }
 
 const rebuildList = (value: unknown, previous: unknown): unknown =>
-  // frozen method: a held list's own rebuild of its rows
+  // held list's method: a `Keyed`'s, frozen, or a caller's, whose answer a step's copy refuses
   isHeldList(previous) && isArray(value) ? previous.rebuild(value) : value
 
 /** Preserve the storage form known by the Schema, or by the previous value on a schema-less write. */
@@ -114,7 +114,7 @@ export const plainHeld = (value: unknown): unknown => {
     const inner = readable(value)
     return inner === null ? null : plainHeld(inner)
   }
-  if (isHeldList(value)) return plainEach(value.toArray()) // frozen method
+  if (isHeldList(value)) return plainEach(value.toArray()) // held list's method
   if (typeof value === 'object' && value !== null && protoOf(value) === setProto)
     return plainEach(setItems(value))
   if (isArray(value)) return plainEach(value)

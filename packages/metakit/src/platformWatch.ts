@@ -2,20 +2,21 @@
  * Whether the platform a check ran on is the one MetaKit loaded on. Effect's
  * parse, MetaKit's filters and its evaluator call built-ins as they find
  * them; a proxy's trap read while a state is copied could replace one and
- * make the check after the copy answer wrongly. Since no caller's code runs
- * once the copy is made (a check reads MetaKit's copy), a check that ends on
- * the platform it began on ran wholly on it.
+ * make the check after the copy answer wrongly. No caller's code runs once
+ * the copy is made (a check reads MetaKit's copy, and the copy calls only
+ * built-ins `platform.ts` captured), so a built-in a trap replaced is still
+ * replaced when the check ends.
  *
  * Each check is a frame: `watchStart` reads the fingerprint (`watched`, each
  * built-in such a check calls, by identity), and `watchEnd` reads it again
  * and names the first built-in that differs, which refuses the check. A
  * frame that began on a platform other than the one MetaKit loaded on (a
  * polyfill installed since, or the program's own replacement) is not
- * refused, but nothing it checks is trusted after it: a value is recorded as
- * one a later step may take as checked (`trustMarks`) only within a frame
- * that began and ended on the platform as it was at load, and outside every
- * frame only where the platform is that one at the moment it is recorded.
- * It imports only `platform.ts`.
+ * refused, but nothing it checks is trusted after it: what a frame records
+ * as checked (`trustMarks`) is undone when it ends, unless it began and
+ * ended on the platform as it was at load; outside every frame, a record is
+ * kept only where the platform is that one at the moment it is made. It
+ * imports only `platform.ts`.
  */
 import {
   arrayProto,
@@ -80,12 +81,8 @@ const watched = (): ReadonlyArray<Entry> => [
   ['RegExp.prototype', RegExp.prototype, [], ['ignoreCase', 'multiline', 'sticky']], // at load
   ['RegExp.prototype', RegExp.prototype, [], ['unicode', 'unicodeSets']], // at load
   ['Date.prototype', Date.prototype, ['getTime']], // at load
-  [
-    'Map.prototype',
-    mapProto,
-    ['entries', 'forEach', 'get', 'has', 'set', Symbol.iterator],
-    ['size'],
-  ], // at load
+  ['Map.prototype', mapProto, ['entries', 'forEach', 'get', 'has', 'set'], ['size']],
+  ['Map.prototype', mapProto, [Symbol.iterator]], // at load
   ['%MapIteratorPrototype%', protoOf(new Map().entries()), ['next']],
   ['Set.prototype', setProto, ['add', 'delete', 'has', Symbol.iterator]], // at load
   ['%SetIteratorPrototype%', protoOf(new Set().values()), ['next']],
@@ -157,8 +154,10 @@ export const watchEnd = (frame: number): string | undefined => {
   const changed = changedFrom(beganOn[frame] ?? loaded)
   beganOn[frame] = undefined
   if (changed !== -1 || !intact) {
-    for (let at = journalAt[frame]!; at < journalLength; at++)
-      journalMarks[at]!.delete(journalValues[at]!)
+    for (let at = journalAt[frame]!; at < journalLength; at++) {
+      const undone: Marks = journalMarks[at]!
+      undone.delete(journalValues[at]!)
+    }
     journalLength = journalAt[frame]!
   }
   if (depth === 0) {
@@ -186,7 +185,7 @@ export const trustMarks = (): Marks => {
         if (changedFrom(loaded) === -1) held.add(value)
         return
       }
-      if (!began[depth - 1] || held.has(value)) return
+      if (held.has(value)) return
       held.add(value)
       journalMarks[journalLength] = held
       journalValues[journalLength] = value

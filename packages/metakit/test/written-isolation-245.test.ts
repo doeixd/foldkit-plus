@@ -104,6 +104,27 @@ describe("H-1: a structured key's functions call only captured built-ins", () =>
     ])
   })
 
+  it("A1: with JSON.stringify swapped, a key's text is still its own", () => {
+    let fresh = 0
+    const made = swapped(
+      JSON,
+      'stringify',
+      original =>
+        function (this: unknown, ...args: Array<unknown>) {
+          return Array.isArray(args[0]) ? `"${fresh++}"` : Reflect.apply(original, this, args)
+        },
+      () => {
+        try {
+          Keyed.make(Rows, twice)
+          return 'made'
+        } catch {
+          return 'refused'
+        }
+      },
+    )
+    expect(made).toBe('refused')
+  })
+
   it('A3: a row that lies once it is copied, its trap swapping map, never gives a list holding one key twice', () => {
     const original = Array.prototype.map
     let lying = false
@@ -173,6 +194,22 @@ describe("H-2: Text.schema's filter reads code units", () => {
       'Invalid',
       'Invalid',
     ])
+  })
+
+  it('with isWellFormed swapped for the whole step, a lone surrogate is refused, as the oracle refuses it', () => {
+    const Wf = Schema.Struct({ w: Text.wellFormed, n: Int })
+    const SetW = Transition.make({
+      state: Wf,
+      input: Schema.Struct({ w: Schema.String }),
+      apply: ({ state, input }) => [Transition.set(state.w, input.w)],
+    })
+    const step = swapped(
+      String.prototype,
+      'isWellFormed',
+      () => () => true,
+      () => outcome(Transition.step(SetW, { w: 'ok', n: 0 }, { w: 'a\ud800' })),
+    )
+    expect([step, checked(checkerOf(Wf)({ w: 'a\ud800', n: 0 }))]).toEqual(['Invalid', 'Invalid'])
   })
 
   it('F3: includes swapped by a trap in the input is named by the refusal', () => {
@@ -300,6 +337,36 @@ describe('a built-in replaced before a step, or while it runs', () => {
       )
       expect([admitted, reads > 0]).toEqual([true, true])
     })
+  })
+
+  it('what a check recorded as checked after a trap replaced a built-in is undone with it', () => {
+    const second = { count: 0 }
+    const Other = Schema.Struct({
+      c: Schema.Struct({ n: Int }).check(
+        Schema.makeFilter(() => {
+          second.count++
+          return undefined
+        }),
+      ),
+      junk: Schema.Unknown,
+    })
+    const first = Transition.step(T, { c: { n: 1 }, m: 0, junk: {} }, { m: 2 })
+    if (Result.isFailure(first)) throw new Error('the first step refused a valid state')
+    const part = first.success.state.c
+    const { trap, restore } = trapping(Array.prototype, 'map', polyfill)
+    let refused: Result.Result<unknown, WholeFailure>
+    try {
+      refused = stepCheckOf(Other)(undefined, { c: part, junk: trap })
+    } finally {
+      restore()
+    }
+    const before = second.count
+    const again = stepCheckOf(Other)(undefined, { c: part, junk: {} })
+    expect([checked(refused), checked(again), second.count - before]).toEqual([
+      'PlatformChanged',
+      'admitted',
+      1,
+    ])
   })
 
   it('a built-in a trap replaces while the step copies is named by the refusal, on every side', () => {

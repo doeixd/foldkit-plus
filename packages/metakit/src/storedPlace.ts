@@ -20,7 +20,7 @@ export const storedPlace = (
   for (let place = 0; place < target.length; place++) {
     const name = target[place]!
     if (isHeldList(current)) {
-      // frozen method: a held list is a `Keyed`, whose prototype is frozen
+      // held list's method: a `Keyed`'s, frozen, or a caller's, run only to name a refused place
       const row = matches(ARRAY_INDEX, name) ? current.at(toNumber(name)) : Option.none()
       const value = Option.getOrUndefined(row)
       append(

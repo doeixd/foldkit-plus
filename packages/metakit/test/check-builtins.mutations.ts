@@ -62,8 +62,49 @@ export default [
   ),
   rule(
     'the guard takes any comment as a reviewed line',
-    '/\\/\\/.*\\b(at (load|definition)|frozen method|reads the chain)\\b/.test(line)',
+    "/\\/\\/.*\\b(at (load|definition)|frozen method|held list's method|reads the chain)\\b/.test(line)",
     '/\\/\\//.test(line)',
+  ),
+  // Row 245 (L-1): the forms the eleventh review found the guard passed.
+  rule(
+    'the guard lets a computed call through',
+    'offends: code => /[\\w$)\\]]\\s*!?\\s*\\[[^\\]]*\\]\\s*\\(/.test(code),',
+    'offends: () => false,',
+  ),
+  rule(
+    'the guard misses a call past a non-null assertion',
+    '/(^\\s*|[\\w$]+|[)\\]\'"`])\\s*!?\\s*\\??\\.\\s*([\\w$]+)\\s*\\(/g',
+    '/(^\\s*|[\\w$]+|[)\\]\'"`])\\s*\\??\\.\\s*([\\w$]+)\\s*\\(/g',
+  ),
+  rule(
+    'the guard misses a call on a literal',
+    '/(^\\s*|[\\w$]+|[)\\]\'"`])\\s*!?\\s*\\??\\.\\s*([\\w$]+)\\s*\\(/g',
+    '/(^\\s*|[\\w$]+|[)\\]])\\s*!?\\s*\\??\\.\\s*([\\w$]+)\\s*\\(/g',
+  ),
+  rule(
+    'the guard misses a call on a line going on from the line above',
+    '/(^\\s*|[\\w$]+|[)\\]\'"`])\\s*!?\\s*\\??\\.\\s*([\\w$]+)\\s*\\(/g',
+    '/([\\w$]+|[)\\]\'"`])\\s*!?\\s*\\??\\.\\s*([\\w$]+)\\s*\\(/g',
+  ),
+  rule(
+    'the guard lets the methods the eleventh review listed through',
+    '|localeCompare|normalize|',
+    '|',
+  ),
+  rule(
+    'the guard lets `getTime`, `next`, `toString` and `valueOf` through',
+    '|getTime|next|toString|valueOf|',
+    '|',
+  ),
+  rule(
+    "the guard's closure skips an import that binds nothing",
+    '  return [...importsFrom(code), ...bare]',
+    '  return importsFrom(code)',
+  ),
+  rule(
+    "the guard's closure skips a double-quoted import",
+    '/^(import|export)\\s+(type\\s+)?([^;\'"]*?)\\s*from\\s+([\'"])([^\'"]+)\\4/gm',
+    "/^(import|export)\\s+(type\\s+)?([^;'\"]*?)\\s*from\\s+(['])([^'\"]+)\\4/gm",
   ),
   // Following imports past an exception changes which modules the test names, one test each, so
   // the runner reads such a mutation as invalid, never killed: "the closure holds every entry …

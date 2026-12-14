@@ -16,7 +16,7 @@ import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { checkOf } from '../src/checkOf.js'
 import { written } from '../src/loweredWritten.js'
-import { watchEnd, watchStart } from '../src/platformWatch.js'
+import { trustMarks, watchEnd, watchStart } from '../src/platformWatch.js'
 import { stepCheckOf } from '../src/stepCheck.js'
 import { portableCheck } from '../src/valueCheck.js'
 import { checkerOf } from '../src/wholeCheck.js'
@@ -387,6 +387,40 @@ describe('a check is refused where a built-in it calls is replaced while it runs
       expect(changed).toBe(name)
     },
   )
+
+  it('a value is kept as trusted only on the platform MetaKit loaded on', () => {
+    const place = called.find(each => nameOf(each) === 'Array.prototype.map')!
+    const { found, replacement } = swap(place)
+    const trust = trustMarks()
+    const [loaded, changedOutside, inChanged, inBegunChanged, inner] = [{}, {}, {}, {}, {}]
+    trust.add(loaded)
+    define(place.holder, place.key, replacement)
+    try {
+      trust.add(changedOutside)
+      const begunChanged = watchStart()
+      trust.add(inBegunChanged)
+      // A frame begun on the changed platform, inside which another begins on the loaded one.
+      define(place.holder, place.key, found)
+      const nested = watchStart()
+      trust.add(inner)
+      expect(watchEnd(nested)).toBeUndefined()
+      expect(trust.has(inner)).toBe(true)
+      expect(watchEnd(begunChanged)).toBe('Array.prototype.map')
+      const changing = watchStart()
+      trust.add(inChanged)
+      define(place.holder, place.key, replacement)
+      expect(watchEnd(changing)).toBe('Array.prototype.map')
+    } finally {
+      define(place.holder, place.key, found)
+    }
+    expect([loaded, changedOutside, inChanged, inBegunChanged, inner].map(trust.has)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ])
+  })
 
   it('a built-in replaced and put back within the frame is not named: the frame compares where it ends', () => {
     const { found, replacement } = swap(called[0]!)
