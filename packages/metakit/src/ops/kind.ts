@@ -9,7 +9,22 @@ import { isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
 import { maxMagnitude } from '../passes/shapeSchema.js'
-import { isRecord, readRelatedSlot } from './rows.js'
+
+const isRecord = (value: unknown): value is Record<string | symbol, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const readRelatedSlot = (
+  row: Record<string | symbol, unknown>,
+  related: { readonly relation: string; readonly ref?: { readonly slot: symbol } },
+): Option.Option<unknown> => {
+  const key: string | symbol = related.ref?.slot ?? Node.relatedSegment(related.relation)
+  if (Object.hasOwn(row, key)) return Option.some(row[key])
+  if (typeof key === 'symbol') {
+    const legacy = Node.relatedSegment(related.relation)
+    if (Object.hasOwn(row, legacy)) return Option.some(row[legacy])
+  }
+  return Option.none()
+}
 
 /** A value of `ast` is neither text holding a NUL character nor NaN. */
 const holdsNoNulText = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()): boolean => {

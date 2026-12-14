@@ -1670,16 +1670,21 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `AssumeEvidence` | type |
+| `AssumedTermFact` | interface |
 | `MachineProofEntry` | interface |
 | `MachineProofReport` | interface |
 | `PolicyConsistencyReport` | interface |
+| `ProveFact` | type |
 | `ProveOptions` | interface |
 | `Solver` | const |
 | `SolverAnswer` | const, type |
 | `SolverBackend` | interface |
 | `SolverProblem` | interface |
 | `SolverUnavailableError` | class |
+| `WholeSlotFact` | interface |
 | `WitnessReport` | interface |
+| `assume` | const |
 | `changeDecider` | const |
 | `fn` | const |
 | `invariant` | const |
@@ -1689,6 +1694,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `policyConsistent` | const |
 | `policyImplies` | const |
 | `transition` | const |
+| `whole` | const |
 | `z3SolverLayer` | const |
 | `z3Target` | const |
 
@@ -1718,16 +1724,20 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Cardinality` | type |
 | `KeyFields` | type |
 | `KeySelector` | type |
+| `ListRelation` | interface |
 | `OnDelete` | type |
 | `Relation` | interface |
 | `RelationOptions` | interface |
+| `RelationSource` | type |
 | `any` | const |
 | `count` | const |
-| `define` | const |
+| `define` | function |
 | `every` | const |
+| `inverse` | const |
 | `make` | const |
 | `max` | const |
 | `min` | const |
+| `over` | const |
 | `reduce` | const |
 | `sum` | const |
 | `withRows` | const |
@@ -2070,6 +2080,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `AssumedFact` | interface |
 | `False` | const |
 | `Obligation` | interface |
 | `ProofEvidence` | interface |
