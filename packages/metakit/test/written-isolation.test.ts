@@ -14,6 +14,7 @@ import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { checkOf } from '../src/checkOf.js'
 import { written } from '../src/loweredWritten.js'
+import { add, filter, map, scratch } from '../src/platform.js'
 import { stepCheckOf } from '../src/stepCheck.js'
 import { Segment } from '../src/storedPath.js'
 import { portableCheck, type PortableCheck } from '../src/valueCheck.js'
@@ -339,6 +340,25 @@ describe('H-4: the copy and the checks call no platform function a caller can re
       Reflect.deleteProperty(Array.prototype, '0')
     }
     expect(runs).toBe(0)
+  })
+
+  it('a list the copy fills for its own reading can still be iterated by a reader outside MetaKit', () => {
+    const filled = scratch<number>()
+    add(filled, 1)
+    add(filled, 2)
+    const lists = [filled, map([1, 2], each => each), filter([1, 2, 3], each => each < 3)]
+    expect(lists.map(list => [...list])).toEqual([
+      [1, 2],
+      [1, 2],
+      [1, 2],
+    ])
+    // Its prototype holds the iterator only, frozen: no setter a caller can reach is on its chain.
+    const proto: object = Object.getPrototypeOf(filled)
+    expect([Object.isFrozen(proto), Reflect.ownKeys(proto), Object.getPrototypeOf(proto)]).toEqual([
+      true,
+      [Symbol.iterator],
+      null,
+    ])
   })
 
   it("A5: `Array.prototype.find` swapped by a trap does not hide a Date's own `getTime`", () => {

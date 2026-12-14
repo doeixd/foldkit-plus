@@ -53,12 +53,22 @@ export const append = (out: Array<unknown>, value: unknown): void => put(out, ou
 const protoSet = Object.setPrototypeOf
 
 /**
- * A list MetaKit fills for its own reading, never a copy nor a value it
- * hands out: it has no prototype, so `add` assigns past its end and no
- * setter a caller puts on `Array.prototype` or `Object.prototype` runs,
- * at a fraction of `put`'s cost. Read it by index only.
+ * The prototype of a list `scratch` makes, made once at load and frozen: it
+ * has no prototype of its own and holds only `Symbol.iterator`, the array
+ * iterator as it was then, so no setter is on the list's chain and a reader
+ * outside MetaKit that iterates it (`for…of`, a spread) still can.
  */
-export const scratch = <A>(): Array<A> => protoSet([], null)
+const listProto: object = /* @__PURE__ */ Object.freeze(
+  Object.setPrototypeOf({ [Symbol.iterator]: Array.prototype[Symbol.iterator] }, null), // at load
+)
+
+/**
+ * A list MetaKit fills for its own reading, never a copy: its prototype
+ * holds no setter (`listProto`), so `add` assigns past its end and no setter
+ * a caller puts on `Array.prototype` or `Object.prototype` runs, at a
+ * fraction of `put`'s cost. MetaKit reads it by index only.
+ */
+export const scratch = <A>(): Array<A> => protoSet([], listProto)
 
 /** `value` after the last element of `out`, a list `scratch` made. */
 export const add = <A>(out: Array<A>, value: A): void => {
