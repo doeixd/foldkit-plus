@@ -9,19 +9,25 @@ You have a rule that moves money between two accounts. You want four things from
 
 MetaKit is about to build all four, and each one would invent its own format. This note proposes one value for all of them, called a **history**: a start state, then a list of steps, each with what was sent and what came of it. A test is a history someone wrote. A log is a history a run wrote. A counterexample is a history a prover wrote. One function checks any of them against any program that can run the rule.
 
-**For maintainers building MetaKit, the first stage of the project** (`docs/direction.md`). This is the design note for [W12 item 63](./metakit/workstreams/W12/item-63.md), which [row 209](./metakit/decisions/209.md) and [row 210](./metakit/decisions/210.md) added from issue `#750` ([the review](./metakit/probes/fable-rfc-751-750-2026-12-11.md)). §7 of [the plan](./metakit-PLAN.md) puts it before the code of item 16 (generated scenarios) and item 46 (the journal), because each of those would otherwise freeze a format for a list of steps. Nothing here is built. Source locations are at `6debf0919`, relative to `packages/metakit/src/` unless stated. Code blocks are sketches, not compiled: they show proposed names, which do not exist yet.
+A history is also a file, and files travel: into a store, between a browser and a server, into a bug report. So the note says just as plainly what a history may never hold (a secret, in any byte) and what a receiver may do with one it did not write itself (check it, never install it).
+
+**For maintainers building MetaKit, the first stage of the project** (`docs/direction.md`). This is the design note for [W12 item 63](./metakit/workstreams/W12/item-63.md), which [row 209](./metakit/decisions/209.md) and [row 210](./metakit/decisions/210.md) added from issue `#750` ([the review](./metakit/probes/fable-rfc-751-750-2026-12-11.md)). §7 of [the plan](./metakit-PLAN.md) puts it before the code of item 16 (generated scenarios) and item 46 (the journal), because each of those would otherwise freeze a format for a list of steps. Nothing here is built. Source locations are at `1fc130e55`, relative to `packages/metakit/src/` unless stated. Code blocks are sketches, not compiled: they show proposed names, which do not exist yet.
+
+**Revised 2026-12-14** after two reviews, both adopted by the coordinator: the [design review](./metakit/probes/history-design-review-2026-12-14.md) (`6c0342fe7`), which found six factual errors and asked the design to compose with rows 248 and 249 instead of building beside them, and the [security review](./metakit/probes/history-security-review-2026-12-14.md) (`d72ab1aa1`), which found four Highs. The decision row at the end lists what each changed. A fresh security review is owed before code.
 
 ## Terms used below
 
 - A **transition** is one guarded change of a state: a guard (a condition that must be true), writes (each gives a field its next value) and emits (records the change reports). It is data, not a function, so tools can read it.
-- A **machine** is a state Schema plus named transitions, its **arms** (`Machine.make({ state, transitions: { Transfer } })`). You step it by sending a **message**, `{ _tag: 'Transfer', input }`, whose tag names the arm.
+- A **machine** is a state Schema plus named transitions, its **arms** (`Machine.make({ state, transitions: { Transfer } })`). You step it by sending a **message**, `{ _tag: 'Transfer', input }`, whose tag names the arm. In code you refer to an arm by the value `Bank.transitions.Transfer`, as every other MetaKit reader does. A machine built with `Machine.states` has three kinds of arm: client arms a caller may send, answer arms (`state.<Name>.answers(...)`) and internal arms; all three are in `machine.transitions`.
+- A step is **dispatched** in one of two modes: as the host (`Machine.dispatch`, every arm) or as a client (`Machine.dispatchClient`, client arms only).
 - A **step** is one message applied to one state. It is **admitted** (it gives a next state and records) or **refused** (it gives a reason and changes nothing). `docs/semantics.md` §6 lists every reason, and §2.3 below repeats them.
-- **Supplied values** are inputs the host provides rather than the caller, such as the current time. MetaKit has no clock and no randomness, so anything that varies between runs enters as a supplied value.
+- **Supplied values** are inputs the host provides rather than the caller, such as the current time or the principal. MetaKit has no clock and no randomness, so anything that varies between runs enters as a supplied value.
 - The **reference** is `Transition.step` and `Machine.dispatch`: the evaluator every other reader must agree with or refuse (plan rule 1).
-- A **runner** is anything that can perform a step: the reference, the compiled page step (`Compile.machine`), or the SQL replay of a transition over rows (W4 A5).
+- A **runner** is anything that can perform a step: the reference, the compiled page step (`Compile.machine`), or a SQL `UPDATE` over rows (`Sql.toUpdate`).
+- A **target** is row 248's value that every lowering door runs (`Compile.jsTarget`, `Sql.sqlTarget`); a **host** is row 248's out-of-process runner, asked in batches.
 - A transition's **executable hash** is the content hash of everything its step runs and checks: its guard, writes and emits as node hashes, and the interfaces of every Schema the step checks (`metakit/transition@6`, rows 249 and 251). Two transitions with the same executable hash give the same outcome on the same values. The **contract hash** adds what provers read (`ensures`).
-- A **Schema** here is always an Effect Schema. Its **JSON codec** (`Schema.toCodecJson`) turns a value into JSON and back.
-- The **wire form** of a value is how it is stored or sent: JSON.
+- A **Schema** here is always an Effect Schema. The **artifact value codec** is row 249 point 4's one Schema-directed JSON codec for values, with escapes for what JSON cannot hold (`-0`, `NaN`, `Infinity`, `undefined`). It is decided and not built.
+- A place is **redacted** when its Schema is `Schema.Redacted`, at any depth. Effect's own JSON codec writes a redacted value's plain text (`Schema.ts:16869-16881`, probed: see the appendix), so "redacted" in this note always means "written as a marker, never as its value".
 
 ## 1. What records a list of steps today
 
@@ -29,20 +35,25 @@ Six things in the repository already hold "a start, then steps, then what happen
 
 | What | Where | What it holds | Stage |
 |---|---|---|---|
-| An observed step | `Machine.stepObserved` (`transitionObserve.ts:193`) | One step's writes, each with its place and the value the place now holds (`ObservedWrite`, an Effect Schema, `transitionObserveSchema.ts:117`). `Machine.applyObserved` folds them onto a state with no rule run. Built for item 46(g) | 1 |
-| A test vector | `BundleVector`, `BundleOutcome` (`conformanceVectors.ts`) and the corpus file (row 103) | One call of a bundle: slot values and the outcome. A step's outcome is guard not met, refused with a reason, unwritable, or admitted with each write's value in order and each record. Plain TypeScript types, not Schemas | 1 |
+| An observed step | `Machine.stepObserved` (`transitionObserve.ts:193`) | One step's writes, each an `ObservedWrite` (an Effect Schema, `transitionObserveSchema.ts:117-157`) of seven kinds: `path`, `delete`, `membership`, `keyed-field`, `keyed-field-delete`, `keyed-remove` and `keyed-insert` (with its index). `Machine.applyObserved(state, writes, { schema })` folds them onto a state with no rule run, decoding each value by the state Schema's cached `ObservedPlan` (`transitionObservePlan.ts:127-139, 267-370`). Built for item 46(g) | 1 |
+| A test vector | `BundleVector`, `BundleOutcome` (`conformanceVectors.ts:37-50`) and the corpus file (row 103) | One call of a bundle: slot values and the outcome. A step's outcome is guard not met, refused with a reason (including `invalid`), unwritable, or admitted with every declared target's value in write order (no-op writes included) and each record; an `outsideProfile` vector holds a state no Schema admits. The corpus's step cases are bare transitions, not machines (`test/corpus/rules.ts:50-133`). Plain TypeScript types | 1 |
 | A closure scenario | `Temporal.walk` (`temporalWalk.ts`) | Named steps that are functions (`run: (state) => state`), with an `after` order between them, walked in seeded orders. A `Broken` result names the steps, not the values | 1 |
-| A Remote scenario | `packages/remote/src/scenario.ts` | A write against Entity backends, with seeded rows, a principal and an expected `Accepted`, `Refused`, `Forbidden` or `Unauthenticated` | 3 |
+| A Remote scenario | `packages/remote/src/scenario.ts` | A write against Entity backends, with seeded rows, a principal and an expected `Accepted`, `Refused`, `Forbidden` or `Unauthenticated`; and the multi-step `MessageScenario` (`:564-646`: `given`, `when`, `expect: Reads | Breaks`) | 3 |
 | The successor's journal | `packages/successor/src/journal.ts` | Commits per stream: an input fact, a revision, a dispatch id, and either accepted events and commands or a rejected reason; snapshots | 2 |
 | Sync's journal | `packages/sync/src/journal.ts`, `migrations.ts` | Operations over a `foldkit-durable` journal, with upcasting of old operations by plain functions | 3 |
 
 Four more are designed and not built: item 16's traces and exported counterexamples, item 46's journal (whose entry shapes were probed in `packages/metakit/.rdesign2/shapes.ts`), the harness that holds the interpreted, prepared and compiled runners equal on message sequences (row 150), and item 13's agreement harness (`test/lower.test.ts`) generalised from one step to many.
 
-Two facts from this inventory shape the design. First, a step's refusal reason (`Why`, `transitionStep.ts:43`) is an Effect `Data.TaggedEnum`, not a Schema, and its payload holds a `Refusal` (a `Data.TaggedError`) and places made of `Segment`s (another `Data.TaggedEnum`). Nothing can decode a refusal today, so no stored format can hold one. Second, `ObservedWrite` stores a value as loose JSON and revives it by looking at the state before it (`reviveAgainst`, `transitionObserveSchema.ts:374`), not by its Schema. Both are fixed below.
+Four facts from this inventory shape the design:
+
+1. **A refusal cannot be stored today.** A step's refusal reason (`Why`, `transitionStep.ts:43`) is an Effect `Data.TaggedEnum`, not a Schema. Its payload holds a `Refusal` (a frozen `Data.TaggedError` with a private brand, `nodeOps.ts:89-127`), an `Origin` (`transitionStep.ts:32-37`, another `Data.TaggedEnum`, carried by `Invalid`), and places made of `Segment`s (`storedPath.ts:10-14`), where a field may be named by a symbol and a key is any value. These live in modules every page loads, which import no runtime `Schema`.
+2. **Recording refuses a secret.** `Machine.stepObserved` answers `Unobservable` for a written `Date`, `Map`, `URL`, class instance and every `Redacted` (`transitionObserveDomain.ts:54-115`), because its wire is plain JSON. So today a step that writes a redacted field cannot be recorded at all.
+3. **Effect's JSON codec writes secrets.** `Schema.toCodecJson(Schema.Redacted(S))` encodes the plain value unless the Schema was made with `disallowJsonEncode` (`Schema.ts:16874-16879`). A history encoded by its Schemas through Effect's codec would leak every secret it holds.
+4. **The SQL path replays one call, not a machine.** W4 A5 replays expression bundles only (`test/a5-sql-replay.test.ts:149`). `Sql.toUpdate` lowers one transition for one input at a time (`sqlStatements.ts:591-647`), refuses a transition with no writes (`:615`), passes `supplied: {}` (`:599, 627-629`), returns no records, and leaves a refused row unwritten without saying which reason refused it.
 
 ## 2. What a history holds
 
-In one sentence: a history is a header (which definitions it is about and the state it starts from), a list of entries (each a command and what came of it), and a tag saying who wrote it.
+In one sentence: a history is a header (which definitions it is about, how it was dispatched and the state it starts from), a list of entries (each a command and what came of it), and a tag saying who wrote it.
 
 **Sketch, not compiled.** The shape, for a machine `M`:
 
@@ -56,35 +67,47 @@ type History<M> =
 interface Recorded<M> {
   readonly _tag: 'Recorded'
   readonly format: 'metakit-history@1'
-  readonly pins: Pins<M>                  // §2.1: the hashes it was made with
+  readonly mode: 'host' | 'client'
+  readonly pins: Pins<M>                          // §2.1: the hashes it was made with
+  readonly previous: Option<Digest<'history'>>    // §3: the segment this one continues
   readonly start: StateOf<M>
-  readonly entries: ReadonlyArray<{ readonly command: Command<M>; readonly outcome: Outcome<M> }>
+  readonly entries: ReadonlyArray<{ readonly command: Recorded.Command<M>; readonly outcome: Outcome<M> }>
 }
 
 interface Authored<M> {
   readonly _tag: 'Authored'
   readonly format: 'metakit-history@1'
+  readonly mode: 'host' | 'client'
   readonly start: StateOf<M>
-  readonly invariants: ReadonlyArray<Predicate<M>>   // checked after every entry
-  readonly entries: ReadonlyArray<{ readonly command: Command<M>; readonly expect: Expectation<M> }>
+  readonly invariants: ReadonlyArray<Predicate<M>>   // checked at the start and after every admitted entry
+  readonly entries: ReadonlyArray<{ readonly command: Authored.Command<M>; readonly expect: Expectation<M> }>
 }
 // Generated adds { seed, bounds, assumptions }; Witness adds { claim, reached } (§2.4).
 ```
 
-The four variants are one Effect Schema built from the machine, `History.schema(machine)`, a tagged union over `_tag` made with `Schema.toTaggedUnion` (as `ObservedWrite` already is). `.cases.Authored` is the Schema of an authored history alone, and the types differ by their tag, so a function that asks for `History.Authored<M>` refuses a `History.Recorded<M>` at compile time.
+The four variants are one Effect Schema built from the machine, `History.schema(machine)`, a tagged union over `_tag` made with `Schema.toTaggedUnion` (as `ObservedWrite` already is). `.cases.Authored` is the Schema of an authored history alone, and the types differ by their tag, so a function that asks for `History.Authored<M>` refuses a `History.Recorded<M>` at compile time. The Schema is built lazily per arm: an arm's input, supplied and record Schemas are derived the first time a history names that arm, so an arm whose emits `Machine.records` cannot describe (`machineRecords.ts:85-133`) stops nothing until a history sends it.
+
+A history decoded from bytes is not the same type as one the application made; §5 says why and what each may do.
 
 ### 2.1 The header: what it is about, and where it starts
 
-- **`format`** is `'metakit-history@1'`. §3 says when it changes.
-- **`pins`** (all but `Authored`) names the exact definitions the history was made with: the interface hash of the machine's state Schema (`Artifact.schemaFingerprint`), and, for each arm the history sends at least once, its tag and its executable hash. Only the arms used are pinned. A history then depends on exactly what it reads, so editing an arm it never sends does not make it stale. The arm's tag is its name on the wire. In memory you never write it: you refer to an arm by the value `Machine.messages(machine).cases.Transfer` (§6).
-- **`start`** is a whole state, encoded by the state Schema. A machine's declared start is not referred to instead, because the start is in the machine's contract hash and not its executable hash (row 251), so a pin could not show that it changed.
+- **`format`** is `'metakit-history@1'`. §4 says when it changes.
+- **`mode`** says how each command was dispatched, as the host or as a client. A client history may name only client arms; a host history may name any arm.
+- **`pins`** (all but `Authored`) names the exact definitions the history was made with: the interface hash of the machine's state Schema (`Artifact.schemaFingerprint`); for each arm the history names at least once, its tag and its executable hash, or none where the arm cannot be hashed (an `Opaque` arm); and the identity triple of each foreign operation those arms call. Only the arms used are pinned. A history then depends on exactly what it reads, so editing an arm it never sends does not make it stale. The arm's tag is its name on the wire; in memory you never write it.
+- **`previous`** (`Recorded` only) is the hash of the segment this one continues, or none (§4).
+- **`start`** is a whole state, written by the state Schema. A machine's declared start is not referred to instead, because the start is in the machine's contract hash and not its executable hash (row 251), so a pin could not show that it changed.
 
-### 2.2 An entry: what was sent, and what came of it
+### 2.2 An entry: what was sent
 
-A **command** is the message as a host would receive it, plus its supplied values:
+A **command** is the message as a host would receive it, plus its supplied values. There are three kinds, and which origin may hold which is part of the Schema:
 
-- `Sent`: a message that is a value of its arm's Schema, encoded by that Schema (the member of `Machine.messages(machine)` that item 53(a) built), and the supplied values encoded by the arm's supplied Schema.
-- `Raw`: a message stored as the JSON it was, handed to the step undecoded. This is how a history says "a body that is not a valid `Transfer` is refused with `Input`", or "a tag no arm has is refused with `UnknownMessage`". It is a separate kind so that nothing guesses: a `Raw` message whose JSON happens to decode is still handed over raw.
+| Kind | Holds | Who may write it |
+|---|---|---|
+| `Sent` | the arm's tag, the input written by the arm's input Schema, the supplied values written by its supplied Schema | every origin |
+| `Raw` | `{ message, supplied? }` as JSON, handed to the step undecoded | `Authored` only, through `sendRaw`, to test what a bad body does |
+| `Rejected` | the arm's tag where the body named one, and nothing else of the body | `Recorded` only: what the recorder writes for a body that does not decode |
+
+`Raw` is a separate kind so that nothing guesses: a `Raw` message whose JSON happens to decode is still handed over raw. It is never written by a recorder, because a body that does not decode was never walked by a Schema, so nothing in it can be found and redacted: a mistyped password is exactly such a body. A recorder writes `Rejected` instead, with the refusal's compared fields as its outcome (§2.3); `verify` reports a `Rejected` entry as skipped with its own reason, and `replay` passes over it (a refused entry writes nothing). Decoding refuses a `Raw` in any origin but `Authored`, and a `Rejected` in any but `Recorded`.
 
 An instant is a supplied value (row 25), so a recorded clock reading is in the command and replays the same.
 
@@ -92,12 +115,12 @@ An instant is a supplied value (row 25), so a recorded clock reading is in the c
 
 An **outcome** is one of two things:
 
-- `Admitted`: the writes, each an `ObservedWrite` (its kind, place, key where a keyed row is written, and the value the place now holds), and the emitted records, each encoded by its own Schema (`Machine.records`, item 53(b)).
-- `Refused`: the reason, as a value of `Why`.
+- `Admitted`: the writes, each an `ObservedWrite` of the seven kinds above, with its value written by the state Schema's member at that place; and the emitted records, each written by its own record Schema.
+- `Refused`: the reason's compared fields, below, and no prose.
 
-`Why` becomes an Effect Schema, so the type and its codec are one thing, and so do `Refusal` and `Segment`. The reasons are those of `semantics.md` §6:
+The reasons are those of `semantics.md` §6:
 
-| Reason | When | Compared by `verify` |
+| Reason | When | Stored and compared |
 |---|---|---|
 | `Input`, `Supplied` | The input or supplied values are not values of their Schemas | the tag |
 | `UnknownMessage` | The message names no arm | `tag` |
@@ -109,78 +132,166 @@ An **outcome** is one of two things:
 | `Unreadable` | A value is not data (a function, a throwing getter) | `stage`, `at` |
 | `Unavailable` | A check could not finish synchronously | `stage`, `at` |
 
-Text written for people (a refusal's `detail`, `Unwritable`'s `detail`, `Unreadable`'s `kind`) is carried, so a log reads well, and never compared, so rewording a message moves no test. A place (`at`) can be compared across runners because row 249 point 2(b) fixes which failing place a refusal reports.
+**Text written for people is never stored.** A refusal's `detail`, `Unwritable`'s `detail` and `Unreadable`'s `kind` are not in a history: an `Input` detail is worded from Effect's parse issue, which prints the value it got (a mistyped password included), and an `Evaluation` detail may name an operand. A reader that wants a sentence words one again from the stored fields. Nothing compares prose, so nothing is lost.
 
-`Unobservable` (`transitionStep.ts:62`) is not an outcome of the definition: it is `Machine.stepObserved` saying it cannot carry a written value. It never appears in a history; §6 says what recording does instead.
+**The wire form is the history's, the runtime types stay where they are.** `Why`, `Refusal`, `Origin` and `Segment` stay as they are in the modules every page loads, with `Refusal`'s private brand. `@doeixd/metakit/history` owns their wire Schemas (`Why.Wire`, `Origin.Wire`, `Segment.Wire`), and two pure functions convert between the runtime values and the wire. A `Segment.Field` named by a string is written as the string, one named by a registered symbol by `Symbol.keyFor`, and one named by an unregistered symbol makes recording answer `Unrecordable` naming the place. A `Segment.Key` is written by the artifact value codec under the list's key Schema; keys cannot be redacted (`keyAdmission.ts:172-175` refuses a `Redacted` key Schema). Nothing on a page grows: a page that does not import `/history` loads no Schema it did not load before.
 
-### 2.4 Who wrote it, and what that makes it
+A place (`at`) can be compared across runners once [#769](https://github.com/doeixd/foldkit-plus/issues/769) is built: row 249 point 2(b) fixes which failing place a refusal reports, but today `Invalid.at` still follows Effect's property declaration order. Item 63's code waits for it (§10).
+
+`Unobservable` (`transitionStep.ts:62`) is not an outcome of the definition: it is `Machine.stepObserved` saying its wire cannot carry a written value. It never appears in a history; §7 says what recording does instead.
+
+### 2.4 Who wrote it, and what that claims
 
 The `_tag` is the evidence's strength (plan rule 4), and a few fields go with each:
 
 | Origin | Who wrote it | Extra fields | Entries hold | Pinned |
 |---|---|---|---|---|
-| `Recorded` | a run | none | exact outcomes | yes |
+| `Recorded` | a run | `previous` | exact outcomes | yes |
 | `Authored` | a person or agent, without running the rule | `invariants` | expectations (§2.5) | no |
 | `Generated` | a seeded walk (item 16) | `seed`, `bounds` (depth, states), `assumptions` (the narrowed Schemas of the start and each arm's input, by fingerprint) | exact outcomes | yes |
-| `Witness` | a reader's counterexample | `claim` (the contract hash and which clause), `reached` (whether a walk from the machine's start reached the first state; row 69) | exact outcomes | yes |
+| `Witness` | a reader's counterexample | `claim` (below), `reached` (whether a walk from the machine's start reached the first state; row 69) | exact outcomes | yes |
 
-**The pinning rule, in one line: a history whose outcomes came from running a definition is pinned to it; one written without running it is not.** This is what lets a test be written before the rule exists (item 64: a contract carries its histories before it has writes, so it has no executable hash to pin), and what keeps a log from passing as a test. Nothing turns a `Recorded` into an `Authored` except `History.adopt(recorded)`, a named act that drops the pins and turns each exact outcome into an exact expectation: someone has read the log and vouches for it.
+**The pinning rule, in one line: a history whose outcomes came from running a definition is pinned to it; one written without running it is not.** This is what lets a test be written before the rule exists (item 64: a contract carries its histories before it has writes, so it has no executable hash to pin), and what keeps a log from passing as a test. Nothing turns a run history into an `Authored` except `History.adopt(history)`, which takes a trusted `Recorded`, `Generated` or `Witness` (§5), drops the pins and turns each exact outcome into an exact expectation: someone has read it and vouches for it.
+
+The tag of a decoded history is what its author claims, not a fact: §5 says what makes it one.
+
+**A witness names the claim it breaks.** Since item 66, a step never returns a state its Schemas refuse: it refuses with `Invalid` and changes nothing. So "the claim fails after the last entry" is wrong for a state invariant, whose last state is the unchanged `before`. `claim` is a tagged union of what can actually fail on replay:
+
+- `StateInvariant { at, origin }`: stands when the last entry is refused with `Invalid` at that place and origin.
+- `Ensures { arm }`: stands when the last entry is admitted and the arm's `ensures` answers `false`, null or a refusal over `{ state, input, supplied, next }`.
+- `Predicate { expr }`: stands when the last entry is admitted and the portable predicate fails on the state it reaches (item 16's walks, whose bad states are predicates).
 
 ### 2.5 What an author may expect
 
 An authored entry's **expectation** is one of:
 
 - `Exact`: an outcome as in §2.3.
-- `Admitted`: the step is admitted and each predicate holds. A **predicate** is a MetaKit expression over `{ state, input, supplied, next }`, the environment `ensures` already has (`TransitionPostEnv`, `transitionShape.ts:62`). So a predicate in a history and a transition's `ensures` are the same kind of thing: one checked on the inputs a test chose, the other proved for every input. Either can be moved to the other place.
+- `Admitted`: the step is admitted, each predicate holds, and, when given, the emitted records match: an exact list of records or a predicate over them. A **predicate** is a MetaKit expression over `{ state, input, supplied, next }`, the environment `ensures` already has (`TransitionPostEnv`, `transitionShape.ts:62`). So a predicate in a history and a transition's `ensures` are the same kind of thing: one checked on the inputs a test chose, the other proved for every input. Either can be moved to the other place.
 - `Refused`: the step is refused, with a pattern: the reason's tag and any of its compared fields (§2.3), such as `Guard` alone or `Invalid` at a place.
 
-There is no "anything" expectation: every entry says at least admitted or refused. A header **invariant** is a predicate over the state, checked at the start and after every entry.
+There is no "anything" expectation: every entry says at least admitted or refused. A header **invariant** is a predicate over the state, checked at the start and after every admitted entry (a refused entry leaves the state as it was checked). A predicate that answers null or refuses fails, the same as one that answers `false`.
 
-A predicate travels as a portable expression (`Artifact.encodeExpr`), so every reader that reads an expression can check it. A predicate that cannot be encoded (one holding an opaque term) is refused when the history is encoded, naming the entry.
+**A predicate uses core operators only.** It travels as a portable expression (`Artifact.encodeExpr`), and decoding refuses a foreign operation, a custom operation and an `Opaque` term, naming the entry. The receiver usually has more operators than the core ones; a predicate that could call a foreign operation would run host code with the file author's arguments at every entry. A predicate that cannot be encoded is refused when the history is encoded, naming the entry.
+
+An authored history may hold a `Raw` command and redacted inputs, but an entry with a non-exact expectation may not hold a redacted command: `verify` could neither run it nor advance past it, since no recorded writes exist to fold (§6).
 
 ### 2.6 How a value is written down
 
-**Every value is encoded by the Schema that types it.** The start by the state Schema, a `Sent` message by its arm's Schema, supplied values by the supplied Schema, a record by its record Schema, and a written value by the state Schema's member at the place written (the field of a keyed row, the list for a change of membership, the subtree for a path). Decoding uses the same Schema. This replaces, for stored histories, `ObservedWrite`'s loose JSON and its revival from the prior state, which guesses a value's shape from what the place held before and fails where it held nothing. The in-memory `ObservedWrite` and the Effect-free page fold (`@doeixd/metakit/lowered/observed`) do not change; a page reads no stored history in stage 1.
+**Every value is written by the Schema that types it, through one codec.** The start by the state Schema, a `Sent` input by its arm's input Schema, supplied values by the supplied Schema, a record by its record Schema, and a written value by the state Schema's member at the place written (the field of a keyed row, the list for a change of membership, the subtree for a path). The codec is row 249 point 4's artifact value codec, not a third one: the same Schema-directed JSON codec bundles and hosts use, built over Effect's `Schema.toCodecJson` of each Schema's type side, with three changes that are its own work and that this note depends on:
 
-**A secret is never written.** A value at a place whose Schema is `Schema.Redacted` is replaced by the marker `{ _tag: 'Redacted' }` before encoding, as row 168 decided for the journal. `verify` skips an entry whose command holds a marker (and says so, §4); `replay` installs absence at a redacted written place, which is why a journaled state must allow it there (item 46(d)).
+1. `Arr.keyed`'s declaration gains a `toCodecJson` annotation (`ops/arrKeyed.ts:302-346`), so the type side of a state Schema round-trips a keyed list without running the Schema's wire transformations (`NumberFromString` and the like).
+2. Leaves use row 249's lossless escapes (`metakit/NonFinite`, `metakit/Undefined`, `metakit/Escape`), so `-0`, `NaN`, `Infinity` and `undefined` round-trip and `Hash.canonical` accepts every written value (it refuses them today, `hash.ts:107-112`).
+3. **Every redacted node is replaced in the Schema** (below).
 
-**A stored history is untrusted input.** Decoding checks size and nesting limits before parsing, as a bundle does (rule 13). A history holds no code: definitions are found in the receiver's own machine, and predicates are decoded under that machine's Schemas with the artifact codec's operator allowlist. A history cannot name an operator the receiver lacks.
+The written values reuse `ObservedPlan`: the plan the state Schema already derives for `applyObserved` (`observedPlanOf`) says, for each place, which member of the Schema writes it, so recording and decoding look the place up once and cache it. The schema-free revival (`reviveAgainst`) is for the in-memory and page paths only, where no Schema is at hand; the page fold (`@doeixd/metakit/lowered/observed`) does not change, and a page reads no stored history in stage 1.
 
-## 3. Identity and versions
+With a state Schema at hand, `Machine.stepObserved` accepts what the codec can write: a redacted value (written as the marker), a `Date`, a `BigDecimal` and any value its Schema can encode. `outsideWire` stays strict only for the Effect-free page fold.
 
-**A history has a content hash** of its own, under a new domain `metakit/history@1`: the hash of the canonical JSON of its wire form. The corpus names a history by it, W9's `context` command lists a definition's histories by it, and an evidence key (`Artifact.evidenceKey`) cites it as the test that produced a verdict.
+**A secret is never written, in any byte, by any route.** The redaction is in the Schemas, not in a walk the history's encoder does:
+
+- `History.schema(machine)` is built from the machine's Schemas with every `Schema.Redacted` node, at any depth (under `Option`, in a list, a keyed row, a union member, a class field, a record, an input, a supplied value, a record field), replaced by a declaration whose encode writes the marker `{ "_id": "metakit/Redacted" }` and whose decode gives absence. Any route that encodes a history through its Schema (the module's encoder, a caller's own `Schema.toCodecJson`, a CLI, a report) writes the marker, and there is no second encoder to forget.
+- The same rewrite builds the Schemas of `Verification` (§6) and of the values in a `Witness`, so a `Differs` that shows an entry's two values, a stored CI report and a witness built from a recorded state carry markers too.
+- The marker decodes only at a redacted node. Elsewhere `{ "_id": "metakit/Redacted" }` is ordinary data, decided by the Schema there (a union's own member, a record); inside a `Raw` body it is plain JSON. So a file author cannot make `replay` install absence, or make `verify` skip an entry, at a place that is not redacted.
+- `Schema.Redacted(S, { disallowJsonEncode: true })` gets the marker too. The flag promises that the value never reaches JSON; the marker holds nothing of the value, so it keeps that promise, and failing instead would make every step that writes such a field unrecordable.
+- The marker is in row 249's escape family (`metakit/…` under `_id`), not row 168's `{ _tag: 'Redacted' }`, which is the shape of an ordinary union member named `Redacted`.
+
+`replay` installs absence at a redacted written place, which is why a journaled state must allow it there (item 46(d), `Schema.Option(Schema.Redacted(T))`).
+
+**A secret copied to a place that is not redacted is refused at recording.** A transition can write `state.lastAttempt := input.password`, or emit `LoginFailed { attempted: input.password }` with a plain `String` field, or pass the password through a custom operation that hashes it. Redaction follows the destination's type, so each would be recorded in clear. `History.recording(machine, start)` therefore checks each arm once: a write or an emit field whose read footprint (item 2's footprints) meets a redacted place must target a redacted place, or recording refuses, naming the arm, the write or field, and the redacted place it reads. The fix is to type the destination `Schema.Redacted`. Stage 1 adds no operator that reveals a secret into a plain place; nothing that records needs one.
+
+**A place a history writes must be a place of the state Schema.** Decoding refuses a write whose place the state Schema does not have (a field `__proto__` or `constructor`, a field of another union member), whose kind does not fit the place (`keyed-field` on a list that is not keyed), or whose key is not a value of the list's key Schema, naming the entry. Today's `applyObserved` throws a plain `Error` on a write naming a missing row (`transitionObserve.ts:282-300`); `replay` answers a typed failure for it instead (§6).
+
+## 3. Decoding: limits, strictness and the format
+
+A history decoded from bytes is untrusted input (rule 13). Decoding, in order:
+
+1. Checks the byte length and nesting depth before parsing.
+2. Reads `format` alone and refuses a version it does not name, by name.
+3. Checks the work limits before any Schema runs or any step is taken: entries per history, rows per keyed list in `start`, predicates per entry, invariants per header, nodes per predicate and in all, string length, segments followed per chain. Each is a named field of `History.Limits` with a default; `artifactLimits.ts` gains the ones it lacks (`maxEntries`, `maxBytes`).
+4. Decodes with `onExcessProperty: 'error'`, finding every definition only in the receiver's own machine. A history holds no code and cannot name an operator the receiver lacks.
+
+Decoding accepts formatted JSON within the limits, since the corpus files are formatted (row 103); the history's hash is taken over `Hash.canonical` of the decoded wire value, so formatting does not move it. A `Generated` header's `bounds` and a `Witness`'s `reached` are read, never acted on: rerunning a walk takes the caller's bounds.
+
+## 4. Identity, versions and chains
+
+**A history has a content hash** of its own, under a new domain `metakit/history@1`: the hash of the canonical JSON of its wire form. The corpus names a history by it, W9's `context` command lists a definition's histories by it, and an evidence key (`Artifact.evidenceKey`, whose `EvidenceKeyInput` gains a `history` field, `artifactEvidence.ts:17-49`) cites it as the test that produced a verdict, under §5's rule.
+
+**A history's hash is a name, not a capability.** A history of a few small inputs has a hash an attacker can confirm a guess against. A hash published outside the store that holds the history (an evidence key in a report, a corpus listing) covers only a history the project trusts and that holds no personal data, or is a keyed hash (an HMAC under a project key). A store of recorded histories keys them by principal as well as hash and checks the principal on read; that is item 46's store's rule, written here so it is not forgotten.
 
 **A format version names the set of entry kinds and fields.** A reader accepts the versions it names and refuses any other by name. A later version may only add (a new entry kind, a new origin), so a reader of version 2 reads version 1 unchanged. Changing the meaning of an existing field is a new format name, not a new version.
 
-**A long log is a chain of histories, not one history with checkpoints in it.** The journal design (item 46(c) and (f)) has checkpoint entries and segments. Here a **segment** is simply a `Recorded` history whose start is the state after the previous segment, plus a link to that segment's hash. A checkpoint is the start of the next segment; a migration to a new state Schema starts a segment whose `pins` name the new Schema; retention drops whole old segments, which are never rewritten. So the journal needs no entry kind beyond those above, and every segment can be replayed, verified and cut like any history.
+**A long log is a chain of histories, not one history with checkpoints in it.** The journal design (item 46(c) and (f)) has checkpoint entries and segments. Here a **segment** is a `Recorded` history whose `previous` is the hash of the segment before it and whose start is the state that segment's replay ends in. A checkpoint is the start of the next segment; a migration to a new state Schema starts a segment whose `pins` name the new Schema; retention drops whole old segments, which are never rewritten. Replaying a chain checks both links: each segment's `previous` is the hash of the one before, and its `start` equals where that one's replay ended, and the chain is refused at the first break. So the journal needs no entry kind beyond those above, and every segment can be replayed, verified and cut like any history.
 
-## 4. Replaying and checking
+A segment carries no root or principal in version 1. Which root a journal belongs to is stage 2's field (item 52(c)), and keeping one principal's segments apart from another's is the store's rule above; the start-equals-end check refuses a spliced segment unless the two states agree exactly.
+
+## 5. Who wrote the file: claimed and trusted histories
+
+Decoding proves that each value has the right shape. It cannot prove that the writes came from a step, that the outcomes came from a run, or that the pins are the hashes the history was made with: a file can say `_tag: 'Recorded'`, copy the real pins (they are not secret) and write `a := 1_000_000`. So the module tells two kinds of history apart by type:
+
+- **`History.Claimed<M>`** is what decoding gives: what a file says.
+- **`History.Trusted<M>`** is a history the application itself made (`History.record`, `History.author`, `History.witness`, item 16's walk) or loaded from a store it controls. A store is a value the application provides (`History.Store`): the repository's own files (the corpus, checked-in tests) are one, and item 46's journal store, which authenticates each segment with a MAC under a server key named by key id, over the segment's hash, is another. Only the module can make a `Trusted`; it is a brand, like law 7's origin types.
+
+What each may do:
+
+| Operation | Takes | Why |
+|---|---|---|
+| `replay`, `cut` | `Trusted` only | they install a state no rule checked |
+| `adopt` | `Trusted` only | adopting is vouching; a claimed file has no one behind it |
+| `verify` | either | it reruns every command; its result is evidence about the runner, not the file |
+| `verifyFrom` | either | the receiver's form: its own start and its own supplied values (§6) |
+| an evidence key | `Trusted`, or `Claimed` after `verifyFrom` | `Pinned` only says the hashes written in the file match |
+
+Every state `replay` gives is checked against the state Schema and the header's invariants, so a gap in decoding cannot install an invalid state either. That is not what makes replay safe: a state every Schema accepts can still be one no step reaches. Replay is safe because it takes only a history the application wrote.
+
+## 6. Replaying and checking
 
 Two operations, as row 167 decided for the journal:
 
-- **`History.replay(history)` rebuilds the state** by folding each admitted entry's writes onto the start with `Machine.applyObserved`. It runs no rule and loads no transition. It takes only histories whose entries are exact (all but `Authored`, and an authored history whose every expectation is `Exact`, checked when it is called). `History.cut(history, n)` gives the history of the entries after the *n*th, starting from the state replay reaches there, which is what item 14's resume law replays from.
-- **`History.verify(history, runner)` reruns it.** It sends each command to the runner from the start, compares what the runner answers with the entry, and stops at the first entry that differs, naming it. An `Admitted` is compared by the next state (the runner's, against the state before plus the recorded writes, by the state Schema's equivalence) and the emitted records (by their Schemas' equivalence). A refusal is compared on the fields §2.3 marks. Invariants are checked after every entry. A `Witness` passes when the claim it names fails after its last entry.
+- **`History.replay(trusted)` rebuilds the state** by folding each admitted entry's writes onto the start with `Machine.applyObserved`. It runs no rule and loads no transition. It takes histories whose entries are exact (all but `Authored`, and an authored history whose every expectation is `Exact`, checked when it is called), and answers a typed failure, never a throw, for a write that does not fit the state. `History.cut(trusted, n)` gives the history of the entries after the *n*th, starting from the state replay reaches there, which is what item 14's resume law replays from. An *n* past the last entry is a typed failure, and a `Witness` cannot be cut (its claim is about its last entry from its first state).
+- **`History.verify(history, runner)` reruns it** from the history's own start, with the history's own supplied values. It sends each command to the runner, compares what the runner answers with the entry, and stops at the first entry that differs, naming it. An `Admitted` is compared by the next state (the runner's, against the state before plus the recorded writes) and the emitted records. A refusal is compared on the fields §2.3 stores. Invariants are checked at the start (a failure there is `Differs` at `'start'`) and after every admitted entry. A `Witness` passes when its claim stands at its last entry (§2.4). An empty history is valid: it checks the start and the invariants.
+- **`History.verifyFrom(history, runner, { start, supplied })` is the receiver's form.** The receiver passes its own current state, which must equal the history's start or the run is `Differs` at `'start'`, and its own supplied values: every supplied value (the time, the principal, the session) comes from the receiver, never from the file, and an entry whose recorded value differs from the receiver's is reported in the result, not used. A client-posted sequence then proves only "these commands, run on my state with my time and my principal, give this".
 
-**A runner** is a value with a name and two functions:
+**Values are compared by their written form.** A runner answers decoded values (`Compile.runner` turns `Compile.machine`'s held state, `Compile.Held<State>`, back into the state Schema's values first). Two values are equal when the codec writes them to the same canonical bytes, so `-0` and `0` differ, `NaN` equals `NaN`, and a set is compared as a set (the codec writes it in canonical order). A redacted place is compared in memory, by its inner Schema's equivalence, and never written into the result.
+
+**Skipped entries, and what follows them.** An entry is skipped when its command holds a marker (a redacted input or supplied value), when it is a `Rejected` command, or when it reads a place a skipped entry wrote. Rows 184 and 192 decided this for the journal and it carries over whole: a skipped entry taints the places it wrote, tracked at the concrete instance place (a keyed row's key included); a taint clears when a later checked write replaces the place, its row is removed, its parent is replaced or its state is left; and a read of a whole list or with a wildcard meets every tainted row in it. How a run continues past a skipped entry depends on who wrote the file:
+
+- In a `Trusted` history, `verify` folds the skipped entry's recorded writes (installing absence at redacted places) and goes on.
+- In a `Claimed` history, the recorded writes are the author's, so the run stops at the first skipped entry.
+
+Either way the run is `Partial`, not `Agreed`: `Agreed` means every entry was compared.
+
+**A runner** is a value with a name, what it reports, and two functions:
 
 **Sketch, not compiled.**
 
 ```ts
 interface Runner<R = never> {
   readonly name: string
-  /** Get ready to run `machine`, or say which arm this runner cannot lower, and why. */
-  readonly prepare: <M>(machine: M) => Effect.Effect<Prepared<M, R>, Unsupported>
+  /** What it observes: every field of an outcome, or the next state alone. */
+  readonly fidelity: 'full' | 'state-only'
+  /** Row 248 point 5's identity of the target it runs through, if any. */
+  readonly target: Option<Target.Identity>
+  /** Get ready to run the arms a history names, in its mode. */
+  readonly prepare: <M>(machine: M, arms: ReadonlyArray<ArmOf<M>>, mode: 'host' | 'client') =>
+    Effect.Effect<Prepared<M, R>, LowerUnsupportedError>
 }
 
 interface Prepared<M, R> {
-  /** The executable hash of each arm as this runner will run it. */
-  readonly hashes: ReadonlyMap<TagOf<M>, Digest<'transition'>>
+  /** The executable hash of each prepared arm as this runner will run it. */
+  readonly hashes: ReadonlyMap<TagOf<M>, Option<Digest<'transition'>>>
   readonly step: (state: StateOf<M>, command: Command<M>) =>
     Effect.Effect<Answer<M>, RunFailed, R>  // Admitted { next, emitted } | Refused { why }
 }
 ```
 
-`History.runner` is the reference. Each other runner lives with its reader (`Compile.runner`, `Sql.runner`), so the history module imports no compiler and no SQL. A runner's requirements are its Effect environment: the SQL runner needs a database client, and `verify` asks for it. A runner that reports less than every field a refusal can hold (the SQL replay knows that a row was refused, not always where) declares the fields it reports, and `verify` compares only those, saying so in its result.
+`prepare` takes only the arms the history names, so an `Opaque` arm the history never sends does not stop it, and it fails with row 248's `LowerUnsupportedError`, not an error of its own. `History.runner` is the reference; `History.fromHost(host)` lifts any row 248 point 6 host into a runner. Each other runner lives with its reader, so the history module imports no compiler and no SQL:
+
+- **`Compile.runner`** runs through `Compile.jsTarget`, with `fidelity: 'full'`, and dispatches with `Compile.machine` or `Compile.machineClient` by mode.
+- **`Sql.runner`** runs through `Sql.sqlTarget`, with `fidelity: 'state-only'`, over flat rows. `Sql.toUpdate` is staged per call, so it lowers each step from its input as it goes. It refuses, as `LowerUnsupportedError`, an arm with supplied values (it passes `supplied: {}` today) or with no writes. It reports admitted or refused and the next rows, never a record or which reason refused. It steps inside a transaction it always rolls back, over tables seeded only from the history's start (temporary tables or a scratch schema), and its database client is its own service, `Sql.VerifyClient`, so providing the application's database layer does not satisfy it.
+
+**Foreign operations under `verify` are declared, not found.** A step that calls a foreign operation reruns it. `verify` takes the implementations from its own service (`History.Foreign`), a set the caller provides on purpose (a stub, or the recorded results once stage 2's effects half records them); the application's implementations are never picked up. Without that service an arm with a foreign call is `Unsupported`. A nondeterministic implementation makes a `Recorded` history fail to verify, which is the right answer.
+
+**Where `verify` runs.** `verify` is a build-time and test-time operation. An authority (a server step that decides what is stored) never runs `verify` on a history it did not write; checking a client's sequence on a server is `verifyFrom`, with the server's state and supplied values, and with the SQL runner and foreign operations confined as above.
 
 **The result is two facts, kept apart**: whether the definitions are the ones the history was made with, and whether running them gave what the history says.
 
@@ -190,20 +301,31 @@ interface Prepared<M, R> {
 interface Verification<M> {
   readonly identity:
     | { readonly _tag: 'Pinned' }                       // every pin matches
-    | { readonly _tag: 'Drifted'; readonly arms: ReadonlyArray<{ tag; pinned; running }> }
+    | { readonly _tag: 'Drifted'
+        readonly state: Option<{ pinned; running }>     // the state Schema's interface hash, when it moved
+        readonly arms: ReadonlyArray<{ tag; pinned: Option<Digest>; running: Option<Digest> }> } // running none: removed
+    | { readonly _tag: 'Unhashable'; readonly arms: ReadonlyArray<Tag> }  // an arm with no hash on either side
     | { readonly _tag: 'Unpinned' }                     // an authored history
   readonly run:
-    | { readonly _tag: 'Agreed'; readonly compared: number; readonly skipped: Skipped; readonly reached: Reached }
-    | { readonly _tag: 'Differs'; readonly entry: number; readonly expected; readonly actual }
-    | { readonly _tag: 'Unsupported'; readonly arm; readonly reason }   // the runner cannot lower it
+    | { readonly _tag: 'Agreed'; readonly fidelity: 'full' | 'state-only'; readonly compared: number; readonly reached: Reached }
+    | { readonly _tag: 'Partial'; readonly fidelity; readonly compared: number; readonly skipped: Skipped; readonly reached: Reached }
+    | { readonly _tag: 'Differs'; readonly entry: 'start' | number; readonly fields: ReadonlyArray<Difference> }
+    | { readonly _tag: 'Unsupported'; readonly refusal: LowerUnsupportedError }
     | { readonly _tag: 'Missing'; readonly arm; readonly hash }         // a runner that finds definitions by hash lacks one
-    | { readonly _tag: 'Failed'; readonly entry: number; readonly cause }
+    | { readonly _tag: 'Exceeded'; readonly budget: 'steps' | 'evaluations'; readonly entry: number }
+    | { readonly _tag: 'Failed'; readonly entry: number; readonly reason: RunFailed['_tag'] }
 }
 ```
 
-`Verification` is itself an Effect Schema, so the CLI prints it and a report stores it. Keeping identity apart from the run answers three questions that one verdict would blur. A log loaded onto a new build is `Drifted` on the arm that changed, and its run says whether the change mattered on that log (`Agreed`: the edit kept this behaviour; `Differs` at entry 41: it did not). A mutant (item 65) is `Drifted` by construction, and it is killed exactly when the run `Differs`. A runner that cannot lower a definition answers `Unsupported`, which is not a failure (row 209 D).
+`Verification` is itself an Effect Schema, built with the redacted nodes replaced (§2.6), so the CLI prints it and a report stores it with no secret in it. Keeping identity apart from the run answers three questions that one verdict would blur. A log loaded onto a new build is `Drifted` on the arm that changed (or on the state Schema, or on an arm removed), and its run says whether the change mattered on that log (`Agreed`: the edit kept this behaviour; `Differs` at entry 41: it did not). A mutant (item 65) is `Drifted` by construction, and it is killed exactly when the run `Differs`. A runner that cannot lower a definition answers `Unsupported`, which is not a failure (row 209 D).
 
-`reached` counts the outcomes the run met: admitted, and each refusal reason. It is row 210 C's outcome count, so a suite shows which kinds of outcome it never reached.
+- **`Differs` holds only the compared fields**: for a refusal, §2.3's stored fields on both sides; for an admitted step, each place whose two values differ, with both values; for records, the first record that differs. Never the whole next state, which on a server would hold whatever the runner read.
+- **`Failed` holds a typed reason** (`RunFailed`'s tag), never a driver's message.
+- **`Exceeded`**: `verify` takes a budget (steps and expression evaluations) and stops when it runs out.
+- **`reached`** counts the outcomes the run met: admitted, and each refusal reason. It is row 210 C's outcome count, so a suite shows which kinds of outcome it never reached.
+- **`fidelity`** records what the runner observed, so a `state-only` `Agreed` from the SQL runner is never read as full-outcome evidence (rule 4).
+- **`History.passed(verification)`** is the strict check a CI step uses: true only for `Pinned` or `Unpinned` with `Agreed` at `full` fidelity. `Drifted` with `Agreed` is a fact worth printing and not a pass.
+- **`History.forCaller(verification)`** is the form returned across a trust boundary, and `verifyFrom` returns it: `Drifted` and `Unhashable` name arms by tag only, and `Unsupported` and `Missing` name no hash. Hashes and lowering refusals describe the running build, which an untrusted caller has no need to fingerprint.
 
 **What a passing verification is evidence of**:
 
@@ -214,34 +336,20 @@ interface Verification<M> {
 | `Generated` | the walk's findings stand for this build | the walk's sequence behaves as it did; its coverage is not re-established |
 | `Witness` | the counterexample still breaks the claim: the refutation stands | the counterexample still breaks it on the new build |
 
-## 5. The laws that hold it to the reference
+For a `Claimed` history, `Pinned` means "the hashes written in the file match this build", never "this file was produced by this build" (§5).
 
-Each is a generated test that can fail (rule 24), and each gets a mutation.
+## 7. Making one
 
-1. **Record, then verify.** For generated machines, starts and message sequences, a history recorded from a run verifies against the reference as `Pinned` and `Agreed`, with every entry compared.
-2. **Replay equals stepping.** At every prefix of a recorded history, `replay` gives the state the reference gave (the law `test/observed-values.test.ts` already holds for writes, lifted to histories).
-3. **Round trip.** Encoding then decoding gives an equal history, and the encoded bytes are their own canonical JSON, so the history's hash is stable.
-4. **Runners agree.** For every runner that supports the machine, `verify` gives the reference's result: the same first differing entry, the same reason. This is how a cross-reader fixture holds a runner to the reference.
-5. **A witness fails.** `History.witness` runs the reference and refuses to build a `Witness` whose claim does not fail after its last entry. A counterexample that does not replay is not a witness.
-6. **A generated history is reproduced.** Rerunning the walk with the recorded seed, bounds and assumptions gives the same bytes.
-7. **No implicit adoption.** A type test: `Recorded`, `Generated` and `Witness` are each a compile error where `Authored` is asked.
-
-`verify` itself is not an answering reader: it says whether two runs agree, it does not claim a property. Its own errors (a comparison that ignores a field, a stop one entry late) are held by mutations of a known history: change one written value, one refusal field, one emitted record, and the result must name that entry.
-
-## 6. Making one
-
-**Authoring.** You name each arm by its typed reference, the Schema item 53(a) built for it, and the input is inferred from it, with no cast:
+**Authoring.** You name each arm by its typed reference, `machine.transitions.<Tag>`, and the input and supplied values are inferred from it, with no cast:
 
 **Sketch, not compiled.**
 
 ```ts
-const msg = Machine.messages(Bank).cases
-
 const transfers = History.author(Bank, { a: 10, b: 0 })
-  .send(msg.Transfer, { amount: 5 }, Expect.admitted(({ next }) => Eq.is(next.a, 5)))
-  .send(msg.Transfer, { amount: 20 }, Expect.refused(Why.cases.Guard))
+  .send(Bank.transitions.Transfer, { amount: 5 }, Expect.admitted(({ next }) => Eq.is(next.a, 5)))
+  .send(Bank.transitions.Transfer, { amount: 20 }, Expect.refused(Why.Wire.cases.Guard))
   .done()
-// History.Authored<typeof Bank>
+// History.Trusted<History.Authored<typeof Bank>>
 
 const results = yield* Effect.forEach(
   [History.runner, Compile.runner, Sql.runner],
@@ -249,95 +357,157 @@ const results = yield* Effect.forEach(
 )
 ```
 
-`send` with an arm of another machine, or with an input of the wrong shape, is a type error on that line. `sendRaw(json, expectation)` writes a `Raw` command, for testing what a bad body does.
+`send` with an arm of another machine, or with an input of the wrong shape, is a type error on that line. An arm that declares supplied values takes them as a fourth argument, `{ supplied }`, which TypeScript requires exactly when the arm declares them, as `Machine.dispatch` does. `History.author(Bank, start, { mode: 'client' })` accepts only client arms. `sendRaw({ message, supplied }, expectation)` writes a `Raw` command, for testing what a bad body does.
 
-**Recording.** `History.recording(machine, start)` is an immutable value; `History.record(recording, message, supplied)` steps it through `Machine.stepObserved`, appends the entry, and gives the new recording with the step's result. The application's loop stays the application's. Where `stepObserved` cannot carry a written value (`Unobservable`), or a value cannot be encoded by its Schema, recording answers `Unrecordable` naming the place, and the history so far stands. With every value encoded by its Schema (§2.6), this is left for a place typed `Schema.Unknown` that holds something JSON cannot hold.
+**Recording.** `History.recording(machine, start)` checks the machine once (§2.6's rule for a secret copied to a plain place) and is an immutable value; `History.record(recording, message, supplied)` steps it through `Machine.stepObserved`, appends the entry, and gives the new recording with the step's result. A body that does not decode is appended as `Rejected` (§2.2). The application's loop stays the application's. Where a value cannot be written by its Schema (a place typed `Schema.Unknown` holding something JSON cannot hold, a field named by an unregistered symbol), recording answers `Unrecordable` naming the place, and the history so far stands.
 
-**From the prover.** `History.witness(report, arm)` turns a refuted arm of a `Prove.machine` report into a `Witness`: the start is the arm's `before`, the one entry is the refuting step, and `reached` is false unless item 16's walk found a way to `before`, in which case the walk's path is prepended and `reached` is true (row 69).
+**Leaving the process.** A recorded history holds every field that is not redacted: names, addresses, message bodies. Row 153 accepted that for a page's journal, which leaves the page only by an export the application calls; a history goes further (a test, a bug report, a devtool). So a `Trusted` recorded history is written to its own store with `History.encode`, and leaves for anywhere else only through `History.export(history, policy)`. The policy is an allow-list of places, or `History.export.all` written on purpose; every place outside it is withheld exactly as a redacted one is (the export's Schema treats it as redacted, so the marker, the skipping and the taint tracking are the same machinery). `History.unmarked(machine)` lists the text and number places that are not redacted, for a person to review.
 
-**From the walk.** Item 16's walk writes `Generated` histories, and its shortest path to a bad state is a `Witness` with `reached` true. It writes no format of its own (item 16's sharpening).
+**From the prover.** `History.witness(report, arm)` turns a refuted arm of a `Prove.machine` report into a `Witness`: the start is the arm's `before`, the one entry is the refuting step, and `reached` is false unless item 16's walk found a way to `before`, in which case the walk's path is prepended and `reached` is true (row 69). It runs the reference and refuses to build a witness whose claim does not stand. Two changes in `Prove` come first: its `Replay` and `WitnessReport` (`prove/witness.ts:305-319`, `prove/transition.ts:575-599`) carry `supplied`, which they drop today, and which claim failed (a state Schema or `ensures`); and an arm refuted with no model (`witness: Option.none()`, `prove/machine.ts:155`) makes `History.witness` answer a typed `NoWitness`, not a throw. `History.witness` reads the report by a type-only import, so `/history` never loads the solver.
+
+A witness takes its start from the prover or from item 16's walk from the machine's declared start. Building one from a recorded state is a separate call that takes a `Trusted` recorded history, because the witness then holds that history's data.
+
+**A witness can be an attack recipe.** A witness of an authorization rule, or of a guard over state only the server holds, is a concrete state and message that defeats the rule, and its boundary shows the threshold. Such a witness is a server-side artifact: it is not written to the corpus or into any page bundle. Item 22's policy machines are marked so `History.witness` can say so in its result.
+
+**From the walk.** Item 16's walk writes `Generated` histories, and its shortest path to a bad state is a `Witness` with `reached` true and a `Predicate` claim. It writes no format of its own (item 16's sharpening).
 
 **`Temporal.walk` stays as it is, and gets no constructor into histories** (row 209 F's open question). Its steps are functions, such as "the server answers" or "the socket reconnects", walked in every order an `after` relation allows. Those are events of the host around a machine, not commands of the machine, and a function cannot be stored or replayed by another runner. Sequences of a machine's own commands are item 16's walk, which writes histories. A constructor from machine commands into `Temporal.walk` would be a second way to walk them.
 
-## 7. What a history leaves out, on purpose
+## 8. The laws that hold it to the reference
+
+Each is a generated test that can fail (rule 24), and each gets a mutation.
+
+1. **Record, then verify.** For generated machines (with client, answer and internal arms), starts and message sequences, a history recorded from a run verifies against the reference as `Pinned` and `Agreed`, with every entry compared.
+2. **Replay equals stepping.** At every prefix of a recorded history, `replay` gives the state the reference gave (the law `test/observed-values.test.ts` already holds for writes, lifted to histories).
+3. **Round trip.** Encoding then decoding gives an equal history, and the hash of the encoded value is stable whether the bytes were formatted or not.
+4. **Runners agree.** For every runner that supports the machine, `verify` gives the reference's result on the fields its fidelity reports: the same first differing entry, the same reason. This is how a cross-reader fixture holds a runner to the reference.
+5. **A witness stands.** `History.witness` refuses to build a `Witness` whose claim does not stand at its last entry, for each of the three claims.
+6. **A generated history is reproduced.** Rerunning the walk with the recorded seed and assumptions, and the caller's bounds equal to the recorded ones, gives the same bytes.
+7. **No implicit adoption, no implicit trust.** Type tests: `Recorded`, `Generated` and `Witness` are each a compile error where `Authored` is asked, and a `Claimed` history is a compile error where `replay`, `cut` or `adopt` asks for `Trusted`.
+8. **No secret in any byte.** Over generated Schemas that place a `Redacted` at each position §2.6 lists, and generated machines whose every input field is redacted, no byte of an encoded history (accepted and refused inputs, `Rejected` entries, written values, records), of an encoded `Verification` (including `Differs`) or of a `Witness` contains any secret's text; and encoding the history with a caller's own `Schema.toCodecJson(History.schema(M))` writes the marker too.
+
+`verify` itself is not an answering reader: it says whether two runs agree, it does not claim a property. Its own errors (a comparison that ignores a field, a stop one entry late, a skip that does not taint) are held by mutations of a known history: change one written value, one refusal field, one emitted record, and the result must name that entry.
+
+## 9. What a history leaves out, on purpose
 
 - **Code.** A history names definitions by hash and tag; it never carries a transition. A bundle carries a definition, and the two travel side by side when a host needs both.
-- **The state after each entry.** It is a fold of the writes. A long log is cut into segments instead (§3).
+- **The state after each entry.** It is a fold of the writes. A long log is cut into segments instead (§4).
 - **Derived values, footprints and the reasons inside a guard.** Each is a function of the state and the definition, and has its own reader (item 1's kept values, item 2's footprints, item 50(a)'s explanation).
 - **Effects, timing and order between roots.** A history is one machine's steps in one order. What work was running, when an answer arrived and how two runners schedule it are stage 2's runner contract (row 150's five laws), which reads a history as its state half beside a second part for the effects. A view's observations in a UI test are the same: a second part beside the history (row 209, "Would change it"), not a second history.
-- **A foreign operation's results.** A step that calls a foreign operation reruns it; its implementation is the host's, and a nondeterministic one makes a `Recorded` history fail to verify, which is the right answer.
-- **When and where it was recorded.** No date, no commit and no machine name, as the corpus has none (row 103). The pins say what it was made with.
-- **Prose in comparisons** (§2.3).
+- **A foreign operation's results.** `verify` reruns the call with the implementations the caller declares (§6).
+- **When, where and by whom it was recorded.** No date, no commit, no machine name and no principal, as the corpus has none (row 103). The pins say what it was made with; the store says whose it is (§4).
+- **Prose**, in comparisons and in storage (§2.3).
 
-## 8. How each producer moves
+## 10. How each producer moves
 
 | Producer | Moves to | Stage | When |
 |---|---|---|---|
-| `Machine.stepObserved`, `applyObserved` | the recorder and `replay` | 1 | with item 63's code |
-| `ObservedWrite`'s stored JSON | per-place Schema encoding inside a history (§2.6); in memory unchanged | 1 | with item 63's code |
-| `Why`, `Refusal`, `Segment` | Effect Schemas, their constructors and `$match` kept as the Schema's `cases` and `match` | 1 | with item 63's code; every `Why.Guard(...)` call site changes spelling |
-| `BundleOutcome`'s step outcomes | a projection of `Outcome` to the profile (each write's value in write order, records as tag and field values, refusals as their reason), computed by one function; the corpus builder records a one-entry history and projects it, so the two cannot drift. Expression calls are not steps and keep their shape | 1 | with item 63's code |
-| The corpus | gains one history case under rows 103 and 110, read by the JavaScript runners; a host outside JavaScript reads history cases after row 249's version-3 bundles carry Schemas (W4 C8 and A7) | 1, then after the gate | item 63; then W4 A7 |
+| `Machine.stepObserved`, `applyObserved` | the recorder and `replay`; `stepObserved` admits Schema-codable values when a state Schema is given; `applyObserved` gains a typed failure in place of its throws | 1 | with item 63's code |
+| `ObservedWrite`'s stored JSON | written by the artifact value codec through `ObservedPlan` inside a history (§2.6); in memory unchanged | 1 | with item 63's code, after row 249 point 4 |
+| `Why`, `Refusal`, `Origin`, `Segment` | unchanged; their wire Schemas and converters live in `/history` | 1 | with item 63's code |
+| `BundleOutcome`'s step outcomes | unchanged. A helper projects a one-entry history's outcome, given the start and the declared write targets, into a `BundleOutcome`, so the corpus's step cases (bare transitions, with no-op writes and `outsideProfile` starts) keep their shape | 1 | with item 63's code |
+| The corpus | gains a top-level `histories` field in `safe-int-k3.corpus.json` with one history under row 103, and its golden `metakit/history@1` hash in `golden.ts` under row 110, read by the JavaScript runners; a host outside JavaScript reads history cases after row 249's version-3 bundles carry Schemas (W4 C8 and A7) | 1, then after the gate | item 63; then W4 A7 |
+| `Prove`'s `Replay` and `WitnessReport` | carry `supplied` and the failed claim's kind | 1 | with item 63's code |
 | Item 13's agreement harness | generated histories verified with `Compile.runner` | 1 | after item 16 |
 | Item 14's resume law | `History.cut` | 1 | optional; item 14 is done |
 | Item 16's walk, `Prove.machine` | `Generated` and `Witness` | 1 | item 16's code |
-| Item 46's journal | a chain of `Recorded` segments (§3); its stage-2 fields below | 1 for the segments; 2 for the rest | item 46 |
-| Item 50's devtool | reads a recorded history | 1 for the data | item 50 |
+| Item 46's journal | a chain of `Recorded` segments (§4) in a MAC-checked `History.Store` keyed by principal; its stage-2 fields below | 1 for the segments; 2 for the rest | item 46 |
+| Item 50's devtool | reads a trusted recorded history; shows markers, never values, at redacted places | 1 for the data | item 50 |
 | Item 64's contract, item 65's mutants | an authored history per contract; a mutant killed by `Differs` | 1 | after item 63 |
 | Row 150's runner harness | the state half; the effects half is its own | 2 | W7 |
 | `packages/successor`'s journal | its commits become `Recorded` entries once its machines are MetaKit machines; `dispatchId` and `revision` are stage 2's journal fields | 2 | W7 |
-| Remote's `Scenario` | an authored history whose start is the seeded rows and whose principal is a supplied value, once Entity's writes are transitions; `Forbidden` and `Unauthenticated` are policy outcomes (item 22) that a history then needs a place for | 3 | row 84's first slice |
+| Remote's `Scenario` and `MessageScenario` | authored histories whose start is the seeded rows and whose principal is a supplied value, once Entity's writes are transitions; `Forbidden` and `Unauthenticated` are policy outcomes (item 22) that a history then needs a place for | 3 | row 84's first slice |
 | Sync's journal and upcasts | segments and item 46(f)'s migrations as expressions | 3 | stage 3 |
 
-## 9. What is stage 1, and what waits
+## 11. What is stage 1, and what waits
 
-**Stage 1 (W12 item 63, after this note's design review).** The `History` Schema with its four origins; commands, outcomes and expectations; `Why`, `Refusal` and `Segment` as Schemas; per-place encoding and the redaction marker; the history hash domain; `replay`, `cut` and `verify` with the reference runner, and the compiled and SQL runners in their own modules; the authoring constructor; recording; `History.witness`; the corpus case. Each is a reader or a record of a machine, which is what stage 1 is (`docs/direction.md`, Stage 1), and none names a root, an application or an effect. The public surface is one new entry point, `@doeixd/metakit/history`, admitted under plan §4.3 by the five consumers above.
+**Stage 1 (W12 item 63).** The `History` Schema with its four origins and its header (`mode`, `pins`, `previous`); the three command kinds, outcomes and expectations; the wire Schemas of `Why`, `Origin` and `Segment`; the redaction rewrite of every Schema a history or a verification writes; claimed and trusted histories and `History.Store`; the decoding limits; the history hash domain; `replay`, `cut`, `verify` and `verifyFrom` with the reference runner and `History.fromHost`, and the compiled and SQL runners in their own modules; the authoring constructor; recording, `export` and `unmarked`; `History.witness`; the corpus case. Each is a reader or a record of a machine, which is what stage 1 is (`docs/direction.md`, Stage 1), and none names a root, an application or an effect. The public surface is one new entry point, `@doeixd/metakit/history`, admitted under plan §4.3 by the consumers above. Its closure (`entry-closures.test.ts`) excludes SQL, Drizzle, the solver (`prove*`), `compile*`, `temporal*` and `storeCheck`.
 
-**Stage 2, designed here only as a place to grow (format version 2, not built).** A journal's root name and revision (the stream, item 52(c)); an `Installed` entry, writes decided elsewhere and applied with no guard; a `Pending` entry, a command its authority has not decided; the cause of a command (the user, an answer to named work, an authority); retention policies; the effects half of row 150's harness; a view's observations. Each is an added entry kind or field, which §3's rule lets version 2 add without changing a version-1 history.
+**Before its code.** Item 63's code waits for [#769](https://github.com/doeixd/foldkit-plus/issues/769) (the least failing place), [#770](https://github.com/doeixd/foldkit-plus/issues/770) (a check's identity is a claim), row 249 point 4 (the artifact value codec with its escapes, plus this note's two additions to it: `Arr.keyed`'s `toCodecJson` and the redaction rewrite), and row 248's runner pieces (`LowerUnsupportedError` and `Target.identity` as built); and for a fresh security review of this revision.
 
-## 10. Where this note departs from what was decided
+**Stage 2, designed here only as a place to grow (format version 2, not built).** A journal's root name and revision (the stream, item 52(c)); an `Installed` entry, writes decided elsewhere and applied with no guard; a `Pending` entry, a command its authority has not decided; the cause of a command (the user, an answer to named work, an authority); retention policies; recorded results of foreign operations and the effects half of row 150's harness; a view's observations. Each is an added entry kind or field, which §4's rule lets version 2 add without changing a version-1 history.
 
-- **The command names its arm by the message's tag, not by an index into a table** (row 209 A, item 46(a)). The tag is already the arm's name, is short, and is what the arm's own Schema decodes; an index would be a second name to keep in agreement. The hash is still written once per arm, in `pins`.
-- **No checkpoint entry kind** (item 46(a), (c), (f)). A checkpoint is the start of the next segment, and a segment is a history.
-- **A differing hash is reported, not refused** (item 63's done-when: "refused, naming the definition, where a hash differs"). The result names the drifted arm and still says whether the run agreed, because both answers are wanted: which rule changed, and whether that change mattered. A tool that wants a refusal reads `identity`.
-- **Stored written values are encoded by their Schema** (item 46(g)'s wire). The revival heuristic stays for the in-memory and page paths only.
+## 12. Where this note departs from what was decided
+
+- **The command names its arm by the message's tag, not by an index into a table** (row 209 A, item 46(a)). The tag is already the arm's name, is unique in a machine (`machineMakeStates.ts:470-474`), and is what the arm's own Schema decodes; an index would be a second name to keep in agreement. The hash is still written once per arm, in `pins`.
+- **No checkpoint entry kind** (item 46(a), (c), (f)). A checkpoint is the start of the next segment, and a segment is a history linked to the one before by `previous` and by its start.
+- **A differing hash is reported, not refused** (item 63's done-when: "refused, naming the definition, where a hash differs"). The result names the drifted arm or state Schema and still says whether the run agreed, because both answers are wanted: which rule changed, and whether that change mattered. `History.passed` is the refusal a CI step wants.
+- **Stored written values are written by their Schema through the artifact value codec** (item 46(g)'s wire). The revival heuristic stays for the in-memory and page paths only.
 - **Authored histories are never pinned** (row 209 A put the hash table in every header). Item 64's contract-first histories exist before any hash does.
+- **The redaction marker is `{ "_id": "metakit/Redacted" }`, applied by the Schemas at every depth** (row 168 named `{ _tag: 'Redacted' }`, written by the journal's own walk). Row 168's shape is an ordinary union member's, and a walk is a second encoder a caller can bypass.
+- **A recorded history stores no prose** (row 167's journal kept refusal text for reading).
+- **Every supplied value under `verifyFrom` comes from the receiver** (the security review proposed marking the authority-bearing ones in the supplied Schema). A receiver has every supplied value at hand, and one rule needs no marking an author can forget.
 - **`Temporal.walk` keeps its closure scenarios and gets no constructor** (row 209 F asked which).
 
-## 11. Cost and what it breaks
+## 13. Cost and what it breaks
 
-Nothing published is removed. `Why`, `Refusal` and `Segment` change from `Data.TaggedEnum` and `Data.TaggedError` to Schemas: every construction (`Why.Guard({ answer })`) and match changes spelling across `src` and the tests, mechanically, and `Refused` keeps its `why` and `reason`. `BundleOutcome` becomes a projection with the same JSON, so the corpus file does not change. A new hash domain. A rough size: the Schema and its codecs about 600 lines, `verify`, `replay`, `cut` and the runners about 700, recording and authoring about 400, the laws, type tests and mutations about 1,200.
+Nothing published is removed, and no call site of `Why`, `Refusal`, `Origin` or `Segment` changes: their wire forms are new Schemas in `/history`. `ObservedWrite` and the page fold keep their shapes; `Machine.stepObserved` accepts more values when given a state Schema, and `applyObserved` answers a typed failure where it threw. `Prove`'s `Replay` and `WitnessReport` gain `supplied` and a claim kind. `EvidenceKeyInput` gains a `history` field. `BundleOutcome` and the corpus's existing cases are unchanged; the corpus gains a `histories` field. A new hash domain. A rough size: the Schemas, the wire converters and the redaction rewrite about 900 lines; `verify`, `verifyFrom`, `replay`, `cut`, taint tracking and the three runners about 1,000; recording, export, authoring and the stores about 500; the laws, type tests and mutations about 1,600. The codec additions are counted in row 249 point 4.
 
 ## Proposed decision row
 
-**Question.** What one history is: what a step record holds, how a history is identified and versioned, how it is replayed and checked against a runner, what holds it to the reference, what it leaves out, and how each producer moves onto it (W12 item 63; rows 209 and 210).
+**Question.** What one history is: what a step record holds, how a history is identified, versioned and trusted, how it is replayed and checked against a runner, what holds it to the reference, what it may never carry, and how each producer moves onto it (W12 item 63; rows 209 and 210).
 
-**Arises in.** W12 items 13, 14, 16, 46, 50, 53, 63, 64 and 65; W4 A4, A5 and A7; rows 25, 69, 103, 110, 150, 167, 168, 249, 250 and 251; `semantics.md` §6.
+**Arises in.** W12 items 2, 13, 14, 16, 22, 46, 50, 53, 63, 64, 65 and 66; W4 A4, A5 and A7; rows 25, 69, 103, 110, 150, 153, 167, 168, 184, 192, 248, 249, 250 and 251; `semantics.md` §6; issues #769 and #770.
 
 **Decision.**
 
-1. **One Schema, four origins.** `History.schema(machine)` is an Effect tagged union of `Recorded`, `Authored`, `Generated` and `Witness`, each with `format: 'metakit-history@1'`, a start state encoded by the state Schema, and entries. An entry is a command (`Sent`, a message encoded by its arm's Schema from `Machine.messages`, or `Raw`, JSON handed to the step undecoded; plus supplied values) and either an exact outcome (all but `Authored`) or an expectation (`Authored`: `Exact`, `Admitted` with predicates over `TransitionPostEnv`, or `Refused` with a pattern). Header invariants are predicates over the state.
-2. **Outcomes name every reason of §6.** `Admitted` holds `ObservedWrite`s and records encoded by `Machine.records`; `Refused` holds `Why`. `Why`, `Refusal` and `Segment` become Effect Schemas. Prose fields are carried and never compared; `Unobservable` is not an outcome.
-3. **Pinned when run.** `Recorded`, `Generated` and `Witness` pin the state Schema's interface hash and the executable hash of each arm they send; `Authored` pins nothing. `History.adopt` is the only way from `Recorded` to `Authored`.
-4. **Every value is encoded by the Schema that types it,** a `Schema.Redacted` place by the marker `{ _tag: 'Redacted' }`; decoding checks limits first and finds definitions only in the receiver's machine.
-5. **Identity and versions.** A history's hash is under `metakit/history@1`. A format version only adds; a reader refuses versions it does not name. A long log is a chain of `Recorded` segments, each starting where the last ended; there is no checkpoint entry.
-6. **Two operations.** `replay` folds writes with no rule run; `verify(history, runner)` reruns and stops at the first differing entry. Its result keeps identity (`Pinned`, `Drifted` naming each arm, `Unpinned`) apart from the run (`Agreed` with outcome counts, `Differs`, `Unsupported`, `Missing`, `Failed`). A runner is a value whose `prepare` and `step` return Effects; each reader's runner lives in its own module.
-7. **`Temporal.walk` is unchanged and gets no constructor into histories.**
-8. **Stage 1 is items 1 to 7 in a new entry `@doeixd/metakit/history`.** Roots, revisions, installations, pending commands, causes, retention and the effects and view halves are stage 2's, added as format version 2.
+1. **One Schema, four origins.** `History.schema(machine)` is an Effect tagged union of `Recorded` (with `previous: Option<Digest<'history'>>`), `Authored`, `Generated` and `Witness`, each with `format: 'metakit-history@1'`, `mode: 'host' | 'client'`, a start state and entries, built lazily per named arm. Arms are named in code by `machine.transitions.<Tag>` (client, answer and internal arms alike) and on the wire by tag. An entry's command is `Sent` (every origin), `Raw` (`{ message, supplied? }`, `Authored` only) or `Rejected` (the tag only, `Recorded` only); its result is an exact outcome (all but `Authored`) or an expectation (`Exact`, `Admitted` with predicates over `TransitionPostEnv` and optional record expectations, or `Refused` with a pattern). Header invariants are checked at the start and after every admitted entry; a null or refused predicate fails. Predicates use core operators only.
+2. **Outcomes store compared fields, never prose.** `Admitted` holds `ObservedWrite`s (all seven kinds) and records; `Refused` holds the reason's compared fields from `semantics.md` §6. `Why`, `Refusal`, `Origin` and `Segment` stay unchanged and Schema-free; `/history` owns their wire Schemas and converters (a symbol field by `Symbol.keyFor` or `Unrecordable`). `Unobservable` is not an outcome. A witness's claim is `StateInvariant` (stands on `Invalid`), `Ensures` or `Predicate`.
+3. **Pinned when run.** `Recorded`, `Generated` and `Witness` pin the state Schema's interface hash, each named arm's executable hash (none for an unhashable arm) and the foreign identities those arms call; `Authored` pins nothing. `History.adopt` turns a trusted `Recorded`, `Generated` or `Witness` into `Authored`, and nothing else does.
+4. **One codec, redaction in the Schemas.** Every value is written by its type-side Schema through row 249 point 4's artifact value codec (with `Arr.keyed`'s `toCodecJson` annotation and the lossless escapes) and `ObservedPlan`. Every `Schema.Redacted` node, at any depth, in the Schemas of a history, a `Verification` and a `Witness` is replaced by a codec that writes `{ "_id": "metakit/Redacted" }` and decodes absence, only at a redacted node; `disallowJsonEncode` gets the marker. A recorder never writes `Raw` and stores no prose. Recording refuses an arm that copies a redacted value to a plain place. A written place must be a place of the state Schema, of a fitting kind, with a key of the key Schema. Leaving the process is `History.export` with an allow-list of places; `History.unmarked` lists unmarked places.
+5. **Decoding gives `Claimed`; only the application gives `Trusted`.** Decoding checks bytes and depth, then `format`, then named work limits (entries, rows, predicates, invariants, nodes, strings, segments), then decodes with `onExcessProperty: 'error'` against the receiver's machine. Only the recorder, the authoring constructor, the witness and walk constructors and an application's `History.Store` (the repository's files; item 46's MAC-checked journal) give `Trusted`. `replay`, `cut` and `adopt` take `Trusted` only; an evidence key cites a `Trusted` history or a `Claimed` one after `verifyFrom`.
+6. **Identity, versions and chains.** A history's hash is under `metakit/history@1` over `Hash.canonical` of its wire value. A format version only adds; a reader refuses versions it does not name. A long log is a chain of `Recorded` segments; a chain is refused at the first segment whose `previous` is not the hash of the one before or whose start is not where that one's replay ended. A hash is a name, not a capability: a store keys histories by principal, and a hash published outside it is keyed or covers only trusted, non-personal histories.
+7. **Two operations, and a receiver's form.** `replay` folds writes with no rule run and answers a typed failure for a write that does not fit. `verify(history, runner)` reruns from the history's start with its supplied values, stops at the first differing entry, skips and taints per rows 184 and 192 (a `Trusted` history advances by its recorded writes, a `Claimed` one stops), and takes a budget. `verifyFrom(history, runner, { start, supplied })` takes the receiver's state and every supplied value from the receiver. The result keeps identity (`Pinned`, `Drifted` with the state Schema and each arm, removed arms included, `Unhashable`, `Unpinned`) apart from the run (`Agreed` and `Partial` with fidelity, `Differs` at `'start'` or an entry with compared fields only, `Unsupported` with `LowerUnsupportedError`, `Missing`, `Exceeded`, `Failed` with a typed reason). `History.passed` is the strict check; `History.forCaller` drops hashes across a trust boundary.
+8. **Runners compose with row 248.** A runner has a name, a fidelity (`full` or `state-only`), an optional target identity, and `prepare(machine, arms, mode)` failing with `LowerUnsupportedError`. `History.runner` is the reference; `History.fromHost` lifts a row 248 host; `Compile.runner` runs through `Compile.jsTarget`; `Sql.runner` runs through `Sql.sqlTarget` at `state-only` fidelity over flat rows, refusing arms with supplied values or no writes, inside a rolled-back transaction over scratch tables seeded from the start, with its own `Sql.VerifyClient`. Foreign operations under `verify` come only from a declared `History.Foreign`; without it such an arm is `Unsupported`. An authority never runs `verify` on a history it did not write.
+9. **`Temporal.walk` is unchanged and gets no constructor into histories.**
+10. **Stage 1 is items 1 to 9 in a new entry `@doeixd/metakit/history`**, whose closure excludes SQL, Drizzle, the solver, `compile*`, `temporal*` and `storeCheck`; `History.witness` reads `Prove`'s report by type only, and `Prove`'s `Replay` and `WitnessReport` gain `supplied` and the claim kind. Its code follows #769, #770, row 249 point 4 and row 248's runner pieces. Roots, revisions, installations, pending commands, causes, retention, recorded foreign results and the effects and view halves are stage 2's, added as format version 2.
+
+**What the reviews changed.**
+
+- *The design review* (`6c0342fe7`, verdict Amend): arms by `machine.transitions.<Tag>` over all three arm kinds, with `mode` in the header (was `Machine.messages`, client arms only); `Why`, `Refusal`, `Origin` (which the first draft missed) and `Segment` stay Schema-free with wire Schemas in `/history` (was: become Schemas, changing every call site and loading Schema on every page); a witness's claim is a union that stands on `Invalid` after item 66 (was: the claim fails after the last entry), and `Prove` carries `supplied`; `previous` on `Recorded`; `Drifted` covers the state Schema and removed arms, `Unhashable` is its own tag, and `History.passed` is the strict check; values through row 249's codec and `ObservedPlan` (was: a third codec, and a wrong account of `applyObserved`); `Runner` composes with row 248 (`LowerUnsupportedError`, fidelity, `Target` identity, `History.fromHost`), and `Sql.runner` is `state-only` with its real limits stated; `adopt` takes `Recorded | Generated | Witness`; rows 184 and 192's taint tracking; and the open decisions it listed (supplied values in authoring, `Raw` supplied values, invariants at `'start'`, lazy record Schemas, limits, empty histories and `cut`'s bounds, the corpus's `histories` field, `BundleOutcome` as a projection helper rather than a rewrite, #769 as a prerequisite).
+- *The security review* (`d72ab1aa1`, 4 High, 8 Medium, 3 Low): H1, decoding gives `Claimed` and only `Trusted` histories replay, cut or adopt, `verifyFrom` checks against the receiver's state, and a chain's segments must link by `previous` and by start; H2, a recorder writes `Rejected` and never `Raw`, and no prose is stored; H3, the marker is in the Schemas at every depth, for histories, verifications and witnesses, with the no-byte law, and `disallowJsonEncode` gets the marker; H4, `Sql.runner` in a rolled-back scratch database with its own client, foreign operations declared for `verify`, every supplied value from the receiver under `verifyFrom`, `Differs` with compared fields only and `Failed` with a typed reason. M1, recording refuses a secret copied to a plain place; M2, `Partial` and taint tracking; M3, named work limits, a budget with `Exceeded`, header bounds never acted on, `replay` never throws; M4, core operators only in predicates; M5, the origin is a claim and evidence keys follow trust; M6, hashes are names and stores key by principal (a root id in the segment header is not added: it is stage 2's field, and the start-equals-end link and the store's principal key cover splicing); M7, policy witnesses stay on the server and a witness from a recorded state needs a trusted history; M8, `History.export` and `History.unmarked`. L1, `History.forCaller`; L2, the marker decodes only at a redacted node; L3, a written place must be a place of the state Schema.
 
 **Rejected.**
 - *A table index per command* (row 209 A): a second name for the arm beside its tag.
 - *Pinning authored histories:* a contract's histories precede any hash (item 64).
 - *Refusing a history whose pins differ:* it hides whether the change mattered, which is what a log on a new build and a mutant are run to find out.
 - *Checkpoint entries:* a segment that starts at the checkpoint is the same thing with no new kind.
-- *Keeping `ObservedWrite`'s revival for stored values:* it guesses a shape from the prior state and fails where the place held nothing.
+- *Keeping `ObservedWrite`'s revival for stored values,* and *a history codec of its own:* the first guesses a shape from the prior state; the second is a third value codec beside row 249's and `ObservedWrite`'s.
+- *Turning `Why`, `Refusal`, `Origin` and `Segment` into Schemas in place:* every page would load Schema, every call site would change, and `Refusal`'s private brand would be at risk, for a wire form only `/history` needs.
+- *Redaction as a walk in the history's encoder* (row 168's form): any other route through Effect's codec writes the plain value.
+- *Failing the encode on `disallowJsonEncode`:* the marker carries nothing of the value and keeps recording total.
+- *Storing refusal prose for readable logs:* Effect's parse messages print the value they got.
+- *Marking authority-bearing supplied values in the supplied Schema:* under `verifyFrom` the receiver supplies them all, which needs no marking.
 - *A constructor from machine commands into `Temporal.walk`:* a second walk of the same sequences.
 - *Comparing prose:* rewording a message would move every test.
 
-**Breaks.** Every construction and match of `Why`, `Refusal` and `Segment` changes spelling. `BundleOutcome` is computed from `Outcome` with unchanged JSON. A new entry point and a new hash domain. About 2,900 lines with tests.
+**Breaks.** No call site of `Why`, `Refusal`, `Origin` or `Segment`. `Machine.stepObserved` accepts more values with a state Schema; `applyObserved` answers a typed failure where it threw. `Prove`'s `Replay` and `WitnessReport` gain fields. `EvidenceKeyInput` gains `history`. The corpus gains a `histories` field with its existing cases unchanged. A new entry point and a new hash domain. About 4,000 lines with tests, beside row 249 point 4's codec.
 
-**What would change it.** A journal entry that a test must not carry, or the reverse, that an added field cannot express (row 209's own condition); a runner that cannot report a next state, only writes (then comparison by writes is weighed); per-place encoding costing a recorded step more than the step itself (then a cached codec per place, or the revival kept for recording with Schema decoding on read); W7 finding that a UI test needs observations the state does not determine (then the second part beside the history, as §7 says).
+**What would change it.** A journal entry that a test must not carry, or the reverse, that an added field cannot express (row 209's own condition); a runner that cannot report a next state, only writes (then comparison by writes is weighed); per-place encoding costing a recorded step more than the step itself (then a cached codec per place, or the revival kept for recording with Schema decoding on read); W7 finding that a UI test needs observations the state does not determine (then the second part beside the history, as §9 says); a store that cannot authenticate what it returns (then it gives `Claimed`, and its histories may only be verified).
 
-**Owed.** A design review of this note by the other model family (§9.1 point 6), given the row and the source; a security review of what a history may carry (redacted places, decoding limits, a predicate's allowlist).
+**Owed.** A fresh security review of this revision (`reviews.md`: a review that finds a High is run again after the fixes). #769, #770, row 249 point 4 and row 248's runner pieces before item 63's code. The H3 findings in today's code (appendix) as issues.
 
-**Done when** (item 63's, amended by this row). For a transfer between two accounts, an authored history of an admitted step and one refused for insufficient funds verifies `Agreed` on the reference, the compiled step and the SQL replay with one call each; a recorded history of the same run verifies through the same function as `Pinned` and `Agreed`, and the same recorded history against the rule with its guard edited reports `Drifted` naming `Transfer`; a refuted arm of `Prove.machine` becomes a `Witness` that `verify` reports as still breaking its claim, and `History.witness` refuses a step that does not break it; a history round-trips JSON with stable bytes and hash; a `Recorded` history is a type error where `Authored` is asked, and so are `Generated` and `Witness`; an arm a runner cannot lower reports `Unsupported`, not a failure; a `Raw` body that is not a valid input verifies as refused with `Input`; a redacted input appears in no byte of the encoded history and its entry is reported skipped; `BundleOutcome` is computed from `Outcome` and the corpus file is unchanged; the corpus holds one history under rows 103 and 110; laws 1 to 7 of §5 are generated tests; a mutation spec, including a `verify` that stops one entry late and one that skips a compared field; the changelog entry.
+**Done when** (item 63's, amended by this row). For a transfer between two accounts, an authored history of an admitted step and one refused for insufficient funds verifies `Agreed` on the reference and the compiled step, and on the SQL replay at `state-only` fidelity, with one call each; a recorded history of the same run verifies through the same function as `Pinned` and `Agreed`, and the same recorded history against the rule with its guard edited reports `Drifted` naming `Transfer`; a refuted arm of `Prove.machine`, including one with supplied values and one refuted by the state Schema, becomes a `Witness` that `verify` reports as still standing (the latter through `Invalid`), and `History.witness` refuses a step that does not break its claim; a history round-trips JSON with a stable hash; `Recorded`, `Generated` and `Witness` are type errors where `Authored` is asked, and a decoded history is a type error where `replay` asks for `Trusted`; a `Machine.states` machine with an answer arm records and verifies; an arm a runner cannot lower reports `Unsupported`, not a failure, and `Sql.runner` reports arms with supplied values or no writes as `Unsupported`; a `Raw` body that is not a valid input verifies as refused with `Input`, and a recorder given that body writes a `Rejected` entry; no secret appears in any byte of an encoded history (accepted and refused inputs, `Rejected` entries, every stored field), `Verification` (`Differs` included) or `Witness` (law 8); a history whose every input is redacted verifies as `Partial`, not `Agreed`, and an entry reading a place a skipped entry wrote is skipped too; `verifyFrom` with a start that differs answers `Differs` at `'start'`; a chain with a spliced segment is refused; decoding refuses a write to `__proto__`, a predicate with a foreign call, and a history past each named limit; a one-entry history's outcome projects to `BundleOutcome` and the corpus's existing cases are unchanged; the corpus holds one history under row 103 and its golden hash under row 110; laws 1 to 8 are generated tests; a mutation spec, including a `verify` that stops one entry late, one that skips a compared field and one that does not taint; the changelog entry.
+
+## Appendix: does Effect's codec write a secret anywhere today?
+
+The security review's H3 rests on one fact: Effect's JSON codec for `Schema.Redacted` writes the plain value (`Schema.ts:16869-16881`, `SchemaGetter.transform(Redacted_.value)` unless `disallowJsonEncode`). Probed at `6c0342fe7` with Effect 4.2.0, a struct `{ k: Redacted(String), o: Option(Redacted(String)) }` encodes:
+
+- through `Schema.toCodecJson(Schema.toType(S))`: `{"k":"s3cret-a","o":{"_tag":"Some","value":"s3cret-b"}}`, the plain text at both depths;
+- through `Schema.encodeSync(S)` then `JSON.stringify`: `{"k":"<redacted>","o":{…,"value":"<redacted>"}}`. A plain encode leaves the `Redacted` instance in place, and its `toJSON` (`Redacted.ts:209`) writes `<redacted>`. That leaks nothing, and silently loses the value.
+
+Every place that writes a value of an application's Schema to JSON, checked by reading the source:
+
+| Where | How it writes | A `Schema.Redacted` field becomes |
+|---|---|---|
+| `packages/metakit/src/definitionHash.ts:171-190` (a machine's start in its contract payload), kept by `transitionHash.ts:80-84` and written as text by `toolingManifest.ts:202-204, 271` into `Manifest.definitions[].canonical.contract` | `Schema.toCodecJson(Schema.toType(stateSchema))` | **the plain text.** Probed: `Tooling.manifest` of a machine whose declared start holds `Redacted.make('s3cret-zz')` returns a manifest whose JSON contains `s3cret-zz`, and the public contract hash is taken over it, so the hash confirms a guessed secret |
+| `packages/guard/src/policyMembers.ts:125-127, 193-197` (`Policy.keyOf`) | `Schema.toCodecJson(principal)`, then `JSON.stringify` into a key | the plain text, in a string held in memory as a live-stream key (`remote-server/src/index.ts:1324, 1378`; `fetch.ts:463`); not written to a store or the wire by the code read |
+| `packages/metakit/src/evidenceStore.ts:39-48` (`keep`, `recall`) | `Schema.fromJsonString(Schema.toCodecJson(schema))` | the plain text for a Schema that has one; today its only caller stores compiled SQL (`sqlStoredCompile.ts:164-176`), and `keep` is not exported, so nothing secret is written |
+| `packages/metakit/src/transitionObserve.ts:218` and `transitionObserveDomain.ts:54-115` (item 46(g)'s observed writes) | refused before writing | nothing: the step is `Unobservable` |
+| `packages/sync/src/sync.ts:548-586` (messages, shared state, the replica state) with `indexedDb.ts:194, 204`, and `serverJournal.ts:300-305, 429` | `Schema.encodeSync`, then IndexedDB's structured clone or `JSON.stringify` | `"<redacted>"` or an empty object: no leak, and the value is lost |
+| `packages/durable/src/codec.ts:42-47` with `journal.ts:535-554, 1437, 1629` (Sync's journal store) | `Schema.encodeSync`, then `JSON.stringify` | `"<redacted>"`: no leak, value lost |
+| `packages/remote/src/remote.ts:877`, `outboxStore.ts:326` (the outbox), `persistenceCore.ts:553` (the persisted cache, through `queryIdentity.ts:93`) | `Schema.encodeUnknownEffect`, then `JSON.stringify` or `stableStringify`, which writes own keys only | `"<redacted>"` or `{}`: no leak, value lost |
+| `packages/successor/src/eventSourced.ts:171-172`, `sqlite.ts:27-32` (the successor's journal) | `Schema.encodeSync`, then decoding as `Schema.Json` | refused (a `Redacted` instance is not JSON) |
+| `packages/agent/src/audit.ts:101-160` (the agent audit log) | its own `snapshot` and name-based `redact` | own keys only: no leak |
+
+So one path writes a secret in plain text today: a machine's declared start, through `Tooling.manifest` and the machine's contract hash. It needs a secret in the start itself, which is rare in source but natural for a start built from configuration. The Sync, durable and Remote rows are a different defect: a redacted field in a stored value does not survive the round trip, silently. Both are owed as issues (the row's "Owed").

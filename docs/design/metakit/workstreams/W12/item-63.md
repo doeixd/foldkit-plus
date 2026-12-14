@@ -2,6 +2,8 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 63". The workstream's needs and its closing done-when are in its index.
 
+**Status (2026-12-14, revised).** [`metakit-history-DESIGN.md`](../../../metakit-history-DESIGN.md) revised after its [design review](../../probes/history-design-review-2026-12-14.md) (`6c0342fe7`) and [security review](../../probes/history-security-review-2026-12-14.md) (`d72ab1aa1`), both adopted; its proposed decision row lists what each changed. A fresh security review is owed, since the first found Highs. Code waits for it and for #769, #770, row 249 point 4 and row 248's runner pieces. The note's appendix finds one path that writes a secret in plain text today (a machine's declared start, through `Tooling.manifest`), owed as an issue. No code.
+
 **Status (2026-12-14).** Design note written: [`metakit-history-DESIGN.md`](../../../metakit-history-DESIGN.md), ending in a proposed decision row (not yet numbered) and an amended done-when. Its design review by the other model family (§9.1, point 6) and the security review of what a history may carry are owed before any code. No code.
 
 **Status (2026-12-11).** Not started. Added from `#750` by row 209 ([the review](../../probes/fable-rfc-751-750-2026-12-11.md)). Read: four step-sequence formats are queued (item 16's traces, item 46's journal, the corpus's vectors, the harness that holds three runners equal under row 150) and no decision made them one; `Machine.stepObserved` and `applyObserved` exist and become the recorder and the fold.
