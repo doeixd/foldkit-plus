@@ -14,6 +14,7 @@ import { rootHashes } from './artifactCalls.js'
 import type { EncodeError } from './artifactSchema.js'
 import { domains, type Digest, type Hashable, Unhashable } from './hash.js'
 import * as Node from './node.js'
+import { redactedJson } from './redactedJson.js'
 import { interfaceOfAst } from './schemaInterface.js'
 import {
   hashed,
@@ -167,17 +168,17 @@ export const operationHashes = (op: {
     return { executable, contract: contract.hash }
   })
 
-/** The start a machine's contract holds: its JSON form, encoded from the decoded side. */
+/**
+ * The start a machine's contract holds: its JSON form, encoded from the
+ * decoded side, with every redacted value written as the marker, so neither
+ * the manifest nor the hash holds a secret, and the hash cannot confirm a
+ * guessed one.
+ */
 const startPayload = (machine: MachineDefinition): Effect.Effect<Hashable, Unhashable> =>
   Option.match(machine.start, {
     onNone: () => Effect.succeed(null),
-    onSome: start => {
-      // cast: a machine's state Schema is typed with unknown services; its type side, which `toType` keeps, runs no transformation that could need one.
-      const json = Schema.toCodecJson(Schema.toType(machine.stateSchema)) as Schema.Codec<
-        unknown,
-        Hashable
-      >
-      return Result.match(Schema.encodeUnknownResult(json)(start), {
+    onSome: start =>
+      Result.match(Schema.encodeUnknownResult(redactedJson(machine.stateSchema))(start), {
         onFailure: error =>
           Effect.fail(
             new Unhashable({
@@ -187,8 +188,7 @@ const startPayload = (machine: MachineDefinition): Effect.Effect<Hashable, Unhas
           ),
         // Canonical JSON refuses, as `'leaf'`, what the encoding leaves that is not JSON.
         onSuccess: encoded => Effect.succeed(encoded),
-      })
-    },
+      }),
   })
 
 /** A machine's arms, sorted by tag. */
