@@ -1064,6 +1064,7 @@ const wholeChecking = [
   'stateCopyDecimal',
   'stateCopyForms',
   'stateCopyNodes',
+  'stateCopyStop',
   'stepCheck',
   'storedPlace',
   'wholeCheck',
@@ -1086,17 +1087,20 @@ const loweredChecking = [
   'loweredWrittenTable',
   'platform',
   'stateCopy',
+  'stateCopyStop',
 ]
 
 const uses: Record<string, Use> = {
   path: {
     source: `import * as Path from '@doeixd/metakit/path'
 console.log(Path.of().segments)`,
-    modules: ['nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'plain'],
+    // 2026-12-13, row 244: `Path.format` lives in `pathStore`.
+    modules: ['nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'pathStore', 'plain'],
     // 18,336 / 26,779 on 2026-12-07, plus 2%: expr3 `nodeKey`/`path` (`76a8ee9bb`).
     // 18,907 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     // 27,605 in esbuild on 2026-12-11, plus 2%: the fold record `Node.key` reads (expression soundness round 4 H1, #756); it lives beside `unknownFold`, which the key runs, so no page that keys a node drops it.
-    ceilings: { rolldown: 19_300, esbuild: 28_160 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 19,573 in Rolldown, plus 1%.
+    ceilings: { rolldown: 19_800, esbuild: 28_160 },
   },
   literal: {
     source: `import * as Expr from '@doeixd/metakit/expr'
@@ -1171,6 +1175,7 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'path',
       'pathRoot',
       'pathSchema',
+      'pathSchemaLists',
       'pathSegments',
       'pathStore',
       'plain',
@@ -1210,7 +1215,8 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 146,398 / 418,313, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 148,526 / 425,284, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 151,873 in Rolldown, plus 1%.
-    ceilings: { rolldown: 153_400, esbuild: 429_550 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 155,443 in Rolldown / 432,428 in esbuild, plus 1%.
+    ceilings: { rolldown: 157_000, esbuild: 436_800 },
   },
   counter: {
     source: `import { Schema } from 'effect'
@@ -1244,6 +1250,7 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       'path',
       'pathRoot',
       'pathSchema',
+      'pathSchemaLists',
       'pathSegments',
       'pathStore',
       'plain',
@@ -1280,7 +1287,8 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 145,249 / 417,093, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 147,377 / 424,064, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 150,724 in Rolldown, plus 1%.
-    ceilings: { rolldown: 152_250, esbuild: 428_350 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 154,294 in Rolldown / 431,200 in esbuild, plus 1%.
+    ceilings: { rolldown: 155_850, esbuild: 435_550 },
   },
   cart: {
     source: `import { Schema } from 'effect'
@@ -1330,6 +1338,7 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'path',
       'pathRoot',
       'pathSchema',
+      'pathSchemaLists',
       'pathSegments',
       'pathStore',
       'plain',
@@ -1363,7 +1372,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 160,448 / 430,666, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 162,460 / 437,637, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 165,810 in Rolldown, plus 1%.
-    ceilings: { rolldown: 167_500, esbuild: 442_050 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 169,428 in Rolldown / 444,928 in esbuild, plus 1%.
+    ceilings: { rolldown: 171_150, esbuild: 449_400 },
   },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
   // will hand it, so the page holds the step's own code and none of the building.
@@ -1379,7 +1389,6 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'ops/eval',
       'ops/foreignCall',
       'ops/format',
-      'path',
       'pathStore',
       'plain',
       'transitionRun',
@@ -1404,7 +1413,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     // (`storedPath`), `admission` and `whyOf`. The `Written` stage itself is built by assembly
     // (`writtenStage`), so this page does not carry it.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 33,530 / 41,887, plus 1%.
-    ceilings: { rolldown: 33_900, esbuild: 42_350 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 35,722 in Rolldown / 44,218 in esbuild, plus 1%.
+    ceilings: { rolldown: 36_100, esbuild: 44_700 },
   },
   // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
   // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
@@ -1521,7 +1531,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 19,071 / 19,385, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 20,802 / 21,130, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 22,009 / 22,360, plus 1%.
-    ceilings: { rolldown: 22_250, esbuild: 22_600 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 22,944 in Rolldown / 23,344 in esbuild, plus 1%.
+    ceilings: { rolldown: 23_200, esbuild: 23_600 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1538,7 +1549,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 21,255 / 21,627, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 22,990 / 23,372, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 24,200 / 24,610, plus 1%.
-    ceilings: { rolldown: 24_450, esbuild: 24_900 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 25,175 in Rolldown / 25,635 in esbuild, plus 1%.
+    ceilings: { rolldown: 25_450, esbuild: 25_900 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1569,7 +1581,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 32,647 / 33,121, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 34,391 / 34,870, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 35,676 / 36,193, plus 1%.
-    ceilings: { rolldown: 36_050, esbuild: 36_600 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 37,618 in Rolldown / 38,187 in esbuild, plus 1%.
+    ceilings: { rolldown: 38_000, esbuild: 38_600 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1587,7 +1600,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 20,287 / 20,637, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 22,022 / 22,381, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 23,231 / 23,620, plus 1%.
-    ceilings: { rolldown: 23_500, esbuild: 23_900 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 24,205 in Rolldown / 24,638 in esbuild, plus 1%.
+    ceilings: { rolldown: 24_450, esbuild: 24_900 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -1641,6 +1655,7 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'path',
       'pathRoot',
       'pathSchema',
+      'pathSchemaLists',
       'pathSegments',
       'pathStore',
       'plain',
@@ -1685,7 +1700,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 169,528 / 439,619, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 171,658 / 446,621, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 175,006 in Rolldown, plus 1%.
-    ceilings: { rolldown: 176_800, esbuild: 451_100 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 178,917 in Rolldown / 454,286 in esbuild, plus 1%.
+    ceilings: { rolldown: 180_750, esbuild: 458_850 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -1715,6 +1731,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'keyedCopy',
       'keyedIndex',
       'keyedList',
+      'keyedParse',
       'keyedPin',
       'keyedTable',
       'keyedTree',
@@ -1740,6 +1757,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'path',
       'pathRoot',
       'pathSchema',
+      'pathSchemaLists',
       'pathSegments',
       'pathStore',
       'plain',
@@ -1781,7 +1799,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 186,557 in Rolldown, plus 1%.
     // 2026-12-13, row 242: as the cold step; measured 511,513 in esbuild, plus 1% (Rolldown within its ceiling).
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 190,104 in Rolldown, plus 1%.
-    ceilings: { rolldown: 192_050, esbuild: 516_650 },
+    // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 194,754 in Rolldown / 518,790 in esbuild, plus 1%.
+    ceilings: { rolldown: 196_750, esbuild: 524_000 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.
@@ -1853,6 +1872,7 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'path',
       'pathRoot',
       'pathSchema',
+      'pathSchemaLists',
       'pathStore',
       'plain',
       'schemaAdmits',
@@ -2061,7 +2081,7 @@ test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))
     // The runtime is the `lowered*` modules, the keyed table they hold a keyed list in, `stateCopy` and `platform`.
     expect(
       kept.modules.filter(
-        module => !/^(lowered\w*|keyedIndex|keyedTable|keyedTree|stateCopy|platform)$/.test(module),
+        module => !/^(lowered\w*|keyedIndex|keyedTable|keyedTree|stateCopy|stateCopyStop|platform)$/.test(module),
       ),
     ).toEqual([])
   },
@@ -2138,6 +2158,7 @@ test.each(bundlers)(
       'keyedCopy',
       'keyedIndex',
       'keyedList',
+      'keyedParse',
       'keyedPin',
       'keyedTable',
       'keyedTree',
