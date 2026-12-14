@@ -2,6 +2,11 @@
 
 Read before writing a file through a script, chaining commands with && or a pipe, or formatting.
 
+## Background commands
+
+- **A background command that never ends keeps its agent open for hours.**
+  On 2026-12-13/14 five finished subagents stayed "waiting on their own background work". Four had run `python - <<'EOF'` (on this machine `python` is the Windows Store stub, which waits forever on stdin). One had run `until grep -q … <another agent's output file>; do sleep 20; done` for a line that never came. Do not run `python`/`python3` here. Never loop on a file another agent writes. Give every background command an end it reaches by itself; to wait on CI, loop on `gh run view <id> --json status` until `completed`. Before reporting, make sure none of your background commands is still running. To find a hung one, read the `eval '…'` part of each `bash.exe` CommandLine (`Get-CimInstance Win32_Process -Filter "Name='bash.exe'"`) and end it with `taskkill /PID <root> /T /F`.
+
 ## Writing source through scripts
 
 Write source with the Edit or Write tool, never a heredoc, `sed` or Python. After any write that holds escapes, `grep -F` the literal and check bytes (`cat -A`, `repr`). Variants that bit:
