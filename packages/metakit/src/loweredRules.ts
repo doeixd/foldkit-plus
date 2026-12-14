@@ -110,13 +110,13 @@ export const listPlaces = <C>(
   length: number,
 ): {
   readonly end: number
-  readonly at: (index: number) => { readonly check: C; readonly optional: boolean }
+  readonly placeAt: (index: number) => { readonly check: C; readonly optional: boolean }
 } => {
   const tail = max(0, rest.length - 1)
   const tailFrom = max(elements.length, length - tail)
   return {
     end: rest.length === 0 ? elements.length : max(length, elements.length + tail),
-    at: index =>
+    placeAt: index =>
       index < elements.length
         ? elements[index]!
         : { check: rest[index >= tailFrom ? index - tailFrom + 1 : 0]!, optional: false },

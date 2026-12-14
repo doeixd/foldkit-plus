@@ -124,22 +124,5 @@ export default [
     ],
     tests: cases,
   },
-  // The guard reads the modules' source from disk, which a mutation (applied in memory to loaded
-  // modules) never changes: its own rules are mutated instead.
-  {
-    name: 'the source guard lets a module-level collection through',
-    edits: [{ file: './support/builtinGuard.ts', find: '    atLoad: true,\n', replace: '' }],
-    tests: ['packages/metakit/test/check-builtins.test.ts'],
-  },
-  {
-    name: 'the source guard lets for…of through',
-    edits: [
-      {
-        file: './support/builtinGuard.ts',
-        find: 'pattern: /\\bfor \\((const|let|var) [^;]* of /,',
-        replace: 'pattern: /\\bfor \\((const|let|var) [^;]* off /,',
-      },
-    ],
-    tests: ['packages/metakit/test/check-builtins.test.ts'],
-  },
+  // The guard's own rules are mutated in `check-builtins.mutations.ts`.
 ]

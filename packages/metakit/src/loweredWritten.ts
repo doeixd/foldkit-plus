@@ -125,7 +125,7 @@ const issueAt = (check: PortableCheck, value: unknown): Found => {
       const { rows, table } = list
       const places = listPlaces(check.elements, check.rest, rows.length)
       for (let at = 0; at < places.end; at++) {
-        const place = places.at(at)
+        const place = places.placeAt(at)
         if (at >= rows.length) {
           if (place.optional) continue
           return [index(at)]
@@ -198,7 +198,7 @@ const formAt = (check: PortableCheck, value: unknown): Found => {
       for (let at = 0; at < rows.length; at++) {
         const segment = itemSegment(check, rows, at)
         if (check.keyed === undefined && !isDataField(rows, `${at}`)) return [segment]
-        const found = formAt(places.at(at).check, rows[at])
+        const found = formAt(places.placeAt(at).check, rows[at])
         if (found !== undefined) return below(segment, found)
       }
       return undefined
@@ -352,7 +352,7 @@ const listPasses = (
     const item = value[at]
     if (prior !== undefined && isScalar(item) && same(prior[at], item)) continue
     const before = prior === undefined ? oursAt(known ?? earlier, `${at}`) : prior[at]
-    if (!passes(places.at(at).check, before, item)) return false
+    if (!passes(places.placeAt(at).check, before, item)) return false
   }
   return true
 }

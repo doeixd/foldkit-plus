@@ -6,13 +6,13 @@
  * list. It imports only the platform's functions captured at load.
  */
 import type { KeyedTable } from './keyedTable.js'
-import { facts, marks } from './platform.js'
+import { facts, hasOwn, marks } from './platform.js'
 
 export const TableId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/metakit/KeyedTable') // global, at load: a table made by one copy of the package is read by another only through this shared key
 
 /** Whether `value` is a keyed table, of this copy of the package or another. */
 export const isTable = (value: unknown): value is KeyedTable =>
-  typeof value === 'object' && value !== null && TableId in value
+  typeof value === 'object' && value !== null && hasOwn(value, TableId)
 
 /**
  * How a check reads a table this copy of the package made: by the table

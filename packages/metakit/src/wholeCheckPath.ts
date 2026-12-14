@@ -86,6 +86,7 @@ const stepInto = (ast: SchemaAST.AST, value: unknown, key: PropertyKey): Option.
     return Option.flatMap(keyedListOf(ast), ({ field, list }) => {
       const index = indexOf(key)
       if (!isHeldList(value) || index === undefined) return Option.none()
+      // frozen method: a held list's own reading of a row
       return Option.flatMap(value.at(index), row =>
         Option.map(positionAst(list, index, value.size), rowAst => ({
           segment: Segment.Key({ key: keyOfRow(row, field) }),

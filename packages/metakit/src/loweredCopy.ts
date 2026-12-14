@@ -113,9 +113,11 @@ const field = (name: string | symbol): Segment => ({ _tag: 'Field', name })
 const key = (at: unknown): Segment => ({ _tag: 'Key', key: at })
 
 /** Whether `value` carries the type id Effect's `Redacted.isRedacted` tests. */
+// reads the chain: Effect's type id sits on its prototype, as `Redacted.isRedacted` reads it
 const isRedacted = (value: object): boolean => '~effect/Redacted' in value
 
 /** Whether `value` carries the type id Effect's `Option.isOption` tests. */
+// reads the chain: Effect's type id sits on its prototype, as `Option.isOption` reads it
 const isEffectOption = (value: object): boolean => '~effect/Option' in value
 
 /** What a `Some` holds, where its only own property is its data `value`, as the Effect side reads one. */
@@ -164,7 +166,7 @@ const loweredGuide: Guide<Checks, Segment> = {
     flat(
       map(
         filter(lists(checks, false), list => at < list.elements.length || list.rest.length > 0),
-        list => listPlaces(list.elements, list.rest, length).at(at).check,
+        list => listPlaces(list.elements, list.rest, length).placeAt(at).check,
       ),
     ),
   element: checks => flat(map(checks, check => partsOf(check).element)),
@@ -254,6 +256,7 @@ const sinceCopy = (
     const read =
       table.structured === undefined ? rowKey(part, table.keyField) : table.structured.rowKey(part)
     if (read !== stored) return undefined
+    // frozen method: a table reader is frozen, and the table module's own
     const replaced = part === row ? out : reader.replace(out, stored, part)
     if (replaced === undefined) return undefined
     out = replaced

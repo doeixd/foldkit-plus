@@ -1,47 +1,72 @@
 /**
- * Row 243 (H-4): the copy a check makes and the checks that read it call no
- * platform function a caller can replace while a step runs. A proxy's trap
- * runs while a state is read; whatever built-in it swaps (an array method,
- * an iterator, `Object.getPrototypeOf`) must not be one these modules call
- * afterwards. They read arrays by index and call built-ins only through the
- * functions `platform.ts` captured when MetaKit loaded (the rules:
- * `support/builtinGuard.ts`).
+ * Rows 243 and 244 (H-4, L-1): no module a step runs calls a platform
+ * function a caller can replace while the step runs. A proxy's trap runs
+ * while a state is read; whatever built-in it swaps (an array method, an
+ * iterator, `Object.getPrototypeOf`, a class's `Symbol.hasInstance`) must
+ * not be one a step calls afterwards. The modules read arrays by index and
+ * call built-ins only through the functions `platform.ts` captured when
+ * MetaKit loaded (the rules: `support/builtinGuard.ts`).
+ *
+ * The guarded modules are found, not listed: every `src` module a step's
+ * entry imports for its values, transitively. A module that a step never
+ * calls into is an exception, with why.
  */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { offences } from './support/builtinGuard.js'
+import { type Allowed, allowance, closureOf, offences } from './support/builtinGuard.js'
 
-const guarded = [
-  'stateCopy.ts',
-  'stateCopyForms.ts',
-  'stateCopyDecimal.ts',
-  'stateCopyNodes.ts',
-  'stepCheck.ts',
-  'writtenStage.ts',
-  'wholeCheck.ts',
-  'wholeCheckForms.ts',
-  'wholeCheckPath.ts',
-  'loweredWritten.ts',
-  'loweredWrittenTable.ts',
-  'loweredCopy.ts',
-  'loweredRules.ts',
-  'loweredTable.ts',
-  'loweredPlaces.ts',
-  'keyedCopy.ts',
-  'platform.ts',
-]
+/** Where a step starts: each module a step calls first, with how it gets there. */
+const entries: Readonly<Record<string, string>> = {
+  'transitionStep.ts':
+    "`Transition.step`'s stages: the input, the guard, the writes, the `Written` stage",
+  'writtenStage.ts': 'the `Written` stage',
+  'stepCheck.ts': 'the check the `Written` stage runs of each owed place',
+  'wholeCheck.ts': 'the oracle, and the whole check of the input and supplied values',
+  'stateCopy.ts': 'the copy every check makes',
+  'keyedCopy.ts': "the copy of a keyed list, which the list's module registers",
+  'loweredWritten.ts': "the lowered step's check",
+  'loweredWrittenTable.ts': "the lowered check's reading of a keyed table",
+  'keyedParse.ts': "the parse a keyed list's declaration runs, in the oracle's and a step's parse",
+  'keyedList.ts':
+    'registers the copy of a keyed list (`kindCopiers`), and holds the methods a write and the copy call and the parse its declaration runs',
+}
 
-const source = (file: string): ReadonlyArray<string> =>
-  readFileSync(fileURLToPath(new URL(`../src/${file}`, import.meta.url)), 'utf8').split('\n')
+/** A module the closure reaches that no step calls into, and why. */
+const exceptions: Readonly<Record<string, string>> = {
+  'keyedPin.ts':
+    "only `Keyed.pinOf` calls it, which evaluation asks to find a fold's row; no copy, check or write does",
+}
 
-describe('the copy and the checks call only built-ins captured at load', () => {
+const source = (file: string): string =>
+  readFileSync(fileURLToPath(new URL(`../src/${file}`, import.meta.url)), 'utf8')
+
+/** Every module reached from the entries, but past an exception. */
+const guarded = closureOf(Object.keys(entries), Object.keys(exceptions), source)
+
+const allowedIn = allowance(guarded, source)
+
+describe('the modules a step runs call only built-ins captured at load', () => {
   it.each(guarded)('%s', file => {
-    expect(offences(source(file))).toEqual([])
+    expect(offences(source(file), allowedIn(file))).toEqual([])
+  })
+
+  it('the closure holds every entry and the keyed table under it, and no exception', () => {
+    expect(guarded).toEqual(
+      expect.arrayContaining([
+        ...Object.keys(entries),
+        'keyedTable.ts',
+        'keyedTree.ts',
+        'keyedIndex.ts',
+        'nodeOps.ts',
+        'platform.ts',
+      ]),
+    )
+    for (const file of Object.keys(exceptions)) expect(guarded).not.toContain(file)
   })
 
   it('the guard finds each forbidden form, and passes what runs at load', () => {
-    const found = (line: string) => offences([line]).length
+    const found = (line: string, allowed?: Allowed) => offences(line, allowed).length
     expect(
       [
         'const a = keys.find(x => x)',
@@ -51,18 +76,41 @@ describe('the copy and the checks call only built-ins captured at load', () => {
         '  xs.forEach(([a, b]) => a)',
         '  Object.getPrototypeOf(x)',
         '  String(x)',
-        '  x instanceof Set',
+        '  x instanceof Refusal',
         'const plans = new WeakMap<object, number>()',
         'const each = (x: object) => Object.getPrototypeOf(x)',
-      ].map(found),
-    ).toEqual([1, 1, 1, 1, 2, 1, 1, 1, 1, 1])
+        "  'value' in descriptor",
+        '  for (const key in row) {}',
+        '  f.call(x, 1)',
+        '  pattern.test(text)',
+        '  list.at(-1)',
+        '  check?.(value)',
+        '  known.get(key)',
+        '  Refusal.from(x)',
+        '  text.charCodeAt(at)',
+        '  xs.map(f) // the names a host gives',
+      ].map(line => found(line)),
+      // A global's static counts twice: a capital receiver, and a global namespace.
+    ).toEqual([1, 1, 1, 1, 2, 2, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+    const allowed: Allowed = {
+      receivers: new Set(['Option', 'Segment']),
+      records: new Set(['known']),
+    }
     expect(
       [
         'Option.map(x, f)',
         'const next = Object.getPrototypeOf(new Set().values()).next',
         'export const apply = Reflect.apply',
         'const names = keys.map(f) // at load: the names a host gives',
-      ].map(found),
-    ).toEqual([0, 0, 0, 0])
+        '  known.get(key)',
+        '  Segment.Key({ key })',
+        '  const out = { ...base, [key]: child }',
+        '  if (#rows in node) return',
+        '  type Each = { [K in keyof T]: T[K] }',
+        "  fail('a value held in a list')",
+        '  const text = `${at.size} in ${where}`',
+        '  out.replace(key, row) // frozen method: Keyed.prototype is frozen',
+      ].map(line => found(line, allowed)),
+    ).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
   })
 })
