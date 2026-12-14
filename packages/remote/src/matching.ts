@@ -39,7 +39,7 @@ import {
 } from 'foldkit-entity'
 import { holderOf, type StoreHolder } from './held.js'
 import type { QueryDescriptor } from './query.js'
-import type { EntityKey, EntityStore } from './store.js'
+import entityKeyPrefix, { type EntityKey, type EntityStore } from './store.js'
 import type { WholeLists } from './whole.js'
 
 /**
@@ -165,11 +165,10 @@ const matchingEncoded = <Name extends string, Input>(
     )
   }
 
-  const entity = body.entity.name
-  const prefix = `${entity}:`
+  const prefix = entityKeyPrefix(body.entity.name)
   const needed = decidableOn(body)
 
-  const candidates = options.among ?? Object.keys(store).filter(key => key.startsWith(prefix))
+  const candidates = options.among ?? Object.keys(store)
 
   const rows: Array<Row & { readonly __key: EntityKey }> = []
   const skipped: EntityKey[] = []

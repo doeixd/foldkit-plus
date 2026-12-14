@@ -17,7 +17,12 @@ import {
   type OneRelation,
   type Pinned,
 } from 'foldkit-entity'
-import { entityKey, type EntityEntry, type EntityKey, type EntityStore } from './store.js'
+import entityKeyPrefix, {
+  entityKey,
+  type EntityEntry,
+  type EntityKey,
+  type EntityStore,
+} from './store.js'
 import type { WholeList, WholeLists } from './whole.js'
 
 /** One row's values: the store's, or the row a write leaves, which holds what it sets besides. */
@@ -68,7 +73,7 @@ export const holderOf = (store: EntityStore, whole: WholeLists = noWholeLists): 
     const indexed = pointers.get(relation)
     if (indexed !== undefined) return indexed
     const byTarget = new Map<string, Array<HeldRow>>()
-    const prefix = `${relation.owner.name}:`
+    const prefix = entityKeyPrefix(relation.owner.name)
     for (const [key, entry] of Object.entries(store)) {
       if (!key.startsWith(prefix) || entry.tombstone || !entry.present.has(relation.key)) continue
       if (entry.stale.has(relation.key)) continue
@@ -157,7 +162,7 @@ export const holderOf = (store: EntityStore, whole: WholeLists = noWholeLists): 
           Option.map(entry => rowOf(entity.identity, entityKey(entity.name, String(id)), entry)),
         ),
       rows: entity => {
-        const prefix = `${entity.name}:`
+        const prefix = entityKeyPrefix(entity.name)
         return Object.entries(store).flatMap(([key, entry]) =>
           key.startsWith(prefix) && !entry.tombstone ? [rowOf(entity.identity, key, entry)] : [],
         )

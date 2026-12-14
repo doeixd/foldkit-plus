@@ -9,10 +9,17 @@
 import { Option } from 'effect'
 import { sameData } from './data.js'
 import { own, put } from './record.js'
-import { RELATION_ALIAS } from './relation.js'
 import { editing, stepped } from './storeSteps.js'
 
 export type EntityKey = string
+
+/** Separates a relation field from its page window in the store. */
+export const RELATION_ALIAS = '@'
+
+export interface RefParts {
+  readonly entity: string
+  readonly id: string
+}
 
 export interface EntityEntry {
   readonly values: Readonly<Record<string, unknown>>
@@ -85,10 +92,27 @@ export type EntityStore = Readonly<Record<EntityKey, EntityEntry>>
  * separator and two entities cannot share a key (#454); a name without one
  * leaves the key as it was.
  */
-export const entityKey = (entity: string, id: string): EntityKey =>
+const entityKeyPrefix = (entity: string): string =>
   entity.includes('%') || entity.includes(':')
-    ? `${entity.replaceAll('%', '%25').replaceAll(':', '%3A')}:${id}`
-    : `${entity}:${id}`
+    ? `${entity.replaceAll('%', '%25').replaceAll(':', '%3A')}:`
+    : `${entity}:`
+
+// Keep the scan helper internal to Remote's modules (the root re-exports all named exports).
+export default entityKeyPrefix
+
+/** The store key and wire ref for one row. Only the entity is escaped. */
+export const entityKey = (entity: string, id: string): EntityKey => entityKeyPrefix(entity) + id
+
+/** Split at the first colon, undoing escapes in reverse order so a literal %3A survives. */
+export const refParts = (encoded: EntityKey): RefParts => {
+  const separator = encoded.indexOf(':')
+  if (separator === -1) return { entity: encoded, id: '' }
+  const name = encoded.slice(0, separator)
+  return {
+    entity: name.includes('%') ? name.replaceAll('%3A', ':').replaceAll('%25', '%') : name,
+    id: encoded.slice(separator + 1),
+  }
+}
 
 const emptyEntry: EntityEntry = {
   values: {},

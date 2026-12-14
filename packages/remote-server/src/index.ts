@@ -1303,7 +1303,7 @@ const viewerKeyOf = (viewer: Option.Option<EntityRef> | undefined): string =>
     ? 'unset'
     : Option.match(viewer, {
         onNone: () => 'visitor',
-        onSome: ref => `as ${ref.entity}:${ref.id}`,
+        onSome: ref => `as ${entityKey(ref.entity, ref.id)}`,
       })
 
 const liveHub = <P, R>(

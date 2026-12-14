@@ -14,6 +14,7 @@ const Post = Entity.make(
 )
 
 interface Reader {
+  readonly entity: string
   readonly id: string
   readonly role: string
 }
@@ -57,20 +58,22 @@ const sent = (perViewer: ReadonlyArray<string>, readers: ReadonlyArray<Reader>) 
               requirements: [{ entity: 'Post', id: 'p1', fields: ['title', 'liked'] }],
               after: 0,
               principal: reader,
-              viewer: Option.some({ entity: 'User', id: reader.id }),
+              viewer: Option.some({ entity: reader.entity, id: reader.id }),
             })
             .pipe(Stream.take(1), Stream.runCollect),
         ),
       )
-      for (let turn = 0; turn < 100; turn++) yield* Effect.yieldNow
+      for (let turn = 0; turn < 100 && (yield* hub.size) < readers.length; turn++)
+        yield* Effect.yieldNow
+      expect(yield* hub.size).toBe(readers.length)
       yield* hub.changed({ entity: 'Post', id: 'p1' }, ['title', 'liked'])
       return yield* Effect.forEach(fibers, Fiber.join)
     }),
   )
 }
 
-const ada = { id: 'ada', role: 'member' }
-const bob = { id: 'bob', role: 'member' }
+const ada = { entity: 'User', id: 'ada', role: 'member' }
+const bob = { entity: 'User', id: 'bob', role: 'member' }
 
 describe('a live hub keyed coarser than its readers', () => {
   it('reads a member answered per viewer once for each viewer', async () => {
@@ -79,6 +82,18 @@ describe('a live hub keyed coarser than its readers', () => {
       [{ _tag: 'EntityPatched', values: { liked: 'by bob' } }],
     ])
     expect(reads).toEqual(['ada', 'bob'])
+  })
+
+  it('keeps viewers distinct when a colon moves from the id to the entity', async () => {
+    expect(
+      await sent(
+        ['liked'],
+        [
+          { ...ada, id: 'ada:x' },
+          { ...ada, entity: 'User:ada', id: 'x' },
+        ],
+      ),
+    ).toMatchObject([[{ values: { liked: 'by ada:x' } }], [{ values: { liked: 'by x' } }]])
   })
 
   it('still shares one read where no member is per viewer', async () => {
