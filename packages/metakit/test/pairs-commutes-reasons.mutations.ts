@@ -2,12 +2,13 @@
  * The reasons `Pairs.commutes` gives where it owes a walk, each broken in turn:
  *   `pnpm mutate packages/metakit/test/pairs-commutes-reasons.mutations.ts`
  */
-const file = '../src/transitionCommutes.ts'
+const commutes = '../src/transitionCommutes.ts'
+const file = '../src/transitionCommutesReasons.ts'
 const tests = ['packages/metakit/test/pairs-commutes-reasons.test.ts']
 
-const mutation = (name: string, find: string, replace: string) => ({
+const mutation = (name: string, find: string, replace: string, target = file) => ({
   name,
-  edits: [{ file, find, replace }],
+  edits: [{ file: target, find, replace }],
   tests,
 })
 
@@ -16,6 +17,7 @@ export default [
     'the reason drops the detail after "do not decide"',
     '`a ${tagA} and a ${tagB} of "${Path.format(wa.target)}" do not decide: ${whyNotDecided(condition, wa, wb, options)}`',
     '`a ${tagA} and a ${tagB} of "${Path.format(wa.target)}" do not decide`',
+    commutes,
   ),
   mutation(
     'a pair of ways no rule lists gets the condition text',

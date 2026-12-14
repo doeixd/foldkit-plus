@@ -5,9 +5,10 @@
  * policy holds and import none of it: a page that passes no policy holds no
  * reader of claims.
  */
-import type { Option } from 'effect'
-import type * as Node from '../node.js'
-export { trusted, verified } from './lawsForeign.js'
+import { Data, type Option } from 'effect'
+import * as Node from '../node.js'
+import { ForeignRewriteEvidence, trusted, verified as verifiedBase } from './lawsForeign.js'
+export { trusted }
 
 /** Assurance level backing a foreign algebraic claim rewrite. */
 export type EvidenceAssurance = 'claim' | 'tested' | 'proven' | 'builtin'
@@ -88,3 +89,92 @@ export const applies = (
   claim: ForeignClaimKind,
   foreign?: Node.ForeignImplementations,
 ): boolean => policy !== undefined && policy.applies(op, claim, foreign)
+
+const ASSURANCE_RANK: Readonly<Record<EvidenceAssurance, number>> = {
+  claim: 0,
+  tested: 1,
+  proven: 2,
+  builtin: 3,
+}
+
+interface VerifiedRecord {
+  readonly evidence: ReadonlyArray<ForeignRewriteEvidence>
+  readonly minAssurance: EvidenceAssurance
+}
+
+const verifiedRecords = /* @__PURE__ */ new WeakMap<ForeignRewritePolicy, VerifiedRecord>()
+
+/** Permit a claim rewrite only when bound evidence at or above `minAssurance` (default `'tested'`) matches. */
+export const verified = (
+  evidence: ReadonlyArray<ForeignRewriteEvidence>,
+  options?: { readonly minAssurance?: EvidenceAssurance },
+): ForeignRewritePolicy => {
+  const policy = verifiedBase(evidence, options)
+  verifiedRecords.set(policy, {
+    evidence,
+    minAssurance: options?.minAssurance ?? 'tested',
+  })
+  return policy
+}
+
+/** Why a rewrite policy did not apply a declared claim for a bound implementation. */
+export type ClaimRejection = Data.TaggedEnum<{
+  readonly NoEvidence: {}
+  readonly WrongOperation: { readonly attested: ReadonlyArray<string> }
+  readonly WrongDefinition: {}
+  readonly WrongImplementation: {}
+  readonly MissingClaim: { readonly attested: ReadonlyArray<ForeignClaimKind> }
+  readonly InsufficientAssurance: {
+    readonly have: EvidenceAssurance
+    readonly required: EvidenceAssurance
+  }
+  readonly StaleEvidence: {}
+  readonly PolicyRejected: {}
+}>
+
+export const ClaimRejection = /* @__PURE__ */ Data.taggedEnum<ClaimRejection>()
+
+/**
+ * Why `policy` did not apply `claim` of `op` for the implementation `foreign`
+ * binds to `op`. Called only when `applies(policy, op, claim, foreign)` is
+ * false and `foreign` binds `op`.
+ */
+export const diagnose = (
+  policy: ForeignRewritePolicy,
+  op: Node.ForeignOp,
+  claim: ForeignClaimKind,
+  foreign: Node.ForeignImplementations,
+): ClaimRejection => {
+  const record = verifiedRecords.get(policy)
+  if (record === undefined) return ClaimRejection.PolicyRejected()
+  const entries = record.evidence.filter(entry => entry instanceof ForeignRewriteEvidence)
+  if (entries.length === 0) return ClaimRejection.NoEvidence()
+  const name = Node.foreignName(op)
+  const boundImpl = foreign[name]
+  const forOp = entries.filter(entry => entry.descriptor === op)
+  if (forOp.length > 0) {
+    const forImpl = forOp.filter(entry => entry.implementation === boundImpl)
+    if (forImpl.length === 0) return ClaimRejection.WrongImplementation()
+    const forClaim = forImpl.filter(entry => entry.claims.has(claim))
+    if (forClaim.length === 0) {
+      const attested = [...new Set(forImpl.flatMap(entry => [...entry.claims]))]
+      return ClaimRejection.MissingClaim({ attested })
+    }
+    const minRank = ASSURANCE_RANK[record.minAssurance]
+    if (!forClaim.some(entry => ASSURANCE_RANK[entry.assurance] >= minRank)) {
+      const best = forClaim.reduce((highest, entry) =>
+        ASSURANCE_RANK[entry.assurance] > ASSURANCE_RANK[highest.assurance] ? entry : highest,
+      )
+      return ClaimRejection.InsufficientAssurance({
+        have: best.assurance,
+        required: record.minAssurance,
+      })
+    }
+    return ClaimRejection.StaleEvidence()
+  }
+  if (entries.some(entry => Node.foreignName(entry.descriptor) === name)) {
+    return ClaimRejection.WrongDefinition()
+  }
+  const attested = [...new Set(entries.map(entry => Node.foreignName(entry.descriptor)))]
+  return ClaimRejection.WrongOperation({ attested })
+}

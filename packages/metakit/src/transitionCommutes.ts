@@ -40,10 +40,15 @@ import type { ReaderOptions } from './expr.js'
 import { readsOfNode } from './ops/reads.js'
 import { checksBeyondKind } from './passes/shapeSchema.js'
 import * as Path from './path.js'
-import * as RewritePolicy from './ops/rewritePolicy.js'
-import { writeProperties, type CommuteCondition } from './properties.js'
+import { writeProperties } from './properties.js'
 import { readingNodes, writtenPaths, type Transition } from './transition.js'
+import {
+  commuteConditions,
+  whyCombineNotClaimed,
+  whyNotDecided,
+} from './transitionCommutesReasons.js'
 import { Way } from './transitionWay.js'
+export { commuteConditions }
 import * as Verdict from './verdict.js'
 import {
   claimed,
@@ -118,88 +123,6 @@ export const commutes = <State, InputA, EmitA, SuppliedA, InputB, EmitB, Supplie
     }
   }
   return Verdict.True()
-}
-
-/** Each condition of `writeProperties`' `commutes`, as a statement of what holds. */
-export const commuteConditions: { readonly [Condition in CommuteCondition]: string } = {
-  always: 'the two ways always commute',
-  'one-kind': 'both write values of one kind',
-  'same-literal': 'both write one literal',
-  'different-literals': 'the two literals differ',
-  'same-operation': 'both combine with one commutative and associative operation',
-  'disjoint-fields': 'they set different fields and neither reads a field the other sets',
-  steady: 'no element can refuse either',
-  'reads-no-set-field': 'the removal reads no field the patch sets',
-}
-
-/** A claim an operation lacks as a whole: undeclared, or declared only `unlessRefused`, which no reorder rests on. */
-const notDeclared = (
-  op: Node.ForeignOp,
-  claim: 'commutative' | 'associative',
-): Option.Option<string> =>
-  op.claims[claim] === true
-    ? Option.none()
-    : Option.some(
-        claim === 'associative' && op.claims.associative !== undefined
-          ? `${Node.foreignName(op)} claims "associative" only unless refused, which does not cover a reorder`
-          : `${Node.foreignName(op)} does not declare "${claim}"`,
-      )
-
-/**
- * Why a claim an operation declares was not applied: no policy was given, no
- * implementation is bound, or the policy holds no evidence for this
- * definition (its id, version, signature and implementation).
- */
-const notApplied = (
-  op: Node.ForeignOp,
-  claim: 'commutative' | 'associative',
-  options: ReaderOptions | undefined,
-): Option.Option<string> => {
-  const name = Node.foreignName(op)
-  if (options?.rewritePolicy === undefined) {
-    return Option.some(
-      `no rewrite policy was given, so the "${claim}" claim of ${name} is not applied`,
-    )
-  }
-  if (RewritePolicy.applies(options.rewritePolicy, op, claim, options.foreign)) return Option.none()
-  if (options.foreign === undefined || !Object.hasOwn(options.foreign, name)) {
-    return Option.some(
-      `no implementation of ${name} is bound, so its "${claim}" claim is not applied`,
-    )
-  }
-  return Option.some(
-    `the rewrite policy holds no evidence of the "${claim}" claim of this definition of ${name} (evidence made for another version, signature or implementation does not apply)`,
-  )
-}
-
-/** What each way of a pair that meets leaves undecided, said by the rule `writeProperties` lists for it. */
-const whyNotDecided = (
-  condition: CommuteCondition | undefined,
-  wa: AnyWrite,
-  wb: AnyWrite,
-  options: ReaderOptions | undefined,
-): string => {
-  if (condition === undefined) return 'no rule lists these two ways as commuting'
-  if (wa.target.length !== wb.target.length) {
-    return `"${Path.format(wa.target)}" and "${Path.format(wb.target)}" are different places, one under the other`
-  }
-  if (condition === 'same-operation' && Way.$is('combine')(wa.way) && Way.$is('combine')(wb.way)) {
-    const [opA, opB] = [wa.way.op, wb.way.op]
-    if (Node.foreignName(opA) !== Node.foreignName(opB)) {
-      return `they combine with different operations, ${Node.foreignName(opA)} and ${Node.foreignName(opB)}`
-    }
-    const ops = opA === opB ? [opA] : [opA, opB]
-    const claims = ['commutative', 'associative'] as const
-    const each = (
-      why: (op: Node.ForeignOp, claim: (typeof claims)[number]) => Option.Option<string>,
-    ) => ops.flatMap(op => claims.flatMap(claim => Option.toArray(why(op, claim))))
-    // A claim that is not declared is the cause; what a policy does with one that is, is the next.
-    const undeclared = each(notDeclared)
-    const missing =
-      undeclared.length > 0 ? undeclared : each((op, claim) => notApplied(op, claim, options))
-    if (missing.length > 0) return missing.join('; ')
-  }
-  return `it does not hold that ${commuteConditions[condition]}`
 }
 
 /**
@@ -499,8 +422,11 @@ export const idempotent = <State, Input, Emit, Supplied>(
         !Way.$is('combine')(write.way) ||
         !claimed(write.way.op, ['idempotent', 'associative'], options)
       ) {
+        const detail = Way.$is('combine')(write.way)
+          ? whyCombineNotClaimed([write.way.op], ['idempotent', 'associative'], options)
+          : undefined
         return walk(
-          `a combine of "${Path.format(write.target)}" with "${Way.$is('combine')(write.way) ? Node.foreignName(write.way.op) : 'unknown'}" twice is not once`,
+          `a combine of "${Path.format(write.target)}" with "${Way.$is('combine')(write.way) ? Node.foreignName(write.way.op) : 'unknown'}" twice is not once${detail !== undefined ? `: ${detail}` : ''}`,
         )
       }
     }
