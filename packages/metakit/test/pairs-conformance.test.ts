@@ -312,148 +312,156 @@ describe('pair conformance over a list keyed by an Option field', { timeout: 60_
 })
 
 // List writes, `combine`, constants, conditionals with a constant branch, Option keys and `Machine.each`. Same seed, its own draws.
-describe('pair conformance over list writes, combine and Machine.each', { timeout: 60_000 }, () => {
-  const listCount = 400
-  // More states than the first sweep: a refusal shows only where a list holds the element that refuses.
-  const listStates = 12
-  const listMachines = generateListMachines(seed, listCount)
-  const step = (arm: ListArm, state: ListState, input: ListInput) =>
-    Transition.step(arm.transition, state, input, undefined, readerOptions)
-  const sampled = (g: ListMachine) => {
-    const { pick } = randomOf(seed + g.index)
-    return Array.from({ length: Math.min(listStates, g.states.length) }, () =>
-      pick(g.states),
-    ).flatMap(state =>
-      Array.from({ length: 3 }, () => [state, pick(g.inputs), pick(g.inputs)] as const),
-    )
-  }
-  const outcomeOfList = (state: ListState, steps: ReadonlyArray<readonly [ListArm, ListInput]>) => {
-    let at = state
-    const refused: Array<string> = []
-    for (const [arm, input] of steps) {
-      Result.match(step(arm, at, input), {
-        onSuccess: ({ state: next }) => {
-          at = next
-        },
-        onFailure: () => {
-          refused.push(`${arm.tag} ${show(input)}`)
-        },
+// 400 machines × pairs × 36 samples × 4 full-copy/whole-check steps takes ~70s after row 250–252.
+describe(
+  'pair conformance over list writes, combine and Machine.each',
+  { timeout: 120_000 },
+  () => {
+    const listCount = 400
+    // More states than the first sweep: a refusal shows only where a list holds the element that refuses.
+    const listStates = 12
+    const listMachines = generateListMachines(seed, listCount)
+    const step = (arm: ListArm, state: ListState, input: ListInput) =>
+      Transition.step(arm.transition, state, input, undefined, readerOptions)
+    const sampled = (g: ListMachine) => {
+      const { pick } = randomOf(seed + g.index)
+      return Array.from({ length: Math.min(listStates, g.states.length) }, () =>
+        pick(g.states),
+      ).flatMap(state =>
+        Array.from({ length: 3 }, () => [state, pick(g.inputs), pick(g.inputs)] as const),
+      )
+    }
+    const outcomeOfList = (
+      state: ListState,
+      steps: ReadonlyArray<readonly [ListArm, ListInput]>,
+    ) => {
+      let at = state
+      const refused: Array<string> = []
+      for (const [arm, input] of steps) {
+        Result.match(step(arm, at, input), {
+          onSuccess: ({ state: next }) => {
+            at = next
+          },
+          onFailure: () => {
+            refused.push(`${arm.tag} ${show(input)}`)
+          },
+        })
+      }
+      return { state: at, refused: refused.sort() }
+    }
+    /** Per shape, how often a reader called an arm drawn with it commuting or idempotent, and how often not. */
+    const tally = () =>
+      new Map<Shape, { called: number; not: number }>(
+        shapes.map(shape => [shape, { called: 0, not: 0 }]),
+      )
+    const credit = (
+      counts: ReturnType<typeof tally>,
+      arms: ReadonlyArray<ListArm>,
+      called: boolean,
+    ) => {
+      for (const shape of new Set(arms.flatMap(arm => [...arm.shapes]))) {
+        const count = counts.get(shape)!
+        if (called) count.called++
+        else count.not++
+      }
+    }
+    const everyShapeBothWays = (counts: ReturnType<typeof tally>) =>
+      shapes.filter(shape => {
+        const count = counts.get(shape)!
+        return count.called === 0 || count.not === 0
       })
-    }
-    return { state: at, refused: refused.sort() }
-  }
-  /** Per shape, how often a reader called an arm drawn with it commuting or idempotent, and how often not. */
-  const tally = () =>
-    new Map<Shape, { called: number; not: number }>(
-      shapes.map(shape => [shape, { called: 0, not: 0 }]),
-    )
-  const credit = (
-    counts: ReturnType<typeof tally>,
-    arms: ReadonlyArray<ListArm>,
-    called: boolean,
-  ) => {
-    for (const shape of new Set(arms.flatMap(arm => [...arm.shapes]))) {
-      const count = counts.get(shape)!
-      if (called) count.called++
-      else count.not++
-    }
-  }
-  const everyShapeBothWays = (counts: ReturnType<typeof tally>) =>
-    shapes.filter(shape => {
-      const count = counts.get(shape)!
-      return count.called === 0 || count.not === 0
+
+    it(`holds Pairs.commutes and Pairs.pairs to both orders (seed ${seed}, ${listCount} machines)`, () => {
+      const failures: Array<string> = []
+      const counts = tally()
+      let meeting = 0
+      for (const g of listMachines) {
+        const listed = new Set(Pairs.pairs(g.machine, readerOptions).map(pair => pair.name))
+        g.arms.forEach((a, n) => {
+          for (const b of g.arms.slice(n)) {
+            const verdict = Pairs.commutes(a.transition, b.transition, readerOptions)
+            const omitted = !listed.has(`${a.tag}/${b.tag}`) && !listed.has(`${b.tag}/${a.tag}`)
+            const called = Verdict.isTrue(verdict)
+            credit(counts, [a, b], called)
+            if (!called && !omitted) continue
+            if (called) {
+              const written = (arm: ListArm) => arm.transition.writes.map(w => w.target.join('.'))
+              if (written(a).some(target => written(b).includes(target))) meeting++
+            }
+            for (const [state, inputA, inputB] of sampled(g)) {
+              const forward = outcomeOfList(state, [
+                [a, inputA],
+                [b, inputB],
+              ])
+              const backward = outcomeOfList(state, [
+                [b, inputB],
+                [a, inputA],
+              ])
+              if (sameValue(forward, backward)) continue
+              failures.push(
+                `${g.label}\n${a.tag}/${b.tag}: ${omitted ? 'Pairs.pairs leaves it out' : 'True'}, yet from ${show(state)} with ${a.tag} ${show(inputA)} and ${b.tag} ${show(inputB)}: ${a.tag} first gives ${show(forward)}, ${b.tag} first ${show(backward)}`,
+              )
+              break
+            }
+          }
+        })
+      }
+      expect(failures, report(seed, 'Pairs.commutes over list writes', failures)).toEqual([])
+      // Each shape is called commuting somewhere and not somewhere, and the write rules decide where two writes meet.
+      expect(everyShapeBothWays(counts), show(counts)).toEqual([])
+      expect(meeting, show(counts)).toBeGreaterThan(listCount / 4)
     })
 
-  it(`holds Pairs.commutes and Pairs.pairs to both orders (seed ${seed}, ${listCount} machines)`, () => {
-    const failures: Array<string> = []
-    const counts = tally()
-    let meeting = 0
-    for (const g of listMachines) {
-      const listed = new Set(Pairs.pairs(g.machine, readerOptions).map(pair => pair.name))
-      g.arms.forEach((a, n) => {
-        for (const b of g.arms.slice(n)) {
-          const verdict = Pairs.commutes(a.transition, b.transition, readerOptions)
-          const omitted = !listed.has(`${a.tag}/${b.tag}`) && !listed.has(`${b.tag}/${a.tag}`)
-          const called = Verdict.isTrue(verdict)
-          credit(counts, [a, b], called)
-          if (!called && !omitted) continue
-          if (called) {
-            const written = (arm: ListArm) => arm.transition.writes.map(w => w.target.join('.'))
-            if (written(a).some(target => written(b).includes(target))) meeting++
-          }
-          for (const [state, inputA, inputB] of sampled(g)) {
-            const forward = outcomeOfList(state, [
-              [a, inputA],
-              [b, inputB],
-            ])
-            const backward = outcomeOfList(state, [
-              [b, inputB],
-              [a, inputA],
-            ])
-            if (sameValue(forward, backward)) continue
-            failures.push(
-              `${g.label}\n${a.tag}/${b.tag}: ${omitted ? 'Pairs.pairs leaves it out' : 'True'}, yet from ${show(state)} with ${a.tag} ${show(inputA)} and ${b.tag} ${show(inputB)}: ${a.tag} first gives ${show(forward)}, ${b.tag} first ${show(backward)}`,
-            )
-            break
-          }
-        }
-      })
-    }
-    expect(failures, report(seed, 'Pairs.commutes over list writes', failures)).toEqual([])
-    // Each shape is called commuting somewhere and not somewhere, and the write rules decide where two writes meet.
-    expect(everyShapeBothWays(counts), show(counts)).toEqual([])
-    expect(meeting, show(counts)).toBeGreaterThan(listCount / 4)
-  })
-
-  it(`holds Pairs.idempotent to a second run (seed ${seed}, ${listCount} machines)`, () => {
-    const failures: Array<string> = []
-    const counts = tally()
-    let runs = 0
-    for (const g of listMachines) {
-      for (const arm of g.arms) {
-        const called = Verdict.isTrue(Pairs.idempotent(arm.transition, readerOptions))
-        credit(counts, [arm], called)
-        if (!called) continue
-        for (const [state, input] of sampled(g)) {
-          const once = step(arm, state, input)
-          if (Result.isFailure(once)) continue
-          runs++
-          const why = Result.match(step(arm, once.success.state, input), {
-            onFailure: refused => [`the second run is refused: ${show(refused.why)}`],
-            onSuccess: ({ state: after }) =>
-              sameValue(after, once.success.state)
-                ? []
-                : [`once gives ${show(once.success.state)}, twice ${show(after)}`],
-          })
-          if (why.length > 0) {
-            failures.push(
-              `${g.label}\n${arm.tag} True, yet from ${show(state)} with ${show(input)} ${why[0]}`,
-            )
-            break
+    it(`holds Pairs.idempotent to a second run (seed ${seed}, ${listCount} machines)`, () => {
+      const failures: Array<string> = []
+      const counts = tally()
+      let runs = 0
+      for (const g of listMachines) {
+        for (const arm of g.arms) {
+          const called = Verdict.isTrue(Pairs.idempotent(arm.transition, readerOptions))
+          credit(counts, [arm], called)
+          if (!called) continue
+          for (const [state, input] of sampled(g)) {
+            const once = step(arm, state, input)
+            if (Result.isFailure(once)) continue
+            runs++
+            const why = Result.match(step(arm, once.success.state, input), {
+              onFailure: refused => [`the second run is refused: ${show(refused.why)}`],
+              onSuccess: ({ state: after }) =>
+                sameValue(after, once.success.state)
+                  ? []
+                  : [`once gives ${show(once.success.state)}, twice ${show(after)}`],
+            })
+            if (why.length > 0) {
+              failures.push(
+                `${g.label}\n${arm.tag} True, yet from ${show(state)} with ${show(input)} ${why[0]}`,
+              )
+              break
+            }
           }
         }
       }
-    }
-    expect(failures, report(seed, 'Pairs.idempotent over list writes', failures)).toEqual([])
-    // Row 78's shapes the list machines draw; the others wait on a pair sweep that draws them.
-    const drawn = shapeCounts([row78.refusedReadBack])
-    for (const g of listMachines) drawn.drew(...g.row78)
-    expect(drawn.missing(), show(drawn.report())).toEqual([])
-    // Every shape but `append` (which lists twice) is called idempotent somewhere; the commute sweep shows each called not.
-    expect(
-      shapes.filter(shape => shape !== 'append' && counts.get(shape)!.called === 0),
-      show(counts),
-    ).toEqual([])
-    // Where a write may change what a second run sees, the reader says so.
-    expect(
-      (['append', 'patch', 'patchWhere', 'combine', 'each'] as const).filter(
-        shape => counts.get(shape)!.not === 0,
-      ),
-      show(counts),
-    ).toEqual([])
-    expect(runs, show(counts)).toBeGreaterThan(listCount * 2)
-  })
-})
+      expect(failures, report(seed, 'Pairs.idempotent over list writes', failures)).toEqual([])
+      // Row 78's shapes the list machines draw; the others wait on a pair sweep that draws them.
+      const drawn = shapeCounts([row78.refusedReadBack])
+      for (const g of listMachines) drawn.drew(...g.row78)
+      expect(drawn.missing(), show(drawn.report())).toEqual([])
+      // Every shape but `append` (which lists twice) is called idempotent somewhere; the commute sweep shows each called not.
+      expect(
+        shapes.filter(shape => shape !== 'append' && counts.get(shape)!.called === 0),
+        show(counts),
+      ).toEqual([])
+      // Where a write may change what a second run sees, the reader says so.
+      expect(
+        (['append', 'patch', 'patchWhere', 'combine', 'each'] as const).filter(
+          shape => counts.get(shape)!.not === 0,
+        ),
+        show(counts),
+      ).toEqual([])
+      expect(runs, show(counts)).toBeGreaterThan(listCount * 2)
+    })
+  },
+)
 
 /** What `first` then `second` leave from `state`, a refused step counted as one that changed nothing. */
 const outcomeOf = <S, I>(
