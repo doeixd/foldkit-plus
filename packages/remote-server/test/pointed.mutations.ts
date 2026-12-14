@@ -78,9 +78,9 @@ export default [
     edits: [
       {
         file,
-        find: 'const reached = new Set(read.entities.map(row => `${row.entity}:${row.id}`))',
+        find: 'const reached = new Set(read.entities.map(row => entityKey(row.entity, row.id)))',
         replace:
-          'const reached = new Set([...read.entities, ...read.settled].map(row => `${row.entity}:${row.id}`))',
+          'const reached = new Set([...read.entities, ...read.settled].map(row => entityKey(row.entity, row.id)))',
       },
     ],
     tests,
@@ -90,7 +90,7 @@ export default [
     edits: [
       {
         file,
-        find: 'settled: read.settled.filter(row => !unreached.has(`${row.entity}:${row.id}`)),',
+        find: 'settled: read.settled.filter(row => !unreached.has(entityKey(row.entity, row.id))),',
         replace: 'settled: read.settled,',
       },
     ],

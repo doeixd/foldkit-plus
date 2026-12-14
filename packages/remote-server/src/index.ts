@@ -1344,7 +1344,7 @@ const liveHub = <P, R>(
       values: Readonly<Record<string, unknown>> | undefined,
     ): Effect.Effect<void, RemoteServerError, R> =>
       Effect.gen(function* () {
-        const key = `${ref.entity}:${ref.id}`
+        const key = entityKey(ref.entity, ref.id)
         const source = sources.get(ref.entity)
         if (source === undefined) {
           // Nothing to ask: a deletion reaches every subscriber as it is.
@@ -1490,7 +1490,7 @@ const liveHub = <P, R>(
           Effect.gen(function* () {
             const selected = new Map<string, Selected>()
             for (const requirement of requirements) {
-              const key = `${requirement.entity}:${requirement.id}`
+              const key = entityKey(requirement.entity, requirement.id)
               const entry = selected.get(key) ?? { fields: new Set<string>(), windows: new Map() }
               for (const field of requirement.fields) entry.fields.add(field)
               for (const [field, window] of Object.entries(requirement.windows ?? {})) {
@@ -2226,7 +2226,7 @@ const answerRead = <P, R>(
       { readonly entity: string; readonly id: string; readonly answered: Set<string> }
     >()
     const name = (entity: string, id: string, answered: ReadonlyArray<string>): void => {
-      const key = `${entity}:${id}`
+      const key = entityKey(entity, id)
       const row = named.get(key) ?? { entity, id, answered: new Set<string>() }
       for (const field of answered) row.answered.add(field)
       named.set(key, row)
@@ -2237,7 +2237,7 @@ const answerRead = <P, R>(
     for (const change of outcome.connections)
       if (change._tag === 'Insert') name(change.edge.entity, change.edge.id, [])
     for (const row of outcome.pointed ?? []) name(row.entity, row.id, [])
-    for (const gone of outcome.deleted) named.delete(`${gone.entity}:${gone.id}`)
+    for (const gone of outcome.deleted) named.delete(entityKey(gone.entity, gone.id))
 
     const requests: Array<Requirement> = []
     for (const row of named.values()) {
@@ -2261,14 +2261,16 @@ const answerRead = <P, R>(
     // will not read for any id it was asked, so `settled` alone proves nothing, and
     // the asker never named these ids. What it settled of a named row it did not
     // reach goes unsent; a row reached through a ref the read returned is the asker's.
-    const reached = new Set(read.entities.map(row => `${row.entity}:${row.id}`))
-    const found = requests.filter(request => reached.has(`${request.entity}:${request.id}`))
+    const reached = new Set(read.entities.map(row => entityKey(row.entity, row.id)))
+    const found = requests.filter(request => reached.has(entityKey(request.entity, request.id)))
     const unreached = new Set(
-      requests.map(request => `${request.entity}:${request.id}`).filter(key => !reached.has(key)),
+      requests
+        .map(request => entityKey(request.entity, request.id))
+        .filter(key => !reached.has(key)),
     )
     const result = {
       entities: read.entities,
-      settled: read.settled.filter(row => !unreached.has(`${row.entity}:${row.id}`)),
+      settled: read.settled.filter(row => !unreached.has(entityKey(row.entity, row.id))),
     }
     return found.length === 0 ? Option.none() : Option.some({ requests: found, result })
   })
@@ -3418,7 +3420,7 @@ export const RemoteServer = {
       const settled = new Map<string, { entity: string; id: string; fields: Set<string> }>()
       const settle = (entity: string, id: string, fields: ReadonlyArray<string>): void => {
         if (fields.length === 0) return
-        const key = `${entity}:${id}`
+        const key = entityKey(entity, id)
         const entry = settled.get(key) ?? { entity, id, fields: new Set<string>() }
         for (const field of fields) entry.fields.add(field)
         settled.set(key, entry)
@@ -3455,7 +3457,7 @@ export const RemoteServer = {
             if (!Object.hasOwn(values, field)) continue
             for (const ref of refsIn(values[field])) {
               if (ref.entity !== relation.entity) continue
-              const key = `${relation.entity}:${ref.id}`
+              const key = entityKey(relation.entity, ref.id)
               const read = fetched.get(key)
               const fields = relation.fields.filter(name => read?.has(name) !== true)
               if (fields.length > 0) {
@@ -3526,7 +3528,7 @@ export const RemoteServer = {
             })
             settle(name, record.id, omitted)
 
-            const key = `${name}:${record.id}`
+            const key = entityKey(name, record.id)
             const known = fetched.get(key) ?? new Set<string>()
             for (const field of allowed) known.add(renamed(renames, field))
             fetched.set(key, known)
@@ -3536,7 +3538,7 @@ export const RemoteServer = {
           }
         }
         pending = next.flatMap(request => {
-          const read = fetched.get(`${request.entity}:${request.id}`)
+          const read = fetched.get(entityKey(request.entity, request.id))
           const fields = request.fields.filter(field => read?.has(field) !== true)
           return fields.length === 0 ? [] : [{ ...request, fields }]
         })
