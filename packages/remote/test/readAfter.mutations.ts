@@ -183,7 +183,7 @@ export default [
   edit(
     'a coalesced read drops its tokens',
     '../src/coalesce.ts',
-    '                    ...(after.length === 0 ? {} : { after }),\n',
+    '...(after.length === 0 ? {} : { after }),\n',
     '',
   ),
   edit(
@@ -213,8 +213,8 @@ export default [
   edit(
     'a row at two tokens in one batch reads at the last',
     '../src/coalesce.ts',
-    '            if (held !== undefined && held !== token) {',
-    '            if (false) {',
+    'if (held !== undefined && held !== token) {',
+    'if (false) {',
   ),
   edit(
     'a tombstone forgets the revision it was gone at',

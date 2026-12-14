@@ -121,8 +121,8 @@ export default [
     edits: [
       {
         file: coalesce,
-        find: "envelopeBytes('query', request) > limits.maxBodyBytes\n                  ? Effect.fail(new RemoteQueryError",
-        replace: 'false\n                  ? Effect.fail(new RemoteQueryError',
+        find: "envelopeBytes('query', request) > limits.maxBodyBytes",
+        replace: 'false',
       },
     ],
     tests: [unit],

@@ -312,39 +312,37 @@ const inFlight = <A, E>() => {
       Effect.sync(() => {
         for (const key of keys) waiting.set(key, (waiting.get(key) ?? 0) + 1)
       }),
-    release: (keys: ReadonlyArray<string>) =>
-      Effect.gen(function* () {
-        const calls = new Set<Call<A, E>>()
-        for (const key of keys) {
-          const count = (waiting.get(key) ?? 1) - 1
-          if (count > 0) waiting.set(key, count)
-          else waiting.delete(key)
-          const call = running.get(key)
-          if (call !== undefined) calls.add(call)
-        }
-        if (calls.size > 0) {
-          yield* Effect.forkDetach(
-            Effect.sleep(CANCEL_AFTER_MS).pipe(
-              Effect.andThen(Effect.sync(() => calls.forEach(cancelIfUnwanted))),
-            ),
-          )
-        }
-      }),
-    /** Runs `effect` detached as the call settling `keys`; a settled call leaves the table. */
-    start: (keys: ReadonlyArray<string>, effect: Effect.Effect<A, E>) =>
-      Effect.gen(function* () {
-        const call: Call<A, E> = { keys, done: yield* Deferred.make<A, E>(), fiber: undefined }
-        for (const key of keys) running.set(key, call)
-        call.fiber = yield* Effect.forkDetach(
-          Effect.onExit(effect, exit =>
-            Effect.suspend(() => {
-              for (const key of keys) if (running.get(key) === call) running.delete(key)
-              return Deferred.done(call.done, exit)
-            }),
+    release: Effect.fnUntraced(function* (keys: ReadonlyArray<string>) {
+      const calls = new Set<Call<A, E>>()
+      for (const key of keys) {
+        const count = (waiting.get(key) ?? 1) - 1
+        if (count > 0) waiting.set(key, count)
+        else waiting.delete(key)
+        const call = running.get(key)
+        if (call !== undefined) calls.add(call)
+      }
+      if (calls.size > 0) {
+        yield* Effect.forkDetach(
+          Effect.sleep(CANCEL_AFTER_MS).pipe(
+            Effect.andThen(Effect.sync(() => calls.forEach(cancelIfUnwanted))),
           ),
         )
-        return call.done
-      }),
+      }
+    }),
+    /** Runs `effect` detached as the call settling `keys`; a settled call leaves the table. */
+    start: Effect.fnUntraced(function* (keys: ReadonlyArray<string>, effect: Effect.Effect<A, E>) {
+      const call: Call<A, E> = { keys, done: yield* Deferred.make<A, E>(), fiber: undefined }
+      for (const key of keys) running.set(key, call)
+      call.fiber = yield* Effect.forkDetach(
+        Effect.onExit(effect, exit =>
+          Effect.suspend(() => {
+            for (const key of keys) if (running.get(key) === call) running.delete(key)
+            return Deferred.done(call.done, exit)
+          }),
+        ),
+      )
+      return call.done
+    }),
   }
 }
 
@@ -374,55 +372,53 @@ class QueryRead extends Request.Class<
  * concurrently. A page answers exactly one window, so nothing is batched. A
  * query nobody waits on any more is interrupted.
  */
-export const coalesceQueries = (
+export const coalesceQueries = /* @__PURE__ */ Effect.fn('Remote.coalesceQueries')(function* (
   query: QueryRun,
   options: ClientOptions = {},
-): Effect.Effect<QueryRun> =>
-  Effect.gen(function* () {
-    const calls = inFlight<QueryResultValue, QueryError>()
-    const limits = limitsOf(options)
-    const runAll = (entries: ReadonlyArray<Request.Entry<QueryRead>>) =>
-      Effect.gen(function* () {
-        const done = new Map<string, Deferred.Deferred<QueryResultValue, QueryError>>()
-        for (const entry of entries) {
-          const { key, request } = entry.request
-          if (done.has(key)) continue
-          const joined = calls.running.get(key)?.done
-          done.set(
-            key,
-            joined ??
-              (yield* calls.start(
-                [key],
-                envelopeBytes('query', request) > limits.maxBodyBytes
-                  ? Effect.fail(new RemoteQueryError({ message: tooLargeMessage(options) }))
-                  : query(request),
-              )),
-          )
-        }
-        for (const entry of entries) yield* Request.succeed(entry, done.get(entry.request.key)!)
-      })
-    const resolver = resolverOf(runAll, options)
-    return request =>
-      Effect.flatMap(askedStamp, asked => {
-        const key = stableStringify([
-          request.query,
-          request.input,
-          request.window,
-          request.select ?? null,
-          asked,
-        ])
-        return Effect.map(
-          waitHolding(
-            calls,
+): Effect.fn.Return<QueryRun> {
+  const calls = inFlight<QueryResultValue, QueryError>()
+  const limits = limitsOf(options)
+  const runAll = Effect.fnUntraced(function* (entries: ReadonlyArray<Request.Entry<QueryRead>>) {
+    const done = new Map<string, Deferred.Deferred<QueryResultValue, QueryError>>()
+    for (const entry of entries) {
+      const { key, request } = entry.request
+      if (done.has(key)) continue
+      const joined = calls.running.get(key)?.done
+      done.set(
+        key,
+        joined ??
+          (yield* calls.start(
             [key],
-            Effect.map(Effect.request(new QueryRead({ key, asked, request }), resolver), done => [
-              done,
-            ]),
-          ),
-          ([result]) => result!,
-        )
-      })
+            envelopeBytes('query', request) > limits.maxBodyBytes
+              ? Effect.fail(new RemoteQueryError({ message: tooLargeMessage(options) }))
+              : query(request),
+          )),
+      )
+    }
+    for (const entry of entries) yield* Request.succeed(entry, done.get(entry.request.key)!)
   })
+  const resolver = resolverOf(runAll, options)
+  return request =>
+    Effect.flatMap(askedStamp, asked => {
+      const key = stableStringify([
+        request.query,
+        request.input,
+        request.window,
+        request.select ?? null,
+        asked,
+      ])
+      return Effect.map(
+        waitHolding(
+          calls,
+          [key],
+          Effect.map(Effect.request(new QueryRead({ key, asked, request }), resolver), done => [
+            done,
+          ]),
+        ),
+        ([result]) => result!,
+      )
+    })
+})
 
 /** Why a request was not sent: larger than the server takes. */
 const tooLargeMessage = (options: ClientOptions): string =>
@@ -452,105 +448,108 @@ const answeredBy = (
  * of each read it waited on; `Remote.writeRead` is idempotent, so writing it
  * more than once is harmless. A read nobody waits on any more is interrupted.
  */
-export const coalesceReads = (
+export const coalesceReads = /* @__PURE__ */ Effect.fn('Remote.coalesceReads')(function* (
   read: BatchRead,
   options: ClientOptions = {},
-): Effect.Effect<BatchRead> =>
-  Effect.gen(function* () {
-    const calls = inFlight<BatchResult, ReadError>()
-    const limits = limitsOf(options)
+): Effect.fn.Return<BatchRead> {
+  const calls = inFlight<BatchResult, ReadError>()
+  const limits = limitsOf(options)
 
-    const runAll = (entries: ReadonlyArray<Request.Entry<ReadRequirement>>) =>
-      Effect.gen(function* () {
-        // Per requirement key: the call that settles it. One already in
-        // flight from an earlier batch is joined; the rest are read here.
-        const done = new Map<string, Deferred.Deferred<BatchResult, ReadError>>()
-        const owned = new Map<string, Requirement>()
-        // A row asked at two tokens in one batch: the second reads on its own, at its own.
-        const apart: Array<readonly [string, Asked]> = []
-        const tokens = new Map<string, string>()
-        for (const entry of entries) {
-          const { key, requirement, token } = entry.request
-          const joined = calls.running.get(key)?.done
-          if (joined !== undefined) {
-            done.set(key, joined)
-            continue
-          }
-          if (token !== undefined) {
-            const at = `${requirement.entity}\u0000${requirement.id}`
-            const held = tokens.get(at)
-            if (held !== undefined && held !== token) {
-              apart.push([key, { requirement, token }])
-              continue
-            }
-            tokens.set(at, token)
-          }
-          owned.set(key, requirement)
-        }
-        const send = (planned: PlannedRead, tokens: ReadonlyMap<string, string>) =>
-          Effect.gen(function* () {
-            const after = tokensOf(planned.requests, tokens)
-            const settled = yield* calls.start(
-              planned.keys,
-              planned.tooLarge
-                ? Effect.fail(new RemoteReadError({ message: tooLargeMessage(options) }))
-                : read({
-                    version: REMOTE_PROTOCOL_VERSION,
-                    requests: planned.requests,
-                    ...(after.length === 0 ? {} : { after }),
-                  }),
-            )
-            for (const key of planned.keys) done.set(key, settled)
-          })
-        for (const planned of readsOf(owned, limits, tokens)) yield* send(planned, tokens)
-        for (const [key, { requirement, token }] of apart) {
-          const own = new Map([[`${requirement.entity}\u0000${requirement.id}`, token!]])
-          for (const planned of readsOf(new Map([[key, requirement]]), limits, own))
-            yield* send(planned, own)
-        }
-        for (const entry of entries) yield* Request.succeed(entry, done.get(entry.request.key)!)
-      })
-
-    const resolver = resolverOf(runAll, options)
-
-    return batch => {
-      if (batch.requests.length === 0) return Effect.succeed({ entities: [], settled: [] })
-      const tokens = new Map(
-        (batch.after ?? []).map(row => [`${row.entity}\u0000${row.id}`, row.token]),
-      )
-      return Effect.flatMap(askedStamp, asked => {
-        const requirements = batch.requests.map(requirement => {
-          const token = tokens.get(`${requirement.entity}\u0000${requirement.id}`)
-          // A requirement read at a token is not joined with one read without it, or at another.
-          return {
-            key: stableStringify([requirementKey(requirement), token ?? null, asked]),
-            requirement,
-            token,
-          }
-        })
-        return waitHolding(
-          calls,
-          requirements.map(({ key }) => key),
-          Effect.forEach(
-            requirements,
-            ({ key, requirement, token }) =>
-              Effect.request(new ReadRequirement({ key, asked, requirement, token }), resolver),
-            { concurrency: 'unbounded' },
-          ),
-        ).pipe(
-          Effect.map(results => {
-            const behind = results.flatMap(result => result.behind ?? [])
-            return {
-              entities: results.flatMap(result => result.entities),
-              settled: results.flatMap(result => result.settled),
-              ...answeredBy(results),
-              ...(behind.length === 0 ? {} : { behind }),
-            }
+  const send = Effect.fnUntraced(function* (
+    planned: PlannedRead,
+    tokens: ReadonlyMap<string, string>,
+    done: Map<string, Deferred.Deferred<BatchResult, ReadError>>,
+  ) {
+    const after = tokensOf(planned.requests, tokens)
+    const settled = yield* calls.start(
+      planned.keys,
+      planned.tooLarge
+        ? Effect.fail(new RemoteReadError({ message: tooLargeMessage(options) }))
+        : read({
+            version: REMOTE_PROTOCOL_VERSION,
+            requests: planned.requests,
+            ...(after.length === 0 ? {} : { after }),
           }),
-        )
-      })
-    }
+    )
+    for (const key of planned.keys) done.set(key, settled)
   })
+  const runAll = Effect.fnUntraced(function* (
+    entries: ReadonlyArray<Request.Entry<ReadRequirement>>,
+  ) {
+    // Per requirement key: the call that settles it. One already in
+    // flight from an earlier batch is joined; the rest are read here.
+    const done = new Map<string, Deferred.Deferred<BatchResult, ReadError>>()
+    const owned = new Map<string, Requirement>()
+    // A row asked at two tokens in one batch: the second reads on its own, at its own.
+    const apart: Array<readonly [string, Asked]> = []
+    const tokens = new Map<string, string>()
+    for (const entry of entries) {
+      const { key, requirement, token } = entry.request
+      const joined = calls.running.get(key)?.done
+      if (joined !== undefined) {
+        done.set(key, joined)
+        continue
+      }
+      if (token !== undefined) {
+        const at = `${requirement.entity}\u0000${requirement.id}`
+        const held = tokens.get(at)
+        if (held !== undefined && held !== token) {
+          apart.push([key, { requirement, token }])
+          continue
+        }
+        tokens.set(at, token)
+      }
+      owned.set(key, requirement)
+    }
+    for (const planned of readsOf(owned, limits, tokens)) yield* send(planned, tokens, done)
+    for (const [key, { requirement, token }] of apart) {
+      const own = new Map([[`${requirement.entity}\u0000${requirement.id}`, token!]])
+      for (const planned of readsOf(new Map([[key, requirement]]), limits, own))
+        yield* send(planned, own, done)
+    }
+    for (const entry of entries) yield* Request.succeed(entry, done.get(entry.request.key)!)
+  })
+
+  const resolver = resolverOf(runAll, options)
+
+  return batch => {
+    if (batch.requests.length === 0) return Effect.succeed({ entities: [], settled: [] })
+    const tokens = new Map(
+      (batch.after ?? []).map(row => [`${row.entity}\u0000${row.id}`, row.token]),
+    )
+    return Effect.flatMap(askedStamp, asked => {
+      const requirements = batch.requests.map(requirement => {
+        const token = tokens.get(`${requirement.entity}\u0000${requirement.id}`)
+        // A requirement read at a token is not joined with one read without it, or at another.
+        return {
+          key: stableStringify([requirementKey(requirement), token ?? null, asked]),
+          requirement,
+          token,
+        }
+      })
+      return waitHolding(
+        calls,
+        requirements.map(({ key }) => key),
+        Effect.forEach(
+          requirements,
+          ({ key, requirement, token }) =>
+            Effect.request(new ReadRequirement({ key, asked, requirement, token }), resolver),
+          { concurrency: 'unbounded' },
+        ),
+      ).pipe(
+        Effect.map(results => {
+          const behind = results.flatMap(result => result.behind ?? [])
+          return {
+            entities: results.flatMap(result => result.entities),
+            settled: results.flatMap(result => result.settled),
+            ...answeredBy(results),
+            ...(behind.length === 0 ? {} : { behind }),
+          }
+        }),
+      )
+    })
+  }
+})
 
 /**
  * Wraps a `RemoteClient` layer in what `ClientOptions` asks: reads and
