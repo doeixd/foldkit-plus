@@ -91,6 +91,7 @@ On 2026-11-18 the agents of one long effort spent most of their time waiting on 
 - **Let it work while a command runs.** Where memory allows, run a long command in the background and write the next piece; say so in the brief, and say when the machine is too full for it (then: one heavy command at a time, in the foreground).
 - **Wait on a command that returns, never on a notification.** On 2026-11-30 background agents sat for hours on a monitor event that never came. Check a background task with a command that returns (its exit, the file it writes, `gh run view`) at a time you set, and say in the brief what to do when the check finds nothing: report and stop. The coordinator treats its agents the same way: one silent past its expected time gets a status check, not more waiting.
 - **No worktrees and no branches** (see "Git in the shared tree"): never a default in a brief.
+- **Keep the whole plan moving, not one corner of it.** In December 2026 a soundness loop and audit cleanups took every agent for two days while the rest of the plan stood still, and the plan's state table went ten days stale. The priority work runs in one lane, and the plan's other lanes ("What is next" in the stage's plan) run beside it on other files. Cleanups found along the way are folded into the lane that owns those files, not given agents of their own. Before choosing the next work, read each workstream's and item's latest status note, not the plan's summary.
 
 ## Reviewing a bout of work
 
