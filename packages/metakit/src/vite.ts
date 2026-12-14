@@ -60,7 +60,7 @@ const definitionSpecifier = (name: string, file: string) => `${definitionPrefix}
 /** One export of a `*.loadable.ts` module, as the page loads it. */
 interface Written {
   readonly name: string
-  /** The definition's executable hash (`metakit/transition@5`, `metakit/machine@2` or `metakit/expr@4`). */
+  /** The definition's executable hash (`metakit/transition@6`, `metakit/machine@3` or `metakit/expr@4`). */
   readonly hash: Option.Option<string>
   /** The module that loads it (`definitionModule`), or the lowered step's (`Compile.source`). */
   readonly module: string
@@ -341,8 +341,8 @@ export const loadables = (): Plugin => {
       if (id === indexId) {
         const { root, build } = resolved()
         const files = await definitionsUnder(root, resolve(root, build.outDir))
-        // The executable hash covers the table and the input and supplied interfaces
-        // (`metakit/transition@5`), from which the step's records follow, so two exports
+        // The executable hash covers the table and the interface of every Schema the step
+        // checks (`metakit/transition@6`), from which the step's records follow, so two exports
         // of one hash are one definition and the first names it.
         const entries = new Map<string, { specifier: string; name: string }>()
         for (const file of files)

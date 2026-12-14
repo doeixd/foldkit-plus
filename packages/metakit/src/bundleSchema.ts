@@ -56,12 +56,13 @@ export type WriteRequirement = typeof WriteRequirement.Type
 /**
  * A transition's bundle: each expression a step evaluates is a root in
  * `nodes`. `ensures` is left out, as the executable hash leaves it out: no step
- * evaluates it, and a prover keys its work by the contract hash. `input` and
- * `supplied` are the interfaces of the Schemas the step refuses a value on,
+ * evaluates it, and a prover keys its work by the contract hash. `state`,
+ * `input` and `supplied` are the interfaces of the Schemas the step checks,
  * which the executable hash covers.
  */
 export const PortableTransitionBundle = Schema.TaggedStruct('Transition', {
   ...header,
+  state: PortableLiteral,
   input: PortableLiteral,
   supplied: PortableLiteral,
   when: Index,

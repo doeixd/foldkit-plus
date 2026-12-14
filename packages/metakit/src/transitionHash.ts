@@ -1,6 +1,6 @@
 /**
  * A transition's parts and its two hashes: the executable hash
- * (`metakit/transition@5`), shared by `SemanticIndex` and bundles, and the
+ * (`metakit/transition@6`), shared by `SemanticIndex` and bundles, and the
  * contract hash (`metakit/transition-contract@2`).
  */
 import { Effect, Option, type Schema } from 'effect'
@@ -40,12 +40,8 @@ export interface TransitionTerms {
   readonly ensures: Option.Option<{ readonly node: Node.Node }>
 }
 
-/** A transition as its contract hash reads it: its terms and the Schemas a proof of it assumes. */
-export interface TransitionDefinition extends TransitionTerms {
-  readonly stateSchema: Option.Option<Schema.Top>
-  readonly inputSchema: Option.Option<Schema.Top>
-  readonly suppliedSchema: Option.Option<Schema.Top>
-}
+/** A transition as its hashes read it: its terms, the Schemas its step checks, and so the Schemas a proof of it assumes. */
+export interface TransitionDefinition extends TransitionTerms, TransitionExecutableTerms {}
 
 /** A definition's two hashes (`docs/semantics.md`, "Executable and contract hashes"). */
 export interface DefinitionHashes<Kind extends string> {
@@ -93,16 +89,33 @@ const schemaPayload = (schema: Option.Option<Schema.Top>, where: string) =>
     onSome: known => interfaceOfAst(known.ast, where),
   })
 
-/** What a transition's executable hash reads: its terms and the Schemas its step refuses a value on. */
+/**
+ * What a transition's executable hash reads: its terms and every Schema its
+ * step checks: the input and supplied values' Schemas, the state Schema it is
+ * bound to, and each Schema it carries at its place, in placement order.
+ */
 export interface TransitionExecutableTerms extends TransitionTerms {
+  readonly stateSchema: Option.Option<Schema.Top>
   readonly inputSchema: Option.Option<Schema.Top>
   readonly suppliedSchema: Option.Option<Schema.Top>
+  readonly carried: ReadonlyArray<{
+    readonly schema: Schema.Top
+    readonly at: ReadonlyArray<string>
+  }>
+}
+
+/** The interfaces of the Schemas a step checks, as its executable payload holds them. */
+export interface Checked {
+  readonly input: Hashable
+  readonly supplied: Hashable
+  readonly state: Hashable
+  readonly carried: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly schema: Hashable }>
 }
 
 /**
- * The executable payload of a transition (`metakit/transition@5`), given the
+ * The executable payload of a transition (`metakit/transition@6`), given the
  * hash of each of its parts in `transitionParts` order (without `ensures`)
- * and the interfaces of its input and supplied Schemas. A bundle's decoder
+ * and the interfaces of the Schemas its step checks. A bundle's decoder
  * builds it from the bundle's table, as `transitionExecutable` does from the
  * transition.
  */
@@ -117,7 +130,7 @@ export const executablePayload = (
   },
   ways: ReadonlyArray<Way['_tag']>,
   hashes: ReadonlyArray<string>,
-  accepts: { readonly input: Hashable; readonly supplied: Hashable },
+  checked: Checked,
 ): Hashable => {
   let next = 0
   const take = () => hashes[next++]!
@@ -132,10 +145,24 @@ export const executablePayload = (
     when: Option.isSome(e.when) ? take() : null,
     fields: e.fields.map(([field]) => [field, take()] as const),
   }))
-  return { when, writes, emits, ...accepts }
+  return { when, writes, emits, ...checked }
 }
 
-/** The executable payload and hash of a transition (`metakit/transition@5`). */
+/** The interfaces of the Schemas `transition`'s step checks; fails where one has none. */
+const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked, EncodeError> =>
+  Effect.all({
+    input: schemaPayload(transition.inputSchema, 'input'),
+    supplied: schemaPayload(transition.suppliedSchema, 'supplied'),
+    state: schemaPayload(transition.stateSchema, 'state'),
+    carried: Effect.forEach(transition.carried, ({ schema, at }) =>
+      Effect.map(interfaceOfAst(schema.ast, formatPath(['state', ...at])), schema => ({
+        at,
+        schema,
+      })),
+    ),
+  })
+
+/** The executable payload and hash of a transition (`metakit/transition@6`). */
 export const transitionExecutable = (
   transition: TransitionExecutableTerms,
   options?: EncodeOptions,
@@ -146,21 +173,22 @@ export const transitionExecutable = (
       parts.map(part => part.node),
       options,
     )
-    const accepts = {
-      input: yield* schemaPayload(transition.inputSchema, 'input'),
-      supplied: yield* schemaPayload(transition.suppliedSchema, 'supplied'),
-    }
     return yield* hashed(
       domains.transition,
-      executablePayload(transition, transition.writes.map(wayOfTerm), hashes, accepts),
+      executablePayload(
+        transition,
+        transition.writes.map(wayOfTerm),
+        hashes,
+        yield* checkedOf(transition),
+      ),
     )
   })
 
 /**
  * A transition's executable hash: its guard, writes (target, way, value) and
- * emits, each expression as its node hash, and the interfaces of its input
- * and supplied Schemas, which its step refuses a value on. `ensures` is not
- * covered: no step evaluates it.
+ * emits, each expression as its node hash, and the interfaces of every Schema
+ * its step checks: input, supplied values, the bound state Schema and each
+ * carried one at its place. `ensures` is not covered: no step evaluates it.
  */
 export const transitionFingerprint = (
   transition: TransitionExecutableTerms,
@@ -185,11 +213,13 @@ export const transitionContract = (
 
 /**
  * A transition's executable and contract hashes. The executable hash
- * (`metakit/transition@5`) covers its guard, writes and emits as node hashes
+ * (`metakit/transition@6`) covers its guard, writes and emits as node hashes
  * (each path's interface and each call's meaning among them) and the
- * interfaces of its input and supplied Schemas; a bundle's `fingerprint` is
- * this hash. The contract hash (`metakit/transition-contract@2`) covers the executable hash, `ensures`, and
- * the interfaces of the state, input and supplied Schemas a proof assumes.
+ * interfaces of the Schemas its step checks (input, supplied values, state,
+ * and each carried one at its place, in placement order); a bundle's
+ * `fingerprint` is this hash. The contract hash
+ * (`metakit/transition-contract@2`) covers the executable hash, `ensures`,
+ * and the interfaces of the state, input and supplied Schemas a proof assumes.
  *
  * Fails with `Unhashable` where either holds what has no hash (an `Opaque`
  * node, a Schema check with no identity, …), and with the encoder's other errors.

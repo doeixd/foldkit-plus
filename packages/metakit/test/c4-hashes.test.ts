@@ -5,7 +5,8 @@
  */
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Num, Ord, type Expression } from '../src/index.js'
+import { Expr, Num, Ord, Path, type Expression } from '../src/index.js'
+import type * as Node from '../src/node.js'
 import * as Artifact from '../src/artifact.js'
 import * as Fn from '../src/fn.js'
 import * as Language from '../src/language.js'
@@ -75,6 +76,77 @@ describe('a transition', () => {
     )
     expect(tight!.executable).not.toBe(wide!.executable)
     expect(tight!.contract).not.toBe(wide!.contract)
+  })
+
+  // #768: the step checks the state it writes, so the executable hash covers the state Schema.
+  describe('covers every Schema its step checks', () => {
+    const boundedTo = (maximum: number, title = '') =>
+      Schema.Struct({ n: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum })) }).annotate({
+        title,
+      })
+    const writeTen = (maximum: number, title?: string) =>
+      Transition.make({
+        state: boundedTo(maximum, title),
+        input: NoInput,
+        apply: ({ state }) => [Transition.set(state.n, 10)],
+      })
+    const [nine, ten] = [writeTen(9), writeTen(10)]
+    type Root = { readonly c: { readonly n: number } }
+
+    it('two transitions that differ only in a state bound they never read', async () => {
+      const step = (t: typeof nine) => Transition.step(t, { n: 0 }, {})
+      expect(Result.isFailure(step(nine))).toBe(true)
+      expect(Result.getOrThrow(step(ten)).state).toEqual({ n: 10 })
+      const [a, b] = await run(Effect.forEach([nine, ten], t => Artifact.transitionHashes(t)))
+      expect(a!.executable).not.toBe(b!.executable)
+    })
+
+    it('and the machines that hold them', async () => {
+      const [a, b] = await run(
+        Effect.forEach(
+          [
+            Machine.make({ state: boundedTo(9), transitions: { Set: nine } }),
+            Machine.make({ state: boundedTo(10), transitions: { Set: ten } }),
+          ],
+          m => Artifact.machineHashes(m),
+        ),
+      )
+      expect(a!.executable).not.toBe(b!.executable)
+    })
+
+    it('a Schema a lifted step carries at its place', async () => {
+      const [a, b] = await run(
+        Effect.forEach(
+          [Transition.lift(Path.of<Root>().c, nine), Transition.lift(Path.of<Root>().c, ten)],
+          t => Artifact.transitionHashes(t),
+        ),
+      )
+      expect(a!.executable).not.toBe(b!.executable)
+    })
+
+    it("but not what the step does not check: a Schema's title", async () => {
+      const [a, b] = await run(
+        Effect.forEach([nine, writeTen(9, 'Counter')], t => Artifact.transitionHashes(t)),
+      )
+      expect(a!.executable).toBe(b!.executable)
+    })
+
+    it('writes a carried Schema as { at, schema } in placement order, and a missing state Schema as null', async () => {
+      const lifted = Transition.lift(Path.of<Root>().c, nine)
+      const hash = await run(Artifact.transitionHashes(lifted))
+      const bound = await text(boundedTo(9))
+      const empty = await text(NoInput)
+      const part = async (node: Node.Node) =>
+        rootHash(await run(Artifact.encodeExpr(Expr.fromNode<never, unknown>(node))))
+      const when = await part(lifted.when.node)
+      const value = await part(lifted.writes[0]!.value.node)
+      expect(hash.executable).toBe(
+        recompute(
+          'metakit/transition@6',
+          `{"carried":[{"at":["c"],"schema":${bound}}],"emits":[],"input":${empty},"state":null,"supplied":${empty},"when":"${when}","writes":[{"target":["c","n"],"value":"${value}","way":"set"}]}`,
+        ),
+      )
+    })
   })
 
   it('writes its contract as the documented payload over the executable hash', async () => {
@@ -233,15 +305,15 @@ const counterOf = (
 }
 
 describe('a machine', () => {
-  it('is each tag with its arm executable hash, sorted by tag', async () => {
+  it('is its state Schema and each tag with its arm executable hash, sorted by tag', async () => {
     const machine = Machine.make({ state: Counter, transitions: { Inc: bumpOf(), Reset } })
     const hashes = await run(Artifact.machineHashes(machine))
     const inc = await run(Artifact.transitionHashes(machine.transitions.Inc))
     const reset = await run(Artifact.transitionHashes(machine.transitions.Reset))
     expect(hashes.executable).toBe(
       recompute(
-        'metakit/machine@2',
-        `{"arms":[["Inc","${inc.executable}"],["Reset","${reset.executable}"]]}`,
+        'metakit/machine@3',
+        `{"arms":[["Inc","${inc.executable}"],["Reset","${reset.executable}"]],"state":${await text(Counter)}}`,
       ),
     )
   })

@@ -169,13 +169,13 @@ describe('§5 the bytes that are hashed', () => {
   it('the domain tag (Artifact.Hash.domains) is metakit/<kind>@<version>, one for each of the twelve payloads', () => {
     expect(Object.values(Hash.domains).map(domain => domain.tag)).toEqual([
       'metakit/expr@4',
-      'metakit/transition@5',
+      'metakit/transition@6',
       'metakit/transition-contract@2',
       'metakit/operation@2',
       'metakit/operation-contract@2',
       'metakit/fn@2',
       'metakit/fn-contract@2',
-      'metakit/machine@2',
+      'metakit/machine@3',
       'metakit/machine-contract@2',
       'metakit/evidence@2',
       'metakit/schema@2',
@@ -627,7 +627,7 @@ describe('§5 executable and contract hashes', () => {
   })
 
   describe('transition', () => {
-    it('the executable hash is metakit/transition@5: { when, writes, emits, input, supplied }, each expression its node hash, each write { target, way, value }, each emit { tag, when, fields }, an absent emit guard null', async () => {
+    it('the executable hash is metakit/transition@6: { when, writes, emits, input, supplied, state, carried }, each expression its node hash, each write { target, way, value }, each emit { tag, when, fields }, an absent emit guard null', async () => {
       const t = Transition.make({
         state: Counter,
         input: NoInput,
@@ -643,8 +643,8 @@ describe('§5 executable and contract hashes', () => {
       const hashes = await run(Artifact.transitionHashes(t))
       expect(hashes.executable).toBe(
         recompute(
-          'metakit/transition@5',
-          `{"emits":[{"fields":[["was","${field}"]],"tag":"Added","when":null}],"input":${empty},"supplied":${empty},"when":"${when}","writes":[{"target":["n"],"value":"${value}","way":"add"}]}`,
+          'metakit/transition@6',
+          `{"carried":[],"emits":[{"fields":[["was","${field}"]],"tag":"Added","when":null}],"input":${empty},"state":${await interfaceText(Counter)},"supplied":${empty},"when":"${when}","writes":[{"target":["n"],"value":"${value}","way":"add"}]}`,
         ),
       )
     })
@@ -789,7 +789,7 @@ describe('§5 executable and contract hashes', () => {
         ...(start === undefined ? {} : { start: { n: start } }),
       })
 
-    it('the executable hash is metakit/machine@2: { arms }, a list of [tag, hash] of the transition executable hash for each message tag, sorted by tag', async () => {
+    it('the executable hash is metakit/machine@3: { state, arms }, the interface of the state Schema and a list of [tag, hash] of the transition executable hash for each message tag, sorted by tag', async () => {
       const machine = machineOf()
       const [bump, reset] = [
         await run(Artifact.transitionHashes(bumpOf())),
@@ -797,8 +797,8 @@ describe('§5 executable and contract hashes', () => {
       ]
       expect((await run(Artifact.machineHashes(machine))).executable).toBe(
         recompute(
-          'metakit/machine@2',
-          `{"arms":[["Bump","${bump.executable}"],["Reset","${reset.executable}"]]}`,
+          'metakit/machine@3',
+          `{"arms":[["Bump","${bump.executable}"],["Reset","${reset.executable}"]],"state":${await interfaceText(Counter)}}`,
         ),
       )
     })

@@ -195,7 +195,7 @@ const checkReads = (
 
 /**
  * Refuses unless `carried` is the interface of `ast`. The encoder always writes
- * a transition's input and supplied interfaces and the fingerprint covers them,
+ * a transition's state, input and supplied interfaces and the fingerprint covers them,
  * so `null` claims no contract here (unlike a path's `read`): it is refused.
  */
 const checkInterface = (
@@ -316,6 +316,7 @@ const checkTransitionBundle = (
     const checked = checkParts(partsOfTransition(terms, root), profile, requiredSlots(stated, root))
     const refusals = [...checked.refusals, ...writeRefusals, ...predicateRefusals(root, terms)]
     if (refusals.length === 0) {
+      yield* checkInterface(bundle.state, state.ast, '$.state')
       yield* checkInterface(bundle.input, input.ast, '$.input')
       yield* checkInterface(bundle.supplied, supplied.ast, '$.supplied')
       yield* checkReads(bundle.nodes, rootsOf(bundle), root)
@@ -336,7 +337,7 @@ const fingerprintOf = (bundle: PortableBundle, hashes: ReadonlyArray<string>) =>
  * way, the profile, each `Match`'s labels as `Expr.match` checks them, each
  * slot and write against `env` (`{ state, input, supplied }` for a
  * transition), each interface it carries (a path's `read`, a transition's
- * `input` and `supplied`) against the Schema `env` gives there, and the
+ * `state`, `input` and `supplied`) against the Schema `env` gives there, and the
  * fingerprint against the one its content gives.
  *
  * Fails with `ArtifactDecodeError` for a malformed or non-canonical bundle or

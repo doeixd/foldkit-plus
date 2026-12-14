@@ -114,7 +114,7 @@ No finding is left open for the maintainer.
       Otherwise the premise is dropped, the goal is kept unmodelled, and the answer is `Unknown` where needed. This applies to `rulesOfExact`, `Abstract.facts`, specialization, change plans, SQL and both proof paths. The #758 fix implements this predicate.
     - `Abstract.checkTransition` stays `Verdict<never>`.
   - **Identity and records.**
-    - The executable identity binds the owners and their placement order, apart from the order-free Schema interface.
+    - The executable identity binds the owners and their placement order, apart from the order-free Schema interface. *Built 2026-12-14 for #768* ([row 251](../../decisions/251.md)): `transition@6` holds the bound state interface and each carried Schema at its place, `machine@3` the machine's state interface; the goldens (22 hashes of 11 definitions) and the corpus (12 transition fingerprints) were regenerated once. A check's identity names the check Effect rebuilds (#770); running that rebuilt check on every reader is owed.
     - In the portable corpus, `{ step: 'refused', reason: 'invalid' }`, with cases that reach it. `unavailable` vectors live in local conformance, because the portable profile admits no callback that can suspend.
     - `semantics.md` §6 gains the stage, with a test per sentence (rule 19).
 - *Done when:*

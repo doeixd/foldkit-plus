@@ -406,6 +406,16 @@ describe('what a bundle refuses', () => {
     })
   })
 
+  // #768: the step checks a carried Schema at its place, and a bundle has no field to state one in.
+  it('refuses a transition that carries a Schema of its own, at its place', async () => {
+    const Lifted = Transition.lift(Path.from(Schema.Struct({ inner: State })).inner, Freeze)
+    expect(await refusalsOf(Artifact.encodeTransitionBundle(Lifted, { profile }))).toContainEqual({
+      at: 'state.inner',
+      reason: 'slot',
+      detail: 'the transition carries a Schema of its own here, which a bundle cannot state',
+    })
+  })
+
   it('refuses a list write by its way, and a transition with no input Schema', async () => {
     const Listed = Transition.make({
       state: Schema.Struct({ items: Schema.Array(Schema.Int) }),
@@ -471,6 +481,25 @@ describe('decoding applies the build checks', () => {
       _tag: 'ArtifactDecodeError',
       detail: expect.stringMatching(/holds a NUL/),
     })
+  })
+
+  // #768: the step checks its state, so a bundle states the state Schema and a receiver's must be it.
+  it('carries the state interface, and refuses a receiver whose state Schema is another', async () => {
+    const bundle = await run(Artifact.encodeTransitionBundle(Freeze, { profile }))
+    expect(bundle.state).toEqual(await run(Artifact.schemaInterface(State)))
+    const Tighter = State.check(
+      Schema.makeFilter(({ count }) => count <= 9, {
+        representation: { id: 'test/countAtMostNine', payload: null },
+      }),
+    )
+    expect(
+      await failureOf(
+        Artifact.decodeBundle(JSON.parse(JSON.stringify(bundle)), {
+          env: transitionEnv(Tighter, Schema.Struct({})),
+          profile,
+        }),
+      ),
+    ).toMatchObject({ _tag: 'ArtifactClaimError', at: '$.state' })
   })
 
   it('refuses a tampered bundle whose content does not give its fingerprint', async () => {

@@ -18,8 +18,8 @@ export default [
       },
       {
         file: transitionHash,
-        find: '  return { when, writes, emits, ...accepts }',
-        replace: '  return { when, writes, emits, ...accepts, ensures: hashes.slice(next) }',
+        find: '  return { when, writes, emits, ...checked }',
+        replace: '  return { when, writes, emits, ...checked, ensures: hashes.slice(next) }',
       },
     ],
     tests,
@@ -40,8 +40,9 @@ export default [
     edits: [
       {
         file: transitionHash,
-        find: "input: schemaPayload(transition.inputSchema, 'input'),",
-        replace: 'input: Effect.succeed(null),',
+        find: "    state: schemaPayload(transition.stateSchema, 'state'),\n    input: schemaPayload(transition.inputSchema, 'input'),",
+        replace:
+          "    state: schemaPayload(transition.stateSchema, 'state'),\n    input: Effect.succeed(null),",
       },
     ],
     tests,
@@ -124,8 +125,41 @@ export default [
     edits: [
       {
         file: transitionHash,
-        find: "      input: yield* schemaPayload(transition.inputSchema, 'input'),",
-        replace: '      input: null,',
+        find: "  Effect.all({\n    input: schemaPayload(transition.inputSchema, 'input'),",
+        replace: '  Effect.all({\n    input: Effect.succeed(null),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a transition's executable hash leaves out the state Schema its step checks (#768)",
+    edits: [
+      {
+        file: transitionHash,
+        find: "    state: schemaPayload(transition.stateSchema, 'state'),\n    carried:",
+        replace: '    state: Effect.succeed(null),\n    carried:',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a transition's executable hash leaves out the Schemas it carries (#768)",
+    edits: [
+      {
+        file: transitionHash,
+        find: '    carried: Effect.forEach(transition.carried, ({ schema, at }) =>',
+        replace: '    carried: Effect.forEach([] as typeof transition.carried, ({ schema, at }) =>',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a machine's executable hash leaves out its state Schema",
+    edits: [
+      {
+        file: definitionHash,
+        find: "    state: interfaceOfAst(machine.stateSchema.ast, 'state'),\n    arms:",
+        replace: '    state: Effect.succeed(null),\n    arms:',
       },
     ],
     tests,

@@ -25,7 +25,7 @@ import {
 import { checkParts, predicateRefusals, writeOf, type Part, type WriteTerm } from './bundleSlots.js'
 import { digest, domains } from './hash.js'
 import type { ReadinessProfile } from './languageReadiness.js'
-import type { EnvOf, Expr } from './path.js'
+import { format as formatPath, type EnvOf, type Expr } from './path.js'
 import { interfaceOfAst } from './schemaInterface.js'
 import { executablePayload, transitionParts, type TransitionTerms } from './transitionHash.js'
 import type { Transition } from './transitionShape.js'
@@ -53,7 +53,8 @@ export const requiredSlots = (
 
 /**
  * The executable hash of a transition bundle, from its table's root hashes:
- * the payload `Artifact.transitionHashes` hashes (`metakit/transition@5`).
+ * the payload `Artifact.transitionHashes` hashes (`metakit/transition@6`).
+ * A bundle carries no Schema besides its state's, so `carried` is empty.
  */
 export const transitionBundleHash = (
   bundle: Omit<PortableTransitionBundle, 'fingerprint'>,
@@ -79,7 +80,7 @@ export const transitionBundleHash = (
           ...e.fields.map(([, i]) => i),
         ]),
       ].map(index => hashes[index]!),
-      { input: bundle.input, supplied: bundle.supplied },
+      { input: bundle.input, supplied: bundle.supplied, state: bundle.state, carried: [] },
     ),
   )
 
@@ -217,10 +218,16 @@ export const encodeTransitionBundle = <State, Input, Emit, Supplied, InputServic
     }
     const root = transitionRoot(schemas.value)
     const writes = writesOf(root, transition.writes)
+    // Its step checks each carried Schema at its place; a bundle has no field to state one in.
+    const carried = transition.carried.map(({ at }): Refusal => ({
+      at: formatPath(['state', ...at]),
+      reason: 'slot',
+      detail: 'the transition carries a Schema of its own here, which a bundle cannot state',
+    }))
     const { table, slots } = yield* assemble(
       partsOfTransition(transition, root),
       profile,
-      [...writes.refusals, ...predicateRefusals(root, transition)],
+      [...writes.refusals, ...carried, ...predicateRefusals(root, transition)],
       requiredSlots(writes.stated, root),
     )
     const content = {
@@ -229,6 +236,7 @@ export const encodeTransitionBundle = <State, Input, Emit, Supplied, InputServic
       profile: profile.id,
       slots,
       nodes: table.entries,
+      state: yield* interfaceJson(schemas.value.state, 'state'),
       input: yield* interfaceJson(schemas.value.input, 'input'),
       supplied: yield* interfaceJson(schemas.value.supplied, 'supplied'),
       ...transitionBody(transition, writes.stated, table.roots),

@@ -197,13 +197,16 @@ export const armsOf = (
 ): ReadonlyArray<readonly [tag: string, TransitionDefinition]> =>
   Object.entries(machine.transitions).sort(([a], [b]) => byCodeUnits(a, b))
 
-/** The executable payload and hash of a machine (`metakit/machine@2`). */
+/** The executable payload and hash of a machine (`metakit/machine@3`). */
 export const machineExecutable = (
   machine: MachineDefinition,
 ): Effect.Effect<Hashed<'machine'>, Failure> =>
-  Effect.forEach(armsOf(machine), ([tag, transition]) =>
-    Effect.map(transitionFingerprint(transition), hash => [tag, hash] as const),
-  ).pipe(Effect.flatMap(arms => hashed(domains.machine, { arms })))
+  Effect.all({
+    state: interfaceOfAst(machine.stateSchema.ast, 'state'),
+    arms: Effect.forEach(armsOf(machine), ([tag, transition]) =>
+      Effect.map(transitionFingerprint(transition), hash => [tag, hash] as const),
+    ),
+  }).pipe(Effect.flatMap(payload => hashed(domains.machine, payload)))
 
 /** The contract payload and hash of a machine whose executable hash is `executable`. */
 export const machineContract = (
@@ -228,9 +231,10 @@ export const machineContract = (
 
 /**
  * A machine's executable and contract hashes. The executable hash
- * (`metakit/machine@2`) is each message tag with its transition's executable
- * hash, sorted by tag: a message's tag is part of what it means, as a field's
- * name is. The contract hash (`metakit/machine-contract@2`) covers the
+ * (`metakit/machine@3`) is the interface of the state Schema, which a state
+ * installed from outside is checked against, and each message tag with its
+ * transition's executable hash, sorted by tag: a message's tag is part of
+ * what it means, as a field's name is. The contract hash (`metakit/machine-contract@2`) covers the
  * executable hash, each tag with its transition's contract hash, the
  * interface of the state Schema (its invariant) and the start, as its JSON
  * encoding (`null` where there is none).

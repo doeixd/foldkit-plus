@@ -166,8 +166,30 @@ export default [
     edits: [
       {
         file: '../src/bundle.ts',
-        find: '{ input: bundle.input, supplied: bundle.supplied },',
-        replace: '{ input: null, supplied: bundle.supplied },',
+        find: '{ input: bundle.input, supplied: bundle.supplied, state: bundle.state, carried: [] },',
+        replace: '{ input: null, supplied: bundle.supplied, state: bundle.state, carried: [] },',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "decoding leaves the bundle's state interface unchecked against the receiver's (#768)",
+    edits: [
+      {
+        file: '../src/bundleDecode.ts',
+        find: "      yield* checkInterface(bundle.state, state.ast, '$.state')\n",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a bundle drops the Schemas a transition carries (#768)',
+    edits: [
+      {
+        file: '../src/bundle.ts',
+        find: '      [...writes.refusals, ...carried, ...predicateRefusals(root, transition)],',
+        replace: '      [...writes.refusals, ...predicateRefusals(root, transition)],',
       },
     ],
     tests,

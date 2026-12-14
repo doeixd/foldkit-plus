@@ -31,8 +31,8 @@ export const domains = {
    * root node's (`Artifact.fingerprint`).
    */
   expr: makeDomain('expr', 4),
-  /** A transition's executable hash: its guard, writes and emits as node hashes, and the interfaces of the input and supplied values its step refuses on. */
-  transition: makeDomain('transition', 5),
+  /** A transition's executable hash: its guard, writes and emits as node hashes, and the interfaces of every Schema its step checks (input, supplied, state, carried). */
+  transition: makeDomain('transition', 6),
   /** A transition's contract hash: its executable hash, `ensures`, and the Schemas of its state, input and supplied values. */
   transitionContract: makeDomain('transition-contract', 2),
   /** A derived operation's definition: parameters, result, null rule, `where` and body (`Artifact.operationFingerprint`). */
@@ -43,8 +43,8 @@ export const domains = {
   fn: makeDomain('fn', 2),
   /** A function's contract hash: its executable hash and its `ensures`. */
   fnContract: makeDomain('fn-contract', 2),
-  /** A machine's executable hash: each message tag with its transition's executable hash. */
-  machine: makeDomain('machine', 2),
+  /** A machine's executable hash: its state Schema, which an installed state is checked against, and each message tag with its transition's executable hash. */
+  machine: makeDomain('machine', 3),
   /** A machine's contract hash: its executable hash, each transition's contract hash, its state Schema and its start. */
   machineContract: makeDomain('machine-contract', 2),
   /** An evidence key: a hash with who checked it and under what (`Artifact.evidenceKey`). */

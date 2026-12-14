@@ -553,7 +553,7 @@
     {
       "name": "counter/UpdateCounter",
       "env": "updateCounter",
-      "fingerprint": "sha256:1ba09ded99fd6dd3ec818d4c0f0a34d94260d358861949c23922956b0f693418",
+      "fingerprint": "sha256:1ae5037abb2f1b722ee46d843f13a8e37d4849a3113208e6bbf08b0b43fb08f2",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 2,
@@ -798,6 +798,77 @@
             "args": [18]
           }
         ],
+        "state": {
+          "_tag": "Objects",
+          "checks": [],
+          "indexSignatures": [],
+          "properties": [
+            {
+              "isOptional": false,
+              "name": "count",
+              "type": {
+                "_tag": "Number",
+                "checks": [
+                  {
+                    "id": "effect/schema/isInt",
+                    "payload": null
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "limit",
+              "type": {
+                "_tag": "Number",
+                "checks": [
+                  {
+                    "id": "effect/schema/isInt",
+                    "payload": null
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "note",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "String",
+                    "checks": []
+                  },
+                  {
+                    "_tag": "Null",
+                    "checks": []
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "status",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "Literal",
+                    "checks": [],
+                    "literal": "open"
+                  },
+                  {
+                    "_tag": "Literal",
+                    "checks": [],
+                    "literal": "frozen"
+                  }
+                ]
+              }
+            }
+          ]
+        },
         "input": {
           "_tag": "Objects",
           "checks": [],
@@ -931,7 +1002,7 @@
             ]
           }
         ],
-        "fingerprint": "sha256:1ba09ded99fd6dd3ec818d4c0f0a34d94260d358861949c23922956b0f693418"
+        "fingerprint": "sha256:1ae5037abb2f1b722ee46d843f13a8e37d4849a3113208e6bbf08b0b43fb08f2"
       },
       "vectors": [
         {
@@ -1462,7 +1533,7 @@
     {
       "name": "counter/Freeze",
       "env": "freeze",
-      "fingerprint": "sha256:b11728b62c610982a060a035d5ab5e997e5bd51a490a8e9262c56eb010baf829",
+      "fingerprint": "sha256:e96ab0fd90c8d7b6505e055a5b041e50c4d873f59cac63f50bed6a3440818d7a",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 2,
@@ -1513,6 +1584,77 @@
             "value": "frozen"
           }
         ],
+        "state": {
+          "_tag": "Objects",
+          "checks": [],
+          "indexSignatures": [],
+          "properties": [
+            {
+              "isOptional": false,
+              "name": "count",
+              "type": {
+                "_tag": "Number",
+                "checks": [
+                  {
+                    "id": "effect/schema/isInt",
+                    "payload": null
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "limit",
+              "type": {
+                "_tag": "Number",
+                "checks": [
+                  {
+                    "id": "effect/schema/isInt",
+                    "payload": null
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "note",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "String",
+                    "checks": []
+                  },
+                  {
+                    "_tag": "Null",
+                    "checks": []
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "status",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "Literal",
+                    "checks": [],
+                    "literal": "open"
+                  },
+                  {
+                    "_tag": "Literal",
+                    "checks": [],
+                    "literal": "frozen"
+                  }
+                ]
+              }
+            }
+          ]
+        },
         "input": {
           "_tag": "Objects",
           "checks": [],
@@ -1541,7 +1683,7 @@
             "fields": []
           }
         ],
-        "fingerprint": "sha256:b11728b62c610982a060a035d5ab5e997e5bd51a490a8e9262c56eb010baf829"
+        "fingerprint": "sha256:e96ab0fd90c8d7b6505e055a5b041e50c4d873f59cac63f50bed6a3440818d7a"
       },
       "vectors": [
         {
@@ -1638,7 +1780,7 @@
     {
       "name": "trap/an add write that refuses under a guard that holds",
       "env": "bump",
-      "fingerprint": "sha256:901c25342b8cb9b6797d7c034d79bf5871ac8bb00c20d287acece770e6445b1a",
+      "fingerprint": "sha256:f288af14bf4fdfe894dbe1fb5210738189c1f5133ff0ab7d3aa156f5de06990e",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 2,
@@ -1729,6 +1871,77 @@
             "args": [3, 4]
           }
         ],
+        "state": {
+          "_tag": "Objects",
+          "checks": [],
+          "indexSignatures": [],
+          "properties": [
+            {
+              "isOptional": false,
+              "name": "count",
+              "type": {
+                "_tag": "Number",
+                "checks": [
+                  {
+                    "id": "effect/schema/isInt",
+                    "payload": null
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "limit",
+              "type": {
+                "_tag": "Number",
+                "checks": [
+                  {
+                    "id": "effect/schema/isInt",
+                    "payload": null
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "note",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "String",
+                    "checks": []
+                  },
+                  {
+                    "_tag": "Null",
+                    "checks": []
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "status",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "Literal",
+                    "checks": [],
+                    "literal": "open"
+                  },
+                  {
+                    "_tag": "Literal",
+                    "checks": [],
+                    "literal": "frozen"
+                  }
+                ]
+              }
+            }
+          ]
+        },
         "input": {
           "_tag": "Objects",
           "checks": [],
@@ -1771,7 +1984,7 @@
             "fields": [["to", 5]]
           }
         ],
-        "fingerprint": "sha256:901c25342b8cb9b6797d7c034d79bf5871ac8bb00c20d287acece770e6445b1a"
+        "fingerprint": "sha256:f288af14bf4fdfe894dbe1fb5210738189c1f5133ff0ab7d3aa156f5de06990e"
       },
       "vectors": [
         {
@@ -1998,7 +2211,7 @@
     {
       "name": "trap/a tag written alone, unwritable on another variant",
       "env": "doc",
-      "fingerprint": "sha256:2b09c07ef2905e9b415b800cb5da4cfa021a0c804b973abe09e0a0af9d6d508c",
+      "fingerprint": "sha256:3a257d9f3c869dbb82afdff6399932dce0ed58864c581e18e8d380ae6083000d",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 2,
@@ -2021,6 +2234,97 @@
             "value": "Editing"
           }
         ],
+        "state": {
+          "_tag": "Objects",
+          "checks": [],
+          "indexSignatures": [],
+          "properties": [
+            {
+              "isOptional": false,
+              "name": "inner",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "Objects",
+                    "checks": [],
+                    "indexSignatures": [],
+                    "properties": [
+                      {
+                        "isOptional": false,
+                        "name": "n",
+                        "type": {
+                          "_tag": "Number",
+                          "checks": [
+                            {
+                              "id": "effect/schema/isInt",
+                              "payload": null
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "_tag": "Null",
+                    "checks": []
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "phase",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "Objects",
+                    "checks": [],
+                    "indexSignatures": [],
+                    "properties": [
+                      {
+                        "isOptional": false,
+                        "name": "_tag",
+                        "type": {
+                          "_tag": "Literal",
+                          "checks": [],
+                          "literal": "Closed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "_tag": "Objects",
+                    "checks": [],
+                    "indexSignatures": [],
+                    "properties": [
+                      {
+                        "isOptional": false,
+                        "name": "_tag",
+                        "type": {
+                          "_tag": "Literal",
+                          "checks": [],
+                          "literal": "Editing"
+                        }
+                      },
+                      {
+                        "isOptional": false,
+                        "name": "draft",
+                        "type": {
+                          "_tag": "String",
+                          "checks": []
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
         "input": {
           "_tag": "Objects",
           "checks": [],
@@ -2050,7 +2354,7 @@
           }
         ],
         "emits": [],
-        "fingerprint": "sha256:2b09c07ef2905e9b415b800cb5da4cfa021a0c804b973abe09e0a0af9d6d508c"
+        "fingerprint": "sha256:3a257d9f3c869dbb82afdff6399932dce0ed58864c581e18e8d380ae6083000d"
       },
       "vectors": [
         {
@@ -2096,7 +2400,7 @@
     {
       "name": "trap/a field of a record that may be null, unwritable where it is",
       "env": "doc",
-      "fingerprint": "sha256:48fd639bc97304e6636fc56c2d1cba0916b8d0aab18ea5c3a44f49d20f4f6998",
+      "fingerprint": "sha256:6a998d3fa974f8d8dce69b0174602e2aab718ecc9bb18339fa74d1815db67265",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 2,
@@ -2139,6 +2443,97 @@
             "args": [1, 2]
           }
         ],
+        "state": {
+          "_tag": "Objects",
+          "checks": [],
+          "indexSignatures": [],
+          "properties": [
+            {
+              "isOptional": false,
+              "name": "inner",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "Objects",
+                    "checks": [],
+                    "indexSignatures": [],
+                    "properties": [
+                      {
+                        "isOptional": false,
+                        "name": "n",
+                        "type": {
+                          "_tag": "Number",
+                          "checks": [
+                            {
+                              "id": "effect/schema/isInt",
+                              "payload": null
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "_tag": "Null",
+                    "checks": []
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "phase",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "Objects",
+                    "checks": [],
+                    "indexSignatures": [],
+                    "properties": [
+                      {
+                        "isOptional": false,
+                        "name": "_tag",
+                        "type": {
+                          "_tag": "Literal",
+                          "checks": [],
+                          "literal": "Closed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "_tag": "Objects",
+                    "checks": [],
+                    "indexSignatures": [],
+                    "properties": [
+                      {
+                        "isOptional": false,
+                        "name": "_tag",
+                        "type": {
+                          "_tag": "Literal",
+                          "checks": [],
+                          "literal": "Editing"
+                        }
+                      },
+                      {
+                        "isOptional": false,
+                        "name": "draft",
+                        "type": {
+                          "_tag": "String",
+                          "checks": []
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
         "input": {
           "_tag": "Objects",
           "checks": [],
@@ -2168,7 +2563,7 @@
           }
         ],
         "emits": [],
-        "fingerprint": "sha256:48fd639bc97304e6636fc56c2d1cba0916b8d0aab18ea5c3a44f49d20f4f6998"
+        "fingerprint": "sha256:6a998d3fa974f8d8dce69b0174602e2aab718ecc9bb18339fa74d1815db67265"
       },
       "vectors": [
         {
@@ -2212,7 +2607,7 @@
     {
       "name": "trap/an unwritable write beside a refused value",
       "env": "doc",
-      "fingerprint": "sha256:824f9a505daec26b94382e577b02bc180a1e04087370899cba9de06c3c3750ef",
+      "fingerprint": "sha256:44cd90dd563650c43cc6ce4868dc8f8cafae9cd2f7fbb85d38624cf744693dd9",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 2,
@@ -2265,6 +2660,97 @@
             "args": [2, 3]
           }
         ],
+        "state": {
+          "_tag": "Objects",
+          "checks": [],
+          "indexSignatures": [],
+          "properties": [
+            {
+              "isOptional": false,
+              "name": "inner",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "Objects",
+                    "checks": [],
+                    "indexSignatures": [],
+                    "properties": [
+                      {
+                        "isOptional": false,
+                        "name": "n",
+                        "type": {
+                          "_tag": "Number",
+                          "checks": [
+                            {
+                              "id": "effect/schema/isInt",
+                              "payload": null
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "_tag": "Null",
+                    "checks": []
+                  }
+                ]
+              }
+            },
+            {
+              "isOptional": false,
+              "name": "phase",
+              "type": {
+                "_tag": "Union",
+                "checks": [],
+                "types": [
+                  {
+                    "_tag": "Objects",
+                    "checks": [],
+                    "indexSignatures": [],
+                    "properties": [
+                      {
+                        "isOptional": false,
+                        "name": "_tag",
+                        "type": {
+                          "_tag": "Literal",
+                          "checks": [],
+                          "literal": "Closed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "_tag": "Objects",
+                    "checks": [],
+                    "indexSignatures": [],
+                    "properties": [
+                      {
+                        "isOptional": false,
+                        "name": "_tag",
+                        "type": {
+                          "_tag": "Literal",
+                          "checks": [],
+                          "literal": "Editing"
+                        }
+                      },
+                      {
+                        "isOptional": false,
+                        "name": "draft",
+                        "type": {
+                          "_tag": "String",
+                          "checks": []
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
         "input": {
           "_tag": "Objects",
           "checks": [],
@@ -2307,7 +2793,7 @@
           }
         ],
         "emits": [],
-        "fingerprint": "sha256:824f9a505daec26b94382e577b02bc180a1e04087370899cba9de06c3c3750ef"
+        "fingerprint": "sha256:44cd90dd563650c43cc6ce4868dc8f8cafae9cd2f7fbb85d38624cf744693dd9"
       },
       "vectors": [
         {

@@ -16,7 +16,7 @@ import type * as Node from './node.js'
 /** The canonical interface of a Schema, as `schemaInterface` writes it. */
 export type SchemaInterface = Hashable
 
-/** Hash of a Schema's interface (`sha256:<hex>`, domain `metakit/schema@1`). */
+/** Hash of a Schema's interface (`sha256:<hex>`, domain `metakit/schema@2`). */
 export type SchemaFingerprint = Digest<'schema'>
 
 type Failure = Unhashable | EncodeError
@@ -282,7 +282,7 @@ export const schemaInterface = (schema: Schema.Top): Effect.Effect<SchemaInterfa
   interfaceOfAst(schema.ast)
 
 /**
- * Hash `schema`'s interface (domain `metakit/schema@1`): the value
+ * Hash `schema`'s interface (domain `metakit/schema@2`): the value
  * `EvidenceKeyInput.schemaFingerprint` takes for a target's Schema.
  */
 export const schemaFingerprint = (schema: Schema.Top): Effect.Effect<SchemaFingerprint, Failure> =>
