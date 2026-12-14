@@ -1524,106 +1524,103 @@ const bindDomain = <
    * `prefetch` and `satisfy`, each Message they reduce also kept in `heard`,
    * so `preload` can hand them to the Model as it is by the time they land.
    */
-  const prefetchInto = (
+  const prefetchInto = Effect.fnUntraced(function* (
     model: AppModel,
     projections: ReadonlyArray<Projection<AppModel, unknown>>,
     options: ObserveOptions<AppModel>,
     heard: Array<RemoteMessage>,
-  ) => {
+  ) {
     const hear = (current: AppModel, message: RemoteMessage): AppModel => {
       heard.push(message)
       return reduce(current, message)
     }
-    return Effect.gen(function* () {
-      const { now = wallClock } = options
-      const client = yield* RemoteClient
-      const planOptions = RemotePolicy.toPlan(policyAt(options.policy, model), now())
-      // Asked under the Model it started from: one that lands after a
-      // `forget` is the previous principal's, and writes nothing (#484).
-      const generation = store.get(model).refresh.generation
-      let current = model
-      // The pages first, so their items join the one entity read below. A
-      // page with a payload already writes its items' selected fields, so
-      // the read below is only for what the server left out.
-      for (const query of planAsked(bound, store.get(current), askedUnion(projections), planOptions)
-        .queries) {
-        const page = yield* queryRequestOf(query).pipe(
-          Effect.flatMap(request => client.query(request)),
-        )
-        current = hear(
-          current,
-          pageMessage(query.identity, page, true, query.window, query.select, now(), generation),
-        )
-      }
-      const { requirements, after } = readAfterIn(bound[Capability]).withTokens(
-        store.get(current).entities,
-        planAsked(bound, store.get(current), askedUnion(projections), planOptions).requirements,
+    const { now = wallClock } = options
+    const client = yield* RemoteClient
+    const planOptions = RemotePolicy.toPlan(policyAt(options.policy, model), now())
+    // Asked under the Model it started from: one that lands after a
+    // `forget` is the previous principal's, and writes nothing (#484).
+    const generation = store.get(model).refresh.generation
+    let current = model
+    // The pages first, so their items join the one entity read below. A
+    // page with a payload already writes its items' selected fields, so
+    // the read below is only for what the server left out.
+    for (const query of planAsked(bound, store.get(current), askedUnion(projections), planOptions)
+      .queries) {
+      const page = yield* queryRequestOf(query).pipe(
+        Effect.flatMap(request => client.query(request)),
       )
-      if (requirements.length === 0) return current
-      const at = now()
-      const result = yield* client.read({
-        version: REMOTE_PROTOCOL_VERSION,
-        requests: requirements,
-        ...(after.length === 0 ? {} : { after }),
-      })
-      return hear(current, {
-        _tag: 'ReadReceived',
-        requests: requirements,
-        result,
-        now: at,
-        ...(after.length === 0 ? {} : { after }),
-        generation,
-      })
+      current = hear(
+        current,
+        pageMessage(query.identity, page, true, query.window, query.select, now(), generation),
+      )
+    }
+    const { requirements, after } = readAfterIn(bound[Capability]).withTokens(
+      store.get(current).entities,
+      planAsked(bound, store.get(current), askedUnion(projections), planOptions).requirements,
+    )
+    if (requirements.length === 0) return current
+    const at = now()
+    const result = yield* client.read({
+      version: REMOTE_PROTOCOL_VERSION,
+      requests: requirements,
+      ...(after.length === 0 ? {} : { after }),
     })
-  }
-  const satisfyInto = (
+    return hear(current, {
+      _tag: 'ReadReceived',
+      requests: requirements,
+      result,
+      now: at,
+      ...(after.length === 0 ? {} : { after }),
+      generation,
+    })
+  })
+  const satisfyInto = Effect.fnUntraced(function* (
     model: AppModel,
     active: Readonly<Record<string, ActiveEntry<AppModel>>>,
     options: SatisfyOptions,
     heard: Array<RemoteMessage>,
-  ) =>
-    Effect.gen(function* () {
-      const { passes = 8, now = wallClock } = options
-      const entries = Object.values(active)
-      entries.forEach(assertOwned)
-      const planOptions = RemotePolicy.toPlan(RemotePolicy.cacheFirst, now())
-      const plans = (
-        current: AppModel,
-        projections: ReadonlyArray<Projection<AppModel, unknown>>,
-      ) => {
-        const planned = planAsked(bound, store.get(current), askedUnion(projections), planOptions)
-        return planned.queries.length > 0 || planned.requirements.length > 0
-      }
-      let current = model
-      for (let pass = 0; pass < passes; pass++) {
-        if (
-          !entries.some(entry =>
-            plans(
-              current,
-              resolvedOf(entry, current).map(({ projection }) => projection),
-            ),
-          )
+  ) {
+    const { passes = 8, now = wallClock } = options
+    const entries = Object.values(active)
+    entries.forEach(assertOwned)
+    const planOptions = RemotePolicy.toPlan(RemotePolicy.cacheFirst, now())
+    const plans = (
+      current: AppModel,
+      projections: ReadonlyArray<Projection<AppModel, unknown>>,
+    ) => {
+      const planned = planAsked(bound, store.get(current), askedUnion(projections), planOptions)
+      return planned.queries.length > 0 || planned.requirements.length > 0
+    }
+    let current = model
+    for (let pass = 0; pass < passes; pass++) {
+      if (
+        !entries.some(entry =>
+          plans(
+            current,
+            resolvedOf(entry, current).map(({ projection }) => projection),
+          ),
         )
-          return current
-        // Every Surface's reads for the pass go out as one read, planned over
-        // the Model the pass began with: what a Surface reveals is read in the
-        // next pass, a family's instances after its parent included.
-        current = yield* prefetchInto(
-          current,
-          entries.flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),
-          { now },
-          heard,
-        )
-      }
-      const reading = entries.flatMap(entry =>
-        resolvedOf(entry, current).filter(({ projection }) => plans(current, [projection])),
       )
-      if (reading.length === 0) return current
-      return yield* new RemoteUnsatisfied({
-        surfaces: reading.map(({ name }) => name),
-        passes,
-      })
+        return current
+      // Every Surface's reads for the pass go out as one read, planned over
+      // the Model the pass began with: what a Surface reveals is read in the
+      // next pass, a family's instances after its parent included.
+      current = yield* prefetchInto(
+        current,
+        entries.flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),
+        { now },
+        heard,
+      )
+    }
+    const reading = entries.flatMap(entry =>
+      resolvedOf(entry, current).filter(({ projection }) => plans(current, [projection])),
+    )
+    if (reading.length === 0) return current
+    return yield* new RemoteUnsatisfied({
+      surfaces: reading.map(({ name }) => name),
+      passes,
     })
+  })
   // The write capability a registered Mutation installed, or a stub that says there is none.
   const writes: WriteMethods<AppModel> = Option.match(capabilities.writes, {
     onNone: () => noWrites(bound.contract.name),

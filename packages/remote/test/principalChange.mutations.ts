@@ -61,14 +61,14 @@ export default [
   edit(
     'the read entry asks every read under the first generation',
     domain,
-    '...(after.length === 0 ? {} : { after }),\n        }),\n      ).pipe(Effect.provideService(AskedUnder, Option.some(generation))),',
-    '...(after.length === 0 ? {} : { after }),\n        }),\n      ).pipe(Effect.provideService(AskedUnder, Option.some(0))),',
+    '...(after.length === 0 ? {} : { after }),\n      }),\n    ).pipe(Effect.provideService(AskedUnder, Option.some(generation))),',
+    '...(after.length === 0 ? {} : { after }),\n      }),\n    ).pipe(Effect.provideService(AskedUnder, Option.some(0))),',
   ),
   edit(
     'the read entry asks every query under the first generation',
     domain,
-    'client.query(request))),\n      ).pipe(Effect.provideService(AskedUnder, Option.some(generation))),',
-    'client.query(request))),\n      ).pipe(Effect.provideService(AskedUnder, Option.some(0))),',
+    'client.query(request))),\n    ).pipe(Effect.provideService(AskedUnder, Option.some(generation))),',
+    'client.query(request))),\n    ).pipe(Effect.provideService(AskedUnder, Option.some(0))),',
   ),
   edit(
     'no answer names someone else',

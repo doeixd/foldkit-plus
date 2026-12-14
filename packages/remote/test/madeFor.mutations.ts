@@ -68,7 +68,7 @@ export default [
   edit(
     'a read entry sends its answers with no generation',
     '../src/domain.ts',
-    '...(after.length === 0 ? {} : { after }),\n          generation,',
+    '...(after.length === 0 ? {} : { after }),\n        generation,',
     '...(after.length === 0 ? {} : { after }),',
   ),
   edit(

@@ -267,7 +267,7 @@ export default [
   edit(
     'prefetch and satisfy read without the token',
     '../src/remote.ts',
-    '      const { requirements, after } = readAfterIn(bound[Capability]).withTokens(',
-    '      const { requirements, after: _after } = readAfterIn(bound[Capability]).withTokens(',
+    'const { requirements, after } = readAfterIn(bound[Capability]).withTokens(',
+    'const after: ReadonlyArray<never> = []\n    const { requirements } = readAfterIn(bound[Capability]).withTokens(',
   ),
 ]

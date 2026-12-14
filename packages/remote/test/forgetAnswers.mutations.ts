@@ -43,14 +43,14 @@ export default [
   edit(
     'a failed read names no generation',
     domain,
-    "error: remoteError(result.failure),\n          generation,\n        }\n      : {\n          _tag: 'ReadReceived'",
-    "error: remoteError(result.failure),\n        }\n      : {\n          _tag: 'ReadReceived'",
+    "error: remoteError(result.failure),\n        generation,\n      }\n    : {\n        _tag: 'ReadReceived'",
+    "error: remoteError(result.failure),\n      }\n    : {\n        _tag: 'ReadReceived'",
   ),
   edit(
     'a failed query names no generation',
     domain,
-    'connection: query.identity,\n          error: remoteError(result.failure),\n          generation,',
-    'connection: query.identity,\n          error: remoteError(result.failure),',
+    'connection: query.identity,\n        error: remoteError(result.failure),\n        generation,',
+    'connection: query.identity,\n        error: remoteError(result.failure),',
   ),
   edit(
     'a page names its generation only with a principal',
@@ -73,8 +73,8 @@ export default [
   edit(
     'a preloaded read names no generation',
     remote,
-    '...(after.length === 0 ? {} : { after }),\n        generation,\n      })',
-    '...(after.length === 0 ? {} : { after }),\n      })',
+    '...(after.length === 0 ? {} : { after }),\n      generation,\n    })',
+    '...(after.length === 0 ? {} : { after }),\n    })',
   ),
   edit(
     'a preloaded page names no generation',

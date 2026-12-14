@@ -12,9 +12,9 @@ export default [
     edits: [
       {
         file: '../src/remote.ts',
-        find: '        current = yield* prefetchInto(\n          current,\n          entries.flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),\n          { now },\n          heard,\n        )',
+        find: '      current = yield* prefetchInto(\n        current,\n        entries.flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),\n        { now },\n        heard,\n      )',
         replace:
-          '        for (const entry of entries)\n          for (const { projection } of resolvedOf(entry, current))\n            current = yield* prefetchInto(current, [projection], { now }, heard)',
+          '      for (const entry of entries)\n        for (const { projection } of resolvedOf(entry, current))\n          current = yield* prefetchInto(current, [projection], { now }, heard)',
       },
     ],
     tests: satisfy,
@@ -24,9 +24,9 @@ export default [
     edits: [
       {
         file: '../src/remote.ts',
-        find: '          entries.flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),',
+        find: '        entries.flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),',
         replace:
-          '          entries.slice(0, 1).flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),',
+          '        entries.slice(0, 1).flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),',
       },
     ],
     tests: satisfy,

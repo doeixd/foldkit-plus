@@ -1841,43 +1841,42 @@ export const rootsOf = (
 }
 
 /** Reads requirements and reports the Message that settles them. Never fails. */
-const readMessage = (
+const readMessage = /* @__PURE__ */ Effect.fnUntraced(function* (
   requirements: ReadonlyArray<Requirement>,
   after: ReadonlyArray<Schema.Schema.Type<typeof RowToken>>,
   now: () => number,
   generation: number,
-): Effect.Effect<RemoteMessage, never, RemoteClient> =>
-  Effect.gen(function* () {
-    const client = yield* RemoteClient
-    const at = now()
-    const result = yield* Effect.result(
-      defectAsFailure(
-        client.read({
-          version: REMOTE_PROTOCOL_VERSION,
-          requests: requirements,
-          ...(after.length === 0 ? {} : { after }),
-        }),
-      ).pipe(Effect.provideService(AskedUnder, Option.some(generation))),
-    )
-    return Result.isFailure(result)
-      ? {
-          _tag: 'ReadFailed',
-          requests: requirements,
-          error: remoteError(result.failure),
-          generation,
-        }
-      : {
-          _tag: 'ReadReceived',
-          requests: requirements,
-          result: result.success,
-          now: at,
-          ...(after.length === 0 ? {} : { after }),
-          generation,
-        }
-  })
+): Effect.fn.Return<RemoteMessage, never, RemoteClient> {
+  const client = yield* RemoteClient
+  const at = now()
+  const result = yield* Effect.result(
+    defectAsFailure(
+      client.read({
+        version: REMOTE_PROTOCOL_VERSION,
+        requests: requirements,
+        ...(after.length === 0 ? {} : { after }),
+      }),
+    ).pipe(Effect.provideService(AskedUnder, Option.some(generation))),
+  )
+  return Result.isFailure(result)
+    ? {
+        _tag: 'ReadFailed',
+        requests: requirements,
+        error: remoteError(result.failure),
+        generation,
+      }
+    : {
+        _tag: 'ReadReceived',
+        requests: requirements,
+        result: result.success,
+        now: at,
+        ...(after.length === 0 ? {} : { after }),
+        generation,
+      }
+})
 
 /** Runs a query and reports the page that refreshes its connection, or the failure. Never fails. */
-const queryMessage = (
+const queryMessage = /* @__PURE__ */ Effect.fnUntraced(function* (
   query: {
     readonly identity: string
     readonly window: QueryWindow
@@ -1885,31 +1884,30 @@ const queryMessage = (
   },
   now: () => number,
   generation: number,
-): Effect.Effect<RemoteMessage, never, RemoteClient> =>
-  Effect.gen(function* () {
-    const client = yield* RemoteClient
-    const result = yield* Effect.result(
-      defectAsFailure(
-        queryRequestOf(query).pipe(Effect.flatMap(request => client.query(request))),
-      ).pipe(Effect.provideService(AskedUnder, Option.some(generation))),
-    )
-    return Result.isFailure(result)
-      ? {
-          _tag: 'QueryFailed',
-          connection: query.identity,
-          error: remoteError(result.failure),
-          generation,
-        }
-      : pageMessage(
-          query.identity,
-          result.success,
-          true,
-          query.window,
-          query.select,
-          now(),
-          generation,
-        )
-  })
+): Effect.fn.Return<RemoteMessage, never, RemoteClient> {
+  const client = yield* RemoteClient
+  const result = yield* Effect.result(
+    defectAsFailure(
+      queryRequestOf(query).pipe(Effect.flatMap(request => client.query(request))),
+    ).pipe(Effect.provideService(AskedUnder, Option.some(generation))),
+  )
+  return Result.isFailure(result)
+    ? {
+        _tag: 'QueryFailed',
+        connection: query.identity,
+        error: remoteError(result.failure),
+        generation,
+      }
+    : pageMessage(
+        query.identity,
+        result.success,
+        true,
+        query.window,
+        query.select,
+        now(),
+        generation,
+      )
+})
 
 /** A query the read entry runs, as its dependencies carry it: plain data Foldkit compares. */
 const PlannedQuery = Schema.Struct({
