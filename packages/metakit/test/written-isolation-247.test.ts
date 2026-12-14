@@ -6,13 +6,14 @@
  * for one. Every side agrees with the oracle, and a state a step gives shares
  * no object with the caller's value.
  */
-import { Option, Result, Schema } from 'effect'
+import { Arbitrary, Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Num, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Machine from '@doeixd/metakit/machine'
 import { checkOf } from '../src/checkOf.js'
 import { written } from '../src/loweredWritten.js'
+import { frozen } from '../src/schemaFreeze.js'
 import { portableCheck, type PortableCheck } from '../src/valueCheck.js'
 import { checkerOf } from '../src/wholeCheck.js'
 
@@ -385,6 +386,137 @@ describe('M-1: a step reads the state it is given once, through its copy', () =>
     expect(Result.isSuccess(stepped) && stepped.success.state).toBe(start)
     const compiled = Compile.transition(Same)(start, {})
     expect(compiled.ok && compiled.state).toBe(start)
+  })
+})
+
+describe('H-3: a Schema MetaKit takes is frozen', () => {
+  /** A state whose `junk` is a proxy that runs `attack` when its keys are read, and what the attack did. */
+  const trapped = (attack: () => void) => {
+    const did = { attack: 'not run' }
+    const junk = new Proxy(
+      {},
+      {
+        ownKeys: target => {
+          try {
+            attack()
+            did.attack = 'done'
+          } catch (error) {
+            did.attack = error instanceof TypeError ? 'TypeError' : 'threw'
+          }
+          return Reflect.ownKeys(target)
+        },
+      },
+    )
+    return { junk, did }
+  }
+
+  it('F1: a trap that replaces the run of a filter the program made fails, and the step refuses', () => {
+    const Q = Schema.Number.check(Schema.isInt())
+    const S = Schema.Struct({ q: Q, n: Int, junk: Schema.Unknown })
+    const SetQ = Transition.make({
+      state: S,
+      input: Schema.Struct({ q: Schema.Number }),
+      apply: ({ state, input }) => [Transition.set(state.q, input.q)],
+    })
+    const filter = Q.ast.checks?.[0]
+    const { junk, did } = trapped(() => {
+      Object.defineProperty(filter, 'run', { value: () => undefined })
+    })
+    const stepped = Transition.step(SetQ, { q: 1, n: 0, junk }, { q: 1.5 })
+    expect([did.attack, Result.isSuccess(stepped)]).toEqual(['TypeError', false])
+  })
+
+  it("F2: a trap that replaces a check of Effect's Schema.Int fails, and the step refuses", () => {
+    const S = Schema.Struct({ q: Int, n: Int, junk: Schema.Unknown })
+    const SetQ = Transition.make({
+      state: S,
+      input: Schema.Struct({ q: Schema.Number }),
+      apply: ({ state, input }) => [Transition.set(state.q, input.q)],
+    })
+    const { junk, did } = trapped(() => {
+      Object.defineProperty(Int.ast.checks, 0, { value: Schema.isFinite() })
+    })
+    const stepped = Transition.step(SetQ, { q: 1, n: 0, junk }, { q: 1.5 })
+    expect([did.attack, Result.isSuccess(stepped)]).toEqual(['TypeError', false])
+  })
+
+  it('every node, check, filter and annotation a Schema reaches is frozen once a transition takes it', () => {
+    const Tree = Schema.Struct({
+      n: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)).annotate({ title: 'n' }),
+      kids: Schema.Array(
+        Schema.suspend((): Schema.Codec<string> => Schema.String.check(Schema.isMinLength(1))),
+      ),
+      at: Schema.NumberFromString,
+    })
+    Transition.make({
+      state: Tree,
+      input: Schema.Struct({}),
+      apply: () => [],
+    })
+    const unfrozen: Array<string> = []
+    const seen = new Set<object>()
+    const visit = (value: unknown, at: string): void => {
+      if (typeof value !== 'object' || value === null || seen.has(value)) return
+      seen.add(value)
+      if (!Object.isFrozen(value)) unfrozen.push(at)
+      for (const key of Reflect.ownKeys(value)) {
+        const descriptor = Reflect.getOwnPropertyDescriptor(value, key)
+        if (descriptor && 'value' in descriptor) visit(descriptor.value, `${at}.${String(key)}`)
+      }
+      if (SchemaAST.isAST(value) && SchemaAST.isSuspend(value)) visit(value.thunk(), `${at}()`)
+    }
+    visit(Tree.ast, 'ast')
+    expect(unfrozen).toEqual([])
+  })
+
+  it('Effect reads a frozen Schema as before: decode, encode, JSON Schema, Arbitrary, Equivalence, Standard Schema', () => {
+    class Item extends Schema.Class<Item>('Item247')({ qty: Int }) {}
+    interface Node {
+      readonly name: string
+      readonly kids: ReadonlyArray<Node>
+    }
+    const make = () => {
+      const NodeSchema: Schema.Codec<Node> = Schema.Struct({
+        name: Schema.String.check(Schema.isMinLength(1)),
+        kids: Schema.Array(Schema.suspend(() => NodeSchema)),
+      })
+      return Schema.Struct({
+        at: Schema.NumberFromString,
+        item: Item,
+        maybe: Schema.OptionFromNullOr(Int),
+        pick: Schema.Union([Schema.Literal('a'), Schema.Literal('b')]),
+        tree: NodeSchema,
+      })
+    }
+    const encoded = {
+      at: '2',
+      item: { qty: 1 },
+      maybe: 3,
+      pick: 'a',
+      tree: { name: 'r', kids: [{ name: 'k', kids: [] }] },
+    }
+    const answers = (S: ReturnType<typeof make>) => {
+      const decoded = Schema.decodeUnknownSync(S)(encoded)
+      const json = Schema.toJsonSchemaDocument(S)
+      const sample = Effect.runSync(
+        Arbitrary.sampleEffect(Arbitrary.schema(S), { count: 3, seed: 7 }),
+      )
+      const validated = Schema.toStandardSchemaV1(S)['~standard'].validate(encoded)
+      return {
+        decoded: JSON.stringify(decoded),
+        encoded: JSON.stringify(Schema.encodeSync(S)(decoded)),
+        refused: Result.isFailure(Schema.decodeUnknownResult(S)({ ...encoded, at: 'x' })),
+        json: JSON.stringify(json),
+        sampled: sample.length,
+        same: Schema.toEquivalence(S)(decoded, Schema.decodeUnknownSync(S)(encoded)),
+        standard: 'value' in validated ? 'valid' : 'issues',
+      }
+    }
+    const open = answers(make())
+    const taken = make()
+    frozen(taken)
+    expect(Object.isFrozen(taken.ast)).toBe(true)
+    expect(answers(taken)).toEqual(open)
   })
 })
 

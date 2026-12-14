@@ -52,6 +52,7 @@ import {
   some,
   thrownText,
 } from './platform.js'
+import { frozen } from './schemaFreeze.js'
 import { copying, isPlainArray, isStop, Stop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
@@ -364,7 +365,7 @@ export type WholeCheck = (value: unknown) => Checked
 
 /** `schema`'s whole check, its type side found once. */
 export const checkerOf = (schema: Schema.Top): WholeCheck => {
-  const type = SchemaAST.toType(schema.ast)
+  const type = SchemaAST.toType(frozen(schema).ast)
   return value => checkOfType(type, value)
 }
 

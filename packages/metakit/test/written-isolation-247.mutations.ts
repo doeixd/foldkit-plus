@@ -56,4 +56,23 @@ export default [
     '    return { ok: true, state: given }',
     '    return { ok: true, state }',
   ),
+  one(
+    'H-3: a transition takes its Schemas unfrozen',
+    'transitionAssemble.ts',
+    '    frozen(schema)\n',
+    '    void schema\n',
+  ),
+  one(
+    "H-3: a node's checks array is not frozen",
+    'schemaFreeze.ts',
+    '  if (isArray(value) || SchemaAST.isAST(value)) return true',
+    '  if (SchemaAST.isAST(value)) return true',
+  ),
+  one('H-3: a filter is not frozen', 'schemaFreeze.ts', '  SchemaAST.Filter.prototype,\n', ''),
+  one(
+    "H-3: a suspended node's body is not reached",
+    'schemaFreeze.ts',
+    '  if (SchemaAST.isAST(value) && SchemaAST.isSuspend(value)) walk(value.thunk())',
+    '',
+  ),
 ]

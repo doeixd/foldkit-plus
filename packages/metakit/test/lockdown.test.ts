@@ -75,6 +75,21 @@ describe('under lockdown', () => {
   })
 })
 
+describe('a Schema MetaKit takes is frozen, with lockdown and without (row 247)', () => {
+  it.each(['locked', 'open'] as const)(
+    '%s: replacing a filter or a check fails, and the step refuses',
+    run => {
+      expect([
+        answers[run]?.['F1, a filter of a Schema the program made'],
+        answers[run]?.['F2, a check of Schema.Int'],
+      ]).toEqual([
+        { mutated: 'threw TypeError', step: 'refused' },
+        { mutated: 'threw TypeError', step: 'refused' },
+      ])
+    },
+  )
+})
+
 describe('without lockdown, the control', () => {
   it('H-1: the swap succeeds and fools the step: outside the claim, which lockdown keeps', () => {
     expect([

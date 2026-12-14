@@ -5,6 +5,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import * as Policy from '@doeixd/metakit/policy'
 import { resume } from '../../../packages/metakit/src/graph/resume.js'
 import { project } from '../../../packages/metakit/src/graph/slice.js'
+import { keepsNone, recorded } from '../../../packages/metakit/src/transitionRecorded.js'
 import { Dialog, DialogMachine, Phase } from '../src/dialogVariants/index.js'
 
 const { Open, Edit, RequestClose, KeepEditing, Discard, Save } = DialogMachine.transitions
@@ -66,6 +67,15 @@ const step = (arm: unknown, state: unknown, input: unknown) => {
   return Machine.stepObserved(arm, state, input)
 }
 
+/**
+ * `arm`'s step keeping no Schema: a step reads the state it is given once, into a copy
+ * (row 247), which no getter sees, so what its terms read is counted on a step with none.
+ */
+const stepCounted = (arm: unknown, state: unknown, input: unknown) => {
+  if (!Transition.isTransition(arm)) throw new Error('expected a dialog transition')
+  return Machine.stepObserved(recorded({ ...arm, keeps: keepsNone }), state, input)
+}
+
 it('covers the dialog walks from every cut, including failed guards and both close choices', () => {
   const reached = new Set<string>()
   // Excess is counted by each leaf's full path at every cut and summed.
@@ -87,7 +97,7 @@ it('covers the dialog walks from every cut, including failed guards and both clo
           const reads = new Set<string>()
           for (const arm of walk.slice(cut)) {
             const input = arm === Edit ? { value } : {}
-            step(arm, watched(full, [], reads), input)
+            stepCounted(arm, watched(full, [], reads), input)
             const expected = step(arm, full, input)
             const actual = step(arm, local, input)
             if (Result.isFailure(expected)) {

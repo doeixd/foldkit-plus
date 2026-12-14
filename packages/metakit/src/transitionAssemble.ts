@@ -11,6 +11,7 @@
 import { Option, type Schema } from 'effect'
 import { checkOf } from './checkOf.js'
 import type { Keeps, NoSupplied, Transition } from './transitionShape.js'
+import { frozen } from './schemaFreeze.js'
 import { recorded, type TransitionParts } from './transitionRecorded.js'
 import { Check } from './valueCheck.js'
 import { variantOf } from './variantWrite.js'
@@ -76,6 +77,14 @@ export const assemble = <
 >(
   parts: TransitionParts<State, Input, Supplied, InputServices>,
 ): Transition<State, Input, Emit, Supplied, InputServices> => {
+  // Each Schema the step reads is frozen as it is taken, so the checks it passed stay its checks.
+  for (const schema of [
+    ...Option.toArray(parts.stateSchema),
+    ...Option.toArray(parts.inputSchema),
+    ...Option.toArray(parts.suppliedSchema),
+    ...parts.carried.map(({ schema }) => schema),
+  ])
+    frozen(schema)
   declineUnwalkable('state', parts.stateSchema)
   declineUnwalkable('input', parts.inputSchema)
   declineUnwalkable('supplied values', parts.suppliedSchema)

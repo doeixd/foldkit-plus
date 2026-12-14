@@ -176,4 +176,59 @@ answers['H-2'] = (() => {
   return { define, step }
 })()
 
+// Review 13's attacks on a Schema (row 247): a trap in the state replaces a filter's `run` or a
+// node's check, which no lockdown freezes; MetaKit froze the Schema when the transition took it.
+answers['F1, a filter of a Schema the program made'] = tried(() => {
+  const Q = Schema.Number.check(Schema.isInt())
+  const S = Schema.Struct({ q: Q, n: Schema.Int, junk: Schema.Unknown })
+  const SetQ = Transition.make({
+    state: S,
+    input: Schema.Struct({ q: Schema.Number }),
+    apply: ({ state, input }) => [Transition.set(state.q, input.q)],
+  })
+  const filter = Q.ast.checks?.[0]
+  let mutated: unknown = 'not run'
+  const junk = new Proxy(
+    {},
+    {
+      ownKeys: target => {
+        mutated = tried(() => {
+          Reflect.set(Object(filter), 'run', () => undefined)
+          // A strict-mode assignment to a frozen object throws; `Reflect.set` answers false.
+          if (Object.isFrozen(filter)) throw new TypeError('frozen')
+          return 'mutated'
+        })
+        return Reflect.ownKeys(target)
+      },
+    },
+  )
+  const step = outcome(Transition.step(SetQ, { q: 1, n: 0, junk }, { q: 1.5 }))
+  return { mutated, step }
+})
+
+answers['F2, a check of Schema.Int'] = tried(() => {
+  const S = Schema.Struct({ q: Schema.Int, n: Schema.Int, junk: Schema.Unknown })
+  const SetQ = Transition.make({
+    state: S,
+    input: Schema.Struct({ q: Schema.Number }),
+    apply: ({ state, input }) => [Transition.set(state.q, input.q)],
+  })
+  const checks = Schema.Int.ast.checks
+  let mutated: unknown = 'not run'
+  const junk = new Proxy(
+    {},
+    {
+      ownKeys: target => {
+        mutated = tried(() => {
+          if (!Reflect.set(Object(checks), 0, Schema.isFinite())) throw new TypeError('frozen')
+          return 'mutated'
+        })
+        return Reflect.ownKeys(target)
+      },
+    },
+  )
+  const step = outcome(Transition.step(SetQ, { q: 1, n: 0, junk }, { q: 1.5 }))
+  return { mutated, step }
+})
+
 console.log(JSON.stringify(answers))

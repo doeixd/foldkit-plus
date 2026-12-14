@@ -453,6 +453,8 @@ export const roles = {
   'sqlStored.ts': 'reader',
   'sqlStoredCompile.ts': 'reader',
   'sqlText.ts': 'reader',
+  // A Schema MetaKit takes, its AST graph frozen (row 247).
+  'schemaFreeze.ts': 'value',
   // The copy both step checks read a state through (row 240); it imports nothing.
   'stateCopy.ts': 'shared',
   'stateCopyStop.ts': 'shared',
