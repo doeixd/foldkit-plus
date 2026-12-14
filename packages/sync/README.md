@@ -320,6 +320,8 @@ from `update` and refuses a durable Message whose transition:
 - returns a Command, because an effect cannot be replayed; or
 - changes a field outside `shared`, because that change would be lost.
 
+Neither a Message nor the shared state may hold a `Schema.Redacted` field, at any depth: they are stored and replayed as JSON, which writes `"<redacted>"` and loses the value. `defineSync` refuses one by field name; carry a reference to the secret instead.
+
 A refused Message fails `submit` with `ReplayError` and writes nothing, so a
 mistake shows on the first edit instead of as diverging replicas later.
 

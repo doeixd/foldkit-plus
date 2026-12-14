@@ -46,6 +46,7 @@ import { Transport, TransportError } from './transport.js'
 import { Diagnostics } from 'foldkit-surface'
 import { exchangeFailed, historyRebuilt, unknownRefusal } from './diagnostics.js'
 import { fitWords, SyncRefusal } from './refusal.js'
+import { assertStorable } from './redacted.js'
 
 /** Wire and persisted-format versions. A bump must handle the older value explicitly. */
 const PROTOCOL_VERSION = 1
@@ -542,6 +543,8 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
 ): Sync<Message, Shared> => {
   const documentId = definition.documentId
   const messages = definition.migrations ?? migrations(definition.message)
+  assertStorable(`the Message of sync "${String(documentId)}"`, messages.current)
+  assertStorable(`the shared state of sync "${String(documentId)}"`, definition.shared)
   const history = historyOf(messages as Migrations<unknown, unknown>)
   const current = history.version
   const decodeMessage = Schema.decodeUnknownSync(messages.current, { onExcessProperty: 'error' })
