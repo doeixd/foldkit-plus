@@ -15,8 +15,8 @@ export default [
     edits: [
       {
         file: '../src/nodeOps.ts',
-        find: '=> new Set(ops.map(foreignName))',
-        replace: '=> new Set(ops.map(op => op.id))',
+        find: 'reflectApply(setAdd, names, [foreignName(ops[at]!)])',
+        replace: 'reflectApply(setAdd, names, [ops[at]!.id])',
       },
     ],
     tests: ['packages/metakit/test/k12-allowlist-and-op-id.test.ts'],

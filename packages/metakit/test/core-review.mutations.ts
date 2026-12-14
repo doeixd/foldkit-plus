@@ -277,8 +277,8 @@ export default [
     nullStrict,
     'a strict operator computes over a null operand',
     '../src/nodeOps.ts',
-    'if (values.includes(null)) return null',
-    'if (values.includes(null) && false) return null',
+    'for (let index = 0; index < values.length; index++) if (values[index] === null) return null',
+    'for (let index = 0; index < values.length; index++) if (values[index] === null && false) return null',
   ),
   mutation(
     nullStrict,

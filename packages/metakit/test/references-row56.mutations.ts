@@ -6,9 +6,9 @@ export default [
     edits: [
       {
         file: '../src/nodeOps.ts',
-        find: '    if (entries.has(name)) {\n      throw new Error(`[metakit] ${table}:',
+        find: '    if (reflectApply(mapHas, entries, [name])) {\n      throw new Error(`[metakit] ${table}:',
         replace:
-          '    if (false && entries.has(name)) {\n      throw new Error(`[metakit] ${table}:',
+          '    if (false && reflectApply(mapHas, entries, [name])) {\n      throw new Error(`[metakit] ${table}:',
       },
     ],
     tests,
@@ -18,8 +18,8 @@ export default [
     edits: [
       {
         file: '../src/nodeOps.ts',
-        find: '    const name = foreignName(op.descriptor)\n',
-        replace: '    const name = op.descriptor.id\n',
+        find: '    const name = foreignName(pair[0].descriptor)\n',
+        replace: '    const name = pair[0].descriptor.id\n',
       },
     ],
     tests,

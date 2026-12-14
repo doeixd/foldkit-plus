@@ -86,8 +86,8 @@ export default [
     edits: [
       {
         file: '../src/pathSchema.ts',
-        find: '      map.set(name, new SchemaAST.Union(types))\n',
-        replace: '      void types\n',
+        find: '    else if (allLiteral) apply(mapSet, map, [name, new SchemaAST.Union(types)])\n',
+        replace: '    else if (allLiteral) void types\n',
       },
     ],
     tests: [test],

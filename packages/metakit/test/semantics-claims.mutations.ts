@@ -46,8 +46,8 @@ export default [
   edit(
     'strict operators let null decide before operand refusals',
     'nodeOps.ts',
-    "if (op.nulls === 'strict') {\n    const refused",
-    "if (op.nulls === 'strict') {\n    if (values.includes(null)) return null\n    const refused",
+    "if (op.nulls === 'strict') {\n    for (let index = 0; index < values.length; index++)\n      if (isRefusal",
+    "if (op.nulls === 'strict') {\n    for (let index = 0; index < values.length; index++) if (values[index] === null) return null\n    for (let index = 0; index < values.length; index++)\n      if (isRefusal",
   ),
   edit(
     'a path leaves negative zero unchanged',
@@ -95,8 +95,8 @@ export default [
   edit(
     'the last refused argument decides',
     'nodeOps.ts',
-    'const refused = values.find(isRefusal)',
-    'const refused = values.findLast(isRefusal)',
+    'for (let index = 0; index < values.length; index++)\n      if (isRefusal(values[index])) return values[index]',
+    'for (let index = values.length - 1; index >= 0; index--)\n      if (isRefusal(values[index])) return values[index]',
   ),
   edit(
     'If evaluates both branches',

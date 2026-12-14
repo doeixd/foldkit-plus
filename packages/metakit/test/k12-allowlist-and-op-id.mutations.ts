@@ -17,8 +17,9 @@ export default [
     edits: [
       {
         file: '../src/nodeOps.ts',
-        find: '): boolean => allowlist === undefined || allowlist.has(name)',
-        replace: '): boolean => allowlist === undefined || true || allowlist.has(name)',
+        find: '): boolean => allowlist === undefined || reflectApply(setHas, allowlist, [name])',
+        replace:
+          '): boolean => allowlist === undefined || true || reflectApply(setHas, allowlist, [name])',
       },
     ],
     tests,

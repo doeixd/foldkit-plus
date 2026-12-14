@@ -136,6 +136,39 @@ export const illTyped = (at: string, expected: string, value: unknown): Refusal 
 
 // Captured here, not from `platform.ts`, which a page reading terms keeps off.
 const isArray = Array.isArray // at load
+const reflectApply = Reflect.apply // at load
+const define = Reflect.defineProperty // at load
+const protoOf = Object.getPrototypeOf // at load
+const errorProto: object = Error.prototype // at load
+const asText = String // at load
+const SetOf = Set // at load
+const setHas = Set.prototype.has // at load
+const setAdd = Set.prototype.add // at load
+const MapOf = Map // at load
+const mapHas = Map.prototype.has // at load
+const mapSet = Map.prototype.set // at load
+
+// The one descriptor `append` hands the platform: no prototype, so a `get` or `set` a caller adds to
+// `Object.prototype` never joins it.
+const slot: PropertyDescriptor = /* @__PURE__ */ Object.setPrototypeOf(
+  { value: undefined, enumerable: true, writable: true, configurable: true },
+  null,
+)
+
+/** `value` put after the last element of `out`, an array handed to an implementation, as a data property: no setter on `Array.prototype` runs. */
+const append = (out: Array<unknown>, value: unknown): void => {
+  slot.value = value
+  define(out, out.length, slot)
+  slot.value = undefined
+}
+
+/** Whether `value` is an object with `Error.prototype` on its chain, as `instanceof Error` asks, without reading `Error[Symbol.hasInstance]`. */
+const isError = (value: unknown): boolean => {
+  if (typeof value !== 'object' || value === null) return false
+  for (let proto = protoOf(value); proto !== null; proto = protoOf(proto))
+    if (proto === errorProto) return true
+  return false
+}
 
 /** The refusal of text holding a NUL character, which every text, equality and `Match` operation gives. */
 export const unportable = (at: string): Refusal =>
@@ -376,7 +409,12 @@ export const foreignName = (op: Pick<ForeignOp, 'id' | 'version'>): string =>
 /** The names of `ops`, as `isForeignAllowed` tests them. */
 export const foreignAllowlist = (
   ops: ReadonlyArray<Pick<ForeignOp, 'id' | 'version'>>,
-): ReadonlySet<string> => new Set(ops.map(foreignName))
+): ReadonlySet<string> => {
+  const names = new SetOf<string>()
+  for (let at = 0, length = ops.length; at < length; at++)
+    reflectApply(setAdd, names, [foreignName(ops[at]!)])
+  return names
+}
 
 /**
  * An operation as `Operation.define` returns it, named by the descriptor it
@@ -395,13 +433,14 @@ export const foreignTable = <V>(
   pairs: ReadonlyArray<readonly [ForeignOperation, V]>,
   table: string,
 ): ReadonlyMap<string, V> => {
-  const entries = new Map<string, V>()
-  for (const [op, value] of pairs) {
-    const name = foreignName(op.descriptor)
-    if (entries.has(name)) {
+  const entries = new MapOf<string, V>()
+  for (let at = 0, length = pairs.length; at < length; at++) {
+    const pair = pairs[at]!
+    const name = foreignName(pair[0].descriptor)
+    if (reflectApply(mapHas, entries, [name])) {
       throw new Error(`[metakit] ${table}: ${name} is listed twice; list each operation once.`)
     }
-    entries.set(name, value)
+    reflectApply(mapSet, entries, [name, pair[1]])
   }
   return entries
 }
@@ -413,7 +452,7 @@ export const foreignTable = <V>(
 export const isForeignAllowed = (
   name: string,
   allowlist: ReadonlySet<string> | undefined,
-): boolean => allowlist === undefined || allowlist.has(name)
+): boolean => allowlist === undefined || reflectApply(setHas, allowlist, [name])
 
 /** The refusal of a call of an operation the reader holds no implementation of. */
 export const unsupported = (op: ForeignOp, detail = 'no implementation was given'): Refusal =>
@@ -424,7 +463,7 @@ export const failed = (op: ForeignOp, error: unknown): Refusal =>
   new Refusal({
     reason: 'failed',
     at: op.id,
-    detail: `${foreignName(op)}: ${error instanceof Error ? error.message : String(error)}`,
+    detail: `${foreignName(op)}: ${isError(error) ? (error as Error).message : asText(error)}`,
   })
 
 /** `op` applied to argument values under its null rule; an absent value is null. */
@@ -437,10 +476,12 @@ export const applying = (
   args: ReadonlyArray<unknown>,
   run: (values: ReadonlyArray<unknown>) => unknown,
 ): unknown => {
-  const values = args.map(arg => (arg === undefined ? null : arg))
+  const values: Array<unknown> = []
+  for (let at = 0, length = args.length; at < length; at++)
+    append(values, args[at] === undefined ? null : args[at])
   if (op.nulls === 'strict') {
-    const refused = values.find(isRefusal)
-    if (refused !== undefined) return refused
+    for (let index = 0; index < values.length; index++)
+      if (isRefusal(values[index])) return values[index]
     const refuses = isForeign(op) ? undefined : op.refuses
     if (refuses !== undefined) {
       for (let index = 0; index < values.length; index++) {
@@ -449,7 +490,7 @@ export const applying = (
         if (screened !== undefined) return screened
       }
     }
-    if (values.includes(null)) return null
+    for (let index = 0; index < values.length; index++) if (values[index] === null) return null
   }
   return run(values)
 }

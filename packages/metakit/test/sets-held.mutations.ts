@@ -21,9 +21,9 @@ export default [
     edits: [
       {
         file: '../src/pathSchema.ts',
-        find: "  if (id === 'effect/schema/ReadonlySet' || id === 'effect/schema/HashSet') {\n    throw new Error(`[metakit] Schema.${id.slice(14)}: use Sets.of`)\n  }",
+        find: "  if (id === 'effect/schema/ReadonlySet' || id === 'effect/schema/HashSet') {\n    throw new Error(\n",
         replace:
-          "  if (false && (id === 'effect/schema/ReadonlySet' || id === 'effect/schema/HashSet')) {\n    throw new Error(`[metakit] Schema.${id.slice(14)}: use Sets.of`)\n  }",
+          "  if (false && (id === 'effect/schema/ReadonlySet' || id === 'effect/schema/HashSet')) {\n    throw new Error(\n",
       },
     ],
     tests,
