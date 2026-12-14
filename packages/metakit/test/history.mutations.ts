@@ -9,20 +9,17 @@ export default [
     name: 'verify does not stop on emitted record mismatch',
     edits: [
       {
-        file: '../src/historyVerify.ts',
-        find: `            for (let eIdx = 0; eIdx < expectedOutcome.emitted.length; eIdx++) {
-              if (
-                encodeForCompare(undefined, expectedOutcome.emitted[eIdx]) !==
-                encodeForCompare(undefined, normalizedAnswer.emitted[eIdx])
-              ) {
-                return Option.some([{ _tag: 'Emitted', index: eIdx }])
-              }
-            }`,
-        replace: `            for (let eIdx = 0; eIdx < expectedOutcome.emitted.length; eIdx++) {
-              if (false) {
-                return Option.some([{ _tag: 'Emitted', index: eIdx }])
-              }
-            }`,
+        file: '../src/historyWitness.ts',
+        find: `  for (let i = 0; i < expected.length; i++) {
+    if (encodeForCompare(undefined, expected[i]) !== encodeForCompare(undefined, actual[i])) {
+      return Option.some([{ _tag: 'Emitted', index: i }])
+    }
+  }`,
+        replace: `  for (let i = 0; i < expected.length; i++) {
+    if (false) {
+      return Option.some([{ _tag: 'Emitted', index: i }])
+    }
+  }`,
       },
     ],
     tests,
@@ -43,12 +40,10 @@ export default [
     edits: [
       {
         file: '../src/historyVerify.ts',
-        find: `          for (const p of writeTargetPaths(outcome.writes)) {
-            tainted.add(pathKey(p))
-          }`,
-        replace: `          for (const _p of writeTargetPaths(outcome.writes)) {
-            // dropped taint
-          }`,
+        find: `                for (const p of writeTargetPaths(writes)) tainted.add(pathKey(p))`,
+        replace: `                for (const _p of writeTargetPaths(writes)) {
+                  // dropped taint
+                }`,
       },
     ],
     tests,

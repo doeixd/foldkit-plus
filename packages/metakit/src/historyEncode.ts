@@ -169,11 +169,20 @@ export const encodeValue = <M extends AnyMachine>(
           const entries: Array<Hashable> = []
           for (let i = 0; i < h.entries.length; i++) {
             const e = h.entries[i]!
-            const command =
-              e.command._tag === 'Sent'
-                ? yield* encodeSent(e.command, i)
-                : ({ _tag: 'Rejected', arm: encodeOptionString(e.command.arm) } as Hashable)
-            const armTag = e.command._tag === 'Sent' ? Option.some(e.command.arm) : e.command.arm
+            let command: Hashable
+            let armTag: Option.Option<string>
+            switch (e.command._tag) {
+              case 'Sent':
+                command = yield* encodeSent(e.command, i)
+                armTag = Option.some(e.command.arm)
+                break
+              case 'Rejected':
+                command = { _tag: 'Rejected', arm: encodeOptionString(e.command.arm) } as Hashable
+                armTag = e.command.arm
+                break
+              default:
+                return e.command satisfies never
+            }
             const outcome = yield* encodeOutcome(e.outcome, armTag, i)
             entries.push({ command, outcome })
           }
@@ -193,17 +202,26 @@ export const encodeValue = <M extends AnyMachine>(
           const entries: Array<Hashable> = []
           for (let i = 0; i < h.entries.length; i++) {
             const e = h.entries[i]!
-            const command =
-              e.command._tag === 'Sent'
-                ? yield* encodeSent(e.command, i)
-                : ({
-                    _tag: 'Raw',
-                    message: escapeWireValue(e.command.message) as Hashable,
-                    ...(e.command.supplied === undefined
-                      ? {}
-                      : { supplied: escapeWireValue(e.command.supplied) as Hashable }),
-                  } as Hashable)
-            const armTag = e.command._tag === 'Sent' ? Option.some(e.command.arm) : Option.none()
+            let command: Hashable
+            let armTag: Option.Option<string>
+            switch (e.command._tag) {
+              case 'Sent':
+                command = yield* encodeSent(e.command, i)
+                armTag = Option.some(e.command.arm)
+                break
+              case 'Raw':
+                command = {
+                  _tag: 'Raw',
+                  message: escapeWireValue(e.command.message) as Hashable,
+                  ...(e.command.supplied === undefined
+                    ? {}
+                    : { supplied: escapeWireValue(e.command.supplied) as Hashable }),
+                } as Hashable
+                armTag = Option.none()
+                break
+              default:
+                return e.command satisfies never
+            }
             const expect: Hashable = yield* Match.valueTags(e.expect, {
               Exact: ({ outcome }) =>
                 Effect.map(encodeOutcome(outcome, armTag, i), o => ({ _tag: 'Exact', outcome: o })),

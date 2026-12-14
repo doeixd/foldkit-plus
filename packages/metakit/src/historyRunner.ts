@@ -6,7 +6,8 @@
  * service; without it, an arm calling a foreign operation fails `prepare` with
  * `LowerUnsupportedError`.
  */
-import { Effect, Layer, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
+import { Effect, Layer, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
+import { readHeld } from './build.js'
 import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { records as recordsSchemaOf } from './machineRecords.js'
@@ -122,14 +123,25 @@ export const runner: Runner<never> = {
         command: SentCommand<M> | RawCommand,
       ): Effect.Effect<StepAnswer<M>, RunFailed> =>
         Effect.sync(() => {
-          const message =
-            command._tag === 'Sent' ? { _tag: command.arm, input: command.input } : command.message
-          const suppliedOpt =
-            command._tag === 'Sent'
-              ? { supplied: command.supplied, ...readerOpts }
-              : command.supplied === undefined
-                ? readerOpts
-                : { supplied: command.supplied, ...readerOpts }
+          let message: unknown
+          let suppliedOpt:
+            | { readonly supplied?: unknown; readonly foreign?: ForeignImplementations }
+            | undefined
+          switch (command._tag) {
+            case 'Sent':
+              message = { _tag: command.arm, input: command.input }
+              suppliedOpt = { supplied: command.supplied, ...readerOpts }
+              break
+            case 'Raw':
+              message = command.message
+              suppliedOpt =
+                command.supplied === undefined
+                  ? readerOpts
+                  : { supplied: command.supplied, ...readerOpts }
+              break
+            default:
+              return command satisfies never
+          }
 
           const read = dispatched(
             machine.transitions,
@@ -220,7 +232,10 @@ const containsLiveRedacted = (value: unknown, seen = new Set<object>()): boolean
   if (value === null || typeof value !== 'object') return false
   if (seen.has(value)) return false
   seen.add(value)
-  if (Option.isOption(value)) return Option.isSome(value) && containsLiveRedacted(value.value, seen)
+  if (!(value instanceof Set)) {
+    const held = readHeld(value)
+    if (held !== value) return containsLiveRedacted(held, seen)
+  }
   if (Array.isArray(value)) return value.some(item => containsLiveRedacted(item, seen))
   if (value instanceof Map) {
     for (const [k, v] of value.entries()) {
@@ -381,28 +396,37 @@ export const fromHost = (host: Host): Runner<never> => ({
             return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
           }
           const stateWire = escapeWireValue(encodeState(state), stateAst)
-          const ac = command._tag === 'Sent' ? armCodecs.get(command.arm) : undefined
-          const cmdWire: HostRequest['command'] =
-            command._tag === 'Sent'
-              ? {
-                  _tag: 'Sent',
-                  arm: command.arm,
-                  input: escapeWireValue(
-                    (ac?.encodeInput ?? ((v: unknown) => v))(command.input),
-                    ac?.inputAst,
-                  ),
-                  supplied: escapeWireValue(
-                    (ac?.encodeSupplied ?? ((v: unknown) => v))(command.supplied),
-                    ac?.suppliedAst,
-                  ),
-                }
-              : {
-                  _tag: 'Raw',
-                  message: escapeWireValue(command.message),
-                  ...(command.supplied === undefined
-                    ? {}
-                    : { supplied: escapeWireValue(command.supplied) }),
-                }
+          let ac: ReturnType<typeof armCodecs.get>
+          let cmdWire: HostRequest['command']
+          switch (command._tag) {
+            case 'Sent':
+              ac = armCodecs.get(command.arm)
+              cmdWire = {
+                _tag: 'Sent',
+                arm: command.arm,
+                input: escapeWireValue(
+                  (ac?.encodeInput ?? ((v: unknown) => v))(command.input),
+                  ac?.inputAst,
+                ),
+                supplied: escapeWireValue(
+                  (ac?.encodeSupplied ?? ((v: unknown) => v))(command.supplied),
+                  ac?.suppliedAst,
+                ),
+              }
+              break
+            case 'Raw':
+              ac = undefined
+              cmdWire = {
+                _tag: 'Raw',
+                message: escapeWireValue(command.message),
+                ...(command.supplied === undefined
+                  ? {}
+                  : { supplied: escapeWireValue(command.supplied) }),
+              }
+              break
+            default:
+              return command satisfies never
+          }
 
           const rawAnswer = yield* host
             .run({ mode, state: stateWire, command: cmdWire })
@@ -412,55 +436,56 @@ export const fromHost = (host: Host): Runner<never> => ({
             onExcessProperty: 'error',
           }).pipe(Effect.mapError(() => new RunFailed({ reason: 'invalid-answer', at: [] })))
 
-          if (parsed._tag === 'Crashed') {
-            return yield* new RunFailed({ reason: 'crashed', at: [] })
-          }
-          if (parsed._tag === 'Refused') {
-            return { _tag: 'Refused', why: stopWhyWire(parsed.why, stateAst) } as StepAnswer<M>
-          }
-
-          const unescapedNext = unescapeWireValue(parsed.next, stateAst)
-          if (Result.isFailure(unescapedNext)) {
-            return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
-          }
-          let nextState: StateOf<M>
-          try {
-            nextState = decodeState(unescapedNext.success, {
-              onExcessProperty: 'error',
-            }) as StateOf<M>
-          } catch {
-            return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
-          }
-
-          const emitted: Array<EmitOfMachine<M>> = []
-          if (ac !== undefined && !ac.hasEmits && parsed.emitted.length > 0) {
-            return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
-          }
-          for (const item of parsed.emitted) {
-            const emittedAst =
-              ac !== undefined && Option.isSome(ac.emittedDecode)
-                ? ac.emittedDecode.value.ast
-                : undefined
-            const unesc = unescapeWireValue(item, emittedAst)
-            if (Result.isFailure(unesc)) {
-              return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
-            }
-            if (ac !== undefined && Option.isSome(ac.emittedDecode)) {
-              try {
-                emitted.push(
-                  ac.emittedDecode.value.decode(unesc.success, {
+          return yield* Match.valueTags(parsed, {
+            Crashed: () => Effect.fail(new RunFailed({ reason: 'crashed', at: [] })),
+            Refused: ({ why }) =>
+              Effect.succeed<StepAnswer<M>>({ _tag: 'Refused', why: stopWhyWire(why, stateAst) }),
+            Admitted: ({ next, emitted: rawEmitted }) =>
+              Effect.gen(function* () {
+                const unescapedNext = unescapeWireValue(next, stateAst)
+                if (Result.isFailure(unescapedNext)) {
+                  return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
+                }
+                let nextState: StateOf<M>
+                try {
+                  nextState = decodeState(unescapedNext.success, {
                     onExcessProperty: 'error',
-                  }) as EmitOfMachine<M>,
-                )
-              } catch {
-                return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
-              }
-            } else {
-              emitted.push(unesc.success as EmitOfMachine<M>)
-            }
-          }
+                  }) as StateOf<M>
+                } catch {
+                  return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
+                }
 
-          return { _tag: 'Admitted', next: nextState, emitted } as StepAnswer<M>
+                const emitted: Array<EmitOfMachine<M>> = []
+                if (ac !== undefined && !ac.hasEmits && rawEmitted.length > 0) {
+                  return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
+                }
+                for (const item of rawEmitted) {
+                  const emittedAst =
+                    ac !== undefined && Option.isSome(ac.emittedDecode)
+                      ? ac.emittedDecode.value.ast
+                      : undefined
+                  const unesc = unescapeWireValue(item, emittedAst)
+                  if (Result.isFailure(unesc)) {
+                    return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
+                  }
+                  if (ac !== undefined && Option.isSome(ac.emittedDecode)) {
+                    try {
+                      emitted.push(
+                        ac.emittedDecode.value.decode(unesc.success, {
+                          onExcessProperty: 'error',
+                        }) as EmitOfMachine<M>,
+                      )
+                    } catch {
+                      return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
+                    }
+                  } else {
+                    emitted.push(unesc.success as EmitOfMachine<M>)
+                  }
+                }
+
+                return { _tag: 'Admitted', next: nextState, emitted } as StepAnswer<M>
+              }),
+          })
         })
 
       return { hashes, step }

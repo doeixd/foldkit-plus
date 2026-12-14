@@ -4,6 +4,7 @@
  */
 import { Option, Result, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { absenceOf, readHeld } from './build.js'
 import * as Node from './node.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
@@ -156,15 +157,12 @@ const isRedactedLeafAst = (ast: SchemaAST.AST): boolean => {
 const expandNonNullBranches = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   if (isRedactedLeafAst(cur)) return [cur]
-  const opt = optionInner(cur)
-  if (Option.isSome(opt)) return expandNonNullBranches(opt.value)
+  const info = absenceOf(cur)
+  if (info.isOption || SchemaAST.isUnion(cur)) {
+    return info.present.flatMap(expandNonNullBranches)
+  }
   const cls = classFields(cur)
   if (Option.isSome(cls)) return expandNonNullBranches(cls.value)
-  if (SchemaAST.isUnion(cur)) {
-    return cur.types.flatMap(t =>
-      SchemaAST.isNull(t) || SchemaAST.isUndefined(t) ? [] : expandNonNullBranches(t),
-    )
-  }
   return [cur]
 }
 
@@ -343,19 +341,17 @@ export const findRedactedPlacesInStart = (
   try {
     const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
     if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
-      if (
-        value === null ||
-        value === undefined ||
-        (Option.isOption(value) && Option.isNone(value)) ||
-        (isPlainRecord(value) && value._id === WIRE_REDACTED_ID)
-      ) {
+      const held = readHeld(value)
+      if (held === null || (isPlainRecord(held) && held._id === WIRE_REDACTED_ID)) {
         out.push(prefix)
       }
       return out
     }
     const opt = optionInner(cur)
-    if (Option.isSome(opt) && Option.isOption(value) && Option.isSome(value)) {
-      return findRedactedPlacesInStart(opt.value, value.value, prefix, out, visiting)
+    if (Option.isSome(opt)) {
+      const held = readHeld(value)
+      if (held !== null) return findRedactedPlacesInStart(opt.value, held, prefix, out, visiting)
+      return out
     }
     const cls = classFields(cur)
     if (Option.isSome(cls)) {

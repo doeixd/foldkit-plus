@@ -100,10 +100,11 @@ export { decode, encode, encodeValue, hash } from './historyCodec.js'
 
 export { schema } from './historySchema.js'
 
+export * as Expect from './historyExpect.js'
+
 export {
   adopt,
   author,
-  Expect,
   type AuthorBuilder,
   type ExpectSpec,
   type PostPredicateBuilder,

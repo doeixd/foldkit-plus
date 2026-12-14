@@ -151,20 +151,20 @@ export default [
     edits: [
       {
         file: '../src/historyRunner.ts',
-        find: `            if (ac !== undefined && Option.isSome(ac.emittedDecode)) {
-              try {
-                emitted.push(
-                  ac.emittedDecode.value.decode(unesc.success, {
-                    onExcessProperty: 'error',
-                  }) as EmitOfMachine<M>,
-                )
-              } catch {
-                return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
-              }
-            } else {`,
-        replace: `            if (false && ac !== undefined && Option.isSome(ac.emittedDecode)) {
-              emitted.push(unesc.success as EmitOfMachine<M>)
-            } else {`,
+        find: `                  if (ac !== undefined && Option.isSome(ac.emittedDecode)) {
+                    try {
+                      emitted.push(
+                        ac.emittedDecode.value.decode(unesc.success, {
+                          onExcessProperty: 'error',
+                        }) as EmitOfMachine<M>,
+                      )
+                    } catch {
+                      return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
+                    }
+                  } else {`,
+        replace: `                  if (false && ac !== undefined && Option.isSome(ac.emittedDecode)) {
+                    emitted.push(unesc.success as EmitOfMachine<M>)
+                  } else {`,
       },
     ],
     tests,
@@ -294,10 +294,10 @@ export default [
     edits: [
       {
         file: '../src/historyWitness.ts',
-        find: `        if (SchemaAST.isOptional(prop.type) && isRedactedAst(prop.type)) {
+        find: `        if (absenceOf(prop.type).forms.omitted && isRedactedAst(prop.type)) {
           return true
         }`,
-        replace: `        if (false && SchemaAST.isOptional(prop.type) && isRedactedAst(prop.type)) {
+        replace: `        if (false && absenceOf(prop.type).forms.omitted && isRedactedAst(prop.type)) {
           return true
         }`,
       },
@@ -367,8 +367,10 @@ export default [
     edits: [
       {
         file: '../src/historyVerify.ts',
-        find: `      } else if (cmd._tag === 'Raw' && tainted.size > 0) {`,
-        replace: `      } else if (false && cmd._tag === 'Raw' && tainted.size > 0) {`,
+        find: `        case 'Raw': {
+          if (tainted.size > 0) {`,
+        replace: `        case 'Raw': {
+          if (false && tainted.size > 0) {`,
       },
     ],
     tests,

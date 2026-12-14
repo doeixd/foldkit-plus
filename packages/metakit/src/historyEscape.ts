@@ -9,6 +9,7 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { absenceOf } from './build.js'
 import {
   decodeWireLeaf,
   encodeNonFinite,
@@ -32,10 +33,10 @@ export const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(reda
 
 export const isNullOrRedacted = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
   if (!SchemaAST.isUnion(ast) || ast.types.length !== 2) return Option.none()
-  const [a, b] = ast.types
-  if (SchemaAST.isNull(a!) && isRedactedAst(b!)) return Option.some(b!)
-  if (SchemaAST.isNull(b!) && isRedactedAst(a!)) return Option.some(a!)
-  return Option.none()
+  const info = absenceOf(ast)
+  if (!info.forms.null || info.forms.undefined || info.present.length !== 1) return Option.none()
+  const inner = info.present[0]!
+  return isRedactedAst(inner) ? Option.some(inner) : Option.none()
 }
 
 export const isOptionOfRedacted = (ast: SchemaAST.AST): boolean =>
@@ -117,11 +118,17 @@ const isExactRedactedMarker = (value: unknown): boolean =>
   Object.hasOwn(value, '_id') &&
   value._id === WIRE_REDACTED_ID
 
+const isWireSomeRedacted = (value: Record<string, unknown>, keyCount: number): boolean =>
+  keyCount === 2 &&
+  // tag-check: open — raw JSON wire object checked for Option.Some encoding at the boundary
+  value._tag === 'Some' &&
+  isExactRedactedMarker(value.value)
+
 const isOptionalRedactedProp = (ast: SchemaAST.AST, field: string): boolean => {
   const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   if (SchemaAST.isObjects(cur)) {
     const prop = cur.propertySignatures.find(p => p.name === field)
-    return prop !== undefined && SchemaAST.isOptional(prop.type) && isRedactedAst(prop.type)
+    return prop !== undefined && absenceOf(prop.type).forms.omitted && isRedactedAst(prop.type)
   }
   if (SchemaAST.isUnion(cur)) {
     return cur.types.some(member => isOptionalRedactedProp(member, field))
@@ -157,9 +164,7 @@ export const escapeWireValue = (value: unknown, ast?: SchemaAST.AST): unknown =>
   if (
     curAst !== undefined &&
     isOptionOfRedacted(curAst) &&
-    Object.keys(value).length === 2 &&
-    value._tag === 'Some' &&
-    isExactRedactedMarker(value.value)
+    isWireSomeRedacted(value, Object.keys(value).length)
   ) {
     return value
   }
@@ -267,9 +272,7 @@ export const unescapeWireValue = (
   if (
     curAst !== undefined &&
     isOptionOfRedacted(curAst) &&
-    keys.length === 2 &&
-    value._tag === 'Some' &&
-    isExactRedactedMarker(value.value)
+    isWireSomeRedacted(value, keys.length)
   ) {
     return Result.succeed(value)
   }

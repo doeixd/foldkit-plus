@@ -7,6 +7,7 @@
  */
 import { Option, Redacted, Result, Schema, SchemaAST, SchemaGetter } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { absenceOf } from './build.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { create, protoOf } from './platform.js'
 import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
@@ -159,7 +160,7 @@ const validateAstInner = (
   if (SchemaAST.isObjects(ast)) {
     for (const prop of ast.propertySignatures) {
       const keyName = typeof prop.name === 'string' ? prop.name : String(prop.name)
-      const isOptional = SchemaAST.isOptional(prop.type)
+      const isOptional = absenceOf(prop.type).forms.omitted
       const checked = validateAst(prop.type, [...place, keyName], isOptional, seen)
       if (Result.isFailure(checked)) return checked
     }

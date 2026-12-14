@@ -223,9 +223,14 @@ export const decode = <M extends AnyMachine>(
           const entries = []
           for (let i = 0; i < h.entries.length; i++) {
             const e = h.entries[i]!
-            const command =
-              e.command._tag === 'Sent' ? yield* decodeSent(e.command, h.mode, i) : e.command
-            const armTag = e.command._tag === 'Sent' ? Option.some(e.command.arm) : e.command.arm
+            const { command, armTag } = yield* Match.valueTags(e.command, {
+              Sent: cmd =>
+                Effect.map(decodeSent(cmd, h.mode, i), decoded => ({
+                  command: decoded,
+                  armTag: Option.some(cmd.arm),
+                })),
+              Rejected: cmd => Effect.succeed({ command: cmd, armTag: cmd.arm }),
+            })
             const outcome = yield* decodeOutcome(e.outcome, armTag, i)
             entries.push({ command, outcome })
           }
@@ -239,19 +244,29 @@ export const decode = <M extends AnyMachine>(
           const entries = []
           for (let i = 0; i < h.entries.length; i++) {
             const e = h.entries[i]!
-            const command =
-              e.command._tag === 'Sent'
-                ? yield* decodeSent(e.command, h.mode, i)
-                : {
-                    _tag: 'Raw' as const,
-                    message: yield* Effect.fromResult(unescapeWireValue(e.command.message)),
-                    ...(e.command.supplied === undefined
-                      ? {}
-                      : {
-                          supplied: yield* Effect.fromResult(unescapeWireValue(e.command.supplied)),
-                        }),
+            const { command, armTag } = yield* Match.valueTags(e.command, {
+              Sent: cmd =>
+                Effect.map(decodeSent(cmd, h.mode, i), decoded => ({
+                  command: decoded,
+                  armTag: Option.some(cmd.arm),
+                })),
+              Raw: cmd =>
+                Effect.gen(function* () {
+                  const message = yield* Effect.fromResult(unescapeWireValue(cmd.message))
+                  const supplied =
+                    cmd.supplied === undefined
+                      ? undefined
+                      : yield* Effect.fromResult(unescapeWireValue(cmd.supplied))
+                  return {
+                    command: {
+                      _tag: 'Raw' as const,
+                      message,
+                      ...(supplied === undefined ? {} : { supplied }),
+                    },
+                    armTag: Option.none<string>(),
                   }
-            const armTag = e.command._tag === 'Sent' ? Option.some(e.command.arm) : Option.none()
+                }),
+            })
             if (e.expect._tag !== 'Exact' && command._tag === 'Sent') {
               const arm = machine.transitions[command.arm] as
                 | Transition<unknown, unknown, unknown, unknown>

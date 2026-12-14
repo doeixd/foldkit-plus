@@ -7,7 +7,7 @@
  * `Schema.Redacted` ancestor.
  */
 import { Match, Option, Result, Schema, SchemaAST } from 'effect'
-import { optionInner } from './absenceShape.js'
+import { absenceOf } from './build.js'
 import { keyedListOf } from './pathSchema.js'
 import { Segment } from './storedPath.js'
 import { Origin, Why, type CheckingStage } from './transitionStep.js'
@@ -52,6 +52,7 @@ const RefusalReasonSchema = Schema.Literals([
   'unsupported',
   'failed',
   'duplicate-key',
+  'ambiguous',
 ])
 
 const CheckingStageSchema = Schema.Literals(['Input', 'Supplied', 'State', 'Written'])
@@ -118,12 +119,9 @@ export type WhyPattern =
 /** Unwrap Suspend / Option / NullOr / Union wrappers around an AST node. */
 const unwrapToBranches = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  const opt = optionInner(cur)
-  if (Option.isSome(opt)) return unwrapToBranches(opt.value)
-  if (SchemaAST.isUnion(cur)) {
-    return cur.types.flatMap(t =>
-      SchemaAST.isNull(t) || SchemaAST.isUndefined(t) ? [] : unwrapToBranches(t),
-    )
+  const info = absenceOf(cur)
+  if (info.isOption || SchemaAST.isUnion(cur)) {
+    return info.present.flatMap(unwrapToBranches)
   }
   const cls = classFields(cur)
   if (Option.isSome(cls)) return unwrapToBranches(cls.value)

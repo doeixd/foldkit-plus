@@ -8,6 +8,7 @@
  * redacted places stopped at their first redacted ancestor.
  */
 import { Effect, Option, Redacted, Result } from 'effect'
+import { readHeld } from './build.js'
 import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { isClientArm } from './machineTypes.js'
@@ -102,28 +103,24 @@ const messageRefusal = (why: MessageWhy): Why => {
   }
 }
 
-const knownArmTag = <M extends AnyMachine>(
-  machine: M,
-  message: unknown,
-): Option.Option<TagOf<M>> => {
-  if (
-    typeof message === 'object' &&
-    message !== null &&
-    '_tag' in message &&
-    typeof (message as { readonly _tag: unknown })._tag === 'string'
-  ) {
-    const tag = (message as { readonly _tag: string })._tag
-    if (Object.hasOwn(machine.transitions, tag)) {
-      return Option.some(tag as TagOf<M>)
-    }
-  }
-  return Option.none()
+const readMessageTag = (message: unknown): Option.Option<string> => {
+  if (typeof message !== 'object' || message === null) return Option.none()
+  const tag: unknown = Reflect.get(message, '_tag')
+  return typeof tag === 'string' ? Option.some(tag) : Option.none()
 }
+
+const knownArmTag = <M extends AnyMachine>(machine: M, message: unknown): Option.Option<TagOf<M>> =>
+  Option.filter(readMessageTag(message), tag =>
+    Object.hasOwn(machine.transitions, tag),
+  ) as Option.Option<TagOf<M>>
 
 const redactWriteValue = (value: unknown): unknown => {
   if (Redacted.isRedacted(value)) return REDACTED_MARKER
-  if (Option.isOption(value)) {
-    return Option.isNone(value) ? Option.none() : Option.some(redactWriteValue(value.value))
+  if (typeof value === 'object' && value !== null && !(value instanceof Set)) {
+    const held = readHeld(value)
+    if (held !== value) {
+      return held === null ? value : Option.some(redactWriteValue(held))
+    }
   }
   if (Array.isArray(value)) return value.map(redactWriteValue)
   if (isPlainRecord(value)) {
@@ -190,7 +187,7 @@ export const record = <M extends AnyMachine>(
     })
   }
 
-  const tag = (message as { readonly _tag: string })._tag as TagOf<M>
+  const tag = Option.getOrElse(readMessageTag(message), () => '') as TagOf<M>
   const transition = read.arm as Transition<StateOf<M>, unknown, EmitOfMachine<M>, unknown>
   const supplied = (read.supplied ?? {}) as Readonly<Record<string, unknown>>
   const readerOpts = options?.foreign === undefined ? undefined : { foreign: options.foreign }

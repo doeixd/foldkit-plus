@@ -2,7 +2,8 @@
  * `History.passed`, `History.witness`, `History.projectBundleOutcome`, and
  * verification helper routines (comparison, taint tracking, identity checks).
  */
-import { Effect, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
+import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
+import { absenceOf, readHeld } from './build.js'
 import * as Footprint from './footprint.js'
 import { canonical, type Digest, type Hashable } from './hash.js'
 import { isRefusal } from './nodeOps.js'
@@ -28,6 +29,7 @@ import {
   WitnessError,
   type AnyMachine,
   type Decoded,
+  type Difference,
   type History,
   type HistoryMode,
   type Outcome,
@@ -37,6 +39,7 @@ import {
   type TagOf,
   type Verification,
   type VerificationIdentity,
+  type VerificationRun,
   type Witness,
   type WitnessClaim,
 } from './historyTypes.js'
@@ -59,14 +62,40 @@ export const encodeForCompare = (
   return Result.isSuccess(canon) ? canon.success : JSON.stringify(wire)
 }
 
+export const compareEmitted = (
+  expected: ReadonlyArray<unknown>,
+  actual: ReadonlyArray<unknown>,
+): Option.Option<ReadonlyArray<Difference>> => {
+  if (expected.length !== actual.length) {
+    return Option.some([{ _tag: 'Emitted', index: Math.min(expected.length, actual.length) }])
+  }
+  for (let i = 0; i < expected.length; i++) {
+    if (encodeForCompare(undefined, expected[i]) !== encodeForCompare(undefined, actual[i])) {
+      return Option.some([{ _tag: 'Emitted', index: i }])
+    }
+  }
+  return Option.none()
+}
+
 export const sameInMemoryRedacted = (a: unknown, b: unknown): boolean => {
   if (Redacted.isRedacted(a) && Redacted.isRedacted(b)) {
     return Object.is(Redacted.value(a), Redacted.value(b))
   }
-  if (Option.isOption(a) && Option.isOption(b)) {
-    if (Option.isNone(a) && Option.isNone(b)) return true
-    if (Option.isSome(a) && Option.isSome(b)) return sameInMemoryRedacted(a.value, b.value)
-    return false
+  if (
+    typeof a === 'object' &&
+    a !== null &&
+    !(a instanceof Set) &&
+    typeof b === 'object' &&
+    b !== null &&
+    !(b instanceof Set)
+  ) {
+    const ha = readHeld(a)
+    const hb = readHeld(b)
+    if (ha !== a && hb !== b) {
+      if (ha === null && hb === null) return true
+      if (ha !== null && hb !== null) return sameInMemoryRedacted(ha, hb)
+      return false
+    }
   }
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((item, i) => sameInMemoryRedacted(item, b[i]))
@@ -138,19 +167,18 @@ const valueHasRedactedForAst = (
     const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
     if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
       // Any value (live Redacted, marker, or decoded absence) at a redacted schema position counts as redacted.
+      const held = readHeld(value)
       return (
-        Redacted.isRedacted(value) ||
-        value === null ||
-        value === undefined ||
-        (Option.isOption(value) && (Option.isNone(value) || Redacted.isRedacted(value.value))) ||
-        (isPlainRecord(value) && value._id === WIRE_REDACTED_ID)
+        held === null ||
+        Redacted.isRedacted(held) ||
+        (isPlainRecord(held) && held._id === WIRE_REDACTED_ID)
       )
     }
     if (SchemaAST.isObjects(cur) && isPlainRecord(value)) {
       for (const prop of cur.propertySignatures) {
         if (typeof prop.name !== 'string') continue
         // An omitted optionalKey(Redacted) was stripped on decode; treat it as redacted.
-        if (SchemaAST.isOptional(prop.type) && isRedactedAst(prop.type)) {
+        if (absenceOf(prop.type).forms.omitted && isRedactedAst(prop.type)) {
           return true
         }
         if (
@@ -402,18 +430,23 @@ export const witness = <M extends AnyMachine>(
         writes: stepped.success.writes,
         emitted: stepped.success.emitted as ReadonlyArray<any>,
       }
-      if (claim._tag === 'Ensures' && Option.isSome(tr.ensures)) {
-        const val = evalNode(tr.ensures.value.node, {
-          state: input.before,
-          next: stepped.success.state,
-          input: input.input,
-          supplied,
-        })
-        stands = val === false || val === null || isRefusal(val)
-      } else if (claim._tag === 'Predicate') {
-        const val = evalNode(claim.expr.node, stepped.success.state)
-        stands = val === false || val === null || isRefusal(val)
-      }
+      stands = Match.valueTags(claim, {
+        StateInvariant: () => false,
+        Ensures: () => {
+          if (Option.isNone(tr.ensures)) return false
+          const val = evalNode(tr.ensures.value.node, {
+            state: input.before,
+            next: stepped.success.state,
+            input: input.input,
+            supplied,
+          })
+          return val === false || val === null || isRefusal(val)
+        },
+        Predicate: ({ expr }) => {
+          const val = evalNode(expr.node, stepped.success.state)
+          return val === false || val === null || isRefusal(val)
+        },
+      })
     }
 
     if (!stands) {
@@ -438,68 +471,111 @@ export const witness = <M extends AnyMachine>(
     })
   })
 
+const copyPins = (pins: Pins): Pins => ({
+  stateSchema: pins.stateSchema,
+  arms: { ...pins.arms },
+  foreign: { ...pins.foreign },
+})
+
 /** Snapshot a history into a frozen plain value once so getters cannot TOCTOU between verify and hash. */
 export const snapshotHistory = <M extends AnyMachine>(
   history: History<M> | Decoded<M>,
 ): Decoded<M> => {
   const raw = history as Decoded<M>
   const entries = [...raw.entries]
-  const base =
-    raw._tag === 'Authored'
-      ? {
-          _tag: 'Authored' as const,
-          format: raw.format,
-          mode: raw.mode,
-          start: raw.start,
-          invariants: [...raw.invariants],
-          entries,
-        }
-      : raw._tag === 'Recorded'
-        ? {
-            _tag: 'Recorded' as const,
-            format: raw.format,
-            mode: raw.mode,
-            pins: {
-              stateSchema: raw.pins.stateSchema,
-              arms: { ...raw.pins.arms },
-              foreign: { ...raw.pins.foreign },
-            },
-            previous: raw.previous,
-            start: raw.start,
-            entries,
-          }
-        : raw._tag === 'Generated'
-          ? {
-              _tag: 'Generated' as const,
-              format: raw.format,
-              mode: raw.mode,
-              pins: {
-                stateSchema: raw.pins.stateSchema,
-                arms: { ...raw.pins.arms },
-                foreign: { ...raw.pins.foreign },
-              },
-              seed: raw.seed,
-              bounds: { ...raw.bounds },
-              assumptions: { ...raw.assumptions },
-              start: raw.start,
-              entries,
-            }
-          : {
-              _tag: 'Witness' as const,
-              format: raw.format,
-              mode: raw.mode,
-              pins: {
-                stateSchema: raw.pins.stateSchema,
-                arms: { ...raw.pins.arms },
-                foreign: { ...raw.pins.foreign },
-              },
-              claim: raw.claim,
-              reached: raw.reached,
-              start: raw.start,
-              entries,
-            }
+  const base = Match.valueTags(raw, {
+    Authored: h => ({
+      _tag: 'Authored' as const,
+      format: h.format,
+      mode: h.mode,
+      start: h.start,
+      invariants: [...h.invariants],
+      entries,
+    }),
+    Recorded: h => ({
+      _tag: 'Recorded' as const,
+      format: h.format,
+      mode: h.mode,
+      pins: copyPins(h.pins),
+      previous: h.previous,
+      start: h.start,
+      entries,
+    }),
+    Generated: h => ({
+      _tag: 'Generated' as const,
+      format: h.format,
+      mode: h.mode,
+      pins: copyPins(h.pins),
+      seed: h.seed,
+      bounds: { ...h.bounds },
+      assumptions: { ...h.assumptions },
+      start: h.start,
+      entries,
+    }),
+    Witness: h => ({
+      _tag: 'Witness' as const,
+      format: h.format,
+      mode: h.mode,
+      pins: copyPins(h.pins),
+      claim: h.claim,
+      reached: h.reached,
+      start: h.start,
+      entries,
+    }),
+  })
   return Object.freeze(base) as unknown as Decoded<M>
 }
+
+/** Evaluate whether a `WitnessClaim` still stands on the final step of a verified run. */
+export const checkWitnessClaim = <M extends AnyMachine>(
+  machine: M,
+  claim: WitnessClaim<M>,
+  lastAnswer:
+    | {
+        readonly _tag: 'Admitted'
+        readonly next: StateOf<M>
+        readonly emitted: ReadonlyArray<unknown>
+      }
+    | { readonly _tag: 'Refused'; readonly why: WhyWire },
+  prevState: StateOf<M>,
+  lastCommand: SentCommand<M> | undefined,
+  lastIdx: number,
+  evalBool: (
+    node: import('./node.js').Node,
+    env: unknown,
+    entry: 'start' | number,
+  ) => Result.Result<boolean, VerificationRun>,
+): Result.Result<boolean, VerificationRun> =>
+  Match.valueTags(claim, {
+    StateInvariant: ({ at, origin }) =>
+      Result.succeed(
+        lastAnswer._tag === 'Refused' &&
+          lastAnswer.why._tag === 'Invalid' &&
+          lastAnswer.why.origin._tag === origin &&
+          JSON.stringify(lastAnswer.why.at) === JSON.stringify(at),
+      ),
+    Ensures: ({ arm }) => {
+      if (lastAnswer._tag !== 'Admitted' || lastCommand === undefined || lastCommand.arm !== arm) {
+        return Result.succeed(false)
+      }
+      const tr = Object.hasOwn(machine.transitions, arm)
+        ? (machine.transitions[arm] as Transition<unknown, unknown, unknown, unknown>)
+        : undefined
+      if (tr === undefined || Option.isNone(tr.ensures)) return Result.succeed(false)
+      const env = {
+        state: prevState,
+        next: lastAnswer.next,
+        input: lastCommand.input,
+        supplied: lastCommand.supplied,
+      }
+      return Result.map(evalBool(tr.ensures.value.node, env, lastIdx), ok => !ok)
+    },
+    Predicate: ({ expr }) =>
+      Match.valueTags(lastAnswer, {
+        Admitted: ({ next }) => Result.map(evalBool(expr.node, next, lastIdx), ok => !ok),
+        Refused: () => Result.succeed(false),
+      }),
+  })
 
 /** Project a one-entry history's outcome into a portable `BundleOutcome`-shaped record. */
 export const projectBundleOutcome = <M extends AnyMachine>(
@@ -511,6 +587,7 @@ export const projectBundleOutcome = <M extends AnyMachine>(
       readonly emitted: ReadonlyArray<unknown>
     }
   | { readonly _tag: 'Refused'; readonly why: WhyWire } =>
-  outcome._tag === 'Admitted'
-    ? { _tag: 'Admitted', writes: outcome.writes, emitted: outcome.emitted }
-    : { _tag: 'Refused', why: outcome.why }
+  Match.valueTags(outcome, {
+    Admitted: ({ writes, emitted }) => ({ _tag: 'Admitted' as const, writes, emitted }),
+    Refused: ({ why }) => ({ _tag: 'Refused' as const, why }),
+  })
