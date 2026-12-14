@@ -8,6 +8,7 @@ import { KeyValueStore } from 'effect/persistence'
 import * as Subscription from 'foldkit/subscription'
 import type { EntryWithoutKeepAlive } from 'foldkit/subscription'
 import type { Wiring } from 'foldkit-surface'
+import { makeBackoff } from './backoff.js'
 import {
   defectAsFailure,
   mintOperation,
@@ -18,7 +19,6 @@ import {
 import { remoteMessageSchema, type RemoteMessage, type RemoteModel } from './model.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
 import {
-  backoff,
   channelFor,
   headOf,
   mergeStored,
@@ -351,6 +351,10 @@ export const outbox = <AppModel>(
           }
           const mutation = registered(write.mutation)
           const input = Schema.decodeUnknownSync(mutation.Input)(write.input)
+          const wait = yield* makeBackoff(
+            options.retry?.base ?? '1 second',
+            options.retry?.max ?? '30 seconds',
+          )
           for (let attempt = 1; ; attempt++) {
             const result = yield* Effect.result(
               defectAsFailure(
@@ -425,10 +429,7 @@ export const outbox = <AppModel>(
             // Nothing answered: kept waiting, and sent again after a wait.
             if (next === 'sendAgain') {
               yield* emit({ _tag: 'OutboxDelayed', requestId: operation, attempt, error })
-              yield* Effect.race(
-                Effect.flatMap(backoff(attempt, options.retry), Effect.sleep),
-                onlineAgain,
-              )
+              yield* Effect.race(wait, onlineAgain)
               continue
             }
             return yield* settle(

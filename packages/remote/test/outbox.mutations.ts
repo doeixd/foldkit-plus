@@ -15,6 +15,13 @@ const store = '../src/outboxStore.ts'
 const status = '../src/outboxStatus.ts'
 
 export default [
+  edit('outbox retries have no jitter', '../src/backoff.ts', 'Schedule.jittered,', ''),
+  edit(
+    'outbox retries restart the schedule for every attempt',
+    outbox,
+    'Effect.race(wait, onlineAgain)',
+    'Effect.race(Effect.flatten(makeBackoff(options.retry?.base ?? "1 second", options.retry?.max ?? "30 seconds")), onlineAgain)',
+  ),
   edit(
     'malformed send heads escape as JSON syntax errors',
     outbox,

@@ -8,8 +8,9 @@
  * Each tab here is a Model driven through the outbox's own Subscription
  * entries, over a store the test keeps.
  */
-import { Effect, Option, Schema, Stream } from 'effect'
+import { Clock, Effect, Fiber, Option, Random, Schema, Stream } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
+import { TestClock } from 'effect/testing'
 import { defineMessageUnion } from 'foldkit/message'
 import { Entity, Order, Write } from 'foldkit-entity'
 import { Surface } from 'foldkit-surface'
@@ -386,6 +387,47 @@ describe('a durable write', () => {
       first.requestId,
       second.requestId,
     ])
+  })
+
+  it.each([
+    { draw: 0, waits: [80, 160, 240, 240] },
+    { draw: 0.75, waits: [110, 220, 330, 330] },
+  ])('doubles the retry delay and caps it before jitter (draw $draw)', async ({ draw, waits }) => {
+    const tab = { kv: memory(), ...server(Array<Answer>(waits.length).fill('unreachable')) }
+    const { model } = setCount(await restored(tab), 'i1', 2)
+    const saved = (await step(tab, entries['outbox.save']!, model)).reduce(Data.reduce, model)
+    const send = outbox(Data, {
+      key: model => `outbox:${model.actor}`,
+      scope: model => model.actor,
+      retry: { base: 100, max: 300 },
+    }).subscriptions!['outbox.send']!
+    const dependencies = send.modelToDependencies(saved)
+    const times: number[] = []
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* send
+          .dependenciesToStream(dependencies, () => dependencies)
+          .pipe(Stream.runDrain, Effect.forkChild)
+        yield* TestClock.adjust('5 seconds')
+        return yield* Fiber.join(fiber)
+      }).pipe(
+        Effect.provideService(KeyValueStore.KeyValueStore, tab.kv),
+        Effect.provideService(RemoteClient, {
+          ...tab.client,
+          mutate: request =>
+            Effect.flatMap(Clock.currentTimeMillis, now => {
+              times.push(now)
+              return tab.client.mutate(request)
+            }),
+        }),
+        Effect.provideService(Random.Random, {
+          nextDoubleUnsafe: () => draw,
+          nextIntUnsafe: () => 0,
+        }),
+        Effect.provide(TestClock.layer()),
+      ),
+    )
+    expect(times.slice(1).map((time, i) => time - times[i]!)).toEqual(waits)
   })
 
   it('refused, settles failed: listed, retried as itself, dismissed from the store', async () => {

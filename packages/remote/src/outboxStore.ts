@@ -9,7 +9,7 @@
  * by every tab on the same key, and written as a merge so no tab's write
  * overwrites another's.
  */
-import { Context, Duration, Effect, Match, Option, Random, Schema, SchemaAST } from 'effect'
+import { Context, type Duration, Effect, Match, Option, Schema, SchemaAST } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { lowerAsciiName, Operators, type Computation } from 'foldkit-entity'
 import type { OptimisticOperation } from './optimistic.js'
@@ -475,17 +475,6 @@ export interface RetryOptions {
   readonly base?: Duration.Input | undefined
   /** The longest; 30 seconds unless given. */
   readonly max?: Duration.Input | undefined
-}
-
-/** `base` doubled per attempt, up to `max`, ±20% so tabs that failed together do not retry together. */
-export const backoff = (
-  attempt: number,
-  options: RetryOptions = {},
-): Effect.Effect<Duration.Duration> => {
-  const base = Duration.toMillis(Duration.fromInputUnsafe(options.base ?? '1 second'))
-  const max = Duration.toMillis(Duration.fromInputUnsafe(options.max ?? '30 seconds'))
-  const wait = Math.min(max, base * 2 ** Math.max(0, attempt - 1))
-  return Effect.map(Random.nextBetween(0.8, 1.2), jitter => Duration.millis(wait * jitter))
 }
 
 /**
