@@ -114,8 +114,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 242: a copy is built by definition (`put`), a BigDecimal's prototype learned per declaration; measured 102,368, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 103,567, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 105,750, plus 1%.
-  // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 106,887, plus 1%.
-  '.': 108_000,
+  '.': 106_850,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -246,8 +245,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 242: as `.`; measured 97,814, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 99,051, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 101,189, plus 1%.
-  // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 102,656, plus 1%.
-  './machine': 103_700,
+  './machine': 102_250,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -267,8 +265,7 @@ const ceilings: Record<string, number> = {
   // 60,222 on 2026-12-07, plus 3%: unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`), `ops/factQuery` (`50f1ded1a`), and expr3 fixes (`a72d5d4d5`, `35c0d0e61`).
   // 62,102 on 2026-12-12: the judge reads a partly known keyed list, the refusal of one in evaluation (W12 item 42 (e)).
   // 62,719 on 2026-12-12, plus 3%: the step's whole check of the state it leaves (the stage and its refusal).
-  // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 65,527, plus 1%.
-  './interpreter': 66_200,
+  './interpreter': 64_700,
   // 17,119 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's
   // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
   // Effect 4.2: 15,138.
@@ -279,8 +276,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 18,256, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 18,682, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 19,406, plus 1%.
-  // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 20,431, plus 1%.
-  './keyed': 20_650,
+  './keyed': 19_650,
   // 35,680 on 2026-12-07, plus 3% (W12 item 24): kept collections and incremental folds (persistent
   // 32-way order-statistic B-tree, HAMT, RowDelta laws, operators, kept folds, resumability).
   // 37,053 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
@@ -301,7 +297,7 @@ const ceilings: Record<string, number> = {
   // replay helpers (`keyedTerms`), carried on the declaration so scalar-only pages import none of it.
   // 39,749 on 2026-12-07, plus 3%: expr3 HoldPlan and `nodeText` Option ordering (`a72d5d4d5`, `76a8ee9bb`).
   // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 41,028 (CI 41,006 before), plus 1%.
-  // 2026-12-14, row 245, a structured key's functions moved to `keyRow` and every check runs in a frame (`platformWatch`); measured 41,482, plus 1%.
+  // 2026-12-14, row 246, row 245's frame removed; a structured key's functions in `keyRow` and a throw during a check refused stay; measured 41,462, plus 1%.
   './key': 41_900,
   // 30,773 bytes measured on 2026-12-05, plus 3%: an address over the key's codec (W12 item 55).
   './address': 31700,
@@ -404,8 +400,7 @@ const ceilings: Record<string, number> = {
   // (compile-passes item D). A pair's evidence key moved to `Artifact.pairKeys`: in `declare` and `settle` its
   // hashes (the Schema interface, the artifact table) and `EvidenceStore`'s layers made 85,301.
   // 72,816 on 2026-12-12, plus 3%: the step's whole check of the state it leaves.
-  // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 75,745, plus 1%.
-  './pairs': 76_550,
+  './pairs': 75_100,
   // 28,539 bytes measured on 2026-11-29.
   // 29,921 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // Effect 4.2: 30,939.
@@ -517,8 +512,8 @@ const ceilings: Record<string, number> = {
   // 178,971 on 2026-12-13, plus 2%: an instantiation's law obligations are named by its signature hash (row 237),
   // which brings `schemaInterface` and the node table it hashes through into the entry.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 182,974, plus 1%.
-  // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 185,907, plus 1%.
-  './conformance': 187_800,
+  // 2026-12-14, row 246, row 245's frame removed; a structured key's functions in `keyRow` and a throw during a check refused stay; measured 184,924, plus 1%.
+  './conformance': 186_800,
   // 40,171 bytes measured on 2026-11-29.
   // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).
@@ -582,8 +577,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`), a BigDecimal's prototype learned from its Schema; measured 69,849, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 71,477, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 72,763, plus 1%.
-  // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 74,117, plus 1%.
-  './transition': 74_900,
+  './transition': 73_500,
   // 6,654 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 7,181 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   './bool': 7400,
@@ -628,8 +622,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 50,328, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 51,193, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 52,552, plus 1%.
-  // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 53,518, plus 1%.
-  './arr': 54_100,
+  './arr': 53_100,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
@@ -675,8 +668,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 46,030, plus 1%.
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 46,600, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 47,369, plus 1%.
-  // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 48,773, plus 1%.
-  './compile': 49_300,
+  './compile': 47_900,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
@@ -697,8 +689,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 14,041, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 14,690, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 15,408, plus 1%.
-  // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 16,577, plus 1%.
-  './lowered': 16_750,
+  './lowered': 15_600,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -764,8 +755,7 @@ test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(su
 // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`), a BigDecimal's prototype learned from its Schema; measured 48,223, plus 1%.
 // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 49,658, plus 1%.
 // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 50,831, plus 1%.
-// 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 52,221, plus 1%.
-const coldStepCeiling = 52_750
+const coldStepCeiling = 51_350
 // Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
 // gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
 // 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
@@ -790,8 +780,8 @@ const coldStepCeiling = 52_750
 // 2026-12-13, row 242: a no-op re-checks what no freeze holds, a copy is built by definition (`put`), a BigDecimal's prototype learned per declaration; measured 23,917, plus 1%.
 // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 24,935, plus 1%.
 // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 26,108, plus 1%.
-// 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 27,498, plus 1%.
-const coldStepShareCeiling = 27_800
+// 2026-12-14, row 246, row 245's frame removed; a throw during a check refused stays; measured 26,436, plus 1%.
+const coldStepShareCeiling = 26_750
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -1067,8 +1057,7 @@ const writeLoaded = async () => {
 // runtime's form of it (`loweredWritten`, with the table test it reads in `loweredTable`).
 // The stage names a write's target as a stored path (`storedPlace`), as the observed step does.
 // 2026-12-13, row 243: those rules call only the platform functions captured at load (`platform`).
-// 2026-12-14, row 245: every check runs in a frame that compares the platform when it ends (`platformWatch`).
-const stepping = ['loweredRules', 'platform', 'platformWatch', 'storedPath']
+const stepping = ['loweredRules', 'platform', 'storedPath']
 // 2026-12-13, row 229: the stage checks what a step changed, through the keyed declarations
 // `Arr.keyed` records (`keySelection`), so a page that builds its transition keeps that table too.
 // Row 243: the oracle's walk reads a keyed list's rows by the reader the table module records
@@ -1103,7 +1092,6 @@ const loweredChecking = [
   'loweredWritten',
   'loweredWrittenTable',
   'platform',
-  'platformWatch',
   'stateCopy',
   'stateCopyStop',
 ]
@@ -1234,8 +1222,7 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 148,526 / 425,284, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 151,873 in Rolldown, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 155,443 in Rolldown / 432,428 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 159,286 in Rolldown, plus 1%.
-    ceilings: { rolldown: 160_900, esbuild: 436_800 },
+    ceilings: { rolldown: 157_000, esbuild: 436_800 },
   },
   counter: {
     source: `import { Schema } from 'effect'
@@ -1307,8 +1294,7 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 147,377 / 424,064, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 150,724 in Rolldown, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 154,294 in Rolldown / 431,200 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 158,137 in Rolldown, plus 1%.
-    ceilings: { rolldown: 159_750, esbuild: 435_550 },
+    ceilings: { rolldown: 155_850, esbuild: 435_550 },
   },
   cart: {
     source: `import { Schema } from 'effect'
@@ -1393,8 +1379,7 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 162,460 / 437,637, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 165,810 in Rolldown, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 169,428 in Rolldown / 444,928 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 173,270 in Rolldown, plus 1%.
-    ceilings: { rolldown: 175_050, esbuild: 449_400 },
+    ceilings: { rolldown: 171_150, esbuild: 449_400 },
   },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
   // will hand it, so the page holds the step's own code and none of the building.
@@ -1435,8 +1420,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     // (`writtenStage`), so this page does not carry it.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 33,530 / 41,887, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 35,722 in Rolldown / 44,218 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 39,201 in Rolldown and 47,715 in esbuild, plus 1%.
-    ceilings: { rolldown: 39_600, esbuild: 48_200 },
+    // 2026-12-14, row 246, row 245's frame removed; a throw during a check refused stays; measured 36,215 in Rolldown / 44,720 in esbuild, plus 1%.
+    ceilings: { rolldown: 36_600, esbuild: 45_200 },
   },
   // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
   // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
@@ -1486,8 +1471,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // (W12 item 66) without its `Written` stage (`writtenStage`), which a loaded step keeps none of.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 41,344 / 52,612, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 43,591 in Rolldown / 54,942 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 47,064 in Rolldown and 58,436 in esbuild, plus 1%.
-    ceilings: { rolldown: 47_550, esbuild: 59_050 },
+    // 2026-12-14, row 246, row 245's frame removed; a throw during a check refused stays; measured 44,078 in Rolldown, plus 1%.
+    ceilings: { rolldown: 44_550, esbuild: 55_500 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -1531,8 +1516,8 @@ console.log(step(Increment, { count: 0 }, {}))`,
     // (W12 item 66) without its `Written` stage (`writtenStage`), which a loaded step keeps none of.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 39,783 / 50,983, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 42,029 in Rolldown / 53,318 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 45,502 in Rolldown and 56,815 in esbuild, plus 1%.
-    ceilings: { rolldown: 46_000, esbuild: 57_400 },
+    // 2026-12-14, row 246, row 245's frame removed; a throw during a check refused stays; measured 42,516 in Rolldown, plus 1%.
+    ceilings: { rolldown: 42_950, esbuild: 53_900 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
   // holds the printed step and the runtime functions it calls, and no Effect.
@@ -1557,8 +1542,7 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 22,009 / 22,360, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 22,944 in Rolldown / 23,344 in esbuild, plus 1%.
     // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 23,608 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 26,383 in Rolldown and 26,827 in esbuild, plus 1%.
-    ceilings: { rolldown: 26_650, esbuild: 27_100 },
+    ceilings: { rolldown: 23_200, esbuild: 23_850 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1576,8 +1560,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 22,990 / 23,372, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 24,200 / 24,610, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 25,175 in Rolldown / 25,635 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 28,614 in Rolldown and 29,117 in esbuild, plus 1%.
-    ceilings: { rolldown: 28_950, esbuild: 29_450 },
+    // 2026-12-14, row 246, row 245's frame removed; a throw during a check refused stays; measured 25,901 in esbuild, plus 1%.
+    ceilings: { rolldown: 25_450, esbuild: 26_200 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1609,8 +1593,7 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 34,391 / 34,870, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 35,676 / 36,193, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 37,618 in Rolldown / 38,187 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 40,908 in Rolldown and 41,498 in esbuild, plus 1%.
-    ceilings: { rolldown: 41_350, esbuild: 41_950 },
+    ceilings: { rolldown: 38_000, esbuild: 38_600 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1630,8 +1613,7 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 23,231 / 23,620, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 24,205 in Rolldown / 24,638 in esbuild, plus 1%.
     // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 24,451 in Rolldown / 24,902 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 27,644 in Rolldown and 28,123 in esbuild, plus 1%.
-    ceilings: { rolldown: 27_950, esbuild: 28_450 },
+    ceilings: { rolldown: 24_700, esbuild: 25_150 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -1731,8 +1713,7 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 171,658 / 446,621, plus 1%.
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 175,006 in Rolldown, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 178,917 in Rolldown / 454,286 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 182,958 in Rolldown, plus 1%.
-    ceilings: { rolldown: 184_800, esbuild: 458_850 },
+    ceilings: { rolldown: 180_750, esbuild: 458_850 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -1831,8 +1812,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // 2026-12-13, row 242: as the cold step; measured 511,513 in esbuild, plus 1% (Rolldown within its ceiling).
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 190,104 in Rolldown, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 194,754 in Rolldown / 518,790 in esbuild, plus 1%.
-    // 2026-12-14, row 245, every check runs in a frame that compares the platform's built-ins when it ends (`platformWatch`); measured 198,329 in Rolldown, plus 1%.
-    ceilings: { rolldown: 200_350, esbuild: 524_000 },
+    ceilings: { rolldown: 196_750, esbuild: 524_000 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.
@@ -2110,11 +2090,11 @@ test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))
   async ({ name, bundler }) => {
     const kept = await reading(name, bundler)
     expect(kept.effect, `${name} in ${bundler} keeps a module of Effect`).toBe(false)
-    // The runtime is the `lowered*` modules, the keyed table they hold a keyed list in, `stateCopy`, `platform` and `platformWatch`.
+    // The runtime is the `lowered*` modules, the keyed table they hold a keyed list in, `stateCopy` and `platform`.
     expect(
       kept.modules.filter(
         module =>
-          !/^(lowered\w*|keyedIndex|keyedTable|keyedTree|stateCopy|stateCopyStop|platform|platformWatch)$/.test(
+          !/^(lowered\w*|keyedIndex|keyedTable|keyedTree|stateCopy|stateCopyStop|platform)$/.test(
             module,
           ),
       ),
