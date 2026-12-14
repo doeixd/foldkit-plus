@@ -15,7 +15,7 @@ const isRecord = (value: unknown): value is Record<string | symbol, unknown> =>
 
 const readRelatedSlot = (
   row: Record<string | symbol, unknown>,
-  related: { readonly relation: string; readonly ref?: { readonly slot: symbol } },
+  related: { readonly relation: string; readonly ref?: { readonly slot: symbol } | undefined },
 ): Option.Option<unknown> => {
   const key: string | symbol = related.ref?.slot ?? Node.relatedSegment(related.relation)
   if (Object.hasOwn(row, key)) return Option.some(row[key])

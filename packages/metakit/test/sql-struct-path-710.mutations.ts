@@ -22,9 +22,9 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: 'return Option.exists(ast, holdsStruct)\n            ? unsupported(structRead(segments), current)\n            : Result.succeed(sourced(eachPiece(segments), current))',
+        find: 'return Option.exists(ast, holdsStruct)\n            ? unsupported(structRead(segments), current)\n            : Result.succeed(sourced(eachPiece(segments, scopes.length - 1 - idx), current))',
         replace:
-          'return false\n            ? unsupported(structRead(segments), current)\n            : Result.succeed(sourced(eachPiece(segments), current))',
+          'return false\n            ? unsupported(structRead(segments), current)\n            : Result.succeed(sourced(eachPiece(segments, scopes.length - 1 - idx), current))',
       },
     ],
     tests,

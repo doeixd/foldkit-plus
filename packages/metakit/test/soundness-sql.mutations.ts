@@ -104,8 +104,8 @@ export default [
     edits: [
       {
         file: '../src/sqlText.ts',
-        find: 'Result.map(related.column(segments), col => `${quoteIdent(related.alias)}.${col}`),',
-        replace: 'Result.succeed(`${quoteIdent(related.alias)}.${options.column(segments)}`),',
+        find: 'Result.map(entry.column(segments), col => `${quoteIdent(entry.alias)}.${col}`)',
+        replace: 'Result.succeed(`${quoteIdent(entry.alias)}.${options.column(segments)}`)',
       },
     ],
     tests,
@@ -115,7 +115,7 @@ export default [
     edits: [
       {
         file: '../src/drizzle.ts',
-        find: 'Result.flatMap(related.key(segments), name =>',
+        find: 'Result.flatMap(entry.key(segments), name =>',
         replace: "Result.flatMap(Result.succeed(segments.join('_')), name =>",
       },
     ],

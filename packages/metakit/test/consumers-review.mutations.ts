@@ -92,7 +92,7 @@ export default [
   mutation(
     'an assignment that does not replay is a counterexample',
     proveSolve,
-    'valid(slices, env) && given.every(rule => holdsOf(rule, env)) && reproduces(env)',
+    'valid(slices, env) &&\n        given.every(rule => holdsOf(rule, env)) &&\n        reproduces(env) &&\n        assumedNodes.every(rule => holdsOf(rule, env))',
     'true',
     proveTests,
   ),

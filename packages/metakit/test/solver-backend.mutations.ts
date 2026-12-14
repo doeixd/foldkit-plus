@@ -36,7 +36,7 @@ export default [
   ),
   mutation(
     'a solver assignment skips validation and replay',
-    'valid(slices, env) && given.every(rule => holdsOf(rule, env)) && reproduces(env)',
+    'valid(slices, env) &&\n        given.every(rule => holdsOf(rule, env)) &&\n        reproduces(env) &&\n        assumedNodes.every(rule => holdsOf(rule, env))',
     'true',
   ),
   {

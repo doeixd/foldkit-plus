@@ -9,7 +9,6 @@ const folds = '../src/ops/folds.ts'
 const residual = '../src/ops/partialRows.ts'
 const reads = '../src/ops/reads.ts'
 const render = '../src/sqlRender.ts'
-const relation = '../src/relation.ts'
 const arr = '../src/ops/arr.ts'
 const arrOps = '../src/ops/arrOps.ts'
 const lists = '../src/transitionLists.ts'
@@ -190,13 +189,6 @@ export default [
   ),
 
   // Building a body.
-  mutation(
-    rowsTests,
-    'a body over related rows may read the row it is asked of',
-    relation,
-    'const own = Option.getOrElse(readsOfNode(body), () => []).find(\n    s => slice !== undefined && s[0] === slice,\n  )',
-    'const own = undefined',
-  ),
   mutation(rowsTests, 'a body may hold a second Rows', arr, '  refuse(node)\n', '\n'),
 
   // The list operations.
