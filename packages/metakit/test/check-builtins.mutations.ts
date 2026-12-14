@@ -65,9 +65,7 @@ export default [
     '/\\/\\/.*\\b(at (load|definition)|frozen method|reads the chain)\\b/.test(line)',
     '/\\/\\//.test(line)',
   ),
-  rule(
-    'the guard follows imports past an exception',
-    '    if (found.has(file) || exceptions.includes(file)) return',
-    '    if (found.has(file)) return',
-  ),
+  // Following imports past an exception changes which modules the test names, one test each, so
+  // the runner reads such a mutation as invalid, never killed: "the closure holds every entry …
+  // and no exception" asserts the exception stays out instead.
 ]
