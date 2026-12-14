@@ -38,10 +38,13 @@ const ratios = async (env: NodeJS.ProcessEnv, bound: number) => {
 
 // Row 225 C put a whole check of the state in every step, about 120 ms at 100,000 rows; row
 // 229 checks only what the step changed, so the gate holds again.
+// One run of the probe takes 70 to 110 s, most of it building the 100,000-row lists, so 120 s
+// timed out on a slow CI runner with every ratio near 1 (2026-12-14, row 246); the lowered gate
+// already allows 300 s. Rows a step reads again are counted in `written-check-count.test.ts`.
 it('a keyed step at 100,000 rows takes within twice its time at 1,000', async () => {
   for (const [name, ratio] of await ratios(process.env, 2))
     expect(ratio, `${name}: 100,000 rows / 1,000`).toBeLessThanOrEqual(2)
-}, 120_000)
+}, 300_000)
 
 // Until then a step may grow with the rows it checks, and no faster.
 it('a keyed step at 2,000 rows takes within 25 times its time at 200', async () => {
