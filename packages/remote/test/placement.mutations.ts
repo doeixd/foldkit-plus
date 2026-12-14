@@ -146,7 +146,7 @@ export default [
     edits: [
       {
         file: placement,
-        find: 'const prefix = `${body.entity.name}:`',
+        find: 'const prefix = entityKeyPrefix(body.entity.name)',
         replace: "const prefix = ''",
       },
     ],
