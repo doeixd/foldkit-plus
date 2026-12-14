@@ -23,8 +23,8 @@ export default [
     edits: [
       {
         file: '../src/relation.ts',
-        find: '      if (Option.isSome(byId) && Option.isSome(keyId) && byId.value !== keyId.value) {',
-        replace: '      if (false) {',
+        find: '      if (Option.isSome(byId) && Option.isSome(keyId) && byId.value !== keyId.value)',
+        replace: '      if (false)',
       },
     ],
     tests,
@@ -112,8 +112,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStoredCompile.ts',
-        find: '            isTypedRelation(relation)\n              ? Effect.map(relationFingerprint(relation), id => [id, relationTable] as const)\n              : Effect.succeed([relation.name, relationTable] as const),',
-        replace: '            Effect.succeed([relation.name, relationTable] as const),',
+        find: '          isTypedRelation(relation)\n            ? Effect.map(relationFingerprint(relation), id => [id, relationTable] as const)\n            : Effect.succeed([relation.name, relationTable] as const),',
+        replace: '          Effect.succeed([relation.name, relationTable] as const),',
       },
     ],
     tests,

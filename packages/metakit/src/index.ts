@@ -30,6 +30,7 @@ export * as Sets from './ops/set.js'
 // `folds`, each by id, for a reader that rebuilds a node from its id (a decoder).
 export {
   anyFold,
+  countDistinctFold,
   countFold,
   everyFold,
   findFold,
@@ -40,6 +41,7 @@ export {
   patchFold,
   reduceFold,
   sumFold,
+  theFold,
 } from './ops/folds.js'
 export { foldPropertiesOf } from './foldPropertiesOf.js'
 export { reduceProperties } from './ops/reduceProperties.js'

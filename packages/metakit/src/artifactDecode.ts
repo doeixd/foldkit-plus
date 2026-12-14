@@ -456,6 +456,7 @@ const decodeAgainstRoot = <Env, A>(
           (rows.fold === 'sum' ||
             rows.fold === 'min' ||
             rows.fold === 'max' ||
+            rows.fold === 'countDistinct' ||
             rows.fold === 'reduce')
         ) {
           return yield* schemaError(

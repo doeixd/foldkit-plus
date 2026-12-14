@@ -7,7 +7,9 @@ export default [
       {
         file: '../src/ops/partialRows.ts',
         find: `    const normalized =
-      rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
+      (rows.fold.id === 'find' || rows.fold.id === 'the') &&
+      Option.isNone(rows.value) &&
+      !Node.isRefusal(result)
         ? readHeld(result)
         : result
     return reader.value(normalized)`,
@@ -46,8 +48,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partialRows.ts',
-        find: '  const keptOpen = (): T => kept(Node.rowsBody(rows).some(containsRelated))',
-        replace: '  const keptOpen = (): T => kept()',
+        find: '  const keptOpen = (lowerBound?: number): T =>\n    kept(Node.rowsBody(rows).some(containsRelated), lowerBound)',
+        replace: '  const keptOpen = (lowerBound?: number): T => kept(false, lowerBound)',
       },
     ],
     tests,

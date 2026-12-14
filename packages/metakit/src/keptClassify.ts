@@ -93,6 +93,8 @@ export const classifyFold = <Row, Out>(
         ? Classification.Update({ by: 'fold-invertible' })
         : Classification.Rescan({ reason: 'float-sum-not-invertible' }),
     Count: () => Classification.Update({ by: 'fold-invertible' }),
+    CountDistinct: () => Classification.Update({ by: 'support-count' }),
+    The: () => Classification.Update({ by: 'reverse-index' }),
     Every: () => Classification.Update({ by: 'fold-invertible' }),
     Any: () => Classification.Update({ by: 'fold-invertible' }),
     Min: () => Classification.Update({ by: 'order-index' }),

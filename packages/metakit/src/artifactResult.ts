@@ -301,6 +301,10 @@ export const fitsResult = (
             return Option.exists(list, source => fits(source, target))
           case 'find':
             return Option.exists(list, elementFits)
+          case 'the':
+            return Option.isSome(rows.value)
+              ? fits(rows.value.value, target)
+              : Option.exists(list, elementFits)
           case 'patch':
             return false
           default:

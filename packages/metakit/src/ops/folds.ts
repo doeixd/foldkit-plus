@@ -26,6 +26,7 @@ import {
   type Answers,
   answersBy,
   at,
+  canonicalDistinctKey,
   type Combine,
   Elements,
   elementsOf,
@@ -354,6 +355,50 @@ export const reduceFold: Node.Fold = /* @__PURE__ */ fold(
   },
 )
 
+export { canonicalDistinctKey }
+
+export const countDistinctFold: Node.Fold = /* @__PURE__ */ fold(
+  'countDistinct',
+  (rows, elements, answers) => {
+    const passes = passesOf(rows, answers)
+    const passing: Array<number> = []
+    for (const index of indicesOf(elements)) {
+      const passed = passes(index)
+      if (Node.isRefusal(passed)) return passed
+      if (passed) passing.push(index)
+    }
+    const seen = new Set<string>()
+    const where = at(rows)
+    for (const index of passing) {
+      const key = canonicalDistinctKey(answers.value(index), where)
+      if (Node.isRefusal(key)) return key
+      if (key !== null) seen.add(key)
+    }
+    return seen.size
+  },
+)
+
+export const theFold: Node.Fold = /* @__PURE__ */ fold('the', (rows, elements, answers) => {
+  const passes = passesOf(rows, answers)
+  const passing: Array<number> = []
+  for (const index of indicesOf(elements)) {
+    const passed = passes(index)
+    if (Node.isRefusal(passed)) return passed
+    if (passed) passing.push(index)
+  }
+  if (passing.length === 0) return null
+  if (passing.length > 1) {
+    return new Node.Refusal({
+      reason: 'ambiguous',
+      at: at(rows),
+      detail: 'expected at most one matching row, found more than one',
+    })
+  }
+  const idx = passing[0]!
+  const found = Option.isSome(rows.value) ? answers.value(idx) : elements[idx]
+  return found === undefined ? null : found
+})
+
 export const findFold: Node.Fold = /* @__PURE__ */ fold(
   'find',
   (rows, elements, answers) =>
@@ -434,11 +479,13 @@ export const folds: { readonly [Id in Node.RowsFold]: Node.Fold } = {
   any: anyFold,
   every: everyFold,
   count: countFold,
+  countDistinct: countDistinctFold,
   sum: sumFold,
   min: minFold,
   max: maxFold,
   reduce: reduceFold,
   find: findFold,
+  the: theFold,
   keep: keepFold,
   patch: patchFold,
 }

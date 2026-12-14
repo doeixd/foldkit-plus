@@ -86,7 +86,7 @@ export const isIntegerNode = (node: Node.Node): boolean =>
       Option.match(otherwise, { onNone: () => true, onSome: isIntegerNode }),
     Opaque: () => false,
     Rows: ({ fold: { id: fold }, value }) =>
-      fold === 'count'
+      fold === 'count' || fold === 'countDistinct'
         ? true
         : (fold === 'sum' || fold === 'min' || fold === 'max') &&
           Option.exists(value, isIntegerNode),
@@ -153,14 +153,32 @@ export interface KeptReduceSpec<Row, V> {
   readonly _out?: V
 }
 
+/** Kept value at the unique matching row (`null` on 0 matches, refuses `'ambiguous'` on >1). */
+export interface KeptTheSpec<Row, V> {
+  readonly _tag: 'The'
+  readonly value: RowTerm<Row, V>
+  readonly where?: RowTerm<Row, boolean | null> | undefined
+  readonly _out?: V | null
+}
+
+/** Kept count of distinct non-null scalar values (`0` when empty). */
+export interface KeptCountDistinctSpec<Row> {
+  readonly _tag: 'CountDistinct'
+  readonly value: RowTerm<Row, string | number | boolean | null>
+  readonly where?: RowTerm<Row, boolean | null> | undefined
+  readonly _out?: number
+}
+
 /** Any kept fold specification over `Row` producing `Out`. */
 export type FoldSpec<Row, Out = unknown> =
   | KeptSumSpec<Row>
   | KeptCountSpec<Row>
+  | KeptCountDistinctSpec<Row>
   | KeptMinSpec<Row>
   | KeptMaxSpec<Row>
   | KeptEverySpec<Row>
   | KeptAnySpec<Row>
+  | KeptTheSpec<Row, Out>
   | KeptReduceSpec<Row, Out>
 
 /** Output type of a `FoldSpec`. */
@@ -169,17 +187,21 @@ export type FoldOutput<F> =
     ? number
     : F extends KeptCountSpec<never>
       ? number
-      : F extends KeptMinSpec<never>
-        ? Option.Option<number>
-        : F extends KeptMaxSpec<never>
+      : F extends KeptCountDistinctSpec<never>
+        ? number
+        : F extends KeptMinSpec<never>
           ? Option.Option<number>
-          : F extends KeptEverySpec<never>
-            ? boolean
-            : F extends KeptAnySpec<never>
+          : F extends KeptMaxSpec<never>
+            ? Option.Option<number>
+            : F extends KeptEverySpec<never>
               ? boolean
-              : F extends KeptReduceSpec<never, infer V>
-                ? V
-                : never
+              : F extends KeptAnySpec<never>
+                ? boolean
+                : F extends KeptTheSpec<never, infer V>
+                  ? V | null
+                  : F extends KeptReduceSpec<never, infer V>
+                    ? V
+                    : never
 
 /** Define a kept `sum` fold from a Schema and row expression builder. */
 export const sum = <S extends Schema.Top>(
@@ -205,6 +227,30 @@ export const count = <S extends Schema.Top>(
   ...(rowSchema !== undefined && where !== undefined
     ? { where: termFromBuilder(rowSchema, where) }
     : {}),
+})
+
+/** Define a kept `the` fold returning the unique matching row's value (`null` on 0, `'ambiguous'` on >1). */
+export const the = <S extends Schema.Top, V>(
+  rowSchema: S,
+  build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], V>,
+  where?: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], boolean | null>,
+): KeptTheSpec<S['Type'], V> => ({
+  _tag: 'The',
+  value: termFromBuilder(rowSchema, build),
+  ...(where === undefined ? {} : { where: termFromBuilder(rowSchema, where) }),
+})
+
+/** Define a kept `countDistinct` fold over non-null scalar values. */
+export const countDistinct = <S extends Schema.Top>(
+  rowSchema: S,
+  build: (
+    $: PathAccessor<S['Type'], S['Type']>,
+  ) => ExprInput<S['Type'], string | number | boolean | null>,
+  where?: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], boolean | null>,
+): KeptCountDistinctSpec<S['Type']> => ({
+  _tag: 'CountDistinct',
+  value: termFromBuilder(rowSchema, build),
+  ...(where === undefined ? {} : { where: termFromBuilder(rowSchema, where) }),
 })
 
 /** Define a kept `min` fold backed by a persistent order-statistic B-tree. */

@@ -307,6 +307,7 @@ const renderer = (
                       where,
                       value,
                       aggregate: Option.getOrUndefined(aggregate),
+                      textDistinct: piece.textDistinct,
                     },
                     text => sql.raw(text),
                     parts => sql.join([...parts]),

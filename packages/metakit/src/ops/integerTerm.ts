@@ -52,6 +52,7 @@ export const isIntegerTerm = (node: Node.Node): boolean =>
     Opaque: () => false,
     Rows: ({ fold: { id: fold }, value }) =>
       fold === 'count' ||
+      fold === 'countDistinct' ||
       ((fold === 'sum' || fold === 'min' || fold === 'max') &&
         Option.exists(value, each => isIntegerTerm(each) || isIntegerLiteral(each))),
   })
@@ -95,6 +96,7 @@ export const isAlwaysInteger = (node: Node.Node): boolean => {
       Opaque: () => false,
       Rows: ({ fold: { id: fold }, value }) =>
         fold === 'count' ||
+        fold === 'countDistinct' ||
         ((fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, visit)),
     })
     memo.set(at, result)

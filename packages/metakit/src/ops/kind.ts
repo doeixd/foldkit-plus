@@ -170,7 +170,8 @@ const refusalInputs = (node: Node.Node): ReadonlyArray<Node.Node> =>
       ...Option.toArray(otherwise),
     ],
     Opaque: () => [],
-    Rows: ({ where }) => Option.toArray(where),
+    Rows: ({ fold: { id }, where, value }) =>
+      id === 'the' ? [...Option.toArray(where), ...Option.toArray(value)] : Option.toArray(where),
   })
 
 const maxAbsOf = (node: Node.Node): Option.Option<number> => {
@@ -330,6 +331,20 @@ export const foldCannotRefuse = (
   sourceHolds &&
   testCannotRefuse
 
+/** Whether a partial `count` / `countDistinct` fold's body cannot refuse on unheld rows conforming to the Schema. */
+export const partialFoldCannotRefuse = (rows: Node.Rows): boolean => {
+  if (Option.isSome(Node.ownerOf(rows.fold)) || Option.isSome(Node.unknownFold(rows))) return false
+  if (Option.isSome(rows.where) && !cannotRefuse(rows.where.value)) return false
+  if (rows.fold.id === 'count') return true
+  return (
+    rows.fold.id === 'countDistinct' &&
+    Option.exists(
+      rows.value,
+      v => cannotRefuse(v) && (Option.isSome(kindOf(v)) || (Node.$is('Lit')(v) && v.value === null)),
+    )
+  )
+}
+
 /** Whether a known source is what `over` folds, or null: a list of values `admitted` takes, or a row with a complete admitted related slot. */
 export const holdsValue = (over: Node.RowsOver, value: unknown): boolean =>
   value === null ||
@@ -453,13 +468,18 @@ const kindOfFrom = (
         ...Option.toArray(Option.map(otherwise, read)),
       ]),
     Opaque: () => Option.none(),
-    Rows: ({ fold: { id: fold }, op }) => {
+    Rows: ({ fold: { id: fold }, op, value }) => {
       if (fold === 'any' || fold === 'every') return Option.some('boolean' as const)
+      if (fold === 'the') return Option.flatMap(value, read)
       if (fold === 'reduce') {
         return op === undefined || op.returns === 'object' ? Option.none() : Option.some(op.returns)
       }
       // `min` and `max` of no element are null, which a kind does not rule out.
-      return fold === 'count' || fold === 'sum' || fold === 'min' || fold === 'max'
+      return fold === 'count' ||
+        fold === 'countDistinct' ||
+        fold === 'sum' ||
+        fold === 'min' ||
+        fold === 'max'
         ? Option.some('number' as const)
         : Option.none()
     },

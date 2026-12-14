@@ -109,6 +109,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `addWrites` | const | domain contract: transition |
 | `anyFold` | const | formation rule: bind |
 | `combineWrites` | const | domain contract: transition |
+| `countDistinctFold` | const | formation rule: bind |
 | `countFold` | const | formation rule: bind |
 | `everyFold` | const | formation rule: bind |
 | `findFold` | const | formation rule: bind |
@@ -124,6 +125,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `reduceProperties` | const | boundary: laws a reader may rewrite by |
 | `setWrites` | const | domain contract: transition |
 | `sumFold` | const | formation rule: bind |
+| `theFold` | const | formation rule: bind |
 | `writeProperties` | const | domain contract: transition |
 
 ## `@doeixd/metakit/abstract`
@@ -219,6 +221,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `byKey` | const |
 | `checkBody` | const |
 | `count` | const |
+| `countDistinct` | const |
 | `countOp` | const |
 | `declaredKeyOf` | const |
 | `declaredKeyOfAst` | const |
@@ -244,6 +247,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `reduce` | const |
 | `rowsOver` | const |
 | `sum` | const |
+| `the` | const |
 | `with` | const |
 | `withOp` | const |
 | `within` | const |
@@ -837,6 +841,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `JoinedEntry` | interface |
 | `JoinedFoldEntry` | interface |
 | `KeptAnySpec` | interface |
+| `KeptCountDistinctSpec` | interface |
 | `KeptCountSpec` | interface |
 | `KeptEverySpec` | interface |
 | `KeptMaxSpec` | interface |
@@ -847,6 +852,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `KeptReduceSpec` | interface |
 | `KeptSource` | interface |
 | `KeptSumSpec` | interface |
+| `KeptTheSpec` | interface |
 | `MapOp` | interface |
 | `MovedDelta` | interface |
 | `OperatorState` | type |
@@ -884,6 +890,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `composeDeltas` | const |
 | `composeKeyDeltas` | const |
 | `count` | const |
+| `countDistinct` | const |
 | `deltasFromObserved` | const |
 | `diffTables` | const |
 | `distinct` | const |
@@ -938,6 +945,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `sum` | const |
 | `tableFromEntries` | const |
 | `tableGet` | const |
+| `the` | const |
 | `updatedDelta` | const |
 
 ## `@doeixd/metakit/key`
@@ -1722,6 +1730,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | Export | Kind |
 | --- | --- |
 | `Cardinality` | type |
+| `DistinctValue` | type |
 | `KeyFields` | type |
 | `KeySelector` | type |
 | `ListRelation` | interface |
@@ -1731,6 +1740,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `RelationSource` | type |
 | `any` | const |
 | `count` | const |
+| `countDistinct` | const |
 | `define` | function |
 | `every` | const |
 | `inverse` | const |
@@ -1740,6 +1750,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `over` | const |
 | `reduce` | const |
 | `sum` | const |
+| `the` | const |
 | `withRows` | const |
 
 ## `@doeixd/metakit/sets`

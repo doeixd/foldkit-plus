@@ -170,6 +170,7 @@ export const inferNodeKind = (node: Node.Node): InferredKind => {
           case 'every':
             return 'boolean'
           case 'count':
+          case 'countDistinct':
           case 'sum':
           case 'min':
           case 'max':
@@ -179,6 +180,8 @@ export const inferNodeKind = (node: Node.Node): InferredKind => {
             return 'array'
           case 'reduce':
             return rows.op !== undefined ? rows.op.returns : 'unknown'
+          case 'the':
+            return Option.match(rows.value, { onNone: () => 'unknown', onSome: visit })
           case 'find':
             return 'unknown'
         }

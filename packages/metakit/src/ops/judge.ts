@@ -45,6 +45,7 @@ import {
   isSafeRead,
   kindOf,
   kindOfValue,
+  partialFoldCannotRefuse,
   safeBoundedSum,
   sameKind,
 } from './kind.js'
@@ -71,6 +72,7 @@ class Leftover {
     readonly unsupported: Node.ForeignOp | undefined,
     readonly ast: Option.Option<SchemaAST.AST> = Option.none(),
     readonly node: Node.Node | undefined = undefined,
+    readonly lowerBound: number | undefined = undefined,
   ) {}
 }
 
@@ -127,6 +129,10 @@ const view: Node.View<unknown> = {
   unary: judged => (isLeftover(judged) ? judged.unary : undefined),
   same,
   ast: judged => (isLeftover(judged) ? judged.ast : Option.none()),
+  lowerBound: judged =>
+    isLeftover(judged) && judged.lowerBound !== undefined
+      ? Option.some(judged.lowerBound)
+      : Option.none(),
 }
 
 const maxAbsOfJudged = (judged: unknown): Option.Option<number> =>
@@ -424,7 +430,7 @@ const settleWithTracker = (
             judge: (inner, at) => visit(inner, at, activeFacts, inBranch),
             known: view.known,
             value: value => value,
-            kept: (kept, source, outer) => {
+            kept: (kept, source, outer, lowerBound) => {
               const body = Node.rowsBody(kept).map(each => visit(each, outer, activeFacts, true))
               let bodyIndex = 0
               const keptNode =
@@ -439,14 +445,15 @@ const settleWithTracker = (
               if (Option.isSome(decided)) return decided.value
               return new Leftover(
                 kindOf(kept),
-                foldCannotRefuse(
-                  kept,
-                  isLeftover(source)
-                    ? source.path !== undefined && holdsRead(kept.over, source.path)
-                    : holdsValue(kept.over, source),
-                  // The test is the body's first part, where there is one.
-                  Option.isNone(kept.where) || view.cannotRefuse(body[0]),
-                ),
+                lowerBound !== undefined
+                  ? partialFoldCannotRefuse(kept)
+                  : foldCannotRefuse(
+                      kept,
+                      isLeftover(source)
+                        ? source.path !== undefined && holdsRead(kept.over, source.path)
+                        : holdsValue(kept.over, source),
+                      Option.isNone(kept.where) || view.cannotRefuse(body[0]),
+                    ),
                 undefined,
                 undefined,
                 Option.map(Option.all([readsOf(source), readsTogether(body)]), ([from, read]) =>
@@ -458,6 +465,7 @@ const settleWithTracker = (
                   : unsupportedIn([source, ...body]),
                 Option.none(),
                 keptNode,
+                lowerBound,
               )
             },
           },
@@ -486,11 +494,7 @@ const settleWithTracker = (
   return Settled.Open({ reads, verdict })
 }
 
-/**
- * Settle `node` against `partialEnv` and optional `facts`. A foreign call over
- * known arguments runs the implementation `foreign` gives, and is open where
- * it gives none.
- */
+/** Settle `node` against `partialEnv` and optional `facts`. */
 export const settleNode = (
   node: Node.Node,
   partialEnv: unknown,
@@ -524,12 +528,7 @@ export const knownVerdict = (value: unknown): Verdict.Verdict<Node.Refusal> => {
   )
 }
 
-/**
- * Judge a boolean `Node` against `partialEnv` and optional `facts`: `True`
- * where it is known to hold, `False` where it is known not to (false, null, or
- * refused, and then the refusal is its `witness`), `Unknown` where the
- * environment, facts or evaluator leave it open.
- */
+/** Judge a boolean `Node` against `partialEnv` and optional `facts`. */
 export const judgeNode = (
   node: Node.Node,
   partialEnv: unknown,

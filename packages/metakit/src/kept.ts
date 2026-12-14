@@ -45,6 +45,7 @@ export {
 export {
   any,
   count,
+  countDistinct,
   every,
   fromAggregate,
   isIntegerNode,
@@ -56,9 +57,11 @@ export {
   reduce,
   rowExpr,
   sum,
+  the,
   type FoldOutput,
   type FoldSpec,
   type KeptAnySpec,
+  type KeptCountDistinctSpec,
   type KeptCountSpec,
   type KeptEverySpec,
   type KeptMaxSpec,
@@ -67,6 +70,7 @@ export {
   type KeptReduceOptions,
   type KeptReduceSpec,
   type KeptSumSpec,
+  type KeptTheSpec,
   type RowTerm,
 } from './keptMakeFolds.js'
 export {

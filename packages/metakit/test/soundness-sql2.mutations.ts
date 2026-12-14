@@ -51,8 +51,9 @@ export default [
     edits: [
       {
         file: '../src/passes/shape.ts',
-        find: "((fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul)) ||\n      (fold === 'reduce' &&\n        op !== undefined &&\n        op.returns === 'text' &&\n        (op.result === undefined ||\n          !astProvenNoNul(op.result.ast) ||\n          !reduceInputWithin(op, value) ||\n          Option.exists(value, mayHoldNul))),",
-        replace: "(fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul),",
+        find: "((fold === 'min' || fold === 'max' || fold === 'the') && Option.exists(value, mayHoldNul)) ||\n      (fold === 'reduce' &&\n        op !== undefined &&\n        op.returns === 'text' &&\n        (op.result === undefined ||\n          !astProvenNoNul(op.result.ast) ||\n          !reduceInputWithin(op, value) ||\n          Option.exists(value, mayHoldNul))),",
+        replace:
+          "(fold === 'min' || fold === 'max' || fold === 'the') && Option.exists(value, mayHoldNul),",
       },
     ],
     tests,
@@ -86,9 +87,9 @@ export default [
     edits: [
       {
         file: '../src/passes/shape.ts',
-        find: "((fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN)) ||\n      (fold === 'reduce' &&\n        op !== undefined &&\n        op.returns === 'number' &&\n        (op.result === undefined ||\n          !astProvenFinite(op.result.ast) ||\n          !reduceInputWithin(op, value) ||\n          Option.exists(value, mayBeNaN))),",
+        find: "((fold === 'sum' || fold === 'min' || fold === 'max' || fold === 'the') &&\n        Option.exists(value, mayBeNaN)) ||\n      (fold === 'reduce' &&\n        op !== undefined &&\n        op.returns === 'number' &&\n        (op.result === undefined ||\n          !astProvenFinite(op.result.ast) ||\n          !reduceInputWithin(op, value) ||\n          Option.exists(value, mayBeNaN))),",
         replace:
-          "(fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN),",
+          "(fold === 'sum' || fold === 'min' || fold === 'max' || fold === 'the') && Option.exists(value, mayBeNaN),",
       },
     ],
     tests,

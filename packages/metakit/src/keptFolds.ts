@@ -30,15 +30,27 @@ import {
 } from './keptPositions.js'
 import { initReduce, reduceOutcome, stepReduceOne, type ReduceState } from './keptReduce.js'
 import { initSum, stepSumOne, sumOutcome, type SumState } from './keptSum.js'
+import {
+  countDistinctOutcome,
+  initCountDistinct,
+  initThe,
+  stepCountDistinctOne,
+  stepTheOne,
+  theOutcome,
+  type CountDistinctState,
+  type TheState,
+} from './keptTheDistinct.js'
 import * as Node from './node.js'
 import {
   anyFold,
+  countDistinctFold,
   countFold,
   everyFold,
   maxFold,
   minFold,
   reduceFold,
   sumFold,
+  theFold,
 } from './ops/folds.js'
 
 /** A least or greatest value (null where no row gives one) in the form its spec asks for. */
@@ -89,6 +101,8 @@ export const evaluateFold = <Row, Out>(
   const raw = Match.valueTags(spec as FoldSpec<Row, unknown>, {
     Sum: s => runFold(sumFold, { where: s.where, value: s.value }),
     Count: c => runFold(countFold, { where: c.where }),
+    CountDistinct: d => runFold(countDistinctFold, { where: d.where, value: d.value }),
+    The: t => runFold(theFold, { where: t.where, value: t.value }),
     Min: m => {
       const res = runFold(minFold, { where: m.where, value: m.value })
       return Node.isRefusal(res) ? res : extremeOf(m, res as number | null)
@@ -136,10 +150,12 @@ interface QuantifierState<Row, Tag extends 'Every' | 'Any' = 'Every' | 'Any'> {
 export type FoldState<Row, Out = unknown> =
   | (SumState<Row> & { readonly _out?: Out })
   | (CountState<Row> & { readonly _out?: Out })
+  | (CountDistinctState<Row> & { readonly _out?: Out })
   | (ExtremeState<Row, 'Min'> & { readonly _out?: Out })
   | (ExtremeState<Row, 'Max'> & { readonly _out?: Out })
   | (QuantifierState<Row, 'Every'> & { readonly _out?: Out })
   | (QuantifierState<Row, 'Any'> & { readonly _out?: Out })
+  | (TheState<Row, Out> & { readonly _out?: Out })
   | (ReduceState<Row, Out> & { readonly _out?: Out })
 
 const compareNum = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -152,6 +168,8 @@ export const foldOutcome = <Row, Out>(state: FoldState<Row, Out>): KeptOutcome<O
       (c.refusals.size > 0
         ? keptRefused(entryAt(c.refusals, 0)[2] as Node.Refusal)
         : keptValue(c.count)) as KeptOutcome<Out>,
+    CountDistinct: d => countDistinctOutcome(d) as KeptOutcome<Out>,
+    The: t => theOutcome(t) as KeptOutcome<Out>,
     Min: m => {
       if (m.refusals.size > 0) return keptRefused(entryAt(m.refusals, 0)[2] as Node.Refusal)
       return keptValue(extremeOf(m.spec, m.order.min()?.value ?? null)) as KeptOutcome<Out>
@@ -282,6 +300,9 @@ export const initFold = <Row, Out>(
     Every: e =>
       initQuantifier('Every', e, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
     Any: a => initQuantifier('Any', a, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
+    The: t => initThe(t, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
+    CountDistinct: d =>
+      initCountDistinct(d, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
     Reduce: r => initReduce(r, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
   })
 }
@@ -452,6 +473,8 @@ export const stepFold = <Row, Out>(
       Max: m => stepExtremeOne(m, delta, 'rows.max'),
       Every: e => stepQuantifierOne(e, delta, false),
       Any: a => stepQuantifierOne(a, delta, true),
+      The: t => stepTheOne(t, delta),
+      CountDistinct: d => stepCountDistinctOne(d, delta),
       Reduce: r => stepReduceOne(r, delta),
     })
   }

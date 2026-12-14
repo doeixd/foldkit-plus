@@ -144,7 +144,8 @@ export const nodeFitsForeignArg = (
       },
       Rows: ({ fold: { id: fold }, value, op }) => {
         if (fold === 'any' || fold === 'every') return targetAcceptsBoolean(target.ast)
-        if (fold === 'count' || fold === 'sum') return targetAcceptsNumber(target.ast, true, true)
+        if (fold === 'count' || fold === 'countDistinct' || fold === 'sum')
+          return targetAcceptsNumber(target.ast, true, true)
         if (fold === 'min' || fold === 'max') {
           return targetAcceptsNumber(target.ast, isAlwaysInteger(at), true)
         }
@@ -295,8 +296,8 @@ export const operandKind = (node: Node.Node): OperandKind => {
       Opaque: (): OperandKind => 'unknown',
       Rows: ({ fold: { id: fold }, value, op }): OperandKind => {
         if (fold === 'any' || fold === 'every') return 'boolean'
-        if (fold === 'count' || fold === 'sum') return 'number'
-        if (fold === 'min' || fold === 'max') {
+        if (fold === 'count' || fold === 'countDistinct' || fold === 'sum') return 'number'
+        if (fold === 'min' || fold === 'max' || fold === 'the') {
           return Option.match(value, { onNone: (): OperandKind => 'unknown', onSome: visit })
         }
         return fold === 'reduce' && op !== undefined && op.returns !== 'object'

@@ -203,6 +203,7 @@ export const relatedSubquery = <S>(
     readonly value: Option.Option<S>
     /** For `reduce`: the aggregate, already rendered, since it is written where it is rendered. */
     readonly aggregate?: S | undefined
+    readonly textDistinct?: boolean | undefined
   },
   text: (sql: string) => S,
   join: (chunks: ReadonlyArray<S>) => S,
@@ -252,6 +253,27 @@ export const relatedSubquery = <S>(
       )
     case 'count':
       return Result.succeed(select('COUNT(*)', [], ''))
+    case 'countDistinct':
+      return ofValue(value =>
+        select(
+          'COUNT(DISTINCT ',
+          [value],
+          parts.dialect === 'sqlite' && parts.textDistinct ? ' COLLATE BINARY)' : ')',
+        ),
+      )
+    case 'the':
+      return ofValue(value =>
+        join([
+          text('(SELECT '),
+          value,
+          text(' FROM '),
+          from,
+          text(' WHERE '),
+          matches,
+          ...passes,
+          text(' LIMIT 1)'),
+        ]),
+      )
     case 'sum':
       return ofValue(value => {
         // Each value once, under "v", so SQLite's `?` binds in the order the text names it.

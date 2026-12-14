@@ -130,11 +130,13 @@ export const rowsFolds = [
   'any',
   'every',
   'count',
+  'countDistinct',
   'sum',
   'min',
   'max',
   'reduce',
   'find',
+  'the',
   'keep',
   'patch',
 ] as const
@@ -173,7 +175,7 @@ export interface RowsReader<T> {
   readonly judge: (node: Node, env: unknown) => T
   readonly known: (judged: T) => Option.Option<unknown>
   readonly value: (value: unknown) => T
-  readonly kept: (rows: Rows, source: T, outer: unknown) => T
+  readonly kept: (rows: Rows, source: T, outer: unknown, lowerBound?: number) => T
 }
 
 /**

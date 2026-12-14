@@ -258,6 +258,7 @@ export const renderer = <D extends SqlDialect>(options: {
                 where,
                 value,
                 aggregate: Option.getOrUndefined(agg),
+                textDistinct: piece.textDistinct,
               },
               text => text,
               chunks => chunks.join(''),

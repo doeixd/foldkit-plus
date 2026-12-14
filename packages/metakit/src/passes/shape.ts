@@ -325,7 +325,7 @@ export const mayHoldNul = (node: Node.Node): boolean =>
       cases.some(([, branch]) => mayHoldNul(branch)) || Option.exists(otherwise, mayHoldNul),
     Opaque: () => false,
     Rows: ({ fold: { id: fold }, value, op }) =>
-      ((fold === 'min' || fold === 'max') && Option.exists(value, mayHoldNul)) ||
+      ((fold === 'min' || fold === 'max' || fold === 'the') && Option.exists(value, mayHoldNul)) ||
       (fold === 'reduce' &&
         op !== undefined &&
         op.returns === 'text' &&
@@ -349,7 +349,8 @@ export const mayBeNaN = (node: Node.Node): boolean =>
       cases.some(([, branch]) => mayBeNaN(branch)) || Option.exists(otherwise, mayBeNaN),
     Opaque: () => false,
     Rows: ({ fold: { id: fold }, value, op }) =>
-      ((fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, mayBeNaN)) ||
+      ((fold === 'sum' || fold === 'min' || fold === 'max' || fold === 'the') &&
+        Option.exists(value, mayBeNaN)) ||
       (fold === 'reduce' &&
         op !== undefined &&
         op.returns === 'number' &&

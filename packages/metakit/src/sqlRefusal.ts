@@ -22,6 +22,7 @@ import {
   q,
   joined,
   literal,
+  rowsPiece,
   withSqliteBinary,
   type SqlObserve,
   type SqlContext,
@@ -36,6 +37,7 @@ import {
   mayHoldNul,
   mayRefuse,
 } from './passes/shape.js'
+import { operandKind } from './passes/shapeKind.js'
 import { integerArithmetic, needleKind } from './sqlShapes.js'
 import {
   type RefusalCheck,
@@ -425,17 +427,25 @@ export const eachRefusal = (
   node: Node.Node,
   ctx: LoweringContext,
   numeric: boolean,
+  checkNul = false,
 ): Option.Option<Sql> => {
   const check = refusedSql(node, ctx)
-  if (!numeric || !mayBeNaN(node) || Option.isNone(check)) return check
-  // The fold rejects non-finite numeric contributions before it aggregates them.
+  if (Option.isNone(check)) return check
+  const needNonFinite = numeric && mayBeNaN(node)
+  const needNul = checkNul && ctx.dialect === 'sqlite' && mayHoldNul(node)
+  if (!needNonFinite && !needNul) return check
   const sql = bare(ctx, node)
   if (Result.isFailure(sql)) return Option.none()
-  const nonFinite = combineChecks(nonFiniteScreens(ctx.dialect, [[node, sql.success]]))
+  const extraChecks: Array<RefusalCheck> = [
+    ...(needNonFinite ? nonFiniteScreens(ctx.dialect, [[node, sql.success]]) : []),
+    ...(needNul ? operandScreens(ctx.dialect, [[node, sql.success]], { nul: true, nan: false }) : []),
+  ]
+  if (extraChecks.length === 0) return check
+  const extra = combineChecks(extraChecks)
   return Option.some(
     check.value.length === 0
-      ? nonFinite
-      : q`(CASE WHEN ${check.value} THEN TRUE ELSE ${falseIfNull(nonFinite)} END)`,
+      ? extra
+      : q`(CASE WHEN ${check.value} THEN TRUE ELSE ${falseIfNull(extra)} END)`,
   )
 }
 
@@ -454,9 +464,15 @@ const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> 
   const where = Option.isNone(rows.where)
     ? Option.some([])
     : eachRefusal(rows.where.value, each, false)
+  const valKind = Option.isSome(rows.value) ? operandKind(rows.value.value) : 'null'
+  const needNumeric =
+    numericFold(rows.fold.id) ||
+    (rows.fold.id === 'countDistinct' && (valKind === 'number' || valKind === 'unknown'))
+  const needNul =
+    rows.fold.id === 'countDistinct' && (valKind === 'text' || valKind === 'unknown')
   const value = Option.isNone(rows.value)
     ? Option.some([])
-    : eachRefusal(rows.value.value, each, numericFold(rows.fold.id))
+    : eachRefusal(rows.value.value, each, needNumeric, needNul)
   if (Option.isNone(where) || Option.isNone(value)) return Option.none()
   const test = Option.isNone(rows.where) ? Result.succeed([]) : bare(each, rows.where.value)
   if (Result.isFailure(test)) return Option.none()
@@ -467,5 +483,15 @@ const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> 
         : q`(${quantifiedStatus(related.success, where.value, test.success)} = 1)`,
     )
   }
-  return Option.some(anyBodyRefusal(related.success, where.value, value.value, test.success))
+  const body = anyBodyRefusal(related.success, where.value, value.value, test.success)
+  if (rows.fold.id === 'the') {
+    const tooMany = q`(${rowsPiece({
+      ...related.success,
+      fold: 'count',
+      where: Option.isNone(rows.where) ? Option.none() : Option.some(test.success),
+      value: Option.none(),
+    })} > 1)`
+    return Option.some(body.length === 0 ? tooMany : q`(${body} OR ${tooMany})`)
+  }
+  return Option.some(body)
 }

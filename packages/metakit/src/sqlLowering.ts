@@ -572,6 +572,18 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
       rows,
     )
   }
+  if (related.fold === 'the' || related.fold === 'countDistinct') {
+    if (Option.isNone(rows.value)) {
+      return unsupported(`rows.${related.fold} over related rows requires a scalar value`, rows)
+    }
+    const kind = operandKind(rows.value.value)
+    if (kind === 'unknown') {
+      return unsupported(
+        `rows.${related.fold} over related rows requires a scalar value, got ${kind}`,
+        rows.value.value,
+      )
+    }
+  }
   if ((related.fold === 'min' || related.fold === 'max') && Option.isSome(rows.value)) {
     const kind = operandKind(rows.value.value)
     if (kind !== 'number' && kind !== 'null') {
@@ -613,9 +625,9 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   const checkedWhere = checkedWhereResult.success
   const quantified = related.fold === 'any' || related.fold === 'every'
   const each = enterEach(rows.binder)
-  const bodyCheck = (part: Option.Option<Node.Node>, numeric = false): Lowered => {
+  const bodyCheck = (part: Option.Option<Node.Node>, numeric = false, checkNul = false): Lowered => {
     if (Option.isNone(part)) return Result.succeed([])
-    const check = eachRefusal(part.value, each, numeric)
+    const check = eachRefusal(part.value, each, numeric, checkNul)
     return Option.isSome(check)
       ? Result.succeed(check.value)
       : refuseAbsorbed(`rows.${rows.fold.id}`, part.value)
@@ -626,10 +638,16 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
       ? Result.succeed([])
       : bodyCheck(whereNode)
   if (Result.isFailure(whereCheck)) return whereCheck
+  const valKind = Option.isSome(rows.value) ? operandKind(rows.value.value) : 'null'
   const valueCheck =
     ctx.covered || quantified
       ? Result.succeed([])
-      : bodyCheck(rows.value, numericFold(rows.fold.id))
+      : bodyCheck(
+          rows.value,
+          numericFold(rows.fold.id) ||
+            (related.fold === 'countDistinct' && (valKind === 'number' || valKind === 'unknown')),
+          related.fold === 'countDistinct' && (valKind === 'text' || valKind === 'unknown'),
+        )
   if (Result.isFailure(valueCheck)) return valueCheck
   const lowerPart = (
     part: Option.Option<Node.Node>,
@@ -645,7 +663,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
           isCovered ? each.lowerCovered!(partNode, observe) : each.lower(partNode, observe),
           sql =>
             Option.some(
-              observe === 'truth' || numericFold(rows.fold.id)
+              observe === 'truth' || numericFold(rows.fold.id) || rows.fold.id === 'the'
                 ? typedArm(ctx.dialect, partNode, sql)
                 : sql,
             ),
@@ -684,15 +702,28 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
         )
       : Result.succeed(rawValue)
     return Result.map(normalizedValue, value => {
-      const piece = rowsPiece({ ...related, where: where.success, value })
+      const piece = rowsPiece({
+        ...related,
+        where: where.success,
+        value,
+        ...(related.fold === 'countDistinct' && valKind === 'text' ? { textDistinct: true } : {}),
+      })
       const body =
         related.fold === 'reduce' && related.op !== undefined
           ? screenForeignResult(ctx, related.op, piece)
           : piece
-      return nullOnRefusal(
-        anyBodyRefusal(related, whereCheck.success, valueCheck.success, test),
-        body,
-      )
+      const bodyRefusal = anyBodyRefusal(related, whereCheck.success, valueCheck.success, test)
+      const tooMany =
+        related.fold === 'the' && !ctx.covered
+          ? q`(${rowsPiece({ ...related, fold: 'count', where: where.success, value: Option.none() })} > 1)`
+          : []
+      const refusal =
+        bodyRefusal.length === 0
+          ? tooMany
+          : tooMany.length === 0
+            ? bodyRefusal
+            : q`(${bodyRefusal} OR ${tooMany})`
+      return nullOnRefusal(refusal, body)
     })
   })
 }

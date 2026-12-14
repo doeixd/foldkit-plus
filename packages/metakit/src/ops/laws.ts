@@ -146,6 +146,42 @@ export const rewrite = <T>(
     if (laws.reflexive !== undefined && same && view.isPortableRead(left)) {
       return Option.some({ value: laws.reflexive.value })
     }
+    if (
+      view.lowerBound !== undefined &&
+      (op.id === 'ord.gte' || op.id === 'ord.gt' || op.id === 'ord.lte' || op.id === 'ord.lt')
+    ) {
+      const decide = (bounded: T, other: T, flipped: boolean): Option.Option<Node.Rewrite<T>> => {
+        const lb = view.lowerBound!(bounded)
+        const k = view.known(other)
+        if (
+          Option.isNone(lb) ||
+          Option.isNone(k) ||
+          typeof k.value !== 'number' ||
+          !Number.isFinite(k.value) ||
+          !view.cannotRefuse(bounded)
+        ) {
+          return Option.none()
+        }
+        const eff = !flipped
+          ? op.id
+          : op.id === 'ord.gte'
+            ? 'ord.lte'
+            : op.id === 'ord.gt'
+              ? 'ord.lt'
+              : op.id === 'ord.lte'
+                ? 'ord.gte'
+                : 'ord.gt'
+        const b = lb.value
+        const c = k.value
+        if (eff === 'ord.gte' && b >= c) return Option.some({ value: true })
+        if (eff === 'ord.gt' && b > c) return Option.some({ value: true })
+        if (eff === 'ord.lt' && b >= c) return Option.some({ value: false })
+        if (eff === 'ord.lte' && b > c) return Option.some({ value: false })
+        return Option.none()
+      }
+      const decided = Option.orElse(decide(left, right, false), () => decide(right, left, true))
+      if (Option.isSome(decided)) return decided
+    }
   }
 
   return Option.none()

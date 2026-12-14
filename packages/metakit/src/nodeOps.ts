@@ -96,6 +96,7 @@ export class Refusal extends Data.TaggedError('Refusal')<{
     | 'unsupported'
     | 'failed'
     | 'duplicate-key'
+    | 'ambiguous'
   /** The operator id, or `if` or `match`. */
   readonly at: string
   readonly detail: string
@@ -214,14 +215,7 @@ export const wellFormed = (text: string): string => {
 /** What an operator's result is, which decides the properties that may return an operand of it. */
 export type ValueKind = 'number' | 'boolean' | 'text'
 
-/**
- * What a reader shows of an operand it has partly evaluated: the value it is
- * known to hold, and what its residual would be: its kind, whether it cannot
- * be refused (`cannotRefuse`), whether it is a read, a read holding neither
- * NUL text nor NaN (`isPortableRead`), a call of one argument, or the same
- * term as another. Each reader of a partly known environment (`judgeNode`,
- * `residualizeNode`) gives one, so a rule is written once for both.
- */
+/** Reader view of a partly evaluated operand, shared by `judgeNode` and `residualizeNode`. */
 export interface View<T> {
   readonly known: (operand: T) => Option.Option<unknown>
   readonly kind: (operand: T) => Option.Option<ValueKind>
@@ -232,8 +226,10 @@ export interface View<T> {
   readonly safe: (operand: T) => boolean
   readonly unary: (operand: T) => { readonly id: string; readonly arg: T } | undefined
   readonly same: (left: T, right: T) => boolean
-  /** Static Schema AST of an open operand (a path or a custom call's result), where known. */
+  /** Static Schema AST of an open operand, where known. */
   readonly ast?: (operand: T) => Option.Option<SchemaAST.AST>
+  /** Known lower bound of a partial numeric fold (`count`/`countDistinct`), where known. */
+  readonly lowerBound?: (operand: T) => Option.Option<number>
 }
 
 /** What a rule makes of a call: a value, one of its operands (or an operand's own), or a call of another operation over the operand and a literal. */

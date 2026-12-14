@@ -44,8 +44,8 @@ export default [
   ),
   lowerMut(
     'fold a non-finite numeric contribution without testing it',
-    '  if (!numeric || !mayBeNaN(node) || Option.isNone(check)) return check',
-    '  return check',
+    '  const needNonFinite = numeric && mayBeNaN(node)',
+    '  const needNonFinite = false',
     d24Tests,
     'the contribution is already screened for a non-finite value, by its column read and by the single emitter of its result; a stored NaN or Infinity, a sum over it and a square that overflows all stay refused without this step, which looks removable',
   ),
@@ -101,7 +101,7 @@ export default [
   ),
   lowerMut(
     'drop rows fold value absorbed-refusal check',
-    '  const valueCheck =\n    ctx.covered || quantified\n      ? Result.succeed([])\n      : bodyCheck(rows.value, numericFold(rows.fold.id))',
+    "  const valueCheck =\n    ctx.covered || quantified\n      ? Result.succeed([])\n      : bodyCheck(\n          rows.value,\n          numericFold(rows.fold.id) ||\n            (related.fold === 'countDistinct' && (valKind === 'number' || valKind === 'unknown')),\n          related.fold === 'countDistinct' && (valKind === 'text' || valKind === 'unknown'),\n        )",
     '  const valueCheck = Result.succeed([])',
   ),
   lowerMut(

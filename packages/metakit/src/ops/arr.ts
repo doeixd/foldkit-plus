@@ -21,6 +21,7 @@ import * as Bool from './bool.js'
 import { call, isExpr, toNode, wrap, type ExprInput, type NullIn } from './core.js'
 import {
   anyFold,
+  countDistinctFold,
   countFold,
   everyFold,
   findFold,
@@ -29,6 +30,7 @@ import {
   minFold,
   reduceFold,
   sumFold,
+  theFold,
 } from './folds.js'
 
 export { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp }
@@ -404,6 +406,46 @@ export const reduce: {
 export const max: NumericFold<number | null> = /* @__PURE__ */ numeric(maxFold) as NumericFold<
   number | null
 >
+
+/** Read `value` at the unique element passing `test`: null on 0 matches, refuses `'ambiguous'` on >1. */
+export const the: {
+  <E, EV, V, ER = unknown, Env = unknown>(
+    value: (each: Each<E>) => ExprInput<EV, V>,
+    test?: Test<E, ER>,
+  ): (list: Expr<Env, ReadonlyArray<E> | null>) => Expr<Env & EV & ER, V | null>
+  <EL, L extends Items, EV, V, ER = unknown>(
+    list: ExprInput<EL, L>,
+    value: (each: Each<ElementIn<L>>) => ExprInput<EV, V>,
+    test?: Test<ElementIn<L>, ER>,
+  ): Expr<EL & EV & ER, V | null>
+} = /* @__PURE__ */ Function.dual(
+  isDataFirst,
+  (
+    list: NullableItems,
+    value: (each: Each<unknown>) => unknown,
+    test?: (each: Each<unknown>) => unknown,
+  ): Expr<unknown, unknown> => wrap(fold(theFold)(list, { value, test })),
+)
+
+/** Count distinct non-null scalar values over elements passing `test`: 0 over none. */
+export const countDistinct: {
+  <E, EV, V extends string | number | boolean | null, ER = unknown, Env = unknown, N extends null | undefined = never>(
+    value: (each: Each<E>) => ExprInput<EV, V>,
+    test?: Test<E, ER>,
+  ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & EV & ER, number | InferredNull<N>>
+  <EL, L extends Items, EV, V extends string | number | boolean | null, ER = unknown>(
+    list: ExprInput<EL, L>,
+    value: (each: Each<ElementIn<L>>) => ExprInput<EV, V>,
+    test?: Test<ElementIn<L>, ER>,
+  ): Expr<EL & EV & ER, number | NullIn<L>>
+} = /* @__PURE__ */ Function.dual(
+  isDataFirst,
+  (
+    list: NullableItems,
+    value: (each: Each<unknown>) => unknown,
+    test?: (each: Each<unknown>) => unknown,
+  ): Expr<unknown, unknown> => wrap(fold(countDistinctFold)(list, { value, test })),
+)
 
 /** Read the first element that passes `test`, or evaluate `value` on it. Returns null where none passes. */
 export const find: {

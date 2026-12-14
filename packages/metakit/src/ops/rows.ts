@@ -153,6 +153,21 @@ export const passesOf =
   (index: number): boolean | Node.Refusal =>
     Option.isNone(rows.where) ? true : passing(answers.where(index))
 
+/** Canonical key for a `countDistinct` value: `null` if skipped, `Refusal` if invalid, or tagged string. */
+export const canonicalDistinctKey = (value: unknown, where: string): string | null | Node.Refusal => {
+  if (value === null || value === undefined || Node.isRefusal(value)) return value ?? null
+  if (typeof value === 'number') {
+    return Number.isFinite(value)
+      ? `n:${value === 0 ? 0 : value}`
+      : new Node.Refusal({ reason: 'non-finite', at: where, detail: `a value is ${value}` })
+  }
+  if (typeof value === 'string') {
+    return Node.holdsNul([value]) ? Node.unportable(where) : `s:${Node.wellFormed(value)}`
+  }
+  if (typeof value === 'boolean') return value ? 'b:1' : 'b:0'
+  return Node.illTyped(where, 'a string, number, or boolean', value)
+}
+
 /** The answers of `rows`'s body for each element, by evaluating it with the element under its binder. */
 export const answersBy = (
   rows: Node.Rows,

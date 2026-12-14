@@ -53,23 +53,26 @@ export type SqlPiece = Data.TaggedEnum<{
     readonly where: Option.Option<ReadonlyArray<SqlPiece>>
     readonly value: Option.Option<ReadonlyArray<SqlPiece>>
     readonly op?: Node.ForeignOp | undefined
+    readonly textDistinct?: boolean | undefined
   }
 }>
 
 /** The folds SQL asks of related rows: the others answer in an order, or with a list. */
 export type RelatedFold = Extract<
   Node.RowsFold,
-  'any' | 'every' | 'count' | 'sum' | 'min' | 'max' | 'reduce'
+  'any' | 'every' | 'count' | 'countDistinct' | 'sum' | 'min' | 'max' | 'reduce' | 'the'
 >
 
 const relatedFolds: ReadonlySet<string> = new Set<RelatedFold>([
   'any',
   'every',
   'count',
+  'countDistinct',
   'sum',
   'min',
   'max',
   'reduce',
+  'the',
 ])
 
 export const isRelatedFold = (fold: Node.RowsFold): fold is RelatedFold => relatedFolds.has(fold)
@@ -138,6 +141,7 @@ export const rowsPiece = ({
   readonly where: Option.Option<Sql>
   readonly value: Option.Option<Sql>
   readonly op?: Node.ForeignOp | undefined
+  readonly textDistinct?: boolean | undefined
 }): Sql => sourced([Piece.Rows(spec)], node)
 
 /** Lowered SQL from a template whose holes are lowered SQL or plain text. */

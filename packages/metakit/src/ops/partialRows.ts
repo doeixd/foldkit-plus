@@ -12,6 +12,7 @@ import { type HeldList, isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { foldLaws } from './foldLaws.js'
 import {
+  canonicalDistinctKey,
   type Combine,
   Elements,
   elementsOf,
@@ -137,13 +138,15 @@ export const partialRows = <T>(
   const source = reader.judge(sourceNode, partialEnv)
   const outer = withoutEach(partialEnv, rows.binder)
   const sourceValue = reader.known(source)
-  const kept = (dropBakedSource = false): T =>
+  const kept = (dropBakedSource = false, lowerBound?: number): T =>
     reader.kept(
       rows,
       dropBakedSource && Option.isSome(sourceValue) ? reader.judge(sourceNode, {}) : source,
       outer,
+      lowerBound,
     )
-  const keptOpen = (): T => kept(Node.rowsBody(rows).some(containsRelated))
+  const keptOpen = (lowerBound?: number): T =>
+    kept(Node.rowsBody(rows).some(containsRelated), lowerBound)
   const knownRows = Option.isNone(sourceValue)
     ? Node.RowsOver.$match(rows.over, {
         List: () => partialListAt(sourceNode, lookup),
@@ -230,7 +233,7 @@ export const partialRows = <T>(
     const emitsRows =
       rows.fold.id === 'keep' ||
       rows.fold.id === 'patch' ||
-      (rows.fold.id === 'find' && Option.isNone(rows.value))
+      ((rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value))
     if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return keptOpen()
     const result =
       writes &&
@@ -242,13 +245,61 @@ export const partialRows = <T>(
           : sourceValue.value.rebuild(combined)
         : combined
     const normalized =
-      rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
+      (rows.fold.id === 'find' || rows.fold.id === 'the') &&
+      Option.isNone(rows.value) &&
+      !Node.isRefusal(result)
         ? readHeld(result)
         : result
     return reader.value(normalized)
   }
+  const foldId = rows.fold.id
+  if (foldId === 'the') {
+    let passingCount = 0
+    for (const test of tests) {
+      const k = reader.known(test)
+      if (Option.isNone(k)) continue
+      const p = passing(k.value)
+      if (Node.isRefusal(p)) return reader.value(p)
+      if (p === true) passingCount++
+    }
+    if (passingCount > 1) {
+      return reader.value(
+        new Node.Refusal({
+          reason: 'ambiguous',
+          at: 'rows.the',
+          detail: 'expected at most one matching row, found more than one',
+        }),
+      )
+    }
+    return keptOpen()
+  }
+  if (foldId === 'count' || foldId === 'countDistinct') {
+    const passingIndices: Array<number> = []
+    for (let i = 0; i < tests.length; i++) {
+      const k = reader.known(tests[i]!)
+      if (Option.isNone(k)) continue
+      const p = passing(k.value)
+      if (Node.isRefusal(p)) return reader.value(p)
+      if (p === true) passingIndices.push(i)
+    }
+    let lb = 0
+    if (foldId === 'count') {
+      lb = passingIndices.length
+    } else {
+      const seen = new Set<string>()
+      for (const i of passingIndices) {
+        const kv = values[i] === undefined ? Option.none() : reader.known(values[i]!)
+        if (Option.isNone(kv)) continue
+        const key = canonicalDistinctKey(kv.value, 'rows.countDistinct')
+        if (Node.isRefusal(key)) return reader.value(key)
+        if (key !== null) seen.add(key)
+      }
+      lb = seen.size
+    }
+    return keptOpen(lb)
+  }
   return Option.match(decidedBy(rows, whole, tests, reader.known), {
-    onNone: keptOpen,
+    onNone: () => keptOpen(),
     onSome: value => reader.value(value),
   })
 }

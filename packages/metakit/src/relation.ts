@@ -5,7 +5,6 @@ import { domainOfAst } from './domain/annotation.js'
 import { fieldsOf } from './fieldSelector.js'
 import * as Path from './path.js'
 import type { Expr } from './path.js'
-import { schemaOf } from './pathSchema.js'
 import * as Node from './node.js'
 import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
 import { andOp, notOp } from './ops/bool.js'
@@ -13,32 +12,26 @@ import { toNode, wrap, type ExprInput, type NullIn } from './ops/core.js'
 import { isOp } from './ops/eq.js'
 import {
   anyFold,
+  countDistinctFold,
   countFold,
   everyFold,
   maxFold,
   minFold,
   reduceFold,
   sumFold,
+  theFold,
 } from './ops/folds.js'
 import { isNullOp } from './ops/optOps.js'
 import { getOp } from './ops/recGet.js'
 import { present } from './schemaAdmits.js'
 
-/** @deprecated */
-export type Cardinality = 'one' | 'optional' | 'many'
-/** @deprecated */
-export type OnDelete = 'restrict' | 'cascade' | 'setNull'
+/** @deprecated */ export type Cardinality = 'one' | 'optional' | 'many'
+/** @deprecated */ export type OnDelete = 'restrict' | 'cascade' | 'setNull'
 
 type FieldOf<Row> = Path.Fields<Row>[keyof Path.Fields<Row>]
-
-/** A field of `Row`, or a non-empty tuple of its fields for a composite key. */
 export type KeyFields<Row> = FieldOf<Row> | readonly [FieldOf<Row>, ...FieldOf<Row>[]]
-
-/** Picks the key of `Row`: `r => r.authorId` or `r => [r.tenantId, r.roomCode]`. */
 export type KeySelector<Row> = (row: Path.Fields<Row>) => KeyFields<Row>
-
-/** @deprecated */
-export interface RelationOptions<Row> {
+/** @deprecated */ export interface RelationOptions<Row> {
   readonly cardinality?: Cardinality
   readonly foreignKey?: KeySelector<Row>
   readonly onDelete?: OnDelete
@@ -79,7 +72,7 @@ const relationProto = /*#__PURE__*/ (() => ({
 export interface Relation<To, From = unknown> extends Pipeable.Pipeable {
   readonly _tag: 'Relation'
   readonly name: string
-  /** Unique enumerable `Symbol` under which `withRows` attaches `{ rows, whole }`. */
+  /** Unique `Symbol` under which `withRows` attaches `{ rows, whole }`. */
   readonly slot: symbol
   readonly from: Schema.Codec<From>
   readonly to: Schema.Codec<To>
@@ -135,7 +128,10 @@ const idEntityOf = (ms: ReadonlyArray<SchemaAST.AST>): Option.Option<string> => 
 }
 
 const fieldAst = (ast: Option.Option<SchemaAST.AST>, name: string): Option.Option<SchemaAST.AST> =>
-  Option.flatMap(ast, cur => Option.map(schemaOf(cur).field(name), child => child.ast))
+  Option.flatMap(ast, cur => {
+    const c: unknown = Reflect.get(Path.accessor([], Option.some(cur)), name)
+    return Path.isPath(c) ? c.ast : Option.none()
+  })
 
 const assertDeclared = (
   ast: SchemaAST.AST,
@@ -175,16 +171,14 @@ const assertCompatibleFields = (
     const byId = idEntityOf(bMs),
       keyId = idEntityOf(kMs)
     if (Option.isSome(byId) || Option.isSome(keyId)) {
-      if (Option.isSome(byId) && Option.isSome(keyId) && byId.value !== keyId.value) {
+      if (Option.isSome(byId) && Option.isSome(keyId) && byId.value !== keyId.value)
         throw new Error(
           `[metakit] ${at}: by field "${byName}" (Id "${byId.value}") does not match key field "${keyName}" (Id "${keyId.value}").`,
         )
-      }
-      if (Option.isSome(byId) !== Option.isSome(keyId)) {
+      if (Option.isSome(byId) !== Option.isSome(keyId))
         throw new Error(
           `[metakit] ${at}: by field "${byName}" and key field "${keyName}" do not share the same Id brand.`,
         )
-      }
     }
   }
 }
@@ -243,7 +237,7 @@ const asLegacy = <Row>(
   return rel
 }
 
-/** @deprecated Use `Relation.define({ name, from, by, to, key })`. */
+/** @deprecated Use `Relation.define`. */
 export const make = <S extends Schema.Top>(
   name: string,
   row: S,
@@ -258,29 +252,29 @@ export const make = <S extends Schema.Top>(
     onDelete: options?.onDelete,
   })
 
-/** @deprecated Use `Relation.define({ name, from, by, to, key })`. */
-export function define<Parent extends Schema.Top, Child extends Schema.Top>(config: {
+/** @deprecated */
+export function define<P extends Schema.Top, C extends Schema.Top>(config: {
   readonly name: string
-  readonly parent: Parent
-  readonly child: Child
-  readonly foreignKey: KeySelector<Child['Type']>
-  readonly parentKey?: KeySelector<Parent['Type']>
+  readonly parent: P
+  readonly child: C
+  readonly foreignKey: KeySelector<C['Type']>
+  readonly parentKey?: KeySelector<P['Type']>
   readonly cardinality?: Cardinality
   readonly onDelete?: OnDelete
-}): Relation<any, Child['Type']>
-/** Declare a typed two-ended relation from `from` rows (holding `by`) to `to` rows (holding `key`). */
+}): Relation<any, C['Type']>
+/** Declare a typed two-ended relation (`from`/`by` -> `to`/`key`). */
 export function define<
-  From extends Schema.Top,
-  To extends Schema.Top,
-  const BySel extends KeyFields<From['Type']>,
-  const KeySel extends KeyFields<To['Type']>,
+  F extends Schema.Top,
+  T extends Schema.Top,
+  const B extends KeyFields<F['Type']>,
+  const K extends KeyFields<T['Type']>,
 >(config: {
   readonly name: string
-  readonly from: From
-  readonly to: To
-  readonly key: (to: Path.Fields<To['Type']>) => KeySel
-  readonly by: (from: Path.Fields<From['Type']>) => BySel & MatchingBy<BySel, NoInfer<KeySel>>
-}): Relation<To['Type'], From['Type']>
+  readonly from: F
+  readonly to: T
+  readonly key: (to: Path.Fields<T['Type']>) => K
+  readonly by: (from: Path.Fields<F['Type']>) => B & MatchingBy<B, NoInfer<K>>
+}): Relation<T['Type'], F['Type']>
 export function define(config: Record<string, any>): Relation<any, any> {
   const at = `Relation.define("${config.name}")`
   if (
@@ -322,7 +316,7 @@ const assertTyped = (rel: Relation<any, any>, at: string): void => {
     throw new Error(`[metakit] ${at}("${rel.name}"): requires Relation.define.`)
 }
 
-/** Reverse `relation` (`from` ↔ `to`, `by` ↔ `key`), memoizing `inverse(inverse(r)) === r`. */
+/** Reverse `relation` (`from` ↔ `to`, `by` ↔ `key`). */
 export const inverse = <To, From>(
   relation: Relation<To, From>,
   options?: { readonly name?: string },
@@ -519,6 +513,44 @@ export const sum: Numeric<number> = numeric(sumFold)
 export const min: Numeric<number | null> = numeric(minFold)
 /** Maximum of `value` over matching related rows: null over none. */
 export const max: Numeric<number | null> = numeric(maxFold)
+
+/** Comparable scalar for `countDistinct`. */
+export type DistinctValue = string | number | boolean
+
+/** Value at unique matching related row: null on 0, refuses `'ambiguous'` on >1. */
+export const the = <
+  EO,
+  O extends To | null,
+  To extends object,
+  From,
+  EV,
+  V,
+  ER = unknown,
+  EL = unknown,
+>(
+  of: ExprInput<EO, O>,
+  relation: RelationSource<To, From, EL>,
+  value: (each: Each<From>) => ExprInput<EV, V>,
+  test?: Test<From, ER>,
+): Expr<EO & EL & EV & ER, V | null> => wrap(related(theFold, of, relation, { value, test }))
+
+/** Count of distinct non-null values over matching related rows: 0 over none. */
+export const countDistinct = <
+  EO,
+  O extends To | null,
+  To extends object,
+  From,
+  EV,
+  V extends DistinctValue | null,
+  ER = unknown,
+  EL = unknown,
+>(
+  of: ExprInput<EO, O>,
+  relation: RelationSource<To, From, EL>,
+  value: (each: Each<From>) => ExprInput<EV, V>,
+  test?: Test<From, ER>,
+): Expr<EO & EL & EV & ER, number | NullIn<O>> =>
+  wrap(related(countDistinctFold, of, relation, { value, test }))
 
 /** Fold `value` over matching related rows using a commutative-monoid `op`. */
 export const reduce = <

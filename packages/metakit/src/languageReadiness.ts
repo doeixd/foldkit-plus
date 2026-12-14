@@ -196,7 +196,12 @@ const Z3_UNSUPPORTED_OPS = new Set<Node.CoreOpId>([
 ])
 
 const SQL_UNSUPPORTED_RELATED_FOLDS = new Set<Node.RowsFold>(['find', 'keep', 'patch'])
-const Z3_SUPPORTED_RELATED_FOLDS = new Set<Node.RowsFold>(['count', 'any', 'every'])
+const Z3_SUPPORTED_RELATED_FOLDS = new Set<Node.RowsFold>([
+  'count',
+  'countDistinct',
+  'any',
+  'every',
+])
 
 const checkSqlLiteral = (value: unknown): string | undefined => {
   if (typeof value === 'string' && value.includes('\u0000')) {

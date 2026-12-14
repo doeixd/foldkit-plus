@@ -1,10 +1,18 @@
 import { Option } from 'effect'
+import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
 import { cannotRefuse } from '../ops/kind.js'
 import { relatedSlotKey } from './facts.js'
 import { lowerListFold } from './lowerLists.js'
 import type { LowerCtx } from './lowerTerms.js'
 import { unsupported, type Term } from './lowerTypes.js'
+
+const guaranteedNonNullValue = (value: Option.Option<Node.Node>): boolean =>
+  Option.exists(value, node =>
+    Node.$is('Lit')(node)
+      ? node.value !== null && node.value !== undefined
+      : Node.$is('Path')(node) && Option.exists(node.ast, ast => !absenceOf(ast).mayBeAbsent),
+  )
 
 const bodyCannotRefuse = (rows: Node.Rows): boolean =>
   Option.match(rows.where, { onNone: () => true, onSome: cannotRefuse }) &&
@@ -30,7 +38,10 @@ export const lowerRows = (
   const over = rows.over
   if (
     Node.RowsOver.$is('Related')(over) &&
-    (rows.fold.id === 'count' || rows.fold.id === 'any' || rows.fold.id === 'every')
+    (rows.fold.id === 'count' ||
+      rows.fold.id === 'countDistinct' ||
+      rows.fold.id === 'any' ||
+      rows.fold.id === 'every')
   ) {
     const ofTerm = lower(over.of)
     const slotKey = relatedSlotKey(over.of, over.relation, over.ref, over.id)
@@ -81,6 +92,21 @@ export const lowerRows = (
     })
     const operands = [ofTerm, slot]
     if (rows.fold.id === 'count') return strict('num', operands, matching, foldRefused)
+    if (rows.fold.id === 'countDistinct') {
+      const distinctKey = `relDistinct:${slotKey}:${whereKey}:${valueKey}`
+      let distinct = lengths.get(distinctKey)
+      if (distinct === undefined) {
+        distinct = z3.Int.const(distinctKey)
+        lengths.set(distinctKey, distinct)
+        opaque.set(distinctKey, distinct)
+        solver.add(distinct.ge(0))
+        solver.add(distinct.le(matching))
+        if (guaranteedNonNullValue(rows.value)) {
+          solver.add(z3.Implies(matching.ge(1), distinct.ge(1)))
+        }
+      }
+      return strict('num', operands, distinct, foldRefused)
+    }
     if (rows.fold.id === 'any') return strict('bool', operands, matching.ge(1), foldRefused)
     return strict('bool', operands, matching.eq(total), foldRefused)
   }

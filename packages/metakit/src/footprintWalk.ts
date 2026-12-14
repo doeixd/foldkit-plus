@@ -32,7 +32,17 @@ export interface Bound {
 }
 
 /** Folds that cannot stop at the first answer. */
-const scansEvery = new Set<Node.RowsFold>(['count', 'sum', 'min', 'max', 'reduce', 'keep', 'patch'])
+const scansEvery = new Set<Node.RowsFold>([
+  'count',
+  'countDistinct',
+  'sum',
+  'min',
+  'max',
+  'reduce',
+  'the',
+  'keep',
+  'patch',
+])
 
 const isLit = (node: Node.Node, value: unknown): boolean =>
   Node.$is('Lit')(node) && node.value === value

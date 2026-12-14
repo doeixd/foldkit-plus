@@ -51,7 +51,14 @@ import {
 } from './factSource.js'
 import { madeFrom } from '../passes/origin.js'
 import { applyForeign } from './foreignCall.js'
-import { callCannotRefuse, cannotRefuse, isPortableRead, isSafeRead, kindOf } from './kind.js'
+import {
+  callCannotRefuse,
+  cannotRefuse,
+  isPortableRead,
+  isSafeRead,
+  kindOf,
+  partialFoldCannotRefuse,
+} from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupPartial, lookupRead } from './partial.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
@@ -84,13 +91,18 @@ export const nodeView: Node.View<Node.Node> = {
   ast: astOfNode,
 }
 
+type BoundHint = { readonly lowerBound: number; readonly cannotRefuse: boolean }
+
 const viewFor = (
   foreign: ForeignImplementations,
   rewritePolicy?: ForeignRewritePolicy,
   trace?: Trace,
+  bounds?: WeakMap<Node.Node, BoundHint>,
 ): Node.View<Node.Node> => {
   const observed: ObservedRewritePolicy | undefined = rewritePolicy
   const nodeCannotRefuse = (node: Node.Node): boolean => {
+    const hinted = bounds?.get(node)
+    if (hinted !== undefined) return hinted.cannotRefuse
     if (!Node.$is('Call')(node)) return cannotRefuse(node)
     if (Node.isForeign(node.op)) {
       if (observed === undefined) return false
@@ -112,7 +124,11 @@ const viewFor = (
       )
     )
   }
-  const residualView: Node.View<Node.Node> = { ...nodeView, cannotRefuse: nodeCannotRefuse }
+  const residualView: Node.View<Node.Node> = {
+    ...nodeView,
+    cannotRefuse: nodeCannotRefuse,
+    lowerBound: node => Option.map(Option.fromUndefinedOr(bounds?.get(node)), b => b.lowerBound),
+  }
   return residualView
 }
 
@@ -136,7 +152,8 @@ const runSpecialize = (
   facts: FactSources | undefined,
   trace: Trace | undefined,
 ): Node.Node => {
-  const residual = viewFor(foreign, rewritePolicy, trace)
+  const bounds = new WeakMap<Node.Node, BoundHint>()
+  const residual = viewFor(foreign, rewritePolicy, trace, bounds)
   const observed: ObservedRewritePolicy | undefined = rewritePolicy
   const initialFacts = normalizeFacts(facts)
   const sink = traceSink(trace)
@@ -434,12 +451,15 @@ const runSpecialize = (
             judge: (inner, innerEnv) => visit(inner, innerEnv, activeFacts, inBranch),
             known: residual.known,
             value: value => Node.Lit({ value }),
-            kept: (kept, source, outer) => {
+            kept: (kept, source, outer, lowerBound) => {
               const built = Node.mapRows(
                 kept,
                 () => source,
                 body => visit(body, outer, activeFacts, true),
               )
+              if (lowerBound !== undefined) {
+                bounds.set(built, { lowerBound, cannotRefuse: partialFoldCannotRefuse(kept) })
+              }
               const decided = settleRowsWithFacts(kept.fold.id, built, activeFacts, sink)
               return Option.isSome(decided) ? Node.Lit({ value: decided.value }) : built
             },

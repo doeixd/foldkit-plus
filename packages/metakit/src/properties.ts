@@ -139,11 +139,13 @@ export const foldProperties: { readonly [Fold in Node.RowsFold]: FoldProperties 
   every: { from: 'bool.and', ...foldLaws.every },
   // A count adds 1 for each element that passes: integers, whatever the elements hold.
   count: { ...summed('integers'), monotone: 'up' },
+  countDistinct: { identity: { value: 0 }, monotone: 'up' },
   sum: summed('all'),
   min: {},
   max: {},
   reduce: {},
   find: {},
+  the: {},
   keep: {},
   patch: {},
 }

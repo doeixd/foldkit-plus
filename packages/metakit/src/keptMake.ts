@@ -472,6 +472,25 @@ export const fromExpr = <Env, Out>(
     case 'count':
       fold = { _tag: 'Count', ...(whereTerm === undefined ? {} : { where: whereTerm }) }
       break
+    case 'countDistinct': {
+      if (valueTerm === undefined)
+        throw new Error('[metakit] Kept.fromExpr: countDistinct needs a value')
+      fold = {
+        _tag: 'CountDistinct',
+        value: valueTerm as RowTerm<unknown, string | number | boolean | null>,
+        ...(whereTerm === undefined ? {} : { where: whereTerm }),
+      }
+      break
+    }
+    case 'the': {
+      if (valueTerm === undefined) throw new Error('[metakit] Kept.fromExpr: the needs a value')
+      fold = {
+        _tag: 'The',
+        value: valueTerm as RowTerm<unknown, unknown>,
+        ...(whereTerm === undefined ? {} : { where: whereTerm }),
+      }
+      break
+    }
     case 'min': {
       if (valueTerm === undefined) throw new Error('[metakit] Kept.fromExpr: min needs a value')
       fold = {
