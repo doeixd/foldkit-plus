@@ -222,7 +222,24 @@ const containsLiveRedacted = (value: unknown, seen = new Set<object>()): boolean
   seen.add(value)
   if (Option.isOption(value)) return Option.isSome(value) && containsLiveRedacted(value.value, seen)
   if (Array.isArray(value)) return value.some(item => containsLiveRedacted(item, seen))
-  if (isPlainRecord(value)) return Object.values(value).some(v => containsLiveRedacted(v, seen))
+  if (value instanceof Map) {
+    for (const [k, v] of value.entries()) {
+      if (containsLiveRedacted(k, seen) || containsLiveRedacted(v, seen)) return true
+    }
+    return false
+  }
+  if (value instanceof Set) {
+    for (const item of value.values()) {
+      if (containsLiveRedacted(item, seen)) return true
+    }
+    return false
+  }
+  for (const key of Reflect.ownKeys(value)) {
+    const desc = Object.getOwnPropertyDescriptor(value, key)
+    if (desc !== undefined && 'value' in desc && containsLiveRedacted(desc.value, seen)) {
+      return true
+    }
+  }
   return false
 }
 

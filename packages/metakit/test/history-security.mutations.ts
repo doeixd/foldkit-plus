@@ -76,10 +76,30 @@ export default [
     edits: [
       {
         file: '../src/historyFlow.ts',
-        find: `  } finally {
+        find: `    if (SchemaAST.isArrays(ast)) {
+      for (let i = 0; i < ast.elements.length; i++) {
+        collectRedactedPaths(ast.elements[i]!, [...prefix, String(i)], out, visiting)
+      }
+      for (const rest of ast.rest) {
+        collectRedactedPaths(rest, [...prefix, '*'], out, visiting)
+      }
+      return out
+    }
+    return out
+  } finally {
     visiting.delete(ast)
   }`,
-        replace: `  } finally {
+        replace: `    if (SchemaAST.isArrays(ast)) {
+      for (let i = 0; i < ast.elements.length; i++) {
+        collectRedactedPaths(ast.elements[i]!, [...prefix, String(i)], out, visiting)
+      }
+      for (const rest of ast.rest) {
+        collectRedactedPaths(rest, [...prefix, '*'], out, visiting)
+      }
+      return out
+    }
+    return out
+  } finally {
     // leaked visiting entry
   }`,
       },
@@ -211,7 +231,8 @@ export default [
     edits: [
       {
         file: '../src/historyEncode.ts',
-        find: `  if (isVerifiedHistory<M>(history)) return Effect.succeed(history.hash)`,
+        find: `  const verifiedHash = getVerifiedHash(history)
+  if (Option.isSome(verifiedHash)) return Effect.succeed(verifiedHash.value)`,
         replace: `  if ('history' in history) return Effect.succeed(history.hash)`,
       },
     ],
@@ -253,6 +274,142 @@ export default [
                   detail: \`entry \${i}: non-exact expectation cannot hold a redacted command\`,
                 })
               }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass2-H1: isRedactedStateTarget accepts if only some union variant redacts',
+    edits: [
+      {
+        file: '../src/historyFlow.ts',
+        find: `  return branches.length > 0 && branches.every(isRedactedLeafAst)`,
+        replace: `  return branches.length > 0 && branches.some(isRedactedLeafAst)`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass2-H2: commandHasRedacted ignores omitted optionalKey(Redacted)',
+    edits: [
+      {
+        file: '../src/historyWitness.ts',
+        find: `        if (SchemaAST.isOptional(prop.type) && isRedactedAst(prop.type)) {
+          return true
+        }`,
+        replace: `        if (false && SchemaAST.isOptional(prop.type) && isRedactedAst(prop.type)) {
+          return true
+        }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass2-H3: findRedactedPlacesInStart skips Array containers',
+    edits: [
+      {
+        file: '../src/historyFlow.ts',
+        find: `    if (SchemaAST.isArrays(cur) && Array.isArray(value)) {`,
+        replace: `    if (false && SchemaAST.isArrays(cur) && Array.isArray(value)) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass2-H4: verify skips 0-entry Witness rejection and arm match check',
+    edits: [
+      {
+        file: '../src/historyVerify.ts',
+        find: `      if (h.entries.length === 0 || lastAnswer === undefined) {`,
+        replace: `      if (false && (h.entries.length === 0 || lastAnswer === undefined)) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass2-H5: checkIdentity skips required foreign ops not in pins.foreign',
+    edits: [
+      {
+        file: '../src/historyWitness.ts',
+        find: `    for (const tag of allArmTags) {
+      const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
+      for (const part of transitionParts({ ...arm, ensures: Option.none() })) {
+        collectForeignOps(part.node, requiredForeign)
+      }
+    }`,
+        replace: `    for (const _tag of allArmTags) {
+      // dropped required foreign ops collection
+    }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass2-H6: brandHistory does not freeze branded histories',
+    edits: [
+      {
+        file: '../src/historyTypes.ts',
+        find: `export const brandHistory = <T extends object>(value: T): T & { readonly [Made]: true } => {
+  freezeShallowDeep(value)
+  brandedHistories.add(value)
+  return value as T & { readonly [Made]: true }
+}`,
+        replace: `export const brandHistory = <T extends object>(value: T): T & { readonly [Made]: true } => {
+  brandedHistories.add(value)
+  return value as T & { readonly [Made]: true }
+}`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass2-M1: verify skips start-state taint check on Raw commands',
+    edits: [
+      {
+        file: '../src/historyVerify.ts',
+        find: `      } else if (cmd._tag === 'Raw' && tainted.size > 0) {`,
+        replace: `      } else if (false && cmd._tag === 'Raw' && tainted.size > 0) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass2-M2: decodeOutcome allows non-empty emitted on zero-emit arm',
+    edits: [
+      {
+        file: '../src/historyCodec.ts',
+        find: `          if (arm !== undefined && arm.emits.length === 0 && outcome.emitted.length > 0) {`,
+        replace: `          if (false && arm !== undefined && arm.emits.length === 0 && outcome.emitted.length > 0) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass2-M3: containsLiveRedacted ignores Map entries',
+    edits: [
+      {
+        file: '../src/historyRunner.ts',
+        find: `  if (value instanceof Map) {`,
+        replace: `  if (false && value instanceof Map) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass2-M4: unescapeWireValue skips optionalKey(Redacted) inside metakit/Escape',
+    edits: [
+      {
+        file: '../src/historyEscape.ts',
+        find: `        if (
+          curAst !== undefined &&
+          isOptionalRedactedProp(curAst, k) &&
+          isExactRedactedMarker(inner[k])
+        ) {
+          continue
+        }`,
+        replace: `        if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k) && isExactRedactedMarker(inner[k])) {
+          continue
+        }`,
       },
     ],
     tests,

@@ -231,9 +231,9 @@ export const getMachineCodecs = (
   const armCodec = (tag: string): Result.Result<ArmCodecs, HistorySchemaError> => {
     const existing = armCache.get(tag)
     if (existing !== undefined) return Result.succeed(existing)
-    const rawArm = machine.transitions[tag] as
-      | Transition<unknown, unknown, unknown, unknown>
-      | undefined
+    const rawArm = Object.hasOwn(machine.transitions, tag)
+      ? (machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>)
+      : undefined
     if (rawArm === undefined) {
       return Result.fail(
         new HistorySchemaError({

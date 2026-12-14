@@ -9,6 +9,7 @@ import { Effect, Match, Option, Result } from 'effect'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { transitionParts } from './transitionHash.js'
 import { applyObserved } from './transitionObserve.js'
+import { isPlainRecord } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { hashAny } from './historyCodec.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
@@ -43,6 +44,7 @@ import {
   passed,
   pathKey,
   sameInMemoryRedacted,
+  snapshotHistory,
   writeTargetPaths,
 } from './historyWitness.js'
 
@@ -58,7 +60,7 @@ export const verify = <M extends AnyMachine, R = never>(
 ): Effect.Effect<Verification<M>, never, R> =>
   Effect.gen(function* () {
     const { budget } = options
-    const h = history as Decoded<M>
+    const h = snapshotHistory(history)
 
     if (
       !Number.isFinite(budget.steps) ||
@@ -229,28 +231,61 @@ export const verify = <M extends AnyMachine, R = never>(
         continue
       }
 
+      const taintSkippedEntry = (
+        arm: Transition<unknown, unknown, unknown, unknown> | undefined,
+      ): void => {
+        const outcome =
+          'outcome' in entry
+            ? entry.outcome
+            : entry.expect._tag === 'Exact'
+              ? entry.expect.outcome
+              : undefined
+        if (outcome !== undefined && outcome._tag === 'Admitted') {
+          for (const p of writeTargetPaths(outcome.writes)) {
+            tainted.add(pathKey(p))
+          }
+          try {
+            currentState = applyObserved(currentState, outcome.writes, {
+              schema: machine.stateSchema,
+            })
+          } catch {
+            // Tainted fold failure leaves current state tainted.
+          }
+        } else if (arm !== undefined) {
+          for (const w of arm.writes) tainted.add(pathKey(w.target))
+        }
+      }
+
       if (cmd._tag === 'Sent') {
-        const arm = machine.transitions[cmd.arm] as
-          | Transition<unknown, unknown, unknown, unknown>
-          | undefined
+        const arm = Object.hasOwn(machine.transitions, cmd.arm)
+          ? (machine.transitions[cmd.arm] as Transition<unknown, unknown, unknown, unknown>)
+          : undefined
         const isRedCmd = arm !== undefined && commandHasRedacted(arm, cmd)
         const isTaintRead = arm !== undefined && armReadsTainted(arm, tainted)
         if (isRedCmd || isTaintRead) {
           if (isRedCmd) skipped.redacted++
           else skipped.tainted++
-          if ('outcome' in entry && entry.outcome._tag === 'Admitted') {
-            for (const p of writeTargetPaths(entry.outcome.writes)) {
-              tainted.add(pathKey(p))
-            }
-            try {
-              currentState = applyObserved(currentState, entry.outcome.writes, {
-                schema: machine.stateSchema,
-              })
-            } catch {
-              // Tainted fold failure leaves current state tainted.
-            }
-          }
+          taintSkippedEntry(arm)
           continue
+        }
+      } else if (cmd._tag === 'Raw' && tainted.size > 0) {
+        const msg = cmd.message
+        if (
+          isPlainRecord(msg) &&
+          typeof msg._tag === 'string' &&
+          Object.hasOwn(machine.transitions, msg._tag)
+        ) {
+          const arm = machine.transitions[msg._tag] as Transition<
+            unknown,
+            unknown,
+            unknown,
+            unknown
+          >
+          if (armReadsTainted(arm, tainted)) {
+            skipped.tainted++
+            taintSkippedEntry(arm)
+            continue
+          }
         }
       }
 
@@ -444,7 +479,14 @@ export const verify = <M extends AnyMachine, R = never>(
       })
     }
 
-    if (h._tag === 'Witness' && h.entries.length > 0 && lastAnswer !== undefined) {
+    if (h._tag === 'Witness') {
+      if (h.entries.length === 0 || lastAnswer === undefined) {
+        return yield* finishRun({
+          _tag: 'Differs',
+          entry: 0,
+          fields: [{ _tag: 'WitnessClaim', claim: h.claim._tag }],
+        })
+      }
       const lastIdx = h.entries.length - 1
       const standsRes = yield* Match.valueTags(h.claim, {
         StateInvariant: ({ at, origin }) =>
@@ -457,12 +499,16 @@ export const verify = <M extends AnyMachine, R = never>(
             ),
           ),
         Ensures: ({ arm }) => {
-          if (lastAnswer!._tag !== 'Admitted' || lastCommand === undefined) {
+          if (
+            lastAnswer!._tag !== 'Admitted' ||
+            lastCommand === undefined ||
+            lastCommand.arm !== arm
+          ) {
             return Effect.succeed(Result.succeed(false))
           }
-          const tr = machine.transitions[arm] as
-            | Transition<unknown, unknown, unknown, unknown>
-            | undefined
+          const tr = Object.hasOwn(machine.transitions, arm)
+            ? (machine.transitions[arm] as Transition<unknown, unknown, unknown, unknown>)
+            : undefined
           if (tr === undefined || Option.isNone(tr.ensures)) {
             return Effect.succeed(Result.succeed(false))
           }

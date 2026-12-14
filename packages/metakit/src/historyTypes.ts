@@ -240,8 +240,26 @@ export type Replayable<M> = Recorded<M> | Generated<M>
 
 const brandedHistories = new WeakSet<object>()
 
-/** Internal: attach the in-process brand to a history value. */
+const freezeShallowDeep = (value: unknown, seen = new Set<object>()): void => {
+  if (value === null || typeof value !== 'object' || seen.has(value)) return
+  seen.add(value)
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) freezeShallowDeep(value[i], seen)
+    Object.freeze(value)
+    return
+  }
+  const proto: unknown = Object.getPrototypeOf(value)
+  if (proto === Object.prototype || proto === null) {
+    for (const k of Object.keys(value)) {
+      freezeShallowDeep((value as Readonly<Record<string, unknown>>)[k], seen)
+    }
+    Object.freeze(value)
+  }
+}
+
+/** Internal: freeze and attach the in-process brand to a history value. */
 export const brandHistory = <T extends object>(value: T): T & { readonly [Made]: true } => {
+  freezeShallowDeep(value)
   brandedHistories.add(value)
   return value as T & { readonly [Made]: true }
 }
@@ -271,18 +289,30 @@ export interface Verified<M> {
   readonly foreignIdentities: Readonly<Record<string, string>>
 }
 
-const verifiedHistories = new WeakSet<object>()
+const verifiedHashes = new WeakMap<object, Digest<'history'>>()
 
-/** Internal: construct a branded `Verified<M>` certificate. */
+/** Internal: construct a frozen, branded `Verified<M>` certificate with an immutable hash binding. */
 export const brandVerified = <M>(data: Omit<Verified<M>, typeof VerifiedBrand>): Verified<M> => {
-  const out = { ...data }
-  verifiedHistories.add(out)
+  const out = {
+    history: data.history,
+    hash: data.hash,
+    target: data.target,
+    foreignIdentities: Object.freeze({ ...data.foreignIdentities }),
+  }
+  Object.freeze(out)
+  verifiedHashes.set(out, data.hash)
   return out as Verified<M>
 }
 
 /** Internal: runtime check that a value is a `Verified<M>` minted by `verify`. */
 export const isVerifiedHistory = <M>(value: unknown): value is Verified<M> =>
-  typeof value === 'object' && value !== null && verifiedHistories.has(value)
+  typeof value === 'object' && value !== null && verifiedHashes.has(value)
+
+/** Internal: read the immutable hash recorded when `value` was minted by `verify`. */
+export const getVerifiedHash = (value: unknown): Option.Option<Digest<'history'>> =>
+  typeof value === 'object' && value !== null
+    ? Option.fromUndefinedOr(verifiedHashes.get(value))
+    : Option.none()
 
 /** Required, finite budget for `verify`. */
 export interface VerifyBudget {

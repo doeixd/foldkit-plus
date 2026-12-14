@@ -9,10 +9,10 @@ import { escapeWireValue } from './historyEscape.js'
 import { childElementAst, childFieldAst } from './historyRedact.js'
 import { encodeExprCore, getMachineCodecs } from './historySchema.js'
 import {
+  getVerifiedHash,
   HISTORY_DOMAIN,
   HistoryEncodeError,
   HistorySchemaError,
-  isVerifiedHistory,
   type AnyMachine,
   type Authored,
   type AuthoredData,
@@ -307,7 +307,8 @@ export const hash = <M extends AnyMachine>(
   machine: M,
   history: Authored<M> | Generated<M> | Witness<M> | Decoded<M> | Verified<M>,
 ): Effect.Effect<Digest<'history'>, HistoryEncodeError | HistorySchemaError | Unhashable> => {
-  if (isVerifiedHistory<M>(history)) return Effect.succeed(history.hash)
+  const verifiedHash = getVerifiedHash(history)
+  if (Option.isSome(verifiedHash)) return Effect.succeed(verifiedHash.value)
   if (!('_tag' in history) || history._tag === 'Recorded') {
     return Effect.fail(
       new HistoryEncodeError({

@@ -6,6 +6,7 @@ import { Option, Result, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import * as Node from './node.js'
 import { keyedListOf } from './pathSchema.js'
+import { isHeldList } from './pathStore.js'
 import type { Transition } from './transitionShape.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import { classFields, mapOf } from './wholeCheckForms.js'
@@ -147,21 +148,61 @@ const nodeReadsRedacted = (
   })
 }
 
-const isRedactedStateTarget = (
-  target: ReadonlyArray<string>,
-  stateRedacted: ReadonlyArray<ReadonlyArray<string>>,
-): boolean => {
-  const full = ['state', ...target]
-  return stateRedacted.some(p => {
-    if (p.length > full.length) return false
-    for (let i = 0; i < p.length; i++) {
-      const schemaSeg = p[i]!
-      const targetSeg = full[i]!
-      if (targetSeg === '*') return false
-      if (schemaSeg !== '*' && schemaSeg !== targetSeg) return false
+const isRedactedLeafAst = (ast: SchemaAST.AST): boolean => {
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  return isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))
+}
+
+const expandNonNullBranches = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (isRedactedLeafAst(cur)) return [cur]
+  const opt = optionInner(cur)
+  if (Option.isSome(opt)) return expandNonNullBranches(opt.value)
+  const cls = classFields(cur)
+  if (Option.isSome(cls)) return expandNonNullBranches(cls.value)
+  if (SchemaAST.isUnion(cur)) {
+    return cur.types.flatMap(t =>
+      SchemaAST.isNull(t) || SchemaAST.isUndefined(t) ? [] : expandNonNullBranches(t),
+    )
+  }
+  return [cur]
+}
+
+/**
+ * Whether `target` under `stateAst` is redacted in EVERY union variant that
+ * can inhabit `target`. A union where one variant redacts a field and another
+ * variant keeps it plain is NOT a redacted target.
+ */
+const isRedactedStateTarget = (stateAst: SchemaAST.AST, target: ReadonlyArray<string>): boolean => {
+  if (target.some(seg => seg === '*')) return false
+  let branches: ReadonlyArray<SchemaAST.AST> = expandNonNullBranches(SchemaAST.toType(stateAst))
+  if (branches.length === 0) return false
+  for (const seg of target) {
+    if (branches.every(isRedactedLeafAst)) return true
+    const next: Array<SchemaAST.AST> = []
+    for (const branch of branches) {
+      if (isRedactedLeafAst(branch)) {
+        next.push(branch)
+        continue
+      }
+      if (SchemaAST.isObjects(branch)) {
+        const prop = branch.propertySignatures.find(p => p.name === seg)
+        if (prop !== undefined) {
+          next.push(...expandNonNullBranches(prop.type))
+          continue
+        }
+        for (const sig of branch.indexSignatures) {
+          next.push(...expandNonNullBranches(sig.type))
+        }
+      } else if (/^\d+$/.test(seg)) {
+        const child = childElementAst(branch, Number(seg))
+        if (child !== undefined) next.push(...expandNonNullBranches(child))
+      }
     }
-    return true
-  })
+    if (next.length === 0) return false
+    branches = next
+  }
+  return branches.length > 0 && branches.every(isRedactedLeafAst)
 }
 
 const isRecMakeFieldSpecs = (
@@ -191,7 +232,7 @@ export const checkMachineSecretFlow = (
       target: ReadonlyArray<string>,
       node: Node.Node,
     ): Result.Result<void, HistorySchemaError> => {
-      if (isRedactedStateTarget(target, stateRedacted)) return Result.void
+      if (isRedactedStateTarget(machine.stateSchema.ast, target)) return Result.void
       if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'rec.make') {
         const specArg = node.args[0]
         if (
@@ -289,41 +330,94 @@ export const isValidWritePlace = (stateAst: SchemaAST.AST, write: ObservedWrite)
   return true
 }
 
-/** Find concrete paths in `value` (under `ast`) that are absent at a redacted position (for taint init). */
+/** Find concrete/wildcard paths in `value` (under `ast`) that are absent at a redacted position (for taint init). */
 export const findRedactedPlacesInStart = (
   ast: SchemaAST.AST,
   value: unknown,
   prefix: ReadonlyArray<string> = [],
   out: Array<ReadonlyArray<string>> = [],
+  visiting = new Set<SchemaAST.AST>(),
 ): ReadonlyArray<ReadonlyArray<string>> => {
-  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
-    if (
-      value === null ||
-      value === undefined ||
-      (Option.isOption(value) && Option.isNone(value)) ||
-      (isPlainRecord(value) && value._id === WIRE_REDACTED_ID)
-    ) {
-      out.push(prefix)
+  if (visiting.has(ast)) return out
+  visiting.add(ast)
+  try {
+    const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+    if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
+      if (
+        value === null ||
+        value === undefined ||
+        (Option.isOption(value) && Option.isNone(value)) ||
+        (isPlainRecord(value) && value._id === WIRE_REDACTED_ID)
+      ) {
+        out.push(prefix)
+      }
+      return out
     }
-    return out
-  }
-  const opt = optionInner(cur)
-  if (Option.isSome(opt) && Option.isOption(value) && Option.isSome(value)) {
-    return findRedactedPlacesInStart(opt.value, value.value, prefix, out)
-  }
-  if (SchemaAST.isObjects(cur) && isPlainRecord(value)) {
-    for (const prop of cur.propertySignatures) {
-      if (typeof prop.name === 'string') {
-        findRedactedPlacesInStart(prop.type, value[prop.name], [...prefix, prop.name], out)
+    const opt = optionInner(cur)
+    if (Option.isSome(opt) && Option.isOption(value) && Option.isSome(value)) {
+      return findRedactedPlacesInStart(opt.value, value.value, prefix, out, visiting)
+    }
+    const cls = classFields(cur)
+    if (Option.isSome(cls)) {
+      return findRedactedPlacesInStart(cls.value, value, prefix, out, visiting)
+    }
+    const keyed = keyedListOf(cur)
+    if (Option.isSome(keyed)) {
+      const rowAst = keyed.value.list.rest[0]
+      if (rowAst !== undefined) {
+        const rows = isHeldList(value) ? value.toArray() : Array.isArray(value) ? value : []
+        for (let i = 0; i < rows.length; i++) {
+          findRedactedPlacesInStart(rowAst, rows[i], [...prefix, '*'], out, visiting)
+        }
+      }
+      return out
+    }
+    const map = mapOf(cur)
+    if (Option.isSome(map) && value instanceof Map) {
+      for (const [, v] of value.entries()) {
+        findRedactedPlacesInStart(map.value.value, v, [...prefix, '*'], out, visiting)
+      }
+      return out
+    }
+    if (SchemaAST.isArrays(cur) && Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        const elemAst = i < cur.elements.length ? cur.elements[i] : cur.rest[0]
+        if (elemAst !== undefined) {
+          findRedactedPlacesInStart(elemAst, value[i], [...prefix, '*'], out, visiting)
+        }
+      }
+      return out
+    }
+    if (SchemaAST.isObjects(cur) && isPlainRecord(value)) {
+      const known = new Set<string>()
+      for (const prop of cur.propertySignatures) {
+        if (typeof prop.name === 'string') {
+          known.add(prop.name)
+          findRedactedPlacesInStart(
+            prop.type,
+            value[prop.name],
+            [...prefix, prop.name],
+            out,
+            visiting,
+          )
+        }
+      }
+      if (cur.indexSignatures.length > 0) {
+        const valAst = cur.indexSignatures[0]!.type
+        for (const k of Object.keys(value)) {
+          if (known.has(k)) continue
+          findRedactedPlacesInStart(valAst, value[k], [...prefix, '*'], out, visiting)
+        }
+      }
+      return out
+    }
+    if (SchemaAST.isUnion(cur)) {
+      for (const member of cur.types) {
+        findRedactedPlacesInStart(member, value, prefix, out, visiting)
       }
     }
     return out
+  } finally {
+    visiting.delete(ast)
   }
-  if (SchemaAST.isUnion(cur)) {
-    for (const member of cur.types) {
-      findRedactedPlacesInStart(member, value, prefix, out)
-    }
-  }
-  return out
 }

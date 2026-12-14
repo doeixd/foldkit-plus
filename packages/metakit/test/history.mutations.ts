@@ -43,12 +43,12 @@ export default [
     edits: [
       {
         file: '../src/historyVerify.ts',
-        find: `            for (const p of writeTargetPaths(entry.outcome.writes)) {
-              tainted.add(pathKey(p))
-            }`,
-        replace: `            for (const _p of writeTargetPaths(entry.outcome.writes)) {
-              // dropped taint
-            }`,
+        find: `          for (const p of writeTargetPaths(outcome.writes)) {
+            tainted.add(pathKey(p))
+          }`,
+        replace: `          for (const _p of writeTargetPaths(outcome.writes)) {
+            // dropped taint
+          }`,
       },
     ],
     tests,

@@ -8,18 +8,27 @@ import { canonical, type Digest, type Hashable } from './hash.js'
 import { isRefusal } from './nodeOps.js'
 import { evalNode } from './ops/eval.js'
 import { schemaFingerprint } from './schemaInterface.js'
-import { transitionFingerprint } from './transitionHash.js'
+import { transitionFingerprint, transitionParts } from './transitionHash.js'
 import { stepObserved } from './transitionObserve.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { collectRedactedPaths } from './historyFlow.js'
-import { escapeWireValue, WIRE_REDACTED_ID } from './historyRedact.js'
-import { computePins } from './historyRecord.js'
+import {
+  childElementAst,
+  escapeWireValue,
+  isNullOrRedacted,
+  isOptionOfRedacted,
+  isRedactedAst,
+  WIRE_REDACTED_ID,
+} from './historyEscape.js'
+import { collectForeignOps, computePins } from './historyRecord.js'
 import {
   brandHistory,
   FORMAT,
   WitnessError,
   type AnyMachine,
+  type Decoded,
+  type History,
   type HistoryMode,
   type Outcome,
   type Pins,
@@ -118,27 +127,81 @@ const pathOverlapsTaint = (
   return false
 }
 
+const valueHasRedactedForAst = (
+  ast: SchemaAST.AST,
+  value: unknown,
+  visiting = new Set<SchemaAST.AST>(),
+): boolean => {
+  if (visiting.has(ast)) return false
+  visiting.add(ast)
+  try {
+    const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+    if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
+      // Any value (live Redacted, marker, or decoded absence) at a redacted schema position counts as redacted.
+      return (
+        Redacted.isRedacted(value) ||
+        value === null ||
+        value === undefined ||
+        (Option.isOption(value) && (Option.isNone(value) || Redacted.isRedacted(value.value))) ||
+        (isPlainRecord(value) && value._id === WIRE_REDACTED_ID)
+      )
+    }
+    if (SchemaAST.isObjects(cur) && isPlainRecord(value)) {
+      for (const prop of cur.propertySignatures) {
+        if (typeof prop.name !== 'string') continue
+        // An omitted optionalKey(Redacted) was stripped on decode; treat it as redacted.
+        if (SchemaAST.isOptional(prop.type) && isRedactedAst(prop.type)) {
+          return true
+        }
+        if (
+          Object.hasOwn(value, prop.name) &&
+          valueHasRedactedForAst(prop.type, value[prop.name], visiting)
+        ) {
+          return true
+        }
+      }
+      if (cur.indexSignatures.length > 0) {
+        const valAst = cur.indexSignatures[0]!.type
+        for (const k of Object.keys(value)) {
+          if (valueHasRedactedForAst(valAst, value[k], visiting)) return true
+        }
+      }
+      return false
+    }
+    if (SchemaAST.isArrays(cur) && Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        const elemAst = childElementAst(cur, i)
+        if (elemAst !== undefined && valueHasRedactedForAst(elemAst, value[i], visiting)) {
+          return true
+        }
+      }
+      return false
+    }
+    if (SchemaAST.isUnion(cur)) {
+      return cur.types.some(member => valueHasRedactedForAst(member, value, visiting))
+    }
+    return false
+  } finally {
+    visiting.delete(ast)
+  }
+}
+
 export const commandHasRedacted = (
   arm: Transition<unknown, unknown, unknown, unknown>,
   command: { readonly input: unknown; readonly supplied: unknown },
 ): boolean => {
-  const hasRedInSchema = (s: Option.Option<Schema.Top>): boolean =>
-    Option.exists(s, sch => collectRedactedPaths(SchemaAST.toType(sch.ast), []).length > 0)
-  if (!hasRedInSchema(arm.inputSchema) && !hasRedInSchema(arm.suppliedSchema)) return false
-  const hasMarker = (v: unknown): boolean => {
-    if (Redacted.isRedacted(v)) return true
-    if (Option.isOption(v)) return Option.isNone(v) || hasMarker(v.value)
-    if (v === null || v === undefined) return true
-    if (isPlainRecord(v)) {
-      if (v._id === WIRE_REDACTED_ID) return true
-      return Object.values(v).some(hasMarker)
-    }
-    if (Array.isArray(v)) return v.some(hasMarker)
-    return false
-  }
-  return (
-    (hasRedInSchema(arm.inputSchema) && hasMarker(command.input)) ||
-    (hasRedInSchema(arm.suppliedSchema) && hasMarker(command.supplied))
+  const inputHas = Option.exists(
+    arm.inputSchema,
+    sch =>
+      collectRedactedPaths(SchemaAST.toType(sch.ast), []).length > 0 &&
+      valueHasRedactedForAst(SchemaAST.toType(sch.ast), command.input),
+  )
+  if (inputHas) return true
+  return Option.exists(
+    arm.suppliedSchema,
+    sch =>
+      collectRedactedPaths(SchemaAST.toType(sch.ast), []).length > 0 &&
+      valueHasRedactedForAst(SchemaAST.toType(sch.ast), command.supplied),
   )
 }
 
@@ -237,13 +300,24 @@ export const checkIdentity = (
       }
     }
 
+    const requiredForeign = new Set<string>(Object.keys(pins.foreign))
+    for (const tag of allArmTags) {
+      const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
+      for (const part of transitionParts({ ...arm, ensures: Option.none() })) {
+        collectForeignOps(part.node, requiredForeign)
+      }
+    }
+
     const foreignDrifts: Array<{
       readonly id: string
       readonly pinned: Option.Option<string>
       readonly running: Option.Option<string>
     }> = []
-    for (const [id, pinned] of Object.entries(pins.foreign)) {
-      const running = foreignIdentities[id] ?? Option.none()
+    for (const id of [...requiredForeign].sort()) {
+      const pinned = Object.hasOwn(pins.foreign, id) ? pins.foreign[id]! : Option.none<string>()
+      const running = Object.hasOwn(foreignIdentities, id)
+        ? foreignIdentities[id]!
+        : Option.none<string>()
       const same =
         Option.isNone(pinned) && Option.isNone(running)
           ? true
@@ -363,6 +437,69 @@ export const witness = <M extends AnyMachine>(
       entries: [{ command, outcome }],
     })
   })
+
+/** Snapshot a history into a frozen plain value once so getters cannot TOCTOU between verify and hash. */
+export const snapshotHistory = <M extends AnyMachine>(
+  history: History<M> | Decoded<M>,
+): Decoded<M> => {
+  const raw = history as Decoded<M>
+  const entries = [...raw.entries]
+  const base =
+    raw._tag === 'Authored'
+      ? {
+          _tag: 'Authored' as const,
+          format: raw.format,
+          mode: raw.mode,
+          start: raw.start,
+          invariants: [...raw.invariants],
+          entries,
+        }
+      : raw._tag === 'Recorded'
+        ? {
+            _tag: 'Recorded' as const,
+            format: raw.format,
+            mode: raw.mode,
+            pins: {
+              stateSchema: raw.pins.stateSchema,
+              arms: { ...raw.pins.arms },
+              foreign: { ...raw.pins.foreign },
+            },
+            previous: raw.previous,
+            start: raw.start,
+            entries,
+          }
+        : raw._tag === 'Generated'
+          ? {
+              _tag: 'Generated' as const,
+              format: raw.format,
+              mode: raw.mode,
+              pins: {
+                stateSchema: raw.pins.stateSchema,
+                arms: { ...raw.pins.arms },
+                foreign: { ...raw.pins.foreign },
+              },
+              seed: raw.seed,
+              bounds: { ...raw.bounds },
+              assumptions: { ...raw.assumptions },
+              start: raw.start,
+              entries,
+            }
+          : {
+              _tag: 'Witness' as const,
+              format: raw.format,
+              mode: raw.mode,
+              pins: {
+                stateSchema: raw.pins.stateSchema,
+                arms: { ...raw.pins.arms },
+                foreign: { ...raw.pins.foreign },
+              },
+              claim: raw.claim,
+              reached: raw.reached,
+              start: raw.start,
+              entries,
+            }
+  return Object.freeze(base) as unknown as Decoded<M>
+}
 
 /** Project a one-entry history's outcome into a portable `BundleOutcome`-shaped record. */
 export const projectBundleOutcome = <M extends AnyMachine>(

@@ -173,8 +173,17 @@ export const decode = <M extends AnyMachine>(
         for (const w of outcome.writes) {
           decodedWrites.push(yield* Effect.fromResult(decodeWriteWire(stateAst, w)))
         }
-        let decodedEmitted: ReadonlyArray<unknown> = outcome.emitted
+        let decodedEmitted: ReadonlyArray<unknown> = []
         if (Option.isSome(armTag)) {
+          const arm = Object.hasOwn(machine.transitions, armTag.value)
+            ? (machine.transitions[armTag.value] as Transition<unknown, unknown, unknown, unknown>)
+            : undefined
+          if (arm !== undefined && arm.emits.length === 0 && outcome.emitted.length > 0) {
+            return yield* new HistoryDecodeError({
+              phase: 'schema',
+              detail: `entry ${entryIndex}: arm "${armTag.value}" declares no emits`,
+            })
+          }
           const ac = yield* Effect.fromResult(codecs.armCodec(armTag.value))
           if (Option.isSome(ac.emitted)) {
             const emittedSchema = ac.emitted.value
@@ -191,7 +200,19 @@ export const decode = <M extends AnyMachine>(
                 ),
               ),
             )
+          } else {
+            const items: Array<unknown> = []
+            for (const item of outcome.emitted) {
+              items.push(yield* Effect.fromResult(unescapeWireValue(item)))
+            }
+            decodedEmitted = items
           }
+        } else {
+          const items: Array<unknown> = []
+          for (const item of outcome.emitted) {
+            items.push(yield* Effect.fromResult(unescapeWireValue(item)))
+          }
+          decodedEmitted = items
         }
         return { _tag: 'Admitted' as const, writes: decodedWrites, emitted: decodedEmitted }
       })
@@ -301,6 +322,12 @@ export const decode = <M extends AnyMachine>(
         ).pipe(Effect.map(entries => ({ ...h, entries }))),
       Witness: h =>
         Effect.gen(function* () {
+          if (h.entries.length === 0) {
+            return yield* new HistoryDecodeError({
+              phase: 'schema',
+              detail: 'Witness history must have at least one entry',
+            })
+          }
           const claim: WitnessClaim<AnyMachine> = yield* Match.valueTags(h.claim, {
             StateInvariant: c => Effect.succeed<WitnessClaim<AnyMachine>>(c),
             Ensures: c => Effect.succeed<WitnessClaim<AnyMachine>>(c),

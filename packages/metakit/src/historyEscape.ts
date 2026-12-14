@@ -7,7 +7,7 @@
  * `{ _id: 'metakit/Escape', value }`. Defines `__proto__` via
  * `Object.defineProperty` so decoding can never pollute prototypes.
  */
-import { Option, Result, SchemaAST } from 'effect'
+import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import {
   decodeWireLeaf,
@@ -21,7 +21,7 @@ import {
 } from './loweredObservedTable.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
-import { classFields, redactedInner } from './wholeCheckForms.js'
+import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 import { HistoryDecodeError } from './historyTypes.js'
 
 /** Wire marker written in place of any `Schema.Redacted` value. */
@@ -51,10 +51,21 @@ export const childFieldAst = (ast: SchemaAST.AST, field: string): SchemaAST.AST 
     if (cur.indexSignatures.length > 0) return cur.indexSignatures[0]!.type
   }
   if (SchemaAST.isUnion(cur)) {
+    const matches: Array<SchemaAST.AST> = []
     for (const member of cur.types) {
       const found = childFieldAst(member, field)
-      if (found !== undefined) return found
+      if (found !== undefined) matches.push(found)
     }
+    if (matches.length === 0) return undefined
+    if (matches.length === 1) return matches[0]
+    // Only treat the union's field as redacted if EVERY matching variant redacts it.
+    return matches.every(
+      m => isRedactedAst(m) || isOptionOfRedacted(m) || Option.isSome(isNullOrRedacted(m)),
+    )
+      ? matches[0]
+      : matches.find(
+          m => !isRedactedAst(m) && !isOptionOfRedacted(m) && Option.isNone(isNullOrRedacted(m)),
+        )
   }
   const cls = classFields(cur)
   if (Option.isSome(cls)) return childFieldAst(cls.value, field)
@@ -67,6 +78,10 @@ export const childElementAst = (ast: SchemaAST.AST, index: number): SchemaAST.AS
   if (Option.isSome(keyed)) return keyed.value.list.rest[0]
   const setList = setListOf(cur)
   if (Option.isSome(setList)) return setList.value.element
+  const map = mapOf(cur)
+  if (Option.isSome(map)) {
+    return Schema.Tuple([Schema.make(map.value.key), Schema.make(map.value.value)]).ast
+  }
   if (SchemaAST.isArrays(cur)) {
     return index < cur.elements.length ? cur.elements[index] : cur.rest[0]
   }
@@ -228,6 +243,13 @@ export const unescapeWireValue = (
       }
       const out: Record<string, unknown> = {}
       for (const k of Object.keys(inner)) {
+        if (
+          curAst !== undefined &&
+          isOptionalRedactedProp(curAst, k) &&
+          isExactRedactedMarker(inner[k])
+        ) {
+          continue
+        }
         const sub = unescapeWireValue(
           inner[k],
           curAst !== undefined ? childFieldAst(curAst, k) : undefined,

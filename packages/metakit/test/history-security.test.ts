@@ -1,11 +1,15 @@
 import { Effect, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import * as Arr from '../src/ops/arr.js'
 import * as Bool from '../src/ops/bool.js'
 import * as Eq from '../src/ops/eq.js'
+import * as Expr from '../src/expr.js'
 import * as Num from '../src/ops/num.js'
+import * as Opt from '../src/ops/opt.js'
 import * as Ord from '../src/ops/ord.js'
 import * as Rec from '../src/ops/rec.js'
 import * as Machine from '../src/machine.js'
+import * as Operation from '../src/operation.js'
 import * as Transition from '../src/transition.js'
 import { Segment } from '../src/storedPath.js'
 import { Origin, Why } from '../src/transitionStep.js'
@@ -39,7 +43,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const recorded = run(History.finish(s1.recording))
     const decoded = run(History.decode(Bank, run(History.encode(Bank, recorded)), DECODE_OPTS))
 
-    const forged = Object.assign(Object.create(anyBranded), decoded)
+    const forged = Object.create(anyBranded, Object.getOwnPropertyDescriptors(decoded))
     expect(Result.isFailure(History.replay(Bank, forged))).toBe(true)
     expect(Result.isFailure(History.cut(Bank, forged, 0))).toBe(true)
     expect(Result.isFailure(History.adopt(forged))).toBe(true)
@@ -339,5 +343,307 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     if (Result.isFailure(errRes)) {
       expect(errRes.failure.message).not.toContain('LEAKED_VALUE_XYZ')
     }
+  })
+
+  it('Pass2-H1: union variant with plain field of same name as redacted variant cannot receive secret-derived data', () => {
+    const VarA = Schema.TaggedStruct('A', {
+      secret: Schema.Option(Schema.Redacted(Schema.String)),
+    })
+    const VarB = Schema.TaggedStruct('B', {
+      secret: Schema.String,
+    })
+    const UnionState = Schema.Struct({ box: Schema.Union([VarA, VarB]) })
+    const TokInput = Schema.Struct({ tok: Schema.Option(Schema.Redacted(Schema.String)) })
+    const Leak = Transition.make({
+      state: UnionState,
+      input: TokInput,
+      apply: ({ state, input }) => [
+        Transition.set(
+          state.box,
+          Rec.make(VarB, {
+            secret: Expr.when(Opt.isSome(input.tok), {
+              then: Expr.lit('LEAKED_HAS_SECRET'),
+              else: Expr.lit('NO_SECRET'),
+            }),
+          }),
+        ),
+      ],
+    })
+    const M = Machine.make({ state: UnionState, transitions: { Leak } })
+    expect(() => History.schema(M)).toThrow(/secret-flow/)
+  })
+
+  it('Pass2-H2: optionalKey(Redacted) command is skipped as redacted in verify after decode', () => {
+    const OptState = Schema.Struct({ count: Schema.Int })
+    const OptInput = Schema.Struct({
+      note: Schema.String,
+      secret: Schema.optionalKey(Schema.Redacted(Schema.String)),
+    })
+    const Step = Transition.make({
+      state: OptState,
+      input: OptInput,
+      apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+    })
+    const M = Machine.make({ state: OptState, transitions: { Step } })
+    const rec0 = Result.getOrThrow(History.recording(M, { count: 0 }))
+    const s1 = Result.getOrThrow(
+      History.record(rec0, {
+        _tag: 'Step',
+        input: { note: 'hello', secret: Redacted.make('OPT_KEY_SECRET') },
+      }),
+    )
+    const recorded = run(History.finish(s1.recording))
+    const decoded = run(History.decode(M, run(History.encode(M, recorded)), DECODE_OPTS))
+    const ver = run(History.verify(M, decoded, History.runner, { budget: BUDGET }))
+    expect(ver.run._tag).toBe('Partial')
+    if (ver.run._tag === 'Partial') {
+      expect(ver.run.skipped.redacted).toBe(1)
+    }
+    expect(Option.isNone(ver.verified)).toBe(true)
+  })
+
+  it('Pass2-H3: findRedactedPlacesInStart taints redacted fields inside Array containers', () => {
+    const ItemSchema = Schema.Struct({
+      id: Schema.String,
+      secret: Schema.Option(Schema.Redacted(Schema.String)),
+    })
+    const ArrState = Schema.Struct({
+      items: Schema.Array(ItemSchema),
+      flag: Schema.Boolean,
+    })
+    const Check = Transition.make({
+      state: ArrState,
+      input: Schema.Struct({}),
+      when: ({ state }) => Ord.gt(Arr.count(state.items), 0),
+      apply: ({ state }) => [Transition.set(state.flag, Expr.lit(true))],
+    })
+    const M = Machine.make({ state: ArrState, transitions: { Check } })
+    const rec0 = Result.getOrThrow(
+      History.recording(M, {
+        items: [{ id: '1', secret: Option.some(Redacted.make('ARR_SECRET')) }],
+        flag: false,
+      }),
+    )
+    const s1 = Result.getOrThrow(History.record(rec0, { _tag: 'Check', input: {} }))
+    const recorded = run(History.finish(s1.recording))
+    const decoded = run(History.decode(M, run(History.encode(M, recorded)), DECODE_OPTS))
+    const ver = run(History.verify(M, decoded, History.runner, { budget: BUDGET }))
+    expect(ver.run._tag).toBe('Partial')
+    if (ver.run._tag === 'Partial') {
+      expect(ver.run.skipped.tainted).toBe(1)
+    }
+    expect(Option.isNone(ver.verified)).toBe(true)
+  })
+
+  it('Pass2-H4: rejects 0-entry Witness and cross-arm Ensures spoofing in verify', () => {
+    const Inc = Transition.make({
+      state: AccountState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.a, Num.add(state.a, 1))],
+      ensures: ({ next }) => Ord.gte(next.a, 0),
+    })
+    const SetNeg = Transition.make({
+      state: AccountState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.a, Expr.lit(-99))],
+    })
+    const M = Machine.make({ state: AccountState, transitions: { Inc, SetNeg } })
+
+    const rec0 = Result.getOrThrow(History.recording(M, { a: 1, b: 0 }))
+    const s1 = Result.getOrThrow(History.record(rec0, { _tag: 'SetNeg', input: {} }))
+    const recorded = run(History.finish(s1.recording))
+
+    // 0-entry witness must fail
+    const zeroWitness: History.Decoded<typeof M> = {
+      _tag: 'Witness',
+      format: 'metakit-history@1',
+      mode: 'host',
+      pins: recorded.pins,
+      claim: { _tag: 'Ensures', arm: 'Inc' },
+      reached: false,
+      start: { a: 1, b: 0 },
+      entries: [],
+    }
+    const zeroVer = run(History.verify(M, zeroWitness, History.runner, { budget: BUDGET }))
+    expect(zeroVer.run._tag).toBe('Differs')
+    expect(Option.isNone(zeroVer.verified)).toBe(true)
+
+    // Cross-arm Ensures spoofing (claim Inc, entry SetNeg) must fail
+    const crossWitness: History.Decoded<typeof M> = {
+      _tag: 'Witness',
+      format: 'metakit-history@1',
+      mode: 'host',
+      pins: recorded.pins,
+      claim: { _tag: 'Ensures', arm: 'Inc' },
+      reached: false,
+      start: { a: 1, b: 0 },
+      entries: recorded.entries as never,
+    }
+    const crossVer = run(History.verify(M, crossWitness, History.runner, { budget: BUDGET }))
+    expect(crossVer.run._tag).toBe('Differs')
+    expect(Option.isNone(crossVer.verified)).toBe(true)
+  })
+
+  it('Pass2-H5: stripping pins.foreign is detected as Drifted when arm calls a foreign op', () => {
+    const Double = Operation.define({
+      id: 'pass2.double',
+      version: 1,
+      args: [Schema.Int] as const,
+      returns: Schema.Int,
+    })
+    const ApplyDouble = Transition.make({
+      state: AccountState,
+      input: TransferInput,
+      apply: ({ state, input }) => [
+        Transition.set(state.a, Num.add(state.a, Double(input.amount))),
+      ],
+    })
+    const M = Machine.make({ state: AccountState, transitions: { ApplyDouble } })
+    const impls = Operation.implementations(
+      'pass2',
+      Operation.implement(Double, x => x * 2),
+    )
+
+    const rec0 = Result.getOrThrow(History.recording(M, { a: 1, b: 0 }))
+    const s1 = Result.getOrThrow(
+      History.record(rec0, { _tag: 'ApplyDouble', input: { amount: 3 } }, { foreign: impls }),
+    )
+    const recorded = run(
+      History.finish(s1.recording, { foreignIdentities: { 'pass2.double@1': Option.some('v1') } }),
+    )
+    const raw = JSON.parse(run(History.encode(M, recorded)))
+    raw.pins.foreign = {}
+    const decoded = run(History.decode(M, JSON.stringify(raw), DECODE_OPTS))
+
+    const ver = run(
+      History.verify(M, decoded, History.runner, { budget: BUDGET }).pipe(
+        Effect.provide(History.foreignLayer(impls, { 'pass2.double@1': Option.some('v2') })),
+      ),
+    )
+    expect(ver.identity._tag).toBe('Drifted')
+    expect(Option.isNone(ver.verified)).toBe(true)
+  })
+
+  it('Pass2-H6: branded History and Verified are frozen and verify is immune to getter TOCTOU', () => {
+    const emptyRec = run(History.finish(Result.getOrThrow(History.recording(Bank, { a: 0, b: 0 }))))
+    expect(Object.isFrozen(emptyRec)).toBe(true)
+    expect(Object.isFrozen(emptyRec.entries)).toBe(true)
+
+    const goodAuthored = History.author(Bank, { a: 10, b: 0 })
+      .send(Bank.transitions.Transfer, { amount: 5 }, History.Expect.admitted())
+      .done()
+    const badAuthored = History.author(Bank, { a: 10, b: 0 })
+      .send(Bank.transitions.Transfer, { amount: 999 }, History.Expect.admitted())
+      .done()
+
+    const goodVer = run(History.verify(Bank, goodAuthored, History.runner, { budget: BUDGET }))
+    const cert = Option.getOrThrow(goodVer.verified)
+    expect(Object.isFrozen(cert)).toBe(true)
+
+    // Getter TOCTOU on h.entries must not mint a Verified whose hash differs from what was verified
+    let reads = 0
+    const toctou: History.Decoded<typeof Bank> = {
+      _tag: 'Authored',
+      format: 'metakit-history@1',
+      mode: 'host',
+      start: { a: 10, b: 0 },
+      invariants: [],
+      get entries() {
+        reads++
+        return reads <= 3 ? goodAuthored.entries : badAuthored.entries
+      },
+    }
+    const badHash = run(History.hash(Bank, badAuthored))
+    const toctouVer = run(History.verify(Bank, toctou, History.runner, { budget: BUDGET }))
+    if (Option.isSome(toctouVer.verified)) {
+      expect(toctouVer.verified.value.hash).not.toBe(badHash)
+    }
+  })
+
+  it('Pass2-M1-M4: Raw taint, empty-emits envelope validation, Map Redacted in fromHost, and escaped optionalKey(Redacted)', () => {
+    // M1: Raw command reading tainted start state must be skipped as tainted
+    const SecState = Schema.Struct({
+      secret: Schema.Option(Schema.Redacted(Schema.String)),
+      ok: Schema.Boolean,
+    })
+    const CheckSec = Transition.make({
+      state: SecState,
+      input: Schema.Struct({}),
+      when: ({ state }) => Opt.isNone(state.secret),
+      apply: ({ state }) => [Transition.set(state.ok, Expr.lit(true))],
+    })
+    const SecM = Machine.make({ state: SecState, transitions: { CheckSec } })
+    const rawTaint = History.author(SecM, { secret: Option.none(), ok: false })
+      .sendRaw({ message: { _tag: 'CheckSec', input: {} } }, History.Expect.admitted())
+      .done()
+    const rawVer = run(History.verify(SecM, rawTaint, History.runner, { budget: BUDGET }))
+    expect(rawVer.run._tag).toBe('Partial')
+    expect(Option.isNone(rawVer.verified)).toBe(true)
+
+    // M2: outcome.emitted on an arm with no emits must be rejected on decode
+    const NoEmit = Transition.make({
+      state: AccountState,
+      input: Schema.Struct({}),
+      apply: () => [],
+    })
+    const NoEmitM = Machine.make({ state: AccountState, transitions: { NoEmit } })
+    const rec0 = Result.getOrThrow(History.recording(NoEmitM, { a: 1, b: 0 }))
+    const s1 = Result.getOrThrow(History.record(rec0, { _tag: 'NoEmit', input: {} }))
+    const rawNoEmit = JSON.parse(run(History.encode(NoEmitM, run(History.finish(s1.recording)))))
+    rawNoEmit.entries[0].outcome.emitted = [{ _id: 'metakit/UnknownEnvelope' }]
+    expect(
+      Result.isFailure(
+        run(Effect.result(History.decode(NoEmitM, JSON.stringify(rawNoEmit), DECODE_OPTS))),
+      ),
+    ).toBe(true)
+    rawNoEmit.entries[0].outcome.emitted = [{ _tag: 'Ghost', x: 1 }]
+    expect(
+      Result.isFailure(
+        run(Effect.result(History.decode(NoEmitM, JSON.stringify(rawNoEmit), DECODE_OPTS))),
+      ),
+    ).toBe(true)
+
+    // M3: fromHost refuses live Redacted inside Map in Raw command
+    let hostCalled = false
+    const spyHost: History.Host = {
+      name: 'spy-map',
+      fidelity: 'full',
+      target: Option.none(),
+      run: () => {
+        hostCalled = true
+        return Effect.succeed({ _tag: 'Admitted', next: { a: 1, b: 0 }, emitted: [] })
+      },
+    }
+    const rawMap = History.author(NoEmitM, { a: 1, b: 0 })
+      .sendRaw(
+        { message: { _tag: 'NoEmit', input: new Map([['k', Redacted.make('HOST_SECRET')]]) } },
+        History.Expect.admitted(),
+      )
+      .done()
+    const hostRes = run(
+      History.verify(NoEmitM, rawMap, History.fromHost(spyHost), { budget: BUDGET }),
+    )
+    expect(hostRes.run._tag).toBe('Failed')
+    expect(hostCalled).toBe(false)
+
+    // M4: escaped struct (_id: 'metakit/...') with optionalKey(Redacted) round-trips cleanly
+    const EscOptState = Schema.Struct({
+      _id: Schema.String,
+      secret: Schema.optionalKey(Schema.Redacted(Schema.String)),
+    })
+    const EscM = Machine.make({
+      state: EscOptState,
+      transitions: {
+        Noop: Transition.make({ state: EscOptState, input: Schema.Struct({}), apply: () => [] }),
+      },
+    })
+    const escH = History.author(EscM, {
+      _id: 'metakit/custom',
+      secret: Redacted.make('ESC_OPT_SECRET'),
+    }).done()
+    const escJson = run(History.encode(EscM, escH))
+    expect(escJson).not.toContain('ESC_OPT_SECRET')
+    const escDec = run(History.decode(EscM, escJson, DECODE_OPTS))
+    expect(escDec.start).toEqual({ _id: 'metakit/custom' })
   })
 })
