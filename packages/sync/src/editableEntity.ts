@@ -13,7 +13,7 @@
  * The application keeps the edits in its Model and calls these from
  * `update`, the stamp, and `Sync.mount`'s `onReinstall`.
  */
-import { Equal, Option, Schema } from 'effect'
+import { Equal, MutableHashMap, Option, Schema } from 'effect'
 import * as EditableEntityMembers from './editableEntityMembers.js'
 
 /** Who committed an edit: the actor, shown in words, and the replica (a tab), which says whose it is. */
@@ -96,13 +96,16 @@ export const make = <E extends EntityFields, const Ms extends ReadonlyArray<Memb
     ),
   ) as unknown as Schema.Codec<Edit, unknown>
 
-  /** The edits by row, then member: no key is a string built from an id. */
+  /** The edits by row, then member: indexed by Effect structural equality, as `sameCell` and `editOf` compare ids. */
   const indexOf = (edits: ReadonlyArray<Edit>) => {
-    const index = new Map<IdOf<E>, Map<M, Edit>>()
+    const index = MutableHashMap.empty<IdOf<E>, Map<M, Edit>>()
     for (const edit of edits) {
-      const row = index.get(edit.id) ?? new Map<M, Edit>()
+      const row = Option.getOrElse(MutableHashMap.get(index, edit.id), () => {
+        const created = new Map<M, Edit>()
+        MutableHashMap.set(index, edit.id, created)
+        return created
+      })
       row.set(edit.member, edit)
-      index.set(edit.id, row)
     }
     return index
   }
@@ -178,17 +181,22 @@ export const make = <E extends EntityFields, const Ms extends ReadonlyArray<Memb
       replica: string,
     ): ReadonlyArray<Replaced<Edit>> => {
       const before = indexOf(previous)
-      return next.flatMap(edit => {
-        const prior = before.get(edit.id)?.get(edit.member)
-        if (prior === undefined || !mine(prior, replica)) return []
-        return Option.match(edit.by, {
+      return next.flatMap(edit =>
+        Option.match(MutableHashMap.get(before, edit.id), {
           onNone: () => [],
-          onSome: by =>
-            by.replica !== replica && !Equal.equals(edit.value, prior.value)
-              ? [{ edit: prior, by: Option.some(by) }]
-              : [],
-        })
-      })
+          onSome: row => {
+            const prior = row.get(edit.member)
+            if (prior === undefined || !mine(prior, replica)) return []
+            return Option.match(edit.by, {
+              onNone: () => [],
+              onSome: by =>
+                by.replica !== replica && !Equal.equals(edit.value, prior.value)
+                  ? [{ edit: prior, by: Option.some(by) }]
+                  : [],
+            })
+          },
+        }),
+      )
     },
 
     /** The cells a set of changes names: what a refusal of them undid. */
