@@ -152,24 +152,22 @@ export const opens = <User>(
 }
 
 /** Effect-native version of `authorize`, preserving fiber context and tracing. */
-export const authorizeEffect =
-  <User>(policy: Policy<User>, document: GuardedDocument<User>) =>
-  (request: {
+export const authorizeEffect = <User>(policy: Policy<User>, document: GuardedDocument<User>) =>
+  Effect.fn('GuardSync.authorize')(function* (request: {
     readonly principal: Option.Option<User>
     readonly message: { readonly changes: ReadonlyArray<CellChange> }
-  }): Effect.Effect<AuthorizeDecision> =>
-    Effect.gen(function* () {
-      const { principal, message } = request
-      const row = yield* policy.writable(document.entity, principal, 'Update')
-      if (isNever(row.condition)) return refusal(row.deny)
-      const members = yield* policy.writeMembers(
-        document.entity,
-        principal,
-        [...new Set(message.changes.map(change => change.member))],
-        'Update',
-      )
-      return first(members, condition => !isNever(condition))
-    })
+  }): Effect.fn.Return<AuthorizeDecision> {
+    const { principal, message } = request
+    const row = yield* policy.writable(document.entity, principal, 'Update')
+    if (isNever(row.condition)) return refusal(row.deny)
+    const members = yield* policy.writeMembers(
+      document.entity,
+      principal,
+      [...new Set(message.changes.map(change => change.member))],
+      'Update',
+    )
+    return first(members, condition => !isNever(condition))
+  })
 
 /**
  * The journal's `authorize` for a Message of cell edits: refuses one whose
@@ -204,76 +202,76 @@ export const authorize =
  * settles: an edit that changes what a rule reads lets another, admitted
  * before it lands, be judged against the row as it was.
  */
-export const admit =
-  <User, R>(
-    policy: Policy<User>,
-    document: GuardedDocument<User>,
-    options: {
-      readonly principal: Option.Option<User>
-      readonly source: EntitySource<Option.Option<User>, R>
-      readonly changesOf: (operation: Operation) => ReadonlyArray<CellChange>
-    },
-  ) =>
-  (operation: Operation): Effect.Effect<AuthorizeDecision, unknown, R> =>
-    Effect.gen(function* () {
-      const { principal, source } = options
-      const changes = options.changesOf(operation)
-      if (changes.length === 0) return true
-      const { entity } = document
-      // A member is a client's word: only the document's own, by own key.
-      const encoded = Option.all(
-        changes.map(change =>
-          Option.flatMap(memberOf(entity, document, change.member), schema =>
-            Option.map(Schema.encodeUnknownOption(schema)(change.value), value => ({
-              id: String(change.id),
-              member: change.member,
-              value,
-            })),
-          ),
+export const admit = <User, R>(
+  policy: Policy<User>,
+  document: GuardedDocument<User>,
+  options: {
+    readonly principal: Option.Option<User>
+    readonly source: EntitySource<Option.Option<User>, R>
+    readonly changesOf: (operation: Operation) => ReadonlyArray<CellChange>
+  },
+) =>
+  Effect.fn('GuardSync.admit')(function* (
+    operation: Operation,
+  ): Effect.fn.Return<AuthorizeDecision, unknown, R> {
+    const { principal, source } = options
+    const changes = options.changesOf(operation)
+    if (changes.length === 0) return true
+    const { entity } = document
+    // A member is a client's word: only the document's own, by own key.
+    const encoded = Option.all(
+      changes.map(change =>
+        Option.flatMap(memberOf(entity, document, change.member), schema =>
+          Option.map(Schema.encodeUnknownOption(schema)(change.value), value => ({
+            id: String(change.id),
+            member: change.member,
+            value,
+          })),
         ),
-      )
-      if (Option.isNone(encoded)) return false
-      const row = yield* policy.writable(entity, principal, 'Update')
-      const members = yield* policy.writeMembers(
-        entity,
-        principal,
-        [...new Set(changes.map(change => change.member))],
-        'Update',
-      )
-      const input = policy.inputOf(principal)
-      const fields = [
-        ...new Set([
-          'id',
-          ...[row, ...members].flatMap(({ condition }) => Condition.members(condition)),
-        ]),
-      ]
-      const holdsOver = (values: Readonly<Record<string, unknown>>) => (condition: Condition) =>
-        Condition.holds(condition, values, input, () => false, policy.operators)
-      // Every edit to one row is judged together: two may each keep it in reach, and both not.
-      const byRow = new Map<string, Record<string, unknown>>()
-      for (const { id, member, value } of encoded.value) {
-        byRow.set(id, { ...byRow.get(id), [member]: value })
+      ),
+    )
+    if (Option.isNone(encoded)) return false
+    const row = yield* policy.writable(entity, principal, 'Update')
+    const members = yield* policy.writeMembers(
+      entity,
+      principal,
+      [...new Set(changes.map(change => change.member))],
+      'Update',
+    )
+    const input = policy.inputOf(principal)
+    const fields = [
+      ...new Set([
+        'id',
+        ...[row, ...members].flatMap(({ condition }) => Condition.members(condition)),
+      ]),
+    ]
+    const holdsOver = (values: Readonly<Record<string, unknown>>) => (condition: Condition) =>
+      Condition.holds(condition, values, input, () => false, policy.operators)
+    // Every edit to one row is judged together: two may each keep it in reach, and both not.
+    const byRow = new Map<string, Record<string, unknown>>()
+    for (const { id, member, value } of encoded.value) {
+      byRow.set(id, { ...byRow.get(id), [member]: value })
+    }
+    for (const [id, edits] of byRow) {
+      const records = yield* source.read({ ids: [id], fields, principal })
+      const current = Option.fromUndefinedOr(records.find(record => record.id === id)?.values)
+      if (Option.isNone(current)) return refusal(row.deny)
+      const changed = members.filter(({ member }) => Object.hasOwn(edits, member))
+      const before = first([row, ...changed], holdsOver(current.value))
+      if (before !== true) return before
+      const after = { ...current.value, ...edits }
+      const moved = first([row], holdsOver(after))
+      if (moved !== true) return moved
+      // Each member's rule also over the row they leave with its own edit undone: over the
+      // row before alone, two edits could set together what each alone may not; over the
+      // whole row after, "only while a draft" would refuse leaving the draft.
+      for (const rule of changed) {
+        const given = first(
+          [rule],
+          holdsOver({ ...after, [rule.member]: current.value[rule.member] }),
+        )
+        if (given !== true) return given
       }
-      for (const [id, edits] of byRow) {
-        const records = yield* source.read({ ids: [id], fields, principal })
-        const current = Option.fromUndefinedOr(records.find(record => record.id === id)?.values)
-        if (Option.isNone(current)) return refusal(row.deny)
-        const changed = members.filter(({ member }) => Object.hasOwn(edits, member))
-        const before = first([row, ...changed], holdsOver(current.value))
-        if (before !== true) return before
-        const after = { ...current.value, ...edits }
-        const moved = first([row], holdsOver(after))
-        if (moved !== true) return moved
-        // Each member's rule also over the row they leave with its own edit undone: over the
-        // row before alone, two edits could set together what each alone may not; over the
-        // whole row after, "only while a draft" would refuse leaving the draft.
-        for (const rule of changed) {
-          const given = first(
-            [rule],
-            holdsOver({ ...after, [rule.member]: current.value[rule.member] }),
-          )
-          if (given !== true) return given
-        }
-      }
-      return true
-    })
+    }
+    return true
+  })

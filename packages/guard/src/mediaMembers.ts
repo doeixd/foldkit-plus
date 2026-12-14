@@ -58,19 +58,21 @@ export const uploadPolicy = <User, E, R>(
   Layer.effect(
     UploadPolicy,
     Effect.map(Effect.context<R>(), context => ({
-      admit: (request: HttpServerRequest.HttpServerRequest, route: UploadRoute) =>
-        Effect.gen(function* () {
-          const asked = yield* Option.match(headersOnly(request), {
-            onNone: () => Effect.fail(new UploadUnauthenticated({})),
-            onSome: Effect.succeed,
-          })
-          const principal = yield* config
-            .resolve(asked)
-            .pipe(Effect.mapError(() => new UploadUnauthenticated({})))
-          for (const guard of config[route] ?? []) {
-            if ((yield* policy.decide(guard, { principal, interaction: route })) === true) return
-          }
-          return yield* new UploadForbidden({})
-        }).pipe(Effect.provideContext(context)),
+      admit: Effect.fn('GuardMedia.admit')(function* (
+        request: HttpServerRequest.HttpServerRequest,
+        route: UploadRoute,
+      ) {
+        const asked = yield* Option.match(headersOnly(request), {
+          onNone: () => Effect.fail(new UploadUnauthenticated({})),
+          onSome: Effect.succeed,
+        })
+        const principal = yield* config
+          .resolve(asked)
+          .pipe(Effect.mapError(() => new UploadUnauthenticated({})))
+        for (const guard of config[route] ?? []) {
+          if ((yield* policy.decide(guard, { principal, interaction: route })) === true) return
+        }
+        return yield* new UploadForbidden({})
+      }, Effect.provideContext(context)),
     })),
   )
