@@ -30,7 +30,7 @@ export const promiseProto: object = Promise.prototype
 const define = Reflect.defineProperty
 
 // The one descriptor `put` hands the platform: no prototype, so a `get` or `set` a caller adds to `Object.prototype` never joins it.
-const slot: PropertyDescriptor = Object.setPrototypeOf(
+const slot: PropertyDescriptor = /* @__PURE__ */ Object.setPrototypeOf(
   { value: undefined, enumerable: true, writable: true, configurable: true },
   null,
 )
@@ -196,7 +196,7 @@ export const includes = <A>(list: ArrayLike<A>, value: unknown): boolean =>
   some(list, item => item === value)
 
 /** None, shared: what `map` and `filter` give where they keep nothing. */
-const EMPTY: ReadonlyArray<never> = freeze([])
+const EMPTY: ReadonlyArray<never> = /* @__PURE__ */ freeze([])
 
 /** Each element of `list` through `f`, in a new list. */
 export const map = <A, B>(list: ArrayLike<A>, f: (item: A, at: number) => B): ReadonlyArray<B> => {
@@ -236,10 +236,12 @@ export const concat = <A>(a: ArrayLike<A>, b: ArrayLike<A>): Array<A> => {
 
 export const setProto: object = Set.prototype
 const setValues = Set.prototype.values
-const setNext: Function = Object.getPrototypeOf(new Set().values()).next
+// Read at load, each in a call a bundler may drop where nothing on the page reads it.
+const setNext: Function = /* @__PURE__ */ (() => Object.getPrototypeOf(new Set().values()).next)()
 export const mapProto: object = Map.prototype
 const mapEntries = Map.prototype.entries
-const mapNext: Function = Object.getPrototypeOf(new Map().entries()).next
+// Read at load too.
+const mapNext: Function = /* @__PURE__ */ (() => Object.getPrototypeOf(new Map().entries()).next)()
 
 /** A `Set`'s elements in insertion order, read by functions captured at load. */
 export const setItems = (set: object): Array<unknown> => drained(apply(setValues, set, []), setNext)

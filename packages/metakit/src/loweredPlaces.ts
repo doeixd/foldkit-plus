@@ -20,9 +20,10 @@ import { isObject, ours, priorAt } from './stateCopy.js'
 export const plainOption = (value: unknown): { readonly held: unknown } | undefined => {
   if (typeof value !== 'object' || value === null || isArray(value)) return undefined
   const record = value as Record<string, unknown>
-  // tag-check: open — a page's plain Option comes off the wire, its tag text compared with the two its encoding writes
   const tag: unknown = record['_tag']
+  // tag-check: open, a page's plain Option comes off the wire, its tag text compared with the two its encoding writes
   if (tag === 'None') return { held: null }
+  // tag-check: open, the same wire text
   return tag === 'Some' && 'value' in value ? { held: record['value'] } : undefined
 }
 

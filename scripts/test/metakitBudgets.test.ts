@@ -112,7 +112,8 @@ const ceilings: Record<string, number> = {
   // entry 99,095 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`), the seal looks through every part, and a Set or Map read is compared once the check is done.
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 101,188, plus 1%.
   // 2026-12-13, row 242: a copy is built by definition (`put`), a BigDecimal's prototype learned per declaration; measured 102,368, plus 1%.
-  '.': 103_400,
+  // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 103,567, plus 1%.
+  '.': 104_700,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -237,7 +238,8 @@ const ceilings: Record<string, number> = {
   // entry 94,286 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`), the seal looks through every part, and a Set or Map read is compared once the check is done.
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 96,570, plus 1%.
   // 2026-12-13, row 242: as `.`; measured 97,814, plus 1%.
-  './machine': 98_800,
+  // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 99,051, plus 1%.
+  './machine': 100_100,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -265,13 +267,15 @@ const ceilings: Record<string, number> = {
   // write's moved keys (`keyedTree`, `keyedIndex`).
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 17,903, plus 1%.
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 18,256, plus 1%.
-  './keyed': 18_450,
+  // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 18,682, plus 1%.
+  './keyed': 18_900,
   // 35,680 on 2026-12-07, plus 3% (W12 item 24): kept collections and incremental folds (persistent
   // 32-way order-statistic B-tree, HAMT, RowDelta laws, operators, kept folds, resumability).
   // 37,053 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 37,987 on 2026-12-13, plus 1%: row 231, the keyed table freezes each node it makes.
   // 38,782 on 2026-12-13, plus 1%: row 232, as `./keyed`.
-  './kept': 39_200,
+  // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 39,260 at most, plus 1%.
+  './kept': 39_700,
   // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
   // linear forms and the rules they decide by; no SQL, solver or checker.
   // 41,362 on 2026-12-07, plus 3% (W12 item 21): `Change.plans`, the rules over keyed rows,
@@ -486,7 +490,8 @@ const ceilings: Record<string, number> = {
   // 165,497 on 2026-12-12, plus 3%: the step's whole check of the state it leaves, lowered as well.
   // 178,971 on 2026-12-13, plus 2%: an instantiation's law obligations are named by its signature hash (row 237),
   // which brings `schemaInterface` and the node table it hashes through into the entry.
-  './conformance': 182_500,
+  // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 182,974, plus 1%.
+  './conformance': 184_900,
   // 40,171 bytes measured on 2026-11-29.
   // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).
@@ -544,7 +549,8 @@ const ceilings: Record<string, number> = {
   // entry 67,495 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 69,042, plus 1%.
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`), a BigDecimal's prototype learned from its Schema; measured 69,849, plus 1%.
-  './transition': 70_550,
+  // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 71,477, plus 1%.
+  './transition': 72_200,
   // 6,654 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 7,181 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   './bool': 7400,
@@ -585,7 +591,8 @@ const ceilings: Record<string, number> = {
   // its index against the rows a write changed (`rowsNotIn`).
   // 49,214 on 2026-12-13, plus 1%: row 232, as `./keyed`.
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 50,328, plus 1%.
-  './arr': 50_850,
+  // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 51,193, plus 1%.
+  './arr': 51_800,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
@@ -627,7 +634,8 @@ const ceilings: Record<string, number> = {
   // entry 44,536 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 46,030, plus 1%.
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 46,600, plus 1%.
-  './compile': 47_100,
+  // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 47,369, plus 1%.
+  './compile': 47_900,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
@@ -646,7 +654,8 @@ const ceilings: Record<string, number> = {
   // entry 12,311 on 2026-12-13, plus 1%: row 239, a check reads a state that cannot change while it is read (the seal remembers a Date's, a typed array's and a HashMap's contents, the walk refuses an inherited field, a Set's own property and a Redacted).
   // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 13,427, plus 1%.
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 14,041, plus 1%.
-  './lowered': 14_200,
+  // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 14,690, plus 1%.
+  './lowered': 14_900,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -661,7 +670,8 @@ const ceilings: Record<string, number> = {
   // the tables it made.
   // 9,437 on 2026-12-13, plus 1%: row 232, the keyed tree's nodes (`keyedTree`).
   // entry 9,567 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
-  './lowered/observed': 9_700,
+  // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 9,835, plus 1%.
+  './lowered/observed': 10_000,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
@@ -705,7 +715,8 @@ test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(su
 // step 45,746 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
 // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 47,395, plus 1%.
 // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`), a BigDecimal's prototype learned from its Schema; measured 48,223, plus 1%.
-const coldStepCeiling = 48_750
+// 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 49,658, plus 1%.
+const coldStepCeiling = 50_200
 // Measured on 2026-11-29: 32,216 cold-step bytes minus 24,357 Schema-only bytes
 // gives a 7,859-byte share. Add 3%, rounded up to a whole byte.
 // 8,203 on 2026-12-03: +108 B from `Equal`/`Hash` via `Node.key` on `Expr`/`Path` (W12 item 34b).
@@ -728,7 +739,8 @@ const coldStepCeiling = 48_750
 // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 22,672, plus 1%.
 // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`), a BigDecimal's prototype learned from its Schema; measured 23,500, plus 1%.
 // 2026-12-13, row 242: a no-op re-checks what no freeze holds, a copy is built by definition (`put`), a BigDecimal's prototype learned per declaration; measured 23,917, plus 1%.
-const coldStepShareCeiling = 24_150
+// 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 24,935, plus 1%.
+const coldStepShareCeiling = 25_200
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -1003,14 +1015,18 @@ const writeLoaded = async () => {
 // builds from it (`writtenStage`), which a loaded step leaves out, and a lowered step keeps the
 // runtime's form of it (`loweredWritten`, with the table test it reads in `loweredTable`).
 // The stage names a write's target as a stored path (`storedPlace`), as the observed step does.
-const stepping = ['loweredRules', 'storedPath']
+// 2026-12-13, row 243: those rules call only the platform functions captured at load (`platform`).
+const stepping = ['loweredRules', 'platform', 'storedPath']
 // 2026-12-13, row 229: the stage checks what a step changed, through the keyed declarations
 // `Arr.keyed` records (`keySelection`), so a page that builds its transition keeps that table too.
+// Row 243: the oracle's walk reads a keyed list's rows by the reader the table module records
+// (`loweredTable`), and a BigDecimal's copy is a module of its own (`stateCopyDecimal`).
 const wholeChecking = [
   ...stepping,
   'keySelection',
-  'platform',
+  'loweredTable',
   'stateCopy',
+  'stateCopyDecimal',
   'stateCopyForms',
   'stateCopyNodes',
   'stepCheck',
@@ -1156,7 +1172,8 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     // esbuild 413,731 on 2026-12-13, plus 0.3%: row 239, a check reads a state that cannot change while it is read (`seal`, `sealedCheck`).
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 146,398 / 418,313, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 148,526 / 425,284, plus 1%.
-    ceilings: { rolldown: 150_050, esbuild: 429_550 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 151,873 in Rolldown, plus 1%.
+    ceilings: { rolldown: 153_400, esbuild: 429_550 },
   },
   counter: {
     source: `import { Schema } from 'effect'
@@ -1225,7 +1242,8 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
     // esbuild 412,511 on 2026-12-13, plus 0.3%: row 239, as `step`.
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 145,249 / 417,093, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 147,377 / 424,064, plus 1%.
-    ceilings: { rolldown: 148_900, esbuild: 428_350 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 150,724 in Rolldown, plus 1%.
+    ceilings: { rolldown: 152_250, esbuild: 428_350 },
   },
   cart: {
     source: `import { Schema } from 'effect'
@@ -1307,7 +1325,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     // esbuild 426,084 on 2026-12-13, plus 0.3%: row 239, as `step`.
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 160,448 / 430,666, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 162,460 / 437,637, plus 1%.
-    ceilings: { rolldown: 164_100, esbuild: 442_050 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 165,810 in Rolldown, plus 1%.
+    ceilings: { rolldown: 167_500, esbuild: 442_050 },
   },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
   // will hand it, so the page holds the step's own code and none of the building.
@@ -1347,7 +1366,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     // that keeps none reads it: the refusals `Invalid` and `Unavailable` with the place they name
     // (`storedPath`), `admission` and `whyOf`. The `Written` stage itself is built by assembly
     // (`writtenStage`), so this page does not carry it.
-    ceilings: { rolldown: 32_800, esbuild: 41_200 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 33,530 / 41,887, plus 1%.
+    ceilings: { rolldown: 33_900, esbuild: 42_350 },
   },
   // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
   // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
@@ -1395,7 +1415,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-12: +71 in esbuild, the refusal of a list held in part (`ops/eval`, W12 item 42 (e)).
     // 39,878 / 51,095 on 2026-12-12, plus 2%: as `stepAlone`, the refusals of the step's whole check
     // (W12 item 66) without its `Written` stage (`writtenStage`), which a loaded step keeps none of.
-    ceilings: { rolldown: 40_700, esbuild: 52_200 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 41,344 / 52,612, plus 1%.
+    ceilings: { rolldown: 41_800, esbuild: 53_150 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -1437,7 +1458,8 @@ console.log(step(Increment, { count: 0 }, {}))`,
     // 2026-12-12: +92 in esbuild, the refusal of a list held in part (`ops/eval`, W12 item 42 (e)).
     // 38,316 / 49,466 on 2026-12-12, plus 2%: as `stepAlone`, the refusals of the step's whole check
     // (W12 item 66) without its `Written` stage (`writtenStage`), which a loaded step keeps none of.
-    ceilings: { rolldown: 39_100, esbuild: 50_500 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 39,783 / 50,983, plus 1%.
+    ceilings: { rolldown: 40_200, esbuild: 51_500 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
   // holds the printed step and the runtime functions it calls, and no Effect.
@@ -1459,7 +1481,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 15,807 / 16,079 on 2026-12-13, plus 1%: row 239, a check reads a state that cannot change while it is read (the seal remembers a Date's, a typed array's and a HashMap's contents; the walk refuses an inherited field, a Set's own property and a Redacted).
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 19,071 / 19,385, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 20,802 / 21,130, plus 1%.
-    ceilings: { rolldown: 21_050, esbuild: 21_350 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 22,009 / 22,360, plus 1%.
+    ceilings: { rolldown: 22_250, esbuild: 22_600 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1475,7 +1498,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 17,991 / 18,316 on 2026-12-13, plus 1%: row 239, as `counterLowered`.
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 21,255 / 21,627, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 22,990 / 23,372, plus 1%.
-    ceilings: { rolldown: 23_250, esbuild: 23_650 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 24,200 / 24,610, plus 1%.
+    ceilings: { rolldown: 24_450, esbuild: 24_900 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1505,7 +1529,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 28,836 / 29,306 on 2026-12-13, plus 1%: row 239, as `counterLowered`.
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 32,647 / 33,121, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 34,391 / 34,870, plus 1%.
-    ceilings: { rolldown: 34_750, esbuild: 35_250 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 35,676 / 36,193, plus 1%.
+    ceilings: { rolldown: 36_050, esbuild: 36_600 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1522,7 +1547,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 17,024 / 17,329 on 2026-12-13, plus 1%: row 239, as `counterLowered`.
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 20,287 / 20,637, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 22,022 / 22,381, plus 1%.
-    ceilings: { rolldown: 22_250, esbuild: 22_650 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 23,231 / 23,620, plus 1%.
+    ceilings: { rolldown: 23_500, esbuild: 23_900 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -1619,7 +1645,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // Rolldown 163,446 on 2026-12-13, plus 1%: row 233, an accessor is refused at its place before a state is read (`wholeCheckForms`, `loweredPlaces`), the seal looks through every part, and a Set or Map read is compared once the check is done.
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 169,528 / 439,619, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 171,658 / 446,621, plus 1%.
-    ceilings: { rolldown: 173_400, esbuild: 451_100 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 175,006 in Rolldown, plus 1%.
+    ceilings: { rolldown: 176_800, esbuild: 451_100 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -1714,7 +1741,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // 2026-12-13, row 240: a check reads a copy it makes of the state (`stateCopy`, its guides), never the caller's value; measured 184,541 / 505,384, plus 1%.
     // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 186,557 in Rolldown, plus 1%.
     // 2026-12-13, row 242: as the cold step; measured 511,513 in esbuild, plus 1% (Rolldown within its ceiling).
-    ceilings: { rolldown: 188_450, esbuild: 516_650 },
+    // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 190,104 in Rolldown, plus 1%.
+    ceilings: { rolldown: 192_050, esbuild: 516_650 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.
