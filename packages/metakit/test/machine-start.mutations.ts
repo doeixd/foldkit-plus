@@ -19,8 +19,10 @@ export default [
   edit(
     'a failed start check does not throw',
     '../src/machineStart.ts',
-    'throw new Error(`[metakit] ${label} is not a state of the machine: ${failed}`)',
-    'return value',
+    `      throw new Error(
+        \`[metakit] \${label} is not a state of the machine: \${path?.map(String).join('.') || '(the state)'}: \${message}\`,
+      )`,
+    '      return value',
   ),
   edit(
     'the failure leaves out the field',

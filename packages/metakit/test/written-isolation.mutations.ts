@@ -105,7 +105,7 @@ export default [
     name: "walk the lowered check's struct fields with the array iterator as it is now",
     edits: [
       {
-        file: '../src/loweredWritten.ts',
+        file: '../src/loweredWrittenCheck.ts',
         find: '      for (let at = 0; at < check.fields.length; at++) {\n        const each = check.fields[at]!\n        if (!holds(value, each.name)) {',
         replace:
           '      for (const each of check.fields) {\n        if (!holds(value, each.name)) {',

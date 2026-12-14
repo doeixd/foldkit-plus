@@ -319,8 +319,8 @@ const foreign = [
     foreignTests,
     'SQL finds an entry by id alone',
     '../src/operationSql.ts',
-    'const name = Node.foreignName(op)\n    const entry = entries.get(name)?.[dialect]',
-    'const name = op.id\n    const entry = entries.get(name)?.[dialect]',
+    '  const entry = entries.get(Node.foreignName(op))',
+    '  const entry = entries.get(op.id)',
   ),
   mutation(
     foreignTests,

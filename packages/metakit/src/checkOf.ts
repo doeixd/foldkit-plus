@@ -21,7 +21,9 @@ import {
   TextCheck,
   WELL_FORMED_ID,
 } from './schemaNumericChecks.js'
+import { rebuiltType } from './schemaRebuild.js'
 import { Check, Rule } from './valueCheck.js'
+import { precedes } from './wholeCheckPath.js'
 
 type Kind = 'number' | 'text' | 'list'
 
@@ -95,6 +97,9 @@ const tested = (ast: SchemaAST.AST): Check => {
 
 const unchecked = (ast: SchemaAST.AST, check: () => Check): Check =>
   flatChecks(ast.checks).length === 0 ? check() : tested(ast)
+
+const byName = (a: SchemaAST.PropertySignature, b: SchemaAST.PropertySignature): number =>
+  precedes(a.name, b.name) ? -1 : precedes(b.name, a.name) ? 1 : 0
 
 const read = (ast: SchemaAST.AST): Check => {
   const known = memo.get(ast)
@@ -183,7 +188,9 @@ const readNew = (ast: SchemaAST.AST): Check => {
     }
     return unchecked(ast, () =>
       Check.Struct({
-        fields: ast.propertySignatures.map(property => ({
+        // By name in code-unit order, so a reader that reports a struct's first failing field
+        // reports its least, whatever order the fields were declared in, which no hash reads.
+        fields: [...ast.propertySignatures].sort(byName).map(property => ({
           name: String(property.name),
           check: read(property.type),
           optional: SchemaAST.isOptional(property.type),
@@ -202,8 +209,9 @@ const memo = new WeakMap<SchemaAST.AST, Check>() // state: one AST's check, kept
 
 /**
  * What `schema`'s decoded side admits, as a `Check`: `admits(checkOf(S), v)`
- * is `Schema.is(S)(v)`. A check is read by its identity in Effect's
- * `SchemaRepresentation`, as the Schema's interface is, so a filter that
- * claims an identity it does not test is read as the one it claims.
+ * is `Schema.is(S)(v)` with each identified check the one its identity names
+ * (`schemaRebuild.ts`), as the Schema's interface reads it, so a filter that
+ * claims an identity it does not test is read, and tested, as the one it
+ * claims. Throws, naming the id, for a check MetaKit cannot rebuild.
  */
-export const checkOf = (schema: Schema.Top): Check => read(SchemaAST.toType(schema.ast))
+export const checkOf = (schema: Schema.Top): Check => read(rebuiltType(schema.ast))

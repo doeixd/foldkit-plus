@@ -117,7 +117,7 @@ export default [
   one(
     "L-1: a refused start's message is decoded from the value as given",
     'machineStart.ts',
-    '    const decoded = Schema.decodeUnknownResult(Schema.toType(schema))(copy)',
-    '    const decoded = Schema.decodeUnknownResult(Schema.toType(schema))(value)',
+    '    const decoded = Schema.decodeUnknownResult(Schema.make<Schema.Codec<unknown>>(type))(copy, {',
+    '    const decoded = Schema.decodeUnknownResult(Schema.make<Schema.Codec<unknown>>(type))(value, {',
   ),
 ]

@@ -314,6 +314,8 @@ describe('H-4: the copy and the checks call no platform function a caller can re
       o: Schema.Option(Schema.Struct({ r: Int })),
       n: Int,
     })
+    // Made where a transition is assembled, before the step the setter is put in place for.
+    const check = stepCheckOf(State)
     let runs = 0
     Object.defineProperty(Array.prototype, '0', {
       set(value: unknown) {
@@ -329,9 +331,7 @@ describe('H-4: the copy and the checks call no platform function a caller can re
     })
     try {
       expect(
-        Result.isSuccess(
-          stepCheckOf(State)(undefined, { p: { q: 1 }, o: Option.some({ r: 1 }), n: 0 }),
-        ),
+        Result.isSuccess(check(undefined, { p: { q: 1 }, o: Option.some({ r: 1 }), n: 0 })),
       ).toBe(true)
     } finally {
       Reflect.deleteProperty(Array.prototype, '0')

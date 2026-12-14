@@ -7,7 +7,7 @@ const table = '../src/keyedTable.ts'
 const tree = '../src/keyedTree.ts'
 const index = '../src/keyedIndex.ts'
 const read = '../src/loweredWrittenTable.ts'
-const lowered = '../src/loweredWritten.ts'
+const lowered = '../src/loweredWrittenCheck.ts'
 const rows = '../src/loweredRows.ts'
 
 export default [

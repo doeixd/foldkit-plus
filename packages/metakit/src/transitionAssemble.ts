@@ -12,6 +12,7 @@ import { Option, type Schema } from 'effect'
 import { checkOf } from './checkOf.js'
 import type { Keeps, NoSupplied, Transition } from './transitionShape.js'
 import { frozen } from './schemaFreeze.js'
+import { rebuilt } from './schemaRebuild.js'
 import { recorded, type TransitionParts } from './transitionRecorded.js'
 import { Check } from './valueCheck.js'
 import { variantOf } from './variantWrite.js'
@@ -38,13 +39,14 @@ const keepsOf = (
     'stateSchema' | 'inputSchema' | 'suppliedSchema' | 'carried'
   >,
 ): Keeps => {
+  // Each check runs the Schema whose identified checks are the ones their identities name.
   const owed = [
     ...Option.toArray(Option.map(parts.stateSchema, schema => ({ schema, at: [] }))),
     ...parts.carried,
-  ]
+  ].map(({ schema, at }) => ({ schema: rebuilt(schema), at }))
   return {
-    input: Option.map(parts.inputSchema, checkerOf),
-    supplied: Option.map(parts.suppliedSchema, checkerOf),
+    input: Option.map(parts.inputSchema, schema => checkerOf(rebuilt(schema))),
+    supplied: Option.map(parts.suppliedSchema, schema => checkerOf(rebuilt(schema))),
     written:
       owed.length === 0
         ? Option.none()

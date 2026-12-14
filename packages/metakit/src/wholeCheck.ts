@@ -57,7 +57,14 @@ import { copying, isPlainArray, isStop, priorAt, Stop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
-import { indexKeys, keyOfRow, positionAst, storedPathOf, unwrap } from './wholeCheckPath.js'
+import {
+  indexKeys,
+  keyOfRow,
+  positionAst,
+  precedes,
+  storedPathOf,
+  unwrap,
+} from './wholeCheckPath.js'
 
 /** Why a value failed an owner's whole check, `at` from the place the check ran. */
 export type WholeFailure = Data.TaggedEnum<{
@@ -104,14 +111,39 @@ const parsers = facts<SchemaAST.AST, Parse>() // state: one type-side AST's pars
  */
 const parseOptions: SchemaAST.ParseOptions = freeze(create(null))
 
-const parserOf = (ast: SchemaAST.AST): Parse => {
-  const known = parsers.get(ast)
+/** The options of a parse that reports every issue, read only where a value is refused. */
+const everyIssue: SchemaAST.ParseOptions = freeze(
+  create(null, { errors: { value: 'all', enumerable: true } }),
+)
+
+const everyParser = facts<SchemaAST.AST, Parse>() // state: one type-side AST's parse reporting every issue, made once a value is refused under it; it dies with the AST
+
+const parserOf = (ast: SchemaAST.AST, all: boolean): Parse => {
+  const made = all ? everyParser : parsers
+  const known = made.get(ast)
   if (known !== undefined) return known
   // cast: a state's type side asks no service; one that does fails its parse, read below as a defect
   const schema = Schema.make(ast) as Schema.ConstraintDecoder<unknown, never>
-  const made = SchemaParser.decodeUnknownExit(schema, parseOptions)
-  parsers.set(ast, made)
-  return made
+  const parse = SchemaParser.decodeUnknownExit(schema, all ? everyIssue : parseOptions)
+  made.set(ast, parse)
+  return parse
+}
+
+/**
+ * The issue a refusal reports: of every issue a parse reporting all of them
+ * finds, the one `storedPathOf` takes at the least part of each node, so the
+ * place does not follow the order fields were declared in, which no hash reads; the
+ * first parse's issue where that parse refuses otherwise (a check of a later
+ * part throws).
+ */
+const reported = (
+  ast: SchemaAST.AST,
+  value: unknown,
+  first: SchemaIssue.Issue,
+): SchemaIssue.Issue => {
+  const exit = parserOf(ast, true)(value)
+  if (Exit.isSuccess(exit)) return first
+  return find(exit.cause.reasons, Cause.isFailReason)?.error ?? first
 }
 
 /**
@@ -123,7 +155,7 @@ const parserOf = (ast: SchemaAST.AST): Parse => {
  */
 export const parse = (ast: SchemaAST.AST, value: unknown): Outcome => {
   // Effect's synchronous parse turns a check that throws into a defect of the exit.
-  const exit = parserOf(ast)(value)
+  const exit = parserOf(ast, false)(value)
   if (Exit.isSuccess(exit)) return passed
   const reasons = exit.cause.reasons
   if (
@@ -133,7 +165,7 @@ export const parse = (ast: SchemaAST.AST, value: unknown): Outcome => {
   }
   const failed = find(reasons, Cause.isFailReason)
   if (failed === undefined) return threw(Cause.squash(exit.cause))
-  return invalid(storedPathOf(ast, value, failed.error))
+  return invalid(storedPathOf(ast, value, reported(ast, value, failed.error)))
 }
 
 const threw = (thrown: unknown): Outcome =>
@@ -170,7 +202,7 @@ export const isPlainObject = (value: unknown): value is object => {
 
 /**
  * A struct's own keys in decoded form, then each field under its Schema:
- * declared fields in declaration order, then the keys each index signature
+ * declared fields, the least failing one reported, then the keys each index signature
  * matches (every role of a key is walked). `plain` is false for a class's
  * fields, held on its instance.
  */
@@ -188,16 +220,20 @@ const walkObjects = (ast: SchemaAST.Objects, value: unknown, plain: boolean): Ou
   // `stack` accessor, Effect's arguments, a `message` or `cause` its fields declare or not). The
   // value checked is a copy, built by the class's own construction, so none of them is a caller's.
   const constructed = !plain && isError(record)
+  // The least failing field (`precedes`), so the place does not follow the order of declaration.
+  let failed: { readonly name: PropertyKey; readonly outcome: Outcome } | undefined
   const properties = ast.propertySignatures
   for (let at = 0; at < properties.length; at++) {
     const property = properties[at]!
     if (!hasOwn(record, property.name)) continue
+    if (failed !== undefined && !precedes(property.name, failed.name)) continue
     const walked =
       isDataField(record, property.name) || (constructed && isOwnData(record, property.name))
         ? walk(property.type, record[property.name])
         : invalid([])
-    if (Result.isFailure(walked)) return below(segmentOf(property.name), walked)
+    if (Result.isFailure(walked)) failed = { name: property.name, outcome: walked }
   }
+  if (failed !== undefined) return below(segmentOf(failed.name), failed.outcome)
   const signatures = ast.indexSignatures
   for (let at = 0; at < signatures.length; at++) {
     const signature = signatures[at]!
@@ -266,16 +302,17 @@ export const walk = (ast: SchemaAST.AST, value: unknown): Outcome => {
 const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome => {
   const keyed = keyedListOf(ast)
   if (Option.isSome(keyed)) {
-    const { field, list } = keyed.value
+    const { field } = keyed.value
     if (!isHeldList(value) || !value.whole) return invalid([])
     // Read by the table module's own functions, never by a method the list's prototype holds.
     const reader = readerOf(value)
     if (reader === undefined || !isTable(value)) return invalid([])
     const rows = reader.rows(value)
+    // The row as the declaration's parse reads it (its type parameter), not the list its annotation keeps.
+    const rowAst = ast.typeParameters[0]
     for (let index = 0; index < rows.length; index++) {
       const row = rows[index]
-      const position = positionAst(list, index, rows.length)
-      const walked = Option.isSome(position) ? walk(position.value, row) : invalid([])
+      const walked = rowAst === undefined ? invalid([]) : walk(rowAst, row)
       if (Result.isFailure(walked)) return below(Segment.Key({ key: keyOfRow(row, field) }), walked)
     }
     return passed
@@ -363,7 +400,11 @@ export const checkOfType = (type: SchemaAST.AST, value: unknown): Checked => {
 /** One Schema's whole check of a value, as a step holds it: the copy it checked, or why it failed. */
 export type WholeCheck = (value: unknown) => Checked
 
-/** `schema`'s whole check, its type side found once. */
+/**
+ * `schema`'s whole check, its type side found once. A definition hands it
+ * the Schema `rebuilt` gives (`schemaRebuild.ts`), whose identified checks
+ * are the ones their identities name.
+ */
 export const checkerOf = (schema: Schema.Top): WholeCheck => {
   const type = SchemaAST.toType(frozen(schema).ast)
   return value => checkOfType(type, value)

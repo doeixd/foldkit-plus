@@ -1294,9 +1294,10 @@ describe('H3 / P6: Transition.refusal is wire-safe; Transition.explain stays for
     })
     expect(badInput).toEqual({
       outcome: 'refused',
+      // Fields by name, as `checkOf` lists them, whatever order they were declared in.
       fields: [
-        { field: ['qty'], reason: 'invalid', label: Option.none() },
         { field: ['nested', 'zip'], reason: 'invalid', label: Option.none() },
+        { field: ['qty'], reason: 'invalid', label: Option.none() },
         { field: ['token'], reason: 'invalid', label: Option.none() },
       ],
       labels: [],

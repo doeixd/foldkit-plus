@@ -58,8 +58,8 @@ type Plan = Data.TaggedEnum<{
   Items: { readonly node: SchemaAST.Arrays }
   Rows: {
     readonly declared: KeyedDeclared
-    readonly parsed: SchemaAST.AST
-    readonly walked: SchemaAST.AST
+    /** The row as the declaration's parse reads it, which its walk reads too. */
+    readonly row: SchemaAST.AST
   }
 }>
 
@@ -129,7 +129,7 @@ const rowsPlan = (node: SchemaAST.Declaration, list: SchemaAST.Arrays): Plan => 
       return named.length > 0 && every(named, each => parsesToItself(each.type))
     })
   return keyKept && list.elements.length === 0 && list.rest.length === 1
-    ? Plan.Rows({ declared, parsed: node.typeParameters[0]!, walked: list.rest[0]! })
+    ? Plan.Rows({ declared, row: node.typeParameters[0]! })
     : Plan.Whole({ type: node })
 }
 
@@ -289,7 +289,7 @@ const rowsPass = (
   if (Option.isNone(fresh)) return undefined
   return every(
     fresh.value,
-    row => Result.isSuccess(parse(plan.parsed, row)) && Result.isSuccess(walk(plan.walked, row)),
+    row => Result.isSuccess(parse(plan.row, row)) && Result.isSuccess(walk(plan.row, row)),
   )
 }
 
@@ -333,7 +333,7 @@ export const stepCopyOf = (schema: Schema.Top): StepCopy => {
   return (value, state) => copyUnder(type, value, undefined, state)
 }
 
-/** `schema`'s whole check of a step's next value, where the transition is assembled. */
+/** `schema`'s whole check of a step's next value, where the transition is assembled (from the Schema `rebuilt` gives). */
 export const stepCheckOf = (schema: Schema.Top): StepCheck => {
   const type = SchemaAST.toType(schema.ast)
   return (before, after, state = copying()) => {

@@ -3,7 +3,7 @@
  * first issue walked down its path to a stored place, and the positions,
  * record keys and keyed rows the oracle's walk reads by Effect's own choice.
  */
-import { Option, SchemaAST, type SchemaIssue } from 'effect'
+import { Match, Option, SchemaAST, type SchemaIssue } from 'effect'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { append, find, includes, isArray, max } from './platform.js'
@@ -127,10 +127,46 @@ const stepInto = (ast: SchemaAST.AST, value: unknown, key: PropertyKey): Option.
 }
 
 /**
- * Effect's first issue as a stored path: its path walked down from `ast`
- * until a step that is not stored (a synthetic `Option` or set segment, a
- * filter's own path, a union that matched no member), a row's position read
- * as that row's key.
+ * Whether the key `a` comes before `b` in the fixed order of a node's parts:
+ * positions by number, field and record keys by their text in code-unit
+ * order, a symbol after every text.
+ */
+export const precedes = (a: PropertyKey, b: PropertyKey): boolean => {
+  if (typeof a === 'number' && typeof b === 'number') return a < b
+  if (typeof a === 'symbol') return false
+  return typeof b === 'symbol' || `${a}` < `${b}`
+}
+
+/** The part of its node an issue is at: its path's first key; none for an issue at the node itself. */
+const partOf = (issue: SchemaIssue.Issue): PropertyKey | undefined =>
+  Match.value(issue).pipe(
+    Match.tag('Pointer', ({ path }) => path[0]),
+    Match.orElse(() => undefined),
+  )
+
+/**
+ * Of a node's issues, the one at its least part (`precedes`); the first where
+ * none is at a part. Effect's parse runs a node's own checks only once its
+ * parts pass, so an issue at a part never sits beside one at the node.
+ */
+const leastOf = (issues: ReadonlyArray<SchemaIssue.Issue>): SchemaIssue.Issue => {
+  let least = issues[0]!
+  for (let at = 1; at < issues.length; at++) {
+    const each = issues[at]!
+    const part = partOf(each)
+    const held = partOf(least)
+    if (part !== undefined && held !== undefined && precedes(part, held)) least = each
+  }
+  return least
+}
+
+/**
+ * An issue as a stored path: its path walked down from `ast` until a step
+ * that is not stored (a synthetic `Option` or set segment, a filter's own
+ * path, a union that matched no member), a row's position read as that row's
+ * key. Where a node fails at several parts (a parse that reports all its
+ * issues), the least part is taken, so the place does not depend on the
+ * order a struct's fields were declared in.
  */
 export const storedPathOf = (
   root: SchemaAST.AST,
@@ -144,7 +180,7 @@ export const storedPathOf = (
   for (;;) {
     switch (issue._tag) {
       case 'Composite':
-        issue = issue.issues[0]
+        issue = leastOf(issue.issues)
         continue
       case 'Pointer': {
         const path = issue.path

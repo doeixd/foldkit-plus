@@ -12,14 +12,19 @@
  * `LowerUnsupportedError` naming the part, and is never interpreted in its
  * place.
  */
-import { Option, Result } from 'effect'
+import { Option } from 'effect'
 import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
+import {
+  insideOptionChecks,
+  missingParentChecks,
+  readInState,
+  variantChecks,
+} from './compileLowerWriteChecks.js'
 import { keyedInfoOf, lower, sameStateList } from './compileNode.js'
 import {
   hoist,
   holdKeyedHelper,
-  isOptHelper,
   jsTargetId,
   optSetHelper,
   refuse,
@@ -44,47 +49,12 @@ import { astMayBeKeyed } from './passes/heldAsts.js'
 import type { Annotated } from './passes/pass.js'
 import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'
-import type { Transition, TransitionWrite } from './transitionShape.js'
+import type { Transition } from './transitionShape.js'
 import { portableCheck, type PortableCheck } from './valueCheck.js'
 import { StepOrder, WriteOrder } from './writeStepOrder.js'
 
 const failure = (unit: Unit, why: Readonly<Record<string, unknown>>): J.Js =>
   hoist(unit, 'r', J.value({ ok: false, why }))
-
-/** The checks a write makes of the state before the step, as `variantProblem` makes them. */
-const variantChecks = (
-  unit: Unit,
-  write: TransitionWrite<unknown, unknown, unknown, unknown>,
-  target: J.Js,
-  value: J.Js,
-): ReadonlyArray<J.Statement> =>
-  Result.match(write.variant, {
-    onFailure: detail => [J.run(J.invoke(use(unit, 'blocked'), [target, J.value(detail)]))],
-    onSuccess: ({ checks, tagWrite }) => [
-      ...Option.toArray(tagWrite).map(({ at, tag }) =>
-        J.run(
-          J.invoke(use(unit, 'keepsTag'), [
-            J.name('state'),
-            target,
-            value,
-            J.value(at),
-            J.value(tag),
-          ]),
-        ),
-      ),
-      ...checks.map(({ at, tag, allowed }) =>
-        J.run(
-          J.invoke(use(unit, 'variant'), [
-            J.name('state'),
-            target,
-            J.value(at),
-            J.value(tag),
-            J.value(allowed),
-          ]),
-        ),
-      ),
-    ],
-  })
 
 /**
  * The step of `transition` as a function `(state, input, supplied)`: its
@@ -278,56 +248,10 @@ const lowerStep = (
         ])
       },
     })
-    const readInState = (segments: ReadonlyArray<string>): J.Js =>
-      segments.reduce<J.Js>(
-        (from, segment) => J.invoke(use(unit, 'at'), [from, J.value(segment)]),
-        J.name('s'),
-      )
-    const insideOptions: Array<J.Statement> = []
-    for (let k = 1; k < write.target.length; k++) {
-      if (!options[k]) continue
-      const ancestor = write.target.slice(0, k)
-      insideOptions.push(
-        J.when(J.invoke(isOptHelper(unit), [readInState(ancestor)]), [
-          J.run(
-            J.invoke(use(unit, 'blocked'), [
-              target,
-              J.value(`is inside the Option at "${Path.format(ancestor)}": write the whole value`),
-            ]),
-          ),
-        ]),
-      )
-    }
-    // `put` refuses a write under a parent that holds no value as it stores, so that check
-    // needs no statement of its own where it is the last before the write.
-    const missingParents =
-      WriteOrder.indexOf('MissingParent') + 1 === WriteOrder.indexOf('Mutate')
-        ? []
-        : write.target
-            .slice(1)
-            .map((_, k) =>
-              J.when(
-                J.binary(
-                  '===',
-                  J.invoke(use(unit, 'read'), [readInState(write.target.slice(0, k + 1))]),
-                  J.value(null),
-                ),
-                [
-                  J.run(
-                    J.invoke(use(unit, 'blocked'), [
-                      target,
-                      J.value(
-                        `is under "${Path.format(write.target.slice(0, k + 1))}", which holds no value: write the whole value`,
-                      ),
-                    ]),
-                  ),
-                ],
-              ),
-            )
     const checks = {
       Variant: variantChecks(unit, write, target, value),
-      InsideOption: insideOptions,
-      MissingParent: missingParents,
+      InsideOption: insideOptionChecks(unit, write, target, options),
+      MissingParent: missingParentChecks(unit, write, target),
     }
     // The held value is worked out on its own line where a check stands between the hold and
     // the write; otherwise inside the write, whose arguments are evaluated before it stores.
@@ -340,7 +264,7 @@ const lowerStep = (
     const heldValue = prepared === undefined ? stored : J.name(`h${index}`)
     const written =
       !heldByPlan && options[write.target.length]
-        ? J.invoke(optSetHelper(unit), [readInState(write.target), heldValue])
+        ? J.invoke(optSetHelper(unit), [readInState(unit, write.target), heldValue])
         : heldValue
     return WriteOrder.flatMap((stage): ReadonlyArray<J.Statement> => {
       switch (stage) {

@@ -5,6 +5,7 @@ const keyed = '../src/keyedList.ts'
 const copy = '../src/stateCopy.ts'
 const forms = '../src/stateCopyForms.ts'
 const lowered = '../src/loweredWritten.ts'
+const loweredCheck = '../src/loweredWrittenCheck.ts'
 
 export default [
   {
@@ -18,7 +19,7 @@ export default [
     name: 'remember a lowered value that passed but can change',
     edits: [
       {
-        file: lowered,
+        file: loweredCheck,
         find: '  if (shown && made.has(value) && !keysUntrusted.has(value)) known.add(value)\n',
         replace: '  if (shown && !keysUntrusted.has(value)) known.add(value)\n',
       },
@@ -29,7 +30,7 @@ export default [
     name: 'take a lowered scalar as before from a struct not known to pass',
     edits: [
       {
-        file: lowered,
+        file: loweredCheck,
         find: '  const prior = was() as Record<string, unknown> | undefined\n',
         replace: '  const prior = (was() ?? earlier) as Record<string, unknown> | undefined\n',
       },
@@ -40,7 +41,7 @@ export default [
     name: 'take a lowered scalar as before at a place a list of another length chose',
     edits: [
       {
-        file: lowered,
+        file: loweredCheck,
         find: 'isPlainArray(known) && known.length === value.length ? known : undefined',
         replace: 'isPlainArray(known) ? known : undefined',
       },
@@ -51,7 +52,7 @@ export default [
     name: 'split a lowered tuple too short for the places after its rest',
     edits: [
       {
-        file: lowered,
+        file: loweredCheck,
         find: '  if (value.length < check.elements.length + check.rest.length - 1) return undefined\n',
         replace: '',
       },
@@ -62,7 +63,7 @@ export default [
     name: 'admit a new row of a lowered keyed list unchecked',
     edits: [
       {
-        file: lowered,
+        file: loweredCheck,
         find: '  if (fresh !== undefined) return every(fresh, row => dataAt(check.rest[0]!, row) === undefined)\n',
         replace: '  if (fresh !== undefined) return true\n',
       },

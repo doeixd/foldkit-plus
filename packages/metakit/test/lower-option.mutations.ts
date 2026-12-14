@@ -145,9 +145,9 @@ export default [
     name: 'a write inside an Option is not refused as Unwritable',
     edits: [
       {
-        file: lower,
-        find: '      if (!options[k]) continue\n',
-        replace: '      if (true) continue\n',
+        file: '../src/compileLowerWriteChecks.ts',
+        find: '    if (!options[k]) continue\n',
+        replace: '    if (true) continue\n',
       },
     ],
     tests,
@@ -162,7 +162,7 @@ export default [
       },
       {
         file: lower,
-        find: '    const written =\n      !heldByPlan && options[write.target.length]\n        ? J.invoke(optSetHelper(unit), [readInState(write.target), heldValue])\n        : heldValue',
+        find: '    const written =\n      !heldByPlan && options[write.target.length]\n        ? J.invoke(optSetHelper(unit), [readInState(unit, write.target), heldValue])\n        : heldValue',
         replace: '    const written = heldValue',
       },
     ],

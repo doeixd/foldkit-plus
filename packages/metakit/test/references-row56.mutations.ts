@@ -40,9 +40,9 @@ export default [
     edits: [
       {
         file: '../src/operationSql.ts',
-        find: '    const entry = entries.get(name)?.[dialect]\n',
+        find: '      const entry = found?.[dialect]\n',
         replace:
-          '    const entry = [...entries.values()].find(each => each.op.descriptor.id === op.id)?.[dialect]\n',
+          '      const entry = [...entries.values()].find(each => each.key.startsWith(`${op.id}@`))?.[dialect]\n',
       },
     ],
     tests,
