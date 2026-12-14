@@ -25,6 +25,7 @@ import {
   hasOwn,
   map,
   ownKeys,
+  protoOf,
   scratch,
 } from './platform.js'
 import {
@@ -113,13 +114,23 @@ const lists = (checks: Checks, keyed: boolean): ReadonlyArray<ListCheck> => {
 const field = (name: string | symbol): Segment => ({ _tag: 'Field', name })
 const key = (at: unknown): Segment => ({ _tag: 'Key', key: at })
 
+/**
+ * Whether `value` or an object on its prototype chain holds `id` as its
+ * own: what `id in value` answers, read by own properties and prototypes as
+ * the copy reads the rest of a value, so a proxy's `has` trap never runs.
+ */
+const carries = (value: object, id: string): boolean => {
+  for (let at: object | null = value; at !== null; at = protoOf(at)) if (hasOwn(at, id)) return true
+  return false
+}
+
 /** Whether `value` carries the type id Effect's `Redacted.isRedacted` tests. */
 // reads the chain: Effect's type id sits on its prototype, as `Redacted.isRedacted` reads it
-const isRedacted = (value: object): boolean => '~effect/Redacted' in value
+const isRedacted = (value: object): boolean => carries(value, '~effect/Redacted')
 
 /** Whether `value` carries the type id Effect's `Option.isOption` tests. */
 // reads the chain: Effect's type id sits on its prototype, as `Option.isOption` reads it
-const isEffectOption = (value: object): boolean => '~effect/Option' in value
+const isEffectOption = (value: object): boolean => carries(value, '~effect/Option')
 
 /** What a `Some` holds, where its only own property is its data `value`, as the Effect side reads one. */
 const heldBy = (value: object): { readonly value: unknown } | undefined => {

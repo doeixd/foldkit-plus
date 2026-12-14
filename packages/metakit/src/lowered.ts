@@ -82,20 +82,17 @@ export {
   type Plan,
 } from './loweredRows.js'
 export { isTable, type KeyedTable } from './keyedTable.js'
-export { copied, decoded, written } from './loweredWritten.js'
+export { copied, decoded, taken, written } from './loweredWritten.js'
 export {
   answerRefused,
   blocked,
   eachGuard,
   guardRefused,
-  hostSuppliedOf,
   keepsTag,
-  messageCarriesSupplied,
   pin,
   put,
   refused,
   stepMachine,
   unguarded,
-  unknownMessage,
   variant,
 } from './loweredStep.js'

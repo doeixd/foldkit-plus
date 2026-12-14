@@ -5,10 +5,24 @@
  * what made it owe its check.
  */
 import { Option, Result } from 'effect'
-import { readable, readAt, storeAt } from './pathStore.js'
-import { asText, concat, every, find, map, same } from './platform.js'
-import { copying, isObject, isStop, ours, standsAsGiven } from './stateCopy.js'
-import { someOf } from './stateCopyForms.js'
+import { isRefusal } from './nodeOps.js'
+import { isHeldList, readable, readAt, rowAtSegment, storeAt } from './pathStore.js'
+import {
+  asText,
+  concat,
+  descriptorOf,
+  every,
+  find,
+  hasOwn,
+  isArray,
+  map,
+  ownKeys,
+  protoOf,
+  put,
+  same,
+} from './platform.js'
+import { copying, isObject, isStop, ours, standsAsGiven, Stop } from './stateCopy.js'
+import { noneProto, someOf, someProto } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { Origin, Refused, Why, whyOf } from './transitionStep.js'
@@ -34,6 +48,8 @@ export interface Owed {
 export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
   copy: given => {
     const copies = copying()
+    // Where no Schema binds the root, the way to each carried place is copied first (`spineOf`).
+    const unbound = owed[0] !== undefined && owed[0].at.length > 0
     let next = given
     for (let each = 0; each < owed.length; each++) {
       const owner = owed[each]!
@@ -41,7 +57,17 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
       let copy: unknown
       let held: Option.Option<unknown>
       try {
-        // A place no earlier owner copied is read in the value given (no Schema binds the root).
+        if (unbound) {
+          const spine = spineOf(owner.at, next)
+          if (isStop<Segment>(spine)) {
+            return Result.fail(
+              new Refused({
+                why: Why.Invalid({ origin: Origin.Selection({ place: place() }), at: spine.at }),
+              }),
+            )
+          }
+          next = spine
+        }
         held = ownedAt(owner.at, next)
         if (Option.isNone(held)) continue
         copy = owner.copy(held.value, copies)
@@ -113,6 +139,55 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
   },
   under: path => writtenStage(map(owed, owner => ({ ...owner, at: concat(path, owner.at) }))),
 })
+
+/**
+ * `value` with each part on the way to `at` read once, by its own data
+ * properties, into a plain copy (a `Some` into a `Some` of Effect's, a held
+ * list's row through the list's own `setAt`), where no Schema binds the
+ * root, so no stage after `State` reads the caller's value on the way to a
+ * carried place; what lies beside the way is kept as it is, unread, and a
+ * value a copy made is taken as it is. A part
+ * on the way that is not data (a getter) is the `Stop` that refuses it,
+ * named from the root; a read that throws is thrown, for the stage to refuse.
+ */
+const spineOf = (at: ReadonlyArray<string>, value: unknown, from = 0): unknown => {
+  if (from >= at.length || !isObject(value) || ours.has(value)) return value
+  const proto: unknown = protoOf(value)
+  if (proto === noneProto) return value
+  if (proto === someProto) {
+    const held = descriptorOf(value, 'value')
+    if (held === undefined || !hasOwn(held, 'value')) return new Stop<Segment>([], undefined)
+    const inner = spineOf(at, held.value, from)
+    return isStop(inner) ? inner : someOf(inner)
+  }
+  const segment = at[from]!
+  if (isHeldList(value)) {
+    const row = rowAtSegment(value, segment)
+    if (Option.isNone(row)) return value
+    const inner = spineOf(at, row.value, from + 1)
+    if (isStop<Segment>(inner)) return inner.under(Segment.Index({ index: +segment }))
+    // held list's method: a `Keyed`'s, frozen, or a caller's, as a write through the list calls it
+    const next = value.setAt(+segment, inner)
+    if (isRefusal(next)) throw next
+    return next
+  }
+  const list = isArray(value)
+  const out: object = list ? [] : {}
+  const keys = ownKeys(value)
+  for (let each = 0; each < keys.length; each++) {
+    const key = keys[each]!
+    const descriptor = descriptorOf(value, key)
+    if (descriptor === undefined || descriptor.enumerable !== true) continue
+    const name: Segment = list
+      ? Segment.Index({ index: +asText(key) })
+      : Segment.Field({ name: asText(key) })
+    if (!hasOwn(descriptor, 'value')) return new Stop<Segment>([name], undefined)
+    const part = key === segment ? spineOf(at, descriptor.value, from + 1) : descriptor.value
+    if (isStop<Segment>(part)) return part.under(name)
+    put(out, key, part)
+  }
+  return out
+}
 
 /** What a carried Schema's place holds one `segment` below `value`, an `Option` read as what it holds; none where nothing is there. */
 const into = (segment: string, value: unknown): Option.Option<unknown> =>

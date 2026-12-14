@@ -45,7 +45,7 @@ import type { Annotated } from './passes/pass.js'
 import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Transition, TransitionWrite } from './transitionShape.js'
-import { portableCheck } from './valueCheck.js'
+import { portableCheck, type PortableCheck } from './valueCheck.js'
 import { StepOrder, WriteOrder } from './writeStepOrder.js'
 
 const failure = (unit: Unit, why: Readonly<Record<string, unknown>>): J.Js =>
@@ -135,28 +135,57 @@ const lowerStep = (
     }
     return current
   }
-  // An input or supplied check is a Schema's, not a term of the definition: its refusals name no node.
-  const checkOf = (at: string, portable: Option.Option<import('./valueCheck.js').PortableCheck>) =>
+  /**
+   * The `Input` or `Supplied` stage: `given` read once into the copy `name` is bound to (`taken`),
+   * which its check and every later stage read; then the check, `admits`' predicates and `decoded`
+   * the rest of the step's whole check. An input or supplied check is a Schema's, not a term of
+   * the definition: its refusals name no node.
+   */
+  const admission = (
+    at: string,
+    portable: Option.Option<PortableCheck>,
+    stage: 'Input' | 'Supplied',
+    given: J.Js,
+    name: string,
+  ): ReadonlyArray<J.Statement> =>
     Option.match(portable, {
       onNone: () => refuse(scope(at), 'a check that has no plain form'),
-      onSome: check => admits(scope(at), check, J.name(at === 'input check' ? 'input' : 'sp')),
+      onSome: check => {
+        const held = hoist(unit, 'c', J.value(check))
+        const read = `${name}Taken`
+        return [
+          J.constant(read, J.invoke(use(unit, 'taken'), [held, given, J.value(stage)])),
+          J.when(J.not(J.member(J.name(read), 'ok')), [J.returns(J.name(read))]),
+          J.constant(name, J.member(J.name(read), 'value')),
+          J.when(
+            J.not(
+              J.binary(
+                '&&',
+                admits(scope(at), check, J.name(name)),
+                J.invoke(use(unit, 'decoded'), [held, J.name(name)]),
+              ),
+            ),
+            [J.returns(failure(unit, { _tag: stage }))],
+          ),
+        ]
+      },
     })
-  // A check holds what `admits` asks; `decoded` asks the rest of the step's whole check.
-  const wholeOf = (at: string, portable: Option.Option<import('./valueCheck.js').PortableCheck>) =>
-    Option.match(portable, {
-      onNone: () => checkOf(at, portable),
-      onSome: check =>
-        J.binary(
-          '&&',
-          checkOf(at, portable),
-          J.invoke(use(unit, 'decoded'), [
-            hoist(unit, 'c', J.value(check)),
-            J.name(at === 'input check' ? 'input' : 'sp'),
-          ]),
-        ),
-    })
-  const inputCheck = wholeOf('input check', inputPortable)
-  const suppliedCheck = wholeOf('supplied check', suppliedPortable)
+  const inputStage = admission('input check', inputPortable, 'Input', J.name('inputGiven'), 'input')
+  const suppliedStage = admission(
+    'supplied check',
+    suppliedPortable,
+    'Supplied',
+    J.choose(
+      J.binary(
+        '||',
+        J.binary('===', J.name('supplied'), J.value(undefined)),
+        J.binary('===', J.name('supplied'), J.value(null)),
+      ),
+      J.record([]),
+      J.name('supplied'),
+    ),
+    'sp',
+  )
   // Each Schema the step keeps, as its check and its place: the bound one at the root, then the
   // carried ones. Read once the writes are lowered, so a write's own refusal names it first.
   let keptOnce: J.Js | undefined
@@ -335,21 +364,9 @@ const lowerStep = (
     })
   })
   // Every statement from the first stage that evaluates without returning its refusal runs
-  // inside one `try`, which turns what it throws into the step's refusal.
-  const before: Array<J.Statement> = [
-    J.constant(
-      'sp',
-      J.choose(
-        J.binary(
-          '||',
-          J.binary('===', J.name('supplied'), J.value(undefined)),
-          J.binary('===', J.name('supplied'), J.value(null)),
-        ),
-        J.record([]),
-        J.name('supplied'),
-      ),
-    ),
-  ]
+  // inside one `try`, which turns what it throws into the step's refusal. The stages before it
+  // read only the copies `taken` and `copied` make, which no caller's code reaches.
+  const before: Array<J.Statement> = []
   const attempted: Array<J.Statement> = []
   let into = before
   let declared = false
@@ -362,10 +379,10 @@ const lowerStep = (
     }
     switch (stage) {
       case 'Input':
-        into.push(J.when(J.not(inputCheck), [J.returns(failure(unit, { _tag: 'Input' }))]))
+        into.push(...inputStage)
         break
       case 'Supplied':
-        into.push(J.when(J.not(suppliedCheck), [J.returns(failure(unit, { _tag: 'Supplied' }))]))
+        into.push(...suppliedStage)
         break
       case 'State':
         // Read once into the copy later stages read; `given` comes back if no write changes it.
@@ -417,7 +434,7 @@ const lowerStep = (
     }
   }
   return J.arrow(
-    ['state', 'input', 'supplied'],
+    ['state', 'inputGiven', 'supplied'],
     [
       ...before,
       J.attempt(

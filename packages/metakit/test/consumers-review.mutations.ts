@@ -4,7 +4,8 @@
  * unguarded:
  *   `pnpm mutate packages/metakit/test/consumers-review.mutations.ts`
  */
-const machine = '../src/machineRun.ts'
+// A machine reads its message through the reader the compiled machine shares.
+const machine = '../src/loweredStep.ts'
 const render = '../src/sqlRender.ts'
 const statements = '../src/sqlStatements.ts'
 const inspect = '../src/inspect.ts'
@@ -42,8 +43,8 @@ export default [
   mutation(
     'a tag naming a member of Object.prototype is taken for a transition',
     machine,
-    'Object.hasOwn(transitions, tag)',
-    '(transitions as Readonly<Record<string, unknown>>)[tag] !== undefined',
+    '!hasOwn(table, tag)',
+    '(table as Readonly<Record<string, unknown>>)[tag] === undefined',
     integrationTests,
   ),
   mutation(

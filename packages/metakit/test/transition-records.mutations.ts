@@ -18,8 +18,8 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'return admits(check, read) ? Result.succeed(read)',
-        replace: 'return true ? Result.succeed(read)',
+        find: '    admitted = admits(check, read)',
+        replace: '    admitted = true',
       },
     ],
     tests,

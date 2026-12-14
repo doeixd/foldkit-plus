@@ -108,8 +108,9 @@ const fieldsOfOne = (struct: SchemaAST.Objects): ((key: PropertyKey) => Field) =
   return reader
 }
 
-const someProto: object = protoOf(Option.some(0))
-const noneProto: object = protoOf(Option.none())
+/** The prototypes of Effect's `Some` and `None`, by which a copy knows an `Option` without asking it. */
+export const someProto: object = protoOf(Option.some(0))
+export const noneProto: object = protoOf(Option.none())
 const redactedProto: object = protoOf(Redacted.make(0))
 
 /** The type nodes `read` gives of each of `nodes` that gives one. */

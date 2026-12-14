@@ -14,8 +14,10 @@ import {
   shown,
   type Answer,
   type Outcome,
+  type Why,
 } from './loweredBase.js'
 import { keyOf } from './loweredRows.js'
+import { asText, descriptorOf, hasOwn } from './platform.js'
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
@@ -209,30 +211,97 @@ export const answerRefused = (error: unknown): Answer<never> => ({
   ok: false,
   refusal: refusalOf(error),
 })
-/** What a machine's step gives a message whose tag names no transition. */
-export const unknownMessage = (tag: string): Outcome<never, never> => ({
-  ok: false,
-  why: { _tag: 'UnknownMessage', tag },
+/** Why a machine step refuses the message or host options it is given before its arm runs. */
+export type MessageWhy = Extract<
+  Why,
+  { readonly _tag: 'Supplied' | 'Input' | 'UnknownMessage' | 'Unreadable' }
+>
+
+/** The arm a machine message names, its input and the host's supplied values, each read once; or why the step is refused. */
+export type Dispatched<A> =
+  | { readonly ok: true; readonly arm: A; readonly input: unknown; readonly supplied: unknown }
+  | { readonly ok: false; readonly why: MessageWhy }
+
+const ACCESSOR: unique symbol = Symbol('accessor')
+
+/** `from`'s own property `key` as data: its value, undefined where it has none, `ACCESSOR` for a getter or setter. */
+const ownData = (from: object, key: string): unknown => {
+  const descriptor = descriptorOf(from, key)
+  if (descriptor === undefined) return undefined
+  return hasOwn(descriptor, 'value') ? descriptor.value : ACCESSOR
+}
+
+const unreadable = (stage: 'Input' | 'Supplied'): MessageWhy => ({
+  _tag: 'Unreadable',
+  stage,
+  at: [],
+  kind: 'a value whose reading throws',
 })
 
-/** Whether `message` carries a `supplied` property (own or inherited), refused on every machine step. */
-export const messageCarriesSupplied = (message: unknown): boolean =>
-  message !== null && typeof message === 'object' && 'supplied' in message
+/**
+ * What a machine step reads of a wire `message` and the host's `options`,
+ * in this order, each once and by its own data properties, so nothing the
+ * caller built is read again: a message carrying `supplied` (own or
+ * inherited) is refused as `Supplied`; its `_tag`, which must name an own
+ * arm of `table` that `admits`, else `UnknownMessage` (`keyText`); its
+ * `input`; the host's `options.supplied`,
+ * never a message's. A read that throws is refused as `Unreadable` at the
+ * stage it feeds (`Input` for the message's input, `Supplied` for supplied
+ * values), and a getter in their place as `Input` or `Supplied`.
+ */
+export const dispatched = <A>(
+  table: Readonly<Record<string, A>>,
+  message: unknown,
+  options: unknown,
+  admits: (arm: A) => boolean = () => true,
+): Dispatched<A> => {
+  const no = (why: MessageWhy): Dispatched<A> => ({ ok: false, why })
+  if (message === null || typeof message !== 'object') return no(unknownTag(''))
+  try {
+    if ('supplied' in message) return no({ _tag: 'Supplied' })
+  } catch {
+    return no(unreadable('Supplied'))
+  }
+  let held: unknown
+  try {
+    held = ownData(message, '_tag')
+  } catch {
+    return no(unknownTag(''))
+  }
+  // tag-check: open — the message comes off the wire, and its tag is looked up in the arm table, not branched on
+  const tag = keyText(held)
+  if (!hasOwn(table, tag) || !admits(table[tag]!)) return no(unknownTag(tag))
+  let input: unknown
+  try {
+    input = ownData(message, 'input')
+  } catch {
+    return no(unreadable('Input'))
+  }
+  if (input === ACCESSOR) return no({ _tag: 'Input' })
+  let supplied: unknown
+  try {
+    supplied =
+      options !== null && typeof options === 'object' ? ownData(options, 'supplied') : undefined
+  } catch {
+    return no(unreadable('Supplied'))
+  }
+  if (supplied === ACCESSOR) return no({ _tag: 'Supplied' })
+  return { ok: true, arm: table[tag]!, input, supplied }
+}
 
-/** Host-provided `supplied` from `options` (own property only), never from a message. */
-export const hostSuppliedOf = (options: unknown): unknown =>
-  options !== null &&
-  options !== undefined &&
-  typeof options === 'object' &&
-  Object.hasOwn(options, 'supplied')
-    ? (options as { readonly supplied?: unknown }).supplied
-    : undefined
+const unknownTag = (tag: string): MessageWhy => ({ _tag: 'UnknownMessage', tag })
 
 /**
- * Steps a lowered machine's arm table: refuses any message carrying a `supplied`
- * property, reads `supplied` only from host `options`, and steps the arm named
- * by `message._tag` (own property of `table` only).
+ * A tag as a property key names it: a scalar as its text (the number 1
+ * names the arm `'1'`); `''` for a symbol, an object (whose text its own
+ * code would make) or a getter, which name no arm.
  */
+const keyText = (tag: unknown): string =>
+  tag === null || (typeof tag !== 'object' && typeof tag !== 'function' && typeof tag !== 'symbol')
+    ? asText(tag)
+    : ''
+
+/** Steps a lowered machine's arm table by the message and host options `dispatched` reads. */
 export const stepMachine = (
   table: Readonly<
     Record<string, (state: unknown, input: unknown, supplied: unknown) => Outcome<unknown, unknown>>
@@ -241,17 +310,6 @@ export const stepMachine = (
   message: unknown,
   options?: unknown,
 ): Outcome<unknown, unknown> => {
-  if (messageCarriesSupplied(message)) {
-    return { ok: false, why: { _tag: 'Supplied' } }
-  }
-  if (message === null || typeof message !== 'object') {
-    return unknownMessage(undefined as unknown as string)
-  }
-  // tag-check: open — the message comes off the wire, and its tag is looked up in the arm table, not branched on
-  const tag = (message as { readonly _tag?: unknown })._tag
-  if (typeof tag === 'symbol' || !Object.hasOwn(table, tag as PropertyKey)) {
-    return unknownMessage(tag as string)
-  }
-  const input = (message as { readonly input?: unknown }).input
-  return table[tag as string]!(state, input, hostSuppliedOf(options))
+  const read = dispatched(table, message, options)
+  return read.ok ? read.arm(state, read.input, read.supplied) : read
 }

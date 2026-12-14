@@ -5,9 +5,11 @@
  */
 import { Result } from 'effect'
 import type { ReaderOptions } from './expr.js'
+import type * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
+import { descriptorOf, hasOwn } from './platform.js'
 import type { Transition, WriteEquation } from './transitionShape.js'
-import { stepWith, type Refused, type StepResult } from './transitionStep.js'
+import { Refused, stepWith, unreadable, Why, type StepResult } from './transitionStep.js'
 
 export { Origin, Refused, Why, type CheckingStage, type StepResult } from './transitionStep.js'
 
@@ -51,15 +53,40 @@ export const evaluateStep = <State, Input, Emit, Supplied>(
     before: State,
     after: State,
   ) => void,
-): Result.Result<StepResult<State, Emit>, Refused> =>
-  stepWith(
-    (node, env) => evalNode(node, env, options?.foreign),
+): Result.Result<StepResult<State, Emit>, Refused> => {
+  const foreign = foreignOf(options)
+  if (Result.isFailure(foreign)) return Result.fail(foreign.failure)
+  return stepWith(
+    (node, env) => evalNode(node, env, foreign.success),
     transition,
     state,
     input,
     supplied,
     onWrite,
   )
+}
+
+/**
+ * The foreign implementations a host's `options` give, read once by its own
+ * data property, so no getter or trap of the caller's runs again during the
+ * step; a read that throws refuses the step as `Unreadable` at `Supplied`,
+ * a getter in its place as `Supplied`.
+ */
+const foreignOf = (
+  options: ReaderOptions | undefined,
+): Result.Result<Node.ForeignImplementations | undefined, Refused> => {
+  if (options === null || typeof options !== 'object') return Result.succeed(undefined)
+  let descriptor: PropertyDescriptor | undefined
+  try {
+    descriptor = descriptorOf(options, 'foreign')
+  } catch {
+    return Result.fail(new Refused({ why: unreadable('Supplied') }))
+  }
+  if (descriptor === undefined) return Result.succeed(undefined)
+  return hasOwn(descriptor, 'value')
+    ? Result.succeed(descriptor.value)
+    : Result.fail(new Refused({ why: Why.Supplied() }))
+}
 
 /**
  * Execute `transition` on `(state, input)`, returning `Result<State, Refused>`.

@@ -352,8 +352,8 @@ const transitions = [
     suppliedTests,
     'a machine runs a message without its supplied values',
     '../src/machineRun.ts',
-    'step(transition, state, message.input, supplied, options)',
-    'step(transition, state, message.input, {}, options)',
+    'step(transition, state, read.input, read.supplied, options)',
+    'step(transition, state, read.input, {}, options)',
   ),
   mutation(
     suppliedTests,

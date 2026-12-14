@@ -6,9 +6,9 @@
  * values come only from host `options.supplied`, and any message carrying a
  * `supplied` property is refused.
  */
-import { Option, Result } from 'effect'
+import { Result } from 'effect'
 import type { ReaderOptions } from './expr.js'
-import { hostSuppliedOf, messageCarriesSupplied } from './loweredStep.js'
+import { dispatched, type MessageWhy } from './loweredStep.js'
 import {
   isClientArm,
   type ClientTransitions,
@@ -58,16 +58,28 @@ export type WireDispatchArgs<Transitions extends Readonly<Record<string, unknown
 type MessageKeys<M> = M extends unknown ? keyof M : never
 type HostSuppliedOnly<M> = 'supplied' extends MessageKeys<M> ? never : unknown
 
-// A tag may come from outside the types (an agent's tool call): `constructor`
-// names a member of `Object.prototype`, not a transition.
-const armOf = <State>(
-  transitions: Readonly<Record<string, unknown>>,
-  tag: string,
-): Option.Option<Transition<State, unknown, unknown, unknown>> =>
-  Object.hasOwn(transitions, tag)
-    ? Option.some(transitions[tag] as Transition<State, unknown, unknown, unknown>)
-    : Option.none()
+/** A refusal of the message or host options, as `Transition.Why` gives it. */
+const messageRefusal = (why: MessageWhy): Why => {
+  switch (why._tag) {
+    case 'Supplied':
+      return Why.Supplied()
+    case 'Input':
+      return Why.Input()
+    case 'UnknownMessage':
+      return Why.UnknownMessage({ tag: why.tag })
+    case 'Unreadable':
+      return Why.Unreadable({ stage: why.stage, at: [], kind: why.kind })
+    default:
+      return why satisfies never
+  }
+}
 
+/**
+ * Steps the arm a message names. The message and the host's options are
+ * read once (`dispatched`, which the lowered machine runs too): a tag from
+ * outside the types (an agent's tool call) names an own arm only, so
+ * `constructor` names no transition.
+ */
 const dispatchImpl = <State, Transitions extends Readonly<Record<string, unknown>>, Emit>(
   machine: Machine<State, Transitions>,
   state: State,
@@ -75,23 +87,16 @@ const dispatchImpl = <State, Transitions extends Readonly<Record<string, unknown
   options: (ReaderOptions & { readonly supplied?: unknown }) | undefined,
   clientOnly: boolean,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
-  if (messageCarriesSupplied(message)) {
-    return Result.fail(new Refused({ why: Why.Supplied() }))
-  }
-  const supplied = hostSuppliedOf(options)
-  return Option.match(armOf<State>(machine.transitions, message._tag), {
-    onNone: () => Result.fail(new Refused({ why: Why.UnknownMessage({ tag: message._tag }) })),
-    onSome: transition => {
-      if (clientOnly && !isClientArm(transition)) {
-        return Result.fail(new Refused({ why: Why.UnknownMessage({ tag: message._tag }) }))
-      }
-      // cast: the arm `message._tag` names emits one of the permitted arms' records
-      return step(transition, state, message.input, supplied, options) as Result.Result<
-        StepResult<State, Emit>,
-        Refused
-      >
-    },
-  })
+  const read = dispatched(
+    machine.transitions,
+    message,
+    options,
+    arm => !clientOnly || isClientArm(arm),
+  )
+  if (!read.ok) return Result.fail(new Refused({ why: messageRefusal(read.why) }))
+  // cast: an arm of a machine is a transition over its state, emitting one of the permitted arms' records
+  const transition = read.arm as Transition<State, unknown, Emit, unknown>
+  return step(transition, state, read.input, read.supplied, options)
 }
 
 /**

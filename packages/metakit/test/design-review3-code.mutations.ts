@@ -13,29 +13,24 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  // The compiled and the interpreted machine read a message through one reader (`dispatched`).
   edit(
-    'the compiled step accepts a message carrying supplied',
+    'a machine step accepts a message carrying supplied',
     '../src/loweredStep.ts',
-    'if (messageCarriesSupplied(message)) {',
-    'if (false) {',
+    "if ('supplied' in message) return no({ _tag: 'Supplied' })",
+    "if (false) return no({ _tag: 'Supplied' })",
   ),
   edit(
-    'the interpreted dispatch accepts a message carrying supplied',
-    '../src/machineRun.ts',
-    'if (messageCarriesSupplied(message)) {',
-    'if (false) {',
+    'a machine step reads host supplied from an inherited property',
+    '../src/loweredStep.ts',
+    "ownData(options, 'supplied')",
+    "('supplied' in options ? (options as Record<string, unknown>).supplied : undefined)",
   ),
   edit(
-    'the compiled step reads host supplied from an inherited property',
+    'a machine step finds an arm through the prototype chain',
     '../src/loweredStep.ts',
-    "Object.hasOwn(options, 'supplied')",
-    "'supplied' in options",
-  ),
-  edit(
-    'the compiled step finds an arm through the prototype chain',
-    '../src/loweredStep.ts',
-    '!Object.hasOwn(table, tag as PropertyKey)',
-    '!(tag as PropertyKey in table)',
+    '!hasOwn(table, tag)',
+    '!(tag in table)',
   ),
   edit(
     'Compile.machineClient keeps answer and internal arms',
@@ -46,8 +41,8 @@ export default [
   edit(
     'dispatchClient steps answer and internal arms',
     '../src/machineRun.ts',
-    'clientOnly && !isClientArm(transition)',
-    'false',
+    'arm => !clientOnly || isClientArm(arm)',
+    '() => true',
   ),
   edit(
     'Machine.messages keeps internal and answer arms',

@@ -19,7 +19,7 @@ export default [
   mutation(
     'step: a guard and the written values are evaluated with no foreign implementations',
     '../src/transitionRun.ts',
-    '(node, env) => evalNode(node, env, options?.foreign),',
+    '(node, env) => evalNode(node, env, foreign.success),',
     '(node, env) => evalNode(node, env),',
   ),
   mutation(
@@ -31,8 +31,8 @@ export default [
   mutation(
     'dispatch: the options are not given to the step',
     machine,
-    'step(transition, state, message.input, supplied, options)',
-    'step(transition, state, message.input, supplied)',
+    'step(transition, state, read.input, read.supplied, options)',
+    'step(transition, state, read.input, read.supplied)',
   ),
   mutation(
     'update: the options are not given to dispatch',

@@ -326,8 +326,8 @@ export default [
     edits: [
       {
         file: '../src/loweredStep.ts',
-        find: '!Object.hasOwn(table, tag as PropertyKey)',
-        replace: '!Object.keys(table).includes(tag as string)',
+        find: "tag === null || (typeof tag !== 'object' && typeof tag !== 'function' && typeof tag !== 'symbol')",
+        replace: "typeof tag === 'string'",
       },
     ],
     tests,

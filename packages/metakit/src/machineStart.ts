@@ -5,13 +5,17 @@
  */
 import { Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import type { Machine } from './machineTypes.js'
-import { formatPlace } from './storedPath.js'
-import { checkOfType, WholeFailure } from './wholeCheck.js'
+import { copying, isStop } from './stateCopy.js'
+import { copyUnder } from './stateCopyForms.js'
+import { formatPlace, type Segment } from './storedPath.js'
+import { checkData, stopped, WholeFailure } from './wholeCheck.js'
 
 /**
  * The copy of `value` a step's whole check makes and checks, where
  * `value` is a state of the Schema; otherwise a throw naming `label` and the
- * failing field. A step from the copy takes it as it is, so a step that
+ * failing field. `value` is read once, into the copy: the failure is told
+ * from the copy (Effect's parse of it names the field), never by reading
+ * `value` again. A step from the copy takes it as it is, so a step that
  * changes nothing gives it back.
  */
 export const checkedState = <State>(
@@ -19,24 +23,28 @@ export const checkedState = <State>(
   value: State,
   label: string,
 ): State => {
-  const checked = checkOfType(SchemaAST.toType(schema.ast), value)
+  const type = SchemaAST.toType(schema.ast)
+  const copy = copyUnder(type, value, undefined, copying())
+  const checked = isStop<Segment>(copy) ? stopped(copy) : checkData(type, copy)
   // cast: the copy of a value its Schema's whole check admitted
-  if (Result.isSuccess(checked)) return checked.success as State
-  const decoded = Schema.decodeUnknownResult(Schema.toType(schema))(value)
-  if (Result.isSuccess(decoded)) {
-    // Effect's parse admits it: the copy or decoded form does not, and says where.
-    const why = WholeFailure.$match(checked.failure, {
-      Invalid: ({ at }) => `not in decoded form at ${formatPlace(at)}`,
-      Unreadable: ({ at, kind }) => `it holds ${kind} at ${formatPlace(at)}`,
-      Unavailable: () => 'its check could not finish synchronously',
-    })
-    throw new Error(`[metakit] ${label} is not a state of the machine: ${why}`)
+  if (Result.isSuccess(checked)) return copy as State
+  if (!isStop(copy)) {
+    const decoded = Schema.decodeUnknownResult(Schema.toType(schema))(copy)
+    if (Result.isFailure(decoded)) {
+      const { issues } = SchemaIssue.makeFormatterStandardSchemaV1()(decoded.failure.issue)
+      const failed = issues
+        .map(({ path, message }) => `${path?.map(String).join('.') || '(the state)'}: ${message}`)
+        .join('; ')
+      throw new Error(`[metakit] ${label} is not a state of the machine: ${failed}`)
+    }
   }
-  const { issues } = SchemaIssue.makeFormatterStandardSchemaV1()(decoded.failure.issue)
-  const failed = issues
-    .map(({ path, message }) => `${path?.map(String).join('.') || '(the state)'}: ${message}`)
-    .join('; ')
-  throw new Error(`[metakit] ${label} is not a state of the machine: ${failed}`)
+  // No copy could be made, or Effect's parse admits the copy: its decoded form does not, and says where.
+  const why = WholeFailure.$match(checked.failure, {
+    Invalid: ({ at }) => `not in decoded form at ${formatPlace(at)}`,
+    Unreadable: ({ at, kind }) => `it holds ${kind} at ${formatPlace(at)}`,
+    Unavailable: () => 'its check could not finish synchronously',
+  })
+  throw new Error(`[metakit] ${label} is not a state of the machine: ${why}`)
 }
 
 /**

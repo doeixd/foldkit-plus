@@ -53,15 +53,15 @@ export default [
   ),
   edit(
     'Machine.dispatch accepts message.supplied instead of refusing it',
-    '../src/machineRun.ts',
-    'if (messageCarriesSupplied(message)) {',
-    'if (false && messageCarriesSupplied(message)) {',
+    '../src/loweredStep.ts',
+    "if ('supplied' in message) return no({ _tag: 'Supplied' })",
+    "if (false && 'supplied' in message) return no({ _tag: 'Supplied' })",
   ),
   edit(
     'Machine.dispatchClient accepts answer arms instead of refusing them',
     '../src/machineRun.ts',
-    'if (clientOnly && !isClientArm(transition)) {',
-    'if (false && clientOnly && !isClientArm(transition)) {',
+    'arm => !clientOnly || isClientArm(arm)',
+    'arm => true || !clientOnly || isClientArm(arm)',
   ),
   edit(
     'Transition.refusal leaks unlabeled mixed input+state conjuncts as a state oracle',

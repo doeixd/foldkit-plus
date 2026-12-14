@@ -293,9 +293,11 @@ interface Notice<State, Input, Supplied> {
 
 /**
  * An input or supplied value as the step reads it, or its refusal: by its
- * Schema's whole check where the transition keeps one (a loaded transition
- * keeps none), which gives the copy it checked, then by the check recorded
- * from the Schema, which the step keeps to.
+ * Schema's whole check where the transition keeps one, which gives the copy
+ * it checked, then by the check recorded from the Schema, which the step
+ * keeps to. A transition loaded from records keeps no Schema to copy by, so
+ * its check reads the value as given, and a read that throws refuses the
+ * step as `Unreadable` at `stage`.
  */
 const admission = (
   whole: Option.Option<WholeCheck>,
@@ -312,8 +314,18 @@ const admission = (
     }
     read = checked.success
   }
-  return admits(check, read) ? Result.succeed(read) : Result.fail(new Refused({ why: refused }))
+  let admitted: boolean
+  try {
+    admitted = admits(check, read)
+  } catch {
+    return Result.fail(new Refused({ why: unreadable(stage) }))
+  }
+  return admitted ? Result.succeed(read) : Result.fail(new Refused({ why: refused }))
 }
+
+/** The reason a value whose reading throws gives at `stage`. */
+export const unreadable = (stage: CheckingStage): Why =>
+  Why.Unreadable({ stage, at: [], kind: 'a value whose reading throws' })
 
 /** The reason a whole check's failure gives: `Unavailable` at `place`, or the stage's own refusal of `at`. */
 export const whyOf = (

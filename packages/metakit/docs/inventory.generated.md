@@ -1180,7 +1180,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `guardRefused` | const |
 | `hold` | const |
 | `holdsNul` | const |
-| `hostSuppliedOf` | const |
 | `ill` | const |
 | `is` | const |
 | `isIn` | const |
@@ -1195,7 +1194,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `lowerAscii` | const |
 | `lt` | const |
 | `lte` | const |
-| `messageCarriesSupplied` | const |
 | `mul` | const |
 | `neg` | const |
 | `not` | const |
@@ -1216,13 +1214,13 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `stepMachine` | const |
 | `sub` | const |
 | `subject` | const |
+| `taken` | const |
 | `textGt` | const |
 | `textGte` | const |
 | `textLt` | const |
 | `textLte` | const |
 | `trim` | const |
 | `unguarded` | const |
-| `unknownMessage` | const |
 | `unmatched` | const |
 | `upperAscii` | const |
 | `variant` | const |
