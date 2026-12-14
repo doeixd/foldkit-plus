@@ -36,7 +36,7 @@ export default [
   ),
   edit(
     'lowered rowOf: skips keyFrom normalization before index lookup',
-    'const held = keyFrom(key)\n  if (held instanceof Refusal) return null\n  const ord = ordOf(table, held)',
+    'const held = keyFrom(key)\n  if (isRefusal(held)) return null\n  const ord = ordOf(table, held)',
     'const ord = ordOf(table, key)',
     loweredRowsFile,
   ),

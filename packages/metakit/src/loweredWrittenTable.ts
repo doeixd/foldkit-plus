@@ -12,7 +12,7 @@
  * are read from its rows, as the oracle reads them, never from the keys it
  * stores. It imports nothing of Effect.
  */
-import { Refusal, rowKey } from './loweredBase.js'
+import { isRefusal, rowKey } from './loweredBase.js'
 import { isTable, madeByKeyBy, readerOf, readMadeNode, type TableReader } from './loweredTable.js'
 import {
   append,
@@ -116,7 +116,7 @@ export const keyReader = (field: string, selected: boolean, read: TableRead): Ke
   if (!selected) {
     return row => {
       const key = rowKey(row, field)
-      return key instanceof Refusal ? NO_KEY : key
+      return isRefusal(key) ? NO_KEY : key
     }
   }
   const structured = read.vouched?.table.structured

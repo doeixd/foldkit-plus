@@ -23,7 +23,7 @@ export default [
     '? order(value as number, rule.bound) === 1',
     '? order(value as number, rule.bound) !== -1',
   ),
-  edit('a struct takes an array', check, '      !Array.isArray(value) &&\n', ''),
+  edit('a struct takes an array', check, '      !isArray(value) &&\n', ''),
   edit(
     'a field named after a member of Object.prototype is found on the prototype',
     rules,
@@ -39,8 +39,8 @@ export default [
   edit(
     'literals compare loosely',
     check,
-    'check.values.some(each => each === value)',
-    'check.values.some(each => each == value)',
+    'some(check.values, each => each === value)',
+    'some(check.values, each => each == value)',
   ),
   edit(
     'a tuple takes elements past its last',

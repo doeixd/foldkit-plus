@@ -8,6 +8,7 @@
 import { Data, Option } from 'effect'
 import { holds, listPlaces, obeys } from './loweredRules.js'
 import { isHeldList } from './pathStore.js'
+import { every, isArray, protoOf, setItems, setProto, some } from './platform.js'
 
 /**
  * A rule a number, a text or a list obeys, as Effect's Schema identifies it.
@@ -156,14 +157,22 @@ const admitsList = (check: ListOf<TestFn>, value: ReadonlyArray<unknown>): boole
   if (rest.length === 0 && length > elements.length) return false
   const places = listPlaces(elements, rest, length)
   for (let index = 0; index < places.end; index++) {
-    const place = places.at(index)
+    const place = places.placeAt(index)
     if (index >= length) {
       if (place.optional) continue
       return false
     }
     if (!admits(place.check, value[index])) return false
   }
-  return check.rules.every(rule => obeys(rule, value))
+  return every(check.rules, rule => obeys(rule, value))
+}
+
+/** Whether `value` has `Set.prototype` on its chain, as `instanceof Set` asks, without reading `Set[Symbol.hasInstance]`. */
+const isSet = (value: unknown): value is object => {
+  if (typeof value !== 'object' || value === null) return false
+  for (let proto = protoOf(value); proto !== null; proto = protoOf(proto))
+    if (proto === setProto) return true
+  return false
 }
 
 type Admitters = {
@@ -175,18 +184,18 @@ type Admitters = {
 
 const admitters: Admitters = {
   Anything: () => true,
-  Literals: (check, value) => check.values.some(each => each === value),
+  Literals: (check, value) => some(check.values, each => each === value),
   Number: (check, value) =>
-    typeof value === 'number' && check.rules.every(rule => obeys(rule, value)),
+    typeof value === 'number' && every(check.rules, rule => obeys(rule, value)),
   Text: (check, value) =>
-    typeof value === 'string' && check.rules.every(rule => obeys(rule, value)),
+    typeof value === 'string' && every(check.rules, rule => obeys(rule, value)),
   Struct: (check, value) => {
     if (check.fields.length === 0) return value !== null && value !== undefined
     return (
       typeof value === 'object' &&
       value !== null &&
-      !Array.isArray(value) &&
-      check.fields.every(field =>
+      !isArray(value) &&
+      every(check.fields, field =>
         holds(value, field.name)
           ? admits(field.check, (value as Readonly<Record<string, unknown>>)[field.name])
           : field.optional,
@@ -195,17 +204,23 @@ const admitters: Admitters = {
   },
   List: (check, value) =>
     check.keyed === undefined
-      ? Array.isArray(value) && admitsList(check, value)
+      ? isArray(value) && admitsList(check, value)
       : isHeldList(value) && value.keyField === check.keyed && admitsList(check, value.toArray()),
-  Union: (check, value) => check.members.some(member => admits(member, value)),
+  Union: (check, value) => some(check.members, member => admits(member, value)),
   Option: (check, value) =>
     Option.isOption(value) && (Option.isNone(value) || admits(check.value, value.value)),
   Set: (check, value) => {
-    if (!(value instanceof Set)) return false
-    for (const element of value) if (!admits(check.element, element)) return false
+    if (!isSet(value)) return false
+    const elements = setItems(value)
+    for (let at = 0; at < elements.length; at++)
+      if (!admits(check.element, elements[at])) return false
     return true
   },
-  Tested: (check, value) => check.test(value),
+  Tested: (check, value) => {
+    // the test is an own function the check holds, called as itself
+    const test = check.test
+    return test(value)
+  },
 }
 
 /**
@@ -224,10 +239,10 @@ export const portableCheck = (check: Check): Option.Option<PortableCheck> => {
       Literals: () => true,
       Number: () => true,
       Text: () => true,
-      Struct: ({ fields }) => fields.every(field => portable(field.check)),
+      Struct: ({ fields }) => every(fields, field => portable(field.check)),
       List: ({ elements, rest }) =>
-        elements.every(element => portable(element.check)) && rest.every(portable),
-      Union: ({ members }) => members.every(portable),
+        every(elements, element => portable(element.check)) && every(rest, portable),
+      Union: ({ members }) => every(members, portable),
       Option: ({ value }) => portable(value),
       Set: ({ element }) => portable(element),
       Tested: () => false,

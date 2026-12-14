@@ -16,7 +16,7 @@ import {
   replacedAt,
   rowAt,
 } from './keyedTable.js'
-import { ABSENT, ill, keyFrom, Refusal, refusalOf, rowKey } from './loweredBase.js'
+import { ABSENT, ill, isRefusal, keyFrom, Refusal, refusalOf, rowKey } from './loweredBase.js'
 import { append, elementOf } from './loweredOps.js'
 import { setTableBuilder } from './loweredTable.js'
 
@@ -154,7 +154,7 @@ export const patch = (
 /** `value` as a key a row may hold, or undefined for null, NaN, text holding a NUL or anything but a scalar. */
 export const keyOf = (value: unknown): unknown => {
   const key = keyFrom(value)
-  return key === null || key instanceof Refusal ? undefined : key
+  return key === null || isRefusal(key) ? undefined : key
 }
 
 const duplicate = (field: string, key: unknown): Refusal =>
@@ -180,7 +180,7 @@ const writtenKey = (row: unknown, list: KeyedBy): unknown => {
     return key
   }
   const key = rowKey(row, list.keyField)
-  if (key instanceof Refusal) throw key
+  if (isRefusal(key)) throw key
   return key
 }
 
@@ -339,7 +339,7 @@ const tableByField = (keyField: string, rows: ReadonlyArray<unknown>): KeyedTabl
   try {
     return buildKeyed({ keyField }, rows)
   } catch (error) {
-    if (error instanceof Refusal) return undefined
+    if (isRefusal(error)) return undefined
     throw error
   }
 }
@@ -570,7 +570,7 @@ export const rowOf = <Row, K extends keyof Row & string>(
   key: NoInfer<Row[K]>,
 ): Row | null => {
   const held = keyFrom(key)
-  if (held instanceof Refusal) return null
+  if (isRefusal(held)) return null
   const ord = ordOf(table, held)
   // cast: the tree holds this table's rows, which are `Row`s
   return ord === undefined ? null : (rowAt(table, ord) as Row)

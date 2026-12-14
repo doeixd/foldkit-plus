@@ -14,7 +14,7 @@ import {
   rowAt,
   type Parts,
 } from './keyedTable.js'
-import { equalityRefusal, ill, isPlain, Refusal, wellFormed } from './loweredBase.js'
+import { equalityRefusal, ill, isPlain, isRefusal, Refusal, wellFormed } from './loweredBase.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
 /** Which row fields form a structured key (`Key.by`), as plain JSON data. */
@@ -271,7 +271,7 @@ const scalarKeyFrom = (raw: unknown): unknown => {
 
 export const scalarLookupKey = (raw: unknown): unknown => {
   const key = scalarKeyFrom(raw)
-  return key === null || key instanceof Refusal ? undefined : key
+  return key === null || isRefusal(key) ? undefined : key
 }
 
 export const scalarFieldKey = (row: object, field: string, unwrapPlainOption: boolean): unknown => {
@@ -292,7 +292,7 @@ const writtenScalarKey = (row: unknown, field: string): unknown => {
   const raw = readOwn(row, field)
   const inner = unwrapSome(raw)
   const key = scalarKeyFrom(inner !== NOT_SOME ? inner : isOptionShape(raw) ? null : raw)
-  if (key instanceof Refusal) throw key
+  if (isRefusal(key)) throw key
   return key
 }
 
@@ -471,7 +471,7 @@ const holdKeyed = (
     try {
       return build(rows)
     } catch (error) {
-      if (error instanceof Refusal && error.reason === 'ill-typed') return value
+      if (isRefusal(error) && error.reason === 'ill-typed') return value
       throw error
     }
   }

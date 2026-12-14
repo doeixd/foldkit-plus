@@ -4,9 +4,11 @@
  */
 import { Option } from 'effect'
 import { isHeldList } from './pathStore.js'
+import { append, isArray, matches } from './platform.js'
 import { Segment } from './storedPath.js'
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+const toNumber = Number // at load
 
 /** `target` as a stored path of `candidate`: a held list's row by its key, an array's element by its position. */
 export const storedPlace = (
@@ -15,11 +17,14 @@ export const storedPlace = (
 ): ReadonlyArray<Segment> => {
   const at: Array<Segment> = []
   let current = candidate
-  for (const name of target) {
+  for (let place = 0; place < target.length; place++) {
+    const name = target[place]!
     if (isHeldList(current)) {
-      const row = ARRAY_INDEX.test(name) ? current.at(Number(name)) : Option.none()
+      // frozen method: a held list is a `Keyed`, whose prototype is frozen
+      const row = matches(ARRAY_INDEX, name) ? current.at(toNumber(name)) : Option.none()
       const value = Option.getOrUndefined(row)
-      at.push(
+      append(
+        at,
         Segment.Key({
           key:
             typeof value === 'object' && value !== null
@@ -28,11 +33,11 @@ export const storedPlace = (
         }),
       )
       current = value
-    } else if (Array.isArray(current)) {
-      at.push(Segment.Index({ index: Number(name) }))
-      current = current[Number(name)]
+    } else if (isArray(current)) {
+      append(at, Segment.Index({ index: toNumber(name) }))
+      current = current[toNumber(name)]
     } else {
-      at.push(Segment.Field({ name }))
+      append(at, Segment.Field({ name }))
       current =
         typeof current === 'object' && current !== null
           ? (current as Record<string, unknown>)[name]

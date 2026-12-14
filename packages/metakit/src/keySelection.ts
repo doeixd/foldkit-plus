@@ -1,6 +1,6 @@
 import type { Option, SchemaAST } from 'effect'
 import type { Pin } from './keyedPin.js'
-import { facts } from './platform.js'
+import { add, descriptorOf, facts, freeze, hasOwn, marks, ownKeys, scratch } from './platform.js'
 import type { Binder, Node } from './node.js'
 import type { Read } from './path.js'
 import type { HeldList } from './pathStore.js'
@@ -50,17 +50,19 @@ export const keyedDeclarations = /* @__PURE__ */ facts<
  * how the table module and the checks read its keys.
  */
 export const sealedKey = (key: StructuredKey): StructuredKey => {
-  const open: Array<unknown> = [key]
-  const seen = new Set<unknown>()
+  const open = scratch<unknown>()
+  add(open, key)
+  const seen = marks()
   for (let at = 0; at < open.length; at++) {
     const value = open[at]
     if ((typeof value !== 'object' && typeof value !== 'function') || value === null) continue
     if (seen.has(value)) continue
     seen.add(value)
-    Object.freeze(value)
-    for (const name of Reflect.ownKeys(value)) {
-      const descriptor = Object.getOwnPropertyDescriptor(value, name)
-      if (descriptor !== undefined && 'value' in descriptor) open.push(descriptor.value)
+    freeze(value)
+    const names = ownKeys(value)
+    for (let each = 0; each < names.length; each++) {
+      const descriptor = descriptorOf(value, names[each]!)
+      if (descriptor !== undefined && hasOwn(descriptor, 'value')) add(open, descriptor.value)
     }
   }
   return key
