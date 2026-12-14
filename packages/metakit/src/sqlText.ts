@@ -76,6 +76,12 @@ export const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""
 
 export const defaultColumn: ColumnName = segments => quoteIdent(segments.join('_'))
 
+/** SQLite's `SQLITE_MAX_VARIABLE_NUMBER` since 3.32, and the 16-bit parameter count of Postgres's protocol. */
+const PARAMETER_LIMIT = { sqlite: 32_766, postgres: 65_535 } as const satisfies Record<
+  SqlDialect,
+  number
+>
+
 /** Renders pieces as text. One per statement: its parameters number in the order written. */
 export const renderer = <D extends SqlDialect>(options: {
   readonly dialect: D
@@ -110,6 +116,14 @@ export const renderer = <D extends SqlDialect>(options: {
           if (options.inline) return inlineLiteral(value)
           // cast: `bound` gives SQLite a number or text for every value `asParam` takes.
           params.push(asParam(bound(value, options.dialect)) as SqlParam<D>)
+          const limit = PARAMETER_LIMIT[options.dialect]
+          if (params.length > limit) {
+            return Result.fail(
+              unsupportedError(
+                `${options.dialect} binds at most ${limit} parameters in one statement, and this one binds more`,
+              ),
+            )
+          }
           if (listParameter(value, options.dialect)) return Result.succeed('json(?)')
           const [before, after] = parameterCast(value, cast, options.dialect)
           const placeholder = options.dialect === 'postgres' ? `$${params.length}` : '?'

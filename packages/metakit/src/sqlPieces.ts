@@ -141,7 +141,8 @@ export const q = (strings: TemplateStringsArray, ...holes: ReadonlyArray<Sql | s
     if (text !== '') out.push(Piece.Text({ text }))
     const hole = holes[index]
     if (typeof hole === 'string') out.push(Piece.Text({ text: hole }))
-    else if (hole !== undefined) out.push(...hole)
+    // A loop, not `push(...hole)`: a spread of a long list (65,535 candidates) overflows the stack.
+    else if (hole !== undefined) for (const piece of hole) out.push(piece)
   })
   return out
 }

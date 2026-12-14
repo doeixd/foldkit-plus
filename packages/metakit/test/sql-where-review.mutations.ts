@@ -40,4 +40,33 @@ export default [
     ],
     tests: ['packages/metakit/test/sql-where-review-env.test.ts'],
   },
+  {
+    name: 'a statement binding more values than the dialect takes is lowered',
+    edits: [
+      { file: '../src/sqlText.ts', find: 'if (params.length > limit) {', replace: 'if (false) {' },
+    ],
+    tests: ['packages/metakit/test/sql-where-review-parameters.test.ts'],
+  },
+  {
+    name: 'the dialect bound is read as the other dialect',
+    edits: [
+      {
+        file: '../src/sqlText.ts',
+        find: 'const limit = PARAMETER_LIMIT[options.dialect]',
+        replace: "const limit = PARAMETER_LIMIT['postgres']",
+      },
+    ],
+    tests: ['packages/metakit/test/sql-where-review-parameters.test.ts'],
+  },
+  {
+    name: 'a long hole is spread into push, which overflows the stack at 65,535 candidates',
+    edits: [
+      {
+        file: '../src/sqlPieces.ts',
+        find: 'for (const piece of hole) out.push(piece)',
+        replace: 'out.push(...hole)',
+      },
+    ],
+    tests: ['packages/metakit/test/sql-where-review-parameters.test.ts'],
+  },
 ]
