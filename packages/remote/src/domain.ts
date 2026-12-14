@@ -28,6 +28,7 @@ import {
   type SurfaceSource,
   type Wiring,
 } from 'foldkit-surface'
+import { AskedUnder } from './askedUnder.js'
 import { RemoteClient, defectAsFailure, remoteError } from './client.js'
 import { madeAsOf } from './queue.js'
 import type { Connection, Edge } from './connection.js'
@@ -1856,7 +1857,7 @@ const readMessage = (
           requests: requirements,
           ...(after.length === 0 ? {} : { after }),
         }),
-      ),
+      ).pipe(Effect.provideService(AskedUnder, Option.some(generation))),
     )
     return Result.isFailure(result)
       ? {
@@ -1888,7 +1889,9 @@ const queryMessage = (
   Effect.gen(function* () {
     const client = yield* RemoteClient
     const result = yield* Effect.result(
-      defectAsFailure(queryRequestOf(query).pipe(Effect.flatMap(request => client.query(request)))),
+      defectAsFailure(
+        queryRequestOf(query).pipe(Effect.flatMap(request => client.query(request))),
+      ).pipe(Effect.provideService(AskedUnder, Option.some(generation))),
     )
     return Result.isFailure(result)
       ? {

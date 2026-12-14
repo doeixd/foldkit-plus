@@ -24,8 +24,10 @@ export default [
     edits: [
       {
         file: '../src/domain.ts',
-        find: 'defectAsFailure(queryRequestOf(query)',
-        replace: '(queryRequestOf(query)',
+        find: 'defectAsFailure(\n        queryRequestOf(query)',
+        // Passed through as it is: a trailing comma rules out bare parentheses.
+        replace:
+          '(<A, E, R>(effect: Effect.Effect<A, E, R>) => effect)(\n        queryRequestOf(query)',
       },
     ],
     tests,

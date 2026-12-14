@@ -1420,12 +1420,18 @@ reads in flight—so every active Surface's read and live entries restart and as
 again as whoever the client now is. A read or stream begun before is
 interrupted, and an answer it had already sent, still queued behind the
 `forget`, is dropped because each answer carries the generation it was asked
-under. A mutation in flight is treated as applied, so its answer writes nothing
-into the new store, and the mutation sequence is kept so request ids stay
-unique.
+under. A read or list asked again at once is sent again too: it never joins
+a call still in flight from before the `forget`. A mutation in flight is
+treated as applied, so its answer writes nothing into the new store, and the
+mutation sequence is kept so request ids stay unique.
 
 Who the client is belongs to the `RemoteClient` layer or the server's session,
-not to Remote. `forget` only says that what was known no longer is.
+not to Remote. `forget` only says that what was known no longer is. When the
+session changes without your `update` knowing (another tab signs in as
+someone else, a cookie expires), the first answer naming someone other than
+whom the page last heard forgets the same way on its own, and then lands as
+the new principal's, while the writes a durable outbox holds wait (see
+[A write that outlives the page](#a-write-that-outlives-the-page-outbox)).
 
 ## Queries and pagination
 
@@ -3051,11 +3057,15 @@ How the durable lifecycle runs:
   A write to a server with no `viewer` names no one, and nor does one queued
   where the scope's queue has heard no one yet.
 - **Held when the cookie changes hands.** When an answer names someone other
-  than whom the queue's writes were made for, while the `scope` stays, the
-  outbox sends none of them, nor any after them: `outboxStatus` shows each as
-  `WaitingForSignIn` with a `PrincipalChanged` error, and each page that hears
-  it says so once with `OutboxHeld { requestIds, scope }`. An answer naming
-  them again sends them, in order.
+  than whom the page last heard, everything read for the one before is
+  forgotten as `Data.forget` forgets it, its reads in flight restarted, before
+  the answer lands; the first answer to name anyone forgets nothing. The
+  queue's writes stay, and when the answer names someone other than whom they
+  were made for, while the `scope` stays, the outbox sends none of them, nor
+  any after them: `outboxStatus` shows each as `WaitingForSignIn` with a
+  `PrincipalChanged` error, and each page that hears it says so once with
+  `OutboxHeld { requestIds, scope }`. An answer naming them again sends them,
+  in order.
 - **A visitor's writes go to whoever signs in first.** A write made with no
   one signed in (the last answer said a visitor, and no one owns the queue)
   is sent as a visitor's (`principal: null`), which the server runs only for

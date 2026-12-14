@@ -12,11 +12,13 @@ import {
   Duration,
   Effect,
   Layer,
+  Option,
   Request,
   RequestResolver,
   type Fiber,
   type Schema,
 } from 'effect'
+import { AskedUnder } from './askedUnder.js'
 import { RemoteClient } from './client.js'
 import { withDeadline } from './deadline.js'
 import { Requirement, type RelationRequirement } from './requirement.js'
@@ -376,22 +378,25 @@ export const coalesceQueries = (
     if (options.window !== undefined) {
       resolver = RequestResolver.setDelay(resolver, Duration.fromInputUnsafe(options.window))
     }
-    return request => {
-      const key = stableStringify([
-        request.query,
-        request.input,
-        request.window,
-        request.select ?? null,
-      ])
-      return Effect.map(
-        waitHolding(
-          calls,
-          [key],
-          Effect.map(Effect.request(new QueryRead({ key, request }), resolver), done => [done]),
-        ),
-        ([result]) => result!,
-      )
-    }
+    return request =>
+      AskedUnder.use(asked => {
+        // Joined only under the generation it was asked under (#762).
+        const key = stableStringify([
+          request.query,
+          request.input,
+          request.window,
+          request.select ?? null,
+          Option.getOrNull(asked),
+        ])
+        return Effect.map(
+          waitHolding(
+            calls,
+            [key],
+            Effect.map(Effect.request(new QueryRead({ key, request }), resolver), done => [done]),
+          ),
+          ([result]) => result!,
+        )
+      })
   })
 
 /** Why a request was not sent: larger than the server takes. */
@@ -491,35 +496,39 @@ export const coalesceReads = (
       const tokens = new Map(
         (batch.after ?? []).map(row => [`${row.entity}\u0000${row.id}`, row.token]),
       )
-      const requirements = batch.requests.map(requirement => {
-        const token = tokens.get(`${requirement.entity}\u0000${requirement.id}`)
-        // A requirement read at a token is not joined with one read without it, or at another.
-        return {
-          key: stableStringify([requirementKey(requirement), token ?? null]),
-          requirement,
-          token,
-        }
-      })
-      return waitHolding(
-        calls,
-        requirements.map(({ key }) => key),
-        Effect.forEach(
-          requirements,
-          ({ key, requirement, token }) =>
-            Effect.request(new ReadRequirement({ key, requirement, token }), resolver),
-          { concurrency: 'unbounded' },
-        ),
-      ).pipe(
-        Effect.map(results => {
-          const behind = results.flatMap(result => result.behind ?? [])
+      return AskedUnder.use(asked => {
+        const generation = Option.getOrNull(asked)
+        const requirements = batch.requests.map(requirement => {
+          const token = tokens.get(`${requirement.entity}\u0000${requirement.id}`)
+          // A requirement read at a token is not joined with one read without it,
+          // or at another; nor one asked under another generation (#762).
           return {
-            entities: results.flatMap(result => result.entities),
-            settled: results.flatMap(result => result.settled),
-            ...answeredBy(results),
-            ...(behind.length === 0 ? {} : { behind }),
+            key: stableStringify([requirementKey(requirement), token ?? null, generation]),
+            requirement,
+            token,
           }
-        }),
-      )
+        })
+        return waitHolding(
+          calls,
+          requirements.map(({ key }) => key),
+          Effect.forEach(
+            requirements,
+            ({ key, requirement, token }) =>
+              Effect.request(new ReadRequirement({ key, requirement, token }), resolver),
+            { concurrency: 'unbounded' },
+          ),
+        ).pipe(
+          Effect.map(results => {
+            const behind = results.flatMap(result => result.behind ?? [])
+            return {
+              entities: results.flatMap(result => result.entities),
+              settled: results.flatMap(result => result.settled),
+              ...answeredBy(results),
+              ...(behind.length === 0 ? {} : { behind }),
+            }
+          }),
+        )
+      })
     }
   })
 

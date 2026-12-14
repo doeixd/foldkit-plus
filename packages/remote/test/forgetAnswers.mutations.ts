@@ -35,10 +35,10 @@ export default [
     'generation !== undefined && generation < model.refresh.floor',
     'false',
   ),
-  unguarded('read answer', 'const read = readAfterIn(capabilities).read('),
+  unguarded('read answer', 'const heard =\n'),
   unguarded('read failure', '// A broken live stream is not a failed read.'),
   unguarded('live event', 'const state = model.live[message.stream] ?? emptyLiveState'),
-  unguarded('page', 'const current = model.connections[message.connection] ?? emptyConnection'),
+  unguarded('page', 'if (changedHands(model, message.principal, message.generation)) {'),
   unguarded('query failure', '// The pages stay as they were'),
   edit(
     'a failed read names no generation',
