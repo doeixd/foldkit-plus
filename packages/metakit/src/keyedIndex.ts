@@ -4,7 +4,19 @@
  * so every older index stays as it was. A step's writes and checks run it, so
  * it calls built-ins only as `platform.ts` captured them.
  */
-import { add, asText, codeAt, filled, freeze, hasOwn, imul, scratch, table } from './platform.js'
+import {
+  add,
+  append,
+  asText,
+  codeAt,
+  filled,
+  freeze,
+  hasOwn,
+  imul,
+  listOf,
+  scratch,
+  table,
+} from './platform.js'
 
 /** Entries whose keys share one full hash: one entry, or more where two hashes collide. */
 interface Bucket {
@@ -28,8 +40,7 @@ export type Index = Slot | undefined
 const isBucket = (slot: Slot): slot is Bucket => hasOwn(slot, 'hash')
 
 /** A frozen copy of `items` a caller may read and keep. */
-const shown = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> =>
-  freeze(filled(items.length, at => items[at]!))
+const shown = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> => freeze(listOf(items))
 
 // A node this module makes is frozen, and keeps its arrays in private fields no caller reaches,
 // where it reads them: so a table never changes, and a check that trusts a table it read before
@@ -158,11 +169,7 @@ export const lookup = (index: Index, key: unknown): number | undefined => {
 }
 
 /** One item in a new list of its own. */
-const single = <A>(item: A): Array<A> => {
-  const out = scratch<A>()
-  add(out, item)
-  return out
-}
+const single = <A>(item: A): Array<A> => [item]
 
 export const assoc = (
   slot: Index,
@@ -358,29 +365,36 @@ export const indexed = (keys: ReadonlyArray<unknown>): Index => {
 }
 
 /**
- * A copy of `items`, kept by a node of this module and read by index only:
- * a list with no setter on its prototype chain (`scratch`), so no setter a
- * caller adds runs as it is filled, and no slow path of V8's for a frozen
+ * A copy of `items` (a node's few), kept by a node of this module and read
+ * by index only: built by `listOf`, which defines each element, so no setter
+ * a caller adds runs as it is filled, and no slow path of V8's for a frozen
  * array runs as it is read.
  */
-export const copied = <A>(items: ReadonlyArray<A>): Array<A> => {
-  const out = scratch<A>()
-  for (let at = 0; at < items.length; at++) add(out, items[at]!)
-  return out
-}
+export const copied = <A>(items: ReadonlyArray<A>): Array<A> => listOf(items)
 
 const NONE: ReadonlyArray<never> = /* @__PURE__ */ freeze([])
 
-/** A copy of `items` with `remove` items at `at` taken out and those of `put` in, as `copied` keeps one. */
+/**
+ * A copy of `items` with `remove` items at `at` taken out and those of `put`
+ * in, as `copied` keeps one: copied whole, then moved within it, each move a
+ * write to an element it holds; a place past its end is defined (`append`).
+ */
 export const spliced = <A>(
   items: ReadonlyArray<A>,
   at: number,
   remove: number,
   put: ReadonlyArray<A> = NONE,
 ): Array<A> => {
-  const out = scratch<A>()
-  for (let each = 0; each < at; each++) add(out, items[each]!)
-  for (let each = 0; each < put.length; each++) add(out, put[each]!)
-  for (let each = at + remove; each < items.length; each++) add(out, items[each]!)
+  const out = listOf(items)
+  const length = items.length
+  const shift = put.length - remove
+  for (let each = 0; each < shift; each++) append(out, undefined)
+  if (shift > 0)
+    for (let each = length - 1; each >= at + remove; each--) out[each + shift] = out[each]!
+  if (shift < 0) {
+    for (let each = at + remove; each < length; each++) out[each + shift] = out[each]!
+    out.length = length + shift
+  }
+  for (let each = 0; each < put.length; each++) out[at + each] = put[each]!
   return out
 }

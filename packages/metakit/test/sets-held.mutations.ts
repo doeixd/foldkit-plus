@@ -20,7 +20,7 @@ export default [
     name: 'setInfoOf does not refuse raw Schema.ReadonlySet or Schema.HashSet',
     edits: [
       {
-        file: '../src/pathSchema.ts',
+        file: '../src/pathSchemaLists.ts',
         find: "  if (id === 'effect/schema/ReadonlySet' || id === 'effect/schema/HashSet') {\n    throw new Error(\n",
         replace:
           "  if (false && (id === 'effect/schema/ReadonlySet' || id === 'effect/schema/HashSet')) {\n    throw new Error(\n",

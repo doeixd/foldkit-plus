@@ -9,7 +9,7 @@ export default [
     name: 'a reader of a keyed list no longer sees the checks of its declaration',
     edits: [
       {
-        file: '../src/pathSchema.ts',
+        file: '../src/pathSchemaLists.ts',
         find: '  if (own === undefined) return list\n',
         replace: '  if (own === undefined || own.length > 0) return list\n',
       },

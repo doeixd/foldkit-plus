@@ -10,6 +10,21 @@ import { append, hasPassed, optionInner, optionShape, type Passed, put } from '.
 import type { HeldSetAccess } from './nodeTree.js'
 import { readable } from './pathStore.js'
 import type { WriteHolds } from './writeHolds.js'
+import {
+  KEYED_ANNOTATION_KEY,
+  keyedListOf,
+  setInfoOf,
+  type SetListInfo,
+} from './pathSchemaLists.js'
+
+export {
+  isKeyedCheckId,
+  KEYED_ANNOTATION_KEY,
+  keyedListOf,
+  SET_ANNOTATION_KEY,
+  type SetListInfo,
+  setListOf,
+} from './pathSchemaLists.js'
 
 // Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps off:
 // a step's write calls `holdOptionAst` after a trap may have swapped a global.
@@ -149,102 +164,6 @@ const sharedAsts = (members: ReadonlyArray<SchemaAST.Objects>): Map<string, Sche
     else if (allLiteral) apply(mapSet, map, [name, new SchemaAST.Union(types)])
   }
   return map
-}
-
-/** The annotation and representation identity of a list declared with `Arr.keyed`. */
-export const KEYED_ANNOTATION_KEY = 'metakit/keyed' as const
-
-/** Whether `id` is the representation identity of `Arr.keyed`'s uniqueness check. */
-export const isKeyedCheckId = (id: unknown): boolean => id === KEYED_ANNOTATION_KEY
-
-const withDeclaredChecks = new WeakMapOf<SchemaAST.AST, SchemaAST.Arrays>() // state: one list AST per declaration, which readers compare by identity
-
-/**
- * The list of a declaration made by `Arr.keyed` with the checks the declaration
- * itself carries (`Arr.keyed(Row, key).check(Schema.isMaxLength(8))`) appended, so a
- * reader of the list reads its length bound as it reads an array's.
- */
-const listWithChecks = (declaration: SchemaAST.Declaration, list: SchemaAST.Arrays) => {
-  const own = declaration.checks
-  if (own === undefined) return list
-  const known: SchemaAST.Arrays | undefined = apply(weakGet, withDeclaredChecks, [declaration])
-  if (known !== undefined) return known
-  // cast: a copy of the list node with more checks. Built from the node's own prototype, not
-  // `new SchemaAST.Arrays`, which every page that reads a path would carry (4.5 kB).
-  const checks: Array<NonNullable<SchemaAST.Arrays['checks']>[number]> = []
-  const before = list.checks ?? []
-  for (let at = 0; at < before.length; at++) append(checks, before[at]!)
-  for (let at = 0; at < own.length; at++) append(checks, own[at]!)
-  const made: SchemaAST.Arrays = assign(create(protoOf(list)), list, { checks })
-  apply(weakSet, withDeclaredChecks, [declaration, made])
-  return made
-}
-
-/**
- * The key field and the list AST of a declaration made by `Arr.keyed`, with the
- * checks of the declaration itself on the list; none for any other AST.
- */
-export const keyedListOf = (
-  ast: SchemaAST.AST,
-): Option.Option<{
-  readonly field: string
-  readonly list: SchemaAST.Arrays
-  /** The key is a `Key.by` selection, which `field` names by its shape and no row holds at that field. */
-  readonly selected: boolean
-}> => {
-  if (!SchemaAST.isDeclaration(ast)) return Option.none()
-  const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
-  if (
-    typeof keyed !== 'object' ||
-    keyed === null ||
-    !(hasOwn(keyed, 'list') && hasOwn(keyed, 'field'))
-  ) {
-    return Option.none()
-  }
-  // cast: `Arr.keyed` stores its key field, the AST of its list and any structured key under this key
-  const { field, list, structured } = keyed as {
-    readonly field: string
-    readonly list: SchemaAST.Arrays
-    readonly structured?: unknown
-  }
-  return Option.some({ field, list: listWithChecks(ast, list), selected: structured !== undefined })
-}
-
-/** The annotation key of a set declared with `Sets.of`. */
-export const SET_ANNOTATION_KEY = 'metakit/set' as const
-
-export interface SetListInfo extends HeldSetAccess {
-  readonly element: SchemaAST.AST
-  readonly list: SchemaAST.Arrays
-  readonly fromArray: (items: ReadonlyArray<unknown>) => unknown
-  readonly holdsOf: (
-    state: SchemaAST.AST,
-    target: ReadonlyArray<string>,
-    prior?: WriteHolds,
-  ) => Option.Option<WriteHolds>
-}
-
-const setInfoOf = (ast: SchemaAST.AST): SetListInfo | undefined => {
-  if (!SchemaAST.isDeclaration(ast)) return undefined
-  const ann = ast.annotations
-  const set = ann?.[SET_ANNOTATION_KEY] as SetListInfo | undefined
-  if (set !== undefined) return set
-  const id = (ann?.representation as { readonly id?: unknown } | undefined)?.id
-  if (id === 'effect/schema/ReadonlySet' || id === 'effect/schema/HashSet') {
-    throw new Error(
-      `[metakit] Schema.${id === 'effect/schema/ReadonlySet' ? 'ReadonlySet' : 'HashSet'}: use Sets.of`,
-    )
-  }
-  return undefined
-}
-
-/**
- * The set descriptor attached by `Sets.of(Element)`; none for any other AST.
- * Refuses a raw `Schema.ReadonlySet` or `Schema.HashSet` by name so there is one way to declare a set.
- */
-export const setListOf = (ast: SchemaAST.AST): Option.Option<SetListInfo> => {
-  const set = setInfoOf(ast)
-  return set === undefined ? Option.none() : Option.some(set)
 }
 
 const setOf = (ast: SchemaAST.AST): SetListInfo | undefined => {

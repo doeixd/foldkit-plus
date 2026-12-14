@@ -19,7 +19,7 @@
  */
 import { copied, spliced } from './keyedIndex.js'
 import { type MadeNode, setMadeNodeReader } from './loweredTable.js'
-import { add, filled, freeze, max, min, scratch } from './platform.js'
+import { add, filled, freeze, listOf, max, min, scratch } from './platform.js'
 
 const FANOUT = 32
 
@@ -43,8 +43,7 @@ export interface Inner {
 export type Tree = Leaf | Inner
 
 /** A frozen copy of `items` a caller may read and keep. */
-const shown = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> =>
-  freeze(filled(items.length, at => items[at]!))
+const shown = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> => freeze(listOf(items))
 
 // The classes are made in a call marked pure, so a page that keeps no table keeps none of them;
 // the call hands the lowered check its reading of a made node (`loweredTable.ts`'s `readMadeNode`).
@@ -166,7 +165,7 @@ const leafOf = (
   rows: ReadonlyArray<unknown>,
 ): Leaf => nodes.leaf(ords, keys, rows)
 
-export const EMPTY: Leaf = /* @__PURE__ */ leafOf(scratch(), scratch(), scratch())
+export const EMPTY: Leaf = /* @__PURE__ */ leafOf([], [], [])
 
 export const minOf = (tree: Tree): number => (tree.leaf ? ordsOf(tree)[0]! : minsOf(tree)[0]!)
 
@@ -175,20 +174,18 @@ const innerWith = (mins: ReadonlyArray<number>, kids: ReadonlyArray<Tree>, size:
 
 const innerOf = (kids: ReadonlyArray<Tree>): Inner => {
   let size = 0
-  const mins = scratch<number>()
+  // As long as `kids`, each place then written with its kid's least order key.
+  const mins: Array<number> = listOf(kids) as Array<never>
   for (let at = 0; at < kids.length; at++) {
     size += kids[at]!.size
-    add(mins, minOf(kids[at]!))
+    mins[at] = minOf(kids[at]!)
   }
   return innerWith(mins, kids, size)
 }
 
 /** The items of `items` from `from` up to `to`, as a node keeps them. */
-const part = <A>(items: ReadonlyArray<A>, from: number, to: number): Array<A> => {
-  const out = scratch<A>()
-  for (let at = from, end = min(to, items.length); at < end; at++) add(out, items[at]!)
-  return out
-}
+const part = <A>(items: ReadonlyArray<A>, from: number, to: number): Array<A> =>
+  filled(max(0, min(to, items.length) - from), at => items[from + at]!)
 
 /** The child of `mins` an order key falls in. */
 export const childFor = (mins: ReadonlyArray<number>, ord: number): number => {
@@ -224,8 +221,7 @@ export const bulk = (given: ReadonlyArray<unknown>, rowsGiven: ReadonlyArray<unk
   let level = scratch<Tree>()
   for (let i = 0; i < rowsGiven.length; i += FANOUT) {
     const end = min(i + FANOUT, rowsGiven.length)
-    const ords = scratch<number>()
-    for (let ord = i; ord < end; ord++) add(ords, ord)
+    const ords = filled(end - i, at => i + at)
     // Copied, so no node holds an array its caller keeps.
     add(level, leafOf(ords, part(given, i, end), part(rowsGiven, i, end)))
   }
@@ -244,11 +240,7 @@ export const leafAt = (tree: Tree, ord: number): Leaf => {
 }
 
 /** One item in a list of its own, as a node keeps it. */
-const single = <A>(item: A): Array<A> => {
-  const out = scratch<A>()
-  add(out, item)
-  return out
-}
+const single = <A>(item: A): Array<A> => [item]
 
 export const updated = (tree: Tree, ord: number, key: unknown, row: unknown): Tree => {
   if (tree.leaf) {
@@ -279,27 +271,21 @@ export const inserted = (
     const rows = spliced(rowsOf(tree), at, 0, single(row))
     if (ords.length <= FANOUT) return single<Tree>(leafOf(ords, keys, rows))
     const half = ords.length >> 1
-    const out = scratch<Tree>()
-    add(out, leafOf(part(ords, 0, half), part(keys, 0, half), part(rows, 0, half)))
-    add(
-      out,
+    return [
+      leafOf(part(ords, 0, half), part(keys, 0, half), part(rows, 0, half)),
       leafOf(
         part(ords, half, ords.length),
         part(keys, half, keys.length),
         part(rows, half, rows.length),
       ),
-    )
-    return out
+    ]
   }
   const at = childFor(minsOf(tree), ord)
   const was = kidsOf(tree)
   const kids = spliced(was, at, 1, inserted(was[at]!, ord, key, row))
   if (kids.length <= FANOUT) return single<Tree>(innerOf(kids))
   const half = kids.length >> 1
-  const out = scratch<Tree>()
-  add(out, innerOf(part(kids, 0, half)))
-  add(out, innerOf(part(kids, half, kids.length)))
-  return out
+  return [innerOf(part(kids, 0, half)), innerOf(part(kids, half, kids.length))]
 }
 
 /** `tree` without the row at `ord`, or undefined where nothing is left. A child left empty is dropped. */

@@ -104,17 +104,28 @@ const arrayFrom = Array.from
 export const filled = <A>(length: number, f: (at: number) => A): Array<A> =>
   apply(arrayFrom, ArrayOf, [protoSet({ length }, null), (_: unknown, at: number) => f(at)])
 
+const arrayOf = Array.of
+
+/**
+ * A new ordinary array holding the elements of `items`, read by index (a
+ * function's arguments are read so, by no iterator): `Array.of` as it was at
+ * load defines each, so no setter a caller puts on `Array.prototype` runs.
+ * Several times faster than filling one: for a list of a node's few items,
+ * not one of many thousands, which would pass as as many arguments.
+ */
+export const listOf = <A>(items: ArrayLike<A>): Array<A> => apply(arrayOf, ArrayOf, items)
+
 /** `value` after the last element of `out`, a list `scratch` made. */
 export const add = <A>(out: Array<A>, value: A): void => {
   out[out.length] = value
 }
 const WeakSetOf = WeakSet
-const weakHas = WeakSet.prototype.has
-const weakAdd = WeakSet.prototype.add
-const weakDelete = WeakSet.prototype.delete
+const weakHas: Function = /* @__PURE__ */ call.bind(WeakSet.prototype.has) // at load
+const weakAdd: Function = /* @__PURE__ */ call.bind(WeakSet.prototype.add) // at load
+const weakDelete: Function = /* @__PURE__ */ call.bind(WeakSet.prototype.delete) // at load
 const WeakMapOf = WeakMap
-const weakGet = WeakMap.prototype.get
-const weakPut = WeakMap.prototype.set
+const weakGet: Function = /* @__PURE__ */ call.bind(WeakMap.prototype.get) // at load
+const weakPut: Function = /* @__PURE__ */ call.bind(WeakMap.prototype.set) // at load
 
 /** Values of any kind recorded as a check meets them, scalars included. */
 export interface Seen {
@@ -123,14 +134,14 @@ export interface Seen {
 }
 
 const SetOf = Set
-const setHas = Set.prototype.has
-const setAdd = Set.prototype.add
+const setHas: Function = /* @__PURE__ */ call.bind(Set.prototype.has) // at load
+const setAdd: Function = /* @__PURE__ */ call.bind(Set.prototype.add) // at load
 
 export const seen = (): Seen => {
   const held = new SetOf<unknown>()
   return freeze({
-    has: (value: unknown) => apply(setHas, held, [value]),
-    add: (value: unknown) => void apply(setAdd, held, [value]),
+    has: (value: unknown) => setHas(held, value),
+    add: (value: unknown) => void setAdd(held, value),
   })
 }
 
@@ -141,14 +152,14 @@ export interface Table<K, V> {
 }
 
 const MapOf = Map
-const mapGet = Map.prototype.get
-const mapSet = Map.prototype.set
+const mapGet: Function = /* @__PURE__ */ call.bind(Map.prototype.get) // at load
+const mapSet: Function = /* @__PURE__ */ call.bind(Map.prototype.set) // at load
 
 export const table = <K, V>(): Table<K, V> => {
   const held = new MapOf<K, V>()
   return freeze({
-    get: (key: K): V | undefined => apply(mapGet, held, [key]),
-    set: (key: K, value: V) => void apply(mapSet, held, [key, value]),
+    get: (key: K): V | undefined => mapGet(held, key),
+    set: (key: K, value: V) => void mapSet(held, key, value),
   })
 }
 
@@ -162,9 +173,9 @@ export interface Marks {
 export const marks = (): Marks => {
   const held = new WeakSetOf<object>()
   return freeze({
-    has: (value: object) => apply(weakHas, held, [value]),
-    add: (value: object) => void apply(weakAdd, held, [value]),
-    delete: (value: object) => void apply(weakDelete, held, [value]),
+    has: (value: object) => weakHas(held, value),
+    add: (value: object) => void weakAdd(held, value),
+    delete: (value: object) => void weakDelete(held, value),
   })
 }
 
@@ -177,8 +188,8 @@ export interface Facts<K extends object, V> {
 export const facts = <K extends object, V>(): Facts<K, V> => {
   const held = new WeakMapOf<K, V>()
   return freeze({
-    get: (key: K): V | undefined => apply(weakGet, held, [key]),
-    set: (key: K, value: V) => void apply(weakPut, held, [key, value]),
+    get: (key: K): V | undefined => weakGet(held, key),
+    set: (key: K, value: V) => void weakPut(held, key, value),
   })
 }
 
