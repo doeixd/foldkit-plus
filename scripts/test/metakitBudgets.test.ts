@@ -691,7 +691,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 14,690, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 15,408, plus 1%.
   // 2026-12-14, row 247: the lowered `State` stage (`copied`) and an Option opened only where a check declares one (`loweredPlaces`); measured 15,835, plus 1%.
-  './lowered': 16_000,
+  // 2026-12-14, row 250: a step reads its input and supplied values into a copy (`taken`), a machine its message and options through one reader (`dispatched`), and an unbound root's way to a place (`spineOf`); measured 16,299, plus 1%.
+  './lowered': 16_465,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -1551,7 +1552,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 22,944 in Rolldown / 23,344 in esbuild, plus 1%.
     // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 23,608 in esbuild, plus 1%.
     // 2026-12-14, row 247: the lowered `State` stage (`copied`) and an Option opened only where a check declares one (`loweredPlaces`); measured 24,293 in Rolldown / 24,718 in esbuild, plus 1%.
-    ceilings: { rolldown: 24_550, esbuild: 25_000 },
+    // 2026-12-14, row 250: a step reads its input and supplied values into a copy (`taken`), a machine its message and options through one reader (`dispatched`), and an unbound root's way to a place (`spineOf`); measured 25,227 / 25,654, plus 1%.
+    ceilings: { rolldown: 25_480, esbuild: 25_910 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1571,7 +1573,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 25,175 in Rolldown / 25,635 in esbuild, plus 1%.
     // 2026-12-14, row 246, row 245's frame removed; a throw during a check refused stays; measured 25,901 in esbuild, plus 1%.
     // 2026-12-14, row 247: as `counterLowered`; measured 26,520 / 27,007, plus 1%.
-    ceilings: { rolldown: 26_800, esbuild: 27_300 },
+    // 2026-12-14, row 250: as `counterLowered`; measured 27,454 / 27,943, plus 1%.
+    ceilings: { rolldown: 27_730, esbuild: 28_225 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1604,7 +1607,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 35,676 / 36,193, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 37,618 in Rolldown / 38,187 in esbuild, plus 1%.
     // 2026-12-14, row 247: as `counterLowered`; measured 38,869 / 39,446, plus 1%.
-    ceilings: { rolldown: 39_300, esbuild: 39_850 },
+    // 2026-12-14, row 250: as `counterLowered`; measured 40,412 / 41,007, plus 1%.
+    ceilings: { rolldown: 40_820, esbuild: 41_420 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1625,7 +1629,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 24,205 in Rolldown / 24,638 in esbuild, plus 1%.
     // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 24,451 in Rolldown / 24,902 in esbuild, plus 1%.
     // 2026-12-14, row 247: as `counterLowered`; measured 25,554 / 26,014, plus 1%.
-    ceilings: { rolldown: 25_850, esbuild: 26_300 },
+    // 2026-12-14, row 250: as `counterLowered`; measured 26,488 / 26,950, plus 1%.
+    ceilings: { rolldown: 26_755, esbuild: 27_220 },
   },
   machine: {
     source: `import { Schema } from 'effect'
