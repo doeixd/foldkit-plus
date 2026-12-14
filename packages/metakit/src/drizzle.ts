@@ -125,11 +125,12 @@ const renderer = (
     readonly relations?: DrizzleRelations | undefined
   },
 ) => {
+  const outerName = getTableName(table)
   const columns: Readonly<Record<string, SQLChunk>> = getTableColumns(table)
   const foreign = options.foreign ?? lowerings()
   const relations = relationTables(options.relations ?? [])
   const freshAlias = selfAliases([
-    getTableName(table),
+    outerName,
     ...Array.from(relations.values(), related => getTableName(related.table)),
   ])
   const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`
@@ -141,13 +142,14 @@ const renderer = (
   const relatedColumnNames = new Map<Table, ReturnType<typeof columnNames>>()
   const column = (segments: ReadonlyArray<string>): Result.Result<string, LowerUnsupportedError> =>
     Result.flatMap(key(segments), name => Result.map(columnOf(columns, name), () => name))
+  type AliasEntry = {
+    readonly rel: DrizzleRelation
+    readonly key: ReturnType<typeof columnNames>
+    readonly alias: string
+  }
   const render = (
     pieces: Sql,
-    related?: {
-      readonly rel: DrizzleRelation
-      readonly key: ReturnType<typeof columnNames>
-      readonly alias?: string
-    },
+    aliasStack: ReadonlyArray<AliasEntry> = [],
   ): Result.Result<SQL, LowerUnsupportedError> => {
     const chunks: Array<SQLChunk> = []
     for (const piece of pieces) {
@@ -171,18 +173,20 @@ const renderer = (
             options.dialect,
             op,
             args,
-            arg => render(arg, related),
+            arg => render(arg, aliasStack),
             parts => sql.join(parts.map(part => (typeof part === 'string' ? sql.raw(part) : part))),
           ),
-        Each: ({ segments }) =>
-          related === undefined
+        Each: ({ segments, depth }) => {
+          const entry = aliasStack[aliasStack.length - 1 - depth]
+          return entry === undefined
             ? Result.fail(unsupportedError('a related row is read outside its rows'))
-            : Result.flatMap(related.key(segments), name =>
-                Result.map(columnOf(getTableColumns(related.rel.table), name), col =>
-                  related.alias === undefined ? col : aliasedCol(col, related.alias),
+            : Result.flatMap(entry.key(segments), name =>
+                Result.map(columnOf(getTableColumns(entry.rel.table), name), col =>
+                  aliasedCol(col, entry.alias),
                 ),
-              ),
-        Rows: piece => renderRows(piece),
+              )
+        },
+        Rows: piece => renderRows(piece, aliasStack),
       })
       if (Result.isFailure(chunk)) return Result.fail(atPiece(chunk.failure, piece))
       chunks.push(chunk.success)
@@ -191,15 +195,29 @@ const renderer = (
   }
   const renderRows = (
     piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>,
+    aliasStack: ReadonlyArray<AliasEntry>,
   ): Result.Result<SQLChunk, LowerUnsupportedError> => {
     if (piece.of.length > 0) {
       return Result.fail(
         unsupportedError(`rows related to a row reached through "${piece.of.join('.')}"`),
       )
     }
+    let targetCols: Readonly<Record<string, SQLChunk>>
+    let targetAlias: string
+    if (piece.ofDepth === 'root') {
+      targetCols = columns
+      targetAlias = outerName
+    } else {
+      const parent = aliasStack[aliasStack.length - 1 - piece.ofDepth]
+      if (parent === undefined) {
+        return Result.fail(unsupportedError('a related row is read outside its rows'))
+      }
+      targetCols = getTableColumns(parent.rel.table)
+      targetAlias = parent.alias
+    }
     return Result.flatMap(relationSql(relations, piece.relation), related => {
       const selfRef = related.table === table
-      const alias = selfRef ? freshAlias() : undefined
+      const alias = freshAlias()
       const relCols: Readonly<Record<string, SQLChunk>> = getTableColumns(related.table)
       const fkColumns: ReadonlyArray<AnyColumn> = isColumns(related.foreignKey)
         ? related.foreignKey
@@ -225,12 +243,14 @@ const renderer = (
         relKey = columnNames(segments => segments.join('_'))
         relatedColumnNames.set(related.table, relKey)
       }
-      const relCtx =
-        alias === undefined ? { rel: related, key: relKey } : { rel: related, key: relKey, alias }
+      const nextStack: ReadonlyArray<AliasEntry> = [
+        ...aliasStack,
+        { rel: related, key: relKey, alias },
+      ]
       const body = (part: Option.Option<Sql>) =>
         Option.match(part, {
           onNone: () => Result.succeed(Option.none<SQL>()),
-          onSome: each => Result.map(render(each, relCtx), Option.some),
+          onSome: each => Result.map(render(each, nextStack), Option.some),
         })
       const reduced = piece.fold === 'reduce'
       const aggregateOf = (): Result.Result<Option.Option<SQL>, LowerUnsupportedError> => {
@@ -244,7 +264,7 @@ const renderer = (
           return unsupported('rows.reduce over related rows has no identity')
         }
         return Result.flatMap(literal(identity.value), idPieces =>
-          Result.flatMap(render(idPieces, relCtx), idSql =>
+          Result.flatMap(render(idPieces, nextStack), idSql =>
             Result.map(
               foreign.renderAggregate(
                 options.dialect,
@@ -261,8 +281,8 @@ const renderer = (
       }
       const own =
         pkColumns === undefined
-          ? [columnOf(columns, 'id')]
-          : pkColumns.map(pk => belongsTo(columns, pk, piece.relation, 'key'))
+          ? [columnOf(targetCols, 'id')]
+          : pkColumns.map(pk => belongsTo(targetCols, pk, piece.relation, 'key'))
       return Result.flatMap(
         Result.all(fkColumns.map(fk => belongsTo(relCols, fk, piece.relation, 'foreignKey'))),
         foreignCols =>
@@ -274,15 +294,13 @@ const renderer = (
                     piece.fold,
                     {
                       dialect: options.dialect,
-                      from:
-                        alias === undefined
-                          ? sql`${related.table}`
-                          : sql`${related.table} AS ${sql.raw(quoteIdent(alias))}`,
+                      from: sql`${related.table} AS ${sql.raw(quoteIdent(alias))}`,
                       matches: sql.join(
                         foreignCols.map((fc, i) => {
-                          const left = alias === undefined ? fc : aliasedCol(fc, alias)
+                          const left = aliasedCol(fc, alias)
+                          const right = aliasedCol(ownCols[i]!, targetAlias)
                           const joinEq = sql.raw(`${sqliteCollation(options.dialect)} = `)
-                          return sql`${left}${joinEq}${ownCols[i]!}`
+                          return sql`${left}${joinEq}${right}`
                         }),
                         sql.raw(' AND '),
                       ),

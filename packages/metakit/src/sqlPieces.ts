@@ -36,17 +36,20 @@ export type SqlPiece = Data.TaggedEnum<{
   Column: { readonly segments: ReadonlyArray<string> }
   /** A call of a foreign operation over its lowered arguments, which the renderer's own table writes. */
   Foreign: { readonly op: Node.ForeignOp; readonly args: ReadonlyArray<ReadonlyArray<SqlPiece>> }
-  /** A column of the related row a `Rows` body reads, by its path under the row. */
-  Each: { readonly segments: ReadonlyArray<string> }
+  /** A column of a related row a `Rows` body reads (`depth` 0 is the innermost subquery, 1 its parent, etc.). */
+  Each: { readonly segments: ReadonlyArray<string>; readonly depth: number }
   /**
    * A question asked of the rows pointing through `relation` at the row (at
-   * `of` under it: none is the row itself), which the renderer writes as a
-   * correlated subquery from its own table of relations.
+   * `of` under it: none is the row itself, and `ofDepth` is `'root'` for the
+   * outer table or a non-negative depth into enclosing `Rows` subqueries),
+   * which the renderer writes as a correlated subquery from its own table of
+   * relations.
    */
   Rows: {
     readonly fold: RelatedFold
     readonly relation: string
     readonly of: ReadonlyArray<string>
+    readonly ofDepth: 'root' | number
     readonly where: Option.Option<ReadonlyArray<SqlPiece>>
     readonly value: Option.Option<ReadonlyArray<SqlPiece>>
     readonly op?: Node.ForeignOp | undefined
@@ -113,8 +116,10 @@ export const textPiece = (text: string): Sql => (text === '' ? [] : [Piece.Text(
 /** A column read under the current row. */
 export const columnPiece = (segments: ReadonlyArray<string>): Sql => [Piece.Column({ segments })]
 
-/** A column read under the current related row (`Rows` body). */
-export const eachPiece = (segments: ReadonlyArray<string>): Sql => [Piece.Each({ segments })]
+/** A column read under a related row (`depth` 0 is the innermost `Rows` body). */
+export const eachPiece = (segments: ReadonlyArray<string>, depth = 0): Sql => [
+  Piece.Each({ segments, depth }),
+]
 
 /** A foreign call piece with untyped-parameter casting applied. */
 export const foreignPiece = (op: Node.ForeignOp, args: ReadonlyArray<Sql>): Sql =>
@@ -129,6 +134,7 @@ export const rowsPiece = ({
   readonly fold: RelatedFold
   readonly relation: string
   readonly of: ReadonlyArray<string>
+  readonly ofDepth: 'root' | number
   readonly where: Option.Option<Sql>
   readonly value: Option.Option<Sql>
   readonly op?: Node.ForeignOp | undefined
@@ -394,14 +400,11 @@ export interface LoweringContext extends SqlContext {
   /** The SQL is a `CHECK`, which holds no subquery. */
   readonly check?: boolean
   readonly lowerCovered?: SqlContext['lower']
-  /** Lower a body of the fold that binds `binder`, its reads of that element as columns of the related row. */
-  readonly lowerEach?: (
-    binder: Node.Binder,
-    node: Node.Node,
-    observe: SqlObserve,
-    covered?: boolean,
-  ) => Lowered
+  /** Enter the scope of a `Rows` body binding `binder` (appended to `scopes`). */
+  readonly enterEach?: (binder: Node.Binder) => LoweringContext
   readonly rowPrefix?: ReadonlyArray<string>
+  /** Lexical stack of enclosing `Rows` binders, outermost to innermost. */
+  readonly scopes?: ReadonlyArray<Node.Binder>
   /**
    * Whether the caller's rewrite policy lets the lowering answer from a custom
    * operation's `total` claim (`RewritePolicy.applies`); absent, no claim is read.

@@ -12,7 +12,6 @@ import {
   q,
   type Sql,
   type SqlPiece,
-  type LoweringContext,
 } from './sqlPieces.js'
 import { falseIfNull } from './sqlBuilders.js'
 
@@ -59,8 +58,12 @@ export const foldRefusalIn = (root: Node.Node): Option.Option<LowerUnsupportedEr
 export const relatedRows = (
   rows: Node.Rows,
   rowPrefix: ReadonlyArray<string>,
+  scopes: ReadonlyArray<Node.Binder> = [],
 ): Result.Result<
-  Pick<Extract<SqlPiece, { readonly _tag: 'Rows' }>, 'fold' | 'relation' | 'of' | 'op'> & {
+  Pick<
+    Extract<SqlPiece, { readonly _tag: 'Rows' }>,
+    'fold' | 'relation' | 'of' | 'ofDepth' | 'op'
+  > & {
     readonly node: Node.Rows
   },
   LowerUnsupportedError
@@ -81,6 +84,29 @@ export const relatedRows = (
           rows,
         )
       }
+      if (Node.$is('Path')(of) && of.bound !== undefined) {
+        const idx = scopes.lastIndexOf(of.bound)
+        if (idx === -1) {
+          return unsupported(
+            `rows.${fold} over related rows of a row bound outside the enclosing scope`,
+            of,
+          )
+        }
+        if (of.segments.length > 0) {
+          return unsupported(
+            `rows.${fold} over related rows of "${Path.format(of.segments)}" under a related row`,
+            of,
+          )
+        }
+        return Result.succeed({
+          node: rows,
+          fold,
+          relation,
+          of: [],
+          ofDepth: scopes.length - 1 - idx,
+          ...(rows.op === undefined ? {} : { op: rows.op }),
+        })
+      }
       if (!Node.$is('Path')(of) || !Path.isPrefix(rowPrefix, of.segments)) {
         return unsupported(
           `rows.${fold} over related rows of a row that is not the one asked of`,
@@ -92,6 +118,7 @@ export const relatedRows = (
         fold,
         relation,
         of: of.segments.slice(rowPrefix.length),
+        ofDepth: 'root' as const,
         ...(rows.op === undefined ? {} : { op: rows.op }),
       })
     },
@@ -99,17 +126,6 @@ export const relatedRows = (
 }
 
 export type RelatedRows = Result.Result.Success<ReturnType<typeof relatedRows>>
-
-export const eachContext = (
-  ctx: LoweringContext,
-  lowerEach: NonNullable<LoweringContext['lowerEach']>,
-  binder: Node.Binder,
-): LoweringContext => ({
-  dialect: ctx.dialect,
-  observe: 'value',
-  lower: (node, observe = 'value') => lowerEach(binder, node, observe),
-  lowerCovered: (node, observe = 'value') => lowerEach(binder, node, observe, true),
-})
 
 export const numericFold = (fold: Node.RowsFold): boolean =>
   fold === 'sum' || fold === 'min' || fold === 'max'

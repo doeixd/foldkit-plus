@@ -21,7 +21,6 @@ import {
   sumFold,
 } from './ops/folds.js'
 import { isNullOp } from './ops/optOps.js'
-import { readsOfNode } from './ops/reads.js'
 import { getOp } from './ops/recGet.js'
 import { present } from './schemaAdmits.js'
 
@@ -373,30 +372,6 @@ type FoldParts<From> = {
   readonly op?: Node.ForeignOp | undefined
 }
 
-const bodyOver = <To, From>(
-  of: Node.Node,
-  relation: Relation<To, From>,
-  build: (each: Each<From>) => unknown,
-  name: string,
-  binder: Node.Binder,
-): Node.Node => {
-  const body = bodyOf(
-    Option.some(relation.from.ast),
-    build as (each: Each<unknown>) => unknown,
-    name,
-    binder,
-  )
-  const slice = Node.$is('Path')(of) ? of.segments[0] : undefined
-  const own = Option.getOrElse(readsOfNode(body), () => []).find(
-    s => slice !== undefined && s[0] === slice,
-  )
-  if (own !== undefined)
-    throw new Error(
-      `[metakit] ${name}: a body over ${relation.name} reads "${own.join('.')}", in the slice of the row it is asked of; SQL carries no second row`,
-    )
-  return body
-}
-
 const fieldOfNode = (
   target: Node.Node,
   field: string,
@@ -475,7 +450,8 @@ const related = <To, From, EL>(
   const relation = source,
     name = `Relation.${fold.id}`,
     binder = Node.binder()
-  const build = (fn: (each: Each<From>) => unknown) => bodyOver(row, relation, fn, name, binder)
+  const build = (fn: (each: Each<From>) => unknown) =>
+    bodyOf(Option.some(relation.from.ast), fn as (each: Each<unknown>) => unknown, name, binder)
   return Node.Rows({
     fold,
     over: Node.RowsOver.Related({

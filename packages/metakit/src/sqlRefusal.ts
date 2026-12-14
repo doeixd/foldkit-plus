@@ -14,13 +14,7 @@ import {
   refuseAbsorbed,
   sameKind,
 } from './sqlOperandKinds.js'
-import {
-  anyBodyRefusal,
-  eachContext,
-  numericFold,
-  quantifiedStatus,
-  relatedRows,
-} from './sqlRelatedRows.js'
+import { anyBodyRefusal, numericFold, quantifiedStatus, relatedRows } from './sqlRelatedRows.js'
 import {
   type Sql,
   type Lowered,
@@ -447,16 +441,16 @@ export const eachRefusal = (
 
 const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> => {
   if (
-    ctx.lowerEach === undefined ||
+    ctx.enterEach === undefined ||
     ctx.rowPrefix === undefined ||
     rows.fold.id === 'reduce' ||
     rows.fold.id === 'sum'
   ) {
     return Option.none()
   }
-  const related = relatedRows(rows, ctx.rowPrefix)
+  const related = relatedRows(rows, ctx.rowPrefix, ctx.scopes ?? [])
   if (Result.isFailure(related)) return Option.none()
-  const each = eachContext(ctx, ctx.lowerEach, rows.binder)
+  const each = ctx.enterEach(rows.binder)
   const where = Option.isNone(rows.where)
     ? Option.some([])
     : eachRefusal(rows.where.value, each, false)

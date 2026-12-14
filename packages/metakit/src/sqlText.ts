@@ -100,18 +100,24 @@ export const renderer = <D extends SqlDialect>(options: {
     ...(options.table === undefined ? [] : [options.table]),
     ...Array.from(relations.values(), related => related.table),
   ])
+  type AliasEntry = {
+    readonly alias: string
+    readonly column: ReturnType<typeof columnNames>
+  }
   const render = (
     sql: Sql,
-    related?: {
-      readonly alias: string
-      readonly column: ReturnType<typeof columnNames>
-    },
+    aliasStack: ReadonlyArray<AliasEntry> = [],
   ): Result.Result<string, LowerUnsupportedError> => {
     let text = ''
     for (const piece of sql) {
       const part = matchSqlPiece(piece, {
         Text: ({ text }) => Result.succeed(text),
-        Column: ({ segments }) => column(segments),
+        Column: ({ segments }) =>
+          Result.map(column(segments), col =>
+            aliasStack.length > 0 && options.table !== undefined
+              ? `${quoteIdent(options.table)}.${col}`
+              : col,
+          ),
         Value: ({ value, cast }) => {
           if (options.inline) return inlineLiteral(value)
           // cast: `bound` gives SQLite a number or text for every value `asParam` takes.
@@ -135,14 +141,16 @@ export const renderer = <D extends SqlDialect>(options: {
             options.dialect,
             op,
             args,
-            arg => render(arg, related),
+            arg => render(arg, aliasStack),
             parts => parts.join(''),
           ),
-        Each: ({ segments }) =>
-          related === undefined
+        Each: ({ segments, depth }) => {
+          const entry = aliasStack[aliasStack.length - 1 - depth]
+          return entry === undefined
             ? Result.fail(unsupportedError('a related row is read outside its rows'))
-            : Result.map(related.column(segments), col => `${quoteIdent(related.alias)}.${col}`),
-        Rows: piece => renderRows(piece, render),
+            : Result.map(entry.column(segments), col => `${quoteIdent(entry.alias)}.${col}`)
+        },
+        Rows: piece => renderRows(piece, aliasStack),
       })
       if (Result.isFailure(part)) return Result.fail(atPiece(part.failure, piece))
       text += part.success
@@ -151,13 +159,7 @@ export const renderer = <D extends SqlDialect>(options: {
   }
   const renderRows = (
     piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>,
-    render: (
-      sql: Sql,
-      related?: {
-        readonly alias: string
-        readonly column: ReturnType<typeof columnNames>
-      },
-    ) => Result.Result<string, LowerUnsupportedError>,
+    aliasStack: ReadonlyArray<AliasEntry>,
   ): Result.Result<string, LowerUnsupportedError> => {
     const outer = options.table
     if (piece.of.length > 0) {
@@ -170,9 +172,18 @@ export const renderer = <D extends SqlDialect>(options: {
         unsupportedError(`rows related through ${piece.relation} need the table they point at`),
       )
     }
+    let targetAlias: string
+    if (piece.ofDepth === 'root') {
+      targetAlias = outer
+    } else {
+      const parent = aliasStack[aliasStack.length - 1 - piece.ofDepth]
+      if (parent === undefined) {
+        return Result.fail(unsupportedError('a related row is read outside its rows'))
+      }
+      targetAlias = parent.alias
+    }
     return Result.flatMap(relationSql(relations, piece.relation), related => {
-      const selfRef = related.table === outer
-      const alias = selfRef ? freshAlias() : related.table
+      const alias = freshAlias()
       const fkCols = Array.isArray(related.foreignKey) ? related.foreignKey : [related.foreignKey]
       const pkCols =
         related.key === undefined
@@ -191,19 +202,20 @@ export const renderer = <D extends SqlDialect>(options: {
       const matches = fkCols
         .map(
           (fk, i) =>
-            `${quoteIdent(alias)}.${quoteIdent(fk)}${eqOp}${quoteIdent(outer)}.${quoteIdent(pkCols[i]!)}`,
+            `${quoteIdent(alias)}.${quoteIdent(fk)}${eqOp}${quoteIdent(targetAlias)}.${quoteIdent(pkCols[i]!)}`,
         )
         .join(' AND ')
+      const selfRef = related.table === outer
       let relColumn = selfRef ? column : relatedColumnNames.get(related.table)
       if (relColumn === undefined) {
         relColumn = columnNames(options.column)
         relatedColumnNames.set(related.table, relColumn)
       }
-      const relCtx = { alias, column: relColumn }
+      const nextStack: ReadonlyArray<AliasEntry> = [...aliasStack, { alias, column: relColumn }]
       const body = (part: Option.Option<Sql>) =>
         Option.match(part, {
           onNone: () => Result.succeed(Option.none<string>()),
-          onSome: each => Result.map(render(each, relCtx), Option.some),
+          onSome: each => Result.map(render(each, nextStack), Option.some),
         })
       // The aggregate (with its identity), then the value, then the filter: SQLite's `?` takes
       // parameters in left-to-right text order, matching `(SELECT CASE WHEN COUNT("v") = 0 THEN
@@ -220,7 +232,7 @@ export const renderer = <D extends SqlDialect>(options: {
           return unsupported('rows.reduce over related rows has no identity')
         }
         return Result.flatMap(literal(identity.value), idPieces =>
-          Result.flatMap(render(idPieces, relCtx), idSql =>
+          Result.flatMap(render(idPieces, nextStack), idSql =>
             Result.map(
               foreign.renderAggregate(
                 options.dialect,
@@ -241,9 +253,7 @@ export const renderer = <D extends SqlDialect>(options: {
               piece.fold,
               {
                 dialect: options.dialect,
-                from: selfRef
-                  ? `${quoteIdent(related.table)} AS ${quoteIdent(alias)}`
-                  : quoteIdent(related.table),
+                from: `${quoteIdent(related.table)} AS ${quoteIdent(alias)}`,
                 matches,
                 where,
                 value,

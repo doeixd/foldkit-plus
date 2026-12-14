@@ -53,13 +53,7 @@ import {
   refuseAbsorbed,
   type CheckedNode,
 } from './sqlOperandKinds.js'
-import {
-  relatedRows,
-  eachContext,
-  numericFold,
-  quantifiedStatus,
-  anyBodyRefusal,
-} from './sqlRelatedRows.js'
+import { relatedRows, numericFold, quantifiedStatus, anyBodyRefusal } from './sqlRelatedRows.js'
 import {
   combineChecks,
   guardOperands,
@@ -127,7 +121,7 @@ export const lowerNode = (
   },
 ): Lowered => {
   const term = fronted(node)
-  const result = lowerExpression(term, options, Option.none())
+  const result = lowerExpression(term, options, [])
   return Result.isFailure(result) ? Result.fail(atNode(result.failure, node, term)) : result
 }
 
@@ -165,7 +159,7 @@ export const lowerRefusal = (
   operator: string,
 ): Lowered =>
   Result.map(
-    knownRefusal(operator, fronted(node), lowering(options, Option.none()).contextAt('value')),
+    knownRefusal(operator, fronted(node), lowering(options, []).contextAt('value')),
     combineChecks,
   )
 
@@ -177,10 +171,10 @@ export const lowerKept = (
 ): Result.Result<{ readonly value: Sql; readonly refused: Sql }, LowerUnsupportedError> => {
   const term = fronted(node)
   return Result.flatMap(lowerRefusal(term, options, operator), refused =>
-    Result.map(
-      lowering(options, Option.none()).lowerAt(term, 'value', refused.length > 0),
-      value => ({ value, refused }),
-    ),
+    Result.map(lowering(options, []).lowerAt(term, 'value', refused.length > 0), value => ({
+      value,
+      refused,
+    })),
   )
 }
 
@@ -412,11 +406,11 @@ const lowerMatch = (
 const lowerExpression = (
   node: Node.Node,
   options: Parameters<typeof lowerNode>[1],
-  body: Option.Option<Node.Binder>,
+  scopes: ReadonlyArray<Node.Binder>,
   coveredBody?: boolean,
-): Lowered => lowering(options, body).lowerAt(node, options.observe ?? 'truth', coveredBody)
+): Lowered => lowering(options, scopes).lowerAt(node, options.observe ?? 'truth', coveredBody)
 
-const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) => {
+const lowering = (options: LoweringOptions, scopes: ReadonlyArray<Node.Binder>) => {
   const contextAt = (observe: SqlObserve, covered?: boolean): LoweringContext => ({
     dialect: options.dialect,
     observe,
@@ -424,15 +418,10 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
     ...(options.check === true ? { check: true } : {}),
     ...(options.total === undefined ? {} : { total: options.total }),
     rowPrefix: options.rowPrefix.segments,
+    scopes,
     lower: (child, childObserve = 'value') => lowerAt(child, childObserve, covered),
     lowerCovered: (child, childObserve = 'value') => lowerAt(child, childObserve, true),
-    lowerEach: (binder, child, childObserve, childCovered) =>
-      lowerExpression(
-        child,
-        { ...options, observe: childObserve },
-        Option.some(binder),
-        childCovered,
-      ),
+    enterEach: binder => lowering(options, [...scopes, binder]).contextAt('value'),
   })
   const lowerAt = (current: Node.Node, observe: SqlObserve, covered?: boolean): Lowered => {
     const ctx = contextAt(observe, covered)
@@ -441,7 +430,8 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
       Path: read => {
         const { segments, bound, ast } = read
         if (bound !== undefined) {
-          if (!Option.exists(body, binder => binder === bound)) {
+          const idx = scopes.lastIndexOf(bound)
+          if (idx === -1) {
             return unsupported('a read of an element bound outside the body being lowered', current)
           }
           if (segments.length === 0) {
@@ -454,14 +444,9 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
           }
           return Option.exists(ast, holdsStruct)
             ? unsupported(structRead(segments), current)
-            : Result.succeed(sourced(eachPiece(segments), current))
+            : Result.succeed(sourced(eachPiece(segments, scopes.length - 1 - idx), current))
         }
         const rowPrefix = options.rowPrefix.segments
-        if (Option.isSome(body) && Path.isPrefix(rowPrefix, segments)) {
-          return unsupported(
-            `a body over related rows reads the row it is asked of ("${Path.format(segments)}")`,
-          )
-        }
         if (!Path.isPrefix(rowPrefix, segments)) {
           return unsupported(
             `unbound path "${Path.format(segments)}" outside row prefix "${Path.format(rowPrefix)}"`,
@@ -564,10 +549,7 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
         )
       },
       Opaque: ({ name }) => unsupported(`cannot lower opaque term "${name}" to SQL`, current),
-      Rows: rows =>
-        Option.isSome(body)
-          ? unsupported('nested rows are not lowered to SQL', current)
-          : lowerRows(rows, ctx),
+      Rows: rows => lowerRows(rows, ctx),
     })
     return Result.isFailure(result) ? Result.fail(atNode(result.failure, current)) : result
   }
@@ -576,10 +558,10 @@ const lowering = (options: LoweringOptions, body: Option.Option<Node.Binder>) =>
 
 /** Lower a related fold, keeping the refusal test in the scope of its related rows. */
 const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
-  const { lowerEach, rowPrefix } = ctx
-  if (lowerEach === undefined || rowPrefix === undefined)
+  const { enterEach, rowPrefix, scopes } = ctx
+  if (enterEach === undefined || rowPrefix === undefined)
     return unsupported('missing related row scope', rows)
-  const result = relatedRows(rows, rowPrefix)
+  const result = relatedRows(rows, rowPrefix, scopes ?? [])
   if (Result.isFailure(result)) return Result.fail(result.failure)
   const related = result.success
   // Evaluation adds fractions in the order it holds the rows, and the total depends on it
@@ -630,7 +612,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   if (Result.isFailure(checkedWhereResult)) return Result.fail(checkedWhereResult.failure)
   const checkedWhere = checkedWhereResult.success
   const quantified = related.fold === 'any' || related.fold === 'every'
-  const each = eachContext(ctx, lowerEach, rows.binder)
+  const each = enterEach(rows.binder)
   const bodyCheck = (part: Option.Option<Node.Node>, numeric = false): Lowered => {
     if (Option.isNone(part)) return Result.succeed([])
     const check = eachRefusal(part.value, each, numeric)
@@ -657,16 +639,18 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   ) =>
     Option.match(part, {
       onNone: () => Result.succeed(Option.none<Sql>()),
-      onSome: each =>
-        Result.map(
-          lowerEach(rows.binder, each, observe, allowCovered && (ctx.covered || check.length > 0)),
+      onSome: partNode => {
+        const isCovered = allowCovered && (ctx.covered || check.length > 0)
+        return Result.map(
+          isCovered ? each.lowerCovered!(partNode, observe) : each.lower(partNode, observe),
           sql =>
             Option.some(
               observe === 'truth' || numericFold(rows.fold.id)
-                ? typedArm(ctx.dialect, each, sql)
+                ? typedArm(ctx.dialect, partNode, sql)
                 : sql,
             ),
-        ),
+        )
+      },
     })
   const where = lowerPart(
     whereNode,

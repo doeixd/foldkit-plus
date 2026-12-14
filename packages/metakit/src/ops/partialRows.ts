@@ -55,6 +55,21 @@ const isAtomic = (value: unknown): boolean => {
   return !isHeldList(value) && !(value instanceof Set) && !isPlainObject(value)
 }
 
+/** Walk `segments` starting from the row bound to `bound` in `env`. */
+const lookupBound = (
+  env: unknown,
+  bound: Node.Binder,
+  segments: ReadonlyArray<string>,
+): Option.Option<unknown> => {
+  if (!isRecord(env) || !Object.hasOwn(env, bound.slot)) return Option.none()
+  let current: unknown = env[bound.slot]
+  for (const segment of segments) {
+    if (!isRecord(current) || !Object.hasOwn(current, segment)) return Option.none()
+    current = current[segment]
+  }
+  return Option.some(current)
+}
+
 /** `env` without the element `binder` holds, which inside the fold's own body is that body's element. */
 const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
   if (env === null || typeof env !== 'object' || !Object.hasOwn(env, binder.slot)) return env
@@ -141,17 +156,20 @@ export const partialRows = <T>(
         List: () =>
           Option.map(knownRows, list => Elements.Held({ elements: list.toArray(), whole: false })),
         // The row may be known only in part: its related rows can be held all the same.
-        // `lookup` reads the environment, so a row that is a fold's element is left to `source`.
-        Related: related =>
-          Node.$is('Path')(related.of) && related.of.bound === undefined
-            ? Option.flatMap(lookup(related.of.segments), row =>
-                isRecord(row)
-                  ? Option.map(readRelatedSlot(row, related), slot =>
-                      elementsOf(rows, { [relatedSlotKey(related)]: slot }, true),
-                    )
-                  : Option.none(),
-              )
-            : Option.none(),
+        Related: related => {
+          if (!Node.$is('Path')(related.of)) return Option.none()
+          const target =
+            related.of.bound === undefined
+              ? lookup(related.of.segments)
+              : lookupBound(partialEnv, related.of.bound, related.of.segments)
+          return Option.flatMap(target, row =>
+            isRecord(row)
+              ? Option.map(readRelatedSlot(row, related), slot =>
+                  elementsOf(rows, { [relatedSlotKey(related)]: slot }, true),
+                )
+              : Option.none(),
+          )
+        },
       })
   if (Option.isNone(held)) return kept()
   // Narrowed, not matched: `$match` over a reader's own type does not unify to it.

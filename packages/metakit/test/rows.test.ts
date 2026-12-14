@@ -488,9 +488,11 @@ describe('rows related to a row', () => {
     )
   })
 
-  it('refuses a body that reads the row it is asked of', () => {
-    expect(() => Relation.any(row, Lines, each => Eq.is(each.id, row.id))).toThrow(
-      'in the slice of the row it is asked of',
-    )
+  it('allows a body that reads the row it is asked of', () => {
+    const expr = Relation.any(row, Lines, each => Eq.is(each.id, row.id))
+    const owner = Relation.withRows({ id: 'a' }, Lines, [
+      { id: 'a', ownerId: 'a', open: true, amount: 1 },
+    ])
+    expect(Expr.evaluate(expr, { row: owner, input: { least: 0 } })).toBe(true)
   })
 })
