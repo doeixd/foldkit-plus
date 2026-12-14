@@ -148,8 +148,9 @@ export interface Owner {
  * A step's `State` and `Written` stages, made where the transition was
  * assembled (`writtenStage.ts`): `copy` reads the state a step is given once,
  * into the copy every later stage reads; `check` checks the state a step's
- * `writes` leave from `before` and gives the copy it checked, which is the
- * step's next state. Each makes copies of its own: an opaque term run
+ * `writes` leave from `before` (the copy `copy` made of `given`) and gives
+ * the copy it checked, which is the step's next state, or `given` itself
+ * where no write changed `before` and `given` may be trusted. Each makes copies of its own: an opaque term run
  * between them may change a part of the first copy in place, which the
  * second reads again. `under` is the same stages for a transition lifted to
  * `path`.
@@ -160,6 +161,7 @@ export interface WrittenStage {
     before: unknown,
     candidate: unknown,
     writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>,
+    given?: unknown,
   ) => Result.Result<unknown, Refused>
   readonly under: (path: ReadonlyArray<string>) => WrittenStage
 }

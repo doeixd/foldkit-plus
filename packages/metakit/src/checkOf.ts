@@ -4,9 +4,15 @@
  * `admits`. A part the vocabulary cannot state keeps the test `Schema.is`
  * makes of it, held as `Check.Tested`, so the step imports no Schema either way.
  */
-import { Option, Schema, SchemaAST } from 'effect'
+import { Exit, Option, Schema, SchemaAST, SchemaParser } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { isKeyedCheckId, keyedListOf, SET_ANNOTATION_KEY, setListOf } from './pathSchema.js'
+import {
+  isKeyedCheckId,
+  keyedListOf,
+  ownValue,
+  SET_ANNOTATION_KEY,
+  setListOf,
+} from './pathSchema.js'
 import { flatChecks } from './flatChecks.js'
 import {
   NumericCheck,
@@ -18,6 +24,10 @@ import {
 import { Check, Rule } from './valueCheck.js'
 
 type Kind = 'number' | 'text' | 'list'
+
+/** The `id` of a check's own `representation` annotation, read by own keys only. */
+const representationId = (check: SchemaAST.Check<unknown>): unknown =>
+  ownValue(ownValue(check.annotations, 'representation'), 'id')
 
 /** The rules one identified check states for a value of `kind`; none where it has no identity this vocabulary reads. */
 const rulesOfCheck = (
@@ -43,7 +53,7 @@ const rulesOfCheck = (
       }),
     )
   }
-  if (kind === 'text' && check.annotations?.representation?.id === WELL_FORMED_ID) {
+  if (kind === 'text' && representationId(check) === WELL_FORMED_ID) {
     // Unicode mode treats a valid surrogate pair as one code point.
     return Option.some([Rule.Pattern({ source: String.raw`^[^\uD800-\uDFFF]*$`, flags: 'u' })])
   }
@@ -70,7 +80,18 @@ const rulesOf = (
     rules.flat(),
   )
 
-const tested = (ast: SchemaAST.AST): Check => Check.Tested({ test: Schema.is(Schema.make(ast)) })
+/** Effect's default parse options with no prototype, so no key on `Object.prototype` is read as one. */
+const parseOptions: SchemaAST.ParseOptions = Object.freeze(Object.create(null)) // at load
+
+/** A check with no plain form: Effect's type-side parse of the value, as `Schema.is` asks, with `parseOptions`. */
+const tested = (ast: SchemaAST.AST): Check => {
+  // cast: a type side asks no service; one that does fails its parse, which refuses the value
+  const parse = SchemaParser.decodeUnknownExit(
+    Schema.make(ast) as Schema.ConstraintDecoder<unknown, never>,
+    parseOptions,
+  )
+  return Check.Tested({ test: value => Exit.isSuccess(parse(value)) })
+}
 
 const unchecked = (ast: SchemaAST.AST, check: () => Check): Check =>
   flatChecks(ast.checks).length === 0 ? check() : tested(ast)
@@ -92,9 +113,7 @@ const readList = (
   keyed: Option.Option<{ readonly field: string; readonly selected: boolean }>,
 ): Check => {
   if (ast.rest.some(SchemaAST.isOptional)) return tested(ast)
-  const checks = flatChecks(ast.checks).filter(
-    check => !isKeyedCheckId(check.annotations?.representation?.id),
-  )
+  const checks = flatChecks(ast.checks).filter(check => !isKeyedCheckId(representationId(check)))
   return Option.match(rulesOf(checks, 'list'), {
     onNone: () => tested(ast),
     onSome: rules =>
@@ -119,7 +138,8 @@ const readNew = (ast: SchemaAST.AST): Check => {
     const keyed = keyedListOf(ast)
     if (Option.isSome(keyed)) return readList(keyed.value.list, keyed)
     // Asked only of a `Sets.of` declaration: `setListOf` refuses a raw `Schema.ReadonlySet`, which stays a test.
-    const set = ast.annotations?.[SET_ANNOTATION_KEY] === undefined ? Option.none() : setListOf(ast)
+    const set =
+      ownValue(ast.annotations, SET_ANNOTATION_KEY) === undefined ? Option.none() : setListOf(ast)
     if (Option.isSome(set)) {
       // Effect's parse of a `Schema.ReadonlySet` takes a `Set` whose elements parse as the element's list.
       const element = set.value.element

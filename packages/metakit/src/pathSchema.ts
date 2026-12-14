@@ -13,6 +13,7 @@ import type { WriteHolds } from './writeHolds.js'
 import {
   KEYED_ANNOTATION_KEY,
   keyedListOf,
+  ownValue,
   setInfoOf,
   type SetListInfo,
 } from './pathSchemaLists.js'
@@ -21,6 +22,7 @@ export {
   isKeyedCheckId,
   KEYED_ANNOTATION_KEY,
   keyedListOf,
+  ownValue,
   SET_ANNOTATION_KEY,
   type SetListInfo,
   setListOf,
@@ -259,7 +261,7 @@ export const findHoldPlanOf = (
   apply(setAdd, seen, [ast])
   if (SchemaAST.isSuspend(ast)) return findHoldPlanOf(ast.thunk(), seen)
   if (SchemaAST.isDeclaration(ast)) {
-    const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
+    const keyed: unknown = ownValue(ast.annotations, KEYED_ANNOTATION_KEY)
     if (typeof keyed === 'object' && keyed !== null && hasOwn(keyed, 'holdPlanOf')) {
       // cast: `Arr.keyed` stores its hold-plan resolver under this key
       const resolver = (keyed as { readonly holdPlanOf?: unknown }).holdPlanOf

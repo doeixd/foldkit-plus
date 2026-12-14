@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: '        const checked = transition.keeps.written.value.check(read, nextState, transition.writes)\n',
+        find: '        const checked = transition.keeps.written.value.check(\n          read,\n          nextState,\n          transition.writes,\n          state,\n        )\n',
         replace: '        const checked = Result.succeed(nextState)\n',
       },
     ],

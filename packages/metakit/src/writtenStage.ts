@@ -72,10 +72,10 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
     }
     return Result.succeed(next)
   },
-  check: (before, candidate, writes) => {
+  check: (before, candidate, writes, given = before) => {
     // A step whose writes changed nothing makes no state: it hands back the one it was given,
     // checked again where a part a copy made may have changed in place since.
-    if (same(candidate, before) && standsAsGiven(candidate)) return Result.succeed(candidate)
+    if (same(candidate, before) && standsAsGiven(given)) return Result.succeed(given)
     const state = copying()
     let next = candidate
     for (let each = 0; each < owed.length; each++) {

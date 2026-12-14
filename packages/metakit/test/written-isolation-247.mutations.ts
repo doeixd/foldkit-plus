@@ -46,9 +46,9 @@ export default [
   ),
   one(
     'M-1: a step that changes nothing hands back the copy, not the state it was given',
-    'transitionStep.ts',
-    '          nextState = state\n          break',
-    '          nextState = read\n          break',
+    'writtenStage.ts',
+    '    if (same(candidate, before) && standsAsGiven(given)) return Result.succeed(given)',
+    '    if (same(candidate, before) && standsAsGiven(given)) return Result.succeed(candidate)',
   ),
   one(
     'M-1: a compiled step that changes nothing hands back the copy',
@@ -69,6 +69,18 @@ export default [
     '  if (SchemaAST.isAST(value)) return true',
   ),
   one('H-3: a filter is not frozen', 'schemaFreeze.ts', '  SchemaAST.Filter.prototype,\n', ''),
+  one(
+    "L-1: a declaration's representation read through the prototype chain",
+    'pathSchemaLists.ts',
+    "  const id = ownValue(ownValue(ann, 'representation'), 'id')",
+    '  const id = (ann?.representation as { readonly id?: unknown } | undefined)?.id',
+  ),
+  one(
+    "L-1: a check with no plain form parses with Effect's default options",
+    'checkOf.ts',
+    '  return Check.Tested({ test: value => Exit.isSuccess(parse(value)) })',
+    '  void parse\n  return Check.Tested({ test: Schema.is(Schema.make(ast)) })',
+  ),
   one(
     "H-3: a suspended node's body is not reached",
     'schemaFreeze.ts',

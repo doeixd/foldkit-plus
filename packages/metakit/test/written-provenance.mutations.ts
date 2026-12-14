@@ -15,7 +15,7 @@ export default [
     edits: [
       {
         file: '../src/writtenStage.ts',
-        find: 'if (same(candidate, before) && standsAsGiven(candidate))',
+        find: 'if (same(candidate, before) && standsAsGiven(given))',
         replace: 'if (false)',
       },
     ],

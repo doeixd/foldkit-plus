@@ -11,7 +11,6 @@ import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
 import type { Evaluate, Node } from './nodeTree.js'
 import { format, isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
 import { add, append, concat, isArray, isInteger, put, same, scratch, sliced } from './platform.js'
-import { standsAsGiven } from './stateCopy.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import type {
   Transition,
@@ -264,15 +263,15 @@ const stages = <State, Input, Emit, Supplied>(
         break
       }
       case 'Written': {
-        // The stage hands back a state no write changed, checked again where a part of it may have changed in place.
+        // The stage hands back the state given where no write changed its copy, checked again
+        // where a part of it may have changed in place.
         if (Option.isNone(transition.keeps.written)) break
-        // No write changed the copy: the state given is handed back, as the stage hands back one
-        // it may trust (`standsAsGiven`), so a step that changes nothing gives what it was given.
-        if (same(nextState, read) && standsAsGiven(state)) {
-          nextState = state
-          break
-        }
-        const checked = transition.keeps.written.value.check(read, nextState, transition.writes)
+        const checked = transition.keeps.written.value.check(
+          read,
+          nextState,
+          transition.writes,
+          state,
+        )
         if (Result.isFailure(checked)) return Result.fail(checked.failure)
         // cast: the copy the checks made of the next state, which they found a value of its Schema
         nextState = checked.success as State

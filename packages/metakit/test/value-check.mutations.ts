@@ -95,8 +95,8 @@ export default [
   edit(
     'what the vocabulary cannot state admits everything',
     reader,
-    'const tested = (ast: SchemaAST.AST): Check => Check.Tested({ test: Schema.is(Schema.make(ast)) })',
-    'const tested = (_ast: SchemaAST.AST): Check => Check.Anything()',
+    '  return Check.Tested({ test: value => Exit.isSuccess(parse(value)) })',
+    '  void parse\n  return Check.Anything()',
   ),
   edit(
     'a filter with no identity is dropped',

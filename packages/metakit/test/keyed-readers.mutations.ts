@@ -75,7 +75,7 @@ export default [
     edits: [
       {
         file: src('checkOf.ts'),
-        find: 'check => !isKeyedCheckId(check.annotations?.representation?.id)',
+        find: 'check => !isKeyedCheckId(representationId(check))',
         replace: 'check => true',
       },
     ],

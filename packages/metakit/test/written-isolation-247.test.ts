@@ -14,7 +14,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import { checkOf } from '../src/checkOf.js'
 import { written } from '../src/loweredWritten.js'
 import { frozen } from '../src/schemaFreeze.js'
-import { portableCheck, type PortableCheck } from '../src/valueCheck.js'
+import { admits as admitsCheck, portableCheck, type PortableCheck } from '../src/valueCheck.js'
 import { checkerOf } from '../src/wholeCheck.js'
 
 const Int = Schema.Int
@@ -517,6 +517,47 @@ describe('H-3: a Schema MetaKit takes is frozen', () => {
     frozen(taken)
     expect(Object.isFrozen(taken.ast)).toBe(true)
     expect(answers(taken)).toEqual(open)
+  })
+})
+
+describe('L-1: a key Object.prototype holds is read as no annotation and no parse option', () => {
+  /** Runs `body` with `Object.prototype[key]` defined as `value`, removed after. */
+  const inherited = <A>(key: string, value: unknown, body: () => A): A => {
+    Object.defineProperty(Object.prototype, key, { value, configurable: true, writable: true })
+    try {
+      return body()
+    } finally {
+      Reflect.deleteProperty(Object.prototype, key)
+    }
+  }
+
+  it("a declaration's representation: a declared Date is not taken for Effect's ReadonlySet", () => {
+    const made = inherited('representation', { id: 'effect/schema/ReadonlySet' }, () =>
+      given(() => {
+        // A declaration whose annotations hold no representation of their own.
+        const When = Schema.declare((u): u is Date => u instanceof Date).annotate({
+          title: 'when',
+        })
+        const State = Schema.Struct({ at: When, n: Int })
+        const SetN = Transition.make({
+          state: State,
+          input: Schema.Struct({ n: Int }),
+          apply: ({ state, input }) => [Transition.set(state.n, input.n)],
+        })
+        return Transition.step(SetN, { at: new Date(0), n: 0 }, { n: 1 })
+      }),
+    )
+    expect(made.verdict).toBe('admitted')
+  })
+
+  it('disableChecks: a check with no plain form still runs its filter', () => {
+    const Positive = Schema.Number.check(
+      Schema.makeFilter((n: number) => (n > 0 ? undefined : 'not positive')),
+    )
+    const check = checkOf(Positive)
+    expect(
+      inherited('disableChecks', true, () => [admitsCheck(check, -1), admitsCheck(check, 1)]),
+    ).toEqual([false, true])
   })
 })
 

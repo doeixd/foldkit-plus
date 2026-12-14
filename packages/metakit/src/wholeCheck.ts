@@ -53,7 +53,7 @@ import {
   thrownText,
 } from './platform.js'
 import { frozen } from './schemaFreeze.js'
-import { copying, isPlainArray, isStop, Stop } from './stateCopy.js'
+import { copying, isPlainArray, isStop, priorAt, Stop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
@@ -398,7 +398,7 @@ export const unwalkable = (ast: SchemaAST.AST): Option.Option<string> => {
       const fields = classFields(node)
       if (Option.isSome(fields)) return visit(fields.value)
       if (node.typeParameters.length === 0) return Option.none()
-      const name = node.annotations?.identifier
+      const name = priorAt(node.annotations, 'identifier')
       return Option.some(
         `holds a declaration${typeof name === 'string' ? ` (${name})` : ''} whose parameters the whole check cannot walk`,
       )

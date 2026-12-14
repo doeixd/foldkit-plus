@@ -16,6 +16,14 @@ const create = Object.create // at load
 const protoOf = Object.getPrototypeOf // at load
 const assign = Object.assign // at load
 const WeakMapOf = WeakMap // at load
+const descriptorOf = Object.getOwnPropertyDescriptor // at load
+
+/** What `from` holds at its own data property `key` (a Schema's annotation), never read through its prototype; undefined otherwise. */
+export const ownValue = (from: unknown, key: PropertyKey): unknown => {
+  if (typeof from !== 'object' || from === null) return undefined
+  const descriptor = descriptorOf(from, key)
+  return descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
+}
 const weakGet = WeakMap.prototype.get // at load
 const weakSet = WeakMap.prototype.set // at load
 
@@ -61,7 +69,7 @@ export const keyedListOf = (
   readonly selected: boolean
 }> => {
   if (!SchemaAST.isDeclaration(ast)) return Option.none()
-  const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
+  const keyed: unknown = ownValue(ast.annotations, KEYED_ANNOTATION_KEY)
   if (
     typeof keyed !== 'object' ||
     keyed === null ||
@@ -95,9 +103,10 @@ export interface SetListInfo extends HeldSetAccess {
 export const setInfoOf = (ast: SchemaAST.AST): SetListInfo | undefined => {
   if (!SchemaAST.isDeclaration(ast)) return undefined
   const ann = ast.annotations
-  const set = ann?.[SET_ANNOTATION_KEY] as SetListInfo | undefined
+  // cast: `Sets.of` stores its set's reading under this key
+  const set = ownValue(ann, SET_ANNOTATION_KEY) as SetListInfo | undefined
   if (set !== undefined) return set
-  const id = (ann?.representation as { readonly id?: unknown } | undefined)?.id
+  const id = ownValue(ownValue(ann, 'representation'), 'id')
   if (id === 'effect/schema/ReadonlySet' || id === 'effect/schema/HashSet') {
     throw new Error(
       `[metakit] Schema.${id === 'effect/schema/ReadonlySet' ? 'ReadonlySet' : 'HashSet'}: use Sets.of`,
