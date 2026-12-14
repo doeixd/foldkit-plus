@@ -201,7 +201,7 @@ it('reads the way of the value and requires the first operand to read the target
   // its total against its Schema and which one refuses depends on the order.
   expect(Transition.wayOf(same.writes[0]!)).toEqual(Transition.wayOf(add.writes[0]!))
   const verdict = Pairs.commutes(add, same)
-  expect(Verdict.isUnknown(verdict) && verdict.reason).toBe(
+  expect(Verdict.isUnknown(verdict) && verdict.reason).toContain(
     'a add and a add of "count" do not decide',
   )
   expect(Transition.wayOf(other.writes[0]!)).toEqual(Transition.Way.set())

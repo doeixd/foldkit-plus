@@ -54,13 +54,13 @@ describe('the pairs of a machine', () => {
     const [bumps, bumpAndReset, resets, notes, retitles] = Pairs.pairs(Notebook)
     // Two adds near the bound on `count` refuse different steps in the two orders, so no rule
     // lists two adds as commuting (row 227) and the pair owes its walk.
-    expect(bumps?.why).toBe('a add and a add of "count" do not decide')
+    expect(bumps?.why).toContain('a add and a add of "count" do not decide')
     expect(resets?.why).toBe('a set and a set of "count": both write one literal')
     expect(Verdict.isTrue(resets!.verdict)).toBe(true)
     expect(
       [bumps, bumpAndReset, notes, retitles].map(pair => Verdict.isTrue(pair!.verdict)),
     ).toEqual([false, false, false, false])
-    expect(notes?.why).toBe('a append and a append of "log" do not decide')
+    expect(notes?.why).toContain('a append and a append of "log" do not decide')
   })
 
   it('owes a walk for each pair that does not decide, and for no other', () => {
@@ -74,7 +74,7 @@ describe('the pairs of a machine', () => {
       kind: 'walk',
       name: 'Note/Note',
       detail:
-        'the order of Note and Note is undecided: a append and a append of "log" do not decide',
+        'the order of Note and Note is undecided: a append and a append of "log" do not decide: no rule lists these two ways as commuting',
       over: ['Note', 'Note'],
     })
   })

@@ -25,11 +25,11 @@ import { differences, show, type Outcome } from './pairsOutcome.js'
 import { settleWalk } from './pairsWalk.js'
 import * as Path from './path.js'
 import { isPlainObject } from './plain.js'
-import { writeProperties, type CommuteCondition } from './properties.js'
+import { writeProperties } from './properties.js'
 import * as Temporal from './temporal.js'
 import type { PairName } from './temporalObligations.js'
 import type * as Transition from './transition.js'
-import { commutes } from './transitionCommutes.js'
+import { commuteConditions, commutes } from './transitionCommutes.js'
 import { wayOf } from './transitionWay.js'
 import * as Verdict from './verdict.js'
 
@@ -47,17 +47,6 @@ export interface Pair<Tag extends string = string> {
   readonly why: string
 }
 
-const conditions: { readonly [Condition in CommuteCondition]: string } = {
-  always: 'the two ways always commute',
-  'one-kind': 'both write values of one kind',
-  'same-literal': 'both write one literal',
-  'different-literals': 'the two literals differ',
-  'same-operation': 'both combine with one commutative and associative operation',
-  'disjoint-fields': 'they set different fields and neither reads a field the other sets',
-  steady: 'no element can refuse either',
-  'reads-no-set-field': 'the removal reads no field the patch sets',
-}
-
 const ofWay = (tag: string): string => (/^[aeiou]/.test(tag) ? `an ${tag}` : `a ${tag}`)
 
 /** The rule behind a `True` pair: each pair of writes that meet, the way of each and the condition that held. */
@@ -69,7 +58,7 @@ const ruleOf = (first: AnyTransition, second: AnyTransition): string => {
       .map(b => {
         const right = wayOf(b)._tag
         const condition = writeProperties[left].commutes[right] ?? 'always'
-        return `${ofWay(left)} and ${ofWay(right)} of "${Path.format(a.target)}": ${conditions[condition]}`
+        return `${ofWay(left)} and ${ofWay(right)} of "${Path.format(a.target)}": ${commuteConditions[condition]}`
       })
   })
   return rules.length === 0 ? 'neither reads what the other writes' : rules.join('; ')
