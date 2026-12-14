@@ -151,6 +151,7 @@ const guardRefusalOf = (why: Transition.Why) =>
     Unreadable: () => undefined,
     Unavailable: () => undefined,
     Unobservable: () => undefined,
+    PlatformChanged: () => undefined,
   })
 
 const evalRefusalOf = (why: Transition.Why) =>
@@ -166,6 +167,7 @@ const evalRefusalOf = (why: Transition.Why) =>
     Unreadable: () => undefined,
     Unavailable: () => undefined,
     Unobservable: () => undefined,
+    PlatformChanged: () => undefined,
   })
 
 const startState = box({ id: 'a', meta: { count: 2 } }, { id: 'b', meta: { count: 0 } })

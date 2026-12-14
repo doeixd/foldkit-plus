@@ -41,6 +41,7 @@ import {
   type SelectorShape,
   type StructuredKey,
 } from './keySelection.js'
+import { keyRowOf } from './keyRow.js'
 import { madeByKeyBy } from './loweredTable.js'
 import type { KeyTypeCheck } from './keyTypes.js'
 import * as Node from './node.js'
@@ -77,15 +78,7 @@ export const by = <Each, const Chosen extends Selection>(
       // cast: only field references of this row are in the set.
       return value as (typeof entries)[number][1]
     }
-    const readField = (row: unknown, field: string): unknown =>
-      typeof row === 'object' && row !== null && Object.hasOwn(row, field)
-        ? Reflect.get(row, field)
-        : undefined
-    const make = (
-      shape: SelectorShape,
-      keySchema: KeySchema,
-      read: StructuredKey['read'],
-    ): StructuredKey => {
+    const make = (shape: SelectorShape, keySchema: KeySchema): StructuredKey => {
       const names =
         'field' in shape
           ? [shape.field]
@@ -101,29 +94,31 @@ export const by = <Each, const Chosen extends Selection>(
       const write = textEncoder(admittedKey)
       const readText = textDecoder(admittedKey)
       const id = JSON.stringify(shape)
-      const encode = (value: unknown): string | undefined => {
+      // Whether the key's Schema admits `value`; its text is written by `keyRowOf`.
+      const admits = (value: unknown): boolean => {
         try {
-          return write(value)
+          write(value)
+          return true
         } catch (error) {
           if (!(error instanceof InvalidKey)) throw error
-          return undefined
+          return false
         }
       }
+      const { read, rowKey, unchanged, encode } = keyRowOf(
+        shape,
+        names,
+        admits,
+        key =>
+          Node.refusedForEquality('keyed', key) ??
+          Node.illTyped('keyed', 'a key admitted by Key.by', key),
+      )
       const structured: StructuredKey = {
         id,
         shape,
         fields: names,
         read,
-        rowKey: row => {
-          const key = read(row)
-          const encoded = encode(key)
-          if (encoded !== undefined) return encoded
-          const refused = Node.refusedForEquality('keyed', key)
-          if (refused !== undefined) return refused
-          return Node.illTyped('keyed', 'a key admitted by Key.by', key)
-        },
-        unchanged: (before, after) =>
-          names.every(field => Object.is(readField(before, field), readField(after, field))),
+        rowKey,
+        unchanged,
         term: field => termOf(shape, field),
         parts: value => partsOf(shape, value),
         pin: (test, bound, cannotRefuse) => {
@@ -152,16 +147,14 @@ export const by = <Each, const Chosen extends Selection>(
       if (!SchemaAST.isArrays(schema.ast) && !SchemaAST.isObjects(schema.ast)) {
         throw new Error('[metakit] Key.by: use a direct selector for a scalar key')
       }
-      return make({ field }, schema, row => readField(row, field))
+      return make({ field }, schema)
     }
     if (Array.isArray(chosen)) {
       const parts = Array.from(chosen, part)
       const tuple = parts.map(({ field }) => field)
       if (tuple.length === 0)
         throw new Error('[metakit] Key.by: the tuple must select at least one field')
-      return make({ tuple }, Schema.Tuple(parts.map(({ schema }) => schema)), row =>
-        tuple.map(field => readField(row, field)),
-      )
+      return make({ tuple }, Schema.Tuple(parts.map(({ schema }) => schema)))
     }
     if (chosen === null || typeof chosen !== 'object') part(chosen)
     const parts = Object.entries(chosen).map(([name, path]) => [name, part(path)] as const)
@@ -171,7 +164,6 @@ export const by = <Each, const Chosen extends Selection>(
     return make(
       { struct },
       Schema.Struct(Object.fromEntries(parts.map(([name, { schema }]) => [name, schema]))),
-      row => Object.fromEntries(struct.map(([name, field]) => [name, readField(row, field)])),
     )
   },
 })

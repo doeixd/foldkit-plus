@@ -49,7 +49,8 @@ import {
   setProto,
   some,
 } from './platform.js'
-import { copying, type Copying, isPlainArray, isStop, Stop } from './stateCopy.js'
+import { watchEnd, watchStart } from './platformWatch.js'
+import { copying, isPlainArray, isStop, Stop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
@@ -61,6 +62,8 @@ export type WholeFailure = Data.TaggedEnum<{
   /** The value holds, at `at`, `kind`: a value no copy can rebuild, which a state never holds. */
   Unreadable: { readonly at: ReadonlyArray<Segment>; readonly kind: string }
   Unavailable: {}
+  /** The built-in `name` was replaced while the check ran. */
+  PlatformChanged: { readonly name: string }
 }>
 
 export const WholeFailure = /* @__PURE__ */ Data.taggedEnum<WholeFailure>()
@@ -87,6 +90,7 @@ const below = (segment: Segment, outcome: Outcome): Outcome =>
         Unreadable: ({ at, kind }) =>
           Result.fail(WholeFailure.Unreadable({ at: prepend(segment, at), kind })),
         Unavailable: () => outcome,
+        PlatformChanged: () => outcome,
       })
 
 type Parse = (value: unknown) => Exit.Exit<unknown, SchemaIssue.Issue>
@@ -161,13 +165,18 @@ const walkObjects = (ast: SchemaAST.Objects, value: unknown, plain: boolean): Ou
     typeof key !== 'number' && some(ast.propertySignatures, property => property.name === key)
       ? Segment.Field({ name: key })
       : Segment.Key({ key })
+  // An `Error` class's own construction sets properties that are not enumerable (the platform's
+  // `stack` accessor, Effect's arguments, a `message` or `cause` its fields declare or not). The
+  // value checked is a copy, built by the class's own construction, so none of them is a caller's.
+  const constructed = !plain && isError(record)
   const properties = ast.propertySignatures
   for (let at = 0; at < properties.length; at++) {
     const property = properties[at]!
     if (!hasOwn(record, property.name)) continue
-    const walked = isDataField(record, property.name)
-      ? walk(property.type, record[property.name])
-      : invalid([])
+    const walked =
+      isDataField(record, property.name) || (constructed && isOwnData(record, property.name))
+        ? walk(property.type, record[property.name])
+        : invalid([])
     if (Result.isFailure(walked)) return below(segmentOf(property.name), walked)
   }
   const signatures = ast.indexSignatures
@@ -180,10 +189,7 @@ const walkObjects = (ast: SchemaAST.Objects, value: unknown, plain: boolean): Ou
       if (Result.isFailure(walked)) return below(segmentOf(key), walked)
     }
   }
-  // An `Error` class's own construction sets properties that are not enumerable (the platform's
-  // `stack` accessor, Effect's arguments): not state its fields describe, so not read. The value
-  // checked is a copy, built by the class's own construction, so none of them is a caller's.
-  const constructed = !plain && isError(record)
+  // Those its fields do not declare are not state, so not read.
   const keys = ownKeys(record)
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
@@ -192,6 +198,12 @@ const walkObjects = (ast: SchemaAST.Objects, value: unknown, plain: boolean): Ou
     return invalid([segmentOf(key)])
   }
   return passed
+}
+
+/** Whether `owner` holds `key` as an own data property, enumerable or not. */
+const isOwnData = (owner: object, key: PropertyKey): boolean => {
+  const descriptor = descriptorOf(owner, key)
+  return descriptor !== undefined && hasOwn(descriptor, 'value')
 }
 
 /** Whether `value`'s prototype chain holds `Error.prototype` as it was at load. */
@@ -317,21 +329,40 @@ export const stopped = (stop: Stop<Segment>): Result.Result<never, WholeFailure>
   )
 
 /**
- * The whole check of `value` against an AST already on its type side: a
- * copy of it made by one read (`stateCopy.ts`), then Effect's parse and
- * decoded form of the copy, which nothing else can reach. With the copy,
- * which is the value the check vouches for.
+ * The whole check of `value` against an AST already on its type side, within
+ * a check already watched (`watched`): a copy of it made by one read
+ * (`stateCopy.ts`), then Effect's parse and decoded form of the copy, which
+ * nothing else can reach. With the copy, which is the value the check
+ * vouches for.
  */
-export const checkOfType = (
-  type: SchemaAST.AST,
-  value: unknown,
-  state: Copying = copying(),
-): Checked => {
-  const copy = copyUnder(type, value, undefined, state)
+const checkWithin = (type: SchemaAST.AST, value: unknown): Checked => {
+  const copy = copyUnder(type, value, undefined, copying())
   if (isStop<Segment>(copy)) return stopped(copy)
   const checked = checkData(type, copy)
   return Result.isFailure(checked) ? checked : Result.succeed(copy)
 }
+
+/**
+ * `check` run as one frame of `platformWatch.ts`: refused as
+ * `PlatformChanged` where a built-in it may call was replaced while it ran.
+ */
+export const watched = (check: () => Checked): Checked => {
+  const frame = watchStart()
+  let checked: Checked
+  let changed: string | undefined
+  try {
+    checked = check()
+  } finally {
+    changed = watchEnd(frame)
+  }
+  return changed === undefined
+    ? checked
+    : Result.fail(WholeFailure.PlatformChanged({ name: changed }))
+}
+
+/** `checkWithin`, watched: the oracle, and the check of a machine's start. */
+export const checkOfType = (type: SchemaAST.AST, value: unknown): Checked =>
+  watched(() => checkWithin(type, value))
 
 /** One Schema's whole check of a value, as a step holds it: the copy it checked, or why it failed. */
 export type WholeCheck = (value: unknown) => Checked
@@ -340,6 +371,12 @@ export type WholeCheck = (value: unknown) => Checked
 export const checkerOf = (schema: Schema.Top): WholeCheck => {
   const type = SchemaAST.toType(schema.ast)
   return value => checkOfType(type, value)
+}
+
+/** `checkerOf` within a step, which watches the platform itself: the check of its input and supplied values. */
+export const checkerWithin = (schema: Schema.Top): WholeCheck => {
+  const type = SchemaAST.toType(schema.ast)
+  return value => checkWithin(type, value)
 }
 
 /**

@@ -124,7 +124,7 @@ export default [
     edits: [
       {
         file: forms,
-        find: '    !sameKeys(builtKeys(rebuilt, proto), keys) ||\n    !constructedAlike(value, rebuilt, proto) ||\n    !sameAt(rebuilt, input, keys)\n  )',
+        find: '    !sameKeys(builtKeys(rebuilt, proto, declares), keys) ||\n    !constructedAlike(value, rebuilt, proto, declares) ||\n    !sameAt(rebuilt, input, keys)\n  )',
         replace: '    false\n  )',
       },
     ],

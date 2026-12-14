@@ -69,6 +69,7 @@ import {
   setProto,
   some,
 } from './platform.js'
+import { trustMarks, watchEnd, watchStart } from './platformWatch.js'
 import type { PortableCheck } from './valueCheck.js'
 
 type Found = ReadonlyArray<Segment> | undefined
@@ -247,7 +248,7 @@ const keysUntrusted = marks() // state: tables that passed whose index does not 
 const passedOf = (check: PortableCheck): Marks => {
   const known = passedUnder.get(check)
   if (known !== undefined) return known
-  const made = marks()
+  const made = trustMarks()
   passedUnder.set(check, made)
   return made
 }
@@ -403,9 +404,29 @@ export type Written =
  * selection. A place holding no value owes nothing. Where a place held,
  * `before` the step, a value MetaKit made and knows to pass, only what the
  * step changed is read. A `state` that is `before` itself is handed back
- * as `Transition.step` hands it (`standsAsGiven`).
+ * as `Transition.step` hands it (`standsAsGiven`). A built-in replaced while
+ * the checks ran refuses the state as `PlatformChanged`.
  */
 export const written = (
+  owners: ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>,
+  before: unknown,
+  state: unknown,
+  targets: ReadonlyArray<ReadonlyArray<string>>,
+): Written => {
+  const frame = watchStart()
+  let checked: Written
+  let changed: string | undefined
+  try {
+    checked = writtenWithin(owners, before, state, targets)
+  } finally {
+    changed = watchEnd(frame)
+  }
+  return changed === undefined
+    ? checked
+    : { ok: false, why: { _tag: 'PlatformChanged', name: changed } }
+}
+
+const writtenWithin = (
   owners: ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>,
   before: unknown,
   state: unknown,

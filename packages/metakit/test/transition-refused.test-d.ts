@@ -13,6 +13,7 @@ const cases = {
   Unreadable: ({ kind }: { readonly kind: string }) => kind,
   Unavailable: ({ stage }: { readonly stage: Transition.CheckingStage }) => stage,
   Unobservable: ({ at }: { readonly at: ReadonlyArray<Path.Segment> }) => Path.formatPlace(at),
+  PlatformChanged: ({ name }: { readonly name: string }) => name,
 }
 
 Transition.Why.$match(refused.why, {

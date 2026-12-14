@@ -10,18 +10,8 @@ import { Data, Option, Predicate, Result, type Schema, SchemaAST } from 'effect'
 import { keyedDeclarations, type KeyedDeclared } from './keySelection.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
-import {
-  every,
-  facts,
-  filter,
-  hasOwn,
-  isArray,
-  map,
-  type Marks,
-  marks,
-  max,
-  same,
-} from './platform.js'
+import { every, facts, filter, hasOwn, isArray, map, type Marks, max, same } from './platform.js'
+import { trustMarks } from './platformWatch.js'
 import {
   copying,
   type Copying,
@@ -35,7 +25,15 @@ import {
 } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import type { Segment } from './storedPath.js'
-import { checkData, type Checked, isPlainObject, parse, stopped, walk } from './wholeCheck.js'
+import {
+  checkData,
+  type Checked,
+  isPlainObject,
+  parse,
+  stopped,
+  walk,
+  watched,
+} from './wholeCheck.js'
 import { positionAst, unwrap } from './wholeCheckPath.js'
 
 /**
@@ -158,7 +156,7 @@ const passedUnder = facts<SchemaAST.AST, Marks>() // state: the values MetaKit m
 const passedOf = (node: SchemaAST.AST): Marks => {
   const known = passedUnder.get(node)
   if (known !== undefined) return known
-  const made = marks()
+  const made = trustMarks()
   passedUnder.set(node, made)
   return made
 }
@@ -319,8 +317,8 @@ export const certified = (
  */
 export type StepCheck = (before: unknown, after: unknown, state?: Copying) => Checked
 
-/** `schema`'s whole check of a step's next value, where the transition is assembled. */
-export const stepCheckOf = (schema: Schema.Top): StepCheck => {
+/** `schema`'s whole check of a step's next value, within a step, which watches the platform itself. */
+export const stepCheckWithin = (schema: Schema.Top): StepCheck => {
   const type = SchemaAST.toType(schema.ast)
   return (before, after, state = copying()) => {
     const copy = copyUnder(type, after, before, state)
@@ -330,4 +328,10 @@ export const stepCheckOf = (schema: Schema.Top): StepCheck => {
     const whole = checkData(type, copy)
     return Result.isFailure(whole) ? whole : Result.succeed(copy)
   }
+}
+
+/** `stepCheckWithin`, watched (`watched`): run on its own, outside a step. */
+export const stepCheckOf = (schema: Schema.Top): StepCheck => {
+  const check = stepCheckWithin(schema)
+  return (before, after, state) => watched(() => check(before, after, state))
 }

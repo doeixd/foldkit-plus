@@ -205,6 +205,7 @@ const atGuard = (
         Unreadable: (): Guarded => 'holds',
         Unavailable: (): Guarded => 'holds',
         Unobservable: (): Guarded => 'holds',
+        PlatformChanged: (): Guarded => 'holds',
       }),
   })
 

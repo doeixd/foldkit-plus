@@ -23,7 +23,7 @@ export interface Allowed {
    * from its own trap.
    */
   readonly receivers: ReadonlySet<string>
-  /** Names a platform record (`seen`, `table`, `marks`, `facts`) is bound to, whose own methods are frozen. */
+  /** Names a platform record (`seen`, `table`, `marks`, `trustMarks`, `facts`) is bound to, whose own methods are frozen. */
   readonly records: ReadonlySet<string>
 }
 
@@ -279,7 +279,7 @@ export const allowance = (
   const records = new Set([
     ...declared(
       new RegExp(
-        String.raw`([\w$]+)\s*(?::[^=\n]+)?=\s*${pure}(?:seen|table|marks|facts)\s*(?:<[\s\S]*?>)?\(\)`,
+        String.raw`([\w$]+)\s*(?::[^=\n]+)?=\s*${pure}(?:seen|table|marks|trustMarks|facts)\s*(?:<[\s\S]*?>)?\(\)`,
         'g',
       ),
     ),

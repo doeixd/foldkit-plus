@@ -186,6 +186,8 @@ export const roles = {
   'key.ts': 'reader',
   'keyAdmission.ts': 'reader',
   'keyCodec.ts': 'reader',
+  // The functions a structured key carries into a step, which call only captured built-ins (row 245).
+  'keyRow.ts': 'shared',
   'keySelection.ts': 'shared',
   // What TypeScript sees of a key Schema; `Id.make` imports its types only.
   'keyTypes.ts': 'value',
@@ -387,6 +389,8 @@ export const roles = {
   'place.ts': 'value',
   'plain.ts': 'shared',
   'platform.ts': 'shared',
+  // The frame every check runs in, which compares the platform when it ends (row 245).
+  'platformWatch.ts': 'shared',
   'policy.ts': 'entry',
   'policyChecks.ts': 'reader',
   'policyMake.ts': 'value',

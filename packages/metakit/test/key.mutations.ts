@@ -68,7 +68,7 @@ export default [
     edits: [
       {
         file: '../src/domain/wellFormed.ts',
-        find: "(Str.isWellFormed(text) ? undefined : 'text holding a lone surrogate')",
+        find: "(holdsLoneSurrogate(text) ? 'text holding a lone surrogate' : undefined)",
         replace: 'undefined',
       },
     ],

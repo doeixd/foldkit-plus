@@ -57,8 +57,8 @@ export default [
   mut(
     'Text.schema omits toJsonSchema callback',
     '../src/domain/text.ts',
-    "      expected: 'text without a NUL character',\n      toJsonSchema: () => [{}, true],",
-    "      expected: 'text without a NUL character',",
+    "    expected: 'text without a NUL character',\n    toJsonSchema: () => [{}, true],",
+    "    expected: 'text without a NUL character',",
   ),
   mut(
     'Ordinal.schema omits toJsonSchema callback',

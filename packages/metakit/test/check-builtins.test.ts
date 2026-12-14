@@ -30,10 +30,17 @@ const entries: Readonly<Record<string, string>> = {
   'keyedParse.ts': "the parse a keyed list's declaration runs, in the oracle's and a step's parse",
   'keyedList.ts':
     'registers the copy of a keyed list (`kindCopiers`), and holds the methods a write and the copy call and the parse its declaration runs',
+  'keyRow.ts':
+    "the functions a structured key (`Key.by`) carries, which the copy of a keyed list and a write call, reached through the declaration's value, not an import",
+  'domain/text.ts': "`Text.schema`'s filter, which Effect's parse runs in a step's check",
+  'domain/wellFormed.ts': "`Text.wellFormed`'s and `Id.make`'s filter, which Effect's parse runs",
+  'platformWatch.ts': 'the frame every check runs in, which compares the platform when it ends',
 }
 
 /** A module the closure reaches that no step calls into, and why. */
 const exceptions: Readonly<Record<string, string>> = {
+  'domain/annotation.ts':
+    "the domain's annotation keys and the readers of its metadata, which a filter's definition, a form, the solver and SQL read; no check calls into it",
   'keyedPin.ts':
     "only `Keyed.pinOf` calls it, which evaluation asks to find a fold's row; no copy, check or write does",
 }

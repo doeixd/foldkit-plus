@@ -347,7 +347,8 @@ const classCopy = (
   const fieldOf = effectGuide.fields(form.fields, value)
   const input: Record<PropertyKey, unknown> = {}
   let unchanged = ours.has(value)
-  const keys = builtKeys(value, proto)
+  const declares = (key: PropertyKey): boolean => fieldOf(key).guide.length > 0
+  const keys = builtKeys(value, proto, declares)
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
     const { guide, segment } = fieldOf(key)
@@ -355,7 +356,7 @@ const classCopy = (
     if (
       descriptor === undefined ||
       !hasOwn(descriptor, 'value') ||
-      descriptor.enumerable !== true
+      (descriptor.enumerable !== true && !constructs(proto, key, declares))
     ) {
       return new Stop<Segment>([segment ?? Segment.Key({ key })], undefined)
     }
@@ -378,8 +379,8 @@ const classCopy = (
   }
   if (
     protoOf(rebuilt) !== proto ||
-    !sameKeys(builtKeys(rebuilt, proto), keys) ||
-    !constructedAlike(value, rebuilt, proto) ||
+    !sameKeys(builtKeys(rebuilt, proto, declares), keys) ||
+    !constructedAlike(value, rebuilt, proto, declares) ||
     !sameAt(rebuilt, input, keys)
   )
     return unrebuilt(proto)
@@ -391,28 +392,47 @@ const classCopy = (
 
 /**
  * The own keys of an instance of the class at `proto` that its fields give:
- * for an `Error` class, its enumerable ones. The rest (the `stack`, `message`
- * and `cause` `Error` sets, the arguments Effect's `Data.Error` keeps) are
- * what its own construction sets: Effect's decode builds the instance from its
- * fields alone, so they are no state its Schema describes, and the copy reads
- * none of the caller's (`constructedAlike` holds that they are the same keys).
+ * for an `Error` class, its enumerable ones and those its fields declare
+ * (`declares`). The rest (the `stack`, and the `message` and `cause` `Error`
+ * sets where no field declares them, the arguments Effect's `Data.Error`
+ * keeps) are what its own construction sets: Effect's decode builds the
+ * instance from its fields alone, so they are no state its Schema describes,
+ * and the copy reads none of the caller's (`constructedAlike` holds that they
+ * are the same keys).
  */
-const builtKeys = (value: object, proto: object): ReadonlyArray<PropertyKey> => {
+const builtKeys = (
+  value: object,
+  proto: object,
+  declares: (key: PropertyKey) => boolean,
+): ReadonlyArray<PropertyKey> => {
   const keys = ownKeys(value)
   if (!inheritsFrom(proto, errorProto)) return keys
-  return filter(keys, key => descriptorOf(value, key)?.enumerable === true)
+  return filter(keys, key => descriptorOf(value, key)?.enumerable === true || declares(key))
 }
+
+/** Whether `key` of an instance of the class at `proto` is a field it declares that its `Error` construction sets, not enumerable (a `message`, a `cause`). */
+const constructs = (
+  proto: object,
+  key: PropertyKey,
+  declares: (key: PropertyKey) => boolean,
+): boolean => inheritsFrom(proto, errorProto) && declares(key)
 
 /**
  * Whether every own key of `value` that `builtKeys` leaves out is one
  * `rebuilt`'s own construction set too, not enumerable: no other state rides
  * on an `Error` class's instance unread.
  */
-const constructedAlike = (value: object, rebuilt: object, proto: object): boolean =>
+const constructedAlike = (
+  value: object,
+  rebuilt: object,
+  proto: object,
+  declares: (key: PropertyKey) => boolean,
+): boolean =>
   every(
     ownKeys(value),
     key =>
       descriptorOf(value, key)?.enumerable === true ||
+      constructs(proto, key, declares) ||
       (inheritsFrom(proto, errorProto) && descriptorOf(rebuilt, key)?.enumerable === false),
   )
 

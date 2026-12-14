@@ -204,6 +204,10 @@ const stepOutcome = (
         Unobservable: (): BundleOutcome => ({
           outsideProfile: 'a written value cannot be observed',
         }),
+        // Only a built-in replaced while the step ran refuses so, which no vector does.
+        PlatformChanged: (): BundleOutcome => ({
+          outsideProfile: 'a built-in was replaced while the step ran',
+        }),
       }),
   })
 }

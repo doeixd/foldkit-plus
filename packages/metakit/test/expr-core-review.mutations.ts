@@ -250,8 +250,7 @@ export default [
   mutation(
     'M2: Key.by rowKey omits refusedForEquality before illTyped',
     'key.ts',
-    `          const refused = Node.refusedForEquality('keyed', key)
-          if (refused !== undefined) return refused`,
+    `          Node.refusedForEquality('keyed', key) ??\n`,
     ``,
   ),
   // M3: Expr.matchOrElse rejects colliding lone-surrogate case labels
