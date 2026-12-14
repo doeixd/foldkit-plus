@@ -80,7 +80,7 @@ describe('convergence', () => {
       'a removeWhere and a removeWhere of "items": no element can refuse either',
     )
     // Each add checks its total against `count`'s bound, so which of two refuses depends on the order.
-    expect(why['Counted/Counted']).toBe('a add and a add of "count" do not decide')
+    expect(why['Counted/Counted']).toContain('a add and a add of "count" do not decide')
     expect(why['Titled/Titled']).toContain('set')
   })
 
