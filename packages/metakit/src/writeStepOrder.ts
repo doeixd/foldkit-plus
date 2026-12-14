@@ -10,14 +10,16 @@ import { indexWhere } from './platform.js'
 
 /**
  * A step's stages, in order: the input's check, the supplied values' check,
- * the guard, every write's value in listed order, every emit in listed order
- * (a refusal of either is collected, and the first refuses the step before
- * any write), the writes, and the whole check of every Schema the step keeps
- * on the state the writes left (`Written`).
+ * the copy of the state the step is given, which every later stage reads
+ * (`State`), the guard, every write's value in listed order, every emit in
+ * listed order (a refusal of either is collected, and the first refuses the
+ * step before any write), the writes, and the whole check of every Schema
+ * the step keeps on the state the writes left (`Written`).
  */
 export const StepOrder = [
   'Input',
   'Supplied',
+  'State',
   'Guard',
   'WriteValues',
   'EmitValues',

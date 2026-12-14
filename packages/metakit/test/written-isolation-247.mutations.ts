@@ -32,4 +32,28 @@ export default [
     '        checks = concat(checks, flat([owners[owner]![0]]))',
     '        checks = concat(checks, [])',
   ),
+  one(
+    'M-1: the stages after State read the state as given',
+    'transitionStep.ts',
+    '        env = { ...env, state: read }\n',
+    '',
+  ),
+  one(
+    'M-1: the compiled stages after State read the state as given',
+    'compileLower.ts',
+    "          J.run(J.assign('state', J.member(J.name('c'), 'state'))),\n",
+    '',
+  ),
+  one(
+    'M-1: a step that changes nothing hands back the copy, not the state it was given',
+    'transitionStep.ts',
+    '          nextState = state\n          break',
+    '          nextState = read\n          break',
+  ),
+  one(
+    'M-1: a compiled step that changes nothing hands back the copy',
+    'loweredWritten.ts',
+    '    return { ok: true, state: given }',
+    '    return { ok: true, state }',
+  ),
 ]

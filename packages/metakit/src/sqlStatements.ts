@@ -628,6 +628,8 @@ export const stepAdmits = <State, Input, Emit>(
           return Result.fail(new Refused({ why: Why.Supplied() }))
         }
         break
+      // A row is read by the database, never by caller code: there is no value to copy.
+      case 'State':
       // Decided per row by the update's screen (`updateGuard`), which leaves a row unwritten
       // where any of them refuses: their order picks only which refusal is first.
       case 'Guard':

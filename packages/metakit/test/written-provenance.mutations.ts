@@ -26,7 +26,7 @@ export default [
     edits: [
       {
         file: '../src/loweredWritten.ts',
-        find: 'if (before !== undefined && same(state, before) && standsAsGiven(state))',
+        find: 'if (before !== undefined && same(state, before) && standsAsGiven(given))',
         replace: 'if (false)',
       },
     ],

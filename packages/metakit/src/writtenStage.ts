@@ -7,18 +7,19 @@
 import { Option, Result } from 'effect'
 import { readable, readAt, storeAt } from './pathStore.js'
 import { asText, concat, every, find, map, same } from './platform.js'
-import { copying, isObject, ours, standsAsGiven } from './stateCopy.js'
+import { copying, isObject, isStop, ours, standsAsGiven } from './stateCopy.js'
 import { someOf } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { Origin, Refused, Why, whyOf } from './transitionStep.js'
 import type { WrittenStage } from './transitionShape.js'
-import type { StepCheck } from './stepCheck.js'
+import type { StepCheck, StepCopy } from './stepCheck.js'
 
-/** A whole check the step keeps, and the place of the state it checks. */
+/** A whole check the step keeps, the copy it reads the given state by, and the place of the state it checks. */
 export interface Owed {
   readonly at: ReadonlyArray<string>
   readonly check: StepCheck
+  readonly copy: StepCopy
 }
 
 /**
@@ -31,6 +32,46 @@ export interface Owed {
  * later owner inside an earlier one's place checks that copy as it is.
  */
 export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
+  copy: given => {
+    const copies = copying()
+    let next = given
+    for (let each = 0; each < owed.length; each++) {
+      const owner = owed[each]!
+      const place = (): ReadonlyArray<Segment> => storedPlace(next, owner.at)
+      let copy: unknown
+      let held: Option.Option<unknown>
+      try {
+        // A place no earlier owner copied is read in the value given (no Schema binds the root).
+        held = ownedAt(owner.at, next)
+        if (Option.isNone(held)) continue
+        copy = owner.copy(held.value, copies)
+      } catch {
+        return Result.fail(
+          new Refused({
+            why: Why.Unreadable({
+              stage: 'State',
+              at: place(),
+              kind: 'a value whose reading throws',
+            }),
+          }),
+        )
+      }
+      if (isStop<Segment>(copy)) {
+        const at = concat(place(), copy.at)
+        return Result.fail(
+          new Refused({
+            why:
+              copy.kind === undefined
+                ? Why.Invalid({ origin: Origin.Selection({ place: place() }), at })
+                : Why.Unreadable({ stage: 'State', at, kind: copy.kind }),
+          }),
+        )
+      }
+      if (copy === held.value) continue
+      next = owner.at.length === 0 ? copy : putOwned(owner.at, next, copy)
+    }
+    return Result.succeed(next)
+  },
   check: (before, candidate, writes) => {
     // A step whose writes changed nothing makes no state: it hands back the one it was given,
     // checked again where a part a copy made may have changed in place since.
@@ -70,7 +111,7 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
     }
     return Result.succeed(next)
   },
-  under: path => writtenStage(map(owed, ({ at, check }) => ({ at: concat(path, at), check }))),
+  under: path => writtenStage(map(owed, owner => ({ ...owner, at: concat(path, owner.at) }))),
 })
 
 /** What a carried Schema's place holds one `segment` below `value`, an `Option` read as what it holds; none where nothing is there. */

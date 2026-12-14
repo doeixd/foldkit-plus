@@ -159,8 +159,9 @@ const lowerStep = (
   const suppliedCheck = wholeOf('supplied check', suppliedPortable)
   // Each Schema the step keeps, as its check and its place: the bound one at the root, then the
   // carried ones. Read once the writes are lowered, so a write's own refusal names it first.
+  let keptOnce: J.Js | undefined
   const kept = (): J.Js =>
-    hoist(
+    (keptOnce ??= hoist(
       unit,
       'k',
       J.value(
@@ -175,7 +176,7 @@ const lowerStep = (
           }),
         ),
       ),
-    )
+    ))
   const guarded: ReadonlyArray<J.Statement> =
     Node.$is('Lit')(transition.when.node) && transition.when.node.value === true
       ? []
@@ -366,6 +367,15 @@ const lowerStep = (
       case 'Supplied':
         into.push(J.when(J.not(suppliedCheck), [J.returns(failure(unit, { _tag: 'Supplied' }))]))
         break
+      case 'State':
+        // Read once into the copy later stages read; `given` comes back if no write changes it.
+        into.push(
+          J.constant('c', J.invoke(use(unit, 'copied'), [kept(), J.name('state')])),
+          J.when(J.not(J.member(J.name('c'), 'ok')), [J.returns(J.name('c'))]),
+          J.constant('given', J.name('state')),
+          J.run(J.assign('state', J.member(J.name('c'), 'state'))),
+        )
+        break
       case 'Guard':
         into.push(...guarded)
         break
@@ -393,6 +403,8 @@ const lowerStep = (
               J.name('state'),
               J.name('s'),
               hoist(unit, 't', J.value(transition.writes.map(write => write.target))),
+              J.name('given'),
+              J.member(J.name('c'), 'copies'),
             ]),
           ),
           // The checks give the copy they checked, which is the next state.

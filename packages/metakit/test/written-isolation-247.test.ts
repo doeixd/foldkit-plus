@@ -270,6 +270,124 @@ describe('H-2, M-2: a plain Option is opened only where a check declares one', (
   })
 })
 
+describe('M-1: a step reads the state it is given once, through its copy', () => {
+  const State = Schema.Struct({ n: Int, m: Int })
+  const Count = Transition.make({
+    state: State,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+  })
+  const SetM = Transition.make({
+    state: State,
+    input: Schema.Struct({ m: Int }),
+    apply: ({ state, input }) => [Transition.set(state.m, input.m)],
+  })
+  const machine = Machine.make({ state: State, transitions: { Count, SetM } })
+  const compiledCount = Compile.transition(Count)
+  const compiledSetM = Compile.transition(SetM)
+  const check = portable(State)
+
+  /** Every side's verdict on `make()`'s state: the oracle, `written`, each step and each compiled step, the dispatch. */
+  const sides = (make: () => { readonly n: number; readonly m: number }) => {
+    const verdict = (side: Given) =>
+      side.verdict !== 'admitted'
+        ? side.verdict
+        : admits(State, side.state)
+          ? 'admitted'
+          : 'admitted a state the oracle refuses'
+    return [
+      verdict(given(() => Result.map(checkerOf(State)(make()), state => ({ state })))),
+      verdict(given(() => written([[check, []]], undefined, make(), [['n']]))),
+      verdict(given(() => Transition.step(Count, make(), {}))),
+      verdict(given(() => Transition.step(SetM, make(), { m: 3 }))),
+      verdict(given(() => compiledCount(make(), {}))),
+      verdict(given(() => compiledSetM(make(), { m: 3 }))),
+      verdict(given(() => Machine.dispatch(machine, make(), { _tag: 'Count', input: {} }))),
+    ]
+  }
+  const all = (verdict: string) => Array.from({ length: 7 }, () => verdict)
+
+  /** A proxy of `{ n: 1, m: 0 }` whose `get` throws the first `times` times. */
+  const getThrows = (times: number) => {
+    let left = times
+    return new Proxy(
+      { n: 1, m: 0 },
+      {
+        get: (t, k, r) => {
+          if (left-- > 0) throw new Error('get')
+          return Reflect.get(t, k, r)
+        },
+      },
+    )
+  }
+
+  it.each([
+    ['throws once (A1, A4, A5)', 1],
+    ['always throws (B1)', Number.POSITIVE_INFINITY],
+  ])('a state whose get %s is read by its own data, never by get', (_, times) => {
+    expect(sides(() => getThrows(times))).toEqual(all('admitted'))
+  })
+
+  it('a state whose own data says n is 1.5 and whose get says 1 is refused (B2)', () => {
+    const make = () =>
+      new Proxy({ n: 1.5, m: 0 }, { get: (t, k, r) => (k === 'n' ? 1 : Reflect.get(t, k, r)) })
+    expect(sides(make)).toEqual(all('refused'))
+  })
+
+  it('a state whose own data says n is 1 and whose get says 1.5 is admitted (B3)', () => {
+    const make = () =>
+      new Proxy({ n: 1, m: 0 }, { get: (t, k, r) => (k === 'n' ? 1.5 : Reflect.get(t, k, r)) })
+    expect(sides(make)).toEqual(all('admitted'))
+  })
+
+  it('an invalid state whose first read throws and whose descriptor lies valid after is refused where it is read (A2)', () => {
+    const make = () => {
+      let calls = 0
+      return new Proxy(
+        { n: 1.5, m: 0 },
+        {
+          getOwnPropertyDescriptor: (t, k) => {
+            if (calls++ === 0) throw new Error('first')
+            const d = Reflect.getOwnPropertyDescriptor(t, k)
+            return k === 'n' && d ? { ...d, value: 1 } : d
+          },
+        },
+      )
+    }
+    expect(sides(make)).toEqual(all('refused'))
+  })
+
+  it('a read that throws refuses the step as Unreadable at the State stage, on every step side', () => {
+    const make = () =>
+      new Proxy(
+        { n: 1, m: 0 },
+        {
+          ownKeys: () => {
+            throw new Error('trap')
+          },
+        },
+      )
+    const why = { _tag: 'Unreadable', stage: 'State', at: [], kind: 'a value whose reading throws' }
+    const stepped = Transition.step(Count, make(), {})
+    expect(Result.isFailure(stepped) && { ...stepped.failure.why }).toEqual(why)
+    const compiled = compiledCount(make(), {})
+    expect(!compiled.ok && compiled.why).toEqual(why)
+  })
+
+  it('a step that changes nothing hands back the state it was given', () => {
+    const Same = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.n, state.n)],
+    })
+    const start = { n: 1, m: 0 }
+    const stepped = Transition.step(Same, start, {})
+    expect(Result.isSuccess(stepped) && stepped.success.state).toBe(start)
+    const compiled = Compile.transition(Same)(start, {})
+    expect(compiled.ok && compiled.state).toBe(start)
+  })
+})
+
 /** A seeded generator, so a failure names the seed that found it. */
 const seeded = (seed: number) => {
   let a = seed >>> 0

@@ -21,8 +21,8 @@ const swaps = [
   },
   {
     name: 'the guard runs before the supplied values are checked',
-    find: "  'Supplied',\n  'Guard',",
-    replace: "  'Guard',\n  'Supplied',",
+    find: "  'Supplied',\n  'State',\n  'Guard',",
+    replace: "  'Guard',\n  'Supplied',\n  'State',",
   },
   {
     name: 'emits are evaluated before write values',

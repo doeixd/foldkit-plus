@@ -403,20 +403,23 @@ export type Written =
  * reaches it, else the first inside the Schema's place, else that place's
  * selection. A place holding no value owes nothing. Where a place held,
  * `before` the step, a value MetaKit made and knows to pass, only what the
- * step changed is read. A `state` that is `before` itself is handed back
- * as `Transition.step` hands it (`standsAsGiven`).
+ * step changed is read. A `state` that is `before` itself hands back
+ * `given`, the value the step was handed, as `Transition.step` hands it
+ * (`standsAsGiven`); `before` is the copy of `given` the `State` stage made
+ * (`copied`), whose copies (`copies`) the checks share.
  */
 export const written = (
   owners: Owners,
   before: unknown,
   state: unknown,
   targets: ReadonlyArray<ReadonlyArray<string>>,
+  given: unknown = before,
+  copies: Copying = copying(),
 ): Written => {
   // A step whose writes changed nothing makes no state: it hands back the one it was given,
   // checked again where a part a copy made may have changed in place since.
-  if (before !== undefined && same(state, before) && standsAsGiven(state))
-    return { ok: true, state }
-  const copies: Copying = copying()
+  if (before !== undefined && same(state, before) && standsAsGiven(given))
+    return { ok: true, state: given }
   let next = state
   for (let each = 0; each < owners.length; each++) {
     const check = owners[each]![0]
@@ -452,4 +455,54 @@ export const written = (
     else if (copy !== held.value) next = putOwned(owned, next, copy)
   }
   return { ok: true, state: next }
+}
+
+/** What a lowered step's `State` stage gives: the copy every later stage reads, and the copies its checks share; or why it is refused. */
+export type Copied =
+  | { readonly ok: true; readonly state: unknown; readonly copies: Copying }
+  | { readonly ok: false; readonly why: Why }
+
+/**
+ * The `State` stage of a lowered step: the state it is `given`, read once
+ * into a copy (each Schema it keeps copying the value at its place, the root
+ * first), unchecked. A read that throws refuses it as `Unreadable`, a value
+ * no copy rebuilds as `Unreadable` and a part that is not data as `Invalid`,
+ * at the stored place, owed by its place's selection.
+ */
+export const copied = (owners: Owners, given: unknown): Copied => {
+  const copies = copying()
+  let next = given
+  for (let each = 0; each < owners.length; each++) {
+    const owned = owners[each]![1]
+    let copy: unknown
+    try {
+      const held = ownedAt(owners, each, next)
+      if (held === undefined) continue
+      copy = copyChecked(owners[each]![0], held.value, undefined, copies)
+      if (!isStop<Segment>(copy) && copy !== held.value)
+        next = owned.length === 0 ? copy : putOwned(owned, next, copy)
+    } catch {
+      return {
+        ok: false,
+        why: {
+          _tag: 'Unreadable',
+          stage: 'State',
+          at: storedPlace(next, owned),
+          kind: 'a value whose reading throws',
+        },
+      }
+    }
+    if (isStop<Segment>(copy)) {
+      const place = storedPlace(next, owned)
+      const at = concat(place, copy.at)
+      return {
+        ok: false,
+        why:
+          copy.kind === undefined
+            ? { _tag: 'Invalid', origin: { _tag: 'Selection', place }, at }
+            : { _tag: 'Unreadable', stage: 'State', at, kind: copy.kind },
+      }
+    }
+  }
+  return { ok: true, state: next, copies }
 }

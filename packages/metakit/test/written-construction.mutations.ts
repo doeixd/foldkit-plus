@@ -35,7 +35,7 @@ export default [
     edits: [
       {
         file: '../src/loweredWritten.ts',
-        find: 'same(state, before) && standsAsGiven(state))',
+        find: 'same(state, before) && standsAsGiven(given))',
         replace: 'same(state, before))',
       },
     ],

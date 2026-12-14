@@ -25,7 +25,7 @@ import { written } from '../src/loweredWritten.js'
 import { portableCheck } from '../src/valueCheck.js'
 import { checkerOf, WholeFailure } from '../src/wholeCheck.js'
 import { Segment } from '../src/storedPath.js'
-import { Why } from '../src/transitionStep.js'
+import { Origin, Why } from '../src/transitionStep.js'
 
 const Int = Schema.Int
 const Positive = Int.check(Schema.isGreaterThan(0))
@@ -1075,8 +1075,20 @@ describe("the design review's second round", () => {
         },
       }),
     }
-    expect(Result.isSuccess(Transition.step(owned, old, { v: { child: { n: 1 } } }))).toBe(true)
-    expect(Result.isFailure(Transition.step(owned, old, { v: { child: { n: 'one' } } }))).toBe(true)
+    // The `Written` stage handed that state as `before` reads it only for a shortcut: no getter runs.
+    const stage = Option.getOrThrow(owned.keeps.written)
+    expect(Result.isSuccess(stage.check(old, { v: { child: { n: 1 } } }, owned.writes))).toBe(true)
+    expect(Result.isFailure(stage.check(old, { v: { child: { n: 'one' } } }, owned.writes))).toBe(
+      true,
+    )
+    // A step is handed it as its state: read once by the `State` stage, the accessor is no value.
+    const stepped = Transition.step(owned, old, { v: { child: { n: 1 } } })
+    expect(Result.isFailure(stepped) && stepped.failure.why).toEqual(
+      Why.Invalid({
+        origin: Origin.Selection({ place: [] }),
+        at: [Segment.Field({ name: 'v' }), Segment.Key({ key: 'child' })],
+      }),
+    )
   })
 })
 
@@ -1380,10 +1392,10 @@ describe('a state is the copy a step checked (row 240)', () => {
       input: B,
       apply: ({ state: s, input }) => [Transition.set(s.b, input.b)],
     })
-    // The writes read the start through `get` and left the failing child; the check reads that copy.
-    expect(reason(Transition.step(SetB, state, { b: 1 }))).toBe(
-      'the next state is not a value of its Schema at a.n',
-    )
+    // The state is read once, by its own data, into the copy every stage reads: its `get` is never asked.
+    const stepped = Transition.step(SetB, state, { b: 1 })
+    expect(Result.isSuccess(stepped) && stepped.success.state).toEqual({ a: { n: 1 }, b: 1 })
+    expect(reads).toBe(0)
   })
 
   it('a function in a state is refused at its place, named', () => {
@@ -1396,7 +1408,7 @@ describe('a state is the copy a step checked (row 240)', () => {
     })
     const stepped = Transition.step(SetB, { f: () => 0, b: 0 }, { b: 1 })
     expect(Result.isFailure(stepped) && stepped.failure.why).toEqual(
-      Why.Unreadable({ stage: 'Written', at: [Segment.Field({ name: 'f' })], kind: 'a function' }),
+      Why.Unreadable({ stage: 'State', at: [Segment.Field({ name: 'f' })], kind: 'a function' }),
     )
   })
 

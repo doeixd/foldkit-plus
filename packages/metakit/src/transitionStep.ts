@@ -11,6 +11,7 @@ import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
 import type { Evaluate, Node } from './nodeTree.js'
 import { format, isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
 import { add, append, concat, isArray, isInteger, put, same, scratch, sliced } from './platform.js'
+import { standsAsGiven } from './stateCopy.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import type {
   Transition,
@@ -37,7 +38,7 @@ export type Origin = Data.TaggedEnum<{
 export const Origin = /* @__PURE__ */ Data.taggedEnum<Origin>()
 
 /** The stages that run a whole check, where one can find a check that cannot finish synchronously. */
-export type CheckingStage = Extract<StepStage, 'Input' | 'Supplied' | 'Written'>
+export type CheckingStage = Extract<StepStage, 'Input' | 'Supplied' | 'State' | 'Written'>
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
 export type Why = Data.TaggedEnum<{
@@ -68,6 +69,7 @@ export const Why = Data.taggedEnum<Why>()
 const checked: Readonly<Record<CheckingStage, string>> = {
   Input: 'input',
   Supplied: 'supplied values',
+  State: 'state',
   Written: 'next state',
 }
 
@@ -126,12 +128,11 @@ export type StepResult<State, Emit> = {
  * for each write that changed the state. An opaque term that steps a
  * transition (as `Machine.each` steps a child) hands it the `evaluate` its
  * own `run` was handed, so the step is read by whichever reader runs the term.
- * The state is read as given until the `Written` stage copies it. Where
- * something the step ran throws, the state as given is checked as the
- * `Written` stage checks it: one that is no state (a proxy whose trap
- * throws, an accessor) is refused where that check refuses it. Over a state
- * that passes it, the throw came from elsewhere (an opaque term's own code,
- * a contract MetaKit enforces by throwing) and is thrown on.
+ * The state, the input and the supplied values are each read once, by the
+ * copy their stage makes, and every later stage reads the copies: a throw
+ * while one is read (a proxy's trap, a getter) refuses it, and nothing the
+ * caller built is read after. A throw from code the definition holds (an
+ * opaque term's `run`, a contract MetaKit enforces by throwing) is thrown on.
  */
 export const stepWith = <State, Input, Emit, Supplied>(
   evaluate: Evaluate,
@@ -146,14 +147,7 @@ export const stepWith = <State, Input, Emit, Supplied>(
   ) => void,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
   const notices = onWrite === undefined ? undefined : scratch<Notice<State, Input, Supplied>>()
-  let result: Result.Result<StepResult<State, Emit>, Refused>
-  try {
-    result = stages(evaluate, transition, state, input, supplied, notices)
-  } catch (thrown) {
-    const notAState = refusedAsGiven(transition, state)
-    if (notAState !== undefined) return Result.fail(notAState)
-    throw thrown
-  }
+  const result = stages(evaluate, transition, state, input, supplied, notices)
   // `onWrite` hears of a write only once the whole step has passed `Written`.
   if (onWrite !== undefined && notices !== undefined && Result.isSuccess(result))
     for (let at = 0; at < notices.length; at++) {
@@ -161,24 +155,6 @@ export const stepWith = <State, Input, Emit, Supplied>(
       onWrite(write, before, after)
     }
   return result
-}
-
-/**
- * Why the `Written` stage refuses `state` as given, read whole (no earlier
- * state vouches for a part); undefined where it admits it, where the
- * transition keeps no Schema, or where that check throws too.
- */
-const refusedAsGiven = <State, Input, Emit, Supplied>(
-  transition: Transition<State, Input, Emit, Supplied>,
-  state: State,
-): Refused | undefined => {
-  if (Option.isNone(transition.keeps.written)) return undefined
-  try {
-    const checked = transition.keeps.written.value.check(undefined, state, transition.writes)
-    return Result.isFailure(checked) ? checked.failure : undefined
-  } catch {
-    return undefined
-  }
 }
 
 /** `stepWith`'s stages: each write that changed the state is added to `notices`, where given. */
@@ -201,6 +177,8 @@ const stages = <State, Input, Emit, Supplied>(
   }
   const computed = scratch<unknown>()
   const emitted: Array<Emit> = []
+  // The state every stage after `State` reads: the copy it made, or as given where no Schema is kept.
+  let read = state
   let nextState = state
   for (let each = 0; each < StepOrder.length; each++) {
     const stage = StepOrder[each]!
@@ -229,6 +207,17 @@ const stages = <State, Input, Emit, Supplied>(
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
         // cast: the copy the supplied values' whole check made, of their type
         env = { ...env, supplied: admitted.success as Supplied }
+        break
+      }
+      case 'State': {
+        // A transition loaded from records keeps no Schema to copy by, and checks nothing.
+        if (Option.isNone(transition.keeps.written)) break
+        const copied = transition.keeps.written.value.copy(state)
+        if (Result.isFailure(copied)) return Result.fail(copied.failure)
+        // cast: the copy of the state, read once, of the state's type
+        read = copied.success as State
+        nextState = read
+        env = { ...env, state: read }
         break
       }
       case 'Guard': {
@@ -266,7 +255,7 @@ const stages = <State, Input, Emit, Supplied>(
         }
         for (let index = 0; index < computed.length; index++) {
           const write = transition.writes[index]!
-          const written = writeOne(state, nextState, write, computed[index])
+          const written = writeOne(read, nextState, write, computed[index])
           if (Result.isFailure(written)) return Result.fail(written.failure)
           if (notices !== undefined && !same(nextState, written.success))
             add(notices, { write, before: nextState, after: written.success })
@@ -277,7 +266,13 @@ const stages = <State, Input, Emit, Supplied>(
       case 'Written': {
         // The stage hands back a state no write changed, checked again where a part of it may have changed in place.
         if (Option.isNone(transition.keeps.written)) break
-        const checked = transition.keeps.written.value.check(state, nextState, transition.writes)
+        // No write changed the copy: the state given is handed back, as the stage hands back one
+        // it may trust (`standsAsGiven`), so a step that changes nothing gives what it was given.
+        if (same(nextState, read) && standsAsGiven(state)) {
+          nextState = state
+          break
+        }
+        const checked = transition.keeps.written.value.check(read, nextState, transition.writes)
         if (Result.isFailure(checked)) return Result.fail(checked.failure)
         // cast: the copy the checks made of the next state, which they found a value of its Schema
         nextState = checked.success as State

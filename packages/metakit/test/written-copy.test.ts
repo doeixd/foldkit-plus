@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 import { Transition } from '@doeixd/metakit'
 import { checkOf } from '../src/checkOf.js'
 import { written } from '../src/loweredWritten.js'
-import { stepCheckOf } from '../src/stepCheck.js'
+import { stepCheckOf, stepCopyOf } from '../src/stepCheck.js'
 import { Segment } from '../src/storedPath.js'
 import { portableCheck } from '../src/valueCheck.js'
 import { checkerOf, WholeFailure } from '../src/wholeCheck.js'
@@ -414,8 +414,8 @@ describe('H-E: a later owner checks the copy an earlier owner made', () => {
       n: Int,
     })
     const stage = writtenStage([
-      { at: [], check: stepCheckOf(Root) },
-      { at: ['c'], check: stepCheckOf(Child) },
+      { at: [], check: stepCheckOf(Root), copy: stepCopyOf(Root) },
+      { at: ['c'], check: stepCheckOf(Child), copy: stepCopyOf(Child) },
     ])
     for (let k = 1; k <= 12; k++) {
       let hits = 0

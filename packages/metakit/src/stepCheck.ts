@@ -319,6 +319,20 @@ export const certified = (
  */
 export type StepCheck = (before: unknown, after: unknown, state?: Copying) => Checked
 
+/**
+ * The copy a step makes of the value it is given at an owner's place, read
+ * once and unchecked, so every later stage reads a value MetaKit made; the
+ * `Stop` that refuses a value no copy can be made of. The copies one step
+ * makes (`state`) are taken as they are by its later checks.
+ */
+export type StepCopy = (value: unknown, state: Copying) => unknown
+
+/** `schema`'s copy of a step's given value, where the transition is assembled. */
+export const stepCopyOf = (schema: Schema.Top): StepCopy => {
+  const type = SchemaAST.toType(schema.ast)
+  return (value, state) => copyUnder(type, value, undefined, state)
+}
+
 /** `schema`'s whole check of a step's next value, where the transition is assembled. */
 export const stepCheckOf = (schema: Schema.Top): StepCheck => {
   const type = SchemaAST.toType(schema.ast)

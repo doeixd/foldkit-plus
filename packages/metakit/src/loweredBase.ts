@@ -72,13 +72,13 @@ export type Why =
   | { readonly _tag: 'Invalid'; readonly origin: Origin; readonly at: ReadonlyArray<Segment> }
   | {
       readonly _tag: 'Unreadable'
-      readonly stage: 'Input' | 'Supplied' | 'Written'
+      readonly stage: 'Input' | 'Supplied' | 'State' | 'Written'
       readonly at: ReadonlyArray<Segment>
       readonly kind: string
     }
   | {
       readonly _tag: 'Unavailable'
-      readonly stage: 'Input' | 'Supplied' | 'Written'
+      readonly stage: 'Input' | 'Supplied' | 'State' | 'Written'
       readonly at: ReadonlyArray<Segment>
     }
 /** A step into a stored value, as `Path.Segment` gives it, in plain data. */

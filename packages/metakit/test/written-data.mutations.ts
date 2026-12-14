@@ -148,8 +148,8 @@ export default [
     edits: [
       {
         file: stage,
-        find: '    return Result.succeed(next)\n',
-        replace: '    return Result.succeed(candidate)\n',
+        find: '    return Result.succeed(next)\n  },\n  under',
+        replace: '    return Result.succeed(candidate)\n  },\n  under',
       },
     ],
     tests,

@@ -7,7 +7,7 @@ import { Effect, Option, Result, Schema, SchemaIssue } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Num, Ord, Path, Transition, Verdict, type TransitionDef } from '@doeixd/metakit'
 import * as Pairs from '@doeixd/metakit/pairs'
-import { stepCheckOf } from '../src/stepCheck.js'
+import { stepCheckOf, stepCopyOf } from '../src/stepCheck.js'
 import { evaluateStep } from '../src/transitionRun.js'
 import { writtenStage } from '../src/writtenStage.js'
 
@@ -234,7 +234,9 @@ describe('a carried Schema is checked at its place', () => {
   })
 
   it('blames the selection of a place no write reached', () => {
-    const stage = writtenStage([{ at: ['c'], check: stepCheckOf(Checked) }])
+    const stage = writtenStage([
+      { at: ['c'], check: stepCheckOf(Checked), copy: stepCopyOf(Checked) },
+    ])
     const checked = stage.check({ c: { x: 0, y: 1 } }, { c: { x: 0, y: 0 } }, [])
     expect(Result.isFailure(checked) && checked.failure.why).toEqual(
       Transition.Why.Invalid({

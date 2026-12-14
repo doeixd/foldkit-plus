@@ -82,7 +82,7 @@ export {
   type Plan,
 } from './loweredRows.js'
 export { isTable, type KeyedTable } from './keyedTable.js'
-export { decoded, written } from './loweredWritten.js'
+export { copied, decoded, written } from './loweredWritten.js'
 export {
   answerRefused,
   blocked,

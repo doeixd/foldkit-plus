@@ -15,18 +15,6 @@ export default [
     '  if (failed === undefined) throw Cause.squash(exit.cause)',
   ),
   one(
-    'M-1: reading the state as given that throws throws out of the step',
-    'transitionStep.ts',
-    '    if (notAState !== undefined) return Result.fail(notAState)\n',
-    '',
-  ),
-  one(
-    'M-1: every throw a step meets is refused, a broken contract too',
-    'transitionStep.ts',
-    '    if (notAState !== undefined) return Result.fail(notAState)\n    throw thrown\n',
-    '    if (notAState !== undefined) return Result.fail(notAState)\n    return Result.fail(new Refused({ why: Why.Unavailable({ stage: "Written", at: [] }) }))\n',
-  ),
-  one(
     "M-1: naming a refused place runs a field's getter",
     'storedPlace.ts',
     '      append(at, Segment.Field({ name }))\n      current = priorAt(current, name)',
