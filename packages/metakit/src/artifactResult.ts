@@ -132,9 +132,12 @@ export const listAstOf = (
 const withReads = (
   node: Node.Node,
   readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>,
+  memo: Map<Node.Node, Node.Node> = new Map(),
 ): Node.Node => {
-  const under = (child: Node.Node) => withReads(child, readOf)
-  return Node.$match(node, {
+  const known = memo.get(node)
+  if (known !== undefined) return known
+  const under = (child: Node.Node) => withReads(child, readOf, memo)
+  const out: Node.Node = Node.$match(node, {
     Lit: () => node,
     Path: path =>
       Option.isSome(path.ast) || Option.isNone(readOf(path))
@@ -153,6 +156,8 @@ const withReads = (
     Opaque: () => node,
     Rows: () => node,
   })
+  memo.set(node, out)
+  return out
 }
 
 /**
@@ -166,14 +171,9 @@ export const fitsResult = (
   target: SchemaAST.AST,
   readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>,
 ): boolean => {
-  if (acceptsAny(target)) return true
-  const fits = (at: Node.Node, into: SchemaAST.AST): boolean => fitsResult(at, into, readOf)
-  const intoElement = (at: Node.Node) =>
-    Option.exists(arrayElementAst(target), element => fits(at, element))
-  const elementFits = (list: Node.Node) =>
-    Option.exists(Option.flatMap(listAstOf(list, readOf), arrayElementAst), element =>
-      astFits(element, target),
-    )
+  const memo = new Map<Node.Node, Map<SchemaAST.AST, boolean>>()
+  const readMemo = new Map<Node.Node, Node.Node>()
+
   const astFits = (source: SchemaAST.AST, into: SchemaAST.AST) => {
     const reader = readerAst(into)
     return (
@@ -182,6 +182,7 @@ export const fitsResult = (
       astFitsTarget(source, reader, value => valueFits(value, reader) === true)
     )
   }
+
   // A list field `Arr.keyed` declares is held by the record's hold, which refuses a repeated key:
   // its rows need only fit the row.
   const rowsFit = (value: Node.Node, row: SchemaAST.AST) =>
@@ -190,106 +191,127 @@ export const fitsResult = (
       : Option.exists(Option.flatMap(listAstOf(value, readOf), arrayElementAst), element =>
           astFits(element, row),
         )
-  const fieldFits = (value: Node.Node, field: SchemaAST.AST): boolean =>
-    (Node.$is('Lit')(value) ? valueFits(value.value, field) === true : fits(value, field)) ||
-    Option.exists(keyedListOf(field), ({ list }) => {
-      const [row] = list.rest
-      return row !== undefined && rowsFit(value, row)
-    })
-  // `rec.make(fields, ...values)`: a struct of the target that declares each field and needs no other.
-  const recordFits = (spec: Node.Node, values: ReadonlyArray<Node.Node>) => {
-    if (!Node.$is('Lit')(spec) || !Array.isArray(spec.value)) return false
-    const fields: ReadonlyArray<unknown> = spec.value
-    return present(readerAst(target)).some(member => {
-      if (!SchemaAST.isObjects(member) || fields.length !== values.length) return false
-      const declared = new Map(member.propertySignatures.map(({ name, type }) => [name, type]))
-      const named = fields.flatMap(field =>
-        Array.isArray(field) && typeof field[0] === 'string' ? [field[0]] : [],
+
+  const fits = (at: Node.Node, target: SchemaAST.AST): boolean => {
+    if (acceptsAny(target)) return true
+    let byTarget = memo.get(at)
+    const known = byTarget?.get(target)
+    if (known !== undefined) return known
+    const intoElement = (child: Node.Node) =>
+      Option.exists(arrayElementAst(target), element => fits(child, element))
+    const elementFits = (list: Node.Node) =>
+      Option.exists(Option.flatMap(listAstOf(list, readOf), arrayElementAst), element =>
+        astFits(element, target),
       )
-      if (
-        member.propertySignatures.some(
-          p => !SchemaAST.isOptional(p.type) && !named.includes(String(p.name)),
-        )
-      ) {
-        return false
-      }
-      return fields.every((field, i) => {
-        if (!Array.isArray(field)) return false
-        const [name, option, omitNull] = field
-        const type = typeof name === 'string' ? declared.get(name) : undefined
-        const value = values[i]
-        if (value === undefined || type === undefined) return false
-        if (omitNull === true && !SchemaAST.isOptional(type)) return false
-        if (option !== true) return fieldFits(value, type)
-        return Option.exists(optionInner(type), inner => fieldFits(value, inner))
+    const fieldFits = (value: Node.Node, field: SchemaAST.AST): boolean =>
+      (Node.$is('Lit')(value) ? valueFits(value.value, field) === true : fits(value, field)) ||
+      Option.exists(keyedListOf(field), ({ list }) => {
+        const [row] = list.rest
+        return row !== undefined && rowsFit(value, row)
       })
+    // `rec.make(fields, ...values)`: a struct of the target that declares each field and needs no other.
+    const recordFits = (spec: Node.Node, values: ReadonlyArray<Node.Node>) => {
+      if (!Node.$is('Lit')(spec) || !Array.isArray(spec.value)) return false
+      const fields: ReadonlyArray<unknown> = spec.value
+      return present(readerAst(target)).some(member => {
+        if (!SchemaAST.isObjects(member) || fields.length !== values.length) return false
+        const declared = new Map(member.propertySignatures.map(({ name, type }) => [name, type]))
+        const named = fields.flatMap(field =>
+          Array.isArray(field) && typeof field[0] === 'string' ? [field[0]] : [],
+        )
+        if (
+          member.propertySignatures.some(
+            p => !SchemaAST.isOptional(p.type) && !named.includes(String(p.name)),
+          )
+        ) {
+          return false
+        }
+        return fields.every((field, i) => {
+          if (!Array.isArray(field)) return false
+          const [name, option, omitNull] = field
+          const type = typeof name === 'string' ? declared.get(name) : undefined
+          const value = values[i]
+          if (value === undefined || type === undefined) return false
+          if (omitNull === true && !SchemaAST.isOptional(type)) return false
+          if (option !== true) return fieldFits(value, type)
+          return Option.exists(optionInner(type), inner => fieldFits(value, inner))
+        })
+      })
+    }
+    const byKind = (term: Node.Node) =>
+      nodeFitsForeignArg(withReads(term, readOf, readMemo), Schema.make(target), {
+        is: value => valueFits(value, target) === true,
+        issue: () => '',
+      })
+    const result = Node.$match(at, {
+      Lit: ({ value }) => value === null || valueFits(value, target) === true,
+      Path: path =>
+        Option.exists(
+          Option.orElse(path.ast, () => readOf(path)),
+          source => astFits(source, target),
+        ),
+      If: ({ then: t, otherwise }) => fits(t, target) && fits(otherwise, target),
+      Match: ({ cases, otherwise }) =>
+        cases.every(([, arm]) => fits(arm, target)) &&
+        Option.match(otherwise, { onNone: () => true, onSome: arm => fits(arm, target) }),
+      Opaque: () => false,
+      Call: call => {
+        const { op, args } = call
+        if (Node.isForeign(op)) return byKind(call)
+        const [first, second, third] = args
+        switch (op.id) {
+          case 'arr.at':
+            return first !== undefined && elementFits(first)
+          case 'arr.with':
+            return (
+              first !== undefined &&
+              third !== undefined &&
+              fits(first, target) &&
+              intoElement(third)
+            )
+          case 'arr.append':
+            return (
+              args.length === 2 &&
+              first !== undefined &&
+              second !== undefined &&
+              fits(first, target) &&
+              intoElement(second)
+            )
+          case 'arr.move':
+          case 'set.intersect':
+          case 'set.difference':
+            return first !== undefined && fits(first, target)
+          case 'set.union':
+          case 'null.coalesce':
+            return args.every(arg => fits(arg, target))
+          case 'rec.make':
+            return first !== undefined && recordFits(first, args.slice(1))
+          case 'rec.get':
+            return false
+          default:
+            return byKind(call)
+        }
+      },
+      Rows: rows => {
+        const list = Node.RowsOver.$is('List')(rows.over)
+          ? Option.some(rows.over.list)
+          : Option.none()
+        switch (rows.fold.id) {
+          case 'keep':
+            return Option.exists(list, source => fits(source, target))
+          case 'find':
+            return Option.exists(list, elementFits)
+          case 'patch':
+            return false
+          default:
+            return byKind(rows)
+        }
+      },
     })
+    if (byTarget === undefined) memo.set(at, (byTarget = new Map()))
+    byTarget.set(target, result)
+    return result
   }
-  const byKind = (at: Node.Node) =>
-    nodeFitsForeignArg(withReads(at, readOf), Schema.make(target), {
-      is: value => valueFits(value, target) === true,
-      issue: () => '',
-    })
-  return Node.$match(node, {
-    Lit: ({ value }) => value === null || valueFits(value, target) === true,
-    Path: path =>
-      Option.exists(
-        Option.orElse(path.ast, () => readOf(path)),
-        source => astFits(source, target),
-      ),
-    If: ({ then: t, otherwise }) => fits(t, target) && fits(otherwise, target),
-    Match: ({ cases, otherwise }) =>
-      cases.every(([, arm]) => fits(arm, target)) &&
-      Option.match(otherwise, { onNone: () => true, onSome: arm => fits(arm, target) }),
-    Opaque: () => false,
-    Call: call => {
-      const { op, args } = call
-      if (Node.isForeign(op)) return byKind(call)
-      const [first, second, third] = args
-      switch (op.id) {
-        case 'arr.at':
-          return first !== undefined && elementFits(first)
-        case 'arr.with':
-          return (
-            first !== undefined && third !== undefined && fits(first, target) && intoElement(third)
-          )
-        case 'arr.append':
-          return (
-            args.length === 2 &&
-            first !== undefined &&
-            second !== undefined &&
-            fits(first, target) &&
-            intoElement(second)
-          )
-        case 'arr.move':
-        case 'set.intersect':
-        case 'set.difference':
-          return first !== undefined && fits(first, target)
-        case 'set.union':
-        case 'null.coalesce':
-          return args.every(arg => fits(arg, target))
-        case 'rec.make':
-          return first !== undefined && recordFits(first, args.slice(1))
-        case 'rec.get':
-          return false
-        default:
-          return byKind(call)
-      }
-    },
-    Rows: rows => {
-      const list = Node.RowsOver.$is('List')(rows.over)
-        ? Option.some(rows.over.list)
-        : Option.none()
-      switch (rows.fold.id) {
-        case 'keep':
-          return Option.exists(list, source => fits(source, target))
-        case 'find':
-          return Option.exists(list, elementFits)
-        case 'patch':
-          return false
-        default:
-          return byKind(rows)
-      }
-    },
-  })
+
+  return fits(node, target)
 }

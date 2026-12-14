@@ -313,7 +313,13 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
     Option.match(profile, { onNone: () => [], onSome: p => p.operators }),
   )
 
+  const seen = new Map<Node.Node, Set<number>>()
+
   const visit = (node: Node.Node, at: string, rowsDepth: number): void => {
+    let depths = seen.get(node)
+    if (depths?.has(rowsDepth)) return
+    if (depths === undefined) seen.set(node, (depths = new Set()))
+    depths.add(rowsDepth)
     if (Option.isSome(admitted) && node._tag !== 'Opaque' && !admitted.value.has(node._tag)) {
       unsupported.push({
         path: at,

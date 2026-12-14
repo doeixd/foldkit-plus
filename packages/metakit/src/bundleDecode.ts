@@ -7,17 +7,25 @@ import {
   narrowedRead,
   type Narrowing,
 } from './artifactClaims.js'
-import { childrenOf, measureTable, tableHashes, tableProblem } from './artifactEntry.js'
+import {
+  boundStrings,
+  childrenOf,
+  literalSize,
+  measureTable,
+  tableHashes,
+  tableProblem,
+} from './artifactEntry.js'
 import { resolveAstSegments } from './artifactKinds.js'
 import {
   ArtifactDecodeError,
   ArtifactClaimError,
+  ArtifactLimitError,
   CODEC_VERSION,
   UnknownOperationError,
   type ArtifactEntry,
   type PortableLiteral,
 } from './artifactSchema.js'
-import { boundJson, checkArity, checkCaseLabels } from './artifactWire.js'
+import { boundJson, checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { coreOps, isCoreOpId } from './build.js'
 import { partsOfTransition, requiredSlots, transitionBundleHash, transitionRoot } from './bundle.js'
 import {
@@ -41,7 +49,13 @@ const wireError = (detail: string) =>
 
 const decodeWire = Schema.decodeUnknownEffect(PortableBundle)
 
-type DecodeFailure = ArtifactDecodeError | UnknownOperationError | ArtifactClaimError
+const unbounded = { node: () => Effect.void, string: () => Effect.void }
+
+type DecodeFailure =
+  | ArtifactDecodeError
+  | ArtifactLimitError
+  | UnknownOperationError
+  | ArtifactClaimError
 
 /** The bundle's roots in the order the encoder took them. */
 const rootsOf = (bundle: PortableBundle): ReadonlyArray<number> =>
@@ -86,7 +100,11 @@ const rebuild = (
         return yield* wireError(`node ${index} is ${outside}, which no bundle holds`)
       }
       const node: Node.Node = yield* Match.valueTags(entry, {
-        Lit: ({ value }) => Effect.succeed(Node.Lit({ value })),
+        Lit: ({ value }) =>
+          copyLiteral(value, 0, unbounded).pipe(
+            Effect.catchTag('UnsupportedNodeError', err => Effect.fail(wireError(err.detail))),
+            Effect.map(literal => Node.Lit({ value: literal })),
+          ),
         Path: ({ segments }) =>
           Effect.succeed(Node.Path({ segments, ast: resolveAstSegments(root, segments) })),
         Call: ({ op, args }) => {
@@ -371,6 +389,42 @@ export const decodeBundle = <Shape extends Readonly<Record<string, Schema.Top>>>
     if (bundle.profile !== profile.id) {
       return yield* wireError(`the bundle is of profile ${bundle.profile}, expected ${profile.id}`)
     }
+    if (bundle.slots.length > profile.limits.maxNodes) {
+      return yield* new ArtifactLimitError({
+        kind: 'nodes',
+        limit: profile.limits.maxNodes,
+        actual: bundle.slots.length,
+      })
+    }
+    if (bundle._tag === 'Transition') {
+      if (bundle.writes.length > profile.limits.maxNodes) {
+        return yield* new ArtifactLimitError({
+          kind: 'nodes',
+          limit: profile.limits.maxNodes,
+          actual: bundle.writes.length,
+        })
+      }
+      if (bundle.emits.length > profile.limits.maxNodes) {
+        return yield* new ArtifactLimitError({
+          kind: 'nodes',
+          limit: profile.limits.maxNodes,
+          actual: bundle.emits.length,
+        })
+      }
+      const maxInterfaceSize = Math.max(profile.limits.maxNodes * 32, 256)
+      const interfaceSize =
+        literalSize(bundle.state).size +
+        literalSize(bundle.input).size +
+        literalSize(bundle.supplied).size
+      if (interfaceSize > maxInterfaceSize) {
+        return yield* new ArtifactLimitError({
+          kind: 'nodes',
+          limit: maxInterfaceSize,
+          actual: interfaceSize,
+        })
+      }
+    }
+    yield* boundStrings(bundle.nodes, profile.limits.maxStringLength)
     const problem = tableProblem(bundle.nodes, rootsOf(bundle))
     if (problem !== undefined) return yield* wireError(problem)
     yield* measureTable(bundle.nodes, profile.limits)

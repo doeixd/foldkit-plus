@@ -272,30 +272,39 @@ const requirementsOf = (
 const kindOfSlot = { int: 'number', bool: 'boolean', text: 'text' } as const
 
 /** The kind of value `node` gives, each path's read from its slot's Schema under `root`. */
-const kindOf = (root: SchemaAST.AST, node: Node.Node): OperandKind =>
-  Node.$match(node, {
-    Lit: ({ value }) => ofValue(value),
-    Path: ({ segments }) =>
-      Option.match(resolveAstSegments(root, segments), {
-        onNone: (): OperandKind => 'unknown',
-        onSome: astOperandKind,
-      }),
-    Call: ({ op, args }) =>
-      op.returns === 'operand'
-        ? joinKinds(args.map(arg => kindOf(root, arg)))
-        : op.returns === 'object'
-          ? 'unknown'
-          : op.returns,
-    If: ({ then: t, otherwise }) => joinKinds([kindOf(root, t), kindOf(root, otherwise)]),
-    Match: ({ cases, otherwise }) =>
-      joinKinds([
-        ...cases.map(([, arm]) => kindOf(root, arm)),
-        ...Option.toArray(Option.map(otherwise, arm => kindOf(root, arm))),
-      ]),
-    // Outside every profile, which `readiness` refuses first.
-    Opaque: (): OperandKind => 'unknown',
-    Rows: (): OperandKind => 'unknown',
-  })
+const kindOf = (root: SchemaAST.AST, node: Node.Node): OperandKind => {
+  const memo = new Map<Node.Node, OperandKind>()
+  const visit = (at: Node.Node): OperandKind => {
+    const known = memo.get(at)
+    if (known !== undefined) return known
+    const kind: OperandKind = Node.$match(at, {
+      Lit: ({ value }) => ofValue(value),
+      Path: ({ segments }) =>
+        Option.match(resolveAstSegments(root, segments), {
+          onNone: (): OperandKind => 'unknown',
+          onSome: astOperandKind,
+        }),
+      Call: ({ op, args }) =>
+        op.returns === 'operand'
+          ? joinKinds(args.map(visit))
+          : op.returns === 'object'
+            ? 'unknown'
+            : op.returns,
+      If: ({ then: t, otherwise }) => joinKinds([visit(t), visit(otherwise)]),
+      Match: ({ cases, otherwise }) =>
+        joinKinds([
+          ...cases.map(([, arm]) => visit(arm)),
+          ...Option.toArray(Option.map(otherwise, visit)),
+        ]),
+      // Outside every profile, which `readiness` refuses first.
+      Opaque: (): OperandKind => 'unknown',
+      Rows: (): OperandKind => 'unknown',
+    })
+    memo.set(at, kind)
+    return kind
+  }
+  return visit(node)
+}
 
 /**
  * Why `node` may give a value outside a slot of `kind` (null only where

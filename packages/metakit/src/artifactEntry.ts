@@ -156,7 +156,11 @@ export const measureTable = (
   limits: ArtifactLimits,
 ): Effect.Effect<void, ArtifactLimitError> => {
   const heights: Array<number> = []
+  const maxFanout = Math.max(limits.maxNodes * 4, 16)
+  const maxReadSize = Math.max(limits.maxNodes * 32, 256)
   let size = 0
+  let fanout = 0
+  let readSize = 0
   for (const entry of nodes) {
     const literal = Match.valueTags(entry, {
       Lit: ({ value }) => literalSize(value),
@@ -167,13 +171,34 @@ export const measureTable = (
       Rows: () => undefined,
     })
     size += literal?.size ?? 1
-    if (entry._tag === 'Path' && entry.segments.length > limits.maxDepth) {
+    if (entry._tag === 'Path') {
+      if (entry.segments.length > limits.maxDepth) {
+        return Effect.fail(
+          new ArtifactLimitError({
+            kind: 'depth',
+            limit: limits.maxDepth,
+            actual: entry.segments.length,
+          }),
+        )
+      }
+      if (entry.read !== null) {
+        readSize += literalSize(entry.read).size
+        if (readSize > maxReadSize) {
+          return Effect.fail(
+            new ArtifactLimitError({ kind: 'nodes', limit: maxReadSize, actual: readSize }),
+          )
+        }
+      }
+    } else if (entry._tag === 'Call') {
+      fanout += entry.args.length
+    } else if (entry._tag === 'Match') {
+      fanout += entry.cases.length
+    } else if (entry._tag === 'Rows') {
+      fanout += entry.set.length
+    }
+    if (fanout > maxFanout) {
       return Effect.fail(
-        new ArtifactLimitError({
-          kind: 'depth',
-          limit: limits.maxDepth,
-          actual: entry.segments.length,
-        }),
+        new ArtifactLimitError({ kind: 'nodes', limit: maxFanout, actual: fanout }),
       )
     }
     const height =
@@ -207,13 +232,15 @@ export const boundStrings = (
   for (const entry of nodes) {
     const strings = Match.valueTags(entry, {
       Lit: ({ value }) => literal(value),
-      Path: ({ segments }) => segments,
+      Path: ({ segments, read }) => [...segments, ...literal(read)],
       Match: ({ cases }) => cases.map(([label]) => label),
-      Rows: ({ over, set }) => [
+      Rows: ({ over, set, op, calls }) => [
         ...Match.valueTags(over, { List: () => [], Related: ({ relation }) => [relation] }),
         ...set.map(([field]) => field),
+        ...(op === undefined ? [] : [op.id]),
+        ...(typeof calls === 'string' ? [calls] : []),
       ],
-      Call: () => [],
+      Call: ({ op, calls }) => [op.id, ...(typeof calls === 'string' ? [calls] : [])],
       If: () => [],
     })
     const long = strings.find(text => text.length > max)

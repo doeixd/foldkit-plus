@@ -75,25 +75,33 @@ export const isIntegerOperand = (node: Node.Node): boolean =>
  * integer terms with integer literals. Used to discharge `effect/schema/isInt`
  * during derived-operation expansion without relaxing `isIntegerTerm` for SQL.
  */
-export const isAlwaysInteger = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: literal => literal.value === null || isIntegerLiteral(literal),
-    Path: ({ ast }) => Option.isSome(ast) && isIntAst(ast.value),
-    Call: ({ op, args }) =>
-      op.id === 'str.len' ||
-      op.id === 'arr.count' ||
-      ((op.id === 'num.div' || op.id === 'num.rem') && args.slice(0, 2).every(isAlwaysInteger)) ||
-      (integerOps.has(op.id) && args.every(isAlwaysInteger)),
-    If: ({ then, otherwise }) => isAlwaysInteger(then) && isAlwaysInteger(otherwise),
-    Match: ({ cases, otherwise }) =>
-      cases.every(([, branch]) => isAlwaysInteger(branch)) &&
-      Option.match(otherwise, { onNone: () => true, onSome: isAlwaysInteger }),
-    Opaque: () => false,
-    Rows: ({ fold: { id: fold }, value }) =>
-      fold === 'count' ||
-      ((fold === 'sum' || fold === 'min' || fold === 'max') &&
-        Option.exists(value, isAlwaysInteger)),
-  })
+export const isAlwaysInteger = (node: Node.Node): boolean => {
+  const memo = new Map<Node.Node, boolean>()
+  const visit = (at: Node.Node): boolean => {
+    const known = memo.get(at)
+    if (known !== undefined) return known
+    const result = Node.$match(at, {
+      Lit: literal => literal.value === null || isIntegerLiteral(literal),
+      Path: ({ ast }) => Option.isSome(ast) && isIntAst(ast.value),
+      Call: ({ op, args }) =>
+        op.id === 'str.len' ||
+        op.id === 'arr.count' ||
+        ((op.id === 'num.div' || op.id === 'num.rem') && args.slice(0, 2).every(visit)) ||
+        (integerOps.has(op.id) && args.every(visit)),
+      If: ({ then, otherwise }) => visit(then) && visit(otherwise),
+      Match: ({ cases, otherwise }) =>
+        cases.every(([, branch]) => visit(branch)) &&
+        Option.match(otherwise, { onNone: () => true, onSome: visit }),
+      Opaque: () => false,
+      Rows: ({ fold: { id: fold }, value }) =>
+        fold === 'count' ||
+        ((fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, visit)),
+    })
+    memo.set(at, result)
+    return result
+  }
+  return visit(node)
+}
 
 export const isFraction = (value: unknown): boolean =>
   typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)

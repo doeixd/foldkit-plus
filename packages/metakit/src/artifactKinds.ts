@@ -113,73 +113,82 @@ const joinKinds = (a: InferredKind, b: InferredKind): InferredKind => {
   return a === b ? a : 'mixed'
 }
 
-export const inferNodeKind = (node: Node.Node): InferredKind =>
-  Node.$match(node, {
-    Lit: ({ value }): InferredKind => {
-      if (value === null || value === undefined) return 'null'
-      if (typeof value === 'number') return 'number'
-      if (typeof value === 'boolean') return 'boolean'
-      if (typeof value === 'string') return 'text'
-      if (Array.isArray(value)) return 'array'
-      if (typeof value === 'object') return 'object'
-      return 'unknown'
-    },
-    Path: ({ ast }): InferredKind =>
-      Option.match(ast, { onNone: (): InferredKind => 'unknown', onSome: kindOfAst }),
-    Call: ({ op, args }): InferredKind => {
-      if (Node.isForeign(op)) return op.returns
-      if (op.id === 'rec.make') return 'object'
-      // A field's kind is its struct field's, which no kind here names.
-      if (op.id === 'rec.get') return 'unknown'
-      // An element's kind is its list's, which no kind here names; the list written is a list.
-      if (op.id === 'arr.at') return 'unknown'
-      if (op.id === 'arr.with') return 'array'
-      if (op.returns === 'operand') {
-        return args.reduce<InferredKind>((acc, arg) => joinKinds(acc, inferNodeKind(arg)), 'null')
-      }
-      if (
-        op.id === 'arr.append' ||
-        op.id === 'arr.include' ||
-        op.id === 'arr.exclude' ||
-        op.id === 'arr.move' ||
-        op.id === 'set.union' ||
-        op.id === 'set.intersect' ||
-        op.id === 'set.difference'
-      ) {
-        return 'array'
-      }
-      return op.returns
-    },
-    If: ({ then: t, otherwise }) => joinKinds(inferNodeKind(t), inferNodeKind(otherwise)),
-    Match: ({ cases, otherwise }) => {
-      let acc: InferredKind = Option.match(otherwise, {
-        onNone: () => 'null',
-        onSome: inferNodeKind,
-      })
-      for (const [, branch] of cases) acc = joinKinds(acc, inferNodeKind(branch))
-      return acc
-    },
-    Opaque: (): InferredKind => 'unknown',
-    Rows: (rows): InferredKind => {
-      switch (rows.fold.id) {
-        case 'any':
-        case 'every':
-          return 'boolean'
-        case 'count':
-        case 'sum':
-        case 'min':
-        case 'max':
-          return 'number'
-        case 'keep':
-        case 'patch':
+export const inferNodeKind = (node: Node.Node): InferredKind => {
+  const memo = new Map<Node.Node, InferredKind>()
+  const visit = (at: Node.Node): InferredKind => {
+    const known = memo.get(at)
+    if (known !== undefined) return known
+    const kind = Node.$match(at, {
+      Lit: ({ value }): InferredKind => {
+        if (value === null || value === undefined) return 'null'
+        if (typeof value === 'number') return 'number'
+        if (typeof value === 'boolean') return 'boolean'
+        if (typeof value === 'string') return 'text'
+        if (Array.isArray(value)) return 'array'
+        if (typeof value === 'object') return 'object'
+        return 'unknown'
+      },
+      Path: ({ ast }): InferredKind =>
+        Option.match(ast, { onNone: (): InferredKind => 'unknown', onSome: kindOfAst }),
+      Call: ({ op, args }): InferredKind => {
+        if (Node.isForeign(op)) return op.returns
+        if (op.id === 'rec.make') return 'object'
+        // A field's kind is its struct field's, which no kind here names.
+        if (op.id === 'rec.get') return 'unknown'
+        // An element's kind is its list's, which no kind here names; the list written is a list.
+        if (op.id === 'arr.at') return 'unknown'
+        if (op.id === 'arr.with') return 'array'
+        if (op.returns === 'operand') {
+          return args.reduce<InferredKind>((acc, arg) => joinKinds(acc, visit(arg)), 'null')
+        }
+        if (
+          op.id === 'arr.append' ||
+          op.id === 'arr.include' ||
+          op.id === 'arr.exclude' ||
+          op.id === 'arr.move' ||
+          op.id === 'set.union' ||
+          op.id === 'set.intersect' ||
+          op.id === 'set.difference'
+        ) {
           return 'array'
-        case 'reduce':
-          return rows.op !== undefined ? rows.op.returns : 'unknown'
-        case 'find':
-          return 'unknown'
-      }
-    },
-  })
+        }
+        return op.returns
+      },
+      If: ({ then: t, otherwise }) => joinKinds(visit(t), visit(otherwise)),
+      Match: ({ cases, otherwise }) => {
+        let acc: InferredKind = Option.match(otherwise, {
+          onNone: () => 'null',
+          onSome: visit,
+        })
+        for (const [, branch] of cases) acc = joinKinds(acc, visit(branch))
+        return acc
+      },
+      Opaque: (): InferredKind => 'unknown',
+      Rows: (rows): InferredKind => {
+        switch (rows.fold.id) {
+          case 'any':
+          case 'every':
+            return 'boolean'
+          case 'count':
+          case 'sum':
+          case 'min':
+          case 'max':
+            return 'number'
+          case 'keep':
+          case 'patch':
+            return 'array'
+          case 'reduce':
+            return rows.op !== undefined ? rows.op.returns : 'unknown'
+          case 'find':
+            return 'unknown'
+        }
+      },
+    })
+    memo.set(at, kind)
+    return kind
+  }
+  return visit(node)
+}
 
 export const kindCompatible = (actual: InferredKind, expected: SchemaAST.AST): boolean => {
   const expectedKind = kindOfAst(expected)

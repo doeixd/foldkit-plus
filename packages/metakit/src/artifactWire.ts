@@ -29,7 +29,13 @@ export const boundJson = (
   limits: ArtifactLimits,
   from = 0,
 ): Effect.Effect<void, ArtifactLimitError> => {
+  const maxJsonValues = Math.max(limits.maxNodes * 32, 512)
+  let visited = 0
   const visit = (at: unknown, depth: number): ArtifactLimitError | undefined => {
+    visited++
+    if (visited > maxJsonValues) {
+      return new ArtifactLimitError({ kind: 'nodes', limit: maxJsonValues, actual: visited })
+    }
     if (typeof at === 'string') {
       return at.length > limits.maxStringLength
         ? new ArtifactLimitError({

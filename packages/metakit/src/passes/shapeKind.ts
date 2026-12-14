@@ -108,49 +108,57 @@ export const nodeFitsForeignArg = (
   node: Node.Node,
   target: Schema.Top,
   check: Node.ForeignSchemaCheck,
-): boolean =>
-  Node.$match(node, {
-    Lit: ({ value }) =>
-      value === null || value === undefined || Node.isRefusal(value) || check.is(value),
-    Path: ({ ast }) => Option.exists(ast, source => astFitsTarget(source, target.ast, check.is)),
-    If: ({ then, otherwise }) =>
-      nodeFitsForeignArg(then, target, check) && nodeFitsForeignArg(otherwise, target, check),
-    Match: ({ cases, otherwise }) =>
-      cases.every(([, arm]) => nodeFitsForeignArg(arm, target, check)) &&
-      Option.match(otherwise, {
-        onNone: () => true,
-        onSome: arm => nodeFitsForeignArg(arm, target, check),
-      }),
-    Opaque: () => false,
-    Call: ({ op, args }) => {
-      if (Node.isForeign(op)) {
-        return (
-          op.result !== undefined &&
-          foreignCallArgsWithin(op, args) &&
-          astFitsTarget(op.result.ast, target.ast, check.is)
-        )
-      }
-      if (op.id === 'null.coalesce') {
-        return args.every(arg => nodeFitsForeignArg(arg, target, check))
-      }
-      const callKind = operandKind(node)
-      if (callKind === 'number') return targetAcceptsNumber(target.ast, isAlwaysInteger(node), true)
-      if (callKind === 'text') return targetAcceptsText(target.ast, true)
-      if (callKind === 'boolean') return targetAcceptsBoolean(target.ast)
-      return false
-    },
-    Rows: ({ fold: { id: fold }, value, op }) => {
-      if (fold === 'any' || fold === 'every') return targetAcceptsBoolean(target.ast)
-      if (fold === 'count' || fold === 'sum') return targetAcceptsNumber(target.ast, true, true)
-      if (fold === 'min' || fold === 'max') {
-        return targetAcceptsNumber(target.ast, isAlwaysInteger(node), true)
-      }
-      if (fold === 'reduce' && op !== undefined && op.result !== undefined) {
-        return reduceInputWithin(op, value) && astFitsTarget(op.result.ast, target.ast, check.is)
-      }
-      return false
-    },
-  })
+): boolean => {
+  const memo = new Map<Node.Node, boolean>()
+  const visit = (at: Node.Node): boolean => {
+    const known = memo.get(at)
+    if (known !== undefined) return known
+    const result = Node.$match(at, {
+      Lit: ({ value }) =>
+        value === null || value === undefined || Node.isRefusal(value) || check.is(value),
+      Path: ({ ast }) => Option.exists(ast, source => astFitsTarget(source, target.ast, check.is)),
+      If: ({ then, otherwise }) => visit(then) && visit(otherwise),
+      Match: ({ cases, otherwise }) =>
+        cases.every(([, arm]) => visit(arm)) &&
+        Option.match(otherwise, {
+          onNone: () => true,
+          onSome: visit,
+        }),
+      Opaque: () => false,
+      Call: ({ op, args }) => {
+        if (Node.isForeign(op)) {
+          return (
+            op.result !== undefined &&
+            foreignCallArgsWithin(op, args) &&
+            astFitsTarget(op.result.ast, target.ast, check.is)
+          )
+        }
+        if (op.id === 'null.coalesce') {
+          return args.every(visit)
+        }
+        const callKind = operandKind(at)
+        if (callKind === 'number') return targetAcceptsNumber(target.ast, isAlwaysInteger(at), true)
+        if (callKind === 'text') return targetAcceptsText(target.ast, true)
+        if (callKind === 'boolean') return targetAcceptsBoolean(target.ast)
+        return false
+      },
+      Rows: ({ fold: { id: fold }, value, op }) => {
+        if (fold === 'any' || fold === 'every') return targetAcceptsBoolean(target.ast)
+        if (fold === 'count' || fold === 'sum') return targetAcceptsNumber(target.ast, true, true)
+        if (fold === 'min' || fold === 'max') {
+          return targetAcceptsNumber(target.ast, isAlwaysInteger(at), true)
+        }
+        if (fold === 'reduce' && op !== undefined && op.result !== undefined) {
+          return reduceInputWithin(op, value) && astFitsTarget(op.result.ast, target.ast, check.is)
+        }
+        return false
+      },
+    })
+    memo.set(at, result)
+    return result
+  }
+  return visit(node)
+}
 
 /** Whether every argument of a foreign call is proven within `op.args`. */
 export const foreignCallArgsWithin = (
@@ -261,34 +269,43 @@ const elementKindAt = (list: Node.Node, index: Node.Node): OperandKind => {
 }
 
 /** The kind of `node`'s value as its Schema gives it, which SQL needs to compare it as evaluation does. */
-export const operandKind = (node: Node.Node): OperandKind =>
-  Node.$match(node, {
-    Lit: ({ value }) => ofValue(value),
-    Path: ({ ast }) =>
-      Option.match(ast, { onNone: (): OperandKind => 'unknown', onSome: astOperandKind }),
-    Call: ({ op, args }) =>
-      !Node.isForeign(op) && op.id === 'arr.at'
-        ? elementKindAt(args[0]!, args[1]!)
-        : op.returns === 'operand'
-          ? joinKinds(args.map(operandKind))
-          : op.returns === 'object'
-            ? 'unknown'
-            : op.returns,
-    If: ({ then, otherwise }) => joinKinds([operandKind(then), operandKind(otherwise)]),
-    Match: ({ cases, otherwise }) =>
-      joinKinds([
-        ...cases.map(([, arm]) => operandKind(arm)),
-        ...Option.toArray(Option.map(otherwise, operandKind)),
-      ]),
-    Opaque: (): OperandKind => 'unknown',
-    Rows: ({ fold: { id: fold }, value, op }): OperandKind => {
-      if (fold === 'any' || fold === 'every') return 'boolean'
-      if (fold === 'count' || fold === 'sum') return 'number'
-      if (fold === 'min' || fold === 'max') {
-        return Option.match(value, { onNone: (): OperandKind => 'unknown', onSome: operandKind })
-      }
-      return fold === 'reduce' && op !== undefined && op.returns !== 'object'
-        ? op.returns
-        : 'unknown'
-    },
-  })
+export const operandKind = (node: Node.Node): OperandKind => {
+  const memo = new Map<Node.Node, OperandKind>()
+  const visit = (at: Node.Node): OperandKind => {
+    const known = memo.get(at)
+    if (known !== undefined) return known
+    const kind: OperandKind = Node.$match(at, {
+      Lit: ({ value }) => ofValue(value),
+      Path: ({ ast }) =>
+        Option.match(ast, { onNone: (): OperandKind => 'unknown', onSome: astOperandKind }),
+      Call: ({ op, args }) =>
+        !Node.isForeign(op) && op.id === 'arr.at'
+          ? elementKindAt(args[0]!, args[1]!)
+          : op.returns === 'operand'
+            ? joinKinds(args.map(visit))
+            : op.returns === 'object'
+              ? 'unknown'
+              : op.returns,
+      If: ({ then, otherwise }) => joinKinds([visit(then), visit(otherwise)]),
+      Match: ({ cases, otherwise }) =>
+        joinKinds([
+          ...cases.map(([, arm]) => visit(arm)),
+          ...Option.toArray(Option.map(otherwise, visit)),
+        ]),
+      Opaque: (): OperandKind => 'unknown',
+      Rows: ({ fold: { id: fold }, value, op }): OperandKind => {
+        if (fold === 'any' || fold === 'every') return 'boolean'
+        if (fold === 'count' || fold === 'sum') return 'number'
+        if (fold === 'min' || fold === 'max') {
+          return Option.match(value, { onNone: (): OperandKind => 'unknown', onSome: visit })
+        }
+        return fold === 'reduce' && op !== undefined && op.returns !== 'object'
+          ? op.returns
+          : 'unknown'
+      },
+    })
+    memo.set(at, kind)
+    return kind
+  }
+  return visit(node)
+}

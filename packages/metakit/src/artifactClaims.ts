@@ -5,7 +5,7 @@
  * there, and each foreign call's `calls` against what the receiver's
  * registered operation of that name means.
  */
-import { Effect, Option, Result, type SchemaAST } from 'effect'
+import { Effect, Option, type SchemaAST } from 'effect'
 import { callsOf } from './artifactCalls.js'
 import { resolveAstSegments } from './artifactKinds.js'
 import { ArtifactClaimError, type PortableLiteral } from './artifactSchema.js'
@@ -14,8 +14,23 @@ import * as Node from './node.js'
 import { interfaceOfRead } from './schemaInterface.js'
 import { discriminantOf } from './unionDiscriminant.js'
 
-const textOf = (value: Hashable): string =>
-  Result.getOrElse(canonical(value), () => JSON.stringify(value))
+const MAX_DETAIL_TEXT = 256
+
+const bounded = (text: string): string =>
+  text.length <= MAX_DETAIL_TEXT
+    ? text
+    : `${text.slice(0, MAX_DETAIL_TEXT)}… (${text.length} chars)`
+
+const canonicalText = (
+  value: Hashable,
+  at: string,
+  whose: string,
+): Effect.Effect<string, ArtifactClaimError> =>
+  Effect.fromResult(canonical(value)).pipe(
+    Effect.mapError(error =>
+      refusedRead(at, `${whose} at ${at} is not canonical JSON: ${why(error)}`),
+    ),
+  )
 
 const why = (error: { readonly _tag: string }): string =>
   'detail' in error && typeof error.detail === 'string' ? error.detail : error._tag
@@ -94,7 +109,7 @@ export const chooseRead = (
 ): Effect.Effect<Option.Option<SchemaAST.AST>, ArtifactClaimError> =>
   Effect.gen(function* () {
     if (carried === null) return candidates[0] ?? Option.none()
-    const claimed = textOf(carried)
+    const claimed = yield* canonicalText(carried, at, 'the carried interface')
     let first: string | undefined
     for (const candidate of candidates) {
       const own = yield* interfaceOfRead(candidate, at).pipe(
@@ -105,13 +120,13 @@ export const chooseRead = (
           ),
         ),
       )
-      const text = textOf(own)
+      const text = yield* canonicalText(own, at, "the receiver's interface")
       if (text === claimed) return candidate
       first ??= text
     }
     return yield* refusedRead(
       at,
-      `the artifact carries the interface ${claimed}; the receiver's Schema there gives ${first ?? 'none'}`,
+      `the artifact carries the interface ${bounded(claimed)}; the receiver's Schema there gives ${first ?? 'none'}`,
     )
   })
 
@@ -148,7 +163,7 @@ export const checkCalls = (
             new ArtifactClaimError({
               fact: 'calls',
               at,
-              detail: `the artifact's call of ${at} means ${String(carried ?? null)}; the receiver's registered ${at} means ${String(own)}`,
+              detail: `the artifact's call of ${at} means ${bounded(String(carried ?? null))}; the receiver's registered ${at} means ${String(own)}`,
             }),
           ),
     ),

@@ -104,13 +104,15 @@ const decodeAgainstRoot = <Env, A>(
     }
     const limits = resolveLimits(options.limits)
     // An entry's fields sit three levels in (`$.nodes[i].value`): a literal's own nesting counts from there.
-    // Strings are bounded entry by entry below, where a field name of the format is not one.
-    yield* boundJson(raw, { ...limits, maxStringLength: Infinity }, -3)
-    const { nodes } = yield* decodeWire(raw).pipe(
+    // Floor at 80 so format keys and SHA-256 digests pass when a caller configures a tiny string limit;
+    // `boundStrings` enforces the exact limit on user strings below.
+    yield* boundJson(raw, { ...limits, maxStringLength: Math.max(limits.maxStringLength, 80) }, -3)
+    const { nodes } = yield* decodeWire(raw, { onExcessProperty: 'error' }).pipe(
       Effect.mapError(err => schemaError('$', String(err))),
     )
     if (nodes.length === 0)
       return yield* schemaError('$.nodes', 'an artifact holds at least one node')
+    yield* boundStrings(nodes, limits.maxStringLength)
     const root = nodes.length - 1
     const problem = tableProblem(nodes, [root])
     if (problem !== undefined) return yield* schemaError('$.nodes', problem)
@@ -119,7 +121,6 @@ const decodeAgainstRoot = <Env, A>(
       if (wrong !== undefined) return yield* schemaError(`$.nodes[${index}]`, wrong)
     }
     yield* measureTable(nodes, limits)
-    yield* boundStrings(nodes, limits.maxStringLength)
 
     const reg = options.registry ?? emptyRegistry
     const coreAllow = toSet(options.allowlist?.core)
