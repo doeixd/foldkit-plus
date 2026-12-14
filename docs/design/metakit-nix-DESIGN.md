@@ -33,6 +33,9 @@ Nix is a package manager and build system with a small language of its own (the 
 The smallest example is the rule "TLS on wherever a service is public", over a service whose `tls` may be null. In MetaKit (probed, `.rnix/term.ts`):
 
 ```ts
+import { Schema } from 'effect'
+import { Bool, Expr } from '@doeixd/metakit'
+
 const Service = Schema.Struct({
   public: Schema.Boolean,
   tls: Schema.NullOr(Schema.Boolean),
@@ -41,7 +44,7 @@ const Service = Schema.Struct({
 const tlsRule = Expr.in({ svc: Service }, ({ svc }) => Bool.or(Bool.not(svc.public), svc.tls))
 ```
 
-`Artifact.encodeExprBundle(tlsRule, { env, profile: Language.safeIntK3 })` writes it as a bundle: the node table in the profile, each distinct subterm once. A printer of about 25 lines (`.rnix/print.ts`) turns the table into one Nix `let`, so a shared subterm stays one binding:
+`Artifact.encodeExprBundle(tlsRule, { env, profile: Language.safeIntK3 })` (with `Artifact` from `@doeixd/metakit/artifact`, `Language` from `@doeixd/metakit/language`, and `env = { svc: Service }`) writes it as a bundle: the node table in the profile, each distinct subterm once. A printer of about 25 lines (`.rnix/print.ts`) turns the table into one Nix `let`, so a shared subterm stays one binding:
 
 ```nix
 mk: env:
@@ -74,7 +77,7 @@ A host that wants Nix's own failure (a NixOS build that stops) turns the value i
 
 ## The mapping, operator by operator
 
-"Exact" means the Nix gives the reference's answer on every input inside the profile. "Guard" means it does with a check the lowering writes. "Refuse" means the lowering names the part and declines (rule 6), as `Compile.Unlowerable` does. Rows marked *probed* ran in the agreement check; the others are read from the source and the Nix manual.
+"Exact" means the Nix gives the reference's answer on every input inside the profile. "Guard" means it does with a check the lowering writes. "Refuse" means the lowering names the part and declines ([plan](./metakit-PLAN.md) rule 6), using `LowerUnsupportedError` from `@doeixd/metakit/pass`. Rows marked *probed* ran in the agreement check; the others are read from the source and the Nix manual.
 
 ### The profile `metakit/safe-int-k3@1`
 
@@ -97,7 +100,7 @@ A host that wants Nix's own failure (a NixOS build that stops) turns the value i
 | `str.trim` | `builtins.match` over space, tab, line feed and return | exact (probed) |
 | `str.startsWith`, `str.endsWith` | `builtins.substring` on bytes; exact for well-formed UTF-8 | exact (probed) |
 | `str.contains` | empty needle is true; else `replaceStrings [p] [""] s != s` | exact (probed) |
-| A slot value with NUL or a lone surrogate | none: Nix cannot hold NUL; the profile refuses both | refused at the boundary |
+| A slot value (a runtime input filled by the host) with NUL or a lone surrogate | none: Nix cannot hold NUL; the profile refuses both | refused at the boundary |
 
 ### Outside the profile
 
@@ -129,22 +132,26 @@ A host that wants Nix's own failure (a NixOS build that stops) turns the value i
 
 Three readers lower MetaKit to another language today, and each has the same shape: a tree of the target's syntax built as data, a printer at the end, and a refusal that names the part.
 
-- **SQL** (`sqlLowering.ts`, `sqlOperators.ts`): pieces of text, values to bind and column reads, rendered by a dialect; `SqlUnsupportedError`.
-- **Plain JavaScript** (`compileJs.ts`, `compileLower.ts`): a `Js` tree printed once; every value printed by `literal` or `JSON.stringify`, never pasted; `Compile.Unlowerable`.
+- **SQL** (`sqlLowering.ts`, `sqlOperators.ts`): pieces of text, values to bind and column reads, rendered by a dialect; `LowerUnsupportedError` (formerly `SqlUnsupportedError`).
+- **Plain JavaScript** (`compileJs.ts`, `compileLower.ts`): a `Js` tree printed once; every value printed by `literal` or `JSON.stringify`, never pasted; `LowerUnsupportedError` (formerly `Compile.Unlowerable`).
 - **Z3** (`prove/lower.ts`, `prove/solve.ts`): terms of the solver's API; a verdict of `Unknown` with a reason where it cannot.
 
 A Nix target would be a fourth of the same kind (proposed):
 
-- **A reader entry, `@doeixd/metakit/nix`**, holding the lowering, a `NixTerm` tree like `Js`, its printer and `Nix.Unlowerable`. Rule 26 holds it on the reader side: no value module imports it. Rule 27 says what each operator lowers to travels beside the operator, and the table of all of them is assembled by this reader where it runs, as `sqlOps` is.
+- **A reader entry, `@doeixd/metakit/nix`**, holding the lowering, a `NixTerm` tree like `Js`, its printer and `LowerUnsupportedError` refusals (from `@doeixd/metakit/pass`). Rule 26 holds it on the reader side: no value module imports it. Rule 27 says what each operator lowers to travels beside the operator, and the table of all of them is assembled by this reader where it runs, as `sqlOps` is.
 - **The prelude as data**, shipped with the entry as the text of one Nix file and versioned with it, as `@doeixd/metakit/lowered` is the JavaScript lowering's runtime.
-- **Two inputs.** A bundle, for the profile: the printer of this note reads only the bundle, so Nix is a host of the portable contract, the second after Reffect's Rust (W6 step 2). And the authored term, for what the profile does not admit (folds, records, keyed lists), as `Compile` takes it.
-- **The agreement harness** sits where `a5-sql-replay.test.ts` sits for SQL: it replays the profile's corpus (`safe-int-k3.corpus.json`, 7,296 calls) through `nix-instantiate --eval --strict`, all calls in one evaluation, and draws row 78's shapes for what lies outside the corpus. Rule 24 asks for this test before anything relies on a Nix answer. It needs Nix, so it runs in CI in the `nixos/nix` container and is skipped, by name and counted, where Nix is absent.
+- **Two inputs.** A bundle, for the profile: the printer of this note reads only the bundle, so Nix is a host of the portable contract, the second after Reffect's Rust host (W6 step 2). And the authored term, for what the profile does not admit (folds, records, keyed lists), as `Compile` takes it.
+- **The agreement harness** sits where `a5-sql-replay.test.ts` sits for SQL: it replays the profile's corpus (`safe-int-k3.corpus.json`, 7,296 calls) through `nix-instantiate --eval --strict`, all calls in one evaluation, and draws [row 78](./metakit/decisions/078.md)'s conformance input shapes for what lies outside the corpus. Rule 24 asks for this test before anything relies on a Nix answer. It needs Nix, so it runs in CI in the `nixos/nix` container and is skipped, by name and counted, where Nix is absent.
 
 ## A typed configuration language that emits a NixOS module
 
 The NixOS module system checks types one option at a time when it evaluates, and cross-option rules only as hand-written assertions over the one configuration being built. MetaKit can state the options as a Schema, the rules as terms every reader reads, and check the rules against every edit, not only the current value. Probed in `.rnix/config.ts`:
 
 ```ts
+import { Schema } from 'effect'
+import { Arr, Bool, Expr, type Expression } from '@doeixd/metakit'
+import { Text } from '@doeixd/metakit/domain'
+
 const tlsWherePublic = <Env>(svc: {
   readonly public: Expression<Env, boolean>
   readonly tls: Expression<Env, boolean>
@@ -169,7 +176,7 @@ in {
   options.metakit.services = lib.mkOption {
     type = lib.types.attrsOf (lib.types.submodule ({ name, ... }: {
       options = {
-        port = lib.mkOption { type = lib.types.port; default = lib.toInt name; readOnly = true; };
+        port = lib.mkOption { type = lib.types.ints.between 1 65535; default = lib.toInt name; readOnly = true; };
         name = lib.mkOption { type = lib.types.str; };
         public = lib.mkOption { type = lib.types.bool; };
         tls = lib.mkOption { type = lib.types.bool; };
@@ -187,9 +194,9 @@ in {
 }
 ```
 
-**What happened.** The emitted module was evaluated with `lib.evalModules` from nixpkgs 24.11. As emitted, no assertion failed. A second module setting `metakit.services."5432".public = lib.mkForce true` made the lowered rule fail with its message, after Nix's merging, which a value checked only in MetaKit would have missed. A service on port 70000 was refused by `types.port`. On the MetaKit side, `Prove.machine` proved `AddService` (by Z3). It left **both** `Expose` and `ExposeSecurely` undecided ("the value of rows.patch is not bounded in Tier 3"), and a step of `Expose` leaves a state its own Schema refuses (probed, `.rnix/expose.ts`). The prover cannot yet tell the wrong edit from the right one. That is the first finding against the core, and the kind this work exists to find.
+**What happened.** The emitted module was evaluated with `lib.evalModules` from nixpkgs 24.11. As emitted, no assertion failed. A second module setting `metakit.services."5432".public = lib.mkForce true` made the lowered rule fail with its message, after Nix's merging, which a value checked only in MetaKit would have missed. A service on port 70000 was refused (note: the original probe emitted `types.port`, which admits `0–65535` and is strictly looser than `minimum: 1`; a real emitter must use `types.ints.between 1 65535` unless `minimum: 0`). On the MetaKit side, `Prove.machine` proved `AddService` (by Z3). It left **both** `Expose` and `ExposeSecurely` undecided ("the value of rows.patch is not bounded in Tier 3"), and a step of `Expose` leaves a state its own Schema refuses (probed, `.rnix/expose.ts`). The prover cannot yet tell the wrong edit from the right one. That is the first finding against the core, and the kind this work exists to find.
 
-**How Schemas map to option types** (proposed): `Schema.Int` with a range to `types.ints.between` (and `types.port` for 0–65535); `Schema.String` and `Text.schema` to `types.str`; `Schema.Literals` to `types.enum`; `Schema.NullOr` and `Schema.Option` to `types.nullOr`; `Schema.Array` to `types.listOf`; a struct to `types.submodule`; a keyed list to `types.attrsOf` of a submodule keyed by name; a refinement to an assertion lowered as a term. A Schema the table cannot say (a pattern, a refinement outside the profile) is refused by name, not printed as `types.anything`.
+**How Schemas map to option types** (proposed): `Schema.Int` with a range to `types.ints.between` (using `types.port` only when the range is `0–65535`, since nixpkgs defines `types.port` as `ints.u16`); `Schema.String` and `Text.schema` to `types.str`; `Schema.Literals` to `types.enum`; `Schema.NullOr` and `Schema.Option` to `types.nullOr`; `Schema.Array` to `types.listOf`; a struct to `types.submodule`; a keyed list to `types.attrsOf` of a submodule keyed by name; a refinement to an assertion lowered as a term. A Schema the table cannot say (a pattern, a refinement outside the profile) is refused by name, not printed as `types.anything`.
 
 **Merging is the hard part.** NixOS merges definitions from many modules: `listOf` concatenates, `str` refuses two different definitions, priorities (`mkDefault`, `mkForce`) choose. A MetaKit configuration is one value. The language should own its options and be their only definer, and carry its rules into Nix as lowered terms, so a rule still holds, or fails loudly, after anyone else's module has merged into it. Modelling Nix's merge itself in MetaKit is a later and larger question (open question 4).
 
@@ -205,7 +212,7 @@ Nix's input-addressed derivation is a recipe named by the hash of everything it 
 - **the profile** it is written in, where it has one;
 - **the identity of each foreign lowering** it uses.
 
-This is exactly `Artifact.evidenceKey`'s shape: `{ fingerprint, reader, profile, schemaFingerprint, foreignIdentities, assumptions }`. It is **built** for two readers already. `Prove.machine` keeps a proof under the transition's contract hash, the solver and MetaKit's version. `@doeixd/metakit/sql/stored` keeps a statement's text under the definition's executable hash, the dialect, the options and each lowering's identity (`semantics.md`, "Kept evidence"). MetaKit already caches the Nix way for SQL. The JavaScript lowering and `loadables()` do not.
+This is exactly `Artifact.evidenceKey`'s shape: `{ fingerprint, reader, profile, schemaFingerprint, foreignIdentities, assumptions }`. It is **built** for two readers already. `Prove.machine` keeps a proof under the transition's contract hash, the solver and MetaKit's version. `@doeixd/metakit/sql/stored` keeps a statement's text under the definition's executable hash, the dialect, the options and each lowering's identity (`semantics.md`, "Kept evidence"). MetaKit already caches the Nix way for SQL. The JavaScript lowering and the Vite plugin's `loadables()` do not.
 
 ### What follows from it
 
@@ -233,7 +240,7 @@ Emitting one Nix derivation per definition was weighed against a store of MetaKi
 | Reuses | Nix's tooling | `evidenceKey`, `EvidenceStore` and `sql/stored`, built |
 | Granularity | as fine as one wants, at the cost of one derivation each | per definition, and per node with item 38(e) |
 
-**Recommendation: a MetaKit store keyed by hash, made one store for every reader.** A lowering's key is an `evidenceKey`, and what is kept is its output with the output's hash. The JavaScript lowering, `loadables()` and a Nix target join SQL and the prover. Real Nix derivations would add a dependency most of MetaKit's users lack (this machine has none) to buy what a key-value store already gives. A team that builds with Nix wraps the whole MetaKit build in one derivation, input-addressed by its source, and gets Nix's caching for it, coarse but free. Emitting derivations per definition is reconsidered only if a user's build is already a Nix graph and wants MetaKit's steps visible in it.
+**Recommendation: a MetaKit store keyed by hash, made one store for every reader.** A lowering's key is an `evidenceKey`, and what is kept is its output with the output's hash. The JavaScript lowering, `loadables()` and a Nix target join SQL and the prover. Real Nix derivations would add a dependency most of MetaKit's users lack (and Windows developers lack natively) to buy what a key-value store already gives. A team that builds with Nix wraps the whole MetaKit build in one derivation, input-addressed by its source, and gets Nix's caching for it, coarse but free. Emitting derivations per definition is reconsidered only if a user's build is already a Nix graph and wants MetaKit's steps visible in it.
 
 ## Limits
 

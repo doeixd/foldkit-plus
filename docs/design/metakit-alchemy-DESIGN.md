@@ -13,14 +13,14 @@ Yes, at two layers, and the second is smaller than it first looks.
 **Alchemy** ([alchemy.run](https://alchemy.run)) is two things in one project. Its infrastructure half declares cloud resources (a Worker, a D1 database, an R2 bucket, a queue) as Effect code, and a provider per resource type creates, updates or deletes the real thing to match. Its **Domain** half, `@alchemy.run/domain` ([docs](https://alchemy.run/domain/)), is an event-sourcing framework on Effect: a **command** asks for a change, an **aggregate** decides it against its own state and records **events**, and **views**, **policies**, **sagas** and **projections** react to those events. Domain runs in memory for tests and on Cloudflare Durable Objects in production, where it chooses the infrastructure for its own parts.
 
 1. **The domain layer: a MetaKit machine can be lowered to a Domain aggregate.** One transition becomes one command; its guard becomes that command's refusal; its emitted records, carrying what the step wrote, become its events; and `evolve` (Domain's "apply this event to state") becomes "put the written values there", with no author code. Invariants on the state Schema become the aggregate's invariants. **Probed:** a three-transition stock machine and the aggregate a lowering would print, with `decide` running MetaKit's reference step, type-check against the installed `@alchemy.run/domain` 2.0.0-beta.86 with no cast.
-2. **The infrastructure layer: most of it Domain already derives, so MetaKit should not.** Domain on Cloudflare already puts each aggregate, view, policy, projection and stream in a Durable Object and runs sagas on Cloudflare Workflows ([Cloudflare](https://alchemy.run/domain/cloudflare)). What is left for a MetaKit plan is what Domain does not host: a server root kept in SQL rather than as events (a D1 database with migrations from the SQL lowering), a replicated document (a Durable Object of its own), a journal exported for replay (an R2 bucket), a period not tied to any one instance (a cron trigger), and the grants between them. The plan is data computed from the application's value; applying it is Alchemy's.
-3. **What MetaKit adds over Domain is not proofs alone.** Domain now has a verifier of its own that proves rules from the TypeScript source of `decide` and `evolve` (below). What MetaKit adds is that the same rule is also SQL, a disabled button, a form and a footprint; that every definition has a content hash; and that nothing is read from source. What Domain adds over MetaKit is a hosted event store, durable delivery, exploration with injected faults, and a lock file over rules.
+2. **The infrastructure layer: most of it Domain already derives, so MetaKit should not.** Domain on Cloudflare already puts each aggregate, view, policy, projection and stream in a Durable Object and runs sagas on Cloudflare Workflows ([Cloudflare](https://alchemy.run/domain/cloudflare)). What is left for a MetaKit plan is what Domain does not host: a server **root** (a top-level state owner with a key and authority) kept in SQL rather than as events (a D1 database with migrations from the SQL lowering), a replicated document (a Durable Object of its own), a journal exported for replay (an R2 bucket), a period not tied to any one instance (a cron trigger), and the grants between them. The plan is data computed from the application's value; applying it is Alchemy's.
+3. **What MetaKit adds over Domain is not proofs alone.** Domain now has a verifier of its own that proves rules from the TypeScript source of `decide` and `evolve` (below). What MetaKit adds is that the same rule is also SQL, a disabled button, a form and a **footprint** (the fields a transition reads and writes); that every definition has a content hash; and that nothing is read from source. What Domain adds over MetaKit is a hosted event store, durable delivery, exploration with injected faults, and a lock file over rules.
 
 The thesis of `#739` holds and is sharpened: **MetaKit describes meaning, Effect executes, Alchemy hosts**, and Domain is a *target* of MetaKit (a reader that prints an aggregate), not something MetaKit becomes.
 
 ## Where this sits, and its relation to `#739`
 
-`#739` ("MetaKit: lessons from Alchemy Domain") asked, among much else, for an "Alchemy interoperability experiment": map a supported subset to Domain aggregates, commands, decide and evolve handlers, views and invariant verification, against a pinned revision, with named refusals for what does not map. Row 137 placed it: "An Alchemy adapter, agents and forms: stage 3, research only until then", and it recorded that "Alchemy's own source was not read". This note is that research, written down for later. It changes no decision.
+`#739` ("MetaKit: lessons from Alchemy Domain") asked, among much else, for an "Alchemy interoperability experiment": map a supported subset to Domain aggregates, commands, decide and evolve handlers, views and invariant verification, against a pinned revision, with named refusals for what does not map. [Row 137](./metakit/decisions/137.md) placed it: "An Alchemy adapter, agents and forms: stage 3, research only until then", and it recorded that "Alchemy's own source was not read". This note is that research, written down for later. It changes no decision.
 
 Three things it found that row 137 did not have, because Alchemy was not read then:
 
@@ -36,7 +36,7 @@ Three things it found that row 137 did not have, because Alchemy was not read th
 
 A product's stock, with a rule that reservations never exceed it.
 
-*probed* (`.ralchemy/stock.ts`, abridged: `Release` is `Reserve`'s mirror):
+*probed* (`.ralchemy/stock.ts`, abridged: `Restock` and `Release` are omitted; `Release` is `Reserve`'s mirror):
 
 ```ts
 import { Schema } from 'effect'
@@ -46,7 +46,7 @@ import * as Machine from '@doeixd/metakit/machine'
 const Quantity = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 }))
 
 export const Stock = Schema.Struct({ stock: Schema.Int, reserved: Schema.Int }).pipe(
-  Expr.refine($ => Expr.all(Num.gte($.reserved, 0), Num.lte($.reserved, $.stock))),
+  Expr.refine($ => Expr.all(Ord.gte($.reserved, 0), Ord.lte($.reserved, $.stock))),
 )
 
 const Reserve = Transition.make({
@@ -77,6 +77,8 @@ What a lowering would print, written by hand for this page:
 import * as Domain from '@alchemy.run/domain'
 import { Result, Schema } from 'effect'
 import { Transition } from '@doeixd/metakit'
+import { Stock, StockMachine } from './stock'
+// RestockCmd and ReleaseCmd follow the same pattern as ReserveCmd (abridged).
 
 export class StockReserved extends Domain.Event('StockReserved', {
   quantity: Schema.Int,
@@ -125,7 +127,7 @@ That lands on Domain without strain, in one of two shapes:
 | **A. The named facts carry the outcome** | Each emitted record, as its own `Domain.Event` class, with every written value among its fields | Copy those fields | Yes: events are named business facts in the past tense, "named after what happened in the business, not after what changed in a database" ([event](https://alchemy.run/domain/event)) |
 | **B. One generic event per step** | `Stepped { by: hash, writes, records }` | Apply `writes` | No: it is a database change log under a business name, and views and policies must unpack it |
 
-**Recommendation: A, with B's two fields kept beside it.** The lowering checks that each transition's records together carry every place it writes (a reader over the transition; refused by name where they do not, the remedy being one more field). It adds the definition hash of the transition that decided as a field of each event (`by`), because Domain's envelope (`id`, `stream`, `seq`, `at`, `commandId`) has no place for it. A transition that writes and emits nothing gets a record named by the author or is refused: the lowering does not invent business names.
+**Recommendation: A, with B's two fields kept beside it.** The lowering checks that each transition's records together carry every place it writes (a reader over the transition; refused by name where they do not, the remedy being one more field). It adds the definition hash of the transition that decided as a field of each event (`by`), because Domain's envelope (`id`, `stream`, `seq`, `at`, `commandId`) has no place for it. A transition that writes and emits nothing gets a record named by the author or is refused by default (opting into Shape B is explicit): the lowering does not invent business names.
 
 ### The mapping table
 
@@ -138,7 +140,7 @@ That lands on Domain without strain, in one of two shapes:
 | Named states (`states`, phases) | A `TaggedStruct` union as `state` | Exact | Domain's narrowing helpers (`openFor`) are written by hand; MetaKit's `from(state.Open)` is the guard |
 | A transition | A `Domain.Command` and its `decide` branch | Partial | Per transition (probed). `decide` becomes data: footprint, SQL, proof, form. Domain's `reply` has no MetaKit counterpart and is derived from the state after, or omitted |
 | `Machine.messages(machine)` | The union of an Api's command payloads | Exact on the wire | Domain adds `target` (the aggregate id) outside the input; the lowering takes it from the root's key |
-| A supplied value (filled by the server, never by the client) | A `Domain.RequestContext` provided by middleware | Exact | Both refuse a value from the body. Domain's `now` (third argument of `decide`) is a supplied instant (row 25) |
+| A supplied value (filled by the server, never by the client) | A `Domain.RequestContext` provided by middleware | Exact | Both refuse a value from the body. Domain's `now` (third argument of `decide`) is a supplied instant ([row 25](./metakit/decisions/025.md)) |
 | A guard's refusal | A `Domain.Rejection` listed in `rejects` | Partial | One reason today against named rejections; stress point 4 |
 | An emitted record | A `Domain.Event` | Partial | Must carry the outcome (shape A). Domain needs a Schema per event; a record is typed by its expressions, not by a Schema value; stress point 2 |
 | The writes | `evolve` | Exact once events carry the writes | `evolve` becomes derived and total by construction, which Domain asks authors to ensure by hand |
@@ -166,12 +168,21 @@ That lands on Domain without strain, in one of two shapes:
 
 ### Two provers
 
-Domain's verifier ([verifying models](https://alchemy.run/domain/verifying-models), [what can be verified](https://alchemy.run/domain/verifiable-code), both read 2026-12-05; its source was not read) reads the TypeScript of `decide`, `evolve` and `keyOf` and reports each rule at one of six strengths: *proved* (a solver, over all allowed states and inputs), *checked* (every sequence up to two commands, with redelivered events, reordered reactions and rerun saga steps injected), *sampled* (200 seeded random walks of up to 12 commands), *reached* (for `sometimes`), *agreed* (the real code run on the inputs the prover chose, failing where they differ) and *run on the real model*. It refuses `async`, `Date.now()`, mutation of inputs and division by an input, naming the file and line. It can suggest a missing invariant (simple integer comparisons). It locks rules in a file and fails CI where a rule disappears or allows more, checking a new invariant against the locked one with the solver.
+Domain's verifier ([verifying models](https://alchemy.run/domain/verifying-models), [what can be verified](https://alchemy.run/domain/verifiable-code), both read 2026-12-05; its source was not read) reads the TypeScript of `decide`, `evolve` and `keyOf`. It reports each rule at one of six strengths:
+
+- *proved*: a solver, over all allowed states and inputs;
+- *checked*: every sequence up to two commands, with redelivered events, reordered reactions and rerun saga steps injected;
+- *sampled*: 200 seeded random walks of up to 12 commands;
+- *reached*: for `sometimes`;
+- *agreed*: the real code run on the inputs the prover chose, failing where they differ;
+- *run on the real model*.
+
+It refuses `async`, `Date.now()`, mutation of inputs and division by an input, naming the file and line. It can suggest a missing invariant (simple integer comparisons). It locks rules in a file and fails CI where a rule disappears or allows more, checking a new invariant against the locked one with the solver.
 
 Against MetaKit's:
 
 - **What Domain's has that MetaKit's lacks:** faults injected into bounded exploration (redelivery, reordering), which is a model of at-least-once delivery MetaKit has nowhere; invariants across aggregates (`Relation`, model invariants); suggestions of missing invariants; and a lock with a direction, which is W12 item 11's "direction of a change" already built as a product.
-- **What MetaKit's has that Domain's lacks:** the four outcomes, with `Unknown` never read as true (plan rule 2); no source reading, so a rule an agent sent as data is provable; the same term lowered to SQL and a form; proofs kept by content hash and reused (`Artifact.EvidenceStore`).
+- **What MetaKit's has that Domain's lacks:** the four outcomes, with `Unknown` never read as true ([plan](./metakit-PLAN.md) rule 2); no source reading, so a rule an agent sent as data is provable; the same term lowered to SQL and a form; proofs kept by content hash and reused (`Artifact.EvidenceStore`).
 - **Where they meet usefully:** an aggregate lowered from a machine can be given to Domain's verifier as well. Two provers built differently agreeing on one rule is evidence of a kind plan rule 4 keeps apart from a proof (it is a cross-check, not MetaKit's verdict). An opaque MetaKit transition (`Transition.opaque`), which MetaKit's prover cannot read, may be in the fragment Domain's verifier can, since Domain reads source: the report would name such arms and what Domain said of them.
 
 ## What `foldkit-remote-domain` already does
@@ -179,7 +190,7 @@ Against MetaKit's:
 `packages/remote-domain` (0.3.0, experimental, pinned to beta.86) and `examples/writes-domain` bridge two other things than this note does: Foldkit Plus's Remote store on the page, and a Domain Api on the server.
 
 - **`DomainRemote.view`, `.command`, `.query`** bind a Remote `Entity`, `Mutation` and `Query` to a Domain view, command and paged query. **`DomainRemote.layer`** is a `RemoteClient` over the Api client: it derives a deterministic `commandId` from Remote's operation id and a digest of principal, target, keys and input (`commandId.ts`); it turns a command's receipt (`{ stream, version }`) into a read-after floor so a lagging view never overwrites a committed write; and it maps Domain's rejections to Remote's refusals.
-- **`Lower.write`** (`lower/write.ts`) compiles a declared `foldkit-entity` `Write` (whose rules are MetaKit expressions, through `foldkit-entity`'s dependency on MetaKit), with its invariants, transitions and `foldkit-guard` policies, into an aggregate: the command, its rejections (`Conflict`, `Unmet`, `Invalid`, `Forbidden`, `Unauthenticated`, `NotFound`, `Reused`), `decide`, `evolve`, the reply and the view are derived; **the event, the record and `apply` are supplied by the author**. `Lower.check` refuses a write that reads across rows (`OutsideBoundary`) or reads an unstored member (`NotPersisted`).
+- **`Lower.write`** (`lower/write.ts`) compiles a declared `foldkit-entity` `Write` (whose rules are MetaKit expressions, through `foldkit-entity`'s dependency on MetaKit) together with its invariants, transitions and `foldkit-guard` policies into an aggregate. It derives the command, its rejections (`Conflict`, `Unmet`, `Invalid`, `Forbidden`, `Unauthenticated`, `NotFound`, `Reused`), `decide`, `evolve`, the reply and the view; **the event, the record and `apply` are supplied by the author**. `Lower.check` refuses a write that reads across rows (`OutsideBoundary`) or reads an unstored member (`NotPersisted`).
 - **`Imported`** wraps a Domain command with no declared write, with a footprint that is derived, declared (with who declared it) or unknown, and prints a Markdown summary to snapshot-test against upstream changes.
 - **`Fixture.make`** hosts a Domain model in memory as a `RemoteClient`, with view delivery paused until `drain`.
 - **`writes-domain`** holds one write (`ReserveStock`) to one answer under SQLite, memory and a Domain aggregate, and walks a reservation round the loop, a lost reply and its retry included.
@@ -206,7 +217,7 @@ This section answers the maintainer's second question on the Alchemy side. The g
 
 ## Durable execution against async as named states
 
-The MetaKit UI design's section "Async as defunctionalized delimited continuations" says a waiting state is a continuation stored as data, and names two routes it declined for a page: compiling a generator into a state machine, and "the replay one: record each awaited result in the journal and rebuild the frames by running the function again from the start. That keeps Effect on the page and requires the function to be deterministic, so it is a route for a server, later". Domain's saga is exactly that route: an Effect workflow whose `Activity` results are stored and replayed, waiting on a `DurableDeferred` or a durable clock.
+[The MetaKit UI design](./metakit-ui-DESIGN.md)'s section "Async as defunctionalized delimited continuations" says a waiting state is a continuation stored as data, and names two routes it declined for a page: compiling a generator into a state machine, and "the replay one: record each awaited result in the journal and rebuild the frames by running the function again from the start. That keeps Effect on the page and requires the function to be deterministic, so it is a route for a server, later". Domain's saga is exactly that route: an Effect workflow whose `Activity` results are stored and replayed, waiting on a `DurableDeferred` or a durable clock.
 
 **Where they meet.** A server root's machine in a waiting state lowers to Domain without a saga:
 
@@ -227,7 +238,7 @@ The continuation is the aggregate's state, which the Durable Object persists wit
 - **Domain schedules only commands that never reject.** A MetaKit timeout's answering transition may be refused (the wait already ended). The lowering must give such a timeout an answering command that records a fact in every state ("ExpiredIgnored"), or keep the timeout in a policy that catches the rejection.
 - **Decisions cannot call out.** Correct for both: a MetaKit transition never performs I/O either.
 
-**Recommendation.** Lower waiting states to aggregate states, policies and schedules, never to sagas. Lower a `Flow` (the effects page's chain of waits) to the same, since a flow is defined to be an ordinary machine. Offer a saga lowering only if a build shows the policy form too slow or too many objects; then the saga's steps are each one command with a derived id, and the saga is reported as opaque.
+**Recommendation.** Lower waiting states to aggregate states, policies and schedules, never to sagas. Lower a `Flow` ([the effects page](./metakit-ui-effects-DESIGN.md)'s chain of waits) to the same, since a flow is defined to be an ordinary machine. Offer a saga lowering only if a build shows the policy form too slow or too many objects; then the saga's steps are each one command with a derived id, and the saga is reported as opaque.
 
 ## The infrastructure layer
 
@@ -240,7 +251,7 @@ A shop with three roots: the server's stock (one instance per product, event-sou
 | `stock`, keyed by product | Server | Events (Domain) | Nothing of its own: the Domain model gains `StockAggregate`, and Domain's Cloudflare layer gives it a Durable Object class |
 | `orders`, keyed by order | Server | Rows | A D1 database, a table from the root's Schema, migrations from the SQL lowering; a read grant to the Worker that serves the page, a write grant to the one that steps `orders` |
 | `cart` | Browser | Script only | Nothing |
-| A derived total of reserved stock across all products | Server, derived | Elsewhere | A Domain projection into the same D1 database and a query lowered to SQL |
+| A derived total of reserved stock across all products | Server, derived | Derived (D1 projection) | A Domain projection into the same D1 database and a query lowered to SQL |
 | `stock`'s state `Reserving` runs `Timer.after('15 minutes')` | Server | (a description) | `schedule` on the aggregate: nothing new in the plan |
 | A nightly `Timer.every('1 day')` on a singleton `housekeeping` root | Server | (a description) | A cron trigger on the Worker |
 | The server's journal export, retention "all, checkpoint every 1,000" | Server | (a policy) | An R2 bucket and a write grant to the exporter |
@@ -257,6 +268,8 @@ Corrections to the first sketch of this, each for a reason found in Alchemy's do
 *probed* (`.ralchemy/plan.ts`; the shapes compile as Effect Schemas, and `diff` over them). Abridged: the field Schemas named here (`id`, `Hash`, `Migration`, `Because`, `Grant`, `Refusal` and the rest) are spelled out in the file.
 
 ```ts
+import { Schema } from 'effect'
+
 const PlannedResource = Schema.Union([
   Schema.TaggedStruct('Table', { id, schema: Hash, migrations: Schema.Array(Migration), because: Because }),
   Schema.TaggedStruct('ObjectClass', { id, keyedBy, machines: Schema.Array(Hash), because: Because }),
@@ -274,7 +287,7 @@ const ResourcePlan = Schema.Struct({
 
 - **Every resource says why it exists** (`because`: the definition by hash, and which reading asked for it: a root, a footprint, the journal, a description, a derived member). A resource nobody asked for has no spelling.
 - **Logical ids are names, not hashes.** Alchemy treats a changed logical id as a replacement, and a replaced D1 database or a removed Durable Object class loses its data (its docs: "removing a hosted class deletes its stored objects"; renames go through `renamedFrom`). So an id is the root's or definition's name, the one string rule 22 allows where a thing is defined, and a hash is a field that changes.
-- **Diffing** is a declaration diff between two plans, by logical id: added, changed, removed (`diff` in the probe). It is for review and for the safety checks only MetaKit can do: a removed `Table` or `ObjectClass` whose root still has data is refused unless the root's removal is declared; a changed `Table` must carry a migration from the old Schema hash to the new; a `Log` whose retention shrank is named. Whether a change is an in-place update or a replacement is Alchemy's: its providers' `diff` decides that against the props it persisted ([resource lifecycle](https://alchemy.run/infrastructure-as-code/resource-lifecycle)).
+- **Diffing** is a declaration diff between two plans, by logical id: added, changed, removed (`diff` in the probe). It supports review and the safety checks only MetaKit can perform. A removed `Table` or `ObjectClass` whose root still has data is refused unless the root's removal is declared; a changed `Table` must carry a migration from the old Schema hash to the new; and a `Log` whose retention shrank is named. Whether a change is an in-place update or a replacement is Alchemy's: its providers' `diff` decides that against the props it persisted ([resource lifecycle](https://alchemy.run/infrastructure-as-code/resource-lifecycle)).
 - **Applying** is a function from the plan to an Alchemy stack: an Effect that `yield*`s `Cloudflare.D1.Database(id, { migrations })`, `Cloudflare.R2.Bucket(id)`, the Worker with its bindings and crons, and `Model.layer(handlers)` with `DomainCloudflare.layerDurableObjects()`. Alchemy then computes its own plan (`alchemy plan` prints `+ ~ ± - •` per resource) and applies it. Alchemy's plan is not documented as data ([plan](https://alchemy.run/cli/plan) shows only text and a YAML view), which is one more reason MetaKit's plan is the reviewable one and Alchemy's the applied one.
 - **Migrations as data.** Alchemy's D1 takes a directory of numbered `.sql` files and records what ran in `__alchemy_migrations` ([D1](https://alchemy.run/cloudflare/data/d1)). The plan's `Table.migrations` are printed into that directory by the stack function. A migration's SQL comes from W12 item 11's migration as a transition, lowered.
 
@@ -294,7 +307,7 @@ const ResourcePlan = Schema.Struct({
 
 ## Security and authority
 
-**One authority per root becomes one owner per resource.** A server root's instance is one Durable Object, which Domain makes the only writer of its events and state. A rows root is one D1 table, written only through its machine's transitions; no other root's transition may write it (W12 item 52(c)'s check), so no other Worker gets a write grant to it. A browser root has no server resource at all, and an intent from the browser is decoded and decided by the server root: the envelope a page sends back is untrusted, and the server never takes state from a page (effects page, "Resume").
+**One authority per root becomes one owner per resource.** A server root's instance is one Durable Object, which Domain makes the only writer of its events and state. A rows root is one D1 table, written only through its machine's transitions; no other root's transition may write it (W12 item 52(c)'s check), so no other Worker gets a write grant to it. A browser root has no server resource at all, and an intent from the browser is decoded and decided by the server root: the envelope a page sends back is untrusted, and the server never takes state from a page ([effects page](./metakit-ui-effects-DESIGN.md), "Resume").
 
 **Grants from footprints.** Alchemy's bindings are already narrow by type: `Cloudflare.R2.ReadBucket` reads, `ReadWriteBucket` writes, and its docs say "a Worker that only serves files should bind `ReadBucket`" ([R2](https://alchemy.run/cloudflare/data/r2)). The plan derives each grant from what the Worker's reachable transitions and reads touch, so least privilege is computed, not remembered. Encore and Nitric derive permissions from use in a similar way (prior art).
 
@@ -343,7 +356,7 @@ Each is described from its public documentation as generally known; none was re-
 
 ## Open questions, with recommendations
 
-1. **Event shape A or B?** A, with `by` (the transition's hash) as a field and the writes carried by the named records. B is kept for a root whose author names no facts, refused by default.
+1. **Event shape A or B?** A, with `by` (the transition's hash) as a field and the writes carried by the named records. B is an opt-in fallback for a root whose author names no facts, refused by default.
 2. **One rejection per transition, or per conjunct?** Per named conjunct, which waits on stress point 4. Until then one `Refused` per command, carrying the explanation, and the report says so.
 3. **Where does the code live?** The domain lowering in `foldkit-remote-domain/lower` (`Lower.machine`); the plan and the stack function in a new target package when built, depending on MetaKit's public entries and on `alchemy`. Never in the kernel.
 4. **Generate classes from values at run time, or print source?** From values, as Domain's constructors are functions returning classes ("compiling is a function over the application"). Print source only if stress point 12 shows types cannot survive.
