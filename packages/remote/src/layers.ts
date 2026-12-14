@@ -126,38 +126,34 @@ const pendingPlaced = (
   const { layers } = optimistic
   if (layers.length === 0) return pages
   const operators = tableOf(lists.operators)
-  // Two domains may read one Model with different tables, so the table is a scope too.
-  return memoRead(
-    [pages, layers, kept, entities, connections, operators, lists.foreign ?? noForeign],
-    `placed:${identity}`,
-    () => {
-      const changes = changesOf(
-        {
-          entities: resolvedPatches(entities, optimistic, kept, operators, lists.foreign),
-          deleted: layers.flatMap(layer => layer.deletes),
-        },
-        entities,
-      )
-      const store = visibleStoreOf(entities, optimistic, kept, operators, lists.foreign)
-      const context = layersContext(layers)
-      const placed = placedHeld(lists, identity, pages, changes, store, context)
-      // A layer writing what the body reads through other rows may move any row of the list.
-      return Option.match(lists.queryOf(identity), {
-        onNone: () => placed,
-        onSome: query => {
-          const body = query.descriptor.body
-          if (body === undefined || !changes.some(change => readsThrough(body, change)))
-            return placed
-          const holds = new Set(items(placed).map(edge => edge.key))
-          return rejudged({ ...query, connection: placed, holds }, store, {
-            operators,
-            context,
-            whole: wholeListsOf(connections, lists.queryOf, context),
-          })
-        },
-      })
-    },
-  )
+  // Two domains may read one Model with different queries under one name, or
+  // different tables, so the domain's lists are a scope too.
+  return memoRead([pages, layers, kept, entities, connections, lists], `placed:${identity}`, () => {
+    const changes = changesOf(
+      {
+        entities: resolvedPatches(entities, optimistic, kept, operators, lists.foreign),
+        deleted: layers.flatMap(layer => layer.deletes),
+      },
+      entities,
+    )
+    const store = visibleStoreOf(entities, optimistic, kept, operators, lists.foreign)
+    const context = layersContext(layers)
+    const placed = placedHeld(lists, identity, pages, changes, store, context)
+    // A layer writing what the body reads through other rows may move any row of the list.
+    return Option.match(lists.queryOf(identity), {
+      onNone: () => placed,
+      onSome: query => {
+        const body = query.descriptor.body
+        if (body === undefined || !changes.some(change => readsThrough(body, change))) return placed
+        const holds = new Set(items(placed).map(edge => edge.key))
+        return rejudged({ ...query, connection: placed, holds }, store, {
+          operators,
+          context,
+          whole: wholeListsOf(connections, lists.queryOf, context),
+        })
+      },
+    })
+  })
 }
 
 const pageKeysCache = new WeakMap<Connection, ReadonlySet<string>>()
@@ -186,7 +182,8 @@ const insertsPlaced = (
   const { overlays } = optimistic
   const operators = tableOf(lists.operators)
   const store = visibleStoreOf(entities, optimistic, kept, operators, lists.foreign)
-  return memoRead([pages, overlays, store], `inserted:${identity}`, () => {
+  // As in `pendingPlaced`: another domain may order the same list differently.
+  return memoRead([pages, overlays, store, lists], `inserted:${identity}`, () => {
     const query = lists.queryOf(identity)
     const body = Option.isSome(query) ? query.value.descriptor.body : undefined
     if (Option.isNone(query) || body === undefined) return { pages, overlays }

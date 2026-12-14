@@ -155,6 +155,27 @@ describe('A pending edit to an ordering field', () => {
     expect(ids(active, over)).toEqual(['p3', 'p1', 'p2'])
   })
 
+  it('is placed by each domain’s own query when two read one Model', () => {
+    const Under25 = Query.define(ByStatus.name, { status: Schema.String }, ({ input }) =>
+      Query.from(Project).pipe(
+        Query.where(
+          Expr.and(Expr.eq(Project.fields.status, input.status), Expr.lt(Project.fields.price, 25)),
+        ),
+        Query.orderBy(Order.asc(Project.fields.price)),
+      ),
+    )
+    const Other = Remote.make({ model: App.model.remote, entities: [Project], queries: [Under25] })
+    const under25 = Under25.ref(active.ref.input)
+    // Both held rows match both bodies; the pending price matches only Data's.
+    const held = holding(stored(), active.ref.identity, ['p1', 'p2'])
+    const model = overlay(Other, held, 'edit', [patch('p1', { price: 25 })])
+    expect(Data.visibleItems(model.remote, active.ref).map(edge => edge.ref.id)).toEqual([
+      'p2',
+      'p1',
+    ])
+    expect(Other.visibleItems(model.remote, under25).map(edge => edge.ref.id)).toEqual(['p2'])
+  })
+
   it('leaves its row where the server put it when the order cannot be placed', () => {
     const renamed = overlay(Data, loaded(), 'edit', [patch('p1', { name: 'Zond' })])
     expect(ids(byName, renamed)).toEqual(['p1', 'p2', 'p3', 'p4'])
@@ -258,6 +279,33 @@ const inserted = (model: Model, id: string, list = active) =>
   })
 
 describe('A row an insert shows', () => {
+  it('uses each domain’s order for a live insert into the same list', () => {
+    const DearestFirst = Query.define(ByStatus.name, { status: Schema.String }, ({ input }) =>
+      Query.from(Project).pipe(
+        Query.where(Expr.eq(Project.fields.status, input.status)),
+        Query.orderBy(Order.desc(Project.fields.price)),
+      ),
+    )
+    const Other = Remote.make({
+      model: App.model.remote,
+      entities: [Project],
+      queries: [DearestFirst],
+    })
+    readLive(Other, Summary, 'p0')
+    const descending = DearestFirst.ref(active.ref.input)
+    // One held row is in order for both domains. The live insert sorts on opposite sides.
+    const model = inserted(holding(stored(), active.ref.identity, ['p1']), 'p2')
+    expect(model.remote.optimistic.layers).toHaveLength(0)
+    expect(Data.visibleItems(model.remote, active.ref).map(edge => edge.ref.id)).toEqual([
+      'p1',
+      'p2',
+    ])
+    expect(Other.visibleItems(model.remote, descending).map(edge => edge.ref.id)).toEqual([
+      'p2',
+      'p1',
+    ])
+  })
+
   it('is drawn where the order puts it, though its overlay prepends it', () => {
     const shown = created(loaded(), { name: 'Europa', status: 'active', price: 15 })
     expect(ids(active, shown)).toEqual(['p1', 'p5', 'p2', 'p3'])
