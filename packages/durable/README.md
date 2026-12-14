@@ -368,7 +368,7 @@ const served = Effect.gen(function* () {
 
 Separate `Journal.define` calls create distinct services (`Journal.layer(options)` uses the default key).
 
-**Codecs.** `operation` and `snapshot` accept any Effect `Schema.Codec` (or `{ encode, decode, compared? }`, see `Codec.fromSchema`) producing JSON-compatible payloads without Effect services.
+**Codecs.** `operation` and `snapshot` accept any Effect `Schema.Codec` (or `{ encode, decode, compared? }`, see `Codec.fromSchema`) producing JSON-compatible payloads without Effect services. A Schema with a `Schema.Redacted` field at any depth is refused, by field name, when the journal is built: a plain encode writes `"<redacted>"`, so the value would be lost on replay. Journal a reference to the secret instead.
 
 **Ids.** Construct branded identifiers with `DocumentId.make`, `OpId.make`, `ActorId.make`, `Sequence.make`, and `Cursor.make`.
 
