@@ -429,7 +429,14 @@ export const the: {
 
 /** Count distinct non-null scalar values over elements passing `test`: 0 over none. */
 export const countDistinct: {
-  <E, EV, V extends string | number | boolean | null, ER = unknown, Env = unknown, N extends null | undefined = never>(
+  <
+    E,
+    EV,
+    V extends string | number | boolean | null,
+    ER = unknown,
+    Env = unknown,
+    N extends null | undefined = never,
+  >(
     value: (each: Each<E>) => ExprInput<EV, V>,
     test?: Test<E, ER>,
   ): (list: Expr<Env, ReadonlyArray<E> | N>) => Expr<Env & EV & ER, number | InferredNull<N>>

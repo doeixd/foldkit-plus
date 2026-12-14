@@ -154,7 +154,10 @@ export const passesOf =
     Option.isNone(rows.where) ? true : passing(answers.where(index))
 
 /** Canonical key for a `countDistinct` value: `null` if skipped, `Refusal` if invalid, or tagged string. */
-export const canonicalDistinctKey = (value: unknown, where: string): string | null | Node.Refusal => {
+export const canonicalDistinctKey = (
+  value: unknown,
+  where: string,
+): string | null | Node.Refusal => {
   if (value === null || value === undefined || Node.isRefusal(value)) return value ?? null
   if (typeof value === 'number') {
     return Number.isFinite(value)

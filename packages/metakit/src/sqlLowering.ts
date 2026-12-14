@@ -625,7 +625,11 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   const checkedWhere = checkedWhereResult.success
   const quantified = related.fold === 'any' || related.fold === 'every'
   const each = enterEach(rows.binder)
-  const bodyCheck = (part: Option.Option<Node.Node>, numeric = false, checkNul = false): Lowered => {
+  const bodyCheck = (
+    part: Option.Option<Node.Node>,
+    numeric = false,
+    checkNul = false,
+  ): Lowered => {
     if (Option.isNone(part)) return Result.succeed([])
     const check = eachRefusal(part.value, each, numeric, checkNul)
     return Option.isSome(check)

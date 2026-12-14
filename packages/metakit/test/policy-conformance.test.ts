@@ -112,9 +112,9 @@ const consistentDeclines: Ceilings = {
 }
 // 2026-12-06 (prover soundness pass H4): modelling non-NaN non-finite numbers as Float64
 // raises `unsupported` 30 -> 32 on mixed integer/float arithmetic.
-// 2026-12-14 (abstract/prove soundness fixes): Z3 `unsupported` 32 -> 41.
+// 2026-12-14 (abstract/prove soundness fixes): Z3 `unsupported` 32 -> 41, then `fpLiterals` lowered it back to 32.
 const proverDeclines: Ceilings = {
-  unsupported: [41, 'an operator or a Schema check the solver does not read'],
+  unsupported: [32, 'an operator or a Schema check the solver does not read'],
   // An ask cut short by the time budget leaves its first counterexample in place of a later
   // one, so this moved from 104 to 112 over seven runs of the old seed: 112 holds it.
   unreplayed: [

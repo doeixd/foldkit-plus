@@ -293,7 +293,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 39,260 at most, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 40,619, plus 1%.
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 41,081, plus 2%.
-  './kept': 42_000,
+  // 2026-12-14: `the` and `countDistinct` (W12 item 62 parts f & g); measured 42,049, plus 2%.
+  './kept': 42_900,
   // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
   // linear forms and the rules they decide by; no SQL, solver or checker.
   // 41,362 on 2026-12-07, plus 3% (W12 item 21): `Change.plans`, the rules over keyed rows,
@@ -675,7 +676,8 @@ const ceilings: Record<string, number> = {
   // 31,461 on 2026-12-06, plus 3%: `7fea1e6fd` (Set canonicalization and unified held-value boundary).
   // 33,955 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: canonicalizeSet Option order) and unified HoldPlan (`3e6ebbf07`, `76a8ee9bb`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 35,621, plus 1%.
-  './sets': 36000,
+  // 2026-12-14: `the` and `countDistinct` (W12 item 62 parts f & g); measured 36,084, plus 2%.
+  './sets': 36_900,
   // 107 on 2026-12-06 (was 3,339 on 2026-12-05): zero-Effect hash index (`loadables.ts`, plain tagged
   // absence instead of Effect `Option`; design review H5).
   './loadables': 200,

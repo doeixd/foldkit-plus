@@ -340,7 +340,8 @@ export const partialFoldCannotRefuse = (rows: Node.Rows): boolean => {
     rows.fold.id === 'countDistinct' &&
     Option.exists(
       rows.value,
-      v => cannotRefuse(v) && (Option.isSome(kindOf(v)) || (Node.$is('Lit')(v) && v.value === null)),
+      v =>
+        cannotRefuse(v) && (Option.isSome(kindOf(v)) || (Node.$is('Lit')(v) && v.value === null)),
     )
   )
 }

@@ -8,9 +8,19 @@
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle as drizzleSqlite } from 'drizzle-orm/node-sqlite'
-import { doublePrecision as pgFloat, integer as pgInt, pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import {
+  doublePrecision as pgFloat,
+  integer as pgInt,
+  pgTable,
+  text as pgText,
+} from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { integer as sqInt, real as sqReal, sqliteTable, text as sqText } from 'drizzle-orm/sqlite-core'
+import {
+  integer as sqInt,
+  real as sqReal,
+  sqliteTable,
+  text as sqText,
+} from 'drizzle-orm/sqlite-core'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Node, Num, Opt, Ord, Path, Verdict } from '@doeixd/metakit'
@@ -241,7 +251,12 @@ describe('Part (f): kernel folds `the` and `countDistinct`', () => {
 
   describe('Relation.the & Arr.the evaluation', () => {
     const theTitle = Relation.the(personRoot, EmpsOfPerson, e => e.title)
-    const theActiveTitle = Relation.the(personRoot, EmpsOfPerson, e => e.title, e => e.active)
+    const theActiveTitle = Relation.the(
+      personRoot,
+      EmpsOfPerson,
+      e => e.title,
+      e => e.active,
+    )
     const theOver = Relation.the(
       listRoot.row,
       Relation.over(EmpsOfPerson, listRoot.employments),
@@ -275,9 +290,17 @@ describe('Part (f): kernel folds `the` and `countDistinct`', () => {
         }
       }
 
-      const arrThe = Arr.the(listRoot.employments, e => e.title, e => Eq.is(e.id, 'e1'))
+      const arrThe = Arr.the(
+        listRoot.employments,
+        e => e.title,
+        e => Eq.is(e.id, 'e1'),
+      )
       expect(evalCatch(arrThe, { row: peopleData[0]!, employments: empsData })).toBe('Staff')
-      const arrAmbig = Arr.the(listRoot.employments, e => e.title, e => e.active)
+      const arrAmbig = Arr.the(
+        listRoot.employments,
+        e => e.title,
+        e => e.active,
+      )
       const r = evalCatch(arrAmbig, { row: peopleData[0]!, employments: empsData })
       expect(Node.isRefusal(r)).toBe(true)
       if (Node.isRefusal(r)) expect(r.reason).toBe('ambiguous')
@@ -407,7 +430,9 @@ describe('Part (f): kernel folds `the` and `countDistinct`', () => {
       const db = drizzleSqlite({ client: sqlite })
       const w = Drizzle.toWhere(expr, sqPeople, {
         dialect: 'sqlite',
-        relations: [[EmpsOfPerson, { table: sqEmps, foreignKey: sqEmps.personId, key: sqPeople.id }]],
+        relations: [
+          [EmpsOfPerson, { table: sqEmps, foreignKey: sqEmps.personId, key: sqPeople.id }],
+        ],
       })
       expect(Result.isSuccess(w)).toBe(true)
       if (Result.isFailure(w)) throw w.failure
@@ -424,7 +449,9 @@ describe('Part (f): kernel folds `the` and `countDistinct`', () => {
       const db = drizzlePg({ client: pg })
       const w = Drizzle.toWhere(expr, pgPeople, {
         dialect: 'postgres',
-        relations: [[EmpsOfPerson, { table: pgEmps, foreignKey: pgEmps.personId, key: pgPeople.id }]],
+        relations: [
+          [EmpsOfPerson, { table: pgEmps, foreignKey: pgEmps.personId, key: pgPeople.id }],
+        ],
       })
       expect(Result.isSuccess(w)).toBe(true)
       if (Result.isFailure(w)) throw w.failure
@@ -441,21 +468,40 @@ describe('Part (f): kernel folds `the` and `countDistinct`', () => {
     it('matches across eval, SQLite, Postgres, and Drizzle for `the` and absorbing operators', async () => {
       const cases = [
         // Basic equality on `the`
-        Eq.is(Relation.the(personRoot, EmpsOfPerson, e => e.title), 'Staff'),
+        Eq.is(
+          Relation.the(personRoot, EmpsOfPerson, e => e.title),
+          'Staff',
+        ),
         // Filtered `the` with parameter in `where` AND parameter in outer comparison (SQLite ? order)
         Eq.is(
-          Relation.the(personRoot, EmpsOfPerson, e => e.title, e => Ord.gte(e.score, 50)),
+          Relation.the(
+            personRoot,
+            EmpsOfPerson,
+            e => e.title,
+            e => Ord.gte(e.score, 50),
+          ),
           'Founder',
         ),
         // Literal value arm on Postgres (tests typedArm)
         Eq.is(
-          Relation.the(personRoot, EmpsOfPerson, () => 'only-one', e => Ord.lt(e.score, 15)),
+          Relation.the(
+            personRoot,
+            EmpsOfPerson,
+            () => 'only-one',
+            e => Ord.lt(e.score, 15),
+          ),
           'only-one',
         ),
         // Absorbing Opt.isNone(the): p0 (0 matches) is true; p2 & p3 (ambiguous) MUST NOT be true!
         Opt.isNone(Relation.the(personRoot, EmpsOfPerson, e => e.title)),
         // Absorbing Opt.getOrElse(the, 'none'): p0 -> 'none'; p2 & p3 (ambiguous) MUST NOT become 'none'!
-        Eq.is(Opt.getOrElse(Relation.the(personRoot, EmpsOfPerson, e => e.title), 'none'), 'none'),
+        Eq.is(
+          Opt.getOrElse(
+            Relation.the(personRoot, EmpsOfPerson, e => e.title),
+            'none',
+          ),
+          'none',
+        ),
       ]
 
       for (const expr of cases) {
@@ -469,12 +515,29 @@ describe('Part (f): kernel folds `the` and `countDistinct`', () => {
 
     it('matches across eval, SQLite, Postgres, and Drizzle for `countDistinct`', async () => {
       const cases = [
-        Ord.gte(Relation.countDistinct(personRoot, EmpsOfPerson, e => e.companyId), 2),
-        Eq.is(Relation.countDistinct(personRoot, EmpsOfPerson, e => e.companyId), 0),
-        Eq.is(Relation.countDistinct(personRoot, EmpsOfPerson, e => e.tag), 0),
-        Eq.is(Relation.countDistinct(personRoot, EmpsOfPerson, e => e.rawNum), 2),
         Ord.gte(
-          Relation.countDistinct(personRoot, EmpsOfPerson, e => e.companyId, e => Ord.gte(e.score, 20)),
+          Relation.countDistinct(personRoot, EmpsOfPerson, e => e.companyId),
+          2,
+        ),
+        Eq.is(
+          Relation.countDistinct(personRoot, EmpsOfPerson, e => e.companyId),
+          0,
+        ),
+        Eq.is(
+          Relation.countDistinct(personRoot, EmpsOfPerson, e => e.tag),
+          0,
+        ),
+        Eq.is(
+          Relation.countDistinct(personRoot, EmpsOfPerson, e => e.rawNum),
+          2,
+        ),
+        Ord.gte(
+          Relation.countDistinct(
+            personRoot,
+            EmpsOfPerson,
+            e => e.companyId,
+            e => Ord.gte(e.score, 20),
+          ),
           2,
         ),
       ]
@@ -497,7 +560,10 @@ describe('Part (f): kernel folds `the` and `countDistinct`', () => {
         )
         .run('e_nul', 'p_nul', 'c1', 'Bad', 'a\u0000b', 1, 1, 1)
       const tagEq = Eq.is(
-        Opt.getOrElse(Relation.countDistinct(personRoot, EmpsOfPerson, e => e.tag), -1),
+        Opt.getOrElse(
+          Relation.countDistinct(personRoot, EmpsOfPerson, e => e.tag),
+          -1,
+        ),
         1,
       )
       // p_nul must NOT match 1 (NUL byte refuses)
@@ -512,7 +578,10 @@ describe('Part (f): kernel folds `the` and `countDistinct`', () => {
         ['e_nan', 'p_nan', 'c1', 'Bad', 'ok', 1, Number.NaN, true],
       )
       const numEq = Eq.is(
-        Opt.getOrElse(Relation.countDistinct(personRoot, EmpsOfPerson, e => e.rawNum), -1),
+        Opt.getOrElse(
+          Relation.countDistinct(personRoot, EmpsOfPerson, e => e.rawNum),
+          -1,
+        ),
         1,
       )
       expect(await queryPg(numEq)).not.toContain('p_nan')
@@ -546,7 +615,11 @@ describe('Part (f): kernel folds `the` and `countDistinct`', () => {
 
   describe('Kept.the & Kept.countDistinct incremental retraction', () => {
     it('Kept.the recovers from ambiguous when one of two matching rows is removed', () => {
-      const spec = Kept.the(Employment, e => e.title, e => e.active)
+      const spec = Kept.the(
+        Employment,
+        e => e.title,
+        e => e.active,
+      )
       let state = Kept.initFold(spec, [])
       expect(Kept.foldOutcome(state)).toEqual(Kept.keptValue(null))
 
@@ -599,7 +672,11 @@ describe('Part (f): kernel folds `the` and `countDistinct`', () => {
     })
 
     it('Kept.fromExpr lowers Arr.the and Arr.countDistinct', () => {
-      const exprThe = Arr.the(listRoot.employments, e => e.title, e => Eq.is(e.id, 'e1'))
+      const exprThe = Arr.the(
+        listRoot.employments,
+        e => e.title,
+        e => Eq.is(e.id, 'e1'),
+      )
       const builtThe = Kept.fromExpr(exprThe)
       expect(builtThe.pipeline._tag).toBe('FoldPipeline')
 
@@ -629,36 +706,21 @@ describe('Part (g): partial-row lowerBound in Expr.judge & Expr.residualize', ()
     const env = { row: partialTwo }
 
     // Known true: lb = 2
-    for (const expr of [
-      Ord.gte(cnt, 2),
-      Ord.gt(cnt, 1),
-      Ord.lte(2, cnt),
-      Ord.lt(1, cnt),
-    ]) {
+    for (const expr of [Ord.gte(cnt, 2), Ord.gt(cnt, 1), Ord.lte(2, cnt), Ord.lt(1, cnt)]) {
       expect(Verdict.isTrue(Expr.judge(expr, env))).toBe(true)
       const res = Expr.residualize(expr, env)
       expect(Node.$is('Lit')(res.node) && res.node.value === true).toBe(true)
     }
 
     // Known false: lb = 2
-    for (const expr of [
-      Ord.lt(cnt, 2),
-      Ord.lte(cnt, 1),
-      Ord.gt(2, cnt),
-      Ord.gte(1, cnt),
-    ]) {
+    for (const expr of [Ord.lt(cnt, 2), Ord.lte(cnt, 1), Ord.gt(2, cnt), Ord.gte(1, cnt)]) {
       expect(Verdict.isFalse(Expr.judge(expr, env))).toBe(true)
       const res = Expr.residualize(expr, env)
       expect(Node.$is('Lit')(res.node) && res.node.value === false).toBe(true)
     }
 
     // Must stay Unknown (never answers <= or < as True without whole: true, nor >= above lb)
-    for (const expr of [
-      Ord.gte(cnt, 3),
-      Ord.gt(cnt, 2),
-      Ord.lte(cnt, 2),
-      Ord.lt(cnt, 3),
-    ]) {
+    for (const expr of [Ord.gte(cnt, 3), Ord.gt(cnt, 2), Ord.lte(cnt, 2), Ord.lt(cnt, 3)]) {
       expect(Verdict.isUnknown(Expr.judge(expr, env))).toBe(true)
       const res = Expr.residualize(expr, env)
       expect(Node.$is('Lit')(res.node)).toBe(false)
@@ -682,10 +744,8 @@ describe('Part (g): partial-row lowerBound in Expr.judge & Expr.residualize', ()
 
   it('soundness guard: stays Unknown on ALL FOUR comparisons when body can refuse', () => {
     // 1. count with refusable where (division by zero possible on unheld rows)
-    const unsafeCount = Relation.count(
-      personRoot,
-      EmpsOfPerson,
-      e => Ord.gt(Num.div(100, e.score, { rounding: 'toward-zero' }), 1),
+    const unsafeCount = Relation.count(personRoot, EmpsOfPerson, e =>
+      Ord.gt(Num.div(100, e.score, { rounding: 'toward-zero' }), 1),
     )
     const env = { row: partialTwo }
     for (const expr of [
@@ -703,19 +763,13 @@ describe('Part (g): partial-row lowerBound in Expr.judge & Expr.residualize', ()
 
     // 2. countDistinct over plain Schema.String (may hold \u0000 on unheld rows)
     const unsafeTextDist = Relation.countDistinct(personRoot, EmpsOfPerson, e => e.title)
-    for (const expr of [
-      Ord.gte(unsafeTextDist, 2),
-      Ord.lt(unsafeTextDist, 2),
-    ]) {
+    for (const expr of [Ord.gte(unsafeTextDist, 2), Ord.lt(unsafeTextDist, 2)]) {
       expect(Verdict.isUnknown(Expr.judge(expr, env))).toBe(true)
     }
 
     // 3. countDistinct over plain Schema.Number (may hold NaN on unheld rows)
     const unsafeNumDist = Relation.countDistinct(personRoot, EmpsOfPerson, e => e.rawNum)
-    for (const expr of [
-      Ord.gte(unsafeNumDist, 1),
-      Ord.lt(unsafeNumDist, 1),
-    ]) {
+    for (const expr of [Ord.gte(unsafeNumDist, 1), Ord.lt(unsafeNumDist, 1)]) {
       expect(Verdict.isUnknown(Expr.judge(expr, { row: partialThreeTwoDistinct }))).toBe(true)
     }
   })

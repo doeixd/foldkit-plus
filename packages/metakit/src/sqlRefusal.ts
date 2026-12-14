@@ -438,7 +438,9 @@ export const eachRefusal = (
   if (Result.isFailure(sql)) return Option.none()
   const extraChecks: Array<RefusalCheck> = [
     ...(needNonFinite ? nonFiniteScreens(ctx.dialect, [[node, sql.success]]) : []),
-    ...(needNul ? operandScreens(ctx.dialect, [[node, sql.success]], { nul: true, nan: false }) : []),
+    ...(needNul
+      ? operandScreens(ctx.dialect, [[node, sql.success]], { nul: true, nan: false })
+      : []),
   ]
   if (extraChecks.length === 0) return check
   const extra = combineChecks(extraChecks)
@@ -468,8 +470,7 @@ const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> 
   const needNumeric =
     numericFold(rows.fold.id) ||
     (rows.fold.id === 'countDistinct' && (valKind === 'number' || valKind === 'unknown'))
-  const needNul =
-    rows.fold.id === 'countDistinct' && (valKind === 'text' || valKind === 'unknown')
+  const needNul = rows.fold.id === 'countDistinct' && (valKind === 'text' || valKind === 'unknown')
   const value = Option.isNone(rows.value)
     ? Option.some([])
     : eachRefusal(rows.value.value, each, needNumeric, needNul)

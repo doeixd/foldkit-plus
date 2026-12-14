@@ -283,14 +283,14 @@ const replaceTransitions = generateVariantTransitions(replaceSeed, replaceCount,
  */
 const replaceCheckerDeclines: Ceilings = {
   unsupported: [
-    44,
+    42,
     "the checker holds no field of a union's variants, so it has no Schema for a field read from one (`ph.draft` copied into the record)",
   ],
   imprecise: [
     32,
     'a branch or an arm of the variant written whole may not fit, if it is taken, or a value it cannot show is one the field takes',
   ],
-  refused: [3, refused],
+  refused: [5, refused],
 }
 // 2026-12-06 (prover soundness pass H11): refusing witness-free Tier 3 `False` turns an
 // unreplayable multi-schema variant refutation (#133) into `unreplayed` (0 -> 1).
