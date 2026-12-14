@@ -1,4 +1,5 @@
 import { Context, Effect, Option } from 'effect'
+import { Base64, Hex } from 'effect/encoding'
 import { rgbaToThumbHash } from 'thumbhash'
 import { Placeholder, type ImageAsset } from './asset.js'
 import type { OriginalTooLarge, TransformFailed } from './server/errors.js'
@@ -30,11 +31,6 @@ export class Inspector extends Context.Service<
   }
 >()('foldkit-media/Inspector') {}
 
-const hex = (buffer: ArrayBuffer) =>
-  Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('')
-
-const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
-
 /**
  * An original's facts, as an `ImageAsset` under `key`: its size and alpha
  * from the `Inspector`, its SHA-256, and a ThumbHash placeholder where the
@@ -53,9 +49,11 @@ export const describe = (
       width: inspected.width,
       height: inspected.height,
       alpha: inspected.alpha,
-      hash: Option.some(hex(digest)),
+      hash: Option.some(Hex.encode(new Uint8Array(digest))),
       placeholder: Option.map(inspected.thumbnail, ({ width, height, rgba }) =>
-        Placeholder.cases.ThumbHash.make({ hash: base64(rgbaToThumbHash(width, height, rgba)) }),
+        Placeholder.cases.ThumbHash.make({
+          hash: Base64.encode(rgbaToThumbHash(width, height, rgba)),
+        }),
       ),
       focus: Option.none(),
     }
