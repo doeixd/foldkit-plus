@@ -154,6 +154,10 @@ export type RowsOver = Data.TaggedEnum<{
   Related: {
     readonly of: Node
     readonly relation: string
+    /** Live in-process relation reference (carries the unique Symbol slot); absent on wire-decoded nodes. */
+    readonly ref?: { readonly slot: symbol } | undefined
+    /** Full 256-bit `metakit/relation@1` digest carried by wire-decoded nodes. */
+    readonly id?: string | undefined
     /** The relation's declared cardinality, kept through rewrites and artifacts; no reader bounds the rows by it, since nothing checks the rows held against it. */
     readonly cardinality?: 'one' | 'optional' | 'many'
   }
@@ -325,10 +329,12 @@ export const mapRows = (
     fold: rows.fold,
     over: RowsOver.$match(rows.over, {
       List: ({ list }) => RowsOver.List({ list: source(list) }),
-      Related: ({ of, relation, cardinality }) =>
+      Related: ({ of, relation, ref, id, cardinality }) =>
         RowsOver.Related({
           of: source(of),
           relation,
+          ...(ref === undefined ? {} : { ref }),
+          ...(id === undefined ? {} : { id }),
           ...(cardinality === undefined ? {} : { cardinality }),
         }),
     }),

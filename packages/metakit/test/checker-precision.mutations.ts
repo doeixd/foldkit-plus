@@ -210,11 +210,11 @@ export default [
     exists,
     'a known source is taken for a row whatever it holds',
     kind,
-    `    Related: ({ relation }) => {
-      if (!isRecordObject(value) || Node.isRefusal(value)) return false`,
-    `    Related: ({ relation }) => {
+    `    Related: related => {
+      if (!isRecord(value) || Node.isRefusal(value)) return false`,
+    `    Related: related => {
       if (true) return true
-      if (!isRecordObject(value) || Node.isRefusal(value)) return false`,
+      if (!isRecord(value) || Node.isRefusal(value)) return false`,
   ),
   mutation(
     differential,

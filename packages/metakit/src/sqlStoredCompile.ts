@@ -21,6 +21,7 @@ import type { ForeignLowerings } from './operationSql.js'
 import type * as Path from './path.js'
 import * as Pipeline from './passes/pipeline.js'
 import { schemaFingerprint } from './schemaInterface.js'
+import { isTypedRelation, relationFingerprint } from './relationHash.js'
 import * as Front from './passes/front.js'
 import { sqlCheckPipeline, sqlPipelines } from './sqlPipeline.js'
 import { toCheck, toUpdate, toValue, toWhere, type SqlOptions } from './sql.js'
@@ -187,6 +188,14 @@ const fragmentKey = <D extends SqlDialect>(
 ): Effect.Effect<EvidenceKey, KeyFailure> =>
   Effect.gen(function* () {
     const { rowPrefix, env, table, relations } = options ?? {}
+    const relationKeys =
+      relations === undefined
+        ? null
+        : yield* Effect.forEach(relations, ([relation, relationTable]) =>
+            isTypedRelation(relation)
+              ? Effect.map(relationFingerprint(relation), id => [id, relationTable] as const)
+              : Effect.succeed([relation.name, relationTable] as const),
+          )
     return yield* keyOf(
       compiler,
       yield* fingerprint(expr),
@@ -196,8 +205,7 @@ const fragmentKey = <D extends SqlDialect>(
         rowPrefix: rowPrefix?.segments ?? null,
         env: env ?? null,
         table: table ?? null,
-        // A relation by its name, as the expression's fingerprint names it; the table is what SQL reads.
-        relations: relations?.map(([relation, table]) => [relation.name, table]) ?? null,
+        relations: relationKeys,
       },
       lowerings(options?.foreign, options?.loweringIdentities),
       options?.front,

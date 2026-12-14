@@ -11,7 +11,17 @@ import { readHeld } from '../nodeText.js'
 import { type HeldList, isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { foldLaws } from './foldLaws.js'
-import { type Combine, Elements, elementsOf, passing, pinnedAt, withEach } from './rows.js'
+import {
+  type Combine,
+  Elements,
+  elementsOf,
+  isRecord,
+  passing,
+  pinnedAt,
+  readRelatedSlot,
+  relatedSlotKey,
+  withEach,
+} from './rows.js'
 
 const containsRelated = (node: Node.Node): boolean =>
   Node.$match(node, {
@@ -132,10 +142,14 @@ export const partialRows = <T>(
           Option.map(knownRows, list => Elements.Held({ elements: list.toArray(), whole: false })),
         // The row may be known only in part: its related rows can be held all the same.
         // `lookup` reads the environment, so a row that is a fold's element is left to `source`.
-        Related: ({ of, relation }) =>
-          Node.$is('Path')(of) && of.bound === undefined
-            ? Option.map(lookup([...of.segments, Node.relatedSegment(relation)]), slot =>
-                elementsOf(rows, { [Node.relatedSegment(relation)]: slot }, true),
+        Related: related =>
+          Node.$is('Path')(related.of) && related.of.bound === undefined
+            ? Option.flatMap(lookup(related.of.segments), row =>
+                isRecord(row)
+                  ? Option.map(readRelatedSlot(row, related), slot =>
+                      elementsOf(rows, { [relatedSlotKey(related)]: slot }, true),
+                    )
+                  : Option.none(),
               )
             : Option.none(),
       })

@@ -6,14 +6,16 @@ export default [
     edits: [
       {
         file: '../src/nodeTree.ts',
-        find: `      Related: ({ of, relation, cardinality }) =>
+        find: `      Related: ({ of, relation, ref, id, cardinality }) =>
         RowsOver.Related({
           of: source(of),
           relation,
+          ...(ref === undefined ? {} : { ref }),
+          ...(id === undefined ? {} : { id }),
           ...(cardinality === undefined ? {} : { cardinality }),
         }),`,
         replace:
-          '      Related: ({ of, relation }) => RowsOver.Related({ of: source(of), relation }),',
+          '      Related: ({ of, relation, ref, id }) => RowsOver.Related({ of: source(of), relation, ...(ref === undefined ? {} : { ref }), ...(id === undefined ? {} : { id }) }),',
       },
     ],
     tests,

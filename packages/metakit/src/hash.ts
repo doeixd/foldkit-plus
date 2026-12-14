@@ -58,6 +58,8 @@ export const domains = {
   schema: makeDomain('schema', 2),
   /** A primitive operation's declared signature: its argument and result Schemas' interfaces, which a call of it holds. */
   signature: makeDomain('signature', 1),
+  /** A typed relation's contract: name, from and to Schema interfaces, and by/key field names. */
+  relation: makeDomain('relation', 1),
 } as const
 
 declare const DigestKind: unique symbol

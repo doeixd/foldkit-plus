@@ -194,7 +194,7 @@ export default [
     rowsTests,
     'a body over related rows may read the row it is asked of',
     relation,
-    'const own = reads.find(segments => slice !== undefined && segments[0] === slice)',
+    'const own = Option.getOrElse(readsOfNode(body), () => []).find(\n    s => slice !== undefined && s[0] === slice,\n  )',
     'const own = undefined',
   ),
   mutation(rowsTests, 'a body may hold a second Rows', arr, '  refuse(node)\n', '\n'),

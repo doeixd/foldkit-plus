@@ -33,12 +33,42 @@ export const Elements = Data.taggedEnum<Elements>()
 /** Where a refusal of `rows` is said to arise. */
 export const at = (rows: Node.Rows): string => `rows.${rows.fold.id}`
 
-export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+export const isRecord = (value: unknown): value is Readonly<Record<PropertyKey, unknown>> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
+
+/** The `Related` variant of `Node.RowsOver`, narrowed to the fields needed for slot lookup. */
+export type RelatedSlotSpec = Pick<
+  Extract<Node.RowsOver, { readonly _tag: 'Related' }>,
+  'relation' | 'ref' | 'id'
+>
+
+/**
+ * The property key under which `over`'s related rows are attached on a parent
+ * row: the live relation's unique `Symbol` slot when in-process (`ref`), the
+ * full 256-bit `RelationId` segment for a wire-decoded node (`id`), or the
+ * legacy `<relation>` segment when neither is set.
+ */
+export const relatedSlotKey = (over: RelatedSlotSpec): PropertyKey =>
+  over.ref !== undefined ? over.ref.slot : Node.relatedSegment(over.id ?? over.relation)
+
+/**
+ * Look up the raw related-rows slot on `row` for `over`: none when absent or
+ * `undefined`. Shared by `elementsOf`, `ops/kind.ts` (`holdsValue`), and
+ * `ops/partialRows.ts` so every reader resolves related slots identically.
+ */
+export const readRelatedSlot = (
+  row: Readonly<Record<PropertyKey, unknown>>,
+  over: RelatedSlotSpec,
+): Option.Option<unknown> => {
+  const key = relatedSlotKey(over)
+  if (!Object.hasOwn(row, key)) return Option.none()
+  const slot = row[key]
+  return slot === undefined ? Option.none() : Option.some(slot)
+}
 
 /**
  * The elements of `rows` from the value of its source: a list, or the row
- * the related rows point at, which holds them at `<relation>` as
+ * the related rows point at, which holds them under `relatedSlotKey` as
  * `{ rows, whole }`. A null source gives null; a slot the row lacks is
  * `Absent`, which evaluation reads as null and partial evaluation as unknown.
  * For a partly known environment (`inPart`) a slot missing `rows` or `whole`
@@ -54,21 +84,20 @@ export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): El
         onNone: () => Elements.Value({ value: Node.illTyped(at(rows), 'a list', unwrapped) }),
         onSome: elements => Elements.Held({ elements, whole: true }),
       }),
-    Related: ({ relation }) => {
-      const segment = Node.relatedSegment(relation)
+    Related: related => {
       if (!isRecord(unwrapped)) {
         return Elements.Value({ value: Node.illTyped(at(rows), 'a row', unwrapped) })
       }
-      if (!Object.hasOwn(unwrapped, segment) || unwrapped[segment] === undefined) {
-        return Elements.Absent()
-      }
-      const slot = unwrapped[segment]
+      const found = readRelatedSlot(unwrapped, related)
+      if (Option.isNone(found)) return Elements.Absent()
+      const slot = found.value
       if (inPart && isRecord(slot) && (slot['rows'] === undefined || slot['whole'] === undefined))
         return Elements.Absent()
+      const label = Node.relatedSegment(related.id ?? related.relation)
       return isRecord(slot) && Array.isArray(slot['rows']) && typeof slot['whole'] === 'boolean'
         ? Elements.Held({ elements: slot['rows'], whole: slot['whole'] })
         : Elements.Value({
-            value: Node.illTyped(at(rows), `{ rows, whole } at "${segment}"`, slot),
+            value: Node.illTyped(at(rows), `{ rows, whole } at "${label}"`, slot),
           })
     },
   })

@@ -9,6 +9,7 @@ import { isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
 import { maxMagnitude } from '../passes/shapeSchema.js'
+import { isRecord, readRelatedSlot } from './rows.js'
 
 /** A value of `ast` is neither text holding a NUL character nor NaN. */
 const holdsNoNulText = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()): boolean => {
@@ -314,26 +315,22 @@ export const foldCannotRefuse = (
   sourceHolds &&
   testCannotRefuse
 
-const isRecordObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 /** Whether a known source is what `over` folds, or null: a list of values `admitted` takes, or a row with a complete admitted related slot. */
 export const holdsValue = (over: Node.RowsOver, value: unknown): boolean =>
   value === null ||
   value === undefined ||
   Node.RowsOver.$match(over, {
     List: () => (Array.isArray(value) || isHeldList(value)) && admitted(value),
-    Related: ({ relation }) => {
-      if (!isRecordObject(value) || Node.isRefusal(value)) return false
+    Related: related => {
+      if (!isRecord(value) || Node.isRefusal(value)) return false
       const row = readable(value)
       if (row === null || row === undefined) return true
-      if (!isRecordObject(row)) return false
-      const segment = Node.relatedSegment(relation)
-      if (!Object.hasOwn(row, segment)) return true
-      const slot = row[segment]
-      if (slot === undefined) return true
+      if (!isRecord(row)) return false
+      const found = readRelatedSlot(row, related)
+      if (Option.isNone(found)) return true
+      const slot = found.value
       return (
-        isRecordObject(slot) &&
+        isRecord(slot) &&
         Array.isArray(slot['rows']) &&
         slot['whole'] === true &&
         admitted(slot['rows'])

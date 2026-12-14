@@ -134,7 +134,14 @@ export const keyWithin = (
       const own = Option.isSome(ownerOf(rows.fold)) ? `#${identityOf(rows.fold)}` : ''
       return `rows.${rows.fold.id}${own}(${RowsOver.$match(rows.over, {
         List: ({ list }) => at(list),
-        Related: ({ of, relation }) => `${at(of)}${JSON.stringify(relatedSegment(relation))}`,
+        Related: ({ of, relation, ref, id }) =>
+          `${at(of)}${JSON.stringify(
+            id !== undefined
+              ? id
+              : ref !== undefined
+                ? `rel#${identityOf(ref)}`
+                : relatedSegment(relation),
+          )}`,
       })};${Option.match(rows.where, { onNone: () => '', onSome: body })};${Option.match(
         rows.value,
         { onNone: () => '', onSome: body },

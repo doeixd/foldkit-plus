@@ -43,8 +43,8 @@ export default [
   mutation(
     'a foreign key and a parent key of different lengths pass',
     '../src/relation.ts',
-    'if (fk.length !== pk.length) {',
-    'if (false) {',
+    'if (fk.length !== pk.length)',
+    'if (false)',
   ),
   mutation(
     'Machine.each keys by id whatever the list declares',
