@@ -21,6 +21,7 @@ const claimNamesOf = (claims: Node.ForeignClaims): ReadonlyArray<string> => {
   if (claims.commutative === true) names.push('commutative')
   if (claims.associative !== undefined) names.push('associative')
   if (claims.invertible !== undefined) names.push('invertible')
+  if (claims.retraction !== undefined) names.push('retraction')
   if (claims.monotone !== undefined) names.push('monotone')
   if (claims.total === true) names.push('total')
   return names
@@ -57,6 +58,7 @@ export const lawObligations = (
     if (op.claims.invertible !== undefined && op.claims.invertible.inverse !== 'self') {
       addOp(op.claims.invertible.inverse)
     }
+    if (op.claims.retraction !== undefined) addOp(op.claims.retraction.of)
   }
   const addTransition = (t: {
     readonly when: Expr<never, boolean | null>

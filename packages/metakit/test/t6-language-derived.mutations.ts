@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: 'if (missing.length > 0)',
-        replace: 'if (false && missing.length > 0)',
+        find: 'if (missing.length > 0 || misbound.length > 0)',
+        replace: 'if (false && (missing.length > 0 || misbound.length > 0))',
       },
     ],
     tests: [...tests, 'packages/metakit/test/language.test.ts'],

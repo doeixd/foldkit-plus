@@ -33,6 +33,12 @@ export const formatVal = (value: unknown): string => {
   if (Node.isRefusal(value)) return `Refusal(${value.reason})`
   if (Object.is(value, -0)) return '-0'
   if (typeof value === 'string') return JSON.stringify(value)
+  // A record (possibly with no prototype, which `String` cannot convert) is written as its fields.
+  if (typeof value === 'object' && value !== null) {
+    return `{ ${Object.entries(value)
+      .map(([key, field]) => `${key}: ${formatVal(field)}`)
+      .join(', ')} }`
+  }
   return String(value)
 }
 

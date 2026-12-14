@@ -123,6 +123,8 @@ const claimsPayload = (claims: Node.ForeignClaims): Hashable => ({
               ? 'self'
               : Node.foreignName(claims.invertible.inverse),
         },
+  retraction:
+    claims.retraction === undefined ? undefined : { of: Node.foreignName(claims.retraction.of) },
 })
 
 /** The executable payload and hash of a derived operation (`metakit/operation@2`). */

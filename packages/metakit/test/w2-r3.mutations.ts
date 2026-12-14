@@ -83,8 +83,8 @@ export default [
       },
       {
         file: '../src/language.ts',
-        find: '  const defaults = options?.lowerings\n  return {',
-        replace: '  const defaults = options?.lowerings\n  const language = {',
+        find: '  }\n\n  return {\n    families,',
+        replace: '  }\n\n  const language = {\n    families,',
       },
       {
         file: '../src/language.ts',

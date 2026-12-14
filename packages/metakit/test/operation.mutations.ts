@@ -106,14 +106,14 @@ export default [
   edit(
     'implementations allows duplicate operation registrations',
     operationImplementations,
-    'if (entries.has(item.key)) {',
-    'if (false && entries.has(item.key)) {',
+    'if (previous !== undefined) {',
+    'if (false) {',
   ),
   edit(
     'lowerings allows duplicate operation registrations',
     operationSql,
-    'if (entries.has(item.key)) {',
-    'if (false && entries.has(item.key)) {',
+    'if (previous !== undefined) {',
+    'if (false) {',
   ),
   edit(
     'a custom operation argument must be of one scalar kind',

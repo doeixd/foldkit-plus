@@ -7,7 +7,7 @@
  * records the evaluated calls for optional SQL parity runners, and emits
  * `Temporal.Discharge`s for the obligations registry.
  */
-import { Option } from 'effect'
+import { Option, Result } from 'effect'
 import * as Node from './node.js'
 import {
   implementationsMeta,
@@ -73,6 +73,47 @@ const failMsg = (
   expected: unknown,
 ): string =>
   `[metakit] ${Node.foreignName(op)} claims ${property}, and it does not hold: ${op.id}(${args.map(formatVal).join(', ')}) is ${formatVal(actual)}, not ${formatVal(expected)}. Remove the claim, or narrow the argument Schemas.`
+
+/**
+ * Whether `op` undoes `of` (`op(of(x))` is `x`) on the samples of `of`'s
+ * argument Schema, a refusal by either failing the claim with its sample.
+ * Succeeds with the number of samples run.
+ */
+const checkRetraction = (
+  op: Node.ForeignOp,
+  of: Node.ForeignOp,
+  seed: number,
+  run: (target: Node.ForeignOp, args: ReadonlyArray<unknown>, record: boolean) => unknown,
+): Result.Result<number, string> => {
+  const claim = `[metakit] ${Node.foreignName(op)} claims retraction of ${Node.foreignName(of)}`
+  const fails = `${claim}, and it does not hold:`
+  const [schema] = of.args ?? []
+  if (schema === undefined) return Result.fail(`${claim}, which declares no argument Schema.`)
+  const sample = sampleArg(schema, seed, of.nulls)
+  const xs = [...sample.hand, ...sample.seeded].filter(x => x !== null)
+  if (xs.length === 0) {
+    return Result.fail(`${claim}, but no valid in-Schema samples could be generated.`)
+  }
+  for (const x of xs) {
+    const call = () => `${of.id}(${formatVal(x)})`
+    const there = run(of, [x], false)
+    if (Node.isRefusal(there)) {
+      return Result.fail(`${fails} ${call()} is refused (${there.reason}: ${there.detail}).`)
+    }
+    const back = run(op, [there], false)
+    if (Node.isRefusal(back)) {
+      return Result.fail(
+        `${fails} ${op.id}(${call()}) is refused (${back.reason}: ${back.detail}).`,
+      )
+    }
+    if (!sameAnswer(back, x)) {
+      return Result.fail(
+        `${fails} ${op.id}(${call()}) is ${formatVal(back)}, not ${formatVal(x)}. Remove the claim, or narrow the argument Schemas.`,
+      )
+    }
+  }
+  return Result.succeed(xs.length)
+}
 
 /**
  * Run generated checks for every claim declared on `op` against `table`,
@@ -150,10 +191,14 @@ export const checkOperation = (
       yield sample
     }
   }
-  const recordClaim = (claim: ForeignClaimKind, result: Temporal.WalkResult): void => {
+  // `retraction` is checked here, not by `attestClaims`: it gives no rewrite evidence.
+  const recordClaim = (
+    claim: ForeignClaimKind | 'retraction',
+    result: Temporal.WalkResult,
+  ): void => {
     discharges.push({ obligation: `law:${owedAs}/${claim}/${tableName}`, result })
   }
-  const brokenClaim = (claim: ForeignClaimKind, reason: string): void => {
+  const brokenClaim = (claim: ForeignClaimKind | 'retraction', reason: string): void => {
     failures.push(reason)
     recordClaim(claim, Temporal.WalkResult.Broken({ seed, interleaving: [], minimal: [], reason }))
   }
@@ -323,6 +368,13 @@ export const checkOperation = (
           )
         }
       },
+    })
+  }
+
+  if (claims.retraction !== undefined) {
+    Result.match(checkRetraction(desc, claims.retraction.of, seed, run), {
+      onSuccess: runs => recordClaim('retraction', Temporal.WalkResult.Held({ seed, runs })),
+      onFailure: reason => brokenClaim('retraction', reason),
     })
   }
 

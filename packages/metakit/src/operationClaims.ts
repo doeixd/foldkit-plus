@@ -95,20 +95,34 @@ export type Claims<Args extends ReadonlyArray<Schema.Top>, R extends Schema.Top>
           | Operation<string, number, readonly [R, B], A, 'strict' | 'own', object>
       }
     : 'invertible needs two arguments (A, B) => R'
+  /**
+   * This operation undoes `of`: for every `x` in `of`'s argument Schema,
+   * `this(of(x))` is `x`, and a refusal by either is a failure, not a pass.
+   * One-sided (`parse` a retraction of `print`); the other direction, where it
+   * holds, is the same claim on `of`. `checkOperation` checks it; no reader
+   * rewrites from it.
+   */
+  readonly retraction?: Args extends readonly [infer A extends Schema.Top]
+    ? { readonly of: Operation<string, number, readonly [R], A, 'strict' | 'own', object> }
+    : 'retraction needs one argument: (A) => R, a retraction of an operation (R) => A'
   readonly monotone?: MonotoneTuple<Args>
   /** Never throws or returns a `Refusal` when given non-refused arguments matching its Schemas. */
   readonly total?: true
 }
 
 /**
- * The claims as a descriptor stores them: as stated, but an `invertible`
- * claim's inverse operation held as its descriptor, which is what an
- * expression tree and every reader of claims carry.
+ * The claims as a descriptor stores them: as stated, but an operation a claim
+ * names (an `invertible` claim's inverse, a `retraction`'s `of`) held as its
+ * descriptor, which is what an expression tree and every reader of claims carry.
  */
 export type StoredClaims<C> = {
   readonly [K in keyof C]: K extends 'invertible'
     ? C[K] extends { readonly inverse: infer I }
       ? { readonly inverse: I extends AnyOperation ? I['descriptor'] : I }
       : C[K]
-    : C[K]
+    : K extends 'retraction'
+      ? C[K] extends { readonly of: infer O extends AnyOperation }
+        ? { readonly of: O['descriptor'] }
+        : C[K]
+      : C[K]
 }

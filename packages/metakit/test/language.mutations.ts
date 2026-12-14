@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/language/sql.ts',
-        find: 'if (entries?.get(key)?.[dialect] === undefined)',
-        replace: 'if (false && entries?.get(key)?.[dialect] === undefined)',
+        find: 'if (entry?.[dialect] === undefined)',
+        replace: 'if (false && entry?.[dialect] === undefined)',
       },
     ],
     tests,

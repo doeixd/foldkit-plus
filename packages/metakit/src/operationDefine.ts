@@ -364,15 +364,25 @@ interface StatedClaims {
   readonly commutative?: true | string
   readonly associative?: true | { readonly unlessRefused: true } | string
   readonly invertible?: { readonly inverse: 'self' | AnyOperation } | string
+  readonly retraction?: { readonly of: AnyOperation } | string
   readonly monotone?: ReadonlyArray<Node.MonotoneDirection>
   readonly total?: true
 }
 
-/** The claims a descriptor carries: frozen, an inverse named by its descriptor. A sentence the types put in place of a claim states none. */
+/** The claims a descriptor carries: frozen, an operation a claim names held as its descriptor. A sentence the types put in place of a claim states none. */
 const toForeignClaims = (stated: StatedClaims | undefined): Node.ForeignClaims => {
   if (stated === undefined) return Object.freeze({})
-  const { identity, absorbing, idempotent, commutative, associative, invertible, monotone, total } =
-    stated
+  const {
+    identity,
+    absorbing,
+    idempotent,
+    commutative,
+    associative,
+    invertible,
+    retraction,
+    monotone,
+    total,
+  } = stated
   return Object.freeze({
     ...(identity === undefined || typeof identity === 'string'
       ? {}
@@ -405,6 +415,9 @@ const toForeignClaims = (stated: StatedClaims | undefined): Node.ForeignClaims =
             inverse: invertible.inverse === 'self' ? 'self' : invertible.inverse.descriptor,
           }),
         }),
+    ...(retraction === undefined || typeof retraction === 'string'
+      ? {}
+      : { retraction: Object.freeze({ of: retraction.of.descriptor }) }),
     ...(monotone === undefined ? {} : { monotone: Object.freeze([...monotone]) }),
     ...(total === true ? { total } : {}),
   })
@@ -433,6 +446,12 @@ export const declare = <
   if (claims.monotone !== undefined && claims.monotone.length !== spec.args.length) {
     throw new Error(
       `[metakit] Operation.define: monotone claim of "${id}" has length ${claims.monotone.length}, expected ${spec.args.length} to match args.`,
+    )
+  }
+  const undone = claims.retraction?.of
+  if (undone !== undefined && (spec.args.length !== 1 || undone.args?.length !== 1)) {
+    throw new Error(
+      `[metakit] Operation.define: retraction claim of "${id}" undoes ${Node.foreignName(undone)}; a retraction and the operation it undoes each take one argument.`,
     )
   }
 

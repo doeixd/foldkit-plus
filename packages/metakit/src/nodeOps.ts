@@ -299,7 +299,7 @@ export type ClaimSide = 'left' | 'right' | 'both'
 /** Monotonicity direction for one argument of a custom operation. */
 export type MonotoneDirection = 'up' | 'down' | 'none'
 
-/** Algebraic claims carried on a `ForeignOp` descriptor. */
+/** The claims on a `ForeignOp` descriptor. */
 export interface ForeignClaims {
   readonly identity?: { readonly value: unknown; readonly side: ClaimSide }
   readonly absorbing?: {
@@ -311,8 +311,9 @@ export interface ForeignClaims {
   readonly commutative?: true
   readonly associative?: true | { readonly unlessRefused: true }
   readonly invertible?: { readonly inverse: ForeignOp | 'self' }
+  readonly retraction?: { readonly of: ForeignOp }
   readonly monotone?: ReadonlyArray<MonotoneDirection>
-  /** Never throws or returns a `Refusal` when given non-refused arguments matching its Schemas. */
+  /** Never throws or refuses given in-Schema, non-refused arguments. */
   readonly total?: true
 }
 

@@ -271,6 +271,7 @@ export interface OperationDescription {
     readonly commutative?: true
     readonly associative?: true | { readonly unlessRefused: true }
     readonly invertible?: { readonly inverse: string }
+    readonly retraction?: { readonly of: string }
     readonly monotone?: ReadonlyArray<Node.MonotoneDirection>
     readonly total?: true
   }
@@ -302,6 +303,9 @@ export const describe = (op: AnyOperation): OperationDescription => {
                   : Node.foreignName(claims.invertible.inverse),
             },
           }
+        : {}),
+      ...(claims.retraction !== undefined
+        ? { retraction: { of: Node.foreignName(claims.retraction.of) } }
         : {}),
       ...(claims.monotone !== undefined ? { monotone: claims.monotone } : {}),
       ...(claims.total === true ? { total: true } : {}),

@@ -93,6 +93,7 @@ export const collectNodeOps = (node: Node.Node, out: Set<Node.ForeignOp>): void 
     if (op.claims.invertible !== undefined && op.claims.invertible.inverse !== 'self') {
       visitOp(op.claims.invertible.inverse)
     }
+    if (op.claims.retraction !== undefined) visitOp(op.claims.retraction.of)
   }
   Node.$match(node, {
     Lit: () => {},
