@@ -1,4 +1,4 @@
-import { Schema } from 'effect'
+import { Option, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import { Mutation, Remote, RemoteRpc, type RemoteJsonSend } from '../src/index.js'
 import { Entity } from 'foldkit-entity'
@@ -45,3 +45,11 @@ const abortable: RemoteJsonSend = (request, signal) =>
 const ignoring: RemoteJsonSend = async request => JSON.parse(request)
 Remote.json(abortable)
 Remote.json(ignoring)
+
+Remote.http('/remote', {
+  headers: askedAs => ({ 'x-session': Option.getOrElse(askedAs, () => 'guest') }),
+})
+// @ts-expect-error a caller may leave AskedAs unset
+Remote.http('/remote', { headers: (session: string) => ({ 'x-session': session }) })
+// @ts-expect-error a JSON sender must also handle an unset AskedAs
+Remote.json(async (request, signal, session: string) => ({ request, signal, session }))

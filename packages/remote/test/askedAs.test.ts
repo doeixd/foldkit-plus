@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest'
 import {
   AskedAs,
   REMOTE_PROTOCOL_VERSION,
+  Remote,
+  RemoteClient,
   coalesceQueries,
   coalesceReads,
   terminal,
@@ -99,6 +101,26 @@ const askedBoth = (
   )
 
 describe('one coalesced client asked as two principals', () => {
+  it('sends each concurrent read with its own HTTP session header', async () => {
+    const http = Remote.http('/remote', {
+      headers: askedAs => ({ 'x-session': Option.getOrElse(askedAs, () => 'guest') }),
+      fetch: async (_, init) => {
+        const principal = new Headers(init?.headers).get('x-session')
+        return Response.json({ result: { entities: [], settled: [], principal } })
+      },
+    })
+    const answers = await Effect.runPromise(
+      Effect.gen(function* () {
+        const client = yield* RemoteClient
+        const read = client.read(batch)
+        return yield* Effect.all([as('ada')(read), as('grace')(read), read], {
+          concurrency: 'unbounded',
+        })
+      }).pipe(Effect.provide(Remote.clientLayer(http, { window: '5 millis' }))),
+    )
+    expect(answers.map(answer => answer.principal)).toEqual(['ada', 'grace', 'guest'])
+  })
+
   describe.each([
     ['with the first call in flight', true],
     ['in one batch', false],

@@ -227,7 +227,7 @@ A transport failure becomes the call's Remote error, not a defect.
   `RemoteRpc.toLayer(handlers)`, `bodyLimit(maxBytes)` in front.
 - JSON over HTTP: `Remote.clientLayer(Remote.http('/remote', { headers }))`,
   answered by `RemoteServer.answer(handlers, body)`; `Remote.json(send)` for a
-  worker or a server in the page (`send(request, signal)`: stop on abort).
+  worker or a server in the page (`send(request, signal, askedAs)`, stop on abort).
   Use `Remote.makeDomain` with the same `model`, `entities`, `queries` and
   `mutations` as `Remote.make` so the bundle can omit the Effect RPC group.
   For live changes use `httpWithLive` from `foldkit-remote/live` with the
@@ -781,7 +781,19 @@ or middleware) fails every call kind, reads and live streams included, with
 `_tag: 'Unauthenticated'` and `reason` when given: the session is gone; read it
 with `RemoteData.denied(error)` (`Option<Denied>`: `Unauthenticated` or `Forbidden`, read with `Denied.match`; not a mutation's `refusal`). Remote
 treats it as any failure (a live stream restarts with backoff, refused each
-time); the application signs in again and `forget`s. **One client, several principals (#767).** A client built per principal (a layer provided per request, as `pageReader` builds one) needs nothing. One coalesced client shared by requests of several principals (a server-side client answering many users) would join their calls, so ask each read or query as its principal: `read.pipe(Effect.provideService(AskedAs, Option.some(sessionId)))`. A request is then joined and batched only with others asked as the same, and each batch runs in the context of one of its askers, so a transport that reads whom it sends as from `AskedAs` (or a service of your own) sends each batch as its own principal. A transport that reads it from a global (a `Remote.http` `headers` function) cannot be shared: build it per principal. A read, a query or a mutation nothing answered (the
+time). The application signs in again and `forget`s.
+
+**One client, several principals.** Import `AskedAs` from `foldkit-remote`.
+On a shared client, pipe each request through
+`Effect.provideService(AskedAs, Option.some(sessionId))`. Remote batches
+compatible reads and joins identical in-flight reads or queries only
+within the same `AskedAs` value. Use that value in the `Remote.http`
+callback [`headers(askedAs)`](https://github.com/doeixd/foldkit-plus/blob/main/packages/remote/README.md#the-transport-seam)
+to choose the session header. Requests without a key share `Option.none()`,
+so omit the session header for those. If the transport reads the user from
+a global, build a client per principal.
+
+A read, a query or a mutation nothing answered (the
 request not sent, an RPC transport failure, or a response that is no Remote answer: not JSON, JSON that is not `{ result }`
 or `{ error }`, or a 408, 429, 502, 503 or 504) fails with `_tag:
 'Unreachable'` (`RemoteUnreachable`), which `RemoteClient`'s types name: a mutation may or may not have run;

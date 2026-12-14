@@ -166,13 +166,35 @@ export default [
     tests: [unit, calls],
   },
   {
+    name: 'the JSON transport drops the caller’s principal',
+    edits: [
+      {
+        file: json,
+        find: 'send(JSON.stringify({ operation, payload }), signal, askedAs)',
+        replace: 'send(JSON.stringify({ operation, payload }), signal, Option.none())',
+      },
+    ],
+    tests: ['packages/remote/test/askedAs.test.ts'],
+  },
+  {
+    name: 'HTTP builds every header as a guest',
+    edits: [
+      {
+        file: json,
+        find: 'options.headers?.(askedAs)',
+        replace: 'options.headers?.(Option.none())',
+      },
+    ],
+    tests: ['packages/remote/test/askedAs.test.ts'],
+  },
+  {
     name: 'the JSON transport never hands its send the signal',
     edits: [
       {
         file: json,
-        find: 'try: signal => send(JSON.stringify({ operation, payload }), signal),',
+        find: 'try: signal => send(JSON.stringify({ operation, payload }), signal, askedAs),',
         replace:
-          'try: () => send(JSON.stringify({ operation, payload }), new AbortController().signal),',
+          'try: () => send(JSON.stringify({ operation, payload }), new AbortController().signal, askedAs),',
       },
     ],
     tests: [page],

@@ -3660,8 +3660,11 @@ same meaning over Effect RPC, JSON and a port. Transports report unanswered
 requests differently and offer their own ways to stream live changes.
 
 `Remote.json(send)` is the JSON client over any way of sending the request
-text; `Remote.http(url, { headers, fetch })` is it over `fetch`. `headers` is
-read for each request, so a token that changes reaches the next call.
+text. `Remote.http(url, { headers, fetch })` sends it over `fetch`. Remote
+calls `headers(askedAs)` for each request, so a token that changes reaches
+the next call. When several users share a client, `askedAs` identifies
+[the session for this request](#the-transport-seam). A custom
+`send(request, signal, askedAs)` receives the same value.
 
 For a JSON client, create the domain with `Remote.makeDomain`. Pass the same
 `model`, `entities`, `queries` and `mutations` you would give `Remote.make`.
@@ -4443,24 +4446,42 @@ any more is interrupted ([Deadlines, aborts and limits](#clients-and-transports)
 `Remote.coalesced(layer, options)` adds the same behavior to a hand-written
 `RemoteClient` layer; `window` widens batching beyond work issued concurrently.
 
-A coalesced client joins and batches the requests of whoever uses it, so it
-must not answer two people with one call. A client built per principal (a
-layer provided per request, as `pageReader` in `foldkit-remote-server` builds
-one, or a page's own) is safe as it is. A client built once and shared by
-requests of several principals, as one server-side client answering many
-users would be, needs each request asked as its principal: provide `AskedAs`
-around it, naming whom the transport sends it as.
+**One client, several principals.** If you share a client across users,
+give each request a key that identifies the session it runs under.
+Provide that key through `AskedAs` in the request's Effect context.
+Remote batches compatible reads and joins identical in-flight reads or
+queries only when their keys agree. Requests without a key all share the
+default, `Option.none()`.
 
-```ts sketch
-Data.satisfy(model, sources).pipe(Effect.provideService(AskedAs, Option.some(sessionId)))
+For example, to send a session header, use the same key Remote uses to
+group requests.
+
+```ts standalone
+import { Effect, Option } from 'effect'
+import { AskedAs, Remote, RemoteClient, REMOTE_PROTOCOL_VERSION } from 'foldkit-remote'
+
+const http = Remote.http('/remote', {
+  headers: askedAs => Option.match(askedAs, {
+    onNone: () => ({}),
+    onSome: session => ({ 'x-session': session }),
+  }),
+})
+const read = RemoteClient.use(client => client.read({
+  version: REMOTE_PROTOCOL_VERSION,
+  requests: [{ entity: 'Note', id: 'n1', fields: ['body'] }],
+}))
+const readAs = (session: string) =>
+  read.pipe(Effect.provideService(AskedAs, Option.some(session)))
+
+const both = Effect.all([readAs('ada'), readAs('grace')], { concurrency: 'unbounded' })
+  .pipe(Effect.provide(Remote.clientLayer(http)))
 ```
 
-A request is then joined and batched only with others asked as the same, and
-each batch runs in the context of one of its own askers, so a transport that
-reads whom it sends as from that context (`AskedAs` itself, or a service of
-your own) sends each batch as its own principal. A transport that reads it
-from anywhere else, such as a `Remote.http` `headers` function reading a
-global, cannot be shared this way: build it per principal.
+When you run `both`, Ada and Grace ask for the same row through one client.
+Each request carries its own session header. With no key, this callback
+omits the header. If your transport reads the current user from a global,
+build a client per principal. A client that serves only one principal
+needs no `AskedAs`.
 
 ## Boundaries: what Remote manages vs. your app
 
@@ -4499,9 +4520,9 @@ transport and authentication belong to your RPC/HTTP layers.
   (`maxCollection` in `foldkit-remote-drizzle`).
 - The wire `LiveChange` union carries entity patches/deletes and connection
   insert/remove/invalidate changes; `RemoteServer.live` serves them as a stream.
-- Coalescing is scoped to one `RemoteClient` layer. Separate layers do not share
-  batches. One layer shared by several principals at once joins their requests
-  unless each is asked as its own (`AskedAs`, in [The transport seam](#the-transport-seam)).
+- Separate `RemoteClient` layers never share batches. On a shared layer,
+  compatible reads from different users can share a batch unless you set
+  [`AskedAs` for each request](#the-transport-seam).
 - Retention keeps what active Surfaces (and explicit retain entries) reach, and
   what the Surfaces left reached while it fits the budget (`Remote.make({
   budget })`, entries of rows and lists). Past it, the Surface left longest ago
