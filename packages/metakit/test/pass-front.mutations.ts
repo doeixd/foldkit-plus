@@ -129,8 +129,8 @@ export default [
     edits: [
       {
         file: sqlPipeline,
-        find: 'return env === undefined\n      ? request',
-        replace: 'return true\n      ? request',
+        find: 'if (env === undefined) return request',
+        replace: 'if (true) return request',
       },
     ],
     tests,
