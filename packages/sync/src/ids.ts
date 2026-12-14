@@ -1,4 +1,5 @@
-import { Schema } from 'effect'
+import { Effect, Schema } from 'effect'
+import { SecureRandom } from 'effect/crypto'
 
 /** Identifies the replicated document a replica or operation belongs to. */
 export const DocumentId = Schema.NonEmptyString.pipe(Schema.brand('@foldkit-sync/DocumentId'))
@@ -42,3 +43,12 @@ export const opId = (value: string): OpId => Schema.decodeUnknownSync(OpId)(valu
 export const sequence = (value: number): Sequence => Schema.decodeUnknownSync(Sequence)(value)
 export const localSequence = (value: number): LocalSequence =>
   Schema.decodeUnknownSync(LocalSequence)(value)
+
+/**
+ * A fresh random id. `crypto.randomUUID` exists only in a secure context, so a
+ * page served over plain HTTP would throw; `getRandomValues`, which this draws
+ * from, exists everywhere.
+ */
+export const freshId: Effect.Effect<string> = Effect.flatMap(SecureRandom.SecureRandom, random =>
+  random.uuidV4(),
+).pipe(Effect.provide(SecureRandom.layerWebCrypto))

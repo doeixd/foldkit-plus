@@ -10,7 +10,7 @@ export default [
     edits: [
       {
         file: '../src/sync.ts',
-        find: 'ReplicaId.make(crypto.randomUUID())',
+        find: 'ReplicaId.make(yield* freshId)',
         replace: "ReplicaId.make('replica')",
       },
     ],
@@ -34,6 +34,17 @@ export default [
         file: '../src/sync.ts',
         find: '(options?.replicaId !== undefined && replicaId !== options.replicaId)',
         replace: 'false',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'ids are drawn from crypto.randomUUID, which a plain-HTTP page lacks',
+    edits: [
+      {
+        file: '../src/ids.ts',
+        find: 'random.uuidV4()',
+        replace: 'Effect.sync(() => crypto.randomUUID())',
       },
     ],
     tests,

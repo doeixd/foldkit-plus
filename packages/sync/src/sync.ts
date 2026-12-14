@@ -38,6 +38,7 @@ import {
   OpId,
   ReplicaId,
   Sequence,
+  freshId,
   localSequence,
   sequence,
 } from './ids.js'
@@ -799,7 +800,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
         protocolVersion: PROTOCOL_VERSION,
         schemaVersion: SCHEMA_VERSION,
         documentId,
-        replicaId: options?.replicaId ?? ReplicaId.make(crypto.randomUUID()),
+        replicaId: options?.replicaId ?? ReplicaId.make(yield* freshId),
         revision: 0,
         nextLocalSequence: localSequence(1),
         cursor: sequence(0),

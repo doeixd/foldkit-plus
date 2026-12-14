@@ -1,6 +1,7 @@
 import { Config, Effect, Option } from 'effect'
 import type { StoreCapabilities } from '@doeixd/metakit/store'
 import { StorageError } from './errors.js'
+import { freshId } from './ids.js'
 
 /**
  * Eventual, whatever IndexedDB does inside one browser: its read-write
@@ -272,7 +273,7 @@ export const tabStorage = Effect.fn('Storage.tabStorage')(function* (
   const held = (key: string) =>
     locks === undefined ? Effect.succeed(true) : claim(locks, `foldkit-sync:${name}/${key}`)
   const kept = session.getItem(name)
-  const key = kept !== null && (yield* held(kept)) ? kept : crypto.randomUUID()
+  const key = kept !== null && (yield* held(kept)) ? kept : yield* freshId
   if (key !== kept) {
     yield* held(key)
     session.setItem(name, key)
