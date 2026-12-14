@@ -92,7 +92,12 @@ import type { MutationDescriptor } from './mutationDescriptor.js'
 import type { Can } from './can.js'
 import { plan as planRequirements, type PlanOptions } from './plan.js'
 import { RemotePolicy } from './policy.js'
-import { IDENTITY_SEPARATOR, queryIdentity, stableStringify } from './queryIdentity.js'
+import {
+  IDENTITY_SEPARATOR,
+  parseCanonical,
+  queryIdentity,
+  stableStringify,
+} from './queryIdentity.js'
 import type { ConnectionSpec, QueryDescriptor, QueryRef } from './query.js'
 import { remoteDataSchema, type RemoteData, type RemoteError } from './remoteData.js'
 import { heldForHistory, type RetentionRoots } from './retain.js'
@@ -1328,9 +1333,12 @@ const bindDomain = <
     identity: string,
   ): Option.Option<Pick<HeldConnection, 'descriptor' | 'encoded' | 'filtered'>> => {
     const separator = identity.indexOf(IDENTITY_SEPARATOR)
+    if (separator === -1) return Option.none()
     const descriptor = definition.registry.queries.get(identity.slice(0, separator))
     if (descriptor === undefined) return Option.none()
-    const encoded = JSON.parse(identity.slice(separator + 1)) as Record<string, unknown>
+    const parsed = parseCanonical(identity.slice(separator + 1))
+    if (Option.isNone(parsed)) return Option.none()
+    const encoded = parsed.value as Record<string, unknown>
     const over = descriptor.body?.entity.name
     const filtered = (over === undefined ? undefined : definition.registry.filtered.get(over)) ?? []
     return Option.some({ descriptor, encoded, filtered })

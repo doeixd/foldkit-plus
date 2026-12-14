@@ -41,16 +41,16 @@ export default [
     'if (ancestors.has(value)) return refuse',
     'if (false) return refuse',
   ),
-  edit('a shared value is called a cycle', '  ancestors.delete(value)\n', ''),
+  {
+    name: 'a shared value is called a cycle',
+    edits: [{ file, find: '  ancestors.delete(value)\n', replace: '', all: true }],
+    tests,
+  },
   edit(
     'a non-plain object in a query input is written as its keys',
-    'if (strict && !Array.isArray(value))',
-    'if (false)',
+    '  if (strict) {\n    const prototype: unknown = Object.getPrototypeOf(value)',
+    '  if (false) {\n    const prototype: unknown = Object.getPrototypeOf(value)',
   ),
-  edit('keys are not sorted', '        .sort()\n', ''),
-  edit(
-    'an undefined-valued key is kept',
-    '.filter(key => (value as Record<string, unknown>)[key] !== undefined)',
-    '.filter(() => true)',
-  ),
+  edit('keys are not sorted', 'Object.keys(value).sort()', 'Object.keys(value)'),
+  edit('an undefined-valued key is kept', 'if (field !== undefined)', 'if (true)'),
 ]

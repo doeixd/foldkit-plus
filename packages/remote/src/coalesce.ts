@@ -26,7 +26,7 @@ import { AskedUnder } from './askedUnder.js'
 import { AskedAs, RemoteClient } from './client.js'
 import { withDeadline } from './deadline.js'
 import { Requirement, type RelationRequirement } from './requirement.js'
-import { stableStringify } from './queryIdentity.js'
+import { QueryInputNotEncodable, stableStringify, strictStringify } from './queryIdentity.js'
 import {
   REMOTE_PROTOCOL_VERSION,
   RemoteMutationError,
@@ -378,46 +378,56 @@ export const coalesceQueries = /* @__PURE__ */ Effect.fn('Remote.coalesceQueries
 ): Effect.fn.Return<QueryRun> {
   const calls = inFlight<QueryResultValue, QueryError>()
   const limits = limitsOf(options)
+  const runQuery = (request: QueryRequestValue) =>
+    envelopeBytes('query', request) > limits.maxBodyBytes
+      ? Effect.fail(new RemoteQueryError({ message: tooLargeMessage(options) }))
+      : query(request)
   const runAll = Effect.fnUntraced(function* (entries: ReadonlyArray<Request.Entry<QueryRead>>) {
     const done = new Map<string, Deferred.Deferred<QueryResultValue, QueryError>>()
     for (const entry of entries) {
       const { key, request } = entry.request
       if (done.has(key)) continue
       const joined = calls.running.get(key)?.done
-      done.set(
-        key,
-        joined ??
-          (yield* calls.start(
-            [key],
-            envelopeBytes('query', request) > limits.maxBodyBytes
-              ? Effect.fail(new RemoteQueryError({ message: tooLargeMessage(options) }))
-              : query(request),
-          )),
-      )
+      done.set(key, joined ?? (yield* calls.start([key], runQuery(request))))
     }
     for (const entry of entries) yield* Request.succeed(entry, done.get(entry.request.key)!)
   })
   const resolver = resolverOf(runAll, options)
-  return request =>
-    Effect.flatMap(askedStamp, asked => {
-      const key = stableStringify([
-        request.query,
-        request.input,
-        request.window,
-        request.select ?? null,
-        asked,
-      ])
-      return Effect.map(
-        waitHolding(
-          calls,
-          [key],
-          Effect.map(Effect.request(new QueryRead({ key, asked, request }), resolver), done => [
-            done,
-          ]),
-        ),
-        ([result]) => result!,
+  const strictKeyOf = (request: QueryRequestValue, asked: string): Option.Option<string> => {
+    try {
+      return Option.some(
+        strictStringify([
+          request.query,
+          request.input,
+          request.window,
+          request.select ?? null,
+          asked,
+        ]),
       )
-    })
+    } catch (error) {
+      if (error instanceof QueryInputNotEncodable) return Option.none()
+      throw error
+    }
+  }
+  return request =>
+    Effect.flatMap(askedStamp, asked =>
+      Option.match(strictKeyOf(request, asked), {
+        // Non-canonical inputs (Date, Map, Set, symbol keys, etc.) cannot be keyed
+        // losslessly, so skip coalescing rather than risk cross-request poisoning.
+        onNone: () => runQuery(request),
+        onSome: key =>
+          Effect.map(
+            waitHolding(
+              calls,
+              [key],
+              Effect.map(Effect.request(new QueryRead({ key, asked, request }), resolver), done => [
+                done,
+              ]),
+            ),
+            ([result]) => result!,
+          ),
+      }),
+    )
 })
 
 /** Why a request was not sent: larger than the server takes. */
