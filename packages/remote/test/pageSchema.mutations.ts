@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/remote.ts',
-        find: '[visible, connection, remote.optimistic.overlays, remote.placed, select.schema]',
-        replace: '[visible, connection, remote.optimistic.overlays, remote.placed]',
+        find: 'remote.placed, select.schema]',
+        replace: 'remote.placed]',
       },
     ],
     tests,

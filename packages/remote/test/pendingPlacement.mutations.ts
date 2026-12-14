@@ -142,6 +142,17 @@ export default [
     tests,
   },
   {
+    name: 'a query page reuses another domain’s list order',
+    edits: [
+      {
+        file: remote,
+        find: '[visible, connection, lists, remote.optimistic.overlays',
+        replace: '[visible, connection, remote.optimistic.overlays',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a live insert uses another domain’s list order',
     edits: [
       {

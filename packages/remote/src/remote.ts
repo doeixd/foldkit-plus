@@ -1753,8 +1753,9 @@ const bindDomain = <
       // Whether a history navigation holds it is no part of the connection.
       const held = heldForHistory(remote.history, remote.connections, ref.identity)
       const key = `${ref.identity}\u0000${relationKey}\u0000${String(sizeOf(remote))}\u0000${held}`
+      // Two domains can place the same connection in different orders.
       const read = memoRead<RemoteData<Page<Value>> | undefined>(
-        [visible, connection, remote.optimistic.overlays, remote.placed, select.schema],
+        [visible, connection, lists, remote.optimistic.overlays, remote.placed, select.schema],
         key,
         () => {
           const made = pageOf(remote, connection, visible)

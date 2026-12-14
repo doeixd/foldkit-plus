@@ -292,7 +292,7 @@ describe('A row an insert shows', () => {
       queries: [DearestFirst],
     })
     readLive(Other, Summary, 'p0')
-    const descending = DearestFirst.ref(active.ref.input)
+    const descending = Other.query(DearestFirst, active.ref.input, { select: Summary, first: 25 })
     // One held row is in order for both domains. The live insert sorts on opposite sides.
     const model = inserted(holding(stored(), active.ref.identity, ['p1']), 'p2')
     expect(model.remote.optimistic.layers).toHaveLength(0)
@@ -300,10 +300,12 @@ describe('A row an insert shows', () => {
       'p1',
       'p2',
     ])
-    expect(Other.visibleItems(model.remote, descending).map(edge => edge.ref.id)).toEqual([
+    expect(Other.visibleItems(model.remote, descending.ref).map(edge => edge.ref.id)).toEqual([
       'p2',
       'p1',
     ])
+    expect(ids(active, model)).toEqual(['p1', 'p2'])
+    expect(ids(descending, model)).toEqual(['p2', 'p1'])
   })
 
   it('is drawn where the order puts it, though its overlay prepends it', () => {
