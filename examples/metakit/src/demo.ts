@@ -90,7 +90,7 @@ export const accountsTable = pgTable('accounts', {
   reserved: integer('reserved').notNull(),
   status: text('status').notNull(),
   tier: text('tier').notNull(),
-  openedOn: text('opened_on').notNull(),
+  openedOn: integer('opened_on').notNull(),
   promoEnabled: boolean('promo_enabled').notNull(),
 })
 
@@ -150,7 +150,7 @@ export const runDemo = async () => {
   const db = drizzle({ client: pg })
   const check = Result.getOrThrow(Drizzle.toCheck(Account, accountsTable))
   await db.execute(
-    sql`CREATE TABLE accounts (id text PRIMARY KEY, balance integer NOT NULL, reserved integer NOT NULL, status text NOT NULL, tier text NOT NULL, opened_on text NOT NULL, promo_enabled boolean NOT NULL, CHECK (${check}))`,
+    sql`CREATE TABLE accounts (id text PRIMARY KEY, balance integer NOT NULL, reserved integer NOT NULL, status text NOT NULL, tier text NOT NULL, opened_on integer NOT NULL, promo_enabled boolean NOT NULL, CHECK (${check}))`,
   )
   await db.insert(accountsTable).values([
     {
@@ -159,7 +159,7 @@ export const runDemo = async () => {
       reserved: 10_000,
       status: 'open',
       tier: 'pro',
-      openedOn: '2026-01-15',
+      openedOn: CalendarDay.parseIsoUnsafe('2026-01-15'),
       promoEnabled: false,
     },
     {
@@ -168,7 +168,7 @@ export const runDemo = async () => {
       reserved: 0,
       status: 'frozen',
       tier: 'free',
-      openedOn: '2026-02-01',
+      openedOn: CalendarDay.parseIsoUnsafe('2026-02-01'),
       promoEnabled: false,
     },
   ])

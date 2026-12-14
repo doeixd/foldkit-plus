@@ -232,7 +232,7 @@ const rebuild = (ast: SchemaAST.AST): SchemaAST.AST => {
  * here rebuilds.
  */
 export const rebuiltType = (ast: SchemaAST.AST): SchemaAST.AST =>
-  process.env['ZZ_NO_REBUILD'] ? SchemaAST.toType(ast) : frozen({ ast: rebuild(SchemaAST.toType(ast)) }).ast
+  frozen({ ast: rebuild(SchemaAST.toType(ast)) }).ast
 
 /** `schema`'s type side as `rebuiltType` gives it: the Schema a definition hands each check it builds. */
 export const rebuilt = (schema: Schema.Top): Schema.Top =>
