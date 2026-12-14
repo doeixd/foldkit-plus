@@ -454,55 +454,91 @@ export const serverJournal = <
   const invalid = (message: string, cause?: unknown) =>
     new InvalidOperationError({ message, ...(cause === undefined ? {} : { cause }) })
 
-  const appendAsServer = (message: ServerMsgOf<SMs>, { key: fact }: { readonly key: string }) =>
-    Effect.gen(function* () {
-      if (fact.length === 0 || fact.length > MAX_KEY)
-        return yield* invalid('A server key is a non-empty string of at most 200 characters')
-      if (!sync.serverOnly(message))
-        return yield* invalid('appendAsServer takes a Message only the server appends')
-      const encoded = yield* Effect.try({
-        try: () => encodeMessage(message),
-        catch: cause => invalid('The Message does not encode', cause),
-      })
-      const replicaId = `${SERVER_REPLICA_PREFIX}k/${yield* sha256(fact)}`
-      const written = envelope(replicaId, 1, 0, encoded, sync.codec.messageVersion)
-      // Recorded before it is appended, so a repeat after a deploy that added
-      // a step appends the bytes first written, which the journal compares.
-      const recorded = yield* journal
-        .runEffect(canonical(['server', documentId, fact]), Effect.succeed(written))
-        .pipe(
-          Effect.catchTag('EffectFailedError', error =>
-            Effect.fail(new JournalError({ message: error.message, cause: error })),
-          ),
-        )
-      const same =
-        canonical(recorded) === canonical(written) ||
-        Result.match(
-          Result.try(() => contract.operation.decode(recorded)),
-          {
-            onFailure: () => false,
-            onSuccess: operation => canonical(operation.message) === canonical(encoded),
-          },
-        )
-      if (!same) return yield* new ServerKeyReusedError({ key: fact })
-      // A record that is no envelope is the store's fault, as a row that will not read is.
-      const kept = yield* Effect.try({
-        try: () => writtenEnvelope(recorded),
-        catch: cause => new JournalError({ message: 'Could not read a recorded operation', cause }),
-      })
-      return yield* journal.append(key, kept, server).pipe(
-        // Refused, nothing committed: the key is free again for a Message the
-        // rules take. A conflict keeps it, since the id is taken.
-        Effect.tapErrorTag('OperationRejectedError', () => forget(fact)),
-        Effect.tapErrorTag('InvalidOperationError', () => forget(fact)),
-      )
+  const appendAsServer = Effect.fn('ServerJournal.appendAsServer')(function* (
+    message: ServerMsgOf<SMs>,
+    { key: fact }: { readonly key: string },
+  ) {
+    if (fact.length === 0 || fact.length > MAX_KEY)
+      return yield* invalid('A server key is a non-empty string of at most 200 characters')
+    if (!sync.serverOnly(message))
+      return yield* invalid('appendAsServer takes a Message only the server appends')
+    const encoded = yield* Effect.try({
+      try: () => encodeMessage(message),
+      catch: cause => invalid('The Message does not encode', cause),
     })
+    const replicaId = `${SERVER_REPLICA_PREFIX}k/${yield* sha256(fact)}`
+    const written = envelope(replicaId, 1, 0, encoded, sync.codec.messageVersion)
+    // Recorded before it is appended, so a repeat after a deploy that added
+    // a step appends the bytes first written, which the journal compares.
+    const recorded = yield* journal
+      .runEffect(canonical(['server', documentId, fact]), Effect.succeed(written))
+      .pipe(
+        Effect.catchTag('EffectFailedError', error =>
+          Effect.fail(new JournalError({ message: error.message, cause: error })),
+        ),
+      )
+    const same =
+      canonical(recorded) === canonical(written) ||
+      Result.match(
+        Result.try(() => contract.operation.decode(recorded)),
+        {
+          onFailure: () => false,
+          onSuccess: operation => canonical(operation.message) === canonical(encoded),
+        },
+      )
+    if (!same) return yield* new ServerKeyReusedError({ key: fact })
+    // A record that is no envelope is the store's fault, as a row that will not read is.
+    const kept = yield* Effect.try({
+      try: () => writtenEnvelope(recorded),
+      catch: cause => new JournalError({ message: 'Could not read a recorded operation', cause }),
+    })
+    return yield* journal.append(key, kept, server).pipe(
+      // Refused, nothing committed: the key is free again for a Message the
+      // rules take. A conflict keeps it, since the id is taken.
+      Effect.tapErrorTag('OperationRejectedError', () => forget(fact)),
+      Effect.tapErrorTag('InvalidOperationError', () => forget(fact)),
+    )
+  })
 
   const forget = (fact: string) =>
     journal.clearEffect(canonical(['server', documentId, fact])).pipe(Effect.ignore)
 
+  const encodeAnswer = Effect.fnUntraced(function* (
+    reaction: Reaction<unknown, unknown>,
+    returned: unknown,
+  ) {
+    const messages: ReadonlyArray<unknown> = (returned as ReadonlyArray<unknown> | undefined) ?? []
+    if (!Array.isArray(messages))
+      return yield* new RunFailed({ permanent: true, reason: 'The answer is not a list' })
+    if (messages.length > MAX_APPENDS)
+      return yield* new RunFailed({
+        permanent: true,
+        reason: `The answer holds ${messages.length} Messages, past ${MAX_APPENDS}`,
+      })
+    const encoded = yield* Effect.forEach(messages, message =>
+      Option.match(
+        Option.filter(tagOf(message), tag => reaction.appends.has(tag)),
+        {
+          onNone: () =>
+            Effect.fail(
+              new RunFailed({
+                permanent: true,
+                reason: 'The answer holds a Message its appends do not name',
+              }),
+            ),
+          onSome: () =>
+            Effect.try({
+              try: () => encodeMessage(message),
+              catch: () => new RunFailed({ permanent: true, reason: 'The answer does not encode' }),
+            }),
+        },
+      ),
+    )
+    return { messageVersion: sync.codec.messageVersion, messages: encoded }
+  })
+
   /** The run of one reaction on one committed operation: its answer, then its appends. */
-  const runOnce = (
+  const runOnce = Effect.fnUntraced(function* (
     reaction: Reaction<unknown, unknown>,
     epoch: string,
     committed: {
@@ -511,222 +547,186 @@ export const serverJournal = <
       readonly actorId: string
       readonly message: unknown
     },
-  ): Effect.Effect<void, RunFailed | JournalError, unknown> =>
-    Effect.gen(function* () {
-      const handler = handlerOf(reaction)
-      const { opId, sequence } = committed
-      // The ledger runs what it is given with no services: the handler's are this run's.
-      const services = yield* Effect.context<unknown>()
-      const triggerKey = yield* sha256(canonical(['react', documentId, reaction.name, opId]))
-      const answer = Effect.suspend(() =>
-        handler.run({
-          message: committed.message,
-          opId,
-          sequence,
-          actorId: committed.actorId,
-          key: triggerKey,
-        }),
-      ).pipe(
-        Effect.timeout(handler.timeout),
-        Effect.provideContext(services),
-        // A defect or an interruption is a failure the ledger records: its
-        // `tapError` sees neither, and the record would stay pending.
-        Effect.sandbox,
-        Effect.mapError(handlerFailed),
-        Effect.flatMap(returned =>
-          Effect.gen(function* () {
-            const messages: ReadonlyArray<unknown> = returned ?? []
-            if (!Array.isArray(messages))
-              return yield* new RunFailed({ permanent: true, reason: 'The answer is not a list' })
-            if (messages.length > MAX_APPENDS)
-              return yield* new RunFailed({
-                permanent: true,
-                reason: `The answer holds ${messages.length} Messages, past ${MAX_APPENDS}`,
-              })
-            const encoded = yield* Effect.forEach(messages, message =>
-              Option.match(
-                Option.filter(tagOf(message), tag => reaction.appends.has(tag)),
-                {
-                  onNone: () =>
-                    Effect.fail(
-                      new RunFailed({
-                        permanent: true,
-                        reason: 'The answer holds a Message its appends do not name',
-                      }),
-                    ),
-                  onSome: () =>
-                    Effect.try({
-                      try: () => encodeMessage(message),
-                      catch: () =>
-                        new RunFailed({ permanent: true, reason: 'The answer does not encode' }),
-                    }),
-                },
-              ),
-            )
-            return { messageVersion: sync.codec.messageVersion, messages: encoded }
-          }),
-        ),
-      )
-      // Named by the trigger's id, never its place: sequences start again
-      // after a reset, and a reaction running on this one's append keys its
-      // answer by that append's id.
-      const replyOf = `${SERVER_REPLICA_PREFIX}r/${reaction.name}/${yield* sha256(opId)}`
-      const appendAll = Effect.gen(function* () {
-        const recorded = yield* journal
-          .runEffect(canonical(['react', documentId, reaction.name, opId, 'answer']), answer)
-          .pipe(Effect.flatMap(decodeAnswer), Effect.mapError(asRunFailure))
-        for (const [index, message] of recorded.messages.entries())
-          yield* journal
-            .append(
-              key,
-              envelope(`${replyOf}/${index}`, 1, sequence, message, recorded.messageVersion),
-              server,
-            )
-            .pipe(
-              Effect.catchTags({
-                InvalidOperationError: error => Effect.fail(appendFailed(error)),
-                OperationRejectedError: error => Effect.fail(appendFailed(error)),
-                IdentityConflictError: error => Effect.fail(appendFailed(error)),
-              }),
-            )
-      })
-      // The epoch is in this key and not the answer's: after a reset the
-      // appends run again in the new history, and the answer is reused.
-      yield* journal
-        .runEffect(
-          canonical(['react', documentId, reaction.name, opId, 'finished', epoch]),
-          appendAll,
-        )
-        .pipe(Effect.mapError(asRunFailure))
+  ): Effect.fn.Return<void, RunFailed | JournalError, unknown> {
+    const handler = handlerOf(reaction)
+    const { opId, sequence } = committed
+    // The ledger runs what it is given with no services: the handler's are this run's.
+    const services = yield* Effect.context<unknown>()
+    const triggerKey = yield* sha256(canonical(['react', documentId, reaction.name, opId]))
+    const answer = Effect.suspend(() =>
+      handler.run({
+        message: committed.message,
+        opId,
+        sequence,
+        actorId: committed.actorId,
+        key: triggerKey,
+      }),
+    ).pipe(
+      Effect.timeout(handler.timeout),
+      Effect.provideContext(services),
+      // A defect or an interruption is a failure the ledger records: its
+      // `tapError` sees neither, and the record would stay pending.
+      Effect.sandbox,
+      Effect.mapError(handlerFailed),
+      Effect.flatMap(returned => encodeAnswer(reaction, returned)),
+    )
+    // Named by the trigger's id, never its place: sequences start again
+    // after a reset, and a reaction running on this one's append keys its
+    // answer by that append's id.
+    const replyOf = `${SERVER_REPLICA_PREFIX}r/${reaction.name}/${yield* sha256(opId)}`
+    const appendAll = Effect.gen(function* () {
+      const recorded = yield* journal
+        .runEffect(canonical(['react', documentId, reaction.name, opId, 'answer']), answer)
+        .pipe(Effect.flatMap(decodeAnswer), Effect.mapError(asRunFailure))
+      for (const [index, message] of recorded.messages.entries())
+        yield* journal
+          .append(
+            key,
+            envelope(`${replyOf}/${index}`, 1, sequence, message, recorded.messageVersion),
+            server,
+          )
+          .pipe(
+            Effect.catchTags({
+              InvalidOperationError: error => Effect.fail(appendFailed(error)),
+              OperationRejectedError: error => Effect.fail(appendFailed(error)),
+              IdentityConflictError: error => Effect.fail(appendFailed(error)),
+            }),
+          )
     })
+    // The epoch is in this key and not the answer's: after a reset the
+    // appends run again in the new history, and the answer is reused.
+    yield* journal
+      .runEffect(
+        canonical(['react', documentId, reaction.name, opId, 'finished', epoch]),
+        appendAll,
+      )
+      .pipe(Effect.mapError(asRunFailure))
+  })
 
   /** The pass of one reaction: from its cursor, a page, unless its backoff has not elapsed. */
-  const passOf = (
+  const passOf = Effect.fnUntraced(function* (
     reaction: Reaction<unknown, unknown>,
     budget: number,
-  ): Effect.Effect<
+  ): Effect.fn.Return<
     { readonly runs: number; readonly next: Option.Option<Duration.Duration> },
     JournalError,
     unknown
-  > =>
-    Effect.gen(function* () {
-      const name = cursorName(reaction)
-      const handler = handlerOf(reaction)
-      const tracked = yield* journal.cursors.settled(key, name)
-      if (Option.isNone(tracked))
-        return yield* Effect.die(
-          new Error(`Sync.serverJournal: reaction ${reaction.name} was never registered`),
-        )
-      const { epoch, cursor, attempts, failedAt, firstFailedAt } = tracked.value
-      const now = yield* Clock.currentTimeMillis
-      const wait = Option.match(failedAt, {
-        onNone: () => 0,
-        onSome: at => at + backoff(attempts) - now,
-      })
-      if (attempts > 0 && wait > 0) return { runs: 0, next: Option.some(Duration.millis(wait)) }
-      // The stored failures are the commit after the cursor's; once the pass
-      // moves past it, a failure further on is that commit's first.
-      let failed = { attempts, since: firstFailedAt }
-      const stall = (
-        runs: number,
-        cause: string,
-        at: Option.Option<{ opId: string; sequence: number }>,
-      ) =>
-        Effect.gen(function* () {
-          yield* journal.cursors.stalled(key, name, epoch, now)
-          yield* report(reactionFailed(documentId, reaction.name, at, cut(cause)))
-          return { runs, next: Option.some(Duration.millis(backoff(failed.attempts + 1))) }
-        })
-      const page = yield* Effect.result(journal.read(key, cursor, { limit: PAGE }))
-      if (Result.isFailure(page)) {
-        const failure = page.failure
-        if (failure._tag === 'CompactedCursorError') {
-          yield* report(reactionSkipped(documentId, reaction.name, cursor, failure.floor))
-          yield* journal.cursors.advance(key, name, epoch, Cursor.make(failure.floor))
-          return { runs: 0, next: Option.some(Duration.zero) }
-        }
-        // A commit that will not read: no operation can be named, so nothing
-        // parks, and the reaction waits on its backoff for a build that reads it.
-        if (failure._tag === 'JournalError' && !unreadable(failure.cause)) return yield* failure
-        return yield* stall(0, failure.message, Option.none())
-      }
-      let at = cursor
-      let runs = 0
-      const reach = (sequence: number) => {
-        at = Cursor.make(sequence)
-        failed = { attempts: 0, since: Option.none() }
-      }
-      const moved = () =>
-        at > cursor ? journal.cursors.advance(key, name, epoch, at) : Effect.void
-      for (const committed of page.success) {
-        const message = decodeMessage(committed.operation.message)
-        if (!Option.exists(tagOf(message), tag => reaction.on.has(tag))) {
-          reach(committed.sequence)
-          continue
-        }
-        if (runs >= budget) {
-          yield* moved()
-          return { runs, next: Option.some(Duration.zero) }
-        }
-        runs += 1
-        const outcome = yield* Effect.result(
-          runOnce(reaction, epoch, {
-            opId: committed.opId,
-            sequence: committed.sequence,
-            actorId: committed.actorId,
-            message,
-          }),
-        )
-        if (Result.isSuccess(outcome)) {
-          reach(committed.sequence)
-          continue
-        }
-        const failure = outcome.failure
-        // The store failing is not the run's fault: it counts toward nothing.
-        if (failure._tag === 'JournalError') {
-          yield* moved()
-          return yield* failure
-        }
-        const tried = failed.attempts + 1
-        const since = Option.getOrElse(failed.since, () => now)
-        const parks =
-          failure.permanent ||
-          (tried >= handler.attempts && now - since >= Duration.toMillis(handler.parkAfter))
-        const place = { opId: committed.opId, sequence: committed.sequence }
-        if (!parks) {
-          yield* moved()
-          return yield* stall(runs, failure.reason, Option.some(place))
-        }
-        // Parked first: a crash before the cursor moves runs it once more,
-        // and the second park changes nothing.
-        yield* journal.cursors.park(key, {
-          name,
-          opId: committed.opId,
-          epoch,
-          sequence: committed.sequence,
-          input: {
-            operation: contract.operation.encode(committed.operation),
-            actorId: committed.actorId,
-          },
-          error: failure.reason,
-        })
-        yield* report(
-          reactionParked(
-            documentId,
-            reaction.name,
-            committed.opId,
-            committed.sequence,
-            failure.reason,
-          ),
-        )
-        reach(committed.sequence)
-      }
-      yield* moved()
-      return {
-        runs,
-        next: page.success.length === PAGE ? Option.some(Duration.zero) : Option.none(),
-      }
+  > {
+    const name = cursorName(reaction)
+    const handler = handlerOf(reaction)
+    const tracked = yield* journal.cursors.settled(key, name)
+    if (Option.isNone(tracked))
+      return yield* Effect.die(
+        new Error(`Sync.serverJournal: reaction ${reaction.name} was never registered`),
+      )
+    const { epoch, cursor, attempts, failedAt, firstFailedAt } = tracked.value
+    const now = yield* Clock.currentTimeMillis
+    const wait = Option.match(failedAt, {
+      onNone: () => 0,
+      onSome: at => at + backoff(attempts) - now,
     })
+    if (attempts > 0 && wait > 0) return { runs: 0, next: Option.some(Duration.millis(wait)) }
+    // The stored failures are the commit after the cursor's; once the pass
+    // moves past it, a failure further on is that commit's first.
+    let failed = { attempts, since: firstFailedAt }
+    const stall = Effect.fnUntraced(function* (
+      runs: number,
+      cause: string,
+      at: Option.Option<{ opId: string; sequence: number }>,
+    ) {
+      yield* journal.cursors.stalled(key, name, epoch, now)
+      yield* report(reactionFailed(documentId, reaction.name, at, cut(cause)))
+      return { runs, next: Option.some(Duration.millis(backoff(failed.attempts + 1))) }
+    })
+    const page = yield* Effect.result(journal.read(key, cursor, { limit: PAGE }))
+    if (Result.isFailure(page)) {
+      const failure = page.failure
+      if (failure._tag === 'CompactedCursorError') {
+        yield* report(reactionSkipped(documentId, reaction.name, cursor, failure.floor))
+        yield* journal.cursors.advance(key, name, epoch, Cursor.make(failure.floor))
+        return { runs: 0, next: Option.some(Duration.zero) }
+      }
+      // A commit that will not read: no operation can be named, so nothing
+      // parks, and the reaction waits on its backoff for a build that reads it.
+      if (failure._tag === 'JournalError' && !unreadable(failure.cause)) return yield* failure
+      return yield* stall(0, failure.message, Option.none())
+    }
+    let at = cursor
+    let runs = 0
+    const reach = (sequence: number) => {
+      at = Cursor.make(sequence)
+      failed = { attempts: 0, since: Option.none() }
+    }
+    const moved = () => (at > cursor ? journal.cursors.advance(key, name, epoch, at) : Effect.void)
+    for (const committed of page.success) {
+      const message = decodeMessage(committed.operation.message)
+      if (!Option.exists(tagOf(message), tag => reaction.on.has(tag))) {
+        reach(committed.sequence)
+        continue
+      }
+      if (runs >= budget) {
+        yield* moved()
+        return { runs, next: Option.some(Duration.zero) }
+      }
+      runs += 1
+      const outcome = yield* Effect.result(
+        runOnce(reaction, epoch, {
+          opId: committed.opId,
+          sequence: committed.sequence,
+          actorId: committed.actorId,
+          message,
+        }),
+      )
+      if (Result.isSuccess(outcome)) {
+        reach(committed.sequence)
+        continue
+      }
+      const failure = outcome.failure
+      // The store failing is not the run's fault: it counts toward nothing.
+      if (failure._tag === 'JournalError') {
+        yield* moved()
+        return yield* failure
+      }
+      const tried = failed.attempts + 1
+      const since = Option.getOrElse(failed.since, () => now)
+      const parks =
+        failure.permanent ||
+        (tried >= handler.attempts && now - since >= Duration.toMillis(handler.parkAfter))
+      const place = { opId: committed.opId, sequence: committed.sequence }
+      if (!parks) {
+        yield* moved()
+        return yield* stall(runs, failure.reason, Option.some(place))
+      }
+      // Parked first: a crash before the cursor moves runs it once more,
+      // and the second park changes nothing.
+      yield* journal.cursors.park(key, {
+        name,
+        opId: committed.opId,
+        epoch,
+        sequence: committed.sequence,
+        input: {
+          operation: contract.operation.encode(committed.operation),
+          actorId: committed.actorId,
+        },
+        error: failure.reason,
+      })
+      yield* report(
+        reactionParked(
+          documentId,
+          reaction.name,
+          committed.opId,
+          committed.sequence,
+          failure.reason,
+        ),
+      )
+      reach(committed.sequence)
+    }
+    yield* moved()
+    return {
+      runs,
+      next: page.success.length === PAGE ? Option.some(Duration.zero) : Option.none(),
+    }
+  })
 
   const earliest = (
     a: Option.Option<Duration.Duration>,
@@ -824,8 +824,8 @@ export const serverJournal = <
     )
   })
 
-  const retry = (which: Parked) =>
-    Effect.gen(function* () {
+  const retry = Effect.fn('ServerJournal.retry')(
+    function* (which: Parked) {
       const name = `react/${which.reaction}`
       const epoch = yield* journal.epoch(key)
       const rows = yield* journal.cursors.parked(key)
@@ -842,23 +842,24 @@ export const serverJournal = <
       const trigger = yield* parkedTrigger(row)
       yield* runOnce(declared.value, epoch, trigger)
       yield* journal.cursors.unpark(key, name, row.opId)
-    }) as Effect.Effect<void, unknown, R>
+    },
+    effect => effect as Effect.Effect<void, unknown, R>,
+  )
 
-  const parkedTrigger = (row: ParkedRun) =>
-    Effect.gen(function* () {
-      const input = yield* decodeParkedInput(row.input)
-      const operation = yield* Effect.try({
-        // The server parked these bytes itself, written by `encode`.
-        try: () => contract.operation.decode(writtenEnvelope(input.operation)),
-        catch: cause => new JournalError({ message: 'Could not read a parked run', cause }),
-      })
-      return {
-        opId: row.opId,
-        sequence: row.sequence,
-        actorId: input.actorId,
-        message: decodeMessage(operation.message),
-      }
+  const parkedTrigger = Effect.fnUntraced(function* (row: ParkedRun) {
+    const input = yield* decodeParkedInput(row.input)
+    const operation = yield* Effect.try({
+      // The server parked these bytes itself, written by `encode`.
+      try: () => contract.operation.decode(writtenEnvelope(input.operation)),
+      catch: cause => new JournalError({ message: 'Could not read a parked run', cause }),
     })
+    return {
+      opId: row.opId,
+      sequence: row.sequence,
+      actorId: input.actorId,
+      message: decodeMessage(operation.message),
+    }
+  })
 
   const dismiss = (which: Parked) =>
     journal.cursors.unpark(key, `react/${which.reaction}`, OpId.make(which.opId))

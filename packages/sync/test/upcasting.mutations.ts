@@ -218,8 +218,8 @@ export default [
     edits: [
       {
         file: journal,
-        find: '          ? Option.getOrElse(unreadableHistory(sync.documentId, error.cause), () => error)',
-        replace: '          ? error',
+        find: '        ? Option.getOrElse(unreadableHistory(sync.documentId, error.cause), () => error)',
+        replace: '        ? error',
       },
     ],
     tests,

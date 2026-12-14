@@ -271,8 +271,8 @@ export const journalExchange = <Message, Shared, Principal>(
     return written
   }
 
-  const exchange = (cursor: number, pending: ReadonlyArray<unknown>, seen?: string) =>
-    Effect.gen(function* () {
+  const exchange = Effect.fn('SyncJournal.exchange')(
+    function* (cursor: number, pending: ReadonlyArray<unknown>, seen?: string) {
       if (options.opens !== undefined && !(yield* options.opens)) {
         return yield* Effect.fail(
           new ExchangeRefused({ message: 'This connection may not open the document' }),
@@ -452,14 +452,14 @@ export const journalExchange = <Message, Shared, Principal>(
             epoch,
           })),
       })
-    }).pipe(
-      // A stored operation that will not read stops the document, typed for the server's logs.
-      Effect.mapError(error =>
-        error instanceof JournalError
-          ? Option.getOrElse(unreadableHistory(sync.documentId, error.cause), () => error)
-          : error,
-      ),
-    )
+    },
+    // A stored operation that will not read stops the document, typed for the server's logs.
+    Effect.mapError(error =>
+      error instanceof JournalError
+        ? Option.getOrElse(unreadableHistory(sync.documentId, error.cause), () => error)
+        : error,
+    ),
+  )
 
   return {
     exchange: (cursor, pending, seen) => Effect.runPromise(exchange(cursor, pending, seen)),
