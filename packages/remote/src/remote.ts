@@ -99,7 +99,7 @@ import { heldForHistory, type RetentionRoots } from './retain.js'
 import { combinePersist, marked, persistOf, withPersist, type Persist } from './persist.js'
 import { Selection, pageSchema, type Page } from './selection.js'
 import { sameData } from './data.js'
-import { recent } from './recent.js'
+import { recent, type Recent } from './recent.js'
 import { INITIAL, LOADING, failedWith, readRow } from './rowRead.js'
 import { entityKey, type EntityStore } from './store.js'
 import {
@@ -1091,9 +1091,18 @@ const bindDomain = <
     queries: new Set(definition.registry.queries.keys()),
   })
   const store = bound.store
-  // Each list's last page, so a page whose rows are the objects they were is
-  // the object it was: its memo above is per store, and a write makes a store.
-  const pages = recent<string, RemoteData<Page<unknown>>>(PAGES_KEPT)
+  // Each list's last page, per Selection Schema, so a page whose rows are the
+  // objects they were is the object it was: its memo above is per store, and a
+  // write makes a store.
+  const pagesBySchema = new WeakMap<object, Recent<string, RemoteData<Page<unknown>>>>()
+  const pagesFor = (schema: object): Recent<string, RemoteData<Page<unknown>>> => {
+    let known = pagesBySchema.get(schema)
+    if (known === undefined) {
+      known = recent<string, RemoteData<Page<unknown>>>(PAGES_KEPT)
+      pagesBySchema.set(schema, known)
+    }
+    return known
+  }
   const viewerOf = options.viewer ?? (() => Option.none())
   // What a body's `Expr.viewer` reads here. The client has no reading of the
   // time a server judges a list at, so a body over `Expr.now` is the server's.
@@ -1735,6 +1744,7 @@ const bindDomain = <
     // and no row the window would show was deleted: a list that lost its rows
     // to a delete is a known list without them, not one waiting for its first
     // rows (#263).
+    const pages = pagesFor(select.schema)
     const readPage = (
       remote: RemoteModel,
       connection: Connection,
@@ -1744,7 +1754,7 @@ const bindDomain = <
       const held = heldForHistory(remote.history, remote.connections, ref.identity)
       const key = `${ref.identity}\u0000${relationKey}\u0000${String(sizeOf(remote))}\u0000${held}`
       const read = memoRead<RemoteData<Page<Value>> | undefined>(
-        [visible, connection, remote.optimistic.overlays, remote.placed],
+        [visible, connection, remote.optimistic.overlays, remote.placed, select.schema],
         key,
         () => {
           const made = pageOf(remote, connection, visible)

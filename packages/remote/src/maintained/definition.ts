@@ -153,15 +153,21 @@ interface State<Row> {
   result: MaintainedValue<unknown> | undefined
 }
 
-/** Kept values per definition, domain and read; a few reads each, the latest kept. */
+/** Kept values per definition, domain, Selection Schema and read; a few reads each, the latest kept. */
 const READS_KEPT = 16
-const states = new WeakMap<object, WeakMap<object, Map<string, State<unknown>>>>()
+const states = new WeakMap<object, WeakMap<object, WeakMap<object, Map<string, State<unknown>>>>>()
 
-const keptFor = <Row>(definition: Definition<Row>, domain: object): Map<string, State<Row>> => {
+const keptFor = <Row>(
+  definition: Definition<Row>,
+  domain: object,
+  schema: object,
+): Map<string, State<Row>> => {
   let byDomain = states.get(definition)
   if (byDomain === undefined) states.set(definition, (byDomain = new WeakMap()))
-  let reads = byDomain.get(domain)
-  if (reads === undefined) byDomain.set(domain, (reads = new Map()))
+  let bySchema = byDomain.get(domain)
+  if (bySchema === undefined) byDomain.set(domain, (bySchema = new WeakMap()))
+  let reads = bySchema.get(schema)
+  if (reads === undefined) bySchema.set(schema, (reads = new Map()))
   // A state is the value it keeps for this definition's rows; `unknown` is how
   // the map holds states of every row type.
   return reads as Map<string, State<Row>>
@@ -223,7 +229,7 @@ export function value<Row>(
   where?: MaintainedWhere<QueryDescriptor<any, any, any>>,
 ): MaintainedValue<never> {
   const reading = readingOf(domain, model, over, where)
-  const kept = keptFor(definition, domain)
+  const kept = keptFor(definition, domain, over.selection.schema)
   // Taken out while it moves: when a read throws, a keeper stepped part of
   // the way agrees with no list, and the next call starts again.
   const known = kept.get(reading.key)
