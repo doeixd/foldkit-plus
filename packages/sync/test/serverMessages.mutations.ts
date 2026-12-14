@@ -100,7 +100,7 @@ export default [
     edits: [
       {
         file: sync,
-        find: "            if (serverOnly(message))\n              return yield* new InvalidOutboxError({\n                message: 'Message is one only the server appends',\n              })",
+        find: "        if (serverOnly(message))\n          return yield* new InvalidOutboxError({\n            message: 'Message is one only the server appends',\n          })",
         replace: '',
       },
     ],

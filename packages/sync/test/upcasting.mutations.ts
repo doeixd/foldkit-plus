@@ -128,8 +128,8 @@ export default [
     edits: [
       {
         file: sync,
-        find: '            yield* persist(next, current)\n            return [true, next] as const',
-        replace: '            return [true, next] as const',
+        find: '        yield* persist(next, current)\n        return [true, next] as const',
+        replace: '        return [true, next] as const',
       },
     ],
     tests,
@@ -139,8 +139,8 @@ export default [
     edits: [
       {
         file: sync,
-        find: '                    Unreadable: () => [opId],',
-        replace: '                    Unreadable: () => [],',
+        find: '                Unreadable: () => [opId],',
+        replace: '                Unreadable: () => [],',
       },
     ],
     tests,
@@ -150,8 +150,8 @@ export default [
     edits: [
       {
         file: sync,
-        find: '                  cause instanceof UnsupportedMessageVersionError\n                    ? cause\n                    : new',
-        replace: '                  false\n                    ? cause\n                    : new',
+        find: '              cause instanceof UnsupportedMessageVersionError\n                ? cause\n                : new',
+        replace: '              false\n                ? cause\n                : new',
       },
     ],
     tests,
@@ -262,7 +262,7 @@ export default [
     edits: [
       {
         file: sync,
-        find: '            if (left.length === refused.length) return [false, current] as const\n',
+        find: '        if (left.length === refused.length) return [false, current] as const\n',
         replace: '',
       },
     ],

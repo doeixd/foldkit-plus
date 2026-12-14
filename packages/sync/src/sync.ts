@@ -949,137 +949,297 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
       const persist = (next: ReplicaState<Shared>, current: ReplicaState<Shared>) =>
         store(next, current.revision)
 
+      const submitState = Effect.fnUntraced(function* (
+        current: ReplicaState<Shared>,
+        message: Message,
+      ) {
+        if (yield* Ref.get(closed))
+          return yield* new ReplicaClosedError({ message: 'Replica is closed' })
+        if (serverOnly(message))
+          return yield* new InvalidOutboxError({
+            message: 'Message is one only the server appends',
+          })
+        if (!definition.durable(message))
+          return yield* new InvalidOutboxError({ message: 'Message is local-only' })
+        const last = current.pending[current.pending.length - 1]
+        const merged =
+          last !== undefined &&
+          definition.coalesce !== undefined &&
+          (yield* Ref.get(unsent)).has(last.opId)
+            ? definition.coalesce(messageOf(last, 'history'), message)
+            : undefined
+        if (merged !== undefined && !definition.durable(merged))
+          return yield* new InvalidOutboxError({
+            message: 'coalesce returned a local-only Message',
+          })
+        if (merged !== undefined && serverOnly(merged))
+          return yield* new InvalidOutboxError({
+            message: 'coalesce returned a Message only the server appends',
+          })
+        // A merged Message takes the place of the last operation, under its identity.
+        const operation = yield* Effect.try({
+          try: () =>
+            write(
+              storedFrom(
+                write(
+                  merged === undefined
+                    ? {
+                        protocolVersion: PROTOCOL_VERSION,
+                        schemaVersion: SCHEMA_VERSION,
+                        documentId,
+                        replicaId,
+                        localSequence: current.nextLocalSequence,
+                        opId: OpId.make(`${replicaId}:${current.nextLocalSequence}`),
+                        baseCursor: current.cursor,
+                        message: encodeMessage(message),
+                      }
+                    : { ...envelopeOf(last!), message: encodeMessage(merged) },
+                ),
+                documentId,
+              ),
+            ),
+          catch: () => new InvalidOutboxError({ message: 'Invalid outbox' }),
+        })
+        // Replay before writing: a Message replay refuses can never be
+        // applied, here or on another replica, so it must not reach the
+        // outbox. The result is the next optimistic projection, so the
+        // cache is seeded instead of replaying the outbox on the next read.
+        // Rebuilding the projection replays the outbox, which can throw
+        // too (an upgrade that changed `update` for a pending Message), so
+        // it sits inside the same typed error as the new Message's replay.
+        const cached = yield* Ref.get(projection)
+        // The laws judge the result there too, a hint over what is held: the
+        // server judges again over the snapshot it commits on.
+        const { replayed, broken } = yield* Effect.try({
+          try: () => {
+            const before =
+              cached !== undefined && cached.state === current ? cached.shared : optimistic(current)
+            const replayed = definition.replay(before, message)
+            return {
+              replayed,
+              broken:
+                definition.judge === undefined ? Option.none() : definition.judge(before, replayed),
+            }
+          },
+          catch: cause =>
+            new ReplayError({
+              message: cause instanceof Error ? cause.message : 'Replay failed',
+              cause,
+            }),
+        })
+        if (Option.isSome(broken))
+          return yield* new LawBrokenError({
+            rule: broken.value.id,
+            message: broken.value.message,
+            path: broken.value.path,
+          })
+        // Validated and encoded by `persist`; decoding here would demand the
+        // encoded side and break a transforming `shared` codec.
+        // The sequence moves on a merge too, so every submit is visible in it; a gap
+        // in local sequences is harmless.
+        const next: ReplicaState<Shared> = {
+          ...current,
+          revision: current.revision + 1,
+          nextLocalSequence: localSequence(current.nextLocalSequence + 1),
+          pending: [
+            ...(merged === undefined ? current.pending : current.pending.slice(0, -1)),
+            operation,
+          ],
+        }
+        // Only the new operation is written when the storage can append it.
+        if (storage.append === undefined) yield* persist(next, current)
+        else {
+          const encoded = yield* Effect.try({
+            try: () => encodeWritten(operation),
+            catch: cause =>
+              new InvalidReplicaHistoryError({
+                message: 'Could not encode the operation',
+                cause,
+              }),
+          })
+          yield* storage.append(
+            {
+              revision: next.revision,
+              nextLocalSequence: next.nextLocalSequence,
+              localSequence: operation.localSequence,
+              operation: encoded,
+            },
+            current.revision,
+          )
+        }
+        yield* Ref.set(projection, { state: next, shared: replayed })
+        yield* Ref.update(unsent, ids => new Set(ids).add(operation.opId))
+        yield* Queue.offer(wake, undefined)
+        return [undefined, next] as const
+      })
+
       const submit = Effect.fn('Sync.submit')(function* (message: Message) {
         yield* Effect.annotateCurrentSpan({ documentId, replicaId })
         const result = yield* SynchronizedRef.modifyEffect(stateRef, current =>
-          Effect.gen(function* () {
-            if (yield* Ref.get(closed))
-              return yield* new ReplicaClosedError({ message: 'Replica is closed' })
-            if (serverOnly(message))
-              return yield* new InvalidOutboxError({
-                message: 'Message is one only the server appends',
-              })
-            if (!definition.durable(message))
-              return yield* new InvalidOutboxError({ message: 'Message is local-only' })
-            const last = current.pending[current.pending.length - 1]
-            const merged =
-              last !== undefined &&
-              definition.coalesce !== undefined &&
-              (yield* Ref.get(unsent)).has(last.opId)
-                ? definition.coalesce(messageOf(last, 'history'), message)
-                : undefined
-            if (merged !== undefined && !definition.durable(merged))
-              return yield* new InvalidOutboxError({
-                message: 'coalesce returned a local-only Message',
-              })
-            if (merged !== undefined && serverOnly(merged))
-              return yield* new InvalidOutboxError({
-                message: 'coalesce returned a Message only the server appends',
-              })
-            // A merged Message takes the place of the last operation, under its identity.
-            const operation = yield* Effect.try({
-              try: () =>
-                write(
-                  storedFrom(
-                    write(
-                      merged === undefined
-                        ? {
-                            protocolVersion: PROTOCOL_VERSION,
-                            schemaVersion: SCHEMA_VERSION,
-                            documentId,
-                            replicaId,
-                            localSequence: current.nextLocalSequence,
-                            opId: OpId.make(`${replicaId}:${current.nextLocalSequence}`),
-                            baseCursor: current.cursor,
-                            message: encodeMessage(message),
-                          }
-                        : { ...envelopeOf(last!), message: encodeMessage(merged) },
-                    ),
-                    documentId,
-                  ),
-                ),
-              catch: () => new InvalidOutboxError({ message: 'Invalid outbox' }),
-            })
-            // Replay before writing: a Message replay refuses can never be
-            // applied, here or on another replica, so it must not reach the
-            // outbox. The result is the next optimistic projection, so the
-            // cache is seeded instead of replaying the outbox on the next read.
-            // Rebuilding the projection replays the outbox, which can throw
-            // too (an upgrade that changed `update` for a pending Message), so
-            // it sits inside the same typed error as the new Message's replay.
-            const cached = yield* Ref.get(projection)
-            // The laws judge the result there too, a hint over what is held: the
-            // server judges again over the snapshot it commits on.
-            const { replayed, broken } = yield* Effect.try({
-              try: () => {
-                const before =
-                  cached !== undefined && cached.state === current
-                    ? cached.shared
-                    : optimistic(current)
-                const replayed = definition.replay(before, message)
-                return {
-                  replayed,
-                  broken:
-                    definition.judge === undefined
-                      ? Option.none()
-                      : definition.judge(before, replayed),
-                }
-              },
-              catch: cause =>
-                new ReplayError({
-                  message: cause instanceof Error ? cause.message : 'Replay failed',
-                  cause,
-                }),
-            })
-            if (Option.isSome(broken))
-              return yield* new LawBrokenError({
-                rule: broken.value.id,
-                message: broken.value.message,
-                path: broken.value.path,
-              })
-            // Validated and encoded by `persist`; decoding here would demand the
-            // encoded side and break a transforming `shared` codec.
-            // The sequence moves on a merge too, so every submit is visible in it; a gap
-            // in local sequences is harmless.
-            const next: ReplicaState<Shared> = {
-              ...current,
-              revision: current.revision + 1,
-              nextLocalSequence: localSequence(current.nextLocalSequence + 1),
-              pending: [
-                ...(merged === undefined ? current.pending : current.pending.slice(0, -1)),
-                operation,
-              ],
-            }
-            // Only the new operation is written when the storage can append it.
-            if (storage.append === undefined) yield* persist(next, current)
-            else {
-              const encoded = yield* Effect.try({
-                try: () => encodeWritten(operation),
-                catch: cause =>
-                  new InvalidReplicaHistoryError({
-                    message: 'Could not encode the operation',
-                    cause,
-                  }),
-              })
-              yield* storage.append(
-                {
-                  revision: next.revision,
-                  nextLocalSequence: next.nextLocalSequence,
-                  localSequence: operation.localSequence,
-                  operation: encoded,
-                },
-                current.revision,
-              )
-            }
-            yield* Ref.set(projection, { state: next, shared: replayed })
-            yield* Ref.update(unsent, ids => new Set(ids).add(operation.opId))
-            yield* Queue.offer(wake, undefined)
-            return [undefined, next] as const
-          }),
+          submitState(current, message),
         )
         // Outside the lock, so a `statusChanges` subscriber reads the new state.
         yield* PubSub.publish(statusSignals, undefined)
         return result
+      })
+
+      const reconcileExchange = Effect.fnUntraced(function* (
+        current: ReplicaState<Shared>,
+        sent: ReplicaState<Shared>,
+        response: Exchange<Shared>,
+      ) {
+        // A `close` during the exchange must not persist its result.
+        if (yield* Ref.get(closed))
+          return yield* new ReplicaClosedError({ message: 'Replica is closed' })
+        // Another epoch means the server's history is not the one the cursor points
+        // into (it was reset): the answer starts from its beginning, so the committed
+        // state is rebuilt from it. The outbox is the user's intent and is kept.
+        const restarted =
+          response.epoch !== undefined &&
+          current.epoch !== undefined &&
+          response.epoch !== current.epoch
+        if (restarted) yield* Diagnostics.report(historyRebuilt(documentId, replicaId))
+        let cursor = restarted ? sequence(0) : current.cursor
+        let committed = restarted ? definition.empty : current.committed
+        // A checkpoint folds committed history into its snapshot, so the
+        // retained id set starts over from it, as it does on a new epoch.
+        const ids =
+          response.checkpoint === undefined && !restarted
+            ? new Set(current.committedIds)
+            : new Set<string>()
+        if (response.checkpoint !== undefined) {
+          if (response.checkpoint.cursor < cursor)
+            return yield* new CheckpointRegressionError({
+              cursor,
+              checkpointCursor: response.checkpoint.cursor,
+              message: 'Checkpoint is behind the replica',
+            })
+          committed = response.checkpoint.model
+          cursor = response.checkpoint.cursor
+          yield* Metric.update(syncMetrics.checkpoints, 1)
+          yield* Effect.logDebug('sync checkpoint adopted', { documentId, replicaId, cursor })
+        }
+        const acknowledged = new Set(response.acknowledged ?? [])
+        const rejected = new Set(response.rejected)
+        const sentIds = new Set(sent.pending.map(operation => operation.opId))
+        for (const id of acknowledged)
+          if (!sentIds.has(id))
+            return yield* new ForeignAcknowledgementError({
+              opId: id,
+              message: 'Server acknowledged an operation that was not sent',
+            })
+        for (const id of rejected) {
+          if (!sentIds.has(id))
+            return yield* new ForeignRejectionError({
+              opId: id,
+              message: 'Server rejected an operation that was not sent',
+            })
+          // An id cannot be both; removal would be ambiguous and a faulty
+          // server must not be able to make a pending operation vanish.
+          if (acknowledged.has(id))
+            return yield* new ForeignAcknowledgementError({
+              opId: id,
+              message: 'Server both acknowledged and rejected an operation',
+            })
+        }
+        for (const { opId } of [...(response.refusals ?? []), ...(response.reasons ?? [])])
+          if (!rejected.has(opId))
+            return yield* new ForeignRejectionError({
+              opId,
+              message: 'Server gave a reason for an operation it did not reject',
+            })
+        // One each, so there are no more to decode than operations it rejected.
+        const refusing = new Set<string>()
+        for (const { opId } of response.refusals ?? []) {
+          if (refusing.has(opId))
+            return yield* new ForeignRejectionError({
+              opId,
+              message: 'Server gave two refusals for one operation',
+            })
+          refusing.add(opId)
+        }
+        const refusals = (response.refusals ?? []).map(
+          ({ opId, refusal }) => [opId, decodeRefusal(refusal)] as const,
+        )
+        // What the server could not read is kept, as this build cannot either
+        // once their chains agree: never sent again, never lost.
+        const unreadableIds = new Set(
+          refusals.flatMap(([opId, refusal]) =>
+            Result.match(refusal, {
+              onFailure: (): ReadonlyArray<OpId> => [],
+              onSuccess: SyncRefusal.match({
+                Forbidden: (): ReadonlyArray<OpId> => [],
+                Invalid: () => [],
+                Unreadable: () => [opId],
+              }),
+            }),
+          ),
+        )
+        let applied = 0
+        for (const raw of response.operations) {
+          const { committed: operation, message } = yield* Effect.try({
+            try: () => decodeCommittedOperation(raw, documentId),
+            catch: cause =>
+              cause instanceof UnsupportedMessageVersionError
+                ? cause
+                : new InvalidReplicaHistoryError({
+                    message: 'Invalid committed operation',
+                    cause,
+                  }),
+          })
+          if (operation.serverSequence <= cursor) continue
+          if (operation.serverSequence !== cursor + 1 || ids.has(operation.opId))
+            return yield* new CommittedOrderError({
+              expected: cursor + 1,
+              actual: operation.serverSequence,
+              message: 'Invalid committed order',
+            })
+          // A throw here would be a defect, which bypasses `lastError` and leaves
+          // `start` retrying the same page in silence.
+          const replaying = committed
+          committed = yield* Effect.try({
+            try: () => definition.replay(replaying, message),
+            catch: cause =>
+              new ReplayError({
+                message: cause instanceof Error ? cause.message : 'Replay failed',
+                cause,
+              }),
+          })
+          ids.add(operation.opId)
+          cursor = operation.serverSequence
+          applied += 1
+        }
+        if (applied > 0) yield* Metric.update(syncMetrics.applied, applied)
+        // Validated and encoded by `persist`, for the same reason as submit.
+        const epoch = response.epoch ?? current.epoch
+        const next = withRefused(
+          {
+            ...current,
+            revision: current.revision + 1,
+            committed,
+            cursor,
+            ...(epoch === undefined ? {} : { epoch }),
+            committedIds: [...ids].slice(-COMMITTED_ID_WINDOW),
+            // While the server has more to send, an acknowledged operation's committed
+            // copy may be on a later page, so it stays in the optimistic view until then.
+            // An acknowledged operation the replica is already past (committed before a
+            // checkpoint, say) never arrives, so it goes once there is no more to read.
+            pending: current.pending.filter(
+              operation =>
+                !ids.has(operation.opId) &&
+                !(acknowledged.has(operation.opId) && response.more !== true) &&
+                !rejected.has(operation.opId),
+            ),
+          },
+          [
+            ...(current.refused ?? []),
+            // A refusal names only a rejected id (anything else failed the
+            // exchange above), so what moves here has left `pending`.
+            ...current.pending.filter(operation => unreadableIds.has(operation.opId)),
+          ],
+        )
+        yield* persist(next, current)
+        return [{ restarted, refusals }, next] as const
       })
 
       /** One exchange; whether the server has more to send and this one made progress. */
@@ -1110,160 +1270,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
           })
         })
         const { restarted, refusals } = yield* SynchronizedRef.modifyEffect(stateRef, current =>
-          Effect.gen(function* () {
-            // A `close` during the exchange must not persist its result.
-            if (yield* Ref.get(closed))
-              return yield* new ReplicaClosedError({ message: 'Replica is closed' })
-            // Another epoch means the server's history is not the one the cursor points
-            // into (it was reset): the answer starts from its beginning, so the committed
-            // state is rebuilt from it. The outbox is the user's intent and is kept.
-            const restarted =
-              response.epoch !== undefined &&
-              current.epoch !== undefined &&
-              response.epoch !== current.epoch
-            if (restarted) yield* Diagnostics.report(historyRebuilt(documentId, replicaId))
-            let cursor = restarted ? sequence(0) : current.cursor
-            let committed = restarted ? definition.empty : current.committed
-            // A checkpoint folds committed history into its snapshot, so the
-            // retained id set starts over from it, as it does on a new epoch.
-            const ids =
-              response.checkpoint === undefined && !restarted
-                ? new Set(current.committedIds)
-                : new Set<string>()
-            if (response.checkpoint !== undefined) {
-              if (response.checkpoint.cursor < cursor)
-                return yield* new CheckpointRegressionError({
-                  cursor,
-                  checkpointCursor: response.checkpoint.cursor,
-                  message: 'Checkpoint is behind the replica',
-                })
-              committed = response.checkpoint.model
-              cursor = response.checkpoint.cursor
-              yield* Metric.update(syncMetrics.checkpoints, 1)
-              yield* Effect.logDebug('sync checkpoint adopted', { documentId, replicaId, cursor })
-            }
-            const acknowledged = new Set(response.acknowledged ?? [])
-            const rejected = new Set(response.rejected)
-            const sentIds = new Set(sent.pending.map(operation => operation.opId))
-            for (const id of acknowledged)
-              if (!sentIds.has(id))
-                return yield* new ForeignAcknowledgementError({
-                  opId: id,
-                  message: 'Server acknowledged an operation that was not sent',
-                })
-            for (const id of rejected) {
-              if (!sentIds.has(id))
-                return yield* new ForeignRejectionError({
-                  opId: id,
-                  message: 'Server rejected an operation that was not sent',
-                })
-              // An id cannot be both; removal would be ambiguous and a faulty
-              // server must not be able to make a pending operation vanish.
-              if (acknowledged.has(id))
-                return yield* new ForeignAcknowledgementError({
-                  opId: id,
-                  message: 'Server both acknowledged and rejected an operation',
-                })
-            }
-            for (const { opId } of [...(response.refusals ?? []), ...(response.reasons ?? [])])
-              if (!rejected.has(opId))
-                return yield* new ForeignRejectionError({
-                  opId,
-                  message: 'Server gave a reason for an operation it did not reject',
-                })
-            // One each, so there are no more to decode than operations it rejected.
-            const refusing = new Set<string>()
-            for (const { opId } of response.refusals ?? []) {
-              if (refusing.has(opId))
-                return yield* new ForeignRejectionError({
-                  opId,
-                  message: 'Server gave two refusals for one operation',
-                })
-              refusing.add(opId)
-            }
-            const refusals = (response.refusals ?? []).map(
-              ({ opId, refusal }) => [opId, decodeRefusal(refusal)] as const,
-            )
-            // What the server could not read is kept, as this build cannot either
-            // once their chains agree: never sent again, never lost.
-            const unreadableIds = new Set(
-              refusals.flatMap(([opId, refusal]) =>
-                Result.match(refusal, {
-                  onFailure: (): ReadonlyArray<OpId> => [],
-                  onSuccess: SyncRefusal.match({
-                    Forbidden: (): ReadonlyArray<OpId> => [],
-                    Invalid: () => [],
-                    Unreadable: () => [opId],
-                  }),
-                }),
-              ),
-            )
-            let applied = 0
-            for (const raw of response.operations) {
-              const { committed: operation, message } = yield* Effect.try({
-                try: () => decodeCommittedOperation(raw, documentId),
-                catch: cause =>
-                  cause instanceof UnsupportedMessageVersionError
-                    ? cause
-                    : new InvalidReplicaHistoryError({
-                        message: 'Invalid committed operation',
-                        cause,
-                      }),
-              })
-              if (operation.serverSequence <= cursor) continue
-              if (operation.serverSequence !== cursor + 1 || ids.has(operation.opId))
-                return yield* new CommittedOrderError({
-                  expected: cursor + 1,
-                  actual: operation.serverSequence,
-                  message: 'Invalid committed order',
-                })
-              // A throw here would be a defect, which bypasses `lastError` and leaves
-              // `start` retrying the same page in silence.
-              const replaying = committed
-              committed = yield* Effect.try({
-                try: () => definition.replay(replaying, message),
-                catch: cause =>
-                  new ReplayError({
-                    message: cause instanceof Error ? cause.message : 'Replay failed',
-                    cause,
-                  }),
-              })
-              ids.add(operation.opId)
-              cursor = operation.serverSequence
-              applied += 1
-            }
-            if (applied > 0) yield* Metric.update(syncMetrics.applied, applied)
-            // Validated and encoded by `persist`, for the same reason as submit.
-            const epoch = response.epoch ?? current.epoch
-            const next = withRefused(
-              {
-                ...current,
-                revision: current.revision + 1,
-                committed,
-                cursor,
-                ...(epoch === undefined ? {} : { epoch }),
-                committedIds: [...ids].slice(-COMMITTED_ID_WINDOW),
-                // While the server has more to send, an acknowledged operation's committed
-                // copy may be on a later page, so it stays in the optimistic view until then.
-                // An acknowledged operation the replica is already past (committed before a
-                // checkpoint, say) never arrives, so it goes once there is no more to read.
-                pending: current.pending.filter(
-                  operation =>
-                    !ids.has(operation.opId) &&
-                    !(acknowledged.has(operation.opId) && response.more !== true) &&
-                    !rejected.has(operation.opId),
-                ),
-              },
-              [
-                ...(current.refused ?? []),
-                // A refusal names only a rejected id (anything else failed the
-                // exchange above), so what moves here has left `pending`.
-                ...current.pending.filter(operation => unreadableIds.has(operation.opId)),
-              ],
-            )
-            yield* persist(next, current)
-            return [{ restarted, refusals }, next] as const
-          }),
+          reconcileExchange(current, sent, response),
         )
         yield* Ref.set(lastError, undefined)
         if (response.rejected.length > 0) {
@@ -1308,8 +1315,8 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
         Effect.withSpan('Sync.synchronize'),
         // Any failed exchange, a refused response included, is what a UI shows,
         // so it is recorded and announced rather than left for the next submit.
-        Effect.tapError(error =>
-          Effect.gen(function* () {
+        Effect.tapError(
+          Effect.fnUntraced(function* (error) {
             yield* Diagnostics.report(exchangeFailed(documentId, replicaId, error))
             yield* Ref.set(lastError, error.message)
             yield* PubSub.publish(statusSignals, undefined)
@@ -1350,18 +1357,20 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
         }
       })
 
+      const dismissState = Effect.fnUntraced(function* (current: ReplicaState<Shared>, opId: OpId) {
+        if (yield* Ref.get(closed))
+          return yield* new ReplicaClosedError({ message: 'Replica is closed' })
+        const refused = current.refused ?? []
+        const left = refused.filter(operation => operation.opId !== opId)
+        if (left.length === refused.length) return [false, current] as const
+        const next = withRefused({ ...current, revision: current.revision + 1 }, left)
+        yield* persist(next, current)
+        return [true, next] as const
+      })
+
       const dismiss = Effect.fn('Sync.dismiss')(function* (opId: OpId) {
         const dismissed = yield* SynchronizedRef.modifyEffect(stateRef, current =>
-          Effect.gen(function* () {
-            if (yield* Ref.get(closed))
-              return yield* new ReplicaClosedError({ message: 'Replica is closed' })
-            const refused = current.refused ?? []
-            const left = refused.filter(operation => operation.opId !== opId)
-            if (left.length === refused.length) return [false, current] as const
-            const next = withRefused({ ...current, revision: current.revision + 1 }, left)
-            yield* persist(next, current)
-            return [true, next] as const
-          }),
+          dismissState(current, opId),
         )
         if (dismissed) yield* PubSub.publish(statusSignals, undefined)
       })

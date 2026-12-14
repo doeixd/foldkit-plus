@@ -200,10 +200,8 @@ export default [
     edits: [
       {
         file: '../src/sync.ts',
-        find: `                    definition.judge === undefined
-                      ? Option.none()`,
-        replace: `                    true
-                      ? Option.none()`,
+        find: '                definition.judge === undefined ? Option.none() : definition.judge(before, replayed),',
+        replace: '                true ? Option.none() : definition.judge(before, replayed),',
       },
     ],
     tests: [...tests, 'packages/sync/test/mount.test.ts'],

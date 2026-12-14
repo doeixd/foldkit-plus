@@ -79,7 +79,7 @@ export default [
     todoTests,
     'the replica applies an operation it already holds committed',
     '../src/sync.ts',
-    '              if (operation.serverSequence <= cursor) continue\n',
+    '          if (operation.serverSequence <= cursor) continue\n',
     '',
   ),
   mutation(
