@@ -188,14 +188,15 @@ const fragmentKey = <D extends SqlDialect>(
 ): Effect.Effect<EvidenceKey, KeyFailure> =>
   Effect.gen(function* () {
     const { rowPrefix, env, table, relations } = options ?? {}
-    const relationKeys =
-      relations === undefined
-        ? null
-        : yield* Effect.forEach(relations, ([relation, relationTable]) =>
-            isTypedRelation(relation)
-              ? Effect.map(relationFingerprint(relation), id => [id, relationTable] as const)
-              : Effect.succeed([relation.name, relationTable] as const),
-          )
+    const relationKeys = yield* Option.match(Option.fromUndefinedOr(relations), {
+      onNone: () => Effect.succeed(null),
+      onSome: list =>
+        Effect.forEach(list, ([relation, relationTable]) =>
+          isTypedRelation(relation)
+            ? Effect.map(relationFingerprint(relation), id => [id, relationTable] as const)
+            : Effect.succeed([relation.name, relationTable] as const),
+        ),
+    })
     return yield* keyOf(
       compiler,
       yield* fingerprint(expr),

@@ -166,7 +166,7 @@ describe('the dialog in SQL', () => {
     pg = await PGlite.create()
     lite = new DatabaseSync(':memory:')
     for (const dialect of dialects) {
-      const check = Result.getOrThrow(Sql.toCheck(Dialog, { dialect }))
+      const { sql: check } = Result.getOrThrow(Sql.toCheckPartial(Dialog, { dialect }))
       await exec(
         dialect,
         `CREATE TABLE "dialogs" ("id" INTEGER PRIMARY KEY, "saved" TEXT NOT NULL, "phase__tag" TEXT NOT NULL, "phase_draft" TEXT, ${check})`,
@@ -178,8 +178,13 @@ describe('the dialog in SQL', () => {
     lite?.close()
   })
 
-  it('emits the phase-scoped invariant as a CHECK constraint', () => {
-    expect(Result.getOrThrow(Sql.toCheck(Dialog, { dialect: 'sqlite' }))).toContain('"phase_draft"')
+  // A CHECK does not state the checks inside the phase union (its tag's literals, the draft's
+  // Text check), so `toCheck` refuses the Dialog and the partial CHECK names them.
+  it('emits the phase-scoped invariant as a CHECK constraint, naming the union checks it leaves out', () => {
+    expect(Result.isFailure(Sql.toCheck(Dialog, { dialect: 'sqlite' }))).toBe(true)
+    const { sql, omitted } = Result.getOrThrow(Sql.toCheckPartial(Dialog, { dialect: 'sqlite' }))
+    expect(sql).toContain('"phase_draft"')
+    expect(omitted.map(each => each.at)).toEqual([['phase'], ['phase']])
   })
 
   it.each(dialects)(

@@ -96,6 +96,7 @@ describe('Hash.digest', () => {
       'metakit/evidence@2',
       'metakit/schema@2',
       'metakit/signature@1',
+      'metakit/relation@1',
     ])
   })
 

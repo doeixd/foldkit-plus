@@ -20,6 +20,7 @@ const afterWrites = '../src/abstract/afterWrites.ts'
 const entail = '../src/abstract/entail.ts'
 const fields = '../src/abstract/fields.ts'
 const fits = '../src/abstract/fits.ts'
+const fitsTypes = '../src/abstract/fitsTypes.ts'
 const abstractOps = '../src/abstract/ops.ts'
 const abstractState = '../src/abstract/state.ts'
 const interval = '../src/abstract/interval.ts'
@@ -111,7 +112,7 @@ const checker = [
   mutation(
     soundness,
     'a write to an integer field need not be an integer',
-    fits,
+    fitsTypes,
     'if (!numeric || (info.isInt && !state.isIntNode(value))) {',
     'if (!numeric) {',
   ),

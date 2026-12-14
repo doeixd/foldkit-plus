@@ -88,8 +88,8 @@ describe('a relation table', () => {
     const where = Result.getOrThrow(
       Sql.toWhere(hasLine, { dialect: 'sqlite', table: 'rows', relations: [[Lines, relation]] }),
     )
-    expect(where.text).toContain('FROM "lines"')
-    expect(where.text).toContain('"lines"."owner" COLLATE BINARY = "rows"."id"')
+    expect(where.text).toContain('FROM "lines" AS "__rel_0"')
+    expect(where.text).toContain('"__rel_0"."owner" COLLATE BINARY = "rows"."id"')
   })
 })
 

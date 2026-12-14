@@ -354,7 +354,7 @@ describe('an aggregate says refused where evaluate refuses', () => {
         ),
       ).toEqual({
         value: {
-          text: dialect === 'postgres' ? 'MAX("a")::DOUBLE PRECISION' : 'MAX("a")',
+          text: dialect === 'postgres' ? '(MAX("a")::DOUBLE PRECISION + 0)' : 'MAX("a")',
           params: [],
         },
         refused: Option.none(),

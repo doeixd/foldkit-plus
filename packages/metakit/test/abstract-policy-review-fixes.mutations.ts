@@ -179,7 +179,7 @@ export default [
         file: '../src/abstract/fits.ts',
         find: '    return Option.getOrElse(typeGap(this, value, info), () => this.unvalued(value))',
         replace:
-          '    return Option.getOrElse(numberTypeGap(this, value, info), () => this.unvalued(value))',
+          "    return Option.getOrElse(info.kind === 'number' ? typeGap(this, value, info) : Option.none(), () => this.unvalued(value))",
       },
     ],
     tests,

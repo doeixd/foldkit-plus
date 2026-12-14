@@ -51,18 +51,22 @@ export const coreRows = (ctx: LowerCtx) => {
       kind: mergeKind(a!.kind, b!.kind),
     }),
     'ord.lt': compare(
+      '<',
       (a, b) => a.lt(b),
       (a, b) => a.lt(b),
     ),
     'ord.lte': compare(
+      '<=',
       (a, b) => a.le(b),
       (a, b) => a.le(b),
     ),
     'ord.gt': compare(
+      '>',
       (a, b) => a.gt(b),
       (a, b) => a.gt(b),
     ),
     'ord.gte': compare(
+      '>=',
       (a, b) => a.ge(b),
       (a, b) => a.ge(b),
     ),

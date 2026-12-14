@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/prove/lowerTerms.ts',
-        find: 'Number.isInteger(value) ? z3.Int.val(BigInt(value)) : z3.Float.val(value, f64),',
-        replace: 'Number.isInteger(value) ? z3.Int.val(BigInt(value)) : z3.Real.val(value),',
+        find: "      const fp = z3.Float.val(value, f64)\n      fpLiterals.set(fp, value)\n      return present(fp, 'num')",
+        replace: "      return present(z3.Real.val(value), 'num')",
       },
     ],
     tests,

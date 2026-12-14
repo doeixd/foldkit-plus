@@ -17,7 +17,7 @@ export default [
     name: 'a union is matched by its first member (#692)',
     edits: [
       {
-        file: '../src/abstract/fits.ts',
+        file: '../src/abstract/fitsTypes.ts',
         find: '  return present(source).every(member => targets.includes(member))',
         replace: '  return targets.includes(present(source)[0]!)',
       },
@@ -28,7 +28,7 @@ export default [
     name: 'any number fits a finite field (#692)',
     edits: [
       {
-        file: '../src/abstract/fits.ts',
+        file: '../src/abstract/fitsTypes.ts',
         find: '  if (info.finite && !finite) {',
         replace: '  if (false) {',
       },

@@ -18,10 +18,20 @@ import { gtOp, gteOp, ltOp, lteOp } from './ops/ord.js'
 import { containsOp, endsWithOp, lenOp, startsWithOp } from './ops/str.js'
 import { optionInner } from './path.js'
 import { isText } from './schemaAdmits.js'
-import { checkFields, finiteNum, NUMERIC_CHECKS, NumericCheck } from './schemaNumericChecks.js'
+import {
+  checkFields,
+  finiteNum,
+  NUMERIC_CHECKS,
+  NumericCheck,
+  numericKindOfId,
+} from './schemaNumericChecks.js'
 
 /** Value sort refined by a `Kind` check. */
 export type CheckKind = 'int' | 'finite' | 'noNul'
+
+/** The `CheckKind` refined by a registered check representation identity; none for any other identity. */
+export const checkKindOfId = (id: string): Option.Option<CheckKind> =>
+  id === 'metakit/text/noNul' ? Option.some('noNul') : numericKindOfId(id)
 
 /** Meaning of a Schema check for every MetaKit reader. */
 export type CheckMeaning = Data.TaggedEnum<{

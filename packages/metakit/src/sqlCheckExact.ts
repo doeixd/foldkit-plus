@@ -7,7 +7,7 @@
  * literal members state (`literalRules`).
  */
 import { Data, Match, Option, Result, Schema, SchemaAST, String as Str } from 'effect'
-import { absenceOf } from './build.js'
+import { absenceOf, CheckMeaning, readCheck, type CheckKind } from './build.js'
 import { structsOf } from './abstract/readers.js'
 import type * as Expr from './expr.js'
 import * as Node from './node.js'
@@ -381,28 +381,42 @@ export const safeInteger = (value: Sql): Sql =>
  */
 const kindChecks: Readonly<
   Record<
-    string,
+    CheckKind,
     {
       readonly kind: SchemaAST.AST
       readonly holds: (value: Sql, dialect: SqlDialect) => Option.Option<Sql>
     }
   >
 > = {
-  'effect/schema/isInt': {
+  int: {
     kind: Schema.Number.ast,
     holds: value => Option.some(safeInteger(value)),
   },
-  'effect/schema/isFinite': {
+  finite: {
     kind: Schema.Number.ast,
     holds: value => Option.some(q`(${value} BETWEEN -${LARGEST} AND ${LARGEST})`),
   },
   // Postgres text cannot hold a NUL.
-  'metakit/text/noNul': {
+  noNul: {
     kind: Schema.String.ast,
     holds: (value, dialect) =>
       dialect === 'sqlite' ? Option.some(q`instr(${value}, char(0)) = 0`) : Option.none(),
   },
 }
+
+const kindOfCheckId = (id: string): Option.Option<CheckKind> =>
+  CheckMeaning.$match(
+    readCheck(
+      { annotations: { representation: { id, payload: {} } } } as SchemaAST.Check<unknown>,
+      Node.Lit({ value: null }),
+      Schema.Unknown.ast,
+    ),
+    {
+      Kind: ({ kind }) => Option.some(kind),
+      Term: () => Option.none(),
+      Refused: () => Option.none(),
+    },
+  )
 
 /**
  * `check`, a check of a value's kind on a column, as SQL true where the
@@ -414,9 +428,7 @@ export const kindRule = (
   check: Expr.UnreadCheck,
   dialect: SqlDialect,
 ): Option.Option<Result.Result<ReadonlyArray<Sql>, LowerUnsupportedError>> => {
-  const known = Option.flatMap(check.id, id =>
-    Option.fromUndefinedOr(Object.hasOwn(kindChecks, id) ? kindChecks[id] : undefined),
-  )
+  const known = Option.map(Option.flatMap(check.id, kindOfCheckId), kind => kindChecks[kind])
   if (Option.isNone(known) || check.at.length === 0) return Option.none()
   const { kind, holds } = known.value
   const column = lowerNode(Node.Path({ segments: check.at, ast: Option.some(kind) }), {

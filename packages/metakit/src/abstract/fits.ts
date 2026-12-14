@@ -3,8 +3,6 @@ import { Array as Arr, Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
-import { addOp, mulOp, negOp, subOp } from '../ops/arith.js'
-import { divOp, remOp } from '../ops/divRem.js'
 import { present } from '../schemaAdmits.js'
 import { numericKindOfId } from '../schemaNumericChecks.js'
 import { coalesceOp } from '../ops/optOps.js'
@@ -14,23 +12,9 @@ import * as Path from '../path.js'
 import { takesExactly } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { isPrimitive, type FieldInfo, type FieldKind } from './fields.js'
-import { abstractOf } from './rowOf.js'
+import { membersWithin, sourceFieldOf, typeGap } from './fitsTypes.js'
 import type { AbstractState } from './state.js'
 import { agree, kleeneAnd, proved, refuted, show, undecided } from './support.js'
-
-/**
- * The operations whose result is finite: each refuses an operand past
- * ±(2^53−1), infinities included, and a result past it where that is an
- * integer, and operands within it give a finite result.
- */
-const FINITE_RESULTS: ReadonlySet<Node.Op | Node.ForeignOp> = new Set([
-  addOp,
-  subOp,
-  mulOp,
-  negOp,
-  divOp,
-  remOp,
-]) // state: a fixed set read once, never written; a second copy builds the same one
 
 const none = (): boolean => false
 /** The checks that make a number finite, `Schema.Int`'s and `Schema.Finite`'s, which `fits` shows of a number. */
@@ -75,12 +59,6 @@ const unreadOf = (info: FieldInfo): Option.Option<Expr.UnreadCheck> =>
     const modelled = info.kind === 'number' ? makesFinite : none
     return Option.firstSomeOf(present(info.ast).map(member => firstUnread(member.checks, modelled)))
   })
-
-/** Every value of `source`, null aside, is a value of a member of `target`: each is one of them. */
-const membersWithin = (source: SchemaAST.AST, target: SchemaAST.AST): boolean => {
-  const targets = present(target)
-  return present(source).every(member => targets.includes(member))
-}
 
 /**
  * `agree` over the cases of `value`, a conditional. Where some are refused
@@ -289,68 +267,6 @@ export function fits(
   })
 }
 
-/**
- * The gap of a number field's type that `value` is not shown to meet: a value
- * not a number, a fraction for an integer, a number that may be infinite for
- * a finite field. None where it meets each, and for a field of another kind.
- */
-const numberTypeGap = (
-  state: AbstractState,
-  value: Node.PathNode | Node.Call,
-  info: FieldInfo,
-): Option.Option<Verdict.Verdict<never>> => {
-  if (info.kind !== 'number') return Option.none()
-  const source = state.fieldOf(value)
-  const numeric =
-    Option.exists(source, s => s.kind === 'number') ||
-    (Node.$is('Call')(value) && abstractOf(value.op, state)._tag === 'Term')
-  if (!numeric || (info.isInt && !state.isIntNode(value))) {
-    return Option.some(
-      state.gap(`"${show(value)}" is not known to be what the field takes`, show(value)),
-    )
-  }
-  // An integer is never infinite.
-  const finite =
-    Option.exists(source, s => s.kind === 'number' && s.finite) ||
-    (Node.$is('Call')(value) && FINITE_RESULTS.has(value.op)) ||
-    state.isIntNode(value)
-  if (info.finite && !finite) {
-    return Option.some(
-      state.gap(`"${show(value)}" may be infinite, and the field is finite`, show(value)),
-    )
-  }
-  return Option.none()
-}
-
-const typeGap = (
-  state: AbstractState,
-  value: Node.PathNode | Node.Call,
-  info: FieldInfo,
-): Option.Option<Verdict.Verdict<never>> => {
-  if (info.kind === 'number') return numberTypeGap(state, value, info)
-  const source = state.fieldOf(value)
-  const sourceKind = Option.match(source, { onNone: () => 'other', onSome: s => s.kind })
-  const gap = () =>
-    Option.some(state.gap(`"${show(value)}" is not known to be what the field takes`, show(value)))
-  switch (info.kind) {
-    case 'boolean':
-      return sourceKind === 'boolean' || (Node.$is('Call')(value) && value.op.returns === 'boolean')
-        ? Option.none()
-        : gap()
-    case 'text':
-      return Option.exists(source, s => membersWithin(s.ast, info.ast)) ||
-        sourceKind === 'text' ||
-        (Node.$is('Call')(value) && value.op.returns === 'text')
-        ? Option.none()
-        : gap()
-    case 'struct':
-      return gap()
-    case 'other':
-    case 'literal':
-      return Option.none()
-  }
-}
-
 function fitsTerm(
   this: AbstractState,
   value: Node.PathNode | Node.Call,
@@ -385,7 +301,7 @@ function fitsTerm(
   if (!state.propagate()) return proved('zone')
   const gap = typeGap(state, value, info)
   if (Option.isSome(gap)) return gap.value
-  const source = state.fieldOf(value)
+  const source = sourceFieldOf(state, value)
   const reason = `"${show(value)}" is not known to be what the field takes`
   const byKind: Readonly<Record<FieldKind, () => Verdict.Verdict<never>>> = {
     number: () => {

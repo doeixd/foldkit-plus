@@ -38,6 +38,7 @@ export const termContext = (base: BaseContext) => {
   const f64 = z3.Float.sort64()
   const rne = z3.FloatRM.RNE()
   const fpSafe = z3.Float.val(Number.MAX_SAFE_INTEGER, f64)
+  const fpLiterals = new WeakMap<ZExpr, number>()
 
   const literal = (value: unknown): Term => {
     if (value === null || value === undefined) {
@@ -45,10 +46,10 @@ export const termContext = (base: BaseContext) => {
     }
     if (typeof value === 'boolean') return present(z3.Bool.val(value), 'bool')
     if (typeof value === 'number' && Number.isFinite(value)) {
-      return present(
-        Number.isInteger(value) ? z3.Int.val(BigInt(value)) : z3.Float.val(value, f64),
-        'num',
-      )
+      if (Number.isInteger(value)) return present(z3.Int.val(BigInt(value)), 'num')
+      const fp = z3.Float.val(value, f64)
+      fpLiterals.set(fp, value)
+      return present(fp, 'num')
     }
     if (typeof value === 'string') return present(z3.Int.val(codeOf(value)), 'text')
     throw unsupported(`a literal of type ${Array.isArray(value) ? 'array' : typeof value}`)
@@ -119,6 +120,13 @@ export const termContext = (base: BaseContext) => {
       return (a.value as ZSet).eq(b.value as ZSet)
     }
     if (isFpPair(a, b)) {
+      // A finite non-integer float literal can never equal an integer.
+      if (
+        (z3.isInt(a.value) && fpLiterals.has(b.value)) ||
+        (z3.isInt(b.value) && fpLiterals.has(a.value))
+      ) {
+        return z3.Bool.val(false)
+      }
       const [left, right] = fpPair(a.value, b.value)
       // IEEE-754 numeric equality (`fp.eq` on non-NaN floats): equates -0.0 and +0.0.
       return z3.And(left.le(right), left.ge(right))
@@ -155,10 +163,37 @@ export const termContext = (base: BaseContext) => {
     refused: anyRefused(args),
     kind: 'bool',
   })
+  const compareIntToFloat = (intVal: ZArith, bound: number, op: '<' | '<=' | '>' | '>='): ZBool => {
+    const lo = z3.Int.val(BigInt(Math.floor(bound)))
+    const hi = z3.Int.val(BigInt(Math.ceil(bound)))
+    return op === '<' || op === '<=' ? intVal.le(lo) : intVal.ge(hi)
+  }
+  const flipOp = (op: '<' | '<=' | '>' | '>='): '<' | '<=' | '>' | '>=' =>
+    op === '<' ? '>' : op === '<=' ? '>=' : op === '>' ? '<' : '<='
   const compare =
-    (apply: (a: ZArith, b: ZArith) => ZBool, applyFp: (a: ZFP, b: ZFP) => ZBool) =>
+    (
+      op: '<' | '<=' | '>' | '>=',
+      apply: (a: ZArith, b: ZArith) => ZBool,
+      applyFp: (a: ZFP, b: ZFP) => ZBool,
+    ) =>
     ([a, b]: ReadonlyArray<Term>): Term => {
       if (isFpPair(a!, b!)) {
+        // Every finite non-integer IEEE-754 double has |c| < 2^52, so comparing it with an
+        // exact integer is identical to comparing with floor(c) / ceil(c).
+        if (z3.isInt(a!.value) && z3.isArith(a!.value) && fpLiterals.has(b!.value)) {
+          return strict(
+            'bool',
+            [a!, b!],
+            compareIntToFloat(a!.value, fpLiterals.get(b!.value)!, op),
+          )
+        }
+        if (z3.isInt(b!.value) && z3.isArith(b!.value) && fpLiterals.has(a!.value)) {
+          return strict(
+            'bool',
+            [a!, b!],
+            compareIntToFloat(b!.value, fpLiterals.get(a!.value)!, flipOp(op)),
+          )
+        }
         const [x, y] = fpPair(a!.value, b!.value)
         return strict('bool', [a!, b!], applyFp(x, y))
       }

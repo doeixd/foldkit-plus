@@ -84,24 +84,33 @@ describe('Abstract.fieldsOf and Abstract.checkInvariant with Option combinations
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.optionalInt, null)],
     })
-    expect(Abstract.checkTransition(DirectFields, ClearOptionalInt)._tag).toBe('False')
+    // Writing null onto an omitted `optional` key succeeds, while onto a present key fails: Unknown, neither True nor False.
+    expect(Abstract.checkTransition(DirectFields, ClearOptionalInt)._tag).toBe('Unknown')
   })
 
-  it('does not return True for writes to non-direct Option combinations', () => {
-    // (a) Schema.optional(Schema.Option(NonNegInt)) with null or 5
+  it('handles literal and path writes to non-direct Option combinations soundly', () => {
+    // (a) Schema.optional(Schema.Option(NonNegInt)): literal writes wrap into Option and fit every state,
+    // while dynamic path writes stay non-True because the field is classified as `other`.
     const ClearOptInt = Transition.make({
       state: OptionFields,
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.optInt, null)],
     })
-    expect(Abstract.checkTransition(OptionFields, ClearOptInt)._tag).not.toBe('True')
+    expect(Abstract.checkTransition(OptionFields, ClearOptInt)._tag).toBe('True')
 
     const SetOptInt = Transition.make({
       state: OptionFields,
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.optInt, 5)],
     })
-    expect(Abstract.checkTransition(OptionFields, SetOptInt)._tag).not.toBe('True')
+    expect(Abstract.checkTransition(OptionFields, SetOptInt)._tag).toBe('True')
+
+    const SetOptIntFromInput = Transition.make({
+      state: OptionFields,
+      input: Schema.Struct({ n: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.optInt, input.n as never)],
+    })
+    expect(Abstract.checkTransition(OptionFields, SetOptIntFromInput)._tag).not.toBe('True')
 
     // (b) Schema.Union([Schema.Option(Schema.Int), Schema.String]) with NullOr(String)
     const UnionState = Schema.Struct({
@@ -114,7 +123,7 @@ describe('Abstract.fieldsOf and Abstract.checkInvariant with Option combinations
     })
     expect(Abstract.checkTransition(UnionState, WriteUnion)._tag).not.toBe('True')
 
-    // (c) Schema.NullOr(Schema.Option(Schema.Int)) with 5, and Schema.Option(Schema.Option(Schema.Int))
+    // (c) Schema.NullOr(Schema.Option(Schema.Int)) with literal 5 vs dynamic input, and Schema.Option(Schema.Option(Schema.Int))
     const NullOrOptionState = Schema.Struct({
       nullOpt: Schema.NullOr(Schema.Option(Schema.Int)),
     })
@@ -123,7 +132,16 @@ describe('Abstract.fieldsOf and Abstract.checkInvariant with Option combinations
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.nullOpt, 5 as never)],
     })
-    expect(Abstract.checkTransition(NullOrOptionState, WriteNullOrOption)._tag).not.toBe('True')
+    expect(Abstract.checkTransition(NullOrOptionState, WriteNullOrOption)._tag).toBe('True')
+
+    const WriteNullOrOptionInput = Transition.make({
+      state: NullOrOptionState,
+      input: Schema.Struct({ n: Schema.Finite }),
+      apply: ({ state, input }) => [Transition.set(state.nullOpt, input.n as never)],
+    })
+    expect(Abstract.checkTransition(NullOrOptionState, WriteNullOrOptionInput)._tag).not.toBe(
+      'True',
+    )
 
     const NestedState = Schema.Struct({
       nested: Schema.Option(Schema.Option(Schema.Int)),

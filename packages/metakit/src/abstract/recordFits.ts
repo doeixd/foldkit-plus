@@ -5,6 +5,7 @@
  * member it is a value of, field by field.
  */
 import { Option, SchemaAST } from 'effect'
+import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
 import { present } from '../schemaAdmits.js'
 import { recordFields } from '../ops/rec.js'
@@ -84,7 +85,7 @@ const matchMember = (
       return (
         fields.every(([name]) => declared.has(name)) &&
         [...declared].every(([name, type]) => {
-          if (SchemaAST.isOptional(type)) return true
+          if (absenceOf(type).forms.omitted) return true
           if (!givenNames.has(name)) return false
           if (!SchemaAST.isLiteral(type)) return true
           const held = fields.find(([each]) => each === name)?.[1]

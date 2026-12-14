@@ -49,7 +49,7 @@ export default [
     name: 'a union is matched by its first member',
     edits: [
       {
-        file: '../src/abstract/fits.ts',
+        file: '../src/abstract/fitsTypes.ts',
         find: '  return present(source).every(member => targets.includes(member))',
         replace: '  return targets.includes(present(source)[0]!)',
       },
@@ -60,7 +60,7 @@ export default [
     name: 'any number fits a finite field',
     edits: [
       {
-        file: '../src/abstract/fits.ts',
+        file: '../src/abstract/fitsTypes.ts',
         find: "    Option.exists(source, s => s.kind === 'number' && s.finite) ||\n    (Node.$is('Call')(value) && FINITE_RESULTS.has(value.op))",
         replace: '    true',
       },
@@ -71,7 +71,7 @@ export default [
     name: 'an arithmetic result is not known to be finite',
     edits: [
       {
-        file: '../src/abstract/fits.ts',
+        file: '../src/abstract/fitsTypes.ts',
         find: "(Node.$is('Call')(value) && FINITE_RESULTS.has(value.op))",
         replace: 'false',
       },
@@ -82,7 +82,7 @@ export default [
     name: 'a value of another type is a question the solver is asked',
     edits: [
       {
-        file: '../src/abstract/fits.ts',
+        file: '../src/abstract/fitsTypes.ts',
         find: '  const gap = () =>\n    Option.some(state.gap(`"${show(value)}" is not known to be what the field takes`, show(value)))',
         replace:
           '  const gap = () =>\n    Option.some(Verdict.Unknown(`"${show(value)}" is not known to be what the field takes`))',
