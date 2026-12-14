@@ -207,8 +207,8 @@ export default [
     edits: [
       {
         file: '../src/law.ts',
-        find: '            context: listContext,\n            whole,\n',
-        replace: '            context: listContext,\n',
+        find: '          context: listContext,\n          whole,\n',
+        replace: '          context: listContext,\n',
       },
     ],
     tests: law,
