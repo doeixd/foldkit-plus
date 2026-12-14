@@ -18,12 +18,18 @@ import { Solver, type Proof } from './solve.js'
 /** Bump the `prove@` part where a change to the prover could change what one of its proofs means. */
 const PROVER = { id: '@doeixd/metakit/prove', version: `${PACKAGE_VERSION}+prove@1` } as const
 
-/** A kept proof: the tier and solver that proved it, `null` where its `True` named none. */
+const StoredAssumption = Schema.Struct({
+  kind: Schema.Literals(['whole-slot', 'declared', 'trusted']),
+  detail: Schema.String,
+})
+
+/** A kept proof: the tier, solver and assumptions that proved it, `null` where its `True` named none. */
 const StoredProof = Schema.Struct({
   proved: Schema.NullOr(
     Schema.Struct({
       tier: Schema.Literals(['concrete', 'interval', 'zone', 'z3', 'solver']),
       solver: Schema.optional(Schema.Struct({ backend: Schema.String, encoding: Schema.String })),
+      assumptions: Schema.optional(Schema.Array(StoredAssumption)),
     }),
   ),
 })
@@ -33,6 +39,10 @@ export interface ProofSubject {
   readonly contract: Effect.Effect<Digest, unknown>
   readonly schema: Option.Option<Schema.Top>
   readonly assumptions: Readonly<Record<string, string | number | boolean>>
+  readonly factAssumptions?: Effect.Effect<
+    Readonly<Record<string, string | number | boolean>>,
+    unknown
+  >
 }
 
 /** The key of a proof of `subject`; none where it has no hash or the solver names no version. */
@@ -46,13 +56,17 @@ const solverKey = (subject: ProofSubject): Effect.Effect<Option.Option<EvidenceK
       onNone: () => Effect.succeed(undefined),
       onSome: schemaFingerprint,
     })
-    return yield* proofKey({
+    const extra = subject.factAssumptions === undefined ? undefined : yield* subject.factAssumptions
+    const base = {
       fingerprint: contract,
       reader: PROVER,
       profile: `${backend.name}/${backend.encoding}@${version}`,
       ...(schema === undefined ? {} : { schemaFingerprint: schema }),
       assumptions: subject.assumptions,
-    })
+    }
+    return yield* proofKey(
+      extra === undefined ? base : { ...base, assumptions: { ...base.assumptions, ...extra } },
+    )
     // A definition with no hash, or a solver whose version cannot be read, keeps no proof.
   }).pipe(Effect.catch(() => Effect.succeed(Option.none<EvidenceKey>())))
 
@@ -75,8 +89,9 @@ export const throughStore = <A, E>(
     if (Option.isNone(key)) return { value: yield* prove, reused: false }
     const kept = yield* recall(store.value, key.value, StoredProof)
     if (Option.isSome(kept)) {
-      const evidence = Option.map(Option.fromNullOr(kept.value.proved), ({ tier, solver }) =>
-        Verdict.Proved(tier, solver),
+      const evidence = Option.map(
+        Option.fromNullOr(kept.value.proved),
+        ({ tier, solver, assumptions }) => Verdict.Proved(tier, solver, assumptions),
       )
       return { value: fromProof(Verdict.True(evidence)), reused: true }
     }
@@ -86,7 +101,11 @@ export const throughStore = <A, E>(
       yield* keep(store.value, key.value, StoredProof, {
         proved: Option.match(verdict.evidence, {
           onNone: () => null,
-          onSome: ({ tier, solver }) => ({ tier, ...(solver === undefined ? {} : { solver }) }),
+          onSome: ({ tier, solver, assumptions }) => ({
+            tier,
+            ...(solver === undefined ? {} : { solver }),
+            ...(assumptions === undefined || assumptions.length === 0 ? {} : { assumptions }),
+          }),
         }),
       })
     }

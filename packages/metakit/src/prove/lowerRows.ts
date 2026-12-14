@@ -1,8 +1,14 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import { cannotRefuse } from '../ops/kind.js'
+import { relatedSlotKey } from './facts.js'
 import { lowerListFold } from './lowerLists.js'
 import type { LowerCtx } from './lowerTerms.js'
 import { unsupported, type Term } from './lowerTypes.js'
+
+const bodyCannotRefuse = (rows: Node.Rows): boolean =>
+  Option.match(rows.where, { onNone: () => true, onSome: cannotRefuse }) &&
+  Option.match(rows.value, { onNone: () => true, onSome: cannotRefuse })
 
 /**
  * A count, `any` or `every` over the rows a relation reaches, read as integers the model chooses,
@@ -11,8 +17,9 @@ import { unsupported, type Term } from './lowerTypes.js'
  *
  * No Schema declares the related slot, so a value of the Schema may hold none (decoding drops
  * it), and then evaluation reads the fold as null; or it may hold one evaluation refuses (some of
- * the rows, `whole: false`, or no `{ rows, whole }` at all). Each is a free choice of the model,
- * shared by every fold over the same row and relation.
+ * the rows, `whole: false`, or no `{ rows, whole }` at all). Slot refusal (`relRefused`) is
+ * kept separate from body refusal (`relBodyRefused`), so `Prove.whole` clears only the slot's
+ * absence and partiality and never clears a refusable `where` or `value` body.
  */
 export const lowerRows = (
   ctx: LowerCtx,
@@ -26,7 +33,7 @@ export const lowerRows = (
     (rows.fold.id === 'count' || rows.fold.id === 'any' || rows.fold.id === 'every')
   ) {
     const ofTerm = lower(over.of)
-    const slotKey = `${Node.key(over.of)}:${over.relation}`
+    const slotKey = relatedSlotKey(over.of, over.relation, over.ref, over.id)
     const baseKey = `relCount:${slotKey}`
     let total = lengths.get(baseKey)
     if (total === undefined) {
@@ -45,10 +52,22 @@ export const lowerRows = (
       kind: 'num',
     }
     const slotRefused = flagVar(`relRefused:${slotKey}`)
+    const whereKey = Option.match(rows.where, {
+      onNone: () => '',
+      onSome: whereNode => Node.keyWithin(whereNode, [rows.binder]),
+    })
+    const valueKey = Option.match(rows.value, {
+      onNone: () => '',
+      onSome: valueNode => Node.keyWithin(valueNode, [rows.binder]),
+    })
+    const bodyRefused = bodyCannotRefuse(rows)
+      ? z3.Bool.val(false)
+      : flagVar(`relBodyRefused:${slotKey}:${whereKey}:${valueKey}`)
+    const foldRefused = z3.Or(slotRefused, bodyRefused)
     const matching = Option.match(rows.where, {
       onNone: () => total,
-      onSome: whereNode => {
-        const matchKey = `relMatch:${Node.key(over.of)}:${over.relation}:${Node.keyWithin(whereNode, [rows.binder])}`
+      onSome: () => {
+        const matchKey = `relMatch:${slotKey}:${whereKey}`
         let m = lengths.get(matchKey)
         if (m === undefined) {
           m = z3.Int.const(matchKey)
@@ -61,9 +80,9 @@ export const lowerRows = (
       },
     })
     const operands = [ofTerm, slot]
-    if (rows.fold.id === 'count') return strict('num', operands, matching, slotRefused)
-    if (rows.fold.id === 'any') return strict('bool', operands, matching.ge(1), slotRefused)
-    return strict('bool', operands, matching.eq(total), slotRefused)
+    if (rows.fold.id === 'count') return strict('num', operands, matching, foldRefused)
+    if (rows.fold.id === 'any') return strict('bool', operands, matching.ge(1), foldRefused)
+    return strict('bool', operands, matching.eq(total), foldRefused)
   }
   if (Node.RowsOver.$is('List')(over)) return lowerListFold(ctx, lower, rows, over.list)
   throw unsupported(`the fold rows.${rows.fold.id}`)

@@ -14,6 +14,7 @@ import * as AbstractCheck from './abstract/check.js'
 import type * as Expr from './expr.js'
 import * as Front from './passes/front.js'
 import { beforeSolver, refute, SolverUnavailableError, type Proof } from './prove/solve.js'
+import { frontFact, type ProveFact } from './prove/facts.js'
 import { frontPipelines, fronted } from './prove/frontPipelines.js'
 import { proveTransition } from './prove/transition.js'
 import { holdsOf } from './prove/witness.js'
@@ -21,6 +22,14 @@ import type * as Transition from './transition.js'
 import * as Verdict from './verdict.js'
 
 export { changeDecider } from './prove/change.js'
+export {
+  assume,
+  whole,
+  type AssumeEvidence,
+  type AssumedTermFact,
+  type ProveFact,
+  type WholeSlotFact,
+} from './prove/facts.js'
 export { proveFn as fn } from './prove/fn.js'
 export { machine } from './prove/machine.js'
 export type { MachineProofEntry, MachineProofReport } from './prove/machine.js'
@@ -42,7 +51,7 @@ export {
 } from './prove/solve.js'
 export type { WitnessReport } from './prove/witness.js'
 
-export interface ProveOptions {
+export interface ProveOptions<Env = any> {
   /**
    * How long one proof takes, in milliseconds: the synchronous checks before
    * the solver, a wait for another proof's turn and the solver's own time;
@@ -58,6 +67,11 @@ export interface ProveOptions {
    * rewritten terms is a proof of the terms given.
    */
   readonly front?: Front.Front
+  /**
+   * Explicit facts handed to the prover (`Prove.whole`, `Prove.assume`),
+   * recorded in `ProofEvidence.assumptions` and keyed in `EvidenceStore`.
+   */
+  readonly facts?: ReadonlyArray<ProveFact<Env>>
 }
 
 /**
@@ -69,7 +83,7 @@ export interface ProveOptions {
 export const invariant = <S extends Schema.Top>(
   schema: S,
   given: Expr.Expr<S['Type'], boolean | null>,
-  options?: ProveOptions,
+  options?: ProveOptions<S['Type']>,
 ): Effect.Effect<Proof, SolverUnavailableError> =>
   // Tier 3 runs when the proof does, within its `timeoutMs`, and the solver has what is left.
   Effect.suspend(() => {
@@ -78,8 +92,26 @@ export const invariant = <S extends Schema.Top>(
     if (Result.isFailure(checked)) return Effect.succeed(checked.failure)
     const { value: tier3, spentMs } = checked.success
     if (Verdict.isTrue(tier3)) return Effect.succeed(tier3)
+    const frontedOptions =
+      options?.facts === undefined
+        ? options
+        : {
+            ...options,
+            facts: options.facts.map(fact =>
+              frontFact(fact, expr =>
+                fronted(frontPipelines(options?.front ?? Front.standard).invariant, expr),
+              ),
+            ),
+          }
     return Effect.map(
-      refute([[[], schema]], [], [goal.node], options, env => !holdsOf(goal.node, env), spentMs),
+      refute(
+        [[[], schema]],
+        [],
+        [goal.node],
+        frontedOptions,
+        env => !holdsOf(goal.node, env),
+        spentMs,
+      ),
       ({ verdict }) => verdict,
     )
   })

@@ -21,6 +21,7 @@ import { explain, LowerUnsupportedError } from '../passes/error.js'
 import * as Pass from '../passes/pass.js'
 import * as Pipeline from '../passes/pipeline.js'
 import * as Target from '../passes/target.js'
+import { partitionFacts } from './facts.js'
 import { lowering, z3LowerPass, z3TargetId, type Term, type Z3 } from './lower.js'
 import { shapeOf } from './shape.js'
 import { holdsOf, readModel, valid } from './witness.js'
@@ -94,6 +95,8 @@ export interface SolverProblem {
    * absent. A backend that holds them as any other list answers no worse than undecided.
    */
   readonly perRow?: ReadonlyArray<string>
+  /** Related-slot keys declared whole by `Prove.whole`, clearing slot absence and slot refusal only. */
+  readonly wholeSlots?: ReadonlyArray<string>
 }
 
 export type SolverAnswer = Data.TaggedEnum<{
@@ -136,7 +139,12 @@ const solve = async (
   const startedAt = capped ? now() : session.startedAt
   solver.set('timeout', z3Timeout(remainingBudget(effectiveTimeout, startedAt, now())))
   const lowered = lowering(z3, solver, shape)
-  const { lower, holds, fails, opaque, nanReads } = lowered
+  const { lower, holds, fails, opaque, nanReads, flagVar } = lowered
+
+  for (const slotKey of problem.wholeSlots ?? []) {
+    solver.add(z3.Not(flagVar(`relAbsent:${slotKey}`)))
+    solver.add(z3.Not(flagVar(`relRefused:${slotKey}`)))
+  }
 
   // A term the lowering cannot read throws its refusal, which `z3Solve` fails with.
   for (const rule of problem.given) solver.add(holds(lower(rule)))
@@ -442,24 +450,30 @@ export const refute = (
     const rules = slices.flatMap(([under, schema]) =>
       Expr.rulesOf(schema).map(rule => Node.prefix(rule.expr.node, under)),
     )
+    const { wholeSlots, assumedNodes, assumptions } = partitionFacts(options?.facts)
     const solved = yield* Effect.scoped(
       backend.solve({
         slices,
-        given: [...rules, ...given],
+        given: [...rules, ...given, ...assumedNodes],
         goals,
         timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         spentMs,
         perRow,
+        ...(wholeSlots.length === 0 ? {} : { wholeSlots }),
       }),
     )
     return SolverAnswer.$match(solved, {
       Unsat: () => ({
         verdict: Verdict.True(
           Option.some(
-            Verdict.Proved(backend === z3Backend ? 'z3' : 'solver', {
-              backend: backend.name,
-              encoding: backend.encoding,
-            }),
+            Verdict.Proved(
+              backend === z3Backend ? 'z3' : 'solver',
+              {
+                backend: backend.name,
+                encoding: backend.encoding,
+              },
+              assumptions,
+            ),
           ),
         ),
         env: Option.none(),
@@ -469,7 +483,10 @@ export const refute = (
         env: Option.none(),
       }),
       Sat: ({ env, flat }) =>
-        valid(slices, env) && given.every(rule => holdsOf(rule, env)) && reproduces(env)
+        valid(slices, env) &&
+        given.every(rule => holdsOf(rule, env)) &&
+        reproduces(env) &&
+        assumedNodes.every(rule => holdsOf(rule, env))
           ? { verdict: Verdict.False(Option.some(flat)), env: Option.some(env) }
           : { verdict: unreproduced, env: Option.none() },
     })

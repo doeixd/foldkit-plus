@@ -21,17 +21,29 @@ export interface SolverEvidence {
   readonly encoding: string
 }
 
+/** An assumption a `True` proof verdict rests on. */
+export interface AssumedFact {
+  readonly kind: 'whole-slot' | 'declared' | 'trusted'
+  readonly detail: string
+}
+
 /** Evidence attached to a `True` verdict from a static checker or prover. */
 export interface ProofEvidence {
   readonly _tag: 'Proved'
   readonly tier: ProofTier
   readonly solver?: SolverEvidence
+  readonly assumptions?: ReadonlyArray<AssumedFact>
 }
 
-export const Proved = (tier: ProofTier, solver?: SolverEvidence): ProofEvidence => ({
+export const Proved = (
+  tier: ProofTier,
+  solver?: SolverEvidence,
+  assumptions?: ReadonlyArray<AssumedFact>,
+): ProofEvidence => ({
   _tag: 'Proved',
   tier,
   ...(solver === undefined ? {} : { solver }),
+  ...(assumptions === undefined || assumptions.length === 0 ? {} : { assumptions }),
 })
 
 /**

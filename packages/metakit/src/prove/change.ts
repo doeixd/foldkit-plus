@@ -14,6 +14,7 @@ import { evalNode } from '../ops/eval.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { throughStore, type ProofSubject } from './evidence.js'
+import { factAssumptionsKey, prefixFact, type ProveFact } from './facts.js'
 import { refute, type Proof } from './solve.js'
 
 /** A value (`-0` apart from `0`), a null, or a refusal by its reason, as text. */
@@ -47,12 +48,18 @@ const slicesOf = (question: Question): ReadonlyArray<Slice> => [
  * share the proof. The timeout is not part of it: a proof does not depend on
  * how long the solver was given.
  */
-const subjectOf = (question: Question): ProofSubject => ({
+const subjectOf = (
+  question: Question,
+  facts: ReadonlyArray<ProveFact<any>> | undefined,
+): ProofSubject => ({
   contract: fingerprint(wrap<never, unknown>(claimOf(question))),
   schema: Option.some(
     Schema.Struct(Object.fromEntries(slicesOf(question).map(([[at], schema]) => [at, schema]))),
   ),
   assumptions: {},
+  ...(facts === undefined || facts.length === 0
+    ? {}
+    : { factAssumptions: factAssumptionsKey(facts) }),
 })
 
 /**
@@ -63,17 +70,21 @@ const subjectOf = (question: Question): ProofSubject => ({
  * does not read and a solver that will not load are `Unknown`, each with its
  * cause. With an `Artifact.EvidenceStore` provided, a `True` is kept under the
  * question's key (its claim, the Schemas of `state`, `input` and `supplied`,
- * the solver's name, encoding and version, the prover's version and the
- * evaluator's) and served without asking again; nothing else is kept.
+ * the solver's name, encoding and version, the prover's version, the
+ * evaluator's, and any explicit `facts`) and served without asking again;
+ * nothing else is kept.
  */
 export const changeDecider =
   (options?: ProveOptions): Decider =>
   question => {
+    const prefixedFacts = options?.facts?.map(fact => prefixFact(fact, ['state']))
+    const prefixedOptions =
+      prefixedFacts === undefined ? options : { ...options, facts: prefixedFacts }
     const asked: Effect.Effect<Proof> = refute(
       slicesOf(question),
       [question.given],
       [Node.Call({ op: isOp, args: [question.before, question.after] })],
-      options,
+      prefixedOptions,
       env => outcomeOf(question.before, env) !== outcomeOf(question.after, env),
     ).pipe(
       Effect.map(({ verdict }) => verdict),
@@ -83,7 +94,7 @@ export const changeDecider =
     )
     return Effect.map(
       throughStore(
-        subjectOf(question),
+        subjectOf(question, prefixedFacts),
         asked,
         proof => proof,
         proof => proof,
