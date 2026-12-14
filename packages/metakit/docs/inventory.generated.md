@@ -1640,6 +1640,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `optionInner` | const |
 | `readAt` | const |
 | `readFieldHoldDescriptor` | const |
+| `readStored` | const |
 | `readable` | const |
 | `readerAst` | const |
 | `reroot` | const |
