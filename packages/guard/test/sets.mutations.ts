@@ -36,9 +36,8 @@ export default [
     edits: [
       {
         file: guard,
-        find: '      answeredOr(context, identity, () =>',
-        replace:
-          '      ((_context: unknown, _answered: unknown, write: () => any) => write())(context, identity, () =>',
+        find: '    insert: context => answeredOr(context, identity, () => insertAttempt(context)),',
+        replace: '    insert: context => insertAttempt(context),',
       },
     ],
     tests,

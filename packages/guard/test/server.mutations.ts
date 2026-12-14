@@ -236,8 +236,8 @@ export default [
     edits: [
       {
         file,
-        find: '          onSome: plan => [...new Set([...fields, ...plan.fields])],',
-        replace: '          onSome: () => fields,',
+        find: '        onSome: plan => [...new Set([...fields, ...plan.fields])],',
+        replace: '        onSome: () => fields,',
       },
     ],
     tests,
