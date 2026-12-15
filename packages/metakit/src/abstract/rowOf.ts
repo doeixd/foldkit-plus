@@ -140,6 +140,7 @@ const monotoneForeignTerm = (
   foreign: ForeignImplementations,
   monotone: ReadonlyArray<Node.MonotoneDirection>,
   checkArgs: ReadonlyArray<Node.ForeignSchemaCheck>,
+  isTotal: boolean,
 ): TermOp => {
   const argShapes = (op.args ?? []).map(arg => numericArgShape(arg.ast))
   const resultShape =
@@ -160,6 +161,7 @@ const monotoneForeignTerm = (
     refuses: true,
     unrefused: (intervals, isInts) => {
       if (!resultShape.convex || intervals.length !== argShapes.length) return false
+      if (intervals.some(iv => iv.lo !== iv.hi) && !isTotal) return false
       if (resultShape.isInt && intervals.some((iv, i) => iv.lo !== iv.hi && isInts[i] !== true)) {
         return false
       }
@@ -200,7 +202,9 @@ export const abstractOf = (
     op.checkArgs !== undefined &&
     op.args !== undefined
   ) {
-    return monotoneForeignTerm(op, foreign, op.claims.monotone, op.checkArgs)
+    const isTotal =
+      op.claims?.total === true && RewritePolicy.applies(reader.rewritePolicy, op, 'total', foreign)
+    return monotoneForeignTerm(op, foreign, op.claims.monotone, op.checkArgs, isTotal)
   }
   const rows: Readonly<Record<Node.ForeignOp['returns'], AbstractOp>> = {
     number: foreignTerm,

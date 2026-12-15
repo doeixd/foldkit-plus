@@ -144,10 +144,15 @@ const opaque =
 // `refused`/`imprecise` to `unsupported` (`checkerDeclines` 625/127/44 -> 630/126/40,
 // `constantProverDeclines` 34 -> 35, `fnDeclines` 57 -> 58, `constantFnDeclines` 15/10 -> 18/8,
 // `replaceCheckerDeclines` 42/5 -> 44/3).
+// 2026-12-15 (abstract goals soundness M1): dropping non-Kind unread checks into `state.dropped`
+// turns refutations under unread Schema checks into `opaque` (`checkerDeclines` 0 -> 16,
+// `constantCheckerDeclines` 0 -> 23) and raises `unsupported` where a gap precedes the refutation
+// (`checkerDeclines` 630 -> 638, `constantCheckerDeclines` 70 -> 72).
 const checkerDeclines: Ceilings = {
-  unsupported: [630, checkerUnsupported],
+  unsupported: [638, checkerUnsupported],
   imprecise: [126, checkerImprecise],
   refused: [40, refused],
+  opaque: [16, opaque],
 }
 const proverDeclines: Ceilings = {
   unsupported: [54, proverUnsupported],
@@ -156,14 +161,16 @@ const proverDeclines: Ceilings = {
 }
 const proverBehindChecker: Ceilings = {}
 const constantCheckerDeclines: Ceilings = {
-  unsupported: [70, checkerUnsupported],
+  unsupported: [72, checkerUnsupported],
   imprecise: [19, checkerImprecise],
   refused: [10, refused],
+  opaque: [23, opaque],
 }
 const constantProverDeclines: Ceilings = {
   // 2026-12-06 (prover soundness pass H3/H11): unreadable wrapper checks on `state` block Z3 `True` via `gap` and witness-free Tier 3 `False` is removed, raising `unsupported` 30 -> 34.
   // 2026-12-14 (abstract/prove soundness fixes): `unsupported` 34 -> 35.
-  unsupported: [35, proverUnsupported],
+  // 2026-12-15 (abstract goals soundness M1): dropping non-Kind unread checks prevents Tier 3 `False` from bypassing `gaps`, raising `unsupported` 35 -> 39.
+  unsupported: [39, proverUnsupported],
   // The most any run has given: 7, on two runs before K35 (one gave 4 and one 3 after it).
   unreplayed: [7, noReplay],
 }
@@ -225,11 +232,17 @@ const dayShapes: ReadonlyArray<Shape> = [
 const dayUnsupported =
   "a write into a list whose checks or elements' checks no goal says (a computed list, a length bound), or a `Time` step the checker's intervals cannot bound"
 // 2026-12-06 (prover soundness pass H12): visibly dropping unsupported `when` assumptions raises `unsupported` 67 -> 68.
-const dayCheckerDeclines: Ceilings = { unsupported: [68, dayUnsupported], refused: [3, refused] }
+// 2026-12-15 (abstract goals soundness M1): dropping non-Kind unread checks into `state.dropped` raises `unsupported` 68 -> 74 and `opaque` 0 -> 10.
+const dayCheckerDeclines: Ceilings = {
+  unsupported: [74, dayUnsupported],
+  refused: [3, refused],
+  opaque: [10, opaque],
+}
 const dayProverDeclines: Ceilings = {
   // Lowered 18 -> 15 on 2026-12-06 (expr core review H5: `arr.include`/`exclude` and `time.*` refuse before null, matching the prover).
   // Raised 15 -> 22 on 2026-12-06 (prover soundness pass H11: removing witness-free Tier 3 `False` keeps unlowered `time.*` writes as `Unknown`).
-  unsupported: [22, dayUnsupported],
+  // 2026-12-15 (abstract goals soundness M1): dropping non-Kind unread checks prevents Tier 3 `False` from bypassing `gaps`, raising `unsupported` 22 -> 23.
+  unsupported: [23, dayUnsupported],
   unreplayed: [1, noReplay],
 }
 const dayProverBehindChecker: Ceilings = {}

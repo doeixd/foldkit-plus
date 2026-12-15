@@ -2,6 +2,7 @@ import { Option, SchemaAST } from 'effect'
 import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
+import { NumericCheck, readNumericCheck } from '../schemaNumericChecks.js'
 import { numberShape, type NumberShape } from '../passes/shapeSchema.js'
 import * as Interval from './interval.js'
 import type { Slice } from './unordered.js'
@@ -99,7 +100,11 @@ export const collectFields = (
     !absence.forms.null &&
     !absence.forms.undefined &&
     !absence.forms.omitted
-  const nullable = under || absence.mayBeAbsent || optional
+  const members = present(absence.inner)
+  const admitsNullish = members.some(
+    member => SchemaAST.isUnknown(member) || SchemaAST.isAny(member) || SchemaAST.isVoid(member),
+  )
+  const nullable = under || absence.mayBeAbsent || optional || admitsNullish
   const base: FieldInfo = {
     segments: prefix,
     ast,
@@ -120,7 +125,6 @@ export const collectFields = (
     set({})
     return
   }
-  const members = present(absence.inner)
   const only = members.length === 1 ? members[0]! : undefined
   if (only !== undefined && SchemaAST.isObjects(only)) {
     set({ kind: 'struct' })
@@ -167,4 +171,51 @@ export const fieldsOf = (slices: ReadonlyArray<Slice>): ReadonlyMap<string, Fiel
   const fields = new Map<string, FieldInfo>()
   for (const [under, schema] of slices) collectFields(schema.ast, under, fields)
   return fields
+}
+
+const collectNanUppers = (
+  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
+  key: string,
+  counts: Map<string, number>,
+): void => {
+  for (const check of checks ?? []) {
+    if (check._tag === 'FilterGroup') {
+      collectNanUppers(check.checks, key, counts)
+      continue
+    }
+    const numeric = readNumericCheck(check)
+    if (Option.isNone(numeric) || !NumericCheck.$is('Bound')(numeric.value)) continue
+    const { comparison, value } = numeric.value
+    if (comparison !== '<' && comparison !== '<=') continue
+    const entry = `${key}:${comparison === '<' ? 'ord.lt' : 'ord.lte'}:${value}`
+    counts.set(entry, (counts.get(entry) ?? 0) + 1)
+  }
+}
+
+/**
+ * Counts of built-in `<` / `<=` checks on non-finite number fields that lack a lower bound.
+ * Effect's `Order.Number` admits `NaN` on such fields, whereas `ord.lt` / `ord.lte` refuse it.
+ */
+export const nanUpperBoundsOf = (
+  ast: SchemaAST.AST,
+  under: ReadonlyArray<string>,
+): Map<string, number> => {
+  const counts = new Map<string, number>()
+  const walk = (current: SchemaAST.AST, prefix: ReadonlyArray<string>): void => {
+    const members = present(absenceOf(current).inner)
+    if (members.length !== 1) return
+    const only = members[0]!
+    if (SchemaAST.isObjects(only)) {
+      for (const prop of only.propertySignatures) {
+        if (typeof prop.name === 'string') walk(prop.type, [...prefix, prop.name])
+      }
+      return
+    }
+    if (!SchemaAST.isNumber(only) || isFiniteNumber(only)) return
+    const shape = numberShape(only)
+    if (Option.isSome(shape) && Option.isSome(shape.value.min)) return
+    collectNanUppers(only.checks, pathKey(prefix), counts)
+  }
+  walk(ast, under)
+  return counts
 }

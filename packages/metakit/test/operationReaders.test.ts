@@ -33,6 +33,7 @@ const flagsClamp = Operation.define({
   nulls: 'strict',
   claims: {
     monotone: ['up', 'up', 'up'],
+    total: true,
   },
 })
 
@@ -55,6 +56,7 @@ const flagsSub = Operation.define({
   nulls: 'strict',
   claims: {
     monotone: ['up', 'down'],
+    total: true,
   },
 })
 
@@ -66,6 +68,7 @@ const flagsMixed = Operation.define({
   nulls: 'strict',
   claims: {
     monotone: ['up', 'none'],
+    total: true,
   },
 })
 
@@ -251,7 +254,7 @@ describe('custom operation readers (abstract checker)', () => {
       args: [Ten],
       returns: Flags,
       nulls: 'strict',
-      claims: { monotone: ['up'] },
+      claims: { monotone: ['up'], total: true },
     })
     const spikyImpls = Operation.implementations(
       'spiky',
@@ -284,7 +287,7 @@ describe('custom operation readers (abstract checker)', () => {
       args: [Ten],
       returns: Flags,
       nulls: 'strict',
-      claims: { monotone: ['up'] },
+      claims: { monotone: ['up'], total: true },
     })
     const halvedImpls = Operation.implementations(
       'halved',
@@ -332,7 +335,7 @@ describe('custom operation readers (abstract checker)', () => {
       args: [Whole],
       returns: Ratio,
       nulls: 'strict',
-      claims: { monotone: ['up'] },
+      claims: { monotone: ['up'], total: true },
     })
     const twiceImpls = Operation.implementations(
       'twice',

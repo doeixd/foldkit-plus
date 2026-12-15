@@ -159,6 +159,7 @@ export function notNaN(this: AbstractState, node: Node.Node): boolean {
   return Node.$match(node, {
     Lit: ({ value }) => Node.refusedForEquality('eq.is', value)?.reason !== 'non-finite',
     Path: path =>
+      this.valued.has(Node.key(path)) ||
       Option.exists(
         this.fieldOf(path),
         info =>
@@ -171,7 +172,7 @@ export function notNaN(this: AbstractState, node: Node.Node): boolean {
       ) ||
       Option.exists(this.varOf(path), id => {
         const iv = this.zone.intervalOf(id)
-        return Number.isFinite(iv.lo) || Number.isFinite(iv.hi)
+        return Number.isFinite(iv.lo)
       }),
     // A number an operation gives is finite or refused (asked of separately); `coalesce` gives an operand,
     // while `rec.get` and `arr.at` extract from a container that may hold NaN.

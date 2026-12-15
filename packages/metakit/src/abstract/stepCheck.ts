@@ -20,7 +20,8 @@ import {
   type Unfollowable,
   type Write,
 } from './afterWrites.js'
-import { collectFields, pathKey, takesAbsence, type FieldInfo } from './fields.js'
+import { collectFields, nanUpperBoundsOf, pathKey, takesAbsence, type FieldInfo } from './fields.js'
+import { checkKindOfId } from '../schemaChecks.js'
 import { normalize, normalizeWritten } from './normalize.js'
 import { hasWrapperChecks, holdCompatible, isRecordWrite, readRecordWrite } from './recordFits.js'
 import { abstractOf } from './rowOf.js'
@@ -40,25 +41,68 @@ const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
 export const afterWritesRead = (node: Node.Node, writes: ReadonlyArray<Write>): Node.Node =>
   afterWrites(node, writes, unreadable)
 
+const isKindUnread = (check: Expr.UnreadCheck): boolean =>
+  Option.exists(check.id, id => Option.isSome(checkKindOfId(id)))
+
+/** Whether `node` (possibly guarded by `null.isNull`) is a built-in upper bound on a field admitting `NaN`. */
+const takeNanUpperRule = (node: Node.Node, nanUppers: Map<string, number>): boolean => {
+  if (nanUppers.size === 0) return false
+  const core =
+    Node.$is('Call')(node) &&
+    !Node.isForeign(node.op) &&
+    node.op.id === 'bool.or' &&
+    node.args.length === 2 &&
+    Node.$is('Call')(node.args[0]!) &&
+    !Node.isForeign(node.args[0]!.op) &&
+    node.args[0]!.op.id === 'null.isNull'
+      ? node.args[1]!
+      : node
+  if (
+    !Node.$is('Call')(core) ||
+    Node.isForeign(core.op) ||
+    (core.op.id !== 'ord.lt' && core.op.id !== 'ord.lte') ||
+    core.args.length !== 2 ||
+    !Node.$is('Path')(core.args[0]!) ||
+    core.args[0]!.bound !== undefined ||
+    !Node.$is('Lit')(core.args[1]!) ||
+    typeof core.args[1]!.value !== 'number'
+  ) {
+    return false
+  }
+  const key = `${Node.key(core.args[0]!)}:${core.op.id}:${core.args[1]!.value}`
+  const remaining = nanUppers.get(key)
+  if (remaining === undefined || remaining <= 0) return false
+  nanUppers.set(key, remaining - 1)
+  return true
+}
+
 /**
- * The rules of `schema`, read under `under`. A rule that holds only of the
- * parsed value (`isProjectedRead`) is no premise about storage; it comes as an
- * opaque term the state drops, so a refutation without it is `Unknown`.
+ * The rules of `schema`, read under `under`. Built-in upper-only numeric bounds
+ * on non-finite numbers are omitted because Effect's `Order.Number` admits `NaN`
+ * while `ord.lt` / `ord.lte` refuse it (the upper bound stays in `fieldsOf`).
+ * Non-`Kind` unread checks come as opaque terms the state drops, so a refutation
+ * without them is `Unknown`.
  */
 export const rulesUnder = (
   schema: Schema.Top,
   under: ReadonlyArray<string>,
 ): ReadonlyArray<Node.Node> => {
   const { rules, unread } = Expr.rulesOfExact(schema)
+  const nanUppers = nanUpperBoundsOf(schema.ast, under)
   return [
-    ...rules.map(rule => Node.prefix(rule.expr.node, under)),
-    ...unread.filter(Expr.isProjectedRead).map(check =>
-      Node.Opaque({
-        name: `the rule at "${Path.format([...under, ...check.at])}" ${check.describe}`,
-        reads: Option.none(),
-        run: () => null,
-      }),
-    ),
+    ...rules.flatMap(rule => {
+      const prefixed = Node.prefix(rule.expr.node, under)
+      return takeNanUpperRule(prefixed, nanUppers) ? [] : [prefixed]
+    }),
+    ...unread
+      .filter(check => !isKindUnread(check))
+      .map(check =>
+        Node.Opaque({
+          name: `the rule at "${Path.format([...under, ...check.at])}" ${check.describe}`,
+          reads: Option.none(),
+          run: () => null,
+        }),
+      ),
   ]
 }
 
@@ -147,11 +191,13 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
     }),
   )
   const hypotheses = [
-    ...preInvariants,
-    ...otherInvariants,
+    ...preInvariants.filter(inv => !Node.$is('Opaque')(inv)),
+    ...otherInvariants.filter(inv => !Node.$is('Opaque')(inv)),
     transition.when.node,
     ...parentsPresent,
     ...extra,
+    ...preInvariants.filter(Node.$is('Opaque')),
+    ...otherInvariants.filter(Node.$is('Opaque')),
   ].map(normalize)
   const state = new AbstractState(
     [...hypotheses, ...postGoals, ...writes.map(write => write.value)],
@@ -570,7 +616,10 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
     stateSchema,
     transition,
     [],
-    (writes, preInvariants) => preInvariants.map(inv => afterWritesRead(inv, writes)),
+    (writes, preInvariants) =>
+      preInvariants
+        .filter(inv => !Node.$is('Opaque')(inv))
+        .map(inv => afterWritesRead(inv, writes)),
     options,
   )
   const refused: Array<Node.Node> = []

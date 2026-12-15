@@ -167,7 +167,15 @@ const imprecise =
   'its intervals overlap the bound, it does not know whether a value is null, or the cases it splits disagree'
 const refused =
   'an operand may be null, absent, NaN, past the safe range or text holding a NUL, which evaluation refuses or reads as no value'
-const invariantDeclines: Ceilings = { imprecise: [2357, imprecise], refused: [1032, refused] }
+const opaque =
+  'an unread Schema check (custom filter, string length check, or multi-branch union check) was dropped, so a refutation without it is Unknown'
+// 2026-12-15 (abstract goals soundness M1): dropping non-Kind unread checks into `state.dropped`
+// turns refutations under unread Schema checks into `opaque` (0 -> 131).
+const invariantDeclines: Ceilings = {
+  imprecise: [2357, imprecise],
+  refused: [1032, refused],
+  opaque: [131, opaque],
+}
 // 2026-12-06 (prover soundness pass H12): visibly dropping unsupported assumptions (strictReal `<`
 // and non-zone `assumeLeq`) turns vacuous refutations into `unsupported` (8 -> 28), shifting 2
 // goals from `refused` (845 -> 843) to `imprecise` (1724 -> 1726).
@@ -177,10 +185,14 @@ const invariantDeclines: Ceilings = { imprecise: [2357, imprecise], refused: [10
 // state its Schema rejects, so fewer sampled steps break a goal (1725 -> 1409, 845 -> 672,
 // 28 -> 19). Counting with steps that keep no whole check gives the old counts within the old
 // ceilings, so the drop is the stage refusing those steps, not the checker deciding more.
+// 2026-12-15 (abstract goals soundness H1/M1): dropping non-Kind unread checks into `state.dropped`
+// turns refutations under unread checks into `opaque` (0 -> 82), shifting `unsupported` 19 -> 17
+// and 1 goal between `refused` (672 -> 671) and `imprecise` (1409 -> 1410).
 const goalDeclines: Ceilings = {
-  imprecise: [1409, imprecise],
-  refused: [672, refused],
-  unsupported: [19, 'a Schema check of the field written that the checker does not read'],
+  imprecise: [1410, imprecise],
+  refused: [671, refused],
+  unsupported: [17, 'a Schema check of the field written that the checker does not read'],
+  opaque: [82, opaque],
 }
 
 /** `base`, or a fifth of the time `base` joined with an atom of one of `goalShapes`, and the shape it drew. */
@@ -276,8 +288,10 @@ goal ${Expr.show(goal)}`,
     expect(declines.against(invariantDeclines), show(declines.counts())).toEqual([])
     expect(drawn.missing(), show(drawn.report())).toEqual([])
     expect(counts.trues, show(counts)).toBeGreaterThan(count / 30)
-    expect(counts.falses, show(counts)).toBeGreaterThan(count / 100)
-    expect(counts.compound, show(counts)).toBeGreaterThan(count / 25)
+    // Every generated state carries unread checks (`mix` union checks, string length checks, or filters),
+    // so M1's `unlessDropped` soundly turns refutations into `opaque` declines instead of `False`.
+    expect(declines.counts().opaque ?? 0, show(declines.counts())).toBeGreaterThan(count / 100)
+    expect(counts.compound, show(counts)).toBeGreaterThan(count / 30)
     expect(counts.nullBroken, show(counts)).toBeGreaterThan(count / 10)
   })
 
@@ -371,7 +385,8 @@ goal ${Expr.show(goal)}`,
     expect(declines.against(goalDeclines), show(declines.counts())).toEqual([])
     expect(drawn.missing(), show(drawn.report())).toEqual([])
     expect(counts.trues, show(counts)).toBeGreaterThan(count / 30)
-    expect(counts.falses, show(counts)).toBeGreaterThan(count / 100)
+    // Every generated state carries unread checks, so M1's `unlessDropped` turns refutations into `opaque` declines.
+    expect(declines.counts().opaque ?? 0, show(declines.counts())).toBeGreaterThan(count / 100)
     expect(counts.assumed, show(counts)).toBeGreaterThan(0)
     expect(counts.steps, show(counts)).toBeGreaterThan(counts.trues * 10)
     expect(counts.nullDecided, show(counts)).toBeGreaterThan(count / 100)

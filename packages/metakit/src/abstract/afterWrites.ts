@@ -6,6 +6,7 @@
  */
 import { Option, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { compareCanonical } from '../nodeText.js'
 import { atOp } from '../ops/arrAt.js'
 import { isNullOp } from '../ops/optOps.js'
 import { recordFields } from '../ops/rec.js'
@@ -31,18 +32,21 @@ export const isDistinctSetExpr = (
 ): boolean =>
   Node.$match(node, {
     Lit: ({ value }) => {
-      if (value === null || value === undefined || value instanceof Set) return true
+      if (value === null || value === undefined) return true
       if (!Array.isArray(value)) return false
-      return (
-        value.every(
+      if (
+        !value.every(
           el => typeof el === 'string' || typeof el === 'number' || typeof el === 'boolean',
-        ) &&
-        new Set(
-          value.map(el =>
-            typeof el === 'string' ? Node.wellFormed(el) : Object.is(el, -0) ? 0 : el,
-          ),
-        ).size === value.length
-      )
+        )
+      ) {
+        return false
+      }
+      const norm = (el: string | number | boolean) =>
+        typeof el === 'string' ? Node.wellFormed(el) : Object.is(el, -0) ? 0 : el
+      for (let i = 1; i < value.length; i++) {
+        if (compareCanonical(norm(value[i - 1]!), norm(value[i]!)) >= 0) return false
+      }
+      return true
     },
     Path: ({ segments, bound }) => bound === undefined && isSetPath(segments),
     Call: ({ op }) =>
