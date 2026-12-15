@@ -1,10 +1,7 @@
 /**
- * Helpers for `lowerCheckPartial` (`sqlStatements.ts`): attaching Schema ASTs
- * to unbound rule paths, matching built-in Effect Schema checks whose dialect
- * behavior differs from `Expr.holds` (`isLessThan`/`isLessThanOrEqualTo` on
- * `NaN` in Postgres, and string checks on NUL-admitting `Schema.String` in
- * SQLite), the checks of a value's kind (`kindRule`) and the rules a Schema's
- * literal members state (`literalRules`).
+ * Helpers for `lowerCheckPartial` (`sqlStatements.ts`): Schema AST attachment,
+ * dialect-specific built-in check matching (Postgres NaN bounds, SQLite NUL text),
+ * `kindRule`, and `literalRules`.
  */
 import { Data, Match, Option, Result, Schema, SchemaAST, String as Str } from 'effect'
 import { absenceOf, CheckMeaning, readCheck, type CheckKind } from './build.js'
@@ -73,8 +70,9 @@ export const withSchemaAst = (
   prefix: ReadonlyArray<string> = [],
 ): Node.Node => madeFrom(attachAst(node, root, prefix), node)
 
-const attachAst = (node: Node.Node, root: SchemaAST.AST, prefix: ReadonlyArray<string>) =>
-  Node.$match(node, {
+const attachAst = (node: Node.Node, root: SchemaAST.AST, prefix: ReadonlyArray<string>) => {
+  const rec = (n: Node.Node) => withSchemaAst(n, root, prefix)
+  return Node.$match(node, {
     Lit: () => node,
     Opaque: () => node,
     Path: path => {
@@ -85,29 +83,18 @@ const attachAst = (node: Node.Node, root: SchemaAST.AST, prefix: ReadonlyArray<s
       const found = singleAstAt(Option.some(root), rel)
       return Option.isSome(found) ? Node.Path({ segments: path.segments, ast: found }) : path
     },
-    Call: ({ op, args }) =>
-      Node.Call({ op, args: args.map(arg => withSchemaAst(arg, root, prefix)) }),
+    Call: ({ op, args }) => Node.Call({ op, args: args.map(rec) }),
     If: ({ cond, then, otherwise }) =>
-      Node.If({
-        cond: withSchemaAst(cond, root, prefix),
-        then: withSchemaAst(then, root, prefix),
-        otherwise: withSchemaAst(otherwise, root, prefix),
-      }),
+      Node.If({ cond: rec(cond), then: rec(then), otherwise: rec(otherwise) }),
     Match: ({ on, cases, otherwise }) =>
       Node.Match({
-        on: withSchemaAst(on, root, prefix),
-        cases: cases.map(
-          ([label, branch]) => [label, withSchemaAst(branch, root, prefix)] as const,
-        ),
-        otherwise: Option.map(otherwise, branch => withSchemaAst(branch, root, prefix)),
+        on: rec(on),
+        cases: cases.map(([label, branch]) => [label, rec(branch)] as const),
+        otherwise: Option.map(otherwise, rec),
       }),
-    Rows: rows =>
-      Node.mapRows(
-        rows,
-        source => withSchemaAst(source, root, prefix),
-        body => withSchemaAst(body, root, prefix),
-      ),
+    Rows: rows => Node.mapRows(rows, rec, rec),
   })
+}
 
 const readBuiltinKind = (check: SchemaAST.Check<unknown>): Option.Option<BuiltinCheckKind> => {
   const text = readSqliteTextCheck(check)
@@ -186,35 +173,38 @@ export const collectBuiltinChecks = (
   return byPath
 }
 
+const isCoreCall = (
+  node: Node.Node,
+  id: string,
+  arity: number,
+): node is Extract<Node.Node, { readonly _tag: 'Call' }> =>
+  Node.$is('Call')(node) &&
+  !Node.isForeign(node.op) &&
+  node.op.id === id &&
+  node.args.length === arity
+
 export const peelNullGuards = (
   node: Node.Node,
 ): { readonly guards: ReadonlyArray<Node.Node>; readonly core: Node.Node } => {
   const guards: Array<Node.Node> = []
   let current = node
-  while (
-    Node.$is('Call')(current) &&
-    !Node.isForeign(current.op) &&
-    current.op.id === 'bool.or' &&
-    current.args.length === 2
-  ) {
+  while (isCoreCall(current, 'bool.or', 2)) {
     const left = current.args[0]!
-    if (
-      Node.$is('Call')(left) &&
-      !Node.isForeign(left.op) &&
-      left.op.id === 'null.isNull' &&
-      left.args.length === 1
-    ) {
-      guards.push(left)
-      current = current.args[1]!
-      continue
-    }
-    break
+    if (!isCoreCall(left, 'null.isNull', 1)) break
+    guards.push(left)
+    current = current.args[1]!
   }
   return { guards, core: current }
 }
 
 const sameSegments = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
   a.length === b.length && a.every((seg, i) => seg === b[i])
+
+const isUnboundNulPath = (node: Node.Node, at: ReadonlyArray<string>): boolean =>
+  Node.$is('Path')(node) &&
+  node.bound === undefined &&
+  sameSegments(node.segments, at) &&
+  mayHoldNul(node)
 
 export const matchSqliteNulTextCheck = (
   core: Node.Node,
@@ -234,53 +224,30 @@ export const matchSqliteNulTextCheck = (
     entry.remaining--
     return Option.some(entry)
   }
-  if (
-    Node.$is('Path')(left) &&
-    left.bound === undefined &&
-    sameSegments(left.segments, at) &&
-    mayHoldNul(left)
-  ) {
-    if (core.op.id === 'str.startsWith') {
-      return take(check => SqliteTextCheck.$is('StartsWith')(check) && check.value === right.value)
-    }
-    if (core.op.id === 'str.endsWith') {
-      return take(check => SqliteTextCheck.$is('EndsWith')(check) && check.value === right.value)
-    }
-    if (core.op.id === 'str.contains') {
-      return take(check => SqliteTextCheck.$is('Includes')(check) && check.value === right.value)
-    }
+  const opId = core.op.id
+  if (isUnboundNulPath(left, at)) {
+    if (opId === 'str.startsWith')
+      return take(c => SqliteTextCheck.$is('StartsWith')(c) && c.value === right.value)
+    if (opId === 'str.endsWith')
+      return take(c => SqliteTextCheck.$is('EndsWith')(c) && c.value === right.value)
+    if (opId === 'str.contains')
+      return take(c => SqliteTextCheck.$is('Includes')(c) && c.value === right.value)
   }
   if (
-    (core.op.id === 'ord.gte' || core.op.id === 'ord.lte') &&
-    Node.$is('Call')(left) &&
-    !Node.isForeign(left.op) &&
-    left.op.id === 'str.len' &&
-    left.args.length === 1
+    (opId === 'ord.gte' || opId === 'ord.lte') &&
+    isCoreCall(left, 'str.len', 1) &&
+    isUnboundNulPath(left.args[0]!, at)
   ) {
-    const subject = left.args[0]!
-    if (
-      Node.$is('Path')(subject) &&
-      subject.bound === undefined &&
-      sameSegments(subject.segments, at) &&
-      mayHoldNul(subject)
-    ) {
-      if (core.op.id === 'ord.gte') {
-        return Option.orElse(
-          take(check => SqliteTextCheck.$is('MinCodePoints')(check) && check.value === right.value),
-          () =>
-            take(
-              check => SqliteTextCheck.$is('BetweenCodePoints')(check) && check.min === right.value,
-            ),
-        )
-      }
-      return Option.orElse(
-        take(check => SqliteTextCheck.$is('MaxCodePoints')(check) && check.value === right.value),
-        () =>
-          take(
-            check => SqliteTextCheck.$is('BetweenCodePoints')(check) && check.max === right.value,
-          ),
-      )
-    }
+    const isMin = opId === 'ord.gte'
+    const tag = isMin ? 'MinCodePoints' : 'MaxCodePoints'
+    return Option.orElse(
+      take(c => SqliteTextCheck.$is(tag)(c) && c.value === right.value),
+      () =>
+        take(
+          c =>
+            SqliteTextCheck.$is('BetweenCodePoints')(c) && (isMin ? c.min : c.max) === right.value,
+        ),
+    )
   }
   return Option.none()
 }
@@ -329,33 +296,23 @@ export const matchPgNanUpperBound = (
 
 const wholeEnv = Path.root()
 
-/**
- * Lower a built-in Postgres upper bound (`isLessThan`/`isLessThanOrEqualTo`) on a field that
- * admits `NaN`: Effect's `Order.Number` places `NaN` below every number, so `NaN` must pass.
- */
+const lowerValueCheck = (node: Node.Node, dialect: SqlDialect) =>
+  lowerNode(node, { dialect, rowPrefix: wholeEnv, observe: 'value', check: true })
+
+/** Lower a Postgres upper bound on a NaN-admitting field (`Order.Number` places `NaN` lowest). */
 export const lowerPgNanUpperBound = (
   upper: { readonly subject: Node.PathNode; readonly op: '<' | '<='; readonly bound: number },
   guards: ReadonlyArray<Node.Node>,
   dialect: SqlDialect,
 ): Result.Result<Sql, LowerUnsupportedError> => {
   const { subject, op, bound } = upper
-  const loweredSubject = lowerNode(subject, {
-    dialect,
-    rowPrefix: wholeEnv,
-    observe: 'value',
-    check: true,
-  })
+  const loweredSubject = lowerValueCheck(subject, dialect)
   if (Result.isFailure(loweredSubject)) return Result.fail(loweredSubject.failure)
   const loweredBound = literal(bound)
   if (Result.isFailure(loweredBound)) return Result.fail(loweredBound.failure)
   let clause: Sql = q`((${loweredSubject.success} = 'NaN'::float8) OR (${loweredSubject.success} ${op} ${loweredBound.success}))`
   for (let i = guards.length - 1; i >= 0; i--) {
-    const guardSql = lowerNode(guards[i]!, {
-      dialect,
-      rowPrefix: wholeEnv,
-      observe: 'value',
-      check: true,
-    })
+    const guardSql = lowerValueCheck(guards[i]!, dialect)
     if (Result.isFailure(guardSql)) return Result.fail(guardSql.failure)
     clause = q`(${guardSql.success} OR ${clause})`
   }
@@ -365,20 +322,11 @@ export const lowerPgNanUpperBound = (
 const SAFE = String(Number.MAX_SAFE_INTEGER)
 const LARGEST = String(Number.MAX_VALUE)
 
-/**
- * SQL true where `value` is a safe integer, as `Number.isSafeInteger`: whole
- * and within ±(2^53−1). A range, not `ABS`, which overflows on the least
- * Postgres `integer`; Postgres orders NaN above every number.
- */
+/** SQL true where `value` is a safe integer (±(2^53−1)); range avoids `ABS` overflow on Postgres `integer`. */
 export const safeInteger = (value: Sql): Sql =>
   q`(${value} = ROUND(${value}) AND ${value} BETWEEN -${SAFE} AND ${SAFE})`
 
-/**
- * The Schema checks of a value's kind, which `Expr.rulesOfExact` leaves
- * unread, by id: the Schema a column holding the value is read as, and the
- * SQL true where `value` is of the kind (none where the dialect's column
- * cannot hold a value that is not).
- */
+/** Kind checks `Expr.rulesOfExact` leaves unread, mapped to column AST and dialect SQL predicate. */
 const kindChecks: Readonly<
   Record<
     CheckKind,
@@ -418,12 +366,7 @@ const kindOfCheckId = (id: string): Option.Option<CheckKind> =>
     },
   )
 
-/**
- * `check`, a check of a value's kind on a column, as SQL true where the
- * column holds null or a value of the kind (no rule where the dialect's
- * column cannot hold another); none where it is no such check, which then
- * stays omitted.
- */
+/** Lower a value-kind `check` on a column as SQL, or `None` if unrecognized. */
 export const kindRule = (
   check: Expr.UnreadCheck,
   dialect: SqlDialect,
@@ -431,12 +374,7 @@ export const kindRule = (
   const known = Option.map(Option.flatMap(check.id, kindOfCheckId), kind => kindChecks[kind])
   if (Option.isNone(known) || check.at.length === 0) return Option.none()
   const { kind, holds } = known.value
-  const column = lowerNode(Node.Path({ segments: check.at, ast: Option.some(kind) }), {
-    dialect,
-    rowPrefix: wholeEnv,
-    observe: 'value',
-    check: true,
-  })
+  const column = lowerValueCheck(Node.Path({ segments: check.at, ast: Option.some(kind) }), dialect)
   return Option.some(
     Result.map(column, value =>
       Option.match(holds(value, dialect), {
@@ -464,7 +402,12 @@ const kindAsts: Readonly<Record<string, SchemaAST.AST>> = {
   boolean: Schema.Boolean.ast,
 }
 
-/** Whether `ast` holds a literal member anywhere a flattened column does not read it alone. */
+const hasChecks = (ast: SchemaAST.AST): boolean => ast.checks !== undefined && ast.checks.length > 0
+const arrayItems = (ast: SchemaAST.Arrays): ReadonlyArray<SchemaAST.AST> => [
+  ...ast.elements,
+  ...ast.rest,
+]
+
 const containsLiteral = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): boolean => {
   if (seen.has(ast)) return false
   seen.add(ast)
@@ -473,54 +416,38 @@ const containsLiteral = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): boolean 
       isLiteralMember(member) ||
       (SchemaAST.isObjects(member) &&
         member.propertySignatures.some(prop => containsLiteral(prop.type, seen))) ||
-      (SchemaAST.isArrays(member) &&
-        [...member.elements, ...member.rest].some(element => containsLiteral(element, seen))),
+      (SchemaAST.isArrays(member) && arrayItems(member).some(el => containsLiteral(el, seen))),
   )
 }
 
-/** Whether `ast` carries any Schema check on itself, a property, an element, or a union member. */
 const containsCheck = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): boolean => {
   if (seen.has(ast)) return false
   seen.add(ast)
   const resolved = Path.readerAst(ast)
-  if (
-    (ast.checks !== undefined && ast.checks.length > 0) ||
-    (resolved.checks !== undefined && resolved.checks.length > 0)
-  ) {
-    return true
-  }
-  if (SchemaAST.isArrays(resolved)) {
-    return [...resolved.elements, ...resolved.rest].some(element => containsCheck(element, seen))
-  }
+  if (hasChecks(ast) || hasChecks(resolved)) return true
+  if (SchemaAST.isArrays(resolved)) return arrayItems(resolved).some(el => containsCheck(el, seen))
   return absenceOf(resolved).present.some(member => {
     const inner = Path.readerAst(member)
     return (
-      (member.checks !== undefined && member.checks.length > 0) ||
-      (inner.checks !== undefined && inner.checks.length > 0) ||
+      hasChecks(member) ||
+      hasChecks(inner) ||
       (SchemaAST.isObjects(inner) &&
         inner.propertySignatures.some(prop => containsCheck(prop.type, seen))) ||
-      (SchemaAST.isArrays(inner) &&
-        [...inner.elements, ...inner.rest].some(element => containsCheck(element, seen)))
+      (SchemaAST.isArrays(inner) && arrayItems(inner).some(el => containsCheck(el, seen)))
     )
   })
 }
 
-/** Whether `ast` is a list, tuple, or set whose elements carry checks SQL CHECK does not enforce. */
 const hasElementCheck = (ast: SchemaAST.AST): boolean => {
   const resolved = Path.readerAst(ast)
   return (
-    SchemaAST.isArrays(resolved) &&
-    [...resolved.elements, ...resolved.rest].some(element => containsCheck(element, new Set()))
+    SchemaAST.isArrays(resolved) && arrayItems(resolved).some(el => containsCheck(el, new Set()))
   )
 }
 
 /**
- * The rules a Schema's literal members state, which `Expr.rulesOfExact` does
- * not read since they are its type, not its checks: each column whose
- * members are all literals of one kind is one of them (`Eq.in`, null among
- * them where the column may be null), and a literal a column does not hold
- * alone (inside a list, a union of structs, or beside members of another
- * kind) is named in `omitted`, as are element checks inside a list, tuple, or set.
+ * Literal-member rules (`Eq.in`) for single-kind literal columns; reports
+ * uncheckable literals and list/tuple/set element checks in `omitted`.
  */
 export const literalRules = (
   root: SchemaAST.AST,

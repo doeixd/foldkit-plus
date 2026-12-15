@@ -100,9 +100,13 @@ export default [
     edits: [
       {
         file: loweredBase,
-        find: `  if (a instanceof Date || b instanceof Date)
-    return a instanceof Date && b instanceof Date && objectIs(a.getTime(), b.getTime())`,
-        replace: `  if (false && (a instanceof Date || b instanceof Date)) return false`,
+        find: `  const leftTime = dateTime(a)
+  const rightTime = dateTime(b)
+  if (leftTime !== undefined || rightTime !== undefined)
+    return leftTime !== undefined && rightTime !== undefined && objectIs(leftTime, rightTime)`,
+        replace: `  const leftTime = dateTime(a)
+  const rightTime = dateTime(b)
+  if (false && (leftTime !== undefined || rightTime !== undefined)) return false`,
       },
     ],
     tests,

@@ -7,11 +7,16 @@
  */
 import { isTable, readerOf } from './loweredTable.js'
 import {
+  append,
+  apply,
   asJson,
   asText,
+  codePointAt,
+  dateTime,
   freeze,
   hasOwn,
   isArray,
+  map,
   marks,
   type Marks,
   matches,
@@ -19,9 +24,11 @@ import {
   objectProto,
   ownNames,
   protoOf,
+  regExpText,
   same as objectIs,
   setItems,
   setProto,
+  sort,
 } from './platform.js'
 
 let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
@@ -206,7 +213,10 @@ const tableRows = (value: unknown): ReadonlyArray<unknown> | undefined => {
   const reader = readerOf(value)
   if (reader !== undefined) return reader.rows(value)
   const toArray = (value as { readonly toArray?: unknown }).toArray
-  return typeof toArray === 'function' ? (toArray.call(value) as ReadonlyArray<unknown>) : undefined
+  return typeof toArray === 'function'
+    ? // cast: a keyed table's `toArray` returns its rows
+      (apply(toArray, value, []) as ReadonlyArray<unknown>)
+    : undefined
 }
 
 const equalMethod = (value: object): ((other: unknown) => boolean) | undefined => {
@@ -214,11 +224,13 @@ const equalMethod = (value: object): ((other: unknown) => boolean) | undefined =
   return typeof fn === 'function' ? (fn as (other: unknown) => boolean) : undefined
 }
 
+const cmpLen = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0)
+
 const byCodePoint = (a: string, b: string): number => {
   if (a === b) return 0
   for (let i = 0, j = 0; ;) {
-    const x = a.codePointAt(i)
-    const y = b.codePointAt(j)
+    const x = codePointAt(a, i)
+    const y = codePointAt(b, j)
     if (x !== y) return x === undefined ? -1 : y === undefined ? 1 : x < y ? -1 : 1
     if (x === undefined) return 0
     i += x > 0xffff ? 2 : 1
@@ -234,7 +246,7 @@ const canonicalRank = (value: unknown): number => {
   if (t === 'string') return 3
   if (isArray(value)) return 4
   if (t === 'object' && isPlain(value as object)) return 5
-  if (value instanceof Date) return 6
+  if (dateTime(value) !== undefined) return 6
   return 7
 }
 
@@ -250,18 +262,19 @@ const compareCanonical = (a: unknown, b: unknown): number => {
     return a < (b as number) ? -1 : 1
   }
   if (typeof a === 'string') return byCodePoint(a, b as string)
-  if (a instanceof Date && b instanceof Date) return compareCanonical(a.getTime(), b.getTime())
+  const ta = dateTime(a)
+  if (ta !== undefined) return compareCanonical(ta, dateTime(b)!)
   if (isArray(a) && isArray(b)) {
     const len = min(a.length, b.length)
     for (let i = 0; i < len; i++) {
       const cmp = compareCanonical(a[i], b[i])
       if (cmp !== 0) return cmp
     }
-    return Math.sign(a.length - b.length)
+    return cmpLen(a.length, b.length)
   }
   if (typeof a === 'object' && typeof b === 'object' && isPlain(a!) && isPlain(b!)) {
-    const ka = ownNames(a!).sort(byCodePoint)
-    const kb = ownNames(b!).sort(byCodePoint)
+    const ka = sort(ownNames(a!), byCodePoint)
+    const kb = sort(ownNames(b!), byCodePoint)
     const len = min(ka.length, kb.length)
     for (let i = 0; i < len; i++) {
       const kCmp = byCodePoint(ka[i]!, kb[i]!)
@@ -272,7 +285,7 @@ const compareCanonical = (a: unknown, b: unknown): number => {
       )
       if (vCmp !== 0) return vCmp
     }
-    return Math.sign(ka.length - kb.length)
+    return cmpLen(ka.length, kb.length)
   }
   return 0
 }
@@ -285,13 +298,13 @@ const normalizeCanonical = (value: unknown, seen: Marks): unknown => {
   const rows = tableRows(value)
   if (rows !== undefined) {
     seen.add(value)
-    const out = rows.map(row => normalizeCanonical(row, seen))
+    const out = map(rows, row => normalizeCanonical(row, seen))
     seen.delete(value)
     return out
   }
   if (isArray(value)) {
     seen.add(value)
-    const out = value.map(item => normalizeCanonical(item, seen))
+    const out = map(value, item => normalizeCanonical(item, seen))
     seen.delete(value)
     return out
   }
@@ -311,10 +324,10 @@ const canonicalSet = (set: object, seen: Marks = marks()): ReadonlyArray<unknown
   seen.add(set)
   const raw = setItems(set)
   const items: Array<unknown> = []
-  for (let i = 0; i < raw.length; i++) items.push(normalizeCanonical(raw[i], seen))
+  for (let i = 0; i < raw.length; i++) append(items, normalizeCanonical(raw[i], seen))
   seen.delete(set)
   if (items.length <= 1) return items
-  items.sort(compareCanonical)
+  sort(items, compareCanonical)
   const out: Array<unknown> = [items[0]!]
   for (let i = 1; i < items.length; i++) {
     const item = items[i]!
@@ -325,7 +338,7 @@ const canonicalSet = (set: object, seen: Marks = marks()): ReadonlyArray<unknown
         break
       }
     }
-    if (!duplicate) out.push(item)
+    if (!duplicate) append(out, item)
   }
   return out
 }
@@ -425,14 +438,18 @@ export const same = (left: unknown, right: unknown): boolean => {
     return true
   }
   if (isArray(b)) return false
-  if (a instanceof Date || b instanceof Date)
-    return a instanceof Date && b instanceof Date && objectIs(a.getTime(), b.getTime())
-  if (a instanceof RegExp || b instanceof RegExp)
-    return a instanceof RegExp && b instanceof RegExp && a.toString() === b.toString()
+  const leftTime = dateTime(a)
+  const rightTime = dateTime(b)
+  if (leftTime !== undefined || rightTime !== undefined)
+    return leftTime !== undefined && rightTime !== undefined && objectIs(leftTime, rightTime)
+  const leftRe = regExpText(a)
+  const rightRe = regExpText(b)
+  if (leftRe !== undefined || rightRe !== undefined)
+    return leftRe !== undefined && rightRe !== undefined && leftRe === rightRe
   const leftEq = equalMethod(a)
   const rightEq = equalMethod(b)
   if (leftEq !== undefined || rightEq !== undefined)
-    return leftEq !== undefined && rightEq !== undefined && Boolean(leftEq.call(a, b))
+    return leftEq !== undefined && rightEq !== undefined && !!apply(leftEq, a, [b])
   if (!isPlain(a) || !isPlain(b)) return false
   const keys = ownNames(a)
   if (keys.length !== ownNames(b).length) return false

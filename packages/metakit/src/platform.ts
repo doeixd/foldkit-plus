@@ -49,6 +49,12 @@ const charCodeAt = String.prototype.charCodeAt
 // at load: bound once, to the method and `call` as they were then
 export const codeAt: (text: string, at: number) => number = /* @__PURE__ */ call.bind(charCodeAt)
 
+const stringCodePointAt = String.prototype.codePointAt
+
+/** The Unicode code point of `text` at `at` (`String.prototype.codePointAt`). */
+export const codePointAt: (text: string, at: number) => number | undefined =
+  /* @__PURE__ */ call.bind(stringCodePointAt) // at load: bound once, to the method and `call` as they were then
+
 const exec = RegExp.prototype.exec
 
 /** Whether `pattern` (not global, nor sticky) matches `text`, by `RegExp.prototype.exec` as it was at load. */
@@ -342,6 +348,13 @@ export const sliced = <A>(list: ArrayLike<A>, from: number, to: number = list.le
 export const concat = <A>(a: ArrayLike<A>, b: ArrayLike<A>): Array<A> =>
   splicedOf(a, a.length, 0, b)
 
+const arraySort = Array.prototype.sort
+
+/** Sorts `items` in place by `compare`, using `Array.prototype.sort` as it was at load. */
+export const sort = <A>(items: Array<A>, compare: (a: A, b: A) => number): Array<A> =>
+  // cast: `Array.prototype.sort` returns its receiver
+  apply(arraySort, items, [compare]) as Array<A>
+
 export const setProto: object = Set.prototype
 const setValues = Set.prototype.values
 // Read at load, each in a call a bundler may drop where nothing on the page reads it.
@@ -366,3 +379,34 @@ export const mapItems = (held: object): ReadonlyArray<readonly [unknown, unknown
 /** Whether `value` is an object whose prototype is exactly `proto`. */
 export const isOf = (value: unknown, proto: object): value is object =>
   typeof value === 'object' && value !== null && protoOf(value) === proto
+
+const dateGetTime = Date.prototype.getTime
+
+/** The timestamp of `value` where it is a `Date` (by `Date.prototype.getTime` at load); undefined otherwise. */
+export const dateTime = (value: unknown): number | undefined => {
+  if (typeof value !== 'object' || value === null) return undefined
+  const proto: unknown = protoOf(value)
+  if (proto === objectProto || proto === null || proto === arrayProto) return undefined
+  try {
+    // cast: `Date.prototype.getTime` returns a number or throws on a non-Date
+    return apply(dateGetTime, value, []) as number
+  } catch {
+    return undefined
+  }
+}
+
+const regexpProto: object = RegExp.prototype
+const regexpSource = /* @__PURE__ */ getter(RegExp.prototype, 'source')
+const regexpFlags = /* @__PURE__ */ getter(RegExp.prototype, 'flags')
+
+/** `/${source}/${flags}` where `value` is a `RegExp` (by captured getters at load); undefined otherwise. */
+export const regExpText = (value: unknown): string | undefined => {
+  if (typeof value !== 'object' || value === null || value === regexpProto) return undefined
+  const proto: unknown = protoOf(value)
+  if (proto === objectProto || proto === null || proto === arrayProto) return undefined
+  try {
+    return `/${textOf(regexpSource, value)}/${textOf(regexpFlags, value)}`
+  } catch {
+    return undefined
+  }
+}
