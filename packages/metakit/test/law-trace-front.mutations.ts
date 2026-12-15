@@ -60,6 +60,7 @@ export default [
         file: '../src/sqlPipeline.ts',
         find: 'request => Front.transitionTerms(request.transition),',
         replace: '() => [],',
+        all: true,
       },
     ],
     tests,

@@ -1,8 +1,4 @@
-/**
- * Tri-valued footprint apartness (`apart`, `disjoint`, `apartWithReceipt`,
- * `regionGuard`). Decides `Key`, `Region`, `Membership`, and `Order` places
- * via existing readers (`settleNode`, `Expr.specialize`, `FactSource`).
- */
+/** Tri-valued footprint apartness via existing readers (`settleNode`, `specialize`, `FactSource`). */
 import { Option, Schema, type SchemaAST } from 'effect'
 import { specialize } from './exprRead.js'
 import { refuseMixed, type Reads, type SameRoot, type Writes } from './footprint.js'
@@ -19,11 +15,10 @@ import * as Verdict from './verdict.js'
 
 /** Options for `Graph.apart` and `Graph.disjoint`. */
 export interface DisjointOptions {
-  /** Static facts (e.g. `Abstract.facts({ state, input, supplied })`). */
   readonly facts?: FactSources
 }
 
-/** Tri-valued apartness result paired with the `Receipt` of facts relied upon. */
+/** Apartness result paired with its `Receipt`. */
 export interface ApartResult {
   readonly verdict: Verdict.Verdict<never>
   readonly receipt: Receipt
@@ -348,7 +343,8 @@ const apartPlace = (writePlace: Place, readPlace: Place, facts?: FactSources): A
     const rField = hasField(readPlace, at)
     if (typeof w === 'string') {
       return wField &&
-        (Dynamic.$is('Membership')(r as Dynamic) || Dynamic.$is('Order')(r as Dynamic))
+        ((w === EVERY && Dynamic.$is('Membership')(r as Dynamic)) ||
+          Dynamic.$is('Order')(r as Dynamic))
         ? concreteTrue
         : meetsFalse
     }
