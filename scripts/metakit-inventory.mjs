@@ -107,6 +107,10 @@ const entryClasses = {
   ],
   '@doeixd/metakit/temporal': [contract, 'transition: steps walked in several orders'],
   '@doeixd/metakit/tooling': [boundary, 'the semantic index of definitions'],
+  '@doeixd/metakit/tooling/verify': [
+    boundary,
+    'bounded-timeout verification runner and semantic diff direction over the index',
+  ],
   '@doeixd/metakit/node': [formation, 'the node kinds and their keys'],
   '@doeixd/metakit/vite': [boundary, 'the build step that writes definitions for a page'],
   '@doeixd/metakit/compile': [boundary, 'a reader: a definition lowered to plain code'],

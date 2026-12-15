@@ -26,6 +26,9 @@
     "url": "https://github.com/doeixd/foldkit-plus/issues"
   },
   "sideEffects": false,
+  "bin": {
+    "metakit": "./dist/toolingCli.js"
+  },
   "exports": {
     ".": {
       "foldkit-plus:source": "./src/index.ts",
@@ -226,6 +229,11 @@
       "foldkit-plus:source": "./src/tooling.ts",
       "types": "./dist/tooling.d.ts",
       "import": "./dist/tooling.js"
+    },
+    "./tooling/verify": {
+      "foldkit-plus:source": "./src/toolingVerify.ts",
+      "types": "./dist/toolingVerify.d.ts",
+      "import": "./dist/toolingVerify.js"
     },
     "./sql": {
       "foldkit-plus:source": "./src/sql.ts",

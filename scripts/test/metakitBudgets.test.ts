@@ -465,7 +465,10 @@ const ceilings: Record<string, number> = {
   // 60,744 on 2026-12-13, plus 1%: a tuple's position is its path, read by SQL and the printer (W12 item 35, row 228).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 61,510, plus 1%.
   // 2026-12-14: memoized DAG decode / resource bounds (`c2c7d1f44`); measured 62,615, plus 2%.
-  './tooling': 63_900,
+  // 2026-12-15: W9 steps 1-2 (`toolingRelations`, `toolingContext`, `toolingObligations`, `toolingFormat`, `toolingDiff`, row 263); measured 84,264, plus 3%.
+  './tooling': 86_800,
+  // 2026-12-15: initial ceiling for `@doeixd/metakit/tooling/verify` (W9 step 2, row 263).
+  './tooling/verify': 220_000,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the

@@ -72,6 +72,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/temporal` | domain contract | transition: steps walked in several orders |
 | `@doeixd/metakit/time` | formation rule | apply: time operators |
 | `@doeixd/metakit/tooling` | boundary | the semantic index of definitions |
+| `@doeixd/metakit/tooling/verify` | boundary | bounded-timeout verification runner and semantic diff direction over the index |
 | `@doeixd/metakit/transition` | domain contract | transition |
 | `@doeixd/metakit/verdict` | formation rule | the judgement: what a reader may say of a term |
 | `@doeixd/metakit/vite` | boundary | the build step that writes definitions for a page |
@@ -2465,6 +2466,19 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `safeJsonStringify` | const |
 | `sanitizeForJson` | const |
 | `semanticDiff` | const |
+
+## `@doeixd/metakit/tooling/verify`
+
+| Export | Kind |
+| --- | --- |
+| `DiffDirectionOptions` | interface |
+| `DiffDirectionReport` | interface |
+| `EntryDirection` | interface |
+| `VerifyOptions` | interface |
+| `VerifyReport` | interface |
+| `diffDirection` | const |
+| `verify` | const |
+| `verifyById` | const |
 
 ## `@doeixd/metakit/transition`
 

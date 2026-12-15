@@ -71,6 +71,7 @@
       "@doeixd/metakit/temporal": ["./src/temporal.ts"],
       "@doeixd/metakit/time": ["./src/ops/time.ts"],
       "@doeixd/metakit/tooling": ["./src/tooling.ts"],
+      "@doeixd/metakit/tooling/verify": ["./src/toolingVerify.ts"],
       "@doeixd/metakit/transition": ["./src/transition.ts"],
       "@doeixd/metakit/verdict": ["./src/verdict.ts"],
       "@doeixd/metakit/vite": ["./src/vite.ts"]

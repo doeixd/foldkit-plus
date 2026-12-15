@@ -513,6 +513,11 @@
       "types": "./dist/metakit/tooling.d.mts",
       "import": "./dist/metakit/tooling.mjs"
     },
+    "./metakit/tooling/verify": {
+      "foldkit-plus:source": "./src/metakit/tooling/verify.ts",
+      "types": "./dist/metakit/tooling/verify.d.mts",
+      "import": "./dist/metakit/tooling/verify.mjs"
+    },
     "./metakit/sql": {
       "foldkit-plus:source": "./src/metakit/sql.ts",
       "types": "./dist/metakit/sql.d.mts",

@@ -115,6 +115,16 @@ const entries = [
       /^(?:vite|@vitejs\/|foldkit|@effect\/ui|monaco-editor)/,
     ],
   },
+  {
+    entry: './tooling/verify',
+    excludes: [
+      sql,
+      drizzle,
+      storeCheck,
+      /^node:/,
+      /^(?:vite|@vitejs\/|foldkit|@effect\/ui|monaco-editor)/,
+    ],
+  },
   { entry: './sql', excludes: [drizzle, solver, storeCheck] },
   { entry: './sql/stored', excludes: [drizzle, solver, storeCheck] },
   { entry: './prove', excludes: [sql, drizzle, storeCheck] },
@@ -190,7 +200,7 @@ it.each(entries)(
     ])
     expect([...closure].filter(path => excludes.some(pattern => pattern.test(path)))).toEqual([])
 
-    if (entry === './prove' || entry === './conformance') {
+    if (entry === './prove' || entry === './conformance' || entry === './tooling/verify') {
       const z3 = externals.filter(({ path }) => path === 'z3-solver')
       expect(z3.map(({ kind }) => kind)).toEqual(['dynamic-import'])
     }
