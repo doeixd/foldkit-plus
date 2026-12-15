@@ -14,4 +14,16 @@ export default [
     ],
     tests,
   },
+  {
+    name: "a child's change re-reads every parent's fold",
+    edits: [
+      {
+        file: '../src/keptJoinState.ts',
+        find: '    const fState = joinKey === null ? undefined : childFolds.get(joinKey)\n',
+        replace:
+          '    childFolds.forEach(each => foldOutcome(each))\n    const fState = joinKey === null ? undefined : childFolds.get(joinKey)\n',
+      },
+    ],
+    tests,
+  },
 ]

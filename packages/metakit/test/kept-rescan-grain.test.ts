@@ -7,6 +7,7 @@ import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Operation from '@doeixd/metakit/operation'
+import * as Relation from '@doeixd/metakit/relation'
 
 const Row = Schema.Struct({ id: Schema.String, group: Schema.String, n: Schema.Int })
 type Row = typeof Row.Type
@@ -67,5 +68,50 @@ describe('a rescan under a group', () => {
     expect(stepped.deltas).toEqual([
       expect.objectContaining({ _tag: 'Updated', key: 'g7', after: { key: 'g7', value: left } }),
     ])
+  })
+})
+
+describe('a rescan under a join', () => {
+  const Parent = Schema.Struct({ id: Schema.String })
+  type Parent = typeof Parent.Type
+  const Child = Schema.Struct({ id: Schema.String, parentId: Schema.String, n: Schema.Int })
+  type Child = typeof Child.Type
+  const ChildrenOf = Relation.define({
+    name: 'Child.parentId',
+    parent: Parent,
+    child: Child,
+    foreignKey: c => c.parentId,
+    parentKey: p => p.id,
+  })
+
+  it("re-folds the one parent's children a delete reached, and no other", () => {
+    const op = Kept.join<Parent, Child, Kept.KeptReduceSpec<Child, number>>(
+      ChildrenOf,
+      Kept.reduce(Child, plus, $ => $.n, implementations),
+    )
+    const parents = Array.from({ length: groups }, (_, i) => [`p${i}`, { id: `p${i}` }] as const)
+    const children: Array<Child> = Array.from({ length: groups * perGroup }, (_, i) => ({
+      id: `c${i}`,
+      parentId: `p${i % groups}`,
+      n: i,
+    }))
+    let state = Kept.initJoin(
+      op,
+      parents,
+      children.map(c => [c.id, c] as const),
+    )
+    for (let p = 0; p < groups; p++) {
+      const at = children.findIndex(c => c.parentId === `p${p}`)
+      const [gone] = children.splice(at, 1)
+      state = Kept.stepJoin(state, [], [Kept.removedDelta(gone!.id, gone!, at)]).state
+    }
+
+    calls = 0
+    const at = children.findIndex(c => c.parentId === 'p7')
+    const [gone] = children.splice(at, 1)
+    const stepped = Kept.stepJoin(state, [], [Kept.removedDelta(gone!.id, gone!, at)])
+
+    expect(calls).toBe(perGroup - 2)
+    expect(stepped.deltas.map(delta => delta.key)).toEqual(['p7'])
   })
 })
