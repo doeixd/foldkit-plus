@@ -67,9 +67,8 @@ export default [
     edits: [
       {
         file: '../src/toolingRelationsWalk.ts',
-        find: "emitReads(readsAt(ens, Root.Env), rootAsts, stateAst, true, Option.some('ensures'), facts)",
-        replace:
-          "emitReads(readsAt(ens, Root.Env), rootAsts, stateAst, false, Option.some('ensures'), facts)",
+        find: "emitNodeReads(ens, rootAsts, stateAst, true, Option.some('ensures'), facts)",
+        replace: "emitNodeReads(ens, rootAsts, stateAst, false, Option.some('ensures'), facts)",
       },
     ],
     tests,
@@ -79,8 +78,8 @@ export default [
     edits: [
       {
         file: '../src/toolingRelationsWalk.ts',
-        find: '(ruleMustSets.length > 0 && ruleMustSets.every(s => s.has(norm.display)))',
-        replace: '(ruleMustSets.length > 0 && ruleMustSets.some(s => s.has(norm.display)))',
+        find: 'ruleExactSets.every(s => s.has(norm.display))',
+        replace: 'ruleExactSets.some(s => s.has(norm.display))',
       },
     ],
     tests,
@@ -101,7 +100,7 @@ export default [
     edits: [
       {
         file: '../src/toolingRelations.ts',
-        find: 'for (const dep of reverseBfs(unknownSet, knownSet)) {',
+        find: 'for (const dep of reverseBfs(unknownFrontier, knownOrUnknown)) {',
         replace: 'for (const dep of [] as Array<DeclarationId>) {',
       },
     ],

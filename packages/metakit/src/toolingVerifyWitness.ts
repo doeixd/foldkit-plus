@@ -90,7 +90,7 @@ export const scrubFlatWitness = (
       out[key] = scrubValue(value, Option.some(sliceSchemas[segments[0]!]!))
       continue
     }
-    out[key] = sanitizeForJson(value)
+    out[key] = maskRedactedPaths(sanitizeForJson(value), segments, redactedPaths)
   }
   return out
 }

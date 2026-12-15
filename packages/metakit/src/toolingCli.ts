@@ -127,22 +127,29 @@ const executeCommand = (
           kind: 'entry',
           allowOutsideRoot,
         })
-        if (Option.isSome(evidenceDir)) {
-          yield* resolveContainedPath(evidenceDir.value, cwd, {
-            kind: 'dir',
-            allowOutsideRoot,
-          })
-        }
+        const realEvidenceDir = Option.isSome(evidenceDir)
+          ? Option.some(
+              yield* resolveContainedPath(evidenceDir.value, cwd, {
+                kind: 'dir',
+                allowOutsideRoot,
+              }),
+            )
+          : Option.none<string>()
         const entries = yield* loadDefinitionsFromModule(realEntry, exportName)
         const index = yield* Tooling.makeIndex(entries)
         const resolvedId = Option.isSome(definition)
           ? Option.some(yield* index.resolveId(definition.value))
           : Option.none<string>()
         const readinessTargets = targets.map(toReadinessTarget)
-        const report = yield* index.obligations({
+        const obligationsEffect = index.obligations({
           ...(Option.isSome(resolvedId) ? { id: resolvedId.value } : {}),
           ...(readinessTargets.length > 0 ? { targets: readinessTargets } : {}),
         })
+        const report = Option.isSome(realEvidenceDir)
+          ? yield* obligationsEffect.pipe(
+              Effect.provide(makeNodeFsEvidenceLayer(realEvidenceDir.value)),
+            )
+          : yield* obligationsEffect
         writeOut(Tooling.formatObligations(report, { json }))
         return 0 as const
       }),

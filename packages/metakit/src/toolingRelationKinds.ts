@@ -339,6 +339,50 @@ export const walkNodeEdges = (
   })
 }
 
+const isTrivialBoolLit = (node: Node.Node, expected: boolean): boolean =>
+  Node.$is('Lit')(node) && node.value === expected
+
+/**
+ * Collect display paths guaranteed to be read unconditionally before any
+ * short-circuiting call (`bool.and`, `bool.or`, `null.coalesce`), branch
+ * (`If`, `Match`), `Rows` element body, or refusable preceding operand.
+ */
+export const collectExactReadDisplays = (nodes: ReadonlyArray<Node.Node>): ReadonlySet<string> => {
+  const out = new Set<string>()
+  const visit = (node: Node.Node): void => {
+    Node.$match(node, {
+      Lit: () => {},
+      Path: p => {
+        if (p.bound === undefined) {
+          out.add(p.segments.length === 0 ? '*' : formatPath(p.segments))
+        }
+      },
+      Opaque: () => {},
+      If: ({ cond, then, otherwise }) => {
+        visit(cond)
+        if (isTrivialBoolLit(cond, true)) visit(then)
+        else if (isTrivialBoolLit(cond, false)) visit(otherwise)
+      },
+      Match: ({ on }) => {
+        visit(on)
+      },
+      Call: ({ op, args }) => {
+        const shortCircuit = !Node.isForeign(op) && SHORT_CIRCUIT_OPS.has(op.id)
+        for (let i = 0; i < args.length; i++) {
+          if (i > 0 && shortCircuit) break
+          visit(args[i]!)
+          if (!cannotRefuse(args[i]!)) break
+        }
+      },
+      Rows: rows => {
+        visit(Node.rowsSource(rows.over))
+      },
+    })
+  }
+  for (const n of nodes) visit(n)
+  return out
+}
+
 export const emitReads = (
   reads: Reads<Root>,
   rootAsts: ReadonlyMap<string, SchemaAST.AST>,
@@ -346,13 +390,16 @@ export const emitReads = (
   forceMay: boolean,
   detail: Option.Option<string>,
   facts: Map<string, DerivedFact>,
+  exactReads?: ReadonlySet<string>,
 ): void => {
   for (const place of reads.must) {
     const norm = normalizePath(segmentsOf(place), rootAsts, fallbackAst)
+    const isExact =
+      !forceMay && !norm.hasWildcard && (exactReads === undefined || exactReads.has(norm.display))
     addFact(facts, {
       relation: FactKind.ReadsPath,
       target: norm.display,
-      certainty: forceMay ? Certainty.May() : Certainty.Exact(),
+      certainty: isExact ? Certainty.Exact() : Certainty.May(),
       detail,
       path: Option.some(norm),
     })
@@ -380,6 +427,39 @@ export const emitReads = (
     },
   })
 }
+
+export const emitNodeReads = (
+  node: Node.Node,
+  rootAsts: ReadonlyMap<string, SchemaAST.AST>,
+  fallbackAst: Option.Option<SchemaAST.AST>,
+  forceMay: boolean,
+  detail: Option.Option<string>,
+  facts: Map<string, DerivedFact>,
+): void =>
+  emitReads(
+    readsAt(node, Root.Env),
+    rootAsts,
+    fallbackAst,
+    forceMay,
+    detail,
+    facts,
+    forceMay ? undefined : collectExactReadDisplays([node]),
+  )
+
+export const unconditionalTransitionNodes = (t: {
+  readonly when: { readonly node: Node.Node }
+  readonly writes: ReadonlyArray<{ readonly value: { readonly node: Node.Node } }>
+  readonly emits: ReadonlyArray<{
+    readonly when: Option.Option<Node.Node>
+    readonly fields: ReadonlyArray<readonly [string, Node.Node]>
+  }>
+}): ReadonlyArray<Node.Node> => [
+  t.when.node,
+  ...t.writes.map(w => w.value.node),
+  ...t.emits.flatMap(e =>
+    Option.isSome(e.when) ? [e.when.value] : e.fields.map(([, field]) => field),
+  ),
+]
 
 export const collectBoundRowReads = (
   term: RowTerm<any, any>,

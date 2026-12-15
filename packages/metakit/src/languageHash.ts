@@ -11,6 +11,7 @@ import { claimsPayload, operationContract } from './definitionHash.js'
 import { domains, type Digest, type Hashable, type Unhashable } from './hash.js'
 import * as Node from './node.js'
 import type { AnyOperation } from './operation.js'
+import { interfaceOfAst } from './schemaInterface.js'
 import { hashed, type Hashed } from './transitionHash.js'
 
 const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -37,10 +38,16 @@ const hashLanguageOp = (op: AnyOperation): Effect.Effect<Hashable, Failure> =>
     }
     const signature =
       descriptor.args === undefined ? null : yield* signatureDigest(descriptor, descriptor.args)
+    const result =
+      descriptor.args === undefined && descriptor.result !== undefined
+        ? yield* interfaceOfAst(descriptor.result.ast, `${Node.foreignName(descriptor)}.result`)
+        : null
     return {
       kind: 'primitive',
       nulls: descriptor.nulls,
+      returns: descriptor.returns,
       signature,
+      ...(descriptor.args === undefined ? { result } : {}),
       claims: claimsPayload(descriptor.claims),
     }
   })

@@ -82,6 +82,14 @@ const resolveNearestDirRealpath = async (
       }
     } catch (err) {
       if (!isErrCode(err, 'ENOENT')) throw err
+      try {
+        const lst = await fs.lstat(current)
+        if (lst.isSymbolicLink()) {
+          throw new Error(`refusing dangling symbolic link "${current}"`)
+        }
+      } catch (lstatErr) {
+        if (!isErrCode(lstatErr, 'ENOENT')) throw lstatErr
+      }
       const parent = path.dirname(current)
       if (parent === current) throw err
       remaining.push(path.basename(current))

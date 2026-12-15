@@ -45,13 +45,16 @@ export const normalizeRowTerm = (term: RowTerm<any, any>): Node.Node =>
 const hashTerm = (
   term: RowTerm<any, any>,
   options?: EncodeOptions,
-): Effect.Effect<Digest<'expr'>, Failure> =>
-  Effect.map(rootHashes([normalizeRowTerm(term)], options), hashes => hashes[0]!)
+): Effect.Effect<Hashable, Failure> =>
+  Effect.map(rootHashes([normalizeRowTerm(term)], options), hashes => ({
+    bound: term.binder !== undefined,
+    expr: hashes[0]!,
+  }))
 
 const hashOptionalTerm = (
   term: RowTerm<any, any> | undefined,
   options?: EncodeOptions,
-): Effect.Effect<Digest<'expr'> | null, Failure> =>
+): Effect.Effect<Hashable, Failure> =>
   term === undefined ? Effect.succeed(null) : hashTerm(term, options)
 
 const isDerived = (
@@ -68,11 +71,17 @@ const hashOpRef = (op: Node.ForeignOp): Effect.Effect<Hashable, Failure> =>
       return { kind: 'derived', opId, contract: contract.hash }
     }
     const signature = op.args === undefined ? null : yield* signatureDigest(op, op.args)
+    const result =
+      op.args === undefined && op.result !== undefined
+        ? yield* interfaceOfAst(op.result.ast, `${opId}.result`)
+        : null
     return {
       kind: 'primitive',
       opId,
       nulls: op.nulls,
+      returns: op.returns,
       signature,
+      ...(op.args === undefined ? { result } : {}),
       claims: claimsPayload(op.claims),
     }
   })

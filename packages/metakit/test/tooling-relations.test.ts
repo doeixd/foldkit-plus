@@ -369,7 +369,7 @@ describe('W9 Bout 2: H4 Certainty.Exact vs May vs Unknown soundness rules', () =
     expect(Option.isNone(fbInfo.fingerprint)).toBe(true)
   })
 
-  it('Policy: always & all-rules must reads -> Exact; single-rule reads -> May with rule detail', async () => {
+  it('Policy: always & all-rules must reads -> Exact; short-circuited & single-rule reads -> May', async () => {
     const policy = Policy.make({
       row: Account,
       principal: Principal,
@@ -379,21 +379,40 @@ describe('W9 Bout 2: H4 Certainty.Exact vs May vs Unknown soundness rules', () =
         write: Bool.and(Ord.gte(row.balance, 0), Eq.is(row.reserved, 0)),
       }),
     })
-    const Defs = Kit.refs('Pol', { policy })
-    const index = await run(Tooling.makeIndex([Tooling.Definition.policy(Defs.policy)]))
+    const noAlwaysPolicy = Policy.make({
+      row: Account,
+      principal: Principal,
+      rules: ({ row, principal }) => ({
+        read: Bool.and(Ord.gte(row.balance, 0), Eq.is(principal.role, 'reader')),
+        write: Bool.and(Ord.gte(row.balance, 0), Eq.is(row.reserved, 0)),
+      }),
+    })
+    const Defs = Kit.refs('Pol', { policy, noAlwaysPolicy })
+    const index = await run(
+      Tooling.makeIndex([
+        Tooling.Definition.policy(Defs.policy),
+        Tooling.Definition.policy(Defs.noAlwaysPolicy),
+      ]),
+    )
     const deps = await run(index.dependencies(Defs.policy))
-
     const certOf = (target: string) =>
       deps.facts.find(f => f.relation === Tooling.FactKind.ReadsPath && f.target === target)
 
-    // `row.frozen` is in `always` -> Exact
+    // `row.frozen` is in `always[0]` -> Exact
     expect(certOf('row.frozen')?.certainty._tag).toBe('Exact')
-    // `row.balance` is in both `read` and `write` must-reads -> Exact
-    expect(certOf('row.balance')?.certainty._tag).toBe('Exact')
+    // `row.balance` follows a non-trivial `always` clause that can short-circuit -> May
+    expect(certOf('row.balance')?.certainty._tag).toBe('May')
     // `row.reserved` is only in `write` -> May with detail 'rule:write'
     const reservedFact = certOf('row.reserved')
     expect(reservedFact?.certainty._tag).toBe('May')
     expect(reservedFact?.detail).toEqual(Option.some('rule:write'))
+
+    // Without a gating `always` clause, a first-operand read shared by every rule is Exact
+    const noAlwaysDeps = await run(index.dependencies(Defs.noAlwaysPolicy))
+    const noAlwaysCert = (target: string) =>
+      noAlwaysDeps.facts.find(f => f.relation === Tooling.FactKind.ReadsPath && f.target === target)
+    expect(noAlwaysCert('row.balance')?.certainty._tag).toBe('Exact')
+    expect(noAlwaysCert('row.reserved')?.certainty._tag).toBe('May')
   })
 
   it('Transition.ensures reads are May with detail "ensures", never Exact', async () => {
@@ -487,7 +506,7 @@ describe('W9 Bout 2: H4 Certainty.Exact vs May vs Unknown soundness rules', () =
       state: Account,
       transitions: { opaqueTransition },
     })
-    const untouched = Expr.in({ state: Account }, ({ state }) => Bool.not(state.frozen))
+    const untouched = Expr.in({ state: Account }, ({ state }) => Ord.gte(state.reserved, 0))
 
     const Defs = Kit.refs('Impact', {
       writer,

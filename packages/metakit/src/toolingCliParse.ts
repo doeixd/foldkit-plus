@@ -443,9 +443,8 @@ export const cliUsageText = (topic: Option.Option<string> = Option.none()): stri
       'Usage: metakit verify [definition] [--entry <path>] [--export <name>] [--target <target>...] [--timeout <ms>] [--total-timeout <ms>] [--evidence-dir <dir>] [--strict | --no-strict] [--strict-walks] [--format text|json | --json] [--allow-outside-root]',
     diff: 'Usage: metakit diff <before> <after> [--before <path> --after <path>] [--export <name>] [--no-prove] [--timeout <ms>] [--total-timeout <ms>] [--format text|json | --json] [--allow-outside-root]',
   }
-  if (Option.isSome(topic)) {
-    const specific = topics[topic.value]
-    if (specific !== undefined) return specific
+  if (Option.isSome(topic) && Object.hasOwn(topics, topic.value)) {
+    return topics[topic.value]!
   }
   return [
     header,

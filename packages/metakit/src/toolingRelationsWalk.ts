@@ -10,7 +10,6 @@ import type { KeptPipeline } from './keptMake.js'
 import type { RowTerm } from './keptMakeFolds.js'
 import { migrationParts } from './migrationHash.js'
 import * as Node from './node.js'
-import { format as formatPath } from './path.js'
 import { Root } from './place.js'
 import { isTypedRelation } from './relationHash.js'
 import type { DeclarationId, DefinitionEntry, DependencyEdge } from './toolingDefinitions.js'
@@ -20,15 +19,18 @@ import {
   Certainty,
   cmpStr,
   collectBoundRowReads,
+  collectExactReadDisplays,
   collectFoldTerms,
   collectKeptOps,
   collectPathRootAsts,
   DependencyEdgeKind,
+  emitNodeReads,
   emitReads,
   FactKind,
   normalizePath,
   resolveOpEdges,
   resolveRelationRef,
+  unconditionalTransitionNodes,
   walkNodeEdges,
   type DerivedFact,
   type NormalizedPath,
@@ -68,18 +70,18 @@ const analyzeCallLike = (
 ): void => {
   const rootAsts = collectPathRootAsts([...whereNodes, ...oblNodes, bodyNode, ...ensNodes])
   for (const n of whereNodes) {
-    emitReads(readsAt(n, Root.Env), rootAsts, Option.none(), false, Option.none(), facts)
+    emitNodeReads(n, rootAsts, Option.none(), false, Option.none(), facts)
     walkNodeEdges(n, true, tables, edges)
   }
   if (whereNodes.some(n => !isTrivialTrue(n))) guardFact(facts, 'where')
-  emitReads(readsAt(bodyNode, Root.Env), rootAsts, Option.none(), false, Option.none(), facts)
+  emitNodeReads(bodyNode, rootAsts, Option.none(), false, Option.none(), facts)
   walkNodeEdges(bodyNode, true, tables, edges)
   for (const n of oblNodes) {
-    emitReads(readsAt(n, Root.Env), rootAsts, Option.none(), true, Option.some('check'), facts)
+    emitNodeReads(n, rootAsts, Option.none(), true, Option.some('check'), facts)
     walkNodeEdges(n, false, tables, edges)
   }
   for (const n of ensNodes) {
-    emitReads(readsAt(n, Root.Env), rootAsts, Option.none(), true, Option.some('ensures'), facts)
+    emitNodeReads(n, rootAsts, Option.none(), true, Option.some('ensures'), facts)
     walkNodeEdges(n, false, tables, edges)
   }
 }
@@ -99,20 +101,22 @@ export const analyzeEntryRelations = (
   Match.valueTags(entry, {
     Expr: ({ expr }) => {
       const rootAsts = collectPathRootAsts([expr.node])
-      emitReads(readsAt(expr.node, Root.Env), rootAsts, Option.none(), false, Option.none(), facts)
+      emitNodeReads(expr.node, rootAsts, Option.none(), false, Option.none(), facts)
       walkNodeEdges(expr.node, true, tables, edges)
     },
     Transition: ({ transition, implements: implRef }) => {
       const rootAsts = collectPathRootAsts(transitionParts(transition).map(p => p.node))
       const stateAst = Option.map(transition.stateSchema, s => s.ast)
       const fp = footprintOf(transition)
-      emitReads(fp.reads, rootAsts, stateAst, false, Option.none(), facts)
-      for (const [places, cert] of [
+      const exactReads = collectExactReadDisplays(unconditionalTransitionNodes(transition))
+      emitReads(fp.reads, rootAsts, stateAst, false, Option.none(), facts, exactReads)
+      for (const [places, baseCert] of [
         [fp.writes.must, Certainty.Exact()],
         [fp.writes.may, Certainty.May()],
       ] as const) {
         for (const place of places) {
           const norm = normalizePath(segmentsOf(place), rootAsts, stateAst)
+          const cert = norm.hasWildcard ? Certainty.May() : baseCert
           pushFact(facts, FactKind.WritesPath, norm.display, cert, undefined, norm)
         }
       }
@@ -133,7 +137,7 @@ export const analyzeEntryRelations = (
       for (const write of transition.writes) walkNodeEdges(write.value.node, true, tables, edges)
       if (Option.isSome(transition.ensures)) {
         const ens = transition.ensures.value.node
-        emitReads(readsAt(ens, Root.Env), rootAsts, stateAst, true, Option.some('ensures'), facts)
+        emitNodeReads(ens, rootAsts, stateAst, true, Option.some('ensures'), facts)
         walkNodeEdges(ens, false, tables, edges)
       }
       if (Option.isSome(implRef)) {
@@ -155,12 +159,12 @@ export const analyzeEntryRelations = (
       const rootAsts = collectPathRootAsts([...reqNodes, ...ensNodes])
       const stateAst = Option.some(contract.stateSchema.ast)
       for (const n of reqNodes) {
-        emitReads(readsAt(n, Root.Env), rootAsts, stateAst, false, Option.none(), facts)
+        emitNodeReads(n, rootAsts, stateAst, false, Option.none(), facts)
         walkNodeEdges(n, true, tables, edges)
       }
       if (reqNodes.some(n => !isTrivialTrue(n))) guardFact(facts, 'requires')
       for (const n of ensNodes) {
-        emitReads(readsAt(n, Root.Env), rootAsts, stateAst, true, Option.some('ensures'), facts)
+        emitNodeReads(n, rootAsts, stateAst, true, Option.some('ensures'), facts)
         walkNodeEdges(n, false, tables, edges)
       }
       Option.match(contract.emitSchemas, {
@@ -235,35 +239,48 @@ export const analyzeEntryRelations = (
           'accepts' in arm && arm.accepts !== undefined
             ? footprintOf(arm as unknown as Parameters<typeof footprintOf>[0])
             : undefined
-        const armReads = fp !== undefined ? fp.reads : readsAt(arm.when.node, Root.Env)
+        const armExact = collectExactReadDisplays(unconditionalTransitionNodes(arm))
+        const readSets: ReadonlyArray<Reads<Root>> =
+          fp !== undefined
+            ? [fp.reads]
+            : [
+                arm.when.node,
+                ...arm.writes.map(w => w.value.node),
+                ...arm.emits.flatMap(e => [
+                  ...Option.toArray(e.when),
+                  ...e.fields.map(([, field]) => field),
+                ]),
+              ].map(n => readsAt(n, Root.Env))
         const mustR = new Set<string>()
-        for (const p of armReads.must) {
-          const norm = normalizePath(segmentsOf(p), rootAsts, stateAst)
-          mustR.add(norm.display)
-          allReadPaths.set(norm.display, norm)
+        for (const armReads of readSets) {
+          for (const p of armReads.must) {
+            const norm = normalizePath(segmentsOf(p), rootAsts, stateAst)
+            if (!norm.hasWildcard && armExact.has(norm.display)) mustR.add(norm.display)
+            allReadPaths.set(norm.display, norm)
+          }
+          Option.match(armReads.may, {
+            onNone: () => {
+              anyUnknownRead = true
+            },
+            onSome: mayP => {
+              for (const p of mayP) {
+                const norm = normalizePath(segmentsOf(p), rootAsts, stateAst)
+                allReadPaths.set(norm.display, norm)
+              }
+            },
+          })
         }
-        Option.match(armReads.may, {
-          onNone: () => {
-            anyUnknownRead = true
-          },
-          onSome: mayP => {
-            for (const p of mayP) {
-              const norm = normalizePath(segmentsOf(p), rootAsts, stateAst)
-              allReadPaths.set(norm.display, norm)
-            }
-          },
-        })
         armMustReads.push(mustR)
 
         const mustW = new Set<string>()
-        const wMust =
+        const wMust = fp !== undefined ? fp.writes.must.map(segmentsOf) : []
+        const wMay =
           fp !== undefined
-            ? fp.writes.must.map(segmentsOf)
+            ? fp.writes.may.map(segmentsOf)
             : arm.writes.map(w => ['state', ...w.target])
-        const wMay = fp !== undefined ? fp.writes.may.map(segmentsOf) : []
         for (const segs of wMust) {
           const norm = normalizePath(segs, rootAsts, stateAst)
-          mustW.add(norm.display)
+          if (!norm.hasWildcard) mustW.add(norm.display)
           allWritePaths.set(norm.display, norm)
         }
         for (const segs of wMay) {
@@ -275,7 +292,8 @@ export const analyzeEntryRelations = (
       }
 
       for (const [display, norm] of allReadPaths) {
-        const inEvery = armMustReads.length > 0 && armMustReads.every(s => s.has(display))
+        const inEvery =
+          !norm.hasWildcard && armMustReads.length > 0 && armMustReads.every(s => s.has(display))
         pushFact(
           facts,
           FactKind.ReadsPath,
@@ -289,7 +307,8 @@ export const analyzeEntryRelations = (
         pushFact(facts, FactKind.ReadsPath, '*', Certainty.Unknown({ reason: 'opaque-reads' }))
       }
       for (const [display, norm] of allWritePaths) {
-        const inEvery = armMustWrites.length > 0 && armMustWrites.every(s => s.has(display))
+        const inEvery =
+          !norm.hasWildcard && armMustWrites.length > 0 && armMustWrites.every(s => s.has(display))
         pushFact(
           facts,
           FactKind.WritesPath,
@@ -303,28 +322,14 @@ export const analyzeEntryRelations = (
     Migration: ({ migration }) => {
       const rootAsts = collectPathRootAsts(migrationParts(migration).map(p => p.node))
       const fromAst = Option.some(migration.fromSchema.ast)
-      emitReads(
-        readsAt(migration.when.node, Root.Env),
-        rootAsts,
-        fromAst,
-        false,
-        Option.none(),
-        facts,
-      )
+      emitNodeReads(migration.when.node, rootAsts, fromAst, false, Option.none(), facts)
       walkNodeEdges(migration.when.node, true, tables, edges)
       if (!isTrivialTrue(migration.when.node)) guardFact(facts, 'when')
-      emitReads(
-        readsAt(migration.transform.node, Root.Env),
-        rootAsts,
-        fromAst,
-        false,
-        Option.none(),
-        facts,
-      )
+      emitNodeReads(migration.transform.node, rootAsts, fromAst, false, Option.none(), facts)
       walkNodeEdges(migration.transform.node, true, tables, edges)
       if (Option.isSome(migration.ensures)) {
         const ens = migration.ensures.value.node
-        emitReads(readsAt(ens, Root.Env), rootAsts, fromAst, true, Option.some('ensures'), facts)
+        emitNodeReads(ens, rootAsts, fromAst, true, Option.some('ensures'), facts)
         walkNodeEdges(ens, false, tables, edges)
       }
     },
@@ -362,17 +367,24 @@ export const analyzeEntryRelations = (
       ])
       const rowAst = Option.some(policy.rowSchema.ast)
       const alwaysMust = new Set<string>()
+      let alwaysUncond = true
       for (const [, expr] of alwaysEntries) {
         const r = readsAt(expr.node, Root.Env)
-        for (const p of r.must) alwaysMust.add(formatPath(segmentsOf(p)))
-        emitReads(r, rootAsts, rowAst, false, Option.none(), facts)
-        walkNodeEdges(expr.node, true, tables, edges)
+        const exact = alwaysUncond ? collectExactReadDisplays([expr.node]) : new Set<string>()
+        for (const p of r.must) {
+          const norm = normalizePath(segmentsOf(p), rootAsts, rowAst)
+          if (!norm.hasWildcard && exact.has(norm.display)) alwaysMust.add(norm.display)
+        }
+        emitReads(r, rootAsts, rowAst, !alwaysUncond, Option.none(), facts, exact)
+        walkNodeEdges(expr.node, alwaysUncond, tables, edges)
+        if (!isTrivialTrue(expr.node)) alwaysUncond = false
       }
-      const ruleMustSets: Array<Set<string>> = []
+      const ruleExactSets: Array<ReadonlySet<string>> = []
       const ruleDetails: Array<{ readonly ruleName: string; readonly reads: Reads<Root> }> = []
       for (const [ruleName, expr] of ruleEntries) {
         const r = readsAt(expr.node, Root.Env)
-        ruleMustSets.push(new Set(r.must.map(p => formatPath(segmentsOf(p)))))
+        const exact = alwaysUncond ? collectExactReadDisplays([expr.node]) : new Set<string>()
+        ruleExactSets.push(exact)
         ruleDetails.push({ ruleName, reads: r })
         walkNodeEdges(expr.node, false, tables, edges)
       }
@@ -380,8 +392,11 @@ export const analyzeEntryRelations = (
         for (const place of reads.must) {
           const norm = normalizePath(segmentsOf(place), rootAsts, rowAst)
           const inAll =
-            alwaysMust.has(norm.display) ||
-            (ruleMustSets.length > 0 && ruleMustSets.every(s => s.has(norm.display)))
+            !norm.hasWildcard &&
+            (alwaysMust.has(norm.display) ||
+              (alwaysUncond &&
+                ruleExactSets.length > 0 &&
+                ruleExactSets.every(s => s.has(norm.display))))
           pushFact(
             facts,
             FactKind.ReadsPath,
@@ -434,7 +449,10 @@ export const analyzeEntryRelations = (
           collectFoldTerms(p.fold, terms, reduceOps)
         },
         Join: j => {
-          sourceAst = Option.some(j.relation.from.ast)
+          const rel: unknown = j.relation
+          sourceAst = isTypedRelation(rel)
+            ? Option.some(rel.from.ast)
+            : Option.some(j.relation.row.ast)
           resolveRelationRef(
             { relation: j.relation.name, slot: j.relation.slot, object: j.relation },
             true,

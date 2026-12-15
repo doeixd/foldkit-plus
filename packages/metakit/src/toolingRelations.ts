@@ -63,14 +63,10 @@ export interface DerivedRelationGraph {
 const uniqueSorted = (values: Iterable<string>): ReadonlyArray<string> =>
   [...new Set(values)].sort(cmpStr)
 
-const isPrefix = (prefix: ReadonlyArray<string>, target: ReadonlyArray<string>): boolean =>
-  prefix.length <= target.length && prefix.every((seg, i) => seg === target[i])
-
 /** Sound certainty for `WritesReadField` / `SharedRead` between two normalized path facts. */
-const dataFlowCertainty = (
+export const dataFlowCertainty = (
   writer: { readonly path: NormalizedPath; readonly certainty: Certainty },
   reader: { readonly path: NormalizedPath; readonly certainty: Certainty },
-  isWrite: boolean,
 ): Certainty => {
   if (!Certainty.$is('Exact')(writer.certainty) || !Certainty.$is('Exact')(reader.certainty)) {
     return Certainty.May()
@@ -81,10 +77,7 @@ const dataFlowCertainty = (
   if (writer.path.schemaAst.value !== reader.path.schemaAst.value) {
     return Certainty.May()
   }
-  const cleanMatch =
-    (!writer.path.hasWildcard && !reader.path.hasWildcard) ||
-    (isWrite && !writer.path.hasWildcard && isPrefix(writer.path.segments, reader.path.segments))
-  return cleanMatch ? Certainty.Exact() : Certainty.May()
+  return !writer.path.hasWildcard && !reader.path.hasWildcard ? Certainty.Exact() : Certainty.May()
 }
 
 const pushMulti = (
@@ -256,7 +249,7 @@ export const deriveRelations = (
                 refsOut.push({
                   from: otherId,
                   kind: DataFlowEdgeKind.WritesReadField,
-                  certainty: dataFlowCertainty(w, r, true),
+                  certainty: dataFlowCertainty(w, r),
                   field: Option.some(r.path.display),
                   detail: Option.some(`write:${w.path.display}`),
                 })
@@ -281,7 +274,7 @@ export const deriveRelations = (
                 refsOut.push({
                   from: otherId,
                   kind: DataFlowEdgeKind.SharedRead,
-                  certainty: dataFlowCertainty(o, r, false),
+                  certainty: dataFlowCertainty(o, r),
                   field: Option.some(r.path.display),
                   detail: Option.none(),
                 })
@@ -314,6 +307,30 @@ export const deriveRelations = (
       return reached
     }
 
+    const dataFlowReadersOf = (
+      writers: Iterable<DeclarationId>,
+      exclude: ReadonlySet<DeclarationId>,
+    ): Array<DeclarationId> => {
+      const writerPaths: Array<ReadonlyArray<string>> = []
+      for (const wId of writers) {
+        const writes = stateWritesById.get(wId)
+        if (writes !== undefined) {
+          for (const w of writes) writerPaths.push(w.path.segments)
+        }
+      }
+      if (writerPaths.length === 0) return []
+      const hit: Array<DeclarationId> = []
+      for (const id of factsById.keys()) {
+        if (exclude.has(id)) continue
+        const reads = stateReadsById.get(id)
+        if (reads === undefined || reads.length === 0) continue
+        if (writerPaths.some(wp => reads.some(r => meets(wp, r.path.segments)))) {
+          hit.push(id)
+        }
+      }
+      return hit
+    }
+
     const impact = (
       changedIds: ReadonlyArray<DeclarationId>,
       options?: ImpactOptions,
@@ -321,45 +338,61 @@ export const deriveRelations = (
       const changedSet = new Set(changedIds)
       const affectedSet = reverseBfs(changedSet, changedSet)
       const changedOrAffected = new Set([...changedSet, ...affectedSet])
+      const includeDataFlow = options?.includeDataFlow !== false
 
       const dataFlowSet = new Set<DeclarationId>()
-      if (options?.includeDataFlow !== false) {
-        const writerIds = [...changedOrAffected].filter(
-          id => (stateWritesById.get(id)?.length ?? 0) > 0,
-        )
-        for (const id of factsById.keys()) {
-          if (changedOrAffected.has(id)) continue
-          const reads = stateReadsById.get(id) ?? []
-          const hit = writerIds.some(wId =>
-            (stateWritesById.get(wId) ?? []).some(w =>
-              reads.some(r => meets(w.path.segments, r.path.segments)),
-            ),
-          )
-          if (hit) dataFlowSet.add(id)
-        }
-        for (const dep of reverseBfs(dataFlowSet, changedOrAffected)) {
-          dataFlowSet.add(dep)
+      if (includeDataFlow) {
+        const seen = new Set(changedOrAffected)
+        let frontier: ReadonlyArray<DeclarationId> = [...changedOrAffected]
+        while (frontier.length > 0) {
+          const nextFrontier: Array<DeclarationId> = []
+          const directReaders = dataFlowReadersOf(frontier, seen)
+          for (const id of directReaders) {
+            dataFlowSet.add(id)
+            seen.add(id)
+            nextFrontier.push(id)
+          }
+          for (const dep of reverseBfs(directReaders, seen)) {
+            dataFlowSet.add(dep)
+            seen.add(dep)
+            nextFrontier.push(dep)
+          }
+          frontier = nextFrontier
         }
       }
 
       const knownSet = new Set([...changedOrAffected, ...dataFlowSet])
-      const anyChangedWrites = [...changedOrAffected].some(id => hasWrites(factsById.get(id) ?? []))
+      const anyKnownWrites = [...knownSet].some(id => hasWrites(factsById.get(id) ?? []))
       const unknownSet = new Set<DeclarationId>()
       for (const [id, facts] of factsById) {
         if (knownSet.has(id)) continue
         if (
-          (anyChangedWrites && hasUnknownReads(facts)) ||
+          (anyKnownWrites && hasUnknownReads(facts)) ||
           hasUnknownDep(dependencyEdgesById.get(id) ?? [])
         ) {
           unknownSet.add(id)
         }
       }
-      for (const dep of reverseBfs(unknownSet, knownSet)) {
-        unknownSet.add(dep)
+      const knownOrUnknown = new Set([...knownSet, ...unknownSet])
+      let unknownFrontier: ReadonlyArray<DeclarationId> = [...unknownSet]
+      while (unknownFrontier.length > 0) {
+        const nextFrontier: Array<DeclarationId> = []
+        for (const dep of reverseBfs(unknownFrontier, knownOrUnknown)) {
+          unknownSet.add(dep)
+          knownOrUnknown.add(dep)
+          nextFrontier.push(dep)
+        }
+        if (includeDataFlow) {
+          for (const reader of dataFlowReadersOf(unknownFrontier, knownOrUnknown)) {
+            unknownSet.add(reader)
+            knownOrUnknown.add(reader)
+            nextFrontier.push(reader)
+          }
+        }
+        unknownFrontier = nextFrontier
       }
 
-      const excluded = new Set([...knownSet, ...unknownSet])
-      const unaffected = [...factsById.keys()].filter(id => !excluded.has(id)).sort(cmpStr)
+      const unaffected = [...factsById.keys()].filter(id => !knownOrUnknown.has(id)).sort(cmpStr)
 
       return {
         changed: uniqueSorted(changedSet),

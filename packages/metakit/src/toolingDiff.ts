@@ -162,8 +162,9 @@ export const semanticDiff = (before: Manifest, after: Manifest): ManifestDiff =>
   const matched = new Set<DeclarationId>()
   for (const [contract, names] of groupNames(afterNames)) {
     const was = beforeGroups.get(contract) ?? []
+    const wasSet = new Set(was)
     for (const name of names) {
-      if (was.includes(name)) {
+      if (wasSet.has(name)) {
         unchanged.push(name)
         matched.add(name)
       }
