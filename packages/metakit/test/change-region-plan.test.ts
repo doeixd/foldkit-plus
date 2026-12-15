@@ -1,4 +1,4 @@
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Abstract } from '../src/abstract.js'
 import * as Change from '../src/change.js'
@@ -912,6 +912,184 @@ describe('W12 Item 57 Phase 3 & 4: Identity Law 10 agreement and generalized Kee
         expect(fell).toBe(true)
         expect(val).toBe(555)
       }
+    })
+  })
+
+  describe('H1 soundness: inner keep with refusable predicate preserves order sensitivity under Transition.move', () => {
+    const RefusalRow = Schema.Struct({
+      id: Schema.Int,
+      a: Schema.Int,
+      b: Schema.Int,
+      score: Schema.Int,
+    })
+    const RefusalState = Schema.Struct({
+      items: Arr.keyed(RefusalRow, each => each.id),
+    })
+    const MoveInput = Schema.Struct({ id: Schema.Int, to: Schema.Int })
+    const $ref = Path.forSchema(RefusalState)
+    const decodeRefusalState = Schema.decodeUnknownSync(RefusalState)
+
+    const MoveRow = Transition.make({
+      state: RefusalState,
+      input: MoveInput,
+      apply: ({ state, input }) => [Transition.move(state.items, input.id, input.to)],
+    })
+
+    const stateBefore = decodeRefusalState({
+      items: [
+        { id: 5, a: 1, b: 1, score: 1 },
+        { id: 10, a: 1, b: 0, score: 10 },
+        { id: 20, a: 10, b: 2, score: Number.MAX_SAFE_INTEGER },
+      ],
+    })
+    const moveInsideInput = { id: 20, to: 0 }
+    const moveOutsideInput = { id: 5, to: 2 }
+
+    const refusableUnnarrowed = Arr.keep($ref.items, r =>
+      Bool.and(
+        Ord.gt(Num.div(r.a, r.b, { rounding: 'floor', onZero: 'refuse' }), 0),
+        Ord.gt(Num.add(r.score, 1), 0),
+      ),
+    )
+    const refusableRegion = Arr.keep($ref.items, r =>
+      Expr.when(Ord.gte(r.id, 10), {
+        then: Bool.and(
+          Ord.gt(Num.div(r.a, r.b, { rounding: 'floor', onZero: 'refuse' }), 0),
+          Ord.gt(Num.add(r.score, 1), 0),
+        ),
+        else: false,
+      }),
+    )
+
+    it('never emits Plan.Keep for un-narrowed refusable keep under Transition.move and matches fresh refusal', () => {
+      const after = Result.getOrThrow(Transition.step(MoveRow, stateBefore, moveInsideInput)).state
+      const deriveds: ReadonlyArray<
+        readonly [string, Expr.Expr<typeof RefusalState.Type, unknown>]
+      > = [
+        ['count', Arr.count(refusableUnnarrowed)],
+        ['isEmpty', Arr.isEmpty(refusableUnnarrowed)],
+        ['sum', Arr.sum(refusableUnnarrowed, r => r.score)],
+        ['any', Arr.any(refusableUnnarrowed, r => Eq.is(r.id, 999))],
+      ]
+
+      for (const [label, derived] of deriveds) {
+        const plan = Effect.runSync(Change.plan(MoveRow, derived))
+        expect(plan._tag, label).not.toBe('Keep')
+
+        const beforeRes = Expr.evalResult(derived, stateBefore)
+        const afterRes = Expr.evalResult(derived, after)
+        expect(Result.isFailure(beforeRes), `${label} before refused`).toBe(true)
+        expect(Result.isFailure(afterRes), `${label} after refused`).toBe(true)
+        if (Result.isFailure(beforeRes) && Result.isFailure(afterRes)) {
+          expect(beforeRes.failure.reason, label).toBe('ill-typed')
+          expect(afterRes.failure.reason, label).toBe('unsafe-integer')
+          let evals = 0
+          const nextVal = Change.next(plan, {
+            held: beforeRes.failure,
+            before: { state: stateBefore, input: moveInsideInput },
+            evaluate: () => {
+              evals++
+              const r = Expr.evalResult(derived, after)
+              return Result.isSuccess(r) ? r.success : r.failure
+            },
+          })
+          expect(evals, `${label} must evaluate`).toBe(1)
+          expect(nextVal, label).toEqual(afterRes.failure)
+        }
+      }
+    })
+
+    it('preserves ordered: true on region-narrowed count/sum over refusable keep, guarding moves inside the region', () => {
+      const afterInside = Result.getOrThrow(
+        Transition.step(MoveRow, stateBefore, moveInsideInput),
+      ).state
+      const afterOutside = Result.getOrThrow(
+        Transition.step(MoveRow, stateBefore, moveOutsideInput),
+      ).state
+
+      const deriveds: ReadonlyArray<
+        readonly [string, Expr.Expr<typeof RefusalState.Type, unknown>]
+      > = [
+        ['regionCount', Arr.count(refusableRegion)],
+        ['regionSum', Arr.sum(refusableRegion, r => r.score)],
+      ]
+
+      for (const [label, derived] of deriveds) {
+        const plan = Effect.runSync(Change.plan(MoveRow, derived))
+        expect(plan._tag, label).toBe('KeepWhile')
+        if (plan._tag === 'KeepWhile') {
+          expect(plan.evidence._tag, label).toBe('Region')
+        }
+
+        const beforeRes = Expr.evalResult(derived, stateBefore)
+        const insideRes = Expr.evalResult(derived, afterInside)
+        const outsideRes = Expr.evalResult(derived, afterOutside)
+        expect(Result.isFailure(beforeRes), label).toBe(true)
+        expect(Result.isFailure(insideRes), label).toBe(true)
+        expect(Result.isFailure(outsideRes), label).toBe(true)
+        if (
+          Result.isFailure(beforeRes) &&
+          Result.isFailure(insideRes) &&
+          Result.isFailure(outsideRes)
+        ) {
+          expect(beforeRes.failure.reason, label).toBe('ill-typed')
+          expect(insideRes.failure.reason, label).toBe('unsafe-integer')
+          expect(outsideRes.failure.reason, label).toBe('ill-typed')
+
+          let insideEvals = 0
+          const nextInside = Change.next(plan, {
+            held: beforeRes.failure,
+            before: { state: stateBefore, input: moveInsideInput },
+            evaluate: () => {
+              insideEvals++
+              const r = Expr.evalResult(derived, afterInside)
+              return Result.isSuccess(r) ? r.success : r.failure
+            },
+          })
+          expect(insideEvals, `${label} inside region must evaluate`).toBe(1)
+          expect(nextInside, `${label} inside region`).toEqual(insideRes.failure)
+
+          let outsideEvals = 0
+          const nextOutside = Change.next(plan, {
+            held: beforeRes.failure,
+            before: { state: stateBefore, input: moveOutsideInput },
+            evaluate: () => {
+              outsideEvals++
+              const r = Expr.evalResult(derived, afterOutside)
+              return Result.isSuccess(r) ? r.success : r.failure
+            },
+          })
+          expect(outsideEvals, `${label} outside region keeps`).toBe(0)
+          expect(nextOutside, `${label} outside region`).toEqual(outsideRes.failure)
+        }
+      }
+
+      // emitNarrowedCount preserves narrowed.ordered: every Region read of refusable count is ordered: true
+      const refusableCountRegions = [
+        ...Graph.readsOf(Arr.count(refusableRegion), RefusalState).must,
+        ...Option.getOrElse(Graph.readsOf(Arr.count(refusableRegion), RefusalState).may, () => []),
+      ].flatMap(place =>
+        place.flatMap(seg =>
+          typeof seg !== 'string' && Graph.Dynamic.$is('Region')(seg) ? [seg] : [],
+        ),
+      )
+      expect(refusableCountRegions.length).toBeGreaterThan(0)
+      expect(refusableCountRegions.every(reg => reg.ordered)).toBe(true)
+
+      // Non-refusable region-narrowed count remains order-independent (Plan.Keep under move)
+      const safeRegionCount = Arr.count(Arr.keep($ref.items, r => Ord.gte(r.id, 10)))
+      const safeCountRegions = [
+        ...Graph.readsOf(safeRegionCount, RefusalState).must,
+        ...Option.getOrElse(Graph.readsOf(safeRegionCount, RefusalState).may, () => []),
+      ].flatMap(place =>
+        place.flatMap(seg =>
+          typeof seg !== 'string' && Graph.Dynamic.$is('Region')(seg) ? [seg] : [],
+        ),
+      )
+      expect(safeCountRegions.length).toBeGreaterThan(0)
+      expect(safeCountRegions.every(reg => !reg.ordered)).toBe(true)
+      const safePlan = Effect.runSync(Change.plan(MoveRow, safeRegionCount))
+      expect(safePlan._tag).toBe('Keep')
     })
   })
 })

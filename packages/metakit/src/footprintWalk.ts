@@ -19,6 +19,7 @@ import {
 } from './keyedRegion.js'
 import * as Node from './node.js'
 import { keyDeclarationOfAst } from './ops/arrKeyed.js'
+import { cannotRefuse } from './ops/kind.js'
 import * as Path from './path.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, Root, type Place, type Segment } from './place.js'
@@ -126,15 +127,20 @@ const emitKeyReads = (lists: ReadonlyArray<ListSource>, out: (found: Found) => v
   }
 }
 
+const bodyMayRefuse = (rows: Node.Rows): boolean =>
+  Option.isSome(Node.ownerOf(rows.fold)) ||
+  Option.isSome(Node.unknownFold(rows)) ||
+  Option.exists(rows.where, w => !cannotRefuse(w)) ||
+  (rows.fold.id === 'patch' && rows.set.some(([, v]) => !cannotRefuse(v)))
+
 const emitNarrowedCount = (
   list: ListSource,
   narrowed: KeyPlace | RegionPlace,
   out: (found: Found) => void,
 ): void => {
   if (Dynamic.$is('Region')(narrowed)) {
-    const reg = Dynamic.Region({ ...narrowed, ordered: false })
-    for (const field of reg.fields) {
-      out({ place: [...list.place, reg, field], must: false })
+    for (const field of narrowed.fields) {
+      out({ place: [...list.place, narrowed, field], must: false })
     }
     return
   }
@@ -294,7 +300,8 @@ export const walkRows = (
   const region = Option.isSome(key)
     ? Option.none<RegionPlace>()
     : regionOf(rows, declared, root, keyAsts)
-  const ownOrdered = returnsRows && !orderIndependent(rows)
+  const ownOrdered =
+    (returnsRows && !orderIndependent(rows)) || (!returnsRows && bodyMayRefuse(rows))
   const elements = lists.map(list => combineElement(list.narrowed, key, region, ownOrdered))
   const scans = Option.isNone(key) && Option.isNone(region) && scansEvery.has(rows.fold.id)
   const listMust = lists.every(list => list.must)

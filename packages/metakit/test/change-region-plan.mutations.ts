@@ -72,4 +72,16 @@ export default [
     'if (keyConjuncts.length === 0 || !otherConjuncts.every(safeConjunct)) return Option.none()',
     'if (keyConjuncts.length === 0) return Option.none()',
   ),
+  mutation(
+    'walkRows drops order-sensitivity for inner refusable keep/patch (H1)',
+    '../src/footprintWalk.ts',
+    'const ownOrdered =\n    (returnsRows && !orderIndependent(rows)) || (!returnsRows && bodyMayRefuse(rows))',
+    'const ownOrdered = returnsRows && !orderIndependent(rows)',
+  ),
+  mutation(
+    'emitNarrowedCount forces ordered: false on narrowed refusable Region (H1)',
+    '../src/footprintWalk.ts',
+    'for (const field of narrowed.fields) {\n      out({ place: [...list.place, narrowed, field], must: false })\n    }',
+    'for (const field of narrowed.fields) {\n      out({ place: [...list.place, Dynamic.Region({ ...narrowed, ordered: false }), field], must: false })\n    }',
+  ),
 ]
