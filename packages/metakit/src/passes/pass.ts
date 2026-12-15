@@ -16,6 +16,8 @@ export interface SyncPass<in In, out Out, out E = never, Id extends string = str
   readonly meta: PassMeta<Id>
   readonly kind: PassKind
   readonly run: (input: In) => Result.Result<Out, E>
+  /** Facts this pass reads; included in `Target.identity` so bumping a fact invalidates cached outputs. */
+  readonly facts?: ReadonlyArray<PassMeta>
   /** Set where `lift` made the pass: what it lifts. */
   readonly lifting?: Lifting
 }
@@ -32,6 +34,8 @@ export interface EffectPass<
   readonly meta: PassMeta<Id>
   readonly kind: PassKind
   readonly run: (input: In) => Effect.Effect<Out, E, R>
+  /** Facts this pass reads; included in `Target.identity` so bumping a fact invalidates cached outputs. */
+  readonly facts?: ReadonlyArray<PassMeta>
   /** Never set on an effectful pass; here so a trace reads a stage's lifting without telling the two apart. */
   readonly lifting?: Lifting
 }
@@ -95,6 +99,7 @@ interface Spec<Id extends string> {
   readonly id: Id
   readonly version: number
   readonly kind: PassKind
+  readonly facts?: ReadonlyArray<PassMeta>
 }
 
 /** A synchronous pass. */
@@ -105,6 +110,7 @@ export const sync = <In, Out, E = never, const Id extends string = string>(
   meta: { id: spec.id, version: spec.version },
   kind: spec.kind,
   run: spec.run,
+  ...(spec.facts !== undefined ? { facts: spec.facts } : {}),
 })
 
 /** An effectful pass. */
@@ -115,6 +121,7 @@ export const effect = <In, Out, E = never, R = never, const Id extends string = 
   meta: { id: spec.id, version: spec.version },
   kind: spec.kind,
   run: spec.run,
+  ...(spec.facts !== undefined ? { facts: spec.facts } : {}),
 })
 
 /** What a lifted rewrite stands for: the pass it runs over each term, and the terms of a definition. */

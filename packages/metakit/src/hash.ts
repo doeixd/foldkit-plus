@@ -60,6 +60,10 @@ export const domains = {
   signature: makeDomain('signature', 1),
   /** A typed relation's contract: name, from and to Schema interfaces, and by/key field names. */
   relation: makeDomain('relation', 1),
+  /** A target's structured identity: capability, ending, passes, facts, runtime contracts, backend and evaluation version (`Target.identity`). */
+  target: makeDomain('target', 1),
+  /** A kept output's content hash: canonical JSON of a stored payload (`outputDigest`). */
+  output: makeDomain('output', 1),
 } as const
 
 declare const DigestKind: unique symbol
