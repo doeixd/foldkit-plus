@@ -302,8 +302,19 @@ export const makeIndex = (
         ),
       )
 
+    const requireEntry = (
+      id: DeclarationId,
+    ): Effect.Effect<DefinitionEntry, UnknownDeclarationError> => {
+      const found = rawById.get(id)
+      return found === undefined
+        ? Effect.fail(new UnknownDeclarationError({ id, detail: `unknown declaration "${id}"` }))
+        : Effect.succeed(found)
+    }
+
     return {
       list: () => Effect.succeed([...infos.values()].sort((a, b) => cmpId(a.id, b.id))),
+      entries: () => Effect.succeed([...rawById.values()].sort((a, b) => cmpId(a.id, b.id))),
+      entryById: requireEntry,
       resolveId,
       definition: ref => requireInfo(ref.address),
       definitionById: requireInfo,

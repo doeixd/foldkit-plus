@@ -365,6 +365,10 @@ export interface ExplainReport {
 
 export interface SemanticIndexService {
   readonly list: () => Effect.Effect<ReadonlyArray<DefinitionInfo>>
+  /** Raw indexed `DefinitionEntry`s in canonical id order (used by `@doeixd/metakit/tooling/verify`). */
+  readonly entries: () => Effect.Effect<ReadonlyArray<DefinitionEntry>>
+  /** Look up one raw `DefinitionEntry` by canonical `DeclarationId`. */
+  readonly entryById: (id: DeclarationId) => Effect.Effect<DefinitionEntry, UnknownDeclarationError>
   /** Resolve a canonical `AddressText` or `"Owner.name"` shorthand at CLI/manifest boundaries. */
   readonly resolveId: (
     query: string,

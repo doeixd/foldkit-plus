@@ -1,19 +1,17 @@
 /**
  * Manifest-level change direction (`Prove.diffDirection`): runs `Tooling.manifest`
  * and `Tooling.semanticDiff` over two sets of live `DefinitionEntry`s, then
- * classifies every changed entry (`Expr`, `Transition`, `Machine`, `Fn`,
- * `Migration`) with `Prove.direction` / `Prove.schemaDirection`.
+ * classifies every changed entry (`Expr`, `Transition`, `TransitionContract`,
+ * `Fn`, `Machine`, `Migration`, `Policy`, `Relation`, and unsupported kinds)
+ * with `Prove.direction` / `Prove.schemaDirection` under a clamped total budget.
  *
  * Lives in `@doeixd/metakit/prove` so `@doeixd/metakit/tooling` stays Z3-free.
  */
 import { Effect, Match, Option, Schema } from 'effect'
 import type { EncodeError } from '../artifactSchema.js'
 import { wrap } from '../build.js'
-import { canonical, type Unhashable } from '../hash.js'
-import * as Node from '../node.js'
-import { andOp } from '../ops/bool.js'
+import type { Unhashable } from '../hash.js'
 import type { ProveOptions } from '../prove.js'
-import { interfaceOfAst } from '../schemaInterface.js'
 import type {
   DeclarationId,
   DefinitionEntry,
@@ -22,13 +20,29 @@ import type {
 } from '../toolingDefinitions.js'
 import { semanticDiff, type ManifestDiff } from '../toolingDiff.js'
 import { manifest } from '../toolingManifest.js'
-import * as Verdict from '../verdict.js'
-import { ChangeDirection, direction } from './direction.js'
+import {
+  byCodeUnits,
+  diffFn,
+  diffMachine,
+  diffMigration,
+  diffPolicy,
+  diffRelation,
+  diffTransition,
+  diffTransitionContract,
+  unknownDirection,
+  unsupportedEntry,
+  type DirectionBudget,
+} from './diffDirectionKinds.js'
+import { type ChangeDirection, direction } from './direction.js'
 import { schemaDirection } from './schemaDirection.js'
-import type { SolverUnavailableError } from './solve.js'
+import { DEFAULT_TIMEOUT_MS, type SolverUnavailableError } from './solve.js'
+
+const DEFAULT_TOTAL_TIMEOUT_MS = 60_000
 
 /** Options for `Prove.diffDirection`. */
 export interface DiffDirectionOptions extends ProveOptions {
+  /** Total wall-clock budget for the entire diff run in ms (default: 60_000). */
+  readonly totalTimeoutMs?: number
   /**
    * Schemas for `Definition.expr` entries and unattached `Transition`s whose
    * `stateSchema` is `Option.none()`. Entries needing a Schema that are absent
@@ -52,263 +66,37 @@ export interface DiffDirectionReport {
   readonly directions: ReadonlyArray<EntryDirection>
 }
 
-const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
-
-const unknownDirection = (reason: string): ChangeDirection => {
-  const proof = Verdict.Unknown(reason)
-  return ChangeDirection.Unknown({ forward: proof, backward: proof, reason })
+const makeBudget = (options: DiffDirectionOptions | undefined): DirectionBudget => {
+  const totalTimeoutMs = options?.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS
+  const perCheck = Math.max(1, Math.min(options?.timeoutMs ?? DEFAULT_TIMEOUT_MS, totalTimeoutMs))
+  const deadline = Date.now() + Math.max(0, totalTimeoutMs)
+  const nextOpts = (): Option.Option<DiffDirectionOptions> => {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) return Option.none()
+    return Option.some({ ...options, timeoutMs: Math.min(perCheck, Math.max(1, remaining)) })
+  }
+  return {
+    schemas: options?.schemas,
+    direction: (shape, before, after) =>
+      Option.match(nextOpts(), {
+        onNone: () => Effect.succeed(unknownDirection('diff total timeout exhausted')),
+        onSome: opts =>
+          Schema.isSchema(shape)
+            ? direction(shape, before, after, opts)
+            : direction(shape, before, after, opts),
+      }),
+    schemaDirection: (before, after) =>
+      Option.match(nextOpts(), {
+        onNone: () => Effect.succeed(unknownDirection('diff total timeout exhausted')),
+        onSome: opts => schemaDirection(before, after, opts),
+      }),
+  }
 }
-
-const conjoinClauses = (clauses: ReadonlyArray<{ readonly node: Node.Node }>) => {
-  const node: Node.Node =
-    clauses.length === 0
-      ? Node.Lit({ value: true })
-      : clauses.map(c => c.node).reduce((acc, next) => Node.Call({ op: andOp, args: [acc, next] }))
-  return wrap<Record<string, unknown>, boolean | null>(node)
-}
-
-const sameSchemaInterface = (a: Schema.Top, b: Schema.Top): Effect.Effect<boolean> => {
-  if (a.ast === b.ast) return Effect.succeed(true)
-  return Effect.gen(function* () {
-    const aText = yield* interfaceOfAst(a.ast, 'before').pipe(
-      Effect.flatMap(iface => Effect.fromResult(canonical(iface))),
-    )
-    const bText = yield* interfaceOfAst(b.ast, 'after').pipe(
-      Effect.flatMap(iface => Effect.fromResult(canonical(iface))),
-    )
-    return aText === bText
-  }).pipe(Effect.catch(() => Effect.succeed(false)))
-}
-
-const sameOptionalSchema = (
-  a: Option.Option<Schema.Top>,
-  b: Option.Option<Schema.Top>,
-): Effect.Effect<boolean> =>
-  Option.isNone(a) && Option.isNone(b)
-    ? Effect.succeed(true)
-    : Option.isSome(a) && Option.isSome(b)
-      ? sameSchemaInterface(a.value, b.value)
-      : Effect.succeed(false)
-
-const diffTransition = (
-  id: DeclarationId,
-  before: Extract<DefinitionEntry, { readonly _tag: 'Transition' }>['transition'],
-  after: Extract<DefinitionEntry, { readonly _tag: 'Transition' }>['transition'],
-  options: DiffDirectionOptions | undefined,
-): Effect.Effect<EntryDirection, SolverUnavailableError> =>
-  Effect.gen(function* () {
-    let stateSchema: Schema.Top | undefined
-    if (Option.isSome(before.stateSchema) && Option.isSome(after.stateSchema)) {
-      const same = yield* sameSchemaInterface(before.stateSchema.value, after.stateSchema.value)
-      if (!same) {
-        return {
-          id,
-          kind: 'transition' as const,
-          direction: unknownDirection('state-schema-mismatch'),
-          details: {},
-        }
-      }
-      stateSchema = before.stateSchema.value
-    } else if (Option.isNone(before.stateSchema) && Option.isNone(after.stateSchema)) {
-      stateSchema = options?.schemas?.get(id)
-      if (stateSchema === undefined) {
-        return {
-          id,
-          kind: 'transition' as const,
-          direction: unknownDirection('no-schema'),
-          details: {},
-        }
-      }
-    } else {
-      return {
-        id,
-        kind: 'transition' as const,
-        direction: unknownDirection('state-schema-mismatch'),
-        details: {},
-      }
-    }
-
-    if (!(yield* sameOptionalSchema(before.inputSchema, after.inputSchema))) {
-      return {
-        id,
-        kind: 'transition' as const,
-        direction: unknownDirection('input-schema-mismatch'),
-        details: {},
-      }
-    }
-    if (!(yield* sameOptionalSchema(before.suppliedSchema, after.suppliedSchema))) {
-      return {
-        id,
-        kind: 'transition' as const,
-        direction: unknownDirection('supplied-schema-mismatch'),
-        details: {},
-      }
-    }
-
-    const shape: Record<string, Schema.Top> = { state: stateSchema }
-    if (Option.isSome(before.inputSchema)) shape['input'] = before.inputSchema.value
-    if (Option.isSome(before.suppliedSchema)) shape['supplied'] = before.suppliedSchema.value
-
-    const whenDir = yield* direction(
-      shape,
-      wrap<Record<string, unknown>, boolean | null>(before.when.node),
-      wrap<Record<string, unknown>, boolean | null>(after.when.node),
-      options,
-    )
-    const details: Record<string, ChangeDirection> = { when: whenDir }
-    if (Option.isSome(before.ensures) && Option.isSome(after.ensures)) {
-      details['ensures'] = yield* direction(
-        { ...shape, next: stateSchema },
-        wrap<Record<string, unknown>, boolean | null>(before.ensures.value.node),
-        wrap<Record<string, unknown>, boolean | null>(after.ensures.value.node),
-        options,
-      )
-    }
-    return { id, kind: 'transition' as const, direction: whenDir, details }
-  })
-
-const diffFn = (
-  id: DeclarationId,
-  before: Extract<DefinitionEntry, { readonly _tag: 'Fn' }>['fn'],
-  after: Extract<DefinitionEntry, { readonly _tag: 'Fn' }>['fn'],
-  options: DiffDirectionOptions | undefined,
-): Effect.Effect<EntryDirection, SolverUnavailableError> =>
-  Effect.gen(function* () {
-    const beforeKeys = Object.keys(before.params).sort(byCodeUnits)
-    const afterKeys = Object.keys(after.params).sort(byCodeUnits)
-    if (beforeKeys.length !== afterKeys.length || beforeKeys.some((k, i) => k !== afterKeys[i])) {
-      return {
-        id,
-        kind: 'fn' as const,
-        direction: unknownDirection('params-schema-mismatch'),
-        details: {},
-      }
-    }
-    for (const key of beforeKeys) {
-      if (!(yield* sameSchemaInterface(before.params[key]!, after.params[key]!))) {
-        return {
-          id,
-          kind: 'fn' as const,
-          direction: unknownDirection('params-schema-mismatch'),
-          details: {},
-        }
-      }
-    }
-    const whereDir = yield* direction(
-      before.params,
-      conjoinClauses(before.whereClauses),
-      conjoinClauses(after.whereClauses),
-      options,
-    )
-    const details: Record<string, ChangeDirection> = { where: whereDir }
-    if (before.ensuresClauses.length > 0 || after.ensuresClauses.length > 0) {
-      if (
-        Option.isSome(before.returnSchema) &&
-        Option.isSome(after.returnSchema) &&
-        (yield* sameSchemaInterface(before.returnSchema.value, after.returnSchema.value))
-      ) {
-        details['ensures'] = yield* direction(
-          { ...before.params, result: before.returnSchema.value },
-          conjoinClauses(before.ensuresClauses),
-          conjoinClauses(after.ensuresClauses),
-          options,
-        )
-      } else {
-        details['ensures'] = unknownDirection('return-schema-mismatch')
-      }
-    }
-    return { id, kind: 'fn' as const, direction: whereDir, details }
-  })
-
-const diffMachine = (
-  id: DeclarationId,
-  before: Extract<DefinitionEntry, { readonly _tag: 'Machine' }>['machine'],
-  after: Extract<DefinitionEntry, { readonly _tag: 'Machine' }>['machine'],
-  options: DiffDirectionOptions | undefined,
-): Effect.Effect<EntryDirection, SolverUnavailableError> =>
-  Effect.gen(function* () {
-    const stateDir = yield* schemaDirection(before.stateSchema, after.stateSchema, options)
-    const sameState = yield* sameSchemaInterface(before.stateSchema, after.stateSchema)
-    const details: Record<string, ChangeDirection> = { state: stateDir }
-    const sharedTags = Object.keys(before.transitions)
-      .filter(tag => Object.hasOwn(after.transitions, tag))
-      .sort(byCodeUnits)
-
-    for (const tag of sharedTags) {
-      const bArm = before.transitions[tag]!
-      const aArm = after.transitions[tag]!
-      if (
-        !sameState ||
-        !(yield* sameOptionalSchema(bArm.inputSchema, aArm.inputSchema)) ||
-        !(yield* sameOptionalSchema(bArm.suppliedSchema, aArm.suppliedSchema))
-      ) {
-        details[`arm:${tag}`] = unknownDirection('arm-schema-mismatch')
-        continue
-      }
-      const shape: Record<string, Schema.Top> = { state: before.stateSchema }
-      if (Option.isSome(bArm.inputSchema)) shape['input'] = bArm.inputSchema.value
-      if (Option.isSome(bArm.suppliedSchema)) shape['supplied'] = bArm.suppliedSchema.value
-      details[`arm:${tag}`] = yield* direction(
-        shape,
-        wrap<Record<string, unknown>, boolean | null>(bArm.when.node),
-        wrap<Record<string, unknown>, boolean | null>(aArm.when.node),
-        options,
-      )
-    }
-    return { id, kind: 'machine' as const, direction: stateDir, details }
-  })
-
-const diffMigration = (
-  id: DeclarationId,
-  before: Extract<DefinitionEntry, { readonly _tag: 'Migration' }>['migration'],
-  after: Extract<DefinitionEntry, { readonly _tag: 'Migration' }>['migration'],
-  options: DiffDirectionOptions | undefined,
-): Effect.Effect<EntryDirection, SolverUnavailableError> =>
-  Effect.gen(function* () {
-    if (!(yield* sameSchemaInterface(before.fromSchema, after.fromSchema))) {
-      return {
-        id,
-        kind: 'migration' as const,
-        direction: unknownDirection('from-schema-mismatch'),
-        details: {},
-      }
-    }
-    if (!(yield* sameOptionalSchema(before.suppliedSchema, after.suppliedSchema))) {
-      return {
-        id,
-        kind: 'migration' as const,
-        direction: unknownDirection('supplied-schema-mismatch'),
-        details: {},
-      }
-    }
-    const shape: Record<string, Schema.Top> = { from: before.fromSchema }
-    if (Option.isSome(before.suppliedSchema)) shape['supplied'] = before.suppliedSchema.value
-    const whenDir = yield* direction(
-      shape,
-      wrap<Record<string, unknown>, boolean | null>(before.when.node),
-      wrap<Record<string, unknown>, boolean | null>(after.when.node),
-      options,
-    )
-    const details: Record<string, ChangeDirection> = { when: whenDir }
-    if (Option.isSome(before.ensures) && Option.isSome(after.ensures)) {
-      if (yield* sameSchemaInterface(before.toSchema, after.toSchema)) {
-        details['ensures'] = yield* direction(
-          { ...shape, to: before.toSchema },
-          wrap<Record<string, unknown>, boolean | null>(before.ensures.value.node),
-          wrap<Record<string, unknown>, boolean | null>(after.ensures.value.node),
-          options,
-        )
-      } else {
-        details['ensures'] = unknownDirection('to-schema-mismatch')
-      }
-    }
-    return { id, kind: 'migration' as const, direction: whenDir, details }
-  })
 
 /**
  * Compare two live `DefinitionEntry` lists via `Tooling.manifest` +
  * `Tooling.semanticDiff` and compute semantic `ChangeDirection` verdicts for
- * every changed entry (`Expr`, `Transition`, `Machine`, `Fn`, `Migration`).
+ * every changed entry under a clamped `totalTimeoutMs` budget.
  */
 export const diffDirection = (
   beforeEntries: ReadonlyArray<DefinitionEntry>,
@@ -322,6 +110,7 @@ export const diffDirection = (
     const beforeManifest = yield* manifest(beforeEntries)
     const afterManifest = yield* manifest(afterEntries)
     const diff = semanticDiff(beforeManifest, afterManifest)
+    const budget = makeBudget(options)
 
     const beforeById = new Map(beforeEntries.map(e => [e.id, e]))
     const afterById = new Map(afterEntries.map(e => [e.id, e]))
@@ -336,23 +125,15 @@ export const diffDirection = (
         Expr: b =>
           Match.value(after).pipe(
             Match.tag('Expr', a => {
-              const schema = options?.schemas?.get(id)
+              const schema = budget.schemas?.get(id)
               if (schema === undefined) {
-                return Effect.succeed(
-                  Option.some<EntryDirection>({
-                    id,
-                    kind: 'expr',
-                    direction: unknownDirection('no-schema'),
-                    details: {},
-                  }),
-                )
+                return Effect.succeed(Option.some(unsupportedEntry(id, 'expr', 'no-schema')))
               }
               return Effect.map(
-                direction(
+                budget.direction(
                   schema,
                   wrap<unknown, boolean | null>(b.expr.node),
                   wrap<unknown, boolean | null>(a.expr.node),
-                  options,
                 ),
                 dir =>
                   Option.some<EntryDirection>({
@@ -368,40 +149,47 @@ export const diffDirection = (
         Transition: b =>
           Match.value(after).pipe(
             Match.tag('Transition', a =>
-              Effect.map(diffTransition(id, b.transition, a.transition, options), Option.some),
+              Effect.map(diffTransition(id, b.transition, a.transition, budget), Option.some),
             ),
             Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
           ),
-        TransitionContract: () =>
+        TransitionContract: b =>
           Match.value(after).pipe(
-            Match.tag('TransitionContract', () =>
-              Effect.succeed(
-                Option.some<EntryDirection>({
-                  id,
-                  kind: 'transition-spec',
-                  direction: unknownDirection('transition-spec-diff-unsupported'),
-                  details: {},
-                }),
-              ),
+            Match.tag('TransitionContract', a =>
+              Effect.map(diffTransitionContract(id, b.contract, a.contract, budget), Option.some),
             ),
             Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
           ),
         Fn: b =>
           Match.value(after).pipe(
-            Match.tag('Fn', a => Effect.map(diffFn(id, b.fn, a.fn, options), Option.some)),
+            Match.tag('Fn', a => Effect.map(diffFn(id, b.fn, a.fn, budget), Option.some)),
             Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
           ),
         Machine: b =>
           Match.value(after).pipe(
             Match.tag('Machine', a =>
-              Effect.map(diffMachine(id, b.machine, a.machine, options), Option.some),
+              Effect.map(diffMachine(id, b.machine, a.machine, budget), Option.some),
             ),
             Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
           ),
         Migration: b =>
           Match.value(after).pipe(
             Match.tag('Migration', a =>
-              Effect.map(diffMigration(id, b.migration, a.migration, options), Option.some),
+              Effect.map(diffMigration(id, b.migration, a.migration, budget), Option.some),
+            ),
+            Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
+          ),
+        Policy: b =>
+          Match.value(after).pipe(
+            Match.tag('Policy', a =>
+              Effect.map(diffPolicy(id, b.policy, a.policy, budget), Option.some),
+            ),
+            Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
+          ),
+        Relation: b =>
+          Match.value(after).pipe(
+            Match.tag('Relation', a =>
+              Effect.map(diffRelation(id, b.relation, a.relation, budget), Option.some),
             ),
             Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
           ),
@@ -409,40 +197,7 @@ export const diffDirection = (
           Match.value(after).pipe(
             Match.tag('Operation', () =>
               Effect.succeed(
-                Option.some<EntryDirection>({
-                  id,
-                  kind: 'operation',
-                  direction: unknownDirection('operation-diff-unsupported'),
-                  details: {},
-                }),
-              ),
-            ),
-            Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
-          ),
-        Relation: () =>
-          Match.value(after).pipe(
-            Match.tag('Relation', () =>
-              Effect.succeed(
-                Option.some<EntryDirection>({
-                  id,
-                  kind: 'relation',
-                  direction: unknownDirection('relation-diff-unsupported'),
-                  details: {},
-                }),
-              ),
-            ),
-            Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
-          ),
-        Policy: () =>
-          Match.value(after).pipe(
-            Match.tag('Policy', () =>
-              Effect.succeed(
-                Option.some<EntryDirection>({
-                  id,
-                  kind: 'policy',
-                  direction: unknownDirection('policy-diff-unsupported'),
-                  details: {},
-                }),
+                Option.some(unsupportedEntry(id, 'operation', 'operation-direction-unsupported')),
               ),
             ),
             Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
@@ -451,12 +206,7 @@ export const diffDirection = (
           Match.value(after).pipe(
             Match.tag('Kept', () =>
               Effect.succeed(
-                Option.some<EntryDirection>({
-                  id,
-                  kind: 'kept',
-                  direction: unknownDirection('kept-diff-unsupported'),
-                  details: {},
-                }),
+                Option.some(unsupportedEntry(id, 'kept', 'kept-direction-unsupported')),
               ),
             ),
             Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
@@ -465,12 +215,7 @@ export const diffDirection = (
           Match.value(after).pipe(
             Match.tag('Language', () =>
               Effect.succeed(
-                Option.some<EntryDirection>({
-                  id,
-                  kind: 'language',
-                  direction: unknownDirection('language-diff-unsupported'),
-                  details: {},
-                }),
+                Option.some(unsupportedEntry(id, 'language', 'language-direction-unsupported')),
               ),
             ),
             Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
