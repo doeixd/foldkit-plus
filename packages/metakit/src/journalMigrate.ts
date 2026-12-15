@@ -64,7 +64,10 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
       ? crossed.segment
       : yield* finish(
           yield* Result.match(
-            recording(mm.to, nextHead as never, { previous: crossed.segment.previous }),
+            recording(mm.to, nextHead as never, {
+              mode: crossed.segment.mode,
+              previous: crossed.segment.previous,
+            }),
             {
               onFailure: err => Effect.fail(err),
               onSuccess: rec => Effect.succeed(rec),

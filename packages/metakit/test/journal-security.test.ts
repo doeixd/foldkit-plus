@@ -785,7 +785,7 @@ describe('L2: Journal.open validates policy & empty segments fail cleanly', () =
     const s = Journal.stream('migrate-redacted-m1')
     const out = await runStore(
       Effect.gen(function* () {
-        yield* Journal.open(s, M1, { n: 1 })
+        yield* Journal.open(s, M1, { n: 1 }, { mode: 'client' })
         const res = yield* Journal.migrate(s, mm, {
           supplied: { secret: Redacted.make('top-secret-migrated') } as any,
         })
@@ -794,8 +794,10 @@ describe('L2: Journal.open validates policy & empty segments fail cleanly', () =
         return { res, snap }
       }),
     )
-    // Live caller receives the unredacted startV2; stored recorded.start and headState are scrubbed.
+    // Live caller receives the unredacted startV2; stored recorded.start and headState are scrubbed,
+    // and client mode is preserved across the scrubbed migration segment.
     expect(Redacted.isRedacted(out.res.startV2.token)).toBe(true)
+    expect(out.snap.segments[1]!.recorded.mode).toBe('client')
     const committed = out.snap.segments[1]!.recorded.start as { readonly token: unknown }
     expect(Redacted.isRedacted(committed.token)).toBe(false)
     expect(committed.token).toBeNull()

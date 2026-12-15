@@ -94,3 +94,34 @@ One **Medium** residual confidentiality gap (an unclosed corner of Pass 1's H3 i
 ## Verdict
 
 **Revise (0 High, 1 Medium, 1 Low)** — Close **M1** in `journalMigrate.ts` (and optionally **L1** in `journalVisibleCore.ts`) with a regression test for a migration supplying a live `Redacted` value.
+
+---
+
+## Pass 3 — Confirming Security Check (`594c7ff94`)
+
+- **M1 (live `Redacted` scrubbing in `Journal.migrate`):** Closed — `journalMigrate.ts:62-85` scrubs `nextHead` and rebuilds `scrubbedSegment` when `!Object.is(nextHead, crossed.segment.start)`.
+- **L1 (`rows:` outer-write guard in `advanceDerived`):** Closed — `journalVisibleCore.ts:195` now guards `stepKept` with `!allWritesWithin(writes, listPath)`.
+
+### New Finding Introduced in `594c7ff94`
+
+#### H1 (Regression). `Journal.migrate` drops `mode: crossed.segment.mode` when rebuilding `scrubbedSegment`, escalating `'client'` streams to `'host'` mode
+
+- **Location:** `packages/metakit/src/journalMigrate.ts:67`
+- **Root Cause:**
+  ```ts
+  recording(mm.to, nextHead as never, { previous: crossed.segment.previous })
+  ```
+  `recording(...)` defaults `mode` to `'host'` (`historyRecord.ts:84`). When a stream opened in `mode: 'client'` migrates with a live `Redacted` value (so `!Object.is(nextHead, crossed.segment.start)`), `scrubbedSegment.mode` silently flips from `'client'` to `'host'`, bypassing `isClientArm` enforcement on all subsequent `Journal.append` / `Journal.appendRaw` calls.
+- **Remediation:**
+  Pass `mode: crossed.segment.mode` in `journalMigrate.ts:67`:
+  ```ts
+  recording(mm.to, nextHead as never, {
+    mode: crossed.segment.mode,
+    previous: crossed.segment.previous,
+  })
+  ```
+  and assert `migratedSeg.recorded.mode === 'client'` in the migration security test.
+
+### Pass 3 Verdict
+
+**Revise (1 High, 0 Medium)** — Pass `mode: crossed.segment.mode` to `recording(...)` in `journalMigrate.ts:67`.
