@@ -199,6 +199,7 @@ export const roles = {
   'historyWire.ts': 'reader',
   'historyWitness.ts': 'reader',
   'hostBatch.ts': 'reader',
+  'hostJs.ts': 'reader',
   'hostLaw.ts': 'reader',
   'hostWire.ts': 'reader',
   'index.ts': 'entry',
