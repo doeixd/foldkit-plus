@@ -25,6 +25,12 @@ export interface DecodeBaseOptions<R extends Schema.Top> {
    * core-only default on untrusted wire inputs.
    */
   readonly allowlist?: AllowlistPolicy
+  /**
+   * Permit `Path` entries carrying `read: null` (produced by untyped `Path.of` / `Path.make`)
+   * even when the receiver resolves a Schema at that path. Defaults to `false`, refusing
+   * untyped reads with `ArtifactClaimError` so carried interface checks cannot be bypassed.
+   */
+  readonly allowUntypedReads?: boolean
 }
 
 export interface DecodeEnvOptions<

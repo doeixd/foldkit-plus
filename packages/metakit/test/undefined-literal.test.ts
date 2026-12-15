@@ -32,7 +32,7 @@ describe('a literal undefined', () => {
       ...wire,
       nodes: [
         { _tag: 'Lit', value },
-        { _tag: 'Path', segments: ['x'], read: null },
+        wire.nodes[1]!,
         { _tag: 'Call', op: { _tag: 'Core', id: 'null.coalesce' }, args: [0, 1] },
       ],
     })

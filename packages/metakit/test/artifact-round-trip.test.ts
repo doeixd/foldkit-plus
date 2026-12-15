@@ -64,9 +64,16 @@ const roundTrip = async <S extends Schema.Top, R extends Schema.Top>(
   result: R,
   expr: Expression<S['Type'], unknown>,
   envs: ReadonlyArray<S['Type']>,
+  allowUntypedReads?: boolean,
 ) => {
   const wire = viaJson(await run(Artifact.encodeExpr(expr)))
-  const decoded = await run(Artifact.decodeForSchema(wire, { schema, result }))
+  const decoded = await run(
+    Artifact.decodeForSchema(wire, {
+      schema,
+      result,
+      ...(allowUntypedReads === true ? { allowUntypedReads: true } : {}),
+    }),
+  )
   for (const env of envs) {
     expect(Schema.is(schema)(env)).toBe(true)
     const answer = Expr.evalResult(decoded, env)
@@ -145,6 +152,7 @@ describe('a decoded artifact evaluates as the expression it came from (Highs 7-1
         Schema.Int,
         Path.make<typeof Rows.Type, number>(['rows', String(below(3)), pick(['a', 'b'])]),
         [{ rows: Keyed.make(ByBoth, rows()) }],
+        true,
       )
       // High 11: a list write through a path with no Schema checks nothing it was not written to.
       const Groups = Schema.Struct({ groups: Schema.Array(Ids) })
@@ -155,6 +163,7 @@ describe('a decoded artifact evaluates as the expression it came from (Highs 7-1
         Schema.Unknown,
         Arr.with(Path.of<typeof Groups.Type>().groups, 0, replacement),
         [{ groups: [Keyed.empty(Ids)] }],
+        true,
       )
     }
     expect(Object.fromEntries(counted)).toEqual({
@@ -175,6 +184,7 @@ describe('a decoded artifact evaluates as the expression it came from (Highs 7-1
       Artifact.decodeForSchema(viaJson(await run(Artifact.encodeExpr(expr))), {
         schema: Groups,
         result: Schema.Unknown,
+        allowUntypedReads: true,
       }),
     )
     expect(plain(Expr.evaluate(decoded, { groups: [Keyed.empty(Ids)] }))).toEqual([
@@ -207,12 +217,22 @@ describe('a decoded artifact evaluates as the expression it came from (Highs 7-1
     const Env = Schema.Struct({ n: Schema.Int })
     const wire = viaJson(await run(Artifact.encodeExpr(Path.of<typeof Env.Type>().n)))
     const decoded = await attempt(
-      Artifact.decodeForSchema(wire, { schema: Env, result: Schema.String }),
+      Artifact.decodeForSchema(wire, {
+        schema: Env,
+        result: Schema.String,
+        allowUntypedReads: true,
+      }),
     )
     expect(Result.isFailure(decoded)).toBe(true)
     expect(
       Result.isSuccess(
-        await attempt(Artifact.decodeForSchema(wire, { schema: Env, result: Schema.Int })),
+        await attempt(
+          Artifact.decodeForSchema(wire, {
+            schema: Env,
+            result: Schema.Int,
+            allowUntypedReads: true,
+          }),
+        ),
       ),
     ).toBe(true)
   })

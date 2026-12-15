@@ -4,7 +4,9 @@ import {
   caseNarrowings,
   checkCalls,
   chooseRead,
+  codecVersionError,
   narrowedRead,
+  narrowingProjector,
   type Narrowing,
 } from './artifactClaims.js'
 import {
@@ -26,8 +28,9 @@ import type {
   DecodeSchemaOptions,
 } from './artifactDecodeOptions.js'
 import {
+  ArtifactClaimError,
   ArtifactDecodeError,
-  type ArtifactClaimError,
+  ArtifactLimitError,
   CODEC_VERSION,
   PortableArtifact,
   UnknownOperationError,
@@ -90,17 +93,19 @@ const decodeAgainstRoot = <Env, A>(
   options: DecodeBaseOptions<Schema.Top>,
 ): Effect.Effect<Expr<Env, A>, ArtifactError> =>
   Effect.gen(function* () {
-    if (
-      typeof raw === 'object' &&
-      raw !== null &&
-      'codecVersion' in raw &&
-      raw.codecVersion !== CODEC_VERSION
-    ) {
-      return yield* new ArtifactDecodeError({
-        phase: 'version',
-        path: '$.codecVersion',
-        detail: `unsupported codecVersion ${String(raw.codecVersion)}; expected ${CODEC_VERSION}`,
-      })
+    let checkVersion = false
+    try {
+      checkVersion =
+        typeof raw === 'object' &&
+        raw !== null &&
+        'codecVersion' in raw &&
+        raw.codecVersion !== CODEC_VERSION
+    } catch {
+      checkVersion = true
+    }
+    if (checkVersion) {
+      const versionErr = codecVersionError(raw)
+      if (versionErr !== undefined) return yield* versionErr
     }
     const limits = resolveLimits(options.limits)
     // An entry's fields sit three levels in (`$.nodes[i].value`): a literal's own nesting counts from there.
@@ -197,16 +202,15 @@ const decodeAgainstRoot = <Env, A>(
     // An entry is one node per set of Match cases around it (a case may narrow a read inside it)
     // and, where it is open, per set of folds it reads.
     const free = freeDistances(nodes)
+    const narrowingKey = narrowingProjector(nodes)
     const binderIds = new Map<Node.Binder, number>()
     const memo = new Map<string, Node.Node>()
-    const scopeIds = new WeakMap<ReadonlyArray<Narrowing>, number>()
-    let nextScope = 0
-    const memoKey = (index: number, { bound, narrowed }: Scope) => {
-      let scopeId = scopeIds.get(narrowed)
-      if (scopeId === undefined) scopeIds.set(narrowed, (scopeId = nextScope++))
-      return [
+    const maxVisits = Math.max(nodes.length * 16, 256)
+    let visits = 0
+    const memoKey = (index: number, { bound, narrowed }: Scope) =>
+      [
         index,
-        scopeId,
+        narrowingKey(index, narrowed),
         ...free[index]!.map(distance => {
           const fold = bound[bound.length - 1 - distance]
           if (fold === undefined) return -1
@@ -215,10 +219,14 @@ const decodeAgainstRoot = <Env, A>(
           return id
         }),
       ].join(',')
-    }
 
     const rebuild = (index: number, scope: Scope): Effect.Effect<Node.Node, ArtifactError> =>
       Effect.suspend(() => {
+        if (++visits > maxVisits) {
+          return Effect.fail(
+            new ArtifactLimitError({ kind: 'nodes', limit: maxVisits, actual: visits }),
+          )
+        }
         const key = memoKey(index, scope)
         const known = memo.get(key)
         if (known !== undefined) return Effect.succeed(known)
@@ -293,9 +301,19 @@ const decodeAgainstRoot = <Env, A>(
           Effect.gen(function* () {
             const { binder, wide, raw } = yield* resolvePath(segments, distance, scope.bound)
             const bound = binder === undefined ? {} : { bound: binder }
-            // A path written with no Schema reads none here either: an operation that reads
-            // its path's Schema (a list write's element check) answers as the sender's did.
+            // A path written with no Schema (`read: null`) is refused when the receiver resolves a
+            // Schema unless `allowUntypedReads` is set; when permitted, it reads no Schema here either.
             if (read === null) {
+              if (Option.isSome(wide) && options.allowUntypedReads !== true) {
+                return yield* claimLater(
+                  new ArtifactClaimError({
+                    fact: 'read',
+                    at: formatPath(segments),
+                    detail: `path "${formatPath(segments)}" carries a null read interface where the receiver resolves a Schema`,
+                  }),
+                  Node.Path({ segments: [...segments], ast: Option.none(), ...bound }),
+                )
+              }
               const path = Node.Path({ segments: [...segments], ast: Option.none(), ...bound })
               receiverReads.set(path, wide)
               return path
@@ -571,8 +589,8 @@ const decodeAgainstRoot = <Env, A>(
  * over a multi-slice environment `{ slice: Schema }`. Each interface and
  * `calls` the artifact carries is checked against `env` and the registry:
  * one that is not the receiver's fails with `ArtifactClaimError`. A path
- * written with no Schema (`read: null`) is decoded with none, so it evaluates
- * as the sender's did. The expression must be proven to give only values of
+ * written with `read: null` is refused when `env` resolves a Schema there
+ * unless `allowUntypedReads: true` is passed. The expression must be proven to give only values of
  * `result` (a literal is checked against it): one that is not fails with
  * `ArtifactDecodeError`, phase `type`.
  */

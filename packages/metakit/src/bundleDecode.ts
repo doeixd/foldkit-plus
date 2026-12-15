@@ -4,7 +4,9 @@ import {
   caseNarrowings,
   checkRead,
   chooseRead,
+  codecVersionError,
   narrowedRead,
+  narrowingProjector,
   type Narrowing,
 } from './artifactClaims.js'
 import {
@@ -20,7 +22,6 @@ import {
   ArtifactDecodeError,
   ArtifactClaimError,
   ArtifactLimitError,
-  CODEC_VERSION,
   UnknownOperationError,
   type ArtifactEntry,
   type PortableLiteral,
@@ -154,10 +155,11 @@ const checkReads = (
   nodes: ReadonlyArray<ArtifactEntry>,
   roots: ReadonlyArray<number>,
   root: SchemaAST.AST,
-): Effect.Effect<void, ArtifactClaimError> => {
+): Effect.Effect<void, ArtifactClaimError | ArtifactLimitError> => {
   const done = new Set<string>()
-  const scopeIds = new WeakMap<ReadonlyArray<Narrowing>, number>()
-  let nextScope = 0
+  const narrowingKey = narrowingProjector(nodes)
+  const maxVisits = Math.max(nodes.length * 16, 64)
+  let visits = 0
   const readAt = (narrowed: ReadonlyArray<Narrowing>, segments: ReadonlyArray<string>) => {
     const inCase = narrowedRead(narrowed, undefined, segments)
     const wide = resolveAstSegments(root, segments)
@@ -166,11 +168,14 @@ const checkReads = (
   const visit = (
     index: number,
     narrowed: ReadonlyArray<Narrowing>,
-  ): Effect.Effect<void, ArtifactClaimError> =>
+  ): Effect.Effect<void, ArtifactClaimError | ArtifactLimitError> =>
     Effect.suspend(() => {
-      let scope = scopeIds.get(narrowed)
-      if (scope === undefined) scopeIds.set(narrowed, (scope = nextScope++))
-      const key = `${index},${scope}`
+      if (++visits > maxVisits) {
+        return Effect.fail(
+          new ArtifactLimitError({ kind: 'nodes', limit: maxVisits, actual: visits }),
+        )
+      }
+      const key = `${index},${narrowingKey(index, narrowed)}`
       if (done.has(key)) return Effect.void
       done.add(key)
       const entry = nodes[index]!
@@ -370,18 +375,8 @@ export const decodeBundle = <Shape extends Readonly<Record<string, Schema.Top>>>
 ): Effect.Effect<PortableBundle, BundleError> =>
   Effect.gen(function* () {
     const { profile, env } = options
-    if (
-      typeof raw === 'object' &&
-      raw !== null &&
-      'codecVersion' in raw &&
-      raw.codecVersion !== CODEC_VERSION
-    ) {
-      return yield* new ArtifactDecodeError({
-        phase: 'version',
-        path: '$.codecVersion',
-        detail: `unsupported codecVersion ${String(raw.codecVersion)}; expected ${CODEC_VERSION}`,
-      })
-    }
+    const versionErr = codecVersionError(raw)
+    if (versionErr !== undefined) return yield* versionErr
     yield* boundJson(raw, profile.limits)
     const bundle = yield* decodeWire(raw, { onExcessProperty: 'error' }).pipe(
       Effect.mapError(error => wireError(String(error))),

@@ -102,8 +102,11 @@ it.each([
 it('bounds path segments independently of expression depth and node count', async () => {
   const segments = Array.from({ length: 100 }, () => 'a')
   const root = segments.reduceRight<Schema.Top>(schema => Schema.Struct({ a: schema }), Schema.Int)
-  const raw = wire({ _tag: 'Path', segments, read: null })
-  const expr = wrap(Node.Path({ segments, ast: Option.none() }))
+  const intRead = JSON.parse(
+    JSON.stringify(await Effect.runPromise(Artifact.schemaInterface(Schema.Int))),
+  )
+  const raw = wire({ _tag: 'Path', segments, read: intRead })
+  const expr = wrap(Node.Path({ segments, ast: Option.some(Schema.Int.ast) }))
   const limits = { maxNodes: 1, maxDepth: 100 }
   const decodeOptions = { schema: root, result: Schema.Int, limits }
   expect(await Effect.runPromise(Artifact.encodeExpr(expr, { limits }))).toEqual(raw)

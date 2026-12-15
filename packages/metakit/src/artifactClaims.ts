@@ -7,8 +7,15 @@
  */
 import { Effect, Option, type SchemaAST } from 'effect'
 import { callsOf } from './artifactCalls.js'
+import { childrenOf } from './artifactEntry.js'
 import { resolveAstSegments } from './artifactKinds.js'
-import { ArtifactClaimError, type PortableLiteral } from './artifactSchema.js'
+import {
+  ArtifactClaimError,
+  ArtifactDecodeError,
+  CODEC_VERSION,
+  type ArtifactEntry,
+  type PortableLiteral,
+} from './artifactSchema.js'
 import { canonical, type Hashable } from './hash.js'
 import * as Node from './node.js'
 import { interfaceOfRead } from './schemaInterface.js'
@@ -97,10 +104,113 @@ const refusedRead = (at: string, detail: string) =>
   new ArtifactClaimError({ fact: 'read', at, detail })
 
 /**
+ * Reads `raw.codecVersion` without crashing on null-prototype objects or throwing
+ * getters/coercions; returns a version `ArtifactDecodeError` when present and unsupported.
+ */
+export const codecVersionError = (raw: unknown): ArtifactDecodeError | undefined => {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  let present: boolean
+  let version: unknown
+  try {
+    present = 'codecVersion' in raw
+    if (!present) return undefined
+    version = (raw as { readonly codecVersion?: unknown }).codecVersion
+  } catch {
+    return new ArtifactDecodeError({
+      phase: 'version',
+      path: '$.codecVersion',
+      detail: `unreadable codecVersion; expected ${CODEC_VERSION}`,
+    })
+  }
+  if (version === CODEC_VERSION) return undefined
+  const shown =
+    typeof version === 'string' || typeof version === 'number' || typeof version === 'boolean'
+      ? String(version)
+      : version === null
+        ? 'null'
+        : typeof version
+  return new ArtifactDecodeError({
+    phase: 'version',
+    path: '$.codecVersion',
+    detail: `unsupported codecVersion ${shown}; expected ${CODEC_VERSION}`,
+  })
+}
+
+const isPrefixOf = (prefix: ReadonlyArray<string>, segments: ReadonlyArray<string>): boolean =>
+  prefix.length <= segments.length && prefix.every((segment, i) => segments[i] === segment)
+
+/**
+ * Builds a structural key function for the `narrowed` scope at each postorder node index,
+ * projecting away narrowings whose prefix cannot match any `Path` reachable from that node.
+ * Keeps `Match` DAG decoding linear when outer narrowings do not affect shared subgraphs.
+ */
+export const narrowingProjector = (
+  nodes: ReadonlyArray<ArtifactEntry>,
+): ((index: number, narrowed: ReadonlyArray<Narrowing>) => string) => {
+  const prefixByKey = new Map<string, number>()
+  const prefixes: Array<ReadonlyArray<string>> = []
+  for (const entry of nodes) {
+    if (entry._tag !== 'Match') continue
+    const on = nodes[entry.on]
+    if (on === undefined || on._tag !== 'Path' || on.segments.length === 0) continue
+    const prefix = on.segments.slice(0, -1)
+    const key = JSON.stringify(prefix)
+    if (!prefixByKey.has(key)) {
+      prefixByKey.set(key, prefixes.length)
+      prefixes.push(prefix)
+    }
+  }
+  if (prefixes.length === 0) return () => ''
+  const words = Math.ceil(prefixes.length / 32)
+  const reachable: Array<Uint32Array> = []
+  for (const entry of nodes) {
+    const bits = new Uint32Array(words)
+    if (entry._tag === 'Path') {
+      for (let k = 0; k < prefixes.length; k++) {
+        if (isPrefixOf(prefixes[k]!, entry.segments)) bits[k >>> 5]! |= 1 << (k & 31)
+      }
+      reachable.push(bits)
+      continue
+    }
+    for (const child of childrenOf(entry)) {
+      const childBits = reachable[child]
+      if (childBits === undefined) continue
+      for (let w = 0; w < words; w++) bits[w]! |= childBits[w]!
+    }
+    reachable.push(bits)
+  }
+  const binderIds = new Map<Node.Binder, number>()
+  const astIds = new Map<SchemaAST.AST, number>()
+  const binderId = (binder: Node.Binder | undefined): number => {
+    if (binder === undefined) return -1
+    let id = binderIds.get(binder)
+    if (id === undefined) binderIds.set(binder, (id = binderIds.size))
+    return id
+  }
+  const astId = (ast: SchemaAST.AST): number => {
+    let id = astIds.get(ast)
+    if (id === undefined) astIds.set(ast, (id = astIds.size))
+    return id
+  }
+  return (index, narrowed) => {
+    if (narrowed.length === 0) return ''
+    const bits = reachable[index]
+    if (bits === undefined) return ''
+    const parts: Array<string> = []
+    for (const { binder, prefix, member } of narrowed) {
+      const bit = prefixByKey.get(JSON.stringify(prefix))
+      if (bit === undefined || (bits[bit >>> 5]! & (1 << (bit & 31))) === 0) continue
+      parts.push(`${binderId(binder)}:${bit}:${astId(member)}`)
+    }
+    return parts.join('|')
+  }
+}
+
+/**
  * The first of `candidates`, the Schemas the receiver may read at `at`, whose
  * interface is `carried`; refuses, naming the first, where none is. A
- * carried `null`, a path written with no Schema (`Path.of`), claims nothing:
- * the first candidate is read, the receiver's own Schema there.
+ * carried `null` is refused whenever any candidate carries a Schema, so
+ * stripping `read` to `null` cannot bypass interface verification.
  */
 export const chooseRead = (
   carried: PortableLiteral,
@@ -108,7 +218,15 @@ export const chooseRead = (
   at: string,
 ): Effect.Effect<Option.Option<SchemaAST.AST>, ArtifactClaimError> =>
   Effect.gen(function* () {
-    if (carried === null) return candidates[0] ?? Option.none()
+    if (carried === null) {
+      if (candidates.some(Option.isSome)) {
+        return yield* refusedRead(
+          at,
+          `path "${at}" carries a null read interface where the receiver resolves a Schema`,
+        )
+      }
+      return Option.none()
+    }
     const claimed = yield* canonicalText(carried, at, 'the carried interface')
     let first: string | undefined
     for (const candidate of candidates) {
