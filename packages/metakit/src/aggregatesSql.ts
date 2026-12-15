@@ -42,6 +42,7 @@ import { lowerNode, lowerRefusal, type SqlDialect } from './sqlLowering.js'
 import { checkArgDomain } from './sqlOperandKinds.js'
 import { joined, unsupportedError } from './sqlPieces.js'
 import * as Front from './passes/front.js'
+import { PARAMETER_LIMIT } from './sqlRender.js'
 import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
 
 export interface AggregateSqlOptions {
@@ -133,10 +134,27 @@ export const toSql = <Row>(
       [check.success, nonFinite].filter(part => part.length > 0),
       ' OR ',
     )
-    if (refusal.length === 0) {
-      return Result.succeed({ value, refused: Option.fromUndefinedOr(outside) })
+    const checkParamLimit = (
+      built: AggregateSql,
+    ): Result.Result<AggregateSql, LowerUnsupportedError> => {
+      const total =
+        built.value.params.length +
+        Option.match(built.refused, { onNone: () => 0, onSome: r => r.params.length })
+      const limit = PARAMETER_LIMIT[dialect]
+      return total > limit
+        ? Result.fail(
+            locate(
+              unsupportedError(
+                `${dialect} binds at most ${limit} parameters in one statement, and this one binds more`,
+              ),
+            ),
+          )
+        : Result.succeed(built)
     }
-    return Result.map(Result.mapError(rendered(refusal), locate), r => {
+    if (refusal.length === 0) {
+      return checkParamLimit({ value, refused: Option.fromUndefinedOr(outside) })
+    }
+    return Result.flatMap(Result.mapError(rendered(refusal), locate), r => {
       const { settles } = reading
       // 1 where some row refuses, and, for `any` and `every`, 2 where a row decides
       // the fold, which a refused row then does not change (`quantifiedStatus`).
@@ -146,7 +164,7 @@ export const toSql = <Row>(
           : `MAX(CASE WHEN ${r.text} THEN 1 WHEN ${settles(x.success.text)} THEN 2 ELSE 0 END)`
       const statusParams = settles === undefined ? r.params : [...r.params, ...x.success.params]
       const refusedText = `COALESCE(${status}, 0) = 1`
-      return {
+      return checkParamLimit({
         value: {
           text: `(CASE WHEN ${status} = 1 THEN NULL ELSE ${value.text} END)`,
           params: postgres ? [...value.params, ...r.params] : [...statusParams, ...value.params],
@@ -156,7 +174,7 @@ export const toSql = <Row>(
           // Postgres: `value` binds every number the text names.
           params: postgres ? [] : [...statusParams, ...(outside?.params ?? [])],
         }),
-      }
+      })
     })
   }
   const around =

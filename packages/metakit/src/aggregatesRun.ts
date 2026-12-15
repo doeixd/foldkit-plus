@@ -120,17 +120,35 @@ const SAFE_TOTAL = BigInt(Number.MAX_SAFE_INTEGER)
 /** The fold a total's refusal names. */
 const foldNames = { Sum: 'sum', Count: 'count' } as const
 
+/** Validates a numeric contribution or total as `ops/folds.ts` (`numberOf` + `total`) does. */
+const checkSafeNumber = (at: string, value: unknown): number => {
+  if (typeof value !== 'number') throw Node.illTyped(at, 'a number', value)
+  if (!Number.isFinite(value)) {
+    throw new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${value}` })
+  }
+  if (Math.abs(value) > Number.MAX_SAFE_INTEGER) {
+    throw new Node.Refusal({
+      reason: 'unsafe-integer',
+      at,
+      detail: `the value ${value} is past ±(2^53−1)`,
+    })
+  }
+  return value === 0 ? 0 : value
+}
+
 /**
  * The total of `values` as the kernel's `sum` gives it: exact by integers
  * where each is a safe integer, refused `unsafe-integer` past ±(2^53−1);
  * otherwise (a value its Schema rejects, such as a fraction in an `Int`
- * field) the sum of the doubles, refused `non-finite` where it is not finite.
+ * field) the sum of the doubles, refused `non-finite` where it is not finite
+ * and `unsafe-integer` where a value or running integer sum leaves ±(2^53−1).
  */
 const exactTotal = (
   aggregate: { readonly _tag: 'Sum' | 'Count' },
   values: ReadonlyArray<number>,
 ): number => {
   const at = `Rows.${foldNames[aggregate._tag]}`
+  for (const value of values) checkSafeNumber(at, value)
   if (values.every(Number.isSafeInteger)) {
     const total = values.reduce((acc, value) => acc + BigInt(value), 0n)
     if (total > SAFE_TOTAL || total < -SAFE_TOTAL) {
@@ -142,9 +160,19 @@ const exactTotal = (
     }
     return Number(total)
   }
-  const total = values.reduce((acc, value) => acc + value, 0)
-  if (!Number.isFinite(total)) {
-    throw new Node.Refusal({ reason: 'non-finite', at, detail: 'the total is not finite' })
+  let total = 0
+  for (const value of values) {
+    total += value
+    if (!Number.isFinite(total)) {
+      throw new Node.Refusal({ reason: 'non-finite', at, detail: 'the total is not finite' })
+    }
+    if (Number.isInteger(total) && !Number.isSafeInteger(total)) {
+      throw new Node.Refusal({
+        reason: 'unsafe-integer',
+        at,
+        detail: 'the total is past ±(2^53−1)',
+      })
+    }
   }
   return total === 0 ? 0 : total
 }
@@ -153,8 +181,9 @@ const exactTotal = (
 const contributionOf = <Row, A extends number>(aggregate: Group<Row, A>, row: Row): A => {
   const value = evalNode(aggregate.contribution.node, row)
   if (Node.isRefusal(value)) throw value
-  // cast: a contribution that is not refused is a value of its own type, or null
-  return isMissing(value) ? aggregate.identity : (value as A)
+  if (isMissing(value)) return aggregate.identity
+  // cast: a non-missing, non-refused contribution is a number in `A`
+  return checkSafeNumber(`Rows.${foldNames[aggregate._tag]}`, value) as A
 }
 
 /**
