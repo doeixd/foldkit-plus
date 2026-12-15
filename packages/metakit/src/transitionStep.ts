@@ -145,10 +145,7 @@ export const stepWith = <State, Input, Emit, Supplied>(
     after: State,
   ) => void,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
-  const notices =
-    onWrite === undefined
-      ? undefined
-      : scratch<Notice<State, TransitionWrite<State, Input, unknown, Supplied>>>()
+  const notices = onWrite === undefined ? undefined : scratch<Notice<State, Input, Supplied>>()
   const result = stages(evaluate, transition, state, input, supplied, notices)
   // `onWrite` hears of a write only once the whole step has passed `Written`.
   if (onWrite !== undefined && notices !== undefined && Result.isSuccess(result))
@@ -159,46 +156,18 @@ export const stepWith = <State, Input, Emit, Supplied>(
   return result
 }
 
-type StepWrite = Pick<
-  TransitionWrite<never, never, unknown, never>,
-  'target' | 'variant' | 'holds' | 'optionHold' | 'value'
->
-
-type StepDefinition<Write extends StepWrite, Emit> = Pick<
-  Transition<never, never, Emit, never>,
-  'keeps' | 'accepts' | 'emits' | '_emit'
-> & {
-  readonly when: { readonly node: Node }
-  readonly writes: ReadonlyArray<Write>
-}
-
-/** The reference step and, for its own output refusal, the state that reached `Written`. */
-export const replayStep = (
-  evaluate: Evaluate,
-  transition: StepDefinition<StepWrite, unknown>,
-  state: unknown,
-  input: unknown,
-  supplied: unknown,
-) => {
-  let invalidOutput = Option.none<unknown>()
-  const result = stages(evaluate, transition, state, input, supplied, undefined, candidate => {
-    invalidOutput = Option.some(candidate)
-  })
-  return { result, invalidOutput }
-}
-
 /** `stepWith`'s stages: each write that changed the state is added to `notices`, where given. */
-const stages = <State, Write extends StepWrite, Emit>(
+const stages = <State, Input, Emit, Supplied>(
   evaluate: Evaluate,
-  transition: StepDefinition<Write, Emit>,
+  transition: Transition<State, Input, Emit, Supplied>,
   state: State,
-  input: unknown,
-  supplied: unknown,
-  notices: Array<Notice<State, Write>> | undefined,
-  onOutputInvalid?: (candidate: State) => void,
+  input: Input,
+  supplied: Supplied | undefined,
+  notices: Array<Notice<State, Input, Supplied>> | undefined,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
+  const given = supplied ?? ({} as Supplied)
   // The input and supplied values are read from the copies their checks make, once they are checked.
-  let env: TransitionEnv<State, unknown, unknown> = { state, input, supplied: supplied ?? {} }
+  let env: TransitionEnv<State, Input, Supplied> = { state, input, supplied: given }
   const refusals = scratch<Refusal>()
   const valueOf = (node: Node): unknown => {
     const value = evaluate(node, env)
@@ -222,7 +191,8 @@ const stages = <State, Write extends StepWrite, Emit>(
           Why.Input(),
         )
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
-        env = { ...env, input: admitted.success }
+        // cast: the copy the input's whole check made, of the input's type
+        env = { ...env, input: admitted.success as Input }
         break
       }
       case 'Supplied': {
@@ -234,7 +204,8 @@ const stages = <State, Write extends StepWrite, Emit>(
           Why.Supplied(),
         )
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
-        env = { ...env, supplied: admitted.success }
+        // cast: the copy the supplied values' whole check made, of their type
+        env = { ...env, supplied: admitted.success as Supplied }
         break
       }
       case 'State': {
@@ -301,12 +272,7 @@ const stages = <State, Write extends StepWrite, Emit>(
           transition.writes,
           state,
         )
-        if (Result.isFailure(checked)) {
-          if (onOutputInvalid !== undefined && Why.$is('Invalid')(checked.failure.why)) {
-            onOutputInvalid(nextState)
-          }
-          return Result.fail(checked.failure)
-        }
+        if (Result.isFailure(checked)) return Result.fail(checked.failure)
         // cast: the copy the checks made of the next state, which they found a value of its Schema
         nextState = checked.success as State
         break
@@ -319,8 +285,8 @@ const stages = <State, Write extends StepWrite, Emit>(
 }
 
 /** A write that changed the state, which `onWrite` hears of once the step has passed. */
-interface Notice<State, Write> {
-  readonly write: Write
+interface Notice<State, Input, Supplied> {
+  readonly write: WriteEquation<State, Input, unknown, Supplied>
   readonly before: State
   readonly after: State
 }

@@ -224,7 +224,8 @@ const ceilings: Record<string, number> = {
   // 48,569 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 49,516, plus 1%.
   // 2026-12-14: correlated body reads and nested related folds (`d18708f4d`); measured 50,169, plus 2%.
-  './fn': 51_200,
+  // 2026-12-15: W2's siblings of fixes C to E (`f5cdb7c28`: explicit-null and object guards, expansion kept unexpanded unless the body is admitted); measured 52,032, plus 1%.
+  './fn': 52_600,
   // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
   // 43,553 later that day: 45a811d37 keeps shared subterms shared, bcac8a9cc gives a lifted
   // transition its path's root Schema.

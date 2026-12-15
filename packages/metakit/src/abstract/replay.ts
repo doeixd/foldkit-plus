@@ -5,7 +5,8 @@ import { evalNode } from '../ops/eval.js'
 import { setListOf } from '../pathSchema.js'
 import { rebuiltType } from '../schemaRebuild.js'
 import type { Transition, TransitionEnv } from '../transition.js'
-import { replayStep } from '../transitionStep.js'
+import type { WrittenStage } from '../transitionShape.js'
+import { stepWith, Why } from '../transitionStep.js'
 import * as Verdict from '../verdict.js'
 import { checkOfType, type WholeCheck } from '../wholeCheck.js'
 import { collectFields, pathKey, type FieldInfo } from './fields.js'
@@ -195,19 +196,56 @@ const stepCounterexample = <S, I, Emit, Sup>(
   return false
 }
 
+/**
+ * The reference step from `env`, and the state that reached the step's own
+ * output check where that check refused it as `Invalid`. Only this step's
+ * output check is watched: a step run inside one of its values refuses
+ * before the output is checked.
+ */
+const replayStep = <S, I, Emit, Sup>(
+  state: AbstractState,
+  transition: Transition<S, I, Emit, Sup>,
+  candidate: { readonly state: unknown; readonly input: unknown; readonly supplied: unknown },
+) => {
+  // cast: the candidate was admitted by the transition's own state, input and supplied checks (`stepCounterexample`)
+  const env = candidate as TransitionEnv<S, I, Sup>
+  let invalidOutput = Option.none<unknown>()
+  const watched = Option.match(transition.keeps.written, {
+    onNone: () => transition,
+    onSome: (written): Transition<S, I, Emit, Sup> => ({
+      ...transition,
+      keeps: {
+        ...transition.keeps,
+        written: Option.some<WrittenStage>({
+          ...written,
+          check: (before, candidate, writes, given) => {
+            const checked = written.check(before, candidate, writes, given)
+            if (Result.isFailure(checked) && Why.$is('Invalid')(checked.failure.why)) {
+              invalidOutput = Option.some(candidate)
+            }
+            return checked
+          },
+        }),
+      },
+    }),
+  })
+  const result = stepWith(
+    (node, at) => evalNode(node, at, state.foreign),
+    watched,
+    env.state,
+    env.input,
+    env.supplied,
+  )
+  return { result, invalidOutput }
+}
+
 export const transitionCounterexample = <S, I, Emit, Sup>(
   state: AbstractState,
   schema: Schema.Top,
   transition: Transition<S, I, Emit, Sup>,
 ): boolean =>
   stepCounterexample(state, schema, transition, (env, check) => {
-    const { result, invalidOutput } = replayStep(
-      (node, env) => evalNode(node, env, state.foreign),
-      transition,
-      env.state,
-      env.input,
-      env.supplied,
-    )
+    const { result, invalidOutput } = replayStep(state, transition, env)
     return Result.isSuccess(result)
       ? invalid(check, result.success.state)
       : Option.exists(invalidOutput, candidate => invalid(check, candidate))
@@ -222,13 +260,7 @@ export const goalCounterexample = <S, I, Emit, Sup>(
 ): boolean =>
   stepCounterexample(state, schema, transition, env => {
     if (!assume.every(node => evalNode(node, env, state.foreign) === true)) return false
-    const { result } = replayStep(
-      (node, env) => evalNode(node, env, state.foreign),
-      transition,
-      env.state,
-      env.input,
-      env.supplied,
-    )
+    const { result } = replayStep(state, transition, env)
     return (
       Result.isSuccess(result) &&
       doesNotHold(evalNode(goal, { ...env, next: result.success.state }, state.foreign))
