@@ -57,7 +57,7 @@ const withPlacements = <T extends object>(target: T, places: ReadonlyArray<Place
   return target
 }
 
-const placementsOf = (value: unknown): ReadonlyArray<Placement> =>
+export const placementsOf = (value: unknown): ReadonlyArray<Placement> =>
   typeof value === 'object' && value !== null && PLACED_CHILDREN in value
     ? (value as { readonly [PLACED_CHILDREN]: ReadonlyArray<Placement> })[PLACED_CHILDREN]
     : []
@@ -510,7 +510,7 @@ const placementsOverlap = (left: Placement, right: Placement): boolean =>
  * `Machine.each`), unless by that child, in a disjoint state, or an authorized
  * reset/membership operation.
  */
-const oneWriter = (
+export const oneWriter = (
   arms: Readonly<Record<string, object>>,
   stateAst: SchemaAST.AST,
   declaredPlaces: ReadonlyArray<Placement> = [],

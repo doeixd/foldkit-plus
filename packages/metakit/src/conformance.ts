@@ -307,3 +307,44 @@ export {
 } from './operationChecks.js'
 
 export { valuesForSchema, type ValuesOptions, type ValuesReport } from './conformanceValues.js'
+
+export {
+  CalibrationOutcome,
+  EXPR_MUTANT_KINDS,
+  GeneratedMutant,
+  MUTANT_KINDS,
+  MutantKiller,
+  MutantLocation,
+  MutantStatus,
+  TRANSITION_MUTANT_KINDS,
+  type CalibrationEntry,
+  type CalibrationKindSummary,
+  type CalibrationReport,
+  type ExprMutantKind,
+  type InvalidMutant,
+  type Mutant,
+  type MutantBaseline,
+  type MutantEntry,
+  type MutantGenerateOptions,
+  type MutantKind,
+  type MutantKindCounts,
+  type MutantReport,
+  type MutantSet,
+  type MutantSummary,
+  type TransitionMutantKind,
+} from './mutantKinds.js'
+export { mutantsOfExpr, mutantsOfNode, type NodeMutateOptions } from './mutantExpr.js'
+export { mutantsOfTransition } from './mutantTransition.js'
+export { mutantsOfMachine } from './mutantMachine.js'
+export { proveExprEquivalent, proveTransitionEquivalent } from './mutantEquivalence.js'
+export {
+  checkExprMutants,
+  checkMachineMutants,
+  checkTransitionMutants,
+  type CheckMachineMutantsOptions,
+  type CheckTransitionMutantsOptions,
+  type MutantProveOptions,
+  type NamedHistory,
+  type TransitionCase,
+} from './mutantReport.js'
+export { calibrateLawRuns } from './mutantCalibrate.js'

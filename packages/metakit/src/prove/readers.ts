@@ -5,5 +5,10 @@
  * (`test/base-boundary.test.ts`), so it may change in any commit. A caller's
  * face is `prove.ts`, published as `Prove`.
  */
-export { refute } from './solve.js'
-export { holdsOf } from './witness.js'
+export { unionFits, writtenFits } from './fits.js'
+export { frontPipelines, fronted } from './frontPipelines.js'
+export { readName, unsupported } from './lower.js'
+export { positionSegments, shapeOf, type Shape } from './shape.js'
+export { refute, type Proof } from './solve.js'
+export { copyFits, proveTransition, recordFits, refuseUnfollowable } from './transition.js'
+export { at, holdsOf, witnessReport } from './witness.js'

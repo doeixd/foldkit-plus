@@ -220,7 +220,7 @@ const substituteRecordRule = (rule: Node.Node, given: ReadonlyMap<string, Node.N
  * the goal of the branch it takes. A check on a variant or wrapper no rule
  * states, or a record of no member, leaves the proof undecided.
  */
-const recordFits = (
+export const recordFits = (
   held: SchemaAST.AST,
   target: ReadonlyArray<string>,
   value: Node.Node,
