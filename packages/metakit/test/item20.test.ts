@@ -102,7 +102,10 @@ describe('W12 item 20: probe and core done-when clauses', () => {
       expect(receipt.applied[0].value).toBe(false)
       expect(Option.isSome(receipt.applied[0].evidence)).toBe(true)
     }
-    expect(Verdict.isFalse(Expr.judge(Ord.lt(stockPath.qty, 0), {}, { facts }))).toBe(true)
+    expect(Expr.judge(Ord.lt(stockPath.qty, 0), {}, { facts })).toMatchObject({
+      _tag: 'Unknown',
+      obligation: { value: { kind: 'unreplayed' } },
+    })
   })
 
   it('keeps the If when the bound is 0..100', () => {
@@ -505,7 +508,10 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
     const res = Expr.specialize(impossible, {}, { facts })
     expect(Node.$is('Lit')(res.expr.node)).toBe(true)
     expect(Expr.eval(res.expr, { qty: 10 })).toBe(false)
-    expect(Verdict.isFalse(Expr.judge(impossible, {}, { facts }))).toBe(true)
+    expect(Expr.judge(impossible, {}, { facts })).toMatchObject({
+      _tag: 'Unknown',
+      obligation: { value: { kind: 'unreplayed' } },
+    })
 
     // Fold body bound path `each.qty` (-50..50) must not be confused with root `qty` (1..100),
     // while an outer read of root `qty` inside the fold body still shrinks to true.

@@ -7,7 +7,13 @@ import * as Node from './node.js'
 import { andOp, notOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import { isOp } from './ops/eq.js'
-import type { FactSource, FactSources, LeftAlone, Receipt } from './ops/factSource.js'
+import {
+  Applied,
+  type FactSource,
+  type FactSources,
+  type LeftAlone,
+  type Receipt,
+} from './ops/factSource.js'
 import { Settled, settleNode } from './ops/judge.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, Root, type Place, type Segment } from './place.js'
@@ -100,7 +106,14 @@ const decideFalse = (node: Node.Node, facts?: FactSources): ApartResult => {
     if (expr.node.value === false) {
       return { verdict: Verdict.True(Option.some(evidenceFromReceipt(receipt))), receipt }
     }
-    return expr.node.value === true ? meetsFalse : unknownImprecise('non-boolean specialization')
+    if (expr.node.value !== true) return unknownImprecise('non-boolean specialization')
+    if (!receipt.applied.some(Applied.$is('Fact'))) return meetsFalse
+    const concrete = settleNode(node, {}, {})
+    if (Settled.$is('Known')(concrete)) {
+      if (concrete.value === true) return meetsFalse
+      if (concrete.value === false) return concreteTrue
+    }
+    return unknownImprecise('facts establish overlap only over their approximation')
   }
   const ob = obligationFrom(receipt.leftAlone)
   return { verdict: Verdict.Unknown(ob.detail, Option.some(ob)), receipt: emptyReceipt }

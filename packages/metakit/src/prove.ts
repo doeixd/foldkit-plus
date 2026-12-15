@@ -90,10 +90,10 @@ export interface ProveOptions<Env = any> {
 }
 
 /**
- * Prove that every value `schema` accepts satisfies `goal`: that it is true,
- * not null and not refused. Runs Tier 3 first; asks Z3 where it is
- * undecided, and for a witness where it refutes the goal. A refutation
- * Tier 3 decided stands without the solver.
+ * Prove that `goal` evaluates to `true` for every value `schema` accepts.
+ * Tier 3 runs first. When it is undecided or refutes the goal, Z3 tries to
+ * settle the proof. A refutation requires a witness that fails the goal in
+ * the reference evaluator.
  */
 export const invariant = <S extends Schema.Top>(
   schema: S,
@@ -132,14 +132,11 @@ export const invariant = <S extends Schema.Top>(
   })
 
 /**
- * Prove that `transition` leaves every state `stateSchema` accepts, under an
- * input its input Schema accepts and a guard that holds, a state the Schema
- * still accepts. Runs Tier 3 first. Where it proves the step and there is no
- * `ensures`, the proof stands; where it cannot show a fact of the Schema (a
- * check it cannot read, a union member, a finite number), the answer is its
- * `Unknown`, which the solver could not improve on; where it refutes the
- * step, the solver is asked only for a witness, and the refutation stands
- * without one.
+ * Prove that `transition` preserves `stateSchema` whenever its guard holds
+ * on an admitted state and input. Tier 3 can finish the proof when there is
+ * no `ensures`, or return `Unknown` for a Schema check the solver cannot read.
+ * When Tier 3 refutes the step, Z3 searches for a witness that can be replayed
+ * through the reference evaluator.
  */
 export const transition = <S extends Schema.Top, I, Emit, Supplied>(
   stateSchema: S,

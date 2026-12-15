@@ -463,11 +463,7 @@ describe('declared sets: prover shape, theorems, literal fits, and replaying wit
         Transition.set(state.a, ['not-a-tag'] as unknown as ReadonlyArray<Tag>),
       ],
     })
-    // Replay cannot build an admitted pre-state containing the declared sets.
-    expect(Abstract.checkTransition(SetState, BadLiteral)).toMatchObject({
-      _tag: 'Unknown',
-      obligation: { value: { kind: 'unreplayed' } },
-    })
+    expect(Verdict.isFalse(Abstract.checkTransition(SetState, BadLiteral))).toBe(true)
     expect(
       Verdict.isFalse(
         await Effect.runPromise(Prove.transition(SetState, BadLiteral, { timeoutMs: 20_000 })),

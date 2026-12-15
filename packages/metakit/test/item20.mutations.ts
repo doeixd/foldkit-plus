@@ -185,11 +185,8 @@ export default [
     edits: [
       {
         file: '../src/ops/judge.ts',
-        find: `      Known: ({ value }) =>
-        value === true && tracker.used
-          ? Verdict.True<Node.Refusal>(tracker.evidence)
-          : knownVerdict(value),`,
-        replace: `      Known: ({ value }) => knownVerdict(value),`,
+        find: '        if (value === true) return Verdict.True<Node.Refusal>(tracker.evidence)',
+        replace: '        if (value === true) return knownVerdict(value)',
       },
     ],
     tests,

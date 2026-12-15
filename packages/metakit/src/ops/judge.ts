@@ -540,10 +540,15 @@ export const judgeNode = (
   return Settled.$match(
     settleWithTracker(node, partialEnv, foreign, rewritePolicy, facts, tracker),
     {
-      Known: ({ value }) =>
-        value === true && tracker.used
-          ? Verdict.True<Node.Refusal>(tracker.evidence)
-          : knownVerdict(value),
+      Known: ({ value }) => {
+        if (!tracker.used) return knownVerdict(value)
+        if (value === true) return Verdict.True<Node.Refusal>(tracker.evidence)
+        const concrete = settleNode(node, partialEnv, foreign, rewritePolicy)
+        if (Settled.$is('Known')(concrete)) return knownVerdict(concrete.value)
+        const detail =
+          'facts refute the expression over their approximation without a concrete counterexample'
+        return Verdict.Unknown(detail, Option.some({ kind: 'unreplayed', detail }))
+      },
       Open: ({ verdict }) => verdict,
     },
   )

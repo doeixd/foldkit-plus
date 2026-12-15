@@ -8,8 +8,8 @@ export default [
     edits: [
       {
         file,
-        find: '    if (replay()) return verdict',
-        replace: '    return verdict',
+        find: '  if (!Verdict.isFalse(verdict) || replay()) return verdict',
+        replace: '  return verdict',
       },
     ],
     tests,
@@ -19,15 +19,20 @@ export default [
     edits: [
       {
         file,
-        find: '    stepWith(\n      (node, env) => evalNode(node, env, state.foreign),\n      checked,',
+        find: ': Option.exists(invalidOutput, candidate => invalid(check, candidate))',
         replace:
-          '    const result = stepWith(\n      (node, env) => evalNode(node, env, state.foreign),\n      checked,',
+          ": result.failure.why._tag === 'Guard' || Option.exists(invalidOutput, candidate => invalid(check, candidate))",
       },
+    ],
+    tests,
+  },
+  {
+    name: 'accept a nested Invalid as an output refusal',
+    edits: [
       {
         file,
-        find: '    return invalidOutput',
-        replace:
-          "    return invalidOutput || (Result.isFailure(result) && Why.$is('Guard')(result.failure.why))",
+        find: ': Option.exists(invalidOutput, candidate => invalid(check, candidate))',
+        replace: ": result.failure.why._tag === 'Invalid'",
       },
     ],
     tests,
@@ -37,8 +42,37 @@ export default [
     edits: [
       {
         file,
-        find: 'value => admitted(value) && evalNode(goal, value, state.foreign) === false',
-        replace: 'value => evalNode(goal, value, state.foreign) === false',
+        find: 'value => Result.isSuccess(check(value)) && doesNotHold(evalNode(goal, value, state.foreign))',
+        replace: 'value => doesNotHold(evalNode(goal, value, state.foreign))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'replay without admitting the state under the rebuilt bound Schema',
+    edits: [{ file, find: '      admits(boundCheck, value) &&', replace: '' }],
+    tests,
+  },
+  {
+    name: 'trust the supplied filter instead of rebuilding the queried Schema',
+    edits: [
+      { file, find: 'const type = rebuiltType(schema.ast)', replace: 'const type = schema.ast' },
+    ],
+    tests,
+  },
+  {
+    name: 'skip preservation checks on committed states',
+    edits: [{ file, find: '? invalid(check, result.success.state)', replace: '? false' }],
+    tests,
+  },
+  {
+    name: 'hide programming errors during replay',
+    edits: [
+      {
+        file,
+        find: '  if (!Verdict.isFalse(verdict) || replay()) return verdict',
+        replace:
+          '  if (!Verdict.isFalse(verdict)) return verdict\n  try { if (replay()) return verdict } catch {}',
       },
     ],
     tests,
@@ -48,8 +82,8 @@ export default [
     edits: [
       {
         file,
-        find: '      Result.isSuccess(result) &&\n      evalNode(goal,',
-        replace: '      Result.isFailure(result) ||\n      evalNode(goal,',
+        find: '      Result.isSuccess(result) &&\n      doesNotHold(',
+        replace: '      Result.isFailure(result) ||\n      doesNotHold(',
       },
     ],
     tests,
@@ -77,6 +111,28 @@ export default [
     tests,
   },
   {
+    name: 'require exactly false for a goal to fail',
+    edits: [
+      {
+        file,
+        find: "value !== true && !(Node.isRefusal(value) && value.reason === 'unsupported')",
+        replace: 'value === false',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'refute with a missing implementation',
+    edits: [
+      {
+        file,
+        find: "value !== true && !(Node.isRefusal(value) && value.reason === 'unsupported')",
+        replace: 'value !== true',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'give up without searching a small integer interval',
     edits: [
       {
@@ -92,21 +148,95 @@ export default [
     edits: [
       {
         file,
-        find: 'choices.push(Option.none(), ...values.slice(0, limit - 1).map(Option.some))',
-        replace: 'choices.push(Option.none())',
+        find: 'choices.push(...(forms.none ? values.map(Option.some) : values))',
+        replace: 'if (!forms.none) choices.push(...values)',
       },
     ],
     tests,
   },
   {
     name: 'omit None candidates',
+    edits: [{ file, find: '    if (forms.none) choices.push(Option.none())', replace: '' }],
+    tests,
+  },
+  {
+    name: 'omit absence where the inner type supplies no samples',
     edits: [
       {
         file,
-        find: 'choices.push(Option.none(), ...values.slice(0, limit - 1).map(Option.some))',
-        replace: 'choices.push(...values.slice(0, limit - 1).map(Option.some))',
+        find: '    const values = samples(state, field, fields, key, present).slice(0, limit - choices.length)',
+        replace:
+          '    const values = samples(state, field, fields, key, present).slice(0, limit - choices.length)\n    if (values.length === 0) return []',
       },
     ],
+    tests,
+  },
+  {
+    name: 'ignore pinned booleans when sampling',
+    edits: [
+      { file, find: '  if (state.eqFacts.has(key)) return [state.eqFacts.get(key)]', replace: '' },
+    ],
+    tests,
+  },
+  {
+    name: 'ignore a text equality when sampling',
+    edits: [
+      {
+        file,
+        find: "return state.eqFacts.has(key) ? [state.eqFacts.get(key), '', 'a'] : ['', 'a']",
+        replace: "return ['', 'a']",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'omit the nonempty text sample',
+    edits: [{ file, find: ": ['', 'a']", replace: ": ['']" }],
+    tests,
+  },
+  {
+    name: 'omit empty list candidates',
+    edits: [
+      {
+        file,
+        find: '    if (SchemaAST.isArrays(member) && member.elements.length === 0) return [[]]',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'omit empty set candidates',
+    edits: [
+      { file, find: '    if (Option.isSome(setListOf(member))) return [new Set()]', replace: '' },
+    ],
+    tests,
+  },
+  {
+    name: 'sample only the first member of a record union',
+    edits: [
+      {
+        file,
+        find: '  const groups = present.map(',
+        replace: '  const groups = present.slice(0, 1).map(',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'keep excluded literals in the sample',
+    edits: [
+      {
+        file,
+        find: 'Option.orElse(literalsLeft(state, key), () => field.literals)',
+        replace: 'field.literals',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'keep absent candidates for a path known to have a value',
+    edits: [{ file, find: '  if (isNull !== false) {', replace: '  {' }],
     tests,
   },
 ]

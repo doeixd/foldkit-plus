@@ -234,12 +234,11 @@ const dayUnsupported =
 // 2026-12-06 (prover soundness pass H12): visibly dropping unsupported `when` assumptions raises `unsupported` 67 -> 68.
 // 2026-12-15 (abstract goals soundness M1): dropping non-Kind unread checks into `state.dropped` raises `unsupported` 68 -> 74 and `opaque` 0 -> 10.
 // 2026-12-15 (prove core soundness H5): `assumeEvaluated` dropping refusal-capable `time.addMonths` / `arr.append` writes raises `unsupported` 74 -> 82.
-// #786: replay has no candidates for the list fields, leaving 34 refutations unreplayed.
 const dayCheckerDeclines: Ceilings = {
   unsupported: [82, dayUnsupported],
   refused: [3, refused],
   opaque: [10, opaque],
-  unreplayed: [34, 'the checker cannot build replay candidates for the list fields'],
+  unreplayed: [12, 'the bounded sample finds no admitted step that breaks the state Schema'],
 }
 const dayProverDeclines: Ceilings = {
   // Lowered 18 -> 15 on 2026-12-06 (expr core review H5: `arr.include`/`exclude` and `time.*` refuse before null, matching the prover).
@@ -297,7 +296,6 @@ const replaceTransitions = generateVariantTransitions(replaceSeed, replaceCount,
  * witnessed 6 more broken steps for the checker (73 to 79, now 42, 32 and 5
  * by kind) and 2 for the prover (2 to 4).
  */
-// #786: replay cannot build candidates for the record union, leaving 11 refutations unreplayed.
 const replaceCheckerDeclines: Ceilings = {
   unsupported: [
     42,
@@ -308,7 +306,6 @@ const replaceCheckerDeclines: Ceilings = {
     'a branch or an arm of the variant written whole may not fit, if it is taken, or a value it cannot show is one the field takes',
   ],
   refused: [5, refused],
-  unreplayed: [11, 'the checker cannot build replay candidates for the record union'],
 }
 // 2026-12-06 (prover soundness pass H11): refusing witness-free Tier 3 `False` turns an
 // unreplayable multi-schema variant refutation (#133) into `unreplayed` (0 -> 1).

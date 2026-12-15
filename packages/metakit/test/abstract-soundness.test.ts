@@ -195,15 +195,13 @@ describe('a transition', () => {
     const maybe = Path.make<Env, number>(['input', 'maybe'])
     const wide = Path.make<Env, 'a' | 'b'>(['input', 'wide'])
 
-    // The bound violation under NullOr is definite, but replay has no candidates for the String fields.
-    expect(writing(({ state }) => [Transition.set(state.n, -5)])).toBe('Unknown')
+    expect(writing(({ state }) => [Transition.set(state.n, -5)])).toBe('False')
     expect(writing(({ state }) => [Transition.set(state.n, null)])).toBe('True')
     expect(writing(({ state }) => [Transition.set(state.n, state.m)])).toBe('True')
     expect(writing(({ state }) => [Transition.set(state.n, maybe)])).toBe('Unknown')
     // Being an integer.
     expect(writing(({ state }) => [Transition.set(state.m, Num.mul(state.m, 0.5))])).toBe('Unknown')
-    // The same String fields prevent replay of the noninteger write.
-    expect(writing(({ state }) => [Transition.set(state.m, 0.5)])).toBe('Unknown')
+    expect(writing(({ state }) => [Transition.set(state.m, 0.5)])).toBe('False')
     // Not being null.
     expect(writing(({ state }) => [Transition.set(state.k, maybe)])).toBe('Unknown')
     expect(writing(({ state }) => [Transition.set(state.k, state.m)])).toBe('True')

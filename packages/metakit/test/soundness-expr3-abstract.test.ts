@@ -103,7 +103,15 @@ describe('third expression soundness pass H7: AbstractState.hasValue on Rows(cou
       }),
     )
     const isNone = Opt.isNone(countList)
-    expect(Verdict.isFalse(Expr.judge(isNone, {}, { facts }))).toBe(true)
+    expect(Expr.specialize(isNone, {}, { facts }).expr.node).toMatchObject({
+      _tag: 'Lit',
+      value: false,
+    })
+    expect(Expr.judge(isNone, {}, { facts })).toMatchObject({
+      _tag: 'Unknown',
+      obligation: { value: { kind: 'unreplayed' } },
+    })
+    expect(Verdict.isFalse(Expr.judge(isNone, { xs: [] }, { facts }))).toBe(true)
   })
 })
 
@@ -234,6 +242,15 @@ describe('third expression soundness pass H8: AbstractState operand-kind checks 
     const ref = Expr.evalResult(q, dupEnv)
     expect(Result.isFailure(ref) && ref.failure.reason === 'duplicate-key').toBe(true)
     expect(Verdict.isUnknown(Expr.judge(q, {}, { facts }))).toBe(true)
-    expect(Verdict.isFalse(Expr.judge(Opt.isNone(Arr.count(E.items)), {}, { facts }))).toBe(true)
+    const countIsNone = Opt.isNone(Arr.count(E.items))
+    expect(Expr.specialize(countIsNone, {}, { facts }).expr.node).toMatchObject({
+      _tag: 'Lit',
+      value: false,
+    })
+    expect(Expr.judge(countIsNone, {}, { facts })).toMatchObject({
+      _tag: 'Unknown',
+      obligation: { value: { kind: 'unreplayed' } },
+    })
+    expect(Verdict.isFalse(Expr.judge(countIsNone, dupEnv, { facts }))).toBe(true)
   })
 })
