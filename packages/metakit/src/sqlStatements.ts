@@ -15,7 +15,7 @@ import { inOp } from './ops/eq.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
 import { isNullOp } from './ops/optOps.js'
 import { gteOp, gtOp, lteOp, ltOp } from './ops/ord.js'
-import { mayHoldNul } from './passes/shape.js'
+import { mayBeNaN, mayHoldNul } from './passes/shape.js'
 import { numberShape } from './passes/shapeSchema.js'
 import { admits, Check, portableCheck, Rule, type PortableCheck } from './valueCheck.js'
 import { recordFields } from './ops/rec.js'
@@ -36,6 +36,7 @@ import {
   matchPgNanUpperBound,
   matchSqliteNulTextCheck,
   peelNullGuards,
+  safeInteger,
   singleAstAt,
   withSchemaAst,
 } from './sqlCheckExact.js'
@@ -51,6 +52,7 @@ import {
 import { checkArgDomain, describeOperand, sameKind, type SameKindProof } from './sqlOperandKinds.js'
 import {
   columnPiece,
+  holdsSymbol,
   joined,
   literal,
   q,
@@ -62,8 +64,9 @@ import {
 } from './sqlPieces.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
-import { fieldsOf, mayHoldNoValue, presence } from './sqlPresence.js'
-import { Refused, Why, type Transition } from './transition.js'
+import { fieldsOf, mayHoldNoValue, presence, witnesses } from './sqlPresence.js'
+import { Why, type Refused, type Transition } from './transition.js'
+import { admission } from './transitionStep.js'
 import type { Owner } from './transitionShape.js'
 import { taggedUnion, variantChecks } from './variantWrite.js'
 import { StepOrder } from './writeStepOrder.js'
@@ -618,7 +621,7 @@ export const totalUnder =
 
 /** The rows an update writes: those its guard holds of and whose step does not refuse. */
 export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
-  refused.length === 0 ? when : q`${when} AND NOT COALESCE((${refused}), FALSE)`
+  refused.length === 0 ? when : q`(${when}) AND NOT COALESCE((${refused}), FALSE)`
 
 /**
  * Lower `transition` for `input`. The input is checked against the
@@ -633,13 +636,29 @@ export const lowerUpdate = <State, Input, Emit>(
   dialect: SqlDialect,
   total?: (op: Node.ForeignOp) => boolean,
   front: Front = defaultFront,
+  claim?: ClaimOptions,
 ): Result.Result<LoweredUpdate, LowerUnsupportedError | Refused> =>
-  Result.flatMap(stepAdmits(transition, input), () =>
-    lowerStep(transition, specializingFront({ partial: { input, supplied: {} } }, front), {
-      dialect,
-      rowPrefix: stateRow,
-      ...(total === undefined ? {} : { total }),
-    }),
+  Result.flatMap(stepAdmits(transition, input), admitted =>
+    holdsSymbol(admitted)
+      ? Result.fail(
+          unsupportedError('the input holds a symbol, which is not a value a column holds'),
+        )
+      : lowerStep(
+          transition,
+          specializingFront(
+            {
+              partial: { input: admitted, supplied: {} },
+              foreign: claim?.implementations,
+              rewritePolicy: claim?.rewritePolicy,
+            },
+            front,
+          ),
+          {
+            dialect,
+            rowPrefix: stateRow,
+            ...(total === undefined ? {} : { total }),
+          },
+        ),
   )
 
 /**
@@ -650,23 +669,35 @@ export const lowerUpdate = <State, Input, Emit>(
 export const stepAdmits = <State, Input, Emit>(
   transition: Transition<State, Input, Emit>,
   input: Input,
-): Result.Result<void, LowerUnsupportedError | Refused> => {
+): Result.Result<Input, LowerUnsupportedError | Refused> => {
   if (transition.writes.length === 0) return Result.fail(noWrites())
+  let admittedInput: Input = input
   for (const stage of StepOrder) {
     switch (stage) {
-      case 'Input':
-        if (
-          Option.isSome(transition.inputSchema) &&
-          !Schema.is(transition.inputSchema.value)(input)
-        ) {
-          return Result.fail(new Refused({ why: Why.Input() }))
-        }
+      case 'Input': {
+        const admitted = admission(
+          transition.keeps.input,
+          transition.accepts.input,
+          admittedInput,
+          stage,
+          Why.Input(),
+        )
+        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
+        // cast: the copy the input's whole check made, of the input's type
+        admittedInput = admitted.success as Input
         break
-      case 'Supplied':
-        if (Option.exists(transition.suppliedSchema, schema => !Schema.is(schema)({}))) {
-          return Result.fail(new Refused({ why: Why.Supplied() }))
-        }
+      }
+      case 'Supplied': {
+        const admitted = admission(
+          transition.keeps.supplied,
+          transition.accepts.supplied,
+          {},
+          stage,
+          Why.Supplied(),
+        )
+        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
         break
+      }
       // A row is read by the database, never by caller code: there is no value to copy.
       case 'State':
       // Decided per row by the update's screen (`updateGuard`), which leaves a row unwritten
@@ -682,7 +713,7 @@ export const stepAdmits = <State, Input, Emit>(
         return stage satisfies never
     }
   }
-  return Result.void
+  return Result.succeed(admittedInput)
 }
 
 // No write exists to name. A guard is not the missing assignment.
@@ -744,14 +775,21 @@ const allOf = (conditions: ReadonlyArray<Node.Node>): Node.Node =>
  * its shape does not show that (`noNul`): each stated in SQL by the screen,
  * true of null.
  */
+interface NanUpperBound {
+  readonly bound: number
+  readonly exclusive: boolean
+  readonly nullable: boolean
+}
+
 interface Fit {
   readonly conditions: ReadonlyArray<Node.Node>
   readonly integer: boolean
   readonly noNul: boolean
+  readonly nanUpperBounds: ReadonlyArray<NanUpperBound>
 }
 
 /** A fit that asks nothing of the term. */
-const fitsWhole: Fit = { conditions: [], integer: false, noNul: false }
+const fitsWhole: Fit = { conditions: [], integer: false, noNul: false, nanUpperBounds: [] }
 
 /**
  * The fit of a column that also takes null, which a column of an `Option`
@@ -764,9 +802,16 @@ const orNull = (
   value: (held: boolean) => Option.Option<Fit>,
 ): Option.Option<Fit> =>
   Option.map(value(true), fit =>
-    held || fit.conditions.length === 0
+    held || (fit.conditions.length === 0 && fit.nanUpperBounds.length === 0)
       ? fit
-      : { ...fit, conditions: [call(orOp, isNullNode(term), allOf(fit.conditions))] },
+      : {
+          ...fit,
+          conditions:
+            fit.conditions.length === 0
+              ? []
+              : [call(orOp, isNullNode(term), allOf(fit.conditions))],
+          nanUpperBounds: fit.nanUpperBounds.map(each => ({ ...each, nullable: true })),
+        },
   )
 
 /**
@@ -778,8 +823,14 @@ const orNull = (
  * finite rule of a term whose shape does not show it, a struct, a list, a
  * set, or a union of more than literals and one other member.
  */
-const fitOf = (check: PortableCheck, term: Node.Node, held: boolean): Option.Option<Fit> => {
+const fitOf = (
+  check: PortableCheck,
+  term: Node.Node,
+  held: boolean,
+  dialect: SqlDialect,
+): Option.Option<Fit> => {
   const notNull = held ? [] : [call(notOp, isNullNode(term))]
+  const kind = operandKind(term)
   return Check.$match(check, {
     Anything: () => Option.some(fitsWhole),
     Literals: ({ values }) => {
@@ -791,7 +842,14 @@ const fitOf = (check: PortableCheck, term: Node.Node, held: boolean): Option.Opt
       })
     },
     Number: ({ rules }) => {
+      if (kind !== 'number' && kind !== 'null') return Option.none()
       const int = rules.some(Rule.$is('Int'))
+      const nanAllowed =
+        dialect === 'postgres' &&
+        mayBeNaN(term) &&
+        !int &&
+        !rules.some(rule => Rule.$is('Finite')(rule) || Rule.$is('Min')(rule))
+      const nanUpperBounds: Array<NanUpperBound> = []
       return Option.map(
         Option.all(
           rules.flatMap(rule =>
@@ -803,9 +861,13 @@ const fitOf = (check: PortableCheck, term: Node.Node, held: boolean): Option.Opt
               Min: ({ bound, exclusive }) => [
                 Option.some(call(exclusive ? gtOp : gteOp, term, lit(bound))),
               ],
-              Max: ({ bound, exclusive }) => [
-                Option.some(call(exclusive ? ltOp : lteOp, term, lit(bound))),
-              ],
+              Max: ({ bound, exclusive }) => {
+                if (nanAllowed) {
+                  nanUpperBounds.push({ bound, exclusive, nullable: false })
+                  return []
+                }
+                return [Option.some(call(exclusive ? ltOp : lteOp, term, lit(bound)))]
+              },
               MinLength: () => [Option.none()],
               MaxLength: () => [Option.none()],
               Pattern: () => [Option.none()],
@@ -817,27 +879,31 @@ const fitOf = (check: PortableCheck, term: Node.Node, held: boolean): Option.Opt
           conditions: [...notNull, ...bounds],
           integer: int && !isAlwaysInteger(term),
           noNul: false,
+          nanUpperBounds,
         }),
       )
     },
-    Text: ({ rules }) =>
-      rules.every(Rule.$is('NoNul'))
+    Text: ({ rules }) => {
+      if (kind !== 'text' && kind !== 'null') return Option.none()
+      return rules.every(Rule.$is('NoNul'))
         ? Option.some({
             conditions: notNull,
             integer: false,
             noNul: rules.length > 0 && mayHoldNul(term),
+            nanUpperBounds: [],
           })
-        : Option.none(),
+        : Option.none()
+    },
     Union: ({ members }) => {
       const literals = members.filter(Check.$is('Literals'))
       const values = literals.flatMap(member => member.values)
       const rest = members.filter(member => !Check.$is('Literals')(member))
       // Literal members are one domain; beside one other member, only null is stated apart.
-      if (rest.length === 0) return fitOf(Check.Literals({ values }), term, held)
+      if (rest.length === 0) return fitOf(Check.Literals({ values }), term, held, dialect)
       if (rest.length !== 1 || values.some(value => value !== null)) return Option.none()
-      return orNull(term, held, each => fitOf(rest[0]!, term, each))
+      return orNull(term, held, each => fitOf(rest[0]!, term, each, dialect))
     },
-    Option: ({ value }) => orNull(term, held, each => fitOf(value, term, each)),
+    Option: ({ value }) => orNull(term, held, each => fitOf(value, term, each, dialect)),
     Struct: () => Option.none(),
     List: () => Option.none(),
     // SQL writes no set.
@@ -936,7 +1002,7 @@ const statePlace = (
 const neverNull = (term: Node.Node, root: SchemaAST.AST, prefix: ReadonlyArray<string>): boolean =>
   Node.$match(term, {
     Lit: ({ value }) => value !== null && value !== undefined,
-    Path: () => Option.exists(statePlace(term, root, prefix), ast => !absenceOf(ast).mayBeAbsent),
+    Path: () => Option.exists(statePlace(term, root, prefix), witnesses),
     Call: ({ op, args }) =>
       !Node.isForeign(op) &&
       finiteArithmetic.has(op.id) &&
@@ -958,16 +1024,27 @@ const fitsByOwn = (
   held: boolean,
   root: SchemaAST.AST,
   prefix: ReadonlyArray<string>,
+  dialect: SqlDialect,
 ): boolean =>
   Option.exists(statePlace(term, root, prefix), ast =>
     Option.exists(
-      Option.flatMap(portableCheck(checkOf(Schema.make(ast))), own => fitOf(own, term, held)),
+      Option.flatMap(portableCheck(checkOf(Schema.make(ast))), own =>
+        fitOf(own, term, held, dialect),
+      ),
       own => {
         const asked = new Set(own.conditions.map(Node.key))
         return (
           fit.conditions.every(each => asked.has(Node.key(each))) &&
           (!fit.integer || own.integer) &&
-          (!fit.noNul || own.noNul)
+          (!fit.noNul || own.noNul) &&
+          fit.nanUpperBounds.every(bound =>
+            own.nanUpperBounds.some(
+              other =>
+                other.bound === bound.bound &&
+                other.exclusive === bound.exclusive &&
+                other.nullable === bound.nullable,
+            ),
+          )
         )
       },
     ),
@@ -1010,14 +1087,16 @@ const owedAt = (
   term: Node.Node,
   root: SchemaAST.AST,
   prefix: ReadonlyArray<string>,
+  dialect: SqlDialect,
 ): Option.Option<Fit> => {
+  if (Node.$is('Lit')(term) && Node.isRefusal(term.value)) return Option.some(fitsWhole)
   const decided = literalFits(check, term)
   if (Option.isSome(decided)) {
     return Option.some(decided.value ? fitsWhole : { ...fitsWhole, conditions: [lit(false)] })
   }
   const held = neverNull(term, root, prefix)
-  return Option.map(fitOf(check, term, held), fit =>
-    fitsByOwn(term, fit, held, root, prefix) ? fitsWhole : fit,
+  return Option.map(fitOf(check, term, held, dialect), fit =>
+    fitsByOwn(term, fit, held, root, prefix, dialect) ? fitsWhole : fit,
   )
 }
 
@@ -1202,19 +1281,24 @@ const writtenScreen = (
     term: Node.Node,
   ): Result.Result<Owed, LowerUnsupportedError> => {
     const fit = Option.flatMap(columnCheck(owner, at), check =>
-      owedAt(check, term, schema.ast, prefix),
+      owedAt(check, term, schema.ast, prefix, options.dialect),
     )
     if (Option.isNone(fit)) return declined(column.at, 'the check of its Schema')
     const value = column.sql
+    const nanPieces: Array<Sql> = []
+    for (const { bound, exclusive, nullable } of fit.value.nanUpperBounds) {
+      const loweredBound = literal(bound)
+      if (Result.isFailure(loweredBound)) return Result.fail(loweredBound.failure)
+      const op = exclusive ? '<' : '<='
+      const checkSql = q`(((${value}) = 'NaN'::float8) OR ((${value}) ${op} ${loweredBound.success}))`
+      nanPieces.push(nullable ? q`(((${value}) IS NULL) OR ${checkSql})` : checkSql)
+    }
     return Result.succeed({
       conditions: fit.value.conditions,
       pieces: [
+        ...nanPieces,
         // `Schema.Int` is a safe integer: a whole number within ±(2^53−1), as `Number.isSafeInteger`.
-        ...(fit.value.integer
-          ? [
-              q`((${value}) IS NULL OR ((${value}) = ROUND(${value}) AND ABS(${value}) <= ${textPiece(String(Number.MAX_SAFE_INTEGER))}))`,
-            ]
-          : []),
+        ...(fit.value.integer ? [q`((${value}) IS NULL OR ${safeInteger(q`(${value})`)})`] : []),
         // Postgres text cannot hold a NUL (a parameter holding one is an error), so only SQLite states it.
         ...(fit.value.noNul && options.dialect === 'sqlite'
           ? [q`((${value}) IS NULL OR instr(${value}, char(0)) = 0)`]
@@ -1385,6 +1469,7 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     if (Option.isSome(refused)) return Result.fail(refused.value)
   }
   const refusals: Array<Sql> = []
+  const keptRefusals: Array<Sql> = []
   const sets: Array<LoweredUpdate['sets'][number]> = []
   // Each column the update writes, with the term it writes there, for the `Written` screen.
   const written: Array<WrittenColumn> = []
@@ -1465,7 +1550,11 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
           sql: fromWrite(normalized.success),
           under: Option.some({ at: write.target, term: value }),
         })
-        refusals.push(fromWrite(kept.success.refused))
+        if (kept.success.refused.length > 0) {
+          const keptRefused = fromWrite(kept.success.refused)
+          refusals.push(keptRefused)
+          keptRefusals.push(keptRefused)
+        }
       }
       continue
     }
@@ -1485,6 +1574,7 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     if (Result.isFailure(variant)) return failed(variant.failure)
     // `kept.success.value` is lowered with `covered = true`, so `kept.success.refused`
     // must gate `variant.success` inside CASE rather than sitting beside it in OR.
+    if (kept.success.refused.length > 0) keptRefusals.push(fromWrite(kept.success.refused))
     if (variant.success.length > 0 && kept.success.refused.length > 0) {
       refusals.push(
         fromWrite(q`(CASE WHEN ${kept.success.refused} THEN TRUE ELSE ${variant.success} END)`),
@@ -1502,7 +1592,13 @@ const lowerStep = <State, Input, Emit, Supplied, InputServices>(
   }
   const screen = writtenScreen(transition, written, options)
   if (Result.isFailure(screen)) return Result.fail(screen.failure)
-  refusals.push(screen.success)
+  if (screen.success.length > 0 && keptRefusals.length > 0) {
+    refusals.push(
+      q`(CASE WHEN (${joined(keptRefusals, ' OR ')}) THEN TRUE ELSE ${screen.success} END)`,
+    )
+  } else {
+    refusals.push(screen.success)
+  }
   for (const entry of transition.emits) {
     const operator = `the emit of "${entry.tag}"`
     const fields: Array<Sql> = []

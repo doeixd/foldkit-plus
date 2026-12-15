@@ -33,7 +33,7 @@ const holdsAValue = (ast: SchemaAST.AST): boolean =>
  * left out, an `Option`), and `Schema.Unknown`, `Schema.Any` and
  * `Schema.Void` admit null with none of them.
  */
-const witnesses = (ast: SchemaAST.AST): boolean => {
+export const witnesses = (ast: SchemaAST.AST): boolean => {
   const { mayBeAbsent, present: members } = absenceOf(ast)
   return !mayBeAbsent && members.every(holdsAValue)
 }

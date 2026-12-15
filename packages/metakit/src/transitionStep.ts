@@ -299,7 +299,7 @@ interface Notice<State, Input, Supplied> {
  * its check reads the value as given, and a read that throws refuses the
  * step as `Unreadable` at `stage`.
  */
-const admission = (
+export const admission = (
   whole: Option.Option<WholeCheck>,
   check: Check,
   value: unknown,

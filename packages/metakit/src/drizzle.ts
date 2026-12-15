@@ -401,7 +401,7 @@ export const toUpdate = <State, Input, Emit>(
   })
   const total = totalUnder(options?.rewritePolicy, options?.implementations)
   const lowered = Result.flatMap(
-    lowerUpdate(transition, input, dialect, total, options?.front),
+    lowerUpdate(transition, input, dialect, total, options?.front, options),
     update => {
       const set: Record<string, SQL> = {}
       for (const [target, value, source] of update.sets) {

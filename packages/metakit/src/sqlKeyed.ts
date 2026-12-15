@@ -16,11 +16,12 @@ import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import { isInteger, present } from './schemaAdmits.js'
 import { defaultRowPrefix, lowerKept, lowerNode, lowerPredicate } from './sqlLowering.js'
-import { joined, q, unsupported, type Sql, type SqlDialect } from './sqlPieces.js'
+import { holdsSymbol, joined, q, unsupported, type Sql, type SqlDialect } from './sqlPieces.js'
 import { foldRefusal } from './sqlRelatedRows.js'
 import { updateGuard } from './sqlStatements.js'
 import { defaultColumn, quoteIdent, renderer, type SqlFragment } from './sqlText.js'
-import { Refused, Why, type Transition } from './transition.js'
+import { Why, type Refused, type Transition } from './transition.js'
+import { admission } from './transitionStep.js'
 
 type Outcome<A> = Result.Result<A, LowerUnsupportedError>
 
@@ -273,14 +274,29 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
   input: Input,
   options?: { readonly front?: Front },
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
-  if (Option.isSome(transition.inputSchema) && !Schema.is(transition.inputSchema.value)(input)) {
-    return Result.fail(new Refused({ why: Why.Input() }))
+  const admittedInput = admission(
+    transition.keeps.input,
+    transition.accepts.input,
+    input,
+    'Input',
+    Why.Input(),
+  )
+  if (Result.isFailure(admittedInput)) return Result.fail(admittedInput.failure)
+  if (holdsSymbol(admittedInput.success)) {
+    return unsupported('the input holds a symbol, which is not a value a column holds')
   }
   // Write count, emissions and supplied input are properties of the step as a whole.
   if (transition.emits.length > 0 || transition.writes.length !== 1) {
     return unsupported('a SQL keyed update needs one write with no emitted records')
   }
-  if (Option.exists(transition.suppliedSchema, schema => !Schema.is(schema)({})))
+  const admittedSupplied = admission(
+    transition.keeps.supplied,
+    transition.accepts.supplied,
+    {},
+    'Supplied',
+    Why.Supplied(),
+  )
+  if (Result.isFailure(admittedSupplied))
     return unsupported('a SQL keyed update has no supplied values')
   const { value, target } = transition.writes[0]!
   const node = value.node
@@ -329,7 +345,10 @@ export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends
       node,
     )
   }
-  const front = specializingFront({ partial: { input, supplied: {} } }, options?.front)
+  const front = specializingFront(
+    { partial: { input: admittedInput.success, supplied: {} } },
+    options?.front,
+  )
   const held = runFront(front, pin.value.value)
   if (!Node.$is('Lit')(held) || Node.isRefusal(held.value)) {
     return unsupported('a SQL keyed update needs a key computable from the input', pin.value.value)

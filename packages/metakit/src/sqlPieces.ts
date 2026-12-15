@@ -415,3 +415,11 @@ export interface LoweringContext extends SqlContext {
    */
   readonly total?: (op: Node.ForeignOp) => boolean
 }
+
+/** Whether `value` is or holds a symbol, which no `Lit` has a key for (`nodeKey.ts`). */
+export const holdsSymbol = (value: unknown, seen = new Set<unknown>()): boolean => {
+  if (typeof value === 'symbol') return true
+  if (typeof value !== 'object' || value === null || seen.has(value)) return false
+  seen.add(value)
+  return Object.values(value).some(each => holdsSymbol(each, seen))
+}

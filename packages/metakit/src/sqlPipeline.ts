@@ -6,7 +6,7 @@
  * keyed by their identity (`sqlStoredCompile.ts`).
  */
 import { atNode } from './sqlSource.js'
-import { Option, Result, type Schema } from 'effect'
+import { Option, Result, SchemaAST, type Schema } from 'effect'
 import type * as Node from './node.js'
 import type { ForeignLowerings } from './operationSql.js'
 import type { LowerUnsupportedError } from './passes/error.js'
@@ -17,11 +17,16 @@ import { under } from './passes/specialize.js'
 import * as Pipeline from './passes/pipeline.js'
 import * as Target from './passes/target.js'
 import type * as Path from './path.js'
+import { astOperandKind, ofValue } from './passes/shapeKind.js'
+import { present } from './schemaAdmits.js'
 import { normalizeNegativeZero } from './sqlBuilders.js'
+import { singleAstAt } from './sqlCheckExact.js'
 import { defaultRowPrefix, literal, lowerNode, lowerPredicate, type Sql } from './sqlLowering.js'
+import { sameKind } from './sqlOperandKinds.js'
 import {
   castPostgresArrayValue,
   columnPiece,
+  holdsSymbol,
   q,
   sqlLowerPass,
   sqliteCollation,
@@ -116,14 +121,6 @@ type Rewritten = ExprRequest & {
 const withNode = (request: Rewritten, node: Node.Node): Rewritten =>
   node === request.node ? request : { ...request, node, original: request.original ?? request.node }
 
-/** Whether `value` is or holds a symbol, which no `Lit` has a key for (`nodeKey.ts`). */
-const holdsSymbol = (value: unknown, seen = new Set<unknown>()): boolean => {
-  if (typeof value === 'symbol') return true
-  if (typeof value !== 'object' || value === null || seen.has(value)) return false
-  seen.add(value)
-  return Object.values(value).some(each => holdsSymbol(each, seen))
-}
-
 /**
  * Specialize the term under `env` where it is given, before the front's own
  * rewrites. A symbol in `env` is left unspecialized and refused by name when
@@ -210,7 +207,7 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
     })
     const total = totalUnder(options?.rewritePolicy, options?.implementations)
     const front = options?.front ?? Front.standard
-    const updated = lowerUpdate(transition, input, dialect, total, front)
+    const updated = lowerUpdate(transition, input, dialect, total, front, options)
     const lowered = Result.flatMap(updated, update => {
       const when = updateGuard(update)
       const assignments: Array<string> = []
@@ -222,19 +219,45 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
         assignments.push(`${name.success} = ${rhs.success}`)
       }
       // whereId is a selector and a runtime key, with no expression node.
+      const stateAst = Option.map(transition.stateSchema, schema => schema.ast)
       const where: Result.Result<Sql, LowerUnsupportedError> = Option.match(key, {
         onNone: () => Result.succeed(when),
         // A key that holds null is the row's key as evaluation compares it, where null equals null.
-        onSome: ({ field, value }) =>
-          Result.map(
+        onSome: ({ field, value }) => {
+          const fieldAst = singleAstAt(stateAst, [field])
+          if (Option.isNone(fieldAst)) {
+            return Result.fail(
+              unsupportedError(
+                `whereId: "${field}" has no single declared scalar column in the state Schema`,
+              ),
+            )
+          }
+          if (
+            present(fieldAst.value).some(
+              member => SchemaAST.isObjects(member) || SchemaAST.isArrays(member),
+            )
+          ) {
+            return Result.fail(
+              unsupportedError(
+                `whereId: "${field}" holds a struct or list, which has no single scalar column`,
+              ),
+            )
+          }
+          const checked = sameKind('whereId', [
+            [field, astOperandKind(fieldAst.value)],
+            [String(value), ofValue(value)],
+          ])
+          if (Result.isFailure(checked)) return Result.fail(checked.failure)
+          return Result.map(
             value === null || value === undefined
               ? Result.succeed(q` IS NULL`)
               : Result.map(
                   literal(value),
                   bound => q`${sqliteCollation(dialect, typeof value === 'string')} = ${bound}`,
                 ),
-            test => q`${columnPiece([field])}${test} AND ${when}`,
-          ),
+            test => q`${columnPiece([field])}${test} AND (${when})`,
+          )
+        },
       })
       if (Result.isFailure(where)) return Result.fail(where.failure)
       return Result.map(render(where.success), predicate => ({
