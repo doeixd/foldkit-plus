@@ -7,6 +7,7 @@ import { Arr, Eq, Expr, Num, Ord, Rec, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Fn from '@doeixd/metakit/fn'
+import * as Kit from '@doeixd/metakit/kit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Migration from '@doeixd/metakit/migration'
 import * as Prove from '@doeixd/metakit/prove'
@@ -520,41 +521,58 @@ describe('Prove.diffDirection across Expr, Transition, Fn, Machine, and Migratio
     const mBefore = Machine.make({ state: State, transitions: { Bump: trBefore } })
     const mAfter = Machine.make({ state: State, transitions: { Bump: trAfter } })
 
+    const BeforeRefs = Kit.refs('DiffTest', {
+      withSchema: exprBefore,
+      noSchema: exprBefore,
+      bump: trBefore,
+      inc: fnBefore,
+      counter: mBefore,
+      v1: migBefore,
+    })
+    const AfterRefs = Kit.refs('DiffTest', {
+      withSchema: exprAfter,
+      noSchema: exprAfter,
+      bump: trAfter,
+      inc: fnAfter,
+      counter: mAfter,
+      v1: migAfter,
+    })
+
     const beforeEntries: ReadonlyArray<Tooling.DefinitionEntry> = [
-      Tooling.Definition.expr('expr.withSchema', exprBefore),
-      Tooling.Definition.expr('expr.noSchema', exprBefore),
-      Tooling.Definition.transition('tr.bump', trBefore),
-      Tooling.Definition.fn('fn.inc', fnBefore),
-      Tooling.Definition.machine('mach.counter', mBefore),
-      Tooling.Definition.migration('mig.v1', migBefore),
+      Tooling.Definition.expr(BeforeRefs.withSchema),
+      Tooling.Definition.expr(BeforeRefs.noSchema),
+      Tooling.Definition.transition(BeforeRefs.bump),
+      Tooling.Definition.fn(BeforeRefs.inc),
+      Tooling.Definition.machine(BeforeRefs.counter),
+      Tooling.Definition.migration(BeforeRefs.v1),
     ]
     const afterEntries: ReadonlyArray<Tooling.DefinitionEntry> = [
-      Tooling.Definition.expr('expr.withSchema', exprAfter),
-      Tooling.Definition.expr('expr.noSchema', exprAfter),
-      Tooling.Definition.transition('tr.bump', trAfter),
-      Tooling.Definition.fn('fn.inc', fnAfter),
-      Tooling.Definition.machine('mach.counter', mAfter),
-      Tooling.Definition.migration('mig.v1', migAfter),
+      Tooling.Definition.expr(AfterRefs.withSchema),
+      Tooling.Definition.expr(AfterRefs.noSchema),
+      Tooling.Definition.transition(AfterRefs.bump),
+      Tooling.Definition.fn(AfterRefs.inc),
+      Tooling.Definition.machine(AfterRefs.counter),
+      Tooling.Definition.migration(AfterRefs.v1),
     ]
 
     const report = await runProve(
       Prove.diffDirection(beforeEntries, afterEntries, {
-        schemas: new Map([['expr.withSchema', ExprEnv]]),
+        schemas: new Map([[BeforeRefs.withSchema.address, ExprEnv]]),
       }),
     )
 
     const byId = new Map(report.directions.map(d => [d.id, d]))
-    expect(byId.get('expr.withSchema')?.direction._tag).toBe('Weaker')
-    const noSchemaDir = byId.get('expr.noSchema')?.direction
+    expect(byId.get(BeforeRefs.withSchema.address)?.direction._tag).toBe('Weaker')
+    const noSchemaDir = byId.get(BeforeRefs.noSchema.address)?.direction
     expect(noSchemaDir?._tag).toBe('Unknown')
     if (noSchemaDir?._tag === 'Unknown') {
       expect(noSchemaDir.reason).toBe('no-schema')
     }
-    expect(byId.get('tr.bump')?.direction._tag).toBe('Stronger')
-    expect(byId.get('fn.inc')?.direction._tag).toBe('Stronger')
-    expect(byId.get('mach.counter')?.direction._tag).toBe('Equal')
-    expect(byId.get('mach.counter')?.details['arm:Bump']?._tag).toBe('Stronger')
-    expect(byId.get('mig.v1')?.direction._tag).toBe('Weaker')
+    expect(byId.get(BeforeRefs.bump.address)?.direction._tag).toBe('Stronger')
+    expect(byId.get(BeforeRefs.inc.address)?.direction._tag).toBe('Stronger')
+    expect(byId.get(BeforeRefs.counter.address)?.direction._tag).toBe('Equal')
+    expect(byId.get(BeforeRefs.counter.address)?.details['arm:Bump']?._tag).toBe('Stronger')
+    expect(byId.get(BeforeRefs.v1.address)?.direction._tag).toBe('Weaker')
   })
 })
 
@@ -647,14 +665,12 @@ describe('migration content hashes', () => {
       to: V2,
       transform: ({ from }) => Rec.make(V2, { n: Num.add(from.n, 2) }),
     })
-    const manA = await Effect.runPromise(
-      Tooling.manifest([Tooling.Definition.migration('M.step', mA)]),
-    )
-    const manB = await Effect.runPromise(
-      Tooling.manifest([Tooling.Definition.migration('M.step', mB)]),
-    )
+    const refA = Kit.refs('M', { step: mA }).step
+    const refB = Kit.refs('M', { step: mB }).step
+    const manA = await Effect.runPromise(Tooling.manifest([Tooling.Definition.migration(refA)]))
+    const manB = await Effect.runPromise(Tooling.manifest([Tooling.Definition.migration(refB)]))
     const diff = Tooling.semanticDiff(manA, manB)
-    expect(diff.changed).toEqual(['M.step'])
+    expect(diff.changed).toEqual([refA.address])
   })
 
   it('keep Secret helper type compiles cleanly (Redacted.make)', () => {

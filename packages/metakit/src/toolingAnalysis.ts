@@ -1,19 +1,33 @@
-/** The analysis `SemanticIndex` runs on each definition: its reads, readiness and fingerprint. */
+/** The analysis `SemanticIndex` runs on each definition: its parts, readiness, and fingerprint. */
 import { Effect, Match, Option } from 'effect'
 import * as Artifact from './artifact.js'
-import * as Expr from './expr.js'
+import { descriptorFingerprint, signatureDigest } from './artifactCalls.js'
+import { armsOf, fnExecutable, machineExecutable } from './definitionHash.js'
+import { Unhashable } from './hash.js'
+import { keptFingerprint, normalizeRowTerm, type KeptDefinition } from './keptHash.js'
+import type { CollectionOp } from './keptMake.js'
+import type { FoldSpec, RowTerm } from './keptMakeFolds.js'
+import { languageFingerprint } from './languageHash.js'
 import {
   readiness,
   type ReadinessReport,
   type ReadinessTarget,
   type UnsupportedReason,
 } from './languageReadiness.js'
-import { descriptorFingerprint } from './artifactCalls.js'
-import { armsOf, fnExecutable, machineExecutable } from './definitionHash.js'
 import { migrationExecutable, migrationParts } from './migrationHash.js'
 import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath, type Expr as ExprType } from './path.js'
+import { policyFingerprint } from './policyHash.js'
+import { isTypedRelation, relationFingerprint } from './relationHash.js'
+import type {
+  DeclarationId,
+  DefinitionEntry,
+  DefinitionFingerprint,
+  DefinitionInfo,
+  DefinitionKind,
+} from './toolingDefinitions.js'
+import { FactKind, type DerivedFact } from './toolingRelations.js'
 import {
   transitionFingerprint,
   transitionParts,
@@ -21,23 +35,11 @@ import {
   type TransitionTerms,
 } from './transitionHash.js'
 import { transitionSpecFingerprint } from './transitionSpecHash.js'
-import type {
-  DefinitionEntry,
-  DefinitionFingerprint,
-  DefinitionInfo,
-  DefinitionKind,
-} from './toolingDefinitions.js'
 
 export const uniqueSorted = (values: Iterable<string>): ReadonlyArray<string> =>
-  [...new Set(values)].sort()
+  [...new Set(values)].sort(cmpId)
 
 export const cmpId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
-
-const readsOfExpr = (expr: ExprType<never, unknown>): ReadonlyArray<string> =>
-  Option.match(Expr.reads(expr), {
-    onNone: () => ['*'],
-    onSome: paths => paths.map(formatPath),
-  })
 
 /** A function's or derived operation's expressions, labelled: `where:0`, `check:0:when`, `check:0`, `check:0:ensures:0`, `body`, `ensures:0`. */
 export const callParts = (terms: {
@@ -62,45 +64,124 @@ export const callParts = (terms: {
 
 const nodesOf = (clauses: ReadonlyArray<{ readonly node: Node.Node }>) => clauses.map(c => c.node)
 
+const foldParts = (prefix: string, fold: FoldSpec<any, any>): ReadonlyArray<TransitionPart> => {
+  const push = (
+    label: string,
+    term: RowTerm<any, any> | undefined,
+  ): ReadonlyArray<TransitionPart> =>
+    term === undefined ? [] : [{ label, node: normalizeRowTerm(term) }]
+  return Match.valueTags(fold, {
+    Sum: f => [...push(`${prefix}:value`, f.value), ...push(`${prefix}:where`, f.where)],
+    Count: f => push(`${prefix}:where`, f.where),
+    CountDistinct: f => [...push(`${prefix}:value`, f.value), ...push(`${prefix}:where`, f.where)],
+    Min: f => [...push(`${prefix}:value`, f.value), ...push(`${prefix}:where`, f.where)],
+    Max: f => [...push(`${prefix}:value`, f.value), ...push(`${prefix}:where`, f.where)],
+    Every: f => push(`${prefix}:where`, f.where),
+    Any: f => push(`${prefix}:where`, f.where),
+    The: f => [...push(`${prefix}:value`, f.value), ...push(`${prefix}:where`, f.where)],
+    Reduce: f => [...push(`${prefix}:value`, f.value), ...push(`${prefix}:where`, f.where)],
+  })
+}
+
+const keptOpParts = (
+  operators: ReadonlyArray<CollectionOp<any, any>>,
+): ReadonlyArray<TransitionPart> =>
+  operators.flatMap((op, i) =>
+    Match.valueTags(op, {
+      Filter: f => [{ label: `op:${i}:predicate`, node: normalizeRowTerm(f.predicate) }],
+      Map: m => [{ label: `op:${i}:transform`, node: normalizeRowTerm(m.transform) }],
+      Sort: s =>
+        s.orderBy.map((c, j) => ({
+          label: `op:${i}:orderBy:${j}`,
+          node: normalizeRowTerm(c.term),
+        })),
+      Group: g => [
+        { label: `op:${i}:key`, node: normalizeRowTerm(g.key) },
+        ...(g.fold === undefined ? [] : foldParts(`op:${i}:fold`, g.fold)),
+      ],
+      Distinct: d => [{ label: `op:${i}:project`, node: normalizeRowTerm(d.project) }],
+      Fallback: () => [],
+    }),
+  )
+
+const keptParts = (kept: KeptDefinition): ReadonlyArray<TransitionPart> =>
+  Match.valueTags(kept, {
+    CollectionPipeline: p => keptOpParts(p.operators),
+    FoldPipeline: p => [...keptOpParts(p.operators), ...foldParts('fold', p.fold)],
+    Join: j => (j.fold === undefined ? [] : foldParts('fold', j.fold)),
+  })
+
+const fallbackReasonsOf = (
+  operators: ReadonlyArray<CollectionOp<any, any>>,
+): ReadonlyArray<UnsupportedReason> =>
+  operators.flatMap((op, i) =>
+    Match.value(op).pipe(
+      Match.tag('Fallback', ({ name, reason }): ReadonlyArray<UnsupportedReason> => [
+        {
+          path: `op:${i}`,
+          kind: 'opaque',
+          detail: `fallback operator "${name}": ${reason}`,
+        },
+      ]),
+      Match.orElse((): ReadonlyArray<UnsupportedReason> => []),
+    ),
+  )
+
+const keptFallbackReasons = (kept: KeptDefinition): ReadonlyArray<UnsupportedReason> =>
+  Match.valueTags(kept, {
+    CollectionPipeline: p => fallbackReasonsOf(p.operators),
+    FoldPipeline: p => fallbackReasonsOf(p.operators),
+    Join: () => [],
+  })
+
 /** Each expression of a definition, labelled as a report names it. */
 export const entryParts = (entry: DefinitionEntry): ReadonlyArray<TransitionPart> =>
-  Match.value(entry).pipe(
-    Match.tags({
-      Expr: ({ expr }) => [{ label: 'expr', node: expr.node }],
-      Transition: ({ transition }) => transitionParts(transition),
-      TransitionContract: ({ contract }) => [
-        ...contract.requiresClauses.map((clause, i) => ({
-          label: `requires:${i}`,
-          node: clause.node,
+  Match.valueTags(entry, {
+    Expr: ({ expr }) => [{ label: 'expr', node: expr.node }],
+    Transition: ({ transition }) => transitionParts(transition),
+    TransitionContract: ({ contract }) => [
+      ...contract.requiresClauses.map((clause, i) => ({
+        label: `requires:${i}`,
+        node: clause.node,
+      })),
+      ...contract.ensuresClauses.map((clause, i) => ({
+        label: `ensures:${i}`,
+        node: clause.node,
+      })),
+    ],
+    Fn: ({ fn }) =>
+      callParts({
+        where: nodesOf(fn.whereClauses),
+        obligations: fn.obligations.map(({ when, expr, ensures }) => ({
+          when: Option.map(when, guard => guard.node),
+          expr: expr.node,
+          ensures: nodesOf(ensures),
         })),
-        ...contract.ensuresClauses.map((clause, i) => ({
-          label: `ensures:${i}`,
-          node: clause.node,
+        body: fn.body.node,
+        ensures: nodesOf(fn.ensuresClauses),
+      }),
+    Operation: ({ operation }) =>
+      operation.definition === undefined ? [] : callParts(operation.definition),
+    Machine: ({ machine }) =>
+      armsOf(machine).flatMap(([tag, transition]) =>
+        transitionParts(transition).map(({ label, node }) => ({
+          label: `${tag}:${label}`,
+          node,
         })),
-      ],
-      Fn: ({ fn }) =>
-        callParts({
-          where: nodesOf(fn.whereClauses),
-          obligations: fn.obligations.map(({ when, expr, ensures }) => ({
-            when: Option.map(when, guard => guard.node),
-            expr: expr.node,
-            ensures: nodesOf(ensures),
-          })),
-          body: fn.body.node,
-          ensures: nodesOf(fn.ensuresClauses),
-        }),
-      Operation: ({ operation }) => callParts(operation.definition),
-      Machine: ({ machine }) =>
-        armsOf(machine).flatMap(([tag, transition]) =>
-          transitionParts(transition).map(({ label, node }) => ({
-            label: `${tag}:${label}`,
-            node,
-          })),
-        ),
-      Migration: ({ migration }) => migrationParts(migration),
-    }),
-    Match.exhaustive,
-  )
+      ),
+    Migration: ({ migration }) => migrationParts(migration),
+    Relation: () => [],
+    Policy: ({ policy }) => [
+      ...Object.entries(policy.always)
+        .sort(([a], [b]) => cmpId(a, b))
+        .map(([name, expr]) => ({ label: `always:${name}`, node: expr.node })),
+      ...Object.entries(policy.rules)
+        .sort(([a], [b]) => cmpId(a, b))
+        .map(([name, expr]) => ({ label: `rule:${name}`, node: expr.node })),
+    ],
+    Kept: ({ kept }) => keptParts(kept),
+    Language: () => [],
+  })
 
 const entrySubExprs = (
   entry: DefinitionEntry,
@@ -126,6 +207,13 @@ export const readinessForEntry = (
         ...u,
         path: subs.length === 1 ? u.path : `${label}:${u.path}`,
       })
+    }
+  }
+  if (entry._tag === 'Kept') {
+    const fallbacks = keptFallbackReasons(entry.kept)
+    if (fallbacks.length > 0) {
+      portable = false
+      unsupported.push(...fallbacks)
     }
   }
   unsupported.push(...updateReadiness(entry, target))
@@ -179,7 +267,7 @@ const unlessUnhashable = <A>(
 const writesOf = (transition: TransitionTerms): ReadonlyArray<string> =>
   transition.writes.map(w => formatPath(['state', ...w.target]))
 
-/** A definition's kind, executable hash and the state paths it writes. */
+/** A definition's kind, executable hash, and the state paths it writes. */
 const describeEntry = (
   entry: DefinitionEntry,
 ): {
@@ -190,63 +278,105 @@ const describeEntry = (
   >
   readonly writes: ReadonlyArray<string>
 } =>
-  Match.value(entry).pipe(
-    Match.tags({
-      Expr: ({ expr }) => ({
-        kind: 'expr' as const,
-        fingerprint: Artifact.fingerprint(expr),
-        writes: [],
-      }),
-      Transition: ({ transition }) => ({
-        kind: 'transition' as const,
-        fingerprint: transitionFingerprint(transition),
-        writes: writesOf(transition),
-      }),
-      TransitionContract: ({ contract }) => ({
-        kind: 'transition-spec' as const,
-        fingerprint: transitionSpecFingerprint(contract),
-        writes: [],
-      }),
-      Fn: ({ fn }) => ({
-        kind: 'fn' as const,
-        fingerprint: Effect.map(fnExecutable(fn), ({ hash }) => hash),
-        writes: [],
-      }),
-      Operation: ({ operation }) => ({
-        kind: 'operation' as const,
-        fingerprint: descriptorFingerprint(operation),
-        writes: [],
-      }),
-      Machine: ({ machine }) => ({
-        kind: 'machine' as const,
-        fingerprint: Effect.map(machineExecutable(machine), ({ hash }) => hash),
-        writes: armsOf(machine).flatMap(([, transition]) => writesOf(transition)),
-      }),
-      Migration: ({ migration }) => ({
-        kind: 'migration' as const,
-        fingerprint: Effect.map(migrationExecutable(migration), ({ hash }) => hash),
-        writes: [],
-      }),
+  Match.valueTags(entry, {
+    Expr: ({ expr }) => ({
+      kind: 'expr' as const,
+      fingerprint: Artifact.fingerprint(expr),
+      writes: [],
     }),
-    Match.exhaustive,
-  )
+    Transition: ({ transition }) => ({
+      kind: 'transition' as const,
+      fingerprint: transitionFingerprint(transition),
+      writes: writesOf(transition),
+    }),
+    TransitionContract: ({ contract }) => ({
+      kind: 'transition-spec' as const,
+      fingerprint: transitionSpecFingerprint(contract),
+      writes: [],
+    }),
+    Fn: ({ fn }) => ({
+      kind: 'fn' as const,
+      fingerprint: Effect.map(fnExecutable(fn), ({ hash }) => hash),
+      writes: [],
+    }),
+    Operation: ({ operation }) => ({
+      kind: 'operation' as const,
+      fingerprint:
+        operation.definition !== undefined
+          ? descriptorFingerprint({ ...operation, definition: operation.definition })
+          : operation.args !== undefined
+            ? signatureDigest(operation, operation.args)
+            : Effect.fail(
+                new Unhashable({
+                  reason: 'opaque',
+                  detail: `primitive operation "${operation.id}@${operation.version}" has no argument schemas`,
+                }),
+              ),
+      writes: [],
+    }),
+    Machine: ({ machine }) => ({
+      kind: 'machine' as const,
+      fingerprint: Effect.map(machineExecutable(machine), ({ hash }) => hash),
+      writes: armsOf(machine).flatMap(([, transition]) => writesOf(transition)),
+    }),
+    Migration: ({ migration }) => ({
+      kind: 'migration' as const,
+      fingerprint: Effect.map(migrationExecutable(migration), ({ hash }) => hash),
+      writes: [],
+    }),
+    Relation: ({ relation }) => {
+      const name = relation.name
+      return {
+        kind: 'relation' as const,
+        fingerprint: isTypedRelation(relation as unknown)
+          ? relationFingerprint(relation)
+          : Effect.fail(
+              new Unhashable({
+                reason: 'opaque',
+                detail: `legacy relation "${name}" has no endpoint schemas`,
+              }),
+            ),
+        writes: [],
+      }
+    },
+    Policy: ({ policy }) => ({
+      kind: 'policy' as const,
+      fingerprint: policyFingerprint(policy),
+      writes: [],
+    }),
+    Kept: ({ kept }) => ({
+      kind: 'kept' as const,
+      fingerprint: keptFingerprint(kept),
+      writes: [],
+    }),
+    Language: ({ language }) => ({
+      kind: 'language' as const,
+      fingerprint: languageFingerprint(language),
+      writes: [],
+    }),
+  })
 
 export const analyzeEntry = (
   entry: DefinitionEntry,
+  dependsOn: ReadonlyArray<DeclarationId>,
+  facts: ReadonlyArray<DerivedFact>,
 ): Effect.Effect<DefinitionInfo, Artifact.EncodeError> =>
   Effect.gen(function* () {
     const ready = readinessForEntry(entry, { _tag: 'portable' })
     const { kind, fingerprint, writes } = describeEntry(entry)
+    const readTargets = facts.filter(f => f.relation === FactKind.ReadsPath).map(f => f.target)
     return {
       id: entry.id,
+      ref: entry.ref,
       kind,
       fingerprint: yield* unlessUnhashable(fingerprint),
       portable: ready.portable,
-      reads: uniqueSorted(entrySubExprs(entry).flatMap(s => readsOfExpr(s.expr))),
+      reads: uniqueSorted(readTargets),
       writes: uniqueSorted(writes),
       requiredCoreOps: ready.requiredCoreOps,
       requiredForeignOps: ready.requiredForeignOps,
-      dependsOn: uniqueSorted(entry.dependsOn),
+      dependsOn: uniqueSorted(dependsOn),
+      facts,
       origin: entry.origin,
       description: entry.description,
     }

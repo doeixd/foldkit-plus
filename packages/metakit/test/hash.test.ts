@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Expr, Num, Ord, type Expression } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import * as Interpreter from '../src/interpreter.js'
+import * as Kit from '../src/kit.js'
 import * as Tooling from '../src/tooling.js'
 import * as Transition from '../src/transition.js'
 
@@ -172,10 +173,11 @@ describe('every hash goes through the module', () => {
       when: ({ state }) => Ord.lt(state.n, 9),
       apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
     })
+    const CounterRefs = Kit.refs('Counter', { bump })
     const index = await Effect.runPromise(
-      Tooling.makeIndex([Tooling.Definition.transition('Counter.bump', bump)]),
+      Tooling.makeIndex([Tooling.Definition.transition(CounterRefs.bump)]),
     )
-    const info = await Effect.runPromise(index.definition('Counter.bump'))
+    const info = await Effect.runPromise(index.definition(CounterRefs.bump))
     const part = (expr: Expression<never, unknown>) => Effect.runSync(Artifact.fingerprint(expr))
     const empty = text(Effect.runSync(Artifact.schemaInterface(Schema.Struct({}))))
     const write = bump.writes[0]!
@@ -212,22 +214,24 @@ describe('no hash, and only for a definition that holds what has none', () => {
       kind: 'nodes',
     })
     expect(await failureOf(Interpreter.prepare(big))).toMatchObject({ _tag: 'ArtifactLimitError' })
-    expect(await failureOf(Tooling.makeIndex([Tooling.Definition.expr('big', big)]))).toMatchObject(
-      { _tag: 'ArtifactLimitError' },
-    )
+    const BigRefs = Kit.refs('Test', { big })
+    expect(
+      await failureOf(Tooling.makeIndex([Tooling.Definition.expr(BigRefs.big)])),
+    ).toMatchObject({ _tag: 'ArtifactLimitError' })
   })
 
   it('reads no hash as Option.none() in the index and in a prepared plan', async () => {
+    const BadRefs = Kit.refs('Test', { opaque, nan })
     const index = await Effect.runPromise(
       Tooling.makeIndex([
-        Tooling.Definition.expr('opaque', opaque),
-        Tooling.Definition.expr('nan', nan),
+        Tooling.Definition.expr(BadRefs.opaque),
+        Tooling.Definition.expr(BadRefs.nan),
       ]),
     )
     const infos = await Effect.runPromise(index.list())
     expect(infos.map(i => [i.id, Option.isNone(i.fingerprint)])).toEqual([
-      ['nan', true],
-      ['opaque', true],
+      [BadRefs.nan.address, true],
+      [BadRefs.opaque.address, true],
     ])
     const plan = await Effect.runPromise(Interpreter.prepare(opaque))
     expect(Option.isNone(plan.fingerprint)).toBe(true)

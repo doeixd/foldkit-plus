@@ -22,6 +22,7 @@ import {
   type Expression,
 } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
+import * as Kit from '@doeixd/metakit/kit'
 import * as Prove from '@doeixd/metakit/prove'
 import * as SqlStored from '@doeixd/metakit/sql/stored'
 import { Id, Money, OrderedEnum, Text, Ordinal } from '@doeixd/metakit/domain'
@@ -591,8 +592,9 @@ describe('§5 what a definition calls', () => {
     const fingerprint = await run(Artifact.fingerprint(caller))
     const plan = await run(Interpreter.prepare(caller))
     expect(plan.fingerprint).toEqual(Option.some(fingerprint))
-    const index = await run(Tooling.makeIndex([Tooling.Definition.expr('c', caller)]))
-    expect((await run(index.definition('c'))).fingerprint).toEqual(Option.some(fingerprint))
+    const callerRef = Kit.refs('Sem', { c: caller }).c
+    const index = await run(Tooling.makeIndex([Tooling.Definition.expr(callerRef)]))
+    expect((await run(index.definition(callerRef))).fingerprint).toEqual(Option.some(fingerprint))
   })
 })
 
@@ -633,7 +635,8 @@ describe('§5 executable and contract hashes', () => {
   })
 
   it('an expression claims nothing, so it has only its metakit/expr@4 hash: its manifest contract is its hash', async () => {
-    const m = await run(Tooling.manifest([Tooling.Definition.expr('One', Expr.lit(1))]))
+    const oneRef = Kit.refs('Sem', { One: Expr.lit(1) }).One
+    const m = await run(Tooling.manifest([Tooling.Definition.expr(oneRef)]))
     expect(m.definitions[0]!.contract).toBe(m.definitions[0]!.hash)
     expect(m.definitions[0]!.hash).toBe(await run(Artifact.fingerprint(Expr.lit(1))))
   })
@@ -1222,8 +1225,9 @@ describe('§5 when there is no hash', () => {
   it('SemanticIndex and Interpreter.prepare show "no hash" as Option.none() and pass any other error on', async () => {
     const opaque = Expr.opaque({ name: 'h' }, () => 1)
     expect(Option.isNone((await run(Interpreter.prepare(opaque))).fingerprint)).toBe(true)
-    const index = await run(Tooling.makeIndex([Tooling.Definition.expr('o', opaque)]))
-    expect(Option.isNone((await run(index.definition('o'))).fingerprint)).toBe(true)
+    const opaqueRef = Kit.refs('Sem', { o: opaque }).o
+    const index = await run(Tooling.makeIndex([Tooling.Definition.expr(opaqueRef)]))
+    expect(Option.isNone((await run(index.definition(opaqueRef))).fingerprint)).toBe(true)
     const big = Expr.lit(Array.from({ length: 3000 }, (_, i) => i))
     expect(await failureOf(Interpreter.prepare(big))).toBeInstanceOf(Artifact.ArtifactLimitError)
   })
@@ -1238,17 +1242,16 @@ describe('§5 the manifest', () => {
       .body(({ x }) => Num.mul(x, rate))
     return Operation.derived({ id: 'sem.tax', version: 1, definition, args: p => [p.x] })
   }
-  const entries = (tax: ReturnType<typeof taxOf>) => [
-    Definition.operation('Tax', tax),
-    Definition.expr(
-      'Rule',
-      Expr.in(Row, ({ p }) => tax(p)),
-    ),
-    Definition.expr(
-      'Alone',
-      Expr.in(Row, ({ p }) => Ord.gt(p, 0)),
-    ),
-  ]
+  const refsFor = (tax: ReturnType<typeof taxOf>) =>
+    Kit.refs('Sem', {
+      Tax: tax,
+      Rule: Expr.in(Row, ({ p }) => tax(p)),
+      Alone: Expr.in(Row, ({ p }) => Ord.gt(p, 0)),
+    })
+  const entries = (tax: ReturnType<typeof taxOf>) => {
+    const R = refsFor(tax)
+    return [Definition.operation(R.Tax), Definition.expr(R.Rule), Definition.expr(R.Alone)]
+  }
 
   it('Tooling.manifest describes a set of named definitions as one value: format, definitions, names, unhashable', async () => {
     const m = await run(Tooling.manifest(entries(taxOf(2))))
@@ -1270,24 +1273,21 @@ describe('§5 the manifest', () => {
 
   it('names: [name, contract] pairs sorted by name; two names may give one hash', async () => {
     const rule = Expr.in(Row, ({ p }) => Ord.gt(p, 0))
-    const m = await run(Tooling.manifest([Definition.expr('B', rule), Definition.expr('A', rule)]))
-    expect(m.names.map(([name]) => name)).toEqual(['A', 'B'])
+    const R = Kit.refs('Sem', { B: rule, A: rule })
+    const m = await run(Tooling.manifest([Definition.expr(R.B), Definition.expr(R.A)]))
+    expect(m.names.map(([name]) => name)).toEqual([R.A.address, R.B.address])
     expect(m.names[0]![1]).toBe(m.names[1]![1])
   })
 
   it('unhashable: { name, reason, detail } for each named definition with no hash, sorted by name', async () => {
-    const m = await run(
-      Tooling.manifest([
-        Definition.expr(
-          'Z',
-          Expr.opaque({ name: 'z' }, () => 1),
-        ),
-        Definition.expr('A', Expr.lit(Number.NaN)),
-      ]),
-    )
+    const R = Kit.refs('Sem', {
+      Z: Expr.opaque({ name: 'z' }, () => 1),
+      A: Expr.lit(Number.NaN),
+    })
+    const m = await run(Tooling.manifest([Definition.expr(R.Z), Definition.expr(R.A)]))
     expect(m.unhashable.map(u => [u.name, u.reason])).toEqual([
-      ['A', 'leaf'],
-      ['Z', 'opaque'],
+      [R.A.address, 'leaf'],
+      [R.Z.address, 'opaque'],
     ])
     expect(Object.keys(m.unhashable[0]!).sort()).toEqual(['detail', 'name', 'reason'])
   })
@@ -1328,10 +1328,12 @@ describe('§5 the manifest', () => {
   })
 
   it('references lists, sorted, the contract hash of every definition whose hash this one payloads hold: each derived operation it calls', async () => {
-    const m = await run(Tooling.manifest(entries(taxOf(2))))
+    const tax = taxOf(2)
+    const R = refsFor(tax)
+    const m = await run(Tooling.manifest(entries(tax)))
     const byName = new Map(m.names)
-    const rule = m.definitions.find(d => d.contract === byName.get('Rule'))!
-    expect(rule.references).toEqual([byName.get('Tax')])
+    const rule = m.definitions.find(d => d.contract === byName.get(R.Rule.address))!
+    expect(rule.references).toEqual([byName.get(R.Tax.address)])
   })
 
   it("a machine's references are its transitions, and one that no entry names is named id@version for an operation and <machine>.<tag> for a transition", async () => {
@@ -1341,33 +1343,26 @@ describe('§5 the manifest', () => {
       apply: ({ state }) => [Transition.set(state.n, 0)],
     })
     const tax = taxOf(2)
-    const m = await run(
-      Tooling.manifest([
-        Definition.machine('M', Machine.make({ state: Counter, transitions: { Reset } })),
-        Definition.expr(
-          'Rule',
-          Expr.in(Row, ({ p }) => tax(p)),
-        ),
-      ]),
+    const R = Kit.refs('Sem', {
+      M: Machine.make({ state: Counter, transitions: { Reset } }),
+      Rule: Expr.in(Row, ({ p }) => tax(p)),
+    })
+    const m = await run(Tooling.manifest([Definition.machine(R.M), Definition.expr(R.Rule)]))
+    expect(m.names.map(([name]) => name)).toEqual(
+      [R.M.address, `${R.M.address}.Reset`, R.Rule.address, 'sem.tax@1'].sort(),
     )
-    expect(m.names.map(([name]) => name)).toEqual(['M', 'M.Reset', 'Rule', 'sem.tax@1'])
   })
 
-  it('the references come from the definitions; dependsOn is not read', async () => {
+  it('the references come from the definitions', async () => {
     const tax = taxOf(2)
-    const rule = Expr.in(Row, ({ p }) => tax(p))
+    const R = Kit.refs('Sem', {
+      Tax: tax,
+      Rule: Expr.in(Row, ({ p }) => tax(p)),
+    })
     const plain = await run(
-      Tooling.manifest([Definition.operation('Tax', tax), Definition.expr('Rule', rule)]),
+      Tooling.manifest([Definition.operation(R.Tax), Definition.expr(R.Rule)]),
     )
-    const declared = await run(
-      Tooling.manifest([
-        Definition.operation('Tax', tax),
-        Definition.expr('Rule', rule, { dependsOn: [] } as never),
-      ]),
-    )
-    expect(declared.definitions.map(d => d.references)).toEqual(
-      plain.definitions.map(d => d.references),
-    )
+    expect(plain.definitions.some(d => d.references.length === 1)).toBe(true)
   })
 
   describe('Tooling.semanticDiff compares two manifests', () => {
@@ -1379,38 +1374,44 @@ describe('§5 the manifest', () => {
 
     it('a hash whose name is gone from after and appears under a name new to after is renamed', async () => {
       const rule = Expr.in(Row, ({ p }) => Ord.gt(p, 0))
-      expect(
-        (await diff([Definition.expr('Old', rule)], [Definition.expr('New', rule)])).renamed,
-      ).toEqual([{ from: 'Old', to: 'New' }])
+      const R = Kit.refs('Sem', { Old: rule, New: rule })
+      expect((await diff([Definition.expr(R.Old)], [Definition.expr(R.New)])).renamed).toEqual([
+        { from: R.Old.address, to: R.New.address },
+      ])
     })
 
     it('a hash under the same name on both sides is unchanged', async () => {
       const rule = Expr.in(Row, ({ p }) => Ord.gt(p, 0))
-      expect(
-        (await diff([Definition.expr('A', rule)], [Definition.expr('A', rule)])).unchanged,
-      ).toEqual(['A'])
+      const R = Kit.refs('Sem', { A: rule })
+      expect((await diff([Definition.expr(R.A)], [Definition.expr(R.A)])).unchanged).toEqual([
+        R.A.address,
+      ])
     })
 
     it('a name on both sides with another hash is affected where only the hashes of what it refers to moved, and changed otherwise; a changed operation shows every caller as affected', async () => {
-      const result = await diff(entries(taxOf(2)), entries(taxOf(3)))
-      expect(result.changed).toEqual(['Tax'])
-      expect(result.affected).toEqual(['Rule'])
-      expect(result.unchanged).toEqual(['Alone'])
+      const tax2 = taxOf(2)
+      const R = refsFor(tax2)
+      const result = await diff(entries(tax2), entries(taxOf(3)))
+      expect(result.changed).toEqual([R.Tax.address])
+      expect(result.affected).toEqual([R.Rule.address])
+      expect(result.unchanged).toEqual([R.Alone.address])
     })
 
     it('a name on one side only is added or removed', async () => {
       const one = Expr.in(Row, ({ p }) => Ord.gt(p, 1))
       const two = Expr.in(Row, ({ p }) => Ord.gt(p, 2))
-      const result = await diff([Definition.expr('Gone', one)], [Definition.expr('New', two)])
-      expect(result.added).toEqual(['New'])
-      expect(result.removed).toEqual(['Gone'])
+      const R = Kit.refs('Sem', { Gone: one, New: two })
+      const result = await diff([Definition.expr(R.Gone)], [Definition.expr(R.New)])
+      expect(result.added).toEqual([R.New.address])
+      expect(result.removed).toEqual([R.Gone.address])
     })
 
     it('a name with no hash on either side is unhashable', async () => {
       const host = Expr.opaque({ name: 'h' }, () => 1)
-      expect(
-        (await diff([Definition.expr('H', host)], [Definition.expr('H', host)])).unhashable,
-      ).toEqual(['H'])
+      const R = Kit.refs('Sem', { H: host })
+      expect((await diff([Definition.expr(R.H)], [Definition.expr(R.H)])).unhashable).toEqual([
+        R.H.address,
+      ])
     })
   })
 })

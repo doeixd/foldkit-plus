@@ -1,22 +1,29 @@
 import { Effect, Option } from 'effect'
 import * as Inspect from '@doeixd/metakit/inspect'
+import * as Kit from '@doeixd/metakit/kit'
 import * as Language from '@doeixd/metakit/language'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Sql from '@doeixd/metakit/sql'
 import * as Tooling from '@doeixd/metakit/tooling'
 import { Release, Reserve, ReservePacks, Restock, Ship, js, roundUp, sql } from './index.js'
 
-const transitions = [
-  ['Reserve', Reserve],
-  ['ReservePacks', ReservePacks],
-  ['Release', Release],
-  ['Ship', Ship],
-  ['Restock', Restock],
+const Stock = Kit.refs('Stock', {
+  Reserve,
+  ReservePacks,
+  Release,
+  Ship,
+  Restock,
+})
+
+const transitionRefs = [
+  Stock.Reserve,
+  Stock.ReservePacks,
+  Stock.Release,
+  Stock.Ship,
+  Stock.Restock,
 ] as const
 
-const entries = transitions.map(([name, transition]) =>
-  Tooling.Definition.transition(`Stock.${name}`, transition),
-)
+const entries = transitionRefs.map(ref => Tooling.Definition.transition(ref))
 
 const readers: Readonly<Record<string, Language.ReadinessTarget>> = {
   js: { _tag: 'js', foreign: js },
@@ -34,17 +41,16 @@ const readers: Readonly<Record<string, Language.ReadinessTarget>> = {
 export const describeStock = Effect.gen(function* () {
   const index = yield* Tooling.SemanticIndex
   const described = []
-  for (const [name, transition] of transitions) {
-    const id = `Stock.${name}`
-    const definition = yield* index.definition(id)
+  for (const ref of transitionRefs) {
+    const definition = yield* index.definition(ref)
     const support: Record<string, ReadonlyArray<string>> = {}
     for (const [reader, target] of Object.entries(readers)) {
-      const report = yield* index.explain(id, target)
+      const report = yield* index.explain(ref, target)
       support[reader] = [...new Set(report.unsupportedNodes.map(node => node.detail))]
     }
     described.push({
-      name,
-      input: Option.match(transition.inputSchema, {
+      name: ref.name,
+      input: Option.match(ref.def.inputSchema, {
         onNone: (): Readonly<Record<string, unknown>> => ({}),
         onSome: schema => Inspect.toJsonSchema(schema),
       }),

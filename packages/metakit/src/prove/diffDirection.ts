@@ -20,7 +20,8 @@ import type {
   DefinitionKind,
   DuplicateDeclarationError,
 } from '../toolingDefinitions.js'
-import { manifest, semanticDiff, type ManifestDiff } from '../toolingManifest.js'
+import { semanticDiff, type ManifestDiff } from '../toolingDiff.js'
+import { manifest } from '../toolingManifest.js'
 import * as Verdict from '../verdict.js'
 import { ChangeDirection, direction } from './direction.js'
 import { schemaDirection } from './schemaDirection.js'
@@ -412,6 +413,62 @@ export const diffDirection = (
                   id,
                   kind: 'operation',
                   direction: unknownDirection('operation-diff-unsupported'),
+                  details: {},
+                }),
+              ),
+            ),
+            Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
+          ),
+        Relation: () =>
+          Match.value(after).pipe(
+            Match.tag('Relation', () =>
+              Effect.succeed(
+                Option.some<EntryDirection>({
+                  id,
+                  kind: 'relation',
+                  direction: unknownDirection('relation-diff-unsupported'),
+                  details: {},
+                }),
+              ),
+            ),
+            Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
+          ),
+        Policy: () =>
+          Match.value(after).pipe(
+            Match.tag('Policy', () =>
+              Effect.succeed(
+                Option.some<EntryDirection>({
+                  id,
+                  kind: 'policy',
+                  direction: unknownDirection('policy-diff-unsupported'),
+                  details: {},
+                }),
+              ),
+            ),
+            Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
+          ),
+        Kept: () =>
+          Match.value(after).pipe(
+            Match.tag('Kept', () =>
+              Effect.succeed(
+                Option.some<EntryDirection>({
+                  id,
+                  kind: 'kept',
+                  direction: unknownDirection('kept-diff-unsupported'),
+                  details: {},
+                }),
+              ),
+            ),
+            Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
+          ),
+        Language: () =>
+          Match.value(after).pipe(
+            Match.tag('Language', () =>
+              Effect.succeed(
+                Option.some<EntryDirection>({
+                  id,
+                  kind: 'language',
+                  direction: unknownDirection('language-diff-unsupported'),
                   details: {},
                 }),
               ),

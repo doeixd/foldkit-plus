@@ -8,6 +8,7 @@
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Num, Ord, Transition } from '@doeixd/metakit'
+import * as Kit from '@doeixd/metakit/kit'
 import type * as Language from '@doeixd/metakit/language'
 import * as Operation from '@doeixd/metakit/operation'
 import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
@@ -37,16 +38,18 @@ const GuardsCall = Transition.make({
   apply: ({ state, input }) => [Transition.set(state.n, input.by)],
 })
 
+const ReadyRefs = Kit.refs('Ready718', { WritesCall, GuardsCall })
+
 const entries = [
-  Tooling.Definition.transition('WritesCall', WritesCall),
-  Tooling.Definition.transition('GuardsCall', GuardsCall),
+  Tooling.Definition.transition(ReadyRefs.WritesCall),
+  Tooling.Definition.transition(ReadyRefs.GuardsCall),
 ]
 
-const explain = (id: string, target: Language.ReadinessTarget) =>
+const explain = (ref: Kit.AnyRef, target: Language.ReadinessTarget) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const index = yield* Tooling.SemanticIndex
-      return yield* index.explain(id, target)
+      return yield* index.explain(ref, target)
     }).pipe(Effect.provide(Tooling.layer(entries))),
   )
 
@@ -54,7 +57,7 @@ describe('a SQL target asks of a transition what Sql.toUpdate asks (#718)', () =
   it.each(['sqlite', 'postgres'] as const)(
     'reports the refused write with toUpdate’s own reason, on %s',
     async dialect => {
-      const report = await explain('WritesCall', Sql.readiness(dialect, { lowerings: sql }))
+      const report = await explain(ReadyRefs.WritesCall, Sql.readiness(dialect, { lowerings: sql }))
       const lowered = Sql.toUpdate('t', WritesCall, { by: 3 }, { dialect, foreign: sql })
       const refused = Result.isFailure(lowered) ? lowered.failure.message : ''
       expect(refused).toContain('may refuse where "ready718.twice@1" does')
@@ -68,7 +71,7 @@ describe('a SQL target asks of a transition what Sql.toUpdate asks (#718)', () =
   it('reports it supported under the policy toUpdate takes, as toUpdate writes it', async () => {
     const policy = { rewritePolicy: Expr.RewritePolicy.trusted }
     const report = await explain(
-      'WritesCall',
+      ReadyRefs.WritesCall,
       Sql.readiness('sqlite', { lowerings: sql, ...policy }),
     )
     expect(report.supported).toBe(true)
@@ -80,7 +83,7 @@ describe('a SQL target asks of a transition what Sql.toUpdate asks (#718)', () =
   })
 
   it('reports a custom call in the guard supported, as toUpdate lowers it', async () => {
-    const report = await explain('GuardsCall', Sql.readiness('sqlite', { lowerings: sql }))
+    const report = await explain(ReadyRefs.GuardsCall, Sql.readiness('sqlite', { lowerings: sql }))
     expect(report.supported).toBe(true)
     expect(
       Result.isSuccess(
@@ -94,7 +97,7 @@ describe('a SQL target asks of a transition what Sql.toUpdate asks (#718)', () =
       { _tag: 'portable' },
       { _tag: 'sql', dialect: 'sqlite', lowerings: sql },
     ] as const) {
-      const report = await explain('WritesCall', target)
+      const report = await explain(ReadyRefs.WritesCall, target)
       expect(report.unsupportedNodes.filter(node => node.path === 'update')).toEqual([])
     }
   })

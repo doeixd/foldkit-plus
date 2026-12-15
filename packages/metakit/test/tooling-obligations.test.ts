@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
 import * as Eq from '../src/ops/eq.js'
 import * as Expr from '../src/expr.js'
+import * as Kit from '../src/kit.js'
 import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
 import * as Tooling from '../src/tooling.js'
@@ -33,13 +34,17 @@ describe('Tooling.obligations & MK005 (W12 item 64 phase 5)', () => {
 
   it('reports body-less TransitionContract as Unimplemented in obligations and MK005 in diagnostics', async () => {
     const origin = { uri: 'file:///account.ts', line: 10, column: 1 }
+    const Defs = Kit.refs('Account', {
+      withdraw: withdrawContract,
+      withdrawImpl,
+    })
     const entries = [
-      Tooling.Definition.transitionContract('Account.withdraw', withdrawContract, { origin }),
-      Tooling.Definition.transition('Account.withdrawImpl', withdrawImpl),
+      Tooling.Definition.transitionContract(Defs.withdraw, { origin }),
+      Tooling.Definition.transition(Defs.withdrawImpl),
     ]
 
     const index = await run(Tooling.makeIndex(entries))
-    const info = await run(index.definition('Account.withdraw'))
+    const info = await run(index.definition(Defs.withdraw))
     const expectedFp = await run(Artifact.transitionSpecFingerprint(withdrawContract))
 
     expect(info.kind).toBe('transition-spec')
@@ -52,19 +57,35 @@ describe('Tooling.obligations & MK005 (W12 item 64 phase 5)', () => {
     const diags = await run(index.diagnostics())
     const mk005 = diags.filter(d => d.code === 'MK005')
     expect(mk005).toHaveLength(1)
-    expect(mk005[0]?.id).toBe('Account.withdraw')
+    expect(mk005[0]?.id).toBe(Defs.withdraw.address)
     expect(mk005[0]?.severity).toBe('warning')
     expect(mk005[0]?.origin).toEqual(Option.some(origin))
 
     const obs = await run(Tooling.obligations(entries))
     expect(obs).toHaveLength(1)
-    expect(obs[0]?.id).toBe('Account.withdraw')
+    expect(obs[0]?.id).toBe(Defs.withdraw.address)
     expect(obs[0]?.kind).toBe('transition-spec')
     expect(obs[0]?.origin).toEqual(Option.some(origin))
     expect(Tooling.ObligationStatus.$is('Unimplemented')(obs[0]!.status)).toBe(true)
 
-    const implObs = await run(index.obligations({ id: 'Account.withdrawImpl' }))
+    const implObs = await run(index.obligations({ ref: Defs.withdrawImpl }))
     expect(implObs).toEqual([])
+  })
+
+  it('suppresses MK005 and Unimplemented when a Transition declares implements', async () => {
+    const Defs = Kit.refs('Account', {
+      withdraw: withdrawContract,
+      withdrawImpl,
+    })
+    const entries = [
+      Tooling.Definition.transitionContract(Defs.withdraw),
+      Tooling.Definition.transition(Defs.withdrawImpl, { implements: Defs.withdraw }),
+    ]
+    const index = await run(Tooling.makeIndex(entries))
+    const diags = await run(index.diagnostics())
+    expect(diags.filter(d => d.code === 'MK005')).toEqual([])
+    const obs = await run(Tooling.obligations(entries))
+    expect(obs.filter(o => Tooling.ObligationStatus.$is('Unimplemented')(o.status))).toEqual([])
   })
 
   it('reports Opaque and Unsupported obligations alongside Unimplemented', async () => {
@@ -74,28 +95,33 @@ describe('Tooling.obligations & MK005 (W12 item 64 phase 5)', () => {
     const opaqueExpr = Expr.in({ state: Account }, ({ state }) =>
       Expr.opaque({ name: 'opaque-leaf', reads: [state.balance] }, () => true),
     )
+    const Defs = Kit.refs('Account', {
+      opaqueContract,
+      opaqueExpr,
+    })
 
     const entries = [
-      Tooling.Definition.transitionContract('Account.opaqueContract', opaqueContract),
-      Tooling.Definition.expr('Account.opaqueExpr', opaqueExpr),
+      Tooling.Definition.transitionContract(Defs.opaqueContract),
+      Tooling.Definition.expr(Defs.opaqueExpr),
     ]
 
     const withoutTarget = await run(Tooling.obligations(entries))
     expect(
       withoutTarget.some(
         o =>
-          o.id === 'Account.opaqueContract' &&
+          o.id === Defs.opaqueContract.address &&
           Tooling.ObligationStatus.$is('Unimplemented')(o.status),
       ),
     ).toBe(true)
     expect(
       withoutTarget.some(
-        o => o.id === 'Account.opaqueContract' && Tooling.ObligationStatus.$is('Opaque')(o.status),
+        o =>
+          o.id === Defs.opaqueContract.address && Tooling.ObligationStatus.$is('Opaque')(o.status),
       ),
     ).toBe(true)
     expect(
       withoutTarget.some(
-        o => o.id === 'Account.opaqueExpr' && Tooling.ObligationStatus.$is('Opaque')(o.status),
+        o => o.id === Defs.opaqueExpr.address && Tooling.ObligationStatus.$is('Opaque')(o.status),
       ),
     ).toBe(true)
     expect(withoutTarget.some(o => Tooling.ObligationStatus.$is('Unsupported')(o.status))).toBe(
@@ -105,7 +131,8 @@ describe('Tooling.obligations & MK005 (W12 item 64 phase 5)', () => {
     const withTarget = await run(Tooling.obligations(entries, { _tag: 'sql', dialect: 'postgres' }))
     expect(
       withTarget.some(
-        o => o.id === 'Account.opaqueExpr' && Tooling.ObligationStatus.$is('Unsupported')(o.status),
+        o =>
+          o.id === Defs.opaqueExpr.address && Tooling.ObligationStatus.$is('Unsupported')(o.status),
       ),
     ).toBe(true)
   })
@@ -124,10 +151,14 @@ describe('Tooling.obligations & MK005 (W12 item 64 phase 5)', () => {
         Eq.is(next.balance, Num.sub(state.balance, input.amount)),
       )
 
+    const Before = Kit.refs('Account', {
+      withdraw: withdrawContract,
+      renameMe: withdrawContract,
+    })
     const before = await run(
       Tooling.manifest([
-        Tooling.Definition.transitionContract('Account.withdraw', withdrawContract),
-        Tooling.Definition.transitionContract('Account.renameMe', withdrawContract),
+        Tooling.Definition.transitionContract(Before.withdraw),
+        Tooling.Definition.transitionContract(Before.renameMe),
       ]),
     )
 
@@ -136,25 +167,28 @@ describe('Tooling.obligations & MK005 (W12 item 64 phase 5)', () => {
     expect(contractDef?.hash).toBe(contractDef?.contract)
     expect((contractDef?.canonical.nodes.length ?? 0) > 0).toBe(true)
 
+    const After = Kit.refs('Account', {
+      withdraw: updatedContract,
+      renamed: withdrawContract,
+    })
     const afterRenamedAndChanged = await run(
       Tooling.manifest([
-        Tooling.Definition.transitionContract('Account.withdraw', updatedContract),
-        Tooling.Definition.transitionContract('Account.renamed', withdrawContract),
+        Tooling.Definition.transitionContract(After.withdraw),
+        Tooling.Definition.transitionContract(After.renamed),
       ]),
     )
     const diff1 = Tooling.semanticDiff(before, afterRenamedAndChanged)
-    expect(diff1.changed).toContain('Account.withdraw')
-    expect(diff1.renamed).toEqual([{ from: 'Account.renameMe', to: 'Account.renamed' }])
+    expect(diff1.changed).toContain(Before.withdraw.address)
+    expect(diff1.renamed).toEqual([{ from: Before.renameMe.address, to: After.renamed.address }])
 
+    const AfterImpl = Kit.refs('Account', { withdraw: withdrawImpl })
     const afterImplemented = await run(
-      Tooling.manifest([Tooling.Definition.transition('Account.withdraw', withdrawImpl)]),
+      Tooling.manifest([Tooling.Definition.transition(AfterImpl.withdraw)]),
     )
     const beforeSingle = await run(
-      Tooling.manifest([
-        Tooling.Definition.transitionContract('Account.withdraw', withdrawContract),
-      ]),
+      Tooling.manifest([Tooling.Definition.transitionContract(Before.withdraw)]),
     )
     const diff2 = Tooling.semanticDiff(beforeSingle, afterImplemented)
-    expect(diff2.changed).toEqual(['Account.withdraw'])
+    expect(diff2.changed).toEqual([Before.withdraw.address])
   })
 })

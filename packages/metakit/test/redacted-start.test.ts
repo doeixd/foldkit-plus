@@ -7,6 +7,7 @@
 import { Effect, Option, Redacted, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
+import * as Kit from '../src/kit.js'
 import * as Machine from '../src/machine.js'
 import * as Tooling from '../src/tooling.js'
 import * as Transition from '../src/transition.js'
@@ -88,9 +89,8 @@ describe('a Redacted value in a machine start (#776)', () => {
   it.each(nestings)(
     'in %s is written as the marker in the manifest',
     async (_, schema, startOf) => {
-      const manifest = await run(
-        Tooling.manifest([Tooling.Definition.machine('Vault', machineOf(schema, startOf(SECRET)))]),
-      )
+      const VaultRefs = Kit.refs('App', { Vault: machineOf(schema, startOf(SECRET)) })
+      const manifest = await run(Tooling.manifest([Tooling.Definition.machine(VaultRefs.Vault)]))
       expect(manifest.unhashable).toEqual([])
       const bytes = JSON.stringify(manifest)
       expect(bytes).not.toContain(SECRET)
@@ -112,14 +112,10 @@ describe('a Redacted value in a machine start (#776)', () => {
   )
 
   it('leaves a start with no Redacted written as its JSON', async () => {
-    const manifest = await run(
-      Tooling.manifest([
-        Tooling.Definition.machine(
-          'Plain',
-          machineOf(Schema.Option(Schema.String), Option.some(SECRET)),
-        ),
-      ]),
-    )
+    const PlainRefs = Kit.refs('App', {
+      Plain: machineOf(Schema.Option(Schema.String), Option.some(SECRET)),
+    })
+    const manifest = await run(Tooling.manifest([Tooling.Definition.machine(PlainRefs.Plain)]))
     const machine = manifest.definitions.find(each => each.kind === 'machine')!
     expect(machine.canonical.contract).toContain(`"secret":{"_tag":"Some","value":"${SECRET}"}`)
   })

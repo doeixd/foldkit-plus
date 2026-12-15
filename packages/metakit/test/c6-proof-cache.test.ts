@@ -11,6 +11,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { Opt, Num, Ord, Verdict } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import * as Fn from '../src/fn.js'
+import * as Kit from '../src/kit.js'
 import * as Machine from '../src/machine.js'
 import * as Operation from '../src/operation.js'
 import * as Prove from '../src/prove.js'
@@ -147,13 +148,16 @@ describe('Prove.machine with an EvidenceStore', () => {
           Effect.provide(Layer.merge(layer, Artifact.EvidenceStore.layerMemory)),
         ),
       )
+      const beforeRef = Kit.refs('App', { Counter: before }).Counter
+      const afterRef = Kit.refs('App', { Counter: after }).Counter
       const diff = Tooling.semanticDiff(
-        await Effect.runPromise(Tooling.manifest([Tooling.Definition.machine('Counter', before)])),
-        await Effect.runPromise(Tooling.manifest([Tooling.Definition.machine('Counter', after)])),
+        await Effect.runPromise(Tooling.manifest([Tooling.Definition.machine(beforeRef)])),
+        await Effect.runPromise(Tooling.manifest([Tooling.Definition.machine(afterRef)])),
       )
+      const prefix = `${beforeRef.address}.`
       const moved = [...diff.changed, ...diff.affected]
-        .filter(name => name.startsWith('Counter.'))
-        .map(name => name.slice('Counter.'.length))
+        .filter(name => name.startsWith(prefix))
+        .map(name => name.slice(prefix.length))
       expect(moved).toEqual(['Bump'])
       expect(second.entries.filter(entry => !entry.reused).map(entry => entry.tag)).toEqual(moved)
     }

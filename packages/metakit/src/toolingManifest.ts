@@ -1,16 +1,16 @@
 /**
- * The manifest of a set of named definitions and the comparison of two
- * (`docs/semantics.md`, "The manifest"): every definition's hashes, kind,
- * references and canonical form, and a separate table from names to hashes.
+ * The manifest of a set of named definitions (`docs/semantics.md`, "The manifest"):
+ * every definition's hashes, kind, references and canonical form, and a separate
+ * table from names to hashes.
  */
-import { Effect, Match, Result } from 'effect'
-import { derivedCallsOf } from './artifactCalls.js'
+import { Effect, Match, Option, Result } from 'effect'
+import { derivedCallsOf, hashTable } from './artifactCalls.js'
 import { mapChildren } from './artifactEntry.js'
 import type { EncodeError } from './artifactSchema.js'
-import { hashTable } from './artifactCalls.js'
 import type { NodeTable } from './artifactTable.js'
 import {
   armsOf,
+  claimsPayload,
   fnContract,
   fnExecutable,
   machineContract,
@@ -20,8 +20,15 @@ import {
   type DerivedDescriptor,
 } from './definitionHash.js'
 import { canonical, domains, type Digest, type Hashable, Unhashable } from './hash.js'
+import { keptExecutable, type KeptDefinition } from './keptHash.js'
+import type { CollectionOp } from './keptMake.js'
+import type { FoldSpec } from './keptMakeFolds.js'
+import { languageExecutable } from './languageHash.js'
 import { migrationContract, migrationExecutable, migrationParts } from './migrationHash.js'
-import type * as Node from './node.js'
+import * as Node from './node.js'
+import { policyExecutable } from './policyHash.js'
+import { isTypedRelation, type TypedRelationShape } from './relationHash.js'
+import { interfaceOfAst } from './schemaInterface.js'
 import { callParts, entryParts } from './toolingAnalysis.js'
 import {
   DuplicateDeclarationError,
@@ -46,7 +53,7 @@ export interface ManifestDefinition {
   readonly hash: Digest
   /** The contract hash, which names the definition in the manifest. An expression claims nothing: its contract is its hash. */
   readonly contract: Digest
-  /** The contract hash of each definition this one's hashes hold, sorted: the derived operations it calls, a machine's transitions. */
+  /** The contract hash of each definition this one's hashes hold, sorted: the derived operations it calls, a machine's transitions, typed relations. */
   readonly references: ReadonlyArray<Digest>
   /**
    * The text each hash is the SHA-256 of: the canonical JSON of `[tag,
@@ -96,14 +103,119 @@ interface Referent {
   readonly compute: () => Effect.Effect<Computed, Failure>
 }
 
+const isDerived = (op: Node.ForeignOp): op is DerivedDescriptor => op.definition !== undefined
+
 const operationReferent = (op: DerivedDescriptor): Referent => ({
   key: op,
   name: `${op.id}@${op.version}`,
-  compute: () => computeOperation(op),
+  compute: () => computeDerivedOperation(op),
+})
+
+const relationExecutable = (
+  relation: TypedRelationShape,
+): Effect.Effect<Hashed<'relation'>, Failure> =>
+  Effect.gen(function* () {
+    const from = yield* interfaceOfAst(relation.from.ast, `${relation.name}.from`)
+    const to = yield* interfaceOfAst(relation.to.ast, `${relation.name}.to`)
+    return yield* hashed(domains.relation, {
+      name: relation.name,
+      from,
+      by: relation.by,
+      to,
+      key: relation.key,
+    })
+  })
+
+const computeRelation = (relation: TypedRelationShape): Effect.Effect<Computed, Failure> =>
+  Effect.map(relationExecutable(relation), executable => ({
+    kind: 'relation' as const,
+    executable,
+    contract: executable,
+    nodes: [],
+    referents: [],
+  }))
+
+const relationReferent = (relation: TypedRelationShape): Referent => ({
+  key: relation,
+  name: relation.name,
+  compute: () => computeRelation(relation),
 })
 
 const callsOf = (nodes: ReadonlyArray<Node.Node>): ReadonlyArray<Referent> =>
   derivedCallsOf(nodes).map(operationReferent)
+
+/** Typed relations reached via `RowsOver.Related` in `nodes`. */
+const relationsOf = (nodes: ReadonlyArray<Node.Node>): ReadonlyArray<Referent> => {
+  const found = new Map<object, TypedRelationShape>()
+  const seen = new Set<Node.Node>()
+  const visit = (node: Node.Node): void => {
+    if (seen.has(node)) return
+    seen.add(node)
+    Node.$match(node, {
+      Lit: () => {},
+      Path: () => {},
+      Opaque: () => {},
+      Call: ({ args }) => args.forEach(visit),
+      If: ({ cond, then, otherwise }) => {
+        visit(cond)
+        visit(then)
+        visit(otherwise)
+      },
+      Match: ({ on, cases, otherwise }) => {
+        visit(on)
+        for (const [, arm] of cases) visit(arm)
+        if (Option.isSome(otherwise)) visit(otherwise.value)
+      },
+      Rows: rows => {
+        visit(Node.rowsSource(rows.over))
+        if (Node.RowsOver.$is('Related')(rows.over) && isTypedRelation(rows.over.ref)) {
+          found.set(rows.over.ref, rows.over.ref)
+        }
+        Node.rowsBody(rows).forEach(visit)
+      },
+    })
+  }
+  for (const n of nodes) visit(n)
+  return [...found.values()].map(relationReferent)
+}
+
+const foldDerivedOps = (fold: FoldSpec<any, any> | undefined): ReadonlyArray<Referent> => {
+  if (fold === undefined) return []
+  return Match.value(fold).pipe(
+    Match.tag('Reduce', ({ op }): ReadonlyArray<Referent> =>
+      isDerived(op) ? [operationReferent(op)] : [],
+    ),
+    Match.orElse((): ReadonlyArray<Referent> => []),
+  )
+}
+
+const groupDerivedOps = (
+  operators: ReadonlyArray<CollectionOp<any, any>>,
+): ReadonlyArray<Referent> =>
+  operators.flatMap(op =>
+    Match.value(op).pipe(
+      Match.tag('Group', g => foldDerivedOps(g.fold)),
+      Match.orElse((): ReadonlyArray<Referent> => []),
+    ),
+  )
+
+const keptReferents = (
+  kept: KeptDefinition,
+  nodes: ReadonlyArray<Node.Node>,
+): ReadonlyArray<Referent> =>
+  Match.valueTags(kept, {
+    CollectionPipeline: p => [...callsOf(nodes), ...groupDerivedOps(p.operators)],
+    FoldPipeline: p => [
+      ...callsOf(nodes),
+      ...groupDerivedOps(p.operators),
+      ...foldDerivedOps(p.fold),
+    ],
+    Join: j => [
+      ...callsOf(nodes),
+      ...foldDerivedOps(j.fold),
+      ...(isTypedRelation(j.relation) ? [relationReferent(j.relation)] : []),
+    ],
+  })
 
 /** The payload each entry of `table` is hashed as: the entry with each child replaced by its hash. */
 const payloadOf = (table: NodeTable, index: number): Hashable =>
@@ -113,13 +225,15 @@ const payloadOf = (table: NodeTable, index: number): Hashable =>
 const nodeTexts = (
   nodes: ReadonlyArray<Node.Node>,
 ): Effect.Effect<ReadonlyArray<string>, Failure> =>
-  Effect.map(hashTable(nodes), table =>
-    table.entries.map((_, index) =>
-      textOf({ tag: domains.expr.tag, payload: payloadOf(table, index) }),
-    ),
-  )
+  nodes.length === 0
+    ? Effect.succeed([])
+    : Effect.map(hashTable(nodes), table =>
+        table.entries.map((_, index) =>
+          textOf({ tag: domains.expr.tag, payload: payloadOf(table, index) }),
+        ),
+      )
 
-const computeOperation = (op: DerivedDescriptor): Effect.Effect<Computed, Failure> =>
+const computeDerivedOperation = (op: DerivedDescriptor): Effect.Effect<Computed, Failure> =>
   Effect.gen(function* () {
     const executable = yield* operationExecutable(op)
     const parts = callParts(op.definition).map(part => part.node)
@@ -129,6 +243,37 @@ const computeOperation = (op: DerivedDescriptor): Effect.Effect<Computed, Failur
       contract: yield* operationContract(op, executable.hash),
       nodes: yield* nodeTexts(parts),
       referents: callsOf(parts),
+    }
+  })
+
+const computePrimitiveOperation = (op: Node.ForeignOp): Effect.Effect<Computed, Failure> =>
+  Effect.gen(function* () {
+    if (op.args === undefined) {
+      return yield* new Unhashable({
+        reason: 'opaque',
+        detail: `primitive operation "${op.id}@${op.version}" has no argument schemas`,
+      })
+    }
+    const name = Node.foreignName(op)
+    const args = yield* Effect.forEach(op.args, (schema, i) =>
+      interfaceOfAst(schema.ast, `${name} argument ${i}`),
+    )
+    const result =
+      op.result === undefined ? null : yield* interfaceOfAst(op.result.ast, `${name} result`)
+    const executable = yield* hashed(domains.signature, { args, result })
+    const contract = yield* hashed(domains.operationContract, {
+      executable: executable.hash,
+      ensures: [],
+      obligations: [],
+      nulls: op.nulls,
+      claims: claimsPayload(op.claims),
+    })
+    return {
+      kind: 'operation',
+      executable,
+      contract,
+      nodes: [],
+      referents: [],
     }
   })
 
@@ -190,7 +335,10 @@ const computeEntry = (entry: DefinitionEntry): Effect.Effect<Computed, Failure> 
           referents: callsOf(parts),
         }
       }),
-    Operation: ({ operation }) => computeOperation(operation),
+    Operation: ({ operation }) =>
+      isDerived(operation)
+        ? computeDerivedOperation(operation)
+        : computePrimitiveOperation(operation),
     Machine: ({ id, machine }) =>
       Effect.gen(function* () {
         const executable = yield* machineExecutable(machine)
@@ -218,6 +366,62 @@ const computeEntry = (entry: DefinitionEntry): Effect.Effect<Computed, Failure> 
           referents: callsOf(parts),
         }
       }),
+    Relation: ({ relation }) => {
+      const name = relation.name
+      return isTypedRelation(relation as unknown)
+        ? computeRelation(relation)
+        : Effect.fail(
+            new Unhashable({
+              reason: 'opaque',
+              detail: `legacy relation "${name}" has no endpoint schemas`,
+            }),
+          )
+    },
+    Policy: ({ policy }) =>
+      Effect.gen(function* () {
+        const executable = yield* policyExecutable(policy)
+        const parts = entryParts(entry).map(part => part.node)
+        return {
+          kind: 'policy' as const,
+          executable,
+          contract: executable,
+          nodes: yield* nodeTexts(parts),
+          referents: [...callsOf(parts), ...relationsOf(parts)],
+        }
+      }),
+    Kept: ({ kept }) =>
+      Effect.gen(function* () {
+        const executable = yield* keptExecutable(kept)
+        const parts = entryParts(entry).map(part => part.node)
+        return {
+          kind: 'kept' as const,
+          executable,
+          contract: executable,
+          nodes: yield* nodeTexts(parts),
+          referents: keptReferents(kept, parts),
+        }
+      }),
+    Language: ({ language }) =>
+      Effect.gen(function* () {
+        const executable = yield* languageExecutable(language)
+        const referents: Array<Referent> = []
+        for (const familyName of Object.keys(language.families).sort(byCodeUnits)) {
+          const family = language.families[familyName]!
+          for (const opName of Object.keys(family).sort(byCodeUnits)) {
+            const op = family[opName]!
+            if (isDerived(op.descriptor)) {
+              referents.push(operationReferent(op.descriptor))
+            }
+          }
+        }
+        return {
+          kind: 'language' as const,
+          executable,
+          contract: executable,
+          nodes: [],
+          referents,
+        }
+      }),
   })
 
 const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -232,13 +436,9 @@ const textOf = ({ tag, payload }: Pick<Hashed<string>, 'tag' | 'payload'>): stri
 /**
  * Describe `entries` as a `Manifest`: each definition's executable and
  * contract hashes, kind, references and canonical form, and each name's
- * contract hash. The definitions a named one refers to are listed too (a
- * derived operation it calls, a machine's transitions), named `id@version`
- * and `<machine>.<tag>` where no entry names them. References come from the
- * definitions themselves; `dependsOn` is not read. Two entries named alike,
- * or a reference whose name is taken by another definition, fail with
- * `DuplicateDeclarationError`; a definition with no hash is listed in
- * `unhashable` with its reason.
+ * contract hash. Referenced definitions (called derived operations, machine
+ * arms, typed relations) are listed too, named `id@version`, `<machine>.<tag>`,
+ * or `<relation.name>` where no entry names them.
  */
 export const manifest = (
   entries: ReadonlyArray<DefinitionEntry>,
@@ -271,7 +471,6 @@ export const manifest = (
         for (const referent of computed.referents) {
           let contract = recorded.get(referent.key)
           if (contract === undefined) {
-            // A referent's executable hash is in this one's, so only its own claims can lack one.
             const own = yield* referent.compute().pipe(
               Effect.flatMap(record),
               Effect.map((hash): Digest | undefined => hash),
@@ -330,108 +529,3 @@ export const manifest = (
       unhashable: unhashable.sort((a, b) => byCodeUnits(a.name, b.name)),
     }
   })
-
-/** What `semanticDiff` reports, each list of names sorted. */
-export interface ManifestDiff {
-  /** A definition whose name changed and nothing else: one contract hash under `from` before and `to` after. */
-  readonly renamed: ReadonlyArray<{ readonly from: DeclarationId; readonly to: DeclarationId }>
-  /** Named on both sides with another hash, and its own form changed. */
-  readonly changed: ReadonlyArray<DeclarationId>
-  /** Named on both sides with another hash only because a definition it refers to changed, directly or through others. */
-  readonly affected: ReadonlyArray<DeclarationId>
-  readonly added: ReadonlyArray<DeclarationId>
-  readonly removed: ReadonlyArray<DeclarationId>
-  /** The same name and contract hash on both sides. */
-  readonly unchanged: ReadonlyArray<DeclarationId>
-  /** Names with no hash on either side, which cannot be compared. */
-  readonly unhashable: ReadonlyArray<DeclarationId>
-}
-
-/**
- * `definition`'s canonical texts, its nodes' among them, with every hash
- * written `#`. A hash in them names a node, whose own text is compared here
- * too, or a definition it refers to, which is compared on its own; so two
- * forms are equal where only what it refers to changed.
- */
-const ownForm = (definition: ManifestDefinition): string =>
-  [definition.canonical.executable, definition.canonical.contract, ...definition.canonical.nodes]
-    .map(text => text.replace(/sha256:[0-9a-f]{64}/g, '#'))
-    .join('\n')
-
-const groupNames = (
-  names: ReadonlyMap<DeclarationId, Digest>,
-): ReadonlyMap<Digest, ReadonlyArray<DeclarationId>> => {
-  const groups = new Map<Digest, Array<DeclarationId>>()
-  for (const [name, contract] of names) {
-    const group = groups.get(contract)
-    if (group === undefined) groups.set(contract, [name])
-    else group.push(name)
-  }
-  return groups
-}
-
-/**
- * Compare two manifests. Definitions are matched by contract hash first: one
- * hash under a name that is gone and a name that is new is `renamed`. The
- * names left are matched by name: another hash is `affected` where the
- * definition's own form (its canonical texts with the hashes of what it
- * refers to set aside) is unchanged, so only something it calls or holds
- * changed, and `changed` otherwise; a name on one side only is `added` or
- * `removed`.
- */
-export const semanticDiff = (before: Manifest, after: Manifest): ManifestDiff => {
-  const unhashable = new Set([...before.unhashable, ...after.unhashable].map(({ name }) => name))
-  const comparable = (m: Manifest) => new Map(m.names.filter(([name]) => !unhashable.has(name)))
-  const beforeNames = comparable(before)
-  const afterNames = comparable(after)
-  const beforeGroups = groupNames(beforeNames)
-  const renamed: Array<{ readonly from: DeclarationId; readonly to: DeclarationId }> = []
-  const unchanged: Array<DeclarationId> = []
-  // A renamed name is on one side only, so one set holds both sides' matched names.
-  const matched = new Set<DeclarationId>()
-  for (const [contract, names] of groupNames(afterNames)) {
-    const was = beforeGroups.get(contract) ?? []
-    for (const name of names) {
-      if (was.includes(name)) {
-        unchanged.push(name)
-        matched.add(name)
-      }
-    }
-    const gone = was.filter(name => !afterNames.has(name)).sort(byCodeUnits)
-    const fresh = names.filter(name => !beforeNames.has(name)).sort(byCodeUnits)
-    for (let i = 0; i < Math.min(gone.length, fresh.length); i++) {
-      renamed.push({ from: gone[i]!, to: fresh[i]! })
-      matched.add(gone[i]!).add(fresh[i]!)
-    }
-  }
-  const beforeDefs = new Map(before.definitions.map(d => [d.contract, d]))
-  const afterDefs = new Map(after.definitions.map(d => [d.contract, d]))
-  const changed: Array<DeclarationId> = []
-  const affected: Array<DeclarationId> = []
-  const added: Array<DeclarationId> = []
-  for (const [name, contract] of afterNames) {
-    if (matched.has(name)) continue
-    const previous = beforeNames.get(name)
-    if (previous === undefined) {
-      added.push(name)
-      continue
-    }
-    if (ownForm(beforeDefs.get(previous)!) === ownForm(afterDefs.get(contract)!)) {
-      affected.push(name)
-    } else {
-      changed.push(name)
-    }
-  }
-  const removed = [...beforeNames.keys()].filter(
-    name => !matched.has(name) && !afterNames.has(name),
-  )
-  return {
-    renamed: renamed.sort((a, b) => byCodeUnits(a.to, b.to)),
-    changed: changed.sort(byCodeUnits),
-    affected: affected.sort(byCodeUnits),
-    added: added.sort(byCodeUnits),
-    removed: removed.sort(byCodeUnits),
-    unchanged: unchanged.sort(byCodeUnits),
-    unhashable: [...unhashable].sort(byCodeUnits),
-  }
-}

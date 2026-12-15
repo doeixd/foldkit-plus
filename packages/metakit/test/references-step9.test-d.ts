@@ -4,6 +4,7 @@ import { coreOps } from '@doeixd/metakit/build'
 import { checkOpSoundness } from '@doeixd/metakit/conformance'
 import type { DrizzleRelation } from '@doeixd/metakit/drizzle'
 import { withAllowlist } from '@doeixd/metakit/interpreter'
+import * as Kit from '@doeixd/metakit/kit'
 import { Definition } from '@doeixd/metakit/tooling'
 import * as Operation from '@doeixd/metakit/operation'
 import { toWhere } from '@doeixd/metakit/sql'
@@ -52,8 +53,12 @@ const byName: DrizzleRelation = { table, foreignKey: 'owner' }
 void relation
 void byName
 
-// A definition builds on the entries earlier definitions returned.
-const balance = Definition.expr('balance', $.row.amount)
-Definition.expr('allowed', Ord.gt($.row.amount, 0), { dependsOn: [balance] })
-// @ts-expect-error an id is not an entry
-Definition.expr('allowed', Ord.gt($.row.amount, 0), { dependsOn: ['balance'] })
+// A definition is named once by `Kit.refs(...)`, never by a raw string id.
+const Defs = Kit.refs('Account', {
+  balance: $.row.amount,
+  allowed: Ord.gt($.row.amount, 0),
+})
+Definition.expr(Defs.balance)
+Definition.expr(Defs.allowed)
+// @ts-expect-error a raw string id is not a Kit.Ref
+Definition.expr('allowed', Ord.gt($.row.amount, 0))

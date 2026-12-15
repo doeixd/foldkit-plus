@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { Expr, Opt, Num, Ord } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import * as Fn from '../src/fn.js'
+import * as Kit from '../src/kit.js'
 import * as Machine from '../src/machine.js'
 import * as Operation from '../src/operation.js'
 import * as Tooling from '../src/tooling.js'
@@ -64,34 +65,35 @@ const Reset = Transition.make({
   apply: ({ state }) => [Transition.set(state.n, 0)],
 })
 
+const ref = <T>(owner: string, name: string, def: T) => Kit.refs(owner, { [name]: def })[name]!
+
 /** A set of definitions over `tax`: each refers to it directly, through `test.total`, or through a transition. */
-const entriesOf = (tax: Tax, options: { readonly ensures?: boolean } = {}) => {
+const refsOf = (tax: Tax, options: { readonly ensures?: boolean } = {}) => {
   const total = totalOf(tax)
   const bump = bumpOf(tax, options.ensures)
+  return Kit.refs('App', {
+    Tax: tax,
+    Total: total,
+    RuleDirect: Expr.in(Row, ({ p }) => tax(p)),
+    RuleThroughTotal: Expr.in(Row, ({ p }) => total(p)),
+    FnTwice: Fn.make({ z: Schema.Int }, ({ z }) => total(z)),
+    CounterBump: bump,
+    Counter: Machine.make({ state: Counter, transitions: { Bump: bump, Reset } }),
+    RuleAlone: Expr.in(Row, ({ p }) => Ord.gt(p, 0)),
+  })
+}
+
+const entriesOf = (tax: Tax, options: { readonly ensures?: boolean } = {}) => {
+  const R = refsOf(tax, options)
   return [
-    Definition.operation('Tax', tax),
-    Definition.operation('Total', total),
-    Definition.expr(
-      'Rule.direct',
-      Expr.in(Row, ({ p }) => tax(p)),
-    ),
-    Definition.expr(
-      'Rule.throughTotal',
-      Expr.in(Row, ({ p }) => total(p)),
-    ),
-    Definition.fn(
-      'Fn.twice',
-      Fn.make({ z: Schema.Int }, ({ z }) => total(z)),
-    ),
-    Definition.transition('Counter.bump', bump),
-    Definition.machine(
-      'Counter',
-      Machine.make({ state: Counter, transitions: { Bump: bump, Reset } }),
-    ),
-    Definition.expr(
-      'Rule.alone',
-      Expr.in(Row, ({ p }) => Ord.gt(p, 0)),
-    ),
+    Definition.operation(R.Tax),
+    Definition.operation(R.Total),
+    Definition.expr(R.RuleDirect),
+    Definition.expr(R.RuleThroughTotal),
+    Definition.fn(R.FnTwice),
+    Definition.transition(R.CounterBump),
+    Definition.machine(R.Counter),
+    Definition.expr(R.RuleAlone),
   ]
 }
 
@@ -112,43 +114,45 @@ const nothing = {
 
 describe('the manifest', () => {
   it('gives each name a contract hash, and lists what the named definitions refer to', async () => {
+    const R = refsOf(taxOf())
     const m = await run(Tooling.manifest(entriesOf(taxOf())))
     expect(m.format).toBe('metakit/manifest@2')
-    expect(m.names.map(([name]) => name)).toEqual([
-      'Counter',
-      'Counter.Reset',
-      'Counter.bump',
-      'Fn.twice',
-      'Rule.alone',
-      'Rule.direct',
-      'Rule.throughTotal',
-      'Tax',
-      'Total',
-    ])
+    const resetName = `${R.Counter.address}.Reset`
+    expect(m.names.map(([name]) => name)).toEqual(
+      [
+        R.Counter.address,
+        resetName,
+        R.CounterBump.address,
+        R.FnTwice.address,
+        R.RuleAlone.address,
+        R.RuleDirect.address,
+        R.RuleThroughTotal.address,
+        R.Tax.address,
+        R.Total.address,
+      ].sort(),
+    )
     const byName = new Map(m.names)
     const byContract = new Map(m.definitions.map(d => [d.contract, d]))
     const refs = (name: string) => byContract.get(byName.get(name)!)!.references
-    expect(refs('Rule.direct')).toEqual([byName.get('Tax')])
-    expect(refs('Total')).toEqual([byName.get('Tax')])
-    expect(refs('Fn.twice')).toEqual([byName.get('Total')])
-    expect(refs('Counter')).toEqual(
-      [byName.get('Counter.bump')!, byName.get('Counter.Reset')!].sort(),
+    expect(refs(R.RuleDirect.address)).toEqual([byName.get(R.Tax.address)])
+    expect(refs(R.Total.address)).toEqual([byName.get(R.Tax.address)])
+    expect(refs(R.FnTwice.address)).toEqual([byName.get(R.Total.address)])
+    expect(refs(R.Counter.address)).toEqual(
+      [byName.get(R.CounterBump.address)!, byName.get(resetName)!].sort(),
     )
-    expect(refs('Rule.alone')).toEqual([])
+    expect(refs(R.RuleAlone.address)).toEqual([])
   })
 
   it('names a referred definition no entry names by id@version, or <machine>.<tag>', async () => {
     const tax = taxOf()
-    const m = await run(
-      Tooling.manifest([
-        Definition.expr(
-          'Rule',
-          Expr.in(Row, ({ p }) => tax(p)),
-        ),
-        Definition.machine('M', Machine.make({ state: Counter, transitions: { Reset } })),
-      ]),
+    const R = Kit.refs('App', {
+      Rule: Expr.in(Row, ({ p }) => tax(p)),
+      M: Machine.make({ state: Counter, transitions: { Reset } }),
+    })
+    const m = await run(Tooling.manifest([Definition.expr(R.Rule), Definition.machine(R.M)]))
+    expect(m.names.map(([name]) => name)).toEqual(
+      [R.M.address, `${R.M.address}.Reset`, R.Rule.address, 'test.tax@1'].sort(),
     )
-    expect(m.names.map(([name]) => name)).toEqual(['M', 'M.Reset', 'Rule', 'test.tax@1'])
   })
 
   it('holds each hash with the text it is the SHA-256 of', async () => {
@@ -180,132 +184,129 @@ describe('the manifest', () => {
   })
 
   it('lists a definition with no hash apart, with its reason', async () => {
-    const m = await run(
-      Tooling.manifest([
-        Definition.expr(
-          'Host',
-          Expr.opaque({ name: 'host' }, () => 1),
-        ),
-      ]),
+    const hostRef = ref(
+      'App',
+      'Host',
+      Expr.opaque({ name: 'host' }, () => 1),
     )
+    const m = await run(Tooling.manifest([Definition.expr(hostRef)]))
     expect(m.names).toEqual([])
     expect(m.unhashable).toEqual([
-      { name: 'Host', reason: 'opaque', detail: expect.stringContaining('host') },
+      { name: hostRef.address, reason: 'opaque', detail: expect.stringContaining('host') },
     ])
   })
 
   it('refuses two entries under one name', async () => {
     const rule = Expr.in(Row, ({ p }) => Ord.gt(p, 0))
+    const r1 = ref('App', 'A', rule)
+    const r2 = ref('App', 'A', rule)
     const error = await run(
-      Effect.flip(Tooling.manifest([Definition.expr('A', rule), Definition.expr('A', rule)])),
+      Effect.flip(Tooling.manifest([Definition.expr(r1), Definition.expr(r2)])),
     )
-    expect(error).toMatchObject({ _tag: 'DuplicateDeclarationError', id: 'A' })
-  })
-
-  it('refuses a referred definition whose name another definition holds', async () => {
-    const tax = taxOf()
-    const error = await run(
-      Effect.flip(
-        Tooling.manifest([
-          Definition.expr(
-            'test.tax@1',
-            Expr.in(Row, ({ p }) => Ord.gt(p, 0)),
-          ),
-          Definition.expr(
-            'Rule',
-            Expr.in(Row, ({ p }) => tax(p)),
-          ),
-        ]),
-      ),
-    )
-    expect(error).toMatchObject({ _tag: 'DuplicateDeclarationError', id: 'test.tax@1' })
+    expect(error).toMatchObject({ _tag: 'DuplicateDeclarationError', id: r1.address })
   })
 })
 
 describe('SemanticIndex over every kind', () => {
   it('indexes a function, an operation and a machine under their executable hashes', async () => {
     const tax = taxOf()
-    const entries = entriesOf(tax)
+    const R = refsOf(tax)
+    const entries = [
+      Definition.operation(R.Tax),
+      Definition.operation(R.Total),
+      Definition.expr(R.RuleDirect),
+      Definition.expr(R.RuleThroughTotal),
+      Definition.fn(R.FnTwice),
+      Definition.transition(R.CounterBump),
+      Definition.machine(R.Counter),
+      Definition.expr(R.RuleAlone),
+    ]
     const index = await run(Tooling.makeIndex(entries))
-    const info = (id: string) => run(index.definition(id))
-    const twice = entries.find(entry => entry.id === 'Fn.twice')!
-    const counter = await info('Counter')
-    expect([(await info('Fn.twice')).kind, (await info('Tax')).kind, counter.kind]).toEqual([
-      'fn',
-      'operation',
-      'machine',
-    ])
-    expect((await info('Tax')).fingerprint).toEqual(
-      Option.some(await run(Artifact.operationFingerprint(tax))),
-    )
-    expect(twice._tag === 'Fn' && (await run(Artifact.fnHashes(twice.fn))).executable).toBe(
-      Option.getOrThrow((await info('Fn.twice')).fingerprint),
+    const counter = await run(index.definition(R.Counter))
+    const fnTwice = await run(index.definition(R.FnTwice))
+    const taxInfo = await run(index.definition(R.Tax))
+    expect([fnTwice.kind, taxInfo.kind, counter.kind]).toEqual(['fn', 'operation', 'machine'])
+    expect(taxInfo.fingerprint).toEqual(Option.some(await run(Artifact.operationFingerprint(tax))))
+    expect((await run(Artifact.fnHashes(R.FnTwice.def))).executable).toBe(
+      Option.getOrThrow(fnTwice.fingerprint),
     )
     expect(counter.writes).toEqual(['state.n'])
     expect(counter.reads).toEqual(['state.n'])
-    expect((await info('Fn.twice')).reads).toEqual(['z'])
+    expect(fnTwice.reads).toEqual(['z'])
   })
 })
 
 describe('semanticDiff', () => {
   it('shows a renamed definition as a rename, and nothing else', async () => {
     const rule = Expr.in(Row, ({ p }) => Ord.gt(p, 0))
-    expect(
-      await diffOf([Definition.expr('Rule.old', rule)], [Definition.expr('Rule.new', rule)]),
-    ).toEqual({ ...nothing, renamed: [{ from: 'Rule.old', to: 'Rule.new' }] })
+    const oldRef = ref('Rule', 'old', rule)
+    const newRef = ref('Rule', 'new', rule)
+    expect(await diffOf([Definition.expr(oldRef)], [Definition.expr(newRef)])).toEqual({
+      ...nothing,
+      renamed: [{ from: oldRef.address, to: newRef.address }],
+    })
   })
 
   it('shows a body change as changed, and every definition that reaches it, directly or through others, as affected', async () => {
+    const R = refsOf(taxOf())
     expect(await diffOf(entriesOf(taxOf()), entriesOf(taxOf({ rate: 3 })))).toEqual({
       ...nothing,
-      changed: ['Tax'],
+      changed: [R.Tax.address],
       affected: [
-        'Counter',
-        'Counter.bump',
-        'Fn.twice',
-        'Rule.direct',
-        'Rule.throughTotal',
-        'Total',
-      ],
-      unchanged: ['Counter.Reset', 'Rule.alone'],
+        R.Counter.address,
+        R.CounterBump.address,
+        R.FnTwice.address,
+        R.RuleDirect.address,
+        R.RuleThroughTotal.address,
+        R.Total.address,
+      ].sort(),
+      unchanged: [`${R.Counter.address}.Reset`, R.RuleAlone.address].sort(),
     })
   })
 
   it('shows a definition that changed itself as changed, though what it refers to changed too', async () => {
+    const R = refsOf(taxOf())
     const before = entriesOf(taxOf())
     const tax = taxOf({ rate: 3 })
     const after = entriesOf(tax).map(entry =>
-      entry.id === 'Rule.direct'
+      entry.id === R.RuleDirect.address
         ? Definition.expr(
-            'Rule.direct',
-            Expr.in(Row, ({ p }) => Num.add(Opt.getOrElse(tax(p), 0), 1)),
+            ref(
+              'App',
+              'RuleDirect',
+              Expr.in(Row, ({ p }) => Num.add(Opt.getOrElse(tax(p), 0), 1)),
+            ),
           )
         : entry,
     )
     const diff = await diffOf(before, after)
-    expect(diff.changed).toEqual(['Rule.direct', 'Tax'])
-    expect(diff.affected).not.toContain('Rule.direct')
+    expect(diff.changed).toEqual([R.RuleDirect.address, R.Tax.address].sort())
+    expect(diff.affected).not.toContain(R.RuleDirect.address)
   })
 
   it('shows a change of ensures alone as changed, and the machine holding it as affected', async () => {
     const tax = taxOf()
+    const R = refsOf(tax)
     const diff = await diffOf(entriesOf(tax), entriesOf(tax, { ensures: true }))
-    expect(diff.changed).toEqual(['Counter.bump'])
-    expect(diff.affected).toEqual(['Counter'])
+    expect(diff.changed).toEqual([R.CounterBump.address])
+    expect(diff.affected).toEqual([R.Counter.address])
   })
 
   it('shows a renamed operation as renamed and its callers as changed, since a call writes its name', async () => {
     const before = taxOf()
     const after = taxOf({ id: 'test.levy' })
-    const ruleOf = (tax: Tax) =>
-      Definition.expr(
+    const ruleRef = (tax: Tax) =>
+      ref(
+        'App',
         'Rule',
         Expr.in(Row, ({ p }) => tax(p)),
       )
-    expect(await diffOf([ruleOf(before)], [ruleOf(after)])).toEqual({
+    const rBefore = ruleRef(before)
+    const rAfter = ruleRef(after)
+    expect(await diffOf([Definition.expr(rBefore)], [Definition.expr(rAfter)])).toEqual({
       ...nothing,
       renamed: [{ from: 'test.tax@1', to: 'test.levy@1' }],
-      changed: ['Rule'],
+      changed: [rBefore.address],
     })
   })
 
@@ -313,25 +314,28 @@ describe('semanticDiff', () => {
     const one = Expr.in(Row, ({ p }) => Ord.gt(p, 1))
     const two = Expr.in(Row, ({ p }) => Ord.gt(p, 2))
     const three = Expr.in(Row, ({ p }) => Ord.gt(p, 3))
+    const B = Kit.refs('App', { Kept: one, Gone: three })
+    const A = Kit.refs('App', { Kept: two, Copy: one, New: two })
     // `Copy` holds what `Kept` held, but `Kept` is still there: a copy, not a rename.
     expect(
       await diffOf(
-        [Definition.expr('Kept', one), Definition.expr('Gone', three)],
-        [Definition.expr('Kept', two), Definition.expr('Copy', one), Definition.expr('New', two)],
+        [Definition.expr(B.Kept), Definition.expr(B.Gone)],
+        [Definition.expr(A.Kept), Definition.expr(A.Copy), Definition.expr(A.New)],
       ),
     ).toEqual({
       ...nothing,
-      changed: ['Kept'],
-      added: ['Copy', 'New'],
-      removed: ['Gone'],
+      changed: [B.Kept.address],
+      added: [A.Copy.address, A.New.address].sort(),
+      removed: [B.Gone.address],
     })
   })
 
   it('reports a name with no hash as unhashable, never as unchanged', async () => {
     const host = Expr.opaque({ name: 'host' }, () => 1)
-    expect(await diffOf([Definition.expr('Host', host)], [Definition.expr('Host', host)])).toEqual({
+    const hostRef = ref('App', 'Host', host)
+    expect(await diffOf([Definition.expr(hostRef)], [Definition.expr(hostRef)])).toEqual({
       ...nothing,
-      unhashable: ['Host'],
+      unhashable: [hostRef.address],
     })
   })
 })

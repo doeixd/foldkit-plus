@@ -4,7 +4,7 @@ import { Arr, Node, Num, Ord, Transition } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import * as Key from '@doeixd/metakit/key'
-import { Front, Normalize, Pass, Pipeline } from '@doeixd/metakit/kit'
+import { Front, Normalize, Pass, Pipeline, refs } from '@doeixd/metakit/kit'
 import * as Language from '@doeixd/metakit/language'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Sql from '@doeixd/metakit/sql'
@@ -79,7 +79,7 @@ it('checks both the operations and the UPDATE left by the readiness front', () =
     requiredForeignOps: [],
   })
   if (target._tag !== 'sql' || !target.update) throw new Error('missing SQL update check')
-  const entry = Tooling.Definition.transition('Set', Set)
+  const entry = Tooling.Definition.transition(refs('SqlFront', { Set }).Set)
   if (entry._tag !== 'Transition') throw new Error('missing transition')
   expect(target.update(entry.transition)).toEqual(Option.none())
 })

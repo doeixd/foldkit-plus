@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
 import * as Eq from '../src/ops/eq.js'
 import * as Expr from '../src/expr.js'
+import * as Kit from '../src/kit.js'
 import * as Machine from '../src/machine.js'
 import * as Arr from '../src/ops/arr.js'
 import * as Num from '../src/ops/num.js'
@@ -98,14 +99,18 @@ describe('K15: Transition.lift carries ensures and Transition.ensures is always 
     const liftedA = Transition.lift(Path.from(Outer).child, Deposit)
     const liftedB = Transition.lift(Path.from(Outer).child, DepositNoEnsures)
 
+    const OuterRefs = Kit.refs('Outer', {
+      depositWithEnsures: liftedA,
+      depositNoEnsures: liftedB,
+    })
     const index = await Effect.runPromise(
       Tooling.makeIndex([
-        Tooling.Definition.transition('Outer.depositWithEnsures', liftedA),
-        Tooling.Definition.transition('Outer.depositNoEnsures', liftedB),
+        Tooling.Definition.transition(OuterRefs.depositWithEnsures),
+        Tooling.Definition.transition(OuterRefs.depositNoEnsures),
       ]),
     )
-    const infoA = await Effect.runPromise(index.definition('Outer.depositWithEnsures'))
-    const infoB = await Effect.runPromise(index.definition('Outer.depositNoEnsures'))
+    const infoA = await Effect.runPromise(index.definition(OuterRefs.depositWithEnsures))
+    const infoB = await Effect.runPromise(index.definition(OuterRefs.depositNoEnsures))
 
     expect(Option.isSome(infoA.fingerprint)).toBe(true)
     expect(infoA.fingerprint).toEqual(infoB.fingerprint)

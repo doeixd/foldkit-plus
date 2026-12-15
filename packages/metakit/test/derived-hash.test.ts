@@ -9,6 +9,7 @@ import * as Artifact from '../src/artifact.js'
 import { wrap } from '../src/build.js'
 import * as Fn from '../src/fn.js'
 import * as Interpreter from '../src/interpreter.js'
+import * as Kit from '../src/kit.js'
 import * as Node from '../src/node.js'
 import * as Operation from '../src/operation.js'
 import * as Tooling from '../src/tooling.js'
@@ -69,8 +70,9 @@ const callers = async (tax: Tax) => {
     when: ({ state }) => Ord.lt(state.n, 9),
     apply: ({ state }) => [Transition.set(state.n, Opt.getOrElse(tax(state.n), 0))],
   })
-  const index = await run(Tooling.makeIndex([Tooling.Definition.transition('Counter.bump', bump)]))
-  const info = await run(index.definition('Counter.bump'))
+  const CounterRefs = Kit.refs('Counter', { bump })
+  const index = await run(Tooling.makeIndex([Tooling.Definition.transition(CounterRefs.bump)]))
+  const info = await run(index.definition(CounterRefs.bump))
   return {
     direct: await run(Artifact.fingerprint(Expr.in(Row, ({ p }) => tax(p)))),
     throughTotal: await run(Artifact.fingerprint(Expr.in(Row, ({ p }) => total(p)))),
