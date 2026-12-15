@@ -148,7 +148,7 @@ Work built without the review its kind needs. It is not counted as done until th
   - **row 266 C**, a cursor's epoch, decided inside the design review item 60 already owes before any code, with the security question of a client-chosen epoch;
   - a design review and Jev of the one function **row 265 A**'s probe may propose for `Conformance`, only if it proposes one;
   - a cold reader of each page W8 gains (step 1's adoption page as sharpened; step 9 (a) and (b));
-  - a design review of **item 12**'s classification (written 2026-12-15, its table in the item's file), as that item's *Reviewed* line says, with the design of `#784`'s fix (a `True` reached with no possible step says so);
+  - ~~a design review of **item 12**'s classification, with the design of `#784`'s fix~~ — done 2026-12-15 by Codex at `f4a347024` ([report](./probes/codex-review-item12-vacuity-2026-12-15.md): 2 High, both `#786`, widened; 5 Medium, 1 Low; row 27 amended). Owed from it: a fresh review of `#786`'s fix when built, and of the vacuity mark carried through splits, the solver and W9;
   - a design review of **row 238**'s probe result and its proposal (one function for four laws, `#785`'s check of a migration's commuting arms as its first consumer), before anything is exported;
   - a review of the method of **row 95**'s Kyber probe, when it has run, before a number from it is cited, with the security note on what the extension needs from a deployer.
 
