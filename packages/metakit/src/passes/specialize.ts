@@ -8,7 +8,9 @@
 import { residualize, specialize, type PartialEnv } from '../exprRead.js'
 import type * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
+import type { ForeignImplementations } from '../ops/eval.js'
 import type { FactSources } from '../ops/factSource.js'
+import type { ForeignRewritePolicy } from '../ops/rewritePolicy.js'
 import { standard, type Front } from './front.js'
 import * as Pass from './pass.js'
 import * as Pipeline from './pipeline.js'
@@ -23,6 +25,8 @@ export interface Options<Env> {
    * environments: the caller answers for them.
    */
   readonly assumptions?: FactSources<Env> | undefined
+  readonly foreign?: ForeignImplementations | undefined
+  readonly rewritePolicy?: ForeignRewritePolicy | undefined
 }
 
 /** The rewrite that partially evaluates a term under `options`. */
@@ -33,8 +37,15 @@ export const under = <Env>(options: Options<Env>) =>
     rewrite: node => {
       const term = wrap<Env, unknown>(node)
       return options.assumptions === undefined
-        ? residualize(term, options.partial).node
-        : specialize(term, options.partial, { facts: options.assumptions }).expr.node
+        ? residualize(term, options.partial, {
+            foreign: options.foreign,
+            rewritePolicy: options.rewritePolicy,
+          }).node
+        : specialize(term, options.partial, {
+            facts: options.assumptions,
+            foreign: options.foreign,
+            rewritePolicy: options.rewritePolicy,
+          }).expr.node
     },
   })
 

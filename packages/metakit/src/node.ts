@@ -86,9 +86,11 @@ export type {
 } from './nodeTree.js'
 export { key, keyWithin } from './nodeKey.js'
 export {
+  foldScopes,
   mapPaths,
   notes,
   prefix,
+  rewriteReads,
   substitutePaths,
   type NodePrinter,
   type Note,

@@ -41,6 +41,8 @@ export interface Note {
 
 export const notes = new WeakMap<Node, Note>() // state: each noted node's documentation, weakly held; never part of Node.key, a hash or the codec
 
+export const foldScopes = new WeakMap<Node, unknown>() // state: each scoped Rows node's fold scope, weakly held; never part of Node.key, a hash or the codec
+
 /**
  * One rewrite of a term's reads: `free` gives the node for each read of the
  * environment and `opaque` the node for each opaque term; a bound read names
@@ -84,6 +86,8 @@ export const rewriteReads = (
     memo.set(current, moved)
     const note = notes.get(current)
     if (note !== undefined && !notes.has(moved)) notes.set(moved, note.moved(visit))
+    const scope = foldScopes.get(current)
+    if (scope !== undefined && !foldScopes.has(moved)) foldScopes.set(moved, scope)
     return moved
   }
   return visit

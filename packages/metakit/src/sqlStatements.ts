@@ -184,7 +184,18 @@ export const exactCheck = <Text>(
 export const frontFor = (
   env: Readonly<Record<string, unknown>> | undefined,
   front: Front = defaultFront,
-): Front => (env === undefined ? front : specializingFront({ partial: env }, front))
+  options?: ClaimOptions,
+): Front =>
+  env === undefined
+    ? front
+    : specializingFront(
+        {
+          partial: env,
+          foreign: options?.implementations,
+          rewritePolicy: options?.rewritePolicy,
+        },
+        front,
+      )
 
 /**
  * A transition for one input: what each written column becomes, the guard,

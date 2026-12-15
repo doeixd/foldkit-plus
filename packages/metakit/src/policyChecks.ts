@@ -1,8 +1,9 @@
 /**
  * The synchronous checks of a policy (`Policy.checkImplication`,
  * `Policy.checkConsistent`), run by the abstract checker over the rules and
- * the invariants of `row` and `principal`. They read a policy; building one
- * (`policyMake.ts`) reaches none of the checker.
+ * the invariants of `row`, `principal`, `next` (when read), and `input` (when
+ * declared). They read a policy; building one (`policyMake.ts`) reaches none
+ * of the checker.
  */
 import { Option, type Schema } from 'effect'
 import { fieldsOf, type Slice } from './abstract/check.js'
@@ -11,12 +12,32 @@ import type * as Expr from './expr.js'
 import { refinementsOf } from './exprRules.js'
 import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
-import { ruleOf, type Definition, type PolicyEnv, type RuleOf } from './policyMake.js'
+import { readsNext, ruleOf, type Definition, type RuleOf } from './policyMake.js'
 import * as Verdict from './verdict.js'
 
+const slicesOf = (
+  policy: {
+    readonly rowSchema: Schema.Top
+    readonly principalSchema: Schema.Top
+    readonly inputSchema?: Schema.Top | undefined
+  },
+  nodes: ReadonlyArray<Node.Node>,
+): ReadonlyArray<Slice> => {
+  const slices: Array<Slice> = [
+    [['row'], policy.rowSchema],
+    [['principal'], policy.principalSchema],
+  ]
+  if (nodes.some(readsNext)) slices.push([['next'], policy.rowSchema])
+  if (policy.inputSchema !== undefined) slices.push([['input'], policy.inputSchema])
+  return slices
+}
+
+const schemaHypotheses = (slices: ReadonlyArray<Slice>): Array<Node.Node> =>
+  slices.flatMap(([prefix, schema]) => refinementsOf(schema).map(r => Node.prefix(r.node, prefix)))
+
 /**
- * Tier 3 synchronous check: does rule `from` of `policy` (together with `row`
- * and `principal` schema invariants) entail its rule `to`?
+ * Tier 3 synchronous check: does rule `from` of `policy` (together with its
+ * schema invariants) entail its rule `to`?
  *
  * Typical use: non-disclosure (`policy.rules.Update` entails
  * `policy.rules.Read`). Returns `Verdict.True` when proved synchronously in
@@ -26,21 +47,21 @@ import * as Verdict from './verdict.js'
 export const checkImplication = <
   Row,
   Principal,
-  Rules extends Readonly<Record<string, Expr.Expr<PolicyEnv<Row, Principal>, boolean>>>,
+  Rules extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
+  Input,
+  Always extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
 >(
-  policy: Definition<Row, Principal, Rules>,
+  policy: Definition<Row, Principal, Rules, Input, Always>,
   from: NoInfer<RuleOf<Rules>>,
   to: NoInfer<RuleOf<Rules>>,
+  options?: Expr.ReaderOptions,
 ): Verdict.Verdict<never> => {
   const fromRule = ruleOf(policy, from, 'Policy.checkImplication')
   const toRule = ruleOf(policy, to, 'Policy.checkImplication')
-  const fields = fieldsOf(slicesOf(policy))
-  const hypotheses: Array<Node.Node> = [
-    ...refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
-    ...refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
-    fromRule.node,
-  ]
-  const state = new AbstractState([...hypotheses, toRule.node], fields)
+  const slices = slicesOf(policy, [fromRule.node, toRule.node])
+  const fields = fieldsOf(slices)
+  const hypotheses: Array<Node.Node> = [...schemaHypotheses(slices), fromRule.node]
+  const state = new AbstractState([...hypotheses, toRule.node], fields, undefined, options)
   for (const h of hypotheses) state.assume(h)
   const verdict = state.entails(toRule.node)
   // Refuting a consequent under assumed facts does not establish a reachable antecedent.
@@ -49,20 +70,12 @@ export const checkImplication = <
       'a counterexample requires a reachable allow rule',
       Option.some({ kind: 'imprecise', detail: 'a reachable allow rule' }),
     )
-  return ordered(verdict, slicesOf(policy), [fromRule.node, toRule.node])
+  return ordered(verdict, slices, [fromRule.node, toRule.node])
 }
-
-const slicesOf = (policy: {
-  readonly rowSchema: Schema.Top
-  readonly principalSchema: Schema.Top
-}): ReadonlyArray<Slice> => [
-  [['row'], policy.rowSchema],
-  [['principal'], policy.principalSchema],
-]
 
 /**
  * Tier 3 synchronous check: is `rule`, one of `policy.rules`, provably dead
- * (unsatisfiable under the `row` and `principal` schema invariants)?
+ * (unsatisfiable under the policy's schema invariants)?
  *
  * Returns `Verdict.False` when the rule is provably unsatisfiable (dead allow
  * rule), or `Verdict.Unknown` otherwise (use `Prove.policyConsistent` for a
@@ -72,30 +85,27 @@ const slicesOf = (policy: {
 export const checkConsistent = <
   Row,
   Principal,
-  Rules extends Readonly<Record<string, Expr.Expr<PolicyEnv<Row, Principal>, boolean>>>,
+  Rules extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
+  Input,
+  Always extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
 >(
-  policy: Definition<Row, Principal, Rules>,
+  policy: Definition<Row, Principal, Rules, Input, Always>,
   rule: NoInfer<RuleOf<Rules>>,
+  options?: Expr.ReaderOptions,
 ): Verdict.Verdict<never> => {
   const target = ruleOf(policy, rule, 'Policy.checkConsistent')
-  const fields = fieldsOf(slicesOf(policy))
-  const hypotheses: Array<Node.Node> = [
-    ...refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
-    ...refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
-    target.node,
-  ]
-  const state = new AbstractState(hypotheses, fields)
+  const slices = slicesOf(policy, [target.node])
+  const fields = fieldsOf(slices)
+  const baseHypotheses = schemaHypotheses(slices)
+  const hypotheses: Array<Node.Node> = [...baseHypotheses, target.node]
+  const state = new AbstractState(hypotheses, fields, undefined, options)
   for (const h of hypotheses) state.assume(h)
-  const dead = () => ordered(Verdict.False<never>(), slicesOf(policy), [target.node])
+  const dead = () => ordered(Verdict.False<never>(), slices, [target.node])
   if (!state.propagate()) {
     return dead()
   }
   const notTarget = Bool.not(target)
-  const baseHypotheses: Array<Node.Node> = [
-    ...refinementsOf(policy.rowSchema).map(r => Node.prefix(r.node, ['row'])),
-    ...refinementsOf(policy.principalSchema).map(r => Node.prefix(r.node, ['principal'])),
-  ]
-  const base = new AbstractState([...baseHypotheses, notTarget.node], fields)
+  const base = new AbstractState([...baseHypotheses, notTarget.node], fields, undefined, options)
   for (const h of baseHypotheses) base.assume(h)
   if (Verdict.isTrue(base.entails(notTarget.node))) {
     return dead()

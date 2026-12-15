@@ -1,7 +1,6 @@
 /** Two-ended typed relations (`@doeixd/metakit/relation`): pure value module (no reader imports). */
-import { Option, Pipeable, SchemaAST } from 'effect'
-import type { Schema } from 'effect'
-import { domainOfAst } from './domain/annotation.js'
+import { Match, Option, Pipeable } from 'effect'
+import type { Schema, SchemaAST } from 'effect'
 import { fieldsOf } from './fieldSelector.js'
 import * as Path from './path.js'
 import type { Expr } from './path.js'
@@ -23,7 +22,10 @@ import {
 } from './ops/folds.js'
 import { isNullOp } from './ops/optOps.js'
 import { getOp } from './ops/recGet.js'
-import { present } from './schemaAdmits.js'
+import { assertCompatibleFields, assertDeclared, fieldAst } from './relationCheck.js'
+import { scopedWhere, type FoldScope, type ScopedRelation } from './relationScope.js'
+
+export type { FoldScope, ScopedRelation } from './relationScope.js'
 
 /** @deprecated */ export type Cardinality = 'one' | 'optional' | 'many'
 /** @deprecated */ export type OnDelete = 'restrict' | 'cascade' | 'setNull'
@@ -92,96 +94,17 @@ export interface ListRelation<To, From, EL> {
   readonly list: Expr<EL, ReadonlyArray<From> | null>
 }
 
-/** A slot/table-backed `Relation` or a model-held `ListRelation` from `Relation.over`. */
-export type RelationSource<To, From, EL = unknown> = Relation<To, From> | ListRelation<To, From, EL>
+/** A slot/table-backed `Relation`, a model-held `ListRelation` from `Relation.over`, or a `ScopedRelation`. */
+export type RelationSource<To, From, EL = unknown> =
+  | Relation<To, From>
+  | ListRelation<To, From, EL>
+  | ScopedRelation<To, From, EL>
 
 const legacyRelations = new WeakSet<object>()
 const inverses = new WeakMap<object, Relation<any, any>>()
 
 const asList = (f: string | ReadonlyArray<string>): ReadonlyArray<string> =>
   typeof f === 'string' ? [f] : f
-
-const memberKind = (m: SchemaAST.AST): string | undefined => {
-  if (SchemaAST.isString(m)) return 'string'
-  if (SchemaAST.isNumber(m)) return 'number'
-  if (SchemaAST.isBoolean(m)) return 'boolean'
-  if (SchemaAST.isLiteral(m)) return typeof m.literal
-  if (SchemaAST.isObjects(m)) return 'object'
-  return SchemaAST.isArrays(m) ? 'array' : undefined
-}
-
-const scalarKind = (ms: ReadonlyArray<SchemaAST.AST>): string | undefined => {
-  if (ms.length === 0) return undefined
-  const first = memberKind(ms[0]!)
-  return first !== undefined && ms.every(m => memberKind(m) === first) ? first : undefined
-}
-
-const idEntityOf = (ms: ReadonlyArray<SchemaAST.AST>): Option.Option<string> => {
-  let entity: string | undefined
-  for (const m of ms) {
-    const d = domainOfAst(m)
-    if (Option.isNone(d) || d.value.kind !== 'id') return Option.none()
-    if (entity === undefined) entity = d.value.entity
-    else if (entity !== d.value.entity) return Option.none()
-  }
-  return entity === undefined ? Option.none() : Option.some(entity)
-}
-
-const fieldAst = (ast: Option.Option<SchemaAST.AST>, name: string): Option.Option<SchemaAST.AST> =>
-  Option.flatMap(ast, cur => {
-    const c: unknown = Reflect.get(Path.accessor([], Option.some(cur)), name)
-    return Path.isPath(c) ? c.ast : Option.none()
-  })
-
-const assertDeclared = (
-  ast: SchemaAST.AST,
-  fields: ReadonlyArray<string>,
-  side: 'from' | 'to',
-  at: string,
-): void => {
-  const declared = Path.declaredFields(Option.some(ast))
-  if (Option.isNone(declared)) return
-  for (const f of fields)
-    if (!declared.value.has(f))
-      throw new Error(`[metakit] ${at}: ${side} Schema has no field "${f}".`)
-}
-
-const assertCompatibleFields = (
-  fromAst: SchemaAST.AST,
-  toAst: SchemaAST.AST,
-  by: ReadonlyArray<string>,
-  key: ReadonlyArray<string>,
-  at: string,
-): void => {
-  for (let i = 0; i < by.length; i++) {
-    const byName = by[i]!,
-      keyName = key[i]!
-    const bAst = fieldAst(Option.some(fromAst), byName),
-      kAst = fieldAst(Option.some(toAst), keyName)
-    if (Option.isNone(bAst) || Option.isNone(kAst)) continue
-    const bMs = present(bAst.value),
-      kMs = present(kAst.value)
-    const byKind = scalarKind(bMs),
-      keyKind = scalarKind(kMs)
-    if (byKind !== undefined && keyKind !== undefined && byKind !== keyKind) {
-      throw new Error(
-        `[metakit] ${at}: by field "${byName}" (${byKind}) does not match key field "${keyName}" (${keyKind}).`,
-      )
-    }
-    const byId = idEntityOf(bMs),
-      keyId = idEntityOf(kMs)
-    if (Option.isSome(byId) || Option.isSome(keyId)) {
-      if (Option.isSome(byId) && Option.isSome(keyId) && byId.value !== keyId.value)
-        throw new Error(
-          `[metakit] ${at}: by field "${byName}" (Id "${byId.value}") does not match key field "${keyName}" (Id "${keyId.value}").`,
-        )
-      if (Option.isSome(byId) !== Option.isSome(keyId))
-        throw new Error(
-          `[metakit] ${at}: by field "${byName}" and key field "${keyName}" do not share the same Id brand.`,
-        )
-    }
-  }
-}
 
 const createRel = <To, From>(
   name: string,
@@ -388,6 +311,7 @@ const foldOverList = <To, From, EL>(
   of: Node.Node,
   source: ListRelation<To, From, EL>,
   parts: FoldParts<From>,
+  scope?: FoldScope,
 ): Node.Node => {
   const { relation, list } = source,
     name = `Relation.${fold.id}`,
@@ -409,14 +333,21 @@ const foldOverList = <To, From, EL>(
   const joinMatch = joinChecks.reduce((a, b) => call(andOp, a, b))
   const build = (fn: (each: Each<From>) => unknown) =>
     bodyOf(fromAst, fn as (each: Each<unknown>) => unknown, name, binder)
-  const whereNode =
-    parts.test === undefined
-      ? joinMatch
-      : Node.If({
-          cond: joinMatch,
-          then: build(parts.test),
-          otherwise: Node.Lit({ value: fold.id === 'every' }),
-        })
+  const innerWhere = scopedWhere(
+    fold,
+    binder,
+    Option.map(Option.fromUndefinedOr(parts.test), build),
+    scope,
+  )
+  const whereNode = Option.match(innerWhere, {
+    onNone: () => joinMatch,
+    onSome: body =>
+      Node.If({
+        cond: joinMatch,
+        then: body,
+        otherwise: Node.Lit({ value: fold.id === 'every' }),
+      }),
+  })
   const rowsNode = Node.Rows({
     fold,
     over: Node.RowsOver.List({ list: list.node }),
@@ -426,11 +357,41 @@ const foldOverList = <To, From, EL>(
     ...(parts.op === undefined ? {} : { op: parts.op }),
     binder,
   })
+  if (scope !== undefined) Node.foldScopes.set(rowsNode, scope)
   return Node.If({
     cond: Node.Call({ op: isNullOp, args: [of] }),
     then: Node.Lit({ value: null }),
     otherwise: rowsNode,
   })
+}
+
+const foldOverRelated = <To, From>(
+  fold: Node.Fold,
+  row: Node.Node,
+  relation: Relation<To, From>,
+  parts: FoldParts<From>,
+  scope?: FoldScope,
+): Node.Node => {
+  const name = `Relation.${fold.id}`,
+    binder = Node.binder()
+  const build = (fn: (each: Each<From>) => unknown) =>
+    bodyOf(Option.some(relation.from.ast), fn as (each: Each<unknown>) => unknown, name, binder)
+  const rowsNode = Node.Rows({
+    fold,
+    over: Node.RowsOver.Related({
+      of: row,
+      relation: relation.name,
+      ...(legacyRelations.has(relation) ? {} : { ref: relation }),
+      ...(relation.cardinality === undefined ? {} : { cardinality: relation.cardinality }),
+    }),
+    where: scopedWhere(fold, binder, Option.map(Option.fromUndefinedOr(parts.test), build), scope),
+    value: Option.map(Option.fromUndefinedOr(parts.value), build),
+    set: [],
+    ...(parts.op === undefined ? {} : { op: parts.op }),
+    binder,
+  })
+  if (scope !== undefined) Node.foldScopes.set(rowsNode, scope)
+  return rowsNode
 }
 
 const related = <To, From, EL>(
@@ -440,25 +401,14 @@ const related = <To, From, EL>(
   parts: FoldParts<From>,
 ): Node.Node => {
   const row = toNode(of)
-  if (source._tag === 'ListRelation') return foldOverList(fold, row, source, parts)
-  const relation = source,
-    name = `Relation.${fold.id}`,
-    binder = Node.binder()
-  const build = (fn: (each: Each<From>) => unknown) =>
-    bodyOf(Option.some(relation.from.ast), fn as (each: Each<unknown>) => unknown, name, binder)
-  return Node.Rows({
-    fold,
-    over: Node.RowsOver.Related({
-      of: row,
-      relation: relation.name,
-      ...(legacyRelations.has(relation) ? {} : { ref: relation }),
-      ...(relation.cardinality === undefined ? {} : { cardinality: relation.cardinality }),
-    }),
-    where: Option.map(Option.fromUndefinedOr(parts.test), build),
-    value: Option.map(Option.fromUndefinedOr(parts.value), build),
-    set: [],
-    ...(parts.op === undefined ? {} : { op: parts.op }),
-    binder,
+  return Match.valueTags(source, {
+    ListRelation: list => foldOverList(fold, row, list, parts),
+    Relation: rel => foldOverRelated(fold, row, rel, parts),
+    ScopedRelation: scoped =>
+      Match.valueTags(scoped.source, {
+        ListRelation: list => foldOverList(fold, row, list, parts, scoped.scope),
+        Relation: rel => foldOverRelated(fold, row, rel, parts, scoped.scope),
+      }),
   })
 }
 

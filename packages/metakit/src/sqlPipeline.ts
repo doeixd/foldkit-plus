@@ -48,7 +48,7 @@ import {
 } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
 
-export interface SqlOptions<D extends SqlDialect = SqlDialect> {
+export interface SqlOptions<D extends SqlDialect = SqlDialect> extends ClaimOptions {
   /** Default `postgres`; it also types what the statement binds (`SqlParam`). */
   readonly dialect?: D
   /**
@@ -138,7 +138,19 @@ const specializeExprPass = Pass.rewrite<ExprRequest>({
     if (env === undefined) return request
     const symbol = Object.entries(env).find(([, value]) => holdsSymbol(value))
     return symbol === undefined
-      ? withNode(request, Front.run(Pipeline.start(under({ partial: env })), request.node))
+      ? withNode(
+          request,
+          Front.run(
+            Pipeline.start(
+              under({
+                partial: env,
+                foreign: request.options?.implementations,
+                rewritePolicy: request.options?.rewritePolicy,
+              }),
+            ),
+            request.node,
+          ),
+        )
       : {
           ...request,
           refused: `the parameter "${symbol[0]}" holds a symbol, which is not a value a column holds`,
@@ -160,7 +172,8 @@ const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>
       table: options?.table,
       relations: options?.relations,
     })
-    const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix }
+    const total = totalUnder(options?.rewritePolicy, options?.implementations)
+    const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix, total }
     const lowered =
       observe === 'truth'
         ? lowerPredicate(node, at, 'toWhere')

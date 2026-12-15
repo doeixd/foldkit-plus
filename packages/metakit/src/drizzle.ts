@@ -76,7 +76,7 @@ export interface DrizzleRelation {
  */
 export type DrizzleRelations = ReadonlyArray<readonly [RelationName, DrizzleRelation]>
 
-export interface DrizzleOptions {
+export interface DrizzleOptions extends ClaimOptions {
   readonly dialect?: SqlDialect
   /** As `SqlOptions.rowPrefix`: default `row`, and `Path.root()` reads every path as a column. */
   readonly rowPrefix?: Path.AnyPath
@@ -363,8 +363,9 @@ export const toWhere = <Env>(
     foreign: options?.foreign,
     relations: options?.relations,
   })
-  const node = runFront(frontFor(options?.env, options?.front), expr.node)
-  const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix }
+  const node = runFront(frontFor(options?.env, options?.front, options), expr.node)
+  const total = totalUnder(options?.rewritePolicy, options?.implementations)
+  const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix, total }
   return Result.mapError(
     Result.flatMap(lowerPredicate(node, at, 'toWhere'), pieces => render(pieces)),
     error => atNode(error, expr.node, node),

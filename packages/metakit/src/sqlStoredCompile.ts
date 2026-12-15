@@ -97,8 +97,12 @@ export interface StoredOptions {
   readonly loweringIdentities?: ReadonlyArray<readonly [Identified, string]>
 }
 
-/** `SqlOptions` without `column`, a function whose naming no key can hold. */
-export type StoredSqlOptions<D extends SqlDialect> = Omit<SqlOptions<D>, 'column'> & StoredOptions
+/** `SqlOptions` without `column`, `implementations` or `rewritePolicy`, which no cache key can hold. */
+export type StoredSqlOptions<D extends SqlDialect> = Omit<
+  SqlOptions<D>,
+  'column' | 'implementations' | 'rewritePolicy'
+> &
+  StoredOptions
 
 type KeyFailure = Unhashable | EncodeError
 
