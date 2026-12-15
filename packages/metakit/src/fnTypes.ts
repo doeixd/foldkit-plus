@@ -255,6 +255,9 @@ export interface ReturnsDeclared {
   readonly returns: never
 }
 
+/** `T`, closed to a second `.returns` where `Self` has declared one already. */
+export type KeepsDeclared<Self, T> = Self extends ReturnsDeclared ? T & ReturnsDeclared : T
+
 /** Signature-first specification built with `Fn.params(...)` before attaching `.body(...)`. */
 export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pipeable {
   readonly _tag: 'FnSpec'
@@ -266,17 +269,17 @@ export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pi
   /** Add a precondition (`where` clause). Stackable. */
   readonly where: (
     buildWhere: (args: ParamPaths<P>) => ExprInput<ParamValues<P>, boolean | null>,
-  ) => this
+  ) => KeepsDeclared<this, FnSpec<P, R>>
   /** Declare the return Schema for `Prove.fn` and `runChecked`. A second declaration does not compile, and throws. */
   readonly returns: <S extends SchemaOf>(schema: S) => FnSpec<P, S['Type']> & ReturnsDeclared
   /** Add a postcondition (`ensures` clause over `{ params, result }`). Stackable. */
   readonly ensures: (
     buildEnsures: (env: EnsuresPaths<P, R>) => ExprInput<EnsuresEnv<P, R>, boolean | null>,
-  ) => this
+  ) => KeepsDeclared<this, FnSpec<P, R>>
   /** Attach the body expression, producing a callable `Fn`. */
   readonly body: <Out extends (unknown extends R ? unknown : ReturnCarrier<R>)>(
     buildBody: (args: ParamPaths<P>) => ExprInput<ParamValues<P>, Out>,
-  ) => Fn<P, unknown extends R ? Out : R>
+  ) => KeepsDeclared<this, Fn<P, unknown extends R ? Out : R>>
 }
 
 /**
@@ -320,7 +323,7 @@ export interface Fn<P extends ParamSchemas, R> extends Pipeable.Pipeable {
   /** Add a precondition (`where` clause). Stackable. */
   readonly where: (
     buildWhere: (args: ParamPaths<P>) => ExprInput<ParamValues<P>, boolean | null>,
-  ) => this
+  ) => KeepsDeclared<this, Fn<P, R>>
   /** Declare a return Schema compatible with `R` for `Prove.fn` and `runChecked`. A second declaration throws. */
   // The receiving call must infer this Fn from its declaration, including when it is inline.
   readonly returns: <S extends SchemaOf>(
@@ -329,20 +332,21 @@ export interface Fn<P extends ParamSchemas, R> extends Pipeable.Pipeable {
   /** Add a postcondition (`ensures` clause over `{ params, result }`). Stackable. */
   readonly ensures: (
     buildEnsures: (env: EnsuresPaths<P, R>) => ExprInput<EnsuresEnv<P, R>, boolean | null>,
-  ) => this
+  ) => KeepsDeclared<this, Fn<P, R>>
   /** Substituted precondition expression (`true` when no `where` clauses exist). */
   readonly precondition: <Args extends ArgInputs<P>>(
     args: Args,
   ) => ExprType<MergedArgEnv<Args>, boolean | null>
   /** Sequential composition with a single-parameter `Fn`: feeds this function's output into `next`. */
-  readonly andThen: <K extends string, S extends SchemaOf, R2>(
-    next: Fn<Readonly<Record<K, S>>, R2> &
+  readonly andThen: <K extends string, S extends SchemaOf, R2, Next = unknown>(
+    next: Next &
+      Fn<Readonly<Record<K, S>>, R2> &
       ([R] extends [ReturnCarrier<S['Type']>] ? unknown : never),
-  ) => Fn<P, R2>
+  ) => KeepsDeclared<Next, Fn<P, R2>>
   /** Partial application: fix a subset of parameters to concrete literals, returning a `Fn` over the rest. */
   readonly partial: <const Fixed extends Partial<ParamValues<P>>>(
     fixed: Fixed,
-  ) => Fn<Omit<P, keyof Fixed & keyof P>, R>
+  ) => KeepsDeclared<this, Fn<Omit<P, keyof Fixed & keyof P>, R>>
   /** Transform this function's output expression while preserving `params` and `where` clauses. */
   readonly map: <R2>(
     transform: (

@@ -31,6 +31,7 @@ import type {
   ParamSchemas,
   ParamValues,
   ReturnCarrier,
+  KeepsDeclared,
   ReturnsDeclared,
 } from './fnTypes.js'
 import { GuardSubject, UnstatedGuard } from './fnTypes.js'
@@ -155,10 +156,11 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
     bare,
     deferred,
     precondition,
-    andThen: <K extends string, S extends SchemaOf, R2>(
-      next: Fn<Readonly<Record<K, S>>, R2> &
+    andThen: <K extends string, S extends SchemaOf, R2, Next = unknown>(
+      next: Next &
+        Fn<Readonly<Record<K, S>>, R2> &
         ([R] extends [ReturnCarrier<S['Type']>] ? unknown : never),
-    ): Fn<P, R2> => compose(self, next),
+    ): KeepsDeclared<Next, Fn<P, R2>> => compose(self, next),
     partial: <const Fixed extends Partial<ParamValues<P>>>(
       fixed: Fixed,
     ): Fn<Omit<P, keyof Fixed & keyof P>, R> => partial(self, fixed),
@@ -192,18 +194,27 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
  * `g` called with `f`'s result, so it refuses where `f` does even when `g`'s
  * body does not read its parameter.
  */
-export function compose<P extends ParamSchemas, R, K extends string, S extends SchemaOf, R2>(
+export function compose<
+  P extends ParamSchemas,
+  R,
+  K extends string,
+  S extends SchemaOf,
+  R2,
+  G = unknown,
+>(
   f: Fn<P, R>,
-  g: Fn<Readonly<Record<K, S>>, R2> & ([R] extends [ReturnCarrier<S['Type']>] ? unknown : never),
-): Fn<P, R2>
-export function compose<P extends ParamSchemas, R, P2 extends ParamSchemas, R2>(
+  g: G &
+    Fn<Readonly<Record<K, S>>, R2> &
+    ([R] extends [ReturnCarrier<S['Type']>] ? unknown : never),
+): KeepsDeclared<G, Fn<P, R2>>
+export function compose<P extends ParamSchemas, R, P2 extends ParamSchemas, R2, G = unknown>(
   f: Fn<P, R>,
-  g: Fn<P2, R2>,
+  g: G & Fn<P2, R2>,
   mapArgs: (
     out: ExprType<ParamValues<P>, R>,
     params: ParamPaths<P>,
   ) => { readonly [K in keyof P2]: ExprInput<ParamValues<P>, ReturnCarrier<P2[K]['Type']>> },
-): Fn<P, R2>
+): KeepsDeclared<G, Fn<P, R2>>
 export function compose<P extends ParamSchemas, R, P2 extends ParamSchemas, R2>(
   f: Fn<P, R>,
   g: Fn<P2, R2>,

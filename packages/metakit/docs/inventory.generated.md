@@ -727,6 +727,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `FnSpec` | interface |
 | `Guard` | interface |
 | `GuardSubject` | const, type |
+| `KeepsDeclared` | type |
 | `MergedArgEnv` | type |
 | `ParamPaths` | type |
 | `ParamSchemas` | type |

@@ -26,6 +26,7 @@ export {
   type ParamSchemas,
   type ParamValues,
   type ReturnCarrier,
+  type KeepsDeclared,
   type ReturnsDeclared,
 } from './fnTypes.js'
 export { DEFAULT_MAX_EXPANSION_NODES } from './fnSubstitute.js'
