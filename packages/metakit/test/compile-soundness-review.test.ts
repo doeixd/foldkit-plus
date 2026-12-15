@@ -54,10 +54,7 @@ describe('Compile & lowered runtime soundness review (H1–H8, M1–M2)', () => 
     const p = Path.from(Schema.Struct({ a: Schema.Any, b: Schema.Any }))
     const eIn = Eq.in(
       p.a as unknown as Expr.Expr<{ readonly a: unknown; readonly b: unknown }, unknown>,
-      p.b as unknown as Expr.Expr<
-        { readonly a: unknown; readonly b: unknown },
-        ReadonlyArray<unknown>
-      >,
+      p.b as unknown as ReadonlyArray<unknown>,
     )
     const cIn = Compile.expr(eIn)
 
@@ -349,14 +346,14 @@ describe('Compile & lowered runtime soundness review (H1–H8, M1–M2)', () => 
       const compiled = Compile.migration(m)
 
       for (const bad of [null, undefined]) {
-        const ref = Migration.run(m, { x: 1 }, bad as unknown as { bonus?: number })
-        const comp = compiled({ x: 1 }, bad as unknown as { bonus?: number })
+        const ref = Migration.run(m, { x: 1 }, bad as unknown as { readonly bonus: number })
+        const comp = compiled({ x: 1 }, bad as unknown as { readonly bonus: number })
         expect(Result.isFailure(ref)).toBe(true)
         expect(comp).toEqual({ ok: false, why: { _tag: 'Supplied' } })
       }
 
-      const okRef = Migration.run(m, { x: 1 }, {})
-      const okComp = compiled({ x: 1 }, {})
+      const okRef = Migration.run(m, { x: 1 }, {} as unknown as { readonly bonus: number })
+      const okComp = compiled({ x: 1 }, {} as unknown as { readonly bonus: number })
       expect(Result.isSuccess(okRef) && okRef.success).toEqual({ y: 1 })
       expect(okComp).toEqual({ ok: true, value: { y: 1 } })
     })
