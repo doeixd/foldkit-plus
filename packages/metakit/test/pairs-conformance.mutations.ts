@@ -9,6 +9,29 @@ const ways = '../src/ops/ways.ts'
 
 export default [
   {
+    name: 'walkPair: the records emitted are compared as a set',
+    edits: [
+      {
+        file: '../src/pairsOutcome.ts',
+        find: '  if (x.length !== y.length) return false\n  const remaining = [...y]\n  return x.every(value => {\n    const at = remaining.findIndex(other => sameValue(value, other))\n    if (at < 0) return false\n    remaining.splice(at, 1)\n    return true\n  })',
+        replace:
+          '  return x.every(value => y.some(other => sameValue(value, other))) &&\n    y.every(value => x.some(other => sameValue(value, other)))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'walkPair: the records emitted are compared in order',
+    edits: [
+      {
+        file: '../src/pairsOutcome.ts',
+        find: '    const at = remaining.findIndex(other => sameValue(value, other))',
+        replace: '    const at = sameValue(value, remaining[0]) ? 0 : -1',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'commutes: a write of one meeting a read of the other is no obstacle',
     edits: [
       {

@@ -13,8 +13,10 @@
 import { inspect } from 'node:util'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Transition, Verdict } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
+import * as Temporal from '@doeixd/metakit/temporal'
 import {
   generateMachines,
   randomOf,
@@ -223,6 +225,53 @@ describe('pair conformance', { timeout: 60_000 }, () => {
     const twice = idempotentSweep(dayMachines)
     expect(twice.failures, report(daySeed, 'Pairs.idempotent', twice.failures)).toEqual([])
     expect(twice.trues).toBeGreaterThan(dayCount / 4)
+  })
+})
+
+// `semantics.md` §6, "Two steps that commute": the emitted records are a bag. The sweeps
+// above generate no emits, so these cases hold that clause of the sentence for both readers.
+describe('the records two steps emit, in either order', () => {
+  const Flags = Schema.Struct({ n: Schema.Literals([0, 1]), m: Schema.Literals([0, 1]) })
+  const Nothing = Schema.Struct({})
+
+  it('are compared without regard to order', () => {
+    const Left = Transition.make({
+      state: Flags,
+      input: Nothing,
+      apply: ({ state }) => [Transition.set(state.n, 1)],
+      emits: () => [Transition.emit('Left', {})],
+    })
+    const Right = Transition.make({
+      state: Flags,
+      input: Nothing,
+      apply: ({ state }) => [Transition.set(state.m, 1)],
+      emits: () => [Transition.emit('Right', {})],
+    })
+    const Both = Machine.make({ state: Flags, transitions: { Left, Right } })
+    expect(Verdict.isTrue(Pairs.commutes(Left, Right))).toBe(true)
+    expect(Pairs.walkPair(Both, [Both.transitions.Left, Both.transitions.Right])._tag).toBe('Held')
+  })
+
+  it('count each record as often as it was emitted', () => {
+    const Mark = Transition.make({
+      state: Flags,
+      input: Nothing,
+      apply: ({ state }) => [Transition.set(state.n, 1)],
+      emits: () => [Transition.emit('Seen', {})],
+    })
+    // From n = 0, Mark then Peek emits Seen once and Peek then Mark twice; the state is n = 1 either way.
+    const Peek = Transition.make({
+      state: Flags,
+      input: Nothing,
+      apply: () => [],
+      emits: ({ state }) => [Transition.emit('Seen', {}, { when: Eq.equals(state.n, 0) })],
+    })
+    const Seeing = Machine.make({ state: Flags, transitions: { Mark, Peek } })
+    expect(Verdict.isTrue(Pairs.commutes(Mark, Peek))).toBe(false)
+    const walked = Pairs.walkPair(Seeing, [Seeing.transitions.Mark, Seeing.transitions.Peek])
+    expect(
+      Temporal.WalkResult.$match(walked, { Held: () => 'held', Broken: ({ reason }) => reason }),
+    ).toMatch(/differ in the records emitted$/)
   })
 })
 

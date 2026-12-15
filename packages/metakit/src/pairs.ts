@@ -190,8 +190,8 @@ type Dispatch = (
 
 /**
  * Run `a` and `b` from generated states in both orders and compare what each
- * order leaves: the state, the records emitted (as a set) and which steps were
- * refused. Run `n` is made from seed `first + n`, so a `Broken` seed with
+ * order leaves: the state, the records emitted (in any order, each counted) and
+ * which steps were refused. Run `n` is made from seed `first + n`, so a `Broken` seed with
  * `runs: 1` runs the same case again. `interleaving` is the order that
  * differed from `a` then `b`, and `minimal` the same: a pair has no shorter one.
  *

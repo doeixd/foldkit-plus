@@ -1,6 +1,7 @@
 /**
- * `commutes` checks whether two transitions give one state, one set of
- * emitted records and one refusal in either order. It reads their
+ * `commutes` checks whether two transitions give one state, the same emitted
+ * records (in any order, each counted) and the same refused steps in either
+ * order (`semantics.md` §6, "Two steps that commute"). It reads their
  * footprints and the shapes of their writes.
  *
  * 1. A footprint that may read anything (an opaque term with no declared
@@ -71,8 +72,8 @@ import {
 } from './transitionWrites.js'
 
 /**
- * Whether `a` and `b` give one state, one set of emitted records and one
- * refusal in either order. Two `combine`s with one operation commute only
+ * Whether `a` and `b` give one state, the same emitted records (in any order,
+ * each counted) and the same refused steps in either order. Two `combine`s with one operation commute only
  * where its `commutative` and `associative` claims apply under
  * `options.rewritePolicy`: with no policy no claim applies, and the pair is
  * `Unknown`.
