@@ -115,7 +115,7 @@ export const source = (compiled: (...args: never) => unknown): string => {
   return Result.getOrThrow(printModulePass.run(compiled[ProgramId]))
 }
 
-const withProgram = <F extends (...args: never) => unknown>(fn: F, program: Module): F =>
+export const withProgram = <F extends (...args: never) => unknown>(fn: F, program: Module): F =>
   Object.assign(fn, { [ProgramId]: program })
 
 /**

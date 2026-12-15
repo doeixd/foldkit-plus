@@ -1,0 +1,425 @@
+/**
+ * SQL lowerings for `@doeixd/metakit/migration`: `migrationPreflight`,
+ * `migrationPreflightPartial`, `migrationUpdate`, and `migrationSelect`.
+ *
+ * All lowerers rebuild `fromSchema`/`toSchema`/`suppliedSchema` via `rebuilt`,
+ * refuse `Schema.Redacted` reads/writes with `LowerUnsupportedError`, and
+ * enforce the full `toSchema` fit screen (non-nullability, `kindRule`,
+ * `literalRules`, and `Expr.rulesOfExact(rebuilt(toSchema))`) atomically.
+ */
+import { Option, Result, type Schema } from 'effect'
+import * as Expr from './expr.js'
+import type { Migration } from './migrationTypes.js'
+import * as Node from './node.js'
+import type { ForeignLowerings } from './operationSql.js'
+import type { LowerUnsupportedError } from './passes/error.js'
+import { run as runFront, standard as defaultFront, type Front } from './passes/front.js'
+import { specializingFront } from './passes/specialize.js'
+import * as Path from './path.js'
+import {
+  collectRedactedPaths,
+  findRedactedFlowViolation,
+  nodeReadsRedacted,
+} from './redactedFlow.js'
+import { rebuilt } from './schemaRebuild.js'
+import { normalizeNegativeZero } from './sqlBuilders.js'
+import { literalRules, withSchemaAst } from './sqlCheckExact.js'
+import { lowerKept, lowerPredicate, type Sql, type SqlDialect } from './sqlLowering.js'
+import {
+  checkNoExtraRecordFields,
+  collectStructColumns,
+  extractColumnNode,
+  fromNonNullChecks,
+  kindCheckSql,
+  substituteToRule,
+  type LoweredColumn,
+  type TargetColumn,
+} from './sqlMigrationPrep.js'
+import { holdsSymbol, joined, q, textPiece, unsupportedError } from './sqlPieces.js'
+import { foldRefusalIn } from './sqlRelatedRows.js'
+import {
+  exactCheck,
+  lowerCheckPartial,
+  totalUnder,
+  type ClaimOptions,
+  type PartialCheck,
+} from './sqlStatements.js'
+import {
+  defaultColumn,
+  quoteIdent,
+  renderer,
+  type ColumnName,
+  type SqlFragment,
+} from './sqlText.js'
+
+const fromRow = Path.of<{ readonly from: object }>().from
+
+/** Options shared by `Sql.migrationPreflight`, `Sql.migrationUpdate`, and `Sql.migrationSelect`. */
+export interface SqlMigrationOptions<
+  Supplied = unknown,
+  D extends SqlDialect = 'postgres',
+> extends ClaimOptions {
+  /** Default `'postgres'`; also types the bound parameter array. */
+  readonly dialect?: D
+  readonly column?: ColumnName
+  /** Host-supplied context when the migration declares `suppliedSchema`. */
+  readonly supplied?: Supplied
+  readonly foreign?: ForeignLowerings
+  readonly front?: Front
+  /** Only for `migrationPreflight*`: whether to check `fromSchema` rules as well (default `true`). */
+  readonly includeFromChecks?: boolean
+}
+
+interface PreparedMigration {
+  readonly fromRebuilt: Schema.Top
+  readonly toRebuilt: Schema.Top
+  readonly isTotal: boolean
+  readonly whenSql: Sql
+  readonly columns: ReadonlyArray<LoweredColumn>
+  readonly anyRefused: Sql
+  readonly toFitSql: Sql
+  readonly toOmitted: ReadonlyArray<Expr.UnreadCheck>
+}
+
+const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
+  migration: Migration<From, To, Supplied>,
+  options: SqlMigrationOptions<Supplied, D> | undefined,
+  context: string,
+): Result.Result<PreparedMigration, LowerUnsupportedError> => {
+  const dialect: SqlDialect = options?.dialect ?? 'postgres'
+  const fromRebuilt = rebuilt(migration.fromSchema)
+  const toRebuilt = rebuilt(migration.toSchema)
+  const suppliedRebuilt = Option.map(migration.suppliedSchema, rebuilt)
+
+  const sourceRedacted: Array<ReadonlyArray<string>> = [
+    ...collectRedactedPaths(fromRebuilt.ast, ['from']),
+    ...(Option.isSome(suppliedRebuilt)
+      ? collectRedactedPaths(suppliedRebuilt.value.ast, ['supplied'])
+      : []),
+  ]
+  const whenRedacted = nodeReadsRedacted(migration.when.node, sourceRedacted)
+  if (Option.isSome(whenRedacted)) {
+    return Result.fail(
+      unsupportedError(
+        `${context}: guard reads redacted place "${whenRedacted.value.join('.')}", which SQL refuses`,
+      ),
+    )
+  }
+  const leak = findRedactedFlowViolation(migration.transform.node, toRebuilt.ast, sourceRedacted)
+  if (Option.isSome(leak)) {
+    return Result.fail(
+      unsupportedError(
+        `${context}: transform leaks redacted place "${leak.value.source.join('.')}" to "${leak.value.target.join('.')}"`,
+      ),
+    )
+  }
+  const transformRedacted = nodeReadsRedacted(migration.transform.node, sourceRedacted)
+  if (Option.isSome(transformRedacted)) {
+    return Result.fail(
+      unsupportedError(
+        `${context}: transform reads redacted place "${transformRedacted.value.join('.')}", which SQL refuses`,
+      ),
+    )
+  }
+  if (collectRedactedPaths(toRebuilt.ast, []).length > 0) {
+    return Result.fail(
+      unsupportedError(`${context}: target Schema contains Schema.Redacted, which SQL refuses`),
+    )
+  }
+
+  let suppliedValue: unknown = {}
+  if (Option.isSome(migration.keeps.supplied)) {
+    const checked = migration.keeps.supplied.value(options?.supplied)
+    if (Result.isFailure(checked)) {
+      return Result.fail(
+        unsupportedError(`${context}: supplied values are missing or invalid for suppliedSchema`),
+      )
+    }
+    if (holdsSymbol(checked.success)) {
+      return Result.fail(
+        unsupportedError(`${context}: supplied values hold a symbol, which SQL cannot bind`),
+      )
+    }
+    suppliedValue = checked.success
+  }
+
+  const baseFront = options?.front ?? defaultFront
+  const front = specializingFront(
+    {
+      partial: { supplied: suppliedValue },
+      foreign: options?.implementations,
+      rewritePolicy: options?.rewritePolicy,
+    },
+    baseFront,
+  )
+  const prepareNode = (node: Node.Node): Node.Node =>
+    withSchemaAst(runFront(front, node), fromRebuilt.ast, ['from'])
+
+  const targetColumns: Array<TargetColumn> = []
+  const collected = collectStructColumns(toRebuilt.ast, [], targetColumns, context)
+  if (Result.isFailure(collected)) return Result.fail(collected.failure)
+
+  const preparedWhen = prepareNode(migration.when.node)
+  const preparedTransform = prepareNode(migration.transform.node)
+
+  const whenFold = foldRefusalIn(preparedWhen)
+  if (Option.isSome(whenFold)) return Result.fail(whenFold.value)
+
+  const extraCheck = checkNoExtraRecordFields(
+    preparedTransform,
+    targetColumns.map(c => c.target),
+  )
+  if (Result.isFailure(extraCheck)) {
+    return Result.fail(unsupportedError(`${context}: ${extraCheck.failure}`))
+  }
+
+  const total = totalUnder(options?.rewritePolicy, options?.implementations)
+  const lowerOpts = { dialect, rowPrefix: fromRow, total }
+
+  const whenSqlRes = lowerPredicate(preparedWhen, lowerOpts, `${context} guard`)
+  if (Result.isFailure(whenSqlRes)) return Result.fail(whenSqlRes.failure)
+
+  const columns: Array<LoweredColumn> = []
+  const refusals: Array<Sql> = []
+  for (const col of targetColumns) {
+    const extracted = extractColumnNode(preparedTransform, col.target, col.nullable)
+    if (Result.isFailure(extracted)) {
+      return Result.fail(unsupportedError(`${context}: ${extracted.failure}`))
+    }
+    const expr = withSchemaAst(extracted.success, fromRebuilt.ast, ['from'])
+    const fold = foldRefusalIn(expr)
+    if (Option.isSome(fold)) return Result.fail(fold.value)
+    const opLabel = `${context} column "${Path.format(col.target)}"`
+    const kept = lowerKept(expr, lowerOpts, opLabel)
+    if (Result.isFailure(kept)) return Result.fail(kept.failure)
+    const normalized = normalizeNegativeZero(dialect, expr, kept.success.value, {
+      targetAst: Option.some(col.ast),
+      context: opLabel,
+    })
+    if (Result.isFailure(normalized)) return Result.fail(normalized.failure)
+    if (kept.success.refused.length > 0) refusals.push(kept.success.refused)
+    columns.push({ ...col, expr, sql: normalized.success, refused: kept.success.refused })
+  }
+
+  const colByKey = new Map(columns.map(c => [JSON.stringify(c.target), c]))
+  const toFitParts: Array<Sql> = []
+  const toOmitted: Array<Expr.UnreadCheck> = []
+
+  for (const col of columns) {
+    if (!col.nullable) toFitParts.push(q`((${col.sql}) IS NOT NULL)`)
+  }
+
+  const { rules: toRules, unread: toUnread } = Expr.rulesOfExact(toRebuilt)
+  for (const check of toUnread) {
+    const col = colByKey.get(JSON.stringify(check.at))
+    const kindSql =
+      col !== undefined
+        ? Option.flatMap(check.id, id => kindCheckSql(id, col.sql, dialect))
+        : Option.none()
+    if (Option.isSome(kindSql)) toFitParts.push(...kindSql.value)
+    else toOmitted.push(check)
+  }
+
+  for (const rule of toRules) {
+    const substituted = substituteToRule(rule.expr.node, colByKey)
+    if (Result.isFailure(substituted)) {
+      toOmitted.push({ at: rule.at, id: Option.none(), describe: substituted.failure })
+      continue
+    }
+    const annotated = withSchemaAst(substituted.success, fromRebuilt.ast, ['from'])
+    const lowered = lowerPredicate(annotated, { ...lowerOpts, check: true }, `${context} toSchema`)
+    if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
+    toFitParts.push(lowered.success)
+  }
+
+  const literals = literalRules(toRebuilt.ast)
+  toOmitted.push(...literals.omitted)
+  for (const [at, rule] of literals.rules) {
+    const substituted = substituteToRule(rule, colByKey)
+    if (Result.isFailure(substituted)) {
+      toOmitted.push({ at, id: Option.none(), describe: substituted.failure })
+      continue
+    }
+    const annotated = withSchemaAst(substituted.success, fromRebuilt.ast, ['from'])
+    const lowered = lowerPredicate(annotated, { ...lowerOpts, check: true }, `${context} literals`)
+    if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
+    toFitParts.push(lowered.success)
+  }
+
+  const toFitSql =
+    toFitParts.length === 0 ? textPiece('TRUE') : q`((${joined(toFitParts, ' AND ')}) IS TRUE)`
+  const anyRefused = refusals.length === 0 ? [] : joined(refusals, ' OR ')
+
+  return Result.succeed({
+    fromRebuilt,
+    toRebuilt,
+    isTotal: migration.isTotal,
+    whenSql: whenSqlRes.success,
+    columns,
+    anyRefused,
+    toFitSql,
+    toOmitted,
+  })
+}
+
+const succeedingWhere = (prep: PreparedMigration): Sql => {
+  const branches: Array<Sql> = []
+  if (!prep.isTotal) branches.push(q`WHEN NOT ((${prep.whenSql}) IS TRUE) THEN FALSE`)
+  if (prep.anyRefused.length > 0) branches.push(q`WHEN (${prep.anyRefused}) THEN FALSE`)
+  if (branches.length === 0) return prep.toFitSql
+  return q`(CASE ${joined(branches, ' ')} ELSE ${prep.toFitSql} END)`
+}
+
+/**
+ * Parameterized `SELECT * FROM <table> WHERE ...` finding every row that would
+ * fail `Migration.run`, returning any checks SQL could not enforce in `omitted`.
+ */
+export const migrationPreflightPartial = <From, To, Supplied, D extends SqlDialect = 'postgres'>(
+  table: string,
+  migration: Migration<From, To, Supplied>,
+  options?: SqlMigrationOptions<Supplied, D>,
+): Result.Result<PartialCheck<SqlFragment<D>>, LowerUnsupportedError> => {
+  const dialect = (options?.dialect ?? 'postgres') as D
+  const prepRes = prepareMigration(migration, options, 'Sql.migrationPreflight')
+  if (Result.isFailure(prepRes)) return Result.fail(prepRes.failure)
+  const prep = prepRes.success
+  const omitted: Array<Expr.UnreadCheck> = []
+  const branches: Array<Sql> = []
+
+  if (options?.includeFromChecks !== false) {
+    const fromNonNull = fromNonNullChecks(prep.fromRebuilt, 'Sql.migrationPreflight')
+    if (Result.isFailure(fromNonNull)) return Result.fail(fromNonNull.failure)
+    const fromCheck = lowerCheckPartial(prep.fromRebuilt, dialect)
+    if (Result.isFailure(fromCheck)) return Result.fail(fromCheck.failure)
+    omitted.push(...fromCheck.success.omitted)
+    const fromParts = [...fromNonNull.success, fromCheck.success.sql]
+    branches.push(q`WHEN NOT ((${joined(fromParts, ' AND ')}) IS TRUE) THEN TRUE`)
+  }
+  if (!prep.isTotal) branches.push(q`WHEN NOT ((${prep.whenSql}) IS TRUE) THEN TRUE`)
+  if (prep.anyRefused.length > 0) branches.push(q`WHEN (${prep.anyRefused}) THEN TRUE`)
+  omitted.push(...prep.toOmitted)
+
+  const whereSql =
+    branches.length === 0
+      ? q`NOT (${prep.toFitSql})`
+      : q`(CASE ${joined(branches, ' ')} ELSE NOT (${prep.toFitSql}) END)`
+
+  const { params, render } = renderer<D>({
+    dialect,
+    column: options?.column ?? defaultColumn,
+    inline: false,
+    foreign: options?.foreign,
+    table,
+  })
+  return Result.map(render(whereSql), predicate => ({
+    sql: { text: `SELECT * FROM ${quoteIdent(table)} WHERE ${predicate}`, params },
+    omitted,
+  }))
+}
+
+/**
+ * Exact pre-flight `SELECT * FROM <table> WHERE ...` finding every row that
+ * would fail `Migration.run`. Refuses with `LowerUnsupportedError` on any
+ * Schema check SQL cannot state faithfully.
+ */
+export const migrationPreflight = <From, To, Supplied, D extends SqlDialect = 'postgres'>(
+  table: string,
+  migration: Migration<From, To, Supplied>,
+  options?: SqlMigrationOptions<Supplied, D>,
+): Result.Result<SqlFragment<D>, LowerUnsupportedError> =>
+  Result.flatMap(migrationPreflightPartial(table, migration, options), exactCheck)
+
+const isIdentityColumn = (col: LoweredColumn): boolean => {
+  const expr = col.expr
+  if (!Node.$is('Path')(expr) || expr.bound !== undefined) return false
+  return (
+    expr.segments.length === col.target.length + 1 &&
+    expr.segments[0] === 'from' &&
+    col.target.every((seg, i) => expr.segments[i + 1] === seg)
+  )
+}
+
+/**
+ * Parameterized `UPDATE <table> SET ... WHERE ...` for same-table struct
+ * migrations, setting only changed/new columns and enforcing the full
+ * `toSchema` fit screen atomically in `WHERE`.
+ */
+export const migrationUpdate = <From, To, Supplied, D extends SqlDialect = 'postgres'>(
+  table: string,
+  migration: Migration<From, To, Supplied>,
+  options?: SqlMigrationOptions<Supplied, D>,
+): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
+  const dialect = (options?.dialect ?? 'postgres') as D
+  const prepRes = prepareMigration(migration, options, 'Sql.migrationUpdate')
+  if (Result.isFailure(prepRes)) return Result.fail(prepRes.failure)
+  const prep = prepRes.success
+  const exact = exactCheck({ sql: prep, omitted: prep.toOmitted })
+  if (Result.isFailure(exact)) return Result.fail(exact.failure)
+
+  const changed = prep.columns.filter(col => !isIdentityColumn(col))
+  if (changed.length === 0) {
+    return Result.fail(unsupportedError('Sql.migrationUpdate: migration changes no columns to SET'))
+  }
+
+  const { params, column, render } = renderer<D>({
+    dialect,
+    column: options?.column ?? defaultColumn,
+    inline: false,
+    foreign: options?.foreign,
+    table,
+  })
+  const assignments: Array<string> = []
+  for (const col of changed) {
+    const colName = column(col.target)
+    if (Result.isFailure(colName)) return Result.fail(colName.failure)
+    const rhs = render(col.sql)
+    if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
+    assignments.push(`${colName.success} = ${rhs.success}`)
+  }
+  const whereRes = render(succeedingWhere(prep))
+  if (Result.isFailure(whereRes)) return Result.fail(whereRes.failure)
+  return Result.succeed({
+    text: `UPDATE ${quoteIdent(table)} SET ${assignments.join(', ')} WHERE ${whereRes.success}`,
+    params,
+  })
+}
+
+/**
+ * Parameterized `SELECT <expr> AS <col>, ... FROM <fromTable> WHERE ...`
+ * projecting every column of `toSchema` and enforcing the full `toSchema` fit
+ * screen atomically in `WHERE`.
+ */
+export const migrationSelect = <From, To, Supplied, D extends SqlDialect = 'postgres'>(
+  fromTable: string,
+  migration: Migration<From, To, Supplied>,
+  options?: SqlMigrationOptions<Supplied, D>,
+): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
+  const dialect = (options?.dialect ?? 'postgres') as D
+  const prepRes = prepareMigration(migration, options, 'Sql.migrationSelect')
+  if (Result.isFailure(prepRes)) return Result.fail(prepRes.failure)
+  const prep = prepRes.success
+  const exact = exactCheck({ sql: prep, omitted: prep.toOmitted })
+  if (Result.isFailure(exact)) return Result.fail(exact.failure)
+
+  const { params, column, render } = renderer<D>({
+    dialect,
+    column: options?.column ?? defaultColumn,
+    inline: false,
+    foreign: options?.foreign,
+    table: fromTable,
+  })
+  const projections: Array<string> = []
+  for (const col of prep.columns) {
+    const colName = column(col.target)
+    if (Result.isFailure(colName)) return Result.fail(colName.failure)
+    const exprSql = render(col.sql)
+    if (Result.isFailure(exprSql)) return Result.fail(exprSql.failure)
+    projections.push(`${exprSql.success} AS ${colName.success}`)
+  }
+  const whereRes = render(succeedingWhere(prep))
+  if (Result.isFailure(whereRes)) return Result.fail(whereRes.failure)
+  return Result.succeed({
+    text: `SELECT ${projections.join(', ')} FROM ${quoteIdent(fromTable)} WHERE ${whereRes.success}`,
+    params,
+  })
+}

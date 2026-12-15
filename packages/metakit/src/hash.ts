@@ -64,6 +64,16 @@ export const domains = {
   target: makeDomain('target', 1),
   /** A kept output's content hash: canonical JSON of a stored payload (`outputDigest`). */
   output: makeDomain('output', 1),
+  /** A migration's executable hash: its from/to/supplied Schema interfaces, guard, and transform. */
+  migration: makeDomain('migration', 1),
+  /** A migration's contract hash: its executable hash and optional `ensures` postcondition. */
+  migrationContract: makeDomain('migration-contract', 1),
+  /** A reversible migration's contract hash: up and down contract hashes plus optional equivalence. */
+  reversibleMigrationContract: makeDomain('reversible-migration-contract', 1),
+  /** A machine migration's executable hash: from/to machine hashes, state migration hash, and sorted arm dispositions. */
+  machineMigration: makeDomain('machine-migration', 1),
+  /** A machine migration's contract hash: its executable hash, state contract hash, and sorted commuting arm tags. */
+  machineMigrationContract: makeDomain('machine-migration-contract', 1),
 } as const
 
 declare const DigestKind: unique symbol

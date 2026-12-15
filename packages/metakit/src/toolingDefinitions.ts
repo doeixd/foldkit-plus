@@ -6,6 +6,7 @@ import { Context, type Effect, Option, Schema } from 'effect'
 import type * as Artifact from './artifact.js'
 import type { ReadinessTarget, UnsupportedReason } from './languageReadiness.js'
 import type { DerivedDescriptor } from './definitionHash.js'
+import type { Migration } from './migrationTypes.js'
 import type * as Node from './node.js'
 import type { AnyOperation } from './operationDefine.js'
 import { validate } from './operationSchema.js'
@@ -16,7 +17,7 @@ import type * as Transition from './transition.js'
 export type DeclarationId = string
 
 /** What a named definition is. */
-export type DefinitionKind = 'expr' | 'transition' | 'fn' | 'operation' | 'machine'
+export type DefinitionKind = 'expr' | 'transition' | 'fn' | 'operation' | 'machine' | 'migration'
 
 /** A definition's executable hash: `Artifact.fingerprint` of an expression, or the `executable` of its kind's hashes. */
 export type DefinitionFingerprint = Artifact.Hash.Digest<DefinitionKind>
@@ -57,6 +58,10 @@ export type DefinitionEntry =
   | (EntryBase & { readonly _tag: 'Fn'; readonly fn: Artifact.FnDefinition })
   | (EntryBase & { readonly _tag: 'Operation'; readonly operation: DerivedDescriptor })
   | (EntryBase & { readonly _tag: 'Machine'; readonly machine: Artifact.MachineDefinition })
+  | (EntryBase & {
+      readonly _tag: 'Migration'
+      readonly migration: Migration<unknown, unknown, unknown>
+    })
 
 const base = (id: DeclarationId, options: DefinitionOptions | undefined): EntryBase => ({
   id,
@@ -108,6 +113,17 @@ export const Definition = {
     machine: Artifact.MachineDefinition,
     options?: DefinitionOptions,
   ): DefinitionEntry => ({ ...base(id, options), _tag: 'Machine', machine }),
+  /** A migration (`Migration.make`). */
+  migration: <From, To, Supplied>(
+    id: DeclarationId,
+    migration: Migration<From, To, Supplied>,
+    options?: DefinitionOptions,
+  ): DefinitionEntry => ({
+    ...base(id, options),
+    _tag: 'Migration',
+    // cast: the entry table stores every migration erased; From, To and Supplied are invariant
+    migration: migration as unknown as Migration<unknown, unknown, unknown>,
+  }),
 } as const
 
 // ---------------------------------------------------------------------------

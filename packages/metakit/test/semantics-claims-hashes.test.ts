@@ -166,7 +166,7 @@ describe('§5 the bytes that are hashed', () => {
     expect(Option.getOrThrow(key)).toMatch(/^ev:sha256:[0-9a-f]{64}$/)
   })
 
-  it('the domain tag (Artifact.Hash.domains) is metakit/<kind>@<version>, one for each of the fifteen payloads', () => {
+  it('the domain tag (Artifact.Hash.domains) is metakit/<kind>@<version>, one for each of the twenty payloads', () => {
     expect(Object.values(Hash.domains).map(domain => domain.tag)).toEqual([
       'metakit/expr@4',
       'metakit/transition@6',
@@ -183,6 +183,11 @@ describe('§5 the bytes that are hashed', () => {
       'metakit/relation@1',
       'metakit/target@1',
       'metakit/output@1',
+      'metakit/migration@1',
+      'metakit/migration-contract@1',
+      'metakit/reversible-migration-contract@1',
+      'metakit/machine-migration@1',
+      'metakit/machine-migration-contract@1',
     ])
   })
 

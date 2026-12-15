@@ -84,6 +84,11 @@ export {
   type MachineDefinition,
 } from './definitionHash.js'
 export {
+  machineMigrationHashes,
+  migrationHashes,
+  reversibleMigrationContract,
+} from './migrationHash.js'
+export {
   BundleRefusedError,
   PortableBundle,
   PortableExprBundle,

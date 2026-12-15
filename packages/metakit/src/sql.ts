@@ -46,6 +46,13 @@ export { relatedSubquery } from './sqlRender.js'
 export type { ColumnName, RelationTable, RelationTables, SqlFragment, SqlParam } from './sqlText.js'
 export type { ClaimOptions, PartialCheck } from './sqlStatements.js'
 export { toKeyedTable, toKeyedUpdate, toKeyWhere, type KeyedSqlTable } from './sqlKeyed.js'
+export {
+  migrationPreflight,
+  migrationPreflightPartial,
+  migrationSelect,
+  migrationUpdate,
+  type SqlMigrationOptions,
+} from './sqlMigration.js'
 export { sqlTarget, type SqlOptions } from './sqlPipeline.js'
 
 /**

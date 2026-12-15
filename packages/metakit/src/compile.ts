@@ -23,5 +23,11 @@ export {
   type MachineStep,
   type Step,
 } from './compileStep.js'
+export {
+  migration,
+  type CompiledMigration,
+  type MigrationStepOutcome,
+  type MigrationSuppliedArg,
+} from './compileMigration.js'
 export { jsTarget } from './compileJsPipeline.js'
 export type { Answer, Outcome, Refusal, Why } from './lowered.js'

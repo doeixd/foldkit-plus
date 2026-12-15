@@ -10,6 +10,7 @@ import {
 } from './languageReadiness.js'
 import { descriptorFingerprint } from './artifactCalls.js'
 import { armsOf, fnExecutable, machineExecutable } from './definitionHash.js'
+import { migrationExecutable, migrationParts } from './migrationHash.js'
 import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath, type Expr as ExprType } from './path.js'
@@ -85,6 +86,7 @@ export const entryParts = (entry: DefinitionEntry): ReadonlyArray<TransitionPart
             node,
           })),
         ),
+      Migration: ({ migration }) => migrationParts(migration),
     }),
     Match.exhaustive,
   )
@@ -203,6 +205,11 @@ const describeEntry = (
         kind: 'machine' as const,
         fingerprint: Effect.map(machineExecutable(machine), ({ hash }) => hash),
         writes: armsOf(machine).flatMap(([, transition]) => writesOf(transition)),
+      }),
+      Migration: ({ migration }) => ({
+        kind: 'migration' as const,
+        fingerprint: Effect.map(migrationExecutable(migration), ({ hash }) => hash),
+        writes: [],
       }),
     }),
     Match.exhaustive,

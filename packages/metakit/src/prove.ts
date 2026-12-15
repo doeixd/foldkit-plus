@@ -23,6 +23,12 @@ import * as Verdict from './verdict.js'
 
 export { changeDecider } from './prove/change.js'
 export { ChangeDirection, direction, implies } from './prove/direction.js'
+export {
+  diffDirection,
+  type DiffDirectionOptions,
+  type DiffDirectionReport,
+  type EntryDirection,
+} from './prove/diffDirection.js'
 export { schemaDirection } from './prove/schemaDirection.js'
 export {
   machineMigration,

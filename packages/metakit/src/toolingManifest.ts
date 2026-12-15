@@ -20,6 +20,7 @@ import {
   type DerivedDescriptor,
 } from './definitionHash.js'
 import { canonical, domains, type Digest, type Hashable, Unhashable } from './hash.js'
+import { migrationContract, migrationExecutable, migrationParts } from './migrationHash.js'
 import type * as Node from './node.js'
 import { callParts, entryParts } from './toolingAnalysis.js'
 import {
@@ -190,6 +191,18 @@ const computeEntry = (entry: DefinitionEntry): Effect.Effect<Computed, Failure> 
             name: `${id}.${tag}`,
             compute: () => computeTransition(transition),
           })),
+        }
+      }),
+    Migration: ({ migration }) =>
+      Effect.gen(function* () {
+        const executable = yield* migrationExecutable(migration)
+        const parts = migrationParts(migration).map(part => part.node)
+        return {
+          kind: 'migration' as const,
+          executable,
+          contract: yield* migrationContract(migration, executable.hash),
+          nodes: yield* nodeTexts(parts),
+          referents: callsOf(parts),
         }
       }),
   })
