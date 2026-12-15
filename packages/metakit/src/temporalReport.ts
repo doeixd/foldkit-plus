@@ -54,7 +54,7 @@ export interface ObligationReport {
   readonly open: ReadonlyArray<OpenObligation>
   readonly discharged: ReadonlyArray<DischargedObligation>
   readonly decided: ReadonlyArray<DecidedPair>
-  /** The decided pairs a walk showed to give another state in one order: each is a wrong decision. */
+  /** The decided pairs a walk showed the two orders of to differ (state, records or refusals): each is a wrong decision. */
   readonly refuted: ReadonlyArray<DecidedPair>
   /** No obligation is open and no decision is refuted. */
   readonly ok: boolean
@@ -302,7 +302,7 @@ export const report = (...evidence: ReadonlyArray<Evidence>): ObligationReport =
           ? []
           : [
               lines(
-                'decided wrongly (a walk gave another state in one order)',
+                'decided wrongly (a walk found the two orders differ)',
                 refuted.map(({ owner, name, reason }) => `${owner} ${name}: ${reason}`),
               ),
             ]),
