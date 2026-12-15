@@ -23,4 +23,4 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 
 The probe is `packages/metakit/.r-item12/vacuous.ts` (not committed), run with `npx tsx` from `packages/metakit`.
 
-*Next:* `#784` is a design question about a public type (`ProofEvidence`), so it waits for its design review, and its code for stage 1's gate unless the maintainer rules it a soundness matter; the witness shrink waits for the gate. *Reviewed:* the classification's design review by the other family is still owed (`reviews.md`, "Owed").
+*Next:* the vacuity mark is built for the checker's contradictions (`a6e3acaac`, `ProofEvidence.vacuous`; the maintainer left the call to the coordinator, who ruled it a reader's report to fix now, not new surface to hold). Left on `#784`: contradictions only the solver finds, the mark through combined verdicts, W9's obligations, and a reader of whether a transition can run at all. The witness shrink waits for the gate. *Reviewed:* the classification's design review by the other family is still owed (`reviews.md`, "Owed").
