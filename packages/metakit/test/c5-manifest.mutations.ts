@@ -5,6 +5,7 @@
  */
 const tests = ['packages/metakit/test/c5-manifest.test.ts']
 const file = '../src/toolingManifest.ts'
+const diffFile = '../src/toolingDiff.ts'
 
 export default [
   {
@@ -58,7 +59,7 @@ export default [
     name: 'semanticDiff finds no rename',
     edits: [
       {
-        file,
+        file: diffFile,
         find: 'for (let i = 0; i < Math.min(gone.length, fresh.length); i++) {',
         replace: 'for (let i = 0; i < 0; i++) {',
       },
@@ -69,7 +70,7 @@ export default [
     name: 'a name still present counts as gone for a rename',
     edits: [
       {
-        file,
+        file: diffFile,
         find: 'const gone = was.filter(name => !afterNames.has(name)).sort(byCodeUnits)',
         replace: 'const gone = was.filter(name => !names.includes(name)).sort(byCodeUnits)',
       },
@@ -80,7 +81,7 @@ export default [
     name: 'nothing is masked, so nothing is affected',
     edits: [
       {
-        file,
+        file: diffFile,
         find: ".map(text => text.replace(/sha256:[0-9a-f]{64}/g, '#'))",
         replace: '.map(text => text)',
       },
@@ -91,7 +92,7 @@ export default [
     name: "a definition's nodes are not compared, so a change inside one reads as affected",
     edits: [
       {
-        file,
+        file: diffFile,
         find: '[definition.canonical.executable, definition.canonical.contract, ...definition.canonical.nodes]',
         replace: '[definition.canonical.executable, definition.canonical.contract]',
       },
@@ -102,7 +103,7 @@ export default [
     name: 'semanticDiff drops the unhashable names',
     edits: [
       {
-        file,
+        file: diffFile,
         find: 'unhashable: [...unhashable].sort(byCodeUnits),',
         replace: 'unhashable: [],',
       },

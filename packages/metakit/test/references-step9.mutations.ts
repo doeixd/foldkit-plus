@@ -80,9 +80,9 @@ export default [
     name: 'a definition forgets the entries it builds on',
     edits: [
       {
-        file: '../src/toolingDefinitions.ts',
-        find: '(options?.dependsOn ?? []).map(entry => entry.id)',
-        replace: '[]',
+        file: '../src/toolingRelations.ts',
+        find: '      const direct = uniqueSorted(edges.filter(e => e.resolved).map(e => e.to))',
+        replace: '      const direct: ReadonlyArray<DeclarationId> = []',
       },
     ],
     tests: ['packages/metakit/test/tooling.test.ts'],
@@ -91,9 +91,10 @@ export default [
     name: 'a definition names the entries it builds on by their origin',
     edits: [
       {
-        file: '../src/toolingDefinitions.ts',
-        find: '(options?.dependsOn ?? []).map(entry => entry.id)',
-        replace: "(options?.dependsOn ?? []).map(() => 'Account.available')",
+        file: '../src/toolingRelations.ts',
+        find: '      const direct = uniqueSorted(edges.filter(e => e.resolved).map(e => e.to))',
+        replace:
+          "      const direct = uniqueSorted(edges.filter(e => e.resolved).map(() => 'Account.available'))",
       },
     ],
     tests: ['packages/metakit/test/tooling.test.ts'],
