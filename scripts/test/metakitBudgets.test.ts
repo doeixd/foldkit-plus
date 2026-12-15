@@ -253,6 +253,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 101,189, plus 1%.
   // 2026-12-14: check identity rebuild (`schemaRebuild`, #770) and least failing place (#769); measured 110,842, plus 2%.
   './machine': 113_100,
+  // 2026-12-14: initial ceiling for `@doeixd/metakit/history` (W12 item 63, row 253); measured 113,171, plus 2%.
+  './history': 115_500,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -361,7 +363,8 @@ const ceilings: Record<string, number> = {
   // 59,574 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 60,552, plus 1%.
   // 2026-12-14: `Policy` soundness fix (1H, `4aa81efdb`); measured 61,229, plus 2%.
-  './policy': 62_500,
+  // 2026-12-14: W12 item 22 guard-on-policy extensions (`ec65bf042`, row 255: `onNext`, `substituteNext`, `compose`, `restrict`, `decide`, `readable`/`allRows`); measured 67,224, plus 3%.
+  './policy': 69_300,
   // 30,347 bytes measured on 2026-11-29.
   // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 35,739 on 2026-12-05, plus 2%: a derived operation's implementation calls `Fn.runChecked`,
@@ -558,7 +561,8 @@ const ceilings: Record<string, number> = {
   // 20,082 on 2026-12-07, plus 3%: expr3 `pathSchema` HoldPlan support (`76a8ee9bb`) and `nodeText` Option order (`a72d5d4d5`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 21,332, plus 1%.
   // 2026-12-14: typed two-ended `Relation.define`, `inverse`, `Relation.over` and 256-bit `RelationId` (W12 item 62 phase 1, row 254, `9d1598830`); measured 36,867, plus 2%.
-  './relation': 37_700,
+  // 2026-12-14: W12 item 22 `ScopedRelation` (`relationScope.ts`, `relationCheck.ts`, row 255, `ec65bf042`); measured 38,638, plus 3%.
+  './relation': 39_800,
   // The namespaces of the root entry, each by itself, measured on 2026-12-04 at 13311ca00.
   // 8,522 on 2026-12-06, plus 3%: `7fea1e6fd`/`45cc248f1` (`nodeText` unified held-value boundary, `nodeOps`/`nodePaths`).
   // 9,280 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: `nodeText` Option canonical order & recursive equality) and `nodeKey` (`76a8ee9bb`).

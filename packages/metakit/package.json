@@ -72,6 +72,11 @@
       "types": "./dist/machine.d.ts",
       "import": "./dist/machine.js"
     },
+    "./history": {
+      "foldkit-plus:source": "./src/history.ts",
+      "types": "./dist/history.d.ts",
+      "import": "./dist/history.js"
+    },
     "./inspect": {
       "foldkit-plus:source": "./src/inspect.ts",
       "types": "./dist/inspect.d.ts",

@@ -30,6 +30,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/graph/match` | derived abstraction | path overlap over reads and writes |
 | `@doeixd/metakit/graph/prune` | derived abstraction | partial evaluation of static bindings |
 | `@doeixd/metakit/graph/readiness` | boundary | a reader: whether a residual query lowers |
+| `@doeixd/metakit/history` | boundary | typed portable histories: author, record, replay and verify runs |
 | `@doeixd/metakit/inspect` | boundary | summaries of Schemas and functions for people |
 | `@doeixd/metakit/interpreter` | boundary | a reader: the prepared interpreter service |
 | `@doeixd/metakit/kept` | derived abstraction | kept collections and folds maintained incrementally by row deltas |
@@ -773,6 +774,123 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `QueryReadiness` | type |
 | `queryReadiness` | const |
 
+## `@doeixd/metakit/history`
+
+| Export | Kind |
+| --- | --- |
+| `AdoptError` | class |
+| `AnyMachine` | type |
+| `ArmOf` | type |
+| `AuthorBuilder` | interface |
+| `Authored` | type |
+| `AuthoredCommand` | type |
+| `AuthoredData` | interface |
+| `AuthoredEntry` | interface |
+| `CheckingStage` | type |
+| `ClientArmOf` | type |
+| `ClientTagOf` | type |
+| `Command` | type |
+| `DecodeOptions` | interface |
+| `Decoded` | type |
+| `Difference` | type |
+| `EmitOfMachine` | type |
+| `ExactEntry` | interface |
+| `Expect` | namespace re-export |
+| `ExpectSpec` | type |
+| `Expectation` | type |
+| `FORMAT` | const |
+| `Foreign` | class |
+| `ForeignService` | interface |
+| `Generated` | type |
+| `GeneratedData` | interface |
+| `HISTORY_DOMAIN` | const |
+| `History` | type |
+| `HistoryDecodeError` | class |
+| `HistoryEncodeError` | class |
+| `HistoryMode` | type |
+| `HistorySchemaError` | class |
+| `Host` | interface |
+| `HostAnswer` | type |
+| `HostRequest` | interface |
+| `MessageOfMachine` | type |
+| `OriginWire` | const, type |
+| `Outcome` | type |
+| `Pins` | interface |
+| `PostPredicate` | type |
+| `PostPredicateBuilder` | type |
+| `Prepared` | interface |
+| `ProverWitnessInput` | interface |
+| `REDACTED_MARKER` | const |
+| `RawCommand` | interface |
+| `Reached` | interface |
+| `RecordStep` | interface |
+| `Recorded` | type |
+| `RecordedCommand` | type |
+| `RecordedData` | interface |
+| `RecordedEntry` | interface |
+| `Recording` | interface |
+| `RejectedCommand` | interface |
+| `RejectedOutcome` | interface |
+| `RejectedWhy` | type |
+| `RejectedWhyWire` | const |
+| `ReplayError` | class |
+| `Replayable` | type |
+| `RunFailed` | class |
+| `RunHistory` | type |
+| `Runner` | interface |
+| `SegmentWire` | const, type |
+| `SentCommand` | type |
+| `Skipped` | interface |
+| `StateOf` | type |
+| `StatePredicate` | type |
+| `StatePredicateBuilder` | type |
+| `StepAnswer` | type |
+| `TagOf` | type |
+| `TargetIdentity` | interface |
+| `TransitionsOf` | type |
+| `UnrecordableError` | class |
+| `Verification` | interface |
+| `VerificationIdentity` | type |
+| `VerificationRun` | type |
+| `Verified` | interface |
+| `VerifyBudget` | interface |
+| `WIRE_REDACTED_ID` | const |
+| `WhyPattern` | type |
+| `WhyWire` | const, type |
+| `Witness` | type |
+| `WitnessClaim` | type |
+| `WitnessData` | interface |
+| `WitnessError` | class |
+| `adopt` | const |
+| `author` | const |
+| `cut` | const |
+| `decode` | const |
+| `encode` | const |
+| `encodeValue` | const |
+| `equalWhyWire` | const |
+| `finish` | const |
+| `foreignLayer` | const |
+| `fromHost` | const |
+| `hash` | const |
+| `isStepOneRefusal` | const |
+| `matchesWhyPattern` | const |
+| `originToWire` | const |
+| `passed` | const |
+| `projectBundleOutcome` | const |
+| `record` | const |
+| `recording` | const |
+| `replay` | const |
+| `runner` | const |
+| `schema` | const |
+| `segmentsToWire` | const |
+| `stopStringPathAtRedacted` | const |
+| `stopWhyWire` | const |
+| `stopWirePlaceAtRedacted` | const |
+| `toRejectedWhy` | const |
+| `verify` | const |
+| `whyToWire` | const |
+| `witness` | const |
+
 ## `@doeixd/metakit/inspect`
 
 | Export | Kind |
@@ -1412,6 +1530,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `element` | const |
 | `escaped` | const |
 | `failed` | const |
+| `foldScopes` | const |
 | `foreignAllowlist` | const |
 | `foreignName` | const |
 | `foreignTable` | const |
@@ -1430,6 +1549,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `prefix` | const |
 | `refusedForEquality` | const |
 | `relatedSegment` | const |
+| `rewriteReads` | const |
 | `rowsBody` | const |
 | `rowsFolds` | const |
 | `rowsSource` | const |
@@ -1663,16 +1783,32 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `AlwaysEnv` | type |
 | `Definition` | interface |
+| `EnvOfRule` | type |
+| `NamedRules` | type |
 | `Policy` | interface |
+| `PolicyDecision` | type |
+| `PolicyDisclosure` | interface |
 | `PolicyEnv` | interface |
+| `PolicyFullEnv` | type |
+| `PolicyInputEnv` | interface |
+| `PolicyUpdateEnv` | interface |
+| `RuleEnv` | type |
 | `RuleOf` | type |
 | `Rules` | type |
+| `allRows` | const |
 | `allow` | const |
 | `can` | const |
 | `checkConsistent` | const |
 | `checkImplication` | const |
-| `make` | const |
+| `compose` | const |
+| `decide` | const |
+| `make` | function |
+| `onNext` | const |
+| `readable` | const |
+| `restrict` | const |
+| `substituteNext` | const |
 
 ## `@doeixd/metakit/prove`
 
@@ -1731,6 +1867,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | --- | --- |
 | `Cardinality` | type |
 | `DistinctValue` | type |
+| `FoldScope` | type |
 | `KeyFields` | type |
 | `KeySelector` | type |
 | `ListRelation` | interface |
@@ -1738,6 +1875,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Relation` | interface |
 | `RelationOptions` | interface |
 | `RelationSource` | type |
+| `ScopedRelation` | interface |
 | `any` | const |
 | `count` | const |
 | `countDistinct` | const |

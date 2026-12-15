@@ -79,3 +79,22 @@
 ### L2 — `Arr.keyed` fails closed on `History.decode` (carried over from Pass 3)
 - **Where:** [historyRedact.ts](file:///C:/Users/Patrick/ui-sdk-work/packages/metakit/src/historyRedact.ts#L343-L344)
 - **Note:** Fails closed with `HistoryDecodeError(schema)` (no security bypass), but prevents round-tripping histories with `Arr.keyed` fields.
+
+---
+
+## Pass 5 Confirming Review
+
+- **Date:** 2026-12-14
+- **Commit:** `b4353bd55` (`fix(metakit): resolve Pass 4 security findings in History`)
+- **Tests:** `packages/metakit/test/history-security.test.ts` — 28/28 passing
+- **Probes:** Re-ran all 9 Pass 4 adversarial probes (`A1`, `A2`, `A3`, `A4`, `B1a`, `B1b`, `C1`, `D1`, `E1`) against `HEAD` — **9/9 closed**
+- **Verdict:** **Approve (0 High, 0 Medium)** — ready to wire `./history` export.
+
+| Pass 4 ID | Finding | Pass 5 Status | Verification Notes |
+|---|---|---|---|
+| **H1** | `snapshotHistory` / `deepFreezeClone` 4 TOCTOU bypasses (`isExprLike`, non-plain prototype, mutable `Date`, uncloned `invariants`/`previous`) | **Closed** | `isExprLike` removed; `Date`/`URL` cloned; all non-builtin objects copied into fresh frozen plain records; `Expr`/`Node`/`RowsOver` structurally snapshotted and frozen (`snapshotNode`, `snapshotExpr`, `snapshotAuthoredEntry`, `snapshotWitnessClaim`); `pins`/`previous`/`bounds`/`assumptions` deep-cloned. Probes `A1`–`A4` all report `forgedEvilHash: false` (`reads: 1`). |
+| **H2** | `Raw` command taint-skip bypass via numeric/boolean `_tag` or non-plain object | **Closed** | [historyVerify.ts](file:///C:/Users/Patrick/ui-sdk-work/packages/metakit/src/historyVerify.ts#L315-L334) now delegates directly to `dispatched(...)` with the exact same mode filter as `runner.step`. Probes `B1a` and `B1b` both report `run: Partial`, `mintedVerified: false`. |
+| **M1** | `sameInMemoryRedacted` omits `Map` and `HeldList` | **Closed** | [historyWitness.ts](file:///C:/Users/Patrick/ui-sdk-work/packages/metakit/src/historyWitness.ts#L84-L125) now checks both-sides `Redacted`, `HeldList`, and `Map` recursively. Probe `D1` reports `run: Differs`, `mintedVerified: false`. |
+| **M2** | `isOptionalRedactedProp` strips excess `metakit/Redacted` markers on union variants omitting the field | **Closed** | [historyEscape.ts](file:///C:/Users/Patrick/ui-sdk-work/packages/metakit/src/historyEscape.ts#L127-L167) now narrows union candidates via `memberMatchesRecord` (required props + literal discriminants) and requires all matching candidates to declare `optionalKey(Redacted)`. Probe `C1` reports `accepted: false`. |
+| **L1** | `checkIdentity` reads `pins.arms[tag]` without `Object.hasOwn` | **Closed** | [historyWitness.ts](file:///C:/Users/Patrick/ui-sdk-work/packages/metakit/src/historyWitness.ts#L320-L327) introduces `ownPin` guarded by `Object.hasOwn` for `pins.arms`, `pins.foreign`, and `foreignIdentities`. Probe `E1` returns `Option.none()` (`pinnedType: 'object'`). |
+| **L2** | `Arr.keyed` fails closed on `History.decode` | **Accepted (Fail-Closed)** | Non-security round-trip limitation carried as Low; fails closed with `HistoryDecodeError(schema)`. |

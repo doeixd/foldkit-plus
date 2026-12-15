@@ -58,6 +58,10 @@ const entryClasses = {
   '@doeixd/metakit/graph/match': [derived, 'path overlap over reads and writes'],
   '@doeixd/metakit/graph/prune': [derived, 'partial evaluation of static bindings'],
   '@doeixd/metakit/graph/readiness': [boundary, 'a reader: whether a residual query lowers'],
+  '@doeixd/metakit/history': [
+    boundary,
+    'typed portable histories: author, record, replay and verify runs',
+  ],
   '@doeixd/metakit/inspect': [boundary, 'summaries of Schemas and functions for people'],
   '@doeixd/metakit/interpreter': [boundary, 'a reader: the prepared interpreter service'],
   '@doeixd/metakit/keyed': [derived, 'a keyed list held as a table, read as its rows'],
