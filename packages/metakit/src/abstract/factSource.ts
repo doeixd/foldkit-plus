@@ -245,6 +245,19 @@ const buildFactSource = <Env>(
         { node: normalize(cond), truth },
       ])
     },
+    withSlice: (at, schema) => {
+      if (at.length === 0) return undefined
+      for (const info of fields.values()) {
+        const len = Math.min(info.segments.length, at.length)
+        if (len > 0 && at.slice(0, len).every((seg, i) => info.segments[i] === seg)) {
+          return undefined
+        }
+      }
+      const merged = new Map(fields)
+      for (const [k, v] of fieldsOf([[at, schema]])) merged.set(k, v)
+      const extraHypotheses = rulesUnder(schema, at).map(normalize)
+      return buildFactSource(merged, assumptions, [...hypotheses, ...extraHypotheses], narrowed)
+    },
   }
   return self
 }

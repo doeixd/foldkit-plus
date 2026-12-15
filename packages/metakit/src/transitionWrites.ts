@@ -3,7 +3,8 @@
  * make of two writes to one path (point 4 of `transitionCommutes.ts`).
  */
 import { Option, SchemaAST } from 'effect'
-import { changesAnyKey, changesKey, declaredKeyOfList } from './footprintWalk.js'
+import { changesKey, declaredKeyOfList } from './footprintWalk.js'
+import { changesAnyKey } from './footprintWrites.js'
 import { EACH_PATCH_KEY } from './machineEachFold.js'
 import * as Node from './node.js'
 import type { ReaderOptions } from './expr.js'

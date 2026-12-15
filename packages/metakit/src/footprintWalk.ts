@@ -4,11 +4,62 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { pinOf } from './keyedPin.js'
+import {
+  changesKey,
+  conjoinRegions,
+  declaredKeyOfList,
+  keyAstsOfList,
+  keyOf,
+  orderIndependent,
+  regionCanonicalKey,
+  regionOf,
+  type KeyDeclaration,
+  type KeyPlace,
+  type RegionPlace,
+} from './keyedRegion.js'
 import * as Node from './node.js'
-import { keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
+import { keyDeclarationOfAst } from './ops/arrKeyed.js'
 import * as Path from './path.js'
 import { EVERY } from './pathSegments.js'
-import { Dynamic, Root, type Place } from './place.js'
+import { Dynamic, Root, type Place, type Segment } from './place.js'
+
+export { changesKey, declaredKeyOfList, keyOf }
+
+/**
+ * Every key field declared by `Arr.keyed` across any `Option`, `Suspend`, or
+ * union member of `ast`, or `Option.none()` where a member's Schema does not
+ * rule out an unknown keyed list (`Schema.Unknown`, untyped declaration).
+ */
+export const keyFieldsOfAst = (
+  ast: SchemaAST.AST,
+  seen: ReadonlySet<SchemaAST.AST> = new Set(),
+): Option.Option<ReadonlyArray<string>> => {
+  let current = ast
+  const nextSeen = new Set(seen)
+  while (SchemaAST.isSuspend(current)) {
+    if (nextSeen.has(current)) return Option.some([])
+    nextSeen.add(current)
+    current = current.thunk()
+  }
+  const inner = Path.optionInner(current)
+  if (Option.isSome(inner)) return keyFieldsOfAst(inner.value, nextSeen)
+  if (SchemaAST.isNull(current) || SchemaAST.isUndefined(current)) return Option.some([])
+  if (SchemaAST.isUnion(current)) {
+    const collected = new Set<string>()
+    for (const member of current.types) {
+      const fields = keyFieldsOfAst(member, nextSeen)
+      if (Option.isNone(fields)) return Option.none()
+      for (const field of fields.value) collected.add(field)
+    }
+    return Option.some(Array.from(collected))
+  }
+  const declared = keyDeclarationOfAst(current)
+  if (declared !== undefined) {
+    return Option.some(declared.structured?.fields ?? [declared.field])
+  }
+  if (SchemaAST.isArrays(current)) return Option.some([])
+  return Option.none()
+}
 
 /**
  * Places always read or possibly read, relative to `root`. An absent `may`
@@ -47,177 +98,12 @@ const scansEvery = new Set<Node.RowsFold>([
 const isLit = (node: Node.Node, value: unknown): boolean =>
   Node.$is('Lit')(node) && node.value === value
 
-const isNullLit = (node: Node.Node): boolean =>
-  Node.$is('Lit')(node) && (node.value === null || node.value === undefined)
-
-/**
- * Every key field declared by `Arr.keyed` across any `Option`, `Suspend`, or
- * union member of `ast`, or `Option.none()` where a member's Schema does not
- * rule out an unknown keyed list (`Schema.Unknown`, untyped declaration).
- */
-const keyFieldsOfAst = (
-  ast: SchemaAST.AST,
-  seen: ReadonlySet<SchemaAST.AST> = new Set(),
-): Option.Option<ReadonlyArray<string>> => {
-  let current = ast
-  const nextSeen = new Set(seen)
-  while (SchemaAST.isSuspend(current)) {
-    if (nextSeen.has(current)) return Option.some([])
-    nextSeen.add(current)
-    current = current.thunk()
-  }
-  const inner = Path.optionInner(current)
-  if (Option.isSome(inner)) return keyFieldsOfAst(inner.value, nextSeen)
-  if (SchemaAST.isNull(current) || SchemaAST.isUndefined(current)) return Option.some([])
-  if (SchemaAST.isUnion(current)) {
-    const collected = new Set<string>()
-    for (const member of current.types) {
-      const fields = keyFieldsOfAst(member, nextSeen)
-      if (Option.isNone(fields)) return Option.none()
-      for (const field of fields.value) collected.add(field)
-    }
-    return Option.some(Array.from(collected))
-  }
-  const declared = keyDeclarationOfAst(current)
-  if (declared !== undefined) {
-    return Option.some(declared.structured?.fields ?? [declared.field])
-  }
-  if (SchemaAST.isArrays(current)) return Option.some([])
-  return Option.none()
-}
-
-const unionKeyFields = (
-  entries: ReadonlyArray<Option.Option<ReadonlyArray<string>>>,
-): Option.Option<ReadonlyArray<string>> => {
-  const collected = new Set<string>()
-  for (const entry of entries) {
-    if (Option.isNone(entry)) return Option.none()
-    for (const field of entry.value) collected.add(field)
-  }
-  return Option.some(Array.from(collected))
-}
-
-/**
- * All declared key fields across any list source that may flow into `node`, or
- * `Option.none()` when a reachable source does not rule out an unknown keyed list.
- */
-const keyFieldsOfList = (node: Node.Node): Option.Option<ReadonlyArray<string>> => {
-  if (Node.$is('Rows')(node)) {
-    return (node.fold.id === 'keep' || node.fold.id === 'patch') &&
-      Node.RowsOver.$is('List')(node.over)
-      ? keyFieldsOfList(node.over.list)
-      : Option.some([])
-  }
-  if (
-    Node.$is('Call')(node) &&
-    !Node.isForeign(node.op) &&
-    (node.op.id === 'arr.append' || node.op.id === 'arr.move' || node.op.id === 'arr.with') &&
-    node.args.length > 0
-  ) {
-    return keyFieldsOfList(node.args[0]!)
-  }
-  if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'null.coalesce') {
-    return unionKeyFields(node.args.map(keyFieldsOfList))
-  }
-  if (Node.$is('If')(node)) {
-    if (isLit(node.cond, true)) return keyFieldsOfList(node.then)
-    if (isLit(node.cond, false)) return keyFieldsOfList(node.otherwise)
-    if (Node.$is('Lit')(node.cond)) return Option.some([])
-    return unionKeyFields([keyFieldsOfList(node.then), keyFieldsOfList(node.otherwise)])
-  }
-  if (Node.$is('Match')(node)) {
-    return unionKeyFields([
-      ...node.cases.map(([, arm]) => keyFieldsOfList(arm)),
-      ...Option.toArray(node.otherwise).map(keyFieldsOfList),
-    ])
-  }
-  if (Node.$is('Lit')(node)) return Option.some([])
-  return Node.$is('Path')(node) ? Option.flatMap(node.ast, keyFieldsOfAst) : Option.none()
-}
-
-/** Whether `rows.set` writes a key field of any keyed list reachable in `list` (or `list` may hold an unknown keyed list). */
-export const changesAnyKey = (rows: Node.Rows, list: Node.Node): boolean =>
-  Option.match(keyFieldsOfList(list), {
-    onNone: () => rows.set.length > 0,
-    onSome: fields => rows.set.some(([field]) => fields.includes(field)),
-  })
-
-/**
- * The key declaration carried by a list expression for footprint soundness.
- * `If` only inherits one arm's declaration when the opposite arm is a null
- * literal; mixing a keyed list with an unkeyed list yields `undefined`.
- */
-export const declaredKeyOfList = (node: Node.Node): ReturnType<typeof keyDeclarationOfNode> => {
-  if (Node.$is('Rows')(node)) {
-    return (node.fold.id === 'keep' || node.fold.id === 'patch') &&
-      Node.RowsOver.$is('List')(node.over)
-      ? declaredKeyOfList(node.over.list)
-      : undefined
-  }
-  if (
-    Node.$is('Call')(node) &&
-    !Node.isForeign(node.op) &&
-    (node.op.id === 'arr.append' || node.op.id === 'arr.move' || node.op.id === 'arr.with') &&
-    node.args.length > 0
-  ) {
-    return declaredKeyOfList(node.args[0]!)
-  }
-  if (Node.$is('If')(node)) {
-    if (isLit(node.cond, true)) return declaredKeyOfList(node.then)
-    if (isLit(node.cond, false)) return declaredKeyOfList(node.otherwise)
-    if (isNullLit(node.then)) return declaredKeyOfList(node.otherwise)
-    if (isNullLit(node.otherwise)) return declaredKeyOfList(node.then)
-    const left = declaredKeyOfList(node.then)
-    const right = declaredKeyOfList(node.otherwise)
-    return left !== undefined &&
-      right !== undefined &&
-      left.field === right.field &&
-      left.structured === right.structured
-      ? left
-      : undefined
-  }
-  return Node.$is('Path')(node) ? keyDeclarationOfNode(node) : undefined
-}
-
-type KeyPlace = Extract<Dynamic, { readonly _tag: 'Key' }>
-
-/** A negated pin can select a single row to exclude only for `keep`. */
-export const keyOf = (
-  rows: Node.Rows,
-  declared: ReturnType<typeof keyDeclarationOfNode>,
-): Option.Option<KeyPlace> =>
-  Option.flatMap(pinOf(rows, declared?.structured), found => {
-    if (
-      (found.negated && rows.fold.id !== 'keep') ||
-      (declared !== undefined && declared.field !== found.field)
-    )
-      return Option.none()
-    const { field, value } = found
-    const parts = declared?.structured?.parts(value)
-    return Option.some(
-      parts === undefined ? Dynamic.Key({ field, value }) : Dynamic.Key({ field, value, parts }),
-    )
-  })
-
-const isNegatedPin = (
-  rows: Node.Rows,
-  declared: ReturnType<typeof keyDeclarationOfNode>,
-): boolean =>
+const isNegatedPin = (rows: Node.Rows, declared: KeyDeclaration): boolean =>
   declared !== undefined && Option.exists(pinOf(rows, declared.structured), found => found.negated)
-
-export const changesKey = (
-  rows: Node.Rows,
-  declared: ReturnType<typeof keyDeclarationOfNode>,
-): boolean => {
-  if (declared === undefined) {
-    return Option.exists(pinOf(rows), found => rows.set.some(([field]) => field === found.field))
-  }
-  const fields = declared.structured?.fields ?? [declared.field]
-  return rows.set.some(([field]) => fields.includes(field))
-}
 
 interface ListSource extends Found {
   readonly keyFields: Option.Option<ReadonlyArray<string>>
+  readonly narrowed?: KeyPlace | RegionPlace
 }
 
 const emitKeyFields = (
@@ -240,6 +126,24 @@ const emitKeyReads = (lists: ReadonlyArray<ListSource>, out: (found: Found) => v
   }
 }
 
+const emitNarrowedCount = (
+  list: ListSource,
+  narrowed: KeyPlace | RegionPlace,
+  out: (found: Found) => void,
+): void => {
+  if (Dynamic.$is('Region')(narrowed)) {
+    const reg = Dynamic.Region({ ...narrowed, ordered: false })
+    for (const field of reg.fields) {
+      out({ place: [...list.place, reg, field], must: false })
+    }
+    return
+  }
+  const fields = Option.getOrElse(list.keyFields, () => [narrowed.field])
+  for (const field of fields) {
+    out({ place: [...list.place, narrowed, field], must: false })
+  }
+}
+
 /** Return the list places that supply elements. Report predicates, conditions and operands as reads. */
 const listProvenance = (
   node: Node.Node,
@@ -248,6 +152,7 @@ const listProvenance = (
   scope: ReadonlyMap<Node.Binder, Bound>,
   out: (found: Found) => void,
   unknown: () => void,
+  root: Root,
 ): ReadonlyArray<ListSource> =>
   Node.$match(node, {
     Path: ({ segments, bound, ast }) => {
@@ -263,57 +168,87 @@ const listProvenance = (
       }))
     },
     If: ({ cond, then, otherwise }) => {
-      walk(cond, must, inBody, scope, out, unknown)
-      if (isLit(cond, true)) return listProvenance(then, must, inBody, scope, out, unknown)
-      if (isLit(cond, false)) return listProvenance(otherwise, must, inBody, scope, out, unknown)
+      walk(cond, must, inBody, scope, out, unknown, root)
+      if (isLit(cond, true)) return listProvenance(then, must, inBody, scope, out, unknown, root)
+      if (isLit(cond, false))
+        return listProvenance(otherwise, must, inBody, scope, out, unknown, root)
       if (Node.$is('Lit')(cond)) return []
       return [
-        ...listProvenance(then, false, inBody, scope, out, unknown),
-        ...listProvenance(otherwise, false, inBody, scope, out, unknown),
+        ...listProvenance(then, false, inBody, scope, out, unknown, root),
+        ...listProvenance(otherwise, false, inBody, scope, out, unknown, root),
       ]
     },
     Match: ({ on, cases, otherwise }) => {
-      walk(on, must, inBody, scope, out, unknown)
+      walk(on, must, inBody, scope, out, unknown, root)
       return [
-        ...cases.flatMap(([, arm]) => listProvenance(arm, false, inBody, scope, out, unknown)),
+        ...cases.flatMap(([, arm]) =>
+          listProvenance(arm, false, inBody, scope, out, unknown, root),
+        ),
         ...Option.toArray(otherwise).flatMap(arm =>
-          listProvenance(arm, false, inBody, scope, out, unknown),
+          listProvenance(arm, false, inBody, scope, out, unknown, root),
         ),
       ]
     },
     Rows: inner => {
       if (inner.fold.id === 'keep' || inner.fold.id === 'patch') {
-        return walkRows(inner, must, inBody, scope, out, unknown, false).map(
-          ({ place, keyFields }) => ({
+        return walkRows(inner, must, inBody, scope, out, unknown, false, root).map(
+          ({ place, keyFields, narrowed }) => ({
             place,
             must: false,
             keyFields,
+            ...(narrowed === undefined ? {} : { narrowed }),
           }),
         )
       }
-      walk(inner, must, inBody, scope, out, unknown)
+      walk(inner, must, inBody, scope, out, unknown, root)
       return []
     },
     Call: ({ op, args }) => {
       if (!Node.isForeign(op) && op.id === 'arr.with' && args.length === 3) {
-        const lists = listProvenance(args[0]!, false, inBody, scope, out, unknown)
+        const lists = listProvenance(args[0]!, false, inBody, scope, out, unknown, root)
         emitKeyReads(lists, out)
-        walk(args[1]!, must, inBody, scope, out, unknown)
-        walk(args[2]!, must, inBody, scope, out, unknown)
-        return lists
+        walk(args[1]!, must, inBody, scope, out, unknown, root)
+        walk(args[2]!, must, inBody, scope, out, unknown, root)
+        return lists.map(({ place, must: m, keyFields }) => ({ place, must: m, keyFields }))
       }
       if (!Node.isForeign(op) && op.id === 'null.coalesce') {
-        return args.flatMap(arg => listProvenance(arg, false, inBody, scope, out, unknown))
+        return args.flatMap(arg => listProvenance(arg, false, inBody, scope, out, unknown, root))
       }
-      for (const arg of args) walk(arg, must, inBody, scope, out, unknown)
+      for (const arg of args) walk(arg, must, inBody, scope, out, unknown, root)
       return []
     },
     Lit: () => [],
     Opaque: () => {
-      walk(node, must, inBody, scope, out, unknown)
+      walk(node, must, inBody, scope, out, unknown, root)
       return []
     },
   })
+
+/** Combine an inner `keep`'s narrowing with an outer fold's pin/region at the same list level. */
+const combineElement = (
+  narrowed: KeyPlace | RegionPlace | undefined,
+  key: Option.Option<KeyPlace>,
+  region: Option.Option<RegionPlace>,
+  ownOrdered: boolean,
+): Segment => {
+  if (Option.isSome(key)) return key.value
+  if (Option.isSome(region)) {
+    const reg = Dynamic.Region({ ...region.value, ordered: ownOrdered })
+    if (narrowed !== undefined) {
+      if (Dynamic.$is('Key')(narrowed)) return narrowed
+      if (narrowed.field === reg.field) {
+        return conjoinRegions(narrowed, reg, narrowed.ordered || ownOrdered)
+      }
+    }
+    return reg
+  }
+  if (narrowed !== undefined) {
+    return Dynamic.$is('Region')(narrowed)
+      ? Dynamic.Region({ ...narrowed, ordered: narrowed.ordered || ownOrdered })
+      : narrowed
+  }
+  return EVERY
+}
 
 /** Report what a fold reads and return the list places available to an enclosing fold. */
 export const walkRows = (
@@ -324,51 +259,76 @@ export const walkRows = (
   out: (found: Found) => void,
   unknown: () => void,
   returnsRows: boolean,
+  root: Root = Root.Env,
 ): ReadonlyArray<ListSource> => {
-  const sources = listProvenance(Node.rowsSource(rows.over), must, inBody, scope, out, unknown)
-  const lists: ReadonlyArray<ListSource> = sources.map(({ place, must: held, keyFields }) => ({
-    place: Node.RowsOver.$match(rows.over, {
-      List: () => place,
-      Related: ({ relation }) => [...place, Node.relatedSegment(relation)],
+  const sources = listProvenance(
+    Node.rowsSource(rows.over),
+    must,
+    inBody,
+    scope,
+    out,
+    unknown,
+    root,
+  )
+  const isList = Node.RowsOver.$is('List')(rows.over)
+  const lists: ReadonlyArray<ListSource> = sources.map(
+    ({ place, must: held, keyFields, narrowed }) => ({
+      place: Node.RowsOver.$match(rows.over, {
+        List: () => place,
+        Related: ({ relation }) => [...place, Node.relatedSegment(relation)],
+      }),
+      must: held,
+      keyFields: isList ? keyFields : Option.some([]),
+      ...(isList && narrowed !== undefined ? { narrowed } : {}),
     }),
-    must: held,
-    keyFields: Node.RowsOver.$is('List')(rows.over) ? keyFields : Option.some([]),
-  }))
-  const declared = Node.RowsOver.$is('List')(rows.over)
-    ? declaredKeyOfList(rows.over.list)
-    : undefined
-  const key = declared === undefined ? Option.none<KeyPlace>() : keyOf(rows, declared)
-  const scans = Option.isNone(key) && scansEvery.has(rows.fold.id)
+  )
+  const declared = isList ? declaredKeyOfList(rows.over.list) : undefined
+  const key = declared === undefined ? Option.none<KeyPlace>() : keyOf(rows, declared, root)
+  const keyAsts =
+    declared !== undefined && isList
+      ? keyAstsOfList(rows.over.list, declared.structured?.fields ?? [declared.field])
+      : undefined
+  const region = Option.isSome(key)
+    ? Option.none<RegionPlace>()
+    : regionOf(rows, declared, root, keyAsts)
+  const ownOrdered = returnsRows && !orderIndependent(rows)
+  const elements = lists.map(list => combineElement(list.narrowed, key, region, ownOrdered))
+  const scans = Option.isNone(key) && Option.isNone(region) && scansEvery.has(rows.fold.id)
   const listMust = lists.every(list => list.must)
-  const bases = lists.map(({ place }) => [...place, Option.getOrElse(key, () => EVERY)])
+  const bases = lists.map((list, i) => [...list.place, elements[i]!])
   // The inner list may be empty, leaving the enclosing element unread.
   const outer = new Map(Array.from(scope, ([binder, bound]) => [binder, { ...bound, must: false }]))
   const bodyOf = (part: Node.Node, partMust: boolean): boolean => {
     let used = false
     const own: Bound = { bases, must: listMust && partMust, read: () => (used = true) }
-    walk(part, true, true, new Map([...outer, [rows.binder, own]]), out, unknown)
+    walk(part, true, true, new Map([...outer, [rows.binder, own]]), out, unknown, root)
     return used
   }
   let readsElement = false
   if (Option.isSome(key)) {
-    // Finding a row depends on its lookup value and the list's keys.
-    walk(key.value.value, false, inBody, scope, out, unknown)
-    for (const { place } of lists)
-      for (const field of declared?.structured?.fields ?? [key.value.field])
-        out({ place: [...place, EVERY, field], must: false })
+    // Finding a row depends on its lookup value; keyed lists need no `[EVERY, keyField]` read.
+    walk(key.value.value, false, inBody, scope, out, unknown, root)
   }
   for (const where of Option.toArray(rows.where))
     readsElement = bodyOf(where, scans) || readsElement
   const all = scans && Option.isNone(rows.where)
   for (const value of Option.toArray(rows.value)) readsElement = bodyOf(value, all) || readsElement
   for (const [, set] of rows.set) readsElement = bodyOf(set, all) || readsElement
+  if (ownOrdered && declared !== undefined) {
+    for (let i = 0; i < lists.length; i++) {
+      if (elements[i] === EVERY) {
+        out({ place: [...lists[i]!.place, Dynamic.Order({})], must: false })
+      }
+    }
+  }
   // A patch that changes a key part moves the row to a new key, copying its other fields
   // and checking key uniqueness against every row of each keyed source.
   if (rows.fold.id === 'patch') {
     if (changesKey(rows, declared)) {
       for (const base of bases) out({ place: base, must: false })
     }
-    for (const { place, keyFields } of lists) {
+    for (let i = 0; i < lists.length; i++) {
+      const { place, keyFields } = lists[i]!
       if (Option.isNone(keyFields)) {
         if (rows.set.length > 0) out({ place: [...place, EVERY], must: false })
       } else if (rows.set.some(([field]) => keyFields.value.includes(field))) {
@@ -377,9 +337,10 @@ export const walkRows = (
       }
     }
   }
+  const negated = isNegatedPin(rows, declared)
   if (returnsRows && readsElement) {
     // A patch carries every row through, and a negated keep returns rows outside its pin.
-    if (rows.fold.id === 'patch' || (rows.fold.id === 'keep' && isNegatedPin(rows, declared))) {
+    if (rows.fold.id === 'patch' || (rows.fold.id === 'keep' && negated)) {
       for (const { place } of lists) out({ place: [...place, EVERY], must: false })
     } else if (rows.fold.id === 'keep' || (rows.fold.id === 'find' && Option.isNone(rows.value))) {
       for (const base of bases) out({ place: base, must: false })
@@ -391,7 +352,24 @@ export const walkRows = (
     rows.fold.id === 'keep' ||
     rows.fold.id === 'patch' ||
     (rows.fold.id === 'find' && Option.isNone(rows.value))
-  if (!readsElement) for (const list of lists) out(givesRows ? list : membershipOf(list))
+  if (!readsElement) {
+    for (const list of lists) {
+      if (!givesRows && list.narrowed !== undefined) {
+        emitNarrowedCount(list, list.narrowed, out)
+      } else {
+        out(givesRows ? list : membershipOf(list))
+      }
+    }
+  }
+  if (rows.fold.id === 'keep' && !negated) {
+    return lists.map((list, i) => {
+      const elem = elements[i]!
+      if (typeof elem !== 'string' && (Dynamic.$is('Key')(elem) || Dynamic.$is('Region')(elem))) {
+        return { ...list, narrowed: elem }
+      }
+      return list
+    })
+  }
   return lists
 }
 
@@ -415,9 +393,10 @@ export const walk = (
   scope: ReadonlyMap<Node.Binder, Bound>,
   out: (found: Found) => void,
   unknown: () => void,
+  root: Root = Root.Env,
 ): void => {
   const visit = (current: Node.Node, certain: boolean): void =>
-    walk(current, certain, inBody, scope, out, unknown)
+    walk(current, certain, inBody, scope, out, unknown, root)
   Node.$match(node, {
     Lit: () => {},
     Path: ({ segments, bound }) => {
@@ -433,8 +412,13 @@ export const walk = (
     },
     Call: ({ op, args }) => {
       if (!Node.isForeign(op) && measuresList.has(op.id) && args.length === 1) {
-        for (const list of listProvenance(args[0]!, must, inBody, scope, out, unknown))
-          out(membershipOf(list))
+        for (const list of listProvenance(args[0]!, must, inBody, scope, out, unknown, root)) {
+          if (list.narrowed !== undefined) {
+            emitNarrowedCount(list, list.narrowed, out)
+          } else {
+            out(membershipOf(list))
+          }
+        }
         return
       }
       for (const arg of args) visit(arg, must)
@@ -462,7 +446,7 @@ export const walk = (
       for (const segments of reads.value) out({ place: segments, must: false })
     },
     Rows: rows => {
-      walkRows(rows, must, inBody, scope, out, unknown, true)
+      walkRows(rows, must, inBody, scope, out, unknown, true, root)
     },
   })
 }
@@ -474,8 +458,11 @@ const placeKey = (place: Place): string =>
         ? segment
         : Dynamic.$match(segment, {
             Key: ({ field, value }) => ['key', field, Node.key(value)],
+            Region: region => ['region', regionCanonicalKey(region)],
             At: ({ index }) => ['at', Node.key(index)],
             Membership: () => ['members'],
+            Order: ({ key }) =>
+              key === undefined ? ['order'] : ['order', key.field, Node.key(key.value)],
           }),
     ),
   )
@@ -506,16 +493,27 @@ export const collector = () => {
   }
 }
 
-const exprMemo = new WeakMap<Node.Node, Reads<'env'>>() // state: reads cached by immutable node identity; the root is relabelled per call
+const exprMemoEnv = new WeakMap<Node.Node, Reads<'env'>>() // state: reads cached by immutable node identity for env root
+const exprMemoState = new WeakMap<Node.Node, Reads<'state'>>() // state: reads cached by immutable node identity for state root
 
 /** The reads of `node` relative to `root`, which the caller vouches for (a binding typed over the state). */
 export const readsAt = <R extends Root>(node: Node.Node, root: R): Reads<R> => {
-  let walked = exprMemo.get(node)
+  if (root === Root.Env) {
+    let walked = exprMemoEnv.get(node)
+    if (walked === undefined) {
+      const found = collector()
+      walk(node, true, false, new Map(), found.out, found.unknown, Root.Env)
+      walked = found.reads(Root.Env)
+      exprMemoEnv.set(node, walked)
+    }
+    return walked as Reads<R>
+  }
+  let walked = exprMemoState.get(node)
   if (walked === undefined) {
     const found = collector()
-    walk(node, true, false, new Map(), found.out, found.unknown)
-    walked = found.reads(Root.Env)
-    exprMemo.set(node, walked)
+    walk(node, true, false, new Map(), found.out, found.unknown, Root.State)
+    walked = found.reads(Root.State)
+    exprMemoState.set(node, walked)
   }
-  return { ...walked, root }
+  return walked as Reads<R>
 }

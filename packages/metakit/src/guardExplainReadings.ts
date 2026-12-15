@@ -9,6 +9,7 @@ import {
   type EnvAstRoots,
 } from './guardExplainRedact.js'
 import { pinOf } from './keyedPin.js'
+import { regionCanonicalKey } from './keyedRegion.js'
 import * as Node from './node.js'
 import { isHeldList } from './pathStore.js'
 import { Dynamic, type Place, type Segment } from './place.js'
@@ -122,8 +123,11 @@ const segmentKey = (segment: Segment): string =>
     ? JSON.stringify(segment)
     : Dynamic.$match(segment, {
         Key: ({ field, value }) => `key:${JSON.stringify(field)}=${Node.key(value)}`,
+        Region: region => `region:${regionCanonicalKey(region)}`,
         At: ({ index }) => `at:${Node.key(index)}`,
         Membership: () => 'members',
+        Order: ({ key }) =>
+          key === undefined ? 'order' : `order:${JSON.stringify(key.field)}=${Node.key(key.value)}`,
       })
 
 /** Each place once, in the order first read. */

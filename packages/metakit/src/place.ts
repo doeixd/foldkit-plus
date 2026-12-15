@@ -3,25 +3,36 @@
  * list, or an element a term finds. What a footprint says a transition
  * touches, and what an explanation says a part read, are places.
  */
-import { Data } from 'effect'
+import { Data, type SchemaAST } from 'effect'
 import type * as Node from './node.js'
 
 /**
- * A segment beyond a field: the elements whose key `field` equals `value`, or
- * the element at `index` (each found by a term); or `Membership`, how many
- * rows a keyed list holds, apart from what any of their fields hold. A count
- * reads `['lines', Membership]`, which a write of a row's field does not reach
- * (its key too: a step that would give two rows one key is refused) and a
- * write of a whole element or of the list does.
+ * A segment beyond a field: the elements whose key `field` equals `value`, a
+ * `Region` (a key-only test over a keyed list), the element at `index`,
+ * `Membership` (how many rows a keyed list holds), or `Order` (the relative
+ * order of rows in a list).
  */
 export type Dynamic = Data.TaggedEnum<{
   Key: {
     readonly field: string
     readonly value: Node.Node
     readonly parts?: ReadonlyArray<readonly [field: string, value: Node.Node]>
+    readonly termRoot?: Root
+  }
+  Region: {
+    readonly field: string
+    readonly fields: ReadonlyArray<string>
+    readonly keyAsts?: ReadonlyArray<readonly [field: string, ast: SchemaAST.AST]>
+    readonly binder: Node.Binder
+    readonly test: Node.Node
+    readonly ordered: boolean
+    readonly termRoot: Root
   }
   At: { readonly index: Node.Node }
   Membership: {}
+  Order: {
+    readonly key?: Extract<Dynamic, { readonly _tag: 'Key' }>
+  }
 }>
 
 export const Dynamic = /* @__PURE__ */ Data.taggedEnum<Dynamic>()

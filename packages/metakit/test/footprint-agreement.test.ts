@@ -108,9 +108,23 @@ const coversRow = (
               ? Option.getOrUndefined(held.keyOf(write.key.value)) ===
                 Option.getOrUndefined(held.keyOf(evalNode(value, env)))
               : sameKey(write.key.value, evalNode(value, env))),
+          Region: ({ binder, test }) => {
+            const rows = isHeldList(held) ? held.toArray() : Array.isArray(held) ? held : []
+            const row = rows.find(
+              each =>
+                isPlainObject(each) &&
+                (isHeldList(held) && held.structured !== undefined
+                  ? Option.getOrUndefined(held.keyOf(write.key.value)) ===
+                    Option.getOrUndefined(held.keyOf(held.structured.read(each)))
+                  : sameKey(write.key.value, each[write.key.field])),
+            )
+            if (row === undefined) return true
+            return evalNode(test, Object.assign({}, env, { [binder.slot]: row })) !== false
+          },
           At: () => true,
-          // Which rows there are is not a field of one of them.
+          // Which rows there are and their order are not a field of one of them.
           Membership: () => false,
+          Order: () => false,
         })
   return named && (place.length === list.length + 1 || place[list.length + 1] === write.field)
 }
@@ -137,12 +151,16 @@ const meets = (place: Graph.Place, path: ReadonlyArray<string>, env: unknown): b
               isHeldList(value) && value.structured !== undefined
                 ? Option.exists(value.keyOf(evalNode(key, env)), k => k === concrete)
                 : isPlainObject(element) && sameKey(element[field], evalNode(key, env)),
+            Region: ({ binder, test }) =>
+              isPlainObject(element) &&
+              evalNode(test, Object.assign({}, env, { [binder.slot]: element })) !== false,
             At: ({ index }) =>
               (isHeldList(value) ? value.toArray() : Array.isArray(value) ? value : []).indexOf(
                 element,
               ) === evalNode(index, env),
-            // Answered above: a membership ends the place.
+            // Answered above: a membership or order ends the place.
             Membership: () => true,
+            Order: () => true,
           })
     if (!named) return false
     value = element
@@ -493,7 +511,15 @@ describe('a footprint agrees with the steps it describes', () => {
     const writes = Graph.ofState(Transition.footprint(patchOne)).writes
     expect(Graph.disjoint(writes, readsFor(2))).toBe(true)
     expect(Graph.disjoint(writes, readsFor(1))).toBe(false)
-    expect(Transition.footprint(RenameStock).writes.must).toEqual([['state', 'stock']])
+    const renameWrites = Transition.footprint(RenameStock).writes
+    expect(renameWrites.must).toEqual([])
+    expect(renameWrites.may).toHaveLength(2)
+    expect(
+      renameWrites.may.every(
+        place =>
+          place.length === 3 && typeof place[2] !== 'string' && Graph.Dynamic.$is('Key')(place[2]),
+      ),
+    ).toBe(true)
   })
 
   it('a key no row may hold reads every row, and no answer depends on what they hold', () => {

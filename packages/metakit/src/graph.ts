@@ -55,7 +55,6 @@ export { pruneStatic, type PrunedBindings } from './graph/prune.js'
 export {
   Access,
   access,
-  disjoint,
   Dynamic,
   exact,
   ofState,
@@ -74,6 +73,7 @@ export {
   type Segment,
   type Writes,
 } from './footprint.js'
+export { apart, disjoint, type DisjointOptions } from './footprintApart.js'
 
 /**
  * What each arm of `machine` reads and writes, by its tag: `Transition.footprint`

@@ -122,6 +122,11 @@ export interface FactSource<in Env = never> {
   readonly constant?: (node: Node.Node) => Option.Option<FactConstant>
   /** Optional: narrow this fact source inside an unresolved `If` arm (`true` for `then`, `false` for `otherwise`). */
   readonly narrow?: (node: Node.Node, truth: boolean) => FactSource<Env>
+  /** Optional: extend this fact source with an additional Schema slice; returns `undefined` on slice prefix collision. */
+  readonly withSlice?: (
+    at: ReadonlyArray<string>,
+    schema: Schema.Top,
+  ) => FactSource<Env> | undefined
 }
 
 /** One fact source or a priority-ordered list (tried in order; only the answering source's assumptions are recorded). */

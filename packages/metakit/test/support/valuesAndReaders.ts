@@ -157,8 +157,10 @@ export const roles = {
   'foldPropertiesOf.ts': 'reader',
   // What a transition reads and writes, found by walking its terms: no evaluation.
   'footprint.ts': 'value',
+  'footprintApart.ts': 'reader',
   'footprintRoot.ts': 'value',
   'footprintWalk.ts': 'value',
+  'footprintWrites.ts': 'value',
   // Where a term `For` expanded came from: documentation the builder writes beside the term.
   'forOrigin.ts': 'value',
   'graph.ts': 'reader',
@@ -223,6 +225,7 @@ export const roles = {
   'keyedTerms.ts': 'value',
   // Which key a fold's test pins, read off the test's shape: no evaluation.
   'keyedPin.ts': 'value',
+  'keyedRegion.ts': 'value',
   // Kept collections: pure entry, shared persistent indexes/deltas, value specs, and incremental readers.
   'kept.ts': 'entry',
   'keptClassify.ts': 'reader',

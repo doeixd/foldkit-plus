@@ -104,11 +104,10 @@ describe('the class of a read', () => {
     expect(format(may)).toEqual([
       'input.id',
       'state.lines.*.id',
-      'state.lines.*.id',
       'state.lines.*.qty',
       'state.lines.*.stock',
     ])
-    const row = may[2]![2]!
+    const row = may[1]![2]!
     expect(typeof row !== 'string' && Graph.Dynamic.$is('Key')(row) && row.field).toBe('id')
     // Over a list not declared keyed, the same test is asked of every row.
     expect(

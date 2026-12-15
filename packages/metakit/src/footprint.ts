@@ -2,11 +2,7 @@
 import { Data, Option, Result, SchemaAST, type Schema } from 'effect'
 import { absenceOf } from './absence.js'
 import {
-  changesAnyKey,
-  changesKey,
   collector,
-  declaredKeyOfList,
-  keyOf,
   readsAt,
   walk,
   walkRows,
@@ -14,9 +10,9 @@ import {
   type Found,
   type Reads,
 } from './footprintWalk.js'
+import { written, type Assigned } from './footprintWrites.js'
 import { pathRoot, readsOf, type Over } from './footprintRoot.js'
 import * as Node from './node.js'
-import { isOp } from './ops/eq.js'
 import type { EnvOf, Path } from './path.js'
 import { EVERY, meets } from './pathSegments.js'
 import { Dynamic, Root, type Place, type Segment } from './place.js'
@@ -58,7 +54,7 @@ export type SameRoot<Other extends Root, Side extends Root> = [Other] extends [S
     : RootMismatch
   : RootMismatch
 
-const refuseMixed = (call: string, writes: Root, reads: Root): void => {
+export const refuseMixed = (call: string, writes: Root, reads: Root): void => {
   if (writes !== reads)
     throw new Error(
       `${call}: the writes are rooted at "${String(writes)}" and the reads at "${String(reads)}"; convert the footprint with Graph.ofState (or read the expression over the root of the writes)`,
@@ -182,51 +178,6 @@ const ancestorReads = (
   return places
 }
 
-const rowFound = (node: Node.Rows): Segment =>
-  Option.getOrElse(keyOf(node, declaredKeyOfList(Node.rowsSource(node.over))), () => EVERY)
-
-const everyRow = (): Segment => EVERY
-
-/** The places of a `Writes`, before they are given a root. */
-type Assigned = Omit<Writes, 'root'>
-
-/** Named row writes, or the whole target when the assignment may replace it. */
-const written = (
-  write: AnyTransition['writes'][number],
-  rowOf: (node: Node.Rows) => Segment,
-): Assigned => {
-  const target: Place = ['state', ...write.target]
-  const { node } = write.value
-  const readsTarget = readsTargetOf(write.target)
-  if (
-    Node.$is('Rows')(node) &&
-    node.fold.id === 'patch' &&
-    Option.isSome(node.where) &&
-    Node.RowsOver.$is('List')(node.over) &&
-    readsTarget(node.over.list)
-  ) {
-    const declared = declaredKeyOfList(node.over.list)
-    if (
-      changesKey(node, declared) ||
-      (declared === undefined && changesAnyKey(node, node.over.list))
-    ) {
-      return { must: [target], may: [] }
-    }
-    const element = rowOf(node)
-    return { must: [], may: node.set.map(([field]) => [...target, element, field]) }
-  }
-  if (
-    Node.$is('Call')(node) &&
-    node.op.id === 'arr.with' &&
-    node.args.length === 3 &&
-    readsTarget(node.args[0]!)
-  )
-    return declaredKeyOfList(node.args[0]!)?.structured !== undefined
-      ? { must: [target], may: [] }
-      : { must: [[...target, Dynamic.At({ index: node.args[1]! })]], may: [] }
-  return { must: [target], may: [] }
-}
-
 /** Fields inspected by the input or supplied check of an admitted step. */
 const checked = (slice: string, check: Check): ReadonlyArray<Found> => {
   const whole = (): ReadonlyArray<Found> => [{ place: [slice], must: true }]
@@ -254,7 +205,7 @@ export const of = (transition: AnyTransition): Footprint<'env'> => {
   const found = collector()
   const scope = new Map<Node.Binder, Bound>()
   const visit = (node: Node.Node, must: boolean): void =>
-    walk(node, must, false, scope, found.out, found.unknown)
+    walk(node, must, false, scope, found.out, found.unknown, Root.Env)
   /** An admitted guard must take the branch that can be true. */
   const admitted = (node: Node.Node): void => {
     if (Node.$is('If')(node)) {
@@ -280,7 +231,7 @@ export const of = (transition: AnyTransition): Footprint<'env'> => {
       (node.fold.id === 'patch' || node.fold.id === 'keep') &&
       readsList(node, readsTargetOf(write.target))
     ) {
-      walkRows(node, true, false, scope, found.out, found.unknown, false)
+      walkRows(node, true, false, scope, found.out, found.unknown, false, Root.Env)
     } else {
       visit(node, true)
     }
@@ -298,17 +249,14 @@ export const of = (transition: AnyTransition): Footprint<'env'> => {
     found.out(read)
   const footprint: Footprint<'env'> = {
     reads: found.reads(Root.Env),
-    writes: { root: Root.Env, ...writesWith(transition, rowFound) },
+    writes: { root: Root.Env, ...writesWith(transition, true) },
   }
   memo.set(transition, footprint)
   return footprint
 }
 
-const writesWith = (
-  transition: Pick<AnyTransition, 'writes'>,
-  rowOf: (node: Node.Rows) => Segment,
-): Assigned => {
-  const writes = transition.writes.map(write => written(write, rowOf))
+const writesWith = (transition: Pick<AnyTransition, 'writes'>, resolveKeys: boolean): Assigned => {
+  const writes = transition.writes.map(write => written(write, resolveKeys))
   return { must: writes.flatMap(each => each.must), may: writes.flatMap(each => each.may) }
 }
 
@@ -316,10 +264,18 @@ const writesWith = (
 export const exact = (reads: Reads<Root>): boolean =>
   Option.exists(reads.may, may => may.length === 0)
 
-/** A place with each found segment widened to `Path.EVERY`, and a list's membership read as the list. */
+/** A place with each found segment widened to `Path.EVERY`, and membership/order reads as the list. */
 export const segmentsOf = (place: Place): ReadonlyArray<string> =>
   place.flatMap(segment =>
-    typeof segment === 'string' ? [segment] : isMembers(segment) ? [] : [EVERY],
+    typeof segment === 'string'
+      ? [segment]
+      : Dynamic.$match(segment, {
+          Key: () => [EVERY],
+          Region: () => [EVERY],
+          At: () => [EVERY],
+          Membership: () => [],
+          Order: () => [],
+        }),
   )
 
 const unique = (places: ReadonlyArray<Place>): ReadonlyArray<ReadonlyArray<string>> => {
@@ -365,7 +321,7 @@ export const ofState = ({ reads, writes }: Footprint<Root>): Footprint<'state'> 
 
 /** The places one write of a transition assigns, relative to the state. */
 export const writeOf = (write: AnyTransition['writes'][number]): Writes<'state'> => {
-  const { must, may } = written(write, rowFound)
+  const { must, may } = written(write, true)
   return { root: Root.State, must: under(must), may: under(may) }
 }
 
@@ -373,54 +329,24 @@ export const writeOf = (write: AnyTransition['writes'][number]): Writes<'state'>
 export const stateWritePaths = (
   transition: Pick<AnyTransition, 'writes'>,
 ): ReadonlyArray<ReadonlyArray<string>> => {
-  const writes = writesWith(transition, everyRow)
+  const writes = writesWith(transition, false)
   return writePaths({ root: Root.State, must: under(writes.must), may: under(writes.may) })
 }
 
-const meetSegment = (a: Segment, b: Segment): boolean => {
-  if (typeof a === 'string' && typeof b === 'string') return a === b || a === EVERY || b === EVERY
-  if (
-    typeof a === 'string' ||
-    typeof b === 'string' ||
-    !Dynamic.$is('Key')(a) ||
-    !Dynamic.$is('Key')(b) ||
-    a.field !== b.field
-  )
-    return true
-  const apart = (left: Node.Node, right: Node.Node): boolean =>
-    Node.$is('Lit')(left) &&
-    Node.$is('Lit')(right) &&
-    isOp.evaluate([left.value, right.value]) === false
-  if (a.parts === undefined || b.parts === undefined) return !apart(a.value, b.value)
-  const parts = b.parts
-  return !a.parts.some(([field, value], index) => {
-    const other = parts[index]
-    return other !== undefined && field === other[0] && apart(value, other[1])
+const meetAccessSegment = (read: Segment, target: string): boolean => {
+  if (typeof read === 'string') return read === target || read === EVERY || target === EVERY
+  return Dynamic.$match(read, {
+    Key: () => true,
+    Region: () => true,
+    At: () => true,
+    Membership: () => true,
+    Order: () => true,
   })
 }
 
-const isMembers = (segment: Segment | undefined): boolean =>
-  segment !== undefined && typeof segment !== 'string' && Dynamic.$is('Membership')(segment)
-
-/**
- * Whether `other` reaches only a field of the rows at `at`: every row's (`*`)
- * or a keyed row's. That changes how many rows there are for no step that
- * commits (one that gives two rows a key refuses); a whole element, a
- * position or the list may.
- */
-const missesMembers = (other: Place, at: number): boolean => {
-  const row = other[at]
-  const field = other[at + 1]
-  if (typeof field !== 'string' || field === EVERY) return false
-  return row === EVERY || (row !== undefined && typeof row !== 'string' && Dynamic.$is('Key')(row))
-}
-
-const meet = (a: Place, b: Place): boolean => {
-  for (let at = 0; at < Math.min(a.length, b.length); at++) {
-    const [left, right] = [a[at], b[at]]
-    if (isMembers(right)) return !missesMembers(a, at)
-    if (isMembers(left)) return !missesMembers(b, at)
-    if (!meetSegment(left!, right!)) return false
+const meetAccess = (read: Place, target: ReadonlyArray<string>): boolean => {
+  for (let at = 0; at < Math.min(read.length, target.length); at++) {
+    if (!meetAccessSegment(read[at]!, target[at]!)) return false
   }
   return true
 }
@@ -442,30 +368,15 @@ export function access<R extends Root, Shape extends Readonly<Record<string, Sch
 ): Access
 export function access(reads: Reads<Root>, path: Path<never, unknown>, over: Over): Access {
   refuseMixed('Graph.access', reads.root, pathRoot(path, over))
-  const target: Place = path.segments
-  if (reads.must.some(place => meet(place, target))) return Access.Must()
+  const target = path.segments
+  if (reads.must.some(place => meetAccess(place, target))) return Access.Must()
   if (
-    Option.getOrElse(reads.may, (): ReadonlyArray<Place> => []).some(place => meet(place, target))
+    Option.getOrElse(reads.may, (): ReadonlyArray<Place> => []).some(place =>
+      meetAccess(place, target),
+    )
   )
     return Access.May()
   return Option.isNone(reads.may) ? Access.Unknown() : Access.Untouched()
-}
-
-/**
- * Whether the footprints prove that no write overlaps a read. The two sides
- * must have one root: a transition's writes are rooted at its environment
- * (`['state', 'n']`), so read an expression over the state through
- * `ofState(footprint).writes`. A mixed pair is a type error, and refused
- * with an `Error` where the types were bypassed.
- */
-export const disjoint = <W extends Root, R extends Root>(
-  writes: Writes<W>,
-  reads: Reads<R> & SameRoot<W, R>,
-): boolean => {
-  refuseMixed('Graph.disjoint', writes.root, reads.root)
-  if (Option.isNone(reads.may)) return writes.must.length === 0 && writes.may.length === 0
-  const read = [...reads.must, ...reads.may.value]
-  return [...writes.must, ...writes.may].every(write => read.every(place => !meet(write, place)))
 }
 
 /**

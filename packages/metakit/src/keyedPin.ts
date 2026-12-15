@@ -10,7 +10,7 @@ import * as Node from './node.js'
 import { cannotRefuse, kindOf } from './ops/kind.js'
 
 /** A conjunct that can neither refuse on its own nor make enclosing `bool.and` refuse `ill-typed`. */
-const safeConjunct = (node: Node.Node): boolean =>
+export const safeConjunct = (node: Node.Node): boolean =>
   cannotRefuse(node) && Option.exists(kindOf(node), kind => kind === 'boolean')
 
 /**
