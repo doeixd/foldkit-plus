@@ -1,8 +1,8 @@
 # W12 Item 16: Generated Scenarios as History — Design Note
 
-**Status:** Design proposal (not yet built).
+**Status:** Design proposal (revised after [design & security review](./metakit/probes/design-security-review-item16-2026-12-14.md), not yet built).
 **Workstream:** [W12 item 16](./metakit/workstreams/W12/item-16.md) (sharpened by [row 208](./metakit/decisions/208.md), [row 209](./metakit/decisions/209.md), [row 210](./metakit/decisions/210.md), [row 137](./metakit/decisions/137.md), and [row 253](./metakit/decisions/253.md) / W12 item 63).
-**Stage:** Stage 1 (`@doeixd/metakit/temporal`, with two small checked constructors in `@doeixd/metakit/history` and `supplied`/`claim` fields on `Prove`'s `WitnessReport` already specified by row 253).
+**Stage:** Stage 1 (`@doeixd/metakit/temporal`, with two checked stepping constructors in `@doeixd/metakit/history` and `supplied`/`claim` fields on `Prove`'s `Replay`/`WitnessReport` already specified by row 253).
 
 ---
 
@@ -16,7 +16,7 @@ Today, MetaKit has:
 What is missing is the engine that **explores a machine's reachable state space and produces `History<M>` values**:
 1. **Bounded safety checking** (row 69): breadth-first exploration from `start` that finds the shortest defect trace as a `History.Witness<M>`, reports dead-end states, and measures phase-table edge coverage.
 2. **Target reachability** (row 210 D): finds the shortest `History.Generated<M>` that reaches a state satisfying a predicate.
-3. **Seeded scenario generation and shrinking**: generates admitted and refused `History.Generated<M>` sequences covering the machine's phase-by-message table (serving as the oracle for W12 items 13, 14, and 65), and shrinks any failing `History<M>` to a minimal, replayable regression test.
+3. **Seeded scenario generation and shrinking**: generates admitted and refused `History.Generated<M>` sequences covering the machine's phase-by-message table (serving as the oracle for W12 items 13, 14, and 65), and shrinks any failing `Generated<M>` or `Witness<M>` to a minimal, replayable regression test.
 4. **Prover counterexample replay and inductiveness diagnosis** (rows 69 & 137): exports refuted arms of `Prove.machine` as replayable `History.Witness<M>` values (rule 24), separates *reachable defects* from *non-inductive invariants*, and synthesizes candidate inductive facts (sampled evidence, rule 4) from reached states.
 
 ---
@@ -26,21 +26,21 @@ What is missing is the engine that **explores a machine's reachable state space 
 **One idea explains the whole design:** *bounded state-space exploration over the reference evaluator, emitting branded `History<M>` values.*
 
 Every capability is a projection of one deterministic, bounded exploration engine:
-- **BFS frontier** (depth-ordered, visited-state deduplicated) guarantees that the first defect or target state discovered yields a **shortest** trace.
-- **Schema-driven input drawing** enumerates small finite input Schemas exhaustively via `Shape.valuesOf` (row 208) and falls back to seeded `Arbitrary.schema` + adversarial injections + guard-constant harvesting otherwise.
+- **BFS frontier** (depth-ordered, visited-state deduplicated on enqueue, compact parent pointers, O(1) head-index queue) guarantees that the first defect or target state discovered yields a **shortest** trace.
+- **Schema-driven input drawing** enumerates small finite `(input, supplied)` pairs exhaustively via `Shape.valuesOf` (row 208) and falls back to guard-constant harvesting plus seeded `Arbitrary.schema` and adversarial injections otherwise.
 - **Zero new trace formats** (row 209): every trace emitted is a branded `History.Generated<M>` or `History.Witness<M>` constructed through `@doeixd/metakit/history`'s checked reference-stepping doors, so every trace immediately works with `History.verify` (on the reference, compiled JS, and SQL runners), `History.replay`, `History.cut`, `History.adopt`, and `History.encode`.
 - **Zero solver dependency** (rule 10): the entire engine lives in `@doeixd/metakit/temporal`, whose import closure excludes SQL, Drizzle, `prove*` / `z3-solver`, and `storeCheck`.
 
 ### Alignment with W12 Item 66 and Decision 253
 
-W12 item 16's earlier text (2026-12-04) described a defect as "a reached state fails the state Schema". Since W12 item 66 landed (row 215/226), `evaluateStep` / `Transition.step` never returns an invalid state: when an arm's guard passes and its writes produce a state violating `stateSchema`, the step is refused at the `Written` stage with `Why.Invalid({ origin: 'Write' | 'Selection', at })`.
+Since W12 item 66 landed (rows 215/226), `evaluateStep` / `Transition.step` never returns a state violating `stateSchema`: when an arm's guard passes and its writes produce an invalid state, the step is refused at the `Written` stage with `Why.Invalid({ origin: 'Write' | 'Selection', at })`.
 
 Decision 253 (`packages/metakit/src/historyTypes.ts`) already models all three defect kinds in `WitnessClaim<M>`:
 1. **`StateInvariant { at, origin: 'Write' | 'Selection' }`**: an arm's guard passed, its writes ran, and `Written` refused the resulting state. (Step-1 `Input` / `Supplied` refusals are normal rejected inputs, *not* machine defects.)
 2. **`Ensures { arm }`**: an arm was admitted, and its `ensures` postcondition evaluated to `false`, `null`, or a refusal over `{ state, input, supplied, next }`.
 3. **`Predicate { expr }`**: an arm was admitted, and a caller-supplied `StatePredicate<M>` evaluated to `false`, `null`, or a refusal on `next`.
 
-Note an important edge case from `packages/metakit/src/historyCodec.ts`: a `Witness<M>` must have at least one entry (`entries.length >= 1`). If a caller-supplied invariant already fails on a `start` state (depth 0), exploration reports a dedicated `StartDefect` outcome rather than minting an unencodable 0-entry `Witness`.
+Because `historyCodec.ts` requires every `Witness<M>` to have at least one entry (`entries.length >= 1`), a caller-supplied invariant that already fails on a `start` state (depth 0) is reported as a distinct `StartDefect` outcome rather than minting an unencodable 0-entry `Witness`.
 
 ---
 
@@ -49,20 +49,18 @@ Note an important edge case from `packages/metakit/src/historyCodec.ts`: a `Witn
 | Rule / Constraint | How this design satisfies it |
 |---|---|
 | **Rule 1 (One reference)** | All stepping runs through `stepObserved` / `Transition.step` (with `History.Foreign` for foreign ops). Opaque arms are walked naturally because the reference runs them. |
-| **Rule 4 (Evidence provenance)** | `ExploreReport` never answers `True` (only `False` with a verified `Witness`, or `Unknown` with counts and `exhausted`). Candidate inductive facts are explicitly tagged as sampled evidence. |
-| **Rule 10 (No solver needed)** | Everything lives in `@doeixd/metakit/temporal`. `Temporal.diagnose` reads `MachineProofReport` structurally (type-only / duck-typed interface), never importing `prove*` or `z3-solver`. |
-| **Rule 11 (Definition vs data errors)** | Missing `start` (when no `from` / `assumptions.start` is given), an arm belonging to another machine, duplicate arm assumptions, or invalid bounds throw at definition time. Runtime failures (unrecordable writes, schema violations) return typed `Result` / `Effect` errors. |
-| **Rule 22 (Typed references, no magic strings)** | Arms are always passed by typed reference (`machine.transitions.Transfer`), never string tags. Per-arm narrowed Schemas use `Temporal.narrow(arm, { input?, supplied? })` with compile-time subtype checking. Phase coverage carries `Phase<State, Name>` and arm references. |
-| **Rule 23 (One base, one door)** | `@doeixd/metakit/temporal` imports only public exports of `@doeixd/metakit/history`, `@doeixd/metakit/machine`, `@doeixd/metakit/path`, `@doeixd/metakit/conformance`, etc. It never imports `historyTypes.ts` to call `brandHistory`. |
-| **Rule 24 (Witnesses must replay)** | Every `Witness<M>` and `Generated<M>` is minted by re-running its commands through the reference inside `@doeixd/metakit/history`. A prover counterexample that does not fail at the reference is refused (`WitnessError`). |
+| **Rule 4 (Evidence provenance)** | `ExploreResult` never answers `True` (only `Defect`, `StartDefect`, or `Unknown` with counts and `exhausted`). Candidate inductive facts are explicitly tagged as sampled evidence. |
+| **Rule 10 (No solver needed)** | Everything lives in `@doeixd/metakit/temporal`. `Temporal.diagnose` reads `MachineProofReport` structurally, never importing `prove*` or `z3-solver`. |
+| **Rule 11 (Definition vs data errors)** | Missing `start` (when no `from` / `assumptions.start` is given), passing both `from` and `assumptions.start`, empty `Temporal.narrow(arm, {})`, narrowing an arm with no corresponding Schema, foreign arms, duplicate arm assumptions, non-core-op invariants, or invalid bounds throw at definition time. Runtime failures return typed `Result` / `Effect` errors. |
+| **Rule 22 (Typed references, no magic strings)** | Arms are passed by typed reference (`machine.transitions.Transfer`), never string tags. Per-arm narrowed Schemas use `Temporal.narrow(arm, { input?, supplied? })` with compile-time subtype checking. Phase coverage carries `Phase<State, Name>` and arm tags inferred from `TransitionsOf<M>`. |
+| **Rule 23 (One base, one door)** | `@doeixd/metakit/temporal` imports `@doeixd/metakit/history` via its public doors (never `historyTypes.ts` / `brandHistory`). For value sampling, `temporalInputs.ts` imports `valuesForSchema` directly from `./conformanceValues.js` (in-memory closure: `effect`, `effect/Arbitrary`, `conformanceShapes.ts`, `path.ts`, `passes/shapeSchema.ts`) rather than `@doeixd/metakit/conformance`, which pulls in `sql` and `prove` / `z3-solver` via `conformanceLowerings.ts`. |
+| **Rule 24 (Witnesses must replay)** | Every `Witness<M>` and `Generated<M>` is minted by re-running its commands through the reference inside `@doeixd/metakit/history`. A prover counterexample that does not fail at the reference is classified as `Unreplayed`. |
 | **Rule 26 (Values never import readers)** | `Machine`, `Transition`, and `History` types stay pure values. Exploration, generation, shrinking, and diagnosis are standalone reader functions in `@doeixd/metakit/temporal`. |
-| **Entry closures** | `@doeixd/metakit/history` does NOT import `temporal*`. `@doeixd/metakit/temporal` keeps its existing `entry-closures.test.ts` exclusion list (`sql`, `drizzle`, `solver`, `storeCheck`). |
+| **Entry closures** | `package.json` exports `./history`, and `test/entry-closures.test.ts` enforces both `./history` (excluding `temporal*`, `sql`, `drizzle`, `solver`, `compile*`, `storeCheck`) and `./temporal` (excluding `sql`, `drizzle`, `solver`, `storeCheck`). |
 
 ### Sanctioned `@doeixd/metakit/history` Doors (Rule 23 + Decision 253 Security)
 
-Currently `history.ts` has no public constructor for `Generated<M>`, and `History.witness` only constructs 1-entry `Witness<M>` values. Exposing `brandHistory` directly would violate Decision 253's security guarantee (allowing arbitrary fabricated `ObservedWrite`s).
-
-Instead, `@doeixd/metakit/history` adds two **checked stepping constructors** that share `historyRecord.ts`'s `stepObserved` + redaction + `computePins` pipeline:
+`history.ts` exposes two **checked stepping constructors** in `historyBuild.ts` (sharing `historyRecord.ts`'s `stepObserved` + `Unobservable` redacted-write fallback + `computePins` pipeline) rather than exposing `brandHistory`:
 
 ```ts
 /** Input command for building a `Generated` or multi-entry `Witness` history. */
@@ -72,9 +70,6 @@ export type StepCommand<M extends AnyMachine> = SentCommand<M>
  * Execute `commands` from `start` through the reference evaluator, recording
  * exact `ObservedWrite`s and emitted records, pinning the used arms, and
  * branding the result as `Generated<M>`.
- *
- * Validates `History.schema(machine)` up front. Foreign ops come from
- * `History.Foreign` in context (if any).
  */
 export const generated: <M extends AnyMachine>(
   machine: M,
@@ -108,16 +103,20 @@ export const witnessTrace: <M extends AnyMachine>(
 >
 ```
 
-**Why this is the right design:**
-- Preserves the `Made` brand's invariant: *no caller can ever mint a branded `Generated<M>` or `Witness<M>` whose outcomes did not come from running the reference.*
-- Eliminates all duplicated stepping, redaction-fallback, and pinning logic between `historyRecord.ts` and `temporal`.
-- Keeps `History.witness` (1-step prover counterexample) as a thin wrapper over `witnessTrace`.
+**Mandatory security and soundness gatekeeper checks in `historyBuild.ts`:**
+1. **Schema & start validation up front:** Validate `History.schema(machine)` (`HistorySchemaError`) and validate `start` against `machine.stateSchema` via `checkedState` (rejecting any illegal `start` even for 0-entry `generated` or 1-entry `witnessTrace`, returning `HistoryEncodeError` / `WitnessError`).
+2. **Arm membership & mode enforcement:** For every command, check `Object.hasOwn(machine.transitions, cmd.arm)` and, when `mode === 'client'`, `isClientArm(arm)` (matching `historyCodec.ts:123-134` and `historyRecord.ts:168-174`). Reject violations with a typed error.
+3. **Step-1 refusal rejection:** Because `Generated` and `Witness` only carry `SentCommand<M>` (never `RejectedCommand<M>`), any command that fails with `isStepOneRefusal(why)` (`Input`, `Supplied`, `UnknownMessage`, `Unreadable`, `Unavailable`) is rejected with a typed error (`UnrecordableError` / `WitnessError`) — invalid inputs are never branded into `SentCommand`.
+4. **Witness-specific invariants (`witnessTrace`):**
+   - Reject `commands.length === 0` with `WitnessError`.
+   - For `Predicate` claims, validate `hasOnlyCoreOps(claim.expr.node)` (`historySchema.ts`) before branding, failing with `HistoryEncodeError` if non-core ops are present.
+   - Only permit `reached: true` when `Option.isSome(machine.start)` and `start` equals `machine.start` (checked via `encodeForCompare` + `sameInMemoryRedacted`), failing with `WitnessError` otherwise — preventing forged `reached: true` claims.
+5. **Finite metadata & defensive cloning (`generated`):** Reject non-finite numbers (`NaN`, `±Infinity`) in `meta.seed`, `meta.bounds`, and numeric `meta.assumptions` (`HistoryEncodeError`), and defensively shallow-clone and freeze `bounds` and `assumptions`.
+6. **`History.Foreign` & redacted-write fallback:** Both `generated` and `witnessTrace` (and `History.witness`, refactored as a thin 1-command wrapper over `witnessTrace`) read `Effect.serviceOption(Foreign)`, pass `implementations` to stepping and `identities` to `computePins` (preventing `Drifted` on foreign identities during `History.verify`), and share `historyRecord.ts`'s `Unobservable` fallback for `Redacted` writes.
 
-### Prerequisite in `@doeixd/metakit/prove` (Already Recorded in Decision 253)
+### Prerequisite in `@doeixd/metakit/prove` (Decision 253)
 
-`packages/metakit/src/prove/witness.ts`'s `Replay` and `WitnessReport` currently carry `{ before, input, after, violated, reproducer }`. Decision 253 already specifies adding:
-- `supplied: unknown` (default `{}` when the arm has no `suppliedSchema`), and
-- `claim`: the structured claim kind that failed (`StateInvariant`, `Ensures`, or `Predicate`), so `History.witness` and `Temporal.diagnose` do not have to guess the claim from prose in `violated`.
+Add `supplied: unknown` and `claim: Option.Option<WitnessClaim<AnyMachine>>` to `Replay` and `WitnessReport` in `packages/metakit/src/prove/witness.ts` and `prove/transition.ts` so `Prove.machine` carries the exact claim kind and supplied values without guessing from prose.
 
 ---
 
@@ -125,32 +124,30 @@ export const witnessTrace: <M extends AnyMachine>(
 
 ### 3.1 Deterministic PRNG
 
-All random choices use `Temporal.generator(seed)` (mulberry32, already exported by `packages/metakit/src/temporalWalk.ts:56`). Effect's `Random.withSeed` is intentionally *not* used because its sequence is not guaranteed stable across Effect versions, whereas a `Generated<M>` history's `seed` must reproduce identically across upgrades.
+All random choices use `Temporal.generator(seed)` (mulberry32, `temporalWalk.ts:56`), guaranteeing identical sequences across Effect versions.
 
-### 3.2 Three-Tier Value Drawing for Inputs and Supplied Values
+### 3.2 Three-Tier Value Drawing & Bounded `(input, supplied)` Pairs
 
-For each arm's `inputSchema` (and `suppliedSchema`, if present) — using the narrowed Schema from `assumptions.arms` when provided — we build a deterministic, deduplicated candidate list bounded by `maxInputsPerArm`:
+For each arm's `inputSchema` and `suppliedSchema` (using narrowed Schemas from `assumptions.arms` when provided):
 
 1. **Tier 1 — Exact finite enumeration (Row 208):**
-   Call `valuesOf(schema.ast, finiteCap)` from `passes/shapeSchema.ts`.
-   - If `Values.$is('Finite')`: filter every returned value through `Schema.is(schema)` (necessary because `valuesOf` documents that it may include values refused by custom/refinement checks, and does not open `Option` declarations).
-   - Special-case `Option` wrappers (`optionInner(ast)`): enumerate `[Option.none(), ...innerValues.map(Option.some)]` when the inner AST is finite within `finiteCap - 1`, so `Schema.Option(Schema.Boolean)` is still enumerated exhaustively!
-   - Record `exhaustive: true` for this arm when the schema is fully enumerated without hitting `finiteCap` or unopenable declarations.
+   Call `valuesOf(schema.ast, finiteCap)` from `passes/shapeSchema.ts`, and filter every returned value through `Schema.is(schema)`.
+   - Special-case `Option` wrappers (`optionInner(ast)`): enumerate `[Option.none(), ...innerValues.map(Option.some)]` when the inner AST is finite within `finiteCap - 1`.
+   - Handle `Option(Redacted(T))` and `NullOr(Redacted(T))` (Decision 253 forbids unwrapped `Schema.Redacted`): draw synthetic deterministic values from `T` and wrap them in `Option.some(Redacted.make(v))` / `Redacted.make(v)` alongside `Option.none()` / `null`.
 2. **Tier 2 — Guard-guided boundary harvesting (pure AST walk, no solver):**
-   When an arm is not exhaustively enumerated, walk `arm.when.node` (and any `phaseEdges` `When` conditions) to harvest literal constants compared against `input.*` or `supplied.*`:
-   - Equality / membership (`eq.is`, `eq.in`): harvest the literal `c`.
-   - Ordering (`ord.lt`, `ord.lte`, `ord.gt`, `ord.gte`): for numeric literals `c`, harvest `[c - 1, c, c + 1]` (or `c` and adjacent steps for floats).
-   - String length / array count comparisons: harvest boundary-length strings/arrays where constructible.
-   - Filter every harvested candidate through `Schema.is(schema)`.
-   This directly unlocks guarded edges (e.g., threshold checks, exact phase/mode tokens) that blind random sampling would miss.
+   When not exhaustively enumerated, walk `arm.when.node` (and any `phaseEdges` `When` conditions) to harvest literal constants compared against `input.*` or `supplied.*` (`eq.is`/`eq.in` -> `c`; `ord.lt`/`lte`/`gt`/`gte` -> `[c - 1, c, c + 1]`; string/array length boundaries), filtered by `Schema.is(schema)`.
 3. **Tier 3 — Seeded `Arbitrary.schema` + adversarial injections:**
-   Call `valuesForSchema(schema, { seed: armSeed, count: remaining, size })` (reusing `conformanceValues.ts`: `examples` annotations, seeded `Arbitrary.schema`, `numericCheckBounds`, and row-78 adversarial shape injections).
-   - If `Arbitrary.schema` fails (reported in `arbitraryError`), do not silently swallow it: record the warning in the report's `inputCoverage` for that arm so the caller knows sampling was degraded.
-   - If `Redacted` fields appear in an arm's input/supplied Schema, draw from the inner Schema and wrap with `Redacted.make(v)` (synthetic deterministic test placeholders only; never real secrets).
+   Call `valuesForSchema(schema, { seed: armSeed, count: remaining, size })` from `./conformanceValues.js`. Any `arbitraryError` is surfaced in `ArmInputSummary.arbitraryError` (never swallowed).
 
-### 3.3 Narrowed Schemas (`assumptions`)
+**Bounded `(input, supplied)` Cartesian product:**
+- When an arm has no `suppliedSchema`, `supplied` is `[{}]`.
+- When *both* `inputSchema` and `suppliedSchema` are finite (Tier 1) and `|inputs| * |supplied| <= finiteCap`: enumerate the full Cartesian product and set `exhaustive: true`.
+- Otherwise: deterministically pair/sample up to `maxInputsPerArm` `(input, supplied)` pairs (zipping harvested/adversarial values first, then seeded draws) and set `exhaustive: false`.
+- `ExploreStats.exhaustiveInputs` is `true` iff *every* explored arm has `exhaustive: true` (no truncation on either input, supplied, or their product).
 
-Per row 210 D, exploration and generation accept narrowed Schemas for `start` and for individual arms:
+### 3.3 Narrowed Schemas (`Temporal.narrow` and `assumptions`)
+
+Per row 210 D and Rule 22, per-arm narrowed Schemas are bound by typed arm reference:
 
 ```ts
 /** A per-arm Schema narrowing, bound to the arm by typed reference (Rule 22). */
@@ -161,10 +158,27 @@ export interface ArmAssumption<State> {
   readonly label: Option.Option<string>
 }
 
+/** At least one of `input` or `supplied` must be provided. */
+export type NarrowSchemas<Input, Supplied, NI extends Input, NS extends Supplied> =
+  | {
+      readonly input: Schema.Codec<NI, unknown, unknown, unknown>
+      readonly supplied?: Schema.Codec<NS, unknown, unknown, unknown>
+      readonly label?: string
+    }
+  | {
+      readonly input?: Schema.Codec<NI, unknown, unknown, unknown>
+      readonly supplied: Schema.Codec<NS, unknown, unknown, unknown>
+      readonly label?: string
+    }
+
 /**
  * Narrow an arm's input and/or supplied Schema for bounded exploration or
  * scenario generation. Compile-time checked: narrowed types must be subtypes
  * of the arm's declared `Input` and `Supplied` types.
+ *
+ * Throws at definition time (Rule 11) if neither `input` nor `supplied` is
+ * given, or if `input` (resp. `supplied`) is passed for an arm that declares
+ * no `inputSchema` (resp. `suppliedSchema`).
  */
 export const narrow: <
   State,
@@ -175,55 +189,51 @@ export const narrow: <
   NS extends Supplied = Supplied,
 >(
   arm: Transition<State, Input, Emit, Supplied>,
-  schemas: {
-    readonly input?: Schema.Codec<NI, unknown, unknown, unknown>
-    readonly supplied?: Schema.Codec<NS, unknown, unknown, unknown>
-    readonly label?: string
-  },
+  schemas: NarrowSchemas<Input, Supplied, NI, NS>,
 ) => ArmAssumption<State>
 ```
 
 **Assumption recording:**
-- Every narrowed Schema is fingerprinted (`schemaFingerprint`) and summarized deterministically (e.g. from `numberShape` / `lengthsOf` / `label`, such as `"int[0..5]"`).
-- In `History.Generated<M>.assumptions` (typed `Readonly<Record<string, string | number | boolean>>`), narrowed Schemas are recorded under stable keys:
-  - `'start'`: summary + interface hash prefix (when `assumptions.start` is provided)
-  - `` `input.${tag}` `` / `` `supplied.${tag}` ``: summary + interface hash prefix (for each narrowed arm)
-  - `'mode'`: `'host' | 'client'`
-- In `ExploreReport.assumptions`, the full structured `AssumptionSummary` is also returned (including each narrowed Schema's full `Digest<'schema'>`, human-readable summary, and whether it was enumerated exhaustively).
-- Every start state drawn from `assumptions.start` (or passed via `from`) is validated through `checkedState(machine.stateSchema, s, ...)` so an invalid start state fails loudly at entry.
+- Every narrowed Schema is fingerprinted (`schemaFingerprint`) and summarized deterministically (from `numberShape` / `lengthsOf` / `label`, e.g. `"int[0..5]"`).
+- `ExploreStats.assumptions` and `History.Generated.assumptions` (both `Readonly<Record<string, string | number | boolean>>`) record stable keys: `'mode'`, `'start'` (when `assumptions.start` is provided), and `` `input.${tag}` `` / `` `supplied.${tag}` ``.
+- `ExploreStats.assumptionDetails` carries the full structured `ReadonlyArray<AssumptionSummary>` (with target, human-readable summary, full `Digest<'schema'>`, and `exhaustive` flag).
+- Passing *both* `from` and `assumptions.start` throws at definition time (Rule 11).
 
-### 3.4 Canonical State Deduplication
+### 3.4 Canonical State Deduplication (`canonicalStateKey`)
 
-BFS visited-state tracking must neither collapse distinct states nor loop forever on structurally identical states:
-- Compute a canonical state key using `encodeForCompare` (the `History` value codec + `canonical` JSON) **plus** an in-memory discriminator for `Redacted` values (so two states differing only inside a `Redacted` field are still distinguished during in-process BFS without writing any secret to any history or report!).
-- Distinguish `-0` vs `0`, `NaN`, `Option.none()` vs `null`, `Keyed` lists, `Set`, and `Map` (handled by `History`'s value codec and `valueKey`).
+Rather than relying on unexported helpers or `JSON.stringify`, `temporalExplore.ts` implements a dedicated, cycle-safe `canonicalStateKey(value, redactedIds)`:
+- Tracks active objects in a `visiting: Set<object>` cycle guard (emitting `#cycle` if revisited).
+- Explicitly distinguishes: `null`, `undefined`, `boolean`, `number` (`-0` vs `0`, `NaN`, `+Infinity`, `-Infinity`), `bigint`, `string`, `Date`, `RegExp`, `Option` (`none` vs `some(k)`), `HeldList` (`isHeldList(v) ? keyed:[...toArray()]`), `Set` (sorted keys), `Map` (sorted `k=>v`), arrays, and plain structs (sorted own keys).
+- **Secret hygiene for `Redacted`:** When `Redacted.isRedacted(v)` is encountered, looks up `Redacted.value(v)` in an ephemeral per-run `Map<unknown, number>` (`redactedIds`), assigning a sequential token `#r0`, `#r1`, … so distinct redacted states remain distinguishable during in-process BFS while **plaintext secrets never enter any key string**.
 
 ---
 
 ## 4. Public API Surface (`@doeixd/metakit/temporal`)
 
-All new exports live in `@doeixd/metakit/temporal` (re-exported from focused submodules, each under 20,000 characters per rule 17).
+All new exports live in `@doeixd/metakit/temporal` (split into modules `< 20,000` chars per rule 17). Discriminated results use `Data.TaggedEnum` to match `WalkResult` in `temporalWalk.ts`.
 
 ### 4.1 Common Options and Bounds
 
 ```ts
 export interface ExploreBounds {
-  /** Maximum BFS depth (number of admitted transitions from start). Default: 8. */
+  /** Maximum BFS depth (admitted transitions from start). Default: 8. */
   readonly maxDepth?: number
-  /** Maximum distinct reachable states to keep. Default: 500. */
+  /** Maximum distinct reachable states kept (enforced on enqueue). Default: 500. */
   readonly maxStates?: number
   /** Maximum total reference step evaluations. Default: 5_000. */
   readonly maxSteps?: number
-  /** Maximum candidate inputs drawn per arm when not finitely enumerated. Default: 12. */
+  /** Maximum `(input, supplied)` pairs per arm when not finitely enumerated. Default: 12. */
   readonly maxInputsPerArm?: number
   /** Maximum cardinality for exact finite enumeration via `Shape.valuesOf`. Default: 32. */
   readonly finiteCap?: number
+  /** Maximum start states drawn from `assumptions.start` or accepted in `from`. Default: `Math.min(finiteCap, maxStates)`. */
+  readonly maxStarts?: number
   /** Maximum dead-end witness histories to retain. Default: 16. */
   readonly maxDeadEnds?: number
 }
 
 export interface ExploreAssumptions<State> {
-  /** Narrowed Schema from which to draw start states (replaces `machine.start` when given). */
+  /** Narrowed Schema from which to draw start states (mutually exclusive with `from`). */
   readonly start?: Schema.Codec<NoInfer<State>, unknown, unknown, unknown>
   /** Per-arm narrowed input/supplied Schemas, built with `Temporal.narrow(arm, ...)`. */
   readonly arms?: ReadonlyArray<ArmAssumption<NoInfer<State>>>
@@ -232,11 +242,11 @@ export interface ExploreAssumptions<State> {
 export interface ExploreOptions<M extends AnyMachine> {
   readonly seed?: number
   readonly mode?: HistoryMode
-  /** Explicit start states (checked against `machine.stateSchema`). Overrides `machine.start`. */
+  /** Explicit start states (mutually exclusive with `assumptions.start`; checked via `checkedState`). */
   readonly from?: ReadonlyArray<NoInfer<StateOf<M>>>
   /** Restrict exploration to a subset of arms (typed references, Rule 22). */
   readonly arms?: ReadonlyArray<NoInfer<ArmOf<M>>>
-  /** Additional state invariants checked at `start` and after every admitted step. */
+  /** Additional state invariants (validated up front with `hasOnlyCoreOps`, Rule 11). */
   readonly invariants?: ReadonlyArray<StatePredicateBuilder<StateOf<M>>>
   readonly assumptions?: ExploreAssumptions<StateOf<M>>
   readonly bounds?: ExploreBounds
@@ -246,6 +256,13 @@ export interface ExploreOptions<M extends AnyMachine> {
 ### 4.2 Bounded BFS Exploration (`Temporal.explore`)
 
 ```ts
+export interface AssumptionSummary {
+  readonly key: string
+  readonly summary: string
+  readonly schemaHash: Option.Option<Digest<'schema'>>
+  readonly exhaustive: boolean
+}
+
 export interface EdgeCoverage<State, Name extends string, Tag extends string> {
   readonly phase: Phase<State, Name>
   readonly message: Tag
@@ -257,6 +274,8 @@ export interface PhaseCoverage<State, Name extends string, Tag extends string> {
   readonly covered: ReadonlyArray<EdgeCoverage<State, Name, Tag>>
   readonly uncovered: ReadonlyArray<Omit<EdgeCoverage<State, Name, Tag>, 'count'>>
   readonly total: number
+  /** Placed child machines (`Machine.lift` / `Machine.each`), matching `Machine.phaseTable`. */
+  readonly children: ReadonlyArray<Placed<PhaseCoverage<unknown, string, Tag>>>
 }
 
 export interface DeadEnd<M extends AnyMachine> {
@@ -264,8 +283,8 @@ export interface DeadEnd<M extends AnyMachine> {
   readonly trace: Generated<M>
 }
 
-export interface ArmInputSummary {
-  readonly tag: string
+export interface ArmInputSummary<Tag extends string = string> {
+  readonly tag: Tag
   readonly candidates: number
   readonly exhaustive: boolean
   readonly narrowed: boolean
@@ -280,74 +299,63 @@ export interface ExploreStats<M extends AnyMachine> {
   readonly maxDepthReached: number
   /** True iff the BFS queue emptied before hitting `maxDepth`, `maxStates`, or `maxSteps`. */
   readonly exhausted: boolean
-  /** True iff every arm's input and supplied Schemas were enumerated completely (no sampling). */
+  /** True iff every explored arm's `(input, supplied)` product was enumerated without truncation. */
   readonly exhaustiveInputs: boolean
   readonly assumptions: Readonly<Record<string, string | number | boolean>>
-  readonly inputs: ReadonlyArray<ArmInputSummary>
+  readonly assumptionDetails: ReadonlyArray<AssumptionSummary>
+  readonly inputs: ReadonlyArray<ArmInputSummary<TagOf<M>>>
+  /**
+   * States at `depth < maxDepth` whose full arm × candidate expansion finished
+   * without hitting `maxSteps` and admitted zero transitions. When
+   * `exhaustiveInputs === false`, dead ends are relative to the sampled inputs.
+   */
   readonly deadEnds: ReadonlyArray<DeadEnd<M>>
   /** Present when the machine has phases (`Machine.phases` or `Machine.states`). */
-  readonly phaseCoverage: Option.Option<PhaseCoverage<StateOf<M>, string, TagOf<M>>>
+  readonly phaseCoverage: Option.Option<
+    PhaseCoverage<StateOf<M>, PhaseNameOf<TransitionsOf<M>>, TagOf<M>>
+  >
 }
 
-export type ExploreResult<M extends AnyMachine> =
-  | {
-      readonly _tag: 'Defect'
-      /** Shortest `Witness<M>` from a start state to the failing step (`reached: true`). */
-      readonly witness: Witness<M>
-      readonly stats: ExploreStats<M>
-    }
-  | {
-      readonly _tag: 'StartDefect'
-      /** A caller-supplied invariant already failed at a start state (depth 0). */
-      readonly start: StateOf<M>
-      readonly invariantIndex: number
-      readonly stats: ExploreStats<M>
-    }
-  | {
-      readonly _tag: 'Unknown'
-      /** Bounded exploration never answers `True` (row 69, rule 4). */
-      readonly stats: ExploreStats<M>
-    }
+export type ExploreResult<M extends AnyMachine> = Data.TaggedEnum<{
+  /** Shortest `Witness<M>` to the failing step (`reached: true` iff start equals `machine.start`). */
+  readonly Defect: { readonly witness: Witness<M>; readonly stats: ExploreStats<M> }
+  /** A caller-supplied invariant already failed at a start state (depth 0). */
+  readonly StartDefect: {
+    readonly start: StateOf<M>
+    readonly invariantIndex: number
+    readonly stats: ExploreStats<M>
+  }
+  /** Bounded exploration never answers `True` (row 69, rule 4). */
+  readonly Unknown: { readonly stats: ExploreStats<M> }
+}>
 
-/**
- * Explore `machine` breadth-first from its start state(s) through the reference
- * evaluator. Finds the shortest `Witness<M>` for any `StateInvariant`, `Ensures`,
- * or caller `invariant` violation within `bounds`; otherwise answers `Unknown`
- * with visited counts, exhaustion flags, dead ends, and phase-table coverage.
- *
- * Throws at definition time if `machine` has no `start` and neither `from` nor
- * `assumptions.start` is supplied, or if any arm reference does not belong to `machine`.
- */
 export const explore: <M extends AnyMachine>(
   machine: M,
   options?: ExploreOptions<M>,
 ) => Effect.Effect<
   ExploreResult<M>,
-  HistorySchemaError | UnrecordableError | HistoryEncodeError | WitnessError
+  HistorySchemaError | UnrecordableError | HistoryEncodeError
 >
 ```
+
+**BFS data structures:**
+- Uses a flat node array with head index (`queue[head++]`, O(1) dequeue) and compact parent pointers `{ parentIndex: number | -1, command: Option.Option<SentCommand<M>>, state: StateOf<M>, depth: number }`, reconstructing a command list only when emitting a `Witness`, `Reached` trace, or `DeadEnd`.
+- Enforces `visited.size < maxStates` **on enqueue**, keeping queue memory strictly bounded by `O(maxStates)`.
+- Marks `witness.reached = true` only when the winning trace starts at `machine.start` (not an overridden `from` or `assumptions.start` state that differs from `machine.start`).
 
 ### 4.3 Target Reachability (`Temporal.reach`)
 
 ```ts
-export type ReachResult<M extends AnyMachine> =
-  | {
-      readonly _tag: 'Reached'
-      /** Shortest `Generated<M>` history reaching a state that satisfies `target`. */
-      readonly history: Generated<M>
-      readonly state: StateOf<M>
-      readonly depth: number
-      readonly stats: ExploreStats<M>
-    }
-  | {
-      readonly _tag: 'Unreached'
-      readonly stats: ExploreStats<M>
-    }
+export type ReachResult<M extends AnyMachine> = Data.TaggedEnum<{
+  readonly Reached: {
+    readonly history: Generated<M>
+    readonly state: StateOf<M>
+    readonly depth: number
+    readonly stats: ExploreStats<M>
+  }
+  readonly Unreached: { readonly stats: ExploreStats<M> }
+}>
 
-/**
- * Find the shortest `History.Generated<M>` reaching a state where `target`
- * evaluates to `true`, within `bounds`.
- */
 export const reach: <M extends AnyMachine>(
   machine: M,
   target: StatePredicateBuilder<StateOf<M>>,
@@ -362,30 +370,24 @@ export const reach: <M extends AnyMachine>(
 
 ```ts
 export interface GenerateOptions<M extends AnyMachine> extends ExploreOptions<M> {
-  /** Number of seeded random-walk scenarios to generate in addition to edge-covering traces. Default: 12. */
+  /** Number of seeded random-walk scenarios in addition to edge-covering traces (non-negative int). Default: 12. */
   readonly scenarios?: number
-  /** Maximum entries per generated scenario. Default: 16. */
+  /** Maximum entries per generated scenario (non-negative int). Default: 16. */
   readonly maxLength?: number
-  /** Target fraction of refused steps to include alongside admitted steps (0..1). Default: 0.3. */
+  /** Target fraction of refused steps alongside admitted steps (finite in [0, 1]). Default: 0.3. */
   readonly refusedRatio?: number
 }
 
 export interface GeneratedSuite<M extends AnyMachine> {
-  /** Branded `Generated<M>` histories covering admitted & refused outcomes and phase edges. */
   readonly histories: ReadonlyArray<Generated<M>>
-  /** Total admitted and refused entries across `histories`. */
   readonly reached: Reached
-  readonly phaseCoverage: Option.Option<PhaseCoverage<StateOf<M>, string, TagOf<M>>>
+  readonly phaseCoverage: Option.Option<
+    PhaseCoverage<StateOf<M>, PhaseNameOf<TransitionsOf<M>>, TagOf<M>>
+  >
   readonly assumptions: Readonly<Record<string, string | number | boolean>>
   readonly seed: number
 }
 
-/**
- * Generate a deterministic suite of `History.Generated<M>` scenarios from
- * `machine`: combines BFS edge-covering traces (aiming to cover every edge of
- * `Machine.phaseTable`) with seeded walks containing both admitted and refused
- * steps. Every returned history verifies through `History.verify`.
- */
 export const generate: <M extends AnyMachine>(
   machine: M,
   options?: GenerateOptions<M>,
@@ -395,11 +397,18 @@ export const generate: <M extends AnyMachine>(
 >
 ```
 
+The random-walk phase shares `bounds.maxSteps` as a hard total evaluation budget so `generate` can never exceed `O(maxSteps)` reference evaluations.
+
+**Expected `History.verify` outcomes for generated traces:**
+- Plain deterministic arms: `run._tag === 'Agreed'` and `identity._tag === 'Pinned'` (`History.passed === true`).
+- Machines with `Opaque` arms: `run._tag === 'Agreed'` and `identity._tag === 'Unhashable'` (`historyWitness.ts:389-391`).
+- Traces containing entries with redacted commands: `run._tag === 'Partial'` (`historyVerify.ts:303-310, 506-514`, so `History.passed === false` and redacted/tainted entries are reported in `skipped`).
+
 ### 4.5 History Shrinking (`Temporal.shrink`)
 
 ```ts
 export interface ShrinkOptions {
-  /** Maximum candidate re-evaluations during shrinking. Default: 200. */
+  /** Maximum candidate re-evaluations during shrinking (non-negative int). Default: 200. */
   readonly maxShrinkSteps?: number
   /**
    * When `true` (default), keeps `history.start` fixed so reachability from
@@ -409,7 +418,9 @@ export interface ShrinkOptions {
   readonly preserveStart?: boolean
 }
 
-export interface ShrinkResult<M extends AnyMachine, H extends RunHistory<M>> {
+export type ShrinkableHistory<M extends AnyMachine> = Generated<M> | Witness<M>
+
+export interface ShrinkResult<M extends AnyMachine, H extends ShrinkableHistory<M>> {
   readonly history: H
   readonly originalEntries: number
   readonly shrunkEntries: number
@@ -418,22 +429,24 @@ export interface ShrinkResult<M extends AnyMachine, H extends RunHistory<M>> {
 }
 
 /**
- * Shrink a failing `Generated<M>`, `Witness<M>`, or `Recorded<M>` history to a
- * minimal history that still satisfies `stillFails`. Every candidate is
- * re-stepped through the reference evaluator so the shrunk history has exact
- * `ObservedWrite`s, valid `pins`, and verifies through `History.verify`.
+ * Shrink a failing `Generated<M>` or `Witness<M>` history to a minimal history
+ * of the same origin that still satisfies `stillFails`. Every candidate is
+ * re-stepped through `History.generated` / `History.witnessTrace` so the shrunk
+ * history has exact `ObservedWrite`s and valid `pins`.
  */
-export const shrink: <M extends AnyMachine, H extends RunHistory<M>, R = never>(
+export const shrink: <M extends AnyMachine, H extends ShrinkableHistory<M>, R = never>(
   machine: M,
   history: H,
   stillFails: (candidate: H) => Effect.Effect<boolean, never, R>,
   options?: ShrinkOptions,
 ) => Effect.Effect<
   ShrinkResult<M, H>,
-  HistorySchemaError | UnrecordableError | HistoryEncodeError | WitnessError,
+  HistorySchemaError | UnrecordableError | HistoryEncodeError,
   R
 >
 ```
+
+`Recorded<M>` is intentionally excluded from `ShrinkableHistory<M>` because `Recorded` histories may carry `previous: Option.some(...)` or stripped `Rejected` entries that cannot be re-stepped into `SentCommand`s.
 
 ### 4.6 Prover Counterexample Replay & Inductiveness Diagnosis (`Temporal.diagnose`)
 
@@ -459,233 +472,192 @@ export interface ProofReportInput<Tag extends string = string> {
  * Sampled evidence only (rule 4): add to the invariant and re-run `Prove.machine`
  * to prove or refute it.
  */
-export type CandidateFact<State> =
-  | {
-      readonly _tag: 'NumericRange'
-      readonly field: ReadonlyArray<string>
-      readonly min: number
-      readonly max: number
-      readonly expr: Expr<State, boolean | null>
-      readonly summary: string
-    }
-  | {
-      readonly _tag: 'ObservedValues'
-      readonly field: ReadonlyArray<string>
-      readonly values: ReadonlyArray<unknown>
-      readonly expr: Option.Option<Expr<State, boolean | null>>
-      readonly summary: string
-    }
-  | {
-      readonly _tag: 'FieldPair'
-      readonly left: ReadonlyArray<string>
-      readonly right: ReadonlyArray<string>
-      readonly relation: 'equal' | 'lte' | 'gte' | 'observed-pairs'
-      readonly pairs: ReadonlyArray<readonly [unknown, unknown]>
-      readonly expr: Option.Option<Expr<State, boolean | null>>
-      readonly summary: string
-    }
+export type CandidateFact<State> = Data.TaggedEnum<{
+  readonly NumericRange: {
+    readonly field: ReadonlyArray<string>
+    readonly min: number
+    readonly max: number
+    readonly expr: Expr<State, boolean | null>
+    readonly summary: string
+  }
+  readonly ObservedValues: {
+    readonly field: ReadonlyArray<string>
+    readonly values: ReadonlyArray<unknown>
+    readonly expr: Option.Option<Expr<State, boolean | null>>
+    readonly summary: string
+  }
+  readonly FieldPair: {
+    readonly left: ReadonlyArray<string>
+    readonly right: ReadonlyArray<string>
+    readonly relation: 'equal' | 'lte' | 'gte' | 'observed-pairs'
+    /** Distinct observed pairs, capped at `maxObservedValues`. */
+    readonly pairs: ReadonlyArray<readonly [unknown, unknown]>
+    readonly expr: Option.Option<Expr<State, boolean | null>>
+    readonly summary: string
+  }
+}>
 
-export type ArmDiagnosis<M extends AnyMachine> =
-  | {
-      readonly _tag: 'Defect'
-      readonly arm: TagOf<M>
-      /** Full reachable `Witness<M>` from `start` through `before` to the refuting step (`reached: true`). */
-      readonly witness: Witness<M>
-    }
-  | {
-      readonly _tag: 'NotInductive'
-      readonly arm: TagOf<M>
-      /** 1-step `Witness<M>` starting at the unreached `before` state (`reached: false`). */
-      readonly witness: Witness<M>
-      readonly before: StateOf<M>
-      /** Candidate facts that hold in every reached state and fail in `before` (sampled evidence, rule 4). */
-      readonly candidates: ReadonlyArray<CandidateFact<StateOf<M>>>
-    }
-  | {
-      readonly _tag: 'Unreplayed'
-      readonly arm: TagOf<M>
-      /** Counterexample failed to reproduce at the reference (rule 24: not a witness). */
-      readonly reason: string
-    }
+export type ArmDiagnosis<M extends AnyMachine> = Data.TaggedEnum<{
+  /** Full reachable `Witness<M>` from `machine.start` (`reached: true`). */
+  readonly Defect: { readonly arm: TagOf<M>; readonly witness: Witness<M> }
+  /** 1-step `Witness<M>` starting at unreached `before` (`reached: false`) + candidate facts. */
+  readonly NotInductive: {
+    readonly arm: TagOf<M>
+    readonly witness: Witness<M>
+    readonly before: StateOf<M>
+    readonly candidates: ReadonlyArray<CandidateFact<StateOf<M>>>
+  }
+  /** Counterexample failed to reproduce at the reference (rule 24: not a witness). */
+  readonly Unreplayed: { readonly arm: TagOf<M>; readonly reason: string }
+}>
 
 export interface DiagnosisReport<M extends AnyMachine> {
   readonly arms: ReadonlyArray<ArmDiagnosis<M>>
   readonly stats: ExploreStats<M>
+  /**
+   * Formats the report using the redacting codec (never raw `JSON.stringify(before)`),
+   * and explicitly distinguishes `"unreachable (exhaustive walk)"` from
+   * `"not reached within bounds"` when `stats.exhausted === false`.
+   */
   readonly format: () => string
 }
 
-/**
- * Given a `Prove.machine` report, run bounded BFS from `machine.start` and
- * classify every refuted arm as:
- * - `Defect` (if `before` was reached — attaching the shortest trace from `start`),
- * - `NotInductive` (if `before` was not reached — attaching the 1-step `Witness`
- *   and candidate inductive facts that hold in all reached states and fail in `before`), or
- * - `Unreplayed` (if the prover's counterexample did not reproduce at the reference).
- */
 export const diagnose: <M extends AnyMachine>(
   machine: M,
   proof: ProofReportInput<TagOf<M>>,
   options?: ExploreOptions<M> & {
     readonly maxObservedValues?: number
     readonly maxObservedPairs?: number
+    readonly maxPathDepth?: number
+    readonly maxFields?: number
   },
 ) => Effect.Effect<
   DiagnosisReport<M>,
-  HistorySchemaError | UnrecordableError | HistoryEncodeError | WitnessError
+  HistorySchemaError | UnrecordableError | HistoryEncodeError
 >
 ```
+
+**Semantics of `Temporal.diagnose`:**
+- **Claim derivation when `witness.claim` is omitted:** If a caller supplies a `ProofReportInput` without `claim`, `diagnose` steps `(before, input, supplied)` once via `stepObserved`: `Why.Invalid` with `origin: 'Write' | 'Selection'` derives `StateInvariant`; an admitted step breaking `arm.ensures` derives `Ensures`; otherwise the arm is classified as `Unreplayed`.
+- **Reachable defect upgrade:** If the bounded BFS finds *any* reachable defect on a refuted arm (whether at the solver's exact `before` state or another reachable state), that arm is classified as `Defect` with the shortest reachable `Witness<M>` (`reached: true`).
+- **Error channel:** `WitnessError` is caught per arm and turned into `Unreplayed`, so `diagnose` never aborts the whole report on a single non-replaying solver model.
 
 ---
 
 ## 5. Shrinking Strategy in Detail
 
-Shrinking a failing `History<M>` is subtle because entries are **stateful**: removing entry `k` changes the state seen by entry `k + 1`, so naive array slicing would leave stale `ObservedWrite`s that fail `History.verify`.
-
-Therefore, `Temporal.shrink` shrinks the **command sequence** `(start, commands)` and rebuilds each candidate through `History.generated` / `History.witnessTrace` (running the reference evaluator) before testing `stillFails(candidate)`.
+Because entries are stateful, `Temporal.shrink` shrinks `(start, commands)` and rebuilds every candidate through `History.generated` / `History.witnessTrace` before evaluating `stillFails(candidate)`. Every rebuild attempt — including candidates that fail `History.witnessTrace` with `WitnessError` (because the claim no longer stands) — decrements `maxShrinkSteps`.
 
 ### Four Deterministic Phases (Bounded by `maxShrinkSteps`)
 
-1. **Phase 1 — Prefix binary search:**
-   If the failure occurs at an earlier prefix `commands[0..mid]`, binary-search for the shortest failing prefix. (O(log n) steps; immediately eliminates trailing noise.)
-2. **Phase 2 — Delta debugging (`ddmin`) on entries:**
-   Try removing contiguous chunks of size `n/2`, `n/4`, ..., down to `1` entry. Whenever removing a chunk produces a valid history that satisfies `stillFails`, commit to the shorter command list and restart at the current granularity.
-3. **Phase 3 — Start advancement (only when `preserveStart: false`):**
-   Try dropping leading entries by advancing `start` to the state reached after entry `k` (equivalent to `History.cut`). Disabled by default (`preserveStart: true`) so reachability witnesses always start at `machine.start`.
-4. **Phase 4 — Schema-guided value shrinking on remaining commands:**
-   For each remaining entry's `input` and `supplied` values, generate strictly simpler candidates admitted by `Schema.is(armSchema)`:
-   - **Numbers:** `0`, schema minimum/maximum bound (if closer to 0), halving toward 0 (`Math.trunc(x / 2)`), `x - 1` / `x + 1` toward 0.
-   - **Strings:** `""`, prefix of `minLength`, halving length.
-   - **Arrays:** `[]`, single-element removal (`ddmin`), shrinking elements.
-   - **Options:** `Option.none()`, shrinking inner `Some` value.
-   - **Records / Structs:** shrinking each field independently.
-   - **Redacted values:** never shrunk (or treated as opaque atomic tokens).
-   Every candidate is filtered by `Schema.is(armSchema)`, re-stepped through the reference, and kept if `stillFails` holds.
+1. **Phase 1 — Prefix binary search:** Binary-search for the shortest failing prefix `commands[0..mid]` (O(log n)).
+2. **Phase 2 — Delta debugging (`ddmin`) on entries:** Try removing contiguous chunks of size `n/2`, `n/4`, …, `1`, committing each shorter failing sequence.
+3. **Phase 3 — Start advancement (only when `preserveStart: false`):** Try dropping leading entries by advancing `start` to the intermediate state reached after entry `k`. Disabled by default so reachability witnesses remain anchored at `machine.start`.
+4. **Phase 4 — Lazy, depth-bounded Schema-guided value shrinking:**
+   For each remaining entry's `input` and `supplied` values, a lazy generator `shrinkValue(value, ast, depth)` with `MAX_SHRINK_DEPTH = 16` yields strictly simpler candidates one at a time (never eagerly materializing a combinatorially large tree):
+   - **Numbers:** `0`, schema min/max bound closer to 0, `Math.trunc(x / 2)`, step toward 0.
+   - **Strings:** `""`, prefix of `minLength`, halved prefix.
+   - **Arrays:** `[]`, single-element removal, shrunk elements.
+   - **Options:** `Option.none()`, shrunk inner `Some` value.
+   - **Structs:** shrink each field lazily one at a time.
+   - **Redacted values:** atomic (never shrunk).
+   Each yielded candidate is filtered by `Schema.is(armSchema)`, rebuilt via the reference, and kept if `stillFails` returns `true`.
 
 ### Regression-Test Workflow
 
-Once `Temporal.shrink` returns a minimal `Witness<M>` or `Generated<M>`:
 ```ts
 const authored = History.adopt(shrunk.history)       // drops pins, locks exact expectations
 const json = yield* History.encode(machine, authored) // redaction-safe JSON for test/fixtures/
 ```
-Later, in CI, `History.decode` + `History.verify(machine, decoded, runner, { budget })` replays it verbatim against the reference, `Compile.runner`, and `Sql.runner`.
 
 ---
 
 ## 6. Candidate Inductive Fact Synthesis (Row 69)
 
-When `Temporal.diagnose` finds a refuted arm whose `before` state was *not* reached by the bounded BFS walk, it inspects the set of reached states `R` (excluding any field with a `Redacted` ancestor — secrets never enter candidate facts) and collects facts that hold for **every** `s ∈ R` and **fail** for `before`:
-
-1. **Numeric field range (`NumericRange`):**
-   For each numeric leaf path `p` in `machine.stateSchema`:
-   - Compute `min = min_{s ∈ R} s[p]` and `max = max_{s ∈ R} s[p]`.
-   - If `before[p] < min || before[p] > max` (or `Number.isNaN(before[p])`), emit `min <= p && p <= max` as a core-op `Expr<State, boolean | null>`.
-2. **Observed single-field values (`ObservedValues`):**
-   For each leaf path `p` where the number of distinct observed values `|V_p| <= maxObservedValues` (default `16`):
-   - If `before[p] ∉ V_p`, emit `ObservedValues` with `V_p` (and `Eq.in_(path, V_p)` when all values are primitive literals).
-3. **Observed field pairs (`FieldPair`):**
-   For each pair of leaf paths `(p, q)` (`p < q`, capped at `maxObservedPairs` = `64` pairs total to avoid quadratic blowup on wide states):
-   - If `∀ s ∈ R. Object.is(s[p], s[q])` and `!Object.is(before[p], before[q])`: emit `relation: 'equal'` with `expr: Option.some(Eq.is(pathP, pathQ))`!
-   - Else if both are numeric and `∀ s ∈ R. s[p] <= s[q]` and `!(before[p] <= before[q])`: emit `relation: 'lte'` with `expr: Option.some(Ord.lte(pathP, pathQ))`.
-   - Else if both are numeric and `∀ s ∈ R. s[p] >= s[q]` and `!(before[p] >= before[q])`: emit `relation: 'gte'` with `expr: Option.some(Ord.gte(pathP, pathQ))`.
-   - Else if the distinct observed pairs `|(s[p], s[q])| <= maxObservedValues` and `(before[p], before[q])` is not among them: emit `relation: 'observed-pairs'` with the observed pair list (and disjunction-of-conjunctions `Expr` when small and primitive).
+When `Temporal.diagnose` finds a refuted arm whose `before` state was not reached by BFS, it inspects the reached states `R`:
+- **Empty guard:** If `R.length === 0`, return `[]` (no candidates).
+- **Bounded, cycle-safe leaf extraction:** Walk `SchemaAST.toType(machine.stateSchema.ast)` with a `visiting: Set<SchemaAST.AST>` cycle guard (handling `Schema.Suspend`), `maxPathDepth` (default `8`), and `maxFields` (default `64`).
+- **Two-layer redaction exclusion:** Exclude any path overlapping `collectRedactedPaths(SchemaAST.toType(machine.stateSchema.ast), [])` (`historyFlow.ts:28`) **and** skip any field where a runtime value contains a live `Redacted` (defense-in-depth).
+- **Candidate families (all must hold for every `s ∈ R` and fail for `before`):**
+  1. **`NumericRange`:** For each numeric leaf path `p` where `∀ s ∈ R. Number.isFinite(s[p])`: compute `[min, max]`. If `!Number.isFinite(before[p]) || before[p] < min || before[p] > max`, emit `min <= p && p <= max`.
+  2. **`ObservedValues`:** For each leaf path `p` with `|V_p| <= maxObservedValues` (default `16`) and `before[p] ∉ V_p`: emit `ObservedValues` with `V_p` and `Eq.oneOf(path, V_p)` (`packages/metakit/src/ops/eq.ts:175`) when all values are primitive literals.
+  3. **`FieldPair`:** For each pair `(p, q)` (`p < q`, capped at `maxObservedPairs` = `64` pairs total), with `pairs` capped at `maxObservedValues`:
+     - `'equal'` (`Eq.is(pathP, pathQ)`) when `∀ s ∈ R. Object.is(s[p], s[q])` and `!Object.is(before[p], before[q])`.
+     - `'lte'` (`Ord.lte(pathP, pathQ)`) / `'gte'` (`Ord.gte(pathP, pathQ)`) when both are finite numbers for all `s ∈ R` and `before` breaks the ordering.
+     - `'observed-pairs'` when distinct pairs `<= maxObservedValues` and `(before[p], before[q])` is absent.
 
 ### Walkthrough: The Two-Counter Done-When Example
 
-- State: `{ x: Int[0..5], y: Int[0..5] }`, start `{ x: 0, y: 0 }`, one transition `Step` with guard `x < 5 && y < 5` writing `x: x + 1, y: y + 1`.
-- Invariant on state Schema: `x === 2 => y === 2`.
-- `Prove.machine` alone reports **`refuted`** (e.g. `before: { x: 1, y: 0 }` -> `after: { x: 2, y: 1 }`).
-- `Temporal.diagnose(machine, proof)` runs BFS from `{ x: 0, y: 0 }`:
-  - Reaches exactly 6 states: `(0,0), (1,1), (2,2), (3,3), (4,4), (5,5)`, with `exhausted: true`, `exhaustiveInputs: true`.
-  - `{ x: 1, y: 0 }` is not among the 6 reached states.
-  - Reports `NotInductive` with the 1-step `Witness` (`reached: false`) and candidate `FieldPair` `{ left: ['x'], right: ['y'], relation: 'equal', pairs: [[0,0], ..., [5,5]], expr: Some(Eq.is(s.x, s.y)) }`.
-- Adding `Eq.is(s.x, s.y)` to the state Schema's invariant makes `Prove.machine` return **`proved`**.
+- State `{ x: Int[0..5], y: Int[0..5] }`, start `{ x: 0, y: 0 }`, `Step` with guard `x < 5 && y < 5` writing `x: x + 1, y: y + 1`, invariant `x === 2 => y === 2`.
+- `Prove.machine` alone reports `refuted` (e.g. `before: { x: 1, y: 0 }`).
+- `Temporal.diagnose` runs BFS from `{ x: 0, y: 0 }`: reaches 6 states `(0,0)..(5,5)` with `exhausted: true`, `exhaustiveInputs: true`; reports `NotInductive` with 1-step `Witness` (`reached: false`) and `FieldPair` (`relation: 'equal'`, `expr: Some(Eq.is(s.x, s.y))`, `pairs: [[0,0], ..., [5,5]]`).
+- Adding `Eq.is(s.x, s.y)` to the state Schema's invariant makes `Prove.machine` return `proved`.
 
 ---
 
 ## 7. Threat Model, Bounds, and Security
 
-1. **Resource exhaustion (infinite state spaces / shrinking loops):**
-   Every loop has an explicit, finite, non-negative integer bound (`maxDepth`, `maxStates`, `maxSteps`, `maxInputsPerArm`, `finiteCap`, `maxShrinkSteps`, `maxDeadEnds`, `maxObservedValues`, `maxObservedPairs`). Invalid bounds (`NaN`, `Infinity`, `< 0`, non-integer) throw at definition time (rule 11).
+1. **Resource exhaustion:** Every loop and generator has an explicit finite bound validated at definition time (Rule 11): `maxDepth`, `maxStates`, `maxSteps`, `maxInputsPerArm`, `finiteCap`, `maxStarts`, `maxDeadEnds`, `scenarios`, `maxLength`, `refusedRatio` (finite in `[0, 1]`), `maxShrinkSteps`, `MAX_SHRINK_DEPTH` (`16`), `maxObservedValues`, `maxObservedPairs`, `maxPathDepth`, `maxFields`. BFS enforces `visited.size <= maxStates` on enqueue with O(1) dequeue and compact parent pointers.
 2. **Secret leakage (`Schema.Redacted`):**
    - `History.schema(machine)` is validated up front (refusing unwrapped `Redacted`, redacted map keys/set members, and secret-to-plain flows).
-   - Redacted places are excluded from `CandidateFact` synthesis, `DeadEnd` summaries, and `assumptions` strings.
-   - All `Witness` / `Generated` outputs pass through `@doeixd/metakit/history`'s redacting codec and place-stopping (`stopWhyWire`, `stopStringPathAtRedacted`).
-   - Synthetic inputs drawn for `Redacted` input fields never read external secrets.
-3. **Brand forgery:**
-   `@doeixd/metakit/temporal` has no access to `brandHistory`. All `Generated<M>` and `Witness<M>` values are minted by `History.generated` / `History.witnessTrace` after executing the reference evaluator.
-4. **Trust domain:**
-   Stage 1 scope matches Decision 253: exploration runs inside the application's own trust domain (tests, dev tools, CI). No untrusted bytes are decoded.
+   - `canonicalStateKey` maps distinct `Redacted.value` entries to ephemeral per-run IDs (`#r0`, `#r1`, …) — plaintext secrets never enter key strings.
+   - Redacted paths are excluded from `CandidateFact` synthesis both statically (`collectRedactedPaths`) and dynamically.
+   - `DiagnosisReport.format()` formats `before` through the redacting codec, never raw `JSON.stringify`.
+3. **Brand forgery:** `@doeixd/metakit/temporal` has no access to `brandHistory`. `History.generated` and `History.witnessTrace` enforce `checkedState(start)`, `Object.hasOwn`, `isClientArm`, step-1 refusal rejection, `reached: true` equality with `machine.start`, core-op `Predicate` checks, and `History.Foreign` pinning.
+4. **Trust domain:** Stage 1 scope matches Decision 253 (application's own trust domain: tests, dev tools, CI).
 
 ---
 
 ## 8. §4.3 Admission and Cost
 
-- **Why existing constructors / plain TypeScript cannot do it:** `Temporal.walk` only permutes author-supplied closures; `conformanceValues.ts` draws single values, not reachable multi-step histories; `Prove.machine` checks single steps with Z3 and cannot determine reachability or synthesize inductive candidates.
-- **Consumers (more than two):**
-  1. W12 item 16's own tests (including the §5.2 dialog and the two-counter inductiveness test).
-  2. W12 items 13 and 14 (cross-runner agreement harnesses comparing reference, compiled JS, and SQL over generated `History.Generated<M>` traces).
-  3. W12 item 65 (mutant killing over generated histories).
-  4. W11 dogfood builds and user test suites.
-- **Every reader's answer:** No new AST node kind or operator is added; every existing reader (`eval`, `judge`, `sql`, `compile`, `prove`, `history`) works unchanged.
-- **Cost:**
-  - **0 bytes** on any production page bundle (`@doeixd/metakit/temporal` is a dev/test entry excluded from page closures).
-  - **0 solver / SQL dependencies** added to `@doeixd/metakit/temporal`.
-  - **File size (rule 17):** Split cleanly into focused modules each well under 20,000 chars:
-    - `historyBuild.ts` (~250 lines): `History.generated` and `History.witnessTrace` (sharing `historyRecord.ts` helpers).
-    - `temporalInputs.ts` (~250 lines): `narrow`, 3-tier input drawing (`Shape.valuesOf`, guard-constant harvesting, `valuesForSchema`), assumption summaries.
-    - `temporalExplore.ts` (~350 lines): bounded BFS engine, canonical state key, dead ends, phase-table coverage, `explore`, `reach`.
-    - `temporalGenerate.ts` (~250 lines): `generate` (edge-covering + seeded admitted/refused walks) and `shrink` (4-phase shrinker).
-    - `temporalDiagnose.ts` (~250 lines): `diagnose` + `CandidateFact` synthesis + `format`.
-    - Small additions to `prove/witness.ts` / `prove/transition.ts` (~40 lines): `supplied` and `claim` on `Replay` / `WitnessReport`.
-- **What would remove or widen it:** If a future symbolic model checker (row 69's condition) subsumes bounded BFS for large state spaces, `Temporal.explore`'s `ExploreResult` and `History.Witness<M>` contract stays unchanged while a solver-backed engine plugs in beside it.
+- **Why existing APIs cannot do it:** `Temporal.walk` permutes author-supplied closures; `conformanceValues.ts` draws single values; `Prove.machine` proves single steps with Z3 and cannot determine reachability or synthesize inductive candidates.
+- **Consumers:** (1) W12 item 16 tests (§5.2 dialog, two-counter inductiveness); (2) W12 items 13 & 14 cross-runner agreement harnesses; (3) W12 item 65 mutant killing; (4) W11 dogfood builds.
+- **Reader / bundle cost:** 0 bytes on production pages; 0 SQL or solver dependencies added to `@doeixd/metakit/temporal`.
+- **Module split (rule 17, `< 20,000` chars each):**
+  - `historyBuild.ts` (~280 lines): `History.generated`, `History.witnessTrace`, shared `Foreign` + `Unobservable` stepping.
+  - `temporalInputs.ts` (~260 lines): `narrow`, 3-tier input drawing, bounded `(input, supplied)` pairing, assumption summaries.
+  - `temporalExplore.ts` (~360 lines): `canonicalStateKey`, bounded BFS with parent pointers & enqueue cap, dead ends, phase coverage, `explore`, `reach`.
+  - `temporalGenerate.ts` (~260 lines): `generate` (budgeted edge-covering + seeded walks) and `shrink` (4-phase lazy shrinker).
+  - `temporalDiagnose.ts` (~260 lines): `diagnose`, cycle-safe `CandidateFact` synthesis, redacted `format`.
+  - `prove/witness.ts` & `prove/transition.ts` (~40 lines): `supplied` and `claim` on `Replay` / `WitnessReport`.
+- **What would remove or widen it:** If a future symbolic model checker (row 69's condition) subsumes bounded BFS for large state spaces, `ExploreResult` and `History.Witness<M>` stay unchanged while a solver-backed engine plugs in beside it.
 
 ---
 
 ## 9. Phased Implementation, Test, and Mutation Plan
 
-### Phase 1: Checked History Doors & Prover Witness Metadata
-- Add `History.generated` and `History.witnessTrace` in `packages/metakit/src/historyBuild.ts`, exported from `history.ts`.
-- Add `supplied` and `claim` to `Replay` and `WitnessReport` in `prove/witness.ts` and `prove/transition.ts` (per row 253).
-- Tests: unit + type tests confirming `Generated<M>` and multi-entry `Witness<M>` pass `History.verify`, reject invalid claims, and keep `Made` unforgeable.
+### Phase 1: Checked History Doors, Package Wiring & Prover Witness Metadata
+- Add `History.generated` and `History.witnessTrace` in `historyBuild.ts` (with all 6 gatekeeper checks from §2), refactor `History.witness` onto `witnessTrace`, wire `./history` export in `package.json`, and add `./history` + `./temporal` closure assertions in `test/entry-closures.test.ts`.
+- Add `supplied` and `claim` to `Replay` and `WitnessReport` in `prove/witness.ts` and `prove/transition.ts`.
+- Tests: unit + type tests confirming invalid `start`, unknown/non-client arm, step-1 refusal, forged `reached: true`, non-core-op `Predicate`, and non-finite `seed`/`bounds` are all rejected; `History.Foreign` pins match `History.verify`.
 
 ### Phase 2: Input Drawing & Narrowing (`temporalInputs.ts`)
-- Implement `Temporal.narrow`, `Shape.valuesOf` enumeration (including `Option` wrapper), guard-constant harvesting, `valuesForSchema` fallback, and assumption recording.
-- Tests: finite int `[0..5]` enumerated exhaustively and recorded in `assumptions`; unbounded string/int falls back deterministically by seed; type test rejecting a widened Schema in `Temporal.narrow` and rejecting a foreign arm.
+- Implement `Temporal.narrow`, `Shape.valuesOf` (with `Option` and `Option(Redacted)` handling), guard-constant harvesting, `./conformanceValues.js` fallback, bounded `(input, supplied)` pairing, and `AssumptionSummary`.
+- Tests: finite int `[0..5]` enumerated exhaustively and recorded; Cartesian product truncation sets `exhaustive: false`; type tests reject widened Schema, empty `{}`, or foreign arm.
 
 ### Phase 3: Bounded BFS Exploration & Reachability (`temporalExplore.ts`)
-- Implement `Temporal.explore` and `Temporal.reach`, canonical state keying, dead-end detection, phase-table edge coverage, and opaque-arm walking.
-- Tests covering item 16's done-when:
-  - Machine with a real defect 3 Messages deep -> shortest `Witness<M>` of length 3 that verifies through `History.verify`.
-  - Target 3 Messages deep -> shortest `Generated<M>` of length 3 that verifies through `History.verify`.
-  - Input narrowed to `0..5` recorded in both `ExploreResult.stats.assumptions` and `Generated.assumptions`.
-  - Machine with no `start` refused by name.
-  - Machine holding an `Opaque` arm walked successfully.
+- Implement `canonicalStateKey`, `Temporal.explore`, and `Temporal.reach`.
+- Tests: defect 3 Messages deep -> shortest `Witness<M>` verifying via `History.verify`; target 3 Messages deep -> shortest `Generated<M>` verifying via `History.verify`; narrowed input `0..5` recorded; machine with no `start` refused by name; `from` + `assumptions.start` rejected; opaque arm walked (verifies with `Agreed` + `Unhashable`); frontier states at `maxDepth` never misreported as `deadEnds`.
 
 ### Phase 4: Seeded Scenario Generation & Shrinking (`temporalGenerate.ts`)
 - Implement `Temporal.generate` and `Temporal.shrink`.
-- Tests covering item 16's done-when:
-  - Seeded generator on the W5 §5.2 dialog yields both admitted and refused `Generated<M>` sequences, covers every edge of `Machine.phaseTable` (or names uncovered edges), and every sequence verifies through `History.verify`.
-  - `Temporal.shrink` reduces a noisy failing sequence to a minimal failing `History<M>` that verifies through `History.verify` and round-trips through `History.adopt` + `History.encode` + `History.decode`.
+- Tests: §5.2 dialog yields admitted and refused `Generated<M>` sequences covering `Machine.phaseTable`, verifying via `History.verify`; `Temporal.shrink` shrinks noisy failing sequences within `maxShrinkSteps` (lazy Phase 4) to a minimal `History` that verifies and round-trips through `History.adopt` + `History.encode` + `History.decode`.
 
 ### Phase 5: Prover Inductiveness Diagnosis (`temporalDiagnose.ts`)
 - Implement `Temporal.diagnose` and `CandidateFact` synthesis.
-- Tests covering item 16's done-when:
-  - Two-counter machine (`x`, `y` stepped together 0..5, invariant `x == 2 => y == 2`): `Prove.machine` refutes; `Temporal.diagnose` reports `NotInductive`, `exhausted: true`, 6 states visited, and `x == y` + observed pairs as candidates; adding `Eq.is(s.x, s.y)` makes `Prove.machine` prove it.
-  - Refuted arm on a reachable defect exports as `Defect` with `reached: true` `Witness<M>` that verifies through `History.verify`.
-  - Fabricated non-replaying prover witness is reported as `Unreplayed` (rule 24).
-  - Verify `entry-closures.test.ts` stays green (no `prove*` / `z3-solver` / `sql` in `@doeixd/metakit/temporal`).
+- Tests: two-counter done-when (`x`, `y` 0..5, `x === 2 => y === 2` -> `NotInductive`, 6 states, `exhausted: true`, `x == y` + observed pairs candidate; adding `Eq.is(s.x, s.y)` makes `Prove.machine` prove it); reachable defect upgrades to `Defect` (`reached: true`); non-replaying witness -> `Unreplayed`; redacted field excluded from `CandidateFact` and `DiagnosisReport.format()`; recursive `Schema.Suspend` state does not stack-overflow.
 
 ### Mutation Spec (`packages/metakit/test/temporal-explore.mutations.ts`)
 Must kill at minimum:
 1. Dropping the visited-state deduplication check in BFS (item 16 done-when).
 2. Skipping an arm during BFS expansion (item 16 done-when).
-3. Switching BFS queue (`shift`) to DFS stack (`pop`) — killed by shortest-trace length assertion.
+3. Changing BFS head-index FIFO dequeue to LIFO pop — killed by shortest-trace length assertion.
 4. Dropping `Schema.is` filtering on `Shape.valuesOf` results.
 5. Dropping assumption recording from `Generated.assumptions`.
-6. Skipping `stillFails` check or reference re-stepping in `Temporal.shrink`.
-7. Allowing a redacted field into `CandidateFact` synthesis.
-8. Skipping the `start` presence check for a machine with no `start`.
+6. Skipping `stillFails` check, reference re-stepping, or budget decrement in `Temporal.shrink`.
+7. Allowing a redacted field into `CandidateFact` synthesis or `DiagnosisReport.format()`.
+8. Skipping the `start` presence check, `checkedState(start)`, or `reached: true` start-equality check.
+9. Reporting a `depth === maxDepth` frontier state as a `DeadEnd`.
 
 ---
 
@@ -694,9 +666,9 @@ Must kill at minimum:
 **Question.** How generated scenarios, bounded reachability checks, history shrinking, and prover inductiveness diagnosis are built on `History<M>` (W12 item 16; rows 69, 137, 208, 209, 210, 253).
 
 **Decision.**
-1. **One engine in `@doeixd/metakit/temporal`, zero new trace formats.** `Temporal.explore`, `Temporal.reach`, `Temporal.generate`, `Temporal.shrink`, and `Temporal.diagnose` all emit branded `History.Generated<M>` and `History.Witness<M>` values, with no solver dependency (rule 10).
-2. **Checked stepping doors on `@doeixd/metakit/history` (rule 23).** `History.generated` and `History.witnessTrace` step commands through the reference evaluator inside `/history` before branding, preserving Decision 253's unforgeable `Made` brand.
-3. **Three-tier deterministic input drawing.** Finite Schemas are enumerated via `Shape.valuesOf` (row 208) filtered by `Schema.is`; larger/infinite Schemas use guard-constant harvesting plus seeded `Arbitrary.schema` and row-78 injections (`conformanceValues.ts`), driven by mulberry32 (`Temporal.generator`).
-4. **Typed-reference narrowing (rule 22).** `Temporal.narrow(arm, { input?, supplied? })` narrows arm Schemas with compile-time subtype checks and records assumptions in both the report and `Generated.assumptions`.
-5. **Inductiveness diagnosis without importing the solver.** `Temporal.diagnose` reads `MachineProofReport` structurally, classifies refuted arms as `Defect` (`reached: true`), `NotInductive` (`reached: false` + sampled-evidence `CandidateFact`s as core-op `Expr`s, excluding redacted fields), or `Unreplayed` (rule 24).
-6. **Reference-replayed shrinking.** `Temporal.shrink` shrinks commands and Schema-valid inputs in four bounded phases, re-stepping every candidate through the reference so the shrunk history always verifies via `History.verify` and adopts cleanly via `History.adopt`.
+1. **One engine in `@doeixd/metakit/temporal`, zero new trace formats.** `Temporal.explore`, `Temporal.reach`, `Temporal.generate`, `Temporal.shrink`, and `Temporal.diagnose` all emit branded `History.Generated<M>` and `History.Witness<M>` values, importing `./conformanceValues.js` directly so `@doeixd/metakit/temporal` stays free of SQL and the solver (rule 10).
+2. **Checked stepping doors on `@doeixd/metakit/history` (rule 23).** `History.generated` and `History.witnessTrace` validate `History.schema(machine)`, `checkedState(start)`, arm membership/mode, step-1 refusals, finite metadata, core-op `Predicate` claims, `reached: true` equality with `machine.start`, and `History.Foreign` pinning before branding, preserving Decision 253's unforgeable `Made` brand.
+3. **Bounded, deterministic input drawing and BFS.** Finite `(input, supplied)` products within `finiteCap` are enumerated via `Shape.valuesOf` (row 208) filtered by `Schema.is`; larger/infinite Schemas use guard-constant harvesting plus seeded `./conformanceValues.js`, bounded by `maxInputsPerArm` and `maxSteps`, with enqueue-capped BFS and secret-safe `canonicalStateKey`.
+4. **Typed-reference narrowing (rule 22).** `Temporal.narrow(arm, { input?, supplied? })` requires at least one narrowed subtype Schema, validates arm schema presence at definition time, and records assumptions in both `ExploreStats` and `Generated.assumptions`.
+5. **Inductiveness diagnosis without importing the solver.** `Temporal.diagnose` reads `MachineProofReport` structurally, classifies refuted arms as `Defect` (`reached: true`), `NotInductive` (`reached: false` + cycle-safe, redaction-free sampled-evidence `CandidateFact`s using `Eq.oneOf`/`Eq.is`/`Ord.lte`/`Ord.gte`), or `Unreplayed` (rule 24).
+6. **Reference-replayed lazy shrinking.** `Temporal.shrink` operates on `Generated<M> | Witness<M>` in four bounded phases with lazy depth-capped value shrinking, re-stepping every candidate through the reference so shrunk histories always verify via `History.verify` and adopt cleanly via `History.adopt`.
