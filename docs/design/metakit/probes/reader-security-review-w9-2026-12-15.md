@@ -147,3 +147,30 @@
 - **Evidence store (`toolingCliFs.ts`):** Enforces `ev:sha256:<64 hex>` allowlist, `lstat` symlink refusal, 16 MiB cap, and atomic `wx` + `rename` writes.
 - **`policy@1` (`policyHash.ts`) & `language@1` (`languageHash.ts`, for schema-typed ops):** Hash all semantically relevant fields (`row`, `principal`, `input`, sorted `always`, sorted effective `rules` with `Policy.readable` inlined in AST, sorted `disclosures`; sorted `families` and `ops`).
 - **CLI error formatting & `formatDiff` (`toolingCli.ts`, `toolingFormat.ts`):** `extractErrorInfo` scrubs `Redacted` errors and routes fallback serialization through `safeJsonStringify`; `formatDiff` only prints direction tags/reasons, never raw solver witnesses.
+
+---
+
+## Pass 2 — Confirming Reader & Security Review (`98971a37e`)
+
+**Date:** 2026-12-15  
+**Reviewed Commit:** `98971a37e` (`fix(metakit): address all W9 Steps 1-2 security review findings (H1-H3, M1-M4, L1-L5)`)  
+**Verdict:** **Approve (0H, 0M)**
+
+### Verification Checklist
+
+| ID | Status | Verification |
+|---|---|---|
+| **H1** | Fixed | `collectExactReadDisplays` (`toolingRelationKinds.ts`) walks only unconditional reads before `SHORT_CIRCUIT_OPS`, `!cannotRefuse(arg)`, branches, and `Rows` bodies; `emitReads` requires `!forceMay && !norm.hasWildcard && exactReads.has(norm.display)`; `Policy` tracks `alwaysUncond` across `always` clauses and `rules`. |
+| **H2** | Fixed | `scrubFlatWitness` (`toolingVerifyWitness.ts`) now wraps the fallback path in `maskRedactedPaths(sanitizeForJson(value), segments, redactedPaths)`, scrubbing nested `Schema.Redacted` fields under ancestor witness keys. |
+| **H3** | Fixed | `impact()` (`toolingRelations.ts`) iterates `dataFlowSet` + `reverseBfs` to a fixpoint, computes `anyKnownWrites` across `knownSet`, and iterates `unknownSet` with both `reverseBfs` and `dataFlowReadersOf` to a fixpoint. |
+| **M1** | Fixed | `dataFlowCertainty` (`toolingRelations.ts`) removed the `isPrefix` wildcard bypass and strictly requires `!writer.path.hasWildcard && !reader.path.hasWildcard` for `Certainty.Exact()`. |
+| **M2** | Fixed | `hashTerm` (`keptHash.ts`) now emits `{ bound: term.binder !== undefined, expr: hashes[0]! }`, preventing collision between bound `RowTerm`s and unbound `Arr.the([], r => r.x)`. |
+| **M3** | Fixed | `semanticDiff` (`toolingDiff.ts`) converts `was` to `new Set(was)` before checking membership (`wasSet.has(name)`), reducing complexity to $O(N)$. |
+| **M4** | Fixed | `Transition` and `Machine` (`toolingRelationsWalk.ts`) downgrade wildcard `WritesPath` facts to `Certainty.May()`; `Machine` fallback arms (`fp === undefined`) now walk `when`, `writes`, and `emits` reads and classify writes as `May`. |
+| **L1** | Fixed | `cliUsageText` (`toolingCliParse.ts`) guards `topics[topic.value]` with `Object.hasOwn(topics, topic.value)`. |
+| **L2** | Fixed | `Kept.Join` (`toolingRelationsWalk.ts`) checks `isTypedRelation` and falls back to `j.relation.row.ast` for legacy relations. |
+| **L3** | Fixed | `metakit obligations --evidence-dir` (`toolingCli.ts`) provides `makeNodeFsEvidenceLayer(realEvidenceDir.value)` to `index.obligations(...)`. |
+| **L4** | Fixed | `resolveNearestDirRealpath` (`toolingCliFs.ts`) calls `fs.lstat(current)` on `ENOENT` and rejects dangling symlinks immediately. |
+| **L5** | Fixed | `keptHash.ts` and `languageHash.ts` include `returns` on primitive ops and hash `result` when `args === undefined`. |
+
+No new regressions or security issues were introduced in `98971a37e`. **Final verdict: Approve (0H, 0M).**
