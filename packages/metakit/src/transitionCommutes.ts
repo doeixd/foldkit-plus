@@ -1,7 +1,7 @@
 /**
  * `commutes` checks whether two transitions give one state, the same emitted
  * records (in any order, each counted) and the same refused steps in either
- * order (`semantics.md` §6, "Two steps that commute"). It reads their
+ * order (`semantics.md`, "Two steps that commute"). It reads their
  * footprints and the shapes of their writes.
  *
  * 1. A footprint that may read anything (an opaque term with no declared
