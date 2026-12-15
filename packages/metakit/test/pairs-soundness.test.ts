@@ -58,6 +58,20 @@ it('compares the contents of sets', () => {
   })
 })
 
+it("does not decide a pair where one arm writes what the other arm's own Schema refuses", () => {
+  const Wide = Schema.Struct({ n: Schema.Int, m: Schema.Int })
+  const Narrow = Schema.Struct({
+    n: Schema.Int.check(Schema.isLessThanOrEqualTo(0)),
+    m: Schema.Int,
+  })
+  // A leaves n = 1, which B's state Schema refuses, so B runs only before A.
+  const A = T.make({ state: Wide, input, apply: ({ state }) => [T.set(state.n, 1)] })
+  const B = T.make({ state: Narrow, input, apply: ({ state }) => [T.set(state.m, 1)] })
+  expect(Verdict.isTrue(Pairs.commutes(A, B))).toBe(false)
+  const m = Machine.make({ state: Wide, transitions: { A, B } })
+  expect(Pairs.walkPair(m, [m.transitions.A, m.transitions.B])._tag).toBe('Broken')
+})
+
 it('compares the signs of zero held in a map', () => {
   const state = Schema.Struct({ m: Schema.ReadonlyMap(Schema.String, Schema.Number) })
   // Two writers that leave `x` as 0 and as -0, in whichever order runs last.

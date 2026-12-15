@@ -127,8 +127,40 @@ export const commutes = <State, InputA, EmitA, SuppliedA, InputB, EmitB, Supplie
       }
     }
   }
+  // Each step checks the state it leaves against its own Schemas, so where the two arms hold
+  // different ones, a write of one must pass every check the other's Schemas make at its place.
+  if (!sameOwners(x, y)) {
+    for (const [writer, writes, checker] of [
+      [x, writesX, y],
+      [y, writesY, x],
+    ] as const) {
+      for (const write of writes) {
+        for (const place of placesOf(writer, write)) {
+          const met = checkedAcross(checker, place, place)
+          if (Option.isSome(met)) {
+            return walk(
+              `the arms hold different state Schemas, and the other's check over "${Path.format(met.value)}" reads what one writes`,
+            )
+          }
+        }
+      }
+    }
+  }
   return Verdict.True()
 }
+
+/** Whether two transitions check the state against the very same Schemas. */
+const sameOwners = (x: AnyTransition, y: AnyTransition): boolean =>
+  Option.makeEquivalence<{ readonly ast: SchemaAST.AST }>((a, b) => a.ast === b.ast)(
+    x.stateSchema,
+    y.stateSchema,
+  ) &&
+  x.carried.length === y.carried.length &&
+  x.carried.every(
+    (owner, index) =>
+      owner.schema.ast === y.carried[index]!.schema.ast &&
+      Path.format(owner.at) === Path.format(y.carried[index]!.at),
+  )
 
 /**
  * A place under the state a write changes, and whether the value it leaves

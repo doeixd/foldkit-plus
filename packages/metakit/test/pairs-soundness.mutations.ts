@@ -9,6 +9,12 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    "commutes: a write is not held to the other arm's own state Schema",
+    '../src/transitionCommutes.ts',
+    '  if (!sameOwners(x, y)) {',
+    '  if (false) {',
+  ),
+  edit(
     'a stored map is compared by Effect equality, which equates the signs of zero',
     outcome,
     '  if (x instanceof Map || y instanceof Map) {',
