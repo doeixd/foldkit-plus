@@ -1096,8 +1096,10 @@ describe('W11 Build 12 — Soundness & Cross-Feature Interaction Crucible', () =
     }).pipe(Effect.provide(Journal.memoryStore))
 
     const res = await Effect.runPromise(program)
-    // Redacted-read step is skipped during verification and scrubbed from checkpoint (zero secret leak)
+    // Redacted-read step is skipped during verification and scrubbed from checkpoint (zero secret leak),
+    // with zero false CheckpointStateMismatch across the checkpoint boundary.
     expect(res.verified.totalSkipped.redacted).toBe(1)
+    expect(res.verified.boundaryFailures).toEqual([])
     expect(JSON.stringify(res.verified)).not.toContain(secretJournalNeedle)
     expect(res.migrated.startV2.balanceCents).toBe(60_000)
     expect(res.migrated.startV2.tier).toBe('high-value')
@@ -1124,24 +1126,22 @@ describe('W11 Build 12 — Soundness & Cross-Feature Interaction Crucible', () =
     expect(Journal.passed(cleanRes.verified)).toBe(true)
     expect(cleanRes.migrated.startV2.noteCount).toBe(1)
 
-    // Documented MetaKit defect: Migration.keep on an arm whose input contains Schema.Redacted
-    // falsely throws "cannot flow redacted place ... into plain target <root>" even when V1 and V2
-    // declare the exact same Schema.Redacted input field.
-    expect(() =>
-      Migration.machine({
-        from: EscrowLedgerMachineV1,
-        to: EscrowLedgerMachineV2,
-        state: EscrowV1ToV2,
-        commands: ({ from, to }) => [
-          Migration.keep(from.Deposit, to.Deposit),
-          Migration.retire(from.Hold, 'retired'),
-          Migration.retire(from.Lock, 'retired'),
-          Migration.retire(from.Settle, 'retired'),
-          Migration.retire(from.Dispute, 'retired'),
-          Migration.keep(from.AddAuditNote, to.AddAuditNote),
-        ],
-      }),
-    ).toThrow(/cannot flow redacted place/)
+    // Migration.keep on an arm whose input contains Schema.Redacted succeeds when V1 and V2
+    // preserve the same redacted place.
+    const keptRedactedMigration = Migration.machine({
+      from: EscrowLedgerMachineV1,
+      to: EscrowLedgerMachineV2,
+      state: EscrowV1ToV2,
+      commands: ({ from, to }) => [
+        Migration.keep(from.Deposit, to.Deposit),
+        Migration.retire(from.Hold, 'retired'),
+        Migration.retire(from.Lock, 'retired'),
+        Migration.retire(from.Settle, 'retired'),
+        Migration.retire(from.Dispute, 'retired'),
+        Migration.keep(from.AddAuditNote, to.AddAuditNote),
+      ],
+    })
+    expect(keptRedactedMigration.dispositions.size).toBe(6)
 
     // Reversible migration round-trip v1 -> v2 -> v1
     const v1State = { ...initialLedgerV1, balanceCents: 60_000 }
