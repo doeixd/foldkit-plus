@@ -141,3 +141,13 @@ Work built without the review its kind needs. It is not counted as done until th
 - Fourth fresh design review of revised row 215: 2026-12-12 by Codex gpt-6.3-astra, 4 Highs, [report linked](./probes/design-review-row215d-2026-12-12.md).
 - Fifth fresh design review of revised row 215: 2026-12-12 by Codex gpt-6.3-astra, 5 Highs, [report linked](./probes/design-review-row215e-2026-12-12.md).
 - Fresh design review of row 225 A: 2026-12-12 by Codex gpt-6.3-astra (probes) and Claude (finished), 3 Highs, [report linked](./probes/design-review-row225a-2026-12-12.md).
+- **Rows 264 to 266, the Fable review of `#780` to `#783`** (2026-12-15; [report](./probes/fable-rfc-780-783-2026-12-15.md)). The review read the four issues whole and ran nothing; it read rows 76, 82, 91, 94, 95, 199, 207, 216, 238, 254, 258 and 261 whole and the other rows it cites as their index lines, and 176 of the 991 lines of Kyber's design document. Nothing it adds is built. Owed, each before the code it shapes, by the family that did not write the rows (§9.1, point 6):
+  - a design review of **row 264 A**, examples on a function's contract, as a section of the contract note (W12 item 64 (b)): whether an example is a `BundleVector` or a one-entry history, and that no hash moves;
+  - a design review of **row 264 B**, the helper that lists a relation's dangling references, as an amendment to the relations note (item 62 (j)): what a null reference and a part-held slot answer in each reader;
+  - a design review of **row 266 A**, the completeness law of a read trace, inside item 10's design note; then, when it is built, a reader review of the trace and a soundness pass over footprints, before MetaKit UI routes by one;
+  - **row 266 C**, a cursor's epoch, decided inside the design review item 60 already owes before any code, with the security question of a client-chosen epoch;
+  - a design review and Jev of the one function **row 265 A**'s probe may propose for `Conformance`, only if it proposes one;
+  - a cold reader of each page W8 gains (step 1's adoption page as sharpened; step 9 (a) and (b));
+  - a design review of **item 12**'s classification, as that item's *Reviewed* line says.
+
+  A reviewer of any of these is also asked one thing of the rows themselves: whether a part recorded as "held already" rests on a row the Fable review read only as an index line and that row does not say what the review took it to say. A finding there is answered in the row.

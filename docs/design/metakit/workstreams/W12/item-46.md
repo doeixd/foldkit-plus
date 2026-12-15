@@ -2,7 +2,9 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 46". The workstream's needs and its closing done-when are in its index.
 
-Latest status: see the note of 2026-12-11 below.
+**Status (2026-12-15, written from the commit log, row 262 and the security review's report; nothing was run for this note).** Parts (a) to (f) are designed as [row 262](../../decisions/262.md) and built: `d137575ec` (phase 1: journal types, retention, redaction, store, replay) and `60cfd2999` (phase 2: journal operations, `verify`, the codec, the visible model, the entries `@doeixd/metakit/journal` and `/journal/visible`), with the security review's findings fixed in `2e5b746be`, `594c7ff94` and `035d3ad6b` and its fourth pass approving at `035d3ad6b` with no High and no Medium ([report](../../probes/journal-code-security-review-2-2026-12-15.md)). Part (g) was built earlier, as the notes below say. Not checked here: each clause of the done-when, Jev, and the reader review of replay against the step.
+
+Earlier notes follow; the note of 2026-12-11 is the last before the build.
 
 **Status (2026-12-05).** Not started in MetaKit. Added from [the MetaKit UI design](../../../metakit-ui-DESIGN.md), section 3. `packages/successor` has an event-sourced machine with journals in memory and SQLite, replay and atomic commits across streams; `foldkit-durable` has a journal with replay from a cursor; `foldkit-remote` and `foldkit-sync` each fold pending writes over confirmed data. None names an entry by a definition's content hash, and MetaKit has no notion of a journal. Not read for this item beyond their headers.
 
