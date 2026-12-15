@@ -204,6 +204,24 @@ Each cold-build agent appends a summary block here when finishing a build (and a
 - **Build-specific metrics** *(Builds 7 & 10: row 266 D three numbers; Build 10: reader/writer line counts & reusable parts)*: —
 ```
 
+### Build 3 — Role-Based Invoice Permissions (Pass 1)
+- **Date:** 2026-12-15
+- **Commit:** `b9675a288`
+- **Files:** `examples/metakit/src/dogfood-invoice/index.ts`, `examples/metakit/test/dogfood-invoice.test.ts`
+- **Counts:** Casts: 0 | Guesses: 5 | Source reads: 4 | Ceremony lines: 0 | Unclear errors: 2
+- **Readers probed:** Reference (`evalResult`/`step`/`Policy.allow`/`decide`/`can`), SQL (PGlite, `node:sqlite`), Drizzle (`toWhere`), Graph (`analyze`/`match`/`prune`/`readiness`), Abstract, Prove (`policyImplies`/`policyAllConsistent`/`machine`), Compile, Tooling (`makeIndex`/`context`/`obligations`/`verify`)
+- **Reader disagreements:** None
+- **Build-specific metrics:** —
+
+### Build 4 — Order / Ticket Workflow (Pass 1)
+- **Date:** 2026-12-15
+- **Commit:** `406abf5d1`
+- **Files:** `examples/metakit/src/dogfood-workflow/index.ts`, `examples/metakit/test/dogfood-workflow.test.ts`
+- **Counts:** Casts: 0 | Guesses: 4 | Source reads: 3 | Ceremony lines: 0 | Unclear errors: 2
+- **Readers probed:** Reference (`evalResult`/`step`/`History.verify`/`verifyContract`), SQL (PGlite, `node:sqlite`), Abstract, Prove (`machine`/`implements`/`migration`/`machineMigration`), Pairs (`commutes`/`walkPair`/`idempotent`), Migration (`run`/`can`/`runReversible`/`rollback`), Store (`mount`/`gives`), Temporal (`requirements`), Compile, Journal + Visible, Tooling (`makeIndex`/`context`/`obligations`/`verify`)
+- **Reader disagreements:** None
+- **Build-specific metrics:** —
+
 ---
 
 ## Triage Table (W11 step 4)
@@ -215,4 +233,12 @@ Each cold-build agent appends a summary block here when finishing a build (and a
 
 | Build | Category | Severity | Description | Casts / Guesses / Source reads | Fate |
 | --- | --- | --- | --- | --- | --- |
-| *(none yet — populated during W11 step 2 cold builds)* | — | — | — | — | — |
+| Build 3 | `defect` | `high` | `Policy.restrict` `KeptRules` used a distributive conditional over multi-rule keep arrays, mis-typing restricted rule records | 0 / 1 / 1 | `fixed` (`217c6f8a7`) |
+| Build 3 | `defect` | `medium` | `Tooling.obligations` only accepted `ReadonlyArray<DefinitionEntry>`, throwing `TypeError: entries is not iterable` when passed a `SemanticIndexService` (unlike `Tooling.context` and `ToolingVerify.verify`) | 0 / 1 / 1 | `fixed` (this commit) |
+| Build 3 | `rough edge` | `medium` | `Policy.make` rule return type expects `Expr<..., boolean | null>` while some boolean combinators narrow or widen awkwardly in policy builders | 0 / 1 / 0 | `open` |
+| Build 3 | `documentation gap` | `medium` | `packages/metakit/docs/entries.md` and `skills/foldkit-plus/references/metakit.md` falsely listed `Graph.queryReadiness` under `@doeixd/metakit/graph` (it lives in `@doeixd/metakit/graph/readiness`) | 0 / 1 / 1 | `fixed` (this commit) |
+| Build 3 | `documentation gap` | `medium` | `skills/foldkit-plus/references/metakit.md` still documented deprecated `Relation.define` keys (`parent`/`child`/`foreignKey`/`parentKey`) instead of `from`/`to`/`by`/`key`, and omitted newer `Policy` (`onNext`, `compose`, `restrict`, `decide`, `readable`, `allRows`) and `Tooling` (`Kit.Ref`, `Definition.*`, `context`, `obligations`, `verify`) APIs | 0 / 1 / 1 | `fixed` (this commit) |
+| Build 4 | `defect` | `high` | `Transition.contract(...).emits(plainObj)` crashed deep inside Effect `SchemaAST.toType` with `TypeError: Cannot read properties of undefined (reading 'encoding')` instead of validating `Schema.isSchema(schema)` at definition time | 0 / 1 / 1 | `fixed` (this commit) |
+| Build 4 | `defect` | `high` | `Tooling.Definition.*` silently accepted a definition value as its 2nd argument (`options`), silently dropping `{ implements }` passed as a 3rd argument so `AddItemContract` stayed `Unimplemented` | 0 / 1 / 1 | `fixed` (this commit) |
+| Build 4 | `rough edge` | `medium` | `Compile.machine` refuses machines whose state Schema carries a root `Expr.refine` invariant (requiring a separate unrefined phase machine or non-compiled path) | 0 / 1 / 0 | `open` |
+| Build 4 | `documentation gap` | `medium` | `packages/metakit/docs/entries.md` and `skills/foldkit-plus/references/metakit.md` omitted `Transition.contract`, `@doeixd/metakit/history`, `@doeixd/metakit/migration`, `@doeixd/metakit/journal`, `@doeixd/metakit/journal/visible`, and `@doeixd/metakit/tooling/verify` | 0 / 1 / 1 | `fixed` (this commit) |

@@ -389,11 +389,38 @@ export const layer = (
 ): Layer.Layer<SemanticIndex, DuplicateDeclarationError | Artifact.EncodeError> =>
   Layer.effect(SemanticIndex, makeIndex(entries))
 
-/** List unified 7-state obligations across `entries`, optionally filtered or merged with `evidence`. */
-export const obligations = (
+const isSemanticIndex = (
+  u: SemanticIndexService | ReadonlyArray<DefinitionEntry>,
+): u is SemanticIndexService => !Array.isArray(u)
+
+/** List unified 7-state obligations across a `SemanticIndexService` or raw `entries`, optionally filtered or merged with `evidence`. */
+export function obligations(
+  index: SemanticIndexService,
+  options?: ObligationsOptions,
+): Effect.Effect<ObligationsReport, UnknownDeclarationError>
+export function obligations(
   entries: ReadonlyArray<DefinitionEntry>,
   options?: ObligationsOptions,
 ): Effect.Effect<
   ObligationsReport,
   DuplicateDeclarationError | UnknownDeclarationError | Artifact.EncodeError
-> => makeIndex(entries).pipe(Effect.flatMap(index => index.obligations(options)))
+>
+export function obligations(
+  indexOrEntries: SemanticIndexService | ReadonlyArray<DefinitionEntry>,
+  options?: ObligationsOptions,
+): Effect.Effect<
+  ObligationsReport,
+  DuplicateDeclarationError | UnknownDeclarationError | Artifact.EncodeError
+>
+export function obligations(
+  indexOrEntries: SemanticIndexService | ReadonlyArray<DefinitionEntry>,
+  options?: ObligationsOptions,
+): Effect.Effect<
+  ObligationsReport,
+  DuplicateDeclarationError | UnknownDeclarationError | Artifact.EncodeError
+> {
+  if (isSemanticIndex(indexOrEntries)) {
+    return indexOrEntries.obligations(options)
+  }
+  return makeIndex(indexOrEntries).pipe(Effect.flatMap(index => index.obligations(options)))
+}

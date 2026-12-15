@@ -169,6 +169,11 @@ const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
 }
 
 const extractEmitEntry = (schema: Schema.Top): EmitSchemaEntry => {
+  if (!Schema.isSchema(schema)) {
+    throw new Error(
+      '[metakit/transition] Transition.contract.emits(...) expects an Effect Schema (e.g., Schema.TaggedStruct(...) or Schema.Union(...))',
+    )
+  }
   frozen(schema)
   declineUnwalkable('emit', schema)
   const ast = unwrapSuspend(schema.ast)

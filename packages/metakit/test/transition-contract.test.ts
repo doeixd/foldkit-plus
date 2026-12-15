@@ -107,6 +107,17 @@ describe('Transition.contract: value core & definition-time validation', () => {
     const DupWithdrawn = Schema.TaggedStruct('Withdrawn', { other: Schema.Int })
     expect(() => c.emits(Withdrawn, DupWithdrawn)).toThrow(/duplicate emit tag "Withdrawn"/)
 
+    // Plain record / non-Schema values rejected clearly before SchemaAST traversal
+    expect(() => c.emits({ ItemAdded: Schema.Struct({ amount: Schema.Int }) } as never)).toThrow(
+      /\[metakit\/transition\] Transition\.contract\.emits\(\.\.\.\) expects an Effect Schema/,
+    )
+    expect(() => c.emits(null as never)).toThrow(
+      /\[metakit\/transition\] Transition\.contract\.emits\(\.\.\.\) expects an Effect Schema/,
+    )
+    expect(() => c.emits(undefined as never)).toThrow(
+      /\[metakit\/transition\] Transition\.contract\.emits\(\.\.\.\) expects an Effect Schema/,
+    )
+
     // Non-struct, missing _tag, non-literal _tag, optional _tag
     expect(() => c.emits(Schema.String as never)).toThrow(/must be a struct/)
     expect(() => c.emits(Schema.Struct({ amount: Schema.Int }) as never)).toThrow(

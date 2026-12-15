@@ -240,10 +240,10 @@ export const InvoiceRefs = Kit.refs('dogfood.invoice', {
 })
 
 export const InvoiceDefinitions = [
-  Tooling.Definition.relation(InvoiceRefs.lines, InvoiceLines),
-  Tooling.Definition.policy(InvoiceRefs.linePolicy, LinePolicy),
-  Tooling.Definition.policy(InvoiceRefs.invoicePolicy, ComposedInvoicePolicy),
-  Tooling.Definition.expr(InvoiceRefs.isDraft, InvoiceQueries.isDraft),
-  Tooling.Definition.expr(InvoiceRefs.netCents, InvoiceQueries.netCents),
-  Tooling.Definition.machine(InvoiceRefs.machine, InvoiceMachine),
+  Tooling.Definition.relation(InvoiceRefs.lines),
+  Tooling.Definition.policy(InvoiceRefs.linePolicy),
+  Tooling.Definition.policy(InvoiceRefs.invoicePolicy),
+  Tooling.Definition.expr(InvoiceRefs.isDraft),
+  Tooling.Definition.expr(InvoiceRefs.netCents),
+  Tooling.Definition.machine(InvoiceRefs.machine),
 ] as const

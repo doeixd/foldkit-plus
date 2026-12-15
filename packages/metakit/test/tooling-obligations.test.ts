@@ -97,6 +97,26 @@ describe('Tooling.obligations & MK005 (W12 item 64 phase 5)', () => {
     if (Tooling.ClaimStatus.$is('Unknown')(unknownClaim!.status)) {
       expect(unknownClaim!.status.reason).toBe('not-yet-verified')
     }
+
+    // Tooling.obligations also accepts a pre-built SemanticIndexService directly
+    const obsFromIndex = await run(Tooling.obligations(index))
+    expect(obsFromIndex).toEqual(obs)
+    const filteredFromIndex = await run(Tooling.obligations(index, { ref: Defs.withdraw }))
+    expect(filteredFromIndex.counts.Unknown).toBe(1)
+    expect(filteredFromIndex.counts.Unimplemented).toBe(0)
+  })
+
+  it('rejects a definition value passed as options to Definition.* instead of silently dropping implements', () => {
+    const Defs = Kit.refs('Account', {
+      withdraw: withdrawContract,
+      withdrawImpl,
+    })
+    expect(() => Tooling.Definition.transition(Defs.withdrawImpl, withdrawImpl as never)).toThrow(
+      /unexpected option key.*Definition\.\* takes \(ref, options\?\)/,
+    )
+    expect(() => Tooling.Definition.transition(Defs.withdrawImpl, null as never)).toThrow(
+      /options must be a DefinitionOptions object/,
+    )
   })
 
   it('reports Trusted (Opaque) and Unsupported obligations alongside Unimplemented', async () => {

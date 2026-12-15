@@ -1,4 +1,5 @@
 const toolingFile = '../src/tooling.ts'
+const definitionsFile = '../src/toolingDefinitions.ts'
 const obligationsFile = '../src/toolingObligations.ts'
 const analysisFile = '../src/toolingAnalysis.ts'
 const manifestFile = '../src/toolingManifest.ts'
@@ -69,6 +70,29 @@ export default [
         file: analysisFile,
         find: '...contract.ensuresClauses.map((clause, i) => ({\n        label: `ensures:${i}`,\n        node: clause.node,\n      })),',
         replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Tooling.obligations accepts SemanticIndexService directly without failing',
+    edits: [
+      {
+        file: toolingFile,
+        find: 'if (isSemanticIndex(indexOrEntries)) {\n    return indexOrEntries.obligations(options)\n  }',
+        replace:
+          'if (false) {\n    return (indexOrEntries as SemanticIndexService).obligations(options)\n  }',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Definition.* rejects unexpected option keys (e.g. a definition passed as 2nd arg)',
+    edits: [
+      {
+        file: definitionsFile,
+        find: 'if (!ALLOWED_OPTION_KEYS.has(key)) {',
+        replace: 'if (false) {',
       },
     ],
     tests,

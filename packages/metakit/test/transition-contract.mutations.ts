@@ -60,6 +60,17 @@ export default [
     tests,
   },
   {
+    name: 'non-Schema argument to .emits(...) is refused with a clear error',
+    edits: [
+      {
+        file: contractFile,
+        find: 'if (!Schema.isSchema(schema)) {',
+        replace: 'if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'optional _tag on emit Schema is refused',
     edits: [
       {

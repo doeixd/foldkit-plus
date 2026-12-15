@@ -115,18 +115,38 @@ const requireRef = (ref: unknown, who: string): AnyRef => {
   return ref
 }
 
+const ALLOWED_OPTION_KEYS = new Set(['origin', 'description', 'implements', 'histories'])
+
+const validateOptions = (options: unknown, who: string): DefinitionOptions | undefined => {
+  if (options === undefined) return undefined
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+    throw new Error(
+      `[metakit/tooling] ${who}: options must be a DefinitionOptions object — Definition.* takes (ref, options?) because Kit.Ref already carries its definition`,
+    )
+  }
+  for (const key of Object.keys(options)) {
+    if (!ALLOWED_OPTION_KEYS.has(key)) {
+      throw new Error(
+        `[metakit/tooling] ${who}: unexpected option key "${key}" — Definition.* takes (ref, options?) because Kit.Ref already carries its definition`,
+      )
+    }
+  }
+  return options as DefinitionOptions
+}
+
 const base = (ref: unknown, options: DefinitionOptions | undefined, who: string): EntryBase => {
   const checked = requireRef(ref, who)
-  if (options?.implements !== undefined) {
-    requireRef(options.implements, `${who}({ implements })`)
+  const validOptions = validateOptions(options, who)
+  if (validOptions?.implements !== undefined) {
+    requireRef(validOptions.implements, `${who}({ implements })`)
   }
   return {
     id: checked.address,
     ref: checked,
-    origin: Option.fromUndefinedOr(options?.origin),
-    description: Option.fromUndefinedOr(options?.description),
-    implements: Option.fromUndefinedOr(options?.implements),
-    histories: options?.histories ?? [],
+    origin: Option.fromUndefinedOr(validOptions?.origin),
+    description: Option.fromUndefinedOr(validOptions?.description),
+    implements: Option.fromUndefinedOr(validOptions?.implements),
+    histories: validOptions?.histories ?? [],
   }
 }
 

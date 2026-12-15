@@ -339,14 +339,15 @@ describe('W11 Build 4 — Contract-First Order Workflow, Journal & Migration', (
     const ctx = await Effect.runPromise(Tooling.context(idx, OrderRefs.OrderMachineV1))
     expect(ctx.kind).toBe('machine')
 
-    const obls = await Effect.runPromise(Tooling.obligations(OrderToolingEntries))
-    expect(obls.claims.length).toBeGreaterThanOrEqual(1)
-    expect(obls.counts.Unimplemented).toBeGreaterThanOrEqual(1)
+    const obls = await Effect.runPromise(Tooling.obligations(idx))
+    expect(obls.claims.length).toBeGreaterThanOrEqual(2)
+    expect(obls.counts.Unimplemented).toBe(1)
+    expect(obls.counts.Unknown).toBe(1)
 
     const verified = await Effect.runPromise(ToolingVerify.verify(idx, { timeoutMs: 5_000 }))
     expect(verified.counts.Proven).toBeGreaterThan(0)
     expect(verified.counts.Refuted).toBe(0)
-    expect(verified.counts.Unimplemented).toBeGreaterThanOrEqual(1)
+    expect(verified.counts.Unimplemented).toBe(1)
   })
 
   it('probes Journal lifecycle and Visible optimistic model', async () => {

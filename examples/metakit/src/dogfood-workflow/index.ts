@@ -559,12 +559,12 @@ export const OrderRefs = Kit.refs('dogfood.orderWorkflow', {
 })
 
 export const OrderToolingEntries = [
-  Tooling.Definition.transitionContract(OrderRefs.AddItemContract, AddItemContract),
-  Tooling.Definition.transitionContract(OrderRefs.RefundContract, RefundContract),
-  Tooling.Definition.transition(OrderRefs.AddItem, AddItem, {
+  Tooling.Definition.transitionContract(OrderRefs.AddItemContract),
+  Tooling.Definition.transitionContract(OrderRefs.RefundContract),
+  Tooling.Definition.transition(OrderRefs.AddItem, {
     implements: OrderRefs.AddItemContract,
   }),
-  Tooling.Definition.machine(OrderRefs.OrderMachineV1, OrderMachineV1),
-  Tooling.Definition.machine(OrderRefs.OrderMachineV2, OrderMachineV2),
-  Tooling.Definition.migration(OrderRefs.OrderV1ToV2, OrderV1ToV2),
+  Tooling.Definition.machine(OrderRefs.OrderMachineV1),
+  Tooling.Definition.machine(OrderRefs.OrderMachineV2),
+  Tooling.Definition.migration(OrderRefs.OrderV1ToV2),
 ] as const
