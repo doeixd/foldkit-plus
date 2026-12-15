@@ -140,7 +140,7 @@ describe('a front with a language’s own rewrite', () => {
     const { first, again, other } = await Effect.runPromise(
       Effect.provide(program, Artifact.EvidenceStore.layerMemory),
     )
-    expect(first).toEqual({
+    expect(first).toMatchObject({
       sql: { text: '("n" >= CAST(? AS INTEGER))', params: [6] },
       reused: false,
     })

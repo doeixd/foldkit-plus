@@ -4,7 +4,7 @@
  * `@doeixd/metakit/sql/stored`.
  */
 import { Match, Option, Result, Schema, SchemaAST } from 'effect'
-import { absenceOf, readSegments } from './build.js'
+import { absenceOf, normalizeRead, readSegments } from './build.js'
 import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
 import type { LowerUnsupportedError } from './passes/error.js'
@@ -395,7 +395,7 @@ const checkScalarBound = (
   if (value === null || value === undefined) {
     return unsupported(`${label}: null or undefined cannot be bound to non-null SQL slot (${kind})`)
   }
-  const normalized = typeof value === 'number' && Object.is(value, -0) ? 0 : value
+  const normalized = normalizeRead(value)
   const why = unheld(normalized)
   if (Option.isSome(why)) return unsupported(`${label}: ${why.value}`)
   switch (kind) {

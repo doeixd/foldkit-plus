@@ -118,7 +118,7 @@ export default [
     edits: [
       {
         file: slotsFile,
-        find: "  const normalized = typeof value === 'number' && Object.is(value, -0) ? 0 : value",
+        find: '  const normalized = normalizeRead(value)',
         replace: '  const normalized = value',
       },
     ],

@@ -182,7 +182,7 @@ const exprTemplateKey = <D extends SqlDialect>(
     const { rowPrefix, env, table, relations } = options ?? {}
     const effectiveRowPrefix = rowPrefix ?? defaultRowPrefix
     const envSlots =
-      env === undefined ? null : collectEnvSlotPaths(expr.node, effectiveRowPrefix.segments)
+      env !== undefined ? collectEnvSlotPaths(expr.node, effectiveRowPrefix.segments) : null
     const relationKeys = yield* Option.match(Option.fromUndefinedOr(relations), {
       onNone: () => Effect.succeed(null),
       onSome: list =>

@@ -1597,23 +1597,29 @@ describe('§5 kept evidence', () => {
       expect(reused(check)).toEqual([false, true])
     })
 
-    it('the dialect, the table, the input and the options are in the key: a changed one is never served what was kept for another', async () => {
-      const wasReused = <E>(
-        effect: Effect.Effect<{ readonly reused: boolean }, E, Artifact.EvidenceStore>,
-      ) => Effect.map(effect, result => result.reused)
-      const results = await Effect.runPromise(
-        Effect.all([
-          wasReused(SqlStored.toUpdate('accounts', deposit, { amount: 1 }, { dialect: 'sqlite' })),
-          wasReused(
+    it('the dialect, the table and static options are in the key, while different inputs share one template key and bind different params', async () => {
+      const [sqliteOne, pgOne, otherTable, sqliteTwo, envEmpty, envOther, whereWithTable] =
+        await Effect.runPromise(
+          Effect.all([
+            SqlStored.toUpdate('accounts', deposit, { amount: 1 }, { dialect: 'sqlite' }),
             SqlStored.toUpdate('accounts', deposit, { amount: 1 }, { dialect: 'postgres' }),
-          ),
-          wasReused(SqlStored.toUpdate('other', deposit, { amount: 1 }, { dialect: 'sqlite' })),
-          wasReused(SqlStored.toUpdate('accounts', deposit, { amount: 2 }, { dialect: 'sqlite' })),
-          wasReused(SqlStored.toWhere(rich(1), { env: {} })),
-          wasReused(SqlStored.toWhere(rich(1), { env: { a: 1 } })),
-        ]).pipe(Effect.provide(Artifact.EvidenceStore.layerMemory)),
-      )
-      expect(results).toEqual([false, false, false, false, false, false])
+            SqlStored.toUpdate('other', deposit, { amount: 1 }, { dialect: 'sqlite' }),
+            SqlStored.toUpdate('accounts', deposit, { amount: 2 }, { dialect: 'sqlite' }),
+            SqlStored.toWhere(rich(1), { env: {} }),
+            SqlStored.toWhere(rich(1), { env: { a: 1 } }),
+            SqlStored.toWhere(rich(1), { env: {}, table: 'accounts' }),
+          ]).pipe(Effect.provide(Artifact.EvidenceStore.layerMemory)),
+        )
+      expect(
+        reused([sqliteOne, pgOne, otherTable, sqliteTwo, envEmpty, envOther, whereWithTable]),
+      ).toEqual([false, false, false, true, false, true, false])
+      expect(sqliteTwo.key).toBe(sqliteOne.key)
+      expect(sqliteTwo.sql.text).toBe(sqliteOne.sql.text)
+      expect(sqliteTwo.sql.params).not.toEqual(sqliteOne.sql.params)
+      expect(sqliteOne.sql.params).toContain(1)
+      expect(sqliteTwo.sql.params).toContain(2)
+      expect(envOther.key).toBe(envEmpty.key)
+      expect(whereWithTable.key).not.toBe(envEmpty.key)
     })
 
     it('a SQL refusal is worked out again on every run, not kept', async () => {

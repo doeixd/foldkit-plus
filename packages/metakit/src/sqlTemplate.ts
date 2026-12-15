@@ -66,14 +66,6 @@ export {
   type SqlTemplate,
 } from './sqlTemplateSlots.js'
 
-const normalizeZero = (value: unknown): unknown => {
-  if (typeof value === 'number') return Object.is(value, -0) ? 0 : value
-  if (Array.isArray(value)) {
-    return value.map(item => (typeof item === 'number' && Object.is(item, -0) ? 0 : item))
-  }
-  return value
-}
-
 const templateRenderer = <D extends SqlDialect>(options: {
   readonly dialect: D
   readonly column: ColumnName
@@ -104,8 +96,7 @@ const templateRenderer = <D extends SqlDialect>(options: {
           Result.succeed(renderSlotPlaceholder(value.slot.kind, cast, dialect, slots.length)),
         )
       }
-      const normalized = normalizeZero(value)
-      slots.push({ _tag: 'Literal', value: asParam(bound(normalized, dialect)) })
+      slots.push({ _tag: 'Literal', value: asParam(bound(value, dialect)) })
       if (slots.length > limit) {
         return Option.some(
           unsupported(
@@ -113,8 +104,8 @@ const templateRenderer = <D extends SqlDialect>(options: {
           ),
         )
       }
-      if (listParameter(normalized, dialect)) return Option.some(Result.succeed('json(?)'))
-      const [before, after] = parameterCast(normalized, cast, dialect)
+      if (listParameter(value, dialect)) return Option.some(Result.succeed('json(?)'))
+      const [before, after] = parameterCast(value, cast, dialect)
       const placeholder = dialect === 'postgres' ? `$${slots.length}` : '?'
       return Option.some(Result.succeed(`${before}${placeholder}${after}`))
     },

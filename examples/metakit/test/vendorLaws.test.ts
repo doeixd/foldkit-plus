@@ -48,9 +48,12 @@ describe('a commutative claim and an implementation that does not keep it', () =
     )
   })
 
-  it('issues evidence for the honest implementation and none for the other', () => {
-    expect(evidenceOf(honest).length).toBeGreaterThan(0)
-    expect(evidenceOf(weighted)).toEqual([])
+  it('issues commutative and associative evidence for the honest implementation and none for the other', () => {
+    const claims = (table: typeof honest) =>
+      new Set(evidenceOf(table).flatMap(ev => [...ev.claims]))
+    expect(claims(honest)).toEqual(new Set(['commutative', 'associative', 'total']))
+    expect(claims(weighted).has('commutative')).toBe(false)
+    expect(claims(weighted).has('associative')).toBe(false)
   })
 
   it('applies the law with evidence for the bound implementation: the pair commutes', () => {

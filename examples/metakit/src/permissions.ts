@@ -17,6 +17,7 @@ export const flagsOr = Operation.define({
     commutative: true,
     associative: true,
     idempotent: true,
+    total: true,
     identity: { value: 0, side: 'both' },
     absorbing: { value: 0x7fff_ffff, result: 0x7fff_ffff, side: 'both' },
   },
@@ -30,6 +31,7 @@ export const flagsXor = Operation.define({
   claims: {
     commutative: true,
     associative: true,
+    total: true,
     identity: { value: 0, side: 'both' },
     invertible: { inverse: 'self' },
   },

@@ -58,7 +58,7 @@ export const merge = Operation.define({
   id: 'quota.merge',
   args: [Units, Units],
   returns: Units,
-  claims: { commutative: true, associative: true },
+  claims: { commutative: true, associative: true, total: true },
 })
 
 /** The child that folds a reading into a meter through `merge`. */

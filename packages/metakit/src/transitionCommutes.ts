@@ -37,6 +37,7 @@ import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
 import * as Node from './node.js'
 import type { ReaderOptions } from './expr.js'
+import { cannotRefuse } from './ops/kind.js'
 import { readsOfNode } from './ops/reads.js'
 import { checksBeyondKind } from './passes/shapeSchema.js'
 import * as Path from './path.js'
@@ -147,18 +148,44 @@ const sameSchema = (a: SchemaAST.AST, b: SchemaAST.AST): boolean => {
   return Option.isSome(innerX) && Option.isSome(innerY) && sameSchema(innerX.value, innerY.value)
 }
 
+interface BoundElement {
+  readonly binder: Node.Binder
+  readonly ast: SchemaAST.AST
+}
+
+const walkFields = (
+  root: SchemaAST.AST,
+  fields: ReadonlyArray<string>,
+): Option.Option<SchemaAST.AST> => {
+  let ast = root
+  for (const field of fields) {
+    const node = SchemaAST.toType(ast)
+    const property = SchemaAST.isObjects(node)
+      ? node.propertySignatures.find(each => each.name === field)
+      : undefined
+    if (property === undefined || absenceOf(property.type).forms.omitted) return Option.none()
+    ast = property.type
+  }
+  return Option.some(ast)
+}
+
 /**
- * The Schema of the field a path of the transition's own state, input or
- * supplied values reads, where each step to it is a field always there (no
- * `Option`, optional key or list on the way, so the read is never null).
- * The value there was checked against it: the input and supplied values on
- * entry, the state by the step before.
+ * The Schema of the field a path of the transition's own state, input,
+ * supplied values, or a bound list element reads, where each step to it is a
+ * field always there (no `Option`, optional key or list on the way, so the
+ * read is never null). The value there was checked against it: the input and
+ * supplied values on entry, the state by the step before.
  */
 const fieldSchemaOf = (
   transition: AnyTransition,
   path: Node.PathNode,
+  element: Option.Option<BoundElement> = Option.none(),
 ): Option.Option<SchemaAST.AST> => {
-  if (path.bound !== undefined) return Option.none()
+  if (path.bound !== undefined) {
+    return Option.flatMap(element, bound =>
+      bound.binder === path.bound ? walkFields(bound.ast, path.segments) : Option.none(),
+    )
+  }
   const [slice, ...fields] = path.segments
   const schema =
     slice === 'state'
@@ -168,43 +195,84 @@ const fieldSchemaOf = (
         : slice === 'supplied'
           ? transition.suppliedSchema
           : Option.none()
-  return Option.flatMap(schema, ({ ast: root }) => {
-    let ast = root
-    for (const field of fields) {
-      const node = SchemaAST.toType(ast)
-      const property = SchemaAST.isObjects(node)
-        ? node.propertySignatures.find(each => each.name === field)
-        : undefined
-      if (property === undefined || absenceOf(property.type).forms.omitted) return Option.none()
-      ast = property.type
-    }
-    return Option.some(ast)
-  })
+  return Option.flatMap(schema, ({ ast: root }) => walkFields(root, fields))
 }
 
+const cannotBeNull = (
+  transition: AnyTransition,
+  node: Node.Node,
+  element: Option.Option<BoundElement>,
+): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => value !== null && value !== undefined,
+    Path: path =>
+      Option.exists(fieldSchemaOf(transition, path, element), own => !absenceOf(own).mayBeAbsent),
+    Call: ({ op, args }) =>
+      !Node.isForeign(op) &&
+      (op.id === 'null.isNull' ||
+        ((op.id === 'bool.not' || op.id === 'bool.and' || op.id === 'bool.or') &&
+          args.every(arg => cannotBeNull(transition, arg, element)))),
+    If: ({ then, otherwise }) =>
+      cannotBeNull(transition, then, element) && cannotBeNull(transition, otherwise, element),
+    Match: () => false,
+    Opaque: () => false,
+    Rows: () => false,
+  })
+
 const valuePasses =
-  (transition: AnyTransition, value: Node.Node) =>
+  (
+    transition: AnyTransition,
+    value: Node.Node,
+    element: Option.Option<BoundElement> = Option.none(),
+  ) =>
   (ast: SchemaAST.AST): boolean =>
     Node.$match(value, {
-      Path: path => Option.exists(fieldSchemaOf(transition, path), own => sameSchema(own, ast)),
+      Path: path =>
+        Option.exists(fieldSchemaOf(transition, path, element), own => sameSchema(own, ast)),
       Lit: ({ value: literal }) =>
         (literal === null || ['string', 'number', 'boolean'].includes(typeof literal)) &&
         Schema.is(Schema.make(ast))(literal),
-      Call: () => false,
+      Call: ({ op }) => {
+        if (Node.isForeign(op) || op.returns !== 'boolean' || !cannotRefuse(value)) return false
+        const is = Schema.is(Schema.make(ast))
+        return is(true) && is(false) && (cannotBeNull(transition, value, element) || is(null))
+      },
       If: () => false,
       Match: () => false,
       Opaque: () => false,
       Rows: () => false,
     })
 
+const elementAstOf = (
+  transition: AnyTransition,
+  target: ReadonlyArray<string>,
+): Option.Option<SchemaAST.AST> =>
+  Option.flatMap(transition.stateSchema, ({ ast: root }) => {
+    let current = root
+    for (const segment of [...target, Path.EVERY]) {
+      const next = childOf(unwrapped(current), segment)
+      if (Option.isNone(next)) return Option.none()
+      current = next.value
+    }
+    return Option.some(current)
+  })
+
 const placesOf = (transition: AnyTransition, write: AnyWrite): ReadonlyArray<Place> => {
   const whole = (passes: Place['passes']): ReadonlyArray<Place> => [{ at: write.target, passes }]
   const unchecked = () => whole(() => false)
-  const fields = ({ set }: { readonly set: ReadonlyArray<readonly [string, Node.Node]> }) =>
-    set.map(([field, value]) => ({
+  const fields = ({
+    set,
+    binder,
+  }: {
+    readonly set: ReadonlyArray<readonly [string, Node.Node]>
+    readonly binder: Node.Binder
+  }) => {
+    const element = Option.map(elementAstOf(transition, write.target), ast => ({ binder, ast }))
+    return set.map(([field, value]) => ({
       at: [...write.target, Path.EVERY, field],
-      passes: valuePasses(transition, value),
+      passes: valuePasses(transition, value, element),
     }))
+  }
   return Way.$match(write.way, {
     set: () => whole(valuePasses(transition, write.value.node)),
     combine: ({ op }) =>
