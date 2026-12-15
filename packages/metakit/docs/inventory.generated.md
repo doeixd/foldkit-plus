@@ -2334,6 +2334,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ObligationReport` | interface |
 | `OpenObligation` | interface |
 | `OrderCoverage` | type |
+| `PairCheck` | const, type |
 | `PairCoverage` | interface |
 | `PhaseCoverage` | interface |
 | `ProofReportInput` | interface |
@@ -2462,7 +2463,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `layer` | const |
 | `makeIndex` | const |
 | `manifest` | const |
-| `obligations` | const |
+| `obligations` | function |
 | `safeJsonStringify` | const |
 | `sanitizeForJson` | const |
 | `semanticDiff` | const |
