@@ -20,8 +20,8 @@ export default [
     edits: [
       {
         file: base,
-        find: 'value === undefined ? null : value === 0 ? 0 : value',
-        replace: 'value === undefined ? null : value',
+        find: 'value === undefined ? null : value === 0 ? 0 : isSet(value) ? canonicalSet(value) : value',
+        replace: 'value === undefined ? null : isSet(value) ? canonicalSet(value) : value',
       },
     ],
     tests,

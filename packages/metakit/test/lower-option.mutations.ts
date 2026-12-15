@@ -18,7 +18,7 @@ export default [
     edits: [
       {
         file: check,
-        find: "            J.binary('in', J.value('value'), value),\n",
+        find: "            hasOwn('value'),\n",
         replace: '',
       },
     ],
@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: check,
-        find: '        J.not(isArray(value)),\n        either([',
-        replace: '        either([',
+        find: "        J.not(isArray(value)),\n        hasOwn('_tag'),\n        either([",
+        replace: "        hasOwn('_tag'),\n        either([",
       },
     ],
     tests,

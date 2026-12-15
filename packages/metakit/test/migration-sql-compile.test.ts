@@ -356,7 +356,10 @@ describe('Compile.migration agrees with Migration.run', () => {
 
     // Invalid from
     const badFrom = compiled({ id: 'a4', amount: -1, note: null }, { defaultCurrency: 'USD' })
-    expect(badFrom).toEqual({ ok: false, why: { _tag: 'Input' } })
+    expect(badFrom).toEqual({
+      ok: false,
+      why: { _tag: 'State', at: [{ _tag: 'Field', name: 'amount' }] },
+    })
 
     // Invalid supplied
     const badSup = compiled(
