@@ -115,7 +115,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 103,567, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 105,750, plus 1%.
   // 2026-12-14: check identity rebuild (`schemaRebuild`, #770), least failing place (#769), and two-ended `Relation.define` (W12 item 62); measured 116,036, plus 2%.
-  '.': 118_400,
+  // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `keyedRegion`, `footprintWrites`/`footprintApart`, row 258) and W12 item 54 (`metakit/machine@4`, `targetIdentity`, row 257); measured 119,489, plus 3%.
+  '.': 123_100,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -191,7 +192,8 @@ const ceilings: Record<string, number> = {
   // `passes/shapeKind`'s fit questions; `1edb7c8e0`), and `Artifact.pairKeys`, which `Pairs.declare` and `settle` no longer compute.
   // 82,423 on 2026-12-13, plus 2%: the registry keeps each instantiation of a generic operation by its signature (row 237).
   // 2026-12-14: memoized DAG decode and resource bounds (W12 item 38g, `c2c7d1f44`) and EvidenceStore relation assumptions (W12 item 62 part i, `e1485e02a`); measured 90,935, plus 2%.
-  './artifact': 92_800,
+  // 2026-12-14: W12 item 54 (`metakit/machine@4` arm visibility, `targetIdentity`, `KeptOutput`/`resolveKept`, hardened `layerFileSystem`, row 257); measured 96,275, plus 3%.
+  './artifact': 99_200,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -252,9 +254,11 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 99,051, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 101,189, plus 1%.
   // 2026-12-14: check identity rebuild (`schemaRebuild`, #770) and least failing place (#769); measured 110,842, plus 2%.
-  './machine': 113_100,
+  // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `keyedRegion`, `footprintWrites`/`footprintApart`, row 258); measured 114,086, plus 3%.
+  './machine': 117_600,
   // 2026-12-14: initial ceiling for `@doeixd/metakit/history` (W12 item 63, row 253); measured 113,171, plus 2%.
-  './history': 115_500,
+  // 2026-12-14: W12 item 16 (`History.generated` and `witnessTrace`, row 256); measured 126,890, plus 3%.
+  './history': 130_700,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -303,7 +307,8 @@ const ceilings: Record<string, number> = {
   // parts and shifts, and `Change.shift`'s evaluator; a page importing only `follow` keeps none of them.
   // 42,685 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 43,825, plus 2%.
-  './change': 44_800,
+  // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `footprintApart`, `FactSource.withSlice`, `Plan.KeepWhile<A>`, `Change.next` own-property verification, row 258); measured 57,817, plus 3%.
+  './change': 59_600,
   // 32,040 bytes measured on 2026-12-05, plus 3%: a key's admission, equality and order (`ops/traits`)
   // and its codec over Effect's `toCodecJson` and `toCodecStringTree` (W12 item 55).
   // 34,651 on 2026-12-06: W12 item 56 `Key.by` and its structured pin, term, observe and
@@ -324,7 +329,8 @@ const ceilings: Record<string, number> = {
   // 40,109 on 2026-12-07, plus 3%: footprint4 (`258ccbb3a`, `3c71b3033`) and expr3 (`3e6ebbf07`, `76a8ee9bb`).
   // 41,642 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 42,890, plus 2%.
-  './graph': 43_800,
+  // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `keyedRegion`, `footprintWrites`/`footprintApart`, `FactSource.withSlice`, row 258); measured 52,245, plus 3%.
+  './graph': 53_900,
   // 3,365 bytes measured on 2026-11-29. Effect 4.2: 3,226.
   './graph/match': 3400,
   // 32,048 bytes measured on 2026-11-29.
@@ -424,7 +430,8 @@ const ceilings: Record<string, number> = {
   // hashes (the Schema interface, the artifact table) and `EvidenceStore`'s layers made 85,301.
   // 72,816 on 2026-12-12, plus 3%: the step's whole check of the state it leaves.
   // 2026-12-14: actionable `Pairs.commutes` and idempotent walk reasons (#726, `990d30add`); measured 76,779, plus 2%.
-  './pairs': 78_400,
+  // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order` footprint walk, row 258); measured 79,719, plus 3%.
+  './pairs': 82_200,
   // 28,539 bytes measured on 2026-11-29.
   // 29,921 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // Effect 4.2: 30,939.
@@ -433,7 +440,8 @@ const ceilings: Record<string, number> = {
   // 37,027 on 2026-12-07, plus 3%: footprint4 (`258ccbb3a`, `3c71b3033`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
   // 39,503 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 40,129, plus 1%.
-  './temporal': 40550,
+  // 2026-12-14: W12 item 16 (`Temporal.narrow`/`explore`/`reach`/`generate`/`shrink`/`diagnose` over `History`, row 256); measured 136,952, plus 3%.
+  './temporal': 141_100,
   // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 43,893 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 46,745 on 2026-12-01 after 1405e6853 and 231b9eedf (W4 C4, C5): the contract hashes, the manifest and its diff.
@@ -485,7 +493,8 @@ const ceilings: Record<string, number> = {
   // 99,407 on 2026-12-12, plus 3%: the step's whole check of the state it leaves, and the SQL screen.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 102,436, plus 1%.
   // 2026-12-14: as `./sql` plus EvidenceStore relation assumptions (`e1485e02a`); measured 110,009, plus 2%.
-  './sql/stored': 112_300,
+  // 2026-12-14: W12 item 54 (`KeptOutput`/`resolveKept`, `targetIdentity`, hardened `layerFileSystem`, row 257); measured 114,910, plus 3%.
+  './sql/stored': 118_400,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -511,7 +520,8 @@ const ceilings: Record<string, number> = {
   // its positions (`prove/lowerLists`, `prove/fits`; W12 item 35, row 228).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 122,935, plus 1%.
   // 2026-12-14: `Prove` Z3 lowering soundness fixes (10H, `4aa81efdb`) and `Prove.whole`/`Prove.assume` (W12 item 62 part i, `e1485e02a`); measured 126,052, plus 2%.
-  './prove': 128_600,
+  // 2026-12-14: W12 item 54 (`prove/*` `facts`/`front` evidence keys, `targetIdentity`, `metakit/machine@4`, row 257); measured 132,557, plus 3%.
+  './prove': 136_600,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -552,7 +562,8 @@ const ceilings: Record<string, number> = {
   // 59,100 on 2026-12-11, plus 2%: base exports `valueOf`, `readHeld`, `isPlainObject`, `ARRAY_INDEX`, `pathReadOf`, `emitFieldsProblem`, `writeTargetsProblem` (`66ac8b48d`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 60,558, plus 1%.
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 61,468, plus 2%.
-  './build': 62_700,
+  // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order` and `keyedRegion`, row 258); measured 63,640, plus 3%.
+  './build': 65_600,
   // 14,965 bytes measured on 2026-11-29.
   // 15,523 on 2026-12-01, after 697c7dff3 gives a path the Schema of a field every member of a union declares (#712).
   // 16,790 on 2026-12-02: W12 items 25/27/28/29/32/35 (`absence`, `unionDiscriminant`, #724) and #729/#730.
@@ -612,7 +623,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 71,477, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 72,763, plus 1%.
   // 2026-12-14: check identity rebuild (`schemaRebuild`, #770) and least failing place (#769); measured 83,224, plus 2%.
-  './transition': 84_900,
+  // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `keyedRegion`, `footprintWrites`/`footprintApart` in `Transition.footprint`, row 258); measured 86,680, plus 3%.
+  './transition': 89_300,
   // 6,654 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 7,181 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 7,403, plus 2%.
@@ -709,6 +721,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14, row 247: a compiled step copies the state it is given first (`copied`) and the lowered check opens an Option only where a check declares one (`loweredPlaces`); measured 48,147, plus 1%.
   // 2026-12-14: least failing place (`compileLowerWriteChecks`, #769); measured 48,735, plus 2%.
   './compile': 49_800,
+  // 2026-12-14: initial ceiling for `@doeixd/metakit/compile/stored` (W12 item 54, row 257: kept-output lowering store over `EvidenceStore` and `targetIdentity`); measured 77,137, plus 3%.
+  './compile/stored': 79_500,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
@@ -2107,6 +2121,8 @@ const subpathAliases = (): Record<string, string> =>
   Object.fromEntries(
     Object.entries(manifest.exports)
       .filter(([subpath]) => subpath !== '.')
+      // Longest subpath first so Vite's prefix alias match picks `./compile/stored` before `./compile`.
+      .sort(([a], [b]) => b.length - a.length)
       .map(([subpath, { import: file }]) => [
         `@doeixd/metakit/${subpath.slice(2)}`,
         join(dirname(index), file.replace('./dist/', '')),
