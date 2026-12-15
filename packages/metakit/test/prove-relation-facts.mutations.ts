@@ -121,14 +121,8 @@ export default [
     edits: [
       {
         file: '../src/prove/evidence.ts',
-        find: `      const evidence = Option.map(
-        Option.fromNullOr(kept.value.proved),
-        ({ tier, solver, assumptions }) => Verdict.Proved(tier, solver, assumptions),
-      )`,
-        replace: `      const evidence = Option.map(
-        Option.fromNullOr(kept.value.proved),
-        ({ tier, solver }) => Verdict.Proved(tier, solver),
-      )`,
+        find: '          ...Verdict.Proved(tier, solver, assumptions),\n          ...(vacuous === undefined ? {} : { vacuous }),',
+        replace: '          ...Verdict.Proved(tier, solver),\n          ...(vacuous === undefined ? {} : { vacuous }),',
       },
     ],
     tests,
