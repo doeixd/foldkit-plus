@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: '../src/fnGuardPlan.ts',
-        find: '        if (!optional && plan.nullable) {',
-        replace: '        if (false && !optional && plan.nullable) {',
+        find: '        if (!optional && plan.admitsExplicitNull) {',
+        replace: '        if (false && !optional && plan.admitsExplicitNull) {',
       },
     ],
     tests: guard,
@@ -88,17 +88,6 @@ export default [
         find: '      if (head === undefined) {\n        const entries: Array<readonly [string, unknown]> = []',
         replace:
           '      if (head === undefined) return Option.none()\n      {\n        const entries: Array<readonly [string, unknown]> = []',
-      },
-    ],
-    tests: guard,
-  },
-  {
-    name: 'the guard requires a non-null optional parameter',
-    edits: [
-      {
-        file: '../src/fnGuardedCall.ts',
-        find: '    if (!optional && !plan.nullable) {',
-        replace: '    if (!plan.nullable) {',
       },
     ],
     tests: guard,

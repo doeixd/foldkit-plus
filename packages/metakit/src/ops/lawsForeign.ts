@@ -62,13 +62,10 @@ interface EvidenceRecord {
 
 const EVIDENCE_TOKEN: unique symbol = Symbol('metakit/ForeignRewriteEvidence')
 
-/** Where an instance keeps its record; only an instance this copy's constructor made has it. */
-const EVIDENCE_RECORD: unique symbol = Symbol('metakit/ForeignRewriteEvidence.record')
+const evidenceRecords = new WeakMap<ForeignRewriteEvidence, EvidenceRecord>() // state: unforgeable record table keyed by genuine ForeignRewriteEvidence instances; dies with each instance.
 
 const inspectEvidence = (value: unknown): EvidenceRecord | undefined =>
-  value instanceof ForeignRewriteEvidence && Object.hasOwn(value, EVIDENCE_RECORD)
-    ? (Reflect.get(value, EVIDENCE_RECORD) as EvidenceRecord)
-    : undefined
+  value instanceof ForeignRewriteEvidence ? evidenceRecords.get(value) : undefined
 
 /**
  * Opaque evidence authorizing algebraic rewrites for a specific foreign
@@ -95,12 +92,12 @@ export class ForeignRewriteEvidence {
         '[metakit] ForeignRewriteEvidence cannot be constructed directly; obtain evidence from attestClaims or Conformance.checkOperation.',
       )
     }
-    Object.defineProperty(this, EVIDENCE_RECORD, { value: record })
     this.descriptor = record.descriptor
     this.implementation = record.implementation
     this.claims = claims
     this.assurance = record.assurance
     Object.freeze(this)
+    evidenceRecords.set(this, record)
   }
 }
 

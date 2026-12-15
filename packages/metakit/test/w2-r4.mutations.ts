@@ -30,8 +30,8 @@ export default [
     edits: [
       {
         file: '../src/fnGuardedCall.ts',
-        find: '      if (optional) {\n        omittedParams.add(name)',
-        replace: '      if (false && optional) {\n        omittedParams.add(name)',
+        find: '      if (encodedOptional) {',
+        replace: '      if (false && encodedOptional) {',
       },
     ],
     tests: guardTests,
@@ -86,9 +86,8 @@ export default [
     edits: [
       {
         file: '../src/operationDerived.ts',
-        find: "        if (derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(guardedBody)) {",
-        replace:
-          "        if (false && derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(guardedBody)) {",
+        find: '        if (!isGuaranteedAdmitted(guardedBody)) {',
+        replace: '        if (false && !isGuaranteedAdmitted(guardedBody)) {',
       },
     ],
     tests: expansionTests,

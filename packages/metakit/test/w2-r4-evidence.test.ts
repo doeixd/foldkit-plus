@@ -73,4 +73,49 @@ describe('W2 r4 finding F: ForeignRewriteEvidence cannot be forged via Reflect.c
       Node.$is('Path')(Expr.residualize(call, {}, { foreign: table, rewritePolicy: policy }).node),
     ).toBe(true)
   })
+
+  it('cannot be forged via Object.getOwnPropertySymbols and Object.create', () => {
+    const good = Operation.define({
+      id: 'w2.good-for-symbol-probe',
+      version: 1,
+      args: [Small, Small],
+      returns: Small,
+      nulls: 'strict',
+      claims: { identity: { value: 0, side: 'both' } },
+    })
+    const bad = Operation.define({
+      id: 'w2.bad-for-symbol-probe',
+      version: 1,
+      args: [Small, Small],
+      returns: Small,
+      nulls: 'strict',
+      claims: { identity: { value: 0, side: 'both' }, total: true },
+    })
+    const goodTable = Operation.implementations(
+      'good',
+      Operation.implement(good, (a, b) => Math.min(100, a + b)),
+    )
+    const badTable = Operation.implementations(
+      'bad',
+      Operation.implement(bad, () => 42),
+    )
+
+    const genuine = Conformance.checkOperation(good, goodTable).evidence[0]!
+    expect(Object.getOwnPropertySymbols(genuine)).toEqual([])
+
+    const forged = Object.create(Object.getPrototypeOf(genuine)) as Laws.ForeignRewriteEvidence
+    Object.assign(forged, {
+      descriptor: bad.descriptor,
+      implementation: badTable['w2.bad-for-symbol-probe@1']!,
+      claims: new Set(['identity', 'total']),
+      assurance: 'builtin',
+    })
+    const policy = Expr.RewritePolicy.verified([forged], { minAssurance: 'builtin' })
+    expect(Expr.RewritePolicy.applies(policy, bad.descriptor, 'identity', badTable)).toBe(false)
+    expect(
+      Node.$is('Call')(
+        Expr.residualize(bad($.x, 0), {}, { foreign: badTable, rewritePolicy: policy }).node,
+      ),
+    ).toBe(true)
+  })
 })

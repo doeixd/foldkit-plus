@@ -11,6 +11,7 @@ import { inOp, isOp } from './ops/eq.js'
 import { present as presentAst } from './schemaAdmits.js'
 import { isNullOp } from './ops/optOps.js'
 import { lteOp } from './ops/ord.js'
+import { getOp } from './ops/recGet.js'
 import { startsWithOp } from './ops/str.js'
 import { isKeyedCheckId, optionInner, readerAst } from './path.js'
 
@@ -72,8 +73,7 @@ type Conditions = (
 ) => ReadonlyArray<Node.Node>
 
 interface GuardPlan {
-  readonly nullable: boolean
-  /** True only when the Schema itself admits `null` (not merely `undefined` or an omitted optional key). */
+  /** True only when the Schema itself admits `null` (not merely `undefined`, `void`, `Option`, or an omitted optional key). */
   readonly admitsExplicitNull: boolean
   readonly conditions: Conditions
 }
@@ -102,15 +102,8 @@ const unsupported =
 const compare = (op: typeof isOp | typeof inOp, target: Node.Node, value: unknown): Node.Node =>
   Node.Call({ op, args: [target, Node.Lit({ value })] })
 
-const nullOnly = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast) || SchemaAST.isVoid(ast)
-
-const admitsNull = (ast: SchemaAST.AST): boolean =>
-  nullOnly(ast) ||
-  SchemaAST.isAny(ast) ||
-  SchemaAST.isUnknown(ast) ||
-  Option.isSome(optionInner(ast)) ||
-  (SchemaAST.isUnion(ast) && ast.types.some(admitsNull))
+const nullishMember = (ast: SchemaAST.AST): boolean =>
+  SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast)
 
 const admitsExplicitNull = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isNull(ast) ||
@@ -137,7 +130,11 @@ const astFitsType = (ast: SchemaAST.AST, kind: ValueType): boolean => {
         m => SchemaAST.isBoolean(m) || (SchemaAST.isLiteral(m) && typeof m.literal === 'boolean'),
       )
     case 'object':
-      return members.every(SchemaAST.isObjects)
+      return members.every(
+        m =>
+          SchemaAST.isObjects(m) &&
+          (m.propertySignatures.length > 0 || m.indexSignatures.length > 0),
+      )
   }
 }
 
@@ -223,13 +220,23 @@ const tagOf = (member: SchemaAST.AST): Option.Option<SchemaAST.LiteralValue> => 
     : Option.none()
 }
 
+const flatUnionMembers = (ast: SchemaAST.Union): ReadonlyArray<SchemaAST.AST> =>
+  ast.types.flatMap(member =>
+    SchemaAST.isUnion(member) && member.checks === undefined ? flatUnionMembers(member) : [member],
+  )
+
 const unionConditions = (ast: SchemaAST.Union): Conditions => {
-  const absent = ast.types.filter(nullOnly)
+  const explicitNull = admitsExplicitNull(ast)
+  const membersAll = flatUnionMembers(ast)
+  if (!explicitNull && membersAll.some(SchemaAST.isUndefined)) {
+    return unsupported('null for an undefined-only union')
+  }
+  const absent = explicitNull ? membersAll.filter(nullishMember) : []
   if (absent.some(member => member.checks !== undefined)) return unsupported('nullish union checks')
-  const present = ast.types.filter(member => !nullOnly(member))
+  const present = explicitNull ? membersAll.filter(member => !nullishMember(member)) : membersAll
   if (present.length === 0) return target => [Node.Call({ op: isNullOp, args: [target] })]
 
-  const nullable = present.length < ast.types.length
+  const nullable = absent.length > 0
   if (present.every(SchemaAST.isLiteral)) {
     if (!present.every(member => portableLiteral(member.literal))) {
       return unsupported('unrepresentable literal union')
@@ -263,7 +270,9 @@ const unionConditions = (ast: SchemaAST.Union): Conditions => {
   if (!values.every(portableLiteral)) return unsupported('unrepresentable union tag')
   const members = present.map(member => planAst(member, true))
   return (target, terms, at) => {
-    const tag = terms.project(selfAt(['_tag']), target)
+    const tag = nodeFitsType(target, 'object')
+      ? terms.project(selfAt(['_tag']), target)
+      : Node.Call({ op: getOp, args: [target, Node.Lit({ value: '_tag' })] })
     const conditions = [
       compare(inOp, tag, values),
       ...members.flatMap((member, index) => {
@@ -306,7 +315,7 @@ const shapeConditions = (
       }
       return fields.flatMap(({ name, plan, optional }) => {
         if (typeof name !== 'string') throw new UnstatedCheck('symbol key', at)
-        if (!optional && plan.nullable) {
+        if (!optional && plan.admitsExplicitNull) {
           throw new UnstatedCheck('presence of a required nullable field', [...at, name])
         }
         if (optional && !plan.admitsExplicitNull) {
@@ -329,7 +338,7 @@ const shapeConditions = (
         element => {
           const value = toNode(element)
           const rules = member.conditions(value, terms, [...at, '*'])
-          return wrap(conjoin(member.nullable ? rules : [isNotNullNode(value), ...rules]))
+          return wrap(conjoin(member.admitsExplicitNull ? rules : [isNotNullNode(value), ...rules]))
         },
         'Schema array guard',
         binder,
@@ -337,13 +346,8 @@ const shapeConditions = (
       return [rowsOver(everyFold, target, { binder, where })]
     }
   }
-  const inner = optionInner(ast)
-  if (Option.isSome(inner)) {
-    const member = planAst(inner.value)
-    return (target, terms, at) =>
-      member.conditions(target, terms, at).map(cond => allowNull(target, cond))
-  }
-  if (nullOnly(ast)) return target => [Node.Call({ op: isNullOp, args: [target] })]
+  if (Option.isSome(optionInner(ast))) return unsupported('Option shape')
+  if (SchemaAST.isNull(ast)) return target => [Node.Call({ op: isNullOp, args: [target] })]
   if (SchemaAST.isString(ast)) {
     return target =>
       nodeFitsType(target, 'string')
@@ -388,7 +392,6 @@ const planAst = (declared: SchemaAST.AST, taggedMember = false): GuardPlan => {
   const integer = exact.unread.some(isIntCheck)
   const shape = shapeConditions(ast, integer, taggedMember)
   return {
-    nullable: admitsNull(ast),
     admitsExplicitNull: admitsExplicitNull(ast),
     conditions: (target, terms, at) => {
       if (unread !== undefined) throw new UnstatedCheck(unread.describe, at, unread.id)

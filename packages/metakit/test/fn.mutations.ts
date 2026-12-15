@@ -85,8 +85,9 @@ export default [
     edits: [
       {
         file: '../src/fnGuardedCall.ts',
-        find: 'Unstated.SymbolicDecode({ param: name })',
-        replace: 'Unstated.ExplicitNull({ param: name })',
+        find: '    if (needsDecoding) {\n      throw new UnstatedGuard({ reason: Unstated.SymbolicDecode({ param: name }) })',
+        replace:
+          '    if (needsDecoding) {\n      throw new UnstatedGuard({ reason: Unstated.ExplicitNull({ param: name }) })',
       },
     ],
     tests: ['packages/metakit/test/fn-deferred.test.ts'],

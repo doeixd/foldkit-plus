@@ -41,19 +41,31 @@ export interface CallPlans {
 export interface ParamPlan {
   readonly name: string
   readonly decode: (input: unknown) => unknown
+  readonly decodeOmitted: (() => Readonly<Record<string, unknown>>) | undefined
   readonly needsDecoding: boolean
   readonly optional: boolean
+  readonly encodedOptional: boolean
   readonly plan: GuardPlan
 }
 
 export const callPlansOf = <P extends ParamSchemas, R>(parts: FnParts<P, R>): CallPlans => ({
-  paramPlans: Object.entries(parts.params).map(([name, schema]) => ({
-    name,
-    decode: Schema.decodeUnknownSync(schema),
-    needsDecoding: SchemaAST.toType(schema.ast) !== schema.ast,
-    optional: SchemaAST.isOptional(schema.ast),
-    plan: guardPlan(schema),
-  })),
+  paramPlans: Object.entries(parts.params).map(([name, schema]) => {
+    const needsDecoding = SchemaAST.toType(schema.ast) !== schema.ast
+    const encodedOptional = SchemaAST.isOptional(SchemaAST.toEncoded(schema.ast))
+    const decodeOmittedRecord =
+      encodedOptional && needsDecoding
+        ? Schema.decodeUnknownSync(Schema.Struct({ [name]: schema }))
+        : undefined
+    return {
+      name,
+      decode: Schema.decodeUnknownSync(schema),
+      decodeOmitted: decodeOmittedRecord === undefined ? undefined : () => decodeOmittedRecord({}),
+      needsDecoding,
+      optional: SchemaAST.isOptional(schema.ast),
+      encodedOptional,
+      plan: guardPlan(schema),
+    }
+  }),
   obligationPlans: parts.obligations.map(ob => Option.map(ob.schema, guardPlan)),
   returnPlan: Option.map(parts.returnSchema, guardPlan),
 })
@@ -125,12 +137,22 @@ export const buildCall = <P extends ParamSchemas, R>(
   const omittedParams = new Set<string>()
   const conditions: Array<GuardCondition> = []
   for (const parameter of paramPlans) {
-    const { name, needsDecoding, optional, plan } = parameter
+    const { name, decodeOmitted, needsDecoding, optional, encodedOptional, plan } = parameter
     const arg = argValues.has(name)
       ? prepare(toNode<never, unknown>(argValues.get(name)), parameter)
       : Option.none()
     if (Option.isNone(arg)) {
-      if (optional) {
+      if (encodedOptional) {
+        if (decodeOmitted !== undefined) {
+          if (integer === deferredInteger) {
+            throw new UnstatedGuard({ reason: Unstated.SymbolicDecode({ param: name }) })
+          }
+          const decoded = decodeOmitted()
+          if (Object.hasOwn(decoded, name)) {
+            argNodes.set(name, Node.Lit({ value: decoded[name] }))
+            continue
+          }
+        }
         omittedParams.add(name)
         argNodes.set(name, Node.Lit({ value: null }))
         continue
@@ -151,7 +173,7 @@ export const buildCall = <P extends ParamSchemas, R>(
     for (const cond of planConditions(plan, argNode, GuardSubject.Param({ name }), integer)) {
       conditions.push({ cond: optional ? allowNull(argNode, cond) : cond, contract })
     }
-    if (!optional && !plan.nullable) {
+    if (!plan.admitsExplicitNull) {
       conditions.push({ cond: isNotNullNode(argNode), contract })
     }
     if (conditions.length === before && !Node.$is('Path')(argNode) && !cannotRefuse(argNode)) {
@@ -190,7 +212,7 @@ export const buildCall = <P extends ParamSchemas, R>(
       for (const cond of planConditions(obPlan.value, obExpr, subject, integer)) {
         conditions.push({ cond: wrapWhen(cond), contract })
       }
-      if (!obPlan.value.nullable) {
+      if (!obPlan.value.admitsExplicitNull) {
         conditions.push({ cond: wrapWhen(isNotNullNode(obExpr)), contract })
       }
     }
@@ -211,7 +233,7 @@ export const buildCall = <P extends ParamSchemas, R>(
     for (const cond of planConditions(returnPlan.value, subBody, GuardSubject.Result(), integer)) {
       conditions.push({ cond, contract: 'fn: returns' })
     }
-    if (!returnPlan.value.nullable) {
+    if (!returnPlan.value.admitsExplicitNull) {
       conditions.push({ cond: isNotNullNode(subBody), contract: 'fn: returns' })
     }
   }

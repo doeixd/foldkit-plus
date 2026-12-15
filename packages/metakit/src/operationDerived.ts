@@ -7,7 +7,8 @@ import { orOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { cannotRefuse } from './ops/kind.js'
-import { isFiniteNumber, present } from './schemaAdmits.js'
+import { isPlainObject } from './plain.js'
+import { isFiniteNumber, isText, present } from './schemaAdmits.js'
 import { isNullOp } from './ops/optOps.js'
 import { readsOfNode } from './ops/reads.js'
 import type { Claims } from './operationClaims.js'
@@ -253,35 +254,92 @@ const anyNull = (args: ReadonlyArray<Node.Node>): Node.Node =>
     .map<Node.Node>(value => Node.Call({ op: isNullOp, args: [value] }))
     .reduce((left, right) => Node.Call({ op: orOp, args: [left, right] }))
 
-/** Whether `node` can never evaluate to a non-finite number (`Infinity`, `-Infinity`, `NaN`). */
-const isGuaranteedFinite = (node: Node.Node): boolean =>
+const isAdmittedValue = (value: unknown, seen: Set<object> = new Set()): boolean => {
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value === 'string') return !value.includes('\u0000')
+  if (value === null || value === undefined || typeof value !== 'object') return true
+  if (Node.isRefusal(value)) return false
+  if (seen.has(value)) return true
+  seen.add(value)
+  if (Option.isOption(value)) {
+    return Option.isSome(value) ? isAdmittedValue(value.value, seen) : true
+  }
+  if (Array.isArray(value)) return value.every(item => isAdmittedValue(item, seen))
+  if (value instanceof Set) {
+    for (const item of value) {
+      if (!isAdmittedValue(item, seen)) return false
+    }
+    return true
+  }
+  if (isPlainObject(value)) {
+    return Object.keys(value).every(key => isAdmittedValue(value[key], seen))
+  }
+  return !Node.holdsNul([value])
+}
+
+const isAdmittedAst = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  try {
+    return present(ast).every(
+      member =>
+        isFiniteNumber(member) ||
+        SchemaAST.isBoolean(member) ||
+        isText(member) ||
+        (SchemaAST.isLiteral(member) && isAdmittedValue(member.literal)) ||
+        (SchemaAST.isArrays(member) &&
+          member.elements.every(el => isAdmittedAst(el, seen)) &&
+          member.rest.every(el => isAdmittedAst(el, seen))),
+    )
+  } finally {
+    seen.delete(ast)
+  }
+}
+
+/**
+ * Whether `node` can never evaluate to a value `applyForeign` (`ops/foreignCall.ts`)
+ * refuses on its own: a non-finite number at any depth (`Infinity`, `-Infinity`, `NaN`)
+ * or a string holding a NUL character (`\u0000`) at any depth.
+ */
+const isGuaranteedAdmitted = (node: Node.Node): boolean =>
   Node.$match(node, {
-    Lit: ({ value }) => typeof value !== 'number' || Number.isFinite(value),
-    Path: ({ ast }) =>
-      Option.exists(ast, value =>
-        present(value).every(
-          member =>
-            isFiniteNumber(member) ||
-            (SchemaAST.isLiteral(member) &&
-              typeof member.literal === 'number' &&
-              Number.isFinite(member.literal)),
-        ),
-      ),
-    Call: ({ op, args }) =>
-      !Node.isForeign(op) && op.id === 'null.coalesce'
-        ? args.every(isGuaranteedFinite)
-        : op.returns === 'number',
-    If: ({ then, otherwise }) => isGuaranteedFinite(then) && isGuaranteedFinite(otherwise),
+    Lit: ({ value }) => isAdmittedValue(value),
+    Path: ({ ast }) => Option.exists(ast, isAdmittedAst),
+    Call: ({ op, args }) => {
+      if (Node.isForeign(op)) return true
+      if (op.id === 'null.coalesce' || op.id === 'rec.make') {
+        return args.every(isGuaranteedAdmitted)
+      }
+      if (op.id === 'rec.get' || op.id === 'arr.at') {
+        return args[0] !== undefined && isGuaranteedAdmitted(args[0])
+      }
+      return op.returns === 'number' || op.returns === 'text' || op.returns === 'boolean'
+    },
+    If: ({ then, otherwise }) => isGuaranteedAdmitted(then) && isGuaranteedAdmitted(otherwise),
     Match: ({ cases, otherwise }) =>
-      cases.every(([, arm]) => isGuaranteedFinite(arm)) &&
-      Option.match(otherwise, { onNone: () => true, onSome: isGuaranteedFinite }),
+      cases.every(([, arm]) => isGuaranteedAdmitted(arm)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: isGuaranteedAdmitted }),
     Opaque: () => false,
-    Rows: ({ fold: { id: fold }, op }) =>
-      fold === 'count' ||
-      fold === 'sum' ||
-      fold === 'min' ||
-      fold === 'max' ||
-      (fold === 'reduce' && op?.returns === 'number'),
+    Rows: ({ fold: { id: fold }, op, value }) => {
+      if (
+        fold === 'count' ||
+        fold === 'countDistinct' ||
+        fold === 'sum' ||
+        fold === 'min' ||
+        fold === 'max' ||
+        fold === 'any' ||
+        fold === 'every'
+      ) {
+        return true
+      }
+      if (fold === 'the') return Option.exists(value, isGuaranteedAdmitted)
+      return (
+        fold === 'reduce' &&
+        op !== undefined &&
+        op.claims?.identity !== undefined &&
+        isAdmittedValue(op.claims.identity.value)
+      )
+    },
   })
 
 /**
@@ -363,7 +421,7 @@ export const expandDerived = <Env, A>(
         const nextActive = new Set(active)
         nextActive.add(key)
         const guardedBody = expandNode(inlined.success, nextActive)
-        if (derivedOp.descriptor.returns === 'number' && !isGuaranteedFinite(guardedBody)) {
+        if (!isGuaranteedAdmitted(guardedBody)) {
           return Node.Call({ op, args: expandedArgs })
         }
 
