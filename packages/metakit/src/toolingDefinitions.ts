@@ -2,7 +2,7 @@
  * What `SemanticIndex` indexes and reports: declaration identity, the `Definition` constructors, the
  * report shapes and the service.
  */
-import { Context, type Effect, Option, Schema } from 'effect'
+import { Context, Data, type Effect, Option, Schema } from 'effect'
 import type * as Artifact from './artifact.js'
 import type { ReadinessTarget, UnsupportedReason } from './languageReadiness.js'
 import type { DerivedDescriptor } from './definitionHash.js'
@@ -12,12 +12,20 @@ import type { AnyOperation } from './operationDefine.js'
 import { validate } from './operationSchema.js'
 import type { Expr as ExprType } from './path.js'
 import type * as Transition from './transition.js'
+import type { TransitionContract } from './transitionContract.js'
 
 /** Logical declaration identifier (e.g. `"Account.canWithdraw"`), stable across non-semantic edits. */
 export type DeclarationId = string
 
 /** What a named definition is. */
-export type DefinitionKind = 'expr' | 'transition' | 'fn' | 'operation' | 'machine' | 'migration'
+export type DefinitionKind =
+  | 'expr'
+  | 'transition'
+  | 'transition-spec'
+  | 'fn'
+  | 'operation'
+  | 'machine'
+  | 'migration'
 
 /** A definition's executable hash: `Artifact.fingerprint` of an expression, or the `executable` of its kind's hashes. */
 export type DefinitionFingerprint = Artifact.Hash.Digest<DefinitionKind>
@@ -55,6 +63,10 @@ export type DefinitionEntry =
       readonly _tag: 'Transition'
       readonly transition: Transition.Transition<never, never, unknown, unknown>
     })
+  | (EntryBase & {
+      readonly _tag: 'TransitionContract'
+      readonly contract: TransitionContract<never, never, unknown, unknown, unknown, boolean>
+    })
   | (EntryBase & { readonly _tag: 'Fn'; readonly fn: Artifact.FnDefinition })
   | (EntryBase & { readonly _tag: 'Operation'; readonly operation: DerivedDescriptor })
   | (EntryBase & { readonly _tag: 'Machine'; readonly machine: Artifact.MachineDefinition })
@@ -86,6 +98,24 @@ export const Definition = {
     _tag: 'Transition',
     // cast: the entry table stores every transition erased; State, Input and Supplied are invariant in a Transition
     transition: transition as unknown as Transition.Transition<never, never, unknown, unknown>,
+  }),
+  /** A body-less transition contract (`Transition.contract`). */
+  transitionContract: <S, I, Emit, Supplied, InputServices, EmitDeclared extends boolean>(
+    id: DeclarationId,
+    contract: TransitionContract<S, I, Emit, Supplied, InputServices, EmitDeclared>,
+    options?: DefinitionOptions,
+  ): DefinitionEntry => ({
+    ...base(id, options),
+    _tag: 'TransitionContract',
+    // cast: the entry table stores every contract erased; State, Input and Supplied are invariant
+    contract: contract as unknown as TransitionContract<
+      never,
+      never,
+      unknown,
+      unknown,
+      unknown,
+      boolean
+    >,
   }),
   /** A function (`Fn.params(...)…body(...)`). */
   fn: (
@@ -185,10 +215,27 @@ export interface ImpactReport {
 }
 
 export interface ToolingDiagnostic {
-  readonly code: 'MK001' | 'MK002' | 'MK003' | 'MK004'
+  readonly code: 'MK001' | 'MK002' | 'MK003' | 'MK004' | 'MK005'
   readonly severity: 'error' | 'warning'
   readonly id: DeclarationId
   readonly message: string
+  readonly origin: Option.Option<SourceOrigin>
+}
+
+export type ObligationStatus = Data.TaggedEnum<{
+  /** A specification (`TransitionContract`) that has no writes/implementation yet. */
+  readonly Unimplemented: { readonly detail: string }
+  /** A definition outside the portable subset (`Opaque` node or non-portable literal). */
+  readonly Opaque: { readonly detail: string }
+  /** A target readiness gap (when checked against a specific `ReadinessTarget`). */
+  readonly Unsupported: { readonly path: string; readonly detail: string }
+}>
+export const ObligationStatus = /* @__PURE__ */ Data.taggedEnum<ObligationStatus>()
+
+export interface DefinitionObligation {
+  readonly id: DeclarationId
+  readonly kind: DefinitionKind
+  readonly status: ObligationStatus
   readonly origin: Option.Option<SourceOrigin>
 }
 
@@ -223,6 +270,10 @@ export interface SemanticIndexService {
   readonly diagnostics: (
     target?: ReadinessTarget,
   ) => Effect.Effect<ReadonlyArray<ToolingDiagnostic>>
+  readonly obligations: (options?: {
+    readonly id?: DeclarationId
+    readonly target?: ReadinessTarget
+  }) => Effect.Effect<ReadonlyArray<DefinitionObligation>, UnknownDeclarationError>
   readonly explain: (
     id: DeclarationId,
     target: ReadinessTarget,

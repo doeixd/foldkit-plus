@@ -462,6 +462,8 @@ export const roles = {
   'prove/fitsKinds.ts': 'reader',
   'prove/fn.ts': 'reader',
   'prove/frontPipelines.ts': 'reader',
+  'prove/implements.ts': 'reader',
+  'prove/implementsEmits.ts': 'reader',
   'prove/lower.ts': 'reader',
   'prove/lowerContext.ts': 'reader',
   'prove/lowerLists.ts': 'reader',

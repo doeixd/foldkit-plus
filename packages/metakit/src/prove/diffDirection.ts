@@ -371,6 +371,20 @@ export const diffDirection = (
             ),
             Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
           ),
+        TransitionContract: () =>
+          Match.value(after).pipe(
+            Match.tag('TransitionContract', () =>
+              Effect.succeed(
+                Option.some<EntryDirection>({
+                  id,
+                  kind: 'transition-spec',
+                  direction: unknownDirection('transition-spec-diff-unsupported'),
+                  details: {},
+                }),
+              ),
+            ),
+            Match.orElse(() => Effect.succeed(Option.none<EntryDirection>())),
+          ),
         Fn: b =>
           Match.value(after).pipe(
             Match.tag('Fn', a => Effect.map(diffFn(id, b.fn, a.fn, options), Option.some)),

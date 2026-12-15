@@ -45,6 +45,7 @@ export {
   type WholeSlotFact,
 } from './prove/facts.js'
 export { proveFn as fn } from './prove/fn.js'
+export { proveImplements as implements } from './prove/implements.js'
 export { machine } from './prove/machine.js'
 export type { MachineProofEntry, MachineProofReport } from './prove/machine.js'
 export {

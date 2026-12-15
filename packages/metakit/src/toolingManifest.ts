@@ -37,6 +37,7 @@ import {
   type Hashed,
   type TransitionDefinition,
 } from './transitionHash.js'
+import { transitionSpec } from './transitionSpecHash.js'
 
 /** One definition of a manifest. */
 export interface ManifestDefinition {
@@ -165,6 +166,18 @@ const computeEntry = (entry: DefinitionEntry): Effect.Effect<Computed, Failure> 
         }
       }),
     Transition: ({ transition }) => computeTransition(transition),
+    TransitionContract: ({ contract }) =>
+      Effect.gen(function* () {
+        const spec = yield* transitionSpec(contract)
+        const parts = entryParts(entry).map(part => part.node)
+        return {
+          kind: 'transition-spec' as const,
+          executable: spec,
+          contract: spec,
+          nodes: yield* nodeTexts(parts),
+          referents: callsOf(parts),
+        }
+      }),
     Fn: ({ fn }) =>
       Effect.gen(function* () {
         const executable = yield* fnExecutable(fn)

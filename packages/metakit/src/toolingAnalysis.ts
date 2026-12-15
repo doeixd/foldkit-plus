@@ -20,6 +20,7 @@ import {
   type TransitionPart,
   type TransitionTerms,
 } from './transitionHash.js'
+import { transitionSpecFingerprint } from './transitionSpecHash.js'
 import type {
   DefinitionEntry,
   DefinitionFingerprint,
@@ -67,6 +68,16 @@ export const entryParts = (entry: DefinitionEntry): ReadonlyArray<TransitionPart
     Match.tags({
       Expr: ({ expr }) => [{ label: 'expr', node: expr.node }],
       Transition: ({ transition }) => transitionParts(transition),
+      TransitionContract: ({ contract }) => [
+        ...contract.requiresClauses.map((clause, i) => ({
+          label: `requires:${i}`,
+          node: clause.node,
+        })),
+        ...contract.ensuresClauses.map((clause, i) => ({
+          label: `ensures:${i}`,
+          node: clause.node,
+        })),
+      ],
       Fn: ({ fn }) =>
         callParts({
           where: nodesOf(fn.whereClauses),
@@ -190,6 +201,11 @@ const describeEntry = (
         kind: 'transition' as const,
         fingerprint: transitionFingerprint(transition),
         writes: writesOf(transition),
+      }),
+      TransitionContract: ({ contract }) => ({
+        kind: 'transition-spec' as const,
+        fingerprint: transitionSpecFingerprint(contract),
+        writes: [],
       }),
       Fn: ({ fn }) => ({
         kind: 'fn' as const,

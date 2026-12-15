@@ -12,14 +12,17 @@
  */
 import { Effect, Layer } from 'effect'
 import type * as Artifact from './artifact.js'
+import type { ReadinessTarget } from './languageReadiness.js'
 import { analyzeEntry, cmpId, readinessForEntry, uniqueSorted } from './toolingAnalysis.js'
 import {
   DuplicateDeclarationError,
+  ObligationStatus,
   SemanticIndex,
   UnknownDeclarationError,
   type DeclarationId,
   type DefinitionEntry,
   type DefinitionInfo,
+  type DefinitionObligation,
   type Reference,
   type SemanticIndexService,
   type ToolingDiagnostic,
@@ -225,6 +228,15 @@ export const makeIndex = (
                 origin: info.origin,
               })
             }
+            if (info.kind === 'transition-spec') {
+              diags.push({
+                code: 'MK005',
+                severity: 'warning',
+                id: info.id,
+                message: `declaration "${info.id}" is an unimplemented transition contract (open obligation)`,
+                origin: info.origin,
+              })
+            }
             if (target !== undefined) {
               const raw = rawById.get(info.id)!
               const ready = readinessForEntry(raw, target)
@@ -240,6 +252,50 @@ export const makeIndex = (
             }
           }
           return diags
+        }),
+      obligations: options =>
+        Effect.gen(function* () {
+          const selected: ReadonlyArray<DefinitionInfo> =
+            options?.id !== undefined
+              ? [yield* requireInfo(options.id)]
+              : [...infos.values()].sort((a, b) => cmpId(a.id, b.id))
+          const target = options?.target
+          const out: Array<DefinitionObligation> = []
+          for (const info of selected) {
+            if (info.kind === 'transition-spec') {
+              out.push({
+                id: info.id,
+                kind: info.kind,
+                status: ObligationStatus.Unimplemented({
+                  detail: 'transition contract has no writes',
+                }),
+                origin: info.origin,
+              })
+            }
+            if (!info.portable) {
+              out.push({
+                id: info.id,
+                kind: info.kind,
+                status: ObligationStatus.Opaque({
+                  detail: `declaration "${info.id}" is outside the portable subset (opaque or non-portable literal)`,
+                }),
+                origin: info.origin,
+              })
+            }
+            if (target !== undefined) {
+              const raw = rawById.get(info.id)!
+              const ready = readinessForEntry(raw, target)
+              for (const u of ready.unsupportedNodes) {
+                out.push({
+                  id: info.id,
+                  kind: info.kind,
+                  status: ObligationStatus.Unsupported({ path: u.path, detail: u.detail }),
+                  origin: info.origin,
+                })
+              }
+            }
+          }
+          return out
         }),
       explain: (id, target) =>
         requireInfo(id).pipe(
@@ -295,3 +351,16 @@ export const layer = (
   entries: ReadonlyArray<DefinitionEntry>,
 ): Layer.Layer<SemanticIndex, DuplicateDeclarationError | Artifact.EncodeError> =>
   Layer.effect(SemanticIndex, makeIndex(entries))
+
+/** List all open obligations (unimplemented contracts, opaque definitions, and target gaps) for `entries`. */
+export const obligations = (
+  entries: ReadonlyArray<DefinitionEntry>,
+  target?: ReadinessTarget,
+): Effect.Effect<
+  ReadonlyArray<DefinitionObligation>,
+  DuplicateDeclarationError | Artifact.EncodeError
+> =>
+  makeIndex(entries).pipe(
+    Effect.flatMap(index => index.obligations(target === undefined ? undefined : { target })),
+    Effect.catchTag('UnknownDeclarationError', () => Effect.succeed([])),
+  )
