@@ -22,6 +22,18 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
+    'evidence keeps the caller obligation objects as they were given',
+    report,
+    '    owed: account.owed.map(({ kind, detail, name, over, eitherOrder }) => ({\n      kind,\n      detail,\n      name,\n      over: [...over],\n      ...(eitherOrder === undefined ? {} : { eitherOrder }),\n    })),',
+    '    owed: account.owed,',
+  ),
+  mutation(
+    'a refused step is named by its Message alone, not its supplied values',
+    pairs,
+    '        refused.push(step)',
+    '        refused.push({ ...step, supplied: undefined })',
+  ),
+  mutation(
     'append is declared commutative, so two appends are decided and the walk of the decision is red',
     properties,
     'append: { commutes: {} },',

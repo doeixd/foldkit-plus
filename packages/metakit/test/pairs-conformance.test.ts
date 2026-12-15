@@ -50,21 +50,43 @@ const report = (drawn: number, reader: string, failures: ReadonlyArray<string>):
 
 /**
  * What running `steps` in order leaves: the state, the records emitted and
- * the steps refused, each of the last two shown and sorted, so a bag compares
- * as a sorted list (`semantics.md` §6, "Two steps that commute").
+ * the steps refused, the last two as bags (`semantics.md`, "Two steps that
+ * commute"), each refused step by its arm and input.
  */
 const outcome = <S, I>(state: S, steps: ReadonlyArray<readonly [GeneratedArm<S, I>, I]>) => {
   let at = state
-  const emitted: Array<string> = []
-  const refused: Array<string> = []
+  const emitted: Array<unknown> = []
+  const refused: Array<{ readonly tag: string; readonly input: I }> = []
   for (const [arm, input] of steps) {
     const stepped = Transition.step(arm.transition, at, input)
     if (Result.isSuccess(stepped)) {
       at = stepped.success.state
-      emitted.push(...stepped.success.emitted.map(record => show(record)))
-    } else refused.push(`${arm.tag} ${show(input)}`)
+      emitted.push(...stepped.success.emitted)
+    } else refused.push({ tag: arm.tag, input })
   }
-  return { state: at, emitted: emitted.sort(), refused: refused.sort() }
+  return { state: at, emitted, refused }
+}
+
+/** A stored value read exactly: `Object.is` on leaves, arrays by element, records by their keys in any order. */
+const sameStored = (x: unknown, y: unknown): boolean => {
+  if (Object.is(x, y)) return true
+  if (typeof x !== 'object' || typeof y !== 'object' || x === null || y === null) return false
+  if (Array.isArray(x) !== Array.isArray(y)) return false
+  const keys = Object.keys(x)
+  return (
+    keys.length === Object.keys(y).length &&
+    keys.every(key => Object.hasOwn(y, key) && sameStored(Reflect.get(x, key), Reflect.get(y, key)))
+  )
+}
+
+/** The same values, each as often, in any order. */
+const sameBag = (xs: ReadonlyArray<unknown>, ys: ReadonlyArray<unknown>): boolean => {
+  if (xs.length !== ys.length) return false
+  const left = [...ys]
+  return xs.every(x => {
+    const at = left.findIndex(y => sameStored(x, y))
+    return at >= 0 && left.splice(at, 1).length === 1
+  })
 }
 
 /** The sampled states, and an input of each arm per state, drawn by the machine's own seed. */
@@ -94,8 +116,8 @@ const orderShows = <S, I>(
     ])
     if (
       sameValue(forward.state, backward.state) &&
-      sameValue(forward.emitted, backward.emitted) &&
-      sameValue(forward.refused, backward.refused)
+      sameBag(forward.emitted, backward.emitted) &&
+      sameBag(forward.refused, backward.refused)
     ) {
       return []
     }
@@ -105,6 +127,9 @@ const orderShows = <S, I>(
   })
 
 const machines = generateMachines(seed, count, undefined, { emits: true })
+// An arm that emits is never called idempotent (a second run emits again), so the idempotence
+// sweep reads the same machines drawn without emits, which keep its `True`s.
+const quietMachines = generateMachines(seed, count)
 
 /**
  * Row 78's shapes the machines draw; the day machines below draw a list of
@@ -224,9 +249,9 @@ describe('pair conformance', { timeout: 60_000 }, () => {
   })
 
   it(`holds each True of Pairs.idempotent to a second run (seed ${seed}, ${count} machines)`, () => {
-    const { failures, trues, runs } = idempotentSweep(machines)
+    const { failures, trues, runs } = idempotentSweep(quietMachines)
     expect(failures, report(seed, 'Pairs.idempotent', failures)).toEqual([])
-    expect(trues).toBeGreaterThan(count / 2)
+    expect(trues).toBeGreaterThan(count)
     expect(runs).toBeGreaterThan(trues * 4)
   })
 
@@ -243,7 +268,7 @@ describe('pair conformance', { timeout: 60_000 }, () => {
 })
 
 // `semantics.md` §6, "Two steps that commute": the emitted records are a bag. The sweeps
-// above generate no emits, so these cases hold that clause of the sentence for both readers.
+// above draw emits too; these cases hold the clause by hand for both readers.
 describe('the records two steps emit, in either order', () => {
   const Flags = Schema.Struct({ n: Schema.Literals([0, 1]), m: Schema.Literals([0, 1]) })
   const Nothing = Schema.Struct({})

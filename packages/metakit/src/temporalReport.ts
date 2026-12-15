@@ -138,6 +138,14 @@ const walksOf = (account: Evidence, by: string): ReadonlyMap<string, ReadonlyArr
   return walks
 }
 
+/** A walk's result rebuilt from its declared fields. */
+const walkResultOf = (result: WalkResult): WalkResult =>
+  WalkResult.$match(result, {
+    Held: ({ seed, runs }) => WalkResult.Held({ seed, runs }),
+    Broken: ({ seed, interleaving, minimal, reason }) =>
+      WalkResult.Broken({ seed, interleaving: [...interleaving], minimal: [...minimal], reason }),
+  })
+
 /**
  * One owner's account of its obligations, as a value: what it `owed`, the
  * walks that ran for them (`discharges`, any number per obligation) and the
@@ -157,16 +165,39 @@ export const evidence = <Name extends string, Over extends string>(
     }>
   },
 ): Evidence => {
+  // Built from the declared fields alone, so whatever else a caller's objects carry
+  // (a callback, a class instance) never stops the evidence crossing `structuredClone`.
   const made: Evidence = {
     owner: scope.owner,
     where: scope.where ?? callerOf(),
-    owed: account.owed,
-    discharges: account.discharges ?? [],
+    owed: account.owed.map(({ kind, detail, name, over, eitherOrder }) => ({
+      kind,
+      detail,
+      name,
+      over: [...over],
+      ...(eitherOrder === undefined ? {} : { eitherOrder }),
+    })),
+    discharges: (account.discharges ?? []).map(({ obligation, result, answer, coverage }) => ({
+      obligation,
+      result: walkResultOf(result),
+      ...(answer === undefined ? {} : { answer }),
+      ...(coverage === undefined
+        ? {}
+        : {
+            coverage: {
+              steps: [coverage.steps[0], coverage.steps[1]] as const,
+              forward: coverage.forward,
+              reverse: coverage.reverse,
+            },
+          }),
+    })),
     decided: (account.decided ?? []).map(({ name, reason, checked }) => ({
       name,
       reason,
       checked:
-        checked === undefined ? PairCheck.Unchecked() : PairCheck.Walked({ result: checked }),
+        checked === undefined
+          ? PairCheck.Unchecked()
+          : PairCheck.Walked({ result: walkResultOf(checked) }),
     })),
   }
   walksOf(made, 'evidence')

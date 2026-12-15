@@ -238,6 +238,20 @@ describe('walking both orders of a pair', () => {
     expect(result._tag).toBe('Broken')
     expect(reasonOf(result)).toContain('differ in log')
   })
+
+  it('tells refused steps apart by their supplied values when the Message is the same', () => {
+    // Whoever claims first leaves the same state; the other claimant is refused, so only who was refused differs.
+    const Claim = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      supplied: { actor: Schema.Literals(['ann', 'bob']) },
+      when: ({ state }) => Eq.equals(state.title, ''),
+      apply: ({ state }) => [Transition.set(state.title, 'claimed')],
+    })
+    const Claims = Machine.make({ state: State, transitions: { Claim } })
+    const result = Pairs.walkPair(Claims, [Claims.transitions.Claim, Claims.transitions.Claim])
+    expect(reasonOf(result)).toMatch(/differ in which step was refused$/)
+  })
 })
 
 describe('settling a machine', () => {
@@ -356,6 +370,27 @@ describe('the report of evidence', () => {
     const direct = summary(Temporal.report(evidence))
     expect(direct.refuted).toEqual(['C/D'])
     expect(summary(Temporal.report(structuredClone(evidence)))).toEqual(direct)
+  })
+
+  it('keeps only declared fields, so a caller object carrying a callback still clones', () => {
+    const either = {
+      ...Temporal.obligation({ name: 'A/B', shows: 'order', over: ['A', 'B'] }),
+      eitherOrder: true as const,
+      onReport: () => 'not data',
+    }
+    const evidence = Temporal.evidence(at, {
+      owed: [either],
+      discharges: [
+        {
+          obligation: 'A/B',
+          result: held,
+          coverage: { steps: ['A', 'B'], forward: 'observed', reverse: 'observed' },
+        },
+      ],
+    })
+    const cloned = structuredClone(evidence)
+    expect(Temporal.report(cloned).ok).toBe(true)
+    expect(Temporal.report(cloned).format()).toBe(Temporal.report(evidence).format())
   })
 })
 
