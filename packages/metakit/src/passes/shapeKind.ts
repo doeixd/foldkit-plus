@@ -109,13 +109,14 @@ export const nodeFitsForeignArg = (
   target: Schema.Top,
   check: Node.ForeignSchemaCheck,
 ): boolean => {
+  const literalValueFits = (value: unknown): boolean =>
+    value === null || value === undefined || Node.isRefusal(value) || check.is(value)
   const memo = new Map<Node.Node, boolean>()
   const visit = (at: Node.Node): boolean => {
     const known = memo.get(at)
     if (known !== undefined) return known
     const result = Node.$match(at, {
-      Lit: ({ value }) =>
-        value === null || value === undefined || Node.isRefusal(value) || check.is(value),
+      Lit: ({ value }) => literalValueFits(value),
       Path: ({ ast }) => Option.exists(ast, source => astFitsTarget(source, target.ast, check.is)),
       If: ({ then, otherwise }) => visit(then) && visit(otherwise),
       Match: ({ cases, otherwise }) =>
@@ -135,6 +136,21 @@ export const nodeFitsForeignArg = (
         }
         if (op.id === 'null.coalesce') {
           return args.every(visit)
+        }
+        if (op.id === 'arr.at') {
+          const list = args[0]!
+          const index = args[1]!
+          if (Node.$is('Lit')(list) && Array.isArray(list.value)) {
+            const values: ReadonlyArray<unknown> = list.value
+            const pos = literalPosition(index)
+            return pos === undefined
+              ? values.every(literalValueFits)
+              : pos < 0 || pos >= values.length || literalValueFits(values[pos])
+          }
+          return Option.match(elementAstsAt(list, index), {
+            onNone: () => false,
+            onSome: asts => asts.every(el => astFitsTarget(el, target.ast, check.is)),
+          })
         }
         const callKind = operandKind(at)
         if (callKind === 'number') return targetAcceptsNumber(target.ast, isAlwaysInteger(at), true)
@@ -173,10 +189,16 @@ export const foreignCallArgsWithin = (
   )
 }
 
-/** Whether a `rows.reduce` element expression (and declared identity) is proven within `op.args`. */
+/** Whether a `rows.reduce` element expression, declared identity, and result-to-accumulator feed are proven within `op.args`. */
 export const reduceInputWithin = (op: Node.ForeignOp, value: Option.Option<Node.Node>): boolean => {
   if (op.args === undefined || op.checkArgs === undefined) return true
   if (op.args.length !== 2 || op.checkArgs.length !== 2 || Option.isNone(value)) return false
+  if (
+    op.result === undefined ||
+    !astFitsTarget(op.result.ast, op.args[0]!.ast, op.checkArgs[0]!.is)
+  ) {
+    return false
+  }
   const identity = op.claims?.identity
   if (
     identity !== undefined &&
