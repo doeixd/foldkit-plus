@@ -1,5 +1,5 @@
 /** Evidence of what each owner owed and discharged, and the report over it (`@doeixd/metakit/temporal`). */
-import { Option } from 'effect'
+import { Data } from 'effect'
 import type { Discharge } from './temporalDischarge.js'
 import { broke, closes } from './temporalDischarge.js'
 import type { WalkObligation } from './temporalObligations.js'
@@ -28,13 +28,25 @@ export interface DischargedObligation {
   readonly discharge: Discharge
 }
 
-/** A pair decided without a test, why, and the walk that checked the decision, if one ran. */
+/**
+ * Whether a walk checked a pair decided without a test, and what it found.
+ * Plain data, so `Evidence` keeps it across `structuredClone` (a worker or a
+ * process): an Effect `Option` loses what it is there, and a refuted decision
+ * read back would count as unrefuted.
+ */
+export type PairCheck = Data.TaggedEnum<{
+  readonly Unchecked: {}
+  readonly Walked: { readonly result: WalkResult }
+}>
+export const PairCheck = Data.taggedEnum<PairCheck>()
+
+/** A pair decided without a test, why, and whether a walk checked the decision. */
 export interface DecidedPair {
   readonly owner: string
   readonly where: string
   readonly name: string
   readonly reason: string
-  readonly checked: Option.Option<WalkResult>
+  readonly checked: PairCheck
 }
 
 /** What some evidence shows: open and discharged obligations, and the pairs decided without a test. */
@@ -61,11 +73,11 @@ export interface Evidence {
   readonly where: string
   readonly owed: ReadonlyArray<WalkObligation>
   readonly discharges: ReadonlyArray<Discharge>
-  /** The pairs decided without a test: the rule that decided each, and the walk that checked it if one ran. */
+  /** The pairs decided without a test: the rule that decided each, and whether a walk checked it. */
   readonly decided: ReadonlyArray<{
     readonly name: string
     readonly reason: string
-    readonly checked: Option.Option<WalkResult>
+    readonly checked: PairCheck
   }>
 }
 
@@ -153,7 +165,8 @@ export const evidence = <Name extends string, Over extends string>(
     decided: (account.decided ?? []).map(({ name, reason, checked }) => ({
       name,
       reason,
-      checked: Option.fromUndefinedOr(checked),
+      checked:
+        checked === undefined ? PairCheck.Unchecked() : PairCheck.Walked({ result: checked }),
     })),
   }
   walksOf(made, 'evidence')
@@ -213,8 +226,11 @@ export const report = (...evidence: ReadonlyArray<Evidence>): ObligationReport =
       })
     }
   }
-  const refuted = all.filter(
-    ({ checked }) => Option.isSome(checked) && WalkResult.$is('Broken')(checked.value),
+  const refuted = all.filter(({ checked }) =>
+    PairCheck.$match(checked, {
+      Unchecked: () => false,
+      Walked: ({ result }) => WalkResult.$is('Broken')(result),
+    }),
   )
   const lines = (title: string, rows: ReadonlyArray<string>) =>
     [`${title} (${rows.length})`, ...rows.map(row => `  ${row}`)].join('\n')
@@ -244,9 +260,9 @@ export const report = (...evidence: ReadonlyArray<Evidence>): ObligationReport =
         lines(
           'decided without a test',
           all.map(({ owner, name, reason, checked }) =>
-            Option.match(checked, {
-              onNone: () => `${owner} ${name}: ${reason}`,
-              onSome: result =>
+            PairCheck.$match(checked, {
+              Unchecked: () => `${owner} ${name}: ${reason}`,
+              Walked: ({ result }) =>
                 `${owner} ${name}: ${reason}; checked by a walk that ${describeResult(result)}`,
             }),
           ),

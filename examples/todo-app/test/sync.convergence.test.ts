@@ -3,6 +3,7 @@
  * real journal: what `convergence` reads from the declaration, and the walks
  * that discharge it (`sync.obligations.ts` declares and runs them).
  */
+import * as Temporal from '@doeixd/metakit/temporal'
 import { describe, expect, it } from 'vitest'
 import { read, report } from './sync.obligations.js'
 
@@ -77,7 +78,12 @@ describe('the walks of two replicas of the todo list', () => {
     expect(decided.map(({ name }) => name)).toEqual(['rebase ClearedCompleted/ClearedCompleted'])
     expect(refuted).toEqual([])
     expect(
-      decided.every(({ checked }) => checked._tag === 'Some' && checked.value._tag === 'Held'),
+      decided.every(({ checked }) =>
+        Temporal.PairCheck.$match(checked, {
+          Unchecked: () => false,
+          Walked: ({ result }) => Temporal.WalkResult.$is('Held')(result),
+        }),
+      ),
     ).toBe(true)
   })
 

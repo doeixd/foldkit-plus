@@ -258,9 +258,9 @@ describe('settling a machine', () => {
       'order-matters',
       'order-matters',
     ])
-    expect(report.decided.map(({ name, checked }) => [name, Option.isSome(checked)])).toEqual([
-      ['Reset/Reset', true],
-    ])
+    expect(
+      report.decided.map(({ name, checked }) => [name, Temporal.PairCheck.$is('Walked')(checked)]),
+    ).toEqual([['Reset/Reset', true]])
     expect(report.format()).toContain('notebook Reset/Reset: a set and a set of "count"')
     expect(report.format()).toContain('notebook Note/Note: the order matters (seed 1: with Note')
   })
@@ -276,7 +276,9 @@ describe('settling a machine', () => {
     ])
     expect(report.open.every(({ where }) => where.includes('pairs.test.ts'))).toBe(true)
     expect(report.format()).toContain('notebook Note/Note (declared at ')
-    expect(report.decided.every(({ checked }) => Option.isNone(checked))).toBe(true)
+    expect(
+      report.decided.every(({ checked }) => Temporal.PairCheck.$is('Unchecked')(checked)),
+    ).toBe(true)
   })
 
   it('has no pair of a machine decided wrongly', () => {
@@ -334,6 +336,26 @@ describe('the report of evidence', () => {
     )
     expect(report.ok).toBe(false)
     expect(report.format()).toContain('decided wrongly')
+  })
+
+  it('reads the same after the evidence crosses structuredClone (T20)', () => {
+    const evidence = Temporal.evidence(at, {
+      owed,
+      discharges: [{ obligation: 'A/B', result: held }],
+      decided: [
+        { name: 'C/D', reason: 'r', checked: broken },
+        { name: 'E/F', reason: 'r' },
+      ],
+    })
+    const summary = (report: Temporal.ObligationReport) => ({
+      ok: report.ok,
+      refuted: report.refuted.map(({ name }) => name),
+      discharged: report.discharged.map(({ obligation }) => obligation.name),
+      format: report.format(),
+    })
+    const direct = summary(Temporal.report(evidence))
+    expect(direct.refuted).toEqual(['C/D'])
+    expect(summary(Temporal.report(structuredClone(evidence)))).toEqual(direct)
   })
 })
 

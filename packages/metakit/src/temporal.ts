@@ -46,6 +46,7 @@ export {
 } from './temporalDischarge.js'
 export {
   evidence,
+  PairCheck,
   report,
   type DecidedPair,
   type DischargedObligation,
