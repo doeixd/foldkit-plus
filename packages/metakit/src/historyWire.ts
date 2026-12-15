@@ -403,7 +403,6 @@ export const stopWhyWire = (why: WhyWire, stateAst?: SchemaAST.AST): WhyWire =>
     }),
     Invalid: ({ at, origin }): WhyWire => ({
       _tag: 'Invalid',
-      at: stopWirePlaceAtRedacted(stateAst, at),
       origin: Match.valueTags(origin, {
         Write: ({ target }): OriginWire => ({
           _tag: 'Write',
@@ -414,6 +413,7 @@ export const stopWhyWire = (why: WhyWire, stateAst?: SchemaAST.AST): WhyWire =>
           place: stopWirePlaceAtRedacted(stateAst, place),
         }),
       }),
+      at: stopWirePlaceAtRedacted(stateAst, at),
     }),
     Unreadable: ({ stage, at }): WhyWire => ({
       _tag: 'Unreadable',
@@ -435,7 +435,19 @@ const sameOrigin = (a: OriginWire, b: OriginWire): boolean =>
 
 /** Exact structural equality on `WhyWire` compared fields. */
 export const equalWhyWire = (a: WhyWire, b: WhyWire): boolean =>
-  a._tag === b._tag && JSON.stringify(a) === JSON.stringify(b)
+  Match.valueTags(a, {
+    Invalid: inv =>
+      b._tag === 'Invalid' && sameOrigin(inv.origin, b.origin) && sameSegments(inv.at, b.at),
+    Input: () => b._tag === 'Input',
+    Supplied: () => b._tag === 'Supplied',
+    UnknownMessage: () => b._tag === 'UnknownMessage',
+    Guard: () => b._tag === 'Guard' && JSON.stringify(a) === JSON.stringify(b),
+    GuardRefused: () => b._tag === 'GuardRefused' && JSON.stringify(a) === JSON.stringify(b),
+    Evaluation: () => b._tag === 'Evaluation' && JSON.stringify(a) === JSON.stringify(b),
+    Unwritable: () => b._tag === 'Unwritable' && JSON.stringify(a) === JSON.stringify(b),
+    Unreadable: () => b._tag === 'Unreadable' && JSON.stringify(a) === JSON.stringify(b),
+    Unavailable: () => b._tag === 'Unavailable' && JSON.stringify(a) === JSON.stringify(b),
+  })
 
 /** Whether an actual `WhyWire` satisfies an authored `WhyPattern`. */
 export const matchesWhyPattern = (pattern: WhyPattern, actual: WhyWire): boolean => {

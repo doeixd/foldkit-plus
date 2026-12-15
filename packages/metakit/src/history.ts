@@ -126,4 +126,12 @@ export {
 
 export { verify } from './historyVerify.js'
 
-export { passed, projectBundleOutcome, witness, type ProverWitnessInput } from './historyWitness.js'
+export {
+  generated,
+  witness,
+  witnessTrace,
+  type ProverWitnessInput,
+  type StepCommand,
+} from './historyBuild.js'
+
+export { passed, projectBundleOutcome } from './historyWitness.js'

@@ -131,7 +131,7 @@ const redactWriteValue = (value: unknown): unknown => {
   return value
 }
 
-const fallbackObservedWrites = <State>(
+export const fallbackObservedWrites = <State>(
   transition: Transition<State, unknown, unknown, unknown>,
   before: State,
   after: State,

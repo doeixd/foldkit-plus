@@ -54,3 +54,25 @@ export {
   type OpenObligation,
   type Scope,
 } from './temporalReport.js'
+export {
+  narrow,
+  type ArmAssumption,
+  type ArmInputSummary,
+  type AssumptionSummary,
+  type NarrowSchemas,
+} from './temporalInputs.js'
+export {
+  canonicalStateKey,
+  explore,
+  ExploreResult,
+  reach,
+  ReachResult,
+  type DeadEnd,
+  type EdgeCoverage,
+  type ExploreAssumptions,
+  type ExploreBounds,
+  type ExploreOptions,
+  type ExploreStats,
+  type PhaseCoverage,
+} from './temporalExplore.js'
+export { generate, type GeneratedSuite, type GenerateOptions } from './temporalGenerate.js'

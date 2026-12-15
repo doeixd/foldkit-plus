@@ -1,19 +1,16 @@
 /**
- * `History.passed`, `History.witness`, `History.projectBundleOutcome`, and
- * verification helper routines (comparison, taint tracking, identity checks).
+ * `History.passed`, `History.projectBundleOutcome`, and verification helper
+ * routines (comparison, taint tracking, identity checks, witness claim checks).
  */
 import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf, readHeld } from './build.js'
 import * as Footprint from './footprint.js'
 import { canonical, type Digest, type Hashable } from './hash.js'
-import { isRefusal } from './nodeOps.js'
-import { evalNode } from './ops/eval.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import { transitionFingerprint, transitionParts } from './transitionHash.js'
-import { stepObserved } from './transitionObserve.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { mapOf } from './wholeCheckForms.js'
@@ -26,28 +23,20 @@ import {
   isRedactedAst,
   WIRE_REDACTED_ID,
 } from './historyEscape.js'
-import { collectForeignOps, computePins } from './historyRecord.js'
-import {
-  brandHistory,
-  FORMAT,
-  WitnessError,
-  type AnyMachine,
-  type Decoded,
-  type Difference,
-  type History,
-  type HistoryMode,
-  type Outcome,
-  type Pins,
-  type SentCommand,
-  type StateOf,
-  type TagOf,
-  type Verification,
-  type VerificationIdentity,
-  type VerificationRun,
-  type Witness,
-  type WitnessClaim,
+import { collectForeignOps } from './historyRecord.js'
+import type {
+  AnyMachine,
+  Difference,
+  Outcome,
+  Pins,
+  SentCommand,
+  StateOf,
+  Verification,
+  VerificationIdentity,
+  VerificationRun,
+  WitnessClaim,
 } from './historyTypes.js'
-import { stopStringPathAtRedacted, whyToWire, type WhyWire } from './historyWire.js'
+import { stopStringPathAtRedacted, type WhyWire } from './historyWire.js'
 
 /** Strict CI pass check: `Pinned` or `Unpinned` with `Agreed` at `full` fidelity. */
 export const passed = <M>(verification: Verification<M>): boolean =>
@@ -395,108 +384,6 @@ export const checkIdentity = (
       return { _tag: 'Identity' as const, identity: { _tag: 'Unhashable', arms: unhashableArms } }
     }
     return { _tag: 'Identity' as const, identity: { _tag: 'Pinned' } }
-  })
-
-/** Structural shape of a prover witness report (type-only; never loads the solver). */
-export interface ProverWitnessInput<State> {
-  readonly before: State
-  readonly input: unknown
-  readonly supplied?: unknown
-}
-
-/** Build a branded `Witness<M>` from a prover counterexample, confirming it breaks `claim`. */
-export const witness = <M extends AnyMachine>(
-  machine: M,
-  arm: M['transitions'][TagOf<M>],
-  input: ProverWitnessInput<StateOf<M>>,
-  claim: WitnessClaim<M>,
-  options?: { readonly mode?: HistoryMode; readonly reached?: boolean },
-): Effect.Effect<Witness<M>, WitnessError> =>
-  Effect.gen(function* () {
-    let tag: TagOf<M> | undefined
-    for (const [k, candidate] of Object.entries(machine.transitions)) {
-      if (candidate === arm) {
-        tag = k as TagOf<M>
-        break
-      }
-    }
-    if (tag === undefined) {
-      return yield* new WitnessError({ reason: 'no-witness', arm: '<unknown>' })
-    }
-
-    const tr = arm as Transition<StateOf<M>, unknown, unknown, unknown>
-    const supplied = (input.supplied ?? {}) as Readonly<Record<string, unknown>>
-    const stepped = stepObserved(
-      tr,
-      input.before,
-      input.input,
-      ...([supplied] as unknown as Parameters<
-        typeof stepObserved<StateOf<M>, unknown, unknown, unknown>
-      > extends [any, any, any, ...infer Rest]
-        ? Rest
-        : never),
-    )
-
-    let outcome: Outcome<M>
-    let stands = false
-
-    if (Result.isFailure(stepped)) {
-      const wire = whyToWire(stepped.failure.why, machine.stateSchema.ast)
-      if (Result.isFailure(wire)) {
-        return yield* new WitnessError({ reason: 'claim-did-not-stand', arm: tag })
-      }
-      outcome = { _tag: 'Refused', why: wire.success }
-      if (claim._tag === 'StateInvariant') {
-        stands =
-          wire.success._tag === 'Invalid' &&
-          wire.success.origin._tag === claim.origin &&
-          JSON.stringify(wire.success.at) === JSON.stringify(claim.at)
-      }
-    } else {
-      outcome = {
-        _tag: 'Admitted',
-        writes: stepped.success.writes,
-        emitted: stepped.success.emitted as ReadonlyArray<any>,
-      }
-      stands = Match.valueTags(claim, {
-        StateInvariant: () => false,
-        Ensures: ({ arm: claimArm }) => {
-          if (claimArm !== tag || Option.isNone(tr.ensures)) return false
-          const val = evalNode(tr.ensures.value.node, {
-            state: input.before,
-            next: stepped.success.state,
-            input: input.input,
-            supplied,
-          })
-          return val === false || val === null || isRefusal(val)
-        },
-        Predicate: ({ expr }) => {
-          const val = evalNode(expr.node, stepped.success.state)
-          return val === false || val === null || isRefusal(val)
-        },
-      })
-    }
-
-    if (!stands) {
-      return yield* new WitnessError({ reason: 'claim-did-not-stand', arm: tag })
-    }
-
-    const pins = yield* computePins(machine, [tag]).pipe(
-      Effect.mapError(() => new WitnessError({ reason: 'unhashable', arm: tag })),
-    )
-
-    const command = { _tag: 'Sent', arm: tag, input: input.input, supplied } as SentCommand<M>
-
-    return brandHistory({
-      _tag: 'Witness' as const,
-      format: FORMAT,
-      mode: options?.mode ?? 'host',
-      pins,
-      claim,
-      reached: options?.reached ?? false,
-      start: input.before,
-      entries: [{ command, outcome }],
-    })
   })
 
 /** Evaluate whether a `WitnessClaim` still stands on the final step of a verified run. */
