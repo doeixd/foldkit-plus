@@ -22,6 +22,14 @@ import type * as Transition from './transition.js'
 import * as Verdict from './verdict.js'
 
 export { changeDecider } from './prove/change.js'
+export { ChangeDirection, direction, implies } from './prove/direction.js'
+export { schemaDirection } from './prove/schemaDirection.js'
+export {
+  machineMigration,
+  type ArmMigrationProof,
+  type MachineMigrationReport,
+} from './prove/machineMigration.js'
+export { migration, roundTrip, type RoundTripReport } from './prove/migration.js'
 export {
   assume,
   whole,

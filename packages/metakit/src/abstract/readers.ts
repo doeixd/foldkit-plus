@@ -16,6 +16,7 @@ export {
 export { absentForms, takesAbsence, type Absent } from './fields.js'
 export { abstractOps } from './ops.js'
 export type { AbstractOp, PredicateOp, TermOp } from './ops.js'
+export { checkImplies } from './implies.js'
 export { AbstractState } from './state.js'
 export { checkTransitionGaps, ResultFit, resultFit } from './stepCheck.js'
 export {

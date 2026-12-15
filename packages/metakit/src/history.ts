@@ -116,6 +116,14 @@ export { finish, record, recording, type Recording, type RecordStep } from './hi
 export { cut, replay } from './historyReplay.js'
 
 export {
+  CrossSegmentError,
+  crossSegment,
+  replaySegment,
+  upcastCommand,
+  UpcastRefused,
+} from './historyMigrate.js'
+
+export {
   foreignLayer,
   fromHost,
   runner,

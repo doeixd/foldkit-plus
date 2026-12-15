@@ -27,6 +27,7 @@ import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import { isInteger, present as presentMembers } from '../schemaAdmits.js'
+import { rebuilt } from '../schemaRebuild.js'
 import * as Transition from '../transition.js'
 import { takesExactly, variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
@@ -225,35 +226,45 @@ export const recordFits = (
   target: ReadonlyArray<string>,
   value: Node.Node,
   shape: Shape,
+  rootPrefix: ReadonlyArray<string> = ['state'],
 ): Node.Node => {
   if (hasWrapperChecks(held)) {
     throw unsupported(`a check on "${Path.format(target)}" written whole`)
   }
   const acceptsNull = absenceOf(held).nullWrite === 'fits'
   return readRecordWrite(held, target, value, {
-    record: (member, given) => {
-      if ((member.checks ?? []).length > 0) {
-        throw unsupported(`a check on a variant of "${Path.format(target)}" written whole`)
-      }
-      const memberSchema = Schema.make<Schema.Top>(member)
+    record: (member, given, specs) => {
+      const memberSchema = rebuilt(Schema.make<Schema.Top>(member))
       const { rules, unread } = Expr.rulesOfExact(memberSchema)
       if (unread.some(check => check.at.length === 0)) {
         throw unsupported(`a check on a variant of "${Path.format(target)}" written whole`)
       }
-      const own = shapeOf([[['state', ...target], memberSchema]])
+      const own = shapeOf([[[...rootPrefix, ...target], memberSchema]])
+      const specByName = new Map(specs.map(s => [s.name, s] as const))
       const goals = given.flatMap(([name, field]) => {
         const at = [...target, name]
-        const info = own.paths.get(Path.format(['state', ...at]))
+        const info = own.paths.get(Path.format([...rootPrefix, ...at]))
         if (info === undefined) {
           throw unsupported(
             `a write to "${Path.format(at)}", whose Schema the solver does not read`,
           )
         }
-        if (isRecordWrite(field, at)) return [recordFits(info.ast, at, field, shape)]
+        const spec = specByName.get(name)
+        if (spec?.option === true && !absenceOf(info.ast).isOption) {
+          throw unsupported(
+            `"${Path.format(at)}" is built as an Option, which the target Schema does not take`,
+          )
+        }
+        if (isRecordWrite(field, at)) return [recordFits(info.ast, at, field, shape, rootPrefix)]
         const fieldUnread = unread.filter(check => check.at[0] === name)
         const present: PathInfo = {
           ...info,
-          nullWrite: info.nullWrite === 'whereAbsent' ? 'refused' : info.nullWrite,
+          nullWrite:
+            spec?.omitNull === true && absenceOf(info.ast).forms.omitted
+              ? 'fits'
+              : info.nullWrite === 'whereAbsent'
+                ? 'refused'
+                : info.nullWrite,
         }
         if (Node.$is('Lit')(field)) {
           if ((field.value ?? null) === null) return [lit(present.nullWrite === 'fits')]
