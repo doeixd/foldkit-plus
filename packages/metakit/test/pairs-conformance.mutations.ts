@@ -32,6 +32,17 @@ export default [
     tests,
   },
   {
+    name: 'commutes: what an emitted record reads is not a read',
+    edits: [
+      {
+        file: writes,
+        find: '    ...readsOf(\n      transition.emits.flatMap(entry => [\n        ...Option.toArray(entry.when),\n        ...entry.fields.map(([, node]) => node),\n      ]),\n    ),\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'commutes: a write of one meeting a read of the other is no obstacle',
     edits: [
       {

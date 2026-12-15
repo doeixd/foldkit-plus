@@ -48,16 +48,23 @@ const show = (value: unknown): string => inspect(value, { depth: 4 })
 const report = (drawn: number, reader: string, failures: ReadonlyArray<string>): string =>
   `seed ${drawn}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
 
-/** What running `steps` in order leaves: the state, and the steps refused, as a sorted list. */
+/**
+ * What running `steps` in order leaves: the state, the records emitted and
+ * the steps refused, each of the last two shown and sorted, so a bag compares
+ * as a sorted list (`semantics.md` §6, "Two steps that commute").
+ */
 const outcome = <S, I>(state: S, steps: ReadonlyArray<readonly [GeneratedArm<S, I>, I]>) => {
   let at = state
+  const emitted: Array<string> = []
   const refused: Array<string> = []
   for (const [arm, input] of steps) {
     const stepped = Transition.step(arm.transition, at, input)
-    if (Result.isSuccess(stepped)) at = stepped.success.state
-    else refused.push(`${arm.tag} ${show(input)}`)
+    if (Result.isSuccess(stepped)) {
+      at = stepped.success.state
+      emitted.push(...stepped.success.emitted.map(record => show(record)))
+    } else refused.push(`${arm.tag} ${show(input)}`)
   }
-  return { state: at, refused: refused.sort() }
+  return { state: at, emitted: emitted.sort(), refused: refused.sort() }
 }
 
 /** The sampled states, and an input of each arm per state, drawn by the machine's own seed. */
@@ -85,7 +92,11 @@ const orderShows = <S, I>(
       [b, inputB],
       [a, inputA],
     ])
-    if (sameValue(forward.state, backward.state) && sameValue(forward.refused, backward.refused)) {
+    if (
+      sameValue(forward.state, backward.state) &&
+      sameValue(forward.emitted, backward.emitted) &&
+      sameValue(forward.refused, backward.refused)
+    ) {
       return []
     }
     return [
@@ -93,7 +104,7 @@ const orderShows = <S, I>(
     ]
   })
 
-const machines = generateMachines(seed, count)
+const machines = generateMachines(seed, count, undefined, { emits: true })
 
 /**
  * Row 78's shapes the machines draw; the day machines below draw a list of
@@ -202,6 +213,9 @@ describe('pair conformance', { timeout: 60_000 }, () => {
     expect(drawn.missing(), show(drawn.report())).toEqual([])
     const { failures, counts } = commuteSweep(machines)
     expect(failures, report(seed, 'Pairs.commutes', failures)).toEqual([])
+    // The records emitted are compared only where arms emit.
+    const emitting = machines.flatMap(g => g.arms).filter(arm => arm.transition.emits.length > 0)
+    expect(emitting.length).toBeGreaterThan(count)
     // The sweep shows something only where the reader answered, and the write rules only where two writes meet.
     expect(counts.trues, show(counts)).toBeGreaterThan(count)
     expect(counts.meeting, show(counts)).toBeGreaterThan(count / 20)

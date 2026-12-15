@@ -35,6 +35,7 @@ import * as Fn from '@doeixd/metakit/fn'
 import * as Machine from '@doeixd/metakit/machine'
 import { Option, Schema } from 'effect'
 import { valuesForSchema } from '../../src/conformanceValues.js'
+import { showNode } from '../../src/exprShow.js'
 import { shapes, type Shape } from './shapes.js'
 
 /** The key holding a dot, beside the field `q` of `p`. */
@@ -333,6 +334,25 @@ const guardOf = (random: Random, $: Paths): Predicate => {
   }
 }
 
+/**
+ * A record an arm emits, of one of two tags so arms share them: no fields, a
+ * value read from the state or the input, and half the time under a guard.
+ */
+const emitOf = (random: Random, $: Paths) => {
+  const values = numericOf(random, $)
+  const tag = random.pick(['E', 'F'] as const)
+  const field = random.pick<() => Numeric | Textual | undefined>([
+    () => undefined,
+    () => values.numeric(1),
+    () => values.textual(0),
+    () => $.input.i,
+  ])()
+  const fields = field === undefined ? {} : { v: field }
+  return random.random() < 0.5
+    ? Transition.emit(tag, fields, { when: guardOf(random, $) })
+    : Transition.emit(tag, fields)
+}
+
 type Target = 'n0' | 'n1' | 'x' | 't' | 's' | 'mix' | 'nn' | 'r.lo' | 'r' | 'o' | typeof dotted
 const targets: ReadonlyArray<Target> = [
   'n0',
@@ -519,7 +539,7 @@ const constantsOf = (node: Node.Node): ReadonlyArray<unknown> =>
 /** Marks the rule shape where a write may leave a constant its field's Schema refuses. */
 const markBrokenRules = (
   chosen: StateSchemas,
-  transition: Transition.Transition<State, Input, never, NoSupplied>,
+  transition: Transition.Transition<State, Input, unknown, NoSupplied>,
 ): void => {
   const fields = {
     n0: chosen.n0,
@@ -544,7 +564,7 @@ const markBrokenRules = (
 /** Marks `r` written whole from `r2` where `r`'s fields check what `r2`'s do not. */
 const markStructCopy = (
   chosen: StateSchemas,
-  transition: Transition.Transition<State, Input, never, NoSupplied>,
+  transition: Transition.Transition<State, Input, unknown, NoSupplied>,
 ): void => {
   const copied = transition.writes.some(
     ({ target, value }) =>
@@ -721,7 +741,7 @@ export const sameValue = (x: unknown, y: unknown): boolean => {
 
 export interface GeneratedArm<S = State, I = Input> {
   readonly tag: string
-  readonly transition: Transition.Transition<S, I, never, NoSupplied>
+  readonly transition: Transition.Transition<S, I, unknown, NoSupplied>
   readonly inputSchema: Schema.Codec<I>
   /** Inputs the input Schema admits. */
   readonly inputs: ReadonlyArray<I>
@@ -729,7 +749,7 @@ export interface GeneratedArm<S = State, I = Input> {
 
 export const machineOf = <S, I>(
   state: Schema.Codec<S>,
-  transitions: Readonly<Record<string, Transition.Transition<S, I, never, NoSupplied>>>,
+  transitions: Readonly<Record<string, Transition.Transition<S, I, unknown, NoSupplied>>>,
   start: Option.Option<S>,
 ) =>
   Option.match(start, {
@@ -753,12 +773,15 @@ export interface GeneratedMachine<S = State, I = Input> {
 /**
  * `count` machines drawn by `seed`, each of two to four arms (their writes
  * drawn by `writes`) over one state Schema; half are given a start, the
- * first admitted state.
+ * first admitted state. With `emits`, most arms also emit a record
+ * (`emitOf`), drawn from a stream of their own so the rest of each machine
+ * is drawn as it is without them.
  */
 export const generateMachines = (
   seed: number,
   count: number,
   writes: WriteOf = armWriteOf,
+  options?: { readonly emits?: boolean },
 ): ReadonlyArray<GeneratedMachine> => {
   const random = randomOf(seed)
   const { pick } = random
@@ -776,11 +799,14 @@ export const generateMachines = (
       const written = random.random() < 0.4 ? [first, pick(apart)] : [first]
       const guarded = random.random() < 0.6
       const depth = pick([0, 1])
+      const emitRandom = randomOf(seed + 7919 * (index * 10 + n + 1))
+      const emitting = options?.emits === true && emitRandom.random() < 0.7
       const transition = Transition.make({
         state: stateSchema,
         input: inputSchema,
         when: $ => (guarded ? guardOf(random, $) : Expr.lit(true)),
         apply: $ => written.map(target => writes(random, $, target, depth)),
+        emits: $ => (emitting ? [emitOf(emitRandom, $)] : []),
       })
       markBrokenRules(chosen, transition)
       markStructCopy(chosen, transition)
@@ -806,6 +832,10 @@ export const generateMachines = (
         `${tag}: when ${Expr.show(transition.when)}`,
         ...transition.writes.map(
           write => `  ${write.target.join('.')} := ${Expr.show(write.value)}`,
+        ),
+        ...transition.emits.map(
+          ({ tag, fields, when }) =>
+            `  emit ${tag} { ${fields.map(([name, node]) => `${name}: ${showNode(node)}`).join(', ')} }${Option.match(when, { onNone: () => '', onSome: node => ` when ${showNode(node)}` })}`,
         ),
       ]),
     ].join('\n')
