@@ -7,7 +7,7 @@ import { Data, Match, Option, type SchemaAST } from 'effect'
 import { readsAt, segmentsOf, type Reads } from './footprint.js'
 import type { CollectionOp } from './keptMake.js'
 import type { FoldSpec, RowTerm } from './keptMakeFolds.js'
-import { refs, type RefOf } from './kitRef.js'
+import { refs, type AnyRefs, type RefOf } from './kitRef.js'
 import * as Node from './node.js'
 import { cannotRefuse } from './ops/kind.js'
 import { format as formatPath } from './path.js'
@@ -68,11 +68,11 @@ export const DataFlowEdgeKind = /* @__PURE__ */ refs('metakit/tooling/DataFlowEd
 export type DataFlowEdgeKind = RefOf<typeof DataFlowEdgeKind>
 
 /** All edge kinds (dependency + data-flow). */
-export const EdgeKind = { ...DependencyEdgeKind, ...DataFlowEdgeKind } as const
+export const EdgeKind = { ...DependencyEdgeKind, ...DataFlowEdgeKind } as const satisfies AnyRefs
 export type EdgeKind = DependencyEdgeKind | DataFlowEdgeKind
 
 /** Closed set of all tooling relationship kinds (facts + edges). */
-export const RelationKind = { ...FactKind, ...EdgeKind } as const
+export const RelationKind = { ...FactKind, ...EdgeKind } as const satisfies AnyRefs
 export type RelationKind = FactKind | EdgeKind
 
 export type PathSliceRoot =

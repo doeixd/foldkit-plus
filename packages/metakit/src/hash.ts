@@ -100,7 +100,7 @@ const auxiliaryDomains = {
 export const domains = {
   ...definitionDomains,
   ...auxiliaryDomains,
-} as const
+} as const satisfies Readonly<Record<string, HashDomain>>
 
 declare const DigestKind: unique symbol
 
