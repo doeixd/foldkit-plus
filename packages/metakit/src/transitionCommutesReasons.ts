@@ -3,14 +3,15 @@
  * left undecided, and which foreign operation claim was undeclared or not
  * applied under the given rewrite policy.
  */
-import { Option } from 'effect'
+import { Option, SchemaAST } from 'effect'
+import { absenceOf } from './build.js'
 import type { ReaderOptions } from './expr.js'
 import * as Node from './node.js'
 import * as RewritePolicy from './ops/rewritePolicy.js'
 import * as Path from './path.js'
 import type { CommuteCondition } from './properties.js'
 import { Way } from './transitionWay.js'
-import type { AnyWrite } from './transitionWrites.js'
+import type { AnyTransition, AnyWrite } from './transitionWrites.js'
 
 /** Each condition of `writeProperties`' `commutes`, as a statement of what holds. */
 export const commuteConditions: { readonly [Condition in CommuteCondition]: string } = {
@@ -124,3 +125,73 @@ export const whyNotDecided = (
   }
   return `it does not hold that ${commuteConditions[condition]}`
 }
+
+export interface BoundElement {
+  readonly binder: Node.Binder
+  readonly ast: SchemaAST.AST
+}
+
+const walkFields = (
+  root: SchemaAST.AST,
+  fields: ReadonlyArray<string>,
+): Option.Option<SchemaAST.AST> => {
+  let ast = root
+  for (const field of fields) {
+    const node = SchemaAST.toType(ast)
+    const property = SchemaAST.isObjects(node)
+      ? node.propertySignatures.find(each => each.name === field)
+      : undefined
+    if (property === undefined || absenceOf(property.type).forms.omitted) return Option.none()
+    ast = property.type
+  }
+  return Option.some(ast)
+}
+
+/**
+ * The Schema of the field a path of the transition's own state, input,
+ * supplied values, or a bound list element reads, where each step to it is a
+ * field always there (no `Option`, optional key or list on the way, so the
+ * read is never null).
+ */
+export const fieldSchemaOf = (
+  transition: AnyTransition,
+  path: Node.PathNode,
+  element: Option.Option<BoundElement> = Option.none(),
+): Option.Option<SchemaAST.AST> => {
+  if (path.bound !== undefined) {
+    return Option.flatMap(element, bound =>
+      bound.binder === path.bound ? walkFields(bound.ast, path.segments) : Option.none(),
+    )
+  }
+  const [slice, ...fields] = path.segments
+  const schema =
+    slice === 'state'
+      ? transition.stateSchema
+      : slice === 'input'
+        ? transition.inputSchema
+        : slice === 'supplied'
+          ? transition.suppliedSchema
+          : Option.none()
+  return Option.flatMap(schema, ({ ast: root }) => walkFields(root, fields))
+}
+
+export const cannotBeNull = (
+  transition: AnyTransition,
+  node: Node.Node,
+  element: Option.Option<BoundElement>,
+): boolean =>
+  Node.$match(node, {
+    Lit: ({ value }) => value !== null && value !== undefined,
+    Path: path =>
+      Option.exists(fieldSchemaOf(transition, path, element), own => !absenceOf(own).mayBeAbsent),
+    Call: ({ op, args }) =>
+      !Node.isForeign(op) &&
+      (op.id === 'null.isNull' ||
+        ((op.id === 'bool.not' || op.id === 'bool.and' || op.id === 'bool.or') &&
+          args.every(arg => cannotBeNull(transition, arg, element)))),
+    If: ({ then, otherwise }) =>
+      cannotBeNull(transition, then, element) && cannotBeNull(transition, otherwise, element),
+    Match: () => false,
+    Opaque: () => false,
+    Rows: () => false,
+  })
