@@ -59,7 +59,7 @@ const readerOf = (
   front: Kit.Front.Front,
 ): { readonly id: string; readonly version: string } => ({
   id: compiler.id,
-  version: Target.identity({
+  version: Artifact.targetIdentity({
     target: compiler.target,
     capability,
     front,

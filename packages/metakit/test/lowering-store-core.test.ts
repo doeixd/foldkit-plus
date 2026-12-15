@@ -199,7 +199,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     const target = Target.make({
       id: 'demo',
       capabilities: {
-        lowerExpr: front => front.pipe(Pipeline.andThen(lower)),
+        lowerExpr: (front = Front.standard) => front.pipe(Pipeline.andThen(lower)),
       },
       endings: { print: emit },
       runtime: [
@@ -208,13 +208,13 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
       ],
     })
 
-    const idA = Target.identity({
+    const idA = Artifact.targetIdentity({
       target,
       capability: 'lowerExpr',
       ending: 'print',
       backend: { name: 'z3', encoding: 'smt2', version: '4.15' },
     })
-    const idB = Target.identity({
+    const idB = Artifact.targetIdentity({
       target,
       capability: 'lowerExpr',
       front: Front.standard,
@@ -268,7 +268,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     const target = Target.make({
       id: 'cap-test',
       capabilities: {
-        lowerExpr: front => front.pipe(Pipeline.andThen(lower)),
+        lowerExpr: (front = Front.standard) => front.pipe(Pipeline.andThen(lower)),
         prove: fixed,
       },
       endings: {},
@@ -301,7 +301,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
       return Target.make({
         id: overrides.targetId ?? 'demo',
         capabilities: {
-          lowerExpr: front => front.pipe(Pipeline.andThen(lower)),
+          lowerExpr: (front = Front.standard) => front.pipe(Pipeline.andThen(lower)),
           lowerMachine: front => front.pipe(Pipeline.andThen(lower)),
           prove: Pipeline.start(lower),
         },
@@ -313,7 +313,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     }
 
     const baseTarget = build()
-    const base = Target.identity({
+    const base = Artifact.targetIdentity({
       target: baseTarget,
       capability: 'lowerExpr',
       ending: 'print',
@@ -322,7 +322,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
 
     // Each individual input must move the digest.
     expect(
-      Target.identity({
+      Artifact.targetIdentity({
         target: build({ targetId: 'other' }),
         capability: 'lowerExpr',
         ending: 'print',
@@ -331,7 +331,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     ).not.toBe(base.digest)
 
     expect(
-      Target.identity({
+      Artifact.targetIdentity({
         target: baseTarget,
         capability: 'lowerMachine',
         ending: 'print',
@@ -340,7 +340,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     ).not.toBe(base.digest)
 
     expect(
-      Target.identity({
+      Artifact.targetIdentity({
         target: baseTarget,
         capability: 'lowerExpr',
         front: customFront,
@@ -350,7 +350,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     ).not.toBe(base.digest)
 
     expect(
-      Target.identity({
+      Artifact.targetIdentity({
         target: build({ passVersion: 2 }),
         capability: 'lowerExpr',
         ending: 'print',
@@ -359,7 +359,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     ).not.toBe(base.digest)
 
     expect(
-      Target.identity({
+      Artifact.targetIdentity({
         target: build({ factVersion: 2 }),
         capability: 'lowerExpr',
         ending: 'print',
@@ -368,7 +368,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     ).not.toBe(base.digest)
 
     expect(
-      Target.identity({
+      Artifact.targetIdentity({
         target: build({ endingVersion: 2 }),
         capability: 'lowerExpr',
         ending: 'print',
@@ -377,7 +377,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     ).not.toBe(base.digest)
 
     expect(
-      Target.identity({
+      Artifact.targetIdentity({
         target: baseTarget,
         capability: 'lowerExpr',
         backend: { name: 'z3', encoding: 'smt2', version: '1' },
@@ -385,7 +385,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     ).not.toBe(base.digest)
 
     expect(
-      Target.identity({
+      Artifact.targetIdentity({
         target: build({ runtimeContract: 'v2' }),
         capability: 'lowerExpr',
         ending: 'print',
@@ -394,7 +394,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     ).not.toBe(base.digest)
 
     expect(
-      Target.identity({
+      Artifact.targetIdentity({
         target: baseTarget,
         capability: 'lowerExpr',
         ending: 'print',
@@ -403,7 +403,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     ).not.toBe(base.digest)
 
     expect(
-      Target.identity({
+      Artifact.targetIdentity({
         target: baseTarget,
         capability: 'lowerExpr',
         ending: 'print',
@@ -411,13 +411,13 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
     ).not.toBe(base.digest)
 
     // Fixed-pipeline capability still reflects an explicit front.
-    const proveNoFront = Target.identity({ target: baseTarget, capability: 'prove' })
-    const proveStdFront = Target.identity({
+    const proveNoFront = Artifact.targetIdentity({ target: baseTarget, capability: 'prove' })
+    const proveStdFront = Artifact.targetIdentity({
       target: baseTarget,
       capability: 'prove',
       front: Front.standard,
     })
-    const proveCustomFront = Target.identity({
+    const proveCustomFront = Artifact.targetIdentity({
       target: baseTarget,
       capability: 'prove',
       front: customFront,
@@ -441,16 +441,16 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
       endings: {},
       runtime: [],
     })
-    expect(Target.identity({ target: p1, capability: 'prove' }).digest).not.toBe(
-      Target.identity({ target: p2, capability: 'prove' }).digest,
+    expect(Artifact.targetIdentity({ target: p1, capability: 'prove' }).digest).not.toBe(
+      Artifact.targetIdentity({ target: p2, capability: 'prove' }).digest,
     )
 
-    const b1 = Target.identity({
+    const b1 = Artifact.targetIdentity({
       target: p1,
       capability: 'prove',
       backend: { name: 'a/b', encoding: 'c', version: '1' },
     })
-    const b2 = Target.identity({
+    const b2 = Artifact.targetIdentity({
       target: p1,
       capability: 'prove',
       backend: { name: 'a', encoding: 'b/c', version: '1' },
@@ -485,8 +485,8 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
       endings: {},
       runtime: ['mod-a', 'mod-b'],
     })
-    expect(Target.identity({ target: a, capability: 'prove' }).digest).toBe(
-      Target.identity({ target: b, capability: 'prove' }).digest,
+    expect(Artifact.targetIdentity({ target: a, capability: 'prove' }).digest).toBe(
+      Artifact.targetIdentity({ target: b, capability: 'prove' }).digest,
     )
   })
 })

@@ -1,4 +1,4 @@
-const target = '../src/passes/target.ts'
+const target = '../src/artifactTarget.ts'
 const store = '../src/evidenceStore.ts'
 
 const edit = (name: string, file: string, find: string, replace: string) => ({

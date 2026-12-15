@@ -177,9 +177,9 @@ export const jsExprPipeline = standardPipelines.expr
 export const jsTarget = Target.make({
   id: jsTargetId,
   capabilities: {
-    lowerExpr: (front: Front.Front) => jsPipelines(front).expr,
-    lowerStep: (front: Front.Front) => jsPipelines(front).transition,
-    lowerMachine: (front: Front.Front) => jsPipelines(front).machineRequest,
+    lowerExpr: (front: Front.Front = Front.standard) => jsPipelines(front).expr,
+    lowerStep: (front: Front.Front = Front.standard) => jsPipelines(front).transition,
+    lowerMachine: (front: Front.Front = Front.standard) => jsPipelines(front).machineRequest,
   },
   endings: { print: printModulePass },
   runtime: [

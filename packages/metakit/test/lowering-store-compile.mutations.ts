@@ -13,7 +13,7 @@ export default [
   edit(
     'compileStoredLower: dropping Target.identity version from reader key',
     compileStoredLower,
-    `  version: Target.identity({
+    `  version: Artifact.targetIdentity({
     target: compiler.target,
     capability,
     front,

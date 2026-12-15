@@ -49,6 +49,11 @@ export { canonicalJson, fingerprint, type ArtifactFingerprint } from './artifact
 export { operationFingerprint, type OperationFingerprint } from './artifactCalls.js'
 export { evidenceKey, type EvidenceKey, type EvidenceKeyInput } from './artifactEvidence.js'
 export {
+  targetIdentity,
+  type TargetBackendIdentity,
+  type TargetIdentity,
+} from './artifactTarget.js'
+export {
   EvidenceMismatchError,
   EvidenceStore,
   outputDigest,
