@@ -1,0 +1,218 @@
+# MetaKit Dogfood Plan (W11)
+
+Part of [the MetaKit plan](./metakit-PLAN.md) ([W11](./metakit/workstreams/W11.md)). Records the 11 cold builds of W11 step 1, the published `@doeixd/metakit/*` entry points each must exercise (100% of all 68 published entries plus the `metakit` CLI), the contract-first workflow and reader-probing protocol, the current status of starter examples under `examples/metakit/src/`, and the cold-build friction log template and triage table.
+
+---
+
+## Protocol for Every Cold Build
+
+1. **Cold-build constraint (W11 step 2).** A fresh agent that has not read `packages/metakit/src/` builds the example under `examples/metakit/` with tests, using only the published package README, guides (`docs/guides/`), and skill reference (`skills/foldkit-plus/references/metakit.md`). Every guess, source read, cast, repeated ceremony, unclear error (rule 6), or missing feature is logged immediately in the Friction Log below.
+2. **Contract-first workflow (W12 item 64, W9 step 2).**
+   - Stateful builds author transition contracts (`Transition.contract(...).requires(...).ensures(...).withHistory(...)`) and expected histories (`History.author`) **before** writing transition bodies (`.implement(...)`).
+   - Function-contract builds author `Fn.params(...).where(...).returns(...).ensures(...)` (and authored accept/refuse examples per [row 264](./metakit/decisions/264.md) A / W12 item 64 (b)) before `.body(...)`.
+   - Every build indexes its definitions with `@doeixd/metakit/tooling` and runs the `metakit` CLI (`metakit context`, `metakit obligations`, `metakit verify`, and `metakit diff` after a deliberate contract change) both before and after implementation. Unimplemented contracts must appear as open obligations (`MK005`) and be a type error to pass to `Transition.step`.
+3. **Cross-reader correctness probing (W11 step 3).** For every build, run its rules and transitions through every reader it can reach and compare against the reference (`Expr.evalResult`, `Transition.step`):
+   - **Reference:** `Expr.evalResult`, `Transition.step` / `Machine.step`
+   - **SQL (both dialects):** `@doeixd/metakit/sql` executed on **PGlite** (PostgreSQL) and **`node:sqlite`** (SQLite) over generated inputs; any unsupported rule must refuse by name rather than silently miscompiling
+   - **Abstract checker:** `@doeixd/metakit/abstract`
+   - **Prover:** `@doeixd/metakit/prove` (Z3 via `@doeixd/metakit/tooling/verify` and `Prove.*`)
+   - **Compiler:** `@doeixd/metakit/compile` (and `/lowered*` execution)
+   - Any disagreement with the reference is a defect filed in plan §6 with a minimal reproducing probe.
+4. **Done-when per build:** runnable example under `examples/metakit/` with unit and type tests, zero casts, zero internal imports, all readers probed, CLI checks recorded, and every friction log entry triaged.
+
+---
+
+## The 11 W11 Builds
+
+### Build 1 — Shopping Cart (prices, discounts, stock, checkout)
+
+- **Subject:** A shopping cart with line-item prices, tiered discounts, stock availability checks, subtotal/total aggregates, optimistic client updates, and checkout persistence.
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `@doeixd/metakit/expr`, `@doeixd/metakit/path`, `@doeixd/metakit/domain`, `@doeixd/metakit/num`, `@doeixd/metakit/ord`, `@doeixd/metakit/bool`, `@doeixd/metakit/eq`, `@doeixd/metakit/opt`, `@doeixd/metakit/arr`, `@doeixd/metakit/aggregates`, `@doeixd/metakit/aggregates/sql`, `@doeixd/metakit/machine`, `@doeixd/metakit/transition`, `@doeixd/metakit/history`, `@doeixd/metakit/journal`, `@doeixd/metakit/journal/visible`, `@doeixd/metakit/sql`, `@doeixd/metakit/sql/stored`, `@doeixd/metakit/drizzle`, `@doeixd/metakit/compile`, `@doeixd/metakit/compile/stored`, `@doeixd/metakit/lowered`, `@doeixd/metakit/lowered/observed`, `@doeixd/metakit/vite`, `@doeixd/metakit/loadables`, `@doeixd/metakit/prove`, `@doeixd/metakit/abstract`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`, `@doeixd/metakit/verdict`.
+- **Contract-first workflow:** Author `AddItem`, `ApplyDiscount`, and `Checkout` with `Transition.contract` (`requires` stock/non-negative totals, `ensures` monotonic stock & total bounds) and `History.author` transcripts; verify unimplemented state via `metakit obligations`, then implement and run `metakit verify` + `metakit context`.
+- **Readers to probe:** `Expr.evalResult`, `Transition.step`, `Sql` + `Aggregates.sql` + `SqlStored` + `Drizzle` on PGlite & `node:sqlite`, `Abstract`, `Prove` (non-negative total & stock conservation), `Compile` + `CompileStored` + `/lowered` + `/lowered/observed` + `/vite` loadables, and `/journal` + `/journal/visible` optimistic replay parity.
+- **Existing example status:** `examples/metakit/src/cart/index.ts` (86 lines), `examples/metakit/src/cart/checkout.ts` (52 lines), `examples/metakit/test/cart.test.ts`. Currently imports only root, `/aggregates`, `/domain`, `/machine`.
+- **Cold rebuild must exercise:** Full discount/stock rules, Drizzle schema bridge, `/sql/stored` and `/compile/stored` caching, `/journal` + `/journal/visible` optimistic updates, `/vite` + `/loadables` client lowering, contract-first histories, and PGlite/`node:sqlite` parity.
+
+### Build 2 — Sign-Up & Checkout Forms (cross-field validation, `Fn` contracts, human refusals)
+
+- **Subject:** Multi-step sign-up and checkout forms with cross-field validation (password confirmation, billing vs. shipping address, promo code format, allowed country sets, fixed-shape field expansion) returning refusals formatted for a person.
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `@doeixd/metakit/fn`, `@doeixd/metakit/domain`, `@doeixd/metakit/str`, `@doeixd/metakit/rec`, `@doeixd/metakit/sets`, `@doeixd/metakit/opt`, `@doeixd/metakit/bool`, `@doeixd/metakit/eq`, `@doeixd/metakit/ord`, `@doeixd/metakit/for`, `@doeixd/metakit/inspect`, `@doeixd/metakit/conformance`, `@doeixd/metakit/compile`, `@doeixd/metakit/lowered`, `@doeixd/metakit/sql`, `@doeixd/metakit/abstract`, `@doeixd/metakit/prove`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`, `@doeixd/metakit/verdict`.
+- **Contract-first workflow:** Author form validators as `Fn.params(...).where(...).returns(...).ensures(...)` with authored accepted/refused examples (row 264 A / W12 item 64 (b)) before `.body(...)`; inspect via `metakit context` and `metakit obligations`, then implement and run `metakit verify`.
+- **Readers to probe:** `Expr.evalResult`, `Fn` evaluation, `Conformance` running authored examples across reference, `Compile` (`/lowered`), and `Sql` (PGlite & `node:sqlite`), `Abstract`, `Prove`, and `Inspect` for human-facing refusal text.
+- **Existing example status:** None dedicated (`examples/metakit/src/cart/checkout.ts` is a cart machine; `test/fnShowcase.test.ts` is a unit showcase).
+- **Cold rebuild must exercise:** Cold form build from scratch covering cross-field `Fn` contracts, `/for` compile-time field expansion, `/rec` struct transforms, `/sets` membership, `/str` checks, human-readable refusal formatting, and `Conformance` parity.
+
+### Build 3 — Role-Based Invoice Permissions (`#698` §12, row 81)
+
+- **Subject:** The invoice of `#698` §12 ([row 81](./metakit/decisions/081.md)): role-based permission checks served both to a page and to a database query, with a rule, a `/policy` kept apart from the transition's guard, the transition that issues a draft invoice, change/impact analysis answering which queries a write may change (including one it provably does not, W12 item 21), and one rule the SQL target cannot lower, refused by name.
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `@doeixd/metakit/policy`, `@doeixd/metakit/machine`, `@doeixd/metakit/transition`, `@doeixd/metakit/history`, `@doeixd/metakit/relation`, `@doeixd/metakit/sets`, `@doeixd/metakit/bool`, `@doeixd/metakit/eq`, `@doeixd/metakit/ord`, `@doeixd/metakit/path`, `@doeixd/metakit/sql`, `@doeixd/metakit/sql/stored`, `@doeixd/metakit/graph`, `@doeixd/metakit/graph/match`, `@doeixd/metakit/graph/prune`, `@doeixd/metakit/graph/readiness`, `@doeixd/metakit/abstract`, `@doeixd/metakit/prove`, `@doeixd/metakit/compile`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`, `@doeixd/metakit/verdict`.
+- **Contract-first workflow:** Author `IssueDraft` via `Transition.contract` + `History.author` keeping `/policy` authorization separate from the transition guard; run `metakit obligations`, `metakit verify`, `metakit context`, and `metakit diff` on a policy tightening/loosening change (`Prove.diffDirection`).
+- **Readers to probe:** `Expr.evalResult`, `Transition.step`, `Policy` evaluation, `Sql` + `SqlStored` on PGlite & `node:sqlite` (verifying both lowered `WHERE` filters and named refusal of the non-SQL-lowerable rule), `Graph` + `/graph/match` + `/graph/prune` + `/graph/readiness` (proving one query is unaffected by `IssueDraft`), `Abstract`, `Prove`, `Compile`.
+- **Existing example status:** `examples/metakit/src/permissions.ts` (169 lines; `test/permissions.test.ts`, `permissions.test-d.ts`, `permissionsLanguage.test.ts`). Exercises custom operations and relations, not the `#698` §12 invoice subject or `/policy`.
+- **Cold rebuild must exercise:** The exact row 81 invoice domain with `/policy` kept apart from transition guards, both SQL dialects, named SQL refusal, `/graph/*` impact & pruning, and contract-first histories.
+
+### Build 4 — Order / Ticket Workflow (states, allowed moves, migrations, pairs)
+
+- **Subject:** An order or support-ticket lifecycle with explicit states, allowed moves, role policies, schema/machine evolution (v1 → v2 migration with rollback), and transition commutation analysis.
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `@doeixd/metakit/machine`, `@doeixd/metakit/transition`, `@doeixd/metakit/history`, `@doeixd/metakit/migration`, `@doeixd/metakit/pairs`, `@doeixd/metakit/policy`, `@doeixd/metakit/domain`, `@doeixd/metakit/prove`, `@doeixd/metakit/abstract`, `@doeixd/metakit/compile`, `@doeixd/metakit/sql`, `@doeixd/metakit/store`, `@doeixd/metakit/store/check`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`, `@doeixd/metakit/verdict`.
+- **Contract-first workflow:** Author state-transition contracts and happy/refused lifecycle histories with `Transition.contract` + `History.author`; verify open obligations via `metakit obligations`, implement transitions, run `metakit verify` (including `Prove.machine`), and run `metakit diff` between v1 and v2 machines.
+- **Readers to probe:** `Expr.evalResult`, `Transition.step`, `Prove.machine`, `Pairs.commutes` + `Pairs.walkPair` (verifying overlapping vs. commuting transitions), `Migration` (`run`, `can`, `runReversible`, `rollback`), `Sql` (PGlite & `node:sqlite`), `Abstract`, `Compile`, and `Store` / `StoreCheck` concurrent-writer capability checks.
+- **Existing example status:** `examples/metakit/src/workflow/index.ts` (145 lines, `test/workflow.test.ts`). Uses root, `/domain`, `/machine`, `/policy`.
+- **Cold rebuild must exercise:** Contract-first authoring, `Prove.machine`, `/pairs` commutation & pair walking, `/migration` v1→v2 with rollback, `/store` + `/store/check`, and full `metakit` CLI workflow.
+
+### Build 5 — Feature-Flag & Pricing Rules Engine (operator-edited at runtime)
+
+- **Subject:** A feature-flag and pricing-rules engine where operators author and update rules at runtime as untrusted portable data, decoded and executed safely, inspected for operators, and lowered to SQL/JS when verified.
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `@doeixd/metakit/artifact`, `@doeixd/metakit/interpreter`, `@doeixd/metakit/domain`, `@doeixd/metakit/num`, `@doeixd/metakit/str`, `@doeixd/metakit/bool`, `@doeixd/metakit/eq`, `@doeixd/metakit/ord`, `@doeixd/metakit/sets`, `@doeixd/metakit/inspect`, `@doeixd/metakit/compile`, `@doeixd/metakit/compile/stored`, `@doeixd/metakit/sql`, `@doeixd/metakit/sql/stored`, `@doeixd/metakit/abstract`, `@doeixd/metakit/prove`, `@doeixd/metakit/conformance`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`.
+- **Contract-first workflow:** Define rule-evaluation and rule-publication contracts (ensuring decoded operator rules stay within price/discount bounds), index definitions in `@doeixd/metakit/tooling`, and run `metakit obligations`, `metakit verify`, and `metakit diff` when comparing rule revisions.
+- **Readers to probe:** `Artifact` encode/decode round-trip (including rejecting malformed/untrusted payloads), `Interpreter` vs. `Expr.evalResult`, `Compile` + `CompileStored`, `Sql` + `SqlStored` (PGlite & `node:sqlite`), `Abstract`, `Prove`, `Conformance` across all readers, and `Inspect` rule explanation.
+- **Existing example status:** `examples/metakit/src/flags/index.ts` (167 lines, `test/flags.test.ts`) and `examples/metakit/src/pricing/index.ts` (19 lines). Neither exercises `/artifact` or `/interpreter` on untrusted runtime data.
+- **Cold rebuild must exercise:** Untrusted JSON artifact decoding, `/interpreter` execution, `/sql/stored` & `/compile/stored` evidence caching, `Inspect` formatting, and cross-reader parity.
+
+### Build 6 — Booking Calendar (overlapping intervals, domain Schemas, temporal obligations)
+
+- **Subject:** A resource booking calendar enforcing non-overlapping time intervals with domain Schemas, composite structured keys, temporal obligations, and store concurrency guarantees.
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `@doeixd/metakit/domain`, `@doeixd/metakit/time`, `@doeixd/metakit/temporal`, `@doeixd/metakit/store`, `@doeixd/metakit/store/check`, `@doeixd/metakit/relation`, `@doeixd/metakit/key`, `@doeixd/metakit/keyed`, `@doeixd/metakit/lowered`, `@doeixd/metakit/lowered/structured`, `@doeixd/metakit/machine`, `@doeixd/metakit/transition`, `@doeixd/metakit/history`, `@doeixd/metakit/prove`, `@doeixd/metakit/abstract`, `@doeixd/metakit/sql`, `@doeixd/metakit/compile`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`.
+- **Contract-first workflow:** Author `ReserveSlot` and `RescheduleSlot` with `Transition.contract` (`requires` valid interval & no overlap, `ensures` non-overlap preserved) and `History.author` (including conflicting-booking refusal histories); run `metakit obligations` and `metakit verify`.
+- **Readers to probe:** `Expr.evalResult`, `Transition.step`, `Temporal` (`requirements` matched against `Store` capabilities, verified via `StoreCheck` racing two concurrent bookings), `Sql` (PGlite & `node:sqlite`), `Abstract`, `Prove` (non-overlap invariant), `Compile` + `/lowered/structured` for composite `(resourceId, slotId)` keys.
+- **Existing example status:** `examples/metakit/src/booking/index.ts` (106 lines, `test/booking.test.ts`). Uses root, `/domain`, `/policy`, `/relation`; does not exercise `/time`, `/temporal`, `/store`, `/store/check`, `/key`, `/keyed`, or `/lowered/structured`.
+- **Cold rebuild must exercise:** Temporal obligations and store capability verification, composite structured keys with `/lowered/structured`, time arithmetic, and contract-first overlap proofs.
+
+### Build 7 — Derived Totals Dashboard (relations, dependency graph, incremental reads)
+
+- **Subject:** A multi-table dashboard of derived totals, filtered counts, and grouped summaries over related rows, maintained incrementally on row changes and routed via the dependency graph.
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `@doeixd/metakit/relation`, `@doeixd/metakit/aggregates`, `@doeixd/metakit/aggregates/sql`, `@doeixd/metakit/kept`, `@doeixd/metakit/keyed`, `@doeixd/metakit/key`, `@doeixd/metakit/change`, `@doeixd/metakit/address`, `@doeixd/metakit/path`, `@doeixd/metakit/graph`, `@doeixd/metakit/graph/match`, `@doeixd/metakit/graph/prune`, `@doeixd/metakit/graph/readiness`, `@doeixd/metakit/lowered/observed`, `@doeixd/metakit/sql`, `@doeixd/metakit/compile`, `@doeixd/metakit/abstract`, `@doeixd/metakit/prove`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`.
+- **Contract-first workflow:** Author dashboard-mutating transitions with `Transition.contract` + `History.author`; index derived queries and relations with `@doeixd/metakit/tooling` and run `metakit context` (checking exact/may/unknown dependency edges), `metakit obligations`, and `metakit verify`.
+- **Readers to probe:** `Expr.evalResult`, `Kept` incremental maintenance vs. full recomputation over generated `/change` traces (printing [row 266](./metakit/decisions/266.md) D's three numbers: evaluations skipped, work done per affected value, bytes/patches delivered), `Sql` + `Aggregates.sql` (PGlite & `node:sqlite`), `Graph` (`/graph/match`, `/graph/prune`, `/graph/readiness`), `Abstract`, `Prove`, `Compile` + `/lowered/observed`.
+- **Existing example status:** `examples/metakit/src/relations-showcase.ts` (337 lines, `test/relationsShowcase.test.ts`) and `examples/metakit/src/demo.ts` (262 lines, `test/demo.test.ts`). `relations-showcase.ts` covers `/kept`, `/keyed`, `/relation`, `/machine`, `/domain`, but not `/change`, `/address`, `/graph/*`, `/aggregates/sql`, `/lowered/observed`, or row 266 D metrics.
+- **Cold rebuild must exercise:** End-to-end incremental dashboard with `/kept`, `/change`, `/address`, `/graph/*`, `/lowered/observed`, SQL aggregate parity, and row 266 D measurement output.
+
+### Build 8 — Custom Language (`Operation`, `Language.complete`, `/language/sql`, `/pass`)
+
+- **Subject:** A small domain-specific language with custom primitive operations, laws, a complete language descriptor, custom lowering passes verified against pass laws, low-level node builders, and SQL lowering.
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `@doeixd/metakit/operation`, `@doeixd/metakit/operation/sql`, `@doeixd/metakit/language`, `@doeixd/metakit/language/sql`, `@doeixd/metakit/syntax`, `@doeixd/metakit/pass`, `@doeixd/metakit/pass/laws`, `@doeixd/metakit/build`, `@doeixd/metakit/node`, `@doeixd/metakit/conformance`, `@doeixd/metakit/sql`, `@doeixd/metakit/compile`, `@doeixd/metakit/abstract`, `@doeixd/metakit/prove`, `@doeixd/metakit/inspect`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`.
+- **Contract-first workflow:** Declare operation laws and language claims first, register operations and language definitions in `@doeixd/metakit/tooling`, and verify with `metakit context`, `metakit obligations`, and `metakit verify`.
+- **Readers to probe:** `Expr.evalResult`, `Operation.validate`, `Language.complete`, `Pass` + `Law.same`/`Law.sound`/`Law.runs`/`Law.prints`/`Law.trace`, `Conformance` + `Syntax.LanguageTestCase`, `Language.sql` + `Operation.sql` on PGlite & `node:sqlite`, `Abstract`, `Prove`, `Compile`, `Inspect`.
+- **Existing example status:** Small language sketches exist (`examples/metakit/src/tea/`, `integers/`, `vendor/`, `stock/`, `shared/`), with `stock/describe.ts` exercising `/tooling` and `/inspect`, but none is a cold build covering `Language.complete`, `/language/sql`, `/pass` + `/pass/laws`, `/build`, `/node`, and `/syntax` together.
+- **Cold rebuild must exercise:** Complete custom language from scratch with custom passes checked by `/pass/laws`, low-level `/build` + `/node` construction, `/syntax` pipeable combinators, and full SQL/conformance probing.
+
+### Build 9 — Fallback with Opaque Transitions & Expressions (`Transition.opaque`, `Expr.opaque`)
+
+- **Subject:** Take Build 1 (Shopping Cart) or Build 4 (Order Workflow) and rewrite two transitions as ordinary TypeScript via `Transition.opaque` and `Expr.opaque` (`docs/direction.md:278`: 31 of 39 Messages of `domains-plus` could be declared, and the remaining opaque ones must not be a cliff).
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `@doeixd/metakit/expr`, `@doeixd/metakit/transition`, `@doeixd/metakit/machine`, `@doeixd/metakit/history`, `@doeixd/metakit/verdict`, `@doeixd/metakit/abstract`, `@doeixd/metakit/prove`, `@doeixd/metakit/pairs`, `@doeixd/metakit/sql`, `@doeixd/metakit/compile`, `@doeixd/metakit/graph`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`, `@doeixd/metakit/inspect`.
+- **Contract-first workflow:** Keep the same `Transition.contract` and `History.author` transcripts from the base build, implement two transitions via `Transition.opaque` / `Expr.opaque`, and compare `metakit context`, `metakit obligations`, `metakit verify`, and `metakit diff` before and after.
+- **Readers to probe:** Every reader (`Expr.evalResult`, `Transition.step`, `Sql` on PGlite & `node:sqlite`, `Abstract`, `Prove`, `Pairs`, `Compile`, `Graph`, `Tooling`) must be run and logged: record what each analysis answers (`Unknown`, `Unsupported`, `Trusted`, or refusal) and verify that every report explicitly names what was lost rather than silently degrading or throwing an unhelpful error.
+- **Existing example status:** None.
+- **Cold rebuild must exercise:** Mixed declarative + opaque machine with full diagnostic audit of every reader's degradation report.
+
+### Build 10 — Folder of Structured Documents Checked as One Value (row 264 E; `#781` §6)
+
+- **Subject:** A folder of structured documents checked as one value — specifically `docs/design/metakit/` (decision rows and items keyed by number, references between them by `"row n"` and `"item n"`, and the invariant that an index line's state matches its file's status line). A layout maps path patterns to a codec, a Schema, and a key, yielding keyed lists of rows with each row's file and line kept beside it. Starts read-only.
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `@doeixd/metakit/relation`, `@doeixd/metakit/key`, `@doeixd/metakit/keyed`, `@doeixd/metakit/kept`, `@doeixd/metakit/change`, `@doeixd/metakit/address`, `@doeixd/metakit/machine`, `@doeixd/metakit/transition`, `@doeixd/metakit/history`, `@doeixd/metakit/lowered/observed`, `@doeixd/metakit/prove`, `@doeixd/metakit/abstract`, `@doeixd/metakit/sql`, `@doeixd/metakit/compile`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`, `@doeixd/metakit/inspect`.
+- **Contract-first workflow:** Author read-only checks and document-editing transitions with `Transition.contract` + `History.author` (including a dangling-reference refusal and a stale-index refusal), then run `metakit obligations` and `metakit verify`.
+- **Required exercises (W11 step 1 / row 264 B & E):**
+  1. A reference between two files that does not resolve, named by file (W12 item 62 (j) helper on `@doeixd/metakit/relation`);
+  2. A cross-file rule proved kept by the transitions that edit them (`Prove.whole`, row 254);
+  3. A kept query that follows one changed file without reading the others (W12 item 24), printing [row 266](./metakit/decisions/266.md) D's three numbers (evaluations skipped, work done per affected value, bytes/patches delivered);
+  4. A dry-run plan: a step's observed writes shown as the files they would change, applied one file at a time against the revision that was read and reporting a partial application as one;
+  5. **Main finding recorded:** line counts of the build's folder reader and writer and what a second build would reuse (row 264 E decides whether a store package ever follows from this number).
+- **Readers to probe:** `Expr.evalResult`, `Transition.step`, `Kept` incremental query vs. full folder scan, `Prove.whole`, `Sql` (PGlite & `node:sqlite` over the decoded row tables), `Abstract`, `Compile`, `/lowered/observed`.
+- **Existing example status:** None.
+- **Cold rebuild must exercise:** All five required exercises above against `docs/design/metakit/` (or a test copy of it) with zero casts.
+
+### Build 11 — Typed Language on `@doeixd/metakit/kit` Alone (W12 item 59)
+
+- **Subject:** A small typed language written cold by an author using `@doeixd/metakit/kit` alone (typed references `Kit.refs`/`Kit.table`/`Kit.lookup`, a staged builder `Kit.staged` carrying its reader via `Kit.readerSlot`/`Kit.carry`, curated utility types, a primitive with laws, a pipeable combinator via `dual`/`dualLanguage`, and a server-only SQL lowering), following `docs/guides/write-a-language.md` and `skills/foldkit-plus/references/metakit.md` without reading MetaKit internals or `examples/metakit/src/billing/`.
+- **Published entries to exercise:**
+  `@doeixd/metakit/kit`, `@doeixd/metakit/operation`, `@doeixd/metakit/operation/sql`, `@doeixd/metakit/language`, `@doeixd/metakit/language/sql`, `@doeixd/metakit/domain`, `@doeixd/metakit/conformance`, `@doeixd/metakit/pass`, `@doeixd/metakit/pass/laws`, `@doeixd/metakit/sql`, `@doeixd/metakit/compile`, `@doeixd/metakit/abstract`, `@doeixd/metakit/prove`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`.
+- **Contract-first workflow:** Author operation laws and language claims first, index the language and its definitions via `@doeixd/metakit/tooling`, and run `metakit context`, `metakit obligations`, and `metakit verify`.
+- **Readers to probe:** `Expr.evalResult`, `Operation.validate`, `Conformance`, `Pass` + `Law.*`, `Sql` (`Language.sql` / `Operation.sql` on PGlite & `node:sqlite`), `Abstract`, `Prove`, `Compile`, plus negative type tests confirming zero call-site annotations and errors landing on the offending line.
+- **Existing example status:** `examples/metakit/src/billing/index.ts` (246 lines) + `examples/metakit/src/billing/sql.ts` (71 lines) + `test/billing.test.ts`, `billing.test-d.ts`, `billing-rewrite.test.ts` (author-written reference implementation for W12 item 59).
+- **Cold rebuild must exercise:** A fresh cold language built from the public guide and skill reference alone (timed and logged identically to Builds 1–10) to measure MetaKit's DX as a framework for languages.
+
+---
+
+## Published Entry-Point Coverage Matrix (68 / 68 + CLI)
+
+Every export in `packages/metakit/package.json` is assigned to at least one W11 build:
+
+| Entry point | Builds | Entry point | Builds |
+| --- | --- | --- | --- |
+| `@doeixd/metakit` | 1–10 | `@doeixd/metakit/machine` | 1, 3, 4, 6, 9, 10 |
+| `@doeixd/metakit/abstract` | 1–11 | `@doeixd/metakit/migration` | 4 |
+| `@doeixd/metakit/address` | 7, 10 | `@doeixd/metakit/node` | 8 |
+| `@doeixd/metakit/aggregates` | 1, 7 | `@doeixd/metakit/num` | 1, 5 |
+| `@doeixd/metakit/aggregates/sql` | 1, 7 | `@doeixd/metakit/operation` | 8, 11 |
+| `@doeixd/metakit/arr` | 1 | `@doeixd/metakit/operation/sql` | 8, 11 |
+| `@doeixd/metakit/artifact` | 5 | `@doeixd/metakit/opt` | 1, 2 |
+| `@doeixd/metakit/bool` | 1, 2, 3, 5 | `@doeixd/metakit/ord` | 1, 2, 3, 5 |
+| `@doeixd/metakit/build` | 8 | `@doeixd/metakit/pairs` | 4, 9 |
+| `@doeixd/metakit/change` | 7, 10 | `@doeixd/metakit/pass` | 8, 11 |
+| `@doeixd/metakit/compile` | 1–11 | `@doeixd/metakit/pass/laws` | 8, 11 |
+| `@doeixd/metakit/compile/stored` | 1, 5 | `@doeixd/metakit/path` | 1, 3, 7 |
+| `@doeixd/metakit/conformance` | 2, 5, 8, 11 | `@doeixd/metakit/policy` | 3, 4 |
+| `@doeixd/metakit/domain` | 1, 2, 4, 5, 6, 11 | `@doeixd/metakit/prove` | 1–11 |
+| `@doeixd/metakit/drizzle` | 1 | `@doeixd/metakit/rec` | 2 |
+| `@doeixd/metakit/eq` | 1, 2, 3, 5 | `@doeixd/metakit/relation` | 3, 6, 7, 10 |
+| `@doeixd/metakit/expr` | 1, 9 | `@doeixd/metakit/sets` | 2, 3, 5 |
+| `@doeixd/metakit/fn` | 2 | `@doeixd/metakit/sql` | 1–11 |
+| `@doeixd/metakit/for` | 2 | `@doeixd/metakit/sql/stored` | 1, 3, 5 |
+| `@doeixd/metakit/graph` | 3, 7, 9 | `@doeixd/metakit/store` | 4, 6 |
+| `@doeixd/metakit/graph/match` | 3, 7 | `@doeixd/metakit/store/check` | 4, 6 |
+| `@doeixd/metakit/graph/prune` | 3, 7 | `@doeixd/metakit/str` | 2, 5 |
+| `@doeixd/metakit/graph/readiness` | 3, 7 | `@doeixd/metakit/syntax` | 8 |
+| `@doeixd/metakit/history` | 1, 3, 4, 6, 9, 10 | `@doeixd/metakit/temporal` | 6 |
+| `@doeixd/metakit/inspect` | 2, 5, 8, 9, 10 | `@doeixd/metakit/time` | 6 |
+| `@doeixd/metakit/interpreter` | 5 | `@doeixd/metakit/tooling` | 1–11 |
+| `@doeixd/metakit/journal` | 1 | `@doeixd/metakit/tooling/verify` | 1–11 |
+| `@doeixd/metakit/journal/visible` | 1 | `@doeixd/metakit/transition` | 1, 3, 4, 6, 9, 10 |
+| `@doeixd/metakit/kept` | 7, 10 | `@doeixd/metakit/verdict` | 1, 2, 3, 4, 9 |
+| `@doeixd/metakit/key` | 6, 7, 10 | `@doeixd/metakit/vite` | 1 |
+| `@doeixd/metakit/keyed` | 6, 7, 10 | `metakit` CLI (`context`, `obligations`, `verify`, `diff`) | 1–11 |
+| `@doeixd/metakit/kit` | 11 | | |
+| `@doeixd/metakit/language` | 8, 11 | | |
+| `@doeixd/metakit/language/sql` | 8, 11 | | |
+| `@doeixd/metakit/loadables` | 1 | | |
+| `@doeixd/metakit/lowered` | 1, 2, 6 | | |
+| `@doeixd/metakit/lowered/observed` | 1, 7, 10 | | |
+| `@doeixd/metakit/lowered/structured` | 6 | | |
+
+---
+
+## Cold-Build Friction Log Template
+
+Each cold-build agent appends a summary block here when finishing a build (and a second block for the two W11 step 6 rebuilds, for before/after comparison).
+
+```markdown
+### Build N — <Name> (Pass 1 / Rebuild)
+- **Date:** YYYY-MM-DD
+- **Duration:** <minutes>
+- **Files:** `examples/metakit/src/<dir>/...`, `examples/metakit/test/<name>.test.ts`
+- **Counts:** Casts: 0 | Guesses: 0 | Source reads: 0 | Ceremony lines: 0 | Unclear errors: 0
+- **Readers probed:** Reference (`evalResult`/`step`), SQL (PGlite, `node:sqlite`), Abstract, Prove, Compile, CLI (`context`/`obligations`/`verify`/`diff`)
+- **Reader disagreements:** None | <probe link>
+- **Build-specific metrics** *(Builds 7 & 10: row 266 D three numbers; Build 10: reader/writer line counts & reusable parts)*: —
+```
+
+---
+
+## Triage Table (W11 step 4)
+
+- **Category:** `missing feature` | `defect` | `design problem` | `rough edge` | `documentation gap`
+- **Severity:** `high` | `medium` | `low`
+- **Fate:** `fixed` (commit hash) | `filed` (issue `#n`) | `decided` (row `n`) | `rejected` (reason)
+- **Admission rule (W11 step 4 / §4.3):** A `missing feature` is built when two builds need it or one build needs it and nothing in plain TypeScript or Effect does it; otherwise record what would make it earn its place.
+
+| Build | Category | Severity | Description | Casts / Guesses / Source reads | Fate |
+| --- | --- | --- | --- | --- | --- |
+| *(none yet — populated during W11 step 2 cold builds)* | — | — | — | — | — |
