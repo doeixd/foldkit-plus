@@ -31,6 +31,7 @@ import type {
   ParamSchemas,
   ParamValues,
   ReturnCarrier,
+  ReturnsDeclared,
 } from './fnTypes.js'
 import { GuardSubject, UnstatedGuard } from './fnTypes.js'
 import * as Node from './node.js'
@@ -126,6 +127,7 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
       }),
     returns: <S extends SchemaOf>(schema: [R] extends [ReturnCarrier<S['Type']>] ? S : never) => {
       assertReturnSchemaUnset(parts.returnSchema)
+      // cast: `ReturnsDeclared` closes `returns` in the type; the function's `returns` throws from here on (`assertReturnSchemaUnset`)
       return buildFn<P, S['Type']>({
         params: parts.params,
         paramsSchema: parts.paramsSchema,
@@ -136,7 +138,7 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
           ExprType<EnsuresEnv<P, S['Type']>, boolean | null>
         >,
         obligations: parts.obligations,
-      })
+      }) as Fn<P, S['Type']> & ReturnsDeclared
     },
     ensures: (
       buildEnsures: (env: EnsuresPaths<P, R>) => ExprInput<EnsuresEnv<P, R>, boolean | null>,

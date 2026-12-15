@@ -13,6 +13,7 @@ import type {
   ParamSchemas,
   ParamValues,
   ReturnCarrier,
+  ReturnsDeclared,
 } from './fnTypes.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import type { Expr as ExprType, SchemaOf } from './path.js'
@@ -40,6 +41,7 @@ const buildSpec = <P extends ParamSchemas, R>(parts: {
     }),
   returns: <S extends SchemaOf>(schema: S) => {
     assertReturnSchemaUnset(parts.returnSchema)
+    // cast: `ReturnsDeclared` closes `returns` in the type; the specification's `returns` throws from here on (`assertReturnSchemaUnset`)
     return buildSpec<P, S['Type']>({
       params: parts.params,
       paramsSchema: parts.paramsSchema,
@@ -48,7 +50,7 @@ const buildSpec = <P extends ParamSchemas, R>(parts: {
       ensuresClauses: parts.ensuresClauses as ReadonlyArray<
         ExprType<EnsuresEnv<P, S['Type']>, boolean | null>
       >,
-    })
+    }) as FnSpec<P, S['Type']> & ReturnsDeclared
   },
   ensures: buildEnsures =>
     buildSpec({

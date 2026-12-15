@@ -246,6 +246,15 @@ export interface FnParts<P extends ParamSchemas, R> {
   readonly obligations: ReadonlyArray<FnObligation<ParamValues<P>>>
 }
 
+/**
+ * What `.returns(...)` gives besides the function or specification: its own
+ * `returns` closed, so a second declaration, which would replace the first
+ * Schema unchecked, is a type error on the line that writes it.
+ */
+export interface ReturnsDeclared {
+  readonly returns: never
+}
+
 /** Signature-first specification built with `Fn.params(...)` before attaching `.body(...)`. */
 export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pipeable {
   readonly _tag: 'FnSpec'
@@ -257,13 +266,13 @@ export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pi
   /** Add a precondition (`where` clause). Stackable. */
   readonly where: (
     buildWhere: (args: ParamPaths<P>) => ExprInput<ParamValues<P>, boolean | null>,
-  ) => FnSpec<P, R>
-  /** Declare the return Schema for `Prove.fn` and `runChecked`. A second declaration throws. */
-  readonly returns: <S extends SchemaOf>(schema: S) => FnSpec<P, S['Type']>
+  ) => this
+  /** Declare the return Schema for `Prove.fn` and `runChecked`. A second declaration does not compile, and throws. */
+  readonly returns: <S extends SchemaOf>(schema: S) => FnSpec<P, S['Type']> & ReturnsDeclared
   /** Add a postcondition (`ensures` clause over `{ params, result }`). Stackable. */
   readonly ensures: (
     buildEnsures: (env: EnsuresPaths<P, R>) => ExprInput<EnsuresEnv<P, R>, boolean | null>,
-  ) => FnSpec<P, R>
+  ) => this
   /** Attach the body expression, producing a callable `Fn`. */
   readonly body: <Out extends (unknown extends R ? unknown : ReturnCarrier<R>)>(
     buildBody: (args: ParamPaths<P>) => ExprInput<ParamValues<P>, Out>,
@@ -311,16 +320,16 @@ export interface Fn<P extends ParamSchemas, R> extends Pipeable.Pipeable {
   /** Add a precondition (`where` clause). Stackable. */
   readonly where: (
     buildWhere: (args: ParamPaths<P>) => ExprInput<ParamValues<P>, boolean | null>,
-  ) => Fn<P, R>
+  ) => this
   /** Declare a return Schema compatible with `R` for `Prove.fn` and `runChecked`. A second declaration throws. */
   // The receiving call must infer this Fn from its declaration, including when it is inline.
   readonly returns: <S extends SchemaOf>(
     schema: [R] extends [ReturnCarrier<S['Type']>] ? S : never,
-  ) => NoInfer<Fn<P, S['Type']>>
+  ) => NoInfer<Fn<P, S['Type']> & ReturnsDeclared>
   /** Add a postcondition (`ensures` clause over `{ params, result }`). Stackable. */
   readonly ensures: (
     buildEnsures: (env: EnsuresPaths<P, R>) => ExprInput<EnsuresEnv<P, R>, boolean | null>,
-  ) => Fn<P, R>
+  ) => this
   /** Substituted precondition expression (`true` when no `where` clauses exist). */
   readonly precondition: <Args extends ArgInputs<P>>(
     args: Args,

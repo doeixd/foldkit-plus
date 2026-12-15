@@ -11,5 +11,7 @@ it.each([
 ])('refuses a second return Schema when built $form', ({ declare }) => {
   const fn = declare()
 
+  // A type error (`fn-returns-once.test-d.ts`); the throw holds a caller the types do not reach.
+  // @ts-expect-error: the return Schema is already declared
   expect(() => fn.returns(Schema.Int)).toThrow('a return Schema is already set')
 })

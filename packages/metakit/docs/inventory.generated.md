@@ -733,6 +733,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ParamValues` | type |
 | `ProjectedFrom` | const, type |
 | `ReturnCarrier` | type |
+| `ReturnsDeclared` | interface |
 | `Unstated` | const, type |
 | `UnstatedGuard` | class |
 | `and` | const |
