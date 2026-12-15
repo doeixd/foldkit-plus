@@ -233,8 +233,9 @@ const dayUnsupported =
   "a write into a list whose checks or elements' checks no goal says (a computed list, a length bound), or a `Time` step the checker's intervals cannot bound"
 // 2026-12-06 (prover soundness pass H12): visibly dropping unsupported `when` assumptions raises `unsupported` 67 -> 68.
 // 2026-12-15 (abstract goals soundness M1): dropping non-Kind unread checks into `state.dropped` raises `unsupported` 68 -> 74 and `opaque` 0 -> 10.
+// 2026-12-15 (prove core soundness H5): `assumeEvaluated` dropping refusal-capable `time.addMonths` / `arr.append` writes raises `unsupported` 74 -> 82.
 const dayCheckerDeclines: Ceilings = {
-  unsupported: [74, dayUnsupported],
+  unsupported: [82, dayUnsupported],
   refused: [3, refused],
   opaque: [10, opaque],
 }

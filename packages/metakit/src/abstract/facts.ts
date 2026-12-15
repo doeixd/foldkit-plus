@@ -5,6 +5,8 @@
  */
 import { Match, Option } from 'effect'
 import * as Node from '../node.js'
+import { cannotRefuse } from '../ops/kind.js'
+import { recordFields } from '../ops/rec.js'
 import { SAFE } from './interval.js'
 import { abstractOf } from './rowOf.js'
 import type { AbstractState } from './state.js'
@@ -127,23 +129,78 @@ export function markNotNull(this: AbstractState, node: Node.Node): void {
 /**
  * Record that `node` was evaluated without a refusal, as a written value
  * is: a strict operator was refused if an operand was. The value may still
- * be null.
+ * be null. Any refusal condition Tier 3 does not fully enforce is recorded
+ * as a dropped assumption so `unlessDropped` never emits a false refutation.
  */
 export function assumeEvaluated(this: AbstractState, node: Node.Node): void {
-  if (Node.$is('If')(node)) {
-    this.assumeEvaluated(node.cond)
-    return
-  }
-  if (Node.$is('Match')(node)) {
-    this.assumeEvaluated(node.on)
-    return
-  }
-  if (!Node.$is('Call')(node)) return
-  markPortable.call(this, node)
-  if (node.op.nulls !== 'strict') return
-  for (const arg of node.args) this.assumeEvaluated(arg)
-  this.unrefused.add(Node.key(node))
-  if (node.args.every(arg => this.hasValue(arg))) keepInRange.call(this, node)
+  Node.$match(node, {
+    Lit: ({ value }) => {
+      if (Node.isRefusal(value)) this.markBottom()
+    },
+    Path: () => {},
+    Opaque: ({ name }) => this.drop('opaque', name),
+    Rows: rows => {
+      if (!cannotRefuse(rows)) this.drop('unsupported', `rows.${rows.fold.id}`)
+    },
+    If: ({ cond, then, otherwise }) => {
+      this.assumeEvaluated(cond)
+      if (!cannotRefuse(then) || !cannotRefuse(otherwise)) this.drop('unsupported', 'if')
+    },
+    Match: ({ on, cases, otherwise }) => {
+      this.assumeEvaluated(on)
+      const armsRefusable =
+        cases.some(([, arm]) => !cannotRefuse(arm)) ||
+        Option.exists(otherwise, arm => !cannotRefuse(arm))
+      if (armsRefusable) this.drop('unsupported', 'match')
+    },
+    Call: call => {
+      markPortable.call(this, call)
+      if (Node.isForeign(call.op)) {
+        this.drop('unsupported', call.op.id)
+        return
+      }
+      if (call.op.nulls !== 'strict') {
+        const fields = recordFields(call)
+        if (Option.isSome(fields)) {
+          for (const [, field] of fields.value) this.assumeEvaluated(field)
+          return
+        }
+        if (call.op.id === 'null.coalesce' && call.args.length >= 2) {
+          this.assumeEvaluated(call.args[0]!)
+          if (!cannotRefuse(call.args[1]!)) this.drop('unsupported', call.op.id)
+          return
+        }
+        if (!cannotRefuse(call)) this.drop('unsupported', call.op.id)
+        return
+      }
+      for (const arg of call.args) this.assumeEvaluated(arg)
+      this.unrefused.add(Node.key(call))
+      if (call.args.every(arg => this.hasValue(arg))) keepInRange.call(this, call)
+      if (call.op.id === 'num.div' || call.op.id === 'num.rem') {
+        const onZeroIndex = call.op.id === 'num.div' ? 3 : 2
+        const onZero = call.args[onZeroIndex]
+        const refusesZero =
+          (call.op.id === 'num.rem' && onZero === undefined) ||
+          (onZero !== undefined && Node.$is('Lit')(onZero) && onZero.value === 'refuse')
+        if (refusesZero) {
+          const divisor = this.evalInterval(call.args[1]!)
+          if (divisor.lo === 0 && divisor.hi === 0 && this.hasValue(call.args[0]!)) {
+            this.markBottom()
+          } else if (divisor.lo <= 0 && divisor.hi >= 0) {
+            this.drop('unsupported', call.op.id)
+          }
+        }
+      } else if (
+        call.op.id === 'arr.at' ||
+        call.op.id === 'arr.with' ||
+        call.op.id === 'arr.move' ||
+        call.op.id === 'arr.append' ||
+        call.op.id === 'time.addMonths'
+      ) {
+        this.drop('unsupported', call.op.id)
+      }
+    },
+  })
 }
 
 /**

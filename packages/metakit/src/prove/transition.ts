@@ -201,7 +201,12 @@ const isArrayExpr = (field: Node.Node, shape: Shape): boolean =>
   })
 
 /** Substitute fields of a `rec.make` into a rule declared on its struct member. */
-const substituteRecordRule = (rule: Node.Node, given: ReadonlyMap<string, Node.Node>): Node.Node =>
+const substituteRecordRule = (
+  rule: Node.Node,
+  given: ReadonlyMap<string, Node.Node>,
+  isTargetSet: (segments: ReadonlyArray<string>) => boolean,
+  isSourceSet: (segments: ReadonlyArray<string>) => boolean,
+): Node.Node =>
   Node.substitutePaths(rule, segments => {
     const [name, ...rest] = segments
     if (name === undefined) {
@@ -209,7 +214,26 @@ const substituteRecordRule = (rule: Node.Node, given: ReadonlyMap<string, Node.N
     }
     const field = given.get(name)
     if (field === undefined) return Option.some(Node.Lit({ value: null }))
-    return Option.some(rest.length === 0 ? field : project(field, rest, refuseUnfollowable))
+    const resolved = rest.length === 0 ? field : project(field, rest, refuseUnfollowable)
+    for (let k = 1; k <= segments.length; k++) {
+      const prefix = segments.slice(0, k)
+      if (!isTargetSet(prefix)) continue
+      const atPrefix =
+        k === segments.length
+          ? resolved
+          : k === 1
+            ? field
+            : project(field, segments.slice(1, k), refuseUnfollowable)
+      if (!isDistinctSetExpr(atPrefix, isSourceSet)) {
+        return Option.some(
+          refuseUnfollowable(
+            segments,
+            `a write to the set "${Path.format(prefix)}" deduplicates elements, so the post-write value is not substituted raw`,
+          ),
+        )
+      }
+    }
+    return Option.some(resolved)
   })
 
 /**
@@ -312,7 +336,13 @@ export const recordFits = (
         return writtenFits(present, field, shape)
       })
       const givenMap = new Map(given)
-      const ruleGoals = rules.map(rule => substituteRecordRule(rule.expr.node, givenMap))
+      const isTargetSet = (segs: ReadonlyArray<string>): boolean =>
+        own.paths.get(Path.format([...rootPrefix, ...target, ...segs]))?.distinct === true
+      const isSourceSet = (segs: ReadonlyArray<string>): boolean =>
+        shape.paths.get(Path.format(segs))?.distinct === true
+      const ruleGoals = rules.map(rule =>
+        substituteRecordRule(rule.expr.node, givenMap, isTargetSet, isSourceSet),
+      )
       const allGoals = [...goals, ...ruleGoals]
       return allGoals.length === 0
         ? lit(true)
@@ -410,8 +440,8 @@ const solveTransition = <State, Input, Emit, Supplied>(
     const deduplicates =
       isSetPath(['state', ...write.target]) && !isDistinctSetExpr(value, isSetPath)
     return deduplicates
-      ? { target: write.target, value, deduplicates: true }
-      : { target: write.target, value }
+      ? { target: write.target, value, deduplicates: true, isSetPath }
+      : { target: write.target, value, isSetPath }
   })
   const writtenPatches = new Set(
     writes

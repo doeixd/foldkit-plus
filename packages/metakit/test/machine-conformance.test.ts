@@ -229,9 +229,10 @@ const dayMachineShapes: ReadonlyArray<Shape> = [
  */
 // 2026-12-06 (prover soundness pass H11): never returning witness-free Tier 3 `False` raises
 // `unsupported` 16 -> 18 on unlowerable `time.addMonths` arms.
+// 2026-12-15 (prove core soundness H5): `assumeEvaluated` dropping refusal-capable `time.addMonths` / `arr.append` writes raises `unsupported` 18 -> 19.
 const dayMachineDeclines: Ceilings = {
   unsupported: [
-    18,
+    19,
     "a write into a list whose checks or whose elements' checks no goal says, or a `Time` step the checker's intervals cannot bound",
   ],
   unreplayed: [1, noReplay],

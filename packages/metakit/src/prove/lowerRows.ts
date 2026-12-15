@@ -1,18 +1,51 @@
-import { Option } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
 import { cannotRefuse } from '../ops/kind.js'
+import * as Path from '../path.js'
+import { present } from '../schemaAdmits.js'
 import { relatedSlotKey } from './facts.js'
 import { lowerListFold } from './lowerLists.js'
 import type { LowerCtx } from './lowerTerms.js'
 import { unsupported, type Term } from './lowerTypes.js'
 
-const guaranteedNonNullValue = (value: Option.Option<Node.Node>): boolean =>
-  Option.exists(value, node =>
-    Node.$is('Lit')(node)
-      ? node.value !== null && node.value !== undefined
-      : Node.$is('Path')(node) && Option.exists(node.ast, ast => !absenceOf(ast).mayBeAbsent),
-  )
+const segmentGuaranteedNonNull = (
+  ast: SchemaAST.AST,
+  segments: ReadonlyArray<string>,
+  at = 0,
+): boolean => {
+  if (absenceOf(ast).mayBeAbsent) return false
+  if (at >= segments.length) return true
+  const seg = segments[at]!
+  const members = present(ast)
+  if (members.length === 0) return false
+  return members.every(member => {
+    if (!SchemaAST.isObjects(member)) return false
+    const prop = member.propertySignatures.find(p => p.name === seg)
+    if (prop === undefined || SchemaAST.isOptional(prop.type)) return false
+    return segmentGuaranteedNonNull(prop.type, segments, at + 1)
+  })
+}
+
+const guaranteedNonNullValue = (
+  ctx: LowerCtx,
+  rows: Extract<Node.Node, { readonly _tag: 'Rows' }>,
+  over: Extract<Node.RowsOver, { readonly _tag: 'Related' }>,
+): boolean =>
+  Option.exists(rows.value, node => {
+    if (Node.$is('Lit')(node)) {
+      return node.value !== null && node.value !== undefined && !Node.isRefusal(node.value)
+    }
+    if (!Node.$is('Path')(node)) return false
+    if (node.bound === undefined) {
+      const info = ctx.shape.paths.get(Path.format(node.segments))
+      return info !== undefined && info.flags.length === 0 && !absenceOf(info.ast).mayBeAbsent
+    }
+    if (node.bound !== rows.binder) return false
+    const ref = over.ref as { readonly from?: { readonly ast?: SchemaAST.AST } } | undefined
+    const fromAst = ref?.from?.ast
+    return fromAst !== undefined && segmentGuaranteedNonNull(fromAst, node.segments)
+  })
 
 const bodyCannotRefuse = (rows: Node.Rows): boolean =>
   Option.match(rows.where, { onNone: () => true, onSome: cannotRefuse }) &&
@@ -101,7 +134,7 @@ export const lowerRows = (
         opaque.set(distinctKey, distinct)
         solver.add(distinct.ge(0))
         solver.add(distinct.le(matching))
-        if (guaranteedNonNullValue(rows.value)) {
+        if (guaranteedNonNullValue(ctx, rows, over)) {
           solver.add(z3.Implies(matching.ge(1), distinct.ge(1)))
         }
       }

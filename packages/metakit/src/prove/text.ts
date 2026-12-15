@@ -165,6 +165,9 @@ export const textReading = (kit: TextKit) => {
   const transform =
     (op: Node.Op<'str.lowerAscii' | 'str.upperAscii' | 'str.trim'>): Lowerer =>
     ([text], [node]) => {
+      if (text!.kind !== 'text' && text!.kind !== 'null') {
+        throw unsupported(`${op.id} on non-text operand (${text!.kind})`)
+      }
       const key = `${op.id}:${Node.key(node!)}`
       const results = Option.map(choicesOf(node!), choices =>
         choices.map(each => [each, Node.apply(op, [each])] as const),
@@ -219,6 +222,12 @@ export const textReading = (kit: TextKit) => {
     }
 
   const concat: Lowerer = ([left, right], [a, b]) => {
+    if (
+      (left!.kind !== 'text' && left!.kind !== 'null') ||
+      (right!.kind !== 'text' && right!.kind !== 'null')
+    ) {
+      throw unsupported(`str.concat on non-text operand (${left!.kind}, ${right!.kind})`)
+    }
     const x = knownText(a!)
     const y = knownText(b!)
     if (Option.isSome(x) && Option.isSome(y)) {

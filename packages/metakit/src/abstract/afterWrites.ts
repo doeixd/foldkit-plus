@@ -19,6 +19,8 @@ export interface Write {
   readonly value: Node.Node
   /** True when the target field is a `Sets.of` whose hold plan deduplicates `value` on write. */
   readonly deduplicates?: boolean
+  /** Whether a path under `state` (or another slice) is a `Sets.of` field. */
+  readonly isSetPath?: (segments: ReadonlyArray<string>) => boolean
 }
 
 /** Whether `ast` holds a declared `Sets.of` member whose writes deduplicate elements. */
@@ -49,13 +51,24 @@ export const isDistinctSetExpr = (
       return true
     },
     Path: ({ segments, bound }) => bound === undefined && isSetPath(segments),
-    Call: ({ op }) =>
-      !Node.isForeign(op) &&
-      (op.id === 'arr.include' ||
-        op.id === 'arr.exclude' ||
-        op.id === 'set.union' ||
-        op.id === 'set.intersect' ||
-        op.id === 'set.difference'),
+    Call: ({ op, args }) => {
+      if (Node.isForeign(op)) return false
+      if (op.id === 'set.union' || op.id === 'set.intersect' || op.id === 'set.difference') {
+        return true
+      }
+      if (op.id === 'arr.include' || op.id === 'arr.exclude') {
+        const [list, elem] = args
+        if (list !== undefined && isDistinctSetExpr(list, isSetPath)) return true
+        // When `elem` is null, `setOp` returns `list` unchanged without deduplicating.
+        return (
+          elem !== undefined &&
+          Node.$is('Lit')(elem) &&
+          elem.value !== null &&
+          elem.value !== undefined
+        )
+      }
+      return false
+    },
     If: ({ then, otherwise }) =>
       isDistinctSetExpr(then, isSetPath) && isDistinctSetExpr(otherwise, isSetPath),
     Match: ({ cases, otherwise }) =>
@@ -147,7 +160,7 @@ const resolve = (
 ): Option.Option<Node.Node> => {
   if (segments[0] !== 'state') return Option.none()
   const read = segments.slice(1)
-  for (const { target, value, deduplicates } of writes) {
+  for (const { target, value, deduplicates, isSetPath } of writes) {
     if (Path.isPrefix(target, read)) {
       if (deduplicates === true && !nullOnly) {
         return Option.some(
@@ -157,13 +170,31 @@ const resolve = (
           ),
         )
       }
-      return Option.some(
-        target.length === read.length
-          ? value
-          : project(value, read.slice(target.length), (_, reason) =>
-              unfollowable(segments, reason),
-            ),
+      if (target.length === read.length) return Option.some(value)
+      const projected = project(value, read.slice(target.length), (_, reason) =>
+        unfollowable(segments, reason),
       )
+      if (!nullOnly && isSetPath !== undefined) {
+        for (let k = target.length + 1; k <= read.length; k++) {
+          const prefix = ['state', ...read.slice(0, k)]
+          if (!isSetPath(prefix)) continue
+          const atPrefix =
+            k === read.length
+              ? projected
+              : project(value, read.slice(target.length, k), (_, reason) =>
+                  unfollowable(segments, reason),
+                )
+          if (!isDistinctSetExpr(atPrefix, isSetPath)) {
+            return Option.some(
+              unfollowable(
+                segments,
+                `a write to the set "${Path.format(read.slice(0, k))}" deduplicates elements, so the post-write value is not substituted raw`,
+              ),
+            )
+          }
+        }
+      }
+      return Option.some(projected)
     }
     if (Path.isPrefix(read, target) && !nullOnly) {
       return Option.some(

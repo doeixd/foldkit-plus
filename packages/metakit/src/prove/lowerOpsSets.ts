@@ -1,6 +1,7 @@
-import { Option } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
+import { present } from '../schemaAdmits.js'
 import { countOf } from './lowerLists.js'
 import type { LowerCtx } from './lowerTerms.js'
 import { positionSegments, type PathInfo } from './shape.js'
@@ -202,17 +203,63 @@ export const setReading = (ctx: LowerCtx) => {
       return strictPreNull('set', [a!, b!], tagSet(apply(sa.set, sb.set), sort), preNull)
     }
 
+  const isArrayNode = (node: Node.Node): boolean =>
+    Node.$match(node, {
+      Lit: ({ value }) => Array.isArray(value) || value === null || value === undefined,
+      Path: path => {
+        const info = shape.paths.get(readName(path))
+        if (info === undefined) return false
+        const members = present(info.ast)
+        return members.length > 0 && members.every(SchemaAST.isArrays)
+      },
+      Call: ({ op, args }) => {
+        if (Node.isForeign(op)) return false
+        if (
+          op.id === 'arr.append' ||
+          op.id === 'arr.include' ||
+          op.id === 'arr.exclude' ||
+          op.id === 'arr.move' ||
+          op.id === 'arr.with' ||
+          op.id === 'set.union' ||
+          op.id === 'set.intersect' ||
+          op.id === 'set.difference'
+        ) {
+          return true
+        }
+        return op.id === 'null.coalesce' && args.every(isArrayNode)
+      },
+      If: ({ then, otherwise }) => isArrayNode(then) && isArrayNode(otherwise),
+      Match: ({ cases, otherwise }) =>
+        cases.every(([, arm]) => isArrayNode(arm)) &&
+        Option.match(otherwise, { onNone: () => true, onSome: isArrayNode }),
+      Opaque: () => false,
+      Rows: ({ fold: { id } }) => id === 'keep' || id === 'patch',
+    })
+
+  const requireArray = (id: Node.CoreOpId, term: Term, node: Node.Node): void => {
+    if (term.kind === 'set' || term.kind === 'null' || isArrayNode(node)) return
+    throw unsupported(`${id} on non-array operand (${term.kind})`)
+  }
+
   const table = rows({
-    'str.len': ([a], [node]) => strict('num', [a!], length(node!)),
-    'arr.count': ([a], [node]) =>
-      strict(
+    'str.len': ([a], [node]) => {
+      if (a!.kind !== 'text' && a!.kind !== 'null') {
+        throw unsupported(`str.len on non-text operand (${a!.kind})`)
+      }
+      return strict('num', [a!], length(node!))
+    },
+    'arr.count': ([a], [node]) => {
+      requireArray('arr.count', a!, node!)
+      return strict(
         'num',
         [a!],
         Node.$is('Lit')(node!) && Array.isArray(node.value)
           ? z3.Int.val(node.value.length)
           : measure('arrCount', node!),
-      ),
+      )
+    },
     'arr.isEmpty': ([a], [node]) => {
+      requireArray('arr.isEmpty', a!, node!)
       if (a!.kind === 'set') {
         return strict('bool', [a!], (a!.value as ZSet).eq(emptySet))
       }
@@ -225,6 +272,10 @@ export const setReading = (ctx: LowerCtx) => {
       )
     },
     'arr.has': ([list, needle], [listNode, needleNode]) => {
+      requireArray('arr.has', list!, listNode!)
+      if (needle!.kind === 'other' || needle!.kind === 'set') {
+        throw unsupported(`arr.has on non-scalar needle (${needle!.kind})`)
+      }
       const needleBad = z3.isFP(needle!.value)
         ? z3.And(z3.Not(needle!.isNull), z3.Or(needle!.value.isNaN(), needle!.value.isInf()))
         : never
@@ -247,7 +298,6 @@ export const setReading = (ctx: LowerCtx) => {
         z3.isArith(needleVal) &&
         z3.isInt(needleVal) &&
         needle!.kind !== 'bool' &&
-        needle!.kind !== 'set' &&
         (asSet.value.elemSort === 'any' ||
           (asSet.value.elemSort === 'text' && needle!.kind === 'text') ||
           (asSet.value.elemSort === 'int' && needle!.kind === 'num'))

@@ -183,7 +183,7 @@ export default [
     edits: [
       {
         file: '../src/prove/fn.ts',
-        find: '      if (Result.isFailure(decodeParams(paramsVal))) return false',
+        find: '      if (!isParams(paramsVal)) return false',
         replace: '',
       },
     ],

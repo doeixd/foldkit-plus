@@ -139,6 +139,18 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'checks that a host value held for an Option form is an Option before it converts the value to its stored form',
     ),
   },
+  'historyAuthor.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'unwraps an optional Option<Schema.Top> supplied schema when authoring contract histories',
+    ),
+  },
+  'historyEncode.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'normalizes held Option values carrying Redacted markers when sanitizing observed writes',
+    ),
+  },
   'hostWire.ts': {
     'Option.isOption': heldValue(
       3,
@@ -147,6 +159,24 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'inspect.ts': {
     'SchemaAST.isOptional': keyOmitted(1, 'reports each field of a Schema as optional or required'),
+  },
+  'journalRedactNormalize.ts': {
+    'Option.isOption': heldValue(
+      2,
+      'normalizes held Option values wrapping Redacted values or markers during evaluator-free replay',
+    ),
+  },
+  'journalRetention.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'checks whether a retention floor option is present when computing retention windows',
+    ),
+  },
+  'journalVerify.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'walks held Option values when scanning observed writes for redacted markers',
+    ),
   },
   'nodeOps.ts': {
     'Option.isOption': heldValue(1, 'defines `readable`, the one held-value Option boundary'),
@@ -215,6 +245,18 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     'SchemaAST.isOptional': keyOmitted(
       2,
       'a literal member that tells union variants apart must be a required key, and Path.set tracks optional struct keys',
+    ),
+  },
+  'policyCompose.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      'compares optionality of struct property signatures when verifying Policy.compose schema equality',
+    ),
+  },
+  'prove/lowerRows.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'rejects optional ancestor property signatures when checking whether a related path is guaranteed non-null',
     ),
   },
   'prove/shape.ts': {
@@ -320,12 +362,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
 
 /** Each file that dispatches on a Schema node being null or undefined, how many times, and why. */
 const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
-  'abstract/unordered.ts': {
-    'SchemaAST.isNull': nullNode(
-      1,
-      'recognises a union of a number and null, to read it as an unordered number',
-    ),
-  },
   'aggregatesMake.ts': {
     'SchemaAST.isNull': nullNode(
       1,
@@ -429,6 +465,16 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'reports the members of a union that are neither null nor undefined, for display',
     ),
   },
+  'journalRedactNormalize.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'detects NullOr(Redacted) union members when compiling an evaluator-free RedactedPlan',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'detects undefined union members when compiling an evaluator-free RedactedPlan',
+    ),
+  },
   'operationDefine.ts': {
     'SchemaAST.isNull': nullNode(1, 'takes the member of a union that is not null as a field type'),
   },
@@ -468,6 +514,16 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
     'SchemaAST.isUndefined': undefinedNode(
       2,
       "keeps the members of a field's union that hold a value",
+    ),
+  },
+  'policyCompose.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'compares null AST leaves for structural equality in Policy.compose',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'compares undefined AST leaves for structural equality in Policy.compose',
     ),
   },
   'ops/traits.ts': {

@@ -164,8 +164,8 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
       isSetSchema(targetInfo.ast) &&
       !isDistinctSetExpr(value, isSetPath)
     return deduplicates
-      ? { target: eq.target, value, deduplicates: true }
-      : { target: eq.target, value }
+      ? { target: eq.target, value, deduplicates: true, isSetPath }
+      : { target: eq.target, value, isSetPath }
   })
   const writtenValues = new Set(writes.map(write => Node.key(write.value)))
   const postGoals = goals(writes, preInvariants).map(goal => normalizeWritten(goal, writtenValues))
@@ -344,6 +344,8 @@ const substituteRecordRule = (
   rule: Node.Node,
   given: ReadonlyMap<string, Node.Node>,
   unfollowable: Unfollowable,
+  isTargetSet: (segments: ReadonlyArray<string>) => boolean,
+  isSourceSet: (segments: ReadonlyArray<string>) => boolean,
 ): Node.Node =>
   Node.substitutePaths(rule, segments => {
     const [name, ...rest] = segments
@@ -352,7 +354,26 @@ const substituteRecordRule = (
     }
     const field = given.get(name)
     if (field === undefined) return Option.some(Node.Lit({ value: null }))
-    return Option.some(rest.length === 0 ? field : project(field, rest, unfollowable))
+    const resolved = rest.length === 0 ? field : project(field, rest, unfollowable)
+    for (let k = 1; k <= segments.length; k++) {
+      const prefix = segments.slice(0, k)
+      if (!isTargetSet(prefix)) continue
+      const atPrefix =
+        k === segments.length
+          ? resolved
+          : k === 1
+            ? field
+            : project(field, segments.slice(1, k), unfollowable)
+      if (!isDistinctSetExpr(atPrefix, isSourceSet)) {
+        return Option.some(
+          unfollowable(
+            segments,
+            `a write to the set "${Path.format(prefix)}" deduplicates elements, so the post-write value is not substituted raw`,
+          ),
+        )
+      }
+    }
+    return Option.some(resolved)
   })
 
 /**
@@ -428,8 +449,18 @@ const recordFits = (
         if (!allPathsKnown(field, state.fields)) state.gaps.splice(recorded)
       }
       const givenMap = new Map(given)
+      const isTargetSet = (segs: ReadonlyArray<string>): boolean => {
+        const info = own.get(pathKey(['state', ...target, ...segs]))
+        return info !== undefined && isSetSchema(info.ast)
+      }
+      const isSourceSet = (segs: ReadonlyArray<string>): boolean => {
+        const info = state.fields.get(pathKey(segs))
+        return info !== undefined && isSetSchema(info.ast)
+      }
       for (const rule of Expr.rulesOf(Schema.make<Schema.Top>(member))) {
-        const substituted = normalize(substituteRecordRule(rule.expr.node, givenMap, unreadable))
+        const substituted = normalize(
+          substituteRecordRule(rule.expr.node, givenMap, unreadable, isTargetSet, isSourceSet),
+        )
         verdict = kleeneAnd(verdict, state.entails(substituted))
       }
       return verdict
