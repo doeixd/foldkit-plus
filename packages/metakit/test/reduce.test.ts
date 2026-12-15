@@ -233,6 +233,7 @@ describe('Arr.reduce', () => {
       table: 'users',
       relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
       foreign: serverLowerings,
+      rewritePolicy: Expr.RewritePolicy.trusted,
     })
     expect(Result.isSuccess(pg)).toBe(true)
     if (Result.isSuccess(pg)) {
@@ -248,6 +249,7 @@ describe('Arr.reduce', () => {
       table: 'users',
       relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
       foreign: serverLowerings,
+      rewritePolicy: Expr.RewritePolicy.trusted,
     })
     expect(Result.isFailure(sqlite)).toBe(true)
     if (Result.isFailure(sqlite)) {

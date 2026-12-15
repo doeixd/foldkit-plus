@@ -618,6 +618,15 @@ export const totalUnder =
   (op: Node.ForeignOp): boolean =>
     RewritePolicy.applies(policy, op, 'total', implementations)
 
+/**
+ * Which custom operations' declared claims `policy` lets SQL read, for the
+ * `implementations` a `verified` policy's evidence was issued for.
+ */
+export const claimUnder =
+  (policy: ForeignRewritePolicy | undefined, implementations: ForeignImplementations | undefined) =>
+  (op: Node.ForeignOp, kind: RewritePolicy.ForeignClaimKind): boolean =>
+    RewritePolicy.applies(policy, op, kind, implementations)
+
 /** The rows an update writes: those its guard holds of and whose step does not refuse. */
 export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
   refused.length === 0 ? when : q`(${when}) AND NOT COALESCE((${refused}), FALSE)`
@@ -656,6 +665,9 @@ export const lowerUpdate = <State, Input, Emit>(
             dialect,
             rowPrefix: stateRow,
             ...(total === undefined ? {} : { total }),
+            ...(claim === undefined
+              ? {}
+              : { claim: claimUnder(claim.rewritePolicy, claim.implementations) }),
           },
         ),
   )
@@ -1452,6 +1464,7 @@ export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     readonly dialect: SqlDialect
     readonly rowPrefix: Path.AnyPath
     readonly total?: (op: Node.ForeignOp) => boolean
+    readonly claim?: (op: Node.ForeignOp, kind: RewritePolicy.ForeignClaimKind) => boolean
     readonly resolveParam?: (read: Node.PathNode) => Option.Option<Lowered>
   },
 ): Result.Result<LoweredUpdate, LowerUnsupportedError> => {

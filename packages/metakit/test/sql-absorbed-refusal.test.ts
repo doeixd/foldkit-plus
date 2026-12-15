@@ -120,6 +120,7 @@ const relationOpts = (dialect: Sql.SqlDialect): Sql.SqlOptions => ({
   table: 'rows',
   relations: [[Items, { table: 'items', foreignKey: 'owner' }]],
   foreign: foreignSql,
+  rewritePolicy: Expr.RewritePolicy.trusted,
 })
 
 const expectedHolding = (predicate: Expr.Expr<RowEnv, boolean | null>): ReadonlyArray<string> =>

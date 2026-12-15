@@ -192,6 +192,7 @@ it(`selects on SQLite through Drizzle the owners evaluation selects (seed ${seed
         dialect: 'sqlite',
         foreign,
         relations: [[Parts, { table: parts, foreignKey: parts.ownerId }]],
+        rewritePolicy: Expr.RewritePolicy.trusted,
       }),
     )
     const found = (await orm.select({ id: owners.id }).from(owners).where(where)).map(row => row.id)
@@ -202,6 +203,7 @@ it(`selects on SQLite through Drizzle the owners evaluation selects (seed ${seed
         table: 'owners',
         foreign,
         relations: [[Parts, { table: 'parts', foreignKey: 'owner_id' }]],
+        rewritePolicy: Expr.RewritePolicy.trusted,
       }),
     )
     expect(text.params.every(isBound)).toBe(true)
@@ -342,6 +344,7 @@ it('preserves aggregate refusals (H5) and screens NaN on Postgres (H3) across Dr
           dialect: 'sqlite',
           foreign: boundedForeign,
           relations: [[BParts, { table: sqP, foreignKey: sqP.ownerId }]],
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       const sqSql = Result.getOrThrow(
@@ -350,6 +353,7 @@ it('preserves aggregate refusals (H5) and screens NaN on Postgres (H3) across Dr
           table: 'bo',
           foreign: boundedForeign,
           relations: [[BParts, { table: 'bp', foreignKey: 'owner_id' }]],
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       expect(
@@ -367,6 +371,7 @@ it('preserves aggregate refusals (H5) and screens NaN on Postgres (H3) across Dr
           dialect: 'postgres',
           foreign: boundedForeign,
           relations: [[BParts, { table: pgP, foreignKey: pgP.ownerId }]],
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       const pgSql = Result.getOrThrow(
@@ -375,6 +380,7 @@ it('preserves aggregate refusals (H5) and screens NaN on Postgres (H3) across Dr
           table: 'bo',
           foreign: boundedForeign,
           relations: [[BParts, { table: 'bp', foreignKey: 'owner_id' }]],
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       expect(

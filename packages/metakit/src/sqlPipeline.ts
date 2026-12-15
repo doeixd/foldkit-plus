@@ -35,6 +35,7 @@ import {
   type SqlDialect,
 } from './sqlPieces.js'
 import {
+  claimUnder,
   lowerCheckPartial,
   lowerUpdate,
   namingTransition,
@@ -171,7 +172,8 @@ const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>
       relations: options?.relations,
     })
     const total = totalUnder(options?.rewritePolicy, options?.implementations)
-    const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix, total }
+    const claim = claimUnder(options?.rewritePolicy, options?.implementations)
+    const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix, total, claim }
     const lowered =
       observe === 'truth'
         ? lowerPredicate(node, at, 'toWhere')

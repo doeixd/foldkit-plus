@@ -576,6 +576,7 @@ describe('H5: Foreign operations and Relation.reduce screen non-finite numbers a
           table: 'r5_h5_p',
           relations: [[rel, { table: 'r5_h5_c', foreignKey: 'pid' }]],
           foreign: lower,
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       const pgIds = (
@@ -591,6 +592,7 @@ describe('H5: Foreign operations and Relation.reduce screen non-finite numbers a
           dialect: 'postgres',
           relations: [[rel, { table: pgC, foreignKey: pgC.pid }]],
           foreign: lower,
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       const pgDrIds = (await pgDb.select({ id: pgP.id }).from(pgP).where(pgDW))
@@ -604,6 +606,7 @@ describe('H5: Foreign operations and Relation.reduce screen non-finite numbers a
           table: 'r5_h5_p',
           relations: [[rel, { table: 'r5_h5_c', foreignKey: 'pid' }]],
           foreign: lower,
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       const sqIds = lite
@@ -617,6 +620,7 @@ describe('H5: Foreign operations and Relation.reduce screen non-finite numbers a
           dialect: 'sqlite',
           relations: [[rel, { table: sqC, foreignKey: sqC.pid }]],
           foreign: lower,
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       const sqDrIds = sqDb
@@ -651,6 +655,7 @@ describe('H5: Foreign operations and Relation.reduce screen non-finite numbers a
           table: 'r5_h5_p',
           relations: [[rel, { table: 'r5_h5_c', foreignKey: 'pid' }]],
           foreign: lower,
+          rewritePolicy: Expr.RewritePolicy.trusted,
         },
       ),
     )
@@ -786,6 +791,7 @@ describe('H6: Postgres -0.0 normalization covers foreign operation arguments and
           table: 'r5_h6',
           relations: [[rel, { table: 'r5_h6_c', foreignKey: 'pid' }]],
           foreign: lower,
+          rewritePolicy: Expr.RewritePolicy.trusted,
         },
       ),
     )
@@ -1830,12 +1836,14 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
       table: 'r5_seed_p',
       relations: [[rel, { table: 'r5_seed_c', foreignKey: 'pid' }]] as const,
       foreign: lower,
+      rewritePolicy: Expr.RewritePolicy.trusted,
     }
     const sqOpts = {
       dialect: 'sqlite' as const,
       table: 'r5_seed_p',
       relations: [[rel, { table: 'r5_seed_c', foreignKey: 'pid' }]] as const,
       foreign: lower,
+      rewritePolicy: Expr.RewritePolicy.trusted,
     }
 
     let pgValLowered = 0
@@ -1958,6 +1966,7 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
               dialect: 'postgres',
               relations: [[rel, { table: pgC, foreignKey: pgC.pid }]],
               foreign: lower,
+              rewritePolicy: Expr.RewritePolicy.trusted,
             }),
           )
           const pgDrIds = (await pgOrm.select({ id: pgP.id }).from(pgP).where(pgDW))
@@ -1982,6 +1991,7 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
               dialect: 'sqlite',
               relations: [[rel, { table: sqC, foreignKey: sqC.pid }]],
               foreign: lower,
+              rewritePolicy: Expr.RewritePolicy.trusted,
             }),
           )
           const sqDrIds = sqOrm

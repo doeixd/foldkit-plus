@@ -21,6 +21,7 @@ import * as Node from '../node.js'
 import { fact } from './pass.js'
 import { exact, integral } from './shapeExact.js'
 import {
+  elementAstsAt,
   foreignCallArgsWithin,
   operandKind,
   reduceInputWithin,
@@ -311,6 +312,25 @@ const foreignMayBeNaN = (op: Node.ForeignOp, args: ReadonlyArray<Node.Node>): bo
     !foreignCallArgsWithin(op, args) ||
     args.some(mayBeNaN))
 
+const atElementMay = (
+  args: ReadonlyArray<Node.Node>,
+  litCheck: (value: unknown) => boolean,
+  astCheck: (ast: SchemaAST.AST) => boolean,
+): boolean => {
+  const [list, index] = args
+  if (list === undefined || index === undefined) return true
+  if (Node.$is('Lit')(list) && Array.isArray(list.value)) {
+    const values: ReadonlyArray<unknown> = list.value
+    const at =
+      Node.$is('Lit')(index) && Number.isSafeInteger(index.value) ? Number(index.value) : undefined
+    return at === undefined ? values.some(litCheck) : litCheck(values[at])
+  }
+  return Option.match(elementAstsAt(list, index), {
+    onNone: () => true,
+    onSome: asts => asts.some(astCheck),
+  })
+}
+
 /** Whether `node` can evaluate to text holding a NUL character on SQLite. */
 export const mayHoldNul = (node: Node.Node): boolean =>
   Node.$match(node, {
@@ -319,7 +339,9 @@ export const mayHoldNul = (node: Node.Node): boolean =>
     Call: ({ op, args }) =>
       Node.isForeign(op)
         ? foreignMayHoldNul(op, args)
-        : op.returns === 'operand' && args.some(mayHoldNul),
+        : op.id === 'arr.at'
+          ? atElementMay(args, v => typeof v === 'string' && v.includes('\u0000'), astMayHoldNul)
+          : op.returns === 'operand' && args.some(mayHoldNul),
     If: ({ then, otherwise }) => mayHoldNul(then) || mayHoldNul(otherwise),
     Match: ({ cases, otherwise }) =>
       cases.some(([, branch]) => mayHoldNul(branch)) || Option.exists(otherwise, mayHoldNul),
@@ -343,7 +365,9 @@ export const mayBeNaN = (node: Node.Node): boolean =>
     Call: ({ op, args }) =>
       Node.isForeign(op)
         ? foreignMayBeNaN(op, args)
-        : op.returns === 'operand' && args.some(mayBeNaN),
+        : op.id === 'arr.at'
+          ? atElementMay(args, v => typeof v === 'number' && !Number.isFinite(v), astMayBeNaN)
+          : op.returns === 'operand' && args.some(mayBeNaN),
     If: ({ then, otherwise }) => mayBeNaN(then) || mayBeNaN(otherwise),
     Match: ({ cases, otherwise }) =>
       cases.some(([, branch]) => mayBeNaN(branch)) || Option.exists(otherwise, mayBeNaN),

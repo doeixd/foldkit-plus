@@ -41,6 +41,7 @@ import {
   unsupportedError,
 } from './sqlPieces.js'
 import {
+  claimUnder,
   exactCheck,
   lowerCheckPartial,
   lowerUpdate,
@@ -405,7 +406,8 @@ export const toWhere = <Env>(
   })
   const node = runFront(frontFor(options?.env, options?.front, options), expr.node)
   const total = totalUnder(options?.rewritePolicy, options?.implementations)
-  const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix, total }
+  const claim = claimUnder(options?.rewritePolicy, options?.implementations)
+  const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix, total, claim }
   return Result.mapError(
     Result.flatMap(lowerPredicate(node, at, 'toWhere'), pieces => render(pieces)),
     error => atNode(error, expr.node, node),

@@ -1,6 +1,7 @@
 /** The pieces of lowered SQL and the context a lowering runs in. */
 import { Data, Option, Result } from 'effect'
 import { isFraction, isIntegerTerm } from './ops/integerTerm.js'
+import type { ForeignClaimKind } from './ops/rewritePolicy.js'
 import * as Node from './node.js'
 import { refusal, type LowerUnsupportedError, type PassMeta } from './passes/error.js'
 import { copySite, sourced } from './sqlSource.js'
@@ -419,6 +420,11 @@ export interface LoweringContext extends SqlContext {
    * operation's `total` claim (`RewritePolicy.applies`); absent, no claim is read.
    */
   readonly total?: (op: Node.ForeignOp) => boolean
+  /**
+   * Whether the caller's rewrite policy lets the lowering answer from a custom
+   * operation's declared claim (`RewritePolicy.applies`); absent, no claim is read.
+   */
+  readonly claim?: (op: Node.ForeignOp, kind: ForeignClaimKind) => boolean
 }
 
 /** Whether `value` is or holds a symbol, which no `Lit` has a key for (`nodeKey.ts`). */

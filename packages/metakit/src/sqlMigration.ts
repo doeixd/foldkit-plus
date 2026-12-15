@@ -38,6 +38,7 @@ import {
 import { holdsSymbol, joined, q, textPiece, unsupportedError } from './sqlPieces.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import {
+  claimUnder,
   exactCheck,
   lowerCheckPartial,
   totalUnder,
@@ -174,7 +175,8 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   }
 
   const total = totalUnder(options?.rewritePolicy, options?.implementations)
-  const lowerOpts = { dialect, rowPrefix: fromRow, total }
+  const claim = claimUnder(options?.rewritePolicy, options?.implementations)
+  const lowerOpts = { dialect, rowPrefix: fromRow, total, claim }
 
   const whenSqlRes = lowerPredicate(preparedWhen, lowerOpts, `${context} guard`)
   if (Result.isFailure(whenSqlRes)) return Result.fail(whenSqlRes.failure)

@@ -37,6 +37,7 @@ import {
   type LoweringContext,
 } from './sqlPieces.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
+import type { ForeignClaimKind } from './ops/rewritePolicy.js'
 import { isInteger } from './schemaAdmits.js'
 import {
   astOperandKind,
@@ -118,6 +119,8 @@ export const lowerNode = (
     readonly check?: boolean
     /** Which custom operations' `total` claim the caller's policy lets the lowering read. */
     readonly total?: (op: Node.ForeignOp) => boolean
+    /** Which custom operations' declared claims the caller's policy lets the lowering read. */
+    readonly claim?: (op: Node.ForeignOp, kind: ForeignClaimKind) => boolean
     /** Optional parameterized slot resolver for paths outside `rowPrefix` (used by `sqlTemplate.ts`). */
     readonly resolveParam?: (read: Node.PathNode) => Option.Option<Lowered>
   },
@@ -419,6 +422,7 @@ const lowering = (options: LoweringOptions, scopes: ReadonlyArray<Node.Binder>) 
     ...(covered ? { covered } : {}),
     ...(options.check === true ? { check: true } : {}),
     ...(options.total === undefined ? {} : { total: options.total }),
+    ...(options.claim === undefined ? {} : { claim: options.claim }),
     rowPrefix: options.rowPrefix.segments,
     scopes,
     lower: (child, childObserve = 'value') => lowerAt(child, childObserve, covered),
@@ -600,9 +604,10 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
     }
   }
   if (related.fold === 'reduce') {
-    const claims = related.op?.claims
+    const op = related.op
+    const claims = op?.claims
     if (
-      related.op === undefined ||
+      op === undefined ||
       claims?.commutative !== true ||
       claims.associative !== true ||
       claims.identity === undefined ||
@@ -613,9 +618,19 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
         rows,
       )
     }
-    if (Option.isSome(rows.value) && !reduceInputWithin(related.op, rows.value)) {
+    if (
+      ctx.claim?.(op, 'commutative') !== true ||
+      ctx.claim(op, 'associative') !== true ||
+      ctx.claim(op, 'identity') !== true
+    ) {
       return unsupported(
-        `rows.reduce over "${Node.foreignName(related.op)}": element "${describeOperand(rows.value.value)}" is not proven within its declared argument Schema`,
+        `rows.reduce over "${Node.foreignName(op)}": requires rewritePolicy authorizing its commutative, associative, and identity claims`,
+        rows,
+      )
+    }
+    if (Option.isSome(rows.value) && !reduceInputWithin(op, rows.value)) {
+      return unsupported(
+        `rows.reduce over "${Node.foreignName(op)}": element "${describeOperand(rows.value.value)}" is not proven within its declared argument Schema`,
         rows.value.value,
       )
     }
@@ -649,14 +664,15 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
       : bodyCheck(whereNode)
   if (Result.isFailure(whereCheck)) return whereCheck
   const valKind = Option.isSome(rows.value) ? operandKind(rows.value.value) : 'null'
+  const screenPerRow = related.fold === 'countDistinct' || related.fold === 'reduce'
   const valueCheck =
     ctx.covered || quantified
       ? Result.succeed([])
       : bodyCheck(
           rows.value,
           numericFold(rows.fold.id) ||
-            (related.fold === 'countDistinct' && (valKind === 'number' || valKind === 'unknown')),
-          related.fold === 'countDistinct' && (valKind === 'text' || valKind === 'unknown'),
+            (screenPerRow && (valKind === 'number' || valKind === 'unknown')),
+          screenPerRow && (valKind === 'text' || valKind === 'unknown'),
         )
   if (Result.isFailure(valueCheck)) return valueCheck
   const lowerPart = (

@@ -264,6 +264,7 @@ describe('SQL', () => {
         table: 'owners',
         relations: [[Parts, { table: 'parts', foreignKey: 'owner_id' }]],
         foreign,
+        rewritePolicy: Expr.RewritePolicy.trusted,
       }),
     )
     const owners = new DatabaseSync(':memory:')

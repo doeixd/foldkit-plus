@@ -346,6 +346,18 @@ const collectAstRefinements = (
         unread.push({ at, id: Option.none(), describe: 'multi-branch union checks' })
       }
     }
+  } else if (SchemaAST.isArrays(ast)) {
+    const hasElementChecks = [...ast.elements, ...ast.rest].some(element => {
+      const sub = collectAstRefinements(element, at, root)
+      return sub.rules.length > 0 || sub.unread.length > 0
+    })
+    if (hasElementChecks) {
+      unread.push({
+        at,
+        id: Option.none(),
+        describe: 'element checks inside a list, tuple, or set',
+      })
+    }
   } else {
     const optInner = Path.optionInner(ast)
     if (Option.isSome(optInner)) {

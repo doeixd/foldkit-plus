@@ -491,6 +491,7 @@ describe('H2: mayHoldNul screens SQLite NUL on untyped paths, foreign text ops, 
         foreign,
         table: 'h2_owners',
         relations: [[Parts, { table: 'h2_parts', foreignKey: 'owner_id' }]],
+        rewritePolicy: Expr.RewritePolicy.trusted,
       }),
     )
     const got3 = lite
@@ -510,6 +511,7 @@ describe('H2: mayHoldNul screens SQLite NUL on untyped paths, foreign text ops, 
         dialect: 'sqlite',
         foreign,
         relations: [[Parts, { table: sqParts, foreignKey: sqParts.ownerId }]],
+        rewritePolicy: Expr.RewritePolicy.trusted,
       }),
     )
     const orm = drizzleSqlite({ client: lite })
@@ -632,6 +634,7 @@ describe('H3: mayBeNaN screens Postgres NaN on untyped paths, foreign number ops
         foreign,
         table: 'h3_owners',
         relations: [[Parts, { table: 'h3_parts', foreignKey: 'owner_id' }]],
+        rewritePolicy: Expr.RewritePolicy.trusted,
       }),
     )
     const got3 = await pg.query<{ id: string }>(
@@ -651,6 +654,7 @@ describe('H3: mayBeNaN screens Postgres NaN on untyped paths, foreign number ops
         dialect: 'postgres',
         foreign,
         relations: [[Parts, { table: pgParts, foreignKey: pgParts.ownerId }]],
+        rewritePolicy: Expr.RewritePolicy.trusted,
       }),
     )
     const orm = drizzlePg({ client: pg })
@@ -907,6 +911,7 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
           foreign,
           table: 'h5_owners',
           relations: [[Parts, { table: 'h5_parts', foreignKey: 'owner_id' }]],
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       expect(
@@ -922,6 +927,7 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
           foreign,
           table: 'h5_owners',
           relations: [[Parts, { table: 'h5_parts', foreignKey: 'owner_id' }]],
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       expect(
@@ -936,6 +942,7 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
           dialect: 'sqlite',
           foreign,
           relations: [[Parts, { table: sqParts, foreignKey: sqParts.ownerId }]],
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       const sqOrm = drizzleSqlite({ client: lite })
@@ -952,6 +959,7 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
           foreign,
           table: 'h5_owners',
           relations: [[Parts, { table: 'h5_parts', foreignKey: 'owner_id' }]],
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       expect(
@@ -969,6 +977,7 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
           foreign,
           table: 'h5_owners',
           relations: [[Parts, { table: 'h5_parts', foreignKey: 'owner_id' }]],
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       expect(
@@ -985,6 +994,7 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
           dialect: 'postgres',
           foreign,
           relations: [[Parts, { table: pgParts, foreignKey: pgParts.ownerId }]],
+          rewritePolicy: Expr.RewritePolicy.trusted,
         }),
       )
       const pgOrm = drizzlePg({ client: pg })
