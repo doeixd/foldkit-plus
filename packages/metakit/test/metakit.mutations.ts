@@ -90,20 +90,20 @@ export default [
   policy(
     'a null that a rule compares is ordered',
     '../src/abstract/unordered.ts',
-    ': compared && nullableNumber(current)',
-    ': false',
+    '  return compared && nullable',
+    '  return false',
   ),
   policy(
     'a null that no rule compares stops a proof',
     '../src/abstract/unordered.ts',
-    ': compared && nullableNumber(current)',
-    ': nullableNumber(current)',
+    '  return compared && nullable',
+    '  return nullable',
   ),
   policy(
     'a number whose key may be absent is ordered',
     '../src/abstract/unordered.ts',
-    '? absent || Schema.is(Schema.make(current))(NaN)',
-    '? Schema.is(Schema.make(current))(NaN)',
+    '  if (absent || Schema.is(Schema.make(numberMember))(NaN)) return true',
+    '  if (Schema.is(Schema.make(numberMember))(NaN)) return true',
   ),
   policy(
     'a path of no known sort is an integer to the solver',

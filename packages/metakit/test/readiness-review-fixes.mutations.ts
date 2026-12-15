@@ -6,9 +6,9 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: "import { defaultRowPrefix, lowerPredicate, type Sql } from '../sqlLowering.js'",
+        find: "import { defaultRowPrefix, literal, lowerPredicate, type Sql } from '../sqlLowering.js'",
         replace:
-          "import { defaultRowPrefix, lowerNode, lowerPredicate, type Sql } from '../sqlLowering.js'",
+          "import { defaultRowPrefix, literal, lowerNode, lowerPredicate, type Sql } from '../sqlLowering.js'",
       },
       {
         file: '../src/graph/readiness.ts',
@@ -57,7 +57,7 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: '          return paramCount > POSTGRES_PARAMETER_LIMIT',
+        find: '          return paramCount > PARAMETER_LIMIT.postgres',
         replace: '          return false',
       },
     ],
@@ -68,8 +68,8 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: '      segs => !isLiteralPrefix(rowPrefix.segments, segs) && !isBoundInPartial(partialEnv, segs),',
-        replace: '      segs => !isLiteralPrefix(rowPrefix.segments, segs) && true,',
+        find: '        !isLiteralPrefix(rowPrefix.segments, segs) &&\n        !isBoundInPartial(partialEnv, segs, Option.fromUndefinedOr(pathAsts.get(pathKey(segs)))),',
+        replace: '        !isLiteralPrefix(rowPrefix.segments, segs) && true,',
       },
     ],
     tests,

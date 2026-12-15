@@ -112,7 +112,7 @@ export default [
     edits: [
       {
         file: '../src/policyScope.ts',
-        find: '  if (readsNext(checked.node) || readsSlice(checked.node, \'input\')) {\n    throw new Error(\n      `[metakit/policy] Policy.readable: rule "${checked.name}" reads "next" or "input", which a related-row read rule cannot read`,\n    )\n  }',
+        find: '  if (readsNext(checked.node) || readsSlice(checked.node, \'input\')) {\n    throw new Error(\n      `[metakit/policy] Policy.readable: rule "${checked.name}" reads "next" or "input" (or uses an opaque without declared reads), which a related-row read rule cannot read`,\n    )\n  }',
         replace:
           "  if (false && (readsNext(checked.node) || readsSlice(checked.node, 'input'))) {}",
       },

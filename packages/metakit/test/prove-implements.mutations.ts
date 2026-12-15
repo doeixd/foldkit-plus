@@ -108,7 +108,7 @@ export default [
     edits: [
       {
         file: emitsFile,
-        find: 'structure.closed &&\n                Object.keys(rec).some(key => !structure.declaredNames.has(key))',
+        find: 'structure.closed && Object.keys(rec).some(key => !structure.declaredNames.has(key))',
         replace: 'false',
       },
     ],
