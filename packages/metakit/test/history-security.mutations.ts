@@ -245,12 +245,12 @@ export default [
         file: '../src/historyEscape.ts',
         find: `    if (
       curAst !== undefined &&
-      isOptionalRedactedProp(curAst, k) &&
+      isOptionalRedactedProp(curAst, k, value) &&
       isExactRedactedMarker(value[k])
     ) {
       continue
     }`,
-        replace: `    if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k) && isExactRedactedMarker(value[k])) {
+        replace: `    if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, value) && isExactRedactedMarker(value[k])) {
       continue
     }`,
       },
@@ -404,12 +404,12 @@ export default [
         file: '../src/historyEscape.ts',
         find: `        if (
           curAst !== undefined &&
-          isOptionalRedactedProp(curAst, k) &&
+          isOptionalRedactedProp(curAst, k, inner) &&
           isExactRedactedMarker(inner[k])
         ) {
           continue
         }`,
-        replace: `        if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k) && isExactRedactedMarker(inner[k])) {
+        replace: `        if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, inner) && isExactRedactedMarker(inner[k])) {
           continue
         }`,
       },
@@ -417,12 +417,12 @@ export default [
     tests,
   },
   {
-    name: 'Pass3-H1: snapshotHistory shallow-copies entries instead of deepFreezeClone',
+    name: 'Pass3-H1: snapshotHistory shallow-copies entries instead of snapshotAuthoredEntry',
     edits: [
       {
         file: '../src/historyReplay.ts',
-        find: `  const entries = deepFreezeClone(raw.entries) as ReadonlyArray<unknown>`,
-        replace: `  const entries = [...raw.entries] as ReadonlyArray<unknown>`,
+        find: `        entries: Object.freeze(Array.isArray(entRaw) ? entRaw.map(snapshotAuthoredEntry) : []),`,
+        replace: `        entries: Object.freeze(Array.isArray(entRaw) ? [...entRaw] : []),`,
       },
     ],
     tests,
@@ -475,8 +475,14 @@ export default [
     edits: [
       {
         file: '../src/historyEscape.ts',
-        find: `    return matching.length > 0 && matching.every(member => isOptionalRedactedProp(member, field))`,
-        replace: `    return matching.length > 0 && matching.some(member => isOptionalRedactedProp(member, field))`,
+        find: `    return (
+      candidates.length > 0 &&
+      candidates.every(member => isOptionalRedactedProp(member, field, record))
+    )`,
+        replace: `    return (
+      candidates.length > 0 &&
+      candidates.some(member => isOptionalRedactedProp(member, field, record))
+    )`,
       },
     ],
     tests,
@@ -490,6 +496,118 @@ export default [
           if (claimArm !== tag || Option.isNone(tr.ensures)) return false`,
         replace: `        Ensures: () => {
           if (Option.isNone(tr.ensures)) return false`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass4-H1: deepFreezeClone skips Date cloning',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `  if (value instanceof Date) {
+    const out = new Date(value.getTime())
+    seen.set(value, out)
+    return out
+  }`,
+        replace: `  if (value instanceof Date) {
+    return value
+  }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass4-H1: deepFreezeClone returns non-plain objects untouched',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `  const out: Record<string, unknown> = {}
+  seen.set(value, out)`,
+        replace: `  const proto: unknown = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return value
+  const out: Record<string, unknown> = {}
+  seen.set(value, out)`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass4-H1: snapshotHistory shallow-copies invariants instead of snapshotExpr',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `        invariants: Object.freeze(Array.isArray(invRaw) ? invRaw.map(snapshotExpr) : []),`,
+        replace: `        invariants: Object.freeze(Array.isArray(invRaw) ? [...invRaw] : []),`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass4-H2: Raw command taint check requires string _tag instead of dispatched',
+    edits: [
+      {
+        file: '../src/historyVerify.ts',
+        find: `            const target = dispatched(
+              machine.transitions,
+              cmd.message,
+              cmd.supplied === undefined ? undefined : { supplied: cmd.supplied },
+              arm => h.mode !== 'client' || isClientArm(arm),
+            )
+            if (target.ok) {
+              const arm = target.arm as Transition<unknown, unknown, unknown, unknown>`,
+        replace: `            const msg = cmd.message as Readonly<Record<string, unknown>> | null
+            if (
+              msg !== null &&
+              typeof msg === 'object' &&
+              typeof msg._tag === 'string' &&
+              Object.hasOwn(machine.transitions, msg._tag)
+            ) {
+              const arm = machine.transitions[msg._tag] as Transition<unknown, unknown, unknown, unknown>`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass4-M1: sameInMemoryRedacted skips Map comparison',
+    edits: [
+      {
+        file: '../src/historyWitness.ts',
+        find: `  if (a instanceof Map && b instanceof Map) {`,
+        replace: `  if (false && a instanceof Map && b instanceof Map) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass4-M1: sameInMemoryRedacted skips HeldList comparison',
+    edits: [
+      {
+        file: '../src/historyWitness.ts',
+        find: `  if (isHeldList(a) || isHeldList(b)) {`,
+        replace: `  if (false && (isHeldList(a) || isHeldList(b))) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass4-M2: isOptionalRedactedProp skips union discriminant narrowing',
+    edits: [
+      {
+        file: '../src/historyEscape.ts',
+        find: `    const candidates = cur.types.filter(member => memberMatchesRecord(member, record))`,
+        replace: `    const candidates = cur.types.filter(member => SchemaAST.isObjects(member) && member.propertySignatures.some(p => p.name === field))`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Pass4-L1: ownPin reads pins.arms without Object.hasOwn',
+    edits: [
+      {
+        file: '../src/historyWitness.ts',
+        find: `    ): Option.Option<A> => (Object.hasOwn(rec, k) ? rec[k]! : Option.none())`,
+        replace: `    ): Option.Option<A> => rec[k] ?? Option.none()`,
       },
     ],
     tests,

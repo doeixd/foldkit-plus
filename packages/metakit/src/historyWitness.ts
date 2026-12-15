@@ -82,27 +82,39 @@ export const compareEmitted = (
 }
 
 export const sameInMemoryRedacted = (a: unknown, b: unknown): boolean => {
-  if (Redacted.isRedacted(a) && Redacted.isRedacted(b)) {
-    return Object.is(Redacted.value(a), Redacted.value(b))
+  if (Redacted.isRedacted(a) || Redacted.isRedacted(b)) {
+    return (
+      Redacted.isRedacted(a) &&
+      Redacted.isRedacted(b) &&
+      Object.is(Redacted.value(a), Redacted.value(b))
+    )
   }
-  if (
-    typeof a === 'object' &&
-    a !== null &&
-    !(a instanceof Set) &&
-    typeof b === 'object' &&
-    b !== null &&
-    !(b instanceof Set)
-  ) {
+  const isObj = (v: unknown): v is object =>
+    typeof v === 'object' && v !== null && !(v instanceof Set)
+  if (isObj(a) && isObj(b)) {
     const ha = readHeld(a)
     const hb = readHeld(b)
     if (ha !== a && hb !== b) {
-      if (ha === null && hb === null) return true
-      if (ha !== null && hb !== null) return sameInMemoryRedacted(ha, hb)
-      return false
+      return ha === null && hb === null
+        ? true
+        : ha !== null && hb !== null && sameInMemoryRedacted(ha, hb)
     }
+  }
+  if (isHeldList(a) || isHeldList(b)) {
+    const la = isHeldList(a) ? a.toArray() : Array.isArray(a) ? a : undefined
+    const lb = isHeldList(b) ? b.toArray() : Array.isArray(b) ? b : undefined
+    if (la === undefined || lb === undefined) return false
+    return la.length === lb.length && la.every((item, i) => sameInMemoryRedacted(item, lb[i]))
   }
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((item, i) => sameInMemoryRedacted(item, b[i]))
+  }
+  if (a instanceof Map && b instanceof Map) {
+    if (a.size !== b.size) return false
+    for (const [k, va] of a.entries()) {
+      if (!b.has(k) || !sameInMemoryRedacted(va, b.get(k))) return false
+    }
+    return true
   }
   if (isPlainRecord(a) && isPlainRecord(b)) {
     const keys = Object.keys(a)
@@ -148,9 +160,7 @@ const pathOverlapsTaint = (
     const len = Math.min(readPath.length, tPath.length)
     let match = true
     for (let i = 0; i < len; i++) {
-      const a = readPath[i]!
-      const b = tPath[i]!
-      if (a !== '*' && b !== '*' && a !== b) {
+      if (readPath[i] !== '*' && tPath[i] !== '*' && readPath[i] !== tPath[i]) {
         match = false
         break
       }
@@ -245,19 +255,12 @@ export const commandHasRedacted = (
   arm: Transition<unknown, unknown, unknown, unknown>,
   command: { readonly input: unknown; readonly supplied: unknown },
 ): boolean => {
-  const inputHas = Option.exists(
-    arm.inputSchema,
-    sch =>
-      collectRedactedPaths(SchemaAST.toType(sch.ast), []).length > 0 &&
-      valueHasRedactedForAst(SchemaAST.toType(sch.ast), command.input),
-  )
-  if (inputHas) return true
-  return Option.exists(
-    arm.suppliedSchema,
-    sch =>
-      collectRedactedPaths(SchemaAST.toType(sch.ast), []).length > 0 &&
-      valueHasRedactedForAst(SchemaAST.toType(sch.ast), command.supplied),
-  )
+  const check = (opt: Option.Option<Schema.Top>, v: unknown) =>
+    Option.exists(opt, sch => {
+      const ast = SchemaAST.toType(sch.ast)
+      return collectRedactedPaths(ast, []).length > 0 && valueHasRedactedForAst(ast, v)
+    })
+  return check(arm.inputSchema, command.input) || check(arm.suppliedSchema, command.supplied)
 }
 
 export const armReadsTainted = (
@@ -314,10 +317,14 @@ export const checkIdentity = (
   never
 > =>
   Effect.gen(function* () {
+    const ownPin = <A>(
+      rec: Readonly<Record<string, Option.Option<A>>>,
+      k: string,
+    ): Option.Option<A> => (Object.hasOwn(rec, k) ? rec[k]! : Option.none())
     const allArmTags = [...new Set([...usedArms, ...Object.keys(pins.arms)])].sort()
     for (const tag of allArmTags) {
       if (!Object.hasOwn(machine.transitions, tag)) {
-        return { _tag: 'Missing' as const, arm: tag, hash: pins.arms[tag] ?? Option.none() }
+        return { _tag: 'Missing' as const, arm: tag, hash: ownPin(pins.arms, tag) }
       }
     }
 
@@ -344,7 +351,7 @@ export const checkIdentity = (
         Effect.map(Option.some),
         Effect.catch(() => Effect.succeed(Option.none<Digest<'transition'>>())),
       )
-      const pinned = pins.arms[tag] ?? Option.none()
+      const pinned = ownPin(pins.arms, tag)
       if (Option.isNone(pinned) && Option.isNone(running)) {
         unhashableArms.push(tag)
       } else if (
@@ -369,10 +376,8 @@ export const checkIdentity = (
       readonly running: Option.Option<string>
     }> = []
     for (const id of [...requiredForeign].sort()) {
-      const pinned = Object.hasOwn(pins.foreign, id) ? pins.foreign[id]! : Option.none<string>()
-      const running = Object.hasOwn(foreignIdentities, id)
-        ? foreignIdentities[id]!
-        : Option.none<string>()
+      const pinned = ownPin(pins.foreign, id)
+      const running = ownPin(foreignIdentities, id)
       const same =
         Option.isNone(pinned) && Option.isNone(running)
           ? true
@@ -399,11 +404,7 @@ export interface ProverWitnessInput<State> {
   readonly supplied?: unknown
 }
 
-/**
- * Build a branded `Witness<M>` from a prover counterexample, confirming at the
- * reference that the claim actually stands. Fails with `WitnessError` if the
- * step does not break `claim`.
- */
+/** Build a branded `Witness<M>` from a prover counterexample, confirming it breaks `claim`. */
 export const witness = <M extends AnyMachine>(
   machine: M,
   arm: M['transitions'][TagOf<M>],

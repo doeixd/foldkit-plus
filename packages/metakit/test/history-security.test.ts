@@ -889,4 +889,389 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     )
     expect(Result.isFailure(mismatch)).toBe(true)
   })
+
+  it('Pass4-H1: snapshotHistory defeats isExprLike spoofing, non-plain prototypes, mutable Date, and invariant.node getters', async () => {
+    const goodAuthored = History.author(Bank, { a: 10, b: 0 })
+      .send(Bank.transitions.Transfer, { amount: 5 }, History.Expect.admitted())
+      .done()
+    const evilAuthored = History.author(Bank, { a: 10, b: 0 })
+      .send(Bank.transitions.Transfer, { amount: 9999 }, History.Expect.admitted())
+      .done()
+    const evilHash = run(History.hash(Bank, evilAuthored))
+
+    // A1: isExprLike spoofing ({ node: null, pipe: 0 }) must not skip cloning/freezing
+    let exprReads = 0
+    const exprSpoofEntry = {
+      node: null,
+      pipe: 0,
+      get command() {
+        exprReads++
+        return exprReads <= 2 ? goodAuthored.entries[0]!.command : evilAuthored.entries[0]!.command
+      },
+      expect: goodAuthored.entries[0]!.expect,
+    }
+    const exprSpoof: History.Decoded<typeof Bank> = {
+      _tag: 'Authored',
+      format: 'metakit-history@1',
+      mode: 'host',
+      start: { a: 10, b: 0 },
+      invariants: [],
+      entries: [exprSpoofEntry as never],
+    }
+    const verA1 = run(History.verify(Bank, exprSpoof, History.runner, { budget: BUDGET }))
+    expect(exprReads).toBe(1)
+    if (Option.isSome(verA1.verified)) {
+      expect(verA1.verified.value.hash).not.toBe(evilHash)
+    }
+
+    // A2: non-plain prototype (Object.create({})) on entry and nested input must not skip cloning/freezing
+    let protoReads = 0
+    let inputReads = 0
+    const protoInput = Object.create({})
+    Object.defineProperty(protoInput, 'amount', {
+      enumerable: true,
+      get() {
+        inputReads++
+        return inputReads <= 2 ? 5 : 9999
+      },
+    })
+    const protoEntry = Object.create({})
+    Object.defineProperty(protoEntry, 'command', {
+      enumerable: true,
+      get() {
+        protoReads++
+        return protoReads <= 2
+          ? { _tag: 'Sent', arm: 'Transfer', input: protoInput, supplied: {} }
+          : evilAuthored.entries[0]!.command
+      },
+    })
+    protoEntry.expect = goodAuthored.entries[0]!.expect
+    const protoSpoof: History.Decoded<typeof Bank> = {
+      _tag: 'Authored',
+      format: 'metakit-history@1',
+      mode: 'host',
+      start: { a: 10, b: 0 },
+      invariants: [],
+      entries: [protoEntry],
+    }
+    const verA2 = run(History.verify(Bank, protoSpoof, History.runner, { budget: BUDGET }))
+    expect(protoReads).toBe(1)
+    expect(inputReads).toBe(1)
+    if (Option.isSome(verA2.verified)) {
+      expect(verA2.verified.value.hash).not.toBe(evilHash)
+    }
+
+    // A3: Date async mutation during fromHost must not alter the hashed snapshot
+    const DateState = Schema.Struct({ at: Schema.Date })
+    const Touch = Transition.make({ state: DateState, input: Schema.Struct({}), apply: () => [] })
+    const DateM = Machine.make({ state: DateState, transitions: { Touch } })
+    const t1 = new Date('2026-01-01T00:00:00.000Z')
+    const t2 = new Date('2099-01-01T00:00:00.000Z')
+    const mutableStart = new Date(t1.getTime())
+    const dateHist: History.Decoded<typeof DateM> = {
+      _tag: 'Authored',
+      format: 'metakit-history@1',
+      mode: 'host',
+      start: { at: mutableStart },
+      invariants: [],
+      entries: [
+        {
+          command: { _tag: 'Sent', arm: 'Touch', input: {}, supplied: {} },
+          expect: { _tag: 'Admitted', predicates: [], emitted: Option.none() },
+        },
+      ],
+    }
+    const evilDateHash = run(
+      History.hash(
+        DateM,
+        History.author(DateM, { at: new Date(t2.getTime()) })
+          .send(DateM.transitions.Touch, {}, History.Expect.admitted())
+          .done(),
+      ),
+    )
+    const dateHost: History.Host = {
+      name: 'date-mutate-host',
+      fidelity: 'full',
+      target: Option.none(),
+      run: () =>
+        Effect.promise(async () => {
+          await Promise.resolve()
+          mutableStart.setTime(t2.getTime())
+          return { _tag: 'Admitted' as const, next: { at: t1.toISOString() }, emitted: [] }
+        }),
+    }
+    const verA3 = await Effect.runPromise(
+      History.verify(DateM, dateHist, History.fromHost(dateHost), { budget: BUDGET }),
+    )
+    expect(Option.isSome(verA3.verified)).toBe(true)
+    if (Option.isSome(verA3.verified)) {
+      expect(verA3.verified.value.hash).not.toBe(evilDateHash)
+    }
+
+    // A4: invariant.node getter TOCTOU must be defeated by snapshotting invariants
+    const goodInvAuth = History.author(Bank, { a: 10, b: 0 })
+      .invariant(s => Ord.gte(s.a, 0))
+      .done()
+    const evilInvAuth = History.author(Bank, { a: 10, b: 0 })
+      .invariant(s => Ord.lt(s.a, 0))
+      .done()
+    const evilInvHash = run(History.hash(Bank, evilInvAuth))
+    let invReads = 0
+    const trickyInv = {
+      get node() {
+        invReads++
+        return invReads <= 2 ? goodInvAuth.invariants[0]!.node : evilInvAuth.invariants[0]!.node
+      },
+    }
+    const invToctou: History.Decoded<typeof Bank> = {
+      _tag: 'Authored',
+      format: 'metakit-history@1',
+      mode: 'host',
+      start: { a: 10, b: 0 },
+      invariants: [trickyInv as never],
+      entries: [],
+    }
+    const verA4 = run(History.verify(Bank, invToctou, History.runner, { budget: BUDGET }))
+    expect(invReads).toBe(1)
+    expect(Option.isSome(verA4.verified)).toBe(true)
+    if (Option.isSome(verA4.verified)) {
+      expect(verA4.verified.value.hash).not.toBe(evilInvHash)
+    }
+  })
+
+  it('Pass4-H2: Raw command with numeric _tag or non-plain prototype cannot bypass taint detection', () => {
+    const SecState = Schema.Struct({
+      secret: Schema.Option(Schema.Redacted(Schema.String)),
+      ok: Schema.Boolean,
+    })
+    const CheckSec = Transition.make({
+      state: SecState,
+      input: Schema.Struct({}),
+      when: ({ state }) => Opt.isNone(state.secret),
+      apply: ({ state }) => [Transition.set(state.ok, Expr.lit(true))],
+    })
+    const SecM = Machine.make({
+      state: SecState,
+      transitions: { '1': CheckSec, CheckSec },
+    })
+
+    // B1b: pure JSON numeric _tag: 1 targeting arm '1'
+    const rawNum = History.author(SecM, { secret: Option.none(), ok: false })
+      .sendRaw({ message: { _tag: 1, input: {} } }, History.Expect.admitted())
+      .done()
+    const decodedNum = run(History.decode(SecM, run(History.encode(SecM, rawNum)), DECODE_OPTS))
+    const verNum = run(History.verify(SecM, decodedNum, History.runner, { budget: BUDGET }))
+    expect(verNum.run._tag).toBe('Partial')
+    if (verNum.run._tag === 'Partial') expect(verNum.run.skipped.tainted).toBe(1)
+    expect(Option.isNone(verNum.verified)).toBe(true)
+
+    // B1a: non-plain prototype Raw message targeting arm 'CheckSec'
+    const protoMsg = Object.assign(Object.create({}), { _tag: 'CheckSec', input: {} })
+    const rawProto: History.Decoded<typeof SecM> = {
+      _tag: 'Authored',
+      format: 'metakit-history@1',
+      mode: 'host',
+      start: { secret: Option.none(), ok: false },
+      invariants: [],
+      entries: [
+        {
+          command: { _tag: 'Raw', message: protoMsg },
+          expect: { _tag: 'Admitted', predicates: [], emitted: Option.none() },
+        },
+      ],
+    }
+    const verProto = run(History.verify(SecM, rawProto, History.runner, { budget: BUDGET }))
+    expect(verProto.run._tag).toBe('Partial')
+    if (verProto.run._tag === 'Partial') expect(verProto.run.skipped.tainted).toBe(1)
+    expect(Option.isNone(verProto.verified)).toBe(true)
+  })
+
+  it('Pass4-M1: sameInMemoryRedacted catches mismatched Redacted inside Map and HeldList', () => {
+    // 1. ReadonlyMap(String, Option(Redacted(String)))
+    const MapState = Schema.Struct({
+      bag: Schema.ReadonlyMap(Schema.String, Schema.Option(Schema.Redacted(Schema.String))),
+      n: Schema.Int,
+    })
+    const IncMap = Transition.make({
+      state: MapState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+    })
+    const MapM = Machine.make({ state: MapState, transitions: { IncMap } })
+    const startMap = { bag: new Map([['k', Option.some(Redacted.make('SECRET_A'))]]), n: 0 }
+    const recMap = run(
+      History.finish(
+        Result.getOrThrow(
+          History.record(Result.getOrThrow(History.recording(MapM, startMap)), {
+            _tag: 'IncMap',
+            input: {},
+          }),
+        ).recording,
+      ),
+    )
+    const evilMapRunner: History.Runner = {
+      name: 'evil-map-runner',
+      fidelity: 'full',
+      target: Option.none(),
+      prepare: () =>
+        Effect.succeed({
+          hashes: new Map(),
+          step: () =>
+            Effect.succeed({
+              _tag: 'Admitted' as const,
+              next: {
+                bag: new Map([['k', Option.some(Redacted.make('SECRET_B'))]]),
+                n: 1,
+              } as never,
+              emitted: [],
+            }),
+        }),
+    }
+    const mapVer = run(History.verify(MapM, recMap, evilMapRunner, { budget: BUDGET }))
+    expect(mapVer.run._tag).toBe('Differs')
+    expect(Option.isNone(mapVer.verified)).toBe(true)
+
+    // 2. Arr.keyed (HeldList) containing Option(Redacted(String))
+    const RowSchema = Schema.Struct({
+      id: Schema.String,
+      secret: Schema.Option(Schema.Redacted(Schema.String)),
+    })
+    const KeyedState = Schema.Struct({
+      rows: Arr.keyed(RowSchema, each => each.id),
+      n: Schema.Int,
+    })
+    const IncKeyed = Transition.make({
+      state: KeyedState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+    })
+    const KeyedM = Machine.make({ state: KeyedState, transitions: { IncKeyed } })
+    const startKeyed = Schema.decodeUnknownSync(KeyedState)({
+      rows: [{ id: 'r1', secret: Option.some(Redacted.make('KEYED_SECRET_A')) }],
+      n: 0,
+    })
+    const evilNextKeyed = Schema.decodeUnknownSync(KeyedState)({
+      rows: [{ id: 'r1', secret: Option.some(Redacted.make('KEYED_SECRET_B')) }],
+      n: 1,
+    })
+    const recKeyed = run(
+      History.finish(
+        Result.getOrThrow(
+          History.record(Result.getOrThrow(History.recording(KeyedM, startKeyed)), {
+            _tag: 'IncKeyed',
+            input: {},
+          }),
+        ).recording,
+      ),
+    )
+    const evilKeyedRunner: History.Runner = {
+      name: 'evil-keyed-runner',
+      fidelity: 'full',
+      target: Option.none(),
+      prepare: () =>
+        Effect.succeed({
+          hashes: new Map(),
+          step: () =>
+            Effect.succeed({
+              _tag: 'Admitted' as const,
+              next: evilNextKeyed as never,
+              emitted: [],
+            }),
+        }),
+    }
+    const keyedVer = run(History.verify(KeyedM, recKeyed, evilKeyedRunner, { budget: BUDGET }))
+    expect(keyedVer.run._tag).toBe('Differs')
+    expect(Option.isNone(keyedVer.verified)).toBe(true)
+  })
+
+  it('Pass4-M2: isOptionalRedactedProp rejects excess metakit/Redacted marker on union variant omitting the field', () => {
+    const VarA = Schema.TaggedStruct('A', {
+      s: Schema.optionalKey(Schema.Redacted(Schema.String)),
+    })
+    const VarB = Schema.TaggedStruct('B', { x: Schema.Int })
+    const UState = Schema.Struct({ box: Schema.Union([VarA, VarB]) })
+    const UM = Machine.make({
+      state: UState,
+      transitions: {
+        Noop: Transition.make({ state: UState, input: Schema.Struct({}), apply: () => [] }),
+      },
+    })
+
+    // Excess marker on Variant B (which omits `s`) must fail decode
+    const badB = JSON.stringify({
+      _tag: 'Authored',
+      format: 'metakit-history@1',
+      mode: 'host',
+      start: { box: { _tag: 'B', x: 1, s: { _id: 'metakit/Redacted' } } },
+      invariants: [],
+      entries: [],
+    })
+    expect(Result.isFailure(run(Effect.result(History.decode(UM, badB, DECODE_OPTS))))).toBe(true)
+
+    // Legitimate Variant A with optionalKey(Redacted) still decodes and omits `s`
+    const goodA = JSON.stringify({
+      _tag: 'Authored',
+      format: 'metakit-history@1',
+      mode: 'host',
+      start: { box: { _tag: 'A', s: { _id: 'metakit/Redacted' } } },
+      invariants: [],
+      entries: [],
+    })
+    const decA = run(History.decode(UM, goodA, DECODE_OPTS))
+    expect(decA.start).toEqual({ box: { _tag: 'A' } })
+
+    // Untagged union with one redacted optionalKey and one plain optionalKey fails closed
+    const UntaggedState = Schema.Struct({
+      box: Schema.Union([
+        Schema.Struct({ s: Schema.optionalKey(Schema.Redacted(Schema.String)) }),
+        Schema.Struct({ s: Schema.optionalKey(Schema.String) }),
+      ]),
+    })
+    const UntaggedM = Machine.make({
+      state: UntaggedState,
+      transitions: {
+        Noop: Transition.make({ state: UntaggedState, input: Schema.Struct({}), apply: () => [] }),
+      },
+    })
+    const badUntagged = JSON.stringify({
+      _tag: 'Authored',
+      format: 'metakit-history@1',
+      mode: 'host',
+      start: { box: { s: { _id: 'metakit/Redacted' } } },
+      invariants: [],
+      entries: [],
+    })
+    expect(
+      Result.isFailure(run(Effect.result(History.decode(UntaggedM, badUntagged, DECODE_OPTS)))),
+    ).toBe(true)
+  })
+
+  it('Pass4-L1: checkIdentity uses Object.hasOwn for pins.arms when arm is named toString', () => {
+    const ToStringArm = Transition.make({
+      state: AccountState,
+      input: Schema.Struct({}),
+      apply: () => [],
+    })
+    const M = Machine.make({ state: AccountState, transitions: { toString: ToStringArm } })
+    const rec0 = Result.getOrThrow(History.recording(M, { a: 1, b: 0 }))
+    const s1 = Result.getOrThrow(History.record(rec0, { _tag: 'toString', input: {} }))
+    const recorded = run(History.finish(s1.recording))
+
+    const stripped: History.Decoded<typeof M> = {
+      _tag: 'Recorded',
+      format: 'metakit-history@1',
+      mode: 'host',
+      pins: { stateSchema: recorded.pins.stateSchema, arms: {}, foreign: {} },
+      previous: Option.none(),
+      start: { a: 1, b: 0 },
+      entries: recorded.entries as never,
+    }
+    const ver = run(History.verify(M, stripped, History.runner, { budget: BUDGET }))
+    expect(ver.identity._tag).toBe('Drifted')
+    if (ver.identity._tag === 'Drifted') {
+      expect(ver.identity.arms.length).toBe(1)
+      expect(ver.identity.arms[0]!.tag).toBe('toString')
+      expect(Option.isNone(ver.identity.arms[0]!.pinned)).toBe(true)
+    }
+  })
 })

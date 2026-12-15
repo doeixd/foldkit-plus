@@ -124,28 +124,46 @@ const isWireSomeRedacted = (value: Record<string, unknown>, keyCount: number): b
   value._tag === 'Some' &&
   isExactRedactedMarker(value.value)
 
-const hasFieldProp = (ast: SchemaAST.AST, field: string): boolean => {
+const memberMatchesRecord = (
+  ast: SchemaAST.AST,
+  record: Readonly<Record<string, unknown>>,
+): boolean => {
   const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   if (SchemaAST.isObjects(cur)) {
-    return cur.propertySignatures.some(p => p.name === field) || cur.indexSignatures.length > 0
+    for (const prop of cur.propertySignatures) {
+      if (typeof prop.name !== 'string') continue
+      const has = Object.hasOwn(record, prop.name)
+      if (!has && !absenceOf(prop.type).forms.omitted) return false
+      if (has && SchemaAST.isLiteral(prop.type) && record[prop.name] !== prop.type.literal) {
+        return false
+      }
+    }
+    return true
   }
-  if (SchemaAST.isUnion(cur)) return cur.types.some(member => hasFieldProp(member, field))
+  if (SchemaAST.isUnion(cur)) return cur.types.some(member => memberMatchesRecord(member, record))
   const cls = classFields(cur)
-  return Option.isSome(cls) && hasFieldProp(cls.value, field)
+  return Option.isSome(cls) ? memberMatchesRecord(cls.value, record) : true
 }
 
-const isOptionalRedactedProp = (ast: SchemaAST.AST, field: string): boolean => {
+const isOptionalRedactedProp = (
+  ast: SchemaAST.AST,
+  field: string,
+  record: Readonly<Record<string, unknown>>,
+): boolean => {
   const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   if (SchemaAST.isObjects(cur)) {
     const prop = cur.propertySignatures.find(p => p.name === field)
     return prop !== undefined && absenceOf(prop.type).forms.omitted && isRedactedAst(prop.type)
   }
   if (SchemaAST.isUnion(cur)) {
-    const matching = cur.types.filter(member => hasFieldProp(member, field))
-    return matching.length > 0 && matching.every(member => isOptionalRedactedProp(member, field))
+    const candidates = cur.types.filter(member => memberMatchesRecord(member, record))
+    return (
+      candidates.length > 0 &&
+      candidates.every(member => isOptionalRedactedProp(member, field, record))
+    )
   }
   const cls = classFields(cur)
-  return Option.isSome(cls) && isOptionalRedactedProp(cls.value, field)
+  return Option.isSome(cls) && isOptionalRedactedProp(cls.value, field, record)
 }
 
 /**
@@ -261,7 +279,7 @@ export const unescapeWireValue = (
       for (const k of Object.keys(inner)) {
         if (
           curAst !== undefined &&
-          isOptionalRedactedProp(curAst, k) &&
+          isOptionalRedactedProp(curAst, k, inner) &&
           isExactRedactedMarker(inner[k])
         ) {
           continue
@@ -292,7 +310,7 @@ export const unescapeWireValue = (
   for (const k of keys) {
     if (
       curAst !== undefined &&
-      isOptionalRedactedProp(curAst, k) &&
+      isOptionalRedactedProp(curAst, k, value) &&
       isExactRedactedMarker(value[k])
     ) {
       continue

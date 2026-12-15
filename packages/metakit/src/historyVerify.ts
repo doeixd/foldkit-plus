@@ -6,10 +6,11 @@
  * minting a branded `Verified<M>` certificate only when `passed` holds.
  */
 import { Effect, Match, Option, Result } from 'effect'
+import { dispatched } from './loweredStep.js'
+import { isClientArm } from './machineTypes.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { transitionParts } from './transitionHash.js'
 import { applyObserved } from './transitionObserve.js'
-import { isPlainRecord } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { hashAny } from './historyCodec.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
@@ -313,18 +314,14 @@ export const verify = <M extends AnyMachine, R = never>(
         }
         case 'Raw': {
           if (tainted.size > 0) {
-            const msg = cmd.message
-            if (
-              isPlainRecord(msg) &&
-              typeof msg._tag === 'string' &&
-              Object.hasOwn(machine.transitions, msg._tag)
-            ) {
-              const arm = machine.transitions[msg._tag] as Transition<
-                unknown,
-                unknown,
-                unknown,
-                unknown
-              >
+            const target = dispatched(
+              machine.transitions,
+              cmd.message,
+              cmd.supplied === undefined ? undefined : { supplied: cmd.supplied },
+              arm => h.mode !== 'client' || isClientArm(arm),
+            )
+            if (target.ok) {
+              const arm = target.arm as Transition<unknown, unknown, unknown, unknown>
               if (armReadsTainted(arm, tainted)) {
                 skipped.tainted++
                 taintSkippedEntry(arm)
