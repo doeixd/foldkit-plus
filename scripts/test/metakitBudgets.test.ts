@@ -134,7 +134,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 60,008, plus 1%.
   // 2026-12-14: `Abstract.checkTransition` soundness fixes (9H, `4aa81efdb`); measured 64,150, plus 2%.
   // 2026-12-15: `Abstract.checkTransition` & `Prove` core 5H/2M soundness fixes (`afterWrites`, `facts`, `stepCheck`); measured 66,898, plus 3%.
-  './abstract': 69_000,
+  // 2026-12-15, #786: a public `False` of the checker is given only with a counterexample replayed through the reference step (`abstract/replay.ts`, which brings the step runner); measured 72,081, plus 1%.
+  './abstract': 72_800,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).

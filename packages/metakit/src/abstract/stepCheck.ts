@@ -625,7 +625,7 @@ const namingUnreadGuardCalls = (
 }
 
 /**
- * The verdict of `checkTransition`, with each fact of the state Schema it
+ * The abstract verdict before replay, with each fact of the state Schema it
  * could not show (a check it cannot read on what a write changes, a union
  * member, a finite number): none where it is `True`. The prover reads a
  * Schema no further, so it does not prove past one. An `Unknown` names the
@@ -639,6 +639,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   options?: Expr.ReaderOptions,
 ): {
   readonly verdict: Verdict.Verdict<never>
+  readonly state: AbstractState
   readonly gaps: ReadonlyArray<Verdict.Verdict<never>>
   readonly refused: ReadonlyArray<Node.Node>
 } => {
@@ -660,6 +661,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
         gap !== undefined && Verdict.isUnknown(verdict)
           ? gap
           : namingUnreadGuardCalls(verdict, transition.when.node, options),
+      state,
       gaps: state.gaps,
       refused,
     }

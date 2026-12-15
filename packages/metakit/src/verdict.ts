@@ -68,8 +68,8 @@ export const Proved = (
  *   reader cannot tell whether it does.
  * - `imprecise`: the reader models everything the goal reads, but what it
  *   keeps of the values (intervals, the cases it splits) cannot tell.
- * - `unreplayed`: the solver found a counterexample that does not replay on
- *   an environment the Schemas accept.
+ * - `unreplayed`: the checker or solver refuted a goal in its model but
+ *   replayed no counterexample in an environment the Schemas accept.
  * - `walk`: a test must run steps in several orders.
  */
 export interface Obligation {

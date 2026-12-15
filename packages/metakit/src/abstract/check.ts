@@ -6,15 +6,9 @@
  * operator over a null operand is null, an absent key reads as null, and
  * arithmetic past the safe range is refused. A verdict of `True` says the
  * goal evaluates to true in every environment the Schemas and hypotheses
- * allow, `False` that it evaluates to false in every one, and `Unknown`
- * anything else: a goal that may be null is never `True`, and its negation
- * is not either.
- *
- * That `False` is the one meaning every reader's has (`verdict.ts`: there
- * is an environment where the goal does not hold), made by a reader exact
- * only on false: a goal null or refused everywhere is `Unknown` here, where
- * `Expr.judge` would answer `False`. The Kleene connectives in `support.ts`
- * rely on it.
+ * allow. A public `False` requires a counterexample replayed through the
+ * reference evaluator. A universal refutation over the approximation alone
+ * leaves the public verdict `Unknown`.
  */
 import { Option, Schema } from 'effect'
 import type * as Expr from '../expr.js'
@@ -23,6 +17,12 @@ import type { Transition, TransitionEnv } from '../transition.js'
 import type * as Verdict from '../verdict.js'
 import { fieldsOf } from './fields.js'
 import { normalize } from './normalize.js'
+import {
+  goalCounterexample,
+  invariantCounterexample,
+  replayFalse,
+  transitionCounterexample,
+} from './replay.js'
 import { AbstractState } from './state.js'
 import {
   afterWritesRead,
@@ -51,7 +51,9 @@ export const checkInvariant = <S extends Schema.Top>(
   const target = normalize(goal.node)
   const state = new AbstractState([...invariants, target], fields, undefined, options)
   for (const inv of invariants) state.assume(inv)
-  return unlessDropped(state, state.entails(target))
+  return replayFalse(unlessDropped(state, state.entails(target)), () =>
+    invariantCounterexample(state, schema, goal.node),
+  )
 }
 
 /** The environment a goal of `checkGoal` reads: a step's, and the state it leaves as `next`. */
@@ -74,10 +76,11 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
     readonly goal: Expr.Expr<GoalEnv<S['Type'], I, Sup>, boolean | null>
   },
 ): Verdict.Verdict<never> => {
+  const assume = (options.assume ?? []).map(each => each.node)
   const { state, postGoals, reachable } = stepState(
     stateSchema,
     transition,
-    (options.assume ?? []).map(each => each.node),
+    assume,
     writes => [
       Node.substitutePaths(options.goal.node, segments =>
         segments[0] === 'next'
@@ -92,7 +95,12 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
     ],
     options,
   )
-  return reachable ? unlessDropped(state, state.entails(postGoals[0]!)) : provedVacuously('zone')
+  const verdict = reachable
+    ? unlessDropped(state, state.entails(postGoals[0]!))
+    : provedVacuously('zone')
+  return replayFalse(verdict, () =>
+    goalCounterexample(state, stateSchema, transition, assume, options.goal.node),
+  )
 }
 
 /**
@@ -108,4 +116,7 @@ export const checkTransition = <S extends Schema.Top, I, Emit, Sup>(
   stateSchema: S,
   transition: Transition<S['Type'], I, Emit, Sup>,
   options?: Expr.ReaderOptions,
-): Verdict.Verdict<never> => checkTransitionGaps(stateSchema, transition, options).verdict
+): Verdict.Verdict<never> => {
+  const { verdict, state } = checkTransitionGaps(stateSchema, transition, options)
+  return replayFalse(verdict, () => transitionCounterexample(state, stateSchema, transition))
+}
