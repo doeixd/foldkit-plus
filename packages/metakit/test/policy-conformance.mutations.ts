@@ -29,8 +29,9 @@ export default [
     edits: [
       {
         file: '../src/prove/policy.ts',
-        find: '{ ...options, hypotheses: [from] }',
-        replace: '{ ...options, hypotheses: [to] }',
+        find: '      policySlices(pol, [from.node, to.node]),\n      [from.node],\n      [to.node],',
+        replace:
+          '      policySlices(pol, [from.node, to.node]),\n      [to.node],\n      [to.node],',
       },
     ],
     tests,

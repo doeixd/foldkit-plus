@@ -38,9 +38,9 @@ export default [
     name: 'disjointness reads only the first part of the structured key',
     edits: [
       {
-        file: '../src/footprint.ts',
-        find: 'return !a.parts.some(([field, value], index) => {',
-        replace: 'return !a.parts.slice(0, 1).some(([field, value], index) => {',
+        file: '../src/footprintApart.ts',
+        find: '      ? wKey.parts.flatMap(([f, wv]) => {',
+        replace: '      ? wKey.parts.slice(0, 1).flatMap(([f, wv]) => {',
       },
     ],
     tests: ['packages/metakit/test/keyed-structured.test.ts'],

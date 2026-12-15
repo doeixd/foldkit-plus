@@ -136,8 +136,8 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'frontFor(options?.env, options?.front)',
-        replace: 'frontFor(options?.env)',
+        find: 'frontFor(options?.env, options?.front, options)',
+        replace: 'frontFor(options?.env, undefined, options)',
       },
     ],
     tests,
@@ -147,8 +147,8 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'lowerUpdate(transition, input, dialect, total, options?.front)',
-        replace: 'lowerUpdate(transition, input, dialect, total)',
+        find: 'lowerUpdate(transition, input, dialect, total, options?.front, options)',
+        replace: 'lowerUpdate(transition, input, dialect, total, undefined, options)',
       },
     ],
     tests,

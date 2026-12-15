@@ -161,9 +161,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: 'if (Option.exists(transition.suppliedSchema, schema => !Schema.is(schema)({}))) {',
-        replace:
-          'if (false && Option.exists(transition.suppliedSchema, schema => !Schema.is(schema)({}))) {',
+        find: "      case 'Supplied': {\n        const admitted = admission(\n          transition.keeps.supplied,\n          transition.accepts.supplied,\n          {},\n          stage,\n          Why.Supplied(),\n        )\n        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)\n        break\n      }",
+        replace: "      case 'Supplied': {\n        break\n      }",
       },
     ],
     tests,

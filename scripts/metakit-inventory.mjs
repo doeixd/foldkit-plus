@@ -98,6 +98,10 @@ const entryClasses = {
   '@doeixd/metakit/node': [formation, 'the node kinds and their keys'],
   '@doeixd/metakit/vite': [boundary, 'the build step that writes definitions for a page'],
   '@doeixd/metakit/compile': [boundary, 'a reader: a definition lowered to plain code'],
+  '@doeixd/metakit/compile/stored': [
+    boundary,
+    'a reader: a lowered ES module kept in an EvidenceStore by executable hash and target identity',
+  ],
   '@doeixd/metakit/pass': [boundary, 'lowering as a pipeline of typed passes'],
   '@doeixd/metakit/pass/laws': [boundary, 'a reader: the laws that hold a pass to the reference'],
   '@doeixd/metakit/lowered': [boundary, 'what a lowered step calls on a page'],
@@ -209,6 +213,7 @@ const kernelClasses = {
     UnionVariant: schemaVariants,
     ValueOfInput: apply,
     absenceOf: schemaAbsence,
+    admission: `${boundary}: read-once input/supplied admission against a transition contract`,
     ARRAY_INDEX: reader,
     applyCallOp: apply,
     applyForeign: `${boundary}: a custom operation's implementation`,

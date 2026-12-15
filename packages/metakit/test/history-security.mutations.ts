@@ -491,11 +491,11 @@ export default [
     name: 'Pass3-L1: History.witness skips claim.arm === tag check for Ensures',
     edits: [
       {
-        file: '../src/historyWitness.ts',
-        find: `        Ensures: ({ arm: claimArm }) => {
-          if (claimArm !== tag || Option.isNone(tr.ensures)) return false`,
-        replace: `        Ensures: () => {
-          if (Option.isNone(tr.ensures)) return false`,
+        file: '../src/historyBuild.ts',
+        find: `          Ensures: ({ arm: claimArm }) => {
+            if (claimArm !== lastTag || Option.isNone(lastTr.ensures)) return false`,
+        replace: `          Ensures: () => {
+            if (Option.isNone(lastTr.ensures)) return false`,
       },
     ],
     tests,

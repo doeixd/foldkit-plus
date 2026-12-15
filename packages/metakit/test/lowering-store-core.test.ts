@@ -302,7 +302,7 @@ describe('Target.identity and Target.capability (metakit/target@1)', () => {
         id: overrides.targetId ?? 'demo',
         capabilities: {
           lowerExpr: (front = Front.standard) => front.pipe(Pipeline.andThen(lower)),
-          lowerMachine: front => front.pipe(Pipeline.andThen(lower)),
+          lowerMachine: (front = Front.standard) => front.pipe(Pipeline.andThen(lower)),
           prove: Pipeline.start(lower),
         },
         endings: { print: emit },

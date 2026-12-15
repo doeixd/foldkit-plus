@@ -11,22 +11,22 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
-  // H1: footprintWalk.ts
+  // H1: keyedRegion.ts
   edit(
     'H1: If inherits keyed declaration from one arm even when the other is unkeyed',
-    '../src/footprintWalk.ts',
+    '../src/keyedRegion.ts',
     'if (isNullLit(node.then)) return declaredKeyOfList(node.otherwise)\n    if (isNullLit(node.otherwise)) return declaredKeyOfList(node.then)\n    const left = declaredKeyOfList(node.then)\n    const right = declaredKeyOfList(node.otherwise)\n    return left !== undefined &&\n      right !== undefined &&\n      left.field === right.field &&\n      left.structured === right.structured\n      ? left\n      : undefined',
     'return declaredKeyOfList(node.then) ?? declaredKeyOfList(node.otherwise)',
   ),
   edit(
     'H1: If drops key declaration when opposite arm is a null literal',
-    '../src/footprintWalk.ts',
+    '../src/keyedRegion.ts',
     'if (isNullLit(node.otherwise)) return declaredKeyOfList(node.then)',
     'if (false && isNullLit(node.otherwise)) return declaredKeyOfList(node.then)',
   ),
   edit(
     'H1: changesKey ignores pinned key renames on unkeyed lists',
-    '../src/footprintWalk.ts',
+    '../src/keyedRegion.ts',
     'if (declared === undefined) {\n    return Option.exists(pinOf(rows), found => rows.set.some(([field]) => field === found.field))\n  }',
     'if (declared === undefined) return false',
   ),

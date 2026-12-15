@@ -11,7 +11,7 @@ export default [
     name: 'Relation.define skips scalar kind compatibility check',
     edits: [
       {
-        file: '../src/relation.ts',
+        file: '../src/relationCheck.ts',
         find: '    if (byKind !== undefined && keyKind !== undefined && byKind !== keyKind) {',
         replace: '    if (false) {',
       },
@@ -22,7 +22,7 @@ export default [
     name: 'Relation.define skips Id brand entity compatibility check',
     edits: [
       {
-        file: '../src/relation.ts',
+        file: '../src/relationCheck.ts',
         find: '      if (Option.isSome(byId) && Option.isSome(keyId) && byId.value !== keyId.value)',
         replace: '      if (false)',
       },
@@ -68,8 +68,8 @@ export default [
     edits: [
       {
         file: '../src/relation.ts',
-        find: "          otherwise: Node.Lit({ value: fold.id === 'every' }),",
-        replace: '          otherwise: Node.Lit({ value: false }),',
+        find: "        otherwise: Node.Lit({ value: fold.id === 'every' }),",
+        replace: '        otherwise: Node.Lit({ value: false }),',
       },
     ],
     tests,

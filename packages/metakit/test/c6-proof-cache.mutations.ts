@@ -57,8 +57,8 @@ export default [
     edits: [
       {
         file,
-        find: '      assumptions: subject.assumptions,',
-        replace: '      assumptions: {},',
+        find: '      assumptions: { ...subject.assumptions, front },',
+        replace: '      assumptions: { front },',
       },
     ],
     tests,

@@ -17,7 +17,7 @@ const edit = (name: string, find: string, replace: string, file = '../src/change
 export default [
   edit(
     'every pair is kept by its footprints',
-    '    if (disjoint(writes, reads))\n      return keep(',
+    '    if (Verdict.isTrue(apart.verdict))\n      return keep(',
     '    if (true)\n      return keep(',
   ),
   edit(
@@ -64,8 +64,8 @@ export default [
   ),
   edit(
     'a threshold keeps the answer it moves away from',
-    '      stable: moves === order[at],',
-    '      stable: moves !== order[at],',
+    '    const stable = moves === order[at]',
+    '    const stable = moves !== order[at]',
     '../src/changeRules.ts',
   ),
   edit(
@@ -116,7 +116,7 @@ export default [
   ),
   edit(
     'next keeps a value kept while stable whatever it held',
-    '      return step.held === plan.stable ? step.held : step.evaluate()',
+    '      return evalNode(plan.when, env) === true ? step.held : next(plan.otherwise, step)',
     '      return step.held',
     '../src/change.ts',
   ),
@@ -164,8 +164,8 @@ export default [
   ),
   edit(
     'a fold that gives back a row reads only which rows there are',
-    '  if (!readsElement) for (const list of lists) out(givesRows ? list : membershipOf(list))',
-    '  if (!readsElement) for (const list of lists) out(membershipOf(list))',
+    '        out(givesRows ? list : membershipOf(list))',
+    '        out(membershipOf(list))',
     '../src/footprintWalk.ts',
   ),
   edit(
@@ -176,9 +176,9 @@ export default [
   ),
   edit(
     'a write of a whole row misses how many rows there are',
-    "  if (typeof field !== 'string' || field === EVERY) return false",
-    '  if (field === EVERY) return false',
-    '../src/footprint.ts',
+    "  return typeof next === 'string' && next !== EVERY",
+    '  return next !== EVERY',
+    '../src/footprintApart.ts',
   ),
   edit(
     'a larger left side may turn `a >= b` false',

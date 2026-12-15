@@ -60,7 +60,7 @@ export default [
   ),
   edit(
     'every part counts as reached',
-    '      known.reached ??= !disjoint(writes, readsAt(node))',
+    '      known.reached ??= !disjoint(writes, readsAt(node), apartOptions)',
     '      known.reached ??= true',
   ),
   edit(

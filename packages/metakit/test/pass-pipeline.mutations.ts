@@ -93,6 +93,7 @@ export default [
         file: js,
         find: 'if (!(error instanceof LowerUnsupportedError)) throw error',
         replace: 'throw error',
+        all: true,
       },
     ],
     tests,

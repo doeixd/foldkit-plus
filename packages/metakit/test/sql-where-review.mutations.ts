@@ -33,7 +33,7 @@ export default [
     name: 'only a symbol itself is refused, not one a list or an object holds',
     edits: [
       {
-        file: '../src/sqlPipeline.ts',
+        file: '../src/sqlPieces.ts',
         find: 'return Object.values(value).some(each => holdsSymbol(each, seen))',
         replace: 'return false',
       },

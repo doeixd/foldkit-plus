@@ -4,6 +4,7 @@
  */
 const tests = ['packages/metakit/test/loadable-vite.test.ts']
 const plugin = '../src/vite.ts'
+const store = '../src/loadableStore.ts'
 const writer = '../src/loadableWrite.ts'
 
 export default [
@@ -34,9 +35,10 @@ export default [
     name: 'an export that is not a transition is passed over',
     edits: [
       {
-        file: plugin,
-        find: 'if (!Transition.isTransition(value))\n      throw',
-        replace: 'if (!Transition.isTransition(value))\n      continue\n    if (false) throw',
+        file: store,
+        find: '    if (!Transition.isTransition(value)) {\n      throw new Error(',
+        replace:
+          '    if (!Transition.isTransition(value)) {\n      continue\n    }\n    if (false) {\n      throw new Error(',
       },
     ],
     tests,
@@ -45,9 +47,10 @@ export default [
     name: 'a definition outside the profile is passed over',
     edits: [
       {
-        file: plugin,
-        find: '    if (Result.isFailure(encoded)) {\n',
-        replace: '    if (Result.isFailure(encoded)) {\n      continue\n',
+        file: store,
+        find: '    if (Result.isFailure(resolved)) {\n      const error = resolved.failure\n      if (error instanceof Artifact.EvidenceMismatchError) throw error\n      const why =',
+        replace:
+          '    if (Result.isFailure(resolved)) {\n      continue\n      const error = resolved.failure\n      if (error instanceof Artifact.EvidenceMismatchError) throw error\n      const why =',
       },
     ],
     tests,
@@ -73,7 +76,7 @@ export default [
     edits: [
       {
         file: plugin,
-        find: 'lastChange.reaches.forEach(each => written.delete(each))',
+        find: 'reaches.forEach(each => written.delete(each))',
         replace: '',
       },
     ],
@@ -116,9 +119,10 @@ export default [
     name: 'a Compile-lowered step is left out of the hash index',
     edits: [
       {
-        file: plugin,
-        find: 'hash = Option.some(computed.success)',
-        replace: 'hash = Option.none()',
+        file: store,
+        find: '      written.push({\n        name,\n        hash: Option.some(hash),\n        module: kept.value,\n        outputHash: kept.outputHash,\n      })\n      continue',
+        replace:
+          '      written.push({\n        name,\n        hash: Option.none(),\n        module: kept.value,\n        outputHash: kept.outputHash,\n      })\n      continue',
       },
     ],
     tests,

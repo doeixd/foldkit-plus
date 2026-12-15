@@ -28,13 +28,13 @@ export default [
   edit(
     'H1: a patch value drops the fields it carries through',
     '../src/footprintWalk.ts',
-    "rows.fold.id === 'patch' || (rows.fold.id === 'keep' && isNegatedPin(rows, declared))",
-    "false || (rows.fold.id === 'keep' && isNegatedPin(rows, declared))",
+    "rows.fold.id === 'patch' || (rows.fold.id === 'keep' && negated)",
+    "false || (rows.fold.id === 'keep' && negated)",
   ),
   edit(
     'H1: negated-pin keep narrows whole-row read to the excluded key',
     '../src/footprintWalk.ts',
-    "(rows.fold.id === 'keep' && isNegatedPin(rows, declared))",
+    "(rows.fold.id === 'keep' && negated)",
     'false',
   ),
   edit(
@@ -52,20 +52,20 @@ export default [
   edit(
     'H1: a patch written to its own list reads the fields it carries through',
     '../src/footprint.ts',
-    'walkRows(node, true, false, scope, found.out, found.unknown, false)',
-    'walkRows(node, true, false, scope, found.out, found.unknown, true)',
+    'walkRows(node, true, false, scope, found.out, found.unknown, false, Root.Env)',
+    'walkRows(node, true, false, scope, found.out, found.unknown, true, Root.Env)',
   ),
   edit(
     'M4: scalar key rename does not widen writes to the whole list',
-    '../src/footprintWalk.ts',
-    'const fields = declared.structured?.fields ?? [declared.field]',
-    'const fields = declared.structured?.fields ?? []',
+    '../src/keyedRegion.ts',
+    '  const fields = declared.structured?.fields ?? [declared.field]\n  return rows.set.some(([field]) => fields.includes(field))',
+    '  const fields = declared.structured?.fields ?? []\n  return rows.set.some(([field]) => fields.includes(field))',
   ),
   edit(
     'M4: If-selected list condition is downgraded from must',
     '../src/footprintWalk.ts',
-    'If: ({ cond, then, otherwise }) => {\n      walk(cond, must, inBody, scope, out, unknown)',
-    'If: ({ cond, then, otherwise }) => {\n      walk(cond, false, inBody, scope, out, unknown)',
+    'If: ({ cond, then, otherwise }) => {\n      walk(cond, must, inBody, scope, out, unknown, root)',
+    'If: ({ cond, then, otherwise }) => {\n      walk(cond, false, inBody, scope, out, unknown, root)',
   ),
 
   // H3: machinePhases.ts

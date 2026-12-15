@@ -60,15 +60,15 @@ export default [
   edit(
     'policy.allow evaluates any expression it is given',
     '../src/policyRun.ts',
-    "evalResult(ruleOf(policy, rule, 'Policy.allow'), env)",
-    'evalResult(rule, env)',
+    "decideRule(ruleOf(policy, rule, 'Policy.allow'), env, options)._tag === 'Allowed'",
+    "decideRule(rule, env, options)._tag === 'Allowed'",
     policy,
   ),
   edit(
     'policy.can judges any expression it is given',
     '../src/policyRun.ts',
-    "judge(ruleOf(policy, rule, 'Policy.can'), partial)",
-    'judge(rule, partial)',
+    "judge(ruleOf(policy, rule, 'Policy.can'), partial, options)",
+    'judge(rule, partial, options)',
     policy,
   ),
   edit(

@@ -16,8 +16,9 @@ const edit = (name: string, find: string, replace: string, file = '../src/footpr
 export default [
   edit(
     'disjoint answers a mixed pair',
-    "  refuseMixed('Graph.disjoint', writes.root, reads.root)\n",
+    "  refuseMixed('Graph.apart', writes.root, reads.root)\n",
     '',
+    '../src/footprintApart.ts',
   ),
   edit(
     'writesOverlapReads answers a mixed pair',
@@ -51,8 +52,8 @@ export default [
   ),
   edit(
     'readsOf serves the reads cached under the root of the first walk',
-    '  return { ...walked, root }\n',
-    '  return walked as Reads<R>\n',
+    "const exprMemoState = new WeakMap<Node.Node, Reads<'state'>>()",
+    "const exprMemoState = exprMemoEnv as unknown as WeakMap<Node.Node, Reads<'state'>>",
     '../src/footprintWalk.ts',
   ),
   edit(
