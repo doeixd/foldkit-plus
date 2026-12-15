@@ -135,7 +135,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: `Abstract.checkTransition` soundness fixes (9H, `4aa81efdb`); measured 64,150, plus 2%.
   // 2026-12-15: `Abstract.checkTransition` & `Prove` core 5H/2M soundness fixes (`afterWrites`, `facts`, `stepCheck`); measured 66,898, plus 3%.
   // 2026-12-15, #786: a public `False` of the checker is given only with a counterexample replayed through the reference step (`abstract/replay.ts`, which brings the step runner); measured 72,081, plus 1%.
-  './abstract': 72_800,
+  // 2026-12-15, #786 review H1 (`332c9feec`): replay admits candidates through the rebuilt checks (`schemaRebuild.ts`, `wholeCheck.ts`), which every page that builds a `Transition` already loads (`transitionAssemble.ts`); the entry alone counts them again. Measured 89,073, plus 1%.
+  './abstract': 90_000,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
@@ -544,7 +545,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: W12 item 54 (`prove/*` `facts`/`front` evidence keys, `targetIdentity`, `metakit/machine@4`, row 257); measured 132,557, plus 3%.
   // 2026-12-15: W12 item 11 (`Prove.checkMigration`, row 260) and `Abstract`/`Can` soundness fixes; measured 145,493, plus 3%.
   // 2026-12-15: W12 item 64 (`Prove.implements`, row 261); measured 151,470, plus 3%.
-  './prove': 156_100,
+  // 2026-12-15, #786 and its review (`70f4a21da`, `332c9feec`): `Prove` reads `Abstract.checkInvariant`, which now replays through the step runner; measured 161,128, plus 1%.
+  './prove': 162_800,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
