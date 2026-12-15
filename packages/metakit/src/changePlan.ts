@@ -22,10 +22,19 @@ import {
   threshold,
 } from './changeRules.js'
 import { ask, admission, type Batch, type Known, type Proof, type Step } from './changeStep.js'
-import { Admission, Change, Plan, Reason, Unchanged, type Part, type Stage } from './changeShape.js'
+import {
+  Admission,
+  Change,
+  KeepCondition,
+  Plan,
+  Reason,
+  Unchanged,
+  type Part,
+  type Stage,
+} from './changeShape.js'
 import { carried } from './changeShift.js'
 import { readsOf, segmentsOf, writeOf } from './footprint.js'
-import { disjoint } from './footprintApart.js'
+import { apartWithReceipt, disjoint, regionGuard } from './footprintApart.js'
 import type { Reads } from './footprint.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
@@ -58,9 +67,11 @@ export const planPair = <R>(
     const readsAt = (node: Node.Node): Reads<'state'> =>
       readsOf(wrap<unknown, unknown>(node), state)
     const reads = readsAt(derived)
-    if (disjoint(writes, reads))
+    const apartOptions = Option.isSome(step.facts) ? { facts: step.facts.value } : undefined
+    const apart = apartWithReceipt(writes, reads, apartOptions)
+    if (Verdict.isTrue(apart.verdict))
       return keep(
-        { by: Unchanged.Footprints({ writes, reads }), receipt: emptyReceipt },
+        { by: Unchanged.Footprints({ writes, reads }), receipt: apart.receipt },
         'footprints',
       )
     if (Option.isNone(reads.may))
@@ -70,7 +81,9 @@ export const planPair = <R>(
     if (Admission.$is('Never')(admitted))
       return keep({ by: Unchanged.NeverAdmitted(), receipt: emptyReceipt }, admitted.stage)
 
-    const reaching = transition.writes.filter(write => !disjoint(writeOf(write), reads))
+    const reaching = transition.writes.filter(
+      write => !disjoint(writeOf(write), reads, apartOptions),
+    )
     const readList = (of: Reads<'state'>) => [...of.must, ...Option.getOrElse(of.may, () => [])]
     const readsOfTarget = (of: Reads<'state'>, target: ReadonlyArray<string>) =>
       readList(of).filter(place => {
@@ -108,7 +121,7 @@ export const planPair = <R>(
     }
     const reached = (node: Node.Node): boolean => {
       const known = knownOf(node)
-      known.reached ??= !disjoint(writes, readsAt(node))
+      known.reached ??= !disjoint(writes, readsAt(node), apartOptions)
       return known.reached
     }
     // `node` and `node` read after the step, where each written path it reads is read whole.
@@ -253,7 +266,7 @@ export const planPair = <R>(
     if (Option.isSome(ruled)) return keep(ruled.value, 'rules')
 
     // A threshold the step moves toward one answer.
-    const unwritten = (side: Node.Node) => disjoint(writes, readsAt(side))
+    const unwritten = (side: Node.Node) => disjoint(writes, readsAt(side), apartOptions)
     const conditional = Option.flatMap(step.facts, known =>
       reaching.length === 1 ? threshold(derived, reaching[0]!, known, unwritten) : Option.none(),
     )
@@ -264,57 +277,85 @@ export const planPair = <R>(
       if (Option.isSome(decided)) return keep(decided.value, 'decider')
     }
 
-    // Kept from the row changes of its list, where every write changes the list row by row.
-    const source = Option.filter(keptSource(derived), ({ list }) =>
-      reaching.every(write => rowWise(write, list)),
-    )
-    // A keeper asks a row term again only of the rows a change names, so a term that
-    // reads what the step writes outside its row (the list itself, through another
-    // fold) would answer for every other row from the state before the step.
-    if (Option.exists(source, ({ rowTerms }) => rowTerms.some(term => !unwritten(term))))
-      return evaluate(
-        Reason.Reaches({
-          detail:
-            "the fold asks each row about what the step writes outside the row, so one changed row can change every row's answer",
-        }),
+    const fallback = (): Answer => {
+      // Kept from the row changes of its list, where every write changes the list row by row.
+      const source = Option.filter(keptSource(derived), ({ list }) =>
+        reaching.every(write => rowWise(write, list)),
       )
-    if (Option.isSome(source))
-      return answer(
-        Plan.Update({
-          change: Change.Rows({ list: source.value.list }),
-          // An integer total is exact only for rows the Schema holds to integers.
-          receipt:
-            Node.$is('Rows')(derived) && derived.fold.id === 'sum' ? step.schemas : emptyReceipt,
-        }),
-        'rules',
-      )
-
-    // The change of each written path carried through the value's operators.
-    const shift = Option.flatMap(
-      Option.filter(substituted(derived), ({ before }) => integral(before)),
-      ({ before, after, values }) =>
-        Option.flatMap(Option.filter(carried(before, values), exact), by =>
-          Option.map(
-            rangedBy([...subterms(before), ...subterms(after), ...subterms(by)]),
-            receipt => Plan.Update({ change: Change.Term({ by }), receipt }),
-          ),
-        ),
-    )
-    if (Option.isSome(shift)) return answer(shift.value, 'rules')
-
-    const verdict = knownOf(derived).verdict
-    return evaluate(
-      verdict === undefined
-        ? Reason.Reaches({
+      // A keeper asks a row term again only of the rows a change names, so a term that
+      // reads what the step writes outside its row (the list itself, through another
+      // fold) would answer for every other row from the state before the step.
+      if (Option.exists(source, ({ rowTerms }) => rowTerms.some(term => !unwritten(term))))
+        return evaluate(
+          Reason.Reaches({
             detail:
-              batch.decide === undefined
-                ? 'no rule shows the value unchanged, and no decider was given'
-                : 'no rule shows the value unchanged, and it is not over integers alone',
-          })
-        : Verdict.match(verdict, {
-            True: (): Reason => Reason.Reaches({ detail: 'no rule shows the value unchanged' }),
-            False: ({ witness }): Reason => Reason.Witness({ env: Option.getOrUndefined(witness) }),
-            Unknown: ({ reason }): Reason => Reason.Undecided({ detail: reason }),
+              "the fold asks each row about what the step writes outside the row, so one changed row can change every row's answer",
           }),
-    )
+        )
+      if (Option.isSome(source))
+        return answer(
+          Plan.Update({
+            change: Change.Rows({ list: source.value.list }),
+            // An integer total is exact only for rows the Schema holds to integers.
+            receipt:
+              Node.$is('Rows')(derived) && derived.fold.id === 'sum' ? step.schemas : emptyReceipt,
+          }),
+          'rules',
+        )
+
+      // The change of each written path carried through the value's operators.
+      const shift = Option.flatMap(
+        Option.filter(substituted(derived), ({ before }) => integral(before)),
+        ({ before, after, values }) =>
+          Option.flatMap(Option.filter(carried(before, values), exact), by =>
+            Option.map(
+              rangedBy([...subterms(before), ...subterms(after), ...subterms(by)]),
+              receipt => Plan.Update({ change: Change.Term({ by }), receipt }),
+            ),
+          ),
+      )
+      if (Option.isSome(shift)) return answer(shift.value, 'rules')
+
+      const verdict = knownOf(derived).verdict
+      return evaluate(
+        verdict === undefined
+          ? Reason.Reaches({
+              detail:
+                batch.decide === undefined
+                  ? 'no rule shows the value unchanged, and no decider was given'
+                  : 'no rule shows the value unchanged, and it is not over integers alone',
+            })
+          : Verdict.match(verdict, {
+              True: (): Reason => Reason.Reaches({ detail: 'no rule shows the value unchanged' }),
+              False: ({ witness }): Reason =>
+                Reason.Witness({ env: Option.getOrUndefined(witness) }),
+              Unknown: ({ reason }): Reason => Reason.Undecided({ detail: reason }),
+            }),
+      )
+    }
+
+    const guarded = regionGuard(writes, reads, apartOptions?.facts)
+    if (Option.isSome(guarded)) {
+      const { when, receipt, list, writeKeys } = guarded.value
+      const mergedReceipt = merge([apart.receipt, receipt])
+      if (Node.$is('Lit')(when)) {
+        if (when.value === true)
+          return keep(
+            { by: Unchanged.Footprints({ writes, reads }), receipt: mergedReceipt },
+            'rules',
+          )
+      } else {
+        return answer(
+          Plan.KeepWhile({
+            when,
+            otherwise: fallback().plan,
+            evidence: KeepCondition.Region({ list, writeKeys }),
+            receipt: mergedReceipt,
+          }),
+          'rules',
+        )
+      }
+    }
+
+    return fallback()
   })

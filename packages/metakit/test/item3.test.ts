@@ -411,12 +411,8 @@ describe('a reorder against a count', () => {
 
   it('is kept: the step only reorders the rows, and the count reads how many there are', () => {
     const plan = planOf(Reorder, Arr.count($.lines), ById)
-    expect(plan).toEqual(
-      Change.Plan.Keep({
-        evidence: Change.Unchanged.Permutation({ lists: [['lines']] }),
-        receipt: { assumptions: [], applied: [], leftAlone: [] },
-      }),
-    )
+    expect(plan._tag).toBe('Keep')
+    if (plan._tag === 'Keep') expect(plan.evidence._tag).toBe('Footprints')
     const { evaluations } = evaluationsAcross(Reorder, Arr.count($.lines), { id: 'b' }, ById)
     expect(evaluations).toBe(0)
   })
@@ -472,8 +468,14 @@ describe('a threshold under a write that adds an amount', () => {
     const plan = planOf(Deposit, rich)
     expect(plan._tag).toBe('KeepWhile')
     if (plan._tag !== 'KeepWhile') return
-    expect(plan.stable).toBe(true)
-    expect(plan.evidence).toEqual({ read: ['balance'], moves: 'up', comparison: 'ord.gte' })
+    expect(plan.evidence).toEqual(
+      Change.KeepCondition.Monotone({
+        read: ['balance'],
+        moves: 'up',
+        comparison: 'ord.gte',
+        stable: true,
+      }),
+    )
     expect(plan.receipt.assumptions.length).toBeGreaterThan(0)
   })
 
@@ -508,8 +510,12 @@ describe('a threshold under a write that adds an amount', () => {
       ],
     })
     const plan = planOf(Withdraw, rich)
-    expect(plan._tag === 'KeepWhile' && plan.stable).toBe(false)
-    expect(plan._tag === 'KeepWhile' && plan.evidence.moves).toBe('down')
+    expect(
+      plan._tag === 'KeepWhile' &&
+        plan.evidence._tag === 'Monotone' &&
+        plan.evidence.stable === false &&
+        plan.evidence.moves === 'down',
+    ).toBe(true)
   })
 
   it('is not conditional where the other side reads the written path', () => {

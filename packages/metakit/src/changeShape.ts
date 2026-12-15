@@ -64,6 +64,19 @@ export interface Monotone {
   readonly comparison: Node.CoreOpId
 }
 
+/** Why a `KeepWhile` condition keeps the derived value when it evaluates to `true`. */
+export type KeepCondition = Data.TaggedEnum<{
+  /** A monotone comparison of a written path whose step moves it one way. */
+  Monotone: Monotone & { readonly stable: boolean }
+  /** Every dynamic write key to `list` falls outside the derived value's read region(s). */
+  Region: {
+    readonly list: ReadonlyArray<string>
+    readonly writeKeys: ReadonlyArray<Node.Node>
+  }
+}>
+
+export const KeepCondition = /* @__PURE__ */ Data.taggedEnum<KeepCondition>()
+
 /** How a value is updated from the step instead of evaluated: the action and its evidence at once. */
 export type Change = Data.TaggedEnum<{
   /**
@@ -110,10 +123,15 @@ export type PlanOf<A> =
       readonly receipt: Receipt
     }
   | {
-      /** Keep the value while what it held before the step is `stable`; otherwise evaluate it. */
+      /**
+       * Keep the value while `when` evaluates to plain `true` over
+       * `{ ...before, held }` (`{ state, input, supplied, held }`);
+       * otherwise follow `otherwise`.
+       */
       readonly _tag: 'KeepWhile'
-      readonly stable: A
-      readonly evidence: Monotone
+      readonly when: Node.Node
+      readonly otherwise: PlanOf<A>
+      readonly evidence: KeepCondition
       readonly receipt: Receipt
     }
   | {

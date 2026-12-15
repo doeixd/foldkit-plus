@@ -6,10 +6,11 @@
 import { Option } from 'effect'
 import { integral } from './passes/shapeExact.js'
 import type { Written } from './changeRows.js'
-import { Plan } from './changeShape.js'
+import { KeepCondition, Plan, Reason } from './changeShape.js'
 import type { Reads } from './footprint.js'
 import { declaredKeyOfList } from './footprintWalk.js'
 import * as Node from './node.js'
+import { isOp } from './ops/eq.js'
 import type { FactSource, Receipt } from './ops/factSource.js'
 import { gteOp, lteOp } from './ops/ord.js'
 import type { Direction } from './properties.js'
@@ -262,11 +263,22 @@ export const threshold = (
         receipt,
       })),
   )
-  return Option.map(signed, ({ moves, receipt }) =>
-    Plan.KeepWhile<unknown>({
-      stable: moves === order[at],
-      evidence: { read: write.target, moves, comparison: comparison.id },
+  return Option.map(signed, ({ moves, receipt }) => {
+    const stable = moves === order[at]
+    return Plan.KeepWhile<unknown>({
+      when: call(isOp, Node.Path({ segments: ['held'], ast: Option.none() }), lit(stable)),
+      otherwise: Plan.Evaluate({
+        reason: Reason.Reaches({
+          detail: 'the threshold did not hold its stable answer before the step',
+        }),
+      }),
+      evidence: KeepCondition.Monotone({
+        read: write.target,
+        moves,
+        comparison: comparison.id,
+        stable,
+      }),
       receipt,
-    }),
-  )
+    })
+  })
 }

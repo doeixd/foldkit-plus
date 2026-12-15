@@ -380,8 +380,11 @@ describe('W12 items 3 and 21: every plan holds on the steps it answers', () => {
         const term = terms[at]!
         const label = kindOf(plan)
         plans[label] = (plans[label] ?? 0) + 1
-        const kept =
-          plan._tag === 'Update' && plan.change._tag === 'Rows' ? Kept.fromExpr(term) : undefined
+        const rowsFallback = (p: Change.Plan<unknown>): boolean =>
+          p._tag === 'Update'
+            ? p.change._tag === 'Rows'
+            : p._tag === 'KeepWhile' && rowsFallback(p.otherwise)
+        const kept = rowsFallback(plan) ? Kept.fromExpr(term) : undefined
         for (const before of states) {
           const input = inputOf(draw)
           const stepped = Machine.stepObserved(transition, before, input)

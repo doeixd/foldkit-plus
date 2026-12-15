@@ -3,11 +3,13 @@
  * to a derived value, decided from their definitions before either runs.
  *
  * A plan is an action and its evidence. The action is what a runtime does
- * when the step commits: `Keep` the value, `KeepWhile` it held `stable`,
+ * when the step commits: `Keep` the value, `KeepWhile` its `when` term holds
+ * plain `true` over `{ ...before, held }` (otherwise following `otherwise`),
  * `Update` it from the step's change (the row changes of one list, or a term
  * added to it) or `Evaluate` it again, for a reason. The evidence says why the
  * action is sound (footprints, linear forms, a permutation, a transfer between
- * keyed rows, kept parts, a decider's proof, a monotone comparison), with a
+ * keyed rows, kept parts, a decider's proof, a monotone comparison, a dynamic
+ * write key outside a read region), with a
  * receipt of what it assumed. `next` applies a plan, so a runtime never reads
  * the evidence. A plan is decided cheapest first: footprints, then the step's
  * writes put in place of what they write and read by the property tables and
@@ -21,6 +23,7 @@ import { stepOf, type Batch, type Budget, type Planning } from './changeStep.js'
 import { partKeys } from './changeRules.js'
 import {
   Admission,
+  KeepCondition,
   Plan,
   type Decider,
   type Planned,
@@ -29,10 +32,11 @@ import {
   type Stage,
   type Undecided,
 } from './changeShape.js'
-import type * as Node from './node.js'
+import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import type { FactSource, FactSources } from './ops/factSource.js'
 import type { Expr } from './path.js'
+import { isPlainObject } from './plain.js'
 import type { Transition, TransitionEnv } from './transitionShape.js'
 
 export type { LinearForm } from './changeLinear.js'
@@ -40,6 +44,7 @@ export type { Budget, Planning } from './changeStep.js'
 export {
   Admission,
   Change,
+  KeepCondition,
   Plan,
   Reason,
   Unchanged,
@@ -202,6 +207,34 @@ export interface Next<A> {
   readonly rows?: (list: ReadonlyArray<string>) => A
 }
 
+/** Whether `before` holds every root slice (other than `held`) read by `node` as an own defined property. */
+const hasRequiredSlices = (node: Node.Node, before: Readonly<Record<string, unknown>>): boolean =>
+  Node.$match(node, {
+    Lit: () => true,
+    Path: ({ bound, segments }) => {
+      if (bound !== undefined) return true
+      const root = segments[0]
+      if (root === undefined || root === 'held') return true
+      return Object.hasOwn(before, root) && before[root] !== undefined
+    },
+    Call: ({ args }) => args.every(arg => hasRequiredSlices(arg, before)),
+    If: ({ cond, then, otherwise }) =>
+      hasRequiredSlices(cond, before) &&
+      hasRequiredSlices(then, before) &&
+      hasRequiredSlices(otherwise, before),
+    Match: ({ on, cases, otherwise }) =>
+      hasRequiredSlices(on, before) &&
+      cases.every(([, arm]) => hasRequiredSlices(arm, before)) &&
+      Option.match(otherwise, {
+        onNone: () => true,
+        onSome: arm => hasRequiredSlices(arm, before),
+      }),
+    Rows: rows =>
+      hasRequiredSlices(Node.rowsSource(rows.over), before) &&
+      Node.rowsBody(rows).every(part => hasRequiredSlices(part, before)),
+    Opaque: () => false,
+  })
+
 /**
  * What a derived value holds after a step its plan answered: what it held
  * where the plan keeps it, the value moved by the step's change where it
@@ -215,8 +248,16 @@ export const next = <A>(plan: Plan<A>, step: Next<A>): A => {
   switch (plan._tag) {
     case 'Keep':
       return step.held
-    case 'KeepWhile':
-      return step.held === plan.stable ? step.held : step.evaluate()
+    case 'KeepWhile': {
+      const hasBefore = isPlainObject(step.before)
+      if (KeepCondition.$is('Region')(plan.evidence) && !hasBefore) {
+        return next(plan.otherwise, step)
+      }
+      const before: Readonly<Record<string, unknown>> = hasBefore ? step.before : {}
+      if (!hasRequiredSlices(plan.when, before)) return next(plan.otherwise, step)
+      const env = hasBefore ? { ...step.before, held: step.held } : { held: step.held }
+      return evalNode(plan.when, env) === true ? step.held : next(plan.otherwise, step)
+    }
     case 'Evaluate':
       return step.evaluate()
     case 'Update':
