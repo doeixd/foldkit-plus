@@ -1,7 +1,7 @@
 /** A structured keyed list held as one SQL table, with an indexed equality per key column. */
 import { atNode } from './sqlSource.js'
 import { Option, Result, Schema, SchemaAST } from 'effect'
-import { absenceOf } from './absence.js'
+import { absenceOf, admission } from './build.js'
 import { kindOfAst } from './artifactKinds.js'
 import { domainOfAst } from './domain/annotation.js'
 import type { SelectedKey, Selection, StructuredKey } from './keySelection.js'
@@ -21,7 +21,6 @@ import { foldRefusal } from './sqlRelatedRows.js'
 import { updateGuard } from './sqlStatements.js'
 import { defaultColumn, quoteIdent, renderer, type SqlFragment } from './sqlText.js'
 import { Why, type Refused, type Transition } from './transition.js'
-import { admission } from './transitionStep.js'
 
 type Outcome<A> = Result.Result<A, LowerUnsupportedError>
 

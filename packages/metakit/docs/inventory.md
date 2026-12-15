@@ -156,6 +156,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `UnionVariant` | base | Describes one tagged variant (`tag`, `ast`) inside a `DiscriminatedUnion`. |
 | `ValueOfInput` | base | The value type of an argument: the expression's result, or the literal's own. |
 | `absenceOf` | base | Single kernel classifier answering how a Schema AST holds no value and what a `null` write leaves. |
+| `admission` | base | Read-once boundary check and copy of a caller-supplied input or supplied value against a transition's contract, refusing accessors, unreadable kinds and schema failures. |
 | `applyCallOp` | base | Applies a core operator to evaluated values as evaluation does, handing the argument nodes to Schema-aware list builders. A second reader shares it. |
 | `applyForeign` | base | Runs a foreign call by the reference rules: refusals first, Schema checks, then the supplied implementation. A second reader shares it. |
 | `attestClaims` | base | Checks a custom operation's equations and issues bound evidence for each claim that held. |
