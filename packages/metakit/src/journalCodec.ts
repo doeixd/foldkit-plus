@@ -21,6 +21,7 @@ import {
 import { RetentionPolicySchema, type RetentionPolicy } from './journalRetention.js'
 import {
   authority,
+  intentIdIssue,
   stream,
   type AuthorityId,
   type SegmentBoundary,
@@ -331,11 +332,21 @@ export const decodeEnvelope = <M extends AnyMachine>(
         })
       }
       if (i === 0) {
-        if (boundary._tag === 'Initial' && seg.baseRevision !== 0) {
-          return yield* new HistoryDecodeError({
-            phase: 'schema',
-            detail: 'initial segment must start at baseRevision 0',
-          })
+        const initErr = Match.valueTags(boundary, {
+          Initial: () => {
+            if (seg.index !== 0) return 'initial segment must start at index 0'
+            if (seg.baseRevision !== 0) return 'initial segment must start at baseRevision 0'
+            return undefined
+          },
+          Migration: b =>
+            b.toStateSchema !== decodedHist.pins.stateSchema
+              ? `segment ${seg.index}: migration toStateSchema does not match segment stateSchema pin`
+              : undefined,
+          Checkpoint: () => undefined,
+          Installed: () => undefined,
+        })
+        if (initErr !== undefined) {
+          return yield* new HistoryDecodeError({ phase: 'schema', detail: initErr })
         }
       } else {
         const prev = segments[i - 1]!
@@ -343,6 +354,16 @@ export const decodeEnvelope = <M extends AnyMachine>(
           return yield* new HistoryDecodeError({
             phase: 'schema',
             detail: `segment index discontinuity at ${seg.index}; expected ${prev.index + 1}`,
+          })
+        }
+        if (
+          boundary._tag === 'Migration' &&
+          (boundary.fromStateSchema !== prev.recorded.pins.stateSchema ||
+            boundary.toStateSchema !== decodedHist.pins.stateSchema)
+        ) {
+          return yield* new HistoryDecodeError({
+            phase: 'schema',
+            detail: `segment ${seg.index}: migration stateSchema pins do not match adjacent segments`,
           })
         }
         const expectedBase = Match.valueTags(boundary, {
@@ -459,10 +480,11 @@ export const decodePending = <M extends AnyMachine>(
 
     for (let i = 0; i < wire.length; i++) {
       const item = wire[i]!
-      if (item.id.length === 0) {
+      const idIssue = intentIdIssue(item.id)
+      if (idIssue !== undefined) {
         return yield* new HistoryDecodeError({
           phase: 'schema',
-          detail: `pending item ${i}: id must be non-empty`,
+          detail: `pending item ${i}: ${idIssue}`,
         })
       }
       if (seenIds.has(item.id)) {

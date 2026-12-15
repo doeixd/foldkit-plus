@@ -52,14 +52,13 @@ export {
   checkpoint,
   compact,
   install,
-  migrate,
   open,
-  replayAcross,
   routeOf,
   type AppendError,
   type AppendOptions,
   type AppendResult,
 } from './journalOps.js'
+export { migrate, replayAcross } from './journalMigrate.js'
 export {
   passed,
   verify,

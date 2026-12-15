@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/journalVisibleCore.ts',
-        find: `      if (ranEvaluate || (isTerm && writesOverlap(writes, b.sourcePath))) {`,
-        replace: `      if (false && (ranEvaluate || (isTerm && writesOverlap(writes, b.sourcePath)))) {`,
+        find: `    if (\n      b !== undefined &&\n      !updatedViaRows &&\n      (ranEvaluate || writesOverlap(writes, b.sourcePath))\n    ) {`,
+        replace: `    if (false) {`,
       },
     ],
     tests,

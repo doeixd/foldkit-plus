@@ -3,8 +3,10 @@
  * `Journal.passed`) with boundary integrity checks, taint threading, and exact
  * step/evaluation budget accounting.
  */
-import { Effect, Match, Option, Result } from 'effect'
-import { hashAny } from './historyEncode.js'
+import { Effect, Match, Option, Redacted, Result, SchemaAST } from 'effect'
+import { optionInner } from './absenceShape.js'
+import { astAtWritePath, hashAny } from './historyEncode.js'
+import { childElementAst, childFieldAst, isNullOrRedacted, isRedactedAst } from './historyEscape.js'
 import { isValidWritePlace } from './historyFlow.js'
 import { buildHistoryValueCodec, WIRE_REDACTED_ID } from './historyRedact.js'
 import { runner as referenceRunner } from './historyRunner.js'
@@ -40,12 +42,14 @@ import type {
   StreamId,
   StructuralRoute,
 } from './journalTypes.js'
+import { readerOf } from './loweredTable.js'
 import { stopSegmentsAtRedacted } from './redactedFlow.js'
 import { rebuilt } from './schemaRebuild.js'
 import { Segment } from './storedPath.js'
 import { applyObserved } from './transitionObserve.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import { checkerOf, WholeFailure } from './wholeCheck.js'
+import { mapOf } from './wholeCheckForms.js'
 
 /** Cross-segment boundary integrity failure detected during `Journal.verify`. */
 export type BoundaryFailure =
@@ -72,6 +76,11 @@ export type BoundaryFailure =
       readonly segmentIndex: number
       readonly reason: 'invalid-write-place' | 'write-failed' | 'invalid-state' | 'state-mismatch'
       readonly at: ReadonlyArray<string>
+    }
+  | {
+      readonly _tag: 'UnverifiedMigration'
+      readonly segmentIndex: number
+      readonly reason: 'no-migration-proof' | 'schema-pin-mismatch'
     }
 
 /** Per-segment verification result inside `JournalVerifyReport`. */
@@ -100,26 +109,72 @@ interface VerifiableSegment<M extends AnyMachine> {
   readonly recorded: RecordedData<M>
 }
 
-const containsRedactedMarker = (value: unknown): boolean => {
+const isExactRedactedMarker = (value: unknown): boolean =>
+  isPlainRecord(value) &&
+  Object.keys(value).length === 1 &&
+  Object.hasOwn(value, '_id') &&
+  value._id === WIRE_REDACTED_ID
+
+const containsRedactedValue = (value: unknown, ast: SchemaAST.AST | undefined): boolean => {
+  if (Redacted.isRedacted(value)) return true
   if (value === null || typeof value !== 'object') return false
-  if (Array.isArray(value)) return value.some(containsRedactedMarker)
-  if (Option.isOption(value)) {
-    return Option.isSome(value) && containsRedactedMarker(value.value)
+  const curAst = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (isExactRedactedMarker(value)) {
+    return curAst === undefined || isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst))
   }
-  if (!isPlainRecord(value)) return false
-  if (Object.hasOwn(value, '_id') && value._id === WIRE_REDACTED_ID) return true
+  if (Option.isOption(value)) {
+    const innerAst = curAst !== undefined ? Option.getOrUndefined(optionInner(curAst)) : undefined
+    return Option.isSome(value) && containsRedactedValue(value.value, innerAst)
+  }
+  if (Array.isArray(value)) {
+    return value.some((item, i) =>
+      containsRedactedValue(item, curAst !== undefined ? childElementAst(curAst, i) : undefined),
+    )
+  }
+  if (value instanceof Map) {
+    const mf = curAst !== undefined ? Option.getOrUndefined(mapOf(curAst)) : undefined
+    for (const [k, v] of value.entries()) {
+      if (containsRedactedValue(k, mf?.key) || containsRedactedValue(v, mf?.value)) return true
+    }
+    return false
+  }
+  if (value instanceof Set) {
+    const elAst = curAst !== undefined ? childElementAst(curAst, 0) : undefined
+    for (const item of value) {
+      if (containsRedactedValue(item, elAst)) return true
+    }
+    return false
+  }
+  const reader = readerOf(value)
+  if (reader !== undefined) {
+    const rowAst = curAst !== undefined ? childElementAst(curAst, 0) : undefined
+    // cast: `readerOf` returns a `TableReader` only for vouched `KeyedTable` / `Keyed` instances
+    return reader.rows(value as never).some(row => containsRedactedValue(row, rowAst))
+  }
   for (const key of Object.keys(value)) {
-    if (containsRedactedMarker(value[key])) return true
+    const childAst = curAst !== undefined ? childFieldAst(curAst, key) : undefined
+    if (containsRedactedValue((value as Record<string, unknown>)[key], childAst)) return true
   }
   return false
 }
 
-const writeContainsRedacted = (w: ObservedWrite): boolean =>
-  (w.kind === 'path' ||
-    w.kind === 'membership' ||
-    w.kind === 'keyed-field' ||
-    w.kind === 'keyed-insert') &&
-  containsRedactedMarker(w.value)
+const writeContainsRedacted = (stateAst: SchemaAST.AST, w: ObservedWrite): boolean => {
+  if (w.kind === 'path' || w.kind === 'membership') {
+    return containsRedactedValue(w.value, astAtWritePath(stateAst, w.path))
+  }
+  if (w.kind === 'keyed-field') {
+    const listAst = astAtWritePath(stateAst, w.path)
+    const rowAst = listAst !== undefined ? childElementAst(listAst, 0) : undefined
+    const fieldAst = rowAst !== undefined ? childFieldAst(rowAst, w.field) : undefined
+    return containsRedactedValue(w.value, fieldAst)
+  }
+  if (w.kind === 'keyed-insert') {
+    const listAst = astAtWritePath(stateAst, w.path)
+    const rowAst = listAst !== undefined ? childElementAst(listAst, 0) : undefined
+    return containsRedactedValue(w.value, rowAst)
+  }
+  return false
+}
 
 const toStringPath = (
   ast: import('effect').SchemaAST.AST,
@@ -170,9 +225,39 @@ const verifySegments = <M extends AnyMachine, R = never>(
       }
 
       if (k === 0) {
-        if (seg.boundary._tag === 'Initial' && Option.isSome(seg.recorded.previous)) {
-          boundaryFailures.push({ _tag: 'InitialHasPrevious', segmentIndex: seg.index })
-        }
+        Match.valueTags(seg.boundary, {
+          Initial: () => {
+            if (Option.isSome(seg.recorded.previous)) {
+              boundaryFailures.push({ _tag: 'InitialHasPrevious', segmentIndex: seg.index })
+            }
+            if (seg.index !== 0) {
+              boundaryFailures.push({
+                _tag: 'IndexDiscontinuity',
+                segmentIndex: seg.index,
+                expected: 0,
+              })
+            }
+            if (seg.baseRevision !== 0) {
+              boundaryFailures.push({
+                _tag: 'RevisionDiscontinuity',
+                segmentIndex: seg.index,
+                expected: 0,
+                actual: seg.baseRevision,
+              })
+            }
+          },
+          Migration: b => {
+            if (b.toStateSchema !== seg.recorded.pins.stateSchema) {
+              boundaryFailures.push({
+                _tag: 'UnverifiedMigration',
+                segmentIndex: seg.index,
+                reason: 'schema-pin-mismatch',
+              })
+            }
+          },
+          Checkpoint: () => {},
+          Installed: () => {},
+        })
       } else {
         const prev = segments[k - 1]!
         if (seg.index !== prev.index + 1) {
@@ -183,20 +268,54 @@ const verifySegments = <M extends AnyMachine, R = never>(
           })
         }
 
-        const expectedBase = Match.valueTags(seg.boundary, {
-          Initial: () => 0,
-          Checkpoint: () => prev.endRevision,
-          Installed: () => prev.endRevision + 1,
-          Migration: () => prev.endRevision + 1,
+        Match.valueTags(seg.boundary, {
+          Initial: () => {
+            boundaryFailures.push({
+              _tag: 'RevisionDiscontinuity',
+              segmentIndex: seg.index,
+              expected: 0,
+              actual: seg.baseRevision,
+            })
+          },
+          Checkpoint: () => {
+            if (seg.baseRevision !== prev.endRevision) {
+              boundaryFailures.push({
+                _tag: 'RevisionDiscontinuity',
+                segmentIndex: seg.index,
+                expected: prev.endRevision,
+                actual: seg.baseRevision,
+              })
+            }
+          },
+          Installed: () => {
+            if (seg.baseRevision !== prev.endRevision + 1) {
+              boundaryFailures.push({
+                _tag: 'RevisionDiscontinuity',
+                segmentIndex: seg.index,
+                expected: prev.endRevision + 1,
+                actual: seg.baseRevision,
+              })
+            }
+          },
+          Migration: b => {
+            if (seg.baseRevision !== prev.endRevision + 1) {
+              boundaryFailures.push({
+                _tag: 'RevisionDiscontinuity',
+                segmentIndex: seg.index,
+                expected: prev.endRevision + 1,
+                actual: seg.baseRevision,
+              })
+            }
+            const pinMismatch =
+              b.fromStateSchema !== prev.recorded.pins.stateSchema ||
+              b.toStateSchema !== seg.recorded.pins.stateSchema
+            boundaryFailures.push({
+              _tag: 'UnverifiedMigration',
+              segmentIndex: seg.index,
+              reason: pinMismatch ? 'schema-pin-mismatch' : 'no-migration-proof',
+            })
+          },
         })
-        if (seg.boundary._tag === 'Initial' || seg.baseRevision !== expectedBase) {
-          boundaryFailures.push({
-            _tag: 'RevisionDiscontinuity',
-            segmentIndex: seg.index,
-            expected: expectedBase,
-            actual: seg.baseRevision,
-          })
-        }
 
         const prevHashRes = yield* hashAny(machine, prev.recorded as Decoded<M>).pipe(Effect.result)
         if (
@@ -286,7 +405,7 @@ const verifySegments = <M extends AnyMachine, R = never>(
 
               clearTaintForWrites(activeTaint, writes)
               for (const w of writes) {
-                if (writeContainsRedacted(w)) {
+                if (writeContainsRedacted(stateAst, w)) {
                   for (const p of writeTargetPaths([w])) activeTaint.add(pathKey(p))
                 }
               }

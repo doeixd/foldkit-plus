@@ -11,6 +11,7 @@ import { Effect, Option, Redacted, Result } from 'effect'
 import { readHeld } from './build.js'
 import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
+import { readerOf } from './loweredTable.js'
 import { isClientArm } from './machineTypes.js'
 import * as Node from './node.js'
 import type { ForeignImplementations } from './ops/eval.js'
@@ -114,6 +115,15 @@ const knownArmTag = <M extends AnyMachine>(machine: M, message: unknown): Option
     Object.hasOwn(machine.transitions, tag),
   ) as Option.Option<TagOf<M>>
 
+const putOwn = (out: object, key: string, value: unknown): void => {
+  Reflect.defineProperty(out, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })
+}
+
 const redactWriteValue = (value: unknown): unknown => {
   if (Redacted.isRedacted(value)) return REDACTED_MARKER
   if (typeof value === 'object' && value !== null && !(value instanceof Set)) {
@@ -123,10 +133,38 @@ const redactWriteValue = (value: unknown): unknown => {
     }
   }
   if (Array.isArray(value)) return value.map(redactWriteValue)
+  if (value instanceof Map) {
+    return new Map(
+      Array.from(value.entries(), ([k, v]) => [redactWriteValue(k), redactWriteValue(v)]),
+    )
+  }
+  if (value instanceof Set) {
+    return new Set(Array.from(value, item => redactWriteValue(item)))
+  }
+  const reader = readerOf(value)
+  if (reader !== undefined) {
+    // cast: `readerOf` returns a `TableReader` only for vouched `KeyedTable` / `Keyed` instances
+    const rows = reader.rows(value as never)
+    // cast: `readerOf` guarantees `value` matches `reader`'s table kind
+    return reader.rebuild(value as never, rows.map(redactWriteValue))
+  }
   if (isPlainRecord(value)) {
     const out: Record<string, unknown> = {}
-    for (const k of Object.keys(value)) out[k] = redactWriteValue(value[k])
+    for (const k of Object.keys(value)) putOwn(out, k, redactWriteValue(value[k]))
     return out
+  }
+  if (typeof value === 'object' && value !== null) {
+    const keys = Object.keys(value)
+    if (keys.length === 0) return value
+    let changed = false
+    const out = Object.create(Object.getPrototypeOf(value)) as Record<string, unknown>
+    for (const k of keys) {
+      const orig = (value as Record<string, unknown>)[k]
+      const next = redactWriteValue(orig)
+      if (!Object.is(next, orig)) changed = true
+      putOwn(out, k, next)
+    }
+    return changed ? out : value
   }
   return value
 }

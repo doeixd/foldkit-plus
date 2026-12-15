@@ -6,18 +6,17 @@
  * (`Option.none()`, `null`, or omitted optional keys) without importing any
  * expression evaluator, transition step, or history module.
  */
-import { Match, Option, SchemaAST } from 'effect'
+import { Match, Option, Redacted, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import { readerOf } from './loweredTable.js'
 import { readHeld } from './nodeText.js'
-import { classFields, redactedInner } from './wholeCheckForms.js'
+import { keyedListOf } from './pathSchemaLists.js'
+import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 
 /** Wire marker written in place of any `Schema.Redacted` value. */
 export const WIRE_REDACTED_ID = 'metakit/Redacted' as const
-
-const KEYED_ANNOTATION_KEY = 'metakit/keyed' as const
 
 const defineProp = Reflect.defineProperty
 
@@ -72,6 +71,7 @@ export type RedactedPlan =
       readonly _tag: 'Object'
       readonly fields: Readonly<Record<string, RedactedPlan>>
       readonly rest?: RedactedPlan | undefined
+      readonly preserveProto?: boolean | undefined
     }
   | { readonly _tag: 'Array'; readonly element: RedactedPlan }
   | {
@@ -81,7 +81,13 @@ export type RedactedPlan =
       readonly rest?: RedactedPlan | undefined
     }
   | { readonly _tag: 'Keyed'; readonly row: RedactedPlan }
+  | {
+      readonly _tag: 'Map'
+      readonly key?: RedactedPlan | undefined
+      readonly value?: RedactedPlan | undefined
+    }
   | { readonly _tag: 'Union'; readonly members: ReadonlyArray<RedactedUnionMember> }
+  | { readonly _tag: 'Lazy'; readonly get: () => Option.Option<RedactedPlan> }
 
 // state: derived redaction plans cached per Schema AST so repeated calls walk each Schema once.
 const planCache = new WeakMap<SchemaAST.AST, Option.Option<RedactedPlan>>()
@@ -92,11 +98,21 @@ const isPlainRecord = (value: unknown): value is Readonly<Record<string, unknown
   return proto === Object.prototype || proto === null
 }
 
+const isRecordLike = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  !(value instanceof Map) &&
+  !(value instanceof Set)
+
 const isRedactedMarker = (value: unknown): boolean =>
   isPlainRecord(value) &&
   Object.hasOwn(value, '_id') &&
   Object.keys(value).length === 1 &&
   value._id === WIRE_REDACTED_ID
+
+const isRedactedValue = (value: unknown): boolean =>
+  Redacted.isRedacted(value) || isRedactedMarker(value)
 
 const isPlainSome = (value: unknown): value is { readonly _tag: 'Some'; readonly value: unknown } =>
   isPlainRecord(value) &&
@@ -113,21 +129,8 @@ const isNullOrRedacted = (ast: SchemaAST.AST): boolean => {
   return isRedactedAst(info.present[0]!)
 }
 
-const keyedRowAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
-  if (!SchemaAST.isDeclaration(ast) || ast.annotations === undefined) return Option.none()
-  const desc = Object.getOwnPropertyDescriptor(ast.annotations, KEYED_ANNOTATION_KEY)
-  if (desc === undefined || !Object.hasOwn(desc, 'value')) return Option.none()
-  const keyed: unknown = desc.value
-  if (typeof keyed !== 'object' || keyed === null || !Object.hasOwn(keyed, 'list')) {
-    return Option.none()
-  }
-  const list: unknown = (keyed as Readonly<Record<string, unknown>>).list
-  if (typeof list !== 'object' || list === null || !SchemaAST.isArrays(list as SchemaAST.AST)) {
-    return Option.none()
-  }
-  const rowAst = (list as SchemaAST.Arrays).rest[0]
-  return rowAst === undefined ? Option.none() : Option.some(rowAst)
-}
+const keyedRowAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
+  Option.flatMap(keyedListOf(ast), ({ list }) => Option.fromUndefinedOr(list.rest[0]))
 
 const unwrapSuspend = (
   ast: SchemaAST.AST,
@@ -167,22 +170,60 @@ const extractObjectMatcher = (
   return { literals, required }
 }
 
+interface CompileSlot {
+  plan: Option.Option<RedactedPlan>
+  referenced: boolean
+}
+
+const hasConcreteRedaction = (plan: RedactedPlan, visited: Set<RedactedPlan>): boolean => {
+  if (visited.has(plan)) return false
+  visited.add(plan)
+  return Match.valueTags(plan, {
+    OptionRedacted: () => true,
+    NullOrRedacted: () => true,
+    OmitRedacted: () => true,
+    Option: ({ inner }) => hasConcreteRedaction(inner, visited),
+    Object: ({ fields, rest }) =>
+      Object.values(fields).some(f => hasConcreteRedaction(f, visited)) ||
+      (rest !== undefined && hasConcreteRedaction(rest, visited)),
+    Array: ({ element }) => hasConcreteRedaction(element, visited),
+    Tuple: ({ elements, rest }) =>
+      elements.some(([, el]) => hasConcreteRedaction(el, visited)) ||
+      (rest !== undefined && hasConcreteRedaction(rest, visited)),
+    Keyed: ({ row }) => hasConcreteRedaction(row, visited),
+    Map: ({ key, value }) =>
+      (key !== undefined && hasConcreteRedaction(key, visited)) ||
+      (value !== undefined && hasConcreteRedaction(value, visited)),
+    Union: ({ members }) => members.some(m => hasConcreteRedaction(m.plan, visited)),
+    Lazy: ({ get }) =>
+      Option.match(get(), {
+        onNone: () => false,
+        onSome: inner => hasConcreteRedaction(inner, visited),
+      }),
+  })
+}
+
 const compileObjects = (
   ast: SchemaAST.Objects,
   seen: Passed | undefined,
+  active: Map<SchemaAST.AST, CompileSlot>,
+  preserveProto = false,
 ): Option.Option<RedactedPlan> => {
   const fields: Record<string, RedactedPlan> = {}
   let hasField = false
   for (const prop of ast.propertySignatures) {
     if (typeof prop.name !== 'string') continue
     const propUnwrapped = unwrapSuspend(prop.type, seen)
-    if (propUnwrapped.cyclic) continue
-    if (absenceOf(prop.type).forms.omitted && isRedactedAst(propUnwrapped.ast)) {
+    if (
+      !propUnwrapped.cyclic &&
+      absenceOf(prop.type).forms.omitted &&
+      isRedactedAst(propUnwrapped.ast)
+    ) {
       put(fields, prop.name, { _tag: 'OmitRedacted' })
       hasField = true
       continue
     }
-    const sub = compileAst(prop.type, propUnwrapped.seen)
+    const sub = compileAst(prop.type, seen, active)
     if (Option.isSome(sub)) {
       put(fields, prop.name, sub.value)
       hasField = true
@@ -190,28 +231,53 @@ const compileObjects = (
   }
   let rest: RedactedPlan | undefined
   if (ast.indexSignatures.length > 0) {
-    const restPlan = compileAst(ast.indexSignatures[0]!.type, seen)
+    const restPlan = compileAst(ast.indexSignatures[0]!.type, seen, active)
     if (Option.isSome(restPlan)) rest = restPlan.value
   }
   if (!hasField && rest === undefined) return Option.none()
-  return Option.some(
-    rest === undefined ? { _tag: 'Object', fields } : { _tag: 'Object', fields, rest },
-  )
+  return Option.some({
+    _tag: 'Object',
+    fields,
+    ...(rest === undefined ? {} : { rest }),
+    ...(preserveProto ? { preserveProto: true } : {}),
+  })
 }
 
 const compileAst = (
   rawAst: SchemaAST.AST,
   seen: Passed | undefined,
+  active: Map<SchemaAST.AST, CompileSlot>,
 ): Option.Option<RedactedPlan> => {
-  const unwrapped = unwrapSuspend(rawAst, seen)
-  if (unwrapped.cyclic) return Option.none()
-  const ast = unwrapped.ast
+  if (SchemaAST.isSuspend(rawAst)) {
+    const existing = active.get(rawAst)
+    if (existing !== undefined) {
+      existing.referenced = true
+      return Option.some({ _tag: 'Lazy', get: () => existing.plan })
+    }
+    const slot: CompileSlot = { plan: Option.none(), referenced: false }
+    active.set(rawAst, slot)
+    const built = compileAst(rawAst.thunk(), { node: rawAst, before: seen }, active)
+    active.delete(rawAst)
+    if (
+      Option.isSome(built) &&
+      (!slot.referenced || hasConcreteRedaction(built.value, new Set()))
+    ) {
+      slot.plan = built
+      return built
+    }
+    slot.plan = Option.none()
+    return Option.none()
+  }
+
+  const ast = SchemaAST.toType(rawAst)
 
   const opt = optionInner(ast)
   if (Option.isSome(opt)) {
-    const innerUnwrapped = unwrapSuspend(opt.value, unwrapped.seen)
-    if (isRedactedAst(innerUnwrapped.ast)) return Option.some({ _tag: 'OptionRedacted' })
-    const innerPlan = compileAst(opt.value, unwrapped.seen)
+    const innerUnwrapped = unwrapSuspend(opt.value, seen)
+    if (!innerUnwrapped.cyclic && isRedactedAst(innerUnwrapped.ast)) {
+      return Option.some({ _tag: 'OptionRedacted' })
+    }
+    const innerPlan = compileAst(opt.value, seen, active)
     return Option.map(innerPlan, inner => ({ _tag: 'Option', inner }))
   }
 
@@ -219,24 +285,40 @@ const compileAst = (
 
   const keyedRow = keyedRowAstOf(ast)
   if (Option.isSome(keyedRow)) {
-    const rowPlan = compileAst(keyedRow.value, unwrapped.seen)
+    const rowPlan = compileAst(keyedRow.value, seen, active)
     return Option.map(rowPlan, row => ({ _tag: 'Keyed', row }))
   }
 
-  const cls = classFields(ast)
-  if (Option.isSome(cls)) return compileAst(cls.value, unwrapped.seen)
+  const mapForm = mapOf(ast)
+  if (Option.isSome(mapForm)) {
+    const keyPlan = compileAst(mapForm.value.key, seen, active)
+    const valPlan = compileAst(mapForm.value.value, seen, active)
+    if (Option.isNone(keyPlan) && Option.isNone(valPlan)) return Option.none()
+    return Option.some({
+      _tag: 'Map',
+      ...(Option.isSome(keyPlan) ? { key: keyPlan.value } : {}),
+      ...(Option.isSome(valPlan) ? { value: valPlan.value } : {}),
+    })
+  }
 
-  if (SchemaAST.isObjects(ast)) return compileObjects(ast, unwrapped.seen)
+  const cls = classFields(ast)
+  if (Option.isSome(cls)) {
+    const inner = SchemaAST.toType(cls.value)
+    if (SchemaAST.isObjects(inner)) return compileObjects(inner, seen, active, true)
+    return compileAst(cls.value, seen, active)
+  }
+
+  if (SchemaAST.isObjects(ast)) return compileObjects(ast, seen, active)
 
   if (SchemaAST.isArrays(ast)) {
     const restPlan =
-      ast.rest.length > 0 ? compileAst(ast.rest[0]!, unwrapped.seen) : Option.none<RedactedPlan>()
+      ast.rest.length > 0 ? compileAst(ast.rest[0]!, seen, active) : Option.none<RedactedPlan>()
     if (ast.elements.length === 0) {
       return Option.map(restPlan, element => ({ _tag: 'Array', element }))
     }
     const tupleElements: Array<readonly [number, RedactedPlan]> = []
     for (let i = 0; i < ast.elements.length; i++) {
-      const elPlan = compileAst(ast.elements[i]!, unwrapped.seen)
+      const elPlan = compileAst(ast.elements[i]!, seen, active)
       if (Option.isSome(elPlan)) tupleElements.push([i, elPlan.value])
     }
     if (tupleElements.length === 0 && Option.isNone(restPlan)) return Option.none()
@@ -254,12 +336,12 @@ const compileAst = (
 
   if (SchemaAST.isUnion(ast)) {
     const present = flatUnion(ast).filter(m => !SchemaAST.isNull(m) && !SchemaAST.isUndefined(m))
-    if (present.length === 1) return compileAst(present[0]!, unwrapped.seen)
+    if (present.length === 1) return compileAst(present[0]!, seen, active)
     const members: Array<RedactedUnionMember> = []
     for (const member of present) {
-      const sub = compileAst(member, unwrapped.seen)
+      const sub = compileAst(member, seen, active)
       if (Option.isNone(sub)) continue
-      const { literals, required } = extractObjectMatcher(member, unwrapped.seen)
+      const { literals, required } = extractObjectMatcher(member, seen)
       members.push({ literals, required, plan: sub.value })
     }
     if (members.length === 0) return Option.none()
@@ -272,7 +354,7 @@ const compileAst = (
 const cachedPlanOfAst = (ast: SchemaAST.AST): Option.Option<RedactedPlan> => {
   const cached = planCache.get(ast)
   if (cached !== undefined) return cached
-  const built = compileAst(ast, undefined)
+  const built = compileAst(ast, undefined, new Map())
   planCache.set(ast, built)
   return built
 }
@@ -283,7 +365,7 @@ export const redactedPlanOf = (schema: Schema.Top): Option.Option<RedactedPlan> 
 
 const matchesUnionMember = (value: unknown, member: RedactedUnionMember): boolean => {
   if (member.literals.length === 0 && member.required.length === 0) return true
-  if (!isPlainRecord(value)) return false
+  if (!isRecordLike(value)) return false
   for (const [key, lit] of member.literals) {
     if (!Object.hasOwn(value, key) || value[key] !== lit) return false
   }
@@ -291,6 +373,34 @@ const matchesUnionMember = (value: unknown, member: RedactedUnionMember): boolea
     if (!Object.hasOwn(value, key)) return false
   }
   return true
+}
+
+const normalizeRecordFields = (
+  value: Readonly<Record<string, unknown>>,
+  fields: Readonly<Record<string, RedactedPlan>>,
+  rest: RedactedPlan | undefined,
+  preserveProto: boolean,
+): unknown => {
+  let changed = false
+  const out: Record<string, unknown> = preserveProto
+    ? (Object.create(Object.getPrototypeOf(value)) as Record<string, unknown>)
+    : {}
+  for (const key of Object.keys(value)) {
+    const val = value[key]
+    const fieldPlan = Object.hasOwn(fields, key) ? fields[key] : rest
+    if (fieldPlan !== undefined) {
+      if (fieldPlan._tag === 'OmitRedacted' && isRedactedValue(val)) {
+        changed = true
+        continue
+      }
+      const nextVal = normalizeValue(val, fieldPlan)
+      if (!Object.is(nextVal, val)) changed = true
+      put(out, key, nextVal)
+    } else {
+      put(out, key, val)
+    }
+  }
+  return changed ? out : value
 }
 
 const normalizeArray = (
@@ -309,21 +419,21 @@ const normalizeArray = (
 const normalizeValue = (value: unknown, plan: RedactedPlan): unknown =>
   Match.valueTags(plan, {
     OptionRedacted: () => {
-      if (isRedactedMarker(value)) return Option.none()
+      if (isRedactedValue(value)) return Option.none()
       if (Option.isOption(value)) {
-        return Option.isSome(value) && isRedactedMarker(value.value) ? Option.none() : value
+        return Option.isSome(value) && isRedactedValue(value.value) ? Option.none() : value
       }
       if (isPlainSome(value)) {
-        return isRedactedMarker(value.value) ? Option.none() : value
+        return isRedactedValue(value.value) ? Option.none() : value
       }
       if (typeof value === 'object' && value !== null && !(value instanceof Set)) {
         const held = readHeld(value)
-        if (held !== value && isRedactedMarker(held)) return Option.none()
+        if (held !== value && isRedactedValue(held)) return Option.none()
       }
       return value
     },
-    NullOrRedacted: () => (isRedactedMarker(value) ? null : value),
-    OmitRedacted: () => (isRedactedMarker(value) ? undefined : value),
+    NullOrRedacted: () => (isRedactedValue(value) ? null : value),
+    OmitRedacted: () => (isRedactedValue(value) ? undefined : value),
     Option: ({ inner }) => {
       if (Option.isOption(value)) {
         if (Option.isNone(value)) return value
@@ -336,26 +446,11 @@ const normalizeValue = (value: unknown, plan: RedactedPlan): unknown =>
       }
       return value
     },
-    Object: ({ fields, rest }) => {
-      if (!isPlainRecord(value)) return value
-      let changed = false
-      const out: Record<string, unknown> = {}
-      for (const key of Object.keys(value)) {
-        const val = value[key]
-        const fieldPlan = Object.hasOwn(fields, key) ? fields[key] : rest
-        if (fieldPlan !== undefined) {
-          if (fieldPlan._tag === 'OmitRedacted' && isRedactedMarker(val)) {
-            changed = true
-            continue
-          }
-          const nextVal = normalizeValue(val, fieldPlan)
-          if (!Object.is(nextVal, val)) changed = true
-          put(out, key, nextVal)
-        } else {
-          put(out, key, val)
-        }
+    Object: ({ fields, rest, preserveProto }) => {
+      if (preserveProto === true) {
+        return isRecordLike(value) ? normalizeRecordFields(value, fields, rest, true) : value
       }
-      return changed ? out : value
+      return isPlainRecord(value) ? normalizeRecordFields(value, fields, rest, false) : value
     },
     Array: ({ element }) => (Array.isArray(value) ? normalizeArray(value, element) : value),
     Tuple: ({ elements, from, rest }) => {
@@ -382,6 +477,18 @@ const normalizeValue = (value: unknown, plan: RedactedPlan): unknown =>
       // cast: `readerOf` guarantees `value` matches `reader`'s table kind
       return reader.rebuild(value as never, normalized)
     },
+    Map: ({ key: keyPlan, value: valPlan }) => {
+      if (!(value instanceof Map)) return value
+      let changed = false
+      const entries: Array<readonly [unknown, unknown]> = []
+      for (const [k, v] of value.entries()) {
+        const nk = keyPlan === undefined ? k : normalizeValue(k, keyPlan)
+        const nv = valPlan === undefined ? v : normalizeValue(v, valPlan)
+        if (!Object.is(nk, k) || !Object.is(nv, v)) changed = true
+        entries.push([nk, nv])
+      }
+      return changed ? new Map(entries) : value
+    },
     Union: ({ members }) => {
       for (const member of members) {
         if (!matchesUnionMember(value, member)) continue
@@ -390,6 +497,11 @@ const normalizeValue = (value: unknown, plan: RedactedPlan): unknown =>
       }
       return value
     },
+    Lazy: ({ get }) =>
+      Option.match(get(), {
+        onNone: () => value,
+        onSome: inner => normalizeValue(value, inner),
+      }),
   })
 
 /** Normalize redacted markers in `value` using a pre-computed `RedactedPlan`. */

@@ -10,7 +10,7 @@ export default [
     edits: [
       {
         file: '../src/journalTypes.ts',
-        find: `  if (name.includes('/') || name.includes('\\\\') || name.includes('..')) {`,
+        find: `  if (name === '.' || name.includes('/') || name.includes('\\\\') || name.includes('..')) {`,
         replace: `  if (false) {`,
       },
     ],
@@ -133,14 +133,14 @@ export default [
     edits: [
       {
         file: '../src/journalRedactNormalize.ts',
-        find: `          if (fieldPlan._tag === 'OmitRedacted' && isRedactedMarker(val)) {
-            changed = true
-            continue
-          }`,
-        replace: `          if (false && fieldPlan._tag === 'OmitRedacted' && isRedactedMarker(val)) {
-            changed = true
-            continue
-          }`,
+        find: `      if (fieldPlan._tag === 'OmitRedacted' && isRedactedValue(val)) {
+        changed = true
+        continue
+      }`,
+        replace: `      if (false && fieldPlan._tag === 'OmitRedacted' && isRedactedValue(val)) {
+        changed = true
+        continue
+      }`,
       },
     ],
     tests,

@@ -4,6 +4,7 @@
  */
 import { Effect, Match, Option, Redacted, Schema, SchemaAST } from 'effect'
 import { digest, type Digest, type Hashable, type Unhashable } from './hash.js'
+import { readerOf } from './loweredTable.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import { escapeWireValue } from './historyEscape.js'
 import { childElementAst, childFieldAst, REDACTED_MARKER } from './historyRedact.js'
@@ -65,6 +66,15 @@ const encodePins = (pins: Pins): Hashable => ({
   ),
 })
 
+const putOwn = (out: object, key: string, value: unknown): void => {
+  Reflect.defineProperty(out, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })
+}
+
 const sanitizeWriteValue = (value: unknown): unknown => {
   if (Redacted.isRedacted(value)) return REDACTED_MARKER
   if (Option.isOption(value)) {
@@ -74,10 +84,38 @@ const sanitizeWriteValue = (value: unknown): unknown => {
     })
   }
   if (Array.isArray(value)) return value.map(sanitizeWriteValue)
+  if (value instanceof Map) {
+    return new Map(
+      Array.from(value.entries(), ([k, v]) => [sanitizeWriteValue(k), sanitizeWriteValue(v)]),
+    )
+  }
+  if (value instanceof Set) {
+    return new Set(Array.from(value, item => sanitizeWriteValue(item)))
+  }
+  const reader = readerOf(value)
+  if (reader !== undefined) {
+    // cast: `readerOf` returns a `TableReader` only for vouched `KeyedTable` / `Keyed` instances
+    const rows = reader.rows(value as never)
+    // cast: `readerOf` guarantees `value` matches `reader`'s table kind
+    return reader.rebuild(value as never, rows.map(sanitizeWriteValue))
+  }
   if (isPlainRecord(value)) {
     const out: Record<string, unknown> = {}
-    for (const k of Object.keys(value)) out[k] = sanitizeWriteValue(value[k])
+    for (const k of Object.keys(value)) putOwn(out, k, sanitizeWriteValue(value[k]))
     return out
+  }
+  if (typeof value === 'object' && value !== null) {
+    const keys = Object.keys(value)
+    if (keys.length === 0) return value
+    let changed = false
+    const out = Object.create(Object.getPrototypeOf(value)) as Record<string, unknown>
+    for (const k of keys) {
+      const orig = (value as Record<string, unknown>)[k]
+      const next = sanitizeWriteValue(orig)
+      if (!Object.is(next, orig)) changed = true
+      putOwn(out, k, next)
+    }
+    return changed ? out : value
   }
   return value
 }

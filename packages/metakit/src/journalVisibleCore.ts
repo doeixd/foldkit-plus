@@ -3,30 +3,38 @@
  * ordered queue of pending commands, folded with zero emitted records and
  * maintained incrementally via `Change` plans and `Kept` pipelines.
  */
-import { Data, Effect, Match, Option, Result } from 'effect'
+import { Data, Option, Result } from 'effect'
 import * as Change from './change.js'
 import type { Plan, Plans } from './changeShape.js'
 import { fallbackObservedWrites } from './historyRecord.js'
 import type { AnyMachine, HistoryMode, SentCommand, StateOf } from './historyTypes.js'
 import { whyToWire, type WhyWire } from './historyWire.js'
-import { deltasFromObserved } from './keptDelta.js'
+import { intentIdIssue } from './journalTypes.js'
 import {
-  fromExpr as keptFromExpr,
-  type CollectionPipeline,
-  type FoldPipeline,
-  type KeptPipeline,
-} from './keptMake.js'
-import { initPipeline, pipelineOutcome, stepPipeline, type PipelineState } from './keptPipeline.js'
-import { entryAt, KeyedTable } from './keyedTable.js'
+  allWritesWithin,
+  buildPlansByArm,
+  evalDerivedAll,
+  initKept,
+  nullDict,
+  putOwn,
+  resolveKept,
+  stepKept,
+  writesOverlap,
+  type DerivedSpec,
+  type DerivedValues,
+  type KeptBinding,
+  type KeptMap,
+  type SpecsOf,
+} from './journalVisibleKept.js'
+import type { PipelineState } from './keptPipeline.js'
 import { isClientArm } from './machineTypes.js'
-import * as Node from './node.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
-import * as Path from './path.js'
-import type { Expr } from './path.js'
 import { stepObserved } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
+
+export type { DerivedSpec, DerivedValues }
 
 /** A pending command awaiting confirmation (holds no writes). */
 export interface PendingIntent<M extends AnyMachine> {
@@ -50,20 +58,6 @@ export class DuplicateIntentError extends Data.TaggedError('DuplicateIntentError
   }
 }
 
-/** Specification of one derived value maintained alongside a `VisibleModel`. */
-export interface DerivedSpec<S, A> {
-  readonly expr: Expr<S, A>
-  readonly kept?: FoldPipeline<any, A> | CollectionPipeline<any, A> | undefined
-}
-
-/** Computed derived values record matching `Specs`. */
-export type DerivedValues<Specs extends Readonly<Record<string, DerivedSpec<any, any>>>> = {
-  readonly [K in keyof Specs]: Specs[K] extends DerivedSpec<any, infer A> ? A : never
-}
-
-type SpecsOf<M extends AnyMachine> = Readonly<Record<string, DerivedSpec<StateOf<M>, any>>>
-type KeptMap = Readonly<Record<string, PipelineState<any, any> | undefined>>
-
 /** Optimistic visible state folded from `base` and `pending`. */
 export interface VisibleModel<
   M extends AnyMachine,
@@ -77,11 +71,6 @@ export interface VisibleModel<
   readonly state: StateOf<M>
   readonly derived: DerivedValues<Specs>
   readonly rejected: ReadonlyArray<RejectedIntent<M>>
-}
-
-interface KeptBinding {
-  readonly sourcePath: ReadonlyArray<string>
-  readonly pipeline: KeptPipeline<any, any>
 }
 
 interface VisibleInternal<M extends AnyMachine, Specs extends SpecsOf<M>> {
@@ -103,127 +92,6 @@ const readInternal = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   if (int === undefined)
     throw new Error('[metakit/visible] VisibleModel was not created by Visible.make')
   return int
-}
-
-const findRowsSourcePath = (node: Node.Node): ReadonlyArray<string> | undefined =>
-  Node.$match(node, {
-    Lit: () => undefined,
-    Path: () => undefined,
-    Opaque: () => undefined,
-    Call: ({ args }) =>
-      args.reduce<ReadonlyArray<string> | undefined>(
-        (h, a) => h ?? findRowsSourcePath(a),
-        undefined,
-      ),
-    If: ({ cond, then, otherwise }) =>
-      findRowsSourcePath(cond) ?? findRowsSourcePath(then) ?? findRowsSourcePath(otherwise),
-    Match: ({ on, cases, otherwise }) =>
-      findRowsSourcePath(on) ??
-      cases.reduce<ReadonlyArray<string> | undefined>(
-        (h, [, b]) => h ?? findRowsSourcePath(b),
-        undefined,
-      ) ??
-      Option.match(otherwise, { onNone: () => undefined, onSome: findRowsSourcePath }),
-    Rows: ({ over }) => {
-      const src = Node.rowsSource(over)
-      if (src._tag === 'Path' && src.bound === undefined) {
-        return src.segments.filter((s): s is string => typeof s === 'string')
-      }
-      return findRowsSourcePath(src)
-    },
-  })
-
-const resolveKept = (spec: DerivedSpec<any, any>): KeptBinding | undefined => {
-  if (spec.kept !== undefined) {
-    let sourcePath: ReadonlyArray<string> | undefined
-    try {
-      sourcePath = keptFromExpr(spec.expr).sourcePath
-    } catch {
-      sourcePath = findRowsSourcePath(spec.expr.node)
-    }
-    return sourcePath === undefined ? undefined : { sourcePath, pipeline: spec.kept }
-  }
-  try {
-    const ext = keptFromExpr(spec.expr)
-    return { sourcePath: ext.sourcePath, pipeline: ext.pipeline }
-  } catch {
-    return undefined
-  }
-}
-
-const readPath = (state: unknown, segs: ReadonlyArray<string>) =>
-  Option.getOrUndefined(Path.get(Path.make<unknown, unknown>(segs), state))
-
-const entriesOf = (col: unknown): ReadonlyArray<readonly [unknown, unknown]> => {
-  if (col instanceof KeyedTable) {
-    const out: Array<readonly [unknown, unknown]> = []
-    for (let i = 0; i < col.size; i++) {
-      const e = entryAt(col, i)
-      out.push([e[1], e[2]])
-    }
-    return out
-  }
-  return Array.isArray(col) ? col.map((row, idx) => [idx, row] as const) : []
-}
-
-const initKept = (b: KeptBinding, state: unknown) =>
-  initPipeline(b.pipeline, entriesOf(readPath(state, b.sourcePath)), state)
-
-const writesOverlap = (writes: ReadonlyArray<ObservedWrite>, target: ReadonlyArray<string>) =>
-  writes.some(w => {
-    const len = Math.min(w.path.length, target.length)
-    for (let i = 0; i < len; i++) if (w.path[i] !== target[i]) return false
-    return true
-  })
-
-const evalDerivedAll = <S, Specs extends Readonly<Record<string, DerivedSpec<S, any>>>>(
-  specs: Specs,
-  state: S,
-  keptStates: KeptMap,
-  foreign?: ForeignImplementations,
-): DerivedValues<Specs> => {
-  const out: Record<string, unknown> = {}
-  for (const k of Object.keys(specs)) {
-    const pipe = keptStates[k]
-    if (pipe !== undefined) {
-      const outcome = pipelineOutcome(pipe)
-      if (outcome._tag === 'Value') {
-        out[k] = outcome.value
-        continue
-      }
-    }
-    out[k] = evalNode(specs[k]!.expr.node, state, foreign)
-  }
-  return Object.freeze(out) as DerivedValues<Specs>
-}
-
-const buildPlansByArm = <M extends AnyMachine, Specs extends SpecsOf<M>>(
-  machine: M,
-  specs: Specs,
-  provided?: Plans<any, any>,
-) => {
-  const map = new Map<string, Readonly<Record<string, Plan<any>>>>()
-  const keys = Object.keys(specs)
-  if (keys.length === 0) return map
-  const sourcePlans: Plans<any, any> =
-    provided ??
-    Effect.runSync(
-      Change.plans({
-        transitions: Object.values(machine.transitions) as ReadonlyArray<any>,
-        values: Object.fromEntries(keys.map(k => [k, specs[k]!.expr])) as any,
-      }),
-    )
-  const tagByRef = new Map(Object.entries(machine.transitions).map(([t, a]) => [a, t] as const))
-  for (const row of sourcePlans.rows) {
-    const tr = row.transition as { readonly name?: unknown } | null
-    const tag = tagByRef.get(tr) ?? (typeof tr?.name === 'string' ? tr.name : undefined)
-    if (tag === undefined) continue
-    const perKey: Record<string, Plan<any>> = {}
-    const rp = row.plans as Readonly<Record<string, { readonly plan: Plan<any> }>>
-    for (const k of keys) if (Object.hasOwn(rp, k)) perKey[k] = rp[k]!.plan
-    map.set(tag, perKey)
-  }
-  return map
 }
 
 type StepOutcome<S> =
@@ -282,24 +150,6 @@ const stepOne = <M extends AnyMachine>(
   return { _tag: 'Refused', why: Result.isSuccess(w) ? w.success : fallbackWhy }
 }
 
-const stepKept = (
-  prevPipe: PipelineState<any, any>,
-  beforeState: unknown,
-  afterState: unknown,
-  writes: ReadonlyArray<ObservedWrite>,
-  listPath: ReadonlyArray<string>,
-) => {
-  const beforeCol = readPath(beforeState, listPath)
-  const afterCol = readPath(afterState, listPath)
-  if (!(beforeCol instanceof KeyedTable) || !(afterCol instanceof KeyedTable)) return Option.none()
-  const stepped = stepPipeline(prevPipe, deltasFromObserved(listPath, beforeCol, afterCol, writes))
-  return Match.valueTags(pipelineOutcome(stepped.state), {
-    Value: ({ value }) => Option.some({ state: stepped.state, value }),
-    Incomplete: () => Option.none(),
-    Refused: () => Option.none(),
-  })
-}
-
 const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   int: VisibleInternal<M, Specs>,
   armTag: string,
@@ -318,7 +168,7 @@ const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   const armPlans = int.plansByArm.get(armTag)
   const beforeEnv = { state: before, input, supplied }
   const nextDerived: Record<string, unknown> = {}
-  const nextKept: Record<string, PipelineState<any, any> | undefined> = {}
+  const nextKept = nullDict<PipelineState<any, any> | undefined>()
 
   for (const k of keys) {
     const spec = int.specs[k]!
@@ -334,7 +184,7 @@ const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
       return evalNode(spec.expr.node, after, foreign)
     }
 
-    nextDerived[k] =
+    const val =
       plan === undefined
         ? evalFresh()
         : Change.next(plan, {
@@ -350,12 +200,14 @@ const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
               return res.value.value
             },
           })
+    putOwn(nextDerived, k, val)
 
-    if (b !== undefined && !updatedViaRows) {
-      const isTerm = plan !== undefined && plan._tag === 'Update' && plan.change._tag === 'Term'
-      if (ranEvaluate || (isTerm && writesOverlap(writes, b.sourcePath))) {
-        pipeAfter = initKept(b, after)
-      }
+    if (
+      b !== undefined &&
+      !updatedViaRows &&
+      (ranEvaluate || writesOverlap(writes, b.sourcePath))
+    ) {
+      pipeAfter = initKept(b, after)
     }
     nextKept[k] = pipeAfter
   }
@@ -437,20 +289,21 @@ export const make = <M extends AnyMachine, const Specs extends SpecsOf<M> = Reco
     readonly mode?: HistoryMode
     readonly derived?: Specs
     readonly plans?: Plans<any, any>
+    readonly foreign?: ForeignImplementations
   },
 ): VisibleModel<M, Specs> => {
   const specs = (options?.derived ?? {}) as Specs
   const mode = options?.mode ?? 'host'
   const baseRevision = options?.baseRevision ?? 0
   const plansByArm = buildPlansByArm(machine, specs, options?.plans)
-  const keptBindings: Record<string, KeptBinding | undefined> = {}
-  const baseKept: Record<string, PipelineState<any, any> | undefined> = {}
+  const keptBindings = nullDict<KeptBinding | undefined>()
+  const baseKept = nullDict<PipelineState<any, any> | undefined>()
   for (const k of Object.keys(specs)) {
     const b = resolveKept(specs[k]!)
     keptBindings[k] = b
     baseKept[k] = b === undefined ? undefined : initKept(b, base)
   }
-  const baseDerived = evalDerivedAll(specs, base, baseKept)
+  const baseDerived = evalDerivedAll(specs, base, baseKept, options?.foreign)
   const int: VisibleInternal<M, Specs> = {
     specs,
     plansByArm,
@@ -480,8 +333,9 @@ export const enqueue = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   intent: PendingIntent<M>,
   options?: { readonly foreign?: ForeignImplementations },
 ): Result.Result<VisibleModel<M, Specs>, DuplicateIntentError> => {
-  if (typeof intent.id !== 'string' || intent.id.length === 0) {
-    throw new Error('[metakit/visible] pending intent id must be a non-empty string')
+  const idIssue = intentIdIssue(intent.id)
+  if (idIssue !== undefined) {
+    throw new Error(`[metakit/visible] pending intent ${idIssue}`)
   }
   if (visible.pending.some(p => p.id === intent.id)) {
     return Result.fail(new DuplicateIntentError({ id: intent.id }))
@@ -564,7 +418,7 @@ export const rebase = <M extends AnyMachine, Specs extends SpecsOf<M>>(
       ? visible.pending
       : visible.pending.filter(p => !options.confirmedIds!.has(p.id))
 
-  const nextBaseKept: Record<string, PipelineState<any, any> | undefined> = {}
+  const nextBaseKept = nullDict<PipelineState<any, any> | undefined>()
   const cw = options?.confirmedWrites
   for (const k of Object.keys(int.specs)) {
     const b = int.keptBindings[k]
@@ -573,7 +427,12 @@ export const rebase = <M extends AnyMachine, Specs extends SpecsOf<M>>(
       continue
     }
     const prevPipe = int.baseKept[k]
-    if (cw !== undefined && prevPipe !== undefined) {
+    if (
+      cw !== undefined &&
+      cw.length > 0 &&
+      prevPipe !== undefined &&
+      allWritesWithin(cw, b.sourcePath)
+    ) {
       const res = stepKept(prevPipe, visible.base, nextBase, cw, b.sourcePath)
       if (Option.isSome(res)) {
         nextBaseKept[k] = res.value.state

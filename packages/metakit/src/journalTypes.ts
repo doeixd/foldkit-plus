@@ -46,9 +46,9 @@ export const validateIdentifier = (kind: 'stream' | 'authority', name: string): 
   if (name.trim() !== name) {
     throw new Error(`[metakit/journal] ${kind} name must not have leading or trailing whitespace`)
   }
-  if (name.includes('/') || name.includes('\\') || name.includes('..')) {
+  if (name === '.' || name.includes('/') || name.includes('\\') || name.includes('..')) {
     throw new Error(
-      `[metakit/journal] ${kind} name must not contain path separators or parent traversal`,
+      `[metakit/journal] ${kind} name must not contain path separators or dot-segment traversal`,
     )
   }
   if (hasControlChar(name)) {
@@ -57,6 +57,16 @@ export const validateIdentifier = (kind: 'stream' | 'authority', name: string): 
   if (FORBIDDEN_IDENTIFIERS.has(name)) {
     throw new Error(`[metakit/journal] ${kind} name is a reserved prototype key`)
   }
+}
+
+/** Validate a pending intent identifier; returns an error reason or `undefined` when valid. */
+export const intentIdIssue = (id: unknown): string | undefined => {
+  if (typeof id !== 'string' || id.length === 0) return 'id must be a non-empty string'
+  if (id.length > MAX_IDENTIFIER_LENGTH) {
+    return `id must be at most ${MAX_IDENTIFIER_LENGTH} characters`
+  }
+  if (hasControlChar(id)) return 'id must not contain ASCII control characters'
+  return undefined
 }
 
 declare const StreamIdBrand: unique symbol
