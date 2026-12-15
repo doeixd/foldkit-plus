@@ -32,6 +32,7 @@ import { anyFold, keepFold, patchFold } from './ops/folds.js'
 import { andOp, notOp } from './ops/bool.js'
 import { isExpr, toNode, wrap, type ExprInput, type NoInferEach } from './ops/core.js'
 import { isOp } from './ops/eq.js'
+import { recordFields } from './ops/rec.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'
 import {
@@ -189,23 +190,37 @@ const optionFields = (list: Node.Node): ReadonlySet<string> =>
     }),
   )
 
+const fieldOfRecord = (
+  fields: ReadonlyArray<readonly [string, Node.Node]>,
+  key: string,
+  name: string,
+): Node.Node => {
+  const found = fields.find(([field]) => field === key)
+  if (found === undefined) {
+    throw new Error(`[metakit] Transition.${name}: the element has no key field "${key}"`)
+  }
+  return found[1]
+}
+
 /** The appended list and a way to read the appended element's key. */
 const appended = (list: Node.Node, element: unknown, name: string) => {
   const given = elementNodes(element)
   if ('whole' in given) {
+    const rec = recordFields(given.whole)
     return {
       node: Node.Call({ op: appendOp, args: [list, given.whole] }),
       field: (key: string): Node.Node => {
-        if (!Node.$is('Path')(given.whole)) {
-          throw new Error(
-            `[metakit] Transition.${name}: the key of an element is read from a record or a path`,
-          )
+        if (Node.$is('Path')(given.whole)) {
+          return Node.Path({
+            segments: [...given.whole.segments, key],
+            ast: Option.none(),
+            ...(given.whole.bound === undefined ? {} : { bound: given.whole.bound }),
+          })
         }
-        return Node.Path({
-          segments: [...given.whole.segments, key],
-          ast: Option.none(),
-          ...(given.whole.bound === undefined ? {} : { bound: given.whole.bound }),
-        })
+        if (Option.isSome(rec)) return fieldOfRecord(rec.value, key, name)
+        throw new Error(
+          `[metakit] Transition.${name}: the key of an element is read from a record or a path`,
+        )
       },
     }
   }
@@ -222,13 +237,7 @@ const appended = (list: Node.Node, element: unknown, name: string) => {
         ...given.fields.map(([, value]) => value),
       ],
     }),
-    field: (key: string): Node.Node => {
-      const found = given.fields.find(([field]) => field === key)
-      if (found === undefined) {
-        throw new Error(`[metakit] Transition.${name}: the element has no key field "${key}"`)
-      }
-      return found[1]
-    },
+    field: (key: string): Node.Node => fieldOfRecord(given.fields, key, name),
   }
 }
 
