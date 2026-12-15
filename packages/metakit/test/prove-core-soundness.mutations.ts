@@ -84,8 +84,8 @@ export default [
     edits: [
       {
         file: '../src/prove/fn.ts',
-        find: '      const encoded = encodeParams(paramsVal)\n      if (Result.isFailure(encoded)) return false\n      const checked = runChecked(fn, encoded.success)',
-        replace: '      const checked = runChecked(fn, paramsVal)',
+        find: '      } else if (isParams(paramsVal) && hasOptionValue(paramsVal)) {\n        const encoded = encodeParams(paramsVal)\n        if (Result.isFailure(encoded)) return false\n        inputForRun = encoded.success',
+        replace: '      } else if (false) {',
       },
     ],
     tests,

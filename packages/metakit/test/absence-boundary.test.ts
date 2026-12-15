@@ -253,6 +253,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'compares optionality of struct property signatures when verifying Policy.compose schema equality',
     ),
   },
+  'prove/fn.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'detects held Option values in Z3 witness params so OptionFromNullOr witnesses encode cleanly for runChecked replay',
+    ),
+  },
   'prove/lowerRows.ts': {
     'SchemaAST.isOptional': keyOmitted(
       1,

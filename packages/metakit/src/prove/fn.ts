@@ -216,6 +216,17 @@ const proveFnNow = <P extends ParamSchemas, R>(
     options?.facts === undefined || options.facts.length === 0
       ? options
       : { ...options, facts: options.facts.map(fact => prefixFact(fact, ['params'])) }
+  const hasOptionValue = (value: unknown): boolean => {
+    if (Option.isOption(value)) return true
+    if (Array.isArray(value)) return value.some(hasOptionValue)
+    if (value !== null && typeof value === 'object') {
+      return Object.values(value).some(hasOptionValue)
+    }
+    return false
+  }
+  const decodeParams = Schema.decodeUnknownResult(
+    fn.paramsSchema as unknown as Schema.Codec<unknown>,
+  )
   const isParams = Schema.is(fn.paramsSchema)
   // cast: `Schema.Struct<P>` has unresolved `EncodingServices<P>` under generic `P`; `Fn` params are synchronous.
   const encodeParams = Schema.encodeUnknownResult(
@@ -224,18 +235,20 @@ const proveFnNow = <P extends ParamSchemas, R>(
   return Effect.map(
     refute(slices, given, goals, prefixedOptions, env => {
       const paramsVal = at(env, ['params']) as { readonly [K in keyof P]: P[K]['Type'] }
-      if (!isParams(paramsVal)) return false
+      let inputForRun: unknown
+      if (Result.isSuccess(decodeParams(paramsVal))) {
+        inputForRun = paramsVal
+      } else if (isParams(paramsVal) && hasOptionValue(paramsVal)) {
+        const encoded = encodeParams(paramsVal)
+        if (Result.isFailure(encoded)) return false
+        inputForRun = encoded.success
+      } else {
+        return false
+      }
       for (const w of fn.whereClauses) {
         if (!holdsOf(w.node, paramsVal)) return false
       }
-      const encoded = encodeParams(paramsVal)
-      if (Result.isFailure(encoded)) return false
-      const checked = runChecked(fn, encoded.success)
-      return (
-        Result.isFailure(checked) &&
-        checked.failure.phase !== 'params' &&
-        checked.failure.phase !== 'where'
-      )
+      return Result.isFailure(runChecked(fn, inputForRun))
     }),
     ({ verdict }) => (gap !== undefined && Verdict.isTrue(verdict) ? gap : verdict),
   )

@@ -300,7 +300,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 241: the platform functions a copy calls are captured at load (`platform`); measured 18,256, plus 1%.
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 18,682, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 19,406, plus 1%.
-  './keyed': 19_650,
+  // 2026-12-15: `platform.ts` captured built-ins for `loweredBase.ts`; measured 19,677, plus 3%.
+  './keyed': 20_300,
   // 35,680 on 2026-12-07, plus 3% (W12 item 24): kept collections and incremental folds (persistent
   // 32-way order-statistic B-tree, HAMT, RowDelta laws, operators, kept folds, resumability).
   // 37,053 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
