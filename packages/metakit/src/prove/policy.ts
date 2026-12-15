@@ -3,7 +3,7 @@ import * as Expr from '../expr.js'
 import type * as Node from '../node.js'
 import type * as Path from '../path.js'
 import * as Policy from '../policy.js'
-import { readsNext } from '../policyMake.js'
+import { readsNext, readsSlice } from '../policyMake.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { refute, type Proof, type SolverUnavailableError } from './solve.js'
@@ -45,7 +45,9 @@ const policySlices = <Row, Principal, Input>(
     [['principal'], pol.principalSchema],
   ]
   if (nodes.some(readsNext)) slices.push([['next'], pol.rowSchema])
-  if (pol.inputSchema !== undefined) slices.push([['input'], pol.inputSchema])
+  if (pol.inputSchema !== undefined && nodes.some(node => readsSlice(node, 'input'))) {
+    slices.push([['input'], pol.inputSchema])
+  }
   return slices
 }
 

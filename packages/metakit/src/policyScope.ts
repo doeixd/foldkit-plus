@@ -47,7 +47,7 @@ export const readable = <
   const checked = ruleOf(targetPolicy, rule, 'Policy.readable')
   if (readsNext(checked.node) || readsSlice(checked.node, 'input')) {
     throw new Error(
-      `[metakit/policy] Policy.readable: rule "${checked.name}" reads "next" or "input", which a related-row read rule cannot read`,
+      `[metakit/policy] Policy.readable: rule "${checked.name}" reads "next" or "input" (or uses an opaque without declared reads), which a related-row read rule cannot read`,
     )
   }
   return {

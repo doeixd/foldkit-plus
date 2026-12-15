@@ -3,7 +3,7 @@
  * Pure value module (no reader imports).
  */
 import { SchemaAST, type Schema } from 'effect'
-import { absenceOf } from './absence.js'
+import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
 import type * as Expr from './expr.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
@@ -23,34 +23,187 @@ import {
   type RuleOf,
 } from './policyMake.js'
 
-const sameAst = (a: SchemaAST.AST, b: SchemaAST.AST): boolean => {
+const EXPR_ANNOTATION_KEY = 'metakit/expr'
+const SET_ANNOTATION_KEY = 'metakit/set'
+
+const isPlain = (value: unknown): value is Readonly<Record<string, unknown>> => {
+  if (value === null || typeof value !== 'object') return false
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+const sameValue = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => sameValue(v, b[i]))
+  }
+  if (isPlain(a) && isPlain(b)) {
+    const ka = Object.keys(a)
+    const kb = Object.keys(b)
+    if (ka.length !== kb.length) return false
+    return ka.every(k => Object.hasOwn(b, k) && sameValue(a[k], b[k]))
+  }
+  return false
+}
+
+const ann = (annotations: Schema.Annotations.Annotations | undefined, key: string): unknown =>
+  (annotations as Readonly<Record<string, unknown>> | undefined)?.[key]
+
+const sameChecks = (
+  a: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
+  b: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
+  seen: Map<SchemaAST.AST, Set<SchemaAST.AST>>,
+): boolean => {
+  const la = a?.length ?? 0
+  const lb = b?.length ?? 0
+  if (la !== lb) return false
+  for (let i = 0; i < la; i++) {
+    const ca = a![i]!
+    const cb = b![i]!
+    if (ca === cb) continue
+    if (ca._tag !== cb._tag) return false
+    if (
+      !sameValue(
+        ann(ca.annotations, DOMAIN_ANNOTATION_KEY),
+        ann(cb.annotations, DOMAIN_ANNOTATION_KEY),
+      )
+    ) {
+      return false
+    }
+    if (ca._tag === 'FilterGroup' && cb._tag === 'FilterGroup') {
+      if (!sameChecks(ca.checks, cb.checks, seen)) return false
+      continue
+    }
+    const exprA = ann(ca.annotations, EXPR_ANNOTATION_KEY) as Node.Node | undefined
+    const exprB = ann(cb.annotations, EXPR_ANNOTATION_KEY) as Node.Node | undefined
+    if (exprA !== undefined || exprB !== undefined) {
+      if (exprA === undefined || exprB === undefined) return false
+      if (Node.key(exprA) !== Node.key(exprB)) return false
+      continue
+    }
+    const repA = ca.annotations?.representation
+    const repB = cb.annotations?.representation
+    if (repA === undefined || repB === undefined) return false
+    if (repA.id !== repB.id || !sameValue(repA.payload, repB.payload)) return false
+    const schemasA = repA.schemas ?? []
+    const schemasB = repB.schemas ?? []
+    if (schemasA.length !== schemasB.length) return false
+    if (!schemasA.every((sa, j) => sameAst(sa, schemasB[j]!, seen))) return false
+  }
+  return true
+}
+
+const isSingletonAst = (ast: SchemaAST.AST): boolean =>
+  SchemaAST.isNull(ast) ||
+  SchemaAST.isUndefined(ast) ||
+  SchemaAST.isVoid(ast) ||
+  SchemaAST.isNever(ast) ||
+  SchemaAST.isUnknown(ast) ||
+  SchemaAST.isAny(ast) ||
+  SchemaAST.isString(ast) ||
+  SchemaAST.isNumber(ast) ||
+  SchemaAST.isBoolean(ast) ||
+  SchemaAST.isBigInt(ast) ||
+  SchemaAST.isSymbol(ast) ||
+  SchemaAST.isObjectKeyword(ast)
+
+const sameAst = (
+  a: SchemaAST.AST,
+  b: SchemaAST.AST,
+  seen = new Map<SchemaAST.AST, Set<SchemaAST.AST>>(),
+): boolean => {
   if (a === b) return true
+  const visited = seen.get(a)
+  if (visited?.has(b)) return true
+  if (visited !== undefined) visited.add(b)
+  else seen.set(a, new Set([b]))
   if (a._tag !== b._tag) return false
-  if ((a.checks?.length ?? 0) !== (b.checks?.length ?? 0)) return false
+  if (SchemaAST.isOptional(a) !== SchemaAST.isOptional(b)) return false
+  if (
+    !sameValue(ann(a.annotations, DOMAIN_ANNOTATION_KEY), ann(b.annotations, DOMAIN_ANNOTATION_KEY))
+  ) {
+    return false
+  }
+  if (!sameChecks(a.checks, b.checks, seen)) return false
+  const encA = a.encoding ?? []
+  const encB = b.encoding ?? []
+  if (encA.length !== encB.length) return false
+  if (!encA.every((la, i) => sameAst(la.to, encB[i]!.to, seen))) return false
+  if (isSingletonAst(a)) return true
   if (SchemaAST.isLiteral(a) && SchemaAST.isLiteral(b)) return Object.is(a.literal, b.literal)
+  if (SchemaAST.isUniqueSymbol(a) && SchemaAST.isUniqueSymbol(b)) return a.symbol === b.symbol
+  if (SchemaAST.isEnum(a) && SchemaAST.isEnum(b)) {
+    return (
+      a.enums.length === b.enums.length &&
+      a.enums.every(([ka, va], i) => ka === b.enums[i]![0] && Object.is(va, b.enums[i]![1]))
+    )
+  }
+  if (SchemaAST.isTemplateLiteral(a) && SchemaAST.isTemplateLiteral(b)) {
+    return (
+      a.parts.length === b.parts.length && a.parts.every((p, i) => sameAst(p, b.parts[i]!, seen))
+    )
+  }
   if (SchemaAST.isObjects(a) && SchemaAST.isObjects(b)) {
-    if (a.propertySignatures.length !== b.propertySignatures.length) return false
+    if (
+      a.propertySignatures.length !== b.propertySignatures.length ||
+      a.indexSignatures.length !== b.indexSignatures.length
+    ) {
+      return false
+    }
     for (let i = 0; i < a.propertySignatures.length; i++) {
       const pa = a.propertySignatures[i]!
       const pb = b.propertySignatures[i]!
       if (pa.name !== pb.name) return false
-      if (absenceOf(pa.type).forms.omitted !== absenceOf(pb.type).forms.omitted) return false
-      if (!sameAst(pa.type, pb.type)) return false
+      if (!sameAst(pa.type, pb.type, seen)) return false
+    }
+    for (let i = 0; i < a.indexSignatures.length; i++) {
+      const ia = a.indexSignatures[i]!
+      const ib = b.indexSignatures[i]!
+      if (!sameAst(ia.parameter, ib.parameter, seen) || !sameAst(ia.type, ib.type, seen)) {
+        return false
+      }
     }
     return true
   }
   if (SchemaAST.isUnion(a) && SchemaAST.isUnion(b)) {
-    return a.types.length === b.types.length && a.types.every((t, i) => sameAst(t, b.types[i]!))
+    return (
+      a.types.length === b.types.length && a.types.every((t, i) => sameAst(t, b.types[i]!, seen))
+    )
   }
   if (SchemaAST.isArrays(a) && SchemaAST.isArrays(b)) {
     return (
       a.elements.length === b.elements.length &&
       a.rest.length === b.rest.length &&
-      a.elements.every((e, i) => sameAst(e, b.elements[i]!)) &&
-      a.rest.every((r, i) => sameAst(r, b.rest[i]!))
+      a.elements.every((e, i) => sameAst(e, b.elements[i]!, seen)) &&
+      a.rest.every((r, i) => sameAst(r, b.rest[i]!, seen))
     )
   }
-  return true
+  if (SchemaAST.isSuspend(a) && SchemaAST.isSuspend(b)) {
+    return sameAst(a.thunk(), b.thunk(), seen)
+  }
+  if (SchemaAST.isDeclaration(a) && SchemaAST.isDeclaration(b)) {
+    if (a.typeParameters.length !== b.typeParameters.length) return false
+    if (!a.typeParameters.every((t, i) => sameAst(t, b.typeParameters[i]!, seen))) return false
+    if (
+      (ann(a.annotations, SET_ANNOTATION_KEY) !== undefined) !==
+      (ann(b.annotations, SET_ANNOTATION_KEY) !== undefined)
+    ) {
+      return false
+    }
+    const repA = ann(a.annotations, 'representation')
+    const repB = ann(b.annotations, 'representation')
+    const tcA = ann(a.annotations, 'typeConstructor')
+    const tcB = ann(b.annotations, 'typeConstructor')
+    if (repA !== undefined || repB !== undefined) {
+      if (repA === undefined || repB === undefined) return false
+      return sameValue(repA, repB) && sameValue(tcA, tcB)
+    }
+    if (tcA !== undefined || tcB !== undefined) {
+      return tcA !== undefined && tcB !== undefined && sameValue(tcA, tcB)
+    }
+    return false
+  }
+  return false
 }
 
 const sameSchema = (a: Schema.Top, b: Schema.Top): boolean => a === b || sameAst(a.ast, b.ast)

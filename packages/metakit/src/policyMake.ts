@@ -4,12 +4,13 @@
  * and readers (`policyRun.ts`, `policyChecks.ts`), so building one reaches no
  * reader.
  */
-import { Match, Option, Pipeable, type Schema } from 'effect'
+import { Match, Option, Pipeable, SchemaAST, type Schema } from 'effect'
 import type * as Expr from './expr.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
+import * as Rec from './ops/rec.js'
 import { getOp } from './ops/recGet.js'
 import * as Path from './path.js'
 import type { FoldScope } from './relationScope.js'
@@ -164,8 +165,9 @@ export const readsSlice = (node: Node.Node, slice: string): boolean => {
       Match: ({ on, cases, otherwise }) =>
         visit(on) || cases.some(([, b]) => visit(b)) || Option.exists(otherwise, visit),
       Opaque: o =>
+        Option.isNone(o.reads) ||
         (slice === 'next' && onNextOpaques.has(o)) ||
-        Option.exists(o.reads, list => list.some(segs => segs[0] === slice)),
+        o.reads.value.some(segs => segs[0] === slice),
       Rows: rows => visit(Node.rowsSource(rows.over)) || Node.rowsBody(rows).some(visit),
     })
   }
@@ -238,11 +240,29 @@ export const substituteNext = <Row, Rest, A>(
     }>
   >,
 ): Expr.Expr<{ readonly row: Row } & Omit<Rest, 'next'>, A> => {
+  const activeWrites = Object.entries(writes).filter(
+    (entry): entry is [string, Expr.Expr<never, unknown>] => entry[1] !== undefined,
+  )
   const rewritten = Node.rewriteReads(
     path => {
       if (path.segments[0] !== 'next') return path
       const field = path.segments[1]
-      if (field !== undefined && Object.hasOwn(writes, field)) {
+      if (field === undefined) {
+        if (activeWrites.length > 0) {
+          if (
+            Option.isSome(path.ast) &&
+            SchemaAST.isObjects(path.ast.value) &&
+            path.ast.value.indexSignatures.length === 0
+          ) {
+            const rowPath = Path.make(['row'], path.ast)
+            const changes = Object.fromEntries(activeWrites)
+            return Rec.with(rowPath as never, changes as never).node
+          }
+          throw new Error(
+            '[metakit/policy] Policy.substituteNext: cannot substitute writes into whole-record "next" read',
+          )
+        }
+      } else if (Object.hasOwn(writes, field)) {
         const replacement = (
           writes as Readonly<Record<string, Expr.Expr<never, unknown> | undefined>>
         )[field]
