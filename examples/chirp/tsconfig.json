@@ -20,6 +20,7 @@
       "@doeixd/metakit/build": ["../../packages/metakit/src/build.ts"],
       "@doeixd/metakit/change": ["../../packages/metakit/src/change.ts"],
       "@doeixd/metakit/compile": ["../../packages/metakit/src/compile.ts"],
+      "@doeixd/metakit/compile/stored": ["../../packages/metakit/src/compileStored.ts"],
       "@doeixd/metakit/conformance": ["../../packages/metakit/src/conformance.ts"],
       "@doeixd/metakit/domain": ["../../packages/metakit/src/domain.ts"],
       "@doeixd/metakit/drizzle": ["../../packages/metakit/src/drizzle.ts"],
@@ -31,6 +32,7 @@
       "@doeixd/metakit/graph/match": ["../../packages/metakit/src/graph/match.ts"],
       "@doeixd/metakit/graph/prune": ["../../packages/metakit/src/graph/prune.ts"],
       "@doeixd/metakit/graph/readiness": ["../../packages/metakit/src/graph/readiness.ts"],
+      "@doeixd/metakit/history": ["../../packages/metakit/src/history.ts"],
       "@doeixd/metakit/inspect": ["../../packages/metakit/src/inspect.ts"],
       "@doeixd/metakit/interpreter": ["../../packages/metakit/src/interpreter.ts"],
       "@doeixd/metakit/kept": ["../../packages/metakit/src/kept.ts"],
@@ -188,6 +190,7 @@
       "foldkit-plus/metakit/build": ["../../packages/plus/src/metakit/build.ts"],
       "foldkit-plus/metakit/change": ["../../packages/plus/src/metakit/change.ts"],
       "foldkit-plus/metakit/compile": ["../../packages/plus/src/metakit/compile.ts"],
+      "foldkit-plus/metakit/compile/stored": ["../../packages/plus/src/metakit/compile/stored.ts"],
       "foldkit-plus/metakit/conformance": ["../../packages/plus/src/metakit/conformance.ts"],
       "foldkit-plus/metakit/domain": ["../../packages/plus/src/metakit/domain.ts"],
       "foldkit-plus/metakit/drizzle": ["../../packages/plus/src/metakit/drizzle.ts"],
@@ -201,6 +204,7 @@
       "foldkit-plus/metakit/graph/readiness": [
         "../../packages/plus/src/metakit/graph/readiness.ts"
       ],
+      "foldkit-plus/metakit/history": ["../../packages/plus/src/metakit/history.ts"],
       "foldkit-plus/metakit/inspect": ["../../packages/plus/src/metakit/inspect.ts"],
       "foldkit-plus/metakit/interpreter": ["../../packages/plus/src/metakit/interpreter.ts"],
       "foldkit-plus/metakit/kept": ["../../packages/plus/src/metakit/kept.ts"],

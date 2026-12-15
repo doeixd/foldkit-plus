@@ -19,7 +19,7 @@ import { Result, Schema } from 'effect'
 import { Expr, Ord } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Operation from '@doeixd/metakit/operation'
-import { Pipeline } from '@doeixd/metakit/pass'
+import { Pipeline, Target } from '@doeixd/metakit/pass'
 
 const halve = Operation.define({
   id: 'shop.halve',
@@ -30,7 +30,10 @@ const halve = Operation.define({
 const Row = Schema.Struct({ n: Schema.Number })
 const positive = Expr.in({ row: Row }, ({ row }) => Ord.gt(halve(row.n), 0))
 
-const lowered = Pipeline.runSync(Compile.jsTarget.capabilities.lowerExpr, positive.node)
+const lowered = Pipeline.runSync(
+  Target.capability(Compile.jsTarget, 'lowerExpr'),
+  positive.node,
+)
 if (Result.isFailure(lowered)) {
   const { target, pass, parts } = lowered.failure
   console.log(target, pass.id, parts[0].at, parts[0].detail)

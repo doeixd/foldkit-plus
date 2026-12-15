@@ -358,6 +358,11 @@
       "types": "./dist/metakit/machine.d.mts",
       "import": "./dist/metakit/machine.mjs"
     },
+    "./metakit/history": {
+      "foldkit-plus:source": "./src/metakit/history.ts",
+      "types": "./dist/metakit/history.d.mts",
+      "import": "./dist/metakit/history.mjs"
+    },
     "./metakit/inspect": {
       "foldkit-plus:source": "./src/metakit/inspect.ts",
       "types": "./dist/metakit/inspect.d.mts",
@@ -377,6 +382,11 @@
       "foldkit-plus:source": "./src/metakit/compile.ts",
       "types": "./dist/metakit/compile.d.mts",
       "import": "./dist/metakit/compile.mjs"
+    },
+    "./metakit/compile/stored": {
+      "foldkit-plus:source": "./src/metakit/compile/stored.ts",
+      "types": "./dist/metakit/compile/stored.d.mts",
+      "import": "./dist/metakit/compile/stored.mjs"
     },
     "./metakit/pass": {
       "foldkit-plus:source": "./src/metakit/pass.ts",
