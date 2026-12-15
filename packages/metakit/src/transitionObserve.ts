@@ -14,7 +14,8 @@ import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
-import type { Segment } from './storedPath.js'
+import { rebuiltType } from './schemaRebuild.js'
+import { formatPlace, type Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import {
   evaluateStep,
@@ -37,6 +38,7 @@ import {
 } from './transitionObserveSchema.js'
 import { readsTargetOf } from './transitionPatch.js'
 import { Way, wayOf } from './transitionWay.js'
+import { checkData, WholeFailure } from './wholeCheck.js'
 
 export { ObservedKey, observedPlanOf, ObservedWrite }
 export type { ObservedPlan }
@@ -323,7 +325,7 @@ export const applyObserved = <State>(
     options !== undefined && (Object.hasOwn(options, 'plan') || Object.hasOwn(options, 'schema'))
   const start = (plan === undefined ? state : holdInterp(state, plan)) as State
   const removed = removedRows()
-  return writes.reduce<State>((current, write) => {
+  const next = writes.reduce<State>((current, write) => {
     const path = Path.make<unknown, unknown>(write.path)
     const subPlan = plan === undefined ? undefined : planAt(plan, current, write.path)
     switch (write.kind) {
@@ -377,4 +379,16 @@ export const applyObserved = <State>(
       }
     }
   }, start)
+  if (options?.schema !== undefined) {
+    const checked = checkData(rebuiltType(options.schema.ast), next)
+    if (Result.isFailure(checked)) {
+      const detail = WholeFailure.$match(checked.failure, {
+        Invalid: ({ at }) => `state fails schema at ${formatPlace(at)}`,
+        Unreadable: ({ at, kind }) => `state holds ${kind} at ${formatPlace(at)}`,
+        Unavailable: () => 'state schema check could not finish synchronously',
+      })
+      throw new Error(`[metakit] applyObserved: ${detail}`)
+    }
+  }
+  return next
 }

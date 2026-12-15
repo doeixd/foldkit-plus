@@ -136,7 +136,7 @@ export default [
     edits: [
       {
         file: schema,
-        find: '  if (isHeldList(prior) && Array.isArray(next)) {\n    const rebuilt = prior.rebuild(rebuildHeldListRows(prior, next))\n    if (isRefusal(rebuilt)) throw rebuilt\n    return rebuilt\n  }',
+        find: '    if (isHeldList(prior) && Array.isArray(next)) {\n      const rebuilt = prior.rebuild(rebuildHeldListRows(prior, next, depth, ancestors))\n      if (isRefusal(rebuilt)) throw rebuilt\n      return rebuilt\n    }',
         replace: '',
       },
     ],

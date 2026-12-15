@@ -129,7 +129,7 @@ export default [
     edits: [
       {
         file: schema,
-        find: '  if (convertJsonOptions) {\n    if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()\n    if (keys.length === 3 && isJsonEffectSome(value)) {\n      return Option.some(decodeWireValue(value.value, true))\n    }\n  }',
+        find: '        if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()\n        if (keys.length === 3 && isJsonEffectSome(value)) {\n          const inner = Option.isSome(prior)\n            ? reviveAgainst(prior.value, value.value, depth + 1, ancestors)\n            : decodeWireValue(value.value, false, depth + 1, ancestors)\n          return Option.some(inner)\n        }',
         replace: '',
       },
     ],
@@ -140,7 +140,7 @@ export default [
     edits: [
       {
         file: schema,
-        find: '      if (keys.length === 1 && isPlainNone(value)) return Option.none()',
+        find: '        if (keys.length === 1 && isPlainNone(value)) return Option.none()',
         replace: '',
       },
     ],
@@ -151,7 +151,7 @@ export default [
     edits: [
       {
         file: schema,
-        find: '  if (isPlainRecord(prior) && isPlainRecord(next) && sameVariant(prior, next)) {\n    let out: Record<string, unknown> | undefined\n    for (const key of Object.keys(next)) {\n      if (!Object.hasOwn(prior, key)) continue\n      const rebuilt = rebuildHeld(prior[key], next[key])\n      if (!Object.is(rebuilt, next[key])) {\n        out ??= { ...next }\n        out[key] = rebuilt\n      }\n    }\n    return out ?? next\n  }',
+        find: '    if (isPlainRecord(prior) && isPlainRecord(next) && sameVariant(prior, next)) {\n      let out: Record<string, unknown> | undefined\n      for (const key of Object.keys(next)) {\n        if (!Object.hasOwn(prior, key)) continue\n        const rebuilt = rebuildHeld(prior[key], next[key], depth + 1, ancestors)\n        if (!Object.is(rebuilt, next[key])) {\n          out ??= { ...next }\n          out[key] = rebuilt\n        }\n      }\n      return out ?? next\n    }',
         replace: '',
       },
     ],

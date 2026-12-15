@@ -1048,7 +1048,7 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
         // 3. JSON round-trip + ObservedWrite Schema decode -> Machine.applyObserved equals stepped state strictly
         const wire: unknown = JSON.parse(JSON.stringify(writes))
         const decoded = decodeWrites(wire)
-        const jsonReplayed = Machine.applyObserved(state, decoded)
+        const jsonReplayed = Machine.applyObserved(state, decoded, { schema: CompiledState })
         expect(
           strictDiff(nextState, jsonReplayed),
           `json seed ${cfg.seed} step ${step} (${stepped.label})`,

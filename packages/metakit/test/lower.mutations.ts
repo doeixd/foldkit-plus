@@ -326,8 +326,8 @@ export default [
     edits: [
       {
         file: '../src/loweredStep.ts',
-        find: "tag === null || (typeof tag !== 'object' && typeof tag !== 'function' && typeof tag !== 'symbol')",
-        replace: "typeof tag === 'string'",
+        find: "typeof held !== 'string' && typeof held !== 'number'",
+        replace: "typeof held !== 'string'",
       },
     ],
     tests,

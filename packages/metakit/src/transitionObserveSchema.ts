@@ -196,72 +196,106 @@ const setOwn = (target: Record<string, unknown>, key: string, value: unknown): v
   }
 }
 
-const reviveEscaped = (inner: unknown, convertJsonOptions: boolean): unknown => {
-  if (!isPlainRecord(inner)) return decodeWireValue(inner, convertJsonOptions)
-  let next: Record<string, unknown> | undefined
-  for (const key of Object.keys(inner)) {
-    const revived = decodeWireValue(inner[key], convertJsonOptions)
-    if (!Object.is(revived, inner[key])) {
-      next ??= { ...inner }
-      setOwn(next, key, revived)
-    }
+const MAX_OBSERVED_DEPTH = 128
+
+const guardTraversal = (depth: number, value: object, ancestors: Set<object>): void => {
+  if (depth > MAX_OBSERVED_DEPTH) {
+    throw new Error('[metakit] applyObserved: value exceeds maximum traversal depth')
   }
-  return next ?? inner
+  if (ancestors.has(value)) {
+    throw new Error('[metakit] applyObserved: cyclic value is not supported')
+  }
 }
 
-const decodeWireValue = (value: unknown, convertJsonOptions: boolean): unknown => {
-  if (value === null || typeof value !== 'object') return value
-  if (Option.isOption(value)) {
-    if (Option.isNone(value)) return value
-    const revived = decodeWireValue(value.value, convertJsonOptions)
-    return Object.is(revived, value.value) ? value : Option.some(revived)
-  }
-  if (isHeldList(value)) {
-    const rows = value.toArray()
-    let next: Array<unknown> | undefined
-    for (let i = 0; i < rows.length; i++) {
-      const revived = decodeWireValue(rows[i], convertJsonOptions)
-      if (!Object.is(revived, rows[i])) {
-        next ??= rows.slice()
-        next[i] = revived
+const reviveEscaped = (
+  inner: unknown,
+  convertJsonOptions: boolean,
+  depth: number,
+  ancestors: Set<object>,
+): unknown => {
+  if (!isPlainRecord(inner)) return decodeWireValue(inner, convertJsonOptions, depth, ancestors)
+  guardTraversal(depth, inner, ancestors)
+  ancestors.add(inner)
+  try {
+    let next: Record<string, unknown> | undefined
+    for (const key of Object.keys(inner)) {
+      const revived = decodeWireValue(inner[key], convertJsonOptions, depth + 1, ancestors)
+      if (!Object.is(revived, inner[key])) {
+        next ??= { ...inner }
+        setOwn(next, key, revived)
       }
     }
-    if (next === undefined) return value
-    const rebuilt = value.rebuild(next)
-    if (isRefusal(rebuilt)) throw rebuilt
-    return rebuilt
+    return next ?? inner
+  } finally {
+    ancestors.delete(inner)
   }
-  if (Array.isArray(value)) {
-    let next: Array<unknown> | undefined
-    for (let i = 0; i < value.length; i++) {
-      const revived = decodeWireValue(value[i], convertJsonOptions)
-      if (!Object.is(revived, value[i])) {
-        next ??= value.slice()
-        next[i] = revived
+}
+
+const decodeWireValue = (
+  value: unknown,
+  convertJsonOptions: boolean,
+  depth = 0,
+  ancestors: Set<object> = new Set(),
+): unknown => {
+  if (value === null || typeof value !== 'object') return value
+  guardTraversal(depth, value, ancestors)
+  ancestors.add(value)
+  try {
+    if (Option.isOption(value)) {
+      if (Option.isNone(value)) return value
+      const revived = decodeWireValue(value.value, convertJsonOptions, depth + 1, ancestors)
+      return Object.is(revived, value.value) ? value : Option.some(revived)
+    }
+    if (isHeldList(value)) {
+      const rows = value.toArray()
+      let next: Array<unknown> | undefined
+      for (let i = 0; i < rows.length; i++) {
+        const revived = decodeWireValue(rows[i], convertJsonOptions, depth + 1, ancestors)
+        if (!Object.is(revived, rows[i])) {
+          next ??= rows.slice()
+          next[i] = revived
+        }
+      }
+      if (next === undefined) return value
+      const rebuilt = value.rebuild(next)
+      if (isRefusal(rebuilt)) throw rebuilt
+      return rebuilt
+    }
+    if (Array.isArray(value)) {
+      let next: Array<unknown> | undefined
+      for (let i = 0; i < value.length; i++) {
+        const revived = decodeWireValue(value[i], convertJsonOptions, depth + 1, ancestors)
+        if (!Object.is(revived, value[i])) {
+          next ??= value.slice()
+          next[i] = revived
+        }
+      }
+      return next ?? value
+    }
+    if (!isPlainRecord(value)) return value
+    const leaf = decodeWireLeaf(value)
+    if (leaf !== WIRE_NOT_SENTINEL) return leaf
+    if (isWireEscape(value))
+      return reviveEscaped(value.value, convertJsonOptions, depth + 1, ancestors)
+    const keys = Object.keys(value)
+    if (convertJsonOptions) {
+      if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
+      if (keys.length === 3 && isJsonEffectSome(value)) {
+        return Option.some(decodeWireValue(value.value, true, depth + 1, ancestors))
+      }
+    }
+    let next: Record<string, unknown> | undefined
+    for (const key of keys) {
+      const revived = decodeWireValue(value[key], convertJsonOptions, depth + 1, ancestors)
+      if (!Object.is(revived, value[key])) {
+        next ??= { ...value }
+        setOwn(next, key, revived)
       }
     }
     return next ?? value
+  } finally {
+    ancestors.delete(value)
   }
-  if (!isPlainRecord(value)) return value
-  const leaf = decodeWireLeaf(value)
-  if (leaf !== WIRE_NOT_SENTINEL) return leaf
-  if (isWireEscape(value)) return reviveEscaped(value.value, convertJsonOptions)
-  const keys = Object.keys(value)
-  if (convertJsonOptions) {
-    if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
-    if (keys.length === 3 && isJsonEffectSome(value)) {
-      return Option.some(decodeWireValue(value.value, true))
-    }
-  }
-  let next: Record<string, unknown> | undefined
-  for (const key of keys) {
-    const revived = decodeWireValue(value[key], convertJsonOptions)
-    if (!Object.is(revived, value[key])) {
-      next ??= { ...value }
-      setOwn(next, key, revived)
-    }
-  }
-  return next ?? value
 }
 
 /** Decode lossless wire sentinels (`undefined`, `NaN`, `Infinity`, `-0`, `metakit/Escape`) without sniffing `{ _id: 'Option' }`. */
@@ -323,151 +357,186 @@ const sameTagTemplate = (template: unknown, item: unknown): boolean =>
   Object.hasOwn(item, '_tag') &&
   Object.is(template._tag, item._tag)
 
-const revivePlainOptionsAgainst = (prior: unknown, value: unknown): unknown => {
-  if (Option.isOption(prior)) {
-    if (Option.isOption(value)) {
-      if (Option.isNone(value)) return value
-      const inner = Option.isSome(prior)
-        ? revivePlainOptionsAgainst(prior.value, value.value)
-        : value.value
-      return Object.is(inner, value.value) ? value : Option.some(inner)
-    }
-    if (isPlainRecord(value)) {
-      const count = Object.keys(value).length
-      if (count === 1 && isPlainNone(value)) return Option.none()
-      if (count === 2 && isPlainSome(value)) {
+const revivePlainOptionsAgainst = (
+  prior: unknown,
+  value: unknown,
+  depth = 0,
+  ancestors: Set<object> = new Set(),
+): unknown => {
+  if (value === null || typeof value !== 'object') return value
+  guardTraversal(depth, value, ancestors)
+  ancestors.add(value)
+  try {
+    if (Option.isOption(prior)) {
+      if (Option.isOption(value)) {
+        if (Option.isNone(value)) return value
         const inner = Option.isSome(prior)
-          ? revivePlainOptionsAgainst(prior.value, value.value)
+          ? revivePlainOptionsAgainst(prior.value, value.value, depth + 1, ancestors)
           : value.value
-        return Option.some(inner)
+        return Object.is(inner, value.value) ? value : Option.some(inner)
       }
-    }
-    return value
-  }
-  if (Array.isArray(prior) && Array.isArray(value) && prior.length === value.length) {
-    let next: Array<unknown> | undefined
-    for (let i = 0; i < value.length; i++) {
-      const revived = revivePlainOptionsAgainst(prior[i], value[i])
-      if (!Object.is(revived, value[i])) {
-        next ??= value.slice()
-        next[i] = revived
-      }
-    }
-    return next ?? value
-  }
-  if (isPlainRecord(prior) && isPlainRecord(value) && sameVariant(prior, value)) {
-    let next: Record<string, unknown> | undefined
-    for (const key of Object.keys(value)) {
-      if (!Object.hasOwn(prior, key)) continue
-      const revived = revivePlainOptionsAgainst(prior[key], value[key])
-      if (!Object.is(revived, value[key])) {
-        next ??= { ...value }
-        setOwn(next, key, revived)
-      }
-    }
-    return next ?? value
-  }
-  return value
-}
-
-/** Revive `value` against `prior`: revives `{ _id: 'Option', ... }` and wire sentinels everywhere and plain `{ _tag: 'None' | 'Some' }` where `prior` holds an `Option`. */
-export const reviveAgainst = (prior: unknown, value: unknown): unknown => {
-  if (Option.isOption(prior)) {
-    if (Option.isOption(value)) {
-      if (Option.isNone(value)) return value
-      const inner = Option.isSome(prior)
-        ? reviveAgainst(prior.value, value.value)
-        : reviveOptions(value.value)
-      return Object.is(inner, value.value) ? value : Option.some(inner)
-    }
-    if (isPlainRecord(value)) {
-      const leaf = decodeWireLeaf(value)
-      if (leaf !== WIRE_NOT_SENTINEL) return leaf
-      if (isWireEscape(value)) return reviveEscaped(value.value, true)
-      const keys = Object.keys(value)
-      if (keys.length === 1 && isPlainNone(value)) return Option.none()
-      if (keys.length === 2 && isPlainSome(value)) {
-        const inner = Option.isSome(prior)
-          ? reviveAgainst(prior.value, value.value)
-          : reviveOptions(value.value)
-        return Option.some(inner)
-      }
-      if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
-      if (keys.length === 3 && isJsonEffectSome(value)) {
-        const inner = Option.isSome(prior)
-          ? reviveAgainst(prior.value, value.value)
-          : reviveOptions(value.value)
-        return Option.some(inner)
-      }
-    }
-    return reviveOptions(value)
-  }
-  if (Array.isArray(prior) && Array.isArray(value)) {
-    if (prior.length === value.length) {
-      let next: Array<unknown> | undefined
-      let templates: ReadonlyArray<unknown> | undefined
-      for (let i = 0; i < value.length; i++) {
-        const priorItem = prior[i]
-        const nextItem = value[i]
-        let revived = reviveAgainst(priorItem, nextItem)
-        if (
-          isPlainRecord(priorItem) &&
-          isPlainRecord(nextItem) &&
-          !sameVariant(priorItem, nextItem)
-        ) {
-          templates ??= templatesByKey(prior, optionShapeKey)
-          for (const template of templates) {
-            if (sameTagTemplate(template, revived)) {
-              revived = revivePlainOptionsAgainst(template, revived)
-            }
-          }
+      if (isPlainRecord(value)) {
+        const count = Object.keys(value).length
+        if (count === 1 && isPlainNone(value)) return Option.none()
+        if (count === 2 && isPlainSome(value)) {
+          const inner = Option.isSome(prior)
+            ? revivePlainOptionsAgainst(prior.value, value.value, depth + 1, ancestors)
+            : value.value
+          return Option.some(inner)
         }
-        if (!Object.is(revived, nextItem)) {
+        if (count === 2 && isJsonEffectNone(value)) return Option.none()
+        if (count === 3 && isJsonEffectSome(value)) {
+          const inner = Option.isSome(prior)
+            ? revivePlainOptionsAgainst(prior.value, value.value, depth + 1, ancestors)
+            : value.value
+          return Option.some(inner)
+        }
+      }
+      return value
+    }
+    if (Array.isArray(prior) && Array.isArray(value) && prior.length === value.length) {
+      let next: Array<unknown> | undefined
+      for (let i = 0; i < value.length; i++) {
+        const revived = revivePlainOptionsAgainst(prior[i], value[i], depth + 1, ancestors)
+        if (!Object.is(revived, value[i])) {
           next ??= value.slice()
           next[i] = revived
         }
       }
       return next ?? value
     }
-    if (prior.length > 0) {
-      const templates = templatesByKey(prior, optionShapeKey)
-      if (templates.length > 0) {
+    if (isPlainRecord(prior) && isPlainRecord(value) && sameVariant(prior, value)) {
+      let next: Record<string, unknown> | undefined
+      for (const key of Object.keys(value)) {
+        if (!Object.hasOwn(prior, key)) continue
+        const revived = revivePlainOptionsAgainst(prior[key], value[key], depth + 1, ancestors)
+        if (!Object.is(revived, value[key])) {
+          next ??= { ...value }
+          setOwn(next, key, revived)
+        }
+      }
+      return next ?? value
+    }
+    return value
+  } finally {
+    ancestors.delete(value)
+  }
+}
+
+/** Revive `value` against `prior`: decodes wire sentinels everywhere, and revives `Option` encodings only where `prior` holds an `Option`. */
+export const reviveAgainst = (
+  prior: unknown,
+  value: unknown,
+  depth = 0,
+  ancestors: Set<object> = new Set(),
+): unknown => {
+  if (value === null || typeof value !== 'object') return value
+  guardTraversal(depth, value, ancestors)
+  ancestors.add(value)
+  try {
+    if (Option.isOption(prior)) {
+      if (Option.isOption(value)) {
+        if (Option.isNone(value)) return value
+        const inner = Option.isSome(prior)
+          ? reviveAgainst(prior.value, value.value, depth + 1, ancestors)
+          : decodeWireValue(value.value, false, depth + 1, ancestors)
+        return Object.is(inner, value.value) ? value : Option.some(inner)
+      }
+      if (isPlainRecord(value)) {
+        const leaf = decodeWireLeaf(value)
+        if (leaf !== WIRE_NOT_SENTINEL) return leaf
+        if (isWireEscape(value)) return reviveEscaped(value.value, false, depth + 1, ancestors)
+        const keys = Object.keys(value)
+        if (keys.length === 1 && isPlainNone(value)) return Option.none()
+        if (keys.length === 2 && isPlainSome(value)) {
+          const inner = Option.isSome(prior)
+            ? reviveAgainst(prior.value, value.value, depth + 1, ancestors)
+            : decodeWireValue(value.value, false, depth + 1, ancestors)
+          return Option.some(inner)
+        }
+        if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
+        if (keys.length === 3 && isJsonEffectSome(value)) {
+          const inner = Option.isSome(prior)
+            ? reviveAgainst(prior.value, value.value, depth + 1, ancestors)
+            : decodeWireValue(value.value, false, depth + 1, ancestors)
+          return Option.some(inner)
+        }
+      }
+      ancestors.delete(value)
+      return decodeWireValue(value, false, depth, ancestors)
+    }
+    const priorItems = isHeldList(prior)
+      ? prior.toArray()
+      : Array.isArray(prior)
+        ? prior
+        : undefined
+    if (priorItems !== undefined && Array.isArray(value)) {
+      if (priorItems.length === value.length) {
         let next: Array<unknown> | undefined
+        let templates: ReadonlyArray<unknown> | undefined
         for (let i = 0; i < value.length; i++) {
-          // Decode wire sentinels and `{ _id: 'Option' }` once before applying plain-Option templates.
-          let current = reviveOptions(value[i])
-          for (const template of templates) {
-            current = revivePlainOptionsAgainst(template, current)
+          const priorItem = priorItems[i]
+          const nextItem = value[i]
+          let revived = reviveAgainst(priorItem, nextItem, depth + 1, ancestors)
+          if (
+            isPlainRecord(priorItem) &&
+            isPlainRecord(nextItem) &&
+            !sameVariant(priorItem, nextItem)
+          ) {
+            templates ??= templatesByKey(priorItems, optionShapeKey)
+            for (const template of templates) {
+              if (sameTagTemplate(template, revived)) {
+                revived = revivePlainOptionsAgainst(template, revived, depth + 1, ancestors)
+              }
+            }
           }
-          if (!Object.is(current, value[i])) {
+          if (!Object.is(revived, nextItem)) {
             next ??= value.slice()
-            next[i] = current
+            next[i] = revived
           }
         }
         return next ?? value
       }
-    }
-  }
-  if (isPlainRecord(prior) && isPlainRecord(value) && sameVariant(prior, value)) {
-    const leaf = decodeWireLeaf(value)
-    if (leaf !== WIRE_NOT_SENTINEL) return leaf
-    if (isWireEscape(value)) return reviveEscaped(value.value, true)
-    const keys = Object.keys(value)
-    if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
-    if (keys.length === 3 && isJsonEffectSome(value)) return Option.some(reviveOptions(value.value))
-    let next: Record<string, unknown> | undefined
-    for (const key of keys) {
-      const revived = Object.hasOwn(prior, key)
-        ? reviveAgainst(prior[key], value[key])
-        : reviveOptions(value[key])
-      if (!Object.is(revived, value[key])) {
-        next ??= { ...value }
-        setOwn(next, key, revived)
+      if (priorItems.length > 0) {
+        const templates = templatesByKey(priorItems, optionShapeKey)
+        if (templates.length > 0) {
+          let next: Array<unknown> | undefined
+          for (let i = 0; i < value.length; i++) {
+            let current = decodeWireValue(value[i], false, depth + 1, ancestors)
+            for (const template of templates) {
+              current = revivePlainOptionsAgainst(template, current, depth + 1, ancestors)
+            }
+            if (!Object.is(current, value[i])) {
+              next ??= value.slice()
+              next[i] = current
+            }
+          }
+          return next ?? value
+        }
       }
     }
-    return next ?? value
+    if (isPlainRecord(prior) && isPlainRecord(value) && sameVariant(prior, value)) {
+      const leaf = decodeWireLeaf(value)
+      if (leaf !== WIRE_NOT_SENTINEL) return leaf
+      if (isWireEscape(value)) return reviveEscaped(value.value, false, depth + 1, ancestors)
+      const keys = Object.keys(value)
+      let next: Record<string, unknown> | undefined
+      for (const key of keys) {
+        const revived = Object.hasOwn(prior, key)
+          ? reviveAgainst(prior[key], value[key], depth + 1, ancestors)
+          : decodeWireValue(value[key], false, depth + 1, ancestors)
+        if (!Object.is(revived, value[key])) {
+          next ??= { ...value }
+          setOwn(next, key, revived)
+        }
+      }
+      return next ?? value
+    }
+    ancestors.delete(value)
+    return decodeWireValue(value, false, depth, ancestors)
+  } finally {
+    ancestors.delete(value)
   }
-  return reviveOptions(value)
 }
 
 const heldShapeKey = (value: unknown, depth = 0): string | undefined => {
@@ -522,6 +591,8 @@ export const rebuildHeldRowFromList = (list: unknown, priorRow: unknown, row: un
 const rebuildHeldListRows = (
   prior: import('./pathStore.js').HeldList,
   rows: ReadonlyArray<unknown>,
+  depth: number,
+  ancestors: Set<object>,
 ): ReadonlyArray<unknown> => {
   let out: Array<unknown> | undefined
   let templates: ReadonlyArray<unknown> | undefined
@@ -537,16 +608,17 @@ const rebuildHeldListRows = (
     const priorRow = Option.flatMap(prior.keyOf(rawKey), k => prior.get(k))
     let rebuilt: unknown
     if (Option.isSome(priorRow)) {
-      rebuilt = rebuildHeld(priorRow.value, row)
+      rebuilt = rebuildHeld(priorRow.value, row, depth + 1, ancestors)
     } else if (prior.size > 0) {
       let current: unknown = row
       if (rows.length === prior.size) {
         const atSame = prior.at(i)
-        if (Option.isSome(atSame)) current = rebuildHeld(atSame.value, current)
+        if (Option.isSome(atSame))
+          current = rebuildHeld(atSame.value, current, depth + 1, ancestors)
       }
       templates ??= heldTemplatesOf(prior)
       for (const template of templates) {
-        current = rebuildHeld(template, current)
+        current = rebuildHeld(template, current, depth + 1, ancestors)
       }
       rebuilt = current
     } else {
@@ -561,87 +633,101 @@ const rebuildHeldListRows = (
 }
 
 /** Rebuild JSON-parsed arrays back into held lists and `Set`s where `prior` holds them, recursively. */
-export const rebuildHeld = (prior: unknown, next: unknown): unknown => {
-  if (
-    Option.isOption(prior) &&
-    Option.isSome(prior) &&
-    Option.isOption(next) &&
-    Option.isSome(next)
-  ) {
-    const rebuilt = rebuildHeld(prior.value, next.value)
-    return Object.is(rebuilt, next.value) ? next : Option.some(rebuilt)
-  }
-  if (isHeldList(prior) && Array.isArray(next)) {
-    const rebuilt = prior.rebuild(rebuildHeldListRows(prior, next))
-    if (isRefusal(rebuilt)) throw rebuilt
-    return rebuilt
-  }
-  if (isHeldList(prior) && isHeldList(next)) {
-    const rows = next.toArray()
-    const rebuiltRows = rebuildHeldListRows(prior, rows)
-    if (rebuiltRows === rows) return next
-    const rebuilt = next.rebuild(rebuiltRows)
-    if (isRefusal(rebuilt)) throw rebuilt
-    return rebuilt
-  }
-  if (prior instanceof Set && Array.isArray(next)) return new Set(next)
-  if (Array.isArray(prior) && Array.isArray(next)) {
-    if (prior.length === next.length) {
-      let out: Array<unknown> | undefined
-      let templates: ReadonlyArray<unknown> | undefined
-      for (let i = 0; i < next.length; i++) {
-        const priorItem = prior[i]
-        const nextItem = next[i]
-        let rebuilt = rebuildHeld(priorItem, nextItem)
-        if (
-          isPlainRecord(priorItem) &&
-          isPlainRecord(nextItem) &&
-          !sameVariant(priorItem, nextItem)
-        ) {
-          templates ??= heldTemplatesOfRows(prior)
-          for (const template of templates) {
-            if (sameTagTemplate(template, rebuilt)) rebuilt = rebuildHeld(template, rebuilt)
+export const rebuildHeld = (
+  prior: unknown,
+  next: unknown,
+  depth = 0,
+  ancestors: Set<object> = new Set(),
+): unknown => {
+  if (next === null || typeof next !== 'object') return next
+  guardTraversal(depth, next, ancestors)
+  ancestors.add(next)
+  try {
+    if (
+      Option.isOption(prior) &&
+      Option.isSome(prior) &&
+      Option.isOption(next) &&
+      Option.isSome(next)
+    ) {
+      const rebuilt = rebuildHeld(prior.value, next.value, depth + 1, ancestors)
+      return Object.is(rebuilt, next.value) ? next : Option.some(rebuilt)
+    }
+    if (isHeldList(prior) && Array.isArray(next)) {
+      const rebuilt = prior.rebuild(rebuildHeldListRows(prior, next, depth, ancestors))
+      if (isRefusal(rebuilt)) throw rebuilt
+      return rebuilt
+    }
+    if (isHeldList(prior) && isHeldList(next)) {
+      const rows = next.toArray()
+      const rebuiltRows = rebuildHeldListRows(prior, rows, depth, ancestors)
+      if (rebuiltRows === rows) return next
+      const rebuilt = next.rebuild(rebuiltRows)
+      if (isRefusal(rebuilt)) throw rebuilt
+      return rebuilt
+    }
+    if (prior instanceof Set && Array.isArray(next)) return new Set(next)
+    if (Array.isArray(prior) && Array.isArray(next)) {
+      if (prior.length === next.length) {
+        let out: Array<unknown> | undefined
+        let templates: ReadonlyArray<unknown> | undefined
+        for (let i = 0; i < next.length; i++) {
+          const priorItem = prior[i]
+          const nextItem = next[i]
+          let rebuilt = rebuildHeld(priorItem, nextItem, depth + 1, ancestors)
+          if (
+            isPlainRecord(priorItem) &&
+            isPlainRecord(nextItem) &&
+            !sameVariant(priorItem, nextItem)
+          ) {
+            templates ??= heldTemplatesOfRows(prior)
+            for (const template of templates) {
+              if (sameTagTemplate(template, rebuilt)) {
+                rebuilt = rebuildHeld(template, rebuilt, depth + 1, ancestors)
+              }
+            }
+          }
+          if (!Object.is(rebuilt, nextItem)) {
+            out ??= next.slice()
+            out[i] = rebuilt
           }
         }
-        if (!Object.is(rebuilt, nextItem)) {
-          out ??= next.slice()
-          out[i] = rebuilt
+        return out ?? next
+      }
+      if (prior.length > 0) {
+        const templates = heldTemplatesOfRows(prior).filter(template => {
+          if (template instanceof Set) return prior.every(item => item instanceof Set)
+          if (isHeldList(template)) return prior.every(isHeldList)
+          return true
+        })
+        if (templates.length === 0) return next
+        let out: Array<unknown> | undefined
+        for (let i = 0; i < next.length; i++) {
+          let current = next[i]
+          for (const template of templates) {
+            current = rebuildHeld(template, current, depth + 1, ancestors)
+          }
+          if (!Object.is(current, next[i])) {
+            out ??= next.slice()
+            out[i] = current
+          }
+        }
+        return out ?? next
+      }
+    }
+    if (isPlainRecord(prior) && isPlainRecord(next) && sameVariant(prior, next)) {
+      let out: Record<string, unknown> | undefined
+      for (const key of Object.keys(next)) {
+        if (!Object.hasOwn(prior, key)) continue
+        const rebuilt = rebuildHeld(prior[key], next[key], depth + 1, ancestors)
+        if (!Object.is(rebuilt, next[key])) {
+          out ??= { ...next }
+          out[key] = rebuilt
         }
       }
       return out ?? next
     }
-    if (prior.length > 0) {
-      const templates = heldTemplatesOfRows(prior).filter(template => {
-        if (template instanceof Set) return prior.every(item => item instanceof Set)
-        if (isHeldList(template)) return prior.every(isHeldList)
-        return true
-      })
-      if (templates.length === 0) return next
-      let out: Array<unknown> | undefined
-      for (let i = 0; i < next.length; i++) {
-        let current = next[i]
-        for (const template of templates) {
-          current = rebuildHeld(template, current)
-        }
-        if (!Object.is(current, next[i])) {
-          out ??= next.slice()
-          out[i] = current
-        }
-      }
-      return out ?? next
-    }
+    return next
+  } finally {
+    ancestors.delete(next)
   }
-  if (isPlainRecord(prior) && isPlainRecord(next) && sameVariant(prior, next)) {
-    let out: Record<string, unknown> | undefined
-    for (const key of Object.keys(next)) {
-      if (!Object.hasOwn(prior, key)) continue
-      const rebuilt = rebuildHeld(prior[key], next[key])
-      if (!Object.is(rebuilt, next[key])) {
-        out ??= { ...next }
-        out[key] = rebuilt
-      }
-    }
-    return out ?? next
-  }
-  return next
 }

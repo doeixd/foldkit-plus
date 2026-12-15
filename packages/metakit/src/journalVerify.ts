@@ -46,7 +46,7 @@ import { readerOf } from './loweredTable.js'
 import { stopSegmentsAtRedacted } from './redactedFlow.js'
 import { rebuilt } from './schemaRebuild.js'
 import { Segment } from './storedPath.js'
-import { applyObserved } from './transitionObserve.js'
+import { applyObserved, observedPlanOf } from './transitionObserve.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import { checkerOf, WholeFailure } from './wholeCheck.js'
 import { mapOf } from './wholeCheckForms.js'
@@ -362,7 +362,9 @@ const verifySegments = <M extends AnyMachine, R = never>(
 
               let installedState: StateOf<M>
               try {
-                installedState = applyObserved(prevState, writes, { schema: machine.stateSchema })
+                installedState = applyObserved(prevState, writes, {
+                  plan: observedPlanOf(machine.stateSchema),
+                })
               } catch {
                 boundaryFailures.push({
                   _tag: 'InstallMismatch',

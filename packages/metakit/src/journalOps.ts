@@ -50,7 +50,7 @@ import type { ForeignImplementations } from './ops/eval.js'
 import { stopSegmentsAtRedacted } from './redactedFlow.js'
 import { rebuilt } from './schemaRebuild.js'
 import { Segment } from './storedPath.js'
-import { applyObserved } from './transitionObserve.js'
+import { applyObserved, observedPlanOf } from './transitionObserve.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import type { Refused, StepResult } from './transitionStep.js'
 import { checkerOf, WholeFailure } from './wholeCheck.js'
@@ -393,9 +393,10 @@ export const install = <M extends AnyMachine>(
         })
       }
     }
+    const plan = observedPlanOf(machine.stateSchema)
     let nextState: StateOf<M>
     try {
-      nextState = applyObserved(state, writes, { schema: machine.stateSchema })
+      nextState = applyObserved(state, writes, { plan })
     } catch {
       return yield* new JournalInstallError({
         stream: s.name,
@@ -412,10 +413,7 @@ export const install = <M extends AnyMachine>(
       })
     }
     const sanitizedWrites = sanitizeObservedWrites(ast, writes)
-    const nextHead = normalizeRedactedMarkers(
-      applyObserved(state, sanitizedWrites, { schema: machine.stateSchema }),
-      ast,
-    )
+    const nextHead = normalizeRedactedMarkers(applyObserved(state, sanitizedWrites, { plan }), ast)
     const seg = yield* cutEmpty(
       machine,
       head,

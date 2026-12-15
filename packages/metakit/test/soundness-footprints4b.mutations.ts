@@ -101,27 +101,29 @@ export default [
   edit(
     'H4: rebuildHeld skips length-changing plain-array template rebuilding',
     '../src/transitionObserveSchema.ts',
-    `    if (prior.length > 0) {
-      const templates = heldTemplatesOfRows(prior)`,
-    `    if (false) {
-      const templates = heldTemplatesOfRows(prior)`,
+    `      if (prior.length > 0) {
+        const templates = heldTemplatesOfRows(prior)`,
+    `      if (false) {
+        const templates = heldTemplatesOfRows(prior)`,
   ),
   edit(
     'H4: rebuildHeld skips same-length tagged-variant template fallback',
     '../src/transitionObserveSchema.ts',
-    `          templates ??= heldTemplatesOfRows(prior)
-          for (const template of templates) {
-            if (sameTagTemplate(template, rebuilt)) rebuilt = rebuildHeld(template, rebuilt)
-          }`,
+    `            templates ??= heldTemplatesOfRows(prior)
+            for (const template of templates) {
+              if (sameTagTemplate(template, rebuilt)) {
+                rebuilt = rebuildHeld(template, rebuilt, depth + 1, ancestors)
+              }
+            }`,
     '          void templates',
   ),
   edit(
     'H4: reviveAgainst skips length-changing plain-array Option revival',
     '../src/transitionObserveSchema.ts',
-    `    if (prior.length > 0) {
-      const templates = templatesByKey(prior, optionShapeKey)`,
-    `    if (false) {
-      const templates = templatesByKey(prior, optionShapeKey)`,
+    `      if (priorItems.length > 0) {
+        const templates = templatesByKey(priorItems, optionShapeKey)`,
+    `      if (false) {
+        const templates = templatesByKey(priorItems, optionShapeKey)`,
   ),
 
   // H4: loweredObserved.ts (cold-page plain-array template rebuilding)

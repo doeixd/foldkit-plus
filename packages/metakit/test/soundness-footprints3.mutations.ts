@@ -67,7 +67,7 @@ export default [
   edit(
     'H3: rebuildHeldListRows skips heldTemplatesOf fallback for appended/variant rows',
     '../src/transitionObserveSchema.ts',
-    '      templates ??= heldTemplatesOf(prior)\n      for (const template of templates) {\n        current = rebuildHeld(template, current)\n      }',
+    '      templates ??= heldTemplatesOf(prior)\n      for (const template of templates) {\n        current = rebuildHeld(template, current, depth + 1, ancestors)\n      }',
     '      void templates',
   ),
   edit(

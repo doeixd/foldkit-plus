@@ -242,8 +242,9 @@ const unreadable = (stage: 'Input' | 'Supplied'): MessageWhy => ({
  * What a machine step reads of a wire `message` and the host's `options`,
  * in this order, each once and by its own data properties, so nothing the
  * caller built is read again: a message carrying `supplied` (own or
- * inherited) is refused as `Supplied`; its `_tag`, which must name an own
- * arm of `table` that `admits`, else `UnknownMessage` (`keyText`); its
+ * inherited) is refused as `Supplied`; its `_tag`, which must be a string or
+ * number naming an own arm of `table` that `admits`, else `UnknownMessage`
+ * (missing, `null`, boolean, symbol, object or getter tags fail with `''`); its
  * `input`; the host's `options.supplied`,
  * never a message's. A read that throws is refused as `Unreadable` at the
  * stage it feeds (`Input` for the message's input, `Supplied` for supplied
@@ -268,8 +269,9 @@ export const dispatched = <A>(
   } catch {
     return no(unknownTag(''))
   }
+  if (typeof held !== 'string' && typeof held !== 'number') return no(unknownTag(''))
+  const tag = typeof held === 'string' ? held : asText(held)
   // tag-check: open — the message comes off the wire, and its tag is looked up in the arm table, not branched on
-  const tag = keyText(held)
   if (!hasOwn(table, tag) || !admits(table[tag]!)) return no(unknownTag(tag))
   let input: unknown
   try {
@@ -290,16 +292,6 @@ export const dispatched = <A>(
 }
 
 const unknownTag = (tag: string): MessageWhy => ({ _tag: 'UnknownMessage', tag })
-
-/**
- * A tag as a property key names it: a scalar as its text (the number 1
- * names the arm `'1'`); `''` for a symbol, an object (whose text its own
- * code would make) or a getter, which name no arm.
- */
-const keyText = (tag: unknown): string =>
-  tag === null || (typeof tag !== 'object' && typeof tag !== 'function' && typeof tag !== 'symbol')
-    ? asText(tag)
-    : ''
 
 /** Steps a lowered machine's arm table by the message and host options `dispatched` reads. */
 export const stepMachine = (
