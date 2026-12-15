@@ -27,7 +27,12 @@ import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
 import type { Expr } from './path.js'
-import { assertNoRedactedLeak, assertNoRedactedRead, collectRedactedPaths } from './redactedFlow.js'
+import {
+  assertNoRedactedLeak,
+  assertNoRedactedRead,
+  collectRedactedPaths,
+  isRedactedTarget,
+} from './redactedFlow.js'
 import type { NoSupplied, Transition, TransitionEnv } from './transitionShape.js'
 import { checkerOf } from './wholeCheck.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
@@ -206,6 +211,29 @@ const checkSuppliedCompatible = (
   }
 }
 
+const assertIdentityRedactedPreserved = (
+  fromSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
+  toSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
+  root: 'input' | 'supplied',
+  clause: string,
+): void => {
+  if (Option.isNone(fromSchema) || Option.isNone(toSchema)) return
+  const fromAst = SchemaAST.toType(fromSchema.value.ast)
+  const redactedPaths = collectRedactedPaths(fromAst, [root])
+  if (redactedPaths.length === 0) return
+  const toAst = SchemaAST.toType(toSchema.value.ast)
+  if (sameAst(fromAst, toAst)) return
+  for (const sourcePath of redactedPaths) {
+    const targetPath = sourcePath.slice(1)
+    if (!isRedactedTarget(toAst, targetPath)) {
+      const targetName = targetPath.length === 0 ? '<root>' : targetPath.join('.')
+      throw new Error(
+        `[metakit] Migration.machine: ${clause} cannot flow redacted place "${sourcePath.join('.')}" into plain target "${targetName}"`,
+      )
+    }
+  }
+}
+
 const compileTargetChecks = (toArm: RuntimeArm) => {
   const rebuiltInput = Option.map(toArm.inputSchema, s => hardenSchema('target input', s))
   const rebuiltSupplied = Option.map(toArm.suppliedSchema, s => hardenSchema('target supplied', s))
@@ -308,35 +336,18 @@ export const machine = <
         }
         checkSuppliedCompatible(fromTag, toTag, fromArm.suppliedSchema, toArm.suppliedSchema)
 
-        const inputRedacted = Option.match(fromArm.inputSchema, {
-          onNone: (): ReadonlyArray<ReadonlyArray<string>> => [],
-          onSome: s => collectRedactedPaths(SchemaAST.toType(s.ast), ['input']),
-        })
-        if (Option.isSome(toArm.inputSchema)) {
-          assertNoRedactedLeak(
-            Node.Path({ segments: ['input'], ast: Option.map(fromArm.inputSchema, s => s.ast) }),
-            SchemaAST.toType(toArm.inputSchema.value.ast),
-            inputRedacted,
-            'Migration.machine',
-            `arm "${fromTag}" keep input`,
-          )
-        }
-        const suppliedRedacted = Option.match(fromArm.suppliedSchema, {
-          onNone: (): ReadonlyArray<ReadonlyArray<string>> => [],
-          onSome: s => collectRedactedPaths(SchemaAST.toType(s.ast), ['supplied']),
-        })
-        if (Option.isSome(toArm.suppliedSchema)) {
-          assertNoRedactedLeak(
-            Node.Path({
-              segments: ['supplied'],
-              ast: Option.map(fromArm.suppliedSchema, s => s.ast),
-            }),
-            SchemaAST.toType(toArm.suppliedSchema.value.ast),
-            suppliedRedacted,
-            'Migration.machine',
-            `arm "${fromTag}" keep supplied`,
-          )
-        }
+        assertIdentityRedactedPreserved(
+          fromArm.inputSchema,
+          toArm.inputSchema,
+          'input',
+          `arm "${fromTag}" keep input`,
+        )
+        assertIdentityRedactedPreserved(
+          fromArm.suppliedSchema,
+          toArm.suppliedSchema,
+          'supplied',
+          `arm "${fromTag}" keep supplied`,
+        )
 
         return Object.freeze({
           _tag: 'Keep' as const,
@@ -381,19 +392,22 @@ export const machine = <
           )
         }
         if (Option.isSome(toArm.suppliedSchema)) {
-          const supNode = Option.isSome(supplied)
-            ? supplied.value.node
-            : Node.Path({
-                segments: ['supplied'],
-                ast: Option.map(fromArm.suppliedSchema, s => s.ast),
-              })
-          assertNoRedactedLeak(
-            supNode,
-            SchemaAST.toType(toArm.suppliedSchema.value.ast),
-            allRedacted,
-            'Migration.machine',
-            `arm "${fromTag}" supplied`,
-          )
+          if (Option.isSome(supplied)) {
+            assertNoRedactedLeak(
+              supplied.value.node,
+              SchemaAST.toType(toArm.suppliedSchema.value.ast),
+              allRedacted,
+              'Migration.machine',
+              `arm "${fromTag}" supplied`,
+            )
+          } else {
+            assertIdentityRedactedPreserved(
+              fromArm.suppliedSchema,
+              toArm.suppliedSchema,
+              'supplied',
+              `arm "${fromTag}" supplied`,
+            )
+          }
         }
 
         return Object.freeze({
