@@ -76,3 +76,18 @@ export {
   type PhaseCoverage,
 } from './temporalExplore.js'
 export { generate, type GeneratedSuite, type GenerateOptions } from './temporalGenerate.js'
+export {
+  MAX_SHRINK_DEPTH,
+  shrink,
+  type ShrinkableHistory,
+  type ShrinkOptions,
+  type ShrinkResult,
+} from './temporalShrink.js'
+export {
+  ArmDiagnosis,
+  CandidateFact,
+  diagnose,
+  type DiagnoseOptions,
+  type DiagnosisReport,
+  type ProofReportInput,
+} from './temporalDiagnose.js'

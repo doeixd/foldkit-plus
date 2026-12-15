@@ -37,7 +37,7 @@ export {
   type PhaseCoverage,
 } from './temporalExploreTypes.js'
 
-const buildStats = <M extends History.AnyMachine>(
+export const buildExploreStats = <M extends History.AnyMachine>(
   machine: M,
   prep: PreparedExploration<M>,
   bfs: BfsOutcome<M>,
@@ -90,7 +90,7 @@ export const explore = <M extends History.AnyMachine>(
   return Effect.gen(function* () {
     const prep = yield* prepEffect
     const bfs = runBfs(machine, prep, { stopOnDefect: true })
-    const stats = yield* buildStats(machine, prep, bfs)
+    const stats = yield* buildExploreStats(machine, prep, bfs)
 
     if (Option.isSome(bfs.startDefect)) {
       return ExploreResult.StartDefect({
@@ -143,7 +143,7 @@ export const reach = <M extends History.AnyMachine>(
   return Effect.gen(function* () {
     const prep = yield* prepEffect
     const bfs = runBfs(machine, prep, { target: targetExpr, stopOnDefect: false })
-    const stats = yield* buildStats(machine, prep, bfs)
+    const stats = yield* buildExploreStats(machine, prep, bfs)
 
     if (Option.isSome(bfs.reachedTarget)) {
       const { nodeIndex, state, depth } = bfs.reachedTarget.value
