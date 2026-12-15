@@ -125,3 +125,14 @@ One **Medium** residual confidentiality gap (an unclosed corner of Pass 1's H3 i
 ### Pass 3 Verdict
 
 **Revise (1 High, 0 Medium)** — Pass `mode: crossed.segment.mode` to `recording(...)` in `journalMigrate.ts:67`.
+
+---
+
+## Pass 4 — Confirming Verdict (`035d3ad6b`)
+
+- **Pass 3 H1 (`mode: crossed.segment.mode` in `Journal.migrate`):** Closed — `packages/metakit/src/journalMigrate.ts:67-70` now passes `{ mode: crossed.segment.mode, previous: crossed.segment.previous }` to `recording(...)`, and `packages/metakit/test/journal-security.test.ts:788-800` asserts `mode === 'client'` is preserved alongside live `Redacted` scrubbing in `recorded.start` and `headState`.
+- **All Pass 1 (H1–H4, M1–M4, L1–L4), Pass 2 (M1, L1), and Pass 3 (H1) findings are verified closed.**
+
+### Final Verdict
+
+**Approve (0H, 0M)**
