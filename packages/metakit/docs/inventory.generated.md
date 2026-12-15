@@ -322,6 +322,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `fingerprint` | const |
 | `fnHashes` | const |
 | `machineHashes` | const |
+| `machineMigrationHashes` | const |
+| `migrationHashes` | const |
 | `operationFingerprint` | const |
 | `operationHashes` | const |
 | `outputDigest` | const |
@@ -329,6 +331,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `registry` | const |
 | `requiredOperators` | const |
 | `resolveKept` | const |
+| `reversibleMigrationContract` | const |
 | `schemaFingerprint` | const |
 | `schemaInterface` | const |
 | `targetIdentity` | const |
@@ -456,11 +459,14 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | --- | --- |
 | `Answer` | type |
 | `CompileOptions` | interface |
+| `CompiledMigration` | type |
 | `CompiledStepArgs` | type |
 | `CompiledStepOptions` | interface |
 | `Evaluation` | type |
 | `Held` | type |
 | `MachineStep` | type |
+| `MigrationStepOutcome` | type |
+| `MigrationSuppliedArg` | type |
 | `Outcome` | type |
 | `PlainOption` | type |
 | `Refusal` | type |
@@ -471,6 +477,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `jsTarget` | const |
 | `machine` | const |
 | `machineClient` | const |
+| `migration` | const |
 | `source` | const |
 | `transition` | const |
 
@@ -1939,6 +1946,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `AssumeEvidence` | type |
 | `AssumedTermFact` | interface |
 | `ChangeDirection` | const, type |
+| `DiffDirectionOptions` | interface |
+| `DiffDirectionReport` | interface |
+| `EntryDirection` | interface |
 | `MachineMigrationReport` | interface |
 | `MachineProofEntry` | interface |
 | `MachineProofReport` | interface |
@@ -1955,6 +1965,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `WitnessReport` | interface |
 | `assume` | const |
 | `changeDecider` | const |
+| `diffDirection` | const |
 | `direction` | function |
 | `fn` | const |
 | `implies` | function |
@@ -2066,10 +2077,15 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SqlDialect` | type |
 | `SqlFragment` | interface |
 | `SqlLowerer` | type |
+| `SqlMigrationOptions` | interface |
 | `SqlOptions` | interface |
 | `SqlParam` | type |
 | `SqlPiece` | const, type |
 | `lowerNode` | const |
+| `migrationPreflight` | const |
+| `migrationPreflightPartial` | const |
+| `migrationSelect` | const |
+| `migrationUpdate` | const |
 | `readiness` | const |
 | `relatedSubquery` | const |
 | `sqlOps` | const |

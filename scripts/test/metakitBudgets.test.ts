@@ -485,7 +485,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 78,795, plus 1%.
   // 2026-12-14: `Sql.toCheck` exactness (`ff83ee078`), `RowsSql.toSql` soundness (`f51674fcd`), `schemaRebuild` (#770), and correlated body reads / nested related folds (`d18708f4d`); measured 91,769, plus 2%.
   // 2026-12-14: W12 item 54 Phase 5 `sqlTarget.lowerStepTemplate` + `SqlTemplate` (`6d89800a5`, row 257); measured 95,024, plus 3%.
-  './sql': 97_900,
+  // 2026-12-15: W12 item 11 Phase 5 `Sql.migration*` (`68a3eeaf5`, row 260) + SQL H1–H4 soundness fixes (`8386f2fdb`); measured 98,724, plus 3%.
+  './sql': 101_700,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -731,7 +732,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 47,369, plus 1%.
   // 2026-12-14, row 247: a compiled step copies the state it is given first (`copied`) and the lowered check opens an Option only where a check declares one (`loweredPlaces`); measured 48,147, plus 1%.
   // 2026-12-14: least failing place (`compileLowerWriteChecks`, #769); measured 48,735, plus 2%.
-  './compile': 49_800,
+  // 2026-12-15: W12 item 11 Phase 5 `Compile.migration` (`68a3eeaf5`, row 260); measured 73,284, plus 3%.
+  './compile': 75_500,
   // 2026-12-14: initial ceiling for `@doeixd/metakit/compile/stored` (W12 item 54, row 257: kept-output lowering store over `EvidenceStore` and `targetIdentity`); measured 77,137, plus 3%.
   './compile/stored': 79_500,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed

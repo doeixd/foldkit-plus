@@ -101,7 +101,7 @@ export default [
   ),
   lowerMut(
     'drop rows fold value absorbed-refusal check',
-    "  const valueCheck =\n    ctx.covered || quantified\n      ? Result.succeed([])\n      : bodyCheck(\n          rows.value,\n          numericFold(rows.fold.id) ||\n            (related.fold === 'countDistinct' && (valKind === 'number' || valKind === 'unknown')),\n          related.fold === 'countDistinct' && (valKind === 'text' || valKind === 'unknown'),\n        )",
+    "  const valueCheck =\n    ctx.covered || quantified\n      ? Result.succeed([])\n      : bodyCheck(\n          rows.value,\n          numericFold(rows.fold.id) ||\n            (screenPerRow && (valKind === 'number' || valKind === 'unknown')),\n          screenPerRow && (valKind === 'text' || valKind === 'unknown'),\n        )",
     '  const valueCheck = Result.succeed([])',
   ),
   lowerMut(

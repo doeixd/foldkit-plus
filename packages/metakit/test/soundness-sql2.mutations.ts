@@ -37,7 +37,7 @@ export default [
     edits: [
       {
         file: '../src/passes/shape.ts',
-        find: "Node.isForeign(op)\n        ? foreignMayHoldNul(op, args)\n        : op.returns === 'operand' && args.some(mayHoldNul),",
+        find: "Node.isForeign(op)\n        ? foreignMayHoldNul(op, args)\n        : op.id === 'arr.at'\n          ? atElementMay(args, v => typeof v === 'string' && v.includes('\\u0000'), astMayHoldNul)\n          : op.returns === 'operand' && args.some(mayHoldNul),",
         replace:
           "(op.returns === 'operand' || (Node.isForeign(op) && op.returns === 'text')) && args.some(mayHoldNul),",
       },
@@ -74,7 +74,7 @@ export default [
     edits: [
       {
         file: '../src/passes/shape.ts',
-        find: "Node.isForeign(op)\n        ? foreignMayBeNaN(op, args)\n        : op.returns === 'operand' && args.some(mayBeNaN),",
+        find: "Node.isForeign(op)\n        ? foreignMayBeNaN(op, args)\n        : op.id === 'arr.at'\n          ? atElementMay(args, v => typeof v === 'number' && !Number.isFinite(v), astMayBeNaN)\n          : op.returns === 'operand' && args.some(mayBeNaN),",
         replace: "!Node.isForeign(op) && op.returns === 'operand' && args.some(mayBeNaN),",
       },
     ],

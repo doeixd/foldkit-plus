@@ -201,13 +201,13 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: `    if (Option.isSome(rows.value) && !reduceInputWithin(related.op, rows.value)) {
+        find: `    if (Option.isSome(rows.value) && !reduceInputWithin(op, rows.value)) {
       return unsupported(
-        \`rows.reduce over "\${Node.foreignName(related.op)}": element "\${describeOperand(rows.value.value)}" is not proven within its declared argument Schema\`,
+        \`rows.reduce over "\${Node.foreignName(op)}": element "\${describeOperand(rows.value.value)}" is not proven within its declared argument Schema\`,
         rows.value.value,
       )
     }`,
-        replace: `    if (false && Option.isSome(rows.value) && !reduceInputWithin(related.op, rows.value)) {
+        replace: `    if (false && Option.isSome(rows.value) && !reduceInputWithin(op, rows.value)) {
       return unsupported('')
     }`,
       },
