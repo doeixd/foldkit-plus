@@ -7,11 +7,15 @@ import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Num, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
+import * as Artifact from '@doeixd/metakit/artifact'
+import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 
 const State = Schema.Struct({ n: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 })) })
 const Nothing = Schema.Struct({})
-const env = Path.from(Schema.Struct({ state: State, input: Nothing, next: State }))
+const env = Path.from(
+  Schema.Struct({ state: State, input: Nothing, supplied: Nothing, next: State }),
+)
 
 const guarded = (bound: number) =>
   Transition.make({
@@ -47,6 +51,25 @@ describe('a True with no step to hold of', () => {
   it('is marked vacuous by the prover', async () => {
     const verdict = await Effect.runPromise(Prove.transition(State, Dead, { timeoutMs: 20_000 }))
     expect(vacuous(verdict)).toEqual(Option.some(true))
+  })
+
+  it('keeps its mark through a kept proof', async () => {
+    const Dying = Machine.make({ state: State, transitions: { Dead, Live: guarded(5) } })
+    const [cold, warm] = await Effect.runPromise(
+      Effect.all([Prove.machine(Dying), Prove.machine(Dying)]).pipe(
+        Effect.provide(Artifact.EvidenceStore.layerMemory),
+      ),
+    )
+    const marks = (report: typeof cold) =>
+      report.entries.map(entry => [entry.tag, entry.reused, vacuous(entry.verdict)])
+    expect(marks(cold)).toEqual([
+      ['Dead', false, Option.some(true)],
+      ['Live', false, Option.some(false)],
+    ])
+    expect(marks(warm)).toEqual([
+      ['Dead', true, Option.some(true)],
+      ['Live', true, Option.some(false)],
+    ])
   })
 
   it('is not marked where some admitted step commits', () => {

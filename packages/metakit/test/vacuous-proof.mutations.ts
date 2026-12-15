@@ -25,6 +25,17 @@ export default [
     tests,
   },
   {
+    name: 'a kept proof forgets its mark',
+    edits: [
+      {
+        file: '../src/prove/evidence.ts',
+        find: '          ...(vacuous === undefined ? {} : { vacuous }),\n        }),',
+        replace: '        }),',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'every True is vacuous',
     edits: [
       {

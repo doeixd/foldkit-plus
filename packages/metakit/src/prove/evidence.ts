@@ -18,7 +18,7 @@ import * as Verdict from '../verdict.js'
 import { Solver, type Proof } from './solve.js'
 
 /** Bump the `prove@` part where a change to the prover could change what one of its proofs means. */
-const PROVER = { id: '@doeixd/metakit/prove', version: `${PACKAGE_VERSION}+prove@1` } as const
+const PROVER = { id: '@doeixd/metakit/prove', version: `${PACKAGE_VERSION}+prove@2` } as const
 
 const StoredAssumption = Schema.Struct({
   kind: Schema.Literals(['whole-slot', 'declared', 'trusted']),
@@ -32,6 +32,7 @@ const StoredProof = Schema.Struct({
       tier: Schema.Literals(['concrete', 'interval', 'zone', 'z3', 'solver']),
       solver: Schema.optional(Schema.Struct({ backend: Schema.String, encoding: Schema.String })),
       assumptions: Schema.optional(Schema.Array(StoredAssumption)),
+      vacuous: Schema.optional(Schema.Literal(true)),
     }),
   ),
 })
@@ -95,7 +96,10 @@ export const throughStore = <A, E>(
     if (Option.isSome(kept)) {
       const evidence = Option.map(
         Option.fromNullOr(kept.value.proved),
-        ({ tier, solver, assumptions }) => Verdict.Proved(tier, solver, assumptions),
+        ({ tier, solver, assumptions, vacuous }) => ({
+          ...Verdict.Proved(tier, solver, assumptions),
+          ...(vacuous === undefined ? {} : { vacuous }),
+        }),
       )
       return { value: fromProof(Verdict.True(evidence)), reused: true }
     }
@@ -105,10 +109,11 @@ export const throughStore = <A, E>(
       yield* keep(store.value, key.value, StoredProof, {
         proved: Option.match(verdict.evidence, {
           onNone: () => null,
-          onSome: ({ tier, solver, assumptions }) => ({
+          onSome: ({ tier, solver, assumptions, vacuous }) => ({
             tier,
             ...(solver === undefined ? {} : { solver }),
             ...(assumptions === undefined || assumptions.length === 0 ? {} : { assumptions }),
+            ...(vacuous === undefined ? {} : { vacuous }),
           }),
         }),
       })

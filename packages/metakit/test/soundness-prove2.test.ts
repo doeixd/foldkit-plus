@@ -236,7 +236,7 @@ describe('a kept proof', () => {
       const { contract } = yield* transitionHashes(Step)
       return yield* evidenceKey({
         fingerprint: contract,
-        reader: { id: '@doeixd/metakit/prove', version: `${PACKAGE_VERSION}+prove@1` },
+        reader: { id: '@doeixd/metakit/prove', version: `${PACKAGE_VERSION}+prove@2` },
         profile: `${solver.name}/${solver.encoding}@${solver.version}`,
         schemaFingerprint: yield* schemaFingerprint(Counter),
         assumptions: { ...assumptions, front: Pipeline.identity(Front.standard) },
