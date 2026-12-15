@@ -288,6 +288,24 @@ export type StateAlternatives<Shape extends StateShape, Input, L extends keyof S
   | readonly [...ReadonlyArray<StateAlternative<Shape, Input, L>>, StateOtherwise<Shape, Input, L>]
   | ReadonlyArray<StateAlternative<Shape, Input, L>>
 
+/** Refuses extra keys and child keys in one `choose` alternative's `with` payload. */
+type RefusedChoice<Shape extends StateShape, Item> = Item extends {
+  readonly to: infer Target
+  readonly with: infer W
+}
+  ? 0 extends 1 & Target
+    ? unknown
+    : Target extends Phase<StateOf<Shape>, infer N extends keyof Shape & string, unknown>
+      ? W extends undefined
+        ? unknown
+        : { readonly with: Refused<W, Shape[N]> }
+      : unknown
+  : unknown
+
+type RefusedChoices<Shape extends StateShape, Alts extends ReadonlyArray<unknown>> = {
+  readonly [K in keyof Alts]: RefusedChoice<Shape, Alts[K]>
+}
+
 type ServicesOf<I extends Schema.Top> = I['DecodingServices'] | I['EncodingServices']
 
 type BuiltPhase<
@@ -332,8 +350,10 @@ export interface Leaving<
    * own starts. Without an `otherwise`, the message is refused when no
    * condition holds. Each alternative assigns the same targets in the same order.
    */
-  readonly choose: (
-    alternatives: (paths: StepPaths<Shape, I['Type'], L>) => StateAlternatives<Shape, I['Type'], L>,
+  readonly choose: <const Alts extends ReadonlyArray<unknown>>(
+    alternatives: (
+      paths: StepPaths<Shape, I['Type'], L>,
+    ) => Alts & StateAlternatives<Shape, I['Type'], L> & RefusedChoices<Shape, Alts>,
   ) => BuiltPhase<Shape, I, Internal>
 }
 

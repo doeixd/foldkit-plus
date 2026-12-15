@@ -45,10 +45,11 @@ import * as Front from './passes/front.js'
 import { PARAMETER_LIMIT } from './sqlRender.js'
 import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
 
-export interface AggregateSqlOptions {
+export interface AggregateSqlOptions<D extends SqlDialect = SqlDialect> {
   /** Rewrites shared by the value and the test of refusal. */
   readonly front?: Front.Front
-  readonly dialect?: SqlDialect
+  /** Default `'postgres'`; it also types what the statement binds (`SqlParam`). */
+  readonly dialect?: D
   readonly column?: ColumnName
   /** Required for SQLite sums. The caller must enforce both bounds per aggregate group. */
   readonly sqliteSum?: {
@@ -63,27 +64,28 @@ export interface AggregateSqlOptions {
  * in the order of the text, and Postgres numbers `refused`'s parameters among
  * `value`'s.
  */
-export interface AggregateSql {
+export interface AggregateSql<D extends SqlDialect = SqlDialect> {
   /** The aggregate's value, `NULL` where `refused` holds. */
-  readonly value: SqlFragment
+  readonly value: SqlFragment<D>
   /**
    * True (SQLite: `1`) where `evaluate` refuses the rows, false (`0`) where it
    * answers. None where nothing can refuse: no contribution, and no total
    * past the safe range. A sum is also refused where a contribution is not a
    * safe integer, whose total `evaluate` gives by the order of the rows.
    */
-  readonly refused: Option.Option<SqlFragment>
+  readonly refused: Option.Option<SqlFragment<D>>
 }
 
 const SQLITE_MAX_INTEGER = (1n << 63n) - 1n
 const MAX_SAFE = Number.MAX_SAFE_INTEGER
 
 /** Compile `aggregate` to SQL aggregate expressions over the rows' columns. */
-export const toSql = <Row>(
+export const toSql = <Row, D extends SqlDialect = 'postgres'>(
   aggregate: Aggregate<Row>,
-  options?: AggregateSqlOptions,
-): Result.Result<AggregateSql, LowerUnsupportedError> => {
-  const dialect = options?.dialect ?? 'postgres'
+  options?: AggregateSqlOptions<D>,
+): Result.Result<AggregateSql<D>, LowerUnsupportedError> => {
+  // cast: `options.dialect` is `D`, defaulting to `'postgres'` when absent.
+  const dialect = (options?.dialect ?? 'postgres') as D
   const postgres = dialect === 'postgres'
   const { params, render } = renderer({
     dialect,
@@ -91,7 +93,7 @@ export const toSql = <Row>(
     inline: false,
   })
   // One renderer for both fragments, so Postgres numbers their parameters apart.
-  const rendered = (sql: Pieces): Result.Result<SqlFragment, LowerUnsupportedError> => {
+  const rendered = (sql: Pieces): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
     const start = params.length
     return Result.map(render(sql), text => ({ text, params: params.slice(start) }))
   }
@@ -104,16 +106,16 @@ export const toSql = <Row>(
    */
   const kept = (
     expr: Expr<Row, unknown>,
-    shape: (x: SqlFragment) => {
-      readonly value: SqlFragment
-      readonly outside?: SqlFragment
+    shape: (x: SqlFragment<D>) => {
+      readonly value: SqlFragment<D>
+      readonly outside?: SqlFragment<D>
     },
     reading: {
       readonly domain: 'number' | 'boolean'
       readonly numeric?: true
       readonly settles?: (x: string) => string
     },
-  ): Result.Result<AggregateSql, LowerUnsupportedError> => {
+  ): Result.Result<AggregateSql<D>, LowerUnsupportedError> => {
     const at = { dialect, rowPrefix: Path.root() }
     const node = Front.run(options?.front ?? Front.standard, expr.node)
     const locate = (error: LowerUnsupportedError) => atNode(error, expr.node, node)
@@ -135,8 +137,8 @@ export const toSql = <Row>(
       ' OR ',
     )
     const checkParamLimit = (
-      built: AggregateSql,
-    ): Result.Result<AggregateSql, LowerUnsupportedError> => {
+      built: AggregateSql<D>,
+    ): Result.Result<AggregateSql<D>, LowerUnsupportedError> => {
       const total =
         built.value.params.length +
         Option.match(built.refused, { onNone: () => 0, onSome: r => r.params.length })
@@ -179,7 +181,7 @@ export const toSql = <Row>(
   }
   const around =
     (text: (inner: string) => string) =>
-    (x: SqlFragment): { readonly value: SqlFragment } => ({
+    (x: SqlFragment<D>): { readonly value: SqlFragment<D> } => ({
       value: { text: text(x.text), params: x.params },
     })
   const numeric = { domain: 'number', numeric: true } as const
