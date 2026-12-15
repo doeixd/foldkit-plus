@@ -48,8 +48,8 @@ export const domains = {
   fn: makeDomain('fn', 2),
   /** A function's contract hash: its executable hash and its `ensures`. */
   fnContract: makeDomain('fn-contract', 2),
-  /** A machine's executable hash: its state Schema, which an installed state is checked against, and each message tag with its transition's executable hash. */
-  machine: makeDomain('machine', 3),
+  /** A machine's executable hash: its state Schema, which an installed state is checked against, and each message tag with its transition's executable hash and arm visibility. */
+  machine: makeDomain('machine', 4),
   /** A machine's contract hash: its executable hash, each transition's contract hash, its state Schema and its start. */
   machineContract: makeDomain('machine-contract', 2),
   /** An evidence key: a hash with who checked it and under what (`Artifact.evidenceKey`). */

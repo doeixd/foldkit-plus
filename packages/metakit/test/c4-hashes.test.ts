@@ -305,15 +305,15 @@ const counterOf = (
 }
 
 describe('a machine', () => {
-  it('is its state Schema and each tag with its arm executable hash, sorted by tag', async () => {
+  it('is its state Schema and each tag with its arm executable hash and visibility, sorted by tag', async () => {
     const machine = Machine.make({ state: Counter, transitions: { Inc: bumpOf(), Reset } })
     const hashes = await run(Artifact.machineHashes(machine))
     const inc = await run(Artifact.transitionHashes(machine.transitions.Inc))
     const reset = await run(Artifact.transitionHashes(machine.transitions.Reset))
     expect(hashes.executable).toBe(
       recompute(
-        'metakit/machine@3',
-        `{"arms":[["Inc","${inc.executable}"],["Reset","${reset.executable}"]],"state":${await text(Counter)}}`,
+        'metakit/machine@4',
+        `{"arms":[["Inc","${inc.executable}","client"],["Reset","${reset.executable}","client"]],"state":${await text(Counter)}}`,
       ),
     )
   })

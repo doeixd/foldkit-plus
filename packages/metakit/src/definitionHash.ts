@@ -13,6 +13,7 @@ import {
 import { rootHashes } from './artifactCalls.js'
 import type { EncodeError } from './artifactSchema.js'
 import { domains, type Digest, type Hashable, Unhashable } from './hash.js'
+import { isAnswerArm, isInternalArm } from './machineTypes.js'
 import * as Node from './node.js'
 import { redactedJson } from './redactedJson.js'
 import { interfaceOfAst } from './schemaInterface.js'
@@ -197,14 +198,25 @@ export const armsOf = (
 ): ReadonlyArray<readonly [tag: string, TransitionDefinition]> =>
   Object.entries(machine.transitions).sort(([a], [b]) => byCodeUnits(a, b))
 
-/** The executable payload and hash of a machine (`metakit/machine@3`). */
+type ArmVisibility = 'client' | 'answer' | 'internal'
+
+const armVisibility = (arm: unknown): ArmVisibility => {
+  if (isInternalArm(arm)) return 'internal'
+  if (isAnswerArm(arm)) return 'answer'
+  return 'client'
+}
+
+/** The executable payload and hash of a machine (`metakit/machine@4`). */
 export const machineExecutable = (
   machine: MachineDefinition,
 ): Effect.Effect<Hashed<'machine'>, Failure> =>
   Effect.all({
     state: interfaceOfAst(machine.stateSchema.ast, 'state'),
     arms: Effect.forEach(armsOf(machine), ([tag, transition]) =>
-      Effect.map(transitionFingerprint(transition), hash => [tag, hash] as const),
+      Effect.map(
+        transitionFingerprint(transition),
+        hash => [tag, hash, armVisibility(transition)] as const,
+      ),
     ),
   }).pipe(Effect.flatMap(payload => hashed(domains.machine, payload)))
 
@@ -231,9 +243,10 @@ export const machineContract = (
 
 /**
  * A machine's executable and contract hashes. The executable hash
- * (`metakit/machine@3`) is the interface of the state Schema, which a state
+ * (`metakit/machine@4`) is the interface of the state Schema, which a state
  * installed from outside is checked against, and each message tag with its
- * transition's executable hash, sorted by tag: a message's tag is part of
+ * transition's executable hash and arm visibility (`'client'`, `'answer'` or
+ * `'internal'`), sorted by tag: a message's tag and visibility are part of
  * what it means, as a field's name is. The contract hash (`metakit/machine-contract@2`) covers the
  * executable hash, each tag with its transition's contract hash, the
  * interface of the state Schema (its invariant) and the start, as its JSON

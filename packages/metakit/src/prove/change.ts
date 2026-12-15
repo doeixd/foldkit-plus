@@ -8,6 +8,7 @@ import type { Slice } from '../abstract/check.js'
 import { fingerprint } from '../artifactCanonical.js'
 import type { Decider, Question } from '../change.js'
 import * as Node from '../node.js'
+import type * as Front from '../passes/front.js'
 import { wrap } from '../ops/core.js'
 import { isOp } from '../ops/eq.js'
 import { evalNode } from '../ops/eval.js'
@@ -51,11 +52,13 @@ const slicesOf = (question: Question): ReadonlyArray<Slice> => [
 const subjectOf = (
   question: Question,
   facts: ReadonlyArray<ProveFact<any>> | undefined,
+  front: Front.Front | undefined,
 ): ProofSubject => ({
   contract: fingerprint(wrap<never, unknown>(claimOf(question))),
   schema: Option.some(
     Schema.Struct(Object.fromEntries(slicesOf(question).map(([[at], schema]) => [at, schema]))),
   ),
+  ...(front === undefined ? {} : { front }),
   assumptions: {},
   ...(facts === undefined || facts.length === 0
     ? {}
@@ -94,7 +97,7 @@ export const changeDecider =
     )
     return Effect.map(
       throughStore(
-        subjectOf(question, prefixedFacts),
+        subjectOf(question, prefixedFacts, options?.front),
         asked,
         proof => proof,
         proof => proof,

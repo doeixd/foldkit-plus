@@ -10,6 +10,8 @@ import type { EvidenceKey } from '../artifactEvidence.js'
 import { EvidenceStore, keep, recall } from '../evidenceStore.js'
 import type { Digest } from '../hash.js'
 import { PACKAGE_VERSION } from '../packageVersion.js'
+import * as Front from '../passes/front.js'
+import * as Pipeline from '../passes/pipeline.js'
 import { proofKey } from '../proofKey.js'
 import { schemaFingerprint } from '../schemaInterface.js'
 import * as Verdict from '../verdict.js'
@@ -34,10 +36,11 @@ const StoredProof = Schema.Struct({
   ),
 })
 
-/** What a proof is of: its definition's contract hash, the Schema a proof of it also assumes, and what else it depends on. */
+/** What a proof is of: its definition's contract hash, the Schema a proof of it also assumes, the front it runs through, and what else it depends on. */
 export interface ProofSubject {
   readonly contract: Effect.Effect<Digest, unknown>
   readonly schema: Option.Option<Schema.Top>
+  readonly front?: Front.Front
   readonly assumptions: Readonly<Record<string, string | number | boolean>>
   readonly factAssumptions?: Effect.Effect<
     Readonly<Record<string, string | number | boolean>>,
@@ -57,12 +60,13 @@ const solverKey = (subject: ProofSubject): Effect.Effect<Option.Option<EvidenceK
       onSome: schemaFingerprint,
     })
     const extra = subject.factAssumptions === undefined ? undefined : yield* subject.factAssumptions
+    const front = Pipeline.identity(subject.front ?? Front.standard)
     const base = {
       fingerprint: contract,
       reader: PROVER,
       profile: `${backend.name}/${backend.encoding}@${version}`,
       ...(schema === undefined ? {} : { schemaFingerprint: schema }),
-      assumptions: subject.assumptions,
+      assumptions: { ...subject.assumptions, front },
     }
     return yield* proofKey(
       extra === undefined ? base : { ...base, assumptions: { ...base.assumptions, ...extra } },

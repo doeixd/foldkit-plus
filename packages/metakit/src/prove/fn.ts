@@ -21,6 +21,7 @@ import { unionFits } from './fits.js'
 import { unsupported } from './lower.js'
 import { shapeOf } from './shape.js'
 import { throughStore } from './evidence.js'
+import { factAssumptionsKey } from './facts.js'
 import { DEFAULT_TIMEOUT_MS, refute, type Proof, type SolverUnavailableError } from './solve.js'
 import { copyFits, neverTaken, refuseUnfollowable, writtenFits } from './transition.js'
 import { at, holdsOf } from './witness.js'
@@ -60,7 +61,11 @@ export const proveFn = <P extends ParamSchemas, R>(
       {
         contract: Effect.map(fnHashes(fn), ({ contract }) => contract),
         schema: Option.none(),
+        ...(options?.front === undefined ? {} : { front: options.front }),
         assumptions: { timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS },
+        ...(options?.facts === undefined || options.facts.length === 0
+          ? {}
+          : { factAssumptions: factAssumptionsKey(options.facts) }),
       },
       Effect.suspend(() => proveFnNow(fn, options)),
       identity,

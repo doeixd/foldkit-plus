@@ -9,6 +9,7 @@ import { DEFAULT_TIMEOUT_MS, type Proof, type SolverUnavailableError } from './s
 import { proveTransition } from './transition.js'
 import { witnessReport, type WitnessReport } from './witness.js'
 import { throughStore } from './evidence.js'
+import { factAssumptionsKey } from './facts.js'
 import { transitionHashes } from '../transitionHash.js'
 
 export interface MachineProofEntry<Tag extends string = string> {
@@ -138,7 +139,11 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
         {
           contract: Effect.map(transitionHashes(tr), ({ contract }) => contract),
           schema: Option.some(m.stateSchema),
+          ...(options?.front === undefined ? {} : { front: options.front }),
           assumptions: { timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS },
+          ...(options?.facts === undefined || options.facts.length === 0
+            ? {}
+            : { factAssumptions: factAssumptionsKey(options.facts) }),
         },
         Effect.suspend(() => proveTransition(m.stateSchema, tr, options)),
         ({ verdict }) => verdict,

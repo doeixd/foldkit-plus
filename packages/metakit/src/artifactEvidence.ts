@@ -49,7 +49,7 @@ export interface EvidenceKeyInput {
 }
 
 /**
- * Compute an `EvidenceKey` (`ev:sha256:<hex>`, domain `metakit/evidence@1`) for
+ * Compute an `EvidenceKey` (`ev:sha256:<hex>`, domain `metakit/evidence@2`) for
  * caching reader/verifier results. Returns `Option.none()` if any required
  * foreign op lacks a stable identity or any entry in `foreignIdentities` is
  * `Option.none()`; fails with `Unhashable` for an assumption JSON cannot write (`NaN`).

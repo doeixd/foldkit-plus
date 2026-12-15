@@ -412,6 +412,8 @@ export const lowerTransition = (annotated: Annotated<AnyTransition>, pass: PassM
   return moduleOf(unit, lowerStep(unit, annotated.definition, annotated.fact(heldOfTransition)))
 }
 
+const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
 /** The module whose default export steps `machine` by a wire message `{ _tag, input }` and optional host `{ supplied }`. */
 export const lowerMachine = (
   annotated: Annotated<AnyMachine>,
@@ -422,9 +424,9 @@ export const lowerMachine = (
   const machine = annotated.definition
   const held = annotated.fact(heldOfMachine)
   const clientOnly = options?.clientOnly === true
-  const entries = Object.entries(machine.transitions).filter(
-    ([, transition]) => !clientOnly || isClientArm(transition),
-  )
+  const entries = Object.entries(machine.transitions)
+    .filter(([, transition]) => !clientOnly || isClientArm(transition))
+    .sort(([a], [b]) => byCodeUnits(a, b))
   const arms = entries.map(([tag, transition]) => {
     if (!isTransition(transition))
       // An arm that is no transition holds no term.

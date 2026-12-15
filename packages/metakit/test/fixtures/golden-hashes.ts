@@ -112,19 +112,19 @@ export const goldenHashes: Readonly<Record<string, Golden>> = {
     contract: 'sha256:f68793e80e1c25bc96b1027d727e7d5c6a880324aedfdf3f9ec00d75435d6672',
   },
   'machine counter': {
-    executable: 'sha256:aa0b29da56bd2b8933149e56def9d5ae435d78fbb9cdd16fc236f2227c67cdcd',
-    contract: 'sha256:632487eb6b9098609d43fa5e8f64edc624ddc1ec9f0349c4235129f6062bc4f9',
+    executable: 'sha256:66e61ec0b1982e727fdb5f9df47094a7bda1f7b5cc4fbfef23426d7fb9fde6dc',
+    contract: 'sha256:9fb979951ec5db12c8949277fd9ee2a064fcb17181038068008ff6335347d7c0',
   },
   'machine counter started': {
-    executable: 'sha256:aa0b29da56bd2b8933149e56def9d5ae435d78fbb9cdd16fc236f2227c67cdcd',
-    contract: 'sha256:c7354810916b75a951ab8522dac3b251dbd24d1fb9cabdfece37e039df8928b4',
+    executable: 'sha256:66e61ec0b1982e727fdb5f9df47094a7bda1f7b5cc4fbfef23426d7fb9fde6dc',
+    contract: 'sha256:6b8d5b19e6885c24326961237f138f5752c0aa38d6b456c95ef5949bc667ba5b',
   },
   'machine ledger': {
-    executable: 'sha256:2e0f30338a7c7334eec3610d3d12c986e7fed4a82ec58efe7c2914e0af884c2d',
-    contract: 'sha256:8aaa70b3a347649736db5934992cc3a5cf3448a40fa893a228a4f2beb61793c9',
+    executable: 'sha256:296eda375a766043545dcdd109ab00fe36fa9cd263dd34ec2ded43c787cbd051',
+    contract: 'sha256:d112def066e9f8ea9ce12fc1dccc9183bae9e73ea14814e06fcd85b7de603cde',
   },
   'machine board': {
-    executable: 'sha256:db07dfa0bbdc5e4a53f993c2a37e05c8a9ea28b07f26566e41edf96795d57426',
-    contract: 'sha256:520b8b560fa5a5c633bdda5265a64a45052ad0730085deff73792f642eca6fed',
+    executable: 'sha256:3ae3438aafe94e80b9de2157ed4c10f6ff287227936df5b428407513938978f2',
+    contract: 'sha256:45a4066a84a6931ad495e082d302a9a7dd946c16b3d2a44ad11611472756a11e',
   },
 }

@@ -175,7 +175,7 @@ describe('§5 the bytes that are hashed', () => {
       'metakit/operation-contract@2',
       'metakit/fn@2',
       'metakit/fn-contract@2',
-      'metakit/machine@3',
+      'metakit/machine@4',
       'metakit/machine-contract@2',
       'metakit/evidence@2',
       'metakit/schema@2',
@@ -790,7 +790,7 @@ describe('§5 executable and contract hashes', () => {
         ...(start === undefined ? {} : { start: { n: start } }),
       })
 
-    it('the executable hash is metakit/machine@3: { state, arms }, the interface of the state Schema and a list of [tag, hash] of the transition executable hash for each message tag, sorted by tag', async () => {
+    it('the executable hash is metakit/machine@4: { state, arms }, the interface of the state Schema and a list of [tag, hash, visibility] of the transition executable hash and arm visibility for each message tag, sorted by tag', async () => {
       const machine = machineOf()
       const [bump, reset] = [
         await run(Artifact.transitionHashes(bumpOf())),
@@ -798,8 +798,8 @@ describe('§5 executable and contract hashes', () => {
       ]
       expect((await run(Artifact.machineHashes(machine))).executable).toBe(
         recompute(
-          'metakit/machine@3',
-          `{"arms":[["Bump","${bump.executable}"],["Reset","${reset.executable}"]],"state":${await interfaceText(Counter)}}`,
+          'metakit/machine@4',
+          `{"arms":[["Bump","${bump.executable}","client"],["Reset","${reset.executable}","client"]],"state":${await interfaceText(Counter)}}`,
         ),
       )
     })

@@ -81,8 +81,8 @@ export default [
     edits: [
       {
         file: definitionHash,
-        find: 'Effect.map(transitionFingerprint(transition), hash => [tag, hash] as const),',
-        replace: "Effect.map(transitionFingerprint(transition), hash => ['', hash] as const),",
+        find: 'hash => [tag, hash, armVisibility(transition)] as const,',
+        replace: "hash => ['', hash, armVisibility(transition)] as const,",
       },
     ],
     tests,

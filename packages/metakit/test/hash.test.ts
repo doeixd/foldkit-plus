@@ -91,7 +91,7 @@ describe('Hash.digest', () => {
       'metakit/operation-contract@2',
       'metakit/fn@2',
       'metakit/fn-contract@2',
-      'metakit/machine@3',
+      'metakit/machine@4',
       'metakit/machine-contract@2',
       'metakit/evidence@2',
       'metakit/schema@2',
