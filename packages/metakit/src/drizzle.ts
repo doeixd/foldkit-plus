@@ -11,6 +11,7 @@ import { atNode, atPiece } from './sqlSource.js'
 import {
   getTableColumns,
   getTableName,
+  isTableAlias,
   sql,
   type AnyColumn,
   type SQL,
@@ -32,7 +33,13 @@ import {
   type SqlDialect,
   type SqlPiece,
 } from './sqlLowering.js'
-import { matchSqlPiece, sqliteCollation, unsupported, unsupportedError } from './sqlPieces.js'
+import {
+  holdsSymbol,
+  matchSqlPiece,
+  sqliteCollation,
+  unsupported,
+  unsupportedError,
+} from './sqlPieces.js'
 import {
   exactCheck,
   lowerCheckPartial,
@@ -45,6 +52,7 @@ import {
   type PartialCheck,
 } from './sqlStatements.js'
 import {
+  PARAMETER_LIMIT,
   bound,
   columnNames,
   inlineLiteral,
@@ -125,6 +133,7 @@ const renderer = (
     readonly relations?: DrizzleRelations | undefined
   },
 ) => {
+  let paramCount = 0
   const outerName = getTableName(table)
   const columns: Readonly<Record<string, SQLChunk>> = getTableColumns(table)
   const foreign = options.foreign ?? lowerings()
@@ -159,6 +168,14 @@ const renderer = (
         Column: ({ segments }) => Result.map(column(segments), name => columns[name]!),
         Value: ({ value, cast }) => {
           if (options.inline) return Result.map(inlineLiteral(value), text => sql.raw(text))
+          const limit = PARAMETER_LIMIT[options.dialect]
+          if (++paramCount > limit) {
+            return Result.fail(
+              unsupportedError(
+                `${options.dialect} binds at most ${limit} parameters in one statement, and this one binds more`,
+              ),
+            )
+          }
           if (listParameter(value, options.dialect)) {
             return Result.succeed(sql`json(${bound(value, options.dialect)})`)
           }
@@ -216,12 +233,24 @@ const renderer = (
       targetAlias = parent.alias
     }
     return Result.flatMap(relationSql(relations, piece.relation), related => {
+      if (isTableAlias(related.table)) {
+        return Result.fail(
+          unsupportedError(
+            `relation ${piece.relation} table "${getTableName(related.table)}" is a Drizzle alias; pass the base table`,
+          ),
+        )
+      }
       const selfRef = related.table === table
       const alias = freshAlias()
       const relCols: Readonly<Record<string, SQLChunk>> = getTableColumns(related.table)
       const fkColumns: ReadonlyArray<AnyColumn> = isColumns(related.foreignKey)
         ? related.foreignKey
         : [related.foreignKey]
+      if (fkColumns.length === 0) {
+        return Result.fail(
+          unsupportedError(`relation ${piece.relation} foreignKey must name at least one column`),
+        )
+      }
       const pkColumns: ReadonlyArray<AnyColumn> | undefined =
         related.key === undefined ? undefined : isColumns(related.key) ? related.key : [related.key]
       if (pkColumns !== undefined && fkColumns.length !== pkColumns.length) {
@@ -356,6 +385,17 @@ export const toWhere = <Env>(
   table: Table,
   options?: DrizzleOptions,
 ): Result.Result<SQL, LowerUnsupportedError> => {
+  if (options?.env !== undefined) {
+    const symbol = Object.entries(options.env).find(([, value]) => holdsSymbol(value))
+    if (symbol !== undefined) {
+      return Result.fail(
+        unsupportedError(
+          `the parameter "${symbol[0]}" holds a symbol, which is not a value a column holds`,
+          expr.node,
+        ),
+      )
+    }
+  }
   const dialect = options?.dialect ?? 'postgres'
   const { render } = renderer(table, {
     dialect,
@@ -403,7 +443,7 @@ export const toUpdate = <State, Input, Emit>(
   const lowered = Result.flatMap(
     lowerUpdate(transition, input, dialect, total, options?.front, options),
     update => {
-      const set: Record<string, SQL> = {}
+      const set: Record<string, SQL> = Object.create(null)
       for (const [target, value, source] of update.sets) {
         const name = column(target)
         if (Result.isFailure(name)) return Result.fail(atNode(name.failure, source))

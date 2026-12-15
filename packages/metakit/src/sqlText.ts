@@ -10,6 +10,7 @@ import { lowerings, type ForeignLowerings } from './operationSql.js'
 import { literal, type Sql, type SqlDialect, type SqlPiece } from './sqlLowering.js'
 import { matchSqlPiece, sqliteCollation, unsupported, unsupportedError } from './sqlPieces.js'
 import {
+  PARAMETER_LIMIT,
   bound,
   columnNames,
   inlineLiteral,
@@ -75,12 +76,6 @@ export type ColumnName = (segments: ReadonlyArray<string>) => string
 export const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`
 
 export const defaultColumn: ColumnName = segments => quoteIdent(segments.join('_'))
-
-/** SQLite's `SQLITE_MAX_VARIABLE_NUMBER` since 3.32, and the 16-bit parameter count of Postgres's protocol. */
-const PARAMETER_LIMIT = { sqlite: 32_766, postgres: 65_535 } as const satisfies Record<
-  SqlDialect,
-  number
->
 
 /** Renders pieces as text. One per statement: its parameters number in the order written. */
 export const renderer = <D extends SqlDialect>(options: {
@@ -185,6 +180,11 @@ export const renderer = <D extends SqlDialect>(options: {
     return Result.flatMap(relationSql(relations, piece.relation), related => {
       const alias = freshAlias()
       const fkCols = Array.isArray(related.foreignKey) ? related.foreignKey : [related.foreignKey]
+      if (fkCols.length === 0) {
+        return Result.fail(
+          unsupportedError(`relation ${piece.relation} foreignKey must name at least one column`),
+        )
+      }
       const pkCols =
         related.key === undefined
           ? ['id']

@@ -16,6 +16,12 @@ import {
   type ParameterCast,
 } from './sqlPieces.js'
 
+/** SQLite's `SQLITE_MAX_VARIABLE_NUMBER` since 3.32, and the 16-bit parameter count of Postgres's protocol. */
+export const PARAMETER_LIMIT = { sqlite: 32_766, postgres: 65_535 } as const satisfies Record<
+  SqlDialect,
+  number
+>
+
 /** A relation as a table of relations names it: the `Relation` value, by its name. */
 export type RelationName = Pick<Relation<unknown>, '_tag' | 'name'>
 
