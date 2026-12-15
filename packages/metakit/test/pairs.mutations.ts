@@ -180,8 +180,8 @@ export default [
   mutation(
     'a decided pair a walk broke is not refuted',
     report,
-    "Option.isSome(checked) && WalkResult.$is('Broken')(checked.value),",
-    "Option.isSome(checked) && WalkResult.$is('Held')(checked.value),",
+    "Walked: ({ result }) => WalkResult.$is('Broken')(result),",
+    "Walked: ({ result }) => WalkResult.$is('Held')(result),",
   ),
   {
     name: 'a pair whose walk sampled no state is closed as "the order matters"',
