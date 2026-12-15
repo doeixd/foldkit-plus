@@ -113,20 +113,29 @@ export const admits = (scope: Scope, check: PortableCheck, value: J.Js): J.Js =>
       ])
     },
     Union: ({ members }) => either(members.map(member => admits(scope, member, value))),
-    Option: ({ value: inner }) =>
-      and([
+    Option: ({ value: inner }) => {
+      const hasOwn = (prop: string): J.Js =>
+        J.invoke(J.member(J.name('Object'), 'hasOwn'), [value, J.value(prop)])
+      const keyCount = J.member(J.invoke(J.member(J.name('Object'), 'keys'), [value]), 'length')
+      return and([
         J.binary('===', J.typeOf(value), J.value('object')),
         J.binary('!==', value, J.value(null)),
         J.not(isArray(value)),
+        hasOwn('_tag'),
         either([
-          J.binary('===', J.member(value, '_tag'), J.value('None')),
+          and([
+            J.binary('===', J.member(value, '_tag'), J.value('None')),
+            J.binary('===', keyCount, J.value(1)),
+          ]),
           and([
             J.binary('===', J.member(value, '_tag'), J.value('Some')),
-            J.binary('in', J.value('value'), value),
+            hasOwn('value'),
+            J.binary('===', keyCount, J.value(2)),
             admits(scope, inner, J.member(value, 'value')),
           ]),
         ]),
-      ]),
+      ])
+    },
     // The plain code has no `instanceof`, the only exact test of a `Set`.
     Set: () => refuse(scope, 'a declared set in the input'),
     Tested: () => refuse(scope, 'a check that has no plain form'),

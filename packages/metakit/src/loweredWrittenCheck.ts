@@ -112,9 +112,7 @@ const issueAt = (check: PortableCheck, value: unknown): Found => {
     case 'Option': {
       const option = plainOption(value)
       if (option === undefined) return []
-      return option.held === null || issueAt(check.value, option.held) === undefined
-        ? undefined
-        : []
+      return !option.some || issueAt(check.value, option.held) === undefined ? undefined : []
     }
     case 'Set': {
       // Effect parses a set's elements as a list under the synthetic key `values`, no stored step.
@@ -172,9 +170,7 @@ export const formAt = (check: PortableCheck, value: unknown): Found => {
     }
     case 'Option': {
       const option = plainOption(value)
-      return option === undefined || option.held === null
-        ? undefined
-        : formAt(check.value, option.held)
+      return option === undefined || !option.some ? undefined : formAt(check.value, option.held)
     }
     case 'Set': {
       // Its elements in insertion order, by position, as the oracle walks them.

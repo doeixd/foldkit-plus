@@ -166,6 +166,9 @@ export const walkAstOptions = (
     ) {
       refuse('a union mixing Option with a struct tagged Some or None')
     }
+    if (hasOpt && others.some(member => SchemaAST.isUnknown(member) || SchemaAST.isAny(member))) {
+      refuse('a union mixing Option with Unknown or Any')
+    }
     options.push(hasOpt)
     if (i < segments.length) {
       current = stepAst(expandAst([...optInners, ...others]), segments[i]!)

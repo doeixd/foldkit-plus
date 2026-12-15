@@ -16,9 +16,9 @@ import {
 } from './loweredBase.js'
 
 const kleene = (id: string, decided: boolean, args: ReadonlyArray<unknown>): boolean | null => {
+  const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')
+  if (other >= 0) throw ill(id, 'a boolean', args[other])
   if (args.includes(decided)) return decided
-  const other = args.find(arg => arg !== null && typeof arg !== 'boolean')
-  if (other !== undefined) throw ill(id, 'a boolean', other)
   return args.includes(null) ? null : !decided
 }
 
@@ -53,9 +53,14 @@ export const equals = (left: unknown, right: unknown): boolean | null => {
 
 /** `eq.in`. */
 export const isIn = (needle: unknown, haystack: unknown): boolean => {
+  screenEquality('eq.in', [needle])
   if (!Array.isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)
-  screenEquality('eq.in', [needle, haystack])
-  return haystack.some(item => same(needle, item === undefined ? null : item))
+  screenEquality('eq.in', [haystack])
+  for (let i = 0; i < haystack.length; i++) {
+    const item = haystack[i]
+    if (same(needle, item === undefined ? null : item)) return true
+  }
+  return false
 }
 
 /** `eq.among`, SQL's `in`. */

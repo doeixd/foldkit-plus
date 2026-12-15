@@ -5,6 +5,7 @@
  * condition's branch. It imports only `platform.ts`, whose functions it calls
  * as they were when MetaKit loaded.
  */
+import { isTable, readerOf } from './loweredTable.js'
 import {
   asJson,
   asText,
@@ -13,10 +14,14 @@ import {
   isArray,
   marks,
   type Marks,
+  matches,
+  min,
   objectProto,
   ownNames,
   protoOf,
   same as objectIs,
+  setItems,
+  setProto,
 } from './platform.js'
 
 let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
@@ -188,11 +193,153 @@ export const format = (segments: ReadonlyArray<string>): string => {
   return out
 }
 
-/** Whether `value` holds text with a NUL, at any depth of arrays and plain records. */
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+const EFFECT_EQUAL = '~effect/Equal'
+
+const isSet = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null && protoOf(value) === setProto
+
+const isSetObject = (value: object): boolean => protoOf(value) === setProto
+
+const tableRows = (value: unknown): ReadonlyArray<unknown> | undefined => {
+  if (!isTable(value)) return undefined
+  const reader = readerOf(value)
+  if (reader !== undefined) return reader.rows(value)
+  const toArray = (value as { readonly toArray?: unknown }).toArray
+  return typeof toArray === 'function' ? (toArray.call(value) as ReadonlyArray<unknown>) : undefined
+}
+
+const equalMethod = (value: object): ((other: unknown) => boolean) | undefined => {
+  const fn = (value as Readonly<Record<string, unknown>>)[EFFECT_EQUAL]
+  return typeof fn === 'function' ? (fn as (other: unknown) => boolean) : undefined
+}
+
+const byCodePoint = (a: string, b: string): number => {
+  if (a === b) return 0
+  for (let i = 0, j = 0; ;) {
+    const x = a.codePointAt(i)
+    const y = b.codePointAt(j)
+    if (x !== y) return x === undefined ? -1 : y === undefined ? 1 : x < y ? -1 : 1
+    if (x === undefined) return 0
+    i += x > 0xffff ? 2 : 1
+    j += y! > 0xffff ? 2 : 1
+  }
+}
+
+const canonicalRank = (value: unknown): number => {
+  if (value === null) return 0
+  const t = typeof value
+  if (t === 'boolean') return 1
+  if (t === 'number') return 2
+  if (t === 'string') return 3
+  if (isArray(value)) return 4
+  if (t === 'object' && isPlain(value as object)) return 5
+  if (value instanceof Date) return 6
+  return 7
+}
+
+const compareCanonical = (a: unknown, b: unknown): number => {
+  if (a === b) return 0
+  const diff = canonicalRank(a) - canonicalRank(b)
+  if (diff !== 0) return diff
+  if (a === null) return 0
+  if (typeof a === 'boolean') return a ? 1 : -1
+  if (typeof a === 'number') {
+    if (objectIs(a, NaN)) return objectIs(b, NaN) ? 0 : 1
+    if (objectIs(b, NaN)) return -1
+    return a < (b as number) ? -1 : 1
+  }
+  if (typeof a === 'string') return byCodePoint(a, b as string)
+  if (a instanceof Date && b instanceof Date) return compareCanonical(a.getTime(), b.getTime())
+  if (isArray(a) && isArray(b)) {
+    const len = min(a.length, b.length)
+    for (let i = 0; i < len; i++) {
+      const cmp = compareCanonical(a[i], b[i])
+      if (cmp !== 0) return cmp
+    }
+    return Math.sign(a.length - b.length)
+  }
+  if (typeof a === 'object' && typeof b === 'object' && isPlain(a!) && isPlain(b!)) {
+    const ka = ownNames(a!).sort(byCodePoint)
+    const kb = ownNames(b!).sort(byCodePoint)
+    const len = min(ka.length, kb.length)
+    for (let i = 0; i < len; i++) {
+      const kCmp = byCodePoint(ka[i]!, kb[i]!)
+      if (kCmp !== 0) return kCmp
+      const vCmp = compareCanonical(
+        (a as Record<string, unknown>)[ka[i]!],
+        (b as Record<string, unknown>)[kb[i]!],
+      )
+      if (vCmp !== 0) return vCmp
+    }
+    return Math.sign(ka.length - kb.length)
+  }
+  return 0
+}
+
+const normalizeCanonical = (value: unknown, seen: Marks): unknown => {
+  if (typeof value === 'string') return wellFormed(value)
+  if (value === 0) return 0
+  if (value === null || typeof value !== 'object' || seen.has(value)) return value
+  if (isSetObject(value)) return canonicalSet(value, seen)
+  const rows = tableRows(value)
+  if (rows !== undefined) {
+    seen.add(value)
+    const out = rows.map(row => normalizeCanonical(row, seen))
+    seen.delete(value)
+    return out
+  }
+  if (isArray(value)) {
+    seen.add(value)
+    const out = value.map(item => normalizeCanonical(item, seen))
+    seen.delete(value)
+    return out
+  }
+  if (!isPlain(value)) return value
+  seen.add(value)
+  const out: Record<string, unknown> = {}
+  const keys = ownNames(value)
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i]!
+    out[k] = normalizeCanonical((value as Record<string, unknown>)[k], seen)
+  }
+  seen.delete(value)
+  return out
+}
+
+const canonicalSet = (set: object, seen: Marks = marks()): ReadonlyArray<unknown> => {
+  seen.add(set)
+  const raw = setItems(set)
+  const items: Array<unknown> = []
+  for (let i = 0; i < raw.length; i++) items.push(normalizeCanonical(raw[i], seen))
+  seen.delete(set)
+  if (items.length <= 1) return items
+  items.sort(compareCanonical)
+  const out: Array<unknown> = [items[0]!]
+  for (let i = 1; i < items.length; i++) {
+    const item = items[i]!
+    let duplicate = false
+    for (let j = out.length - 1; j >= 0 && compareCanonical(item, out[j]) === 0; j--) {
+      if (same(item, out[j])) {
+        duplicate = true
+        break
+      }
+    }
+    if (!duplicate) out.push(item)
+  }
+  return out
+}
+
+/** Whether `value` holds text with a NUL, at any depth of arrays, sets, keyed tables, and plain records. */
 export const holdsNul = (value: unknown, seen: Marks = marks()): boolean => {
   if (typeof value === 'string') return hasNul(value)
   if (value === null || typeof value !== 'object' || seen.has(value)) return false
   seen.add(value)
+  const items = isSetObject(value) ? setItems(value) : tableRows(value)
+  if (items !== undefined) {
+    for (let index = 0; index < items.length; index++) if (holdsNul(items[index], seen)) return true
+    return false
+  }
   if (isArray(value)) {
     for (let index = 0; index < value.length; index++) if (holdsNul(value[index], seen)) return true
     return false
@@ -214,6 +361,14 @@ export const equalityRefusal = (
   if (typeof value === 'number') return objectIs(value, NaN) ? unordered(at) : undefined
   if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
   seen.add(value)
+  const items = isSetObject(value) ? setItems(value) : tableRows(value)
+  if (items !== undefined) {
+    for (let index = 0; index < items.length; index++) {
+      const refused = equalityRefusal(at, items[index], seen)
+      if (refused !== undefined) return refused
+    }
+    return undefined
+  }
   if (isArray(value)) {
     for (let index = 0; index < value.length; index++) {
       const refused = equalityRefusal(at, value[index], seen)
@@ -256,27 +411,36 @@ export const screenEquality = (at: string, values: ReadonlyArray<unknown>): void
   }
 }
 
-/** Two values as equality compares them: text by character, zero by value, records and arrays by their parts. */
+/** Two values as equality compares them: text by character, zero by value, sets/tables/records/arrays and Effect `Equal` values structurally. */
 export const same = (left: unknown, right: unknown): boolean => {
-  if (typeof left === 'string' && typeof right === 'string')
-    return left === right || wellFormed(left) === wellFormed(right)
-  if (objectIs(left, right) || (left === 0 && right === 0)) return true
-  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null)
-    return false
-  if (isArray(left)) {
-    if (!isArray(right) || left.length !== right.length) return false
-    for (let index = 0; index < left.length; index++)
-      if (!same(left[index], right[index])) return false
+  const a = isSet(left) ? canonicalSet(left) : (tableRows(left) ?? left)
+  const b = isSet(right) ? canonicalSet(right) : (tableRows(right) ?? right)
+  if (typeof a === 'string' && typeof b === 'string')
+    return a === b || wellFormed(a) === wellFormed(b)
+  if (objectIs(a, b) || (a === 0 && b === 0)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (isArray(a)) {
+    if (!isArray(b) || a.length !== b.length) return false
+    for (let index = 0; index < a.length; index++) if (!same(a[index], b[index])) return false
     return true
   }
-  if (isArray(right) || !isPlain(left) || !isPlain(right)) return false
-  const keys = ownNames(left)
-  if (keys.length !== ownNames(right).length) return false
+  if (isArray(b)) return false
+  if (a instanceof Date || b instanceof Date)
+    return a instanceof Date && b instanceof Date && objectIs(a.getTime(), b.getTime())
+  if (a instanceof RegExp || b instanceof RegExp)
+    return a instanceof RegExp && b instanceof RegExp && a.toString() === b.toString()
+  const leftEq = equalMethod(a)
+  const rightEq = equalMethod(b)
+  if (leftEq !== undefined || rightEq !== undefined)
+    return leftEq !== undefined && rightEq !== undefined && Boolean(leftEq.call(a, b))
+  if (!isPlain(a) || !isPlain(b)) return false
+  const keys = ownNames(a)
+  if (keys.length !== ownNames(b).length) return false
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
     if (
-      !hasOwn(right, key) ||
-      !same((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key])
+      !hasOwn(b, key) ||
+      !same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])
     )
       return false
   }
@@ -292,14 +456,21 @@ export const all = (list: ReadonlyArray<unknown>, test: (element: unknown) => bo
 // Reading ---------------------------------------------------------------
 
 /** The value of `from` at `key`, or null where it holds none: one segment of a read. */
-export const at = (from: unknown, key: string): unknown =>
-  from !== null && typeof from === 'object' && hasOwn(from, key)
-    ? (from as Record<string, unknown>)[key]
-    : null
+export const at = (from: unknown, key: string): unknown => {
+  if (from === null || typeof from !== 'object') return null
+  if (isTable(from)) {
+    if (!matches(ARRAY_INDEX, key)) return null
+    const rows = tableRows(from)
+    if (rows === undefined) return null
+    const index = +key
+    return index < rows.length && rows[index] !== undefined ? rows[index] : null
+  }
+  return hasOwn(from, key) ? (from as Record<string, unknown>)[key] : null
+}
 
-/** A read's value as evaluation gives it: absent is null, and -0 is 0. */
+/** A read's value as evaluation gives it: absent is null, -0 is 0, and a Set is its canonical sorted array. */
 export const read = (value: unknown): unknown =>
-  value === undefined ? null : value === 0 ? 0 : value
+  value === undefined ? null : value === 0 ? 0 : isSet(value) ? canonicalSet(value) : value
 
 // Choosing --------------------------------------------------------------
 

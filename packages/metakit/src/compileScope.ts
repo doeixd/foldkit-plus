@@ -97,6 +97,9 @@ const helper = (unit: Unit, key: string, make: () => J.Js): J.Js => {
 export const isOptHelper = (unit: Unit): J.Js =>
   helper(unit, 'isOpt', () => {
     const v = J.name('v')
+    const hasOwn = (prop: string): J.Js =>
+      J.invoke(J.member(J.name('Object'), 'hasOwn'), [v, J.value(prop)])
+    const keyCount = J.member(J.invoke(J.member(J.name('Object'), 'keys'), [v]), 'length')
     return J.arrow(
       ['v'],
       [
@@ -112,12 +115,20 @@ export const isOptHelper = (unit: Unit): J.Js =>
               '&&',
               J.not(J.invoke(J.member(J.name('Array'), 'isArray'), [v])),
               J.binary(
-                '||',
-                J.binary('===', J.member(v, '_tag'), J.value('None')),
+                '&&',
+                hasOwn('_tag'),
                 J.binary(
-                  '&&',
-                  J.binary('===', J.member(v, '_tag'), J.value('Some')),
-                  J.binary('in', J.value('value'), v),
+                  '||',
+                  J.binary(
+                    '&&',
+                    J.binary('===', J.member(v, '_tag'), J.value('None')),
+                    J.binary('===', keyCount, J.value(1)),
+                  ),
+                  J.binary(
+                    '&&',
+                    J.binary('===', J.member(v, '_tag'), J.value('Some')),
+                    J.binary('&&', hasOwn('value'), J.binary('===', keyCount, J.value(2))),
+                  ),
                 ),
               ),
             ),

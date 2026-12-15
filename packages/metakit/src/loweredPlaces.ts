@@ -23,6 +23,7 @@ import {
   map,
   matches,
   ownKeys,
+  ownNames,
   put as putAt,
   same,
 } from './platform.js'
@@ -31,17 +32,31 @@ import type { PortableCheck } from './valueCheck.js'
 
 /**
  * A page's plain `Option` (`{ _tag: 'None' }` or `{ _tag: 'Some', value }`)
- * as what it holds: the value of a some, null for a none; undefined for any
- * other value. Read by own data properties, so no getter runs; a value a
- * check names an `Option` is read so only where the check declares one.
+ * as a discriminated result: `{ some: false }` for a none, `{ some: true, held }`
+ * for a some, or undefined for any other value (including objects with extra
+ * own enumerable keys). Read by own data properties, so no getter runs; a value
+ * a check names an `Option` is read so only where the check declares one.
  */
-export const plainOption = (value: unknown): { readonly held: unknown } | undefined => {
-  if (typeof value !== 'object' || value === null || isArray(value)) return undefined
+export const plainOption = (
+  value: unknown,
+): { readonly some: false } | { readonly some: true; readonly held: unknown } | undefined => {
+  if (typeof value !== 'object' || value === null || isArray(value) || isTable(value))
+    return undefined
+  if (!hasOwn(value, '_tag')) return undefined
   const tag: unknown = priorAt(value, '_tag')
+  const keys = ownNames(value)
   // tag-check: open, a page's plain Option comes off the wire, its tag text compared with the two its encoding writes
-  if (tag === 'None') return { held: null }
+  if (tag === 'None') return keys.length === 1 && keys[0] === '_tag' ? { some: false } : undefined
   // tag-check: open, the same wire text
-  return tag === 'Some' && hasOwn(value, 'value') ? { held: priorAt(value, 'value') } : undefined
+  if (
+    tag === 'Some' &&
+    hasOwn(value, 'value') &&
+    keys.length === 2 &&
+    ((keys[0] === '_tag' && keys[1] === 'value') || (keys[0] === 'value' && keys[1] === '_tag'))
+  ) {
+    return { some: true, held: priorAt(value, 'value') }
+  }
+  return undefined
 }
 
 /** The Schemas a lowered step keeps: each a check and its place, the root's first. */
@@ -118,7 +133,7 @@ export const ownedAt = (
     const held = each === 0 ? undefined : optionHeld(checks)
     const option = held === undefined ? undefined : plainOption(current)
     if (option !== undefined) {
-      if (option.held === null) return undefined
+      if (!option.some) return undefined
       current = option.held
       checks = held!
     }

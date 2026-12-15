@@ -47,7 +47,18 @@ export type MigrationSuppliedArg<Supplied> = [keyof Supplied] extends [never]
 /** Outcome returned by a compiled migration function. */
 export type MigrationStepOutcome<To> =
   | { readonly ok: true; readonly value: Held<To> }
-  | { readonly ok: false; readonly why: Lowered.Why }
+  | {
+      readonly ok: false
+      readonly why:
+        | Lowered.Why
+        | { readonly _tag: 'State'; readonly at: ReadonlyArray<Lowered.Segment> }
+        | {
+            readonly _tag: 'Unreadable'
+            readonly stage: 'From' | 'Supplied' | 'To'
+            readonly at: ReadonlyArray<Lowered.Segment>
+            readonly kind: string
+          }
+    }
 
 /** A compiled `Migration` as a plain JS function over `Held` values. */
 export type CompiledMigration<From, To, Supplied = never> = (
@@ -156,25 +167,54 @@ const lowerMigrationModule = <From, To, Supplied>(
       },
     })
 
-  const fromStage = emitAdmission('from check', fromPortable, 'Input', J.name('fromGiven'), 'from')
+  const emptyTargets = hoist(unit, 't', J.value([]))
+
+  const fromStage: ReadonlyArray<J.Statement> = Option.match(fromPortable, {
+    onNone: () => refuse(scope('from check'), 'a check that has no plain form'),
+    onSome: check => {
+      const owners = hoist(unit, 'k', J.value([[check, []]]))
+      return [
+        J.constant(
+          'fromChecked',
+          J.invoke(use(unit, 'written'), [
+            owners,
+            J.value(undefined),
+            J.name('fromGiven'),
+            emptyTargets,
+          ]),
+        ),
+        J.when(J.not(J.member(J.name('fromChecked'), 'ok')), [
+          J.constant('fw', J.member(J.name('fromChecked'), 'why')),
+          J.returns(
+            J.record([
+              ['ok', J.value(false)],
+              [
+                'why',
+                J.choose(
+                  J.binary('===', J.member(J.name('fw'), '_tag'), J.value('Unreadable')),
+                  J.record([
+                    ['_tag', J.value('Unreadable')],
+                    ['stage', J.value('From')],
+                    ['at', J.member(J.name('fw'), 'at')],
+                    ['kind', J.member(J.name('fw'), 'kind')],
+                  ]),
+                  J.record([
+                    ['_tag', J.value('State')],
+                    ['at', J.member(J.name('fw'), 'at')],
+                  ]),
+                ),
+              ],
+            ]),
+          ),
+        ]),
+        J.constant('from', J.member(J.name('fromChecked'), 'state')),
+      ]
+    },
+  })
   const suppliedStage: ReadonlyArray<J.Statement> = Option.match(suppliedPortable, {
     onNone: () => [J.constant('sp', J.record([]))],
     onSome: portable =>
-      emitAdmission(
-        'supplied check',
-        portable,
-        'Supplied',
-        J.choose(
-          J.binary(
-            '||',
-            J.binary('===', J.name('suppliedGiven'), J.value(undefined)),
-            J.binary('===', J.name('suppliedGiven'), J.value(null)),
-          ),
-          J.record([]),
-          J.name('suppliedGiven'),
-        ),
-        'sp',
-      ),
+      emitAdmission('supplied check', portable, 'Supplied', J.name('suppliedGiven'), 'sp'),
   })
 
   const whenNode = Front.run(front, m.when.node)
@@ -188,7 +228,13 @@ const lowerMigrationModule = <From, To, Supplied>(
             [
               J.constant('g', lower(scope('guard'), whenNode)),
               J.when(J.binary('!==', J.name('g'), J.value(true)), [
-                J.returns(J.invoke(use(unit, 'unguarded'), [J.name('g')])),
+                J.returns(
+                  J.choose(
+                    J.binary('===', J.name('g'), J.value(null)),
+                    failure(unit, { _tag: 'Guard', answer: null }),
+                    failure(unit, { _tag: 'Guard', answer: false }),
+                  ),
+                ),
               ]),
             ],
             'error',
@@ -239,7 +285,6 @@ const lowerMigrationModule = <From, To, Supplied>(
     onNone: () => refuse(scope('to check'), 'a target Schema check that has no plain form'),
     onSome: check => {
       const owners = hoist(unit, 'k', J.value([[check, []]]))
-      const emptyTargets = hoist(unit, 't', J.value([]))
       return [
         J.constant(
           'checked',
