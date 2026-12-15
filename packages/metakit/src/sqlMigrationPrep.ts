@@ -235,10 +235,6 @@ export const kindCheckSql = (
       return Option.some(
         dialect === 'sqlite' ? [q`((${valueSql}) IS NULL OR instr(${valueSql}, char(0)) = 0)`] : [],
       )
-    case 'ascii':
-    case 'trimmed':
-    case 'wellFormed':
-      return Option.none()
   }
 }
 
