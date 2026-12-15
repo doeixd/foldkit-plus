@@ -6,9 +6,9 @@ export default [
     edits: [
       {
         file: '../src/operationSql.ts',
-        find: 'renderPieceWith(fn(...args.map(rawPiece)), raw => render(raw as A), combine),',
+        find: 'const fragment = fn(...args.map(rawPiece))\n      return parenthesized(\n        fragment,\n        renderPieceWith(fragment, raw => render(raw as A), combine),',
         replace:
-          'Result.flatMap(Result.all(args.map(render)), rendered => renderPieceWith(fn(...rendered.map(rawPiece)), raw => Result.succeed(raw as S), combine)),',
+          'const fragment = fn(...args.map(rawPiece))\n      return parenthesized(\n        fragment,\n        Result.flatMap(Result.all(args.map(render)), rendered => renderPieceWith(fn(...rendered.map(rawPiece)), raw => Result.succeed(raw as S), combine)),',
       },
     ],
     tests,
@@ -29,9 +29,9 @@ export default [
     edits: [
       {
         file: '../src/operationSql.ts',
-        find: 'renderPieceWith(fn(rawPiece(arg)), raw => render(raw as A), combine),',
+        find: 'const fragment = fn(rawPiece(arg))\n      return parenthesized(\n        fragment,\n        renderPieceWith(fragment, raw => render(raw as A), combine),',
         replace:
-          'Result.flatMap(render(arg), rendered => renderPieceWith(fn(rawPiece(rendered)), raw => Result.succeed(raw as S), combine)),',
+          'const fragment = fn(rawPiece(arg))\n      return parenthesized(\n        fragment,\n        Result.flatMap(render(arg), rendered => renderPieceWith(fn(rawPiece(rendered)), raw => Result.succeed(raw as S), combine)),',
       },
     ],
     tests,

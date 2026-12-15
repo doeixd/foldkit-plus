@@ -93,7 +93,7 @@ export default [
     edits: [
       {
         file: '../src/operationSql.ts',
-        find: "Result.map(rendered, inner => combine(['(', inner, ')']))",
+        find: "Result.map(rendered, inner =>\n      combine(['(', inner, containsLineComment(fragment) ? '\\n)' : ')']),\n    )",
         replace: 'rendered',
       },
     ],
