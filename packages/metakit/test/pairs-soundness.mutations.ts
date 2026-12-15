@@ -9,6 +9,23 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    "commutes: any node of the writer's Schema is taken as the other arm's check",
+    '../src/transitionCommutes.ts',
+    '    Option.exists(astAt(checker, at), theirs => mine === theirs),',
+    '    true,',
+  ),
+  {
+    name: "commutes: arms built apart never share a field's check",
+    edits: [
+      {
+        file: '../src/transitionCommutes.ts',
+        find: '    Option.exists(astAt(checker, at), theirs => mine === theirs),',
+        replace: '    false,',
+      },
+    ],
+    tests: ['packages/entity/test/writeTransition.test.ts'],
+  },
+  edit(
     "commutes: a write is not held to the other arm's own state Schema",
     '../src/transitionCommutes.ts',
     '  if (!sameOwners(x, y)) {',
@@ -83,13 +100,13 @@ export default [
   ),
   edit(
     'H3: checksAcross ignores outer Declaration checks on held lists',
-    '../src/transitionCommutes.ts',
+    '../src/transitionCommutesSchema.ts',
     'onSome: list => nonKeyedCheck(ast.checks) || nonKeyedCheck(list.checks),',
     'onSome: list => nonKeyedCheck(list.checks),',
   ),
   edit(
     'H4: unwrapped drops checks attached to Option wrappers',
-    '../src/transitionCommutes.ts',
+    '../src/transitionCommutesSchema.ts',
     '    if ((node.checks ?? []).length > 0) return node\n',
     '',
   ),

@@ -17,7 +17,7 @@ export default [
     edits: [
       {
         file: '../src/footprintApart.ts',
-        find: "return unknownImprecise('facts establish overlap only over their approximation')",
+        find: "return receipt.applied.some(Applied.$is('Fact')) ? decideFalse(node) : meetsFalse",
         replace: 'return meetsFalse',
       },
     ],

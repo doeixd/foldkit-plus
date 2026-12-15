@@ -1,8 +1,7 @@
 /**
  * Kleene $K_3$ judgement (`judgeNode`) and settlement (`settleNode`) over a
- * partial environment and optional static `facts`. Answers as `residualizeNode`
- * does, keeping only a `Leftover` summary of open parts so pages that judge
- * held rows never build residual ASTs unless `facts` is passed.
+ * partial environment and optional `facts`, as `residualizeNode` answers,
+ * keeping a `Leftover` summary of open parts rather than a residual AST.
  */
 import { Data, Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
@@ -182,11 +181,7 @@ const openCall = (
   )
 }
 
-/**
- * A choice left over (`If`, `Match`), with the kind its arms share and
- * whether it cannot be refused, as `cannotRefuse` in `kind.ts` reads the
- * expression partial evaluation leaves.
- */
+/** A choice left over (`If`, `Match`): its arms' kind, and whether it cannot be refused (`cannotRefuse`). */
 const openChoice = (
   on: Leftover,
   arms: ReadonlyArray<unknown>,
@@ -545,8 +540,7 @@ export const judgeNode = (
         if (value === true) return Verdict.True<Node.Refusal>(tracker.evidence)
         const concrete = settleNode(node, partialEnv, foreign, rewritePolicy)
         if (Settled.$is('Known')(concrete)) return knownVerdict(concrete.value)
-        const detail =
-          'facts refute the expression over their approximation without a concrete counterexample'
+        const detail = 'facts refute it over an approximation'
         return Verdict.Unknown(detail, Option.some({ kind: 'unreplayed', detail }))
       },
       Open: ({ verdict }) => verdict,

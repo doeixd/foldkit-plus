@@ -107,13 +107,8 @@ const decideFalse = (node: Node.Node, facts?: FactSources): ApartResult => {
       return { verdict: Verdict.True(Option.some(evidenceFromReceipt(receipt))), receipt }
     }
     if (expr.node.value !== true) return unknownImprecise('non-boolean specialization')
-    if (!receipt.applied.some(Applied.$is('Fact'))) return meetsFalse
-    const concrete = settleNode(node, {}, {})
-    if (Settled.$is('Known')(concrete)) {
-      if (concrete.value === true) return meetsFalse
-      if (concrete.value === false) return concreteTrue
-    }
-    return unknownImprecise('facts establish overlap only over their approximation')
+    // Facts decide over an approximation: they meet only where it settles without them.
+    return receipt.applied.some(Applied.$is('Fact')) ? decideFalse(node) : meetsFalse
   }
   const ob = obligationFrom(receipt.leftAlone)
   return { verdict: Verdict.Unknown(ob.detail, Option.some(ob)), receipt: emptyReceipt }
