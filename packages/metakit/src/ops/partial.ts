@@ -3,7 +3,7 @@
  * (`residualizeNode`, `judgeNode`): a value is known only where the
  * environment holds it whole.
  */
-import { Option, SchemaAST } from 'effect'
+import { Option, Redacted, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { readHeld } from '../nodeText.js'
 import * as Path from '../path.js'
@@ -12,6 +12,7 @@ import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { normalizeRead } from './eval.js'
 import { present } from '../schemaAdmits.js'
+import { classFields, mapOf, redactedInner } from '../wholeCheckForms.js'
 
 const structWhole = (
   value: Readonly<Record<string, unknown>>,
@@ -130,10 +131,58 @@ const listWhole = (rows: ReadonlyArray<unknown>, ast: Option.Option<SchemaAST.AS
  * `Set` is whole only where each of its held values is: data decoded from the
  * wire may hold an element in part.
  */
+const membersOf = (ast: Option.Option<SchemaAST.AST>): ReadonlyArray<SchemaAST.AST> =>
+  Option.match(ast, {
+    onNone: () => [],
+    onSome: a => present(a).map(m => unwrapSuspend(readerAst(m))),
+  })
+
+const isOpenOpaque = (ast: SchemaAST.AST): boolean =>
+  SchemaAST.isUnknown(ast) || SchemaAST.isAny(ast) || SchemaAST.isObjectKeyword(ast)
+
+const redactedInnerAst = (ast: Option.Option<SchemaAST.AST>): Option.Option<SchemaAST.AST> => {
+  const members = membersOf(ast)
+  if (members.some(m => isOpenOpaque(m) || SchemaAST.isSuspend(m))) return Option.none()
+  const inners = members.flatMap(m => Option.toArray(redactedInner(m)))
+  return inners.length === 1 ? Option.some(inners[0]!) : Option.none()
+}
+
+const mapAsts = (
+  ast: Option.Option<SchemaAST.AST>,
+): { readonly key: Option.Option<SchemaAST.AST>; readonly value: Option.Option<SchemaAST.AST> } => {
+  const members = membersOf(ast)
+  if (members.some(m => isOpenOpaque(m) || SchemaAST.isSuspend(m))) {
+    return { key: Option.none(), value: Option.none() }
+  }
+  const forms = members.flatMap(m => Option.toArray(mapOf(m)))
+  return forms.length === 1
+    ? { key: Option.some(forms[0]!.key), value: Option.some(forms[0]!.value) }
+    : { key: Option.none(), value: Option.none() }
+}
+
+const classInstanceWhole = (value: object, ast: Option.Option<SchemaAST.AST>): boolean => {
+  const members = membersOf(ast)
+  const structs = members.flatMap(m => {
+    const fields = Option.map(classFields(m), unwrapSuspend)
+    return Option.isSome(fields) && SchemaAST.isObjects(fields.value) ? [fields.value] : []
+  })
+  if (structs.length > 0) {
+    if (members.some(m => Option.isNone(classFields(m)) && isOpaqueMember(m))) return false
+    const record = value as Readonly<Record<string, unknown>>
+    if (!relatedWhole(record)) return false
+    if (structs.length === 1) return structWhole(record, structs[0]!)
+    return Option.exists(narrowsToVariant(record, structs), struct => structWhole(record, struct))
+  }
+  if (ArrayBuffer.isView(value)) return true
+  const record = value as Readonly<Record<string, unknown>>
+  return Object.keys(record).every(key => isWhole(record[key], Option.none()))
+}
+
 const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>): boolean => {
   if (value === null || typeof value !== 'object') return true
   const unwrapped = Path.readable(value)
   if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast)
+  if (Redacted.isRedacted(value)) return isWhole(Redacted.value(value), redactedInnerAst(ast))
   if (Array.isArray(value)) return listWhole(value, ast)
   if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast)
   if (value instanceof Set) {
@@ -143,7 +192,14 @@ const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>): boolean => 
     }
     return true
   }
-  if (!isPlainObject(value)) return true
+  if (value instanceof Map) {
+    const { key: keyAst, value: valueAst } = mapAsts(ast)
+    for (const [k, v] of value) {
+      if (!isWhole(k, keyAst) || !isWhole(v, valueAst)) return false
+    }
+    return true
+  }
+  if (!isPlainObject(value)) return classInstanceWhole(value, ast)
   if (!relatedWhole(value)) return false
   if (Option.isNone(ast)) return false
   const members = present(ast.value).map(readerAst)

@@ -124,9 +124,9 @@ export default [
     edits: [
       {
         file: fold,
-        find: '              if (matchCount === 1) {\n                matched = element\n              } else {',
+        find: '              if (matchCount === 1) {\n                matched = element\n              } else {\n                return duplicateKeyRefusal(element, keyField)',
         replace:
-          '              if (matchCount >= 1) {\n                matched = element\n              } else {',
+          '              if (matchCount >= 1) {\n                matched = element\n              } else {\n                return duplicateKeyRefusal(element, keyField)',
       },
     ],
     tests,

@@ -104,7 +104,12 @@ export const applyForeign = (
   const refused = args.find(Node.isRefusal)
   if (refused !== undefined) return refused
   const name = Node.foreignName(op)
-  const implementation = Object.hasOwn(implementations, name) ? implementations[name] : undefined
+  const implementation =
+    implementations != null &&
+    typeof implementations === 'object' &&
+    Object.hasOwn(implementations, name)
+      ? implementations[name]
+      : undefined
   if (implementation === undefined) return Node.unsupported(op)
   const mismatch =
     implementation.mismatch !== undefined

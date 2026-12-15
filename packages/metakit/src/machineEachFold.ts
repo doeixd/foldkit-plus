@@ -21,7 +21,7 @@ import * as Node from './node.js'
 import { ownFold } from './nodeTree.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { makeOp } from './ops/rec.js'
-import { isHeldList, readAt } from './pathStore.js'
+import { isHeldList, readAt, type HeldList } from './pathStore.js'
 import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type { HeldWrite } from './passes/held.js'
 import type * as Transition from './transitionShape.js'
@@ -105,8 +105,26 @@ const withEach = (
     ? { ...(env as Record<PropertyKey, unknown>), [binder.slot]: element }
     : { [binder.slot]: element }
 
+const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
+  if (env === null || typeof env !== 'object' || !Object.hasOwn(env, binder.slot)) return env
+  const { [binder.slot]: _, ...rest } = env as Record<PropertyKey, unknown>
+  return rest
+}
+
 const listElements = (source: unknown): ReadonlyArray<unknown> | undefined =>
   isHeldList(source) ? source.toArray() : Array.isArray(source) ? source : undefined
+
+const duplicateKeyRefusal = (element: unknown, keyField: string): Node.Refusal => {
+  const dupKey =
+    element !== null && typeof element === 'object' && Object.hasOwn(element, keyField)
+      ? (element as Readonly<Record<string, unknown>>)[keyField]
+      : undefined
+  return new Node.Refusal({
+    reason: 'duplicate-key',
+    at: 'keyed',
+    detail: `two rows hold the key ${typeof dupKey === 'string' ? JSON.stringify(dupKey) : String(dupKey)} on field "${keyField}"`,
+  })
+}
 
 /** Guard fold for `Machine.each`: see module documentation. */
 export const eachGuardFold = (keyField: string): Node.Fold =>
@@ -154,17 +172,7 @@ export const eachGuardFold = (keyField: string): Node.Fold =>
               if (matchCount === 1) {
                 matched = element
               } else {
-                const dupKey =
-                  element !== null &&
-                  typeof element === 'object' &&
-                  Object.hasOwn(element, keyField)
-                    ? (element as Readonly<Record<string, unknown>>)[keyField]
-                    : undefined
-                return new Node.Refusal({
-                  reason: 'duplicate-key',
-                  at: 'keyed',
-                  detail: `two rows hold the key ${typeof dupKey === 'string' ? JSON.stringify(dupKey) : String(dupKey)} on field "${keyField}"`,
-                })
+                return duplicateKeyRefusal(element, keyField)
               }
             }
           }
@@ -172,7 +180,96 @@ export const eachGuardFold = (keyField: string): Node.Fold =>
           if (matchCount === 0) return false
           return run(where.then, withEach(env, matched, rows.binder))
         },
-        judge: anyFold.judge,
+        judge: <T>(
+          rows: Node.Rows,
+          partialEnv: unknown,
+          reader: Node.RowsReader<T>,
+          lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
+          foreign?: Node.ForeignImplementations,
+        ): T => {
+          const where = Option.getOrUndefined(rows.where)
+          if (where === undefined || !Node.$is('If')(where)) {
+            return anyFold.judge(rows, partialEnv, reader, lookup, foreign)
+          }
+          const sourceNode = Node.rowsSource(rows.over)
+          const source = reader.judge(sourceNode, partialEnv)
+          const outer = withoutEach(partialEnv, rows.binder)
+          const sourceValue = reader.known(source)
+          const kept = (): T => reader.kept(rows, source, outer)
+          const heldList: HeldList | undefined = Option.isSome(sourceValue)
+            ? isHeldList(sourceValue.value)
+              ? sourceValue.value
+              : undefined
+            : Node.$is('Path')(sourceNode) &&
+                sourceNode.bound === undefined &&
+                sourceNode.set === undefined
+              ? Option.getOrUndefined(
+                  Option.filter(
+                    lookup(sourceNode.segments),
+                    (value): value is HeldList => isHeldList(value) && !value.whole,
+                  ),
+                )
+              : undefined
+          if (heldList !== undefined) {
+            const pin = heldList.pinOf(rows)
+            if (Option.isSome(pin) && pin.value.field === heldList.keyField && !pin.value.negated) {
+              const pinVal = reader.known(reader.judge(pin.value.value, outer))
+              if (Option.isSome(pinVal)) {
+                const key = heldList.keyOf(pinVal.value)
+                if (Option.isSome(key)) {
+                  const found = heldList.get(key.value)
+                  if (Option.isNone(found)) return heldList.whole ? reader.value(false) : kept()
+                  const judged = reader.judge(where.then, withEach(outer, found.value, rows.binder))
+                  const known = reader.known(judged)
+                  return Option.isSome(known) ? reader.value(known.value) : kept()
+                }
+              }
+            }
+          }
+          if (Option.isNone(sourceValue)) return kept()
+          const rawSource = sourceValue.value
+          if (rawSource === null || rawSource === undefined) return reader.value(null)
+          if (Node.isRefusal(rawSource)) return reader.value(rawSource)
+          const elements = listElements(rawSource)
+          if (elements === undefined) {
+            return reader.value(Node.illTyped('rows.any', 'a list', rawSource))
+          }
+          for (let index = 0; index < elements.length; index++) {
+            if (!Object.hasOwn(elements, index)) return kept()
+          }
+          let matched: unknown
+          let matchCount = 0
+          let matchRefusal: Node.Refusal | undefined
+          let hasUnknownCond = false
+          for (const element of elements) {
+            const hitKnown = reader.known(
+              reader.judge(where.cond, withEach(outer, element, rows.binder)),
+            )
+            if (Option.isNone(hitKnown)) {
+              hasUnknownCond = true
+              continue
+            }
+            const hit = hitKnown.value
+            if (Node.isRefusal(hit)) {
+              matchRefusal ??= hit
+              continue
+            }
+            if (hit === true) {
+              matchCount++
+              if (matchCount === 1) {
+                matched = element
+              } else {
+                return reader.value(duplicateKeyRefusal(element, keyField))
+              }
+            }
+          }
+          if (hasUnknownCond) return kept()
+          if (matchRefusal !== undefined) return reader.value(matchRefusal)
+          if (matchCount === 0) return reader.value(false)
+          const judged = reader.judge(where.then, withEach(outer, matched, rows.binder))
+          const known = reader.known(judged)
+          return Option.isSome(known) ? reader.value(known.value) : kept()
+        },
       },
       { [EACH_GUARD_KEY]: keyField },
     ),

@@ -10,8 +10,8 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'Transition.can drops the rewrite policy',
-    'judgeNode(transition.when.node, partial, options?.foreign, options?.rewritePolicy)',
-    'judgeNode(transition.when.node, partial, options?.foreign)',
+    'judgeNode(transition.when.node, partial, foreign.value, options?.rewritePolicy)',
+    'judgeNode(transition.when.node, partial, foreign.value)',
   ),
   edit(
     'Machine.intent drops reader options',

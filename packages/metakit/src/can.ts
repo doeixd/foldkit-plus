@@ -5,13 +5,39 @@
  * evaluation a transition has, so it lives here: a page that runs
  * transitions and reads their footprints carries none.
  */
+import { Option } from 'effect'
 import type * as Expr from './expr.js'
 import type { InputOf, Machine, SuppliedOf } from './machine.js'
 import { inputMessageOf } from './machineMessages.js'
-import type { Node, Refusal } from './node.js'
+import { type ClientTransitions, isClientArm, isInternalArm } from './machineTypes.js'
+import type { ForeignImplementations, Node, Refusal } from './node.js'
 import { judgeNode } from './ops/judge.js'
+import { descriptorOf, hasOwn } from './platform.js'
 import type { Transition, TransitionEnv } from './transition.js'
 import * as Verdict from './verdict.js'
+
+/**
+ * Read `options.foreign` once by its own data property, never running a getter
+ * or accepting `null` / non-object tables; none where unreadable or invalid.
+ */
+const foreignOf = (
+  options: Expr.ReaderOptions | undefined,
+): Option.Option<ForeignImplementations | undefined> => {
+  if (options === null || typeof options !== 'object') return Option.some(undefined)
+  let descriptor: PropertyDescriptor | undefined
+  try {
+    descriptor = descriptorOf(options, 'foreign')
+  } catch {
+    return Option.none()
+  }
+  if (descriptor === undefined) return Option.some(undefined)
+  if (!hasOwn(descriptor, 'value')) return Option.none()
+  const value = descriptor.value
+  if (value === undefined) return Option.some(undefined)
+  return value !== null && typeof value === 'object'
+    ? Option.some(value as ForeignImplementations)
+    : Option.none()
+}
 
 /**
  * Partially evaluate `transition.when` against a partial `{ state, input,
@@ -23,8 +49,16 @@ export const can = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   partial: NoInfer<Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>>,
   options?: Expr.ReaderOptions,
-): Verdict.Verdict<Refusal> =>
-  judgeNode(transition.when.node, partial, options?.foreign, options?.rewritePolicy)
+): Verdict.Verdict<Refusal> => {
+  const foreign = foreignOf(options)
+  if (Option.isNone(foreign)) {
+    return Verdict.Unknown(
+      'unreadable foreign implementations',
+      Option.some({ kind: 'unsupported', detail: 'options.foreign' }),
+    )
+  }
+  return judgeNode(transition.when.node, partial, foreign.value, options?.rewritePolicy)
+}
 
 type PartialDispatch<State, Arm> = {
   readonly state?: Expr.PartialEnv<State>
@@ -65,11 +99,18 @@ export const intent = <
     readonly _tag: 'Transition'
     readonly name: string
     readonly when: { readonly node: Node }
+    readonly internal?: never
+    readonly answerStates?: never
   },
 >(
   arm: Arm,
   options?: Expr.ReaderOptions,
 ): Intent<StateOf<Arm>, Arm['name'], Arm> => {
+  if (!isClientArm(arm)) {
+    throw new Error(
+      `Machine.intent: transition "${arm.name}" is ${isInternalArm(arm) ? 'an internal arm' : 'an answer arm'}, not a client intent`,
+    )
+  }
   // cast: Arm is a structural subset of Transition (name, when, and the fields can reads), so the checker finds no overlap.
   const transition = arm as unknown as Transition<StateOf<Arm>, unknown, unknown, unknown>
   // Built on the first message, so an arm loaded from a bundle (no input Schema) still answers `can`.
@@ -85,23 +126,26 @@ export const intent = <
 }
 
 /**
- * Every tag of `machine`, as `available`, `disabled`, or `pending` (its guard is undecided),
- * using `options` for custom operation implementations and the rewrite policy.
+ * Every client-callable tag of `machine`, as `available`, `disabled`, or
+ * `pending` (its guard is undecided), using `options` for custom operation
+ * implementations and the rewrite policy. Excludes internal and answer arms.
  */
 export const affordances = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   state: NoInfer<Expr.PartialEnv<State>>,
   options?: Expr.ReaderOptions,
 ): {
-  readonly available: ReadonlyArray<keyof Transitions & string>
-  readonly disabled: ReadonlyArray<keyof Transitions & string>
-  readonly pending: ReadonlyArray<keyof Transitions & string>
+  readonly available: ReadonlyArray<keyof ClientTransitions<Transitions> & string>
+  readonly disabled: ReadonlyArray<keyof ClientTransitions<Transitions> & string>
+  readonly pending: ReadonlyArray<keyof ClientTransitions<Transitions> & string>
 } => {
-  const available: Array<keyof Transitions & string> = []
-  const disabled: Array<keyof Transitions & string> = []
-  const pending: Array<keyof Transitions & string> = []
-  for (const tag of Object.keys(machine.transitions) as Array<keyof Transitions & string>) {
+  type ClientTag = keyof ClientTransitions<Transitions> & string
+  const available: Array<ClientTag> = []
+  const disabled: Array<ClientTag> = []
+  const pending: Array<ClientTag> = []
+  for (const tag of Object.keys(machine.transitions) as Array<ClientTag>) {
     const transition = machine.transitions[tag] as Transition<State, unknown, unknown, unknown>
+    if (!isClientArm(transition)) continue
     Verdict.match(can(transition, { state }, options), {
       True: () => available.push(tag),
       False: () => disabled.push(tag),
