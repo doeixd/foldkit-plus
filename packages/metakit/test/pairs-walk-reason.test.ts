@@ -25,11 +25,13 @@ const merge = defineOp('quota.merge', {
   commutative: true,
   associative: true,
   idempotent: true,
+  total: true,
 })
 const otherOp = defineOp('quota.floor', {
   commutative: true,
   associative: true,
   idempotent: true,
+  total: true,
 })
 
 const honest = Operation.implementations(
@@ -50,6 +52,7 @@ const evidenceForHonest = Option.getOrThrow(
     commutative: [[2, 1]],
     associative: [[[1, 2], 3]],
     idempotent: [[2, 2]],
+    total: [[1, 2]],
   }).evidence,
 )
 const evidenceForOtherOp = Option.getOrThrow(
@@ -57,6 +60,7 @@ const evidenceForOtherOp = Option.getOrThrow(
     commutative: [[2, 1]],
     associative: [[[1, 2], 3]],
     idempotent: [[2, 2]],
+    total: [[1, 2]],
   }).evidence,
 )
 const evidenceOnlyAssociative = Option.getOrThrow(
@@ -131,6 +135,7 @@ describe('Pairs.commutes walk reasons for foreign operation claims', () => {
       commutative: true,
       associative: true,
       idempotent: true,
+      total: true,
     })
     const twinAbsorb = T.make({
       state,

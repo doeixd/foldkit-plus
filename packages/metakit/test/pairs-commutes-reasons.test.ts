@@ -19,7 +19,7 @@ const define = (
 ) =>
   Operation.define({ id, version: 1, args: [Schema.Int, Schema.Int], returns: Schema.Int, claims })
 
-const lawful = define('reasons.max', { commutative: true, associative: true })
+const lawful = define('reasons.max', { commutative: true, associative: true, total: true })
 const lawfulTable = Operation.implementations(
   'max',
   Operation.implement(lawful, (a, b) => Math.max(a, b)),
@@ -28,6 +28,7 @@ const evidence = Option.getOrThrow(
   attestClaims(lawful.descriptor, lawfulTable, {
     commutative: [[2, 1]],
     associative: [[[1, 2], 3]],
+    total: [[1, 2]],
   }).evidence,
 )
 
@@ -49,7 +50,7 @@ describe('the reason a pair owes a walk, by the claim of its operation', () => {
   const verified = Expr.RewritePolicy.verified([evidence])
 
   it('names the two operations when they differ', () => {
-    const other = define('reasons.min', { commutative: true, associative: true })
+    const other = define('reasons.min', { commutative: true, associative: true, total: true })
     const reason = reasonOf(one, combining(other))
     expect(reason).toContain('reasons.max@1')
     expect(reason).toContain('reasons.min@1')
@@ -57,8 +58,9 @@ describe('the reason a pair owes a walk, by the claim of its operation', () => {
   })
 
   it.each([
-    ['commutative', { associative: true }],
-    ['associative', { commutative: true }],
+    ['commutative', { associative: true, total: true }],
+    ['associative', { commutative: true, total: true }],
+    ['total', { commutative: true, associative: true }],
   ] as const)('names an operation that does not declare "%s"', (claim, claims) => {
     const op = define('reasons.partial', claims)
     const reason = reasonOf(combining(op), combining(op, 2), {
@@ -73,6 +75,7 @@ describe('the reason a pair owes a walk, by the claim of its operation', () => {
     const op = define('reasons.refusing', {
       commutative: true,
       associative: { unlessRefused: true },
+      total: true,
     })
     const reason = reasonOf(combining(op), combining(op, 2), {
       rewritePolicy: Expr.RewritePolicy.trusted,
@@ -102,7 +105,7 @@ describe('the reason a pair owes a walk, by the claim of its operation', () => {
   })
 
   it('says the evidence belongs to another definition when only a twin was attested', () => {
-    const twin = define('reasons.max', { commutative: true, associative: true })
+    const twin = define('reasons.max', { commutative: true, associative: true, total: true })
     const reason = reasonOf(combining(twin), combining(twin, 2), {
       rewritePolicy: verified,
       foreign: lawfulTable,

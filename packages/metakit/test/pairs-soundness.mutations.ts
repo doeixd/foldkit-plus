@@ -57,4 +57,46 @@ export default [
     'assumptions: { ...subject.assumptions, evaluation: EVALUATION_VERSION },',
     'assumptions: subject.assumptions,',
   ),
+  edit(
+    'H1: omit non-overlapping pairs even when commutes is Unknown',
+    pairs,
+    'if (!overlapping.has(name) && Verdict.isTrue(verdict)) return []',
+    'if (!overlapping.has(name)) return []',
+  ),
+  edit(
+    'H2: same-operation drops the total claim requirement',
+    writes,
+    "return opA === opB && claimed(opA, ['commutative', 'associative', 'total'], options)",
+    "return opA === opB && claimed(opA, ['commutative', 'associative'], options)",
+  ),
+  edit(
+    'H3: checksAcross ignores outer Declaration checks on held lists',
+    '../src/transitionCommutes.ts',
+    'onSome: list => nonKeyedCheck(ast.checks) || nonKeyedCheck(list.checks),',
+    'onSome: list => nonKeyedCheck(list.checks),',
+  ),
+  edit(
+    'H4: unwrapped drops checks attached to Option wrappers',
+    '../src/transitionCommutes.ts',
+    '    if ((node.checks ?? []).length > 0) return node\n',
+    '',
+  ),
+  edit(
+    'H5a: checkedAcross gates strictly nested refusable writes on checkedWithin',
+    '../src/transitionCommutes.ts',
+    'if (refusable && (deep.at.length > shallow.at.length || checkedWithin(raw))) {',
+    'if (refusable && checkedWithin(raw)) {',
+  ),
+  edit(
+    'H5b: fieldWriteSteady ignores Sets.of fields',
+    writes,
+    'if (Option.isNone(compiled) || !containsKeyedOrSet(compiled.value.plan)) return true',
+    "if (Option.isNone(compiled) || !containsKeyedOrSet(compiled.value.plan) || HoldPlan.$is('Set')(compiled.value.plan)) return true",
+  ),
+  edit(
+    'L1: same-operation compares foreignName instead of descriptor identity',
+    writes,
+    "return opA === opB && claimed(opA, ['commutative', 'associative', 'total'], options)",
+    "return Node.foreignName(opA) === Node.foreignName(opB) && claimed(opA, ['commutative', 'associative', 'total'], options)",
+  ),
 ]

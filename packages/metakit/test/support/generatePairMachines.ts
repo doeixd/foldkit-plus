@@ -28,7 +28,7 @@ const flagsOr = Operation.define({
   args: [Flags, Flags],
   returns: Flags,
   nulls: 'strict',
-  claims: { commutative: true, associative: true, idempotent: true },
+  claims: { commutative: true, associative: true, idempotent: true, total: true },
 })
 const flagsXor = Operation.define({
   id: 'pairs.xor',
@@ -36,7 +36,7 @@ const flagsXor = Operation.define({
   args: [Flags, Flags],
   returns: Flags,
   nulls: 'strict',
-  claims: { commutative: true, associative: true },
+  claims: { commutative: true, associative: true, total: true },
 })
 const flagsMax = Operation.define({
   id: 'pairs.max',
@@ -44,7 +44,7 @@ const flagsMax = Operation.define({
   args: [Flags, Flags],
   returns: Flags,
   nulls: 'strict',
-  claims: { commutative: true, associative: true, idempotent: true },
+  claims: { commutative: true, associative: true, idempotent: true, total: true },
 })
 const flagsAndNot = Operation.define({
   id: 'pairs.andNot',
@@ -60,7 +60,7 @@ const flagsLying = Operation.define({
   args: [Flags, Flags],
   returns: Flags,
   nulls: 'strict',
-  claims: { commutative: true, associative: true, idempotent: true },
+  claims: { commutative: true, associative: true, idempotent: true, total: true },
 })
 
 const foreign = Operation.implementations(

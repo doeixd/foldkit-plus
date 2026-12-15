@@ -138,10 +138,11 @@ interface Place {
   readonly passes: (ast: SchemaAST.AST) => boolean
 }
 
-/** Whether two Schemas are one, `Option`s (which check nothing of their own) looked through. */
+/** Whether two Schemas are one, unchecked `Option`s looked through. */
 const sameSchema = (a: SchemaAST.AST, b: SchemaAST.AST): boolean => {
   const [x, y] = [SchemaAST.toType(a), SchemaAST.toType(b)]
   if (x === y) return true
+  if ((x.checks ?? []).length > 0 || (y.checks ?? []).length > 0) return false
   const [innerX, innerY] = [Path.optionInner(x), Path.optionInner(y)]
   return Option.isSome(innerX) && Option.isSome(innerY) && sameSchema(innerX.value, innerY.value)
 }
@@ -239,10 +240,11 @@ const meetingPrefix = (
   return prefix
 }
 
-/** `ast`'s type side past suspensions and `Option`s, which check nothing of their own. */
+/** `ast`'s type side past unchecked suspensions and `Option`s. */
 const unwrapped = (ast: SchemaAST.AST): SchemaAST.AST => {
   let node = SchemaAST.toType(ast)
   for (;;) {
+    if ((node.checks ?? []).length > 0) return node
     if (SchemaAST.isSuspend(node)) {
       node = SchemaAST.toType(node.thunk())
       continue
@@ -260,6 +262,9 @@ const heldListOf = (ast: SchemaAST.Declaration): Option.Option<SchemaAST.Arrays>
     () => Option.map(Path.setListOf(ast), ({ list }) => list),
   )
 
+const nonKeyedCheck = (checks: SchemaAST.AST['checks']): boolean =>
+  (checks ?? []).some(check => !Path.isKeyedCheckId(check.annotations?.representation?.id))
+
 /**
  * Whether a node's own check can read more than one place under it: its own
  * filters (other than a number's kind, which an integer `add` keeps), a
@@ -271,10 +276,7 @@ const checksAcross = (ast: SchemaAST.AST): boolean => {
   if (SchemaAST.isDeclaration(ast)) {
     return Option.match(heldListOf(ast), {
       onNone: () => true,
-      onSome: list =>
-        (list.checks ?? []).some(
-          check => !Path.isKeyedCheckId(check.annotations?.representation?.id),
-        ),
+      onSome: list => nonKeyedCheck(ast.checks) || nonKeyedCheck(list.checks),
     })
   }
   return (
@@ -351,7 +353,9 @@ const checkedAcross = (
       if (depth === shallow.at.length) atShallow = raw
       if (nested && depth === path.length) {
         const refusable = !(deep.passes(raw) && shallow.passes(atShallow))
-        if (refusable && checkedWithin(raw)) return Option.some(path)
+        if (refusable && (deep.at.length > shallow.at.length || checkedWithin(raw))) {
+          return Option.some(path)
+        }
         break
       }
       if (checksAcross(node)) return Option.some(path.slice(0, depth))

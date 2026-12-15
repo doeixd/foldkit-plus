@@ -186,8 +186,8 @@ export default [
     edits: [
       {
         file: writes,
-        find: '        Node.foreignName(opA) === Node.foreignName(opB) &&',
-        replace: '        true &&',
+        find: "return opA === opB && claimed(opA, ['commutative', 'associative', 'total'], options)",
+        replace: "return claimed(opA, ['commutative', 'associative', 'total'], options)",
       },
     ],
     tests,

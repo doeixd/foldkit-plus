@@ -27,7 +27,7 @@ import * as Path from './path.js'
 import { isPlainObject } from './plain.js'
 import { writeProperties } from './properties.js'
 import * as Temporal from './temporal.js'
-import type { PairName } from './temporalObligations.js'
+import { pairName, type PairName } from './temporalObligations.js'
 import type * as Transition from './transition.js'
 import { commuteConditions, commutes } from './transitionCommutes.js'
 import { wayOf } from './transitionWay.js'
@@ -66,35 +66,41 @@ const ruleOf = (first: AnyTransition, second: AnyTransition): string => {
 
 /**
  * Every pair of `machine`'s transitions whose footprints overlap (a
- * transition that writes pairs with itself), each with `Pairs.commutes`'
- * answer. A pair on disjoint state is left out: it commutes by construction.
- * An opaque transition is `Unknown` against every pair that overlaps its
- * declared reads and writes. `options` are what `Pairs.commutes` takes:
- * without a rewrite policy no operation's claims decide a pair.
+ * transition that writes pairs with itself), plus any disjoint pair that
+ * `Pairs.commutes` does not decide `True` (such as two writers under a shared
+ * Schema check, or an opaque read). A pair on disjoint state is left out only
+ * when `Pairs.commutes` decides it `True`. `options` are what `Pairs.commutes`
+ * takes: without a rewrite policy no operation's claims decide a pair.
  */
 export const pairs = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
   options?: ReaderOptions,
-): ReadonlyArray<Pair<keyof Transitions & string>> =>
-  Temporal.obligations(machine).map(({ name, over }) => {
-    const [first, second] = over as readonly [
-      keyof Transitions & string,
-      keyof Transitions & string,
-    ]
-    const a = machine.transitions[first] as AnyTransition
-    const b = machine.transitions[second] as AnyTransition
-    const verdict = commutes(a, b, options)
-    return {
-      name,
-      over: [first, second] as const,
-      verdict,
-      why: Verdict.match(verdict, {
-        True: () => ruleOf(a, b),
-        False: () => 'a witness shows it does not',
-        Unknown: ({ reason }) => reason,
-      }),
-    }
-  })
+): ReadonlyArray<Pair<keyof Transitions & string>> => {
+  type Tag = keyof Transitions & string
+  const overlapping = new Set<string>(Temporal.obligations(machine).map(({ name }) => name))
+  const entries = Object.entries(machine.transitions) as ReadonlyArray<
+    readonly [Tag, AnyTransition]
+  >
+  return entries.flatMap(([first, a], at) =>
+    entries.slice(at).flatMap(([second, b]) => {
+      const name = pairName(first, second)
+      const verdict = commutes(a, b, options)
+      if (!overlapping.has(name) && Verdict.isTrue(verdict)) return []
+      return [
+        {
+          name,
+          over: [first, second] as const,
+          verdict,
+          why: Verdict.match(verdict, {
+            True: () => ruleOf(a, b),
+            False: () => 'a witness shows it does not',
+            Unknown: ({ reason }) => reason,
+          }),
+        },
+      ]
+    }),
+  )
+}
 
 /** The pairs `Pairs.commutes` left to a walk, as obligations. */
 export const owed = <State, Transitions extends Readonly<Record<string, unknown>>>(

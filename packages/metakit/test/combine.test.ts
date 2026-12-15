@@ -18,6 +18,7 @@ const flagsOr = Operation.define({
     commutative: true,
     associative: true,
     idempotent: true,
+    total: true,
     identity: { value: 0, side: 'both' },
   },
 })
@@ -31,6 +32,7 @@ const flagsXor = Operation.define({
   claims: {
     commutative: true,
     associative: true,
+    total: true,
     identity: { value: 0, side: 'both' },
     invertible: { inverse: 'self' },
   },
@@ -144,7 +146,7 @@ describe('Transition.combine', () => {
       args: [Count, Count],
       returns: Count,
       nulls: 'strict',
-      claims: { commutative: true, associative: true, idempotent: true },
+      claims: { commutative: true, associative: true, idempotent: true, total: true },
     })
     const lyingImpls = Operation.implementations(
       'lying',

@@ -21,7 +21,7 @@ import type { Transition, WriteEquation } from './transition.js'
 import { Way, wayOf } from './transitionWay.js'
 import { variantReads } from './variantWrite.js'
 import * as Verdict from './verdict.js'
-import { containsKeyed, HoldPlan } from './writeHolds.js'
+import { containsKeyedOrSet, HoldPlan } from './writeHolds.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
 export type AnyTransition = Transition<never, never, unknown, never>
@@ -197,7 +197,7 @@ const elementField = (write: AnyWrite, key: string): Option.Option<SchemaAST.AST
 
 const directKeyedOf = (plan: HoldPlan): Extract<HoldPlan, { readonly _tag: 'Keyed' }> | undefined =>
   HoldPlan.$match(plan, {
-    Keyed: entry => (Option.exists(entry.row, containsKeyed) ? undefined : entry),
+    Keyed: entry => (Option.exists(entry.row, containsKeyedOrSet) ? undefined : entry),
     Option: ({ inner }) => Option.getOrUndefined(Option.map(inner, directKeyedOf)),
     Set: () => undefined,
     Array: () => undefined,
@@ -207,14 +207,14 @@ const directKeyedOf = (plan: HoldPlan): Extract<HoldPlan, { readonly _tag: 'Keye
     Union: () => undefined,
   })
 
-/** Whether writing `body` into row `field` cannot refuse from nested keyed-list key checks. */
+/** Whether writing `body` into row `field` cannot refuse from nested keyed-list or set checks. */
 const fieldWriteSteady = (write: AnyWrite, field: string, body: Node.Node): boolean => {
   const fieldAst = elementField(write, field)
   if (Option.isNone(fieldAst)) {
     return Option.isSome(Facts.kindOf(body)) || (Node.$is('Lit')(body) && body.value === null)
   }
   const compiled = compileHoldPlan(fieldAst.value, [])
-  if (Option.isNone(compiled) || !containsKeyed(compiled.value.plan)) return true
+  if (Option.isNone(compiled) || !containsKeyedOrSet(compiled.value.plan)) return true
   if (Node.$is('Lit')(body) && body.value === null) return true
   const direct = directKeyedOf(compiled.value.plan)
   if (direct !== undefined && Node.$is('Path')(body)) {
@@ -385,11 +385,7 @@ export const holds = (
     case 'same-operation': {
       if (!Way.$is('combine')(wa.way) || !Way.$is('combine')(wb.way)) return false
       const [opA, opB] = [wa.way.op, wb.way.op]
-      return (
-        Node.foreignName(opA) === Node.foreignName(opB) &&
-        claimed(opA, ['commutative', 'associative'], options) &&
-        claimed(opB, ['commutative', 'associative'], options)
-      )
+      return opA === opB && claimed(opA, ['commutative', 'associative', 'total'], options)
     }
     case 'disjoint-fields': {
       const [setA, setB] = [fieldsSet(wa), fieldsSet(wb)]

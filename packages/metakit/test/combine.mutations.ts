@@ -11,14 +11,14 @@ export default [
   edit(
     'same-operation claims any operation commutes',
     '../src/transitionWrites.ts',
-    "        Node.foreignName(opA) === Node.foreignName(opB) &&\n        claimed(opA, ['commutative', 'associative'], options) &&\n        claimed(opB, ['commutative', 'associative'], options)",
-    '        true',
+    "return opA === opB && claimed(opA, ['commutative', 'associative', 'total'], options)",
+    'return true',
   ),
   edit(
-    'same-operation ignores foreignName equality',
+    'same-operation ignores descriptor equality',
     '../src/transitionWrites.ts',
-    '        Node.foreignName(opA) === Node.foreignName(opB) &&\n',
-    '',
+    "return opA === opB && claimed(opA, ['commutative', 'associative', 'total'], options)",
+    "return claimed(opA, ['commutative', 'associative', 'total'], options)",
   ),
   edit(
     'a combine accepts unlessRefused associativity',
@@ -41,7 +41,7 @@ export default [
   edit(
     'pairs read commutes with no policy',
     '../src/pairs.ts',
-    '    const verdict = commutes(a, b, options)',
-    '    const verdict = commutes(a, b)',
+    '      const verdict = commutes(a, b, options)',
+    '      const verdict = commutes(a, b)',
   ),
 ]

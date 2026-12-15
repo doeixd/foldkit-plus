@@ -83,7 +83,7 @@ export default [
   edit(
     'H3: directKeyedOf ignores nested keyed holds inside row plan',
     '../src/transitionWrites.ts',
-    '    Keyed: entry => (Option.exists(entry.row, containsKeyed) ? undefined : entry),',
+    '    Keyed: entry => (Option.exists(entry.row, containsKeyedOrSet) ? undefined : entry),',
     '    Keyed: entry => entry,',
   ),
   edit(

@@ -1,7 +1,9 @@
 import { Arbitrary, Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { Bool, Eq, Expr, Path, Sets, Transition as T, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Path, Sets, Transition as T, Verdict } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
+import * as Conformance from '@doeixd/metakit/conformance'
+import * as Keyed from '@doeixd/metakit/keyed'
 import { PACKAGE_VERSION } from '../src/packageVersion.js'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
@@ -28,6 +30,7 @@ describe('a read of the entire transition environment', () => {
       expect(T.step(A, start.state, {})._tag).toBe('Success')
       expect(T.step(A, Result.getOrThrow(T.run(B, start.state, {})), {})._tag).toBe('Failure')
       expect(Pairs.commutes(A, B)._tag).toBe('Unknown')
+      expect(Temporal.obligations(machine).map(o => o.over)).toContainEqual(['A', 'B'])
       expect(Pairs.owed(machine).map(o => o.over)).toContainEqual(['A', 'B'])
     },
   )
@@ -162,7 +165,7 @@ it('checks a decision under the same implementation that the caller trusted', ()
     version: 1,
     args: [Schema.Int, Schema.Int],
     returns: Schema.Int,
-    claims: { commutative: true, associative: true },
+    claims: { commutative: true, associative: true, total: true },
   })
   const foreign = Operation.implementations(
     'last',
@@ -315,4 +318,419 @@ it('checks both orders, omissions, repeat deliveries and walked outcomes on gene
     }
   }
   expect(Math.min(...counts.flat(), ...Object.values(answers))).toBeGreaterThan(0)
+})
+
+const runOrder = <S, IA, IB>(
+  s0: S,
+  first: readonly [string, T.Transition<S, IA, never>, IA],
+  second: readonly [string, T.Transition<S, IB, never>, IB],
+  options?: Pick<Expr.ReaderOptions, 'foreign'>,
+) => {
+  const refused: Array<string> = []
+  const r1 = T.step(first[1], s0, first[2], undefined, options)
+  const s1 = Result.isSuccess(r1) ? r1.success.state : (refused.push(first[0]), s0)
+  const r2 = T.step(second[1], s1, second[2], undefined, options)
+  const s2 = Result.isSuccess(r2) ? r2.success.state : (refused.push(second[0]), s1)
+  return { state: s2, refused }
+}
+
+describe('Pairs soundness against Transition.step (H1-H5, L1)', () => {
+  it('H1: Pairs.pairs lists disjoint writers under a shared ancestor Schema filter, and omits them without one', () => {
+    const Guarded = Schema.Struct({ x: Schema.Int, y: Schema.Int }).check(
+      Schema.makeFilter(s => s.x + s.y <= 10),
+    )
+    const V = Schema.Struct({ v: Schema.Int })
+    const SetX = T.make({
+      state: Guarded,
+      input: V,
+      apply: ({ state, input }) => [T.set(state.x, input.v)],
+    })
+    const SetY = T.make({
+      state: Guarded,
+      input: V,
+      apply: ({ state, input }) => [T.set(state.y, input.v)],
+    })
+    const M = Machine.make({ state: Guarded, transitions: { SetX, SetY } })
+
+    const ab = runOrder({ x: 0, y: 0 }, ['SetX', SetX, { v: 6 }], ['SetY', SetY, { v: 6 }])
+    const ba = runOrder({ x: 0, y: 0 }, ['SetY', SetY, { v: 6 }], ['SetX', SetX, { v: 6 }])
+    expect(ab).not.toEqual(ba)
+
+    expect(Pairs.commutes(SetX, SetY)._tag).toBe('Unknown')
+    const listed = Pairs.pairs(M).find(p => p.name === 'SetX/SetY')
+    expect(listed?.verdict._tag).toBe('Unknown')
+    expect(Pairs.owed(M).map(o => o.name)).toContain('SetX/SetY')
+
+    const Plain = Schema.Struct({ x: Schema.Int, y: Schema.Int })
+    const PlainX = T.make({
+      state: Plain,
+      input: V,
+      apply: ({ state, input }) => [T.set(state.x, input.v)],
+    })
+    const PlainY = T.make({
+      state: Plain,
+      input: V,
+      apply: ({ state, input }) => [T.set(state.y, input.v)],
+    })
+    const PlainM = Machine.make({ state: Plain, transitions: { PlainX, PlainY } })
+    expect(Pairs.commutes(PlainX, PlainY)._tag).toBe('True')
+    expect(Pairs.pairs(PlainM).find(p => p.name === 'PlainX/PlainY')).toBeUndefined()
+  })
+
+  it('H2: combine + combine requires total in addition to commutative and associative', () => {
+    const Bounded = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 }))
+    const BoundedAdd = Operation.define({
+      id: 'soundness.boundedAdd',
+      version: 1,
+      args: [Bounded, Bounded] as const,
+      returns: Bounded,
+      nulls: 'strict',
+      claims: { commutative: true, associative: true },
+    })
+    const BoundedMax = Operation.define({
+      id: 'soundness.boundedMax',
+      version: 1,
+      args: [Bounded, Bounded] as const,
+      returns: Bounded,
+      nulls: 'strict',
+      claims: { commutative: true, associative: true, total: true },
+    })
+    const foreign = Operation.implementations(
+      'soundness',
+      Operation.implement(BoundedAdd, (a, b) => a + b),
+      Operation.implement(BoundedMax, (a, b) => Math.max(a, b)),
+    )
+    const checkedAdd = Conformance.checkOperation(BoundedAdd, foreign)
+    expect(checkedAdd.ok).toBe(true)
+    const checkedMax = Conformance.checkOperation(BoundedMax, foreign)
+    expect(checkedMax.ok).toBe(true)
+
+    const S = Schema.Struct({ n: Bounded })
+    const V = Schema.Struct({ v: Bounded })
+    const AddA = T.make({
+      state: S,
+      input: V,
+      apply: ({ state, input }) => [T.combine(state.n, BoundedAdd, input.v)],
+    })
+    const AddB = T.make({
+      state: S,
+      input: V,
+      apply: ({ state, input }) => [T.combine(state.n, BoundedAdd, input.v)],
+    })
+    const MaxA = T.make({
+      state: S,
+      input: V,
+      apply: ({ state, input }) => [T.combine(state.n, BoundedMax, input.v)],
+    })
+    const MaxB = T.make({
+      state: S,
+      input: V,
+      apply: ({ state, input }) => [T.combine(state.n, BoundedMax, input.v)],
+    })
+
+    const ab = runOrder({ n: 0 }, ['AddA', AddA, { v: 6 }], ['AddB', AddB, { v: 7 }], { foreign })
+    const ba = runOrder({ n: 0 }, ['AddB', AddB, { v: 7 }], ['AddA', AddA, { v: 6 }], { foreign })
+    expect(ab).not.toEqual(ba)
+
+    const addOpts = { foreign, rewritePolicy: Expr.RewritePolicy.verified(checkedAdd.evidence) }
+    const addVerdict = Pairs.commutes(AddA, AddB, addOpts)
+    expect(addVerdict._tag).toBe('Unknown')
+    if (Verdict.isUnknown(addVerdict)) expect(addVerdict.reason).toContain('"total"')
+    const M = Machine.make({ state: S, transitions: { AddA, AddB } })
+    expect(Pairs.pairs(M, addOpts).find(p => p.name === 'AddA/AddB')?.verdict._tag).toBe('Unknown')
+
+    const maxOpts = { foreign, rewritePolicy: Expr.RewritePolicy.verified(checkedMax.evidence) }
+    expect(Pairs.commutes(MaxA, MaxB, maxOpts)._tag).toBe('True')
+  })
+
+  it('H3: checksAcross inspects outer Declaration checks on Sets.of and Arr.keyed', () => {
+    const SmallSet = Sets.of(Schema.Int).check(Schema.makeFilter(s => s.size <= 1))
+    const SetState = Schema.Struct({ tags: SmallSet })
+    const Inc1 = T.make({
+      state: SetState,
+      input,
+      apply: ({ state }) => [T.include(state.tags as never, 1)],
+    })
+    const Inc2 = T.make({
+      state: SetState,
+      input,
+      apply: ({ state }) => [T.include(state.tags as never, 2)],
+    })
+
+    const ab = runOrder({ tags: new Set<number>() }, ['Inc1', Inc1, {}], ['Inc2', Inc2, {}])
+    const ba = runOrder({ tags: new Set<number>() }, ['Inc2', Inc2, {}], ['Inc1', Inc1, {}])
+    expect(ab).not.toEqual(ba)
+    expect(Pairs.commutes(Inc1, Inc2)._tag).toBe('Unknown')
+    expect(
+      Pairs.pairs(Machine.make({ state: SetState, transitions: { Inc1, Inc2 } })).find(
+        p => p.name === 'Inc1/Inc2',
+      )?.verdict._tag,
+    ).toBe('Unknown')
+
+    const PlainSetState = Schema.Struct({ tags: Sets.of(Schema.Int) })
+    const P1 = T.make({
+      state: PlainSetState,
+      input,
+      apply: ({ state }) => [T.include(state.tags, 1)],
+    })
+    const P2 = T.make({
+      state: PlainSetState,
+      input,
+      apply: ({ state }) => [T.include(state.tags, 2)],
+    })
+    expect(Pairs.commutes(P1, P2)._tag).toBe('True')
+
+    const Row = Schema.Struct({ id: Schema.Int, a: Schema.Int, b: Schema.Int })
+    const CheckedItems = Arr.keyed(Row, r => r.id).check(
+      Schema.makeFilter(rows => rows.toArray().every(r => r.a + r.b <= 10)),
+    )
+    const ListState = Schema.Struct({ items: CheckedItems })
+    const PatchA = T.make({
+      state: ListState,
+      input,
+      apply: ({ state }) => [T.patch(state.items as never, 1 as never, () => ({ a: 6 }))],
+    })
+    const PatchB = T.make({
+      state: ListState,
+      input,
+      apply: ({ state }) => [T.patch(state.items as never, 1 as never, () => ({ b: 6 }))],
+    })
+    const s0 = { items: Keyed.make(CheckedItems, [{ id: 1, a: 0, b: 0 }]) }
+    expect(runOrder(s0, ['PatchA', PatchA, {}], ['PatchB', PatchB, {}])).not.toEqual(
+      runOrder(s0, ['PatchB', PatchB, {}], ['PatchA', PatchA, {}]),
+    )
+    expect(Pairs.commutes(PatchA, PatchB)._tag).toBe('Unknown')
+  })
+
+  it('H4: unwrapped preserves checks attached to Schema.Option wrappers', () => {
+    const CheckedOptSet = Schema.Option(Sets.of(Schema.Int)).check(
+      Schema.makeFilter(opt => Option.isNone(opt) || opt.value.size <= 1),
+    )
+    const SetState = Schema.Struct({ tags: CheckedOptSet })
+    const Inc1 = T.make({
+      state: SetState,
+      input,
+      apply: ({ state }) => [T.include(state.tags as never, 1)],
+    })
+    const Inc2 = T.make({
+      state: SetState,
+      input,
+      apply: ({ state }) => [T.include(state.tags as never, 2)],
+    })
+    const sSet = { tags: Option.some(new Set<number>()) }
+    expect(runOrder(sSet, ['Inc1', Inc1, {}], ['Inc2', Inc2, {}])).not.toEqual(
+      runOrder(sSet, ['Inc2', Inc2, {}], ['Inc1', Inc1, {}]),
+    )
+    expect(Pairs.commutes(Inc1, Inc2)._tag).toBe('Unknown')
+    expect(
+      Pairs.pairs(Machine.make({ state: SetState, transitions: { Inc1, Inc2 } })).find(
+        p => p.name === 'Inc1/Inc2',
+      )?.verdict._tag,
+    ).toBe('Unknown')
+
+    const PlainOptSet = Schema.Struct({ tags: Schema.Option(Sets.of(Schema.Int)) })
+    const P1 = T.make({
+      state: PlainOptSet,
+      input,
+      apply: ({ state }) => [T.include(state.tags as never, 1)],
+    })
+    const P2 = T.make({
+      state: PlainOptSet,
+      input,
+      apply: ({ state }) => [T.include(state.tags as never, 2)],
+    })
+    expect(Pairs.commutes(P1, P2)._tag).toBe('True')
+
+    const Row = Schema.Struct({ id: Schema.Int, a: Schema.Int, b: Schema.Int })
+    const Items = Arr.keyed(Row, r => r.id)
+    const CheckedOptItems = Schema.Option(Items).check(
+      Schema.makeFilter(
+        opt => Option.isNone(opt) || opt.value.toArray().every(r => r.a + r.b <= 10),
+      ),
+    )
+    const ListState = Schema.Struct({ items: CheckedOptItems })
+    const PatchA = T.make({
+      state: ListState,
+      input,
+      apply: ({ state }) => [T.patch(state.items as never, 1 as never, () => ({ a: 6 }))],
+    })
+    const PatchB = T.make({
+      state: ListState,
+      input,
+      apply: ({ state }) => [T.patch(state.items as never, 1 as never, () => ({ b: 6 }))],
+    })
+    const sList = { items: Option.some(Keyed.make(Items, [{ id: 1, a: 0, b: 0 }])) }
+    expect(runOrder(sList, ['PatchA', PatchA, {}], ['PatchB', PatchB, {}])).not.toEqual(
+      runOrder(sList, ['PatchB', PatchB, {}], ['PatchA', PatchA, {}]),
+    )
+    expect(Pairs.commutes(PatchA, PatchB)._tag).toBe('Unknown')
+  })
+
+  it('H5: nested patch + removeWhere catches kind, literal, nullability, and Sets.of refusals', () => {
+    // 1. Kind refusal (Finite 1.5 into Int)
+    const IntRow = Schema.Struct({ id: Schema.Int, a: Schema.Int })
+    const IntState = Schema.Struct({ items: Schema.Array(IntRow) })
+    const PatchInt = T.make({
+      state: IntState,
+      input: Schema.Struct({ a: Schema.Finite }),
+      apply: ({ state, input }) => [
+        T.patch(state.items, 1, () => ({ a: input.a }), { key: r => r.id }),
+      ],
+    })
+    const RemoveInt = T.make({
+      state: IntState,
+      input,
+      apply: ({ state }) => [T.remove(state.items, 1, { key: r => r.id })],
+    })
+    expect(
+      runOrder(
+        { items: [{ id: 1, a: 0 }] },
+        ['PatchInt', PatchInt, { a: 1.5 }],
+        ['RemoveInt', RemoveInt, {}],
+      ),
+    ).not.toEqual(
+      runOrder(
+        { items: [{ id: 1, a: 0 }] },
+        ['RemoveInt', RemoveInt, {}],
+        ['PatchInt', PatchInt, { a: 1.5 }],
+      ),
+    )
+    expect(Pairs.commutes(PatchInt, RemoveInt)._tag).toBe('Unknown')
+    expect(
+      Pairs.pairs(Machine.make({ state: IntState, transitions: { PatchInt, RemoveInt } })).find(
+        p => p.name === 'PatchInt/RemoveInt',
+      )?.verdict._tag,
+    ).toBe('Unknown')
+
+    // Valid commuting control: Int into Int passes Schema
+    const PatchValidInt = T.make({
+      state: IntState,
+      input: Schema.Struct({ a: Schema.Int }),
+      apply: ({ state, input }) => [
+        T.patch(state.items, 1, () => ({ a: input.a }), { key: r => r.id }),
+      ],
+    })
+    expect(Pairs.commutes(PatchValidInt, RemoveInt)._tag).toBe('True')
+
+    // 2. Literal refusal ('closed' into Literal('open'))
+    const LitRow = Schema.Struct({ id: Schema.Int, status: Schema.Literal('open') })
+    const LitState = Schema.Struct({ items: Schema.Array(LitRow) })
+    const PatchLit = T.make({
+      state: LitState,
+      input,
+      apply: ({ state }) => [
+        T.patch(state.items, 1, () => ({ status: 'closed' as 'open' }), { key: r => r.id }),
+      ],
+    })
+    const RemoveLit = T.make({
+      state: LitState,
+      input,
+      apply: ({ state }) => [T.remove(state.items, 1, { key: r => r.id })],
+    })
+    expect(
+      runOrder(
+        { items: [{ id: 1, status: 'open' as const }] },
+        ['PatchLit', PatchLit, {}],
+        ['RemoveLit', RemoveLit, {}],
+      ),
+    ).not.toEqual(
+      runOrder(
+        { items: [{ id: 1, status: 'open' as const }] },
+        ['RemoveLit', RemoveLit, {}],
+        ['PatchLit', PatchLit, {}],
+      ),
+    )
+    expect(Pairs.commutes(PatchLit, RemoveLit)._tag).toBe('Unknown')
+
+    // 3. Nullability refusal (NullOr(String) null into String)
+    const StrRow = Schema.Struct({ id: Schema.Int, name: Schema.String })
+    const StrState = Schema.Struct({ items: Schema.Array(StrRow) })
+    const PatchNull = T.make({
+      state: StrState,
+      input: Schema.Struct({ name: Schema.NullOr(Schema.String) }),
+      apply: ({ state, input }) => [
+        T.patch(state.items, 1, () => ({ name: input.name as never }), { key: r => r.id }),
+      ],
+    })
+    const RemoveStr = T.make({
+      state: StrState,
+      input,
+      apply: ({ state }) => [T.remove(state.items, 1, { key: r => r.id })],
+    })
+    expect(
+      runOrder(
+        { items: [{ id: 1, name: 'a' }] },
+        ['PatchNull', PatchNull, { name: null }],
+        ['RemoveStr', RemoveStr, {}],
+      ),
+    ).not.toEqual(
+      runOrder(
+        { items: [{ id: 1, name: 'a' }] },
+        ['RemoveStr', RemoveStr, {}],
+        ['PatchNull', PatchNull, { name: null }],
+      ),
+    )
+    expect(Pairs.commutes(PatchNull, RemoveStr)._tag).toBe('Unknown')
+
+    // 4. Sets.of refusal (Array(Number) [NaN] into Sets.of(Int)) and fieldWriteSteady on Sets.of
+    const IntSet = Sets.of(Schema.Int)
+    const SetRow = Schema.Struct({ id: Schema.Int, tags: IntSet })
+    const SetRowState = Schema.Struct({ items: Schema.Array(SetRow) })
+    const PatchTagsBad = T.make({
+      state: SetRowState,
+      input: Schema.Struct({ tags: Schema.Array(Schema.Number) }),
+      apply: ({ state, input }) => [
+        T.patch(state.items, 1, () => ({ tags: input.tags as never }), { key: r => r.id }),
+      ],
+    })
+    const PatchTagsSameSchema = T.make({
+      state: SetRowState,
+      input: Schema.Struct({ tags: IntSet }),
+      apply: ({ state, input }) => [
+        T.patch(state.items, 1, () => ({ tags: input.tags }), { key: r => r.id }),
+      ],
+    })
+    const RemoveSetRow = T.make({
+      state: SetRowState,
+      input,
+      apply: ({ state }) => [T.remove(state.items, 1, { key: r => r.id })],
+    })
+    expect(
+      runOrder(
+        { items: [{ id: 1, tags: new Set([1]) }] },
+        ['PatchTagsBad', PatchTagsBad, { tags: [NaN] }],
+        ['RemoveSetRow', RemoveSetRow, {}],
+      ),
+    ).not.toEqual(
+      runOrder(
+        { items: [{ id: 1, tags: new Set([1]) }] },
+        ['RemoveSetRow', RemoveSetRow, {}],
+        ['PatchTagsBad', PatchTagsBad, { tags: [NaN] }],
+      ),
+    )
+    expect(Pairs.commutes(PatchTagsBad, RemoveSetRow)._tag).toBe('Unknown')
+    expect(Pairs.commutes(PatchTagsSameSchema, RemoveSetRow)._tag).toBe('Unknown')
+  })
+
+  it('L1: same-operation compares descriptor identity, not just foreignName', () => {
+    const opA = Operation.define({
+      id: 'soundness.twin',
+      version: 1,
+      args: [Schema.Int, Schema.Int],
+      returns: Schema.Int,
+      claims: { commutative: true, associative: true, total: true },
+    })
+    const opB = Operation.define({
+      id: 'soundness.twin',
+      version: 1,
+      args: [Schema.Int, Schema.Int],
+      returns: Schema.Int,
+      claims: { commutative: true, associative: true, total: true },
+    })
+    const A = T.make({ state, input, apply: ({ state }) => [T.combine(state.x, opA, 1)] })
+    const B = T.make({ state, input, apply: ({ state }) => [T.combine(state.x, opB, 2)] })
+    const verdict = Pairs.commutes(A, B, { rewritePolicy: Expr.RewritePolicy.trusted })
+    expect(verdict._tag).toBe('Unknown')
+    if (Verdict.isUnknown(verdict)) expect(verdict.reason).toContain('different definitions')
+  })
 })

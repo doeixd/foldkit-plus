@@ -105,7 +105,7 @@ export default [
   edit(
     'H4: fieldWriteSteady ignores nested Keyed holds on target row field',
     '../src/transitionWrites.ts',
-    '  if (Option.isNone(compiled) || !containsKeyed(compiled.value.plan)) return true',
+    '  if (Option.isNone(compiled) || !containsKeyedOrSet(compiled.value.plan)) return true',
     '  return true',
   ),
   edit(

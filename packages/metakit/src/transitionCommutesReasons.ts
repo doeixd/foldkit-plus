@@ -18,13 +18,13 @@ export const commuteConditions: { readonly [Condition in CommuteCondition]: stri
   'one-kind': 'both write values of one kind',
   'same-literal': 'both write one literal',
   'different-literals': 'the two literals differ',
-  'same-operation': 'both combine with one commutative and associative operation',
+  'same-operation': 'both combine with one commutative, associative and total operation',
   'disjoint-fields': 'they set different fields and neither reads a field the other sets',
   steady: 'no element can refuse either',
   'reads-no-set-field': 'the removal reads no field the patch sets',
 }
 
-type CombineClaim = 'commutative' | 'associative' | 'idempotent'
+type CombineClaim = 'commutative' | 'associative' | 'idempotent' | 'total'
 
 /** A claim an operation lacks as a whole: undeclared, or declared only `unlessRefused`, which no reorder rests on. */
 const notDeclared = (op: Node.ForeignOp, claim: CombineClaim): Option.Option<string> =>
@@ -116,8 +116,11 @@ export const whyNotDecided = (
       return `they combine with different operations, ${Node.foreignName(opA)} and ${Node.foreignName(opB)}`
     }
     const ops = opA === opB ? [opA] : [opA, opB]
-    const detail = whyCombineNotClaimed(ops, ['commutative', 'associative'], options)
+    const detail = whyCombineNotClaimed(ops, ['commutative', 'associative', 'total'], options)
     if (detail !== undefined) return detail
+    if (opA !== opB) {
+      return `they combine with different definitions of ${Node.foreignName(opA)}`
+    }
   }
   return `it does not hold that ${commuteConditions[condition]}`
 }
