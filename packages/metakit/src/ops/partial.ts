@@ -12,7 +12,37 @@ import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { normalizeRead } from './eval.js'
 import { present } from '../schemaAdmits.js'
-import { classFields, mapOf, redactedInner } from '../wholeCheckForms.js'
+
+const ownField = (value: unknown, key: string): unknown =>
+  typeof value === 'object' && value !== null && Object.hasOwn(value, key)
+    ? (value as Readonly<Record<string, unknown>>)[key]
+    : undefined
+
+const representationId = (ast: SchemaAST.Declaration): unknown =>
+  ownField(ownField(ast.annotations, 'representation'), 'id')
+
+const classFields = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
+  SchemaAST.isDeclaration(ast) &&
+  ownField(ast.annotations, '~constructor') !== undefined &&
+  ast.typeParameters.length === 1
+    ? Option.some(SchemaAST.toType(ast.typeParameters[0]!))
+    : Option.none()
+
+const redactedInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
+  SchemaAST.isDeclaration(ast) &&
+  representationId(ast) === 'effect/schema/Redacted' &&
+  ast.typeParameters.length === 1
+    ? Option.some(ast.typeParameters[0]!)
+    : Option.none()
+
+const mapOf = (
+  ast: SchemaAST.AST,
+): Option.Option<{ readonly key: SchemaAST.AST; readonly value: SchemaAST.AST }> =>
+  SchemaAST.isDeclaration(ast) &&
+  representationId(ast) === 'effect/schema/ReadonlyMap' &&
+  ast.typeParameters.length === 2
+    ? Option.some({ key: ast.typeParameters[0]!, value: ast.typeParameters[1]! })
+    : Option.none()
 
 const structWhole = (
   value: Readonly<Record<string, unknown>>,

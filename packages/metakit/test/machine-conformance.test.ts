@@ -192,8 +192,10 @@ const noReplay =
 // 2026-12-06 (prover soundness pass H11): never returning witness-free Tier 3 `False` turns
 // unlowerable/opaque broken arms into `Unknown` (`unsupported` 126 -> 132, `opaque` 2 -> 3,
 // `constantMachineDeclines.unsupported` 29 -> 35).
+// 2026-12-15 (abstract goals soundness M1): dropping non-Kind unread checks prevents Tier 3 `False`
+// from bypassing `gaps` under unread Schema filters, raising `unsupported` 132 -> 138.
 const machineDeclines: Ceilings = {
-  unsupported: [132, unsupported],
+  unsupported: [138, unsupported],
   unreplayed: [14, noReplay],
   opaque: [
     3,

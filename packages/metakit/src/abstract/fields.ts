@@ -2,7 +2,7 @@ import { Option, SchemaAST } from 'effect'
 import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
-import { NumericCheck, readNumericCheck } from '../schemaNumericChecks.js'
+import { upperBoundsOf } from '../schemaNumericChecks.js'
 import { numberShape, type NumberShape } from '../passes/shapeSchema.js'
 import * as Interval from './interval.js'
 import type { Slice } from './unordered.js'
@@ -173,25 +173,6 @@ export const fieldsOf = (slices: ReadonlyArray<Slice>): ReadonlyMap<string, Fiel
   return fields
 }
 
-const collectNanUppers = (
-  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
-  key: string,
-  counts: Map<string, number>,
-): void => {
-  for (const check of checks ?? []) {
-    if (check._tag === 'FilterGroup') {
-      collectNanUppers(check.checks, key, counts)
-      continue
-    }
-    const numeric = readNumericCheck(check)
-    if (Option.isNone(numeric) || !NumericCheck.$is('Bound')(numeric.value)) continue
-    const { comparison, value } = numeric.value
-    if (comparison !== '<' && comparison !== '<=') continue
-    const entry = `${key}:${comparison === '<' ? 'ord.lt' : 'ord.lte'}:${value}`
-    counts.set(entry, (counts.get(entry) ?? 0) + 1)
-  }
-}
-
 /**
  * Counts of built-in `<` / `<=` checks on non-finite number fields that lack a lower bound.
  * Effect's `Order.Number` admits `NaN` on such fields, whereas `ord.lt` / `ord.lte` refuse it.
@@ -214,7 +195,11 @@ export const nanUpperBoundsOf = (
     if (!SchemaAST.isNumber(only) || isFiniteNumber(only)) return
     const shape = numberShape(only)
     if (Option.isSome(shape) && Option.isSome(shape.value.min)) return
-    collectNanUppers(only.checks, pathKey(prefix), counts)
+    const key = pathKey(prefix)
+    for (const { comparison, value } of upperBoundsOf(only.checks)) {
+      const entry = `${key}:${comparison === '<' ? 'ord.lt' : 'ord.lte'}:${value}`
+      counts.set(entry, (counts.get(entry) ?? 0) + 1)
+    }
   }
   walk(ast, under)
   return counts

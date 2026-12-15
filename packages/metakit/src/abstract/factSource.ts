@@ -14,7 +14,7 @@ import { literalsLeft } from './matches.js'
 import { normalize } from './normalize.js'
 import { abstractOf } from './rowOf.js'
 import { AbstractState } from './state.js'
-import { rulesUnder, unlessDropped } from './stepCheck.js'
+import { rulesUnder } from './stepCheck.js'
 import type { Slice } from './unordered.js'
 
 /** Options for `Abstract.facts(schema, options)`. */
@@ -136,7 +136,10 @@ const buildFactSource = <Env>(
     decide: node => {
       const norm = normalize(node)
       const state = stateFor(norm)
-      return unlessDropped(state, state.entails(norm))
+      // `FactSource.decide`'s `False` is universal ("false in every admitted environment"),
+      // not existential ("a counterexample exists"), so a larger over-approximating state
+      // with dropped unread checks remains sound for both `True` and `False`.
+      return state.entails(norm)
     },
     matchCase: (on, cases) => {
       const norm = normalize(on)

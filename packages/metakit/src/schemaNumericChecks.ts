@@ -183,3 +183,24 @@ export const readSqliteTextCheck = (
       return Option.none()
   }
 }
+
+/** Built-in `<` and `<=` bounds declared in `checks` (flattening filter groups). */
+export const upperBoundsOf = (
+  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
+): ReadonlyArray<{ readonly comparison: '<' | '<='; readonly value: number }> => {
+  const out: Array<{ readonly comparison: '<' | '<='; readonly value: number }> = []
+  const visit = (list: ReadonlyArray<SchemaAST.Check<unknown>> | undefined): void => {
+    for (const check of list ?? []) {
+      if (check._tag === 'FilterGroup') {
+        visit(check.checks)
+        continue
+      }
+      const numeric = readNumericCheck(check)
+      if (Option.isNone(numeric) || !NumericCheck.$is('Bound')(numeric.value)) continue
+      const { comparison, value } = numeric.value
+      if (comparison === '<' || comparison === '<=') out.push({ comparison, value })
+    }
+  }
+  visit(checks)
+  return out
+}

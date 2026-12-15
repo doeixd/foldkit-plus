@@ -51,6 +51,7 @@ export const flagsClamp = Operation.define({
   nulls: 'strict',
   claims: {
     monotone: ['up', 'up', 'up'],
+    total: true,
   },
 })
 

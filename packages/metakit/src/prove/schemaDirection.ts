@@ -4,7 +4,7 @@
  * check differences, kind mismatches, and genuinely unread checks as `Unknown`.
  */
 import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
-import { absenceOf, wrap, type CheckKind } from '../build.js'
+import { absenceOf, checkKindOfId, wrap, type CheckKind } from '../build.js'
 import * as Expr from '../expr.js'
 import { sameAst } from '../migrationAst.js'
 import * as Node from '../node.js'
@@ -18,12 +18,6 @@ import * as Verdict from '../verdict.js'
 import { ChangeDirection, direction } from './direction.js'
 import type { SolverUnavailableError } from './solve.js'
 
-const KIND_CHECK_IDS: ReadonlyMap<string, CheckKind> = new Map([
-  ['effect/schema/isInt', 'int'],
-  ['effect/schema/isFinite', 'finite'],
-  ['metakit/text/noNul', 'noNul'],
-])
-
 const checkRepresentationId = (check: SchemaAST.Check<unknown>): Option.Option<string> => {
   const ann = check.annotations as Readonly<Record<string, unknown>> | undefined
   const rep = ann?.['representation'] as Readonly<Record<string, unknown>> | undefined
@@ -32,7 +26,7 @@ const checkRepresentationId = (check: SchemaAST.Check<unknown>): Option.Option<s
 }
 
 const isKindCheck = (check: SchemaAST.Check<unknown>): boolean =>
-  Option.exists(checkRepresentationId(check), id => KIND_CHECK_IDS.has(id))
+  Option.exists(checkRepresentationId(check), id => Option.isSome(checkKindOfId(id)))
 
 const flattenChecks = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
@@ -47,11 +41,8 @@ const flattenChecks = (
 const kindSetOf = (ast: SchemaAST.AST): ReadonlySet<CheckKind> => {
   const kinds = new Set<CheckKind>()
   for (const check of flattenChecks(ast.checks)) {
-    const id = checkRepresentationId(check)
-    if (Option.isSome(id)) {
-      const kind = KIND_CHECK_IDS.get(id.value)
-      if (kind !== undefined) kinds.add(kind)
-    }
+    const kind = Option.flatMap(checkRepresentationId(check), checkKindOfId)
+    if (Option.isSome(kind)) kinds.add(kind.value)
   }
   return kinds
 }
@@ -315,7 +306,7 @@ export const schemaDirection = (
     const beforeExtracted = Expr.rulesOfExact(beforeRebuilt)
     const afterExtracted = Expr.rulesOfExact(afterRebuilt)
     const isGenuineUnread = (check: Expr.UnreadCheck): boolean =>
-      !Option.exists(check.id, id => KIND_CHECK_IDS.has(id))
+      !Option.exists(check.id, id => Option.isSome(checkKindOfId(id)))
 
     const unreadBefore = beforeExtracted.unread.find(isGenuineUnread)
     if (unreadBefore !== undefined) {
