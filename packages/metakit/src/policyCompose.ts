@@ -273,10 +273,10 @@ export const compose = <
   })
 }
 
-type KeptRules<Rules, Keep> = [Keep] extends [ReadonlyArray<infer K>]
-  ? K extends { readonly name: infer N extends keyof Rules & string }
-    ? Pick<Rules, N>
-    : Rules
+type KeptRules<Rules, Keep> = [Keep] extends [
+  ReadonlyArray<{ readonly name: infer N extends keyof Rules & string }>,
+]
+  ? Pick<Rules, N>
   : Rules
 
 type RestrictedRules<
