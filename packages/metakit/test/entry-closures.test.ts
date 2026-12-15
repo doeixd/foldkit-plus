@@ -46,10 +46,13 @@ const entries = [
   // The build step: it reads MetaKit through the server it evaluates definitions with, never by import.
   {
     entry: './vite',
-    excludes: [/^(?!(?:vite\.ts|loadableWrite\.ts|effect|vite|node:fs\/promises|node:path)$)/],
+    excludes: [
+      /^(?!(?:vite\.ts|loadableWrite\.ts|loadableStore\.ts|effect|vite|node:fs\/promises|node:path)$)/,
+    ],
   },
   // Lowering runs where the build runs: no SQL, solver or law checks.
   { entry: './compile', excludes: [...inMemory, lawChecks, checker] },
+  { entry: './compile/stored', excludes: [...inMemory, lawChecks, checker] },
   // Passes and pipelines are values (rule 26): their own modules and Effect, no MetaKit reader.
   {
     entry: './pass',

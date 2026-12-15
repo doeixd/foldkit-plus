@@ -9,163 +9,98 @@
  * the step, the evaluator and those operators, and no Schema, decoder or
  * table of every operator. `@doeixd/metakit/loadables` lists the same
  * definitions by hash, without importing Effect. An export that is a step
- * `Compile` lowered (`Compile.transition(t)`, `Compile.machine(m)`) becomes
- * its printed module instead, which imports `@doeixd/metakit/lowered` and no
- * evaluator, Schema or Effect, and is indexed by its definition's executable
- * hash like any other.
+ * `Compile` lowered (`Compile.transition`, `Compile.machine`,
+ * `Compile.machineClient`, `Compile.expr`) becomes its printed module instead,
+ * which imports `@doeixd/metakit/lowered` and no evaluator, Schema or Effect,
+ * and is indexed by its definition's executable hash like any other.
  *
- * The module is evaluated where the build runs, through a Vite server of the
- * plugin's own, so a transition this build cannot write for a page (one
- * outside the bundle profile, such as a fold or a custom operation) fails
- * the build or the dev server's request, naming the module and the export.
+ * Outputs are persisted in an `EvidenceStore` (`LoadablesOptions.store`) so
+ * unchanged definitions lower nothing across builds and edits, and `hotUpdate`
+ * invalidates virtual modules only when their `outputHash` changes.
  */
 import { readdir } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { Option } from 'effect'
 import type { EnvironmentModuleNode, Plugin, ResolvedConfig, ViteDevServer } from 'vite'
+import type { OutputDigest } from './artifact.js'
 import {
-  definitionModule,
-  indexModule,
-  operatorEntry,
-  operatorImport,
-  reexportModule,
-  type OperatorImport,
-} from './loadableWrite.js'
+  compileWrapperSource,
+  openStoreBridge,
+  writeDefinitions,
+  type LoadableEvent,
+  type LoadableKind,
+  type LoadablesOptions,
+  type StoreBridge,
+  type Written,
+} from './loadableStore.js'
+import { indexModule, reexportModule } from './loadableWrite.js'
+
+export type { LoadableEvent, LoadableKind, LoadablesOptions }
 
 const indexSpecifier = '@doeixd/metakit/loadables'
 const indexId = '\0metakit-loadables'
 /** A definition's module: `metakit-loadable:<export>@<file>` (an export name holds no `@`). */
 const definitionPrefix = 'metakit-loadable:'
 const definitionsFile = /\.loadable\.[cm]?[jt]s$/
-/** Marks the definition passed to `Compile.transition`/`machine`/`expr` inside the evaluator. */
-const compiledSourceKey = '@doeixd/metakit/CompiledSource'
-const compiledSourceId: unique symbol = Symbol.for(compiledSourceKey)
 const compileWrapperPrefix = '\0metakit-compile-wrap:'
-
-type CompiledSource =
-  | { readonly kind: 'transition'; readonly definition: unknown }
-  | { readonly kind: 'machine'; readonly definition: unknown }
-  | { readonly kind: 'expr'; readonly definition: unknown }
-
-const isCompiledSource = (value: unknown): value is CompiledSource =>
-  typeof value === 'object' &&
-  value !== null &&
-  'kind' in value &&
-  'definition' in value &&
-  (value.kind === 'transition' || value.kind === 'machine' || value.kind === 'expr')
 
 const slashed = (path: string) => path.replaceAll('\\', '/')
 const definitionSpecifier = (name: string, file: string) => `${definitionPrefix}${name}@${file}`
 
-/** One export of a `*.loadable.ts` module, as the page loads it. */
-interface Written {
-  readonly name: string
-  /** The definition's executable hash (`metakit/transition@6`, `metakit/machine@4` or `metakit/expr@4`). */
-  readonly hash: Option.Option<string>
-  /** The module that loads it (`definitionModule`), or the lowered step's (`Compile.source`). */
-  readonly module: string
+interface OutputSnapshot {
+  readonly names: ReadonlyArray<string>
+  readonly byName: ReadonlyMap<
+    string,
+    { readonly hash: Option.Option<string>; readonly outputHash: OutputDigest }
+  >
 }
 
-type Load = (specifier: string) => Promise<Record<string, unknown>>
+interface ReachedDiff {
+  readonly namesChanged: boolean
+  readonly changedExports: ReadonlySet<string>
+  readonly indexChanged: boolean
+  readonly allStale: boolean
+}
 
-/**
- * Each export of `file` written for a page, every MetaKit value read through
- * `load`, the server that loads the definitions module, so the transitions
- * and the functions that encode them come from one copy of each module.
- */
-const write = async (file: string, shown: string, load: Load): Promise<ReadonlyArray<Written>> => {
-  // cast: a module loaded through a Vite server is untyped; each is the published entry named.
-  const { Effect, Result } = (await load('effect')) as typeof import('effect')
-  const Artifact = (await load('@doeixd/metakit/artifact')) as typeof import('./artifact.js')
-  const Language = (await load('@doeixd/metakit/language')) as typeof import('./language.js')
-  const Transition = (await load('@doeixd/metakit/transition')) as typeof import('./transition.js')
-  const Compile = (await load('@doeixd/metakit/compile')) as typeof import('./compile.js')
-  const definitions = await load(file)
-  const entries = new Map<string, Promise<Record<string, unknown>>>()
-  const importOf = async (id: string): Promise<OperatorImport> => {
-    const found = await Option.match(operatorEntry(id), {
-      onNone: async () => Option.none<OperatorImport>(),
-      onSome: async from => {
-        const entry = entries.get(from) ?? load(from)
-        entries.set(from, entry)
-        return operatorImport(id, from, await entry)
-      },
-    })
-    return Option.getOrThrowWith(
-      found,
-      () =>
-        new Error(
-          `${shown}: a definition calls ${id}, which no operator entry of MetaKit exports; a page loads MetaKit's own operators only`,
-        ),
-    )
-  }
-  const written: Array<Written> = []
-  for (const [name, value] of Object.entries(definitions)) {
-    // A step `Compile` lowered is its printed module on a page and is indexed by its definition's executable hash.
-    if (Compile.isCompiled(value)) {
-      const tagged: unknown = Reflect.get(value, compiledSourceId)
-      let hash: Option.Option<string> = Option.none()
-      if (isCompiledSource(tagged)) {
-        const compiledDigest = () => {
-          switch (tagged.kind) {
-            case 'transition':
-              // cast: `Compile.transition` accepted this definition as a `Transition`.
-              return Effect.map(
-                Artifact.transitionHashes(tagged.definition as never),
-                ({ executable }) => String(executable),
-              )
-            case 'machine':
-              // cast: `Compile.machine` accepted this definition as a `Machine`.
-              return Effect.map(
-                Artifact.machineHashes(tagged.definition as never),
-                ({ executable }) => String(executable),
-              )
-            case 'expr':
-              // cast: `Compile.expr` accepted this definition as an `Expr`.
-              return Effect.map(Artifact.fingerprint(tagged.definition as never), each =>
-                String(each),
-              )
-          }
-        }
-        const computed = await Effect.runPromise(Effect.result(compiledDigest()))
-        if (Result.isFailure(computed)) {
-          const error = computed.failure
-          throw new Error(
-            `${shown}: ${name} has no executable hash (${error._tag}: ${error.message})`,
-          )
-        }
-        hash = Option.some(computed.success)
-      }
-      written.push({ name, hash, module: Compile.source(value) })
-      continue
+const snapshotOf = (entries: ReadonlyArray<Written>): OutputSnapshot => ({
+  names: entries.map(entry => entry.name),
+  byName: new Map(
+    entries.map(entry => [entry.name, { hash: entry.hash, outputHash: entry.outputHash }]),
+  ),
+})
+
+const diffOf = (prev: OutputSnapshot | undefined, next: ReadonlyArray<Written>): ReachedDiff => {
+  if (prev === undefined) {
+    return {
+      namesChanged: true,
+      changedExports: new Set(next.map(entry => entry.name)),
+      indexChanged: true,
+      allStale: true,
     }
-    if (!Transition.isTransition(value))
-      throw new Error(
-        `${shown}: ${name} is neither a transition nor a step Compile made. A .loadable module exports those only, since a page gets each in its place; move the rest to a module of its own`,
-      )
-    const encoded = await Effect.runPromise(
-      Effect.result(Artifact.encodeLoadable(value, { profile: Language.safeIntK3 })),
-    )
-    if (Result.isFailure(encoded)) {
-      const error = encoded.failure
-      const why =
-        error instanceof Artifact.BundleRefusedError
-          ? error.refusals.map(({ at, detail }) => `${at}: ${detail}`).join('; ')
-          : `${error._tag}: ${error.message}`
-      throw new Error(
-        `${shown}: ${name} cannot be loaded on a page, since it is outside the bundle profile ${Language.safeIntK3.id} (${why})`,
-      )
-    }
-    const loadable = encoded.success
-    const operators: Array<OperatorImport> = []
-    for (const id of Artifact.requiredOperators(loadable.bundle)) operators.push(await importOf(id))
-    written.push({
-      name,
-      hash: Option.some(loadable.bundle.fingerprint),
-      module: definitionModule(loadable, operators),
-    })
   }
-  return written
+  const nextNames = next.map(entry => entry.name)
+  const namesChanged =
+    prev.names.length !== nextNames.length ||
+    prev.names.some((name, index) => name !== nextNames[index])
+  const changedExports = new Set<string>()
+  const nextByName = new Map(next.map(entry => [entry.name, entry]))
+  let indexChanged = namesChanged
+  for (const entry of next) {
+    const prior = prev.byName.get(entry.name)
+    if (prior === undefined || prior.outputHash !== entry.outputHash) {
+      changedExports.add(entry.name)
+    }
+    if (
+      prior === undefined ||
+      Option.getOrUndefined(prior.hash) !== Option.getOrUndefined(entry.hash)
+    ) {
+      indexChanged = true
+    }
+  }
+  for (const name of prev.names) {
+    if (!nextByName.has(name)) changedExports.add(name)
+  }
+  return { namesChanged, changedExports, indexChanged, allStale: false }
 }
 
 /** Every `*.loadable.ts` module under `root`, outside `node_modules`, hidden folders and `skip`. */
@@ -185,28 +120,32 @@ const definitionsUnder = async (root: string, skip: string): Promise<ReadonlyArr
 }
 
 /**
- * The Vite plugin that writes each transition of a `*.loadable.ts` module for
- * a page: one module per transition, holding what `Artifact.encodeLoadable`
- * wrote as a literal and importing exactly the operators
- * `Artifact.requiredOperators` lists, each from its own entry; the
- * `*.loadable.ts` module, in a page, re-exports those; and
- * `@doeixd/metakit/loadables` maps each one's hash to it. Import the
- * transitions as you would anywhere: the types are the module's own.
- *
- * In the dev server a change to a `*.loadable.ts` module, or to any module it
- * imports, writes its transitions again.
+ * The Vite plugin that writes each transition or compiled step of a
+ * `*.loadable.ts` module for a page, backed by an `EvidenceStore` so unchanged
+ * definitions lower nothing and `hotUpdate` invalidates only changed outputs.
  */
-export const loadables = (): Plugin => {
+export const loadables = (options?: LoadablesOptions): Plugin => {
   let config: ResolvedConfig | undefined
   // state: the server that evaluates definitions modules, made on first need and closed with the build.
   let server: Promise<ViteDevServer> | undefined
+  // state: host-side store bridge kept across evaluator restarts and disposed on buildEnd.
+  let bridge: StoreBridge | undefined
   // state: each definitions module's transitions as written, until it or a module it imports changes.
   const written = new Map<string, Promise<ReadonlyArray<Written>>>()
-  // state: the definitions modules the last changed file reaches, worked out once for every environment.
-  let lastChange: { readonly file: string; readonly timestamp: number; reaches: Set<string> } = {
+  // state: last written output hashes per definitions module, for hotUpdate early cutoff.
+  const lastOutputs = new Map<string, OutputSnapshot>()
+  // state: the definitions modules and diffs for the last changed file, worked out once for every environment.
+  let lastChange: {
+    readonly file: string
+    readonly timestamp: number
+    readonly ready: Promise<{
+      readonly reaches: Set<string>
+      readonly diffs: Map<string, ReachedDiff>
+    }>
+  } = {
     file: '',
     timestamp: -1,
-    reaches: new Set(),
+    ready: Promise.resolve({ reaches: new Set(), diffs: new Map() }),
   }
 
   const resolved = (): ResolvedConfig => {
@@ -215,10 +154,21 @@ export const loadables = (): Plugin => {
     return config
   }
 
+  const storeBridge = (): StoreBridge => {
+    bridge ??= openStoreBridge(options?.store, join(resolved().cacheDir, 'metakit-evidence'))
+    return bridge
+  }
+
+  const closeBridge = async () => {
+    const closing = bridge
+    bridge = undefined
+    if (closing !== undefined) await closing.dispose()
+  }
+
   const evaluator = (): Promise<ViteDevServer> => {
     server ??= (async () => {
       const { createServer } = await import('vite')
-      const { root, mode, resolve: options, environments } = resolved()
+      const { root, mode, resolve: resolveConfig, environments } = resolved()
       const ssr = environments['ssr']?.resolve
       return createServer({
         configFile: false,
@@ -227,7 +177,7 @@ export const loadables = (): Plugin => {
         logLevel: 'error',
         appType: 'custom',
         server: { middlewareMode: true, hmr: false, ws: false, watch: null },
-        resolve: { alias: options.alias },
+        resolve: { alias: resolveConfig.alias },
         plugins: [
           {
             name: 'metakit:loadables-compile-source',
@@ -249,16 +199,7 @@ export const loadables = (): Plugin => {
             },
             load(id) {
               if (!id.startsWith(compileWrapperPrefix)) return undefined
-              const target = id.slice(compileWrapperPrefix.length)
-              return [
-                `import * as __compile from ${JSON.stringify(target)}`,
-                `export * from ${JSON.stringify(target)}`,
-                `const __mark = (kind, fn) => definition => Object.assign(fn(definition), { [Symbol.for(${JSON.stringify(compiledSourceKey)})]: { kind, definition } })`,
-                `export const transition = __mark('transition', __compile.transition)`,
-                `export const machine = __mark('machine', __compile.machine)`,
-                `export const expr = __mark('expr', __compile.expr)`,
-                '',
-              ].join('\n')
+              return compileWrapperSource(id.slice(compileWrapperPrefix.length))
             },
           },
         ],
@@ -289,11 +230,21 @@ export const loadables = (): Plugin => {
   const writtenOf = (file: string): Promise<ReadonlyArray<Written>> => {
     const known = written.get(file)
     if (known !== undefined) return known
-    const made = evaluator().then(evaluating =>
-      write(file, slashed(relative(resolved().root, file)), specifier =>
-        evaluating.ssrLoadModule(specifier),
-      ),
-    )
+    const made = evaluator()
+      .then(evaluating =>
+        writeDefinitions({
+          file,
+          shown: slashed(relative(resolved().root, file)),
+          load: specifier => evaluating.ssrLoadModule(specifier),
+          bridge: storeBridge(),
+          trust: options?.trust,
+          onWrite: options?.onWrite,
+        }),
+      )
+      .then(entries => {
+        lastOutputs.set(file, snapshotOf(entries))
+        return entries
+      })
     // A failed write is not kept: the next request tries again, after the fix.
     made.catch(() => written.delete(file))
     written.set(file, made)
@@ -330,6 +281,7 @@ export const loadables = (): Plugin => {
     },
     async buildEnd() {
       await closeEvaluator()
+      await closeBridge()
     },
     resolveId(source) {
       if (source === indexSpecifier) return indexId
@@ -376,25 +328,59 @@ export const loadables = (): Plugin => {
     async hotUpdate({ file, timestamp, modules }) {
       const changed = slashed(file)
       if (lastChange.file !== changed || lastChange.timestamp !== timestamp) {
-        lastChange = { file: changed, timestamp, reaches: await reachedFrom(changed) }
-        if (lastChange.reaches.size > 0) {
-          lastChange.reaches.forEach(each => written.delete(each))
-          // The evaluator watches nothing: a module it holds changed, so it starts afresh.
-          await closeEvaluator()
-        }
+        const ready = (async () => {
+          const reaches = await reachedFrom(changed)
+          const diffs = new Map<string, ReachedDiff>()
+          if (reaches.size > 0) {
+            reaches.forEach(each => written.delete(each))
+            // The evaluator watches nothing: a module it holds changed, so it starts afresh.
+            await closeEvaluator()
+            for (const reached of reaches) {
+              const prev = lastOutputs.get(reached)
+              try {
+                const next = await writtenOf(reached)
+                diffs.set(reached, diffOf(prev, next))
+              } catch {
+                lastOutputs.delete(reached)
+                diffs.set(reached, {
+                  namesChanged: true,
+                  changedExports: new Set(),
+                  indexChanged: true,
+                  allStale: true,
+                })
+              }
+            }
+          }
+          return { reaches, diffs }
+        })()
+        lastChange = { file: changed, timestamp, ready }
       }
+      const { reaches, diffs } = await lastChange.ready
       // A created or deleted definitions module reaches itself, so the index is written again.
-      if (lastChange.reaches.size === 0) return undefined
+      if (reaches.size === 0) return undefined
       const graph = this.environment.moduleGraph
       const stale = new Set(modules)
       const index = graph.getModuleById(indexId)
-      if (index !== undefined) stale.add(index)
-      for (const reached of lastChange.reaches) {
-        if (this.environment.config.consumer === 'client')
-          graph.getModulesByFile(reached)?.forEach(module => stale.add(module))
-        for (const [id, module] of graph.idToModuleMap)
-          if (id.startsWith(`\0${definitionPrefix}`) && id.endsWith(`@${reached}`))
-            stale.add(module)
+      for (const reached of reaches) {
+        const diff = diffs.get(reached)
+        if (diff === undefined || diff.indexChanged) {
+          if (index !== undefined) stale.add(index)
+        }
+        if (this.environment.config.consumer === 'client') {
+          if (diff === undefined || diff.namesChanged) {
+            graph.getModulesByFile(reached)?.forEach(module => stale.add(module))
+          } else {
+            graph.getModulesByFile(reached)?.forEach(module => stale.delete(module))
+          }
+        }
+        for (const [id, module] of graph.idToModuleMap) {
+          if (id.startsWith(`\0${definitionPrefix}`) && id.endsWith(`@${reached}`)) {
+            const name = id.slice(definitionPrefix.length + 1, id.length - reached.length - 1)
+            if (diff === undefined || diff.allStale || diff.changedExports.has(name)) {
+              stale.add(module)
+            }
+          }
+        }
       }
       stale.forEach(module => graph.invalidateModule(module))
       return [...stale]

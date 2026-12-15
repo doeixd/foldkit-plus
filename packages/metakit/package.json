@@ -97,6 +97,11 @@
       "types": "./dist/compile.d.ts",
       "import": "./dist/compile.js"
     },
+    "./compile/stored": {
+      "foldkit-plus:source": "./src/compileStored.ts",
+      "types": "./dist/compileStored.d.ts",
+      "import": "./dist/compileStored.js"
+    },
     "./pass": {
       "foldkit-plus:source": "./src/pass.ts",
       "types": "./dist/pass.d.ts",

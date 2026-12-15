@@ -110,6 +110,8 @@ export const roles = {
   'compileRows.ts': 'reader',
   'compileScope.ts': 'reader',
   'compileStep.ts': 'reader',
+  'compileStored.ts': 'reader',
+  'compileStoredLower.ts': 'reader',
   'conformance.ts': 'reader',
   'conformanceLowerings.ts': 'reader',
   'conformanceSamples.ts': 'reader',
@@ -258,6 +260,7 @@ export const roles = {
   'language.ts': 'reader',
   'language/sql.ts': 'reader',
   'languageReadiness.ts': 'reader',
+  'loadableStore.ts': 'reader',
   'loadableWrite.ts': 'reader',
   'loadables.ts': 'reader',
   // What a lowered step calls on a page: each operator's answer as a plain function, importing nothing.

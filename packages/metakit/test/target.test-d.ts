@@ -7,7 +7,7 @@ import * as Sql from '@doeixd/metakit/sql'
 
 test('each target has exactly the capabilities it claims', () => {
   expectTypeOf<Target.CapabilitiesOf<typeof Compile.jsTarget>>().toEqualTypeOf<
-    'lowerExpr' | 'lowerStep'
+    'lowerExpr' | 'lowerStep' | 'lowerMachine'
   >()
   expectTypeOf<Target.CapabilitiesOf<typeof Sql.sqlTarget>>().toEqualTypeOf<
     'lowerExpr' | 'lowerStep' | 'checkSchema'

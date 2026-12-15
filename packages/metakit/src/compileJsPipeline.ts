@@ -16,6 +16,7 @@ import type { Node } from './node.js'
 import { LowerUnsupportedError, type PassMeta } from './passes/error.js'
 import * as Front from './passes/front.js'
 import { over } from './passes/frontOver.js'
+import { heldOfExpr, heldOfMachine, heldOfTransition } from './passes/held.js'
 import * as Pass from './passes/pass.js'
 import * as Pipeline from './passes/pipeline.js'
 import * as Target from './passes/target.js'
@@ -24,6 +25,12 @@ import type { Transition } from './transitionShape.js'
 // any: a transition is invariant in its types, and lowering reads its parts whatever they are
 type AnyTransition = Transition<any, any, any, any>
 type AnyMachine = Machine<unknown, Readonly<Record<string, unknown>>>
+
+/** Request accepted by `jsTarget.capabilities.lowerMachine`. */
+export interface LowerMachineRequest {
+  readonly definition: AnyMachine
+  readonly clientOnly?: boolean | undefined
+}
 
 const annotate = <Def>(id: string) =>
   Pass.sync<Def, Pass.Annotated<Def>>({
@@ -36,11 +43,13 @@ const annotate = <Def>(id: string) =>
 const lower = <Def>(
   id: string,
   lowerer: (annotated: Pass.Annotated<Def>, pass: PassMeta) => Module,
+  facts: ReadonlyArray<PassMeta>,
 ) => {
   const meta: PassMeta = { id, version: 1 }
   return Pass.sync<Pass.Annotated<Def>, Module, LowerUnsupportedError>({
     ...meta,
     kind: 'lower',
+    facts,
     run: annotated => {
       try {
         return Result.succeed(lowerer(annotated, meta))
@@ -56,18 +65,56 @@ export const annotateTransitionPass = annotate<AnyTransition>('metakit.annotate.
 export const annotateMachinePass = annotate<AnyMachine>('metakit.annotate.machine')
 export const annotateExprPass = annotate<Node>('metakit.annotate.expr')
 
+const annotateMachineRequestPass = Pass.sync<
+  LowerMachineRequest,
+  { readonly annotated: Pass.Annotated<AnyMachine>; readonly clientOnly: boolean }
+>({
+  id: 'metakit.annotate.machine',
+  version: 1,
+  kind: 'annotate',
+  run: request =>
+    Result.succeed({
+      annotated: Pass.annotate(request.definition),
+      clientOnly: request.clientOnly === true,
+    }),
+})
+
 export const lowerTransitionPass = lower<AnyTransition>(
   'metakit.js.lowerTransition',
   lowerTransition,
+  [heldOfTransition.meta],
 )
-export const lowerMachinePass = lower<AnyMachine>('metakit.js.lowerMachine', (annotated, pass) =>
-  lowerMachine(annotated, pass),
+export const lowerMachinePass = lower<AnyMachine>(
+  'metakit.js.lowerMachine',
+  (annotated, pass) => lowerMachine(annotated, pass),
+  [heldOfMachine.meta],
 )
 export const lowerMachineClientPass = lower<AnyMachine>(
   'metakit.js.lowerMachineClient',
   (annotated, pass) => lowerMachine(annotated, pass, { clientOnly: true }),
+  [heldOfMachine.meta],
 )
-export const lowerExprPass = lower<Node>('metakit.js.lowerExpr', lowerExpression)
+const lowerMachineRequestPass = (() => {
+  const meta: PassMeta = { id: 'metakit.js.lowerMachine', version: 1 }
+  return Pass.sync<
+    { readonly annotated: Pass.Annotated<AnyMachine>; readonly clientOnly: boolean },
+    Module,
+    LowerUnsupportedError
+  >({
+    ...meta,
+    kind: 'lower',
+    facts: [heldOfMachine.meta],
+    run: ({ annotated, clientOnly }) => {
+      try {
+        return Result.succeed(lowerMachine(annotated, meta, { clientOnly }))
+      } catch (error) {
+        if (!(error instanceof LowerUnsupportedError)) throw error
+        return Result.fail(error)
+      }
+    },
+  })
+})()
+export const lowerExprPass = lower<Node>('metakit.js.lowerExpr', lowerExpression, [heldOfExpr.meta])
 
 /** The ending that prints a `J.Module` as ES module source. */
 export const printModulePass = Pass.sync<Module, string>({
@@ -95,6 +142,14 @@ const pipelinesFor = (front: Front.Front) => ({
     Pipeline.andThen(annotateMachinePass),
     Pipeline.andThen(lowerMachineClientPass),
   ),
+  machineRequest: over<LowerMachineRequest>(
+    front,
+    (eachFront, request) => ({
+      definition: Front.machine<AnyMachine>(eachFront, request.definition),
+      clientOnly: request.clientOnly,
+    }),
+    request => Front.machineTerms(request.definition),
+  ).pipe(Pipeline.andThen(annotateMachineRequestPass), Pipeline.andThen(lowerMachineRequestPass)),
   expr: front.pipe(Pipeline.andThen(annotateExprPass), Pipeline.andThen(lowerExprPass)),
 })
 
@@ -115,13 +170,20 @@ export const jsMachineClientPipeline = standardPipelines.machineClient
 export const jsExprPipeline = standardPipelines.expr
 
 /**
- * The JavaScript target: an expression and a transition's step lowered to a
- * `J.Module`, printed as an ES module that imports only the lowered runtime.
- * A machine is lowered by `jsMachinePipeline`, which is a step of every arm.
+ * The JavaScript target: an expression, a transition's step, or a machine
+ * lowered to a `J.Module`, printed as an ES module that imports only the
+ * lowered runtime.
  */
 export const jsTarget = Target.make({
   id: jsTargetId,
-  capabilities: { lowerExpr: jsExprPipeline, lowerStep: jsTransitionPipeline },
+  capabilities: {
+    lowerExpr: (front: Front.Front) => jsPipelines(front).expr,
+    lowerStep: (front: Front.Front) => jsPipelines(front).transition,
+    lowerMachine: (front: Front.Front) => jsPipelines(front).machineRequest,
+  },
   endings: { print: printModulePass },
-  runtime: [runtime, structuredRuntime],
+  runtime: [
+    { entry: runtime, contract: 'metakit/lowered@1' },
+    { entry: structuredRuntime, contract: 'metakit/lowered-structured@1' },
+  ],
 })

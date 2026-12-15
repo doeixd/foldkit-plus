@@ -18,6 +18,7 @@
       "@doeixd/metakit/build": ["./src/build.ts"],
       "@doeixd/metakit/change": ["./src/change.ts"],
       "@doeixd/metakit/compile": ["./src/compile.ts"],
+      "@doeixd/metakit/compile/stored": ["./src/compileStored.ts"],
       "@doeixd/metakit/conformance": ["./src/conformance.ts"],
       "@doeixd/metakit/domain": ["./src/domain.ts"],
       "@doeixd/metakit/drizzle": ["./src/drizzle.ts"],

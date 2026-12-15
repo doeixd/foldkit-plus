@@ -12,7 +12,7 @@ import { Expr, Ord } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Node from '@doeixd/metakit/node'
 import * as Operation from '@doeixd/metakit/operation'
-import { LowerUnsupportedError, Pipeline, type PassMeta } from '@doeixd/metakit/pass'
+import { LowerUnsupportedError, Pipeline, Target, type PassMeta } from '@doeixd/metakit/pass'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -51,7 +51,7 @@ const expectShape = (
 
 describe('every target refuses one shared term with the same LowerUnsupportedError', () => {
   it('JavaScript', () => {
-    const pipeline = Compile.jsTarget.capabilities.lowerExpr
+    const pipeline = Target.capability(Compile.jsTarget, 'lowerExpr')
     const lowered = Pipeline.runSync(pipeline, positive.node)
     expectShape(Result.isFailure(lowered) && lowered.failure, Compile.jsTarget, pipeline)
   })
@@ -89,7 +89,7 @@ describe('every target refuses one shared term with the same LowerUnsupportedErr
         return error
       }
     })()
-    expectShape(thrown, Compile.jsTarget, Compile.jsTarget.capabilities.lowerExpr)
+    expectShape(thrown, Compile.jsTarget, Target.capability(Compile.jsTarget, 'lowerExpr'))
     const where = Sql.toWhere(positive)
     expectShape(
       Result.isFailure(where) && where.failure,
