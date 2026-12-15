@@ -32,7 +32,7 @@ import { commandHasRedacted } from './historyWitness.js'
 
 export { encode, encodeValue, hash, hashAny } from './historyEncode.js'
 
-const decodeWriteWire = (
+export const decodeWriteWire = (
   stateAst: SchemaAST.AST,
   w: ObservedWrite,
 ): Result.Result<ObservedWrite, HistoryDecodeError> => {

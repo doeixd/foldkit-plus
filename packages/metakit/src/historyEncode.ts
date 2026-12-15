@@ -2,11 +2,11 @@
  * History JSON encoding (`encode`, `encodeValue`) and `metakit/history@1`
  * content hashing (`hash`, `hashAny`).
  */
-import { Effect, Match, Option, Schema, SchemaAST } from 'effect'
+import { Effect, Match, Option, Redacted, Schema, SchemaAST } from 'effect'
 import { digest, type Digest, type Hashable, type Unhashable } from './hash.js'
-import type { ObservedWrite } from './transitionObserveSchema.js'
+import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import { escapeWireValue } from './historyEscape.js'
-import { childElementAst, childFieldAst } from './historyRedact.js'
+import { childElementAst, childFieldAst, REDACTED_MARKER } from './historyRedact.js'
 import { encodeExprCore, getMachineCodecs } from './historySchema.js'
 import {
   getVerifiedHash,
@@ -65,10 +65,48 @@ const encodePins = (pins: Pins): Hashable => ({
   ),
 })
 
-const encodeWriteWire = (stateAst: SchemaAST.AST, w: ObservedWrite): Hashable => {
+const sanitizeWriteValue = (value: unknown): unknown => {
+  if (Redacted.isRedacted(value)) return REDACTED_MARKER
+  if (Option.isOption(value)) {
+    return Option.match(value, {
+      onNone: () => ({ _tag: 'None' as const }),
+      onSome: inner => ({ _tag: 'Some' as const, value: sanitizeWriteValue(inner) }),
+    })
+  }
+  if (Array.isArray(value)) return value.map(sanitizeWriteValue)
+  if (isPlainRecord(value)) {
+    const out: Record<string, unknown> = {}
+    for (const k of Object.keys(value)) out[k] = sanitizeWriteValue(value[k])
+    return out
+  }
+  return value
+}
+
+/** Replace any live `Redacted` values and normalize `Option` wrappers into canonical wire form. */
+export const sanitizeObservedWrites = (
+  _stateAst: SchemaAST.AST,
+  writes: ReadonlyArray<ObservedWrite>,
+): ReadonlyArray<ObservedWrite> =>
+  writes.map(w => {
+    if (
+      w.kind === 'path' ||
+      w.kind === 'membership' ||
+      w.kind === 'keyed-field' ||
+      w.kind === 'keyed-insert'
+    ) {
+      return { ...w, value: sanitizeWriteValue(w.value) }
+    }
+    return w
+  })
+
+export const encodeWriteWire = (stateAst: SchemaAST.AST, w: ObservedWrite): Hashable => {
   if (w.kind === 'path' || w.kind === 'membership') {
     const valAst = astAtWritePath(stateAst, w.path)
-    return { kind: w.kind, path: w.path, value: escapeWireValue(w.value, valAst) as Hashable }
+    return {
+      kind: w.kind,
+      path: w.path,
+      value: escapeWireValue(sanitizeWriteValue(w.value), valAst) as Hashable,
+    }
   }
   if (w.kind === 'keyed-field') {
     const listAst = astAtWritePath(stateAst, w.path)
@@ -79,7 +117,7 @@ const encodeWriteWire = (stateAst: SchemaAST.AST, w: ObservedWrite): Hashable =>
       path: w.path,
       key: w.key as unknown as Hashable,
       field: w.field,
-      value: escapeWireValue(w.value, fieldAst) as Hashable,
+      value: escapeWireValue(sanitizeWriteValue(w.value), fieldAst) as Hashable,
     }
   }
   if (w.kind === 'keyed-insert') {
@@ -90,7 +128,7 @@ const encodeWriteWire = (stateAst: SchemaAST.AST, w: ObservedWrite): Hashable =>
       path: w.path,
       key: w.key as unknown as Hashable,
       index: w.index,
-      value: escapeWireValue(w.value, rowAst) as Hashable,
+      value: escapeWireValue(sanitizeWriteValue(w.value), rowAst) as Hashable,
     }
   }
   return w as unknown as Hashable

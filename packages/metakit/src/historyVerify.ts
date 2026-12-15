@@ -57,19 +57,40 @@ import {
   writeTargetPaths,
 } from './historyWitness.js'
 
-/**
- * Verify a `History<M>`, `Decoded<M>`, or contract-authored `AuthoredFor<M>`
- * against `machine` using `runner` under a required, finite `budget`.
- */
-export const verify = <M extends AnyMachine, R = never>(
+/** Result of internal `verifySegment` with final state, taint, and exact budget usage. */
+export interface SegmentVerification<M extends AnyMachine> {
+  readonly verification: Verification<M>
+  readonly finalState: StateOf<M>
+  readonly finalTaint: ReadonlySet<string>
+  readonly stepsUsed: number
+  readonly evaluationsUsed: number
+}
+
+/** Internal: verify one segment with optional inherited taint and exact budget accounting. */
+export const verifySegment = <M extends AnyMachine, R = never>(
   machine: M,
   history: History<M> | Decoded<M> | AuthoredFor<M>,
   runner: Runner<R>,
-  options: { readonly budget: VerifyBudget },
-): Effect.Effect<Verification<M>, never, R> =>
+  options: { readonly budget: VerifyBudget; readonly initialTaint?: ReadonlySet<string> },
+): Effect.Effect<SegmentVerification<M>, never, R> =>
   Effect.gen(function* () {
     const { budget } = options
     const h = snapshotHistory(history as History<M> | Decoded<M>)
+    const tainted = new Set<string>(options.initialTaint)
+    let stepsUsed = 0
+    let evaluationsUsed = 0
+    let currentState: StateOf<M> = h.start
+    const pack = (verification: Verification<M>): SegmentVerification<M> => ({
+      verification,
+      finalState: currentState,
+      finalTaint: tainted,
+      stepsUsed,
+      evaluationsUsed,
+    })
+    const failPack = (id: VerificationIdentity, run: VerificationRun): SegmentVerification<M> =>
+      pack({ identity: id, run, verified: Option.none() })
+    const someDiff = (...d: ReadonlyArray<Difference>): Option.Option<ReadonlyArray<Difference>> =>
+      Option.some(d)
 
     const emptyDrifted: VerificationIdentity = {
       _tag: 'Drifted',
@@ -100,11 +121,11 @@ export const verify = <M extends AnyMachine, R = never>(
       !Number.isFinite(budget.evaluations) ||
       budget.evaluations < 0
     ) {
-      return {
-        identity: Option.isNone(meta.pins) ? { _tag: 'Unpinned' } : emptyDrifted,
-        run: { _tag: 'Exceeded', budget: 'steps', entry: 0 },
-        verified: Option.none(),
-      }
+      return failPack(Option.isNone(meta.pins) ? { _tag: 'Unpinned' } : emptyDrifted, {
+        _tag: 'Exceeded',
+        budget: 'steps',
+        entry: 0,
+      })
     }
 
     const foreignSvc = yield* Effect.serviceOption(Foreign)
@@ -129,11 +150,7 @@ export const verify = <M extends AnyMachine, R = never>(
     } else {
       const checked = yield* checkIdentity(machine, meta.pins.value, uniqueArms, foreignIdentities)
       if (checked._tag === 'Missing') {
-        return {
-          identity: emptyDrifted,
-          run: { _tag: 'Missing', arm: checked.arm, hash: checked.hash },
-          verified: Option.none(),
-        }
+        return failPack(emptyDrifted, { _tag: 'Missing', arm: checked.arm, hash: checked.hash })
       }
       identity = checked.identity
     }
@@ -141,14 +158,10 @@ export const verify = <M extends AnyMachine, R = never>(
     const preparedRes = yield* runner.prepare(machine, uniqueArms, h.mode).pipe(Effect.result)
     if (Result.isFailure(preparedRes)) {
       const err = preparedRes.failure
-      return {
-        identity,
-        run: {
-          _tag: 'Unsupported',
-          refusal: { kind: err.pass.id, id: err.parts[0].at[0] ?? err.target },
-        },
-        verified: Option.none(),
-      }
+      return failPack(identity, {
+        _tag: 'Unsupported',
+        refusal: { kind: err.pass.id, id: err.parts[0].at[0] ?? err.target },
+      })
     }
     const prepared = preparedRes.success
 
@@ -156,16 +169,13 @@ export const verify = <M extends AnyMachine, R = never>(
     const stateCodec = Result.isSuccess(stateCodecRes) ? stateCodecRes.success : undefined
     const stateAst = machine.stateSchema.ast
 
-    let stepsUsed = 0
-    let evaluationsUsed = 0
     let compared = 0
     let admittedCount = 0
     const refusedCounts: Record<string, number> = {}
     const skipped = { rejected: 0, redacted: 0, tainted: 0 }
 
-    const tainted = new Set<string>(findRedactedPlacesInStart(stateAst, h.start).map(pathKey))
+    for (const p of findRedactedPlacesInStart(stateAst, h.start)) tainted.add(pathKey(p))
 
-    let currentState: StateOf<M> = h.start
     let prevState: StateOf<M> = h.start
     let lastAnswer:
       | {
@@ -177,10 +187,10 @@ export const verify = <M extends AnyMachine, R = never>(
       | undefined
     let lastCommand: SentCommand<M> | undefined
 
-    const finishRun = (run: VerificationRun): Effect.Effect<Verification<M>, never> =>
+    const finishRun = (run: VerificationRun): Effect.Effect<SegmentVerification<M>, never> =>
       Effect.gen(function* () {
         const base: Verification<M> = { identity, run, verified: Option.none() }
-        if (!passed(base)) return base
+        if (!passed(base)) return pack(base)
         const requiredForeign = new Set<string>()
         for (const tag of uniqueArms) {
           const arm = machine.transitions[tag] as
@@ -194,12 +204,12 @@ export const verify = <M extends AnyMachine, R = never>(
         const resolvedForeign: Record<string, string> = {}
         for (const opName of [...requiredForeign].sort()) {
           const idOpt = foreignIdentities[opName]
-          if (idOpt === undefined || Option.isNone(idOpt)) return base
+          if (idOpt === undefined || Option.isNone(idOpt)) return pack(base)
           resolvedForeign[opName] = idOpt.value
         }
         const hashed = yield* hashAny(machine, h).pipe(Effect.result)
-        if (Result.isFailure(hashed)) return base
-        return {
+        if (Result.isFailure(hashed)) return pack(base)
+        return pack({
           identity,
           run,
           verified: Option.some(
@@ -210,7 +220,7 @@ export const verify = <M extends AnyMachine, R = never>(
               foreignIdentities: resolvedForeign,
             }),
           ),
-        }
+        })
       })
 
     const evalBool = (
@@ -367,9 +377,7 @@ export const verify = <M extends AnyMachine, R = never>(
           Admitted: exp =>
             Match.valueTags(normalizedAnswer, {
               Refused: () =>
-                Option.some<ReadonlyArray<Difference>>([
-                  { _tag: 'OutcomeKind', expected: 'Admitted', actual: 'Refused' },
-                ]),
+                someDiff({ _tag: 'OutcomeKind', expected: 'Admitted', actual: 'Refused' }),
               Admitted: act => {
                 let expectedNext: StateOf<M>
                 try {
@@ -377,7 +385,7 @@ export const verify = <M extends AnyMachine, R = never>(
                     schema: machine.stateSchema,
                   })
                 } catch {
-                  return Option.some<ReadonlyArray<Difference>>([{ _tag: 'State', place: [] }])
+                  return someDiff({ _tag: 'State', place: [] })
                 }
                 const expWire = encodeForCompare(stateCodec, expectedNext)
                 const actWire = encodeForCompare(stateCodec, act.next)
@@ -397,14 +405,10 @@ export const verify = <M extends AnyMachine, R = never>(
           Refused: exp =>
             Match.valueTags(normalizedAnswer, {
               Admitted: () =>
-                Option.some<ReadonlyArray<Difference>>([
-                  { _tag: 'OutcomeKind', expected: 'Refused', actual: 'Admitted' },
-                ]),
+                someDiff({ _tag: 'OutcomeKind', expected: 'Refused', actual: 'Admitted' }),
               Refused: act =>
                 runner.fidelity === 'full' && !equalWhyWire(exp.why, act.why)
-                  ? Option.some<ReadonlyArray<Difference>>([
-                      { _tag: 'Refusal', expected: exp.why, actual: act.why },
-                    ])
+                  ? someDiff({ _tag: 'Refusal', expected: exp.why, actual: act.why })
                   : Option.none(),
             }),
         })
@@ -415,44 +419,31 @@ export const verify = <M extends AnyMachine, R = never>(
           Admitted: ({ predicates, emitted }) =>
             Effect.gen(function* () {
               if (normalizedAnswer._tag !== 'Admitted') {
-                return Option.some<ReadonlyArray<Difference>>([
-                  { _tag: 'OutcomeKind', expected: 'Admitted', actual: 'Refused' },
-                ])
+                return someDiff({ _tag: 'OutcomeKind', expected: 'Admitted', actual: 'Refused' })
               }
               let postEnv: {
                 readonly state: StateOf<M>
                 readonly next: StateOf<M>
                 readonly input: unknown
                 readonly supplied: unknown
+              } = {
+                state: currentState,
+                next: normalizedAnswer.next,
+                input: undefined,
+                supplied: {},
               }
-              switch (execCmd._tag) {
-                case 'Sent':
-                  postEnv = {
-                    state: currentState,
-                    next: normalizedAnswer.next,
-                    input: execCmd.input,
-                    supplied: execCmd.supplied,
-                  }
-                  break
-                case 'Raw':
-                  postEnv = {
-                    state: currentState,
-                    next: normalizedAnswer.next,
-                    input: undefined,
-                    supplied: {},
-                  }
-                  break
-                default:
-                  return execCmd satisfies never
+              if (execCmd._tag === 'Sent') {
+                postEnv = {
+                  state: currentState,
+                  next: normalizedAnswer.next,
+                  input: execCmd.input,
+                  supplied: execCmd.supplied,
+                }
               }
               for (let pIdx = 0; pIdx < predicates.length; pIdx++) {
                 const res = evalBool(predicates[pIdx]!.node, postEnv, i)
                 if (Result.isFailure(res)) return yield* Effect.fail(res.failure)
-                if (!res.success) {
-                  return Option.some<ReadonlyArray<Difference>>([
-                    { _tag: 'Predicate', index: pIdx },
-                  ])
-                }
+                if (!res.success) return someDiff({ _tag: 'Predicate', index: pIdx })
               }
               if (runner.fidelity === 'full' && Option.isSome(emitted)) {
                 const emitDiff = compareEmitted(emitted.value, normalizedAnswer.emitted)
@@ -464,16 +455,12 @@ export const verify = <M extends AnyMachine, R = never>(
           Refused: ({ pattern }) => {
             if (normalizedAnswer._tag !== 'Refused') {
               return Effect.succeed(
-                Option.some<ReadonlyArray<Difference>>([
-                  { _tag: 'OutcomeKind', expected: 'Refused', actual: 'Admitted' },
-                ]),
+                someDiff({ _tag: 'OutcomeKind', expected: 'Refused', actual: 'Admitted' }),
               )
             }
             if (runner.fidelity === 'full' && !matchesWhyPattern(pattern, normalizedAnswer.why)) {
               return Effect.succeed(
-                Option.some<ReadonlyArray<Difference>>([
-                  { _tag: 'Refusal', expected: pattern, actual: normalizedAnswer.why },
-                ]),
+                someDiff({ _tag: 'Refusal', expected: pattern, actual: normalizedAnswer.why }),
               )
             }
             return Effect.succeed(Option.none<ReadonlyArray<Difference>>())
@@ -547,3 +534,12 @@ export const verify = <M extends AnyMachine, R = never>(
       reached,
     })
   })
+
+/** Verify a `History<M>`, `Decoded<M>`, or `AuthoredFor<M>` against `machine` under `budget`. */
+export const verify = <M extends AnyMachine, R = never>(
+  machine: M,
+  history: History<M> | Decoded<M> | AuthoredFor<M>,
+  runner: Runner<R>,
+  options: { readonly budget: VerifyBudget },
+): Effect.Effect<Verification<M>, never, R> =>
+  Effect.map(verifySegment(machine, history, runner, options), r => r.verification)
