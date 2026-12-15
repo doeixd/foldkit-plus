@@ -99,6 +99,7 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
         table: 'users',
         relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
         foreign: serverLowerings,
+        rewritePolicy: Expr.RewritePolicy.trusted,
       })
       expect(Result.isSuccess(pgWhere)).toBe(true)
       if (Result.isSuccess(pgWhere)) {
@@ -115,6 +116,7 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
         table: 'users',
         relations: [[UserRoles, { table: 'roles', foreignKey: 'user_id' }]],
         foreign: serverLowerings,
+        rewritePolicy: Expr.RewritePolicy.trusted,
       })
       expect(Result.isFailure(sqliteWhere)).toBe(true)
     } finally {

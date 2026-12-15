@@ -52,21 +52,11 @@ export default [
     `          related.fold === 'countDistinct' && (valKind === 'text' || valKind === 'unknown'),`,
   ),
   edit(
-    'H4: collectAstRefinements skips SchemaAST.isArrays element checks',
-    '../src/exprRules.ts',
-    `  } else if (SchemaAST.isArrays(ast)) {
-    const hasElementChecks = [...ast.elements, ...ast.rest].some(element => {
-      const sub = collectAstRefinements(element, at, root)
-      return sub.rules.length > 0 || sub.unread.length > 0
-    })
-    if (hasElementChecks) {
-      unread.push({
-        at,
-        id: Option.none(),
-        describe: 'element checks inside a list, tuple, or set',
-      })
-    }
-  } else {`,
-    `  } else {`,
+    'H4: literalRules skips element checks inside a list, tuple, or set',
+    '../src/sqlCheckExact.ts',
+    `    if (members.some(hasElementCheck)) {
+      omit(at, 'element checks inside a list, tuple, or set')
+    }`,
+    ``,
   ),
 ]

@@ -478,13 +478,49 @@ const containsLiteral = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): boolean 
   )
 }
 
+/** Whether `ast` carries any Schema check on itself, a property, an element, or a union member. */
+const containsCheck = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  const resolved = Path.readerAst(ast)
+  if (
+    (ast.checks !== undefined && ast.checks.length > 0) ||
+    (resolved.checks !== undefined && resolved.checks.length > 0)
+  ) {
+    return true
+  }
+  if (SchemaAST.isArrays(resolved)) {
+    return [...resolved.elements, ...resolved.rest].some(element => containsCheck(element, seen))
+  }
+  return absenceOf(resolved).present.some(member => {
+    const inner = Path.readerAst(member)
+    return (
+      (member.checks !== undefined && member.checks.length > 0) ||
+      (inner.checks !== undefined && inner.checks.length > 0) ||
+      (SchemaAST.isObjects(inner) &&
+        inner.propertySignatures.some(prop => containsCheck(prop.type, seen))) ||
+      (SchemaAST.isArrays(inner) &&
+        [...inner.elements, ...inner.rest].some(element => containsCheck(element, seen)))
+    )
+  })
+}
+
+/** Whether `ast` is a list, tuple, or set whose elements carry checks SQL CHECK does not enforce. */
+const hasElementCheck = (ast: SchemaAST.AST): boolean => {
+  const resolved = Path.readerAst(ast)
+  return (
+    SchemaAST.isArrays(resolved) &&
+    [...resolved.elements, ...resolved.rest].some(element => containsCheck(element, new Set()))
+  )
+}
+
 /**
  * The rules a Schema's literal members state, which `Expr.rulesOfExact` does
  * not read since they are its type, not its checks: each column whose
  * members are all literals of one kind is one of them (`Eq.in`, null among
  * them where the column may be null), and a literal a column does not hold
  * alone (inside a list, a union of structs, or beside members of another
- * kind) is named in `omitted`.
+ * kind) is named in `omitted`, as are element checks inside a list, tuple, or set.
  */
 export const literalRules = (
   root: SchemaAST.AST,
@@ -506,6 +542,9 @@ export const literalRules = (
         if (typeof prop.name === 'string') walk(prop.type, [...at, prop.name], mayBeNull)
       }
       return
+    }
+    if (members.some(hasElementCheck)) {
+      omit(at, 'element checks inside a list, tuple, or set')
     }
     const literals = members.filter(isLiteralMember)
     if (literals.length === 0) {

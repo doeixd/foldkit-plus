@@ -181,7 +181,7 @@ const generateChecks = (): ReadonlyArray<GeneratedCheck> => {
       [dotted]: Schema.Int,
       [named]: Schema.Int,
       day: Schema.Int,
-      grid: Schema.Array(Schema.Array(Schema.Int)),
+      grid: Schema.Array(Schema.Array(Schema.Number)),
     })
     const once = struct.pipe(Expr.refine($ => predicatesOf(random, $)(depth)))
     const twice: Schema.Codec<Row> =

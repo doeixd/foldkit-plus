@@ -105,6 +105,7 @@ describe('Example 5: Feature-Flag & Rollout Custom Language', () => {
         table: 'flags',
         relations: [[FlagRules, { table: 'flag_rules', foreignKey: 'flagKey' }]],
         foreign: rolloutPgSql,
+        rewritePolicy: Expr.RewritePolicy.trusted,
       }),
     )
     // The aggregate reads its rows through a subquery of its own, and an empty set takes the fallback.

@@ -101,6 +101,7 @@ describe('Bug-Hunting Sweep 5A: Drizzle + Relation + Foreign + Option integratio
       Drizzle.toWhere(Num.gte(highestRulePriority, 50), flagsTable, {
         dialect: 'postgres',
         foreign: rolloutPgSql,
+        rewritePolicy: Expr.RewritePolicy.trusted,
         relations: [
           [
             FlagRules,
