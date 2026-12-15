@@ -27,6 +27,8 @@ import { evidenceKey } from '../src/artifactEvidence.js'
 import { PACKAGE_VERSION } from '../src/packageVersion.js'
 import * as Machine from '../src/machine.js'
 import { EVALUATION_VERSION } from '../src/ops/eval.js'
+import * as Front from '../src/passes/front.js'
+import * as Pipeline from '../src/passes/pipeline.js'
 import * as Policy from '../src/policy.js'
 import * as Prove from '../src/prove.js'
 import { schemaFingerprint } from '../src/schemaInterface.js'
@@ -237,7 +239,7 @@ describe('a kept proof', () => {
         reader: { id: '@doeixd/metakit/prove', version: `${PACKAGE_VERSION}+prove@1` },
         profile: `${solver.name}/${solver.encoding}@${solver.version}`,
         schemaFingerprint: yield* schemaFingerprint(Counter),
-        assumptions,
+        assumptions: { ...assumptions, front: Pipeline.identity(Front.standard) },
       })
     })
 

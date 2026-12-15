@@ -34,6 +34,7 @@ const Line = Schema.Struct({ id: Schema.String, qty: between(0, 20), price: betw
 const Lines = Arr.keyed(Line, each => each.id)
 const State = Schema.Struct({
   lines: Lines,
+  plain: Schema.Array(Line),
   a: between(-1000, 1000),
   b: between(-1000, 1000),
   balance: between(-1000, 1000),
@@ -92,6 +93,7 @@ const targets: ReadonlyArray<ReadonlyArray<string>> = [
   ['v'],
   ['u'],
   ['t', 'v'],
+  ['plain'],
 ]
 const WRITES = targets.length
 const GUARDS = 5
@@ -170,6 +172,7 @@ const transitionOf = (groups: ReadonlyArray<number>, guard: number) =>
         ],
         () => [Transition.set(state.u, input.ru)],
         () => [Transition.set(state.t, input.rt), Transition.set(state.v, state.t)],
+        () => [Transition.move(state.plain, input.id, 0, { key: row => row.id })],
       ]
       return groups.flatMap(group => menu[group]!())
     },
@@ -234,6 +237,7 @@ const named: ReadonlyArray<Expr.Expr<State, unknown>> = [
   Ord.gte($.balance, 1000),
   Ord.lt($.balance, 950),
   Arr.count($.lines),
+  Arr.count($.plain),
   Arr.sum($.lines, row => Num.mul(row.qty, row.price)),
   Arr.find($.lines, () => true),
   Arr.find(
@@ -282,6 +286,7 @@ const stateOf = (draw: (below: number) => number): State => {
       Lines,
       ids.map(id => ({ id, qty: draw(21), price: draw(101) - 50 })),
     ),
+    plain: ids.map(id => ({ id, qty: draw(21), price: draw(101) - 50 })),
     a: draw(2001) - 1000,
     b: draw(2001) - 1000,
     balance: draw(2) === 0 ? 900 + draw(101) : draw(2001) - 1000,

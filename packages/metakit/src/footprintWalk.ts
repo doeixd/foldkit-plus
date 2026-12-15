@@ -207,6 +207,9 @@ const listProvenance = (
       if (!Node.isForeign(op) && op.id === 'arr.with' && args.length === 3) {
         const lists = listProvenance(args[0]!, false, inBody, scope, out, unknown, root)
         emitKeyReads(lists, out)
+        for (const { place } of lists) {
+          out({ place: [...place, Dynamic.Order({})], must: false })
+        }
         walk(args[1]!, must, inBody, scope, out, unknown, root)
         walk(args[2]!, must, inBody, scope, out, unknown, root)
         return lists.map(({ place, must: m, keyFields }) => ({ place, must: m, keyFields }))

@@ -156,7 +156,7 @@ describe('Sql.toUpdate', () => {
       Sql.toUpdate('lines', Bump, {}, { whereId: { field: line => line.sku, value: 'a' } }),
     )
     expect(update.text).toBe(
-      'UPDATE "lines" SET "qty" = $1::bigint WHERE "sku" = $2 AND $3::boolean',
+      'UPDATE "lines" SET "qty" = $1::bigint WHERE "sku" = $2 AND ($3::boolean)',
     )
     expect(update.params).toEqual([1, 'a', true])
   })

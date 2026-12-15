@@ -247,9 +247,27 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     assertSound(PatchBTag, { tag: 'new' }, sumOverWith, true)
   })
 
-  it('M4: scalar key rename widens writes to the whole list and If-selected list keeps condition Must', () => {
+  it('M4: scalar key rename writes old and new keys (widening when dynamic) and If-selected list keeps condition Must', () => {
     const fpRename = Graph.ofState(Transition.footprint(PatchARenameOnlyId))
-    expect(fpRename.writes.must).toContainEqual(['lines'])
+    expect(fpRename.writes.must).toEqual([])
+    expect(fpRename.writes.may).toHaveLength(2)
+    expect(
+      fpRename.writes.may.every(
+        place =>
+          place.length === 2 &&
+          place[0] === 'lines' &&
+          typeof place[1] !== 'string' &&
+          Graph.Dynamic.$is('Key')(place[1]!),
+      ),
+    ).toBe(true)
+    const PatchARenameDynamic = Transition.make({
+      state: FpState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.patch(state.lines, 'a', e => ({ id: e.tag }))],
+    })
+    expect(Graph.ofState(Transition.footprint(PatchARenameDynamic)).writes.must).toContainEqual([
+      'lines',
+    ])
     assertSound(
       PatchARenameOnlyId,
       {},
@@ -261,6 +279,7 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       false,
     )
     assertSound(PatchARenameOnlyId, {}, Arr.byKey($.state.lines, 'renamed'), false)
+    assertSound(PatchARenameOnlyId, {}, Arr.byKey($.state.lines, 'b'), true)
 
     const condSum = Arr.sum(
       Expr.when($.state.useA, { then: $.state.listA, else: $.state.listB }),

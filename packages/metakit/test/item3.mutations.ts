@@ -176,8 +176,8 @@ export default [
   ),
   edit(
     'a write of a whole row misses how many rows there are',
-    "  return typeof next === 'string' && next !== EVERY",
-    '  return next !== EVERY',
+    "  typeof p[at + 1] === 'string' && p[at + 1] !== EVERY",
+    '  p[at + 1] !== EVERY',
     '../src/footprintApart.ts',
   ),
   edit(

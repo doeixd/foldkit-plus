@@ -69,14 +69,14 @@ export default [
   mutation(
     'decideFalse treats null or refusal as apart',
     '../src/footprintApart.ts',
-    "value === false ? concreteTrue : value === true ? meetsFalse : open('null or refusal')",
-    'value === true ? meetsFalse : concreteTrue',
+    "          : unknownImprecise('null or refusal'),",
+    '          : concreteTrue,',
   ),
   mutation(
     'disjoint treats Unknown as apart',
     '../src/footprintApart.ts',
-    '): boolean => Verdict.isTrue(apart(writes, reads, options))',
-    '): boolean => !Verdict.isFalse(apart(writes, reads, options))',
+    "): boolean => Verdict.isTrue(apartFor('Graph.disjoint', writes, reads, options).verdict)",
+    "): boolean => !Verdict.isFalse(apartFor('Graph.disjoint', writes, reads, options).verdict)",
   ),
   mutation(
     'withSlice ignores slice prefix collision',

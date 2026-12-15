@@ -16,7 +16,7 @@ const edit = (name: string, find: string, replace: string, file = '../src/footpr
 export default [
   edit(
     'disjoint answers a mixed pair',
-    "  refuseMixed('Graph.apart', writes.root, reads.root)\n",
+    '  refuseMixed(call, writes.root, reads.root)\n',
     '',
     '../src/footprintApart.ts',
   ),

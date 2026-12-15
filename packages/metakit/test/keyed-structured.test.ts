@@ -181,7 +181,19 @@ it('reports a key change as removal and insertion, and replays those changes', (
   const second = { tenant: 'a', product: 2, qty: 3 }
   const before = { rows: Keyed.make(Rows, [first, second]) }
   const rename = Result.getOrThrow(Machine.stepObserved(Rename, before, {}))
-  expect(Transition.footprint(Rename).writes.must).toEqual([['state', 'rows']])
+  const renameWrites = Transition.footprint(Rename).writes
+  expect(renameWrites.must).toEqual([])
+  expect(renameWrites.may).toHaveLength(2)
+  expect(
+    renameWrites.may.every(
+      place =>
+        place.length === 3 &&
+        place[0] === 'state' &&
+        place[1] === 'rows' &&
+        typeof place[2] !== 'string' &&
+        Graph.Dynamic.$is('Key')(place[2]!),
+    ),
+  ).toBe(true)
   expect(rename.writes).toMatchObject([
     { kind: 'keyed-remove', path: ['rows'], key: { value: { sku: 1, tenant: 'a' } } },
     { kind: 'keyed-insert', path: ['rows'], key: { value: { sku: 3, tenant: 'a' } }, index: 0 },

@@ -89,11 +89,14 @@ const specializeWith = (node: Node.Node, facts?: FactSources) =>
 
 /** Decide whether `node` is strictly `false` (never `true`, `null`, or `Refusal`). */
 const decideFalse = (node: Node.Node, facts?: FactSources): ApartResult => {
-  const open = (detail: string) => unknownImprecise(detail)
   if (facts === undefined) {
     return Settled.$match(settleNode(node, {}, {}), {
       Known: ({ value }) =>
-        value === false ? concreteTrue : value === true ? meetsFalse : open('null or refusal'),
+        value === false
+          ? concreteTrue
+          : value === true
+            ? meetsFalse
+            : unknownImprecise('null or refusal'),
       Open: ({ verdict }) => ({ verdict, receipt: emptyReceipt }),
     })
   }
@@ -102,7 +105,7 @@ const decideFalse = (node: Node.Node, facts?: FactSources): ApartResult => {
     if (expr.node.value === false) {
       return { verdict: Verdict.True(Option.some(evidenceFromReceipt(receipt))), receipt }
     }
-    return expr.node.value === true ? meetsFalse : open('non-boolean specialization')
+    return expr.node.value === true ? meetsFalse : unknownImprecise('non-boolean specialization')
   }
   const ob = obligationFrom(receipt.leftAlone)
   return { verdict: Verdict.Unknown(ob.detail, Option.some(ob)), receipt: emptyReceipt }
@@ -277,12 +280,12 @@ const apartRegions = (r1: RegionPlace, r2: RegionPlace, facts?: FactSources): Ap
   return fast
 }
 
-const hasFieldAfter = (place: Place, at: number): boolean => {
-  const next = place[at + 1]
-  return typeof next === 'string' && next !== EVERY
-}
+const hasField = (p: Place, at: number): boolean =>
+  typeof p[at + 1] === 'string' && p[at + 1] !== EVERY
 
 const fieldOnly = (hasField: boolean): ApartResult => (hasField ? concreteTrue : meetsFalse)
+
+const meets = () => meetsFalse
 
 const apartDynamic = (
   w: Dynamic,
@@ -298,7 +301,7 @@ const apartDynamic = (
         Region: rReg => apartKeyRegion(wKey, rReg, facts),
         Membership: () => fieldOnly(wField),
         Order: () => fieldOnly(wField),
-        At: () => meetsFalse,
+        At: meets,
       }),
     Region: wReg =>
       Dynamic.$match(r, {
@@ -306,7 +309,7 @@ const apartDynamic = (
         Region: rReg => apartRegions(wReg, rReg, facts),
         Membership: () => fieldOnly(wField),
         Order: () => fieldOnly(wField),
-        At: () => meetsFalse,
+        At: meets,
       }),
     Order: ({ key: wKey }) =>
       Dynamic.$match(r, {
@@ -318,18 +321,18 @@ const apartDynamic = (
               ? apartKeyRegion(wKey, rReg, facts)
               : meetsFalse,
         Membership: () => concreteTrue,
-        Order: () => meetsFalse,
-        At: () => meetsFalse,
+        Order: meets,
+        At: meets,
       }),
     Membership: () =>
       Dynamic.$match(r, {
         Key: () => fieldOnly(rField),
         Region: () => fieldOnly(rField),
-        Membership: () => meetsFalse,
-        Order: () => meetsFalse,
-        At: () => meetsFalse,
+        Membership: meets,
+        Order: meets,
+        At: meets,
       }),
-    At: () => meetsFalse,
+    At: meets,
   })
 
 const apartPlace = (writePlace: Place, readPlace: Place, facts?: FactSources): ApartResult => {
@@ -341,10 +344,11 @@ const apartPlace = (writePlace: Place, readPlace: Place, facts?: FactSources): A
       if (w === r || w === EVERY || r === EVERY) continue
       return concreteTrue
     }
-    const wField = hasFieldAfter(writePlace, at)
-    const rField = hasFieldAfter(readPlace, at)
+    const wField = hasField(writePlace, at)
+    const rField = hasField(readPlace, at)
     if (typeof w === 'string') {
-      return w === EVERY && Dynamic.$is('Membership')(r as Dynamic) && wField
+      return wField &&
+        (Dynamic.$is('Membership')(r as Dynamic) || Dynamic.$is('Order')(r as Dynamic))
         ? concreteTrue
         : meetsFalse
     }
@@ -371,13 +375,13 @@ const apartPlace = (writePlace: Place, readPlace: Place, facts?: FactSources): A
   return pending ?? meetsFalse
 }
 
-/** Tri-valued apartness with proof receipt (used by `Change.plan`). */
-export const apartWithReceipt = <W extends Root, R extends Root>(
-  writes: Writes<W>,
-  reads: Reads<R> & SameRoot<W, R>,
+const apartFor = (
+  call: string,
+  writes: Writes<Root>,
+  reads: Reads<Root>,
   options?: DisjointOptions,
 ): ApartResult => {
-  refuseMixed('Graph.apart', writes.root, reads.root)
+  refuseMixed(call, writes.root, reads.root)
   const ws = [...writes.must, ...writes.may]
   if (ws.length === 0) return concreteTrue
   if (Option.isNone(reads.may)) {
@@ -412,19 +416,26 @@ export const apartWithReceipt = <W extends Root, R extends Root>(
     : { verdict: Verdict.True(evidence), receipt }
 }
 
-/** Tri-valued apartness: `True` (provably apart), `False` (provably meets), or `Unknown` (named obligation). */
+/** Tri-valued apartness with proof receipt (used by `Change.plan`). */
+export const apartWithReceipt = <W extends Root, R extends Root>(
+  writes: Writes<W>,
+  reads: Reads<R> & SameRoot<W, R>,
+  options?: DisjointOptions,
+): ApartResult => apartFor('Graph.apart', writes, reads, options)
+
+/** Tri-valued apartness: `True`, `False`, or `Unknown` (named obligation). */
 export const apart = <W extends Root, R extends Root>(
   writes: Writes<W>,
   reads: Reads<R> & SameRoot<W, R>,
   options?: DisjointOptions,
-): Verdict.Verdict<never> => apartWithReceipt(writes, reads, options).verdict
+): Verdict.Verdict<never> => apartFor('Graph.apart', writes, reads, options).verdict
 
-/** Boolean convenience: `Verdict.isTrue(apart(writes, reads, options))`. Only `True` skips. */
+/** Boolean convenience: `Verdict.isTrue(apart(writes, reads, options))`. */
 export const disjoint = <W extends Root, R extends Root>(
   writes: Writes<W>,
   reads: Reads<R> & SameRoot<W, R>,
   options?: DisjointOptions,
-): boolean => Verdict.isTrue(apart(writes, reads, options))
+): boolean => Verdict.isTrue(apartFor('Graph.disjoint', writes, reads, options).verdict)
 
 export interface RegionGuardResult {
   readonly when: Node.Node
@@ -451,6 +462,7 @@ const guardTermForPair = (
       }),
     )
   }
+  const none = () => Option.none<never>()
   return Dynamic.$match(w, {
     Key: wKey =>
       Dynamic.$match(r, {
@@ -468,17 +480,17 @@ const guardTermForPair = (
             writeKey: wk,
           })
         },
-        Membership: () => Option.none(),
-        Order: () => Option.none(),
-        At: () => Option.none(),
+        Membership: none,
+        Order: none,
+        At: none,
       }),
     Order: ({ key: wKey }) =>
       wKey !== undefined && Dynamic.$is('Region')(r) && r.ordered
         ? keyVsReg(wKey, r)
         : Option.none(),
-    Region: () => Option.none(),
-    Membership: () => Option.none(),
-    At: () => Option.none(),
+    Region: none,
+    Membership: none,
+    At: none,
   })
 }
 

@@ -346,7 +346,16 @@ const meetAccessSegment = (read: Segment, target: string): boolean => {
 
 const meetAccess = (read: Place, target: ReadonlyArray<string>): boolean => {
   for (let at = 0; at < Math.min(read.length, target.length); at++) {
-    if (!meetAccessSegment(read[at]!, target[at]!)) return false
+    const seg = read[at]!
+    if (
+      typeof seg !== 'string' &&
+      (Dynamic.$is('Membership')(seg) || Dynamic.$is('Order')(seg)) &&
+      target.length > at + 1 &&
+      target[at + 1] !== EVERY
+    ) {
+      return false
+    }
+    if (!meetAccessSegment(seg, target[at]!)) return false
   }
   return true
 }
