@@ -149,7 +149,7 @@ Work built without the review its kind needs. It is not counted as done until th
   - a design review and Jev of the one function **row 265 A**'s probe may propose for `Conformance`, only if it proposes one;
   - a cold reader of each page W8 gains (step 1's adoption page as sharpened; step 9 (a) and (b));
   - ~~a design review of **item 12**'s classification, with the design of `#784`'s fix~~ — done 2026-12-15 by Codex at `f4a347024` ([report](./probes/codex-review-item12-vacuity-2026-12-15.md): 2 High, both `#786`, widened; 5 Medium, 1 Low; row 27 amended). Owed from it: a fresh review of `#786`'s fix when built, and of the vacuity mark carried through splits, the solver and W9;
-  - a design review of **row 238**'s probe result and its proposal (one function for four laws, `#785`'s check of a migration's commuting arms as its first consumer), before anything is exported;
+  - ~~a design review of **row 238**'s probe result and its proposal~~ — done 2026-12-15 by Codex ([report](./probes/codex-review-row238-square-2026-12-15.md): revise; row 238 amended). Owed from it: the revised shape's review by the other family and Jev before export, and `#785`'s check designed to the report's §4;
   - a review of the method of **row 95**'s Kyber probe, when it has run, before a number from it is cited, with the security note on what the extension needs from a deployer.
 
   A reviewer of any of these is also asked one thing of the rows themselves: whether a part recorded as "held already" rests on a row the Fable review read only as an index line and that row does not say what the review took it to say. A finding there is answered in the row.

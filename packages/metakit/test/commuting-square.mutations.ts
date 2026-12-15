@@ -1,5 +1,6 @@
 /**
- * Breakages of each of the four laws that the one square function must find
+ * Breakages of three of the four laws' adapters (kept, change plan, migration) and two of
+ * the comparison loop itself, which the one square function must find
  * (row 238 part C's probe): `pnpm mutate packages/metakit/test/commuting-square.mutations.ts`
  */
 const tests = ['packages/metakit/test/commuting-square.test.ts']
