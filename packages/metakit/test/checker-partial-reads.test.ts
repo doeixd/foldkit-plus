@@ -54,8 +54,9 @@ describe('the checker does not refute past an assumption it reads in part', () =
       apply: ({ state }) => [Transition.set(state.profile.age, -1)],
     })
     expect(Transition.step(Age, { profile: null }, {})._tag).toBe('Failure')
+    // No step commits, and the True says so (#784).
     expect(Abstract.checkTransition(State, Age)).toEqual(
-      Verdict.True(Option.some(Verdict.Proved('zone'))),
+      Verdict.True(Option.some({ ...Verdict.Proved('zone'), vacuous: true })),
     )
     expect(Verdict.isTrue(Abstract.checkGoal(State, Age, { goal: Expr.lit(false) }))).toBe(true)
   })

@@ -33,6 +33,12 @@ export interface ProofEvidence {
   readonly tier: ProofTier
   readonly solver?: SolverEvidence
   readonly assumptions?: ReadonlyArray<AssumedFact>
+  /**
+   * The goal holds because no step it is asked about can commit: the Schemas,
+   * the guard and the writes' own checks contradict. True, and almost always
+   * a mistake in the guard, so a reader reports it apart from a proof.
+   */
+  readonly vacuous?: true
 }
 
 export const Proved = (

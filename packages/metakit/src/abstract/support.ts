@@ -48,6 +48,10 @@ export const checkTime = (): void => {
 export const proved = (tier: Verdict.ProofTier): Verdict.Verdict<never> =>
   Verdict.True(Option.some(Verdict.Proved(tier)))
 
+/** `True` because no admitted step commits (`ProofEvidence.vacuous`). */
+export const provedVacuously = (tier: Verdict.ProofTier): Verdict.Verdict<never> =>
+  Verdict.True(Option.some({ ...Verdict.Proved(tier), vacuous: true }))
+
 export const refuted = (): Verdict.Verdict<never> => Verdict.False<never>()
 
 /** `Unknown` for `reason`, naming why the checker left the goal (the conformance sweeps count declines by `kind`, each against a ceiling). */

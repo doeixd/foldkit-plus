@@ -26,7 +26,7 @@ import { hasWrapperChecks, holdCompatible, isRecordWrite, readRecordWrite } from
 import { abstractOf } from './rowOf.js'
 import { takesExactly } from '../variantWrite.js'
 import { AbstractState } from './state.js'
-import { kleeneAnd, proved, refuted, undecided } from './support.js'
+import { kleeneAnd, proved, provedVacuously, refuted, undecided } from './support.js'
 
 /** A read no checker can see into: part of a value the transition wrote as a whole. */
 const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
@@ -664,7 +664,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
       refused,
     }
   }
-  if (!reachable) return done(proved('zone'))
+  if (!reachable) return done(provedVacuously('zone'))
 
   const { unread } = Expr.rulesOfExact(stateSchema)
   let overall: Verdict.Verdict<never> = proved('zone')

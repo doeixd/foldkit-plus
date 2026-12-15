@@ -31,7 +31,7 @@ import {
   stepState,
   unlessDropped,
 } from './stepCheck.js'
-import { proved } from './support.js'
+import { proved, provedVacuously } from './support.js'
 
 // The published face: what a caller asks. MetaKit's own readers take the rest from `readers.ts`.
 export { facts } from './factSource.js'
@@ -92,7 +92,7 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
     ],
     options,
   )
-  return reachable ? unlessDropped(state, state.entails(postGoals[0]!)) : proved('zone')
+  return reachable ? unlessDropped(state, state.entails(postGoals[0]!)) : provedVacuously('zone')
 }
 
 /**
