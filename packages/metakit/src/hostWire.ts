@@ -1,12 +1,12 @@
 /**
  * Bounded bidirectional wire codec (`WireValue`) for cross-process host calls.
  *
- * Carries JSON primitives alongside MetaKit's held value forms (`BigDecimal`,
- * `DateTime.Utc`, `Date`, `Duration`, `Option`, `Set`, `Absent`, `undefined`,
- * `-0`, `NaN`, `Infinity`, `-Infinity`) with explicit tagged escaping for
- * colliding user records, strict resource limits (`maxDepth`, `maxNodes`,
- * `maxStringLength`), rejection of malformed sentinels, and rejection of
- * `__proto__` keys.
+ * Carries JSON primitives alongside MetaKit's held value forms (`BigInt`,
+ * `BigDecimal`, `DateTime.Utc`, `Date`, `Duration`, `Option`, `Set`, `Absent`,
+ * `undefined`, `-0`, `NaN`, `Infinity`, `-Infinity`) with explicit tagged
+ * escaping for colliding user records, strict resource limits (`maxDepth`,
+ * `maxNodes`, `maxStringLength`), rejection of malformed sentinels, and
+ * rejection of `__proto__` keys.
  */
 import {
   BigDecimal,
@@ -36,6 +36,7 @@ export const WIRE_NON_FINITE_ID = 'metakit/NonFinite'
 export const WIRE_ABSENT_ID = 'metakit/Absent'
 export const WIRE_OPTION_ID = 'metakit/Option'
 export const WIRE_SET_ID = 'metakit/Set'
+export const WIRE_BIG_INT_ID = 'metakit/BigInt'
 export const WIRE_BIG_DECIMAL_ID = 'metakit/BigDecimal'
 export const WIRE_DATE_TIME_ID = 'metakit/DateTime'
 export const WIRE_DATE_ID = 'metakit/Date'
@@ -45,6 +46,7 @@ export const WIRE_ESCAPE_ID = 'metakit/Escape'
 const CANONICAL_BIGINT = /^-?(0|[1-9]\d*)$/
 const ok = Result.succeed
 const fail = Result.fail
+const malformed = (name: string) => fail(`malformed metakit/${name} sentinel`)
 
 const resolveLimits = (limits?: Partial<ArtifactLimits>): ArtifactLimits => ({
   maxDepth: limits?.maxDepth ?? DEFAULT_LIMITS.maxDepth,
@@ -68,7 +70,7 @@ const checkNode = (budget: Budget, depth: number): string | undefined => {
 
 const checkString = (budget: Budget, value: string, label: string): string | undefined =>
   value.length > budget.limits.maxStringLength
-    ? `${label} length ${value.length} exceeds maxStringLength ${budget.limits.maxStringLength}`
+    ? `${label} (${value.length}) exceeds maxStringLength ${budget.limits.maxStringLength}`
     : undefined
 
 const hasExactKeys = (
@@ -111,14 +113,14 @@ const encodeRecordFields = (
 ): Result.Result<Record<string, unknown>, string> => {
   const out: Record<string, unknown> = {}
   for (const key of Object.keys(record)) {
-    if (key === '__proto__') return Result.fail('wire record key "__proto__" is forbidden')
+    if (key === '__proto__') return fail('wire record key "__proto__" is forbidden')
     const keyErr = checkString(budget, key, 'wire record key')
-    if (keyErr !== undefined) return Result.fail(keyErr)
+    if (keyErr !== undefined) return fail(keyErr)
     const encoded = encodeNode(record[key], depth + 1, budget, ancestors)
-    if (Result.isFailure(encoded)) return Result.fail(encoded.failure)
+    if (Result.isFailure(encoded)) return fail(encoded.failure)
     out[key] = encoded.success
   }
-  return Result.succeed(out)
+  return ok(out)
 }
 
 const encodeNode = (
@@ -142,6 +144,12 @@ const encodeNode = (
   if (typeof value === 'number') {
     const marker = encodeNonFiniteValue(value)
     return marker !== undefined ? ok({ _id: WIRE_NON_FINITE_ID, value: marker }) : ok(value)
+  }
+
+  if (typeof value === 'bigint') {
+    const digits = value.toString()
+    const strErr = checkString(budget, digits, 'BigInt digits')
+    return strErr !== undefined ? fail(strErr) : ok({ _id: WIRE_BIG_INT_ID, value: digits })
   }
 
   if (typeof value !== 'object') {
@@ -218,7 +226,7 @@ const encodeNode = (
         if (Result.isFailure(encoded)) return encoded
         items.push(encoded.success)
       }
-      return Result.succeed({ _id: WIRE_SET_ID, values: items })
+      return ok({ _id: WIRE_SET_ID, values: items })
     }
 
     if (Array.isArray(value)) {
@@ -253,14 +261,14 @@ const decodePlainFields = (
 ): Result.Result<Record<string, unknown>, string> => {
   const out: Record<string, unknown> = {}
   for (const key of Object.keys(record)) {
-    if (key === '__proto__') return Result.fail('wire record key "__proto__" is forbidden')
+    if (key === '__proto__') return fail('wire record key "__proto__" is forbidden')
     const keyErr = checkString(budget, key, 'wire record key')
-    if (keyErr !== undefined) return Result.fail(keyErr)
+    if (keyErr !== undefined) return fail(keyErr)
     const decoded = decodeNode(record[key], depth + 1, budget)
-    if (Result.isFailure(decoded)) return Result.fail(decoded.failure)
+    if (Result.isFailure(decoded)) return fail(decoded.failure)
     out[key] = decoded.success
   }
-  return Result.succeed(out)
+  return ok(out)
 }
 
 const decodeSentinel = (
@@ -271,17 +279,13 @@ const decodeSentinel = (
 ): Result.Result<unknown, string> => {
   switch (id) {
     case WIRE_UNDEFINED_ID:
-      return hasExactKeys(record, ['_id'])
-        ? ok(undefined)
-        : fail('malformed metakit/Undefined sentinel')
+      return hasExactKeys(record, ['_id']) ? ok(undefined) : malformed('Undefined')
 
     case WIRE_ABSENT_ID:
-      return hasExactKeys(record, ['_id']) ? ok(Absent) : fail('malformed metakit/Absent sentinel')
+      return hasExactKeys(record, ['_id']) ? ok(Absent) : malformed('Absent')
 
     case WIRE_NON_FINITE_ID: {
-      if (!hasExactKeys(record, ['_id', 'value'])) {
-        return fail('malformed metakit/NonFinite sentinel')
-      }
+      if (!hasExactKeys(record, ['_id', 'value'])) return malformed('NonFinite')
       switch (record.value) {
         case 'NaN':
           return ok(Number.NaN)
@@ -302,23 +306,20 @@ const decodeSentinel = (
         onSome: tag =>
           Match.value(tag).pipe(
             Match.when('None', () =>
-              hasExactKeys(record, ['_id', '_tag'])
-                ? ok(Option.none())
-                : fail('malformed metakit/Option None sentinel'),
+              hasExactKeys(record, ['_id', '_tag']) ? ok(Option.none()) : malformed('Option None'),
             ),
-            Match.when('Some', () => {
-              if (!hasExactKeys(record, ['_id', '_tag', 'value'])) {
-                return fail('malformed metakit/Option Some sentinel')
-              }
-              return Result.map(decodeNode(record.value, depth + 1, budget), Option.some)
-            }),
+            Match.when('Some', () =>
+              hasExactKeys(record, ['_id', '_tag', 'value'])
+                ? Result.map(decodeNode(record.value, depth + 1, budget), Option.some)
+                : malformed('Option Some'),
+            ),
             Match.exhaustive,
           ),
       })
 
     case WIRE_SET_ID: {
       if (!hasExactKeys(record, ['_id', 'values']) || !Array.isArray(record.values)) {
-        return fail('malformed metakit/Set sentinel')
+        return malformed('Set')
       }
       const out = new Set<unknown>()
       for (let i = 0; i < record.values.length; i++) {
@@ -329,6 +330,16 @@ const decodeSentinel = (
       return ok(out)
     }
 
+    case WIRE_BIG_INT_ID: {
+      if (!hasExactKeys(record, ['_id', 'value']) || typeof record.value !== 'string') {
+        return malformed('BigInt')
+      }
+      const strErr = checkString(budget, record.value, 'BigInt digits')
+      if (strErr !== undefined) return fail(strErr)
+      if (!CANONICAL_BIGINT.test(record.value)) return fail('malformed metakit/BigInt digits')
+      return ok(BigInt(record.value))
+    }
+
     case WIRE_BIG_DECIMAL_ID: {
       if (
         !hasExactKeys(record, ['_id', 'value', 'scale']) ||
@@ -337,37 +348,30 @@ const decodeSentinel = (
         !Number.isSafeInteger(record.scale) ||
         Object.is(record.scale, -0)
       ) {
-        return fail('malformed metakit/BigDecimal sentinel')
+        return malformed('BigDecimal')
       }
       const strErr = checkString(budget, record.value, 'BigDecimal digits')
       if (strErr !== undefined) return fail(strErr)
-      if (!CANONICAL_BIGINT.test(record.value)) {
-        return fail('malformed metakit/BigDecimal digits')
-      }
+      if (!CANONICAL_BIGINT.test(record.value)) return fail('malformed metakit/BigDecimal digits')
       return ok(BigDecimal.make(BigInt(record.value), record.scale))
     }
 
     case WIRE_DATE_TIME_ID:
       return hasExactKeys(record, ['_id', 'epochMillis']) && isValidEpochMillis(record.epochMillis)
         ? ok(DateTime.makeUnsafe(record.epochMillis))
-        : fail('malformed metakit/DateTime sentinel')
+        : malformed('DateTime')
 
     case WIRE_DATE_ID:
       return hasExactKeys(record, ['_id', 'epochMillis']) && isValidEpochMillis(record.epochMillis)
         ? ok(new Date(record.epochMillis))
-        : fail('malformed metakit/Date sentinel')
+        : malformed('Date')
 
     case WIRE_DURATION_ID: {
       const kind = record.kind
-      if (kind === 'infinity') {
+      if (kind === 'infinity' || kind === 'negative-infinity') {
         return hasExactKeys(record, ['_id', 'kind'])
-          ? ok(Duration.infinity)
-          : fail('malformed metakit/Duration sentinel')
-      }
-      if (kind === 'negative-infinity') {
-        return hasExactKeys(record, ['_id', 'kind'])
-          ? ok(Duration.negativeInfinity)
-          : fail('malformed metakit/Duration sentinel')
+          ? ok(kind === 'infinity' ? Duration.infinity : Duration.negativeInfinity)
+          : malformed('Duration')
       }
       if (kind === 'millis') {
         return hasExactKeys(record, ['_id', 'kind', 'value']) &&
@@ -375,17 +379,16 @@ const decodeSentinel = (
           Number.isFinite(record.value) &&
           !Object.is(record.value, -0)
           ? ok(Duration.millis(record.value))
-          : fail('malformed metakit/Duration millis sentinel')
+          : malformed('Duration millis')
       }
       if (kind === 'nanos') {
         if (!hasExactKeys(record, ['_id', 'kind', 'value']) || typeof record.value !== 'string') {
-          return fail('malformed metakit/Duration nanos sentinel')
+          return malformed('Duration nanos')
         }
         const strErr = checkString(budget, record.value, 'Duration nanos')
         if (strErr !== undefined) return fail(strErr)
-        if (!CANONICAL_BIGINT.test(record.value)) {
+        if (!CANONICAL_BIGINT.test(record.value))
           return fail('malformed metakit/Duration nanos digits')
-        }
         return ok(Duration.nanos(BigInt(record.value)))
       }
       return fail('malformed metakit/Duration kind')
@@ -393,7 +396,7 @@ const decodeSentinel = (
 
     case WIRE_ESCAPE_ID:
       if (!hasExactKeys(record, ['_id', 'value']) || !isPlainRecord(record.value)) {
-        return fail('malformed metakit/Escape sentinel')
+        return malformed('Escape')
       }
       return decodePlainFields(record.value, depth + 1, budget)
 
@@ -408,27 +411,25 @@ const decodeNode = (
   budget: Budget,
 ): Result.Result<unknown, string> => {
   const limitErr = checkNode(budget, depth)
-  if (limitErr !== undefined) return Result.fail(limitErr)
+  if (limitErr !== undefined) return fail(limitErr)
 
-  if (wire === null || typeof wire === 'boolean') return Result.succeed(wire)
+  if (wire === null || typeof wire === 'boolean') return ok(wire)
 
   if (typeof wire === 'string') {
     const strErr = checkString(budget, wire, 'wire string')
-    return strErr !== undefined ? Result.fail(strErr) : Result.succeed(wire)
+    return strErr !== undefined ? fail(strErr) : ok(wire)
   }
 
   if (typeof wire === 'number') {
     if (!Number.isFinite(wire) || Object.is(wire, -0)) {
-      return Result.fail(
+      return fail(
         `raw non-finite number or -0 (${String(wire)}) is not valid on wire; use metakit/NonFinite`,
       )
     }
-    return Result.succeed(wire)
+    return ok(wire)
   }
 
-  if (typeof wire !== 'object') {
-    return Result.fail(`raw ${typeof wire} is not valid JSON wire data`)
-  }
+  if (typeof wire !== 'object') return fail(`raw ${typeof wire} is not valid JSON wire data`)
 
   if (Array.isArray(wire)) {
     const items: Array<unknown> = []
@@ -437,16 +438,14 @@ const decodeNode = (
       if (Result.isFailure(item)) return item
       items.push(item.success)
     }
-    return Result.succeed(items)
+    return ok(items)
   }
 
-  if (!isPlainRecord(wire)) {
-    return Result.fail('non-plain object is not valid JSON wire data')
-  }
+  if (!isPlainRecord(wire)) return fail('non-plain object is not valid JSON wire data')
 
   if (Object.hasOwn(wire, '_id') && isReservedId(wire._id)) {
     const idErr = checkString(budget, wire._id, 'wire sentinel _id')
-    if (idErr !== undefined) return Result.fail(idErr)
+    if (idErr !== undefined) return fail(idErr)
     return decodeSentinel(wire._id, wire, depth, budget)
   }
 
@@ -467,6 +466,14 @@ export const decodeWireValue = (
 ): Result.Result<unknown, string> =>
   decodeNode(wire, 0, { limits: resolveLimits(limits), nodes: 0 })
 
+const resultToSchemaEffect = (
+  result: Result.Result<unknown, string>,
+  input: unknown,
+): Effect.Effect<unknown, SchemaIssue.Issue> =>
+  Result.isSuccess(result)
+    ? Effect.succeed(result.success)
+    : Effect.fail(new SchemaIssue.InvalidValue({ message: result.failure }, input))
+
 /** Construct a bounded bidirectional `WireValue` `Schema.Codec` with the given resource limits. */
 export const wireValueSchema = (
   limits?: Partial<ArtifactLimits>,
@@ -476,18 +483,8 @@ export const wireValueSchema = (
     Schema.decodeTo(
       Schema.Unknown,
       SchemaTransformation.transformEffect({
-        decode: wire => {
-          const decoded = decodeWireValue(wire, resolved)
-          return Result.isSuccess(decoded)
-            ? Effect.succeed(decoded.success)
-            : Effect.fail(new SchemaIssue.InvalidValue({ message: decoded.failure }, wire))
-        },
-        encode: value => {
-          const encoded = encodeWireValue(value, resolved)
-          return Result.isSuccess(encoded)
-            ? Effect.succeed(encoded.success)
-            : Effect.fail(new SchemaIssue.InvalidValue({ message: encoded.failure }, value))
-        },
+        decode: wire => resultToSchemaEffect(decodeWireValue(wire, resolved), wire),
+        encode: value => resultToSchemaEffect(encodeWireValue(value, resolved), value),
       }),
     ),
   )
@@ -539,9 +536,14 @@ export const wireValuesEqual = (a: unknown, b: unknown): boolean => {
 
   if (a instanceof Set || b instanceof Set) {
     if (!(a instanceof Set) || !(b instanceof Set) || a.size !== b.size) return false
-    const left = Array.from(a)
     const right = Array.from(b)
-    return left.every((item, index) => wireValuesEqual(item, right[index]))
+    const matched = new Array<boolean>(right.length).fill(false)
+    for (const item of a) {
+      const idx = right.findIndex((cand, i) => !matched[i] && wireValuesEqual(item, cand))
+      if (idx === -1) return false
+      matched[idx] = true
+    }
+    return true
   }
 
   if (Array.isArray(a) || Array.isArray(b)) {

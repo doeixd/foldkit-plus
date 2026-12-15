@@ -5,6 +5,7 @@
  */
 import { Data, Effect, Match, Option, Result, Schema } from 'effect'
 import type { ArtifactLimits } from './artifactLimits.js'
+import { resolveLimits } from './artifactWire.js'
 import { wireValueSchema, wireValuesEqual } from './hostWire.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { isClientArm, type Machine } from './machineTypes.js'
@@ -13,31 +14,70 @@ import { evalNode } from './ops/eval.js'
 import type { Expr } from './path.js'
 import { Segment } from './storedPath.js'
 import { stepObserved } from './transitionObserve.js'
-import { ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { Origin, Refused, Why } from './transitionStep.js'
 import { StepOrder } from './writeStepOrder.js'
 
 export const BATCH_PROTOCOL_VERSION = 1 as const
 
+const S = Schema
+const obj = S.Struct
+const lit = S.Literal
+const arr = S.Array
+const maxLen = S.isMaxLength
 const STRICT_DECODE = { onExcessProperty: 'error' as const }
+const ENVELOPE_DEPTH = 6
+const MIN_META_STRING = 256
+const NonNegativeIndex = S.Int.check(S.isGreaterThanOrEqualTo(0))
 
-export const StepStageSchema = Schema.Literals([...StepOrder])
+const boundedStr = (max: number) => S.String.check(maxLen(max))
+const metaStr = (limits: ArtifactLimits) =>
+  boundedStr(Math.max(limits.maxStringLength, MIN_META_STRING))
+const boundedPath = (limits: ArtifactLimits) =>
+  arr(boundedStr(limits.maxStringLength)).check(maxLen(limits.maxDepth))
+
+const boundBatchJson = (raw: unknown, limits: ArtifactLimits): string | undefined => {
+  const maxTotal = limits.maxNodes * 16
+  const maxDepth = limits.maxDepth + ENVELOPE_DEPTH
+  const maxStr = Math.max(limits.maxStringLength, MIN_META_STRING)
+  let visited = 0
+  const visit = (at: unknown, depth: number): string | undefined => {
+    if (++visited > maxTotal) return `batch nodes ${visited} exceeds maxNodes budget ${maxTotal}`
+    if (typeof at === 'string') {
+      return at.length > maxStr ? `batch string (${at.length}) exceeds ${maxStr}` : undefined
+    }
+    if (at === null || typeof at !== 'object') return undefined
+    if (depth > maxDepth) return `batch depth ${depth} exceeds maxDepth budget ${maxDepth}`
+    if (Array.isArray(at)) {
+      for (const item of at) {
+        const err = visit(item, depth + 1)
+        if (err !== undefined) return err
+      }
+      return undefined
+    }
+    for (const key of Object.keys(at)) {
+      const err =
+        visit(key, depth) ?? visit((at as Readonly<Record<string, unknown>>)[key], depth + 1)
+      if (err !== undefined) return err
+    }
+    return undefined
+  }
+  return visit(raw, 0)
+}
+
+export const StepStageSchema = S.Literals([...StepOrder])
 export type StepStageWire = Schema.Schema.Type<typeof StepStageSchema>
 
-export const RefusalOriginSchema = Schema.Union([
-  Schema.Struct({
-    _tag: Schema.Literal('Write'),
-    target: Schema.Array(Schema.String),
-  }),
-  Schema.Struct({
-    _tag: Schema.Literal('Selection'),
-    place: Schema.Array(Schema.String),
-  }),
-]).pipe(Schema.toTaggedUnion('_tag'))
+const refusalOriginSchema = (limits: ArtifactLimits) =>
+  S.Union([
+    obj({ _tag: lit('Write'), target: boundedPath(limits) }),
+    obj({ _tag: lit('Selection'), place: boundedPath(limits) }),
+  ]).pipe(S.toTaggedUnion('_tag'))
+
+export const RefusalOriginSchema = refusalOriginSchema(resolveLimits())
 export type RefusalOrigin = Schema.Schema.Type<typeof RefusalOriginSchema>
 
-export const UnloadableCodeSchema = Schema.Literals([
+export const UnloadableCodeSchema = S.Literals([
   'version-mismatch',
   'identity-mismatch',
   'runtime-contract-mismatch',
@@ -47,63 +87,71 @@ export const UnloadableCodeSchema = Schema.Literals([
 ])
 export type UnloadableCode = Schema.Schema.Type<typeof UnloadableCodeSchema>
 
-export const UnloadableReasonSchema = Schema.Struct({
-  code: UnloadableCodeSchema,
-  detail: Schema.String,
-})
+const unloadableReasonSchema = (limits: ArtifactLimits) =>
+  obj({ code: UnloadableCodeSchema, detail: metaStr(limits) })
+
+export const UnloadableReasonSchema = unloadableReasonSchema(resolveLimits())
 export type UnloadableReason = Schema.Schema.Type<typeof UnloadableReasonSchema>
+
+const wireObservedWriteSchema = (Value: Schema.Codec<unknown, unknown>, limits: ArtifactLimits) => {
+  const path = boundedPath(limits)
+  const nonEmptyPath = arr(boundedStr(limits.maxStringLength)).check(
+    S.isMinLength(1),
+    maxLen(limits.maxDepth),
+  )
+  const field = boundedStr(limits.maxStringLength)
+  const key = obj({ field, value: Value })
+  return S.Union([
+    obj({ kind: lit('path'), path, value: Value }),
+    obj({ kind: lit('delete'), path: nonEmptyPath }),
+    obj({ kind: lit('membership'), path, value: Value }),
+    obj({ kind: lit('keyed-field'), path, key, field, value: Value }),
+    obj({ kind: lit('keyed-field-delete'), path, key, field }),
+    obj({ kind: lit('keyed-remove'), path, key }),
+    obj({ kind: lit('keyed-insert'), path, key, index: NonNegativeIndex, value: Value }),
+  ]).pipe(S.toTaggedUnion('kind'))
+}
 
 /** Construct the discriminated `Call` union Schema with bounded `WireValue` payloads. */
 export const callSchema = (limits?: Partial<ArtifactLimits>) => {
   const Value = wireValueSchema(limits)
-  return Schema.Union([
-    Schema.Struct({
-      _tag: Schema.Literal('Expr'),
-      env: Value,
-    }),
-    Schema.Struct({
-      _tag: Schema.Literal('Step'),
+  return S.Union([
+    obj({ _tag: lit('Expr'), env: Value }),
+    obj({ _tag: lit('Step'), state: Value, input: Value, supplied: S.optionalKey(Value) }),
+    obj({
+      _tag: lit('Machine'),
       state: Value,
       input: Value,
-      supplied: Schema.optionalKey(Value),
+      supplied: S.optionalKey(Value),
+      clientOnly: S.optionalKey(S.Boolean),
     }),
-    Schema.Struct({
-      _tag: Schema.Literal('Machine'),
-      state: Value,
-      input: Value,
-      supplied: Schema.optionalKey(Value),
-      clientOnly: Schema.optionalKey(Schema.Boolean),
-    }),
-  ]).pipe(Schema.toTaggedUnion('_tag'))
+  ]).pipe(S.toTaggedUnion('_tag'))
 }
 
 export const CallSchema = callSchema()
 export type Call = Schema.Schema.Type<typeof CallSchema>
 
-export const callEntrySchema = (limits?: Partial<ArtifactLimits>) =>
-  Schema.Struct({
-    id: Schema.String,
-    call: callSchema(limits),
-  })
+export const callEntrySchema = (limits?: Partial<ArtifactLimits>) => {
+  const resolved = resolveLimits(limits)
+  return obj({ id: boundedStr(resolved.maxStringLength), call: callSchema(resolved) })
+}
 
 export const CallEntrySchema = callEntrySchema()
 export type CallEntry = Schema.Schema.Type<typeof CallEntrySchema>
 
-/**
- * Parameterized `BatchRequest` Schema: each host supplies its own `program`
- * codec (JS source string, canonical bundle object, or binary payload) so the
- * program is validated directly at the boundary without double-encoding.
- */
+/** Parameterized `BatchRequest` Schema: each host supplies its own `program` codec. */
 export const BatchRequestSchema = <P, E = P>(
   program: Schema.Codec<P, E>,
   limits?: Partial<ArtifactLimits>,
-) =>
-  Schema.Struct({
-    version: Schema.Literal(BATCH_PROTOCOL_VERSION),
-    identity: Schema.String,
+) => {
+  const l = resolveLimits(limits)
+  return obj({
+    version: lit(BATCH_PROTOCOL_VERSION),
+    identity: metaStr(l),
     program,
-    calls: Schema.Array(callEntrySchema(limits)),
+    calls: arr(callEntrySchema(l)).check(maxLen(l.maxNodes)),
   })
+}
 
 export interface BatchRequest<P> {
   readonly version: typeof BATCH_PROTOCOL_VERSION
@@ -114,65 +162,57 @@ export interface BatchRequest<P> {
 
 /** Construct the discriminated `Answer` union Schema with bounded `WireValue` payloads. */
 export const answerSchema = (limits?: Partial<ArtifactLimits>) => {
-  const Value = wireValueSchema(limits)
-  return Schema.Union([
-    Schema.Struct({
-      _tag: Schema.Literal('Value'),
-      value: Value,
-    }),
-    Schema.Struct({
-      _tag: Schema.Literal('Stepped'),
+  const l = resolveLimits(limits)
+  const Value = wireValueSchema(l)
+  return S.Union([
+    obj({ _tag: lit('Value'), value: Value }),
+    obj({
+      _tag: lit('Stepped'),
       state: Value,
-      emitted: Schema.Array(Value),
-      writes: Schema.Array(ObservedWrite),
+      emitted: arr(Value).check(maxLen(l.maxNodes)),
+      writes: arr(wireObservedWriteSchema(Value, l)).check(maxLen(l.maxNodes)),
     }),
-    Schema.Struct({
-      _tag: Schema.Literal('Refused'),
-      reason: Schema.String,
-      stage: Schema.OptionFromNullOr(StepStageSchema),
-      place: Schema.Array(Schema.String),
-      origin: Schema.OptionFromNullOr(RefusalOriginSchema),
-      detail: Schema.String,
+    obj({
+      _tag: lit('Refused'),
+      reason: metaStr(l),
+      stage: S.OptionFromNullOr(StepStageSchema),
+      place: boundedPath(l),
+      origin: S.OptionFromNullOr(refusalOriginSchema(l)),
+      detail: metaStr(l),
     }),
-    Schema.Struct({
-      _tag: Schema.Literal('Crashed'),
-      detail: Schema.String,
-    }),
-  ]).pipe(Schema.toTaggedUnion('_tag'))
+    obj({ _tag: lit('Crashed'), detail: metaStr(l) }),
+  ]).pipe(S.toTaggedUnion('_tag'))
 }
 
 export const AnswerSchema = answerSchema()
 export type Answer = Schema.Schema.Type<typeof AnswerSchema>
 
-export const answerEntrySchema = (limits?: Partial<ArtifactLimits>) =>
-  Schema.Struct({
-    id: Schema.String,
-    answer: answerSchema(limits),
-  })
+export const answerEntrySchema = (limits?: Partial<ArtifactLimits>) => {
+  const l = resolveLimits(limits)
+  return obj({ id: boundedStr(l.maxStringLength), answer: answerSchema(l) })
+}
 
 export type AnswerEntry = {
   readonly id: string
   readonly answer: Answer
 }
 
-/**
- * Strict top-level `BatchResponse` tagged union (`Loaded` | `Unloadable`).
- * Decoding with `{ onExcessProperty: 'error' }` rejects mixed whole-batch and
- * per-call outcomes at the Schema boundary.
- */
-export const batchResponseSchema = (limits?: Partial<ArtifactLimits>) =>
-  Schema.Union([
-    Schema.Struct({
-      _tag: Schema.Literal('Loaded'),
-      version: Schema.Literal(BATCH_PROTOCOL_VERSION),
-      answers: Schema.Array(answerEntrySchema(limits)),
+/** Strict top-level `BatchResponse` tagged union (`Loaded` | `Unloadable`). */
+export const batchResponseSchema = (limits?: Partial<ArtifactLimits>) => {
+  const l = resolveLimits(limits)
+  return S.Union([
+    obj({
+      _tag: lit('Loaded'),
+      version: lit(BATCH_PROTOCOL_VERSION),
+      answers: arr(answerEntrySchema(l)).check(maxLen(l.maxNodes)),
     }),
-    Schema.Struct({
-      _tag: Schema.Literal('Unloadable'),
-      version: Schema.Literal(BATCH_PROTOCOL_VERSION),
-      reasons: Schema.Array(UnloadableReasonSchema).check(Schema.isMinLength(1)),
+    obj({
+      _tag: lit('Unloadable'),
+      version: lit(BATCH_PROTOCOL_VERSION),
+      reasons: arr(unloadableReasonSchema(l)).check(S.isMinLength(1), maxLen(l.maxNodes)),
     }),
-  ]).pipe(Schema.toTaggedUnion('_tag'))
+  ]).pipe(S.toTaggedUnion('_tag'))
+}
 
 export const BatchResponseSchema = batchResponseSchema()
 export type BatchResponse = Schema.Schema.Type<typeof BatchResponseSchema>
@@ -187,15 +227,27 @@ export class HostTransportError extends Data.TaggedError('HostTransportError')<{
   }
 }
 
-/** Decode a `BatchRequest` strictly (rejecting excess properties and wire limit violations). */
+const mapTransport = <A>(effect: Effect.Effect<A, unknown>): Effect.Effect<A, HostTransportError> =>
+  effect.pipe(Effect.mapError(cause => new HostTransportError({ detail: String(cause), cause })))
+
+const decodeBounded = <A, E>(
+  makeSchema: (limits: ArtifactLimits) => Schema.Codec<A, E>,
+  raw: unknown,
+  limits?: Partial<ArtifactLimits>,
+): Effect.Effect<A, HostTransportError> => {
+  const resolved = resolveLimits(limits)
+  const err = boundBatchJson(raw, resolved)
+  if (err !== undefined) return Effect.fail(new HostTransportError({ detail: err }))
+  return mapTransport(S.decodeUnknownEffect(makeSchema(resolved))(raw, STRICT_DECODE))
+}
+
+/** Decode a `BatchRequest` strictly (enforcing whole-message bounds, excess properties, and wire limits). */
 export const decodeBatchRequest = <P, E = P>(
   program: Schema.Codec<P, E>,
   raw: unknown,
   limits?: Partial<ArtifactLimits>,
 ): Effect.Effect<BatchRequest<P>, HostTransportError> =>
-  Schema.decodeUnknownEffect(BatchRequestSchema(program, limits))(raw, STRICT_DECODE).pipe(
-    Effect.mapError(cause => new HostTransportError({ detail: String(cause), cause })),
-  )
+  decodeBounded(l => BatchRequestSchema(program, l), raw, limits)
 
 /** Encode a `BatchRequest` strictly into JSON wire data. */
 export const encodeBatchRequest = <P, E = P>(
@@ -203,27 +255,21 @@ export const encodeBatchRequest = <P, E = P>(
   request: BatchRequest<P>,
   limits?: Partial<ArtifactLimits>,
 ): Effect.Effect<unknown, HostTransportError> =>
-  Schema.encodeEffect(BatchRequestSchema(program, limits))(request).pipe(
-    Effect.mapError(cause => new HostTransportError({ detail: String(cause), cause })),
-  )
+  mapTransport(S.encodeEffect(BatchRequestSchema(program, limits))(request, STRICT_DECODE))
 
-/** Decode a `BatchResponse` strictly (rejecting excess properties and wire limit violations). */
+/** Decode a `BatchResponse` strictly (enforcing whole-message bounds, excess properties, and wire limits). */
 export const decodeBatchResponse = (
   raw: unknown,
   limits?: Partial<ArtifactLimits>,
 ): Effect.Effect<BatchResponse, HostTransportError> =>
-  Schema.decodeUnknownEffect(batchResponseSchema(limits))(raw, STRICT_DECODE).pipe(
-    Effect.mapError(cause => new HostTransportError({ detail: String(cause), cause })),
-  )
+  decodeBounded(batchResponseSchema, raw, limits)
 
 /** Encode a `BatchResponse` strictly into JSON wire data. */
 export const encodeBatchResponse = (
   response: BatchResponse,
   limits?: Partial<ArtifactLimits>,
 ): Effect.Effect<unknown, HostTransportError> =>
-  Schema.encodeEffect(batchResponseSchema(limits))(response).pipe(
-    Effect.mapError(cause => new HostTransportError({ detail: String(cause), cause })),
-  )
+  mapTransport(S.encodeEffect(batchResponseSchema(limits))(response, STRICT_DECODE))
 
 /** A host that executes a batch of calls against one program. */
 export interface Host<P> {
@@ -237,32 +283,20 @@ type AnyTransition = Transition<any, any, any, any>
 type AnyMachine = Machine<any, Readonly<Record<string, unknown>>>
 
 /** Program input accepted by `inProcessHost`. */
-export type InProcessProgram =
-  | {
-      readonly _tag: 'Expr'
-      readonly expr: Expr<never, unknown>
-      readonly foreign?: Node.ForeignImplementations | undefined
-    }
-  | {
-      readonly _tag: 'Transition'
-      readonly transition: AnyTransition
-      readonly foreign?: Node.ForeignImplementations | undefined
-    }
-  | {
-      readonly _tag: 'Machine'
-      readonly machine: AnyMachine
-      readonly foreign?: Node.ForeignImplementations | undefined
-    }
-
-const segmentToString = (segment: Segment): string =>
-  Segment.$match(segment, {
-    Field: ({ name }) => (typeof name === 'symbol' ? (name.description ?? '') : name),
-    Index: ({ index }) => String(index),
-    Key: () => '*',
-  })
+export type InProcessProgram = { readonly foreign?: Node.ForeignImplementations | undefined } & (
+  | { readonly _tag: 'Expr'; readonly expr: Expr<never, unknown> }
+  | { readonly _tag: 'Transition'; readonly transition: AnyTransition }
+  | { readonly _tag: 'Machine'; readonly machine: AnyMachine }
+)
 
 const segmentsToStrings = (at: ReadonlyArray<Segment>): ReadonlyArray<string> =>
-  at.map(segmentToString)
+  at.map(seg =>
+    Segment.$match(seg, {
+      Field: ({ name }) => (typeof name === 'symbol' ? (name.description ?? '') : name),
+      Index: ({ index }) => String(index),
+      Key: () => '*',
+    }),
+  )
 
 const originToWire = (origin: Origin): RefusalOrigin =>
   Origin.$match(origin, {
@@ -273,84 +307,43 @@ const originToWire = (origin: Origin): RefusalOrigin =>
     }),
   })
 
-const nodeRefusalToAnswer = (refusal: Node.Refusal): Answer => ({
-  _tag: 'Refused',
-  reason: refusal.reason,
-  stage: Option.none(),
-  place: [refusal.at],
-  origin: Option.none(),
-  detail: refusal.detail,
-})
-
 const makeRefused = (
   reason: string,
   stage: Option.Option<StepStageWire>,
   place: ReadonlyArray<string>,
-  origin: Option.Option<RefusalOrigin>,
   detail: string,
-): Answer => ({
-  _tag: 'Refused',
-  reason,
-  stage,
-  place,
-  origin,
-  detail,
-})
+  origin: Option.Option<RefusalOrigin> = Option.none(),
+): Answer => ({ _tag: 'Refused', reason, stage, place, origin, detail })
 
 /** Project a `Transition.Refused` into a structured `Answer.Refused`. */
-export const refusedToAnswer = (refused: Refused): Answer =>
-  Why.$match(refused.why, {
-    Input: () => makeRefused('input', Option.some('Input'), [], Option.none(), refused.reason),
-    Supplied: () =>
-      makeRefused('supplied', Option.some('Supplied'), [], Option.none(), refused.reason),
-    UnknownMessage: () =>
-      makeRefused('unknown-message', Option.some('Input'), [], Option.none(), refused.reason),
-    Guard: () => makeRefused('guard', Option.some('Guard'), [], Option.none(), refused.reason),
+export const refusedToAnswer = (refused: Refused): Answer => {
+  const some = Option.some
+  return Why.$match(refused.why, {
+    Input: () => makeRefused('input', some('Input'), [], refused.reason),
+    Supplied: () => makeRefused('supplied', some('Supplied'), [], refused.reason),
+    UnknownMessage: () => makeRefused('unknown-message', some('Input'), [], refused.reason),
+    Guard: () => makeRefused('guard', some('Guard'), [], refused.reason),
     GuardRefused: ({ refusal }) =>
-      makeRefused(
-        refusal.reason,
-        Option.some('Guard'),
-        [refusal.at],
-        Option.none(),
-        refusal.detail,
-      ),
+      makeRefused(refusal.reason, some('Guard'), [refusal.at], refusal.detail),
     Evaluation: ({ refusal }) =>
-      makeRefused(refusal.reason, Option.none(), [refusal.at], Option.none(), refusal.detail),
-    Unwritable: ({ target, detail }) =>
-      makeRefused('unwritable', Option.some('Writes'), target, Option.none(), detail),
+      makeRefused(refusal.reason, Option.none(), [refusal.at], refusal.detail),
+    Unwritable: ({ target, detail }) => makeRefused('unwritable', some('Writes'), target, detail),
     Invalid: ({ origin, at }) =>
       makeRefused(
         'invalid',
-        Option.some('Written'),
+        some('Written'),
         segmentsToStrings(at),
-        Option.some(originToWire(origin)),
         refused.reason,
+        some(originToWire(origin)),
       ),
     Unreadable: ({ stage, at }) =>
-      makeRefused(
-        'unreadable',
-        Option.some(stage),
-        segmentsToStrings(at),
-        Option.none(),
-        refused.reason,
-      ),
+      makeRefused('unreadable', some(stage), segmentsToStrings(at), refused.reason),
     Unavailable: ({ stage, at }) =>
-      makeRefused(
-        'unavailable',
-        Option.some(stage),
-        segmentsToStrings(at),
-        Option.none(),
-        refused.reason,
-      ),
+      makeRefused('unavailable', some(stage), segmentsToStrings(at), refused.reason),
     Unobservable: ({ at }) =>
-      makeRefused(
-        'unobservable',
-        Option.some('Written'),
-        segmentsToStrings(at),
-        Option.none(),
-        refused.reason,
-      ),
+      makeRefused('unobservable', some('Written'), segmentsToStrings(at), refused.reason),
   })
+}
 
 const messageWhyToRefused = (why: MessageWhy): Refused =>
   new Refused({
@@ -368,6 +361,8 @@ const unloadable = (code: UnloadableCode, detail: string): BatchResponse => ({
   reasons: [{ code, detail }],
 })
 
+const crashed = (detail: string): Answer => ({ _tag: 'Crashed', detail })
+
 const callMatchesProgram = (program: InProcessProgram, call: Call): boolean =>
   Match.valueTags(call, {
     Expr: () => program._tag === 'Expr',
@@ -375,37 +370,46 @@ const callMatchesProgram = (program: InProcessProgram, call: Call): boolean =>
     Machine: () => program._tag === 'Machine',
   })
 
+const steppedToAnswer = (
+  stepped: Result.Result<
+    {
+      readonly state: unknown
+      readonly emitted: ReadonlyArray<unknown>
+      readonly writes: ReadonlyArray<unknown>
+    },
+    Refused
+  >,
+): Answer =>
+  Result.isSuccess(stepped)
+    ? {
+        _tag: 'Stepped',
+        state: stepped.success.state,
+        emitted: stepped.success.emitted,
+        // cast: `stepObserved` produces valid `ObservedWrite` records matching `wireObservedWriteSchema`.
+        writes: stepped.success.writes as Extract<Answer, { readonly _tag: 'Stepped' }>['writes'],
+      }
+    : refusedToAnswer(stepped.failure)
+
 const executeCall = (program: InProcessProgram, call: Call): Answer => {
+  const foreignOpts = program.foreign !== undefined ? { foreign: program.foreign } : undefined
   try {
     return Match.valueTags(call, {
       Expr: ({ env }): Answer => {
-        if (program._tag !== 'Expr') {
-          return { _tag: 'Crashed', detail: 'program is not an Expr' }
-        }
+        if (program._tag !== 'Expr') return crashed('program is not an Expr')
         const evaluated = evalNode(program.expr.node, env, program.foreign)
         return Node.isRefusal(evaluated)
-          ? nodeRefusalToAnswer(evaluated)
+          ? makeRefused(evaluated.reason, Option.none(), [evaluated.at], evaluated.detail)
           : { _tag: 'Value', value: evaluated }
       },
-      Step: ({ state, input, supplied }): Answer => {
-        if (program._tag !== 'Transition') {
-          return { _tag: 'Crashed', detail: 'program is not a Transition' }
-        }
-        const options = program.foreign !== undefined ? { foreign: program.foreign } : undefined
-        const stepped = stepObserved(program.transition, state, input, supplied, options)
-        return Result.isSuccess(stepped)
-          ? {
-              _tag: 'Stepped',
-              state: stepped.success.state,
-              emitted: stepped.success.emitted,
-              writes: stepped.success.writes,
-            }
-          : refusedToAnswer(stepped.failure)
-      },
+      Step: ({ state, input, supplied }): Answer =>
+        Match.valueTags(program, {
+          Transition: ({ transition }) =>
+            steppedToAnswer(stepObserved(transition, state, input, supplied, foreignOpts)),
+          Expr: () => crashed('program is not a Transition'),
+          Machine: () => crashed('program is not a Transition'),
+        }),
       Machine: ({ state, input, supplied, clientOnly }): Answer => {
-        if (program._tag !== 'Machine') {
-          return { _tag: 'Crashed', detail: 'program is not a Machine' }
-        }
+        if (program._tag !== 'Machine') return crashed('program is not a Machine')
         const options = {
           ...(supplied !== undefined ? { supplied } : {}),
           ...(program.foreign !== undefined ? { foreign: program.foreign } : {}),
@@ -419,23 +423,11 @@ const executeCall = (program: InProcessProgram, call: Call): Answer => {
         if (!read.ok) return refusedToAnswer(messageWhyToRefused(read.why))
         // cast: an arm of a machine is a transition over the machine's state
         const arm = read.arm as AnyTransition
-        const stepOptions = program.foreign !== undefined ? { foreign: program.foreign } : undefined
-        const stepped = stepObserved(arm, state, read.input, read.supplied, stepOptions)
-        return Result.isSuccess(stepped)
-          ? {
-              _tag: 'Stepped',
-              state: stepped.success.state,
-              emitted: stepped.success.emitted,
-              writes: stepped.success.writes,
-            }
-          : refusedToAnswer(stepped.failure)
+        return steppedToAnswer(stepObserved(arm, state, read.input, read.supplied, foreignOpts))
       },
     })
   } catch (error) {
-    return {
-      _tag: 'Crashed',
-      detail: error instanceof Error ? error.message : String(error),
-    }
+    return crashed(error instanceof Error ? error.message : String(error))
   }
 }
 
@@ -444,19 +436,13 @@ export interface InProcessHostOptions {
   readonly expectedIdentity?: string | undefined
 }
 
-/**
- * In-process reference `Host` running `Expr`, `Step`, and `Machine` calls
- * against MetaKit's reference evaluators (`evalNode` and `stepObserved`).
- */
+/** In-process reference `Host` running `Expr`, `Step`, and `Machine` calls against MetaKit's reference evaluators. */
 export const inProcessHost = (options?: InProcessHostOptions): Host<InProcessProgram> => ({
   id: options?.id ?? 'metakit/in-process-reference',
   runBatch: request =>
     Effect.sync(() => {
       if (request.version !== BATCH_PROTOCOL_VERSION) {
-        return unloadable(
-          'version-mismatch',
-          `expected batch protocol version ${BATCH_PROTOCOL_VERSION}, got ${String(request.version)}`,
-        )
+        return unloadable('version-mismatch', `expected version ${BATCH_PROTOCOL_VERSION}`)
       }
       if (
         options?.expectedIdentity !== undefined &&
@@ -464,7 +450,7 @@ export const inProcessHost = (options?: InProcessHostOptions): Host<InProcessPro
       ) {
         return unloadable(
           'identity-mismatch',
-          `expected identity "${options.expectedIdentity}", got "${request.identity}"`,
+          `expected "${options.expectedIdentity}", got "${request.identity}"`,
         )
       }
       const seenIds = new Set<string>()
@@ -476,18 +462,17 @@ export const inProcessHost = (options?: InProcessHostOptions): Host<InProcessPro
         if (!callMatchesProgram(request.program, entry.call)) {
           return unloadable(
             'unsupported-program',
-            `call "${entry.id}" (${entry.call._tag}) does not match program (${request.program._tag})`,
+            `call "${entry.id}" (${entry.call._tag}) mismatches ${request.program._tag}`,
           )
         }
-      }
-      const answers: Array<AnswerEntry> = []
-      for (const entry of request.calls) {
-        answers.push({ id: entry.id, answer: executeCall(request.program, entry.call) })
       }
       return {
         _tag: 'Loaded',
         version: BATCH_PROTOCOL_VERSION,
-        answers,
+        answers: request.calls.map(e => ({
+          id: e.id,
+          answer: executeCall(request.program, e.call),
+        })),
       }
     }),
 })
@@ -511,11 +496,7 @@ const originEqual = (a: RefusalOrigin, b: RefusalOrigin): boolean =>
     Selection: ({ place }) => b._tag === 'Selection' && stringArrayEqual(place, b.place),
   })
 
-/**
- * Structural agreement between two `Answer`s: compares `Value` and `Stepped`
- * via `wireValuesEqual`, compares `Refused` strictly on `reason`, `stage`,
- * `place`, and `origin` while treating `detail` prose as diagnostic.
- */
+/** Structural agreement between two `Answer`s; `Refused.detail` is diagnostic and `Crashed` never agrees. */
 export const answersAgree = (expected: Answer, actual: Answer): boolean =>
   Match.valueTags(expected, {
     Value: ({ value }) => actual._tag === 'Value' && wireValuesEqual(value, actual.value),
@@ -530,5 +511,5 @@ export const answersAgree = (expected: Answer, actual: Answer): boolean =>
       optionEqual(stage, actual.stage, (l, r) => l === r) &&
       stringArrayEqual(place, actual.place) &&
       optionEqual(origin, actual.origin, originEqual),
-    Crashed: () => actual._tag === 'Crashed',
+    Crashed: () => false,
   })

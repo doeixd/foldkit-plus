@@ -72,7 +72,7 @@ export interface TableBuilder<
 const mergeClean = (
   prev: Readonly<Record<string, Row<unknown>>>,
   added: Readonly<Record<string, Row<unknown>>>,
-  allowedSet: ReadonlySet<string> | undefined,
+  allowedSet: ReadonlySet<string>,
 ): Readonly<Record<string, Row<unknown>>> => {
   const merged = Object.create(null) as Record<string, Row<unknown>>
   for (const key of Object.keys(prev)) {
@@ -87,7 +87,7 @@ const mergeClean = (
     if (RESERVED_TABLE_KEYS.has(key)) {
       throw new Error(`[metakit/targetTable] Table.add: reserved key "${key}"`)
     }
-    if (allowedSet !== undefined && !allowedSet.has(key)) {
+    if (!allowedSet.has(key)) {
       throw new Error(`[metakit/targetTable] Table.add: unknown key "${key}"`)
     }
     if (Object.hasOwn(merged, key)) {
@@ -113,7 +113,7 @@ const makeTableBuilder = <
   Acc extends Readonly<Record<string, Row<unknown>>>,
 >(
   acc: Acc,
-  allowedSet: ReadonlySet<string> | undefined,
+  allowedSet: ReadonlySet<string>,
 ): TableBuilder<Allowed, RowMap, Acc> => {
   const add: TableBuilder<Allowed, RowMap, Acc>['add'] = group => {
     const merged = mergeClean(acc, group as Readonly<Record<string, Row<unknown>>>, allowedSet)
@@ -124,15 +124,13 @@ const makeTableBuilder = <
   }
 
   const seal = (): SealedTable<Allowed, RowMap> => {
-    if (allowedSet !== undefined) {
-      const missing: Array<string> = []
-      for (const key of allowedSet) {
-        if (!Object.hasOwn(acc, key)) missing.push(key)
-      }
-      if (missing.length > 0) {
-        missing.sort(byCodeUnits)
-        throw new Error(`[metakit/targetTable] Table.seal: missing keys: ${missing.join(', ')}`)
-      }
+    const missing: Array<string> = []
+    for (const key of allowedSet) {
+      if (!Object.hasOwn(acc, key)) missing.push(key)
+    }
+    if (missing.length > 0) {
+      missing.sort(byCodeUnits)
+      throw new Error(`[metakit/targetTable] Table.seal: missing keys: ${missing.join(', ')}`)
     }
     const keys = Object.freeze(Object.keys(acc).sort(byCodeUnits) as Array<Allowed>)
     const rows = acc as unknown as Readonly<RowEntries<Allowed, RowMap>>
@@ -160,15 +158,15 @@ const makeTableBuilder = <
 }
 
 const startFor = <Allowed extends string, RowMap extends Readonly<Record<Allowed, unknown>>>(
-  allowed?: ReadonlyArray<Allowed>,
+  allowed: ReadonlyArray<Allowed>,
 ): TableBuilder<Allowed, RowMap, {}> => {
-  const allowedSet = allowed === undefined ? undefined : new Set<string>(allowed)
+  const allowedSet = new Set<string>(allowed)
   const empty = Object.freeze(Object.create(null)) as {}
   return makeTableBuilder<Allowed, RowMap, {}>(empty, allowedSet)
 }
 
 const startUniform = <Allowed extends string, Fn>(
-  allowed?: ReadonlyArray<Allowed>,
+  allowed: ReadonlyArray<Allowed>,
 ): TableBuilder<Allowed, Readonly<Record<Allowed, Fn>>, {}> =>
   startFor<Allowed, Readonly<Record<Allowed, Fn>>>(allowed)
 

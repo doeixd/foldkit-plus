@@ -22,6 +22,7 @@ import {
 } from '../src/targetTable.js'
 
 type DemoOp = 'bool.and' | 'num.add' | 'arr.append' | 'str.len'
+const DEMO_OPS: ReadonlyArray<DemoOp> = ['bool.and', 'num.add', 'arr.append', 'str.len']
 
 type DemoRowMap = {
   readonly 'bool.and': (a: boolean, b: boolean) => boolean
@@ -32,7 +33,7 @@ type DemoRowMap = {
 
 describe('targetTable', () => {
   it('assembles dependent rows across groups, seals, and reads via get()', () => {
-    const table = Table.for<DemoOp, DemoRowMap>()
+    const table = Table.for<DemoOp, DemoRowMap>(DEMO_OPS)
       .add({
         'bool.and': Row.lower((a, b) => a && b, 'demo.bool.and@1'),
         'num.add': Row.lower((a, b) => a + b, 'demo.num.add@1'),
@@ -79,7 +80,7 @@ describe('targetTable', () => {
 
   it('derives supportMatrix statically without executing any lowering function', () => {
     let executed = false
-    const table = Table.for<DemoOp, DemoRowMap>()
+    const table = Table.for<DemoOp, DemoRowMap>(DEMO_OPS)
       .add({
         'bool.and': Row.lower(() => {
           executed = true
@@ -118,7 +119,7 @@ describe('targetTable', () => {
   })
 
   it('computes deterministic, order-independent, identity-sensitive tableIdentity', () => {
-    const t1 = Table.for<DemoOp, DemoRowMap>()
+    const t1 = Table.for<DemoOp, DemoRowMap>(DEMO_OPS)
       .add({
         'bool.and': Row.lower((a, b) => a && b, 'demo.bool.and@1'),
         'num.add': Row.lower((a, b) => a + b, 'demo.num.add@1'),
@@ -130,7 +131,7 @@ describe('targetTable', () => {
       .seal()
 
     // Same identities and refusal reasons, added in reverse order with different closures.
-    const t2 = Table.for<DemoOp, DemoRowMap>()
+    const t2 = Table.for<DemoOp, DemoRowMap>(DEMO_OPS)
       .add({
         'str.len': Row.lower(s => s.length + 0, 'demo.str.len@1'),
         'arr.append': Row.refuse('no append'),
@@ -142,7 +143,7 @@ describe('targetTable', () => {
       .seal()
 
     // Bump one row's identity version.
-    const t3 = Table.for<DemoOp, DemoRowMap>()
+    const t3 = Table.for<DemoOp, DemoRowMap>(DEMO_OPS)
       .add({
         'bool.and': Row.lower((a, b) => a && b, 'demo.bool.and@1'),
         'num.add': Row.lower((a, b) => a + b, 'demo.num.add@2'),
@@ -154,7 +155,7 @@ describe('targetTable', () => {
       .seal()
 
     // Change a refused row's reason.
-    const t4 = Table.for<DemoOp, DemoRowMap>()
+    const t4 = Table.for<DemoOp, DemoRowMap>(DEMO_OPS)
       .add({
         'bool.and': Row.lower((a, b) => a && b, 'demo.bool.and@1'),
         'num.add': Row.lower((a, b) => a + b, 'demo.num.add@1'),
@@ -166,7 +167,7 @@ describe('targetTable', () => {
       .seal()
 
     // Omit identity on one Lower row.
-    const t5 = Table.for<DemoOp, DemoRowMap>()
+    const t5 = Table.for<DemoOp, DemoRowMap>(DEMO_OPS)
       .add({
         'bool.and': Row.lower((a, b) => a && b, 'demo.bool.and@1'),
         'num.add': Row.lower((a, b) => a + b),

@@ -15,6 +15,7 @@ import {
 } from '../src/targetTable.js'
 
 type Op = 'bool.and' | 'num.add' | 'str.len'
+const OPS: ReadonlyArray<Op> = ['bool.and', 'num.add', 'str.len']
 
 type OpRowMap = {
   readonly 'bool.and': (a: boolean, b: boolean) => boolean
@@ -23,7 +24,7 @@ type OpRowMap = {
 }
 
 test('Table.for infers dependent row signatures and seals with exact types', () => {
-  const sealed = Table.for<Op, OpRowMap>()
+  const sealed = Table.for<Op, OpRowMap>(OPS)
     .add({
       'bool.and': Row.lower((a, b) => a && b, 't.and@1'),
       'num.add': Row.lower((a, b) => a + b, 't.add@1'),
@@ -41,7 +42,7 @@ test('Table.for infers dependent row signatures and seals with exact types', () 
 })
 
 test('duplicate key in .add() fails on the colliding key line', () => {
-  const partial = Table.for<Op, OpRowMap>().add({
+  const partial = Table.for<Op, OpRowMap>(OPS).add({
     'bool.and': Row.lower((a, b) => a && b),
   })
 
@@ -53,7 +54,7 @@ test('duplicate key in .add() fails on the colliding key line', () => {
 })
 
 test('missing key in .seal() fails with the exact missing key', () => {
-  const incomplete = Table.for<Op, OpRowMap>().add({
+  const incomplete = Table.for<Op, OpRowMap>(OPS).add({
     'bool.and': Row.lower((a, b) => a && b),
     'num.add': Row.lower((a, b) => a + b),
   })
@@ -63,7 +64,7 @@ test('missing key in .seal() fails with the exact missing key', () => {
 })
 
 test('unknown key in .add() fails on the offending key', () => {
-  Table.for<Op, OpRowMap>().add({
+  Table.for<Op, OpRowMap>(OPS).add({
     'bool.and': Row.lower((a, b) => a && b),
     // @ts-expect-error 'unknown.op' is outside Op
     'unknown.op': Row.refuse('nope'),

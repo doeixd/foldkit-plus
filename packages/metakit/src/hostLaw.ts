@@ -6,9 +6,12 @@
  * `Loaded` vs `Unloadable` protocol outcomes.
  */
 import { Context, Effect, Match } from 'effect'
+import type { ArtifactLimits } from './artifactLimits.js'
 import {
   answersAgree,
   BATCH_PROTOCOL_VERSION,
+  decodeBatchResponse,
+  encodeBatchResponse,
   HostTransportError,
   inProcessHost,
   type Answer,
@@ -95,6 +98,8 @@ export interface HostedLawSpec<P> {
   readonly allowUnloadable?: boolean | undefined
   /** Optional upper bound on `expectedDeclined` when `allowUnloadable` is true. */
   readonly maxDeclined?: number | undefined
+  /** Optional resource limits enforced when validating the target host's response. */
+  readonly limits?: Partial<ArtifactLimits> | undefined
 }
 
 const executeHostedLaw = <P>(
@@ -103,6 +108,21 @@ const executeHostedLaw = <P>(
   spec: Omit<HostedLawSpec<P>, 'host' | 'referenceHost'>,
 ): Effect.Effect<HostedLawReport, HostTransportError> =>
   Effect.gen(function* () {
+    if (spec.calls.length === 0) {
+      return yield* Effect.fail(
+        new HostTransportError({ detail: 'hostedLaw requires at least one call' }),
+      )
+    }
+    const requestIds = new Set<string>()
+    for (const entry of spec.calls) {
+      if (requestIds.has(entry.id)) {
+        return yield* Effect.fail(
+          new HostTransportError({ detail: `duplicate call id "${entry.id}" in hostedLaw spec` }),
+        )
+      }
+      requestIds.add(entry.id)
+    }
+
     const refRequest: BatchRequest<InProcessProgram> = {
       version: BATCH_PROTOCOL_VERSION,
       identity: spec.identity,
@@ -142,7 +162,9 @@ const executeHostedLaw = <P>(
       },
     })
 
-    const targetResponse = yield* host.runBatch(targetRequest)
+    const rawTargetResponse = yield* host.runBatch(targetRequest)
+    const encodedTarget = yield* encodeBatchResponse(rawTargetResponse, spec.limits)
+    const targetResponse = yield* decodeBatchResponse(encodedTarget, spec.limits)
 
     return Match.valueTags(targetResponse, {
       Unloadable: ({ reasons }): UnloadableReport => {
@@ -193,7 +215,7 @@ const executeHostedLaw = <P>(
           }
         }
 
-        const nonZeroChecked = spec.calls.length === 0 || checked > 0
+        const nonZeroChecked = checked > 0
         return Object.freeze({
           _tag: 'Loaded',
           hostId: host.id,

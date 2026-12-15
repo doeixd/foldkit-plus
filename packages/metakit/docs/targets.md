@@ -12,7 +12,7 @@ This example uses `@doeixd/metakit` and `effect` (`^4.1.0`). A `Schema` describe
 
 `Expr.in` builds a rule over a row (a plain record). `Ord.gt` asks whether the result exceeds zero.
 
-A **pass** is one named, versioned translation step. A **pipeline** runs passes in order. `Compile.jsTarget` selects JavaScript and `capabilities.lowerExpr` selects its expression pipeline. Run it on `positive.node`, the rule's tree of operations, and inspect the returned `Result`, Effect's success or failure value.
+A **pass** is one named, versioned translation step. A **pipeline** runs passes in order. Each entry in a target's `capabilities` (`CapabilityEntry`) is either a fixed `Pipeline` or a front-parameterized factory `(front?: Front.Front) => Pipeline` (as on `Compile.jsTarget` and `Sql.sqlTarget`). Resolve any capability with `Target.capability(target, name, front?)` rather than reading `target.capabilities.<name>` directly. Here `Target.capability(Compile.jsTarget, 'lowerExpr')` selects JavaScript's expression pipeline; run it on `positive.node`, the rule's tree of operations, and inspect the returned `Result`, Effect's success or failure value.
 
 ```ts
 import { Result, Schema } from 'effect'
@@ -67,11 +67,11 @@ Use `Target.make` from `@doeixd/metakit/pass`. Supply an `id` and a pipeline for
 
 | Target                                            | What you can ask for                     | What you receive                                       |
 | ------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------ |
-| `Compile.jsTarget` from `@doeixd/metakit/compile` | An expression or one transition step     | A JavaScript module as data                            |
-| `Sql.sqlTarget` from `@doeixd/metakit/sql`        | An expression, step or Schema check (`Sql.*`; Drizzle and `queryReadiness` lower separately) | SQL with parameters, or a check with any omitted rules |
-| `Prove.z3Target` from `@doeixd/metakit/prove`     | Whether assumptions allow a goal to fail (raw pipeline; `Prove.*` calls `Solver` directly)   | A solver answer                                        |
+| `Compile.jsTarget` from `@doeixd/metakit/compile` | An expression, one transition step or a machine (`lowerExpr`, `lowerStep`, `lowerMachine`; `endings.print` emits source) | A JavaScript module as data |
+| `Sql.sqlTarget` from `@doeixd/metakit/sql`        | An expression, step, parameterized step template or Schema check (`lowerExpr`, `lowerStep`, `lowerStepTemplate`, `checkSchema`; `endings.text` renders SQL text; Drizzle and `queryReadiness` lower separately) | SQL with parameters, or a check with any omitted rules |
+| `Prove.z3Target` from `@doeixd/metakit/prove`     | Whether assumptions allow a goal to fail (`prove` raw pipeline; `Prove.*` calls `Solver` directly) | A solver answer |
 
-The jobs are called `lowerExpr`, `lowerStep`, `checkSchema` and `prove`. `Target.CapabilitiesOf` gives the names available on a particular target. `Compile.machine` and `Compile.machineClient` use separate pipelines to lower a machine's transitions (the client pipeline lowers only client-callable arms).
+The jobs are called `lowerExpr`, `lowerStep`, `lowerStepTemplate`, `lowerMachine`, `checkSchema` and `prove`. `Target.CapabilitiesOf` gives the names available on a particular target, and `Target.capability(target, name, front?)` resolves either a fixed pipeline or a `(front?: Front.Front) => Pipeline` factory. `Compile.machine` and `Compile.machineClient` still invoke their pipelines directly rather than through `Compile.jsTarget` (the client pipeline lowers only client-callable arms).
 
 Give each target the same initial rewrites, called the **front**. The default `Front.standard` from `@doeixd/metakit/kit` rewrites a literal `-0` to `0` and `undefined` to `null`. It leaves values inside a literal list or record alone. SQL's `lowerExpr` and `lowerStep` pipelines run the front (substituting known expression inputs first), while `checkSchema` holds no front. `Prove.z3Target`'s pipeline also holds no front; for `Prove.*` doors, the front runs in the door on the definition before the solver gets its question.
 
@@ -137,7 +137,7 @@ Name the helpers your output calls and the version it expects. The **runtime** s
 
 JavaScript lists `@doeixd/metakit/lowered` and `@doeixd/metakit/lowered/structured`, the latter for structured keys such as a pair of fields. The printer imports only the names used. SQL and Z3 list no runtime imports. The Z3 backend separately records its encoding (how it represents rules as solver terms) and reads the solver package version.
 
-`Target.runtime` lists names only. Stored SQL (`@doeixd/metakit/sql/stored`, which wraps `Sql.sqlTarget`'s statements) keys each statement by the definition's content hash (`fingerprint`), the dialect, serialized options, and the Schema's hash where present. The key also includes the compiler version, `Pipeline.identity` (each pass's name and version in order), and any custom operations' lowering identities.
+`Target.runtime` accepts plain module names or `RuntimeContract` entries (`{ entry, contract }`) naming the observable helper contract version; `Compile.jsTarget` already declares `{ entry: '@doeixd/metakit/lowered', contract: 'metakit/lowered@1' }` and `{ entry: '@doeixd/metakit/lowered/structured', contract: 'metakit/lowered-structured@1' }`. Stored SQL (`@doeixd/metakit/sql/stored`, which wraps `Sql.sqlTarget`'s statements) keys each statement by the definition's content hash (`fingerprint`), the dialect, serialized options, and the Schema's hash where present. The key also includes the compiler version, `Pipeline.identity` (each pass's name and version in order), and any custom operations' lowering identities. Binding `Target.runtime` contracts into a unified `Target.identity` cache key across stored SQL, kept proofs, and lowered JS is still planned.
 
 **Status ([Decision 248](../../../docs/design/metakit/decisions/248.md)):** targets record the required runtime or prelude contract alongside the output and include it in the cache key, rejecting mismatches before execution. A helper can change its answer while the printed call stays identical.
 

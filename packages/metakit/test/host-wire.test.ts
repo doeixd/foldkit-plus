@@ -226,7 +226,6 @@ describe('hostWire: bounded bidirectional WireValue codec', () => {
       DateTime.makeZonedUnsafe(0, { timeZone: 'UTC' }),
       new Map(),
       () => 1,
-      1n,
       Symbol('other'),
     ]
     for (const bad of unsupportedEncode) {
