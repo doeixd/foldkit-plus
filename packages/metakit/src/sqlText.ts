@@ -8,7 +8,13 @@ import { Option, Result } from 'effect'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
 import { literal, type Sql, type SqlDialect, type SqlPiece } from './sqlLowering.js'
-import { matchSqlPiece, sqliteCollation, unsupported, unsupportedError } from './sqlPieces.js'
+import {
+  matchSqlPiece,
+  sqliteCollation,
+  unsupported,
+  unsupportedError,
+  type ParameterCast,
+} from './sqlPieces.js'
 import {
   PARAMETER_LIMIT,
   bound,
@@ -85,6 +91,13 @@ export const renderer = <D extends SqlDialect>(options: {
   readonly foreign?: ForeignLowerings | undefined
   readonly table?: string | undefined
   readonly relations?: RelationTables | undefined
+  readonly onValue?:
+    | ((
+        value: unknown,
+        cast: ParameterCast | undefined,
+        dialect: D,
+      ) => Option.Option<Result.Result<string, LowerUnsupportedError>>)
+    | undefined
 }) => {
   const params: Array<SqlParam<D>> = []
   const column = columnNames(options.column)
@@ -114,6 +127,10 @@ export const renderer = <D extends SqlDialect>(options: {
               : col,
           ),
         Value: ({ value, cast }) => {
+          if (options.onValue !== undefined) {
+            const custom = options.onValue(value, cast, options.dialect)
+            if (Option.isSome(custom)) return custom.value
+          }
           if (options.inline) return inlineLiteral(value)
           // cast: `bound` gives SQLite a number or text for every value `asParam` takes.
           params.push(asParam(bound(value, options.dialect)) as SqlParam<D>)

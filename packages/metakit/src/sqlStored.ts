@@ -20,10 +20,11 @@ export const toWhere = stored.toWhere
 /** `Sql.toValue`, kept under the expression's fingerprint. */
 export const toValue = stored.toValue
 /**
- * `Sql.toUpdate`, kept under the transition's executable hash and its state
- * Schema's fingerprint, with the table, the input and the options; it takes
- * no `column`, `rewritePolicy` or `implementations`, which no key can hold.
- * The input is checked against its Schema before the store is read, so a kept
- * statement never answers an input `Sql.toUpdate` refuses.
+ * `Sql.toUpdate`, lowered to an instance-free `SqlTemplate` kept under the
+ * transition's executable hash, `Target.identity`, dialect, table, and
+ * `whereId` field name (never `input` or `whereId.value`); it takes no
+ * `column`, `rewritePolicy` or `implementations`, which no key can hold.
+ * The input is checked against its Schema before the store is read, and bound
+ * at call time with `unheld()` and `-0 -> 0` checks.
  */
 export const toUpdate = stored.toUpdate

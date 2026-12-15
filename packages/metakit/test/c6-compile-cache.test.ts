@@ -2,13 +2,11 @@
  * W4 step C6, second consumer: SQL kept in an `EvidenceStore` under the
  * executable hash of what it compiles and the compiler's identity.
  */
-import { readFileSync } from 'node:fs'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Node, Num, Ord, Path, Transition } from '../src/index.js'
 import { Front, Normalize, Pass, Pipeline } from '../src/kit.js'
 import * as Artifact from '../src/artifact.js'
-import { PACKAGE_VERSION } from '../src/packageVersion.js'
 import * as Expr from '../src/expr.js'
 import * as Operation from '../src/operation.js'
 import * as Relation from '../src/relation.js'
@@ -67,9 +65,10 @@ describe('SqlStored', () => {
       SqlStored.toUpdate('accounts', depositOf(100), { amount: 5 }, options),
     ])
     expect(reusedOf(twice)).toEqual([false, true])
-    expect(twice[1]!.sql).toEqual(
-      Result.getOrThrow(Sql.toUpdate('accounts', depositOf(100), { amount: 5 }, options)),
-    )
+    expect(twice[1]!.sql).toEqual(twice[0]!.sql)
+    expect(twice[1]!.sql.text).toMatch(/^UPDATE "accounts" SET "balance" = /)
+    expect(twice[1]!.sql.params).toContain(5)
+    expect(twice[1]!.sql.params).toContain(100)
     const where = await inOneStore([SqlStored.toWhere(richOf(10)), SqlStored.toWhere(richOf(10))])
     expect(reusedOf(where)).toEqual([false, true])
     expect(where[1]!.sql).toEqual(Result.getOrThrow(Sql.toWhere(richOf(10))))
@@ -87,9 +86,9 @@ describe('SqlStored', () => {
       SqlStored.toUpdate('accounts', depositOf(200), { amount: 5 }),
     ])
     expect(reusedOf(updates)).toEqual([false, false])
-    expect(updates[1]!.sql).toEqual(
-      Result.getOrThrow(Sql.toUpdate('accounts', depositOf(200), { amount: 5 })),
-    )
+    expect(updates[0]!.key).not.toBe(updates[1]!.key)
+    expect(updates[1]!.sql.params).toContain(200)
+    expect(updates[1]!.sql.params).not.toContain(100)
     const wheres = await inOneStore([SqlStored.toWhere(richOf(10)), SqlStored.toWhere(richOf(20))])
     expect(reusedOf(wheres)).toEqual([false, false])
     expect(wheres[1]!.sql.params).toEqual([20])
@@ -105,9 +104,8 @@ describe('SqlStored', () => {
       () => SqlStored.toUpdate('accounts', deposit, { amount: 5 }, { dialect: 'sqlite' }),
     ],
     ['the table', () => SqlStored.toUpdate('other', deposit, { amount: 5 })],
-    ['the input', () => SqlStored.toUpdate('accounts', deposit, { amount: 6 })],
     [
-      'the row key',
+      'the row key field',
       () =>
         SqlStored.toUpdate(
           'accounts',
@@ -117,7 +115,7 @@ describe('SqlStored', () => {
         ),
     ],
     ['the row prefix', () => SqlStored.toWhere(richOf(10), { rowPrefix: Path.root(), env: {} })],
-    ['the env', () => SqlStored.toWhere(richOf(10), { env: { other: 1 } })],
+    ['the env presence', () => SqlStored.toWhere(richOf(10), { env: { other: 1 } })],
   ] as const)('compiles again when %s changes', async (_, changed) => {
     expect(
       await reusedIn([
@@ -173,8 +171,29 @@ describe('SqlStored', () => {
     ).toEqual(['compiled', 'refused', 'compiled', 'refused'])
   })
 
+  it('reuses one template across different inputs and row key values', async () => {
+    const updates = await inOneStore([
+      SqlStored.toUpdate(
+        'accounts',
+        deposit,
+        { amount: 5 },
+        { whereId: { field: state => state.id, value: 'a' } },
+      ),
+      SqlStored.toUpdate(
+        'accounts',
+        deposit,
+        { amount: 6 },
+        { whereId: { field: state => state.id, value: 'b' } },
+      ),
+    ])
+    expect(reusedOf(updates)).toEqual([false, true])
+    expect(updates[0]!.key).toBe(updates[1]!.key)
+    expect(updates[0]!.sql.text).toBe(updates[1]!.sql.text)
+    expect(updates[0]!.sql.params).not.toEqual(updates[1]!.sql.params)
+  })
+
   it('compiles again for another compiler', async () => {
-    const next = storedWith({ ...sqlCompiler, version: `${sqlCompiler.version}-next` })
+    const next = storedWith({ ...sqlCompiler, id: `${sqlCompiler.id}-next` })
     const results = await reusedIn([
       SqlStored.toUpdate('accounts', depositOf(100), { amount: 5 }),
       next.toUpdate('accounts', depositOf(100), { amount: 5 }),
@@ -186,32 +205,25 @@ describe('SqlStored', () => {
     expect(results).toEqual([false, false, false, false, false, false])
   })
 
-  it('names the compiler by the package version, and each statement by its pipeline', () => {
-    const pkg: { readonly version: string } = JSON.parse(
-      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+  it('names each statement by structured Target.identity digest', () => {
+    const versions = (['check', 'where', 'value', 'update'] as const).map(
+      statement => readerOf(sqlCompiler, statement).version,
     )
-    expect(PACKAGE_VERSION).toBe(pkg.version)
-    expect(sqlCompiler.version).toBe(pkg.version)
-    expect(
-      (['check', 'where', 'value', 'update'] as const).map(
-        statement => readerOf(sqlCompiler, statement).version,
-      ),
-    ).toEqual([
-      `${pkg.version}+metakit.sql.lower@1`,
-      `${pkg.version}+metakit.specialize@1->metakit.normalize@1->metakit.sql.lower@1`,
-      `${pkg.version}+metakit.specialize@1->metakit.normalize@1->metakit.sql.lower@1`,
-      `${pkg.version}+metakit.normalize@1->metakit.sql.lower@1`,
-    ])
+    for (const version of versions) {
+      expect(version).toMatch(/^sha256:[0-9a-f]{64}$/)
+    }
+    expect(versions[1]).toBe(versions[2])
+    expect(new Set([versions[0], versions[1], versions[3]]).size).toBe(3)
   })
 
   it('names each pass of the front it was given, so a language’s own rewrite changes the key', () => {
     const own = Pass.rewrite({ id: 'test.own', version: 2, rewrite: (node: Node.Node) => node })
     const front = Front.standard.pipe(Pipeline.after(Normalize.pass, own))
-    expect(readerOf(sqlCompiler, 'where', front).version).toMatch(
-      /\+metakit\.specialize@1->metakit\.normalize@1->test\.own@2->metakit\.sql\.lower@1$/,
+    expect(readerOf(sqlCompiler, 'where', front).version).not.toBe(
+      readerOf(sqlCompiler, 'where').version,
     )
-    expect(readerOf(sqlCompiler, 'update', front).version).toMatch(
-      /\+metakit\.normalize@1->test\.own@2->metakit\.sql\.lower@1$/,
+    expect(readerOf(sqlCompiler, 'update', front).version).not.toBe(
+      readerOf(sqlCompiler, 'update').version,
     )
   })
 

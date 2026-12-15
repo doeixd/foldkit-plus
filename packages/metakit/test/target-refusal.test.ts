@@ -57,7 +57,7 @@ describe('every target refuses one shared term with the same LowerUnsupportedErr
   })
 
   it('SQL', () => {
-    const pipeline = Sql.sqlTarget.capabilities.lowerExpr
+    const pipeline = Target.capability(Sql.sqlTarget, 'lowerExpr')
     const lowered = Pipeline.runSync(pipeline, {
       node: positive.node,
       options: undefined,
@@ -94,7 +94,7 @@ describe('every target refuses one shared term with the same LowerUnsupportedErr
     expectShape(
       Result.isFailure(where) && where.failure,
       Sql.sqlTarget,
-      Sql.sqlTarget.capabilities.lowerExpr,
+      Target.capability(Sql.sqlTarget, 'lowerExpr'),
     )
   })
 })

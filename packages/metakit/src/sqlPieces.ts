@@ -113,6 +113,11 @@ export const unsupported = (
   node?: Node.Node,
 ): Result.Result<never, LowerUnsupportedError> => Result.fail(unsupportedError(detail, node))
 
+/** Internal: wrap a template slot marker as a `Value` piece (used by `sqlTemplate.ts`). */
+export const rawValuePiece = (value: unknown, cast?: ParameterCast): Sql => [
+  cast === undefined ? Piece.Value({ value }) : Piece.Value({ value, cast }),
+]
+
 /** Static SQL text piece (keywords and punctuation only; never runtime values). */
 export const textPiece = (text: string): Sql => (text === '' ? [] : [Piece.Text({ text })])
 
@@ -241,7 +246,7 @@ export const joined = (parts: ReadonlyArray<Sql>, separator: string): Sql =>
   parts.flatMap((part, index) => (index === 0 ? part : [...q`${separator}`, ...part]))
 
 /** Why a column cannot hold `value` as evaluation reads it, or none where it can. */
-const unheld = (value: unknown): Option.Option<string> => {
+export const unheld = (value: unknown): Option.Option<string> => {
   if (Node.isRefusal(value)) {
     // A refusal folded from a known input or environment: SQL has no value to bind for it.
     return Option.some(`a refused value (${value.reason}, ${value.message}) is not written as SQL`)

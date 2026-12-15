@@ -51,6 +51,7 @@ import {
   type RelationTables,
   type SqlFragment,
 } from './sqlText.js'
+import { lowerUpdateTemplate, type SqlTemplate, type StepTemplateRequest } from './sqlTemplate.js'
 import type { Refused, Transition } from './transition.js'
 
 export interface SqlOptions<D extends SqlDialect = SqlDialect> extends ClaimOptions {
@@ -269,6 +270,21 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
   },
 })
 
+/** A transition's step lowered to an instance-free, statically typed `SqlTemplate`. */
+const lowerStepTemplatePass = Pass.sync<StepTemplateRequest, SqlTemplate, LowerUnsupportedError>({
+  ...sqlLowerPass,
+  kind: 'lower',
+  run: request => lowerUpdateTemplate(request),
+})
+
+/** The ending that emits SQL text (a `SqlTemplate` or rendered SQL string). */
+export const renderSqlTextPass = Pass.sync<SqlTemplate, SqlTemplate>({
+  id: 'metakit.sql.text',
+  version: 1,
+  kind: 'emit',
+  run: template => Result.succeed(template),
+})
+
 /** A Schema's rules as one `CHECK (...)` clause, and every check it could not write. */
 const lowerCheckPass = Pass.sync<CheckRequest, PartialCheck<string>, LowerUnsupportedError>({
   ...sqlLowerPass,
@@ -298,6 +314,14 @@ const pipelinesFor = (front: Front.Front) => ({
     },
     request => Front.transitionTerms(request.transition),
   ).pipe(Pipeline.andThen(lowerStepPass)),
+  stepTemplate: over(
+    front,
+    (alone, request: StepTemplateRequest) => {
+      const transition = Front.transition(alone, request.transition)
+      return transition === request.transition ? request : { ...request, transition }
+    },
+    request => Front.transitionTerms(request.transition),
+  ).pipe(Pipeline.andThen(lowerStepTemplatePass)),
 })
 
 const built = new WeakMap<Front.Front, ReturnType<typeof pipelinesFor>>() // state: each front's pipelines, built on its first use
@@ -327,10 +351,11 @@ export const sqlCheckPipeline = Pipeline.start(lowerCheckPass)
 export const sqlTarget = Target.make({
   id: sqlTargetId,
   capabilities: {
-    lowerExpr: sqlExprPipeline,
-    lowerStep: sqlStepPipeline,
+    lowerExpr: (front: Front.Front = Front.standard) => sqlPipelines(front).expr,
+    lowerStep: (front: Front.Front = Front.standard) => sqlPipelines(front).step,
+    lowerStepTemplate: (front: Front.Front = Front.standard) => sqlPipelines(front).stepTemplate,
     checkSchema: sqlCheckPipeline,
   },
-  endings: {},
+  endings: { text: renderSqlTextPass },
   runtime: [],
 })

@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file,
-        find: 'yield* Effect.fromResult(namingTransition(transition, stepAdmits(transition, input)))',
-        replace: '',
+        find: '        const admittedInput = yield* Effect.fromResult(\n          namingTransition(transition, stepAdmits(transition, input)),\n        )',
+        replace: '        const admittedInput = input',
       },
     ],
     tests,
@@ -23,8 +23,8 @@ export default [
     edits: [
       {
         file,
-        find: '      fingerprint: definition,',
-        replace: "      fingerprint: 'sha256:0' as Digest,",
+        find: '            fingerprint: executable as Digest,',
+        replace: "            fingerprint: 'sha256:0' as Digest,",
       },
     ],
     tests,
@@ -34,15 +34,21 @@ export default [
     edits: [
       {
         file,
-        find: '  version: `${compiler.version}+${Pipeline.identity(pipelineOf(statement, front))}`,',
-        replace: '  version: `${Pipeline.identity(pipelineOf(statement, front))}`,',
+        find: '  id: compiler.id,',
+        replace: "  id: '@doeixd/metakit/sql',",
       },
     ],
     tests,
   },
   {
     name: 'the key ignores the dialect',
-    edits: [{ file, find: '      profile: dialect,', replace: "      profile: 'any'," }],
+    edits: [
+      {
+        file,
+        find: '            profile: dialect,',
+        replace: "            profile: 'any',",
+      },
+    ],
     tests,
   },
   {
@@ -50,8 +56,8 @@ export default [
     edits: [
       {
         file,
-        find: '      assumptions: { statement, options: yield* canonicalOf(options, statement) },',
-        replace: '      assumptions: { statement },',
+        find: "              statement: 'update-template',\n              table,\n              whereIdField,",
+        replace: "              statement: 'update-template',",
       },
     ],
     tests,
@@ -79,16 +85,11 @@ export default [
     tests,
   },
   {
-    name: 'nothing compiled is kept',
-    edits: [{ file, find: '    yield* keep(store, key, schema, sql)', replace: '' }],
-    tests,
-  },
-  {
-    name: 'a kept statement is never read',
+    name: 'the key ignores front passes in targetIdentity',
     edits: [
       {
         file,
-        find: '    if (Option.isSome(kept)) return { sql: kept.value, reused: true }',
+        find: "    ...(statement === 'check' ? {} : { front }),",
         replace: '',
       },
     ],

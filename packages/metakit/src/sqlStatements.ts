@@ -1445,13 +1445,14 @@ const writtenScreen = (
   )
 }
 
-const lowerStep = <State, Input, Emit, Supplied, InputServices>(
+export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
   transition: Transition<State, Input, Emit, Supplied, InputServices>,
   front: Front,
   options: {
     readonly dialect: SqlDialect
     readonly rowPrefix: Path.AnyPath
     readonly total?: (op: Node.ForeignOp) => boolean
+    readonly resolveParam?: (read: Node.PathNode) => Option.Option<Lowered>
   },
 ): Result.Result<LoweredUpdate, LowerUnsupportedError> => {
   // A step refuses where any value it computes does (`Transition.run`): each write's,

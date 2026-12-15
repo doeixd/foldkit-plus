@@ -10,7 +10,7 @@ test('each target has exactly the capabilities it claims', () => {
     'lowerExpr' | 'lowerStep' | 'lowerMachine'
   >()
   expectTypeOf<Target.CapabilitiesOf<typeof Sql.sqlTarget>>().toEqualTypeOf<
-    'lowerExpr' | 'lowerStep' | 'checkSchema'
+    'lowerExpr' | 'lowerStep' | 'lowerStepTemplate' | 'checkSchema'
   >()
   expectTypeOf<Target.CapabilitiesOf<typeof Prove.z3Target>>().toEqualTypeOf<'prove'>()
 

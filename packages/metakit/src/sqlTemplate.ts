@@ -1,0 +1,318 @@
+/**
+ * Instance-free SQL template lowering (`lowerUpdateTemplate`,
+ * `lowerExprTemplate`) for `@doeixd/metakit/sql/stored`.
+ *
+ * A template depends only on the definition, dialect, and static target
+ * options — never on `input`, `whereId.value`, or `env` values — so one
+ * `EvidenceKey` serves every call of the same transition or expression.
+ */
+import { Option, Result, type SchemaAST } from 'effect'
+import type * as Node from './node.js'
+import type { ForeignLowerings } from './operationSql.js'
+import type { LowerUnsupportedError } from './passes/error.js'
+import * as Front from './passes/front.js'
+import * as Path from './path.js'
+import { normalizeNegativeZero } from './sqlBuilders.js'
+import { singleAstAt } from './sqlCheckExact.js'
+import {
+  defaultRowPrefix,
+  lowerNode,
+  lowerPredicate,
+  type Sql,
+  type SqlDialect,
+} from './sqlLowering.js'
+import {
+  castPostgresArrayValue,
+  columnPiece,
+  isSqlPiece,
+  q,
+  rawValuePiece,
+  sqliteCollation,
+  unsupported,
+  type Lowered,
+} from './sqlPieces.js'
+import { bound, listParameter, PARAMETER_LIMIT, parameterCast } from './sqlRender.js'
+import { atNode } from './sqlSource.js'
+import { lowerStep, namingTransition, updateGuard } from './sqlStatements.js'
+import {
+  checkNoValueSpecialization,
+  isArrayKind,
+  isSlotValue,
+  renderSlotPlaceholder,
+  resolveInputAst,
+  slotKindOfAst,
+  slotPiece,
+  type SqlParamSlot,
+  type SqlTemplate,
+} from './sqlTemplateSlots.js'
+import {
+  asParam,
+  defaultColumn,
+  quoteIdent,
+  renderer,
+  type ColumnName,
+  type RelationTables,
+} from './sqlText.js'
+import type { Transition } from './transition.js'
+
+export {
+  bindSlots,
+  collectEnvSlotPaths,
+  slotKindOfAst,
+  SqlTemplateSchema,
+  type SqlParamSlot,
+  type SqlScalarSlotKind,
+  type SqlSlotKind,
+  type SqlTemplate,
+} from './sqlTemplateSlots.js'
+
+const normalizeZero = (value: unknown): unknown => {
+  if (typeof value === 'number') return Object.is(value, -0) ? 0 : value
+  if (Array.isArray(value)) {
+    return value.map(item => (typeof item === 'number' && Object.is(item, -0) ? 0 : item))
+  }
+  return value
+}
+
+const templateRenderer = <D extends SqlDialect>(options: {
+  readonly dialect: D
+  readonly column: ColumnName
+  readonly foreign?: ForeignLowerings | undefined
+  readonly table?: string | undefined
+  readonly relations?: RelationTables | undefined
+}) => {
+  const slots: Array<SqlParamSlot> = []
+  const { column, render } = renderer({
+    dialect: options.dialect,
+    column: options.column,
+    inline: false,
+    foreign: options.foreign,
+    table: options.table,
+    relations: options.relations,
+    onValue: (value, cast, dialect) => {
+      const limit = PARAMETER_LIMIT[dialect]
+      if (isSlotValue(value)) {
+        slots.push(value.slot)
+        if (slots.length > limit) {
+          return Option.some(
+            unsupported(
+              `${dialect} binds at most ${limit} parameters in one statement, and this one binds more`,
+            ),
+          )
+        }
+        return Option.some(
+          Result.succeed(renderSlotPlaceholder(value.slot.kind, cast, dialect, slots.length)),
+        )
+      }
+      const normalized = normalizeZero(value)
+      slots.push({ _tag: 'Literal', value: asParam(bound(normalized, dialect)) })
+      if (slots.length > limit) {
+        return Option.some(
+          unsupported(
+            `${dialect} binds at most ${limit} parameters in one statement, and this one binds more`,
+          ),
+        )
+      }
+      if (listParameter(normalized, dialect)) return Option.some(Result.succeed('json(?)'))
+      const [before, after] = parameterCast(normalized, cast, dialect)
+      const placeholder = dialect === 'postgres' ? `$${slots.length}` : '?'
+      return Option.some(Result.succeed(`${before}${placeholder}${after}`))
+    },
+  })
+  return { slots, column, render }
+}
+
+const stateRow = Path.of<{ readonly state: object }>().state
+
+/** Request accepted by `sqlTarget.capabilities.lowerStepTemplate`. */
+export interface StepTemplateRequest {
+  readonly table: string
+  // any: a transition is invariant in its types, and lowering reads its parts whatever they are
+  readonly transition: Transition<any, any, any>
+  readonly whereIdField: Option.Option<string>
+  readonly options:
+    | {
+        readonly dialect?: SqlDialect | undefined
+        readonly column?: ColumnName | undefined
+        readonly foreign?: ForeignLowerings | undefined
+        readonly front?: Front.Front | undefined
+      }
+    | undefined
+}
+
+/** Lower `transition` to a statically typed, instance-free `SqlTemplate<D>`. */
+export const lowerUpdateTemplate = <D extends SqlDialect = SqlDialect>(
+  request: StepTemplateRequest & {
+    readonly options?: { readonly dialect?: D | undefined } | undefined
+  },
+): Result.Result<SqlTemplate<D>, LowerUnsupportedError> => {
+  const { table, transition, whereIdField, options } = request
+  // cast: default dialect is `'postgres'` when absent, matching `Sql.toUpdate`.
+  const dialect = (options?.dialect ?? 'postgres') as D
+  const front = options?.front ?? Front.standard
+  const isInputPath = (read: Node.PathNode): boolean =>
+    read.segments.length >= 2 && read.segments[0] === 'input'
+
+  const allNodes: ReadonlyArray<Node.Node> = [
+    transition.when.node,
+    ...transition.writes.map(write => write.value.node),
+    ...transition.emits.flatMap(entry => [
+      ...entry.fields.map(([, field]) => field),
+      ...Option.toArray(entry.when),
+    ]),
+  ]
+  for (const node of allNodes) {
+    const checked = checkNoValueSpecialization(node, isInputPath)
+    if (Result.isFailure(checked)) return namingTransition(transition, Result.fail(checked.failure))
+  }
+
+  const resolveParam = (read: Node.PathNode): Option.Option<Lowered> => {
+    if (!isInputPath(read)) return Option.none()
+    const path = read.segments.slice(1)
+    const label = Path.format(read.segments)
+    const astResult: Result.Result<SchemaAST.AST, LowerUnsupportedError> = Option.match(
+      transition.inputSchema,
+      {
+        onSome: schema => resolveInputAst(schema.ast, path, label),
+        onNone: () =>
+          Option.match(read.ast, {
+            onSome: ast => Result.succeed(ast),
+            onNone: () =>
+              unsupported(`${label}: untyped input path cannot be parameterized in SQL`),
+          }),
+      },
+    )
+    return Option.some(
+      Result.flatMap(astResult, ast =>
+        Result.map(slotKindOfAst(ast, label), kind => slotPiece({ _tag: 'Input', path, kind })),
+      ),
+    )
+  }
+
+  const { slots, column, render } = templateRenderer({
+    dialect,
+    column: options?.column ?? defaultColumn,
+    foreign: options?.foreign,
+  })
+  const updated = lowerStep(transition, front, {
+    dialect,
+    rowPrefix: stateRow,
+    resolveParam,
+  })
+  const lowered = Result.flatMap(updated, update => {
+    const when = updateGuard(update)
+    const assignments: Array<string> = []
+    for (const [target, value, source] of update.sets) {
+      const name = column(target)
+      if (Result.isFailure(name)) return Result.fail(atNode(name.failure, source))
+      const rhs = render(value)
+      if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
+      assignments.push(`${name.success} = ${rhs.success}`)
+    }
+    const stateAst = Option.map(transition.stateSchema, schema => schema.ast)
+    const where: Result.Result<Sql, LowerUnsupportedError> = Option.match(whereIdField, {
+      onNone: () => Result.succeed(when),
+      onSome: field => {
+        const fieldAst = singleAstAt(stateAst, [field])
+        if (Option.isNone(fieldAst)) {
+          return unsupported(
+            `whereId: "${field}" has no single declared scalar column in the state Schema`,
+          )
+        }
+        return Result.flatMap(slotKindOfAst(fieldAst.value, `whereId "${field}"`), kind => {
+          if (isArrayKind(kind)) {
+            return unsupported(
+              `whereId: "${field}" holds a list, which has no single scalar column`,
+            )
+          }
+          const slot = slotPiece({ _tag: 'WhereId', field, kind })
+          return Result.succeed(
+            q`${columnPiece([field])}${sqliteCollation(dialect, kind === 'text')} = ${slot} AND (${when})`,
+          )
+        })
+      },
+    })
+    if (Result.isFailure(where)) return Result.fail(where.failure)
+    return Result.map(render(where.success), predicate => ({
+      dialect,
+      text: `UPDATE ${quoteIdent(table)} SET ${assignments.join(', ')} WHERE ${predicate}`,
+      slots,
+    }))
+  })
+  return namingTransition(transition, lowered)
+}
+
+/** Lower an expression `node` to a statically typed, instance-free `SqlTemplate<D>`. */
+export const lowerExprTemplate = <D extends SqlDialect = SqlDialect>(
+  node: Node.Node,
+  options: {
+    readonly dialect: D
+    readonly observe: 'truth' | 'value'
+    readonly rowPrefix?: Path.AnyPath | undefined
+    readonly column?: ColumnName | undefined
+    readonly foreign?: ForeignLowerings | undefined
+    readonly table?: string | undefined
+    readonly relations?: RelationTables | undefined
+    readonly front?: Front.Front | undefined
+    readonly hasEnv: boolean
+  },
+): Result.Result<SqlTemplate<D>, LowerUnsupportedError> => {
+  const rowPrefix = options.rowPrefix ?? defaultRowPrefix
+  const front = options.front ?? Front.standard
+  const isEnvPath = (read: Node.PathNode): boolean =>
+    options.hasEnv && !Path.isPrefix(rowPrefix.segments, read.segments) && read.segments.length > 0
+
+  const specChecked = checkNoValueSpecialization(node, isEnvPath)
+  if (Result.isFailure(specChecked)) return Result.fail(specChecked.failure)
+
+  const prepared = Front.run(front, node)
+  const resolveParam = options.hasEnv
+    ? (read: Node.PathNode): Option.Option<Lowered> => {
+        if (!isEnvPath(read)) return Option.none()
+        const label = Path.format(read.segments)
+        return Option.some(
+          Option.match(read.ast, {
+            onNone: () => unsupported(`${label}: untyped env path cannot be parameterized in SQL`),
+            onSome: ast =>
+              Result.map(slotKindOfAst(ast, label), kind =>
+                slotPiece({ _tag: 'Env', path: read.segments, kind }),
+              ),
+          }),
+        )
+      }
+    : undefined
+
+  const { slots, render } = templateRenderer({
+    dialect: options.dialect,
+    column: options.column ?? defaultColumn,
+    foreign: options.foreign,
+    table: options.table,
+    relations: options.relations,
+  })
+  const at = {
+    dialect: options.dialect,
+    rowPrefix,
+    ...(resolveParam === undefined ? {} : { resolveParam }),
+  }
+  const lowered =
+    options.observe === 'truth'
+      ? lowerPredicate(prepared, at, 'toWhere')
+      : lowerNode(prepared, { ...at, observe: 'value' })
+  const finalized = Result.flatMap(lowered, sql => {
+    if (options.observe !== 'value' || options.dialect !== 'postgres') return Result.succeed(sql)
+    if (sql.length === 1 && isSqlPiece('Value')(sql[0]!)) {
+      const piece = sql[0]!
+      const slotVal = piece.value
+      if (isSlotValue(slotVal) && isArrayKind(slotVal.slot.kind) && piece.cast === undefined) {
+        return Result.succeed(rawValuePiece(slotVal, 'operand'))
+      }
+    }
+    const arrayCast = castPostgresArrayValue(sql)
+    if (Option.isSome(arrayCast)) return arrayCast.value
+    return normalizeNegativeZero(options.dialect, prepared, sql, { context: 'Sql.toValue' })
+  })
+  const rendered = Result.flatMap(finalized, sql => render(sql))
+  return Result.isFailure(rendered)
+    ? Result.fail(atNode(rendered.failure, node, prepared))
+    : Result.succeed({ dialect: options.dialect, text: rendered.success, slots })
+}

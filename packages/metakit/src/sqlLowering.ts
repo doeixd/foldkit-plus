@@ -118,6 +118,8 @@ export const lowerNode = (
     readonly check?: boolean
     /** Which custom operations' `total` claim the caller's policy lets the lowering read. */
     readonly total?: (op: Node.ForeignOp) => boolean
+    /** Optional parameterized slot resolver for paths outside `rowPrefix` (used by `sqlTemplate.ts`). */
+    readonly resolveParam?: (read: Node.PathNode) => Option.Option<Lowered>
   },
 ): Lowered => {
   const term = fronted(node)
@@ -448,6 +450,10 @@ const lowering = (options: LoweringOptions, scopes: ReadonlyArray<Node.Binder>) 
         }
         const rowPrefix = options.rowPrefix.segments
         if (!Path.isPrefix(rowPrefix, segments)) {
+          if (options.resolveParam !== undefined) {
+            const slot = options.resolveParam(read)
+            if (Option.isSome(slot)) return Result.map(slot.value, sql => sourced(sql, current))
+          }
           return unsupported(
             `unbound path "${Path.format(segments)}" outside row prefix "${Path.format(rowPrefix)}"`,
           )
