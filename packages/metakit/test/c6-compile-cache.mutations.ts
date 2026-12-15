@@ -47,6 +47,7 @@ export default [
         file,
         find: '            profile: dialect,',
         replace: "            profile: 'any',",
+        all: true,
       },
     ],
     tests,

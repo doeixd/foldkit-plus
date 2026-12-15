@@ -478,7 +478,8 @@ const ceilings: Record<string, number> = {
   // 76,180 on 2026-12-12, plus 3%: the step's whole check of the state it leaves, and the SQL screen.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 78,795, plus 1%.
   // 2026-12-14: `Sql.toCheck` exactness (`ff83ee078`), `RowsSql.toSql` soundness (`f51674fcd`), `schemaRebuild` (#770), and correlated body reads / nested related folds (`d18708f4d`); measured 91,769, plus 2%.
-  './sql': 93_700,
+  // 2026-12-14: W12 item 54 Phase 5 `sqlTarget.lowerStepTemplate` + `SqlTemplate` (`6d89800a5`, row 257); measured 95,024, plus 3%.
+  './sql': 97_900,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -494,7 +495,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 102,436, plus 1%.
   // 2026-12-14: as `./sql` plus EvidenceStore relation assumptions (`e1485e02a`); measured 110,009, plus 2%.
   // 2026-12-14: W12 item 54 (`KeptOutput`/`resolveKept`, `targetIdentity`, hardened `layerFileSystem`, row 257); measured 114,910, plus 3%.
-  './sql/stored': 118_400,
+  // 2026-12-14: W12 item 54 Phase 5 instance-free `SqlTemplate` + `SqlParamSlot` + `bindSlots` (`6d89800a5`, row 257); measured 118,528, plus 3%.
+  './sql/stored': 122_100,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.

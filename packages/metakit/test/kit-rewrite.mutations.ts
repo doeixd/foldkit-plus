@@ -125,8 +125,8 @@ export default [
     edits: [
       {
         file: sqlStored,
-        find: 'Pipeline.identity(pipelineOf(statement, front))',
-        replace: 'Pipeline.identity(pipelineOf(statement, Front.standard))',
+        find: "...(statement === 'check' ? {} : { front }),",
+        replace: "...(statement === 'check' ? {} : { front: Front.standard }),",
       },
     ],
     tests,

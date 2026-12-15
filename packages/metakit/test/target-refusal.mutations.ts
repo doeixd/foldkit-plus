@@ -70,8 +70,13 @@ export default [
     edits: [
       {
         file: '../src/sqlStoredCompile.ts',
-        find: 'version: `${compiler.version}+${Pipeline.identity(pipelineOf(statement, front))}`,',
-        replace: 'version: compiler.version,',
+        find: `  version: targetIdentity({
+    target: compiler.target,
+    capability: capabilityOf(statement),
+    ...(statement === 'check' ? {} : { front }),
+    ending: 'text',
+  }).digest,`,
+        replace: "  version: 'static',",
       },
     ],
     tests: [stored],

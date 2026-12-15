@@ -752,7 +752,8 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
 
     expect(Verdict.isTrue(Pairs.commutes(PatchPlainDict, RemoveX))).toBe(true)
     expect(Verdict.isTrue(Pairs.commutes(PatchOptIntDict, RemoveX))).toBe(true)
-    expect(Verdict.isTrue(Pairs.commutes(PatchSetDict, RemoveX))).toBe(true)
+    // Sets.of is a held list whose decode can refuse, so Record(String, Sets.of) is kept Unknown beside remove.
+    expect(Verdict.isUnknown(Pairs.commutes(PatchSetDict, RemoveX))).toBe(true)
     expect(Verdict.isTrue(Pairs.commutes(PatchMatchingOptItems, RemoveX))).toBe(true)
     expect(Verdict.isTrue(Pairs.commutes(PatchNullDict, RemoveX))).toBe(true)
   })
