@@ -16,12 +16,14 @@ export type AnyTransition<State> = {
   readonly writes: ReadonlyArray<Transition.WriteEquation<State, never, unknown, never>>
 }
 
-/** The input a transition takes. */
+/** The input a transition or transition contract takes. */
 export type InputOf<T> = T extends {
   readonly when: Expr.Expr<Transition.TransitionEnv<never, infer I, never>, boolean | null>
 }
   ? I
-  : never
+  : T extends { readonly _input?: () => infer I }
+    ? I
+    : never
 
 /** The services a transition's input Schema needs (`Transition`'s `InputServices`); `unknown` where none is recorded. */
 export type InputServicesOf<T> = T extends {

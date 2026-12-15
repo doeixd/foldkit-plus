@@ -64,6 +64,7 @@ export {
   escaped,
   held,
   mapRows,
+  outsideRoots,
   relatedSegment,
   rowsBody,
   rowsFolds,

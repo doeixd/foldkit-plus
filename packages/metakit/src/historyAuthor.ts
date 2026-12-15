@@ -5,11 +5,13 @@
  * by string; input, supplied values, and post-step predicate paths are inferred
  * from the arm with no casts.
  */
-import { Match, Option, Result, Schema } from 'effect'
+import { Match, Option, Result, Schema, type SchemaAST } from 'effect'
 import type { ClientTransitions, InputOf, SuppliedOf } from './machineTypes.js'
 import * as Path from './path.js'
-import type { Transition, TransitionPostEnv, TransitionPostPaths } from './transitionShape.js'
+import type { TransitionContract } from './transitionContract.js'
+import type { TransitionPostEnv, TransitionPostPaths } from './transitionShape.js'
 import type { ExpectSpec, PostPredicateBuilder, StatePredicateBuilder } from './historyExpect.js'
+import type { ContractHistory, ContractTarget, MachineSignature } from './historySignature.js'
 import {
   AdoptError,
   brandHistory,
@@ -33,11 +35,12 @@ import {
 export * as Expect from './historyExpect.js'
 export type { ExpectSpec, PostPredicateBuilder, StatePredicateBuilder } from './historyExpect.js'
 
-type AllowedTransitions<M extends AnyMachine, Mode extends HistoryMode> = Mode extends 'client'
-  ? ClientTransitions<TransitionsOf<M>>
-  : TransitionsOf<M>
+type AllowedTransitions<
+  M extends MachineSignature,
+  Mode extends HistoryMode,
+> = Mode extends 'client' ? ClientTransitions<TransitionsOf<M>> : TransitionsOf<M>
 
-type AllowedArm<M extends AnyMachine, Mode extends HistoryMode> = AllowedTransitions<
+type AllowedArm<M extends MachineSignature, Mode extends HistoryMode> = AllowedTransitions<
   M,
   Mode
 >[keyof AllowedTransitions<M, Mode> & string]
@@ -47,7 +50,7 @@ type SendSuppliedArgs<Arm> = [keyof SuppliedOf<Arm>] extends [never]
   : [options: { readonly supplied: NoInfer<SuppliedOf<Arm>> }]
 
 /** Immutable fluent builder for an `Authored<M>` history. */
-export interface AuthorBuilder<M extends AnyMachine, Mode extends HistoryMode = 'host'> {
+export interface AuthorBuilder<M extends MachineSignature, Mode extends HistoryMode = 'host'> {
   /** Add a state invariant checked at the start state and after every admitted entry. */
   readonly invariant: (predicate: StatePredicateBuilder<StateOf<M>>) => AuthorBuilder<M, Mode>
 
@@ -74,14 +77,44 @@ export interface AuthorBuilder<M extends AnyMachine, Mode extends HistoryMode = 
   readonly done: () => Authored<M>
 }
 
+/** Immutable fluent builder for a single-transition `ContractHistory`. */
+export interface ContractAuthorBuilder<State, Input, Emit, Supplied> {
+  /** Add a state invariant checked at the start state and after every admitted entry. */
+  readonly invariant: (
+    predicate: StatePredicateBuilder<State>,
+  ) => ContractAuthorBuilder<State, Input, Emit, Supplied>
+
+  /** Append a typed command for the contract's single arm, omitting the arm reference. */
+  readonly send: (
+    input: NoInfer<Input>,
+    expect: ExpectSpec<State, NoInfer<Input>, NoInfer<Supplied>, Emit>,
+    ...args: SendSuppliedArgs<{ readonly _supplied?: () => Supplied }>
+  ) => ContractAuthorBuilder<State, Input, Emit, Supplied>
+
+  /** Finish and return the branded `ContractHistory`. */
+  readonly done: () => ContractHistory<State, Input, Emit, Supplied>
+}
+
+interface ArmSchemas {
+  readonly inputSchema?: Schema.Top | Option.Option<Schema.Top>
+  readonly suppliedSchema?: Schema.Top | Option.Option<Schema.Top>
+}
+
+const schemaAstOf = (
+  schema: Schema.Top | Option.Option<Schema.Top> | undefined,
+): Option.Option<SchemaAST.AST> => {
+  if (schema === undefined) return Option.none()
+  return Option.isOption(schema) ? Option.map(schema, s => s.ast) : Option.some(schema.ast)
+}
+
 const makePostPaths = <State, Input, Supplied>(
-  machine: AnyMachine,
-  arm: Transition<State, Input, unknown, Supplied> | undefined,
+  machine: MachineSignature,
+  arm: ArmSchemas | undefined,
 ): TransitionPostPaths<State, Input, Supplied> => {
   type Env = TransitionPostEnv<State, Input, Supplied>
   const stateAst = Option.some(machine.stateSchema.ast)
-  const inputAst = arm !== undefined ? Option.map(arm.inputSchema, s => s.ast) : Option.none()
-  const suppliedAst = arm !== undefined ? Option.map(arm.suppliedSchema, s => s.ast) : Option.none()
+  const inputAst = schemaAstOf(arm?.inputSchema)
+  const suppliedAst = schemaAstOf(arm?.suppliedSchema)
   return {
     state: Path.accessor<Env, State>(['state'], stateAst),
     next: Path.accessor<Env, State>(['next'], stateAst),
@@ -90,9 +123,9 @@ const makePostPaths = <State, Input, Supplied>(
   }
 }
 
-const resolveExpect = <M extends AnyMachine>(
+const resolveExpect = <M extends MachineSignature>(
   machine: M,
-  arm: Transition<unknown, unknown, unknown, unknown> | undefined,
+  arm: ArmSchemas | undefined,
   spec: ExpectSpec<any, any, any, any>,
 ): Expectation<M> =>
   Match.valueTags(spec, {
@@ -108,7 +141,7 @@ const resolveExpect = <M extends AnyMachine>(
     Refused: ({ pattern }): Expectation<M> => ({ _tag: 'Refused', pattern }),
   })
 
-const findArmTag = (machine: AnyMachine, arm: unknown): string => {
+const findArmTag = (machine: MachineSignature, arm: unknown): string => {
   for (const [tag, candidate] of Object.entries(machine.transitions)) {
     if (candidate === arm) return tag
   }
@@ -117,7 +150,7 @@ const findArmTag = (machine: AnyMachine, arm: unknown): string => {
   )
 }
 
-const makeBuilder = <M extends AnyMachine, Mode extends HistoryMode>(
+const makeBuilder = <M extends MachineSignature, Mode extends HistoryMode>(
   machine: M,
   start: StateOf<M>,
   mode: Mode,
@@ -132,7 +165,7 @@ const makeBuilder = <M extends AnyMachine, Mode extends HistoryMode>(
 
   send: (arm, input, expect, ...args) => {
     const tag = findArmTag(machine, arm)
-    const tr = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
+    const tr = machine.transitions[tag] as ArmSchemas | undefined
     const supplied = (args[0]?.supplied ?? {}) as Readonly<Record<string, unknown>>
     const command = {
       _tag: 'Sent',
@@ -172,16 +205,52 @@ const makeBuilder = <M extends AnyMachine, Mode extends HistoryMode>(
 })
 
 /**
- * Start authoring a test history for `machine` from `start`.
+ * Start authoring a test history for `machine` (or a contract `MachineSignature`) from `start`.
  * Pass `{ mode: 'client' }` to restrict `.send(...)` to client-callable arms.
  */
-export const author = <M extends AnyMachine, const Mode extends HistoryMode = 'host'>(
+export const author = <M extends MachineSignature, const Mode extends HistoryMode = 'host'>(
   machine: M,
   start: NoInfer<StateOf<M>>,
   options?: { readonly mode?: Mode },
 ): AuthorBuilder<M, Mode> => {
   const mode = (options?.mode ?? 'host') as Mode
   return makeBuilder(machine, start, mode, [], [])
+}
+
+/** Start authoring a single-transition test history for a `TransitionContract` from `start`. */
+export const authorContract = <
+  State,
+  Input,
+  Emit,
+  Supplied,
+  InputServices,
+  EmitDeclared extends boolean,
+>(
+  contract: TransitionContract<State, Input, Emit, Supplied, InputServices, EmitDeclared>,
+  start: NoInfer<State>,
+): ContractAuthorBuilder<State, Input, Emit, Supplied> => {
+  const target: ContractTarget<State, Input, Emit, Supplied> = {
+    stateSchema: contract.stateSchema,
+    transitions: { Step: contract },
+  }
+  const wrapBuilder = (
+    inner: AuthorBuilder<ContractTarget<State, Input, Emit, Supplied>, 'host'>,
+  ): ContractAuthorBuilder<State, Input, Emit, Supplied> => ({
+    invariant: predicate => wrapBuilder(inner.invariant(predicate)),
+    send: (input, expect, ...args) =>
+      wrapBuilder(
+        inner.send(
+          target.transitions.Step,
+          input,
+          expect,
+          ...(args as SendSuppliedArgs<
+            ContractTarget<State, Input, Emit, Supplied>['transitions']['Step']
+          >),
+        ),
+      ),
+    done: () => inner.done(),
+  })
+  return wrapBuilder(author(target, start))
 }
 
 /**

@@ -105,11 +105,20 @@ export * as Expect from './historyExpect.js'
 export {
   adopt,
   author,
+  authorContract,
   type AuthorBuilder,
+  type ContractAuthorBuilder,
   type ExpectSpec,
   type PostPredicateBuilder,
   type StatePredicateBuilder,
 } from './historyAuthor.js'
+
+export type {
+  AuthoredFor,
+  ContractHistory,
+  ContractTarget,
+  MachineSignature,
+} from './historySignature.js'
 
 export { finish, record, recording, type Recording, type RecordStep } from './historyRecord.js'
 
@@ -133,6 +142,7 @@ export {
 } from './historyRunner.js'
 
 export { verify } from './historyVerify.js'
+export { verifyContract } from './historyVerifyContract.js'
 
 export {
   generated,

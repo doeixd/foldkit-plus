@@ -16,6 +16,7 @@ import { hashAny } from './historyCodec.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
 import { buildHistoryValueCodec } from './historyRedact.js'
 import { collectForeignOps } from './historyRecord.js'
+import type { AuthoredFor } from './historySignature.js'
 import {
   brandVerified,
   Foreign,
@@ -57,18 +58,18 @@ import {
 } from './historyWitness.js'
 
 /**
- * Verify a `History<M>` or `Decoded<M>` against `machine` using `runner` under
- * a required, finite `budget`.
+ * Verify a `History<M>`, `Decoded<M>`, or contract-authored `AuthoredFor<M>`
+ * against `machine` using `runner` under a required, finite `budget`.
  */
 export const verify = <M extends AnyMachine, R = never>(
   machine: M,
-  history: History<M> | Decoded<M>,
+  history: History<M> | Decoded<M> | AuthoredFor<M>,
   runner: Runner<R>,
   options: { readonly budget: VerifyBudget },
 ): Effect.Effect<Verification<M>, never, R> =>
   Effect.gen(function* () {
     const { budget } = options
-    const h = snapshotHistory(history)
+    const h = snapshotHistory(history as History<M> | Decoded<M>)
 
     const emptyDrifted: VerificationIdentity = {
       _tag: 'Drifted',

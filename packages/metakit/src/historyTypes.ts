@@ -22,6 +22,7 @@ import type { ObservedWrite } from './transitionObserveSchema.js'
 import type { TransitionPostEnv } from './transitionShape.js'
 import type { CheckingStage } from './transitionStep.js'
 import type { WhyWire, WhyPattern, SegmentWire } from './historyWire.js'
+import type { MachineSignature } from './historySignature.js'
 
 /** Wire format identifier for MetaKit histories. */
 export const FORMAT = 'metakit-history@1' as const
@@ -39,12 +40,12 @@ export type HistoryMode = 'host' | 'client'
 /** Any MetaKit machine type. */
 export type AnyMachine = Machine<any, Readonly<Record<string, any>>>
 
-/** State type of machine `M`. */
-export type StateOf<M> = M extends Machine<infer S, any> ? S : never
+/** State type of machine or machine signature `M`. */
+export type StateOf<M> = M extends MachineSignature<infer S, any> ? S : never
 
-/** Transitions record of machine `M`. */
+/** Transitions record of machine or machine signature `M`. */
 export type TransitionsOf<M> =
-  M extends Machine<any, infer T extends Readonly<Record<string, unknown>>> ? T : never
+  M extends MachineSignature<any, infer T extends Readonly<Record<string, unknown>>> ? T : never
 
 /** Arm tag union of machine `M`. */
 export type TagOf<M> = keyof TransitionsOf<M> & string

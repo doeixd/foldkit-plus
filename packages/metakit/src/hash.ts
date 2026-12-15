@@ -74,6 +74,8 @@ export const domains = {
   machineMigration: makeDomain('machine-migration', 1),
   /** A machine migration's contract hash: its executable hash, state contract hash, and sorted commuting arm tags. */
   machineMigrationContract: makeDomain('machine-migration-contract', 1),
+  /** A body-less transition contract: its Schemas, declared emit Schemas, `requires`, and `ensures`. */
+  transitionSpec: makeDomain('transition-spec', 1),
 } as const
 
 declare const DigestKind: unique symbol

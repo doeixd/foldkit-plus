@@ -77,6 +77,11 @@ export {
   type TransitionDefinition,
 } from './transitionHash.js'
 export {
+  transitionSpec,
+  transitionSpecFingerprint,
+  type TransitionSpecDefinition,
+} from './transitionSpecHash.js'
+export {
   fnHashes,
   machineHashes,
   operationHashes,

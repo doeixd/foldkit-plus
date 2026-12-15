@@ -197,8 +197,10 @@ export const roles = {
   'historyReplay.ts': 'reader',
   'historyRunner.ts': 'reader',
   'historySchema.ts': 'reader',
+  'historySignature.ts': 'reader',
   'historyTypes.ts': 'reader',
   'historyVerify.ts': 'reader',
+  'historyVerifyContract.ts': 'reader',
   'historyWire.ts': 'reader',
   'historyWitness.ts': 'reader',
   'hostBatch.ts': 'reader',
@@ -572,6 +574,7 @@ export const roles = {
   'transitionAssemble.ts': 'value',
   'transitionCommutes.ts': 'reader',
   'transitionCommutesReasons.ts': 'reader',
+  'transitionContract.ts': 'value',
   'transitionHash.ts': 'reader',
   'transitionLift.ts': 'value',
   'transitionLists.ts': 'value',
@@ -588,6 +591,7 @@ export const roles = {
   'transitionReplace.ts': 'value',
   'transitionRun.ts': 'reader',
   'transitionShape.ts': 'value',
+  'transitionSpecHash.ts': 'reader',
   // The step written over any evaluation, handed the evaluator, as a fold's
   // reading is: `Transition.step` hands it evaluation, and a lifted child's
   // opaque term the evaluator of whichever reader runs the term.

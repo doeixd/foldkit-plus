@@ -45,6 +45,13 @@ export type { WayOfWriting } from './properties.js'
 export { checkOf } from './checkOf.js'
 export { of as footprint } from './footprint.js'
 export { assemble } from './transitionAssemble.js'
+export {
+  contract,
+  isContract,
+  type EmitSchemaEntry,
+  type TaggedEmitSchema,
+  type TransitionContract,
+} from './transitionContract.js'
 export { isTransition, type TransitionParts } from './transitionRecorded.js'
 export * from './transitionRun.js'
 export { stepWith } from './transitionStep.js'
