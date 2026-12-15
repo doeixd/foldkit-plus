@@ -1,6 +1,6 @@
 # MetaKit Dogfood Plan (W11)
 
-Part of [the MetaKit plan](./metakit-PLAN.md) ([W11](./metakit/workstreams/W11.md)). Records the 11 cold builds of W11 step 1, the published `@doeixd/metakit/*` entry points each must exercise (100% of all 68 published entries plus the `metakit` CLI), the contract-first workflow and reader-probing protocol, the current status of starter examples under `examples/metakit/src/`, and the cold-build friction log template and triage table.
+Part of [the MetaKit plan](./metakit-PLAN.md) ([W11](./metakit/workstreams/W11.md)). Records the 12 cold builds of W11 step 1 (the 11 core builds plus Build 12, the soundness and multi-feature interaction crucible), the published `@doeixd/metakit/*` entry points each must exercise (100% of all 68 published entries plus the `metakit` CLI), the contract-first workflow and reader-probing protocol, the current status of starter examples under `examples/metakit/src/`, and the cold-build friction log template and triage table.
 
 ---
 
@@ -22,7 +22,7 @@ Part of [the MetaKit plan](./metakit-PLAN.md) ([W11](./metakit/workstreams/W11.m
 
 ---
 
-## The 11 W11 Builds
+## The 12 W11 Builds
 
 ### Build 1 — Shopping Cart (prices, discounts, stock, checkout)
 
@@ -139,6 +139,25 @@ Part of [the MetaKit plan](./metakit-PLAN.md) ([W11](./metakit/workstreams/W11.m
 - **Readers to probe:** `Expr.evalResult`, `Operation.validate`, `Conformance`, `Pass` + `Law.*`, `Sql` (`Language.sql` / `Operation.sql` on PGlite & `node:sqlite`), `Abstract`, `Prove`, `Compile`, plus negative type tests confirming zero call-site annotations and errors landing on the offending line.
 - **Existing example status:** `examples/metakit/src/billing/index.ts` (246 lines) + `examples/metakit/src/billing/sql.ts` (71 lines) + `test/billing.test.ts`, `billing.test-d.ts`, `billing-rewrite.test.ts` (author-written reference implementation for W12 item 59).
 - **Cold rebuild must exercise:** A fresh cold language built from the public guide and skill reference alone (timed and logged identically to Builds 1–10) to measure MetaKit's DX as a framework for languages.
+
+### Build 12 — Soundness & Cross-Feature Interaction Crucible (Multi-Tenant Escrow & Settlement Engine)
+
+- **Subject:** A deliberately adversarial, high-interaction domain that stacks MetaKit's sharpest features together inside one application specifically to expose soundness bugs, reader disagreements, cache-key collisions, redaction leaks, and edge-value failures that isolated builds miss:
+  - **Nested `Machine.states` + `Machine.each` keyed lists + `Schema.Option` + `Schema.Redacted`:** A multi-tenant escrow engine with nested phase states (`Open` → `Locked` → `Settled` | `Disputed`), per-account `Machine.each` child machines over `Arr.keyed` lists with composite structured keys, optional fields (`Schema.Option`), and redacted secrets/PII (`Schema.Redacted` inside `Schema.Option` and transition inputs).
+  - **Combined contracts, policies, relations & incremental state:** `Transition.contract` with `requires`/`ensures`/`emits` + `History.author`, multi-rule `Policy` (`onNext`, `compose`, `restrict`, `decide`) separated from transition guards, `Relation` + `ScopedRelation` (`readable`/`allRows`) across tenants/accounts/holds, `Kept` incremental aggregations/joins/sorts maintained by `Change.plan`, and `Journal` + `VisibleModel` optimistic replay/verify/redaction across a v1 → v2 `Migration` (with reversible rollback and post-migration journal verification).
+  - **Mixed declarative + custom + opaque operations:** Custom primitive + derived operations (`Operation`, `Language.complete`) with claimed laws (including one intentionally non-associative/overflowing implementation tested via `Conformance` so law-driven rewrites must refuse without evidence), plus one `Transition.opaque` / `Expr.opaque` escape hatch to verify every analysis widens honestly (`Unknown` / `Unsupported`) rather than claiming a false `True` or empty footprint.
+  - **Adversarial edge-value & cross-reader torture matrix:** Every rule, transition, policy, aggregate, migration, and journal replay is hammered with generated & hand-crafted edge inputs: `Option.none()` / `null`, `-0` vs `0`, `NaN`, `Infinity`, `Number.MAX_SAFE_INTEGER` / `MIN_SAFE_INTEGER` overflow boundaries, `NUL` (`\0`) and lone surrogates in strings/keys, empty & duplicate keys, out-of-phase messages, forged client messages (`'answer'`/`'internal'` arms, smuggled `supplied`), redacted values in witnesses/journals/explanations, and cross-tenant principal swaps.
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `@doeixd/metakit/machine`, `@doeixd/metakit/transition`, `@doeixd/metakit/history`, `@doeixd/metakit/journal`, `@doeixd/metakit/journal/visible`, `@doeixd/metakit/migration`, `@doeixd/metakit/policy`, `@doeixd/metakit/relation`, `@doeixd/metakit/kept`, `@doeixd/metakit/key`, `@doeixd/metakit/keyed`, `@doeixd/metakit/change`, `@doeixd/metakit/aggregates`, `@doeixd/metakit/aggregates/sql`, `@doeixd/metakit/artifact`, `@doeixd/metakit/interpreter`, `@doeixd/metakit/compile`, `@doeixd/metakit/compile/stored`, `@doeixd/metakit/lowered`, `@doeixd/metakit/lowered/observed`, `@doeixd/metakit/lowered/structured`, `@doeixd/metakit/sql`, `@doeixd/metakit/sql/stored`, `@doeixd/metakit/drizzle`, `@doeixd/metakit/abstract`, `@doeixd/metakit/prove`, `@doeixd/metakit/pairs`, `@doeixd/metakit/graph`, `@doeixd/metakit/graph/match`, `@doeixd/metakit/graph/prune`, `@doeixd/metakit/graph/readiness`, `@doeixd/metakit/temporal`, `@doeixd/metakit/store`, `@doeixd/metakit/store/check`, `@doeixd/metakit/operation`, `@doeixd/metakit/language`, `@doeixd/metakit/conformance`, `@doeixd/metakit/tooling`, `@doeixd/metakit/tooling/verify`, `@doeixd/metakit/verdict`, `@doeixd/metakit/opt`, `@doeixd/metakit/arr`, `@doeixd/metakit/rec`, `@doeixd/metakit/sets`, `@doeixd/metakit/for`, `@doeixd/metakit/domain`.
+- **Contract-first workflow:** Author every escrow transition contract (`Deposit`, `Hold`, `Transfer`, `Dispute`, `Settle`, `Refund`) and adversarial refusal/redaction histories first, index the entire system with `@doeixd/metakit/tooling`, verify open `MK005` obligations via `metakit obligations`, implement, run `metakit verify` and `metakit diff` across v1→v2 and policy tightening/loosening.
+- **Readers & invariants to stress-test (zero silent disagreements allowed):**
+  1. **Reference vs. Prepared vs. Compiled vs. Portable Bundle vs. SQL (SQLite & PGlite):** Every step, expression, aggregate, and policy must produce identical outcomes or a named refusal across all six execution paths on seeded generated edge inputs.
+  2. **Prover & Abstract vs. Reference:** Every `True` from `Prove.machine`, `Prove.implements`, `Prove.policyImplies`, `Prove.migration`, `Pairs.commutes`, and `Abstract.checkTransition` must hold on all generated inputs (zero counterexamples); every `False` witness must replay in the reference and scrub `Schema.Redacted` fields.
+  3. **Footprints, Change Plans & Kept Collections vs. Full Recompute:** Zero missed invalidations under `Machine.states` + `Machine.each` + keyed writes + `Relation` joins + `Transition.opaque`; `Change.plan`'s `Keep` / `Delta` must match full recomputation on every generated trace.
+  4. **Journal, VisibleModel & Migration:** `Journal.replay` (zero-evaluator write-fold) must equal full transition execution across v1 → v2 migrations, optimistic client overlays, and redacted-place entries; `Journal.verify` must catch tampered hashes and redacted-read skips without leaking `Schema.Redacted` values.
+  5. **Evidence & Cache Isolation:** `/sql/stored`, `/compile/stored`, and `EvidenceStore` proofs must never reuse stale or cross-dialect/cross-policy/cross-version entries after any contract, schema, or custom-operation body edit.
+- **Existing example status:** None.
+- **Cold rebuild must exercise:** Full end-to-end crucible under `examples/metakit/src/dogfood-crucible/` + `examples/metakit/test/dogfood-crucible.test.ts` with zero casts, zero private imports, and every disagreement or soundness violation filed and fixed.
 
 ---
 
