@@ -162,6 +162,8 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `attestClaims` | base | Checks a custom operation's equations and issues bound evidence for each claim that held. |
 | `call` | base | Builds a call node and checks the arity of core operations. |
 | `caseProblem` | base | Says what is wrong with a `Match`'s case labels, as `Expr.match` checks them; a decoder applies the builder's check through it. |
+| `checkKindOfId` | base | Returns the `CheckKind` (`int`, `finite`, `noNul`) refined by a registered Schema check representation identity, or `Option.none()` for any other identity. |
+| `compareCanonical` | base | Total canonical ordering over expression values shared by every set canonicalizer and checker so `Sets.of`, `Sets.*`, `arr.include`/`exclude`, and `heldForms` agree. |
 | `coreArity` | base | Gives the argument count of each core operator by id. |
 | `coreOps` | base | Gives the descriptor of each core operator by id, the table every reader's table is typed against. |
 | `declaresNoNul` | base | Says whether a Schema check refuses text holding a NUL; a bundle's text slot may carry it. |

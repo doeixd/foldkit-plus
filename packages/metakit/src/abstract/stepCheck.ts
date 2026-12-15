@@ -4,7 +4,7 @@
  * which facts of the state or result Schema it could not show.
  */
 import { Data, Option, Result, Schema, type SchemaAST } from 'effect'
-import { absenceOf } from '../build.js'
+import { absenceOf, checkKindOfId } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { notOp } from '../ops/bool.js'
@@ -21,7 +21,6 @@ import {
   type Write,
 } from './afterWrites.js'
 import { collectFields, nanUpperBoundsOf, pathKey, takesAbsence, type FieldInfo } from './fields.js'
-import { checkKindOfId } from '../schemaChecks.js'
 import { normalize, normalizeWritten } from './normalize.js'
 import { hasWrapperChecks, holdCompatible, isRecordWrite, readRecordWrite } from './recordFits.js'
 import { abstractOf } from './rowOf.js'

@@ -6,7 +6,7 @@
  */
 import { Option, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { compareCanonical } from '../nodeText.js'
+import { compareCanonical } from '../build.js'
 import { atOp } from '../ops/arrAt.js'
 import { isNullOp } from '../ops/optOps.js'
 import { recordFields } from '../ops/rec.js'

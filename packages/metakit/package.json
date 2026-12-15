@@ -77,6 +77,11 @@
       "types": "./dist/history.d.ts",
       "import": "./dist/history.js"
     },
+    "./migration": {
+      "foldkit-plus:source": "./src/migration.ts",
+      "types": "./dist/migration.d.ts",
+      "import": "./dist/migration.js"
+    },
     "./inspect": {
       "foldkit-plus:source": "./src/inspect.ts",
       "types": "./dist/inspect.d.ts",

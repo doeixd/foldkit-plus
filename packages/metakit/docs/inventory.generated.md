@@ -45,6 +45,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/lowered/observed` | boundary | zero-Effect observed-write fold for a cold page |
 | `@doeixd/metakit/lowered/structured` | boundary | what a lowered step calls for a structured keyed list |
 | `@doeixd/metakit/machine` | domain contract | machine |
+| `@doeixd/metakit/migration` | domain contract | declarative schema and machine migrations with reference evaluation |
 | `@doeixd/metakit/node` | formation rule | the node kinds and their keys |
 | `@doeixd/metakit/num` | formation rule | apply: number operators |
 | `@doeixd/metakit/operation` | derived abstraction | custom and derived operations on the kernel descriptor |
@@ -379,6 +380,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `attestClaims` | const | boundary: evidence |
 | `call` | const | formation rule: apply |
 | `caseProblem` | const | formation rule: the judgement |
+| `checkKindOfId` | const | derived abstraction: checks read off a Schema |
+| `compareCanonical` | const | boundary: reader |
 | `coreArity` | const | formation rule: apply |
 | `coreOps` | const | formation rule: apply |
 | `declaresNoNul` | const | derived abstraction: facts read off a Schema |
@@ -488,9 +491,35 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | --- | --- |
 | `BundleOutcome` | type |
 | `BundleVector` | interface |
+| `CalibrationEntry` | interface |
+| `CalibrationKindSummary` | interface |
+| `CalibrationOutcome` | const, type |
+| `CalibrationReport` | interface |
+| `CheckMachineMutantsOptions` | interface |
+| `CheckTransitionMutantsOptions` | interface |
+| `EXPR_MUTANT_KINDS` | const |
 | `EmittedRecord` | interface |
+| `ExprMutantKind` | type |
+| `GeneratedMutant` | const, type |
+| `InvalidMutant` | interface |
 | `LoweringOptions` | interface |
 | `LoweringReport` | interface |
+| `MUTANT_KINDS` | const |
+| `Mutant` | interface |
+| `MutantBaseline` | interface |
+| `MutantEntry` | interface |
+| `MutantGenerateOptions` | interface |
+| `MutantKiller` | const, type |
+| `MutantKind` | type |
+| `MutantKindCounts` | interface |
+| `MutantLocation` | const, type |
+| `MutantProveOptions` | interface |
+| `MutantReport` | interface |
+| `MutantSet` | interface |
+| `MutantStatus` | const, type |
+| `MutantSummary` | interface |
+| `NamedHistory` | interface |
+| `NodeMutateOptions` | interface |
 | `OpFailure` | interface |
 | `OpReport` | interface |
 | `OperationReport` | interface |
@@ -502,23 +531,36 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Scalar` | type |
 | `SqlRunner` | interface |
 | `SqlStatement` | interface |
+| `TRANSITION_MUTANT_KINDS` | const |
+| `TransitionCase` | type |
+| `TransitionMutantKind` | type |
 | `ValuesOptions` | interface |
 | `ValuesReport` | interface |
 | `WriteReport` | interface |
 | `bundleVectors` | function |
+| `calibrateLawRuns` | const |
 | `checkAllFoldProperties` | const |
 | `checkAllLowerings` | const |
 | `checkAllOps` | const |
 | `checkAllProperties` | const |
 | `checkAllWriteProperties` | const |
+| `checkExprMutants` | const |
 | `checkFoldProperties` | const |
+| `checkMachineMutants` | const |
 | `checkOpLowerings` | const |
 | `checkOpSoundness` | const |
 | `checkOperation` | const |
 | `checkProperties` | const |
 | `checkResidualizeSoundness` | const |
+| `checkTransitionMutants` | const |
 | `checkWriteProperties` | const |
 | `lawObligations` | const |
+| `mutantsOfExpr` | const |
+| `mutantsOfMachine` | const |
+| `mutantsOfNode` | const |
+| `mutantsOfTransition` | const |
+| `proveExprEquivalent` | const |
+| `proveTransitionEquivalent` | const |
 | `residualSettled` | const |
 | `residualVerdict` | const |
 | `sameOutcome` | const |
@@ -816,6 +858,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ClientArmOf` | type |
 | `ClientTagOf` | type |
 | `Command` | type |
+| `CrossSegmentError` | class |
 | `DecodeOptions` | interface |
 | `Decoded` | type |
 | `Difference` | type |
@@ -876,6 +919,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `TargetIdentity` | interface |
 | `TransitionsOf` | type |
 | `UnrecordableError` | class |
+| `UpcastRefused` | class |
 | `Verification` | interface |
 | `VerificationIdentity` | type |
 | `VerificationRun` | type |
@@ -890,6 +934,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `WitnessError` | class |
 | `adopt` | const |
 | `author` | const |
+| `crossSegment` | const |
 | `cut` | const |
 | `decode` | const |
 | `encode` | const |
@@ -908,6 +953,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `record` | const |
 | `recording` | const |
 | `replay` | const |
+| `replaySegment` | const |
 | `runner` | const |
 | `schema` | const |
 | `segmentsToWire` | const |
@@ -915,6 +961,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `stopWhyWire` | const |
 | `stopWirePlaceAtRedacted` | const |
 | `toRejectedWhy` | const |
+| `upcastCommand` | const |
 | `verify` | const |
 | `whyToWire` | const |
 | `witness` | const |
@@ -1511,6 +1558,51 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `stepObserved` | const |
 | `update` | function |
 
+## `@doeixd/metakit/migration`
+
+| Export | Kind |
+| --- | --- |
+| `AnyMachine` | type |
+| `ArmDisposition` | type |
+| `ArmMigration` | type |
+| `ArmOriginKind` | type |
+| `CarryOverrides` | type |
+| `CompiledArmMigration` | type |
+| `MachineArmOf` | type |
+| `MachineMigration` | interface |
+| `MachineStateOf` | type |
+| `Migration` | interface |
+| `MigrationChain` | interface |
+| `MigrationEnv` | interface |
+| `MigrationKeeps` | interface |
+| `MigrationPaths` | interface |
+| `MigrationPostEnv` | interface |
+| `MigrationPostPaths` | interface |
+| `MigrationRefused` | class |
+| `MigrationRunArgs` | type |
+| `MigrationRunOptions` | interface |
+| `MigrationSegment` | const, type |
+| `MigrationStage` | type |
+| `MigrationSuppliedShape` | type |
+| `MigrationWhy` | const, type |
+| `ReversibleMigration` | interface |
+| `UpcastEnv` | interface |
+| `UpcastPaths` | interface |
+| `can` | const |
+| `carry` | const |
+| `chain` | function |
+| `compose` | const |
+| `keep` | const |
+| `machine` | const |
+| `make` | const |
+| `retire` | const |
+| `reversible` | const |
+| `rollback` | const |
+| `run` | const |
+| `runChain` | const |
+| `runReversible` | const |
+| `upcast` | const |
+
 ## `@doeixd/metakit/node`
 
 | Export | Kind |
@@ -1843,13 +1935,17 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `ArmMigrationProof` | interface |
 | `AssumeEvidence` | type |
 | `AssumedTermFact` | interface |
+| `ChangeDirection` | const, type |
+| `MachineMigrationReport` | interface |
 | `MachineProofEntry` | interface |
 | `MachineProofReport` | interface |
 | `PolicyConsistencyReport` | interface |
 | `ProveFact` | type |
 | `ProveOptions` | interface |
+| `RoundTripReport` | interface |
 | `Solver` | const |
 | `SolverAnswer` | const, type |
 | `SolverBackend` | interface |
@@ -1859,13 +1955,19 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `WitnessReport` | interface |
 | `assume` | const |
 | `changeDecider` | const |
+| `direction` | function |
 | `fn` | const |
+| `implies` | function |
 | `invariant` | const |
 | `machine` | const |
+| `machineMigration` | const |
+| `migration` | const |
 | `policy` | const |
 | `policyAllConsistent` | const |
 | `policyConsistent` | const |
 | `policyImplies` | const |
+| `roundTrip` | const |
+| `schemaDirection` | const |
 | `transition` | const |
 | `whole` | const |
 | `z3SolverLayer` | const |

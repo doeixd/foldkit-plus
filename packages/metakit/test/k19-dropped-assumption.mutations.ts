@@ -9,8 +9,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/stepCheck.ts',
-        find: '...unread.filter(Expr.isProjectedRead).map(check =>',
-        replace: '...unread.filter(() => false).map(check =>',
+        find: '.filter(check => !isKindUnread(check))',
+        replace: '.filter(() => false)',
       },
     ],
     tests,

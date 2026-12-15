@@ -34,7 +34,13 @@
  */
 export { absenceOf, type AbsenceForms, type AbsenceInfo, type NullWritePolicy } from './absence.js'
 export { HeldForm, heldFormOf, readHeldValue } from './heldForms.js'
-export { CheckMeaning, KNOWN_CHECK_IDS, readCheck, type CheckKind } from './schemaChecks.js'
+export {
+  checkKindOfId,
+  CheckMeaning,
+  KNOWN_CHECK_IDS,
+  readCheck,
+  type CheckKind,
+} from './schemaChecks.js'
 export {
   discriminantOf,
   discriminantOfSchema,
@@ -64,7 +70,7 @@ export {
   type ForeignImplementation,
   type ForeignImplementations,
 } from './ops/eval.js'
-export { readHeld } from './nodeText.js'
+export { compareCanonical, readHeld } from './nodeText.js'
 export { isPlainObject } from './plain.js'
 export { ARRAY_INDEX } from './pathStore.js'
 export { readOf as pathReadOf } from './pathSchema.js'

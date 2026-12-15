@@ -363,6 +363,11 @@
       "types": "./dist/metakit/history.d.mts",
       "import": "./dist/metakit/history.mjs"
     },
+    "./metakit/migration": {
+      "foldkit-plus:source": "./src/metakit/migration.ts",
+      "types": "./dist/metakit/migration.d.mts",
+      "import": "./dist/metakit/migration.mjs"
+    },
     "./metakit/inspect": {
       "foldkit-plus:source": "./src/metakit/inspect.ts",
       "types": "./dist/metakit/inspect.d.mts",

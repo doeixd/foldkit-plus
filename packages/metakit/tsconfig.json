@@ -44,6 +44,7 @@
       "@doeixd/metakit/lowered/observed": ["./src/loweredObserved.ts"],
       "@doeixd/metakit/lowered/structured": ["./src/loweredStructured.ts"],
       "@doeixd/metakit/machine": ["./src/machine.ts"],
+      "@doeixd/metakit/migration": ["./src/migration.ts"],
       "@doeixd/metakit/node": ["./src/node.ts"],
       "@doeixd/metakit/num": ["./src/ops/num.ts"],
       "@doeixd/metakit/operation": ["./src/operation.ts"],

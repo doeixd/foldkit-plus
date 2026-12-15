@@ -34,6 +34,7 @@ const entries = [
   { entry: './fn', excludes: inMemory },
   { entry: './machine', excludes: inMemory },
   { entry: './history', excludes: inMemory },
+  { entry: './migration', excludes: [...inMemory, /^history.*\.ts$/, /^hash.*\.ts$/] },
   { entry: './inspect', excludes: [...inMemory, /^interpreter\w*\.ts$/] },
   { entry: './interpreter', excludes: [...inMemory, lawChecks] },
   // Kept collections run where a page runs: no SQL, solver, store checker or law checks.

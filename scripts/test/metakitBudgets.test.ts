@@ -212,7 +212,8 @@ const ceilings: Record<string, number> = {
   // 71,705 on 2026-12-12, plus 3%: the step's whole check of the state it leaves, and the SQL screen.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 74,251, plus 1%.
   // 2026-12-14: `Drizzle.toCheck` exactness (`ff83ee078`), `schemaRebuild` (#770), and correlated body reads / nested related folds (`d18708f4d`); measured 87,038, plus 2%.
-  './drizzle': 88_800,
+  // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`) and `Abstract`/`Can` soundness fixes; measured 88,953, plus 3%.
+  './drizzle': 91_700,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
@@ -259,6 +260,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: initial ceiling for `@doeixd/metakit/history` (W12 item 63, row 253); measured 113,171, plus 2%.
   // 2026-12-14: W12 item 16 (`History.generated` and `witnessTrace`, row 256); measured 126,890, plus 3%.
   './history': 130_700,
+  // 2026-12-15: initial ceiling for `@doeixd/metakit/migration` (W12 item 11, row 260); measured 61,148, plus 3%.
+  './migration': 63_000,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -279,7 +282,8 @@ const ceilings: Record<string, number> = {
   // 62,102 on 2026-12-12: the judge reads a partly known keyed list, the refusal of one in evaluation (W12 item 42 (e)).
   // 62,719 on 2026-12-12, plus 3%: the step's whole check of the state it leaves (the stage and its refusal).
   // 2026-12-14: least failing place (#769) and correlated related folds (`d18708f4d`); measured 65,466, plus 2%.
-  './interpreter': 66_800,
+  // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`) and `Can` soundness fixes; measured 66,823, plus 3%.
+  './interpreter': 68_900,
   // 17,119 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's
   // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
   // Effect 4.2: 15,138.
@@ -341,7 +345,8 @@ const ceilings: Record<string, number> = {
   // 34,245 on 2026-12-07, plus 3%: fact-backed specialization (`50f1ded1a`) and expr3 kernel fixes (`a72d5d4d5`, `76a8ee9bb`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 35,600, plus 1%.
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 36,040, plus 2%.
-  './graph/prune': 36_800,
+  // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`); measured 37,708, plus 3%.
+  './graph/prune': 38_900,
   // 42,482 bytes measured on 2026-11-30 (was 42,020: 294a21ac0 and 326d2bcbc, the month operations' refusal test it lowers through).
   // 44,194 later that day: the SQL fixes of #709 it lowers through, and the partial reads of
   // 2b4ba4332 and b5a6bff76 (a list or related rows known in part stays open).
@@ -357,7 +362,8 @@ const ceilings: Record<string, number> = {
   // 55,193 on 2026-12-12, plus 2%: each SQL refusal carries the term it refused (`sqlSource`, row 222).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 56,688, plus 1%.
   // 2026-12-14: `queryReadiness` soundness fixes (H1-H4, `f51674fcd`) and correlated body reads (`d18708f4d`); measured 58,134, plus 2%.
-  './graph/readiness': 59_300,
+  // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`); measured 60,089, plus 3%.
+  './graph/readiness': 61_900,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
@@ -523,7 +529,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 122,935, plus 1%.
   // 2026-12-14: `Prove` Z3 lowering soundness fixes (10H, `4aa81efdb`) and `Prove.whole`/`Prove.assume` (W12 item 62 part i, `e1485e02a`); measured 126,052, plus 2%.
   // 2026-12-14: W12 item 54 (`prove/*` `facts`/`front` evidence keys, `targetIdentity`, `metakit/machine@4`, row 257); measured 132,557, plus 3%.
-  './prove': 136_600,
+  // 2026-12-15: W12 item 11 (`Prove.checkMigration`, row 260) and `Abstract`/`Can` soundness fixes; measured 145,493, plus 3%.
+  './prove': 149_900,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -554,7 +561,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 182,974, plus 1%.
   // 2026-12-14, row 246, row 245's frame removed; a structured key's functions in `keyRow` and a throw during a check refused stay; measured 184,924, plus 1%.
   // 2026-12-14: test-time entry carrying `schemaRebuild` (#770), `Sql.toCheck` (`ff83ee078`), `Prove`/`Abstract` soundness (`4aa81efdb`), and correlated folds (`d18708f4d`); measured 193,152, plus 2%.
-  './conformance': 197_100,
+  // 2026-12-15: test-time entry carrying W12 item 11 (`Migration`, `Prove.checkMigration`, `Sql.toMigrationPreflight`, row 260) and W12 item 65 / `Abstract`/`Can` soundness fixes; measured 248,750, plus 3%.
+  './conformance': 256_300,
   // 40,171 bytes measured on 2026-11-29.
   // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).
@@ -604,7 +612,8 @@ const ceilings: Record<string, number> = {
   // 50,967 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 52,109, plus 1%.
   // 2026-12-14: correlated body reads and nested related folds (`d18708f4d`); measured 52,899, plus 2%.
-  './expr': 54_000,
+  // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`); measured 54,607, plus 3%.
+  './expr': 56_300,
   // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
   // given a built definition steps with no Schema (W12 item 41 i).
@@ -1979,9 +1988,14 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'pathSchemaLists',
       'pathStore',
       'plain',
+      // 2026-12-15: `ops/partial` checks class/Map/Redacted wholeness through `wholeCheckForms`,
+      // which shares `stateCopy` and `platform`.
+      'platform',
       'schemaAdmits',
       'schemaNumericChecks',
+      'stateCopy',
       'verdict',
+      'wholeCheckForms',
     ],
     esbuildLacks: ['ops/calendarRange'],
     // 101,159 / 362,924 on 2026-12-04, lowered to it plus 2%: a rewrite policy carries its claim
@@ -1990,7 +2004,8 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
     // reader through `keyedListOf`, and `absenceOf` gives its `present` members (W12 items 27 and 30).
     // 105,057 on 2026-12-06 in rolldown: residualize/judge reader-review soundness fixes in `ops/kind`, `ops/partial`, `ops/judge`, and `nodeKey`.
     // 2026-12-07: fact-backed specialization (`50f1ded1a`: `ops/factQuery`, `ops/factSource`) and expr3 (`a72d5d4d5`, `76a8ee9bb`).
-    ceilings: { rolldown: 118_000, esbuild: 382_000 },
+    // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`, `stateCopy`, `platform`); measured 121,581 / 382,225, plus 3%.
+    ceilings: { rolldown: 125_300, esbuild: 393_700 },
   },
   operation: {
     source: `import { Schema } from 'effect'
