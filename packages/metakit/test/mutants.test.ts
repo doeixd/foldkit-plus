@@ -42,6 +42,8 @@ import * as Machine from '@doeixd/metakit/machine'
 import * as Sql from '@doeixd/metakit/sql'
 import * as Verdict from '../src/verdict.js'
 import { executeModule, type Module } from '../src/compileJs.js'
+import { writeSafetyGoals } from '../src/mutantEquivalenceGoals.js'
+import { shapeOf } from '../src/prove/readers.js'
 
 const BUDGET: History.VerifyBudget = { steps: 100, evaluations: 500 }
 
@@ -601,6 +603,270 @@ describe('Rule 24 equivalence proving', () => {
       )
       expect(Verdict.isTrue(ensuresVerdict)).toBe(false)
     }
+  })
+
+  it('declines to Unknown on lone surrogates, Sets.of deduplication, schema/carried mismatches, Tier 3 refused, keyed writes, and nested -0 (H1-H4, M1-M3)', async () => {
+    // H1: lone-surrogate vs U+FFFD in expr, state write, and emit field
+    const IntEnv = Schema.Struct({ x: Schema.Int })
+    const h1Expr = await Effect.runPromise(
+      proveExprEquivalent(IntEnv, Expr.lit('\uD800'), Expr.lit('\uFFFD')),
+    )
+    expect(Verdict.isTrue(h1Expr)).toBe(false)
+    expect(Verdict.isUnknown(h1Expr)).toBe(true)
+
+    const StrState = Schema.Struct({ s: Schema.String })
+    const h1Write1 = Transition.make({
+      state: StrState,
+      input: Schema.Struct({}),
+      when: () => true,
+      apply: ({ state }) => [Transition.set(state.s, '\uD800')],
+    })
+    const h1Write2 = Transition.make({
+      state: StrState,
+      input: Schema.Struct({}),
+      when: () => true,
+      apply: ({ state }) => [Transition.set(state.s, '\uFFFD')],
+    })
+    const h1Write = await Effect.runPromise(
+      proveTransitionEquivalent(StrState, h1Write1, h1Write2, { timeoutMs: 5_000 }),
+    )
+    expect(Verdict.isTrue(h1Write)).toBe(false)
+    expect(Verdict.isUnknown(h1Write)).toBe(true)
+
+    const h1Emit1 = Transition.make({
+      state: IntEnv,
+      input: Schema.Struct({}),
+      when: () => true,
+      apply: () => [],
+      emits: () => [Transition.emit('E', { s: '\uD800' as string })],
+    })
+    const h1Emit2 = Transition.make({
+      state: IntEnv,
+      input: Schema.Struct({}),
+      when: () => true,
+      apply: () => [],
+      emits: () => [Transition.emit('E', { s: '\uFFFD' as string })],
+    })
+    const h1Emit = await Effect.runPromise(
+      proveTransitionEquivalent(IntEnv, h1Emit1, h1Emit2, { timeoutMs: 5_000 }),
+    )
+    expect(Verdict.isTrue(h1Emit)).toBe(false)
+    expect(Verdict.isUnknown(h1Emit)).toBe(true)
+
+    // H2: Sets.of deduplication on ensures and stateRules
+    const TagsState = Schema.Struct({ tags: Sets.of(Schema.Int) })
+    const h2Ens1 = Transition.make({
+      state: TagsState,
+      input: Schema.Struct({}),
+      when: () => true,
+      apply: ({ state }) => [Transition.set(state.tags, Expr.lit([1, 1]))],
+      ensures: ({ next }) => Eq.is(Arr.count(next.tags), 2),
+    })
+    const h2Ens2 = Transition.make({
+      state: TagsState,
+      input: Schema.Struct({}),
+      when: () => true,
+      apply: ({ state }) => [Transition.set(state.tags, Expr.lit([1, 1]))],
+      ensures: () => Expr.lit(true),
+    })
+    const h2Ens = await Effect.runPromise(
+      proveTransitionEquivalent(TagsState, h2Ens1, h2Ens2, { timeoutMs: 5_000 }),
+    )
+    expect(Verdict.isTrue(h2Ens)).toBe(false)
+    expect(Verdict.isUnknown(h2Ens)).toBe(true)
+
+    const MinTagsState = Schema.Struct({ tags: Sets.of(Schema.Int), x: Schema.Int }).pipe(
+      Expr.refine(s => Ord.gte(Arr.count(s.tags), 2), { message: 'minTwoTags' }),
+    )
+    const h2Rule1 = Transition.make({
+      state: MinTagsState,
+      input: Schema.Struct({}),
+      when: () => true,
+      apply: ({ state }) => [
+        Transition.set(state.x, state.x),
+        Transition.set(state.tags, Expr.lit([1, 1])),
+      ],
+    })
+    const h2Rule2 = Transition.make({
+      state: MinTagsState,
+      input: Schema.Struct({}),
+      when: () => true,
+      apply: ({ state }) => [Transition.set(state.tags, Expr.lit([1, 1]))],
+    })
+    const h2Rule = await Effect.runPromise(
+      proveTransitionEquivalent(MinTagsState, h2Rule1, h2Rule2, { timeoutMs: 5_000 }),
+    )
+    expect(Verdict.isTrue(h2Rule)).toBe(false)
+    expect(Verdict.isUnknown(h2Rule)).toBe(true)
+
+    // H3: differing inputSchema, suppliedSchema, and carried owners
+    const NState = Schema.Struct({ n: Schema.Int })
+    const h3In1 = Transition.make({
+      state: NState,
+      input: Schema.Struct({ d: PosInt }),
+      when: () => true,
+      apply: ({ state, input }) => [Transition.set(state.n, input.d)],
+    })
+    const h3In2 = Transition.make({
+      state: NState,
+      input: Schema.Struct({ d: Schema.Int }),
+      when: () => true,
+      apply: ({ state, input }) => [Transition.set(state.n, input.d)],
+    })
+    const h3InFwd = await Effect.runPromise(proveTransitionEquivalent(NState, h3In1, h3In2))
+    const h3InRev = await Effect.runPromise(proveTransitionEquivalent(NState, h3In2, h3In1))
+    expect(Verdict.isTrue(h3InFwd)).toBe(false)
+    expect(Verdict.isUnknown(h3InFwd)).toBe(true)
+    expect(Verdict.isTrue(h3InRev)).toBe(false)
+    expect(Verdict.isUnknown(h3InRev)).toBe(true)
+
+    const h3Sup1 = Transition.make({
+      state: NState,
+      input: Schema.Struct({}),
+      supplied: { now: PosInt },
+      when: () => true,
+      apply: ({ state, supplied }) => [Transition.set(state.n, supplied.now)],
+    })
+    const h3Sup2 = Transition.make({
+      state: NState,
+      input: Schema.Struct({}),
+      supplied: { now: Schema.Int },
+      when: () => true,
+      apply: ({ state, supplied }) => [Transition.set(state.n, supplied.now)],
+    })
+    const h3Sup = await Effect.runPromise(proveTransitionEquivalent(NState, h3Sup1, h3Sup2))
+    expect(Verdict.isTrue(h3Sup)).toBe(false)
+    expect(Verdict.isUnknown(h3Sup)).toBe(true)
+
+    const ChildStrict = Schema.Struct({ x: PosInt })
+    const ChildLoose = Schema.Struct({ x: Schema.Int })
+    const LooseParent = Schema.Struct({ child: ChildLoose })
+    const h3Car1 = Transition.lift(
+      Path.from(LooseParent).child,
+      Transition.make({
+        state: ChildStrict,
+        input: Schema.Struct({ n: Schema.Int }),
+        when: () => true,
+        apply: ({ state, input }) => [Transition.set(state.x, input.n)],
+      }),
+    )
+    const h3Car2 = Transition.lift(
+      Path.from(LooseParent).child,
+      Transition.make({
+        state: ChildLoose,
+        input: Schema.Struct({ n: Schema.Int }),
+        when: () => true,
+        apply: ({ state, input }) => [Transition.set(state.x, input.n)],
+      }),
+    )
+    const h3Car = await Effect.runPromise(proveTransitionEquivalent(LooseParent, h3Car1, h3Car2))
+    expect(Verdict.isTrue(h3Car)).toBe(false)
+    expect(Verdict.isUnknown(h3Car)).toBe(true)
+
+    // H4: writesDiffer with carried owner holding unread Schema.makeFilter
+    const ChildEven = Schema.Struct({ a: Schema.Int, b: Schema.Int }).check(
+      Schema.makeFilter(c => c.b % 2 === 0, { identifier: 'evenB' }),
+    )
+    const EvenParent = Schema.Struct({ child: Schema.Struct({ a: Schema.Int, b: Schema.Int }) })
+    const h4T1 = Transition.lift(
+      Path.from(EvenParent).child,
+      Transition.make({
+        state: ChildEven,
+        input: Schema.Struct({ n: Schema.Int }),
+        when: () => true,
+        apply: ({ state, input }) => [
+          Transition.set(state.a, state.a),
+          Transition.set(state.b, input.n),
+        ],
+      }),
+    )
+    const h4T2 = Transition.lift(
+      Path.from(EvenParent).child,
+      Transition.make({
+        state: ChildEven,
+        input: Schema.Struct({ n: Schema.Int }),
+        when: () => true,
+        apply: ({ state, input }) => [Transition.set(state.b, input.n)],
+      }),
+    )
+    const h4Verdict = await Effect.runPromise(proveTransitionEquivalent(EvenParent, h4T1, h4T2))
+    expect(Verdict.isTrue(h4Verdict)).toBe(false)
+    expect(Verdict.isUnknown(h4Verdict)).toBe(true)
+
+    // M1: Tier 3 refused cases must be added as neverTaken goals when writesDiffer
+    const M1State = Schema.Struct({ a: Schema.Int, b: Schema.Int, flag: Schema.Boolean })
+    const m1T1 = Transition.make({
+      state: M1State,
+      input: Schema.Struct({}),
+      when: () => true,
+      apply: ({ state }) => [
+        Transition.set(state.a, state.a),
+        Transition.set(state.b, Expr.when(state.flag, { then: Expr.lit(1), else: Expr.lit(1.5) })),
+      ],
+    })
+    const m1T2 = Transition.make({
+      state: M1State,
+      input: Schema.Struct({}),
+      when: () => true,
+      apply: ({ state }) => [
+        Transition.set(state.b, Expr.when(state.flag, { then: Expr.lit(1), else: Expr.lit(1.5) })),
+      ],
+    })
+    const m1Verdict = await Effect.runPromise(
+      proveTransitionEquivalent(M1State, m1T1, m1T2, { timeoutMs: 5_000 }),
+    )
+    expect(Verdict.isTrue(m1Verdict)).toBe(false)
+
+    // M2: non-append keyed list write (arr.with on bounded Keyed list) must decline to Unknown
+    const KeyedRow = Schema.Struct({ id: Schema.Int })
+    const KeyedState = Schema.Struct({
+      a: Schema.Int,
+      rows: Arr.keyed(KeyedRow, each => each.id).check(Schema.isMaxLength(2)),
+    })
+    const m2T1 = Transition.make({
+      state: KeyedState,
+      input: Schema.Struct({ row: KeyedRow }),
+      when: ({ state }) => Ord.gt(Arr.count(state.rows), 0),
+      apply: ({ state, input }) => [
+        Transition.set(state.a, state.a),
+        Transition.set(state.rows, Arr.with(state.rows, 0, input.row)),
+      ],
+    })
+    const m2T2 = Transition.make({
+      state: KeyedState,
+      input: Schema.Struct({ row: KeyedRow }),
+      when: ({ state }) => Ord.gt(Arr.count(state.rows), 0),
+      apply: ({ state, input }) => [Transition.set(state.rows, Arr.with(state.rows, 0, input.row))],
+    })
+    const m2Verdict = await Effect.runPromise(
+      proveTransitionEquivalent(KeyedState, m2T1, m2T2, { timeoutMs: 5_000 }),
+    )
+    expect(Verdict.isTrue(m2Verdict)).toBe(false)
+    expect(Verdict.isUnknown(m2Verdict)).toBe(true)
+    const m2Shape = shapeOf([
+      [['state'], KeyedState],
+      [['input'], Schema.Struct({ row: KeyedRow })],
+    ])
+    expect(() =>
+      writeSafetyGoals(
+        KeyedState as Schema.Codec<unknown, unknown, unknown, unknown>,
+        [],
+        m2T2.writes.map(w => ({ target: w.target, value: w.value.node })),
+        m2Shape,
+      ),
+    ).toThrow(/key-distinct/)
+
+    // M3: nested -0 vs +0 in proveExprEquivalent fast path
+    const m3Diff = await Effect.runPromise(
+      proveExprEquivalent(IntEnv, Expr.lit([-0]), Expr.lit([0])),
+    )
+    expect(Verdict.isTrue(m3Diff)).toBe(false)
+    expect(Verdict.isUnknown(m3Diff)).toBe(true)
+
+    const m3Same = await Effect.runPromise(
+      proveExprEquivalent(IntEnv, Expr.lit([-0]), Expr.lit([-0])),
+    )
+    expect(Verdict.isTrue(m3Same)).toBe(true)
   })
 })
 

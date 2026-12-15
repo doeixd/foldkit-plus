@@ -137,4 +137,86 @@ export default [
     ],
     tests: ['packages/metakit/test/mutants.test.ts'],
   },
+  {
+    name: 'mutantEquivalence: H1 allow lone-surrogate / U+FFFD collapse in Z3',
+    edits: [
+      {
+        file: '../src/mutantEquivalenceGoals.ts',
+        find: "const isUnclearText = (s: string): boolean => Node.wellFormed(s) !== s || s.includes('\\uFFFD')",
+        replace: 'const isUnclearText = (_s: string): boolean => false',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'mutantEquivalence: H2 omit Sets.of deduplicates flag on writes',
+    edits: [
+      {
+        file: '../src/mutantEquivalenceGoals.ts',
+        find: 'return deduplicates\n      ? { target: w.target, value, deduplicates: true }\n      : { target: w.target, value }',
+        replace: 'return { target: w.target, value }',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'mutantEquivalence: H3 skip input/supplied/carried Schema matching',
+    edits: [
+      {
+        file: '../src/mutantEquivalence.ts',
+        find: 'if (!sameTransitionSchemas(t1, t2)) {',
+        replace: 'if (false && !sameTransitionSchemas(t1, t2)) {',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'mutantEquivalence: H4 skip carried owner guard when writesDiffer',
+    edits: [
+      {
+        file: '../src/mutantEquivalence.ts',
+        find: 'if (t1.carried.length > 0 || t2.carried.length > 0) {',
+        replace: 'if (false && (t1.carried.length > 0 || t2.carried.length > 0)) {',
+      },
+      {
+        file: '../src/mutantEquivalenceGoals.ts',
+        find: 'if (carried.length > 0) {',
+        replace: 'if (false && carried.length > 0) {',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'mutantEquivalence: M1 drop Tier 3 refused goals when writesDiffer',
+    edits: [
+      {
+        file: '../src/mutantEquivalence.ts',
+        find: '          ...g1.refused.map(neverTaken),\n          ...g2.refused.map(neverTaken),',
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'mutantEquivalence: M2 silently emit 0 goals for non-append keyed list write',
+    edits: [
+      {
+        file: '../src/mutantEquivalenceGoals.ts',
+        find: 'throw unsupported(`keyed list write to "${Path.format(target)}" cannot be proved key-distinct`)',
+        replace: 'continue',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'mutantEquivalence: M3 skip strict literal check for nested -0 vs +0',
+    edits: [
+      {
+        file: '../src/mutantEquivalence.ts',
+        find: "        sameLitsStrict(e1, e2)\n          ? Verdict.True(Option.some(Verdict.Proved('zone')))\n          : unknown('nested -0 vs +0 literal difference cannot be proved equivalent'),",
+        replace: "        Verdict.True(Option.some(Verdict.Proved('zone'))),",
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
 ]

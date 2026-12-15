@@ -36,7 +36,13 @@ import {
 import * as Transition from './transition.js'
 import type { EmitSpec } from './transitionShape.js'
 import * as Verdict from './verdict.js'
-import { writeSafetyGoals } from './mutantEquivalenceGoals.js'
+import {
+  hasUnclearText,
+  sameLitsStrict,
+  sameTransitionSchemas,
+  toDeduplicatingWrites,
+  writeSafetyGoals,
+} from './mutantEquivalenceGoals.js'
 
 const SET_ABSTRACTED_OPS: ReadonlySet<string> = new Set([
   'arr.include',
@@ -57,6 +63,7 @@ const exactEq = (a: Node.Node, b: Node.Node, useEquals = false): Node.Node =>
     call(useEquals ? equalsOp : isOp, a, b),
   )
 const isTrue = (node: Node.Node): Node.Node => call(coalesceOp, node, lit(false))
+const neverTaken = (refused: Node.Node): Node.Node => call(notOp, isTrue(refused))
 
 const unknown = (reason: string, detail = reason): Proof =>
   Verdict.Unknown(reason, Option.some({ kind: 'unsupported', detail }))
@@ -120,7 +127,21 @@ export const proveExprEquivalent = <S extends Schema.Top, A>(
       )
     }
     if (Node.key(e1) === Node.key(e2)) {
-      return Effect.succeed(Verdict.True(Option.some(Verdict.Proved('zone'))))
+      return Effect.succeed(
+        sameLitsStrict(e1, e2)
+          ? Verdict.True(Option.some(Verdict.Proved('zone')))
+          : unknown('nested -0 vs +0 literal difference cannot be proved equivalent'),
+      )
+    }
+    if (
+      hasUnclearText(original.node) ||
+      hasUnclearText(mutant.node) ||
+      hasUnclearText(e1) ||
+      hasUnclearText(e2)
+    ) {
+      return Effect.succeed(
+        unknown('lone-surrogate or U+FFFD text literal cannot be proved equivalent'),
+      )
     }
     return Effect.map(
       refute(
@@ -158,6 +179,9 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
     // `drop-ensures` (or added `ensures`) changes the postcondition contract: never Equivalent.
     if (Option.isSome(t1.ensures) !== Option.isSome(t2.ensures)) {
       return unknown('drop-ensures weakens the postcondition contract')
+    }
+    if (!sameTransitionSchemas(t1, t2)) {
+      return unknown('transition input, supplied, or carried Schemas differ')
     }
 
     const slices: Array<Slice> = [[['state'], stateSchema]]
@@ -212,6 +236,12 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
     if (usesSetAbstractedOp(t1.when.node) || usesSetAbstractedOp(t2.when.node)) {
       return unknown('guard uses set-abstracted array operation')
     }
+    if (
+      Node.key(t1.when.node) !== Node.key(t2.when.node) &&
+      (hasUnclearText(t1.when.node) || hasUnclearText(t2.when.node))
+    ) {
+      return unknown('guard uses lone-surrogate or U+FFFD text literal')
+    }
     const guardEq =
       fidelity === 'full'
         ? exactEq(t1.when.node, t2.when.node)
@@ -238,8 +268,8 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
     for (const w of t2.writes) stepGoals.push(defined(w.value.node))
 
     // 2b. Effective state writes equivalence across `targets(t1) ∪ targets(t2)`.
-    const w1: ReadonlyArray<Write> = t1.writes.map(w => ({ target: w.target, value: w.value.node }))
-    const w2: ReadonlyArray<Write> = t2.writes.map(w => ({ target: w.target, value: w.value.node }))
+    const w1 = toDeduplicatingWrites(t1.writes, shape)
+    const w2 = toDeduplicatingWrites(t2.writes, shape)
     const allTargets = new Map<string, ReadonlyArray<string>>()
     for (const w of [...t1.writes, ...t2.writes]) allTargets.set(Path.format(w.target), w.target)
 
@@ -262,6 +292,11 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
             return unknown(`set-abstracted write to "${Path.format(target)}" on non-distinct array`)
           }
         }
+        if (Node.key(v1) !== Node.key(v2) && (hasUnclearText(v1) || hasUnclearText(v2))) {
+          return unknown(
+            `write to "${Path.format(target)}" uses lone-surrogate or U+FFFD text literal`,
+          )
+        }
         stepGoals.push(exactEq(v1, v2, isDistinctSet))
       }
 
@@ -270,6 +305,9 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
         t1.writes.length !== t2.writes.length ||
         t1.writes.some((w, i) => Path.format(w.target) !== Path.format(t2.writes[i]!.target))
       if (writesDiffer) {
+        if (t1.carried.length > 0 || t2.carried.length > 0) {
+          return unknown('carried owners cannot be proved equivalent across differing write lists')
+        }
         const t1Targets = new Set(t1.writes.map(w => Path.format(w.target)))
         const t2Targets = new Set(t2.writes.map(w => Path.format(w.target)))
         for (const [key, target] of allTargets) {
@@ -297,6 +335,8 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
         }
         const anyStateSchema = stateSchema as Schema.Codec<unknown, unknown, unknown, unknown>
         stepGoals.push(
+          ...g1.refused.map(neverTaken),
+          ...g2.refused.map(neverTaken),
           ...writeSafetyGoals(anyStateSchema, t1.carried, w1, shape),
           ...writeSafetyGoals(anyStateSchema, t2.carried, w2, shape),
         )
@@ -362,6 +402,9 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
                 if (usesSetAbstractedOp(av) || usesSetAbstractedOp(bv)) {
                   return unknown('emit field uses set-abstracted array op')
                 }
+                if (hasUnclearText(av) || hasUnclearText(bv)) {
+                  return unknown('emit field uses lone-surrogate or U+FFFD text literal')
+                }
                 fieldGoals.push(exactEq(av, bv))
               }
               if (fieldGoals.length > 0) {
@@ -400,6 +443,9 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
         if (Node.key(p1) !== Node.key(p2)) {
           if (usesSetAbstractedOp(p1) || usesSetAbstractedOp(p2)) {
             return unknown('ensures uses set-abstracted array op')
+          }
+          if (hasUnclearText(p1) || hasUnclearText(p2)) {
+            return unknown('ensures uses lone-surrogate or U+FFFD text literal')
           }
           stepGoals.push(defined(p1), defined(p2), exactEq(p1, p2))
         }
