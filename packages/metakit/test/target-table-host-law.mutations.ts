@@ -21,8 +21,8 @@ export default [
     edits: [
       {
         file: '../src/targetTableBuilder.ts',
-        find: `      if (missing.length > 0) {\n        missing.sort(byCodeUnits)`,
-        replace: `      if (false && missing.length > 0) {\n        missing.sort(byCodeUnits)`,
+        find: `    if (missing.length > 0) {\n      missing.sort(byCodeUnits)`,
+        replace: `    if (false && missing.length > 0) {\n      missing.sort(byCodeUnits)`,
       },
     ],
     tests,

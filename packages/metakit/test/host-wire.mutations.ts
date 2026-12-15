@@ -54,8 +54,8 @@ export default [
     edits: [
       {
         file: '../src/hostWire.ts',
-        find: `  for (const key of Object.keys(record)) {\n    if (key === '__proto__') return Result.fail('wire record key "__proto__" is forbidden')\n    const keyErr = checkString(budget, key, 'wire record key')\n    if (keyErr !== undefined) return Result.fail(keyErr)\n    const decoded = decodeNode(record[key], depth + 1, budget)`,
-        replace: `  for (const key of Object.keys(record)) {\n    if (false && key === '__proto__') return Result.fail('wire record key "__proto__" is forbidden')\n    const keyErr = checkString(budget, key, 'wire record key')\n    if (keyErr !== undefined) return Result.fail(keyErr)\n    const decoded = decodeNode(record[key], depth + 1, budget)`,
+        find: `  for (const key of Object.keys(record)) {\n    if (key === '__proto__') return fail('wire record key "__proto__" is forbidden')\n    const keyErr = checkString(budget, key, 'wire record key')\n    if (keyErr !== undefined) return fail(keyErr)\n    const decoded = decodeNode(record[key], depth + 1, budget)`,
+        replace: `  for (const key of Object.keys(record)) {\n    if (false && key === '__proto__') return fail('wire record key "__proto__" is forbidden')\n    const keyErr = checkString(budget, key, 'wire record key')\n    if (keyErr !== undefined) return fail(keyErr)\n    const decoded = decodeNode(record[key], depth + 1, budget)`,
       },
     ],
     tests,
@@ -87,8 +87,8 @@ export default [
     edits: [
       {
         file: '../src/hostWire.ts',
-        find: `      return Result.succeed({ _id: WIRE_SET_ID, values: items })`,
-        replace: `      return Result.succeed(items)`,
+        find: `      return ok({ _id: WIRE_SET_ID, values: items })`,
+        replace: `      return ok(items)`,
       },
     ],
     tests,
