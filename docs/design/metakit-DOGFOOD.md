@@ -241,6 +241,24 @@ Each cold-build agent appends a summary block here when finishing a build (and a
 - **Reader disagreements:** None
 - **Build-specific metrics:** —
 
+### Build 1 — Shopping Cart (Pass 1)
+- **Date:** 2026-12-15
+- **Commit:** `c6de23f3c`
+- **Files:** `examples/metakit/src/dogfood-cart/index.ts`, `examples/metakit/test/dogfood-cart.test.ts`
+- **Counts:** Casts: 0 | Guesses: 10 | Source reads: 5 (`.d.ts` only) | Ceremony lines: 3 | Unclear errors: 1
+- **Readers probed:** Reference (`eval`/`evalResult`/`Rows` + incremental deltas/`step`/`dispatch`/`affordances`/`stepObserved`/`applyObserved`/`History.verify*`), SQL (`toCheck`/`toWhere`/`toValue`/`toUpdate`/`RowsSql.toSql`/`SqlStored` on PGlite & `node:sqlite`), Drizzle (`toCheck`/`toWhere`/`toUpdate` on PGlite), Compile (`expr`/`transition`/`machine`/`machineClient`/`source`/`CompileStored`/`Lowered`/`LoweredObserved`/`Vite.loadables`/`Loadables.trusted`), Journal & Visible, Abstract, Prove (`machine`/`implements`), Tooling (`makeIndex`/`context`/`obligations`/`manifest`/`semanticDiff`/`ToolingVerify.verify`)
+- **Reader disagreements:** None
+- **Build-specific metrics:** 31/31 Build 1 published entries exercised
+
+### Build 12 — Soundness & Cross-Feature Interaction Crucible (Pass 1)
+- **Date:** 2026-12-15
+- **Commit:** `cc4c6921a`
+- **Files:** `examples/metakit/src/dogfood-crucible/index.ts`, `examples/metakit/test/dogfood-crucible.test.ts`
+- **Counts:** Casts: 0 | Guesses: 10 | Source reads: 8 | Ceremony lines: 9 | Unclear errors: 1
+- **Readers probed:** Reference (`eval`/`evalResult`/`holds`/`step`/`run`/`explain`/`dispatch`/`dispatchClient`/`stepObserved`/`applyObserved`/`messages`/`answers`/`History.verify*`), Prepared (`Interpreter.prepare`/`load`), Compiled (`Compile.expr`/`machine`), Portable Bundle (`Artifact.encode*`/`decodeBundle`/`Conformance.bundleVectors`), SQL (PGlite & `node:sqlite`, `toCheck`/`toCheckPartial`/`toWhere`/`toUpdate`/`AggregatesSql.toSql`/`SqlStored`), Policy & Relations, Kept & Change, Journal & Visible & Migration, Custom Ops & Conformance, Abstract, Prove (`machine`/`implements`/`policyImplies`/`migration`/`machineMigration`), Pairs (`commutes`/`walkPair`), Graph (`footprints`/`analyze`), Tooling (`makeIndex`/`context`/`obligations`/`ToolingVerify.verify`)
+- **Reader disagreements:** None (all edge-value, redaction, client-forgery, and cross-tenant probes agreed across all 6 execution paths; 3 high-value interaction defects surfaced below)
+- **Build-specific metrics:** 9/9 crucible stress suites passing
+
 ---
 
 ## Triage Table (W11 step 4)
@@ -261,3 +279,11 @@ Each cold-build agent appends a summary block here when finishing a build (and a
 | Build 4 | `defect` | `high` | `Tooling.Definition.*` silently accepted a definition value as its 2nd argument (`options`), silently dropping `{ implements }` passed as a 3rd argument so `AddItemContract` stayed `Unimplemented` | 0 / 1 / 1 | `fixed` (this commit) |
 | Build 4 | `rough edge` | `medium` | `Compile.machine` refuses machines whose state Schema carries a root `Expr.refine` invariant (requiring a separate unrefined phase machine or non-compiled path) | 0 / 1 / 0 | `open` |
 | Build 4 | `documentation gap` | `medium` | `packages/metakit/docs/entries.md` and `skills/foldkit-plus/references/metakit.md` omitted `Transition.contract`, `@doeixd/metakit/history`, `@doeixd/metakit/migration`, `@doeixd/metakit/journal`, `@doeixd/metakit/journal/visible`, and `@doeixd/metakit/tooling/verify` | 0 / 1 / 1 | `fixed` (this commit) |
+| Build 1, 12 | `defect` | `medium` | `AggregatesSql.toSql` and `Sql.toUpdate` do not narrow `params` to `SqlParam<'sqlite'>` when `{ dialect: 'sqlite' }` is passed, requiring a runtime narrowing helper for `node:sqlite` | 0 / 1 / 1 | `open` |
+| Build 1 | `rough edge` | `medium` | `Text.wellFormed` (`metakit/text/wellFormed`) is not registered in `SCHEMA_CHECKS`, causing `Prove.machine` to return `ok: false` without naming the unhandled check | 0 / 1 / 0 | `open` |
+| Build 1 | `documentation gap` | `medium` | `skills/foldkit-plus/references/metakit.md` and `entries.md` omit parameter orders/option shapes for `History.author`, `Journal.open`/`verify`, `Visible.enqueue`/`rebase`, `Loadables.trusted`, `Sql.toUpdate`, `Drizzle.toUpdate`, `Prove.implements`; stale `@doeixd/metakit/history/journal` JSDoc in `journal.ts` | 0 / 10 / 5 | `open` |
+| Build 12 | `defect` | `high` | `Migration.machine` `Migration.keep` throws a false-positive redacted-flow error (`cannot flow redacted place "input.secretMemo" into plain target "<root>"`) when both `from` and `to` arms share an identical `Schema.Redacted` input field | 0 / 1 / 1 | `open` |
+| Build 12 | `defect` | `high` | `Transition.insert(state.accounts, Rec.make(...))` typechecks with 0 errors but throws at definition time (`transitionLists.ts:200`: key is read from a record or path, rejecting `Rec.make`) | 0 / 1 / 1 | `open` |
+| Build 12 | `design problem` | `high` | `Machine.states` + `Machine.each` classifies the keyed list under `ChildKeys` so parent transitions cannot insert/remove rows (`'Machine.make: a child is written only by its own transitions': never`), contradicting `metakit.md:308` | 0 / 1 / 3 | `open` |
+| Build 12 | `defect` | `medium` | `Journal.verify` flags a false `CheckpointStateMismatch` across a checkpoint boundary after a segment containing a `skipped.redacted` redacted-read step | 0 / 1 / 2 | `open` |
+| Build 12 | `rough edge` | `low` | `Machine.each` Schema overload accepts composite `Key.by` keyed schemas while its Path overload rejects them | 0 / 1 / 1 | `open` |
