@@ -20,6 +20,12 @@ export const IDENTITY_SEPARATOR = '\u0000'
 /** Maximum nesting depth for canonical serialization and parsing. */
 const MAX_DEPTH = 256
 
+/** Maximum visited values and array slots during canonical serialization. */
+const MAX_NODES = 16_384
+
+/** Maximum output length in UTF-16 code units during canonical serialization. */
+const MAX_OUTPUT_CHARS = 1_048_576
+
 /** A value the encoding cannot tell from another, so it is refused rather than collapsed. */
 export class QueryInputNotEncodable extends Schema.TaggedError<QueryInputNotEncodable>()(
   'QueryInputNotEncodable',
@@ -30,10 +36,37 @@ const refuse = (what: string): never => {
   throw new QueryInputNotEncodable({ message: `A query input cannot hold ${what}.` })
 }
 
-const write = (value: unknown, ancestors: Set<object>, strict: boolean, depth: number): string => {
-  if (depth > MAX_DEPTH) return refuse('a value deeper than the nesting limit')
+type Budget = { nodes: number; chars: number }
+
+let activeBudget: Budget | undefined
+
+const chargeNodes = (delta: number): void => {
+  if (activeBudget === undefined) return
+  activeBudget.nodes += delta
+  if (activeBudget.nodes > MAX_NODES) refuse('a value larger than the encoding limit')
+}
+
+const chargeChars = (delta: number): void => {
+  if (activeBudget === undefined) return
+  activeBudget.chars += delta
+  if (activeBudget.chars > MAX_OUTPUT_CHARS) refuse('a value larger than the encoding limit')
+}
+
+const withBudget = (run: () => string): string => {
+  const previous = activeBudget
+  activeBudget = { nodes: 0, chars: 0 }
+  try {
+    return run()
+  } finally {
+    activeBudget = previous
+  }
+}
+
+const writePrimitive = (value: unknown, strict: boolean): string => {
   switch (typeof value) {
     case 'string':
+      if (value.length > MAX_OUTPUT_CHARS) return refuse('a value larger than the encoding limit')
+      return JSON.stringify(value)
     case 'boolean':
       return JSON.stringify(value)
     case 'number':
@@ -51,15 +84,25 @@ const write = (value: unknown, ancestors: Set<object>, strict: boolean, depth: n
       return strict ? refuse('a function') : 'undefined'
     case 'symbol':
       return strict ? refuse('a symbol') : 'undefined'
-    case 'object':
-      break
+    default:
+      return 'null'
   }
-  if (value === null) return 'null'
+}
+
+const write = (value: unknown, ancestors: Set<object>, strict: boolean, depth: number): string => {
+  if (depth > MAX_DEPTH) return refuse('a value deeper than the nesting limit')
+  chargeNodes(1)
+  if (typeof value !== 'object' || value === null) {
+    const text = writePrimitive(value, strict)
+    chargeChars(text.length)
+    return text
+  }
   if (ancestors.has(value)) return refuse('a cycle')
   if (strict && Object.getOwnPropertySymbols(value).length > 0) return refuse('a symbol key')
   if (Array.isArray(value)) {
     if (strict && Object.getPrototypeOf(value) !== Array.prototype)
       return refuse('an object that is not plain (an Array subclass)')
+    chargeNodes(value.length)
     ancestors.add(value)
     const parts: string[] = []
     let ownIndices = 0
@@ -74,6 +117,10 @@ const write = (value: unknown, ancestors: Set<object>, strict: boolean, depth: n
     ancestors.delete(value)
     if (strict && Object.keys(value).length !== ownIndices)
       return refuse('an array with extra properties')
+    if (strict && Object.getOwnPropertyNames(value).length !== Object.keys(value).length + 1)
+      return refuse('a non-enumerable property')
+    const holes = value.length - ownIndices
+    chargeChars(holes * 4 + (parts.length > 0 ? parts.length + 1 : 2))
     return `[${parts.join(',')}]`
   }
   if (strict) {
@@ -81,23 +128,32 @@ const write = (value: unknown, ancestors: Set<object>, strict: boolean, depth: n
     if (prototype !== Object.prototype && prototype !== null)
       return refuse('an object that is not plain (a Date, a Map, a class instance)')
   }
+  const keys = Object.keys(value).sort()
+  if (strict && Object.getOwnPropertyNames(value).length !== keys.length)
+    return refuse('a non-enumerable property')
+  chargeNodes(keys.length)
   ancestors.add(value)
   const parts: string[] = []
-  for (const key of Object.keys(value).sort()) {
+  for (const key of keys) {
     const field = (value as Record<string, unknown>)[key]
-    if (field !== undefined)
+    if (field !== undefined) {
+      const before = activeBudget?.chars ?? 0
       parts.push(`${JSON.stringify(key)}:${write(field, ancestors, strict, depth + 1)}`)
+      const written = activeBudget !== undefined ? activeBudget.chars - before : 0
+      chargeChars(parts[parts.length - 1]!.length - written)
+    }
   }
   ancestors.delete(value)
+  chargeChars(parts.length > 0 ? parts.length + 1 : 2)
   return `{${parts.join(',')}}`
 }
 
 // A live list must have the same name on both ends, and queryRequest parses
 // the input back out. Effect's Hash can collide and PrimaryKey leaves the encoding to us.
 /**
- * The canonical text of a value: object keys sorted, undefined-valued keys
- * dropped, so equal values encode equally and, for what JSON and its extensions
- * below can hold, distinct values encode distinctly.
+ * The canonical text of a plain JSON-like value: object keys sorted,
+ * undefined-valued keys dropped, so equal values encode equally and, for what
+ * JSON and its extensions below can hold, distinct values encode distinctly.
  *
  * Ordinary JSON is written exactly as `JSON.stringify` writes it. What JSON
  * cannot hold is written as a bare token no JSON text contains: `NaN`,
@@ -107,17 +163,25 @@ const write = (value: unknown, ancestors: Set<object>, strict: boolean, depth: n
  * a null). A text with a bare token is not JSON: `JSON.parse` refuses it; use
  * `parseCanonical` to recover the value.
  *
- * This is also the memo key of structures that hold Schemas and classes, so a
- * function or a symbol is written as `undefined` here; `queryIdentity` is the
- * strict form and refuses them. A cycle or excessive depth throws
+ * Intended for plain JSON-like values and internal memo keys of structures that
+ * hold Schemas and classes: functions and symbols write as `undefined`, symbol
+ * keys and non-enumerable properties are omitted, and non-plain objects with no
+ * enumerable own keys (`Date`, `Map`, `Set`, `RegExp`, Effect `Option`, class
+ * instances) collapse to `'{}'`. Do not use this for cache keys over arbitrary
+ * values — use `queryIdentity` or `strictStringify` instead. Cycles, excessive
+ * depth, and inputs exceeding the node or output-size limits throw
  * `QueryInputNotEncodable` in both.
  */
 export const stableStringify = (value: unknown): string =>
-  value === undefined ? 'null' : write(value, new Set(), false, 0)
+  value === undefined ? 'null' : withBudget(() => write(value, new Set(), false, 0))
 
-/** Strict canonical text: refuses functions, symbols, symbol keys, cycles and non-plain objects. */
+/**
+ * Strict canonical text: refuses functions, symbols, symbol keys,
+ * non-enumerable own properties, cycles, non-plain objects, excessive depth,
+ * and inputs exceeding the node or output-size limits.
+ */
 export const strictStringify = (value: unknown): string =>
-  value === undefined ? 'null' : write(value, new Set(), true, 0)
+  value === undefined ? 'null' : withBudget(() => write(value, new Set(), true, 0))
 
 /**
  * A connection's identity: the query's name and its input, encoded and
@@ -125,8 +189,10 @@ export const strictStringify = (value: unknown): string =>
  * query from its request (a live list) names the list as.
  *
  * Throws `QueryInputNotEncodable` for a query name holding `IDENTITY_SEPARATOR`
- * or an input holding a function, a symbol, a symbol key, a cycle, excessive
- * depth or an object that is not plain: two such inputs could share a text.
+ * or an input holding a function, a symbol, a symbol key, a non-enumerable own
+ * property, a cycle, excessive depth, an object that is not plain, or a value
+ * exceeding the node or output-size limits: two such inputs could share a text
+ * or exhaust memory.
  */
 export const queryIdentity = (query: string, encodedInput: unknown): string => {
   if (query.includes(IDENTITY_SEPARATOR)) {
