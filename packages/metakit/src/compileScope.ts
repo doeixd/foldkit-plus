@@ -93,13 +93,32 @@ const helper = (unit: Unit, key: string, make: () => J.Js): J.Js => {
   return J.name(name)
 }
 
-/** Whether `v` has Effect's JSON-encoded `Schema.Option` shape: `{ _tag: 'None' }` or `{ _tag: 'Some', value }`. */
+/** Whether `v` has Effect's JSON-encoded or runtime `Schema.Option` shape (`{ _tag: 'None' }` or `{ _tag: 'Some', value }`, optionally with `_id: 'Option'`). */
 export const isOptHelper = (unit: Unit): J.Js =>
   helper(unit, 'isOpt', () => {
     const v = J.name('v')
     const hasOwn = (prop: string): J.Js =>
       J.invoke(J.member(J.name('Object'), 'hasOwn'), [v, J.value(prop)])
     const keyCount = J.member(J.invoke(J.member(J.name('Object'), 'keys'), [v]), 'length')
+    const hasOptId = J.binary(
+      '&&',
+      hasOwn('_id'),
+      J.binary('===', J.member(v, '_id'), J.value('Option')),
+    )
+    const keysAre = (plain: number): J.Js =>
+      J.binary(
+        '||',
+        J.binary('&&', J.not(hasOwn('_tag')), J.binary('===', keyCount, J.value(plain - 1))),
+        J.binary(
+          '&&',
+          hasOwn('_tag'),
+          J.binary(
+            '||',
+            J.binary('===', keyCount, J.value(plain)),
+            J.binary('&&', hasOptId, J.binary('===', keyCount, J.value(plain + 1))),
+          ),
+        ),
+      )
     return J.arrow(
       ['v'],
       [
@@ -115,20 +134,12 @@ export const isOptHelper = (unit: Unit): J.Js =>
               '&&',
               J.not(J.invoke(J.member(J.name('Array'), 'isArray'), [v])),
               J.binary(
-                '&&',
-                hasOwn('_tag'),
+                '||',
+                J.binary('&&', J.binary('===', J.member(v, '_tag'), J.value('None')), keysAre(1)),
                 J.binary(
-                  '||',
-                  J.binary(
-                    '&&',
-                    J.binary('===', J.member(v, '_tag'), J.value('None')),
-                    J.binary('===', keyCount, J.value(1)),
-                  ),
-                  J.binary(
-                    '&&',
-                    J.binary('===', J.member(v, '_tag'), J.value('Some')),
-                    J.binary('&&', hasOwn('value'), J.binary('===', keyCount, J.value(2))),
-                  ),
+                  '&&',
+                  J.binary('===', J.member(v, '_tag'), J.value('Some')),
+                  J.binary('&&', hasOwn('value'), keysAre(2)),
                 ),
               ),
             ),

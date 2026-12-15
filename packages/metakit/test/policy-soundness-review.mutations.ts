@@ -13,12 +13,19 @@ export default [
     tests,
   },
   {
-    name: 'H1: policyChecks does not filter NaN upper-bound rules (without unordered fallback)',
+    name: 'H1: policyChecks uses raw rules instead of rulesUnder (without unordered fallback)',
     edits: [
       {
         file: '../src/policyChecks.ts',
-        find: '      return takeNanUpperRule(prefixed, nanUppers) ? [] : [prefixed]',
-        replace: '      return [prefixed]',
+        find: "import type * as Node from './node.js'",
+        replace:
+          "import { refinementsOf } from './exprRules.js'\nimport * as Node from './node.js'",
+      },
+      {
+        file: '../src/policyChecks.ts',
+        find: '  slices.flatMap(([prefix, schema]) => rulesUnder(schema, prefix))',
+        replace:
+          '  slices.flatMap(([prefix, schema]) => refinementsOf(schema).map(rule => Node.prefix(rule.expr.node, prefix)))',
       },
       {
         file: '../src/abstract/unordered.ts',

@@ -5,16 +5,13 @@
  * declared). They read a policy; building one (`policyMake.ts`) reaches none
  * of the checker.
  */
-import { Option, Schema, SchemaAST } from 'effect'
+import { Option, type Schema } from 'effect'
 import { fieldsOf, type Slice } from './abstract/check.js'
-import { AbstractState, ordered } from './abstract/readers.js'
-import { absenceOf } from './absence.js'
+import { AbstractState, ordered, rulesUnder } from './abstract/readers.js'
 import type * as Expr from './expr.js'
-import { rulesOfExact } from './exprRules.js'
-import * as Node from './node.js'
+import type * as Node from './node.js'
 import * as Bool from './ops/bool.js'
 import { readsNext, readsSlice, ruleOf, type Definition, type RuleOf } from './policyMake.js'
-import { checkFields, NUMERIC_CHECKS, NumericCheck } from './schemaNumericChecks.js'
 import * as Verdict from './verdict.js'
 
 const slicesOf = (
@@ -36,96 +33,8 @@ const slicesOf = (
   return slices
 }
 
-const collectUpperBounds = (
-  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
-  out: Array<{ readonly comparison: '<' | '<='; readonly value: number }>,
-): void => {
-  if (checks === undefined) return
-  for (const check of checks) {
-    if (check._tag === 'FilterGroup') {
-      collectUpperBounds(check.checks, out)
-      continue
-    }
-    const rep = check.annotations?.representation
-    if (rep === undefined || !Object.hasOwn(NUMERIC_CHECKS, rep.id)) continue
-    NumericCheck.$match(NUMERIC_CHECKS[rep.id]!(checkFields(rep.payload)), {
-      Kind: () => {},
-      Bound: ({ comparison, value }) => {
-        if (comparison === '<' || comparison === '<=') out.push({ comparison, value })
-      },
-      Between: () => {},
-      Refused: () => {},
-    })
-  }
-}
-
-const nanUpperBoundsOf = (
-  ast: SchemaAST.AST,
-  under: ReadonlyArray<string>,
-): Map<string, number> => {
-  const counts = new Map<string, number>()
-  const walk = (current: SchemaAST.AST, prefix: ReadonlyArray<string>): void => {
-    const members = absenceOf(current).present
-    if (members.length !== 1) return
-    const only = members[0]!
-    if (SchemaAST.isObjects(only)) {
-      for (const prop of only.propertySignatures) {
-        if (typeof prop.name === 'string') walk(prop.type, [...prefix, prop.name])
-      }
-      return
-    }
-    if (!SchemaAST.isNumber(only) || !Schema.is(Schema.make(only))(NaN)) return
-    const bounds: Array<{ readonly comparison: '<' | '<='; readonly value: number }> = []
-    collectUpperBounds(only.checks, bounds)
-    const key = Node.key(Node.Path({ segments: prefix, ast: Option.none() }))
-    for (const { comparison, value } of bounds) {
-      const entry = `${key}:${comparison === '<' ? 'ord.lt' : 'ord.lte'}:${value}`
-      counts.set(entry, (counts.get(entry) ?? 0) + 1)
-    }
-  }
-  walk(ast, under)
-  return counts
-}
-
-const takeNanUpperRule = (node: Node.Node, nanUppers: Map<string, number>): boolean => {
-  if (nanUppers.size === 0) return false
-  const core =
-    Node.$is('Call')(node) &&
-    !Node.isForeign(node.op) &&
-    node.op.id === 'bool.or' &&
-    node.args.length === 2 &&
-    Node.$is('Call')(node.args[0]!) &&
-    !Node.isForeign(node.args[0]!.op) &&
-    node.args[0]!.op.id === 'null.isNull'
-      ? node.args[1]!
-      : node
-  if (
-    !Node.$is('Call')(core) ||
-    Node.isForeign(core.op) ||
-    (core.op.id !== 'ord.lt' && core.op.id !== 'ord.lte') ||
-    core.args.length !== 2 ||
-    !Node.$is('Path')(core.args[0]!) ||
-    core.args[0]!.bound !== undefined ||
-    !Node.$is('Lit')(core.args[1]!) ||
-    typeof core.args[1]!.value !== 'number'
-  ) {
-    return false
-  }
-  const key = `${Node.key(core.args[0]!)}:${core.op.id}:${core.args[1]!.value}`
-  const remaining = nanUppers.get(key)
-  if (remaining === undefined || remaining <= 0) return false
-  nanUppers.set(key, remaining - 1)
-  return true
-}
-
 const schemaHypotheses = (slices: ReadonlyArray<Slice>): Array<Node.Node> =>
-  slices.flatMap(([prefix, schema]) => {
-    const nanUppers = nanUpperBoundsOf(schema.ast, prefix)
-    return rulesOfExact(schema).rules.flatMap(rule => {
-      const prefixed = Node.prefix(rule.expr.node, prefix)
-      return takeNanUpperRule(prefixed, nanUppers) ? [] : [prefixed]
-    })
-  })
+  slices.flatMap(([prefix, schema]) => rulesUnder(schema, prefix))
 
 /**
  * Tier 3 synchronous check: does rule `from` of `policy` (together with its
