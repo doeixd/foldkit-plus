@@ -75,7 +75,9 @@ describe('Migration type inference', () => {
       from: V2,
       to: V1,
       transform: ({ from }) =>
-        Migration.carry(from, V1, { dollars: Num.div(from.cents, 100, { rounding: 'toward-zero' }) }),
+        Migration.carry(from, V1, {
+          dollars: Num.div(from.cents, 100, { rounding: 'toward-zero' }),
+        }),
     })
     const rev = Migration.reversible({ up: m1, down: mNoSup })
     const rUp = Migration.runReversible(rev, { id: 'a1', dollars: 5 }, { defaultCurrency: 'USD' })

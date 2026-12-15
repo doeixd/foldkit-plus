@@ -89,7 +89,7 @@ describe('mutants type inference and negative checks', () => {
     })
 
     const histB = History.author(MachineB, { label: 'init' }).done()
-    checkMachineMutants(MachineA, {
+    checkMachineMutants<typeof MachineA>(MachineA, {
       // @ts-expect-error History<MachineB> is not History<MachineA>
       histories: [histB],
       budget: { steps: 10, evaluations: 50 },
