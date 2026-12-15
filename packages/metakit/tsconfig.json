@@ -33,6 +33,8 @@
       "@doeixd/metakit/history": ["./src/history.ts"],
       "@doeixd/metakit/inspect": ["./src/inspect.ts"],
       "@doeixd/metakit/interpreter": ["./src/interpreter.ts"],
+      "@doeixd/metakit/journal": ["./src/journal.ts"],
+      "@doeixd/metakit/journal/visible": ["./src/journalVisible.ts"],
       "@doeixd/metakit/kept": ["./src/kept.ts"],
       "@doeixd/metakit/key": ["./src/key.ts"],
       "@doeixd/metakit/keyed": ["./src/keyed.ts"],

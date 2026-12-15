@@ -35,6 +35,8 @@
       "@doeixd/metakit/history": ["../../packages/metakit/src/history.ts"],
       "@doeixd/metakit/inspect": ["../../packages/metakit/src/inspect.ts"],
       "@doeixd/metakit/interpreter": ["../../packages/metakit/src/interpreter.ts"],
+      "@doeixd/metakit/journal": ["../../packages/metakit/src/journal.ts"],
+      "@doeixd/metakit/journal/visible": ["../../packages/metakit/src/journalVisible.ts"],
       "@doeixd/metakit/kept": ["../../packages/metakit/src/kept.ts"],
       "@doeixd/metakit/key": ["../../packages/metakit/src/key.ts"],
       "@doeixd/metakit/keyed": ["../../packages/metakit/src/keyed.ts"],

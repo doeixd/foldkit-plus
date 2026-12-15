@@ -216,6 +216,18 @@ export const roles = {
   'interpreterLoad.ts': 'reader',
   'interpreterPrepare.ts': 'reader',
   'interpreterRun.ts': 'reader',
+  // Journal streams, retention, evaluator-free replay, verification, codec, and visible model.
+  'journal.ts': 'entry',
+  'journalCodec.ts': 'reader',
+  'journalOps.ts': 'reader',
+  'journalRedactNormalize.ts': 'reader',
+  'journalReplay.ts': 'reader',
+  'journalRetention.ts': 'value',
+  'journalStore.ts': 'reader',
+  'journalTypes.ts': 'value',
+  'journalVerify.ts': 'reader',
+  'journalVisible.ts': 'entry',
+  'journalVisibleCore.ts': 'reader',
   // A key's functions read off its Schema: admission checks a Schema (rule 28), the rest encode.
   'key.ts': 'reader',
   'keyAdmission.ts': 'reader',

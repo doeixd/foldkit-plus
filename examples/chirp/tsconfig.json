@@ -35,6 +35,8 @@
       "@doeixd/metakit/history": ["../../packages/metakit/src/history.ts"],
       "@doeixd/metakit/inspect": ["../../packages/metakit/src/inspect.ts"],
       "@doeixd/metakit/interpreter": ["../../packages/metakit/src/interpreter.ts"],
+      "@doeixd/metakit/journal": ["../../packages/metakit/src/journal.ts"],
+      "@doeixd/metakit/journal/visible": ["../../packages/metakit/src/journalVisible.ts"],
       "@doeixd/metakit/kept": ["../../packages/metakit/src/kept.ts"],
       "@doeixd/metakit/key": ["../../packages/metakit/src/key.ts"],
       "@doeixd/metakit/keyed": ["../../packages/metakit/src/keyed.ts"],
@@ -208,6 +210,10 @@
       "foldkit-plus/metakit/history": ["../../packages/plus/src/metakit/history.ts"],
       "foldkit-plus/metakit/inspect": ["../../packages/plus/src/metakit/inspect.ts"],
       "foldkit-plus/metakit/interpreter": ["../../packages/plus/src/metakit/interpreter.ts"],
+      "foldkit-plus/metakit/journal": ["../../packages/plus/src/metakit/journal.ts"],
+      "foldkit-plus/metakit/journal/visible": [
+        "../../packages/plus/src/metakit/journal/visible.ts"
+      ],
       "foldkit-plus/metakit/kept": ["../../packages/plus/src/metakit/kept.ts"],
       "foldkit-plus/metakit/key": ["../../packages/plus/src/metakit/key.ts"],
       "foldkit-plus/metakit/keyed": ["../../packages/plus/src/metakit/keyed.ts"],

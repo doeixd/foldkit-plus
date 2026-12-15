@@ -363,6 +363,16 @@
       "types": "./dist/metakit/history.d.mts",
       "import": "./dist/metakit/history.mjs"
     },
+    "./metakit/journal": {
+      "foldkit-plus:source": "./src/metakit/journal.ts",
+      "types": "./dist/metakit/journal.d.mts",
+      "import": "./dist/metakit/journal.mjs"
+    },
+    "./metakit/journal/visible": {
+      "foldkit-plus:source": "./src/metakit/journal/visible.ts",
+      "types": "./dist/metakit/journal/visible.d.mts",
+      "import": "./dist/metakit/journal/visible.mjs"
+    },
     "./metakit/migration": {
       "foldkit-plus:source": "./src/metakit/migration.ts",
       "types": "./dist/metakit/migration.d.mts",

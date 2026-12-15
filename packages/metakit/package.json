@@ -77,6 +77,16 @@
       "types": "./dist/history.d.ts",
       "import": "./dist/history.js"
     },
+    "./journal": {
+      "foldkit-plus:source": "./src/journal.ts",
+      "types": "./dist/journal.d.ts",
+      "import": "./dist/journal.js"
+    },
+    "./journal/visible": {
+      "foldkit-plus:source": "./src/journalVisible.ts",
+      "types": "./dist/journalVisible.d.ts",
+      "import": "./dist/journalVisible.js"
+    },
     "./migration": {
       "foldkit-plus:source": "./src/migration.ts",
       "types": "./dist/migration.d.ts",

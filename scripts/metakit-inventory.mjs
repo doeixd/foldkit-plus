@@ -64,6 +64,14 @@ const entryClasses = {
   ],
   '@doeixd/metakit/inspect': [boundary, 'summaries of Schemas and functions for people'],
   '@doeixd/metakit/interpreter': [boundary, 'a reader: the prepared interpreter service'],
+  '@doeixd/metakit/journal': [
+    boundary,
+    'segmented streams of recorded histories with checkpoints, retention, verification, codec, and evaluator-free replay',
+  ],
+  '@doeixd/metakit/journal/visible': [
+    boundary,
+    'optimistic visible model over an authoritative journal snapshot with incremental Kept views',
+  ],
   '@doeixd/metakit/keyed': [derived, 'a keyed list held as a table, read as its rows'],
   '@doeixd/metakit/kept': [
     derived,

@@ -259,7 +259,12 @@ const ceilings: Record<string, number> = {
   './machine': 117_600,
   // 2026-12-14: initial ceiling for `@doeixd/metakit/history` (W12 item 63, row 253); measured 113,171, plus 2%.
   // 2026-12-14: W12 item 16 (`History.generated` and `witnessTrace`, row 256); measured 126,890, plus 3%.
-  './history': 130_700,
+  // 2026-12-15: W12 item 64 (`historySignature`/`verifyContract`, row 261) and W12 item 46 (`verifySegment`, row 262); measured 138,266, plus 3%.
+  './history': 142_500,
+  // 2026-12-15: initial ceiling for `@doeixd/metakit/journal` (W12 item 46, row 262).
+  './journal': 160_000,
+  // 2026-12-15: initial ceiling for `@doeixd/metakit/journal/visible` (W12 item 46, row 262).
+  './journal/visible': 140_000,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/migration` (W12 item 11, row 260); measured 61,148, plus 3%.
   './migration': 63_000,
   // 28,039 bytes measured on 2026-11-29.
@@ -376,7 +381,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 60,552, plus 1%.
   // 2026-12-14: `Policy` soundness fix (1H, `4aa81efdb`); measured 61,229, plus 2%.
   // 2026-12-14: W12 item 22 guard-on-policy extensions (`ec65bf042`, row 255: `onNext`, `substituteNext`, `compose`, `restrict`, `decide`, `readable`/`allRows`); measured 67,224, plus 3%.
-  './policy': 69_300,
+  // 2026-12-15: Policy 4H/1M soundness fixes (`policyChecks`, `policyCompose`, `policyMake`, `policyScope`); measured 73,222, plus 3%.
+  './policy': 75_500,
   // 30,347 bytes measured on 2026-11-29.
   // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 35,739 on 2026-12-05, plus 2%: a derived operation's implementation calls `Fn.runChecked`,
@@ -531,7 +537,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: `Prove` Z3 lowering soundness fixes (10H, `4aa81efdb`) and `Prove.whole`/`Prove.assume` (W12 item 62 part i, `e1485e02a`); measured 126,052, plus 2%.
   // 2026-12-14: W12 item 54 (`prove/*` `facts`/`front` evidence keys, `targetIdentity`, `metakit/machine@4`, row 257); measured 132,557, plus 3%.
   // 2026-12-15: W12 item 11 (`Prove.checkMigration`, row 260) and `Abstract`/`Can` soundness fixes; measured 145,493, plus 3%.
-  './prove': 149_900,
+  // 2026-12-15: W12 item 64 (`Prove.implements`, row 261); measured 151,470, plus 3%.
+  './prove': 156_100,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -758,13 +765,15 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 15,408, plus 1%.
   // 2026-12-14, row 247: the lowered `State` stage (`copied`) and an Option opened only where a check declares one (`loweredPlaces`); measured 15,835, plus 1%.
   // 2026-12-14, row 250: a step reads its input and supplied values into a copy (`taken`), a machine its message and options through one reader (`dispatched`), and an unbound root's way to a place (`spineOf`); measured 16,299, plus 1%.
-  './lowered': 16_465,
+  // 2026-12-15: Compile/lowered H1–H8 & M1–M2 soundness fixes (`loweredBase`, `loweredOps`, `loweredPlaces`, `loweredWrittenCheck`); measured 17,149, plus 3%.
+  './lowered': 17_700,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 2,029, plus 1%.
   // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 2,076, plus 1%.
-  './lowered/structured': 2100,
+  // 2026-12-15: Compile/lowered H4–H6 soundness fixes (`loweredBase` Set canonicalization, value-type equality, KeyedTable index reads); measured 3,072, plus 3%.
+  './lowered/structured': 3_200,
   // 5,145 on 2026-12-06, plus 3%: zero-Effect observed-write fold (`loweredObserved`, `loweredBase`,
   // `keyedTable`), kept off ordinary lowered pages (design review H5).
   // 6,132 on 2026-12-06, plus 3%: `50347ba6b` (explicit `delete`/`keyed-field-delete` observed writes
@@ -778,7 +787,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 9,835, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 10,581, plus 1%.
   // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 10,702, plus 1%.
-  './lowered/observed': 10_850,
+  // 2026-12-15: Compile/lowered H4–H6 soundness fixes (`loweredBase`); measured 10,871, plus 3%.
+  './lowered/observed': 11_200,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
@@ -1638,7 +1648,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 23,608 in esbuild, plus 1%.
     // 2026-12-14, row 247: the lowered `State` stage (`copied`) and an Option opened only where a check declares one (`loweredPlaces`); measured 24,293 in Rolldown / 24,718 in esbuild, plus 1%.
     // 2026-12-14, row 250: a step reads its input and supplied values into a copy (`taken`), a machine its message and options through one reader (`dispatched`), and an unbound root's way to a place (`spineOf`); measured 25,227 / 25,654, plus 1%.
-    ceilings: { rolldown: 25_480, esbuild: 25_910 },
+    // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 28,505 / 28,963, plus 3%.
+    ceilings: { rolldown: 29_400, esbuild: 29_900 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1659,7 +1670,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 2026-12-14, row 246, row 245's frame removed; a throw during a check refused stays; measured 25,901 in esbuild, plus 1%.
     // 2026-12-14, row 247: as `counterLowered`; measured 26,520 / 27,007, plus 1%.
     // 2026-12-14, row 250: as `counterLowered`; measured 27,454 / 27,943, plus 1%.
-    ceilings: { rolldown: 27_730, esbuild: 28_225 },
+    // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 30,267 / 30,774, plus 3%.
+    ceilings: { rolldown: 31_200, esbuild: 31_700 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1693,7 +1705,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 37,618 in Rolldown / 38,187 in esbuild, plus 1%.
     // 2026-12-14, row 247: as `counterLowered`; measured 38,869 / 39,446, plus 1%.
     // 2026-12-14, row 250: as `counterLowered`; measured 40,412 / 41,007, plus 1%.
-    ceilings: { rolldown: 40_820, esbuild: 41_420 },
+    // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 43,215 / 43,833, plus 3%.
+    ceilings: { rolldown: 44_600, esbuild: 45_200 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1715,7 +1728,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 24,451 in Rolldown / 24,902 in esbuild, plus 1%.
     // 2026-12-14, row 247: as `counterLowered`; measured 25,554 / 26,014, plus 1%.
     // 2026-12-14, row 250: as `counterLowered`; measured 26,488 / 26,950, plus 1%.
-    ceilings: { rolldown: 26_755, esbuild: 27_220 },
+    // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 29,306 / 29,790, plus 3%.
+    ceilings: { rolldown: 30_200, esbuild: 30_700 },
   },
   machine: {
     source: `import { Schema } from 'effect'

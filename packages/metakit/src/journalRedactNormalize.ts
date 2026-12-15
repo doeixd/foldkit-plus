@@ -9,7 +9,7 @@
 import { Match, Option, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import { absenceOf } from './absence.js'
-import { flatUnion, hasPassed, optionInner, put, type Passed } from './absenceShape.js'
+import { optionInner } from './absenceShape.js'
 import { readerOf } from './loweredTable.js'
 import { readHeld } from './nodeText.js'
 import { classFields, redactedInner } from './wholeCheckForms.js'
@@ -18,6 +18,42 @@ import { classFields, redactedInner } from './wholeCheckForms.js'
 export const WIRE_REDACTED_ID = 'metakit/Redacted' as const
 
 const KEYED_ANNOTATION_KEY = 'metakit/keyed' as const
+
+const defineProp = Reflect.defineProperty
+
+const put = (out: object, key: PropertyKey, value: unknown): void => {
+  defineProp(out, key, { value, enumerable: true, writable: true, configurable: true })
+}
+
+interface Passed {
+  readonly node: SchemaAST.AST
+  readonly before: Passed | undefined
+}
+
+const hasPassed = (passed: Passed | undefined, node: SchemaAST.AST): boolean => {
+  for (let at = passed; at !== undefined; at = at.before) if (at.node === node) return true
+  return false
+}
+
+const flatUnion = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+  const out: Array<SchemaAST.AST> = []
+  const visit = (node: SchemaAST.AST, seen: Passed | undefined): void => {
+    let current = node
+    let passed = seen
+    while (SchemaAST.isSuspend(current)) {
+      if (hasPassed(passed, current)) break
+      passed = { node: current, before: passed }
+      current = current.thunk()
+    }
+    if (SchemaAST.isUnion(current)) {
+      for (const member of current.types) visit(member, passed)
+    } else {
+      out.push(current)
+    }
+  }
+  visit(ast, undefined)
+  return out
+}
 
 /** Discriminant check for one union variant holding redacted places. */
 export interface RedactedUnionMember {

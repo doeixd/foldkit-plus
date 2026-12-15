@@ -34,6 +34,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/history` | boundary | typed portable histories: author, record, replay and verify runs |
 | `@doeixd/metakit/inspect` | boundary | summaries of Schemas and functions for people |
 | `@doeixd/metakit/interpreter` | boundary | a reader: the prepared interpreter service |
+| `@doeixd/metakit/journal` | boundary | segmented streams of recorded histories with checkpoints, retention, verification, codec, and evaluator-free replay |
+| `@doeixd/metakit/journal/visible` | boundary | optimistic visible model over an authoritative journal snapshot with incremental Kept views |
 | `@doeixd/metakit/kept` | derived abstraction | kept collections and folds maintained incrementally by row deltas |
 | `@doeixd/metakit/key` | derived abstraction | a key's equality, order, hash and encoding, read off its Schema |
 | `@doeixd/metakit/keyed` | derived abstraction | a keyed list held as a table, read as its rows |
@@ -305,6 +307,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `TargetBackendIdentity` | interface |
 | `TargetIdentity` | interface |
 | `TransitionDefinition` | interface |
+| `TransitionSpecDefinition` | interface |
 | `UnknownOperationError` | class |
 | `UnsupportedNodeError` | class |
 | `WriteRequirement` | const, type |
@@ -336,6 +339,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `schemaInterface` | const |
 | `targetIdentity` | const |
 | `transitionHashes` | const |
+| `transitionSpec` | const |
+| `transitionSpecFingerprint` | const |
 
 ## `@doeixd/metakit/bool`
 
@@ -861,10 +866,14 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `AuthoredCommand` | type |
 | `AuthoredData` | interface |
 | `AuthoredEntry` | interface |
+| `AuthoredFor` | type |
 | `CheckingStage` | type |
 | `ClientArmOf` | type |
 | `ClientTagOf` | type |
 | `Command` | type |
+| `ContractAuthorBuilder` | interface |
+| `ContractHistory` | type |
+| `ContractTarget` | type |
 | `CrossSegmentError` | class |
 | `DecodeOptions` | interface |
 | `Decoded` | type |
@@ -888,6 +897,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Host` | interface |
 | `HostAnswer` | type |
 | `HostRequest` | interface |
+| `MachineSignature` | interface |
 | `MessageOfMachine` | type |
 | `OriginWire` | const, type |
 | `Outcome` | type |
@@ -941,6 +951,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `WitnessError` | class |
 | `adopt` | const |
 | `author` | const |
+| `authorContract` | const |
 | `crossSegment` | const |
 | `cut` | const |
 | `decode` | const |
@@ -970,6 +981,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `toRejectedWhy` | const |
 | `upcastCommand` | const |
 | `verify` | const |
+| `verifyContract` | const |
 | `whyToWire` | const |
 | `witness` | const |
 | `witnessTrace` | const |
@@ -1015,6 +1027,91 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `withForeign` | const |
 | `withObserver` | const |
 | `withTracing` | const |
+
+## `@doeixd/metakit/journal`
+
+| Export | Kind |
+| --- | --- |
+| `AppendError` | type |
+| `AppendOptions` | interface |
+| `AppendResult` | interface |
+| `AuthorityId` | interface |
+| `BoundaryFailure` | type |
+| `CollapseOnExitPredicate` | type |
+| `CommitUpdate` | type |
+| `DecodedJournalEnvelope` | interface |
+| `DecodedJournalSegment` | interface |
+| `EachRouteKey` | interface |
+| `JOURNAL_FORMAT` | const |
+| `JournalConflictError` | class |
+| `JournalInstallError` | class |
+| `JournalInvalidStartError` | class |
+| `JournalNotFoundError` | class |
+| `JournalSegment` | interface |
+| `JournalStore` | class |
+| `JournalStoreError` | class |
+| `JournalStoreService` | interface |
+| `JournalVerifyReport` | interface |
+| `PendingIntentWire` | interface |
+| `RedactedPlan` | type |
+| `RedactedUnionMember` | interface |
+| `ReplayOptions` | type |
+| `ReplayResult` | interface |
+| `RetentionFloor` | interface |
+| `RetentionPolicy` | type |
+| `RetentionPolicySchema` | const |
+| `RevisionCompactedError` | class |
+| `RevisionOutOfRangeError` | class |
+| `SegmentBoundary` | type |
+| `SegmentVerifyReport` | interface |
+| `StreamId` | interface |
+| `StreamSnapshot` | interface |
+| `StructuralRoute` | interface |
+| `WIRE_REDACTED_ID` | const |
+| `append` | const |
+| `appendRaw` | const |
+| `authority` | const |
+| `checkpoint` | const |
+| `compact` | const |
+| `computeRetentionFloor` | const |
+| `decodeEnvelope` | const |
+| `decodePending` | const |
+| `encodeEnvelope` | const |
+| `encodePending` | const |
+| `install` | const |
+| `keepAll` | const |
+| `makeMemoryStore` | const |
+| `makeRetention` | const |
+| `memoryStore` | const |
+| `migrate` | const |
+| `normalizeRedactedByPlan` | const |
+| `normalizeRedactedMarkers` | const |
+| `open` | const |
+| `passed` | const |
+| `redactedPlanOf` | const |
+| `replay` | const |
+| `replayAcross` | const |
+| `routeOf` | const |
+| `shouldCheckpointOnAppend` | const |
+| `stream` | const |
+| `validateIdentifier` | const |
+| `verify` | const |
+| `verifyDecoded` | const |
+
+## `@doeixd/metakit/journal/visible`
+
+| Export | Kind |
+| --- | --- |
+| `DerivedSpec` | interface |
+| `DerivedValues` | type |
+| `DuplicateIntentError` | class |
+| `PendingIntent` | interface |
+| `RejectedIntent` | interface |
+| `VisibleModel` | interface |
+| `drop` | const |
+| `enqueue` | const |
+| `make` | const |
+| `rebase` | const |
 
 ## `@doeixd/metakit/kept`
 
@@ -1673,6 +1770,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `mapPaths` | const |
 | `mapRows` | const |
 | `notes` | const |
+| `outsideRoots` | const |
 | `ownerOf` | const |
 | `prefix` | const |
 | `refusedForEquality` | const |
@@ -1968,6 +2066,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `diffDirection` | const |
 | `direction` | function |
 | `fn` | const |
+| `implements` | const |
 | `implies` | function |
 | `invariant` | const |
 | `machine` | const |
@@ -2294,6 +2393,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `DefinitionFingerprint` | type |
 | `DefinitionInfo` | interface |
 | `DefinitionKind` | type |
+| `DefinitionObligation` | interface |
 | `DefinitionOptions` | interface |
 | `DependencyReport` | interface |
 | `DuplicateDeclarationError` | class |
@@ -2303,6 +2403,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ManifestDefinition` | interface |
 | `ManifestDiff` | interface |
 | `ManifestUnhashable` | interface |
+| `ObligationStatus` | const, type |
 | `Reference` | interface |
 | `SemanticIndex` | class |
 | `SemanticIndexService` | interface |
@@ -2312,6 +2413,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `layer` | const |
 | `makeIndex` | const |
 | `manifest` | const |
+| `obligations` | const |
 | `semanticDiff` | const |
 
 ## `@doeixd/metakit/transition`
@@ -2325,6 +2427,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `CheckingStage` | type |
 | `ElementInput` | type |
 | `EmitOfEntries` | type |
+| `EmitSchemaEntry` | interface |
 | `EmitSpec` | interface |
 | `Emitted` | interface |
 | `InputIssue` | interface |
@@ -2345,8 +2448,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SuppliedArgs` | type |
 | `SuppliedShape` | type |
 | `TagWrite` | interface |
+| `TaggedEmitSchema` | type |
 | `Tested` | interface |
 | `Transition` | interface |
+| `TransitionContract` | interface |
 | `TransitionEnv` | interface |
 | `TransitionParts` | interface |
 | `TransitionPaths` | interface |
@@ -2370,6 +2475,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `can` | const |
 | `checkOf` | const |
 | `combine` | const |
+| `contract` | const |
 | `emit` | const |
 | `evaluateStep` | const |
 | `exclude` | const |
@@ -2377,6 +2483,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `footprint` | const |
 | `include` | const |
 | `insert` | const |
+| `isContract` | const |
 | `isLazy` | const |
 | `isTransition` | const |
 | `label` | const |

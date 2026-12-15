@@ -34,6 +34,8 @@ const entries = [
   { entry: './fn', excludes: inMemory },
   { entry: './machine', excludes: inMemory },
   { entry: './history', excludes: inMemory },
+  { entry: './journal', excludes: inMemory },
+  { entry: './journal/visible', excludes: [...inMemory, checker, lawChecks] },
   { entry: './migration', excludes: [...inMemory, /^history.*\.ts$/, /^hash.*\.ts$/] },
   { entry: './inspect', excludes: [...inMemory, /^interpreter\w*\.ts$/] },
   { entry: './interpreter', excludes: [...inMemory, lawChecks] },
