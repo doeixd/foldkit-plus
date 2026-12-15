@@ -286,12 +286,15 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `EvidenceStore` | class |
 | `FnDefinition` | interface |
 | `Hash` | namespace re-export |
+| `KeptDefinition` | type |
 | `KeptOutput` | interface |
+| `LanguageDefinition` | interface |
 | `MachineDefinition` | interface |
 | `OperationFingerprint` | type |
 | `OperationRegistry` | interface |
 | `OutputDigest` | type |
 | `PairKeyOptions` | interface |
+| `PolicyDefinition` | interface |
 | `PortableArtifact` | const, type |
 | `PortableBundle` | const, type |
 | `PortableExprBundle` | const, type |
@@ -324,6 +327,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `evidenceKey` | const |
 | `fingerprint` | const |
 | `fnHashes` | const |
+| `keptFingerprint` | const |
+| `languageFingerprint` | const |
 | `machineHashes` | const |
 | `machineMigrationHashes` | const |
 | `migrationHashes` | const |
@@ -331,6 +336,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `operationHashes` | const |
 | `outputDigest` | const |
 | `pairKeys` | const |
+| `policyFingerprint` | const |
 | `registry` | const |
 | `requiredOperators` | const |
 | `resolveKept` | const |
@@ -2387,33 +2393,77 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `AmbiguousDeclarationError` | class |
+| `Certainty` | const, type |
+| `ClaimObligation` | type |
+| `ClaimStatus` | const, type |
+| `ClaimStatusCounts` | type |
+| `ContextEdge` | interface |
+| `ContextFact` | interface |
+| `ContextReport` | interface |
+| `ContractSummary` | const, type |
+| `DataFlowEdgeKind` | const, type |
 | `DeclarationId` | type |
 | `Definition` | const |
+| `DefinitionContext` | type |
 | `DefinitionEntry` | type |
 | `DefinitionFingerprint` | type |
 | `DefinitionInfo` | interface |
 | `DefinitionKind` | type |
-| `DefinitionObligation` | interface |
 | `DefinitionOptions` | interface |
+| `DependencyEdge` | interface |
+| `DependencyEdgeKind` | const, type |
 | `DependencyReport` | interface |
+| `DerivedFact` | interface |
 | `DuplicateDeclarationError` | class |
+| `EdgeKind` | const, type |
 | `ExplainReport` | interface |
+| `FactKind` | const, type |
+| `FormatOptions` | interface |
+| `FormattableDiff` | type |
+| `FormattableDiffReport` | interface |
+| `FormattableDirection` | interface |
+| `FormattableEntryDirection` | interface |
+| `HistorySummary` | interface |
+| `ImpactOptions` | interface |
 | `ImpactReport` | interface |
+| `IndexedHistory` | interface |
 | `Manifest` | interface |
+| `ManifestDecodeError` | class |
 | `ManifestDefinition` | interface |
 | `ManifestDiff` | interface |
 | `ManifestUnhashable` | interface |
-| `ObligationStatus` | const, type |
+| `NormalizedPath` | interface |
+| `ObligationClaim` | interface |
+| `ObligationsOptions` | interface |
+| `ObligationsReport` | interface |
+| `PathSliceRoot` | type |
+| `REDACTED_MARKER` | const |
 | `Reference` | interface |
+| `ReferencesOptions` | interface |
+| `RelationKind` | const, type |
 | `SemanticIndex` | class |
 | `SemanticIndexService` | interface |
 | `SourceOrigin` | interface |
 | `ToolingDiagnostic` | interface |
 | `UnknownDeclarationError` | class |
+| `VerifyReport` | interface |
+| `context` | const |
+| `contextById` | const |
+| `countClaimStatuses` | const |
+| `decodeManifest` | const |
+| `formatContext` | const |
+| `formatDiff` | const |
+| `formatObligations` | const |
+| `formatReadinessTarget` | const |
+| `formatVerify` | const |
+| `joinCertainty` | const |
 | `layer` | const |
 | `makeIndex` | const |
 | `manifest` | const |
 | `obligations` | const |
+| `safeJsonStringify` | const |
+| `sanitizeForJson` | const |
 | `semanticDiff` | const |
 
 ## `@doeixd/metakit/transition`
