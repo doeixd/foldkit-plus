@@ -192,7 +192,9 @@ const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
             before: beforeEnv,
             evaluate: evalFresh,
             rows: listPath => {
-              if (b === undefined || prevPipe === undefined) return evalFresh()
+              if (b === undefined || prevPipe === undefined || !allWritesWithin(writes, listPath)) {
+                return evalFresh()
+              }
               const res = stepKept(prevPipe, before, after, writes, listPath)
               if (Option.isNone(res)) return evalFresh()
               pipeAfter = res.value.state

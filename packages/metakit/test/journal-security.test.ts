@@ -743,4 +743,62 @@ describe('L2: Journal.open validates policy & empty segments fail cleanly', () =
       expect(Cause.squash(exit.cause)).toBeInstanceOf(Journal.JournalStoreError)
     }
   })
+
+  it('Pass 2 M1: Journal.migrate scrubs live Redacted supplied into M2 recorded.start', async () => {
+    const StateV1 = Schema.Struct({ n: Schema.Int })
+    const StateV2 = Schema.Struct({
+      n: Schema.Int,
+      token: Schema.NullOr(Schema.Redacted(Schema.String)),
+    })
+    const M1 = Machine.make({
+      state: StateV1,
+      transitions: {
+        Inc: Transition.make({
+          state: StateV1,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+        }),
+      },
+    })
+    const M2 = Machine.make({
+      state: StateV2,
+      transitions: {
+        Inc: Transition.make({
+          state: StateV2,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+        }),
+      },
+    })
+    const stateMig = Migration.make({
+      from: StateV1,
+      to: StateV2,
+      supplied: { secret: Schema.Redacted(Schema.String) },
+      transform: ({ from, supplied }) => Rec.make(StateV2, { n: from.n, token: supplied.secret }),
+    })
+    const mm = Migration.machine({
+      from: M1,
+      to: M2,
+      state: stateMig as any,
+      commands: ({ from, to }) => [Migration.keep(from.Inc, to.Inc)],
+    })
+    const s = Journal.stream('migrate-redacted-m1')
+    const out = await runStore(
+      Effect.gen(function* () {
+        yield* Journal.open(s, M1, { n: 1 })
+        const res = yield* Journal.migrate(s, mm, {
+          supplied: { secret: Redacted.make('top-secret-migrated') } as any,
+        })
+        const store = yield* Journal.JournalStore
+        const snap = yield* store.read(s)
+        return { res, snap }
+      }),
+    )
+    // Live caller receives the unredacted startV2; stored recorded.start and headState are scrubbed.
+    expect(Redacted.isRedacted(out.res.startV2.token)).toBe(true)
+    const committed = out.snap.segments[1]!.recorded.start as { readonly token: unknown }
+    expect(Redacted.isRedacted(committed.token)).toBe(false)
+    expect(committed.token).toBeNull()
+    expect(JSON.stringify(out.snap)).not.toContain('top-secret-migrated')
+  })
 })

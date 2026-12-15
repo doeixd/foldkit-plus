@@ -5,6 +5,7 @@
 import { Effect, Match, Option, Result } from 'effect'
 import type { Digest } from './hash.js'
 import { crossSegment, replaySegment, upcastCommand } from './historyMigrate.js'
+import { finish, recording } from './historyRecord.js'
 import { isBrandedHistory, ReplayError, type AnyMachine, type SentCommand } from './historyTypes.js'
 import { normalizeRedactedMarkers } from './journalRedactNormalize.js'
 import { JournalStore } from './journalStore.js'
@@ -58,6 +59,19 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
       }),
     )
     const rev = head.endRevision + 1
+    const nextHead = normalizeRedactedMarkers(crossed.segment.start, mm.to.stateSchema.ast)
+    const scrubbedSegment = Object.is(nextHead, crossed.segment.start)
+      ? crossed.segment
+      : yield* finish(
+          yield* Result.match(
+            recording(mm.to, nextHead as never, { previous: crossed.segment.previous }),
+            {
+              onFailure: err => Effect.fail(err),
+              onSuccess: rec => Effect.succeed(rec),
+            },
+          ),
+          finishOpts(options?.foreignIdentities),
+        )
     const segment = {
       index: head.index + 1,
       baseRevision: rev,
@@ -66,11 +80,10 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
         _tag: 'Migration' as const,
         migration: Option.fromUndefinedOr(options?.migrationDigest),
         fromStateSchema: head.recorded.pins.stateSchema,
-        toStateSchema: crossed.segment.pins.stateSchema,
+        toStateSchema: scrubbedSegment.pins.stateSchema,
       },
-      recorded: crossed.segment,
+      recorded: scrubbedSegment,
     }
-    const nextHead = normalizeRedactedMarkers(crossed.segment.start, mm.to.stateSchema.ast)
     yield* store.commit(stream, expected, {
       _tag: 'PushSegment',
       segment,

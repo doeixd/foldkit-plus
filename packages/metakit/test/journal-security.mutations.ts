@@ -164,4 +164,17 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'Pass 2 M1: Journal.migrate commits unscrubbed crossed.segment',
+    edits: [
+      {
+        file: '../src/journalMigrate.ts',
+        find: `    const scrubbedSegment = Object.is(nextHead, crossed.segment.start)
+      ? crossed.segment`,
+        replace: `    const scrubbedSegment = true || Object.is(nextHead, crossed.segment.start)
+      ? crossed.segment`,
+      },
+    ],
+    tests,
+  },
 ]
