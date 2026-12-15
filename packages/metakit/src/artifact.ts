@@ -93,6 +93,9 @@ export {
   migrationHashes,
   reversibleMigrationContract,
 } from './migrationHash.js'
+export { policyFingerprint, type PolicyDefinition } from './policyHash.js'
+export { keptFingerprint, type KeptDefinition } from './keptHash.js'
+export { languageFingerprint, type LanguageDefinition } from './languageHash.js'
 export {
   BundleRefusedError,
   PortableBundle,

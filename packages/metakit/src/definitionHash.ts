@@ -113,7 +113,7 @@ export const fnHashes = (fn: FnDefinition): Effect.Effect<DefinitionHashes<'fn'>
   })
 
 /** What a claim names: another operation by `id@version`, the rest as declared. */
-const claimsPayload = (claims: Node.ForeignClaims): Hashable => ({
+export const claimsPayload = (claims: Node.ForeignClaims): Hashable => ({
   // cast: a claim's values are literals; canonical JSON refuses, as `'leaf'`, one that is not JSON.
   ...(claims as Readonly<Record<string, Hashable>>),
   invertible:

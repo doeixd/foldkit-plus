@@ -28,8 +28,11 @@ const makeDomain = <const Kind extends string>(kind: Kind, version: number): Has
   tag: `metakit/${kind}@${version}`,
 })
 
-/** Every kind MetaKit hashes. A new kind is added here, never spelled at a call site. */
-export const domains = {
+/**
+ * Indexed definition domains. `DefinitionKind` is derived directly from this
+ * object so there is one source of truth for indexed definition kinds.
+ */
+export const definitionDomains = {
   /**
    * A node of an expression: its own fields, its children's hashes, a path's
    * interface and what a foreign call means. An expression's hash is its
@@ -38,18 +41,39 @@ export const domains = {
   expr: makeDomain('expr', 4),
   /** A transition's executable hash: its guard, writes and emits as node hashes, and the interfaces of every Schema its step checks (input, supplied, state, carried). */
   transition: makeDomain('transition', 6),
-  /** A transition's contract hash: its executable hash, `ensures`, and the Schemas of its state, input and supplied values. */
-  transitionContract: makeDomain('transition-contract', 2),
+  /** A body-less transition contract: its Schemas, declared emit Schemas, `requires`, and `ensures`. */
+  transitionSpec: makeDomain('transition-spec', 1),
   /** A derived operation's definition: parameters, result, null rule, `where` and body (`Artifact.operationFingerprint`). */
   operation: makeDomain('operation', 2),
-  /** A derived operation's contract hash: its definition hash, its function's `ensures` and its claims. */
-  operationContract: makeDomain('operation-contract', 2),
   /** A function's executable hash: parameters, result, `where`, intermediate checks and body. */
   fn: makeDomain('fn', 2),
-  /** A function's contract hash: its executable hash and its `ensures`. */
-  fnContract: makeDomain('fn-contract', 2),
   /** A machine's executable hash: its state Schema, which an installed state is checked against, and each message tag with its transition's executable hash and arm visibility. */
   machine: makeDomain('machine', 4),
+  /** A migration's executable hash: its from/to/supplied Schema interfaces, guard, and transform. */
+  migration: makeDomain('migration', 1),
+  /** A typed relation's contract: name, from and to Schema interfaces, and by/key field names. */
+  relation: makeDomain('relation', 1),
+  /** An authorization policy: its row/principal/input Schema interfaces, sorted `always` and `rules` expression hashes, and sorted disclosures. */
+  policy: makeDomain('policy', 1),
+  /** A kept collection pipeline or join: its source Schema or relation, ordered operators, and optional terminal fold. */
+  kept: makeDomain('kept', 1),
+  /** A domain language: its sorted families of operations, with derived contract hashes and primitive signatures, null rules, and claims. */
+  language: makeDomain('language', 1),
+} as const
+
+/** Keys of `definitionDomains`. */
+export type DefinitionDomainKey = keyof typeof definitionDomains
+
+/** Every indexed definition kind, derived directly from `definitionDomains`. */
+export type DefinitionKind = (typeof definitionDomains)[DefinitionDomainKey]['kind']
+
+const auxiliaryDomains = {
+  /** A transition's contract hash: its executable hash, `ensures`, and the Schemas of its state, input and supplied values. */
+  transitionContract: makeDomain('transition-contract', 2),
+  /** A derived operation's contract hash: its definition hash, its function's `ensures` and its claims. */
+  operationContract: makeDomain('operation-contract', 2),
+  /** A function's contract hash: its executable hash and its `ensures`. */
+  fnContract: makeDomain('fn-contract', 2),
   /** A machine's contract hash: its executable hash, each transition's contract hash, its state Schema and its start. */
   machineContract: makeDomain('machine-contract', 2),
   /** An evidence key: a hash with who checked it and under what (`Artifact.evidenceKey`). */
@@ -58,14 +82,10 @@ export const domains = {
   schema: makeDomain('schema', 2),
   /** A primitive operation's declared signature: its argument and result Schemas' interfaces, which a call of it holds. */
   signature: makeDomain('signature', 1),
-  /** A typed relation's contract: name, from and to Schema interfaces, and by/key field names. */
-  relation: makeDomain('relation', 1),
   /** A target's structured identity: capability, ending, passes, facts, runtime contracts, backend and evaluation version (`Target.identity`). */
   target: makeDomain('target', 1),
   /** A kept output's content hash: canonical JSON of a stored payload (`outputDigest`). */
   output: makeDomain('output', 1),
-  /** A migration's executable hash: its from/to/supplied Schema interfaces, guard, and transform. */
-  migration: makeDomain('migration', 1),
   /** A migration's contract hash: its executable hash and optional `ensures` postcondition. */
   migrationContract: makeDomain('migration-contract', 1),
   /** A reversible migration's contract hash: up and down contract hashes plus optional equivalence. */
@@ -74,8 +94,12 @@ export const domains = {
   machineMigration: makeDomain('machine-migration', 1),
   /** A machine migration's contract hash: its executable hash, state contract hash, and sorted commuting arm tags. */
   machineMigrationContract: makeDomain('machine-migration-contract', 1),
-  /** A body-less transition contract: its Schemas, declared emit Schemas, `requires`, and `ensures`. */
-  transitionSpec: makeDomain('transition-spec', 1),
+} as const
+
+/** Every kind MetaKit hashes. A new kind is added here, never spelled at a call site. */
+export const domains = {
+  ...definitionDomains,
+  ...auxiliaryDomains,
 } as const
 
 declare const DigestKind: unique symbol

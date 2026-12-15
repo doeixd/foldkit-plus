@@ -166,29 +166,32 @@ describe('§5 the bytes that are hashed', () => {
     expect(Option.getOrThrow(key)).toMatch(/^ev:sha256:[0-9a-f]{64}$/)
   })
 
-  it('the domain tag (Artifact.Hash.domains) is metakit/<kind>@<version>, one for each of the twenty-one payloads', () => {
+  it('the domain tag (Artifact.Hash.domains) is metakit/<kind>@<version>, one for each of the twenty-four payloads', () => {
     expect(Object.values(Hash.domains).map(domain => domain.tag)).toEqual([
       'metakit/expr@4',
       'metakit/transition@6',
-      'metakit/transition-contract@2',
+      'metakit/transition-spec@1',
       'metakit/operation@2',
-      'metakit/operation-contract@2',
       'metakit/fn@2',
-      'metakit/fn-contract@2',
       'metakit/machine@4',
+      'metakit/migration@1',
+      'metakit/relation@1',
+      'metakit/policy@1',
+      'metakit/kept@1',
+      'metakit/language@1',
+      'metakit/transition-contract@2',
+      'metakit/operation-contract@2',
+      'metakit/fn-contract@2',
       'metakit/machine-contract@2',
       'metakit/evidence@2',
       'metakit/schema@2',
       'metakit/signature@1',
-      'metakit/relation@1',
       'metakit/target@1',
       'metakit/output@1',
-      'metakit/migration@1',
       'metakit/migration-contract@1',
       'metakit/reversible-migration-contract@1',
       'metakit/machine-migration@1',
       'metakit/machine-migration-contract@1',
-      'metakit/transition-spec@1',
     ])
   })
 

@@ -256,6 +256,7 @@ export const roles = {
   'keptDistinct.ts': 'reader',
   'keptFolds.ts': 'reader',
   'keptGroup.ts': 'reader',
+  'keptHash.ts': 'reader',
   'keptTheDistinct.ts': 'reader',
   'keptJoin.ts': 'reader',
   'keptJoinState.ts': 'reader',
@@ -279,6 +280,7 @@ export const roles = {
   // among the checkers), so it is a reader, and a page that runs operations
   // imports `Operation.define`, not the language.
   'language.ts': 'reader',
+  'languageHash.ts': 'reader',
   'language/sql.ts': 'reader',
   'languageReadiness.ts': 'reader',
   'loadableStore.ts': 'reader',
@@ -460,6 +462,7 @@ export const roles = {
   'policy.ts': 'entry',
   'policyChecks.ts': 'reader',
   'policyCompose.ts': 'value',
+  'policyHash.ts': 'reader',
   'policyMake.ts': 'value',
   'policyRun.ts': 'reader',
   'policyScope.ts': 'value',

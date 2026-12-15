@@ -147,7 +147,7 @@ export const operationFingerprint = (
 const signatureHashes = new WeakMap<Node.ForeignOp, Digest<'signature'>>()
 
 /** The hash of a primitive's declared signature: its argument Schemas' interfaces in order and its result's. */
-const signatureDigest = (
+export const signatureDigest = (
   op: Node.ForeignOp,
   args: ReadonlyArray<Schema.Top>,
 ): Effect.Effect<Digest<'signature'>, EncodeError> => {
