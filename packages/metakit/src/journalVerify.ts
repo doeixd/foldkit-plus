@@ -201,6 +201,26 @@ const verifySegments = <M extends AnyMachine, R = never>(
     const stateCodecRes = buildHistoryValueCodec(machine.stateSchema, 'state')
     const stateCodec = Result.isSuccess(stateCodecRes) ? stateCodecRes.success : undefined
     const wholeCheck = checkerOf(rebuilt(machine.stateSchema))
+    const obsPlan = observedPlanOf(machine.stateSchema)
+
+    const foldRecordedState = (recorded: RecordedData<M>): Option.Option<StateOf<M>> => {
+      let state = normalizeRedactedMarkers(recorded.start, stateAst)
+      for (const entry of recorded.entries) {
+        if (entry.outcome._tag !== 'Admitted') continue
+        const { writes } = entry.outcome
+        if (!writes.every(w => isValidWritePlace(stateAst, w))) return Option.none()
+        try {
+          state = normalizeRedactedMarkers(
+            applyObserved(state, writes, { plan: obsPlan }),
+            stateAst,
+          )
+        } catch {
+          return Option.none()
+        }
+        if (Result.isFailure(wholeCheck(state))) return Option.none()
+      }
+      return Option.some(state)
+    }
 
     const boundaryFailures: Array<BoundaryFailure> = []
     const reports: Array<SegmentVerifyReport<M>> = []
@@ -214,15 +234,16 @@ const verifySegments = <M extends AnyMachine, R = never>(
 
     for (let k = 0; k < segments.length; k++) {
       const seg = segments[k]!
-      const expectedEnd = seg.baseRevision + seg.recorded.entries.length
-      if (seg.endRevision !== expectedEnd) {
+      const pushRevDisc = (expected: number, actual: number): void => {
         boundaryFailures.push({
           _tag: 'RevisionDiscontinuity',
           segmentIndex: seg.index,
-          expected: expectedEnd,
-          actual: seg.endRevision,
+          expected,
+          actual,
         })
       }
+      const expectedEnd = seg.baseRevision + seg.recorded.entries.length
+      if (seg.endRevision !== expectedEnd) pushRevDisc(expectedEnd, seg.endRevision)
 
       if (k === 0) {
         Match.valueTags(seg.boundary, {
@@ -237,14 +258,7 @@ const verifySegments = <M extends AnyMachine, R = never>(
                 expected: 0,
               })
             }
-            if (seg.baseRevision !== 0) {
-              boundaryFailures.push({
-                _tag: 'RevisionDiscontinuity',
-                segmentIndex: seg.index,
-                expected: 0,
-                actual: seg.baseRevision,
-              })
-            }
+            if (seg.baseRevision !== 0) pushRevDisc(0, seg.baseRevision)
           },
           Migration: b => {
             if (b.toStateSchema !== seg.recorded.pins.stateSchema) {
@@ -269,42 +283,19 @@ const verifySegments = <M extends AnyMachine, R = never>(
         }
 
         Match.valueTags(seg.boundary, {
-          Initial: () => {
-            boundaryFailures.push({
-              _tag: 'RevisionDiscontinuity',
-              segmentIndex: seg.index,
-              expected: 0,
-              actual: seg.baseRevision,
-            })
-          },
+          Initial: () => pushRevDisc(0, seg.baseRevision),
           Checkpoint: () => {
-            if (seg.baseRevision !== prev.endRevision) {
-              boundaryFailures.push({
-                _tag: 'RevisionDiscontinuity',
-                segmentIndex: seg.index,
-                expected: prev.endRevision,
-                actual: seg.baseRevision,
-              })
-            }
+            if (seg.baseRevision !== prev.endRevision)
+              pushRevDisc(prev.endRevision, seg.baseRevision)
           },
           Installed: () => {
             if (seg.baseRevision !== prev.endRevision + 1) {
-              boundaryFailures.push({
-                _tag: 'RevisionDiscontinuity',
-                segmentIndex: seg.index,
-                expected: prev.endRevision + 1,
-                actual: seg.baseRevision,
-              })
+              pushRevDisc(prev.endRevision + 1, seg.baseRevision)
             }
           },
           Migration: b => {
             if (seg.baseRevision !== prev.endRevision + 1) {
-              boundaryFailures.push({
-                _tag: 'RevisionDiscontinuity',
-                segmentIndex: seg.index,
-                expected: prev.endRevision + 1,
-                actual: seg.baseRevision,
-              })
+              pushRevDisc(prev.endRevision + 1, seg.baseRevision)
             }
             const pinMismatch =
               b.fromStateSchema !== prev.recorded.pins.stateSchema ||
@@ -362,9 +353,7 @@ const verifySegments = <M extends AnyMachine, R = never>(
 
               let installedState: StateOf<M>
               try {
-                installedState = applyObserved(prevState, writes, {
-                  plan: observedPlanOf(machine.stateSchema),
-                })
+                installedState = applyObserved(prevState, writes, { plan: obsPlan })
               } catch {
                 boundaryFailures.push({
                   _tag: 'InstallMismatch',
@@ -437,6 +426,10 @@ const verifySegments = <M extends AnyMachine, R = never>(
           totalSkipped.rejected += skipped.rejected
           totalSkipped.redacted += skipped.redacted
           totalSkipped.tainted += skipped.tainted
+          if (skipped.redacted > 0 || skipped.tainted > 0) {
+            const folded = foldRecordedState(seg.recorded)
+            if (Option.isSome(folded)) prevFinalState = folded.value
+          }
         },
         Differs: ({ entry }) => {
           if (typeof entry === 'number') {
