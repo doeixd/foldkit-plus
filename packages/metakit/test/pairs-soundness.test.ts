@@ -58,6 +58,28 @@ it('compares the contents of sets', () => {
   })
 })
 
+it('compares the signs of zero held in a map', () => {
+  const state = Schema.Struct({ m: Schema.ReadonlyMap(Schema.String, Schema.Number) })
+  // Two writers that leave `x` as 0 and as -0, in whichever order runs last.
+  const writing = (name: string, value: number) =>
+    T.opaque({
+      name,
+      state,
+      input,
+      reads: () => [],
+      writes: ({ state }) => [state.m],
+      run: () => ({ m: new Map([['x', value]]) }),
+    })
+  const m = Machine.make({
+    state,
+    transitions: { Plus: writing('Plus', 0), Minus: writing('Minus', -0) },
+  })
+  expect(Pairs.walkPair(m, [m.transitions.Plus, m.transitions.Minus], once)).toMatchObject({
+    _tag: 'Broken',
+    reason: expect.stringContaining('differ in m'),
+  })
+})
+
 it('distinguishes NaN from null in state and shows both values', () => {
   const state = Schema.Struct({ x: Schema.NullOr(Schema.Number) })
   const put = (x: number | null) =>

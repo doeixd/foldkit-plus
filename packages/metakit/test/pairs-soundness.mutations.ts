@@ -9,6 +9,12 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    'a stored map is compared by Effect equality, which equates the signs of zero',
+    outcome,
+    '  if (x instanceof Map || y instanceof Map) {',
+    '  if (false) {',
+  ),
+  edit(
     'H17: discard the environment root in the static reader',
     writes,
     'if (segments.length === 0) return [segments]',

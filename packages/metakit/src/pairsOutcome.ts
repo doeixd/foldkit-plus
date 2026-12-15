@@ -26,6 +26,15 @@ export const sameValue = (x: unknown, y: unknown): boolean => {
     )
   }
   if (Array.isArray(x) !== Array.isArray(y)) return false
+  // Effect's equality of a map equates the two signs of zero in its values; a stored map is read exactly.
+  if (x instanceof Map || y instanceof Map) {
+    return (
+      x instanceof Map &&
+      y instanceof Map &&
+      x.size === y.size &&
+      [...x].every(([key, value]) => y.has(key) && sameValue(value, y.get(key)))
+    )
+  }
   if (!Array.isArray(x) && (!isPlainObject(x) || !isPlainObject(y))) {
     return Equal.equals(x, y)
   }
