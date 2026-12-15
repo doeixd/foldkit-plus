@@ -271,6 +271,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       "passes a key's omission to `readShape`, which merges it with `absenceOf`'s forms",
     ),
   },
+  'toolingFormat.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'converts held Effect Options inside dynamic JSON/witness payloads to T | null during defense-in-depth sanitization',
+    ),
+  },
   'transitionObserve.ts': {
     'Option.isOption': heldValue(
       3,

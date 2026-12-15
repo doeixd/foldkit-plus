@@ -10,24 +10,63 @@ import { Effect, Layer } from 'effect'
 import type * as Artifact from './artifact.js'
 import type { ReadinessTarget } from './languageReadiness.js'
 import { analyzeEntry, cmpId, readinessForEntry, uniqueSorted } from './toolingAnalysis.js'
+import { buildContextReport } from './toolingContext.js'
 import {
   AmbiguousDeclarationError,
   DuplicateDeclarationError,
-  ObligationStatus,
   SemanticIndex,
   UnknownDeclarationError,
   type DeclarationId,
   type DefinitionEntry,
   type DefinitionInfo,
-  type DefinitionObligation,
   type ImpactOptions,
   type ReferencesOptions,
   type SemanticIndexService,
   type ToolingDiagnostic,
 } from './toolingDefinitions.js'
+import {
+  buildObligationsReport,
+  type ObligationsOptions,
+  type ObligationsReport,
+} from './toolingObligations.js'
 import { deriveRelations } from './toolingRelations.js'
 
 export * from './toolingDefinitions.js'
+export {
+  ContractSummary,
+  context,
+  contextById,
+  type ContextEdge,
+  type ContextFact,
+  type ContextReport,
+  type DefinitionContext,
+  type HistorySummary,
+} from './toolingContext.js'
+export {
+  ClaimStatus,
+  countClaimStatuses,
+  formatReadinessTarget,
+  type ClaimObligation,
+  type ClaimStatusCounts,
+  type ObligationClaim,
+  type ObligationsOptions,
+  type ObligationsReport,
+  type VerifyReport,
+} from './toolingObligations.js'
+export {
+  REDACTED_MARKER,
+  formatContext,
+  formatDiff,
+  formatObligations,
+  formatVerify,
+  safeJsonStringify,
+  sanitizeForJson,
+  type FormatOptions,
+  type FormattableDiff,
+  type FormattableDiffReport,
+  type FormattableDirection,
+  type FormattableEntryDirection,
+} from './toolingFormat.js'
 export {
   Certainty,
   DataFlowEdgeKind,
@@ -199,11 +238,77 @@ export const makeIndex = (
         }),
       )
 
+    const diagnosticsFor = (
+      info: DefinitionInfo,
+      target?: ReadinessTarget,
+    ): ReadonlyArray<ToolingDiagnostic> => {
+      const diags: Array<ToolingDiagnostic> = []
+      const { cycles } = walkDeps(info.id)
+      for (const cycle of cycles) {
+        if (cycle[0] !== info.id) continue
+        diags.push({
+          code: 'MK002',
+          severity: 'warning',
+          id: info.id,
+          message: `dependency cycle detected: ${cycle.join(' -> ')}`,
+          origin: info.origin,
+        })
+      }
+      if (!info.portable) {
+        diags.push({
+          code: 'MK003',
+          severity: 'warning',
+          id: info.id,
+          message: `declaration "${info.id}" is outside the portable subset (opaque or non-portable literal)`,
+          origin: info.origin,
+        })
+      }
+      if (info.kind === 'transition-spec' && !relations.implementsContractIds.has(info.id)) {
+        diags.push({
+          code: 'MK005',
+          severity: 'warning',
+          id: info.id,
+          message: `declaration "${info.id}" is an unimplemented transition contract (open obligation)`,
+          origin: info.origin,
+        })
+      }
+      if (target !== undefined) {
+        const raw = rawById.get(info.id)!
+        const ready = readinessForEntry(raw, target)
+        for (const u of ready.unsupportedNodes) {
+          diags.push({
+            code: 'MK004',
+            severity: 'error',
+            id: info.id,
+            message: `${u.path}: ${u.detail}`,
+            origin: info.origin,
+          })
+        }
+      }
+      return diags
+    }
+
+    const contextById = (id: DeclarationId) =>
+      requireInfo(id).pipe(
+        Effect.map(info =>
+          buildContextReport({
+            entry: rawById.get(id)!,
+            info,
+            infos,
+            dependencyEdges: relations.dependencyEdgesById.get(id) ?? [],
+            references: relations.referencesOf(id),
+            diagnostics: diagnosticsFor(info),
+          }),
+        ),
+      )
+
     return {
       list: () => Effect.succeed([...infos.values()].sort((a, b) => cmpId(a.id, b.id))),
       resolveId,
       definition: ref => requireInfo(ref.address),
       definitionById: requireInfo,
+      context: ref => contextById(ref.address),
+      contextById,
       references: (ref, options) => referencesById(ref.address, options),
       referencesById,
       dependencies: ref => dependenciesById(ref.address),
@@ -215,51 +320,10 @@ export const makeIndex = (
         ),
       impactByIds,
       diagnostics: target =>
-        Effect.gen(function* () {
+        Effect.sync(() => {
           const diags: Array<ToolingDiagnostic> = []
           for (const info of infos.values()) {
-            const { cycles } = walkDeps(info.id)
-            for (const cycle of cycles) {
-              if (cycle[0] !== info.id) continue
-              diags.push({
-                code: 'MK002',
-                severity: 'warning',
-                id: info.id,
-                message: `dependency cycle detected: ${cycle.join(' -> ')}`,
-                origin: info.origin,
-              })
-            }
-            if (!info.portable) {
-              diags.push({
-                code: 'MK003',
-                severity: 'warning',
-                id: info.id,
-                message: `declaration "${info.id}" is outside the portable subset (opaque or non-portable literal)`,
-                origin: info.origin,
-              })
-            }
-            if (info.kind === 'transition-spec' && !relations.implementsContractIds.has(info.id)) {
-              diags.push({
-                code: 'MK005',
-                severity: 'warning',
-                id: info.id,
-                message: `declaration "${info.id}" is an unimplemented transition contract (open obligation)`,
-                origin: info.origin,
-              })
-            }
-            if (target !== undefined) {
-              const raw = rawById.get(info.id)!
-              const ready = readinessForEntry(raw, target)
-              for (const u of ready.unsupportedNodes) {
-                diags.push({
-                  code: 'MK004',
-                  severity: 'error',
-                  id: info.id,
-                  message: `${u.path}: ${u.detail}`,
-                  origin: info.origin,
-                })
-              }
-            }
+            diags.push(...diagnosticsFor(info, target))
           }
           return diags
         }),
@@ -270,43 +334,12 @@ export const makeIndex = (
             filterId !== undefined
               ? [yield* requireInfo(filterId)]
               : [...infos.values()].sort((a, b) => cmpId(a.id, b.id))
-          const target = options?.target
-          const out: Array<DefinitionObligation> = []
-          for (const info of selected) {
-            if (info.kind === 'transition-spec' && !relations.implementsContractIds.has(info.id)) {
-              out.push({
-                id: info.id,
-                kind: info.kind,
-                status: ObligationStatus.Unimplemented({
-                  detail: 'transition contract has no writes',
-                }),
-                origin: info.origin,
-              })
-            }
-            if (!info.portable) {
-              out.push({
-                id: info.id,
-                kind: info.kind,
-                status: ObligationStatus.Opaque({
-                  detail: `declaration "${info.id}" is outside the portable subset (opaque or non-portable literal)`,
-                }),
-                origin: info.origin,
-              })
-            }
-            if (target !== undefined) {
-              const raw = rawById.get(info.id)!
-              const ready = readinessForEntry(raw, target)
-              for (const u of ready.unsupportedNodes) {
-                out.push({
-                  id: info.id,
-                  kind: info.kind,
-                  status: ObligationStatus.Unsupported({ path: u.path, detail: u.detail }),
-                  origin: info.origin,
-                })
-              }
-            }
-          }
-          return out
+          return buildObligationsReport({
+            selected,
+            rawById,
+            implementsContractIds: relations.implementsContractIds,
+            options,
+          })
         }),
       explain: (ref, target) => explainById(ref.address, target),
       explainById,
@@ -345,15 +378,11 @@ export const layer = (
 ): Layer.Layer<SemanticIndex, DuplicateDeclarationError | Artifact.EncodeError> =>
   Layer.effect(SemanticIndex, makeIndex(entries))
 
-/** List all open obligations (unimplemented contracts, opaque definitions, and target gaps) for `entries`. */
+/** List unified 7-state obligations across `entries`, optionally filtered or merged with `evidence`. */
 export const obligations = (
   entries: ReadonlyArray<DefinitionEntry>,
-  target?: ReadinessTarget,
+  options?: ObligationsOptions,
 ): Effect.Effect<
-  ReadonlyArray<DefinitionObligation>,
-  DuplicateDeclarationError | Artifact.EncodeError
-> =>
-  makeIndex(entries).pipe(
-    Effect.flatMap(index => index.obligations(target === undefined ? undefined : { target })),
-    Effect.catchTag('UnknownDeclarationError', () => Effect.succeed([])),
-  )
+  ObligationsReport,
+  DuplicateDeclarationError | UnknownDeclarationError | Artifact.EncodeError
+> => makeIndex(entries).pipe(Effect.flatMap(index => index.obligations(options)))

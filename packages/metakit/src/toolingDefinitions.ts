@@ -3,10 +3,10 @@
  * the `Definition` constructors for all indexed kinds, the report shapes, and
  * the `SemanticIndex` service.
  */
-import { Context, Data, type Effect, Option, Schema } from 'effect'
+import { Context, type Effect, Option, Schema } from 'effect'
 import type * as Artifact from './artifact.js'
 import type { DefinitionKind } from './hash.js'
-import type { History } from './historyTypes.js'
+import type { HistoryMode } from './historyTypes.js'
 import type { KeptDefinition } from './keptHash.js'
 import type { AnyRef, Ref } from './kitRef.js'
 import { isRef } from './kitRef.js'
@@ -19,6 +19,8 @@ import { validate } from './operationSchema.js'
 import type { Expr as ExprType } from './path.js'
 import type { PolicyDefinition } from './policyHash.js'
 import type { Relation } from './relation.js'
+import type { ContextReport } from './toolingContext.js'
+import type { ObligationsOptions, ObligationsReport } from './toolingObligations.js'
 import type { Certainty, DependencyEdgeKind, DerivedFact, EdgeKind } from './toolingRelations.js'
 import type * as Transition from './transition.js'
 import type { TransitionContract } from './transitionContract.js'
@@ -48,7 +50,13 @@ export interface SourceOrigin {
 }
 
 /** An authored, recorded, generated, or witness history attached to a definition entry. */
-export type IndexedHistory = History<any>
+export interface IndexedHistory {
+  readonly _tag: 'Authored' | 'Recorded' | 'Generated' | 'Witness'
+  readonly format: string
+  readonly mode: HistoryMode
+  readonly start: unknown
+  readonly entries: ReadonlyArray<unknown>
+}
 
 export interface DefinitionOptions {
   readonly origin?: SourceOrigin
@@ -272,6 +280,8 @@ export interface DefinitionInfo {
   readonly kind: DefinitionKind
   /** Content fingerprint; `Option.none()` only when it holds an `Opaque` node, `FallbackOp`, or non-portable literal. */
   readonly fingerprint: Option.Option<DefinitionFingerprint>
+  /** Contract hash (executable + claims); `Option.none()` when unhashable. */
+  readonly contractHash: Option.Option<Artifact.Hash.Digest>
   readonly portable: boolean
   readonly reads: ReadonlyArray<string>
   readonly writes: ReadonlyArray<string>
@@ -335,23 +345,6 @@ export interface ToolingDiagnostic {
   readonly origin: Option.Option<SourceOrigin>
 }
 
-export type ObligationStatus = Data.TaggedEnum<{
-  /** A specification (`TransitionContract`) that has no writes/implementation yet. */
-  readonly Unimplemented: { readonly detail: string }
-  /** A definition outside the portable subset (`Opaque` node, `FallbackOp`, or non-portable literal). */
-  readonly Opaque: { readonly detail: string }
-  /** A target readiness gap (when checked against a specific `ReadinessTarget`). */
-  readonly Unsupported: { readonly path: string; readonly detail: string }
-}>
-export const ObligationStatus = /* @__PURE__ */ Data.taggedEnum<ObligationStatus>()
-
-export interface DefinitionObligation {
-  readonly id: DeclarationId
-  readonly kind: DefinitionKind
-  readonly status: ObligationStatus
-  readonly origin: Option.Option<SourceOrigin>
-}
-
 export interface ExplainReport {
   readonly id: DeclarationId
   readonly kind: DefinitionKind
@@ -380,6 +373,8 @@ export interface SemanticIndexService {
   readonly definitionById: (
     id: DeclarationId,
   ) => Effect.Effect<DefinitionInfo, UnknownDeclarationError>
+  readonly context: (ref: AnyRef) => Effect.Effect<ContextReport, UnknownDeclarationError>
+  readonly contextById: (id: DeclarationId) => Effect.Effect<ContextReport, UnknownDeclarationError>
   readonly references: (
     ref: AnyRef,
     options?: ReferencesOptions,
@@ -403,11 +398,9 @@ export interface SemanticIndexService {
   readonly diagnostics: (
     target?: ReadinessTarget,
   ) => Effect.Effect<ReadonlyArray<ToolingDiagnostic>>
-  readonly obligations: (options?: {
-    readonly ref?: AnyRef
-    readonly id?: DeclarationId
-    readonly target?: ReadinessTarget
-  }) => Effect.Effect<ReadonlyArray<DefinitionObligation>, UnknownDeclarationError>
+  readonly obligations: (
+    options?: ObligationsOptions,
+  ) => Effect.Effect<ObligationsReport, UnknownDeclarationError>
   readonly explain: (
     ref: AnyRef,
     target: ReadinessTarget,

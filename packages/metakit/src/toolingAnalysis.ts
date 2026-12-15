@@ -2,8 +2,16 @@
 import { Effect, Match, Option } from 'effect'
 import * as Artifact from './artifact.js'
 import { descriptorFingerprint, signatureDigest } from './artifactCalls.js'
-import { armsOf, fnExecutable, machineExecutable } from './definitionHash.js'
-import { Unhashable } from './hash.js'
+import {
+  armsOf,
+  claimsPayload,
+  fnContract,
+  fnExecutable,
+  machineContract,
+  machineExecutable,
+  operationContract,
+} from './definitionHash.js'
+import { domains, Unhashable } from './hash.js'
 import { keptFingerprint, normalizeRowTerm, type KeptDefinition } from './keptHash.js'
 import type { CollectionOp } from './keptMake.js'
 import type { FoldSpec, RowTerm } from './keptMakeFolds.js'
@@ -14,7 +22,7 @@ import {
   type ReadinessTarget,
   type UnsupportedReason,
 } from './languageReadiness.js'
-import { migrationExecutable, migrationParts } from './migrationHash.js'
+import { migrationContract, migrationExecutable, migrationParts } from './migrationHash.js'
 import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath, type Expr as ExprType } from './path.js'
@@ -29,6 +37,8 @@ import type {
 } from './toolingDefinitions.js'
 import { FactKind, type DerivedFact } from './toolingRelations.js'
 import {
+  hashed,
+  transitionContract,
   transitionFingerprint,
   transitionParts,
   type TransitionPart,
@@ -267,7 +277,7 @@ const unlessUnhashable = <A>(
 const writesOf = (transition: TransitionTerms): ReadonlyArray<string> =>
   transition.writes.map(w => formatPath(['state', ...w.target]))
 
-/** A definition's kind, executable hash, and the state paths it writes. */
+/** A definition's kind, executable hash, contract hash, and the state paths it writes. */
 const describeEntry = (
   entry: DefinitionEntry,
 ): {
@@ -276,27 +286,39 @@ const describeEntry = (
     DefinitionFingerprint,
     Artifact.Hash.Unhashable | Artifact.EncodeError
   >
+  readonly contractHash: (
+    fp: DefinitionFingerprint,
+  ) => Effect.Effect<Artifact.Hash.Digest, Artifact.Hash.Unhashable | Artifact.EncodeError>
   readonly writes: ReadonlyArray<string>
 } =>
   Match.valueTags(entry, {
     Expr: ({ expr }) => ({
       kind: 'expr' as const,
       fingerprint: Artifact.fingerprint(expr),
+      contractHash: (fp: DefinitionFingerprint) => Effect.succeed(fp),
       writes: [],
     }),
     Transition: ({ transition }) => ({
       kind: 'transition' as const,
       fingerprint: transitionFingerprint(transition),
+      contractHash: (fp: DefinitionFingerprint) =>
+        Effect.map(
+          transitionContract(transition, fp as Artifact.Hash.Digest<'transition'>),
+          h => h.hash,
+        ),
       writes: writesOf(transition),
     }),
     TransitionContract: ({ contract }) => ({
       kind: 'transition-spec' as const,
       fingerprint: transitionSpecFingerprint(contract),
+      contractHash: (fp: DefinitionFingerprint) => Effect.succeed(fp),
       writes: [],
     }),
     Fn: ({ fn }) => ({
       kind: 'fn' as const,
       fingerprint: Effect.map(fnExecutable(fn), ({ hash }) => hash),
+      contractHash: (fp: DefinitionFingerprint) =>
+        Effect.map(fnContract(fn, fp as Artifact.Hash.Digest<'fn'>), h => h.hash),
       writes: [],
     }),
     Operation: ({ operation }) => ({
@@ -312,16 +334,42 @@ const describeEntry = (
                   detail: `primitive operation "${operation.id}@${operation.version}" has no argument schemas`,
                 }),
               ),
+      contractHash: (fp: DefinitionFingerprint) =>
+        operation.definition !== undefined
+          ? Effect.map(
+              operationContract(
+                { ...operation, definition: operation.definition },
+                fp as Artifact.Hash.Digest<'operation'>,
+              ),
+              h => h.hash,
+            )
+          : Effect.map(
+              hashed(domains.operationContract, {
+                executable: fp,
+                ensures: [],
+                obligations: [],
+                nulls: operation.nulls,
+                claims: claimsPayload(operation.claims),
+              }),
+              h => h.hash,
+            ),
       writes: [],
     }),
     Machine: ({ machine }) => ({
       kind: 'machine' as const,
       fingerprint: Effect.map(machineExecutable(machine), ({ hash }) => hash),
+      contractHash: (fp: DefinitionFingerprint) =>
+        Effect.map(machineContract(machine, fp as Artifact.Hash.Digest<'machine'>), h => h.hash),
       writes: armsOf(machine).flatMap(([, transition]) => writesOf(transition)),
     }),
     Migration: ({ migration }) => ({
       kind: 'migration' as const,
       fingerprint: Effect.map(migrationExecutable(migration), ({ hash }) => hash),
+      contractHash: (fp: DefinitionFingerprint) =>
+        Effect.map(
+          migrationContract(migration, fp as Artifact.Hash.Digest<'migration'>),
+          h => h.hash,
+        ),
       writes: [],
     }),
     Relation: ({ relation }) => {
@@ -336,22 +384,26 @@ const describeEntry = (
                 detail: `legacy relation "${name}" has no endpoint schemas`,
               }),
             ),
+        contractHash: (fp: DefinitionFingerprint) => Effect.succeed(fp),
         writes: [],
       }
     },
     Policy: ({ policy }) => ({
       kind: 'policy' as const,
       fingerprint: policyFingerprint(policy),
+      contractHash: (fp: DefinitionFingerprint) => Effect.succeed(fp),
       writes: [],
     }),
     Kept: ({ kept }) => ({
       kind: 'kept' as const,
       fingerprint: keptFingerprint(kept),
+      contractHash: (fp: DefinitionFingerprint) => Effect.succeed(fp),
       writes: [],
     }),
     Language: ({ language }) => ({
       kind: 'language' as const,
       fingerprint: languageFingerprint(language),
+      contractHash: (fp: DefinitionFingerprint) => Effect.succeed(fp),
       writes: [],
     }),
   })
@@ -363,13 +415,18 @@ export const analyzeEntry = (
 ): Effect.Effect<DefinitionInfo, Artifact.EncodeError> =>
   Effect.gen(function* () {
     const ready = readinessForEntry(entry, { _tag: 'portable' })
-    const { kind, fingerprint, writes } = describeEntry(entry)
+    const { kind, fingerprint, contractHash, writes } = describeEntry(entry)
+    const fp = yield* unlessUnhashable(fingerprint)
+    const ch = Option.isSome(fp)
+      ? yield* unlessUnhashable(contractHash(fp.value))
+      : Option.none<Artifact.Hash.Digest>()
     const readTargets = facts.filter(f => f.relation === FactKind.ReadsPath).map(f => f.target)
     return {
       id: entry.id,
       ref: entry.ref,
       kind,
-      fingerprint: yield* unlessUnhashable(fingerprint),
+      fingerprint: fp,
+      contractHash: ch,
       portable: ready.portable,
       reads: uniqueSorted(readTargets),
       writes: uniqueSorted(writes),

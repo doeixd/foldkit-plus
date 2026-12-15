@@ -62,17 +62,19 @@ describe('Tooling.obligations & MK005 (W12 item 64 phase 5)', () => {
     expect(mk005[0]?.origin).toEqual(Option.some(origin))
 
     const obs = await run(Tooling.obligations(entries))
-    expect(obs).toHaveLength(1)
-    expect(obs[0]?.id).toBe(Defs.withdraw.address)
-    expect(obs[0]?.kind).toBe('transition-spec')
-    expect(obs[0]?.origin).toEqual(Option.some(origin))
-    expect(Tooling.ObligationStatus.$is('Unimplemented')(obs[0]!.status)).toBe(true)
+    expect(obs.claims).toHaveLength(1)
+    expect(obs.counts.Unimplemented).toBe(1)
+    expect(obs.claims[0]?.id).toBe(Defs.withdraw.address)
+    expect(obs.claims[0]?.kind).toBe('transition-spec')
+    expect(obs.claims[0]?.claim).toBe('contract:implements')
+    expect(obs.claims[0]?.origin).toEqual(Option.some(origin))
+    expect(Tooling.ClaimStatus.$is('Unimplemented')(obs.claims[0]!.status)).toBe(true)
 
     const implObs = await run(index.obligations({ ref: Defs.withdrawImpl }))
-    expect(implObs).toEqual([])
+    expect(implObs.claims).toEqual([])
   })
 
-  it('suppresses MK005 and Unimplemented when a Transition declares implements', async () => {
+  it('suppresses MK005 and Unimplemented when a Transition declares implements, emitting Unknown(not-yet-verified)', async () => {
     const Defs = Kit.refs('Account', {
       withdraw: withdrawContract,
       withdrawImpl,
@@ -85,54 +87,78 @@ describe('Tooling.obligations & MK005 (W12 item 64 phase 5)', () => {
     const diags = await run(index.diagnostics())
     expect(diags.filter(d => d.code === 'MK005')).toEqual([])
     const obs = await run(Tooling.obligations(entries))
-    expect(obs.filter(o => Tooling.ObligationStatus.$is('Unimplemented')(o.status))).toEqual([])
+    expect(obs.claims.filter(o => Tooling.ClaimStatus.$is('Unimplemented')(o.status))).toEqual([])
+    expect(obs.counts.Unknown).toBe(1)
+    const unknownClaim = obs.claims.find(
+      o => o.id === Defs.withdraw.address && o.claim === 'contract:implements',
+    )
+    expect(unknownClaim).toBeDefined()
+    expect(Tooling.ClaimStatus.$is('Unknown')(unknownClaim!.status)).toBe(true)
+    if (Tooling.ClaimStatus.$is('Unknown')(unknownClaim!.status)) {
+      expect(unknownClaim!.status.reason).toBe('not-yet-verified')
+    }
   })
 
-  it('reports Opaque and Unsupported obligations alongside Unimplemented', async () => {
-    const opaqueContract = Transition.contract({ state: Account, input: Amount }).requires(
-      ({ state }) => Expr.opaque({ name: 'custom-check', reads: [state.balance] }, () => true),
+  it('reports Trusted (Opaque) and Unsupported obligations alongside Unimplemented', async () => {
+    const opaqueContract = Transition.contract({ state: Account, input: Amount })
+      .requires(({ state }) =>
+        Expr.opaque({ name: 'custom-check', reads: [state.balance] }, () => true),
+      )
+      .ensures(({ next }) =>
+        Expr.opaque({ name: 'custom-post', reads: [next.balance] }, () => true),
+      )
+    const opaqueEnsuresOnly = Transition.contract({ state: Account, input: Amount }).ensures(
+      ({ next }) => Expr.opaque({ name: 'post-only', reads: [next.balance] }, () => true),
     )
     const opaqueExpr = Expr.in({ state: Account }, ({ state }) =>
       Expr.opaque({ name: 'opaque-leaf', reads: [state.balance] }, () => true),
     )
     const Defs = Kit.refs('Account', {
       opaqueContract,
+      opaqueEnsuresOnly,
       opaqueExpr,
     })
 
     const entries = [
       Tooling.Definition.transitionContract(Defs.opaqueContract),
+      Tooling.Definition.transitionContract(Defs.opaqueEnsuresOnly),
       Tooling.Definition.expr(Defs.opaqueExpr),
     ]
 
     const withoutTarget = await run(Tooling.obligations(entries))
     expect(
-      withoutTarget.some(
+      withoutTarget.claims.some(
         o =>
           o.id === Defs.opaqueContract.address &&
-          Tooling.ObligationStatus.$is('Unimplemented')(o.status),
+          Tooling.ClaimStatus.$is('Unimplemented')(o.status),
       ),
     ).toBe(true)
     expect(
-      withoutTarget.some(
+      withoutTarget.claims.some(
+        o => o.id === Defs.opaqueContract.address && Tooling.ClaimStatus.$is('Trusted')(o.status),
+      ),
+    ).toBe(true)
+    expect(
+      withoutTarget.claims.some(
         o =>
-          o.id === Defs.opaqueContract.address && Tooling.ObligationStatus.$is('Opaque')(o.status),
+          o.id === Defs.opaqueEnsuresOnly.address && Tooling.ClaimStatus.$is('Trusted')(o.status),
       ),
     ).toBe(true)
     expect(
-      withoutTarget.some(
-        o => o.id === Defs.opaqueExpr.address && Tooling.ObligationStatus.$is('Opaque')(o.status),
+      withoutTarget.claims.some(
+        o => o.id === Defs.opaqueExpr.address && Tooling.ClaimStatus.$is('Trusted')(o.status),
       ),
     ).toBe(true)
-    expect(withoutTarget.some(o => Tooling.ObligationStatus.$is('Unsupported')(o.status))).toBe(
+    expect(withoutTarget.claims.some(o => Tooling.ClaimStatus.$is('Unsupported')(o.status))).toBe(
       false,
     )
 
-    const withTarget = await run(Tooling.obligations(entries, { _tag: 'sql', dialect: 'postgres' }))
+    const withTarget = await run(
+      Tooling.obligations(entries, { target: { _tag: 'sql', dialect: 'postgres' } }),
+    )
     expect(
-      withTarget.some(
-        o =>
-          o.id === Defs.opaqueExpr.address && Tooling.ObligationStatus.$is('Unsupported')(o.status),
+      withTarget.claims.some(
+        o => o.id === Defs.opaqueExpr.address && Tooling.ClaimStatus.$is('Unsupported')(o.status),
       ),
     ).toBe(true)
   })

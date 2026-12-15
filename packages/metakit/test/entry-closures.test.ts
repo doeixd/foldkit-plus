@@ -108,7 +108,12 @@ const entries = [
   { entry: './temporal', excludes: inMemory },
   {
     entry: './tooling',
-    excludes: [...inMemory, lawChecks, /^(?:vite|@vitejs\/|foldkit|@effect\/ui|monaco-editor)/],
+    excludes: [
+      ...inMemory,
+      lawChecks,
+      /^node:/,
+      /^(?:vite|@vitejs\/|foldkit|@effect\/ui|monaco-editor)/,
+    ],
   },
   { entry: './sql', excludes: [drizzle, solver, storeCheck] },
   { entry: './sql/stored', excludes: [drizzle, solver, storeCheck] },
