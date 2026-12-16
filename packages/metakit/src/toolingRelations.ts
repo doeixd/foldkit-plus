@@ -45,7 +45,7 @@ export {
   type PathSliceRoot,
 }
 
-export interface DerivedRelationGraph {
+interface DerivedRelationGraph {
   readonly factsById: ReadonlyMap<DeclarationId, ReadonlyArray<DerivedFact>>
   readonly dependencyEdgesById: ReadonlyMap<DeclarationId, ReadonlyArray<DependencyEdge>>
   readonly directDepsById: ReadonlyMap<DeclarationId, ReadonlyArray<DeclarationId>>

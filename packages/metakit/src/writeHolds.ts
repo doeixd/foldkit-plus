@@ -611,7 +611,7 @@ export const describeHoldPlan = (plan: HoldPlan): HoldPlanDescriptor =>
   })
 
 /** Direct top-level (or Option-unwrapped) keyed metadata for `Compile` lowering compatibility. */
-export const directKeyedMeta = (
+const directKeyedMeta = (
   plan: HoldPlan,
 ): { readonly field: string; readonly structured: boolean } | undefined => {
   if (HoldPlan.$is('Keyed')(plan)) {
@@ -640,7 +640,7 @@ export const isPlainOptionPlan = (plan: HoldPlan): boolean =>
   HoldPlan.$is('Option')(plan) && Option.isNone(plan.inner) && plan.onlyIfOption !== true
 
 /** Build the `FieldHoldMeta` for `plan`, sharing one `applyHoldPlan` executor and canonical descriptor. */
-export const makeFieldHoldMeta = (plan: HoldPlan): FieldHoldMeta => {
+const makeFieldHoldMeta = (plan: HoldPlan): FieldHoldMeta => {
   const keyed = directKeyedMeta(plan)
   return {
     hold: value => applyHoldPlan(value, plan, undefined, undefined, true, false),

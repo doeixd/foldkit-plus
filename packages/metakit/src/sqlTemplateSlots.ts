@@ -43,7 +43,7 @@ export interface SqlTemplate<D extends SqlDialect = SqlDialect> {
   readonly slots: ReadonlyArray<SqlParamSlot>
 }
 
-export type DynamicSlot = Exclude<SqlParamSlot, { readonly _tag: 'Literal' }>
+type DynamicSlot = Exclude<SqlParamSlot, { readonly _tag: 'Literal' }>
 
 const SqlScalarKindSchema = Schema.Literals(['int', 'float', 'text', 'boolean'])
 const SqlSlotKindSchema = Schema.Literals([
@@ -78,7 +78,7 @@ export const SqlTemplateSchema = Schema.Struct({
 
 const SLOT_BRAND = Symbol('@doeixd/metakit/sql/slot')
 
-export interface SlotValue {
+interface SlotValue {
   readonly [SLOT_BRAND]: true
   readonly slot: DynamicSlot
 }

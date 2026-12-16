@@ -203,7 +203,7 @@ export const frontFor = (
  * A transition for one input: what each written column becomes, the guard,
  * and the SQL true where the step refuses (empty where it cannot).
  */
-export interface LoweredUpdate {
+interface LoweredUpdate {
   readonly sets: ReadonlyArray<
     readonly [target: ReadonlyArray<string>, value: Sql, source: Node.Node]
   >

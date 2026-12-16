@@ -25,7 +25,7 @@ export interface DisjointOptions {
 }
 
 /** Apartness result paired with its `Receipt`. */
-export interface ApartResult {
+interface ApartResult {
   readonly verdict: Verdict.Verdict<never>
   readonly receipt: Receipt
 }
@@ -441,7 +441,7 @@ export const disjoint = <W extends Root, R extends Root>(
   options?: DisjointOptions,
 ): boolean => Verdict.isTrue(apartFor('Graph.disjoint', writes, reads, options).verdict)
 
-export interface RegionGuardResult {
+interface RegionGuardResult {
   readonly when: Node.Node
   readonly receipt: Receipt
   readonly list: ReadonlyArray<string>

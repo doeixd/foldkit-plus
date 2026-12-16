@@ -124,7 +124,7 @@ const stripNullish = (ast: SchemaAST.AST): SchemaAST.AST => {
 }
 
 /** How `ast` holds an `Option`, and what remains once every `Option`, `Null` and `Undefined` layer is stripped. */
-export interface OptionShape {
+interface OptionShape {
   /** Unwrapped inner AST with `Option`, `Null`, and `Undefined` stripped. */
   readonly inner: SchemaAST.AST
   readonly isOption: boolean

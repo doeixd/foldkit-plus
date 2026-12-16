@@ -38,7 +38,7 @@ const certaintyRank = (c: Certainty): number =>
   Certainty.$match(c, { Exact: () => 2, May: () => 1, Unknown: () => 0 })
 
 /** Prefer the stronger certainty when deduplicating the same edge/fact. */
-export const strongerCertainty = (a: Certainty, b: Certainty): Certainty =>
+const strongerCertainty = (a: Certainty, b: Certainty): Certainty =>
   certaintyRank(a) >= certaintyRank(b) ? a : b
 
 /** Closed set of derived per-definition fact kinds. */

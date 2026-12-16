@@ -71,7 +71,7 @@ export type ObservedPlan =
       readonly members: ReadonlyArray<ObservedPlan>
     }
 
-export interface TableCodec {
+interface TableCodec {
   readonly encodeKey: (raw: unknown) => unknown
   readonly rowKeyOf: (row: unknown) => unknown
   readonly make: (parts: Parts) => KeyedTable

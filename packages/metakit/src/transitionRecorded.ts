@@ -62,12 +62,10 @@ const transitionProto = /*#__PURE__*/ (() => ({
 }))()
 
 /** `TransitionParts` with the records a step reads: `accepts`, and each write's `variant`. */
-export interface RecordedParts<
-  State,
-  Input,
-  Supplied = NoSupplied,
-  InputServices = unknown,
-> extends Omit<TransitionParts<State, Input, Supplied, InputServices>, 'writes'> {
+interface RecordedParts<State, Input, Supplied = NoSupplied, InputServices = unknown> extends Omit<
+  TransitionParts<State, Input, Supplied, InputServices>,
+  'writes'
+> {
   readonly accepts: Accepts
   readonly keeps: Keeps
   readonly writes: ReadonlyArray<TransitionWrite<State, Input, unknown, Supplied>>

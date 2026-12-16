@@ -84,14 +84,14 @@ export interface SqlOptions<D extends SqlDialect = SqlDialect> extends ClaimOpti
 }
 
 /** An expression to lower: its term, the options, and whether it is a `WHERE` (`truth`) or a value. */
-export interface ExprRequest {
+interface ExprRequest {
   readonly node: Node.Node
   readonly options: SqlOptions | undefined
   readonly observe: 'truth' | 'value'
 }
 
 /** A transition's step for one input, as a guarded `UPDATE` of `table`. */
-export interface StepRequest {
+interface StepRequest {
   readonly table: string
   // any: a transition is invariant in its types, and lowering reads its parts whatever they are
   readonly transition: Transition<any, any, any>
@@ -109,7 +109,7 @@ export interface StepRequest {
 }
 
 /** A Schema's rules, as a `CHECK`. */
-export interface CheckRequest {
+interface CheckRequest {
   readonly schema: Schema.Top
   readonly dialect: SqlDialect
   readonly column: ColumnName
@@ -130,7 +130,7 @@ const withNode = (request: Rewritten, node: Node.Node): Rewritten =>
  * throws where the front keys it.
  */
 const specializeExprPass = Pass.rewrite<ExprRequest>({
-  id: 'metakit.specialize',
+  id: 'metakit.sql.specialize',
   version: 1,
   rewrite: (request: Rewritten) => {
     const env = request.options?.env
@@ -280,7 +280,7 @@ const lowerStepTemplatePass = Pass.sync<StepTemplateRequest, SqlTemplate, LowerU
 })
 
 /** The ending that emits SQL text (a `SqlTemplate` or rendered SQL string). */
-export const renderSqlTextPass = Pass.sync<SqlTemplate, SqlTemplate>({
+const renderSqlTextPass = Pass.sync<SqlTemplate, SqlTemplate>({
   id: 'metakit.sql.text',
   version: 1,
   kind: 'emit',
@@ -341,8 +341,6 @@ export const sqlPipelines = (front: Front.Front): ReturnType<typeof pipelinesFor
   return pipelines
 }
 
-export const sqlExprPipeline = sqlPipelines(Front.standard).expr
-export const sqlStepPipeline = sqlPipelines(Front.standard).step
 export const sqlCheckPipeline = Pipeline.start(lowerCheckPass)
 
 /**

@@ -115,7 +115,7 @@ export const Reason = /* @__PURE__ */ Data.taggedEnum<Reason>()
  * `receipt` names the Schemas and facts the evidence assumed, in the shape a
  * fact source's receipt has: a plan holds only for a state they accept.
  */
-export type PlanOf<A> =
+type PlanOf<A> =
   | {
       /** The value is the same after the step: keep it. */
       readonly _tag: 'Keep'

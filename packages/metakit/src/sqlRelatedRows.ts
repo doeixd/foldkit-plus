@@ -125,7 +125,7 @@ export const relatedRows = (
   })
 }
 
-export type RelatedRows = Result.Result.Success<ReturnType<typeof relatedRows>>
+type RelatedRows = Result.Result.Success<ReturnType<typeof relatedRows>>
 
 export const numericFold = (fold: Node.RowsFold): boolean =>
   fold === 'sum' || fold === 'min' || fold === 'max'

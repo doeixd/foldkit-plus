@@ -19,7 +19,7 @@ import {
 } from './mutantKinds.js'
 
 /** Default maximum number of mutants generated across all arms of a machine. */
-export const DEFAULT_MACHINE_MAX_MUTANTS = 512
+const DEFAULT_MACHINE_MAX_MUTANTS = 512
 
 /** Clone `originalArm` with the mutated transition's own fields, preserving all arm metadata descriptors before freezing. */
 const cloneArm = (originalArm: object, mutatedTransition: object): object => {

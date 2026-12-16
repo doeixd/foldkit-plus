@@ -167,7 +167,7 @@ export const narrowFacts = (
 ): ReadonlyArray<FactSource> =>
   sources.map(source => (source.narrow === undefined ? source : source.narrow(cond, truth)))
 
-export const isBooleanCall = (op: Node.AnyOp, built: Node.Node): boolean =>
+const isBooleanCall = (op: Node.AnyOp, built: Node.Node): boolean =>
   op.returns === 'boolean' ||
   (op.returns === 'operand' && Option.exists(kindOf(built), kind => kind === 'boolean'))
 

@@ -8,7 +8,7 @@
 import type { Direction } from '../properties.js'
 
 /** What partial evaluation reads of `any` and `every`: the answer that decides each. */
-export interface FoldLaws {
+interface FoldLaws {
   /** One element whose test gives `value` decides the answer, `result`, whatever the others give. */
   readonly absorbing?: { readonly value: boolean; readonly result: unknown }
   /** More elements never give a smaller answer (`up`), or never a larger one (`down`), where neither is refused. */

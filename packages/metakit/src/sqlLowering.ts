@@ -133,7 +133,7 @@ export const lowerNode = (
 type LoweringOptions = Omit<Parameters<typeof lowerNode>[1], 'observe'>
 
 /** Lower a boolean predicate whose domain has already been checked. */
-export const lowerCheckedPredicate = (
+const lowerCheckedPredicate = (
   checked: CheckedNode<'boolean'>,
   options: LoweringOptions,
 ): Lowered => lowerNode(checked.node, { ...options, observe: 'truth' })

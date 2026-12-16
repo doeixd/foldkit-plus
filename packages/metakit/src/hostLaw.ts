@@ -32,20 +32,20 @@ export const ReferenceHost = Context.Reference<Host<InProcessProgram>>('metakit/
 })
 
 /** One call whose target answer disagreed with the reference evaluator. */
-export interface HostedDivergence {
+interface HostedDivergence {
   readonly id: string
   readonly expected: Answer
   readonly actual: Answer
 }
 
 /** Per-call protocol ID mismatch reported when a `Loaded` response violates call-ID bijection. */
-export type ProtocolIdIssue =
+type ProtocolIdIssue =
   | { readonly _tag: 'MissingId'; readonly id: string }
   | { readonly _tag: 'DuplicateId'; readonly id: string }
   | { readonly _tag: 'UnknownId'; readonly id: string }
 
 /** Result when the target host loaded the program and returned per-call answers. */
-export interface LoadedReport {
+interface LoadedReport {
   readonly _tag: 'Loaded'
   readonly hostId: string
   readonly identity: string
@@ -58,7 +58,7 @@ export interface LoadedReport {
 }
 
 /** Result when the target host rejected the whole batch as `Unloadable`. */
-export interface UnloadableReport {
+interface UnloadableReport {
   readonly _tag: 'Unloadable'
   readonly hostId: string
   readonly identity: string

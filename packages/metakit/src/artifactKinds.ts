@@ -76,7 +76,7 @@ export const arrayElementAst = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST
   return rest !== undefined ? Option.some(rest) : Option.none()
 }
 
-export type InferredKind =
+type InferredKind =
   | 'number'
   | 'boolean'
   | 'text'

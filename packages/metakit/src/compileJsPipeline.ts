@@ -27,7 +27,7 @@ type AnyTransition = Transition<any, any, any, any>
 type AnyMachine = Machine<unknown, Readonly<Record<string, unknown>>>
 
 /** Request accepted by `jsTarget.capabilities.lowerMachine`. */
-export interface LowerMachineRequest {
+interface LowerMachineRequest {
   readonly definition: AnyMachine
   readonly clientOnly?: boolean | undefined
 }
@@ -62,14 +62,14 @@ const lower = <Def>(
 }
 
 export const annotateTransitionPass = annotate<AnyTransition>('metakit.annotate.transition')
-export const annotateMachinePass = annotate<AnyMachine>('metakit.annotate.machine')
+const annotateMachinePass = annotate<AnyMachine>('metakit.annotate.machine')
 export const annotateExprPass = annotate<Node>('metakit.annotate.expr')
 
 const annotateMachineRequestPass = Pass.sync<
   LowerMachineRequest,
   { readonly annotated: Pass.Annotated<AnyMachine>; readonly clientOnly: boolean }
 >({
-  id: 'metakit.annotate.machine',
+  id: 'metakit.annotate.machineRequest',
   version: 1,
   kind: 'annotate',
   run: request =>
@@ -89,13 +89,13 @@ export const lowerMachinePass = lower<AnyMachine>(
   (annotated, pass) => lowerMachine(annotated, pass),
   [heldOfMachine.meta],
 )
-export const lowerMachineClientPass = lower<AnyMachine>(
+const lowerMachineClientPass = lower<AnyMachine>(
   'metakit.js.lowerMachineClient',
   (annotated, pass) => lowerMachine(annotated, pass, { clientOnly: true }),
   [heldOfMachine.meta],
 )
 const lowerMachineRequestPass = (() => {
-  const meta: PassMeta = { id: 'metakit.js.lowerMachine', version: 1 }
+  const meta: PassMeta = { id: 'metakit.js.lowerMachineRequest', version: 1 }
   return Pass.sync<
     { readonly annotated: Pass.Annotated<AnyMachine>; readonly clientOnly: boolean },
     Module,

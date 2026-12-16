@@ -61,7 +61,7 @@ export interface ArmInputSummary<Tag extends string = string> {
 }
 
 /** Drawn `(input, supplied)` pair for one arm. */
-export interface ArmCandidate {
+interface ArmCandidate {
   readonly input: unknown
   readonly supplied: Readonly<Record<string, unknown>>
 }
@@ -183,7 +183,7 @@ export const summarizeSchema = (
   return walk(SchemaAST.toType(schema.ast), 0)
 }
 
-export interface DrawnValues {
+interface DrawnValues {
   readonly values: ReadonlyArray<unknown>
   readonly exhaustive: boolean
   readonly arbitraryError: Option.Option<string>

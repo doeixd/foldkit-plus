@@ -32,7 +32,7 @@ import {
   type ResolvedBounds,
 } from './temporalExploreTypes.js'
 
-export interface BfsNode<M extends History.AnyMachine> {
+interface BfsNode<M extends History.AnyMachine> {
   readonly parentIndex: number
   readonly command: Option.Option<History.SentCommand<M>>
   readonly state: History.StateOf<M>

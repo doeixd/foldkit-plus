@@ -65,14 +65,14 @@ type AnyTransition = Transition<any, any, any, any>
 type JsOpRowMap = Readonly<Record<Node.CoreOpId, Node.Op>>
 
 /** Optional Schemas for full `Input`, `Supplied`, and `Written` checks on transition bundles. */
-export interface JsHostSchemas {
+interface JsHostSchemas {
   readonly state: Schema.Codec<unknown, unknown, unknown, unknown>
   readonly input: Schema.Codec<unknown, unknown, unknown, unknown>
   readonly supplied: Schema.Codec<unknown, unknown, unknown, unknown>
 }
 
 /** Configuration for `jsHost`. */
-export interface JsHostOptions {
+interface JsHostOptions {
   readonly id?: string | undefined
   readonly profile?: ReadinessProfile | undefined
   readonly limits?: Partial<ArtifactLimits> | undefined
@@ -84,7 +84,7 @@ export interface JsHostOptions {
 }
 
 /** Static capability report derived from the host's sealed operator table and profile. */
-export interface JsHostSupportReport {
+interface JsHostSupportReport {
   readonly hostId: string
   readonly profile: ReadinessProfile
   readonly matrix: SupportMatrix<Node.CoreOpId>
@@ -95,7 +95,7 @@ export interface JsHostSupportReport {
 }
 
 /** In-process JS bundle host implementing `Host<PortableBundle>` plus wire and support inspection. */
-export interface JsHost extends Host<PortableBundle> {
+interface JsHost extends Host<PortableBundle> {
   readonly profile: ReadinessProfile
   readonly supportReport: JsHostSupportReport
   readonly runWireBatch: (raw: unknown) => Effect.Effect<BatchResponse, HostTransportError>

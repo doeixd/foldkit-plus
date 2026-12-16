@@ -17,10 +17,9 @@ export class CliUsageError extends Schema.TaggedError<CliUsageError>()('CliUsage
 export type TargetName = 'portable' | 'js' | 'sqlite' | 'postgres' | 'z3'
 
 /** Output formats accepted by `--format`. */
-export type CliFormat = 'text' | 'json'
 
 /** Default entry module path when `--entry` is omitted. */
-export const DEFAULT_ENTRY = './metakit.definitions.ts'
+const DEFAULT_ENTRY = './metakit.definitions.ts'
 
 /** Default per-proof timeout in milliseconds. */
 export const DEFAULT_TIMEOUT_MS = 10_000

@@ -21,7 +21,7 @@ import {
 import type { SelectorShape } from './keySelection.js'
 
 /** What a structured key reads and writes in a step. */
-export interface KeyRow {
+interface KeyRow {
   readonly read: (row: unknown) => unknown
   readonly rowKey: (row: unknown) => unknown
   readonly unchanged: (before: unknown, after: unknown) => boolean

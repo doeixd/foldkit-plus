@@ -48,7 +48,7 @@ export interface NumberShape {
 }
 
 /** What a length counts: a list's positions, a text's UTF-16 units, or its code points. */
-export type LengthUnit = 'positions' | 'utf16' | 'codePoints'
+type LengthUnit = 'positions' | 'utf16' | 'codePoints'
 
 /** The least and greatest length in one unit; `max` is `Infinity` where nothing bounds it. */
 export interface Length {

@@ -20,7 +20,7 @@ const MAX_BIGINT_DIGITS = 1_024
 const WIRE_OPTION_TAG = Schema.Literals(['None', 'Some'])
 const decodeOptionTag = Schema.decodeUnknownOption(WIRE_OPTION_TAG)
 
-export const WIRE_SENTINEL_PREFIX = 'metakit/'
+const WIRE_SENTINEL_PREFIX = 'metakit/'
 export const WIRE_UNDEFINED_ID = 'metakit/Undefined'
 export const WIRE_NON_FINITE_ID = 'metakit/NonFinite'
 export const WIRE_ABSENT_ID = 'metakit/Absent'

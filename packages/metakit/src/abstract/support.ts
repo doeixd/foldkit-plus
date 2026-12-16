@@ -310,10 +310,7 @@ const memberListScalarKind = (member: SchemaAST.AST): Option.Option<ScalarSetKin
 }
 
 /** Proven homogeneous scalar-set element kind of a list node (`number`, `string`, or `empty`). */
-export const scalarListKind = (
-  state: AbstractState,
-  node: Node.Node,
-): Option.Option<ScalarSetKind> =>
+const scalarListKind = (state: AbstractState, node: Node.Node): Option.Option<ScalarSetKind> =>
   Node.$match(node, {
     Lit: ({ value }) => {
       if (!Array.isArray(value)) return Option.none()
@@ -370,7 +367,7 @@ export const scalarListKind = (
   })
 
 /** Proven scalar set-element kind of a single value (`number` or `string`, finite / NUL-free). */
-export const scalarValueKind = (
+const scalarValueKind = (
   state: AbstractState,
   node: Node.Node,
 ): Option.Option<'number' | 'string'> =>

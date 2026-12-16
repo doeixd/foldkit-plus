@@ -104,7 +104,7 @@ export const relatedSlotKey = (
 }
 
 /** Solver slot key matching a `WholeSlotFact`. */
-export const wholeSlotKeyOf = (fact: WholeSlotFact<any>): string => {
+const wholeSlotKeyOf = (fact: WholeSlotFact<any>): string => {
   const { name } = fact.relation
   return isTypedRelation(fact.relation)
     ? relatedSlotKey(fact.of.node, name, fact.relation)

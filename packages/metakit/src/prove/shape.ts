@@ -70,7 +70,7 @@ export interface BoundedList {
   readonly positionFlags: ReadonlyArray<readonly [index: number, flag: string]>
 }
 
-export interface ListElement {
+interface ListElement {
   readonly list: string
   readonly index: number
 }
@@ -118,7 +118,7 @@ const oneRow = (segments: ReadonlyArray<string>): Option.Option<BoundedList> =>
 export type NullWrite = 'fits' | 'whereAbsent' | 'refused'
 
 /** A path that may read as null, and what a witness writes there: null, undefined, omitted, or Option.none(). */
-export interface Absence {
+interface Absence {
   readonly segments: ReadonlyArray<string>
   readonly as: 'null' | 'undefined' | 'omitted' | 'none'
   readonly always: boolean
@@ -129,7 +129,7 @@ export interface Absence {
  * exactly where the union holds a value and its `tag` (a path's name) is
  * none of `tags`, the members that declare it.
  */
-export interface VariantField {
+interface VariantField {
   readonly flag: string
   readonly tag: string
   readonly tags: ReadonlyArray<string>

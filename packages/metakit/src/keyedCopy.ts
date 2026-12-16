@@ -17,7 +17,7 @@ import { Segment } from './storedPath.js'
 import { positionAst } from './wholeCheckPath.js'
 
 /** What the copy reads of the list module, handed over where the module registers it (it imports this one). */
-export interface ListModule {
+interface ListModule {
   readonly isKeyed: (value: unknown) => value is Keyed<unknown>
   readonly keyedFromRows: (
     keyField: string,

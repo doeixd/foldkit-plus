@@ -269,7 +269,7 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
   return result as never
 }
 
-export interface ResolvedSource {
+interface ResolvedSource {
   /** The source's text in a message. */
   readonly label: string
   readonly source: ForOriginSource

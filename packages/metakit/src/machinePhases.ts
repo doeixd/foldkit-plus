@@ -12,6 +12,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
+import { carried } from './machinePhaseCarry.js'
 import { discriminantOf } from './unionDiscriminant.js'
 import type {
   From,
@@ -279,7 +280,10 @@ export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
           : firstMatch(conditions, true, Node.Lit({ value: conditions.length < outcomes.length })),
       )
     }
-    const perOutcome = outcomes.map(outcome => {
+    const stays = (outcome: Outcome<State>): boolean =>
+      leaving.every(ref => ref === outcome.to) && Option.isNone(outcome.with)
+    const someEnters = outcomes.some(outcome => !stays(outcome))
+    const perOutcome = outcomes.map((outcome, index) => {
       for (const write of outcome.writes) {
         if (Path.meets(write.target, path)) {
           throw new Error(
@@ -299,17 +303,20 @@ export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
               Option.getOrElse(outcome.with, () => ({})),
             ),
         })
-      const entering: ReadonlyArray<{
-        readonly target: ReadonlyArray<string>
-        readonly value: Node.Node
-      }> =
-        leaving.every(ref => ref === outcome.to) && Option.isNone(outcome.with)
-          ? []
-          : [{ target: field, value: entered() }]
-      return [
-        ...entering,
-        ...outcome.writes.map(write => ({ target: write.target, value: write.value.node })),
-      ]
+      const own = outcome.writes.map(write => ({ target: write.target, value: write.value.node }))
+      if (!stays(outcome)) return [{ target: field, value: entered() }, ...own]
+      const inside = own.filter(write => Path.isPrefix(field, write.target))
+      if (!someEnters || inside.length === 0) return own
+      // Another alternative writes the field whole (`machinePhaseCarry.ts`).
+      const kept = Option.match(variantOf.get(outcome.to)!, {
+        onNone: () => inside,
+        onSome: variant => {
+          const read = Path.reroot(at(env.state, field), Option.some(variant))
+          const staying = { phase: outcome.to.name, index, where }
+          return [{ target: field, value: carried(read, field, variant, inside, staying) }]
+        },
+      })
+      return [...kept, ...own.filter(write => !Path.isPrefix(field, write.target))]
     })
     const targets = new Map<string, ReadonlyArray<string>>()
     for (const writes of perOutcome) {

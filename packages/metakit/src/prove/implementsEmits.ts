@@ -183,7 +183,7 @@ const buildStepGiven = (
   ]
 }
 
-export interface EmitCheckContext<State, Input, Supplied> {
+interface EmitCheckContext<State, Input, Supplied> {
   readonly stateAst: SchemaAST.AST
   readonly contractSlices: ReadonlyArray<Slice>
   readonly reqFronted: Node.Node

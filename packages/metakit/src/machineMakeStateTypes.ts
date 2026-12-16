@@ -258,7 +258,7 @@ type StateChoiceWith<
         : { readonly with: Given<Shape, Input, N> }
 
 /** One conditional alternative of `Machine.states` `choose`. */
-export type StateAlternative<
+type StateAlternative<
   Shape extends StateShape,
   Input,
   L extends keyof Shape & string,
@@ -271,7 +271,7 @@ export type StateAlternative<
   : never
 
 /** The fallback alternative of `Machine.states` `choose`. */
-export type StateOtherwise<
+type StateOtherwise<
   Shape extends StateShape,
   Input,
   L extends keyof Shape & string,
@@ -284,7 +284,7 @@ export type StateOtherwise<
   : never
 
 /** Alternatives passed to `Machine.states` `choose`: conditions in order, and at most one `otherwise`, last. */
-export type StateAlternatives<Shape extends StateShape, Input, L extends keyof Shape & string> =
+type StateAlternatives<Shape extends StateShape, Input, L extends keyof Shape & string> =
   | readonly [...ReadonlyArray<StateAlternative<Shape, Input, L>>, StateOtherwise<Shape, Input, L>]
   | ReadonlyArray<StateAlternative<Shape, Input, L>>
 

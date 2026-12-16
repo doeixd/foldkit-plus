@@ -112,7 +112,7 @@ const wholeNumber = (ast: Option.Option<SchemaAST.AST>): boolean =>
   )
 
 /** What the rule needs to know of the step beyond its writes. */
-export interface Shown {
+interface Shown {
   /** The conjuncts of the step's guard, each true on every admitted step. */
   readonly conjuncts: ReadonlyArray<Node.Node>
   /** The facts, told the guard holds. */
@@ -123,7 +123,7 @@ export interface Shown {
   readonly schemas: Receipt
 }
 
-export interface KeptByKeys {
+interface KeptByKeys {
   readonly list: ReadonlyArray<string>
   readonly keys: ReadonlyArray<Node.Node>
   readonly before: LinearForm

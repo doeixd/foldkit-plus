@@ -34,7 +34,7 @@ import type { PortableCheck } from './valueCheck.js'
  * asked, so a step that reads only the rows it changed reads no other), and
  * its reader where it is vouched for.
  */
-export interface TableRead {
+interface TableRead {
   readonly keyField: unknown
   readonly rows: () => ReadonlyArray<unknown>
   readonly vouched?: { readonly table: KeyedTable; readonly reader: TableReader }

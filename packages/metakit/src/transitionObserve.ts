@@ -44,7 +44,7 @@ export { ObservedKey, observedPlanOf, ObservedWrite }
 export type { ObservedPlan }
 
 /** Options for `Machine.applyObserved`. */
-export interface ApplyObservedOptions {
+interface ApplyObservedOptions {
   /** Hold plan (shared with `@doeixd/metakit/lowered/observed`) for rebuilding `Set`, `Keyed`, and `Option` values where the prior state lacks them. */
   readonly plan?: ObservedPlan | undefined
   /** State Schema whose `ObservedPlan` is derived once and cached per AST. */

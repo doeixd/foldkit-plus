@@ -32,13 +32,13 @@ import { coalesceOp, isNullOp } from './ops/optOps.js'
 type GuardPlan = ReturnType<typeof guardPlan>
 
 /** The per-parameter, per-obligation and return plans a `Fn` builds once. */
-export interface CallPlans {
+interface CallPlans {
   readonly paramPlans: ReadonlyArray<ParamPlan>
   readonly obligationPlans: ReadonlyArray<Option.Option<GuardPlan>>
   readonly returnPlan: Option.Option<GuardPlan>
 }
 
-export interface ParamPlan {
+interface ParamPlan {
   readonly name: string
   readonly decode: (input: unknown) => unknown
   readonly decodeOmitted: (() => Readonly<Record<string, unknown>>) | undefined

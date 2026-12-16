@@ -57,7 +57,7 @@ export interface Literals {
 }
 
 /** A number obeying every rule. */
-export interface NumberCheck {
+interface NumberCheck {
   readonly _tag: 'Number'
   readonly rules: ReadonlyArray<Rule>
 }
@@ -73,7 +73,7 @@ export interface TextCheck {
  * admitted by its check; a key no field names is ignored. With no field, any
  * value but null and undefined, as `Schema.Struct({})` takes.
  */
-export interface StructOf<Test> {
+interface StructOf<Test> {
   readonly _tag: 'Struct'
   readonly fields: ReadonlyArray<FieldOf<Test>>
 }
@@ -84,7 +84,7 @@ export interface StructOf<Test> {
  * whose rows hold distinct keys. With `selected` too, the key is a `Key.by` selection, which `keyed`
  * names by its shape and only the declaration's codec reads.
  */
-export interface ListOf<Test> {
+interface ListOf<Test> {
   readonly _tag: 'List'
   readonly keyed?: string
   readonly selected?: true
@@ -94,13 +94,13 @@ export interface ListOf<Test> {
 }
 
 /** A value some member admits. */
-export interface UnionOf<Test> {
+interface UnionOf<Test> {
   readonly _tag: 'Union'
   readonly members: ReadonlyArray<CheckOf<Test>>
 }
 
 /** An Effect `Option`: none, or some of a value `value` admits. */
-export interface OptionOf<Test> {
+interface OptionOf<Test> {
   readonly _tag: 'Option'
   readonly value: CheckOf<Test>
 }

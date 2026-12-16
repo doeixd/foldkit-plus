@@ -302,7 +302,6 @@ const decodeWireValue = (
 export const decodeWire = (value: unknown): unknown => decodeWireValue(value, false)
 
 /** Revive Effect `Option.toJSON()` objects and lossless wire sentinels (`undefined`, `NaN`, `Infinity`, `-0`). */
-export const reviveOptions = (value: unknown): unknown => decodeWireValue(value, true)
 
 const optionShapeKey = (value: unknown, depth = 0): string | undefined => {
   if (depth > 8 || value === null || typeof value !== 'object') return undefined

@@ -261,7 +261,7 @@ const projectWithRecGet = (expr: Node.Node, rest: ReadonlyArray<string>): Node.N
 }
 
 /** Project nested field segments `rest` off a substituted `Node`. */
-export const projectNode = (expr: Node.Node, rest: ReadonlyArray<string>): Node.Node => {
+const projectNode = (expr: Node.Node, rest: ReadonlyArray<string>): Node.Node => {
   if (rest.length === 0) return expr
   const rec = Rec.recordFields(expr)
   if (Option.isSome(rec)) {

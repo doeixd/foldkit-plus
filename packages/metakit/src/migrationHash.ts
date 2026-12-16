@@ -139,7 +139,7 @@ const hashDisposition = (disp: CompiledArmMigration): Effect.Effect<Hashable, Fa
   })
 
 /** The executable payload and hash of a `MachineMigration` (`metakit/machine-migration@1`). */
-export const machineMigrationExecutable = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
+const machineMigrationExecutable = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
   mm: MachineMigration<M1, M2, Supplied>,
 ): Effect.Effect<Hashed<'machine-migration'>, Failure> =>
   Effect.gen(function* () {

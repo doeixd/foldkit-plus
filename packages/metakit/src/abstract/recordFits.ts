@@ -22,7 +22,7 @@ export const holdCompatible = (hold: FieldHoldMeta, targetAst: SchemaAST.AST): b
   )
 
 /** One field entry of a `rec.make` call, keeping its runtime encoding flags and hold metadata. */
-export interface RecordFieldSpec {
+interface RecordFieldSpec {
   readonly name: string
   readonly option: boolean
   readonly omitNull: boolean

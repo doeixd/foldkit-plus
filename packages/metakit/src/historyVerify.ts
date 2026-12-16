@@ -58,7 +58,7 @@ import {
 } from './historyWitness.js'
 
 /** Result of internal `verifySegment` with final state, taint, and exact budget usage. */
-export interface SegmentVerification<M extends AnyMachine> {
+interface SegmentVerification<M extends AnyMachine> {
   readonly verification: Verification<M>
   readonly finalState: StateOf<M>
   readonly finalTaint: ReadonlySet<string>

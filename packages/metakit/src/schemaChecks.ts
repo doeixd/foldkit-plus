@@ -43,7 +43,7 @@ export type CheckMeaning = Data.TaggedEnum<{
 export const CheckMeaning = /* @__PURE__ */ Data.taggedEnum<CheckMeaning>()
 
 /** Handler for one registered check representation ID. */
-export type CheckHandler = (
+type CheckHandler = (
   id: string,
   payload: Readonly<Record<string, unknown>>,
   subject: Node.Node,

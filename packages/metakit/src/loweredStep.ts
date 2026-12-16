@@ -218,7 +218,7 @@ export type MessageWhy = Extract<
 >
 
 /** The arm a machine message names, its input and the host's supplied values, each read once; or why the step is refused. */
-export type Dispatched<A> =
+type Dispatched<A> =
   | { readonly ok: true; readonly arm: A; readonly input: unknown; readonly supplied: unknown }
   | { readonly ok: false; readonly why: MessageWhy }
 

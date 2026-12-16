@@ -22,7 +22,7 @@ import { CliCommand, cliUsageText, parseArgv, type TargetName } from './toolingC
 import { diffDirection, verify } from './toolingVerify.js'
 
 /** I/O hooks for in-process CLI invocation and testing. */
-export interface CliIo {
+interface CliIo {
   readonly cwd?: string
   readonly stdout?: (text: string) => void
   readonly stderr?: (text: string) => void

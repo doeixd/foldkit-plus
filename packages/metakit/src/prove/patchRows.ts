@@ -40,7 +40,7 @@ const fromRow = (node: Node.Node, binder: Node.Binder): Node.Node =>
   )
 
 /** A field a patch sets, as the goal of its value is asked (`FieldFits`). */
-export interface PatchedField {
+interface PatchedField {
   /** The field in a shape of the row read under `ROW`. */
   readonly info: PathInfo
   /** The field's Schema as the row declares it. */

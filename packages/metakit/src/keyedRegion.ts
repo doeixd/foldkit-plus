@@ -228,7 +228,7 @@ const conjoin = (nodes: ReadonlyArray<Node.Node>): Node.Node =>
   nodes.length === 1 ? nodes[0]! : Node.Call({ op: andOp, args: nodes })
 
 /** Extract the key-only region predicate from a fold test under the Row 202 A soundness contract. */
-export const extractRegion = (
+const extractRegion = (
   test: Node.Node,
   binder: Node.Binder,
   keyFieldSet: ReadonlySet<string>,
@@ -369,7 +369,7 @@ export const regionOf = (
 }
 
 /** Rewrite all bound reads of `from` to `to` inside `node`. */
-export const rebindBinder = (node: Node.Node, from: Node.Binder, to: Node.Binder): Node.Node =>
+const rebindBinder = (node: Node.Node, from: Node.Binder, to: Node.Binder): Node.Node =>
   Node.$match(node, {
     Lit: () => node,
     Path: path => (path.bound === from ? Node.Path({ ...path, bound: to }) : node),

@@ -32,7 +32,7 @@ export class InvalidDecimalError extends Data.TaggedError('InvalidDecimalError')
   readonly reason: string
 }> {}
 
-export const MAX_SCALE = 12
+const MAX_SCALE = 12
 
 export const assertScale = (scale: number, who: string): void => {
   if (!Number.isInteger(scale) || scale < 0 || scale > MAX_SCALE) {
@@ -165,7 +165,7 @@ type Comparison<V extends number> = <E1, E2, A extends V>(
 ) => Expr<E1 & E2, boolean>
 
 /** The symbolic operations `Decimal` and `Money` share, typed by their brand `V`. */
-export interface FixedOps<V extends number> {
+interface FixedOps<V extends number> {
   readonly add: Arithmetic<V>
   readonly sub: Arithmetic<V>
   readonly neg: <E, A extends V>(value: ExprInput<E, A>) => Expr<E, A>

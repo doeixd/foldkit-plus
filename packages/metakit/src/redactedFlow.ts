@@ -308,7 +308,7 @@ export const isRedactedTarget = (
 }
 
 /** A detected flow from a redacted source path into a non-redacted target place. */
-export interface RedactedFlowViolation {
+interface RedactedFlowViolation {
   readonly source: ReadonlyArray<string>
   readonly target: ReadonlyArray<string>
 }

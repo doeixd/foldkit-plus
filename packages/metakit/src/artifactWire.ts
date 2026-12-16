@@ -85,7 +85,7 @@ export const setOwn = (
 }
 
 /** What copying a literal checks: the depth of each value inside it and the length of each string. */
-export interface LiteralBudget {
+interface LiteralBudget {
   readonly node: (depth: number) => Effect.Effect<void, ArtifactLimitError>
   readonly string: (value: string) => Effect.Effect<void, ArtifactLimitError>
 }

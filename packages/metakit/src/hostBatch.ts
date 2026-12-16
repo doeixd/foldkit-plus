@@ -67,8 +67,8 @@ const withBatchBounds = <T extends Schema.Top>(schema: T, limits: ArtifactLimits
     S.decodeTo(schema),
   )
 
-export const StepStageSchema = S.Literals([...StepOrder])
-export type StepStageWire = Schema.Schema.Type<typeof StepStageSchema>
+const StepStageSchema = S.Literals([...StepOrder])
+type StepStageWire = Schema.Schema.Type<typeof StepStageSchema>
 
 const refusalOriginSchema = (limits: ArtifactLimits) =>
   S.Union([
@@ -76,10 +76,10 @@ const refusalOriginSchema = (limits: ArtifactLimits) =>
     obj({ _tag: lit('Selection'), place: boundedPath(limits) }),
   ]).pipe(S.toTaggedUnion('_tag'))
 
-export const RefusalOriginSchema = refusalOriginSchema(resolveLimits())
-export type RefusalOrigin = Schema.Schema.Type<typeof RefusalOriginSchema>
+const RefusalOriginSchema = refusalOriginSchema(resolveLimits())
+type RefusalOrigin = Schema.Schema.Type<typeof RefusalOriginSchema>
 
-export const UnloadableCodeSchema = S.Literals([
+const UnloadableCodeSchema = S.Literals([
   'version-mismatch',
   'identity-mismatch',
   'runtime-contract-mismatch',
@@ -92,7 +92,7 @@ export type UnloadableCode = Schema.Schema.Type<typeof UnloadableCodeSchema>
 const unloadableReasonSchema = (limits: ArtifactLimits) =>
   obj({ code: UnloadableCodeSchema, detail: metaStr(limits) })
 
-export const UnloadableReasonSchema = unloadableReasonSchema(resolveLimits())
+const UnloadableReasonSchema = unloadableReasonSchema(resolveLimits())
 export type UnloadableReason = Schema.Schema.Type<typeof UnloadableReasonSchema>
 
 const wireObservedWriteSchema = (Value: Schema.Codec<unknown, unknown>, limits: ArtifactLimits) => {
@@ -115,7 +115,7 @@ const wireObservedWriteSchema = (Value: Schema.Codec<unknown, unknown>, limits: 
 }
 
 /** Discriminated `Call` union Schema with bounded `WireValue` payloads. */
-export const callSchema = (limits?: Partial<ArtifactLimits>) => {
+const callSchema = (limits?: Partial<ArtifactLimits>) => {
   const Value = wireValueSchema(limits)
   return S.Union([
     obj({ _tag: lit('Expr'), env: Value }),
@@ -130,15 +130,15 @@ export const callSchema = (limits?: Partial<ArtifactLimits>) => {
   ]).pipe(S.toTaggedUnion('_tag'))
 }
 
-export const CallSchema = callSchema()
+const CallSchema = callSchema()
 export type Call = Schema.Schema.Type<typeof CallSchema>
 
-export const callEntrySchema = (limits?: Partial<ArtifactLimits>) => {
+const callEntrySchema = (limits?: Partial<ArtifactLimits>) => {
   const resolved = resolveLimits(limits)
   return obj({ id: boundedStr(resolved.maxStringLength), call: callSchema(resolved) })
 }
 
-export const CallEntrySchema = callEntrySchema()
+const CallEntrySchema = callEntrySchema()
 export type CallEntry = Schema.Schema.Type<typeof CallEntrySchema>
 
 /** Parameterized `BatchRequest` Schema; each host supplies its own `program` codec. */
@@ -166,7 +166,7 @@ export interface BatchRequest<P> {
 }
 
 /** Discriminated `Answer` union Schema with bounded `WireValue` payloads. */
-export const answerSchema = (limits?: Partial<ArtifactLimits>) => {
+const answerSchema = (limits?: Partial<ArtifactLimits>) => {
   const l = resolveLimits(limits)
   const Value = wireValueSchema(l)
   return S.Union([
@@ -189,17 +189,12 @@ export const answerSchema = (limits?: Partial<ArtifactLimits>) => {
   ]).pipe(S.toTaggedUnion('_tag'))
 }
 
-export const AnswerSchema = answerSchema()
+const AnswerSchema = answerSchema()
 export type Answer = Schema.Schema.Type<typeof AnswerSchema>
 
 export const answerEntrySchema = (limits?: Partial<ArtifactLimits>) => {
   const l = resolveLimits(limits)
   return obj({ id: boundedStr(l.maxStringLength), answer: answerSchema(l) })
-}
-
-export type AnswerEntry = {
-  readonly id: string
-  readonly answer: Answer
 }
 
 /** Strict bounded `BatchResponse` tagged union (`Loaded` | `Unloadable`). */
@@ -442,7 +437,7 @@ const executeCall = (program: InProcessProgram, call: Call): Answer => {
   }
 }
 
-export interface InProcessHostOptions {
+interface InProcessHostOptions {
   readonly id?: string | undefined
   readonly expectedIdentity?: string | undefined
 }

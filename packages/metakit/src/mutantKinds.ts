@@ -275,7 +275,7 @@ export interface CalibrationReport {
 }
 
 /** Human-readable slot prefix for a `MutantLocation`. */
-export const formatLocation = (location: MutantLocation): string =>
+const formatLocation = (location: MutantLocation): string =>
   MutantLocation.$match(location, {
     Expr: () => 'expr',
     When: () => 'when',

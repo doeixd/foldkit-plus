@@ -305,10 +305,6 @@ export const brandVerified = <M>(data: Omit<Verified<M>, typeof VerifiedBrand>):
   return out as Verified<M>
 }
 
-/** Internal: runtime check that a value is a `Verified<M>` minted by `verify`. */
-export const isVerifiedHistory = <M>(value: unknown): value is Verified<M> =>
-  typeof value === 'object' && value !== null && verifiedHashes.has(value)
-
 /** Internal: read the immutable hash recorded when `value` was minted by `verify`. */
 export const getVerifiedHash = (value: unknown): Option.Option<Digest<'history'>> =>
   typeof value === 'object' && value !== null

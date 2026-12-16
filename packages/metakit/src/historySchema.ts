@@ -148,13 +148,13 @@ const withEscapes = (
   ) as Schema.Codec<unknown, unknown>
 }
 
-export interface ArmCodecs {
+interface ArmCodecs {
   readonly input: Schema.Codec<unknown, unknown>
   readonly supplied: Schema.Codec<unknown, unknown>
   readonly emitted: Option.Option<Schema.Codec<unknown, unknown>>
 }
 
-export interface MachineCodecs {
+interface MachineCodecs {
   readonly stateCodec: Schema.Codec<unknown, unknown>
   readonly armCodec: (tag: string) => Result.Result<ArmCodecs, HistorySchemaError>
   readonly historySchema: Schema.Codec<Decoded<AnyMachine>, unknown>

@@ -14,7 +14,7 @@ import { unsupported } from './lowerTypes.js'
 import { positionSegments, type Shape } from './shape.js'
 
 /** What the text rows take from the lowering they belong to. */
-export interface TextKit {
+interface TextKit {
   readonly z3: Z3
   readonly shape: Shape
   readonly flagVar: (name: string) => ZBool

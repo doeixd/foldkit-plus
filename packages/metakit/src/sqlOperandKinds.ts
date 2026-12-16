@@ -13,7 +13,7 @@ declare const CheckedDomainBrand: unique symbol
 declare const CheckedOpArgsBrand: unique symbol
 declare const SameKindBrand: unique symbol
 
-export type ExpectedDomain = 'number' | 'text' | 'boolean' | 'list'
+type ExpectedDomain = 'number' | 'text' | 'boolean' | 'list'
 
 /**
  * A node whose operand domain has been verified by `checkArgDomain`.
@@ -30,7 +30,7 @@ export interface CheckedNode<D extends ExpectedDomain = ExpectedDomain> {
  * Every internal operator lowerer takes this type so unchecked arguments
  * cannot reach operator SQL construction.
  */
-export interface CheckedOpArgs<Id extends Node.CoreOpId = Node.CoreOpId> {
+interface CheckedOpArgs<Id extends Node.CoreOpId = Node.CoreOpId> {
   readonly [CheckedOpArgsBrand]: Id
   readonly args: ReadonlyArray<Node.Node>
 }

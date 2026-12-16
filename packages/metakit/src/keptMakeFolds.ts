@@ -43,7 +43,7 @@ export interface RowTerm<Row, Out> {
   readonly _phantom?: (row: Row) => Out
 }
 
-export const termFromExpr = <Row, Out>(expr: Expr.Expr<Row, Out>): RowTerm<Row, Out> => ({
+const termFromExpr = <Row, Out>(expr: Expr.Expr<Row, Out>): RowTerm<Row, Out> => ({
   node: expr.node,
 })
 

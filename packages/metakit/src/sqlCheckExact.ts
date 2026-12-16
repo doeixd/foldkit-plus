@@ -30,7 +30,7 @@ type BuiltinCheckKind = Data.TaggedEnum<{
 
 const BuiltinCheckKind = Data.taggedEnum<BuiltinCheckKind>()
 
-export interface BuiltinCheckEntry {
+interface BuiltinCheckEntry {
   readonly id: string
   readonly kind: BuiltinCheckKind
   remaining: number

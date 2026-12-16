@@ -186,7 +186,7 @@ export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places):
 // The fact of a definition --------------------------------------------------------
 
 /** What a step holds at one write: the places it writes, and the plan its step rebuilds the value by. */
-export interface WriteHeld {
+interface WriteHeld {
   /** Whether each position from the state to the target may hold an `Option` (none asked where `insideKeyed`). */
   readonly options: ReadonlyArray<boolean>
   readonly leaf: Places
@@ -293,7 +293,7 @@ export const heldOfTransition = fact<AnyTransition, TransitionHeld>({
 })
 
 /** Where each arm of a machine holds its forms, read against the machine's state Schema. */
-export interface MachineHeld {
+interface MachineHeld {
   readonly arm: (transition: AnyTransition) => TransitionHeld
 }
 
@@ -361,7 +361,7 @@ const isAnchorPrefix = (at: ReadonlyArray<string>, segments: ReadonlyArray<strin
   at.length <= segments.length && at.every((seg, i) => segments[i] === seg)
 
 /** Where an expression's unbound reads hold Options: each read walked from the Schema its path is anchored at. */
-export interface ExprHeld {
+interface ExprHeld {
   readonly read: (
     segments: ReadonlyArray<string>,
     path: Node.PathNode | undefined,

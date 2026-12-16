@@ -37,7 +37,7 @@ export const isRecord = (value: unknown): value is Readonly<Record<PropertyKey, 
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
 /** The `Related` variant of `Node.RowsOver`, narrowed to the fields needed for slot lookup. */
-export type RelatedSlotSpec = Pick<
+type RelatedSlotSpec = Pick<
   Extract<Node.RowsOver, { readonly _tag: 'Related' }>,
   'relation' | 'ref' | 'id'
 >

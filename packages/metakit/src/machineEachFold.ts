@@ -42,13 +42,13 @@ export const EACH_PATCH_KEY = /*#__PURE__*/ Symbol.for('metakit/eachPatch')
 export const EXPLICIT_UNDEFINED: unique symbol = Symbol('metakit/eachUndefined')
 
 /** Emit shape metadata so emit evaluation refusals are reported before `Unwritable`. */
-export interface EachEmitSpec {
+interface EachEmitSpec {
   readonly hasWhen: boolean
   readonly fieldCount: number
 }
 
 /** Packed-node layout carried by `eachPatchFold` (the nodes themselves live in `rows.value` so `Node.mapRows` rewrites them). */
-export interface EachPatchPlan {
+interface EachPatchPlan {
   readonly writeCount: number
   readonly writeChecks: ReadonlyArray<WriteCheck>
   readonly writeSteps: ReadonlyArray<WriteStep>

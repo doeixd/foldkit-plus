@@ -329,21 +329,16 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
                       .reduce((left, right) => Node.Call({ op: andOp, args: [left, right] })),
                   )
             const givenAlternatives = alternatives(pathsOf(env) as never)
-            let targets: string | undefined
             return givenAlternatives.map((alt, index) => {
               const stays = refs.length === 1 && refs[0] === alt.to
               const given = alt.with ?? {}
               const empty = Object.keys(config.states[alt.to.name]!).length === 0
-              const writes = stays || empty ? changed(alt.to.name, env, given) : []
-              const signature = JSON.stringify(stays ? writes.map(write => write.target) : [[]])
-              // The phase lowering can only express a fixed list of write targets.
-              targets ??= signature
-              if (targets !== signature) {
-                throw new Error(
-                  '[metakit] Machine.states: choose needs the same write targets in every alternative',
-                )
-              }
-              const payload = stays || empty ? { writes } : { with: entered(alt.to.name, given) }
+              // An alternative that stays writes only what it changes; the phase lowering
+              // writes it whole, carrying the rest and its children, where another one leaves.
+              const payload =
+                stays || empty
+                  ? { writes: changed(alt.to.name, env, given) }
+                  : { with: entered(alt.to.name, given) }
               if ('otherwise' in alt) {
                 if (index !== givenAlternatives.length - 1) {
                   throw new Error(

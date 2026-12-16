@@ -22,7 +22,7 @@ type RecordCarrier = { readonly [RecordSchemaKey]?: StructSchema }
 const isObjectLike = (value: unknown): value is object =>
   (typeof value === 'object' || typeof value === 'function') && value !== null
 
-export const isStructSchema = (value: unknown): value is StructSchema =>
+const isStructSchema = (value: unknown): value is StructSchema =>
   isObjectLike(value) &&
   'fields' in value &&
   typeof (value as { readonly fields: unknown }).fields === 'object' &&

@@ -30,7 +30,7 @@ export interface LoweredColumn extends TargetColumn {
 }
 
 /** Unwrap `Suspend` and encoding layers to the runtime AST type. */
-export const unwrapType = (ast: SchemaAST.AST): SchemaAST.AST => {
+const unwrapType = (ast: SchemaAST.AST): SchemaAST.AST => {
   let current = ast
   while (SchemaAST.isSuspend(current)) current = current.thunk()
   return SchemaAST.toType(current)

@@ -58,7 +58,7 @@ type SqlTargetLike = Target.Target<
 >
 
 /** Who compiles: a stored statement is served only to the same compiler target identity. */
-export interface SqlCompiler {
+interface SqlCompiler {
   readonly id: string
   readonly target: SqlTargetLike
 }

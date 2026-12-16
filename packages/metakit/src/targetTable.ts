@@ -18,7 +18,7 @@ export type { LowerRow, RefusedRow, Row as TableRow } from './targetTableRow.js'
 const TABLE_IDENTITY_DOMAIN = 'metakit/target-table@1' as const
 
 /** One unconditionally refused operator entry in a static support matrix. */
-export interface RefusedEntry<K extends string = string> {
+interface RefusedEntry<K extends string = string> {
   readonly key: K
   readonly reason: string
   readonly fix: Option.Option<string>
@@ -74,7 +74,7 @@ export const supportMatrix = <
 }
 
 /** One canonical row entry in a sealed table's identity manifest. */
-export type TableIdentityEntry<K extends string = string> =
+type TableIdentityEntry<K extends string = string> =
   | {
       readonly _tag: 'Lower'
       readonly key: K
@@ -150,11 +150,7 @@ export const tableIdentity = <
  * shape custom operations supply without exposing target-internal compiler
  * context, and optional static dialect names.
  */
-export interface ExtensionTarget<
-  Id extends string,
-  SpecConstraint,
-  Dialects extends string = never,
-> {
+interface ExtensionTarget<Id extends string, SpecConstraint, Dialects extends string = never> {
   readonly _tag: 'ExtensionTarget'
   readonly id: Id
   readonly dialects: ReadonlyArray<Dialects>
@@ -164,7 +160,7 @@ export interface ExtensionTarget<
 }
 
 /** Target-typed safe extension specification for a custom operation `Op`. */
-export interface RowSpec<Op, Spec> {
+interface RowSpec<Op, Spec> {
   readonly op: Op
   readonly spec: Spec
   readonly identity?: string | undefined

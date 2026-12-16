@@ -15,9 +15,9 @@ import { call, type ExprInput, type NullIn } from './core.js'
 import { notFinite } from './nonFinite.js'
 
 /** The most places a product moves: two scales of 12 digits down to none. */
-export const MAX_SHIFT = 24
+const MAX_SHIFT = 24
 /** The most places a product moves up: scale 12 from two scale-0 operands. */
-export const MIN_SHIFT = -12
+const MIN_SHIFT = -12
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER)
 
@@ -40,7 +40,7 @@ const refused = (detail: string): Node.Refusal =>
   new Node.Refusal({ reason: 'unsafe-integer', at: 'num.mulScaled', detail })
 
 /** `a * b` (safe integers) in units moved `shift` places, or the refusal where it leaves the safe range. */
-export const mulScaledUnits = (a: number, b: number, shift: number): number | Node.Refusal => {
+const mulScaledUnits = (a: number, b: number, shift: number): number | Node.Refusal => {
   const product = BigInt(a) * BigInt(b)
   if (product > MAX_SAFE || product < -MAX_SAFE) {
     return refused(`the product of ${a} and ${b} is past ±(2^53−1)`)

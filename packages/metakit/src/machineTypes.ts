@@ -181,7 +181,7 @@ export const asAnswer = <T extends object>(
   )
 
 /** The states whose running work `arm` answers, where it is an answer arm. */
-export const answerStatesOf = (arm: unknown): Option.Option<ReadonlyArray<string>> =>
+const answerStatesOf = (arm: unknown): Option.Option<ReadonlyArray<string>> =>
   typeof arm === 'object' &&
   arm !== null &&
   'answerStates' in arm &&

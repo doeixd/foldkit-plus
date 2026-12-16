@@ -42,7 +42,7 @@ export const formatVal = (value: unknown): string => {
   return String(value)
 }
 
-export interface ArgSamples {
+interface ArgSamples {
   readonly hand: ReadonlyArray<unknown>
   readonly seeded: ReadonlyArray<unknown>
   readonly outside: ReadonlyArray<unknown>

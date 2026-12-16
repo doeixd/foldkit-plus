@@ -35,7 +35,7 @@ type JsTargetLike = Target.Target<
 >
 
 /** Who lowers: a stored module is served only to the same compiler target identity. */
-export interface JsCompiler {
+interface JsCompiler {
   readonly id: string
   readonly target: JsTargetLike
 }

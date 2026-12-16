@@ -94,7 +94,7 @@ const schemaPayload = (schema: Option.Option<Schema.Top>, where: string) =>
  * step checks: the input and supplied values' Schemas, the state Schema it is
  * bound to, and each Schema it carries at its place, in placement order.
  */
-export interface TransitionExecutableTerms extends TransitionTerms {
+interface TransitionExecutableTerms extends TransitionTerms {
   readonly stateSchema: Option.Option<Schema.Top>
   readonly inputSchema: Option.Option<Schema.Top>
   readonly suppliedSchema: Option.Option<Schema.Top>

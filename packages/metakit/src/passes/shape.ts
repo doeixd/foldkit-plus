@@ -437,7 +437,7 @@ export const shapeOfExpr = fact<Node.Node, NodeShape>({
 export const VALUES_CAP = 64
 
 /** What a Schema bounds (`shapeSchema.ts`): its numbers, its lengths and its values. */
-export interface SchemaShape {
+interface SchemaShape {
   readonly number: Option.Option<NumberShape>
   readonly lengths: ReadonlyArray<Length>
   readonly values: Values

@@ -39,8 +39,6 @@ export type StepStage = (typeof StepOrder)[number]
  */
 export const WriteOrder = ['Variant', 'Hold', 'InsideOption', 'MissingParent', 'Mutate'] as const
 
-export type WriteStage = (typeof WriteOrder)[number]
-
 /** Whether stage `a` runs before stage `b`, for a reader that runs two stages as one. */
 export const runsBefore = <S extends string>(order: ReadonlyArray<S>, a: S, b: S): boolean =>
   indexWhere(order, each => each === a) < indexWhere(order, each => each === b)
