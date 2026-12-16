@@ -170,7 +170,9 @@ are the same strings (`metakit.annotate.machine`) — two passes with one id, on
 Their siblings (`annotateTransitionPass`, `lowerTransitionPass`, `lowerMachinePass`) are used
 in tests and pipelines. Ledger P22 carries this; rule 32's census, extended to exports, is
 the guardrail (an export with no reference and no deliberate entry re-export is deleted or
-listed with its reason).
+listed with its reason). Row 269 and W12 item 68 carry these censuses, the exports census,
+the traversal home and the landing criteria (§4.3, rules 33 to 35) from this report into the
+plan on 2026-12-16.
 
 ## What this pass did not find
 
