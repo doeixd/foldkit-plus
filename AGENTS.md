@@ -99,8 +99,8 @@ When re-reading the bout's diff, check each of these deliberately:
 
 - **Logic and correctness.** Does it do what the message claims? Trace the real control flow, not the intended one.
 - **Edge cases.** Empty, missing, duplicate, already-aborted, out-of-order, called-twice, called-after-dispose.
-- **Synergy with existing features.** Does it compose with what is already here, or bolt on a second way to do the same thing?
-- **Types and TypeScript DX.** No accidental `any` (especially from `Parameters<>` on intersections or circular conditionals). Errors land at the mistake and read clearly. Inference works at the call site without annotation ceremony.
+- **Synergy with existing features.** Does it compose with what is already here, or bolt on a second way to do the same thing? Pass its outputs to the APIs that take them, and theirs to it, with no annotation.
+- **Types and TypeScript DX.** No accidental `any` (especially from `Parameters<>` on intersections or circular conditionals). Errors land at the mistake and read clearly. Inference works at the call site without annotation ceremony. A parameter that takes another API's generic type takes it the way that API's constructors produce it (its type parameters added since included), and an input checked against a type the call already inferred is `NoInfer`.
 - **Comments.** Explain why, not what; delete any that restate the code. Doc comments on public API, none on the obvious.
 - **Tests.** They must be able to fail (see "Tests").
 - **Security hardening.** Untrusted input crosses a validation boundary before anything else; capability and authorization checks cannot be skipped; failures do not leak internals.
@@ -110,6 +110,15 @@ When re-reading the bout's diff, check each of these deliberately:
 Fix what the review finds in a follow-up commit rather than letting it sit.
 
 AFTER EVERY BOUT OF WORK, DOUBLE CHECK AND REVIEW!!!
+
+## Fixing a finding
+
+A finding (from a review, a test, a cold build or a user) is a symptom of a class until you have shown it is a one-off slip. On 2026-12-16 thirteen cold builds of MetaKit found about 75 issues; twelve of the fixes turned out to be the same three faults met by different builds, and six of the fixes went green by silencing the guard that was reporting the fault (MetaKit's row 270).
+
+- **Name the class first.** Which rule, design decision or known cause does it fall under? Put the finding's shape into that class's census, shared fixture table or generated test so it fails, then fix the instance. If it falls under none, say "slip" in the commit, or raise it as a design question. Before closing, name the other places the same fault could live (the other consumers of the type, the other readers of the form, the sibling APIs) and check them.
+- **A guard is not something to get past.** Never reach green by raising a count, budget or ceiling; widening a type to `any` or `unknown`; adding a cast; copying a helper into a second module to keep it off a page; carrying a fact on a symbol or writing it onto an object you do not own to satisfy a no-hidden-state check; or adding a second code path beside the one that existed. Each of those is the guard reporting a design problem. Stop, report the guard and what it blocked, and fix the design it points to (a leaf module for a shared helper, one funnel for a copied concept). A green check reached that way is not done.
+- **Test where features meet.** Single-feature fixtures with flat structs and simple keys miss most real bugs. Pass one API's output into the next with no annotation and an inline literal input, under the repository's strictest compiler options; compose features (composite keys with incremental views, redaction with migration, records through combinators, the library's own domain types in every reader). A value the type accepts and the runtime then refuses is as serious as a wrong answer, because only a user finds it.
+- **Briefs carry this.** A brief for a fix names the finding's class, the table or census its shape goes into, and the guards its files sit behind, and says: "a guard that blocks this fix stops you; report it." The coordinator reads a fix's diff for the forms above before trusting its green checks.
 
 ## Jev preference review
 

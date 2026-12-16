@@ -43,6 +43,16 @@ Read before writing a public type, a generic signature, a type test, or an Optio
   `ModelRef<Root, Value>` typed `Schema.Codec<Value, unknown>`, so a transforming field (`NumberFromString`) lost its encoded `string` through `Projection.pick`, and an assignability test could not see it (`unknown` accepts anything). Carry an `Encoded` parameter and pin it with a type-equality assertion.
 - **Foldkit's `Message.match` unifies diverse arm shapes to the first arm, and a paramless callback is typed before inference fixes anything.**
   Pin each arm's output (two `Link.child` folds each speak their own wrapper commands, so each arm is annotated `Update.Return<Model, Message, unknown>`); pinning the whole call does not reach the match's own inference. `Bundle.make` needs no explicit generics: its Model comes from the Schema and its services from every part (#334, #335). `init: () => ({ model: { status: 'idle' } })` is not context-sensitive, so TypeScript typed it first and even `NoInfer<Model>` widened `'idle'` to `string`: a `const Model` type parameter keeps it, and a per-part services parameter is needed (two candidates for one `R` pick one, not their union).
+- **A consumer that spells another API's generic with its defaults rejects what that API now makes.**
+  When `Transition` gained `Supplied` and `Name`, and `Relation` gained its second end, `Sql.toKeyedUpdate`, `Sql.toUpdate` and `Kept.join` still took `Transition<State, Input, Emit>` and `Relation<Child>`, so `Transition.make(...)` and `Relation.define({ from, to })` failed with a TS2379 five levels deep under `exactOptionalPropertyTypes` (W11, 2026-12-15 and 16). Take the generic's "any" alias, or thread every one of its parameters, and add the pairing to the type composition table (MetaKit rule 39).
+- **An input checked against a type the call already infers must be `NoInfer`.**
+  `Sql.toUpdate(table, t, { status: 'decided' })` inferred `Input` from the literal as well as from `t`, widened `'decided'` to `string`, and reported the mismatch on `t`. `input: NoInfer<Input>` makes the transition the only source and the error land on the literal.
+- **A tuple mapped over a generic `ReadonlyArray` keeps the array in the intersection.**
+  `{ readonly [K in keyof Args]: SqlPiece }` over an `Args` inferred as `readonly Top[] & readonly [A, B]` gives `readonly SqlPiece[] & readonly [SqlPiece, SqlPiece]`, which a callback with named parameters `(a, b) =>` does not accept. Build the tuple from `Args['length']` (a counted accumulator) or by recursion over a fixed tuple.
+- **`any` is not a variance fix.**
+  Typing a list of heterogeneous specs as `Spec<any, any>` silences the variance error by removing the check: a spec of the wrong row type then passes too. Give the element type the variance that admits every intended spec (a phantom in a contravariant or bivariant position, or a union over an existential), and hold it with a negative type test.
+- **A value the type admits and the runtime refuses is the bug, not the runtime.**
+  `Transition.insert(list, Rec.make(...))` and `Expr.in(() => ({ a: expr }))` compiled and then threw at definition time. Where a runtime refuses a shape, the type refuses it too, with a branded property naming the fix on the offending line, and a `.test-d.ts` holds both sides.
 
 ## Type tests and checks that fail open
 

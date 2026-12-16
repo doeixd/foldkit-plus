@@ -356,6 +356,20 @@ Each cold-build agent appends a summary block here when finishing a build (and a
 
 ## Triage Table (W11 step 4)
 
+**Read with [row 270](./metakit/decisions/270.md).** The findings below share seven causes; each new row names its cause (A to G) or "slip", and is fixed by plan rule 42: its shape goes into that cause's census, table or generated test first, then the instance. A fix may not go green by a form rule 43 forbids. Six fixes in this table did, and are repaired by W12 item 69 phase 0 (the row's part J lists them); a `fixed` below means the instance is held, not that its class is.
+
+| Cause (row 270) | Rows below |
+| --- | --- |
+| A. a node does not carry its type | `Rec.with` through `Expr.when`; `Transition.insert` of a `Rec.make`; `Expr.in` plain object; `Prove.fn` on a record result |
+| B. held forms listed per reader | `DateTime.Utc` in `Transition.step` |
+| C. a check without every reader's reading | `Text.wellFormed` in `Prove.machine` / `Sql.toCheck`; `Id.make` in `Compile`; `Text.schema` in a symbolic `Fn`; `Compile` refusing a root `Expr.refine`; `Pairs.commutes` under a refine; `time.daysBetween` / `time.overlaps` in `Compile` |
+| D. consumers spell generics with defaults | `Sql.toKeyedUpdate`; `Sql.toUpdate` input; `Kept.join`; `Kept.rescanReport`; `PieceArgs`; `AggregatesSql.toSql` / `Sql.toWhere` sqlite params; `Machine.each` by Path; `Policy.restrict` |
+| E. one identity, two forms | `Kept.deltasFromObserved`; `Migration.keep`; `Journal.verify` checkpoint |
+| F. refusals as text | `Compile.machine` on `Id.make`; `Prove.machine` on `Text.wellFormed`; `Machine.each` on `Key.by`; `Compile` stopping at the first arm |
+| G. hand-written signatures | every `documentation gap` row |
+| H. open design question | `Machine.states` + `Machine.each` membership; `choose` with mixed alternatives |
+| slip | `Transition.contract(...).emits`; `Tooling.Definition.*` argument order; `Tooling.obligations` on an index; `Build.call` message |
+
 - **Category:** `missing feature` | `defect` | `design problem` | `rough edge` | `documentation gap`
 - **Severity:** `high` | `medium` | `low`
 - **Fate:** `fixed` (commit hash) | `filed` (issue `#n`) | `decided` (row `n`) | `rejected` (reason)
@@ -396,6 +410,6 @@ Each cold-build agent appends a summary block here when finishing a build (and a
 | Build 10 | `rough edge` | `medium` | `Prove.transition` on `Sets.of(rangedInt)` downgrades refutation to `Unknown (unreplayed)` because `SMTSet` does not constrain element ranges during model replay | 0 / 1 / 0 | `open` |
 | Build 13 | `defect` | `high` | `Transition.step` refuses Effect's `Schema.DateTimeUtc` as `Unreadable` while `Expr.eval` and `Transition.explain` both succeed on structs containing `Schema.DateTimeUtc` | 0 / 1 / 0 | `fixed` (this commit) |
 | Build 13 | `design problem` | `high` | `Machine.states` `choose` throws `choose needs the same write targets in every alternative` when one branch stays in the current state (`with: { field }`) and another enters a different state (`to: state.Halted`) | 0 / 1 / 0 | `open` |
-| Build 13 | `rough edge` | `medium` | `Expr.in` accepts plain JS object `{ a: Expr }` at compile time and throws at runtime (`a literal must be a number...`) instead of failing at compile time | 0 / 1 / 0 | `open` |
+| Build 13 | `rough edge` | `medium` | `Expr.in` accepts plain JS object `{ a: Expr }` at compile time and throws at runtime (`a literal must be a number...`) instead of failing at compile time | 0 / 1 / 0 | `fixed` (`83be64720`) |
 | Build 13 | `rough edge` | `medium` | `Pairs.commutes` returns `Unknown` on completely disjoint writes (`SetNote` vs `ReserveMargin`) when the state Schema has a root `Expr.refine` | 0 / 1 / 0 | `open` |
 | Build 13 | `rough edge` | `low` | `Sql.toWhere(..., { dialect: 'sqlite' })` does not narrow `params` to `SqlParam<'sqlite'>` in some overloads; `Composite Key.by` lookups require `Arr.make(TupleSchema, [...])` wrapper | 0 / 2 / 0 | `open` |
