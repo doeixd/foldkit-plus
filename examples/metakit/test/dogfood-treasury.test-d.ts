@@ -134,11 +134,10 @@ describe('W11 Build 13: Type Inference & Negative @ts-expect-error Tests', () =>
   })
 
   it('documents TypeScript cliffs found in Build 13 (Kept.join, Machine.each, Machine.states)', () => {
-    // Finding 1: Kept.join expects Relation<Child> instead of Relation<To, From>,
-    // rejecting modern two-ended Relation.define({ from: MarginLot, to: DeskRecord }) with a fold.
+    // Finding 1 (fixed in ce7be63ef): Kept.join takes the two-ended Relation<Parent, Child>,
+    // so a fold over the child (MarginLot) infers with no annotation.
     Kept.join(
       DeskLotRelation,
-      // @ts-expect-error Kept.join infers Child=DeskRecord from Relation<DeskRecord, MarginLot>, rejecting MarginLot fold
       Kept.sum(MarginLot, lot => lot.notional),
     )
 
@@ -149,13 +148,11 @@ describe('W11 Build 13: Type Inference & Negative @ts-expect-error Tests', () =>
       LotItemMachine,
     )
 
-    // Finding 3: Kept.rescanReport types its entry spec as CollectionOp<never, unknown>,
-    // but FilterOp<Row> has covariant `readonly _in?: Row`, making rescanReport uncallable without a cast.
+    // Finding 3 (fixed in ce7be63ef): Kept.rescanReport takes a FilterOp<Row> directly.
     Kept.rescanReport([
       {
         name: 'activeLotsFilter',
         kind: 'operator',
-        // @ts-expect-error FilterOp<MarginLot> is not assignable to FilterOp<never> due to covariant _in?: Row
         spec: Kept.filter(MarginLot, lot => lot.active),
       },
     ])
