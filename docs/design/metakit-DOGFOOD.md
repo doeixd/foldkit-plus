@@ -1,6 +1,6 @@
 # MetaKit Dogfood Plan (W11)
 
-Part of [the MetaKit plan](./metakit-PLAN.md) ([W11](./metakit/workstreams/W11.md)). Records the 12 cold builds of W11 step 1 (the 11 core builds plus Build 12, the soundness and multi-feature interaction crucible), the published `@doeixd/metakit/*` entry points each must exercise (100% of all 68 published entries plus the `metakit` CLI), the contract-first workflow and reader-probing protocol, the current status of starter examples under `examples/metakit/src/`, and the cold-build friction log template and triage table.
+Part of [the MetaKit plan](./metakit-PLAN.md) ([W11](./metakit/workstreams/W11.md)). Records the 13 cold builds of W11 step 1 (the 11 core builds plus Build 12, the soundness crucible, and Build 13, the complex types, transformations & multi-feature stress lab), the published `@doeixd/metakit/*` entry points each must exercise (100% of all 68 published entries plus the `metakit` CLI), the contract-first workflow and reader-probing protocol, the current status of starter examples under `examples/metakit/src/`, and the cold-build friction log template and triage table.
 
 ---
 
@@ -22,7 +22,7 @@ Part of [the MetaKit plan](./metakit-PLAN.md) ([W11](./metakit/workstreams/W11.m
 
 ---
 
-## The 12 W11 Builds
+## The 13 W11 Builds
 
 ### Build 1 — Shopping Cart (prices, discounts, stock, checkout)
 
@@ -158,6 +158,18 @@ Part of [the MetaKit plan](./metakit-PLAN.md) ([W11](./metakit/workstreams/W11.m
   5. **Evidence & Cache Isolation:** `/sql/stored`, `/compile/stored`, and `EvidenceStore` proofs must never reuse stale or cross-dialect/cross-policy/cross-version entries after any contract, schema, or custom-operation body edit.
 - **Existing example status:** None.
 - **Cold rebuild must exercise:** Full end-to-end crucible under `examples/metakit/src/dogfood-crucible/` + `examples/metakit/test/dogfood-crucible.test.ts` with zero casts, zero private imports, and every disagreement or soundness violation filed and fixed.
+
+### Build 13 — Complex Types, Transformations & Multi-Feature Stress Lab (Multi-Currency Treasury & Derivatives Clearinghouse)
+
+- **Subject:** A deliberately type-dense, transformation-heavy domain built specifically to surface TypeScript inference cliffs, schema-transformation incompatibilities, held-form edge cases, and cross-feature rough edges that simpler flat structs never hit:
+  - **Complex Effect Schemas & Transformations:** Deeply nested `Schema.TaggedUnion` (3 levels: `ClearingPosition` → `Instrument` [`SpotFx` | `ForwardContract` | `OptionLeg`] → `SettlementChannel` [`Wire` | `Crypto` | `Netted`]), `Schema.Option` + `Schema.OptionFromNullOr` + `Schema.NullOr` + optional struct fields (`Schema.optionalKey`), `BigDecimal` / `DateTime.Utc` / `Money` / `Decimal` / `CalendarDay` / `OrderedEnum` / `Id.make` / `Schema.NumberFromString` / `Schema.DateFromString` transformations, `Sets.of(...)` inside union variants, `Arr.keyed` with composite `Key.by` structured keys inside a `Machine.states` variant, `Schema.Tuple` and fixed-shape lookup tables (`For.fields`, `For.tuple`, `For.table`, `For.range`), and `Schema.Redacted` nested inside `Option` and union payloads.
+  - **Chained Transformations & Record Algebra:** `Rec.make` / `Rec.with` / `Rec.pick` / `Rec.omit` / `Rec.merge` / `Rec.get` flowing through `Expr.matchTags`, `Expr.when`, `Opt.map`, `Opt.flatMap`, `Opt.getOrElse`, `Arr.map` / `Arr.keep` / `Arr.find` / `Arr.byKey` / `Arr.patch`, and `For.fold`; symbolic `Fn` composition (`Fn.compose` / `Fn.partial` / `Fn.map` / `Fn.bind`) with `.where()` + `.ensures()` + `Operation.derived` over struct records + `RewritePolicy.verified`.
+  - **Multi-Feature Interactions:** `Machine.states` with nested child machines + `Machine.each` + `choose` + `Transition.contract` (`requires`/`ensures`/`emits`) + `Transition.replace` + `Transition.insert`/`patch`/`remove` + multi-rule `Policy` (`onNext`, `compose`, `restrict`, `decide`) + `Relation` (`ScopedRelation`) + `Kept` (`pipe`, `join`, `group`, `sort`, `distinct`, `rescanReport`, `deltasFromObserved`) + `Change.plan` (`Prove.changeDecider`) + `Migration.reversible` & `Migration.machine` across schema transformations + `Journal` + `VisibleModel` + `Artifact` portable bundle round-trip + `Compile.machine` / `Compile.machineClient` + `Sql` (`toCheck`/`toCheckPartial`/`toWhere`/`toUpdate`/`toKeyedTable`/`toKeyedUpdate`) on PGlite & `node:sqlite` + `Abstract` + `Prove` + `Pairs` + `Tooling` + `ToolingVerify`.
+  - **Type-Level & Runtime Rough-Edge Torture:** Include both runtime tests (`dogfood-treasury.test.ts`) AND dedicated type-inference + negative `@ts-expect-error` tests (`dogfood-treasury.test-d.ts`) testing zero-annotation inference on deeply nested paths, union narrowing, record algebra, `Fn` composition, `Kept.join`, `Sql.toKeyedUpdate`, and `Machine.states` `choose`!
+- **Published entries to exercise:**
+  `@doeixd/metakit`, `/domain`, `/time`, `/opt`, `/arr`, `/rec`, `/sets`, `/for`, `/fn`, `/operation`, `/language`, `/conformance`, `/machine`, `/transition`, `/history`, `/journal`, `/journal/visible`, `/migration`, `/policy`, `/relation`, `/key`, `/keyed`, `/kept`, `/change`, `/aggregates`, `/aggregates/sql`, `/artifact`, `/interpreter`, `/compile`, `/lowered`, `/lowered/observed`, `/lowered/structured`, `/sql`, `/abstract`, `/prove`, `/pairs`, `/graph`, `/inspect`, `/tooling`, `/tooling/verify`, `/verdict`.
+- **Existing example status:** None.
+- **Cold rebuild must exercise:** Full end-to-end stress lab under `examples/metakit/src/dogfood-treasury/` + `examples/metakit/test/dogfood-treasury.test.ts` + `examples/metakit/test/dogfood-treasury.test-d.ts` with zero casts, zero private imports, and every type cliff, transformation failure, or cross-feature rough edge logged for triage and fixing.
 
 ---
 
