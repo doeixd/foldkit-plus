@@ -1,0 +1,105 @@
+# Audit probe: divergences of the K40/K41 classes elsewhere in `src` (2026-12-16)
+
+A coordinator audit, read and grepped at `ac120aff0` to `be63d9227`, run the same day the
+31 defects of `#788` to `#818` were classified into rows 267 and 268 (K40 and K41). Method:
+search for other places answering a settled kernel question (the census of rule 32 applied by
+hand), then probe the one concrete divergence found end to end. **Confirmed** means a
+reproduction was run; **candidate** means the copies exist and their disagreement is not yet
+probed. Scratch probes were test files run with `npx vitest run` from the repository root and
+removed after their output was recorded here; `#819` carries the confirmed one's regression.
+
+## Confirmed: two `holdsNul` walks disagree, and compiled equality answers where the reference refuses
+
+`holdsNul` is exported twice with different signatures and different descents:
+
+- `nodeText.ts:379` (`holdsNul(values)`, via `valueHoldsNul` at `:359`): descends into an
+  `Option` (`:364`), a held list, a `Set`, arrays and plain objects by enumerable keys.
+- `loweredBase.ts:347` (`holdsNul(value, seen)`, via `hasNul` at `:170`): descends into sets
+  (`setItems`), keyed tables (`tableRows`), arrays and plain objects by own names. An `Option`
+  instance is none of those and is not plain (`:360`), so it returns `false` without descending.
+
+Probe (vitest, 2026-12-16):
+
+```ts
+import { Option } from 'effect'
+holdsNul([Option.some('a\u0000b')])        // nodeText: true
+loweredHoldsNul(Option.some('a\u0000b'))   // loweredBase: false
+```
+
+A class instance holding NUL text and a non-enumerable NUL property agree (both `false` in
+both walks), so the divergence is the `Option` descent — and, by the same shape, any host form
+the lowered walk does not descend into. End to end, the `#789` shape with NUL text in place of
+`NaN`:
+
+```ts
+const R = Schema.Struct({ s: Schema.Option(Schema.String) })
+const S = Schema.Struct({ a: R })
+const p = Path.from(S)
+const goal = Eq.is(p.a, p.a)
+const env = { a: { s: Option.some('a\u0000b') } }
+Expr.evalResult(goal, env)   // Failure (unportable at eq.is)
+Compile.expr(goal)(env)      // { ok: true, value: true }
+```
+
+The compiled screen is `loweredOps.ts:150` over `loweredBase.holdsNul`. This is K40's class
+(one equality, two walks) reached from the lowered side; row 267 C's one kernel has to include
+the lowered walk's descents, which the lowered entry cannot import from `nodeText` for bytes
+(rule 14) — the plan's answer is one traversal both sides share, wherever it lives. Filed as
+`#819`.
+
+## Confirmed copies (read, not probed for disagreement)
+
+- **`isPlainObject`/`isPlainRecord`/`isPlain`, about ten definitions** beside the shared
+  `plain.ts:2`: `artifactWire.ts:69`, `compileHeld.ts:37`, `hash.ts:136`,
+  `journalRedactNormalize.ts:95`, `loweredBase.ts:140` (`isPlain`), `loweredObserved.ts:56`,
+  `policyCompose.ts:29`, `prove/lowerLists.ts:80`, `stateCopy.ts:108`, `temporalShrink.ts:48`
+  (`isPlainStruct`), `transitionObserveSchema.ts:16`, `wholeCheck.ts:197`. Two semantics at
+  least: `wholeCheck`'s reads the captured platform prototype (`protoOf`/`objectProto`, item
+  66's hardening against a swapped built-in) while `plain.ts` reads `Object.getPrototypeOf` as
+  found — same answer today, different answer under a swapped `Object.getPrototypeOf`. P9
+  recorded four; the count has grown.
+- **Private seen-walks deciding semantics, in fifteen or more files** (`seen.has(value)`):
+  `compileHeld.ts:51`, `compileNode.ts:227`, `graph/readiness.ts:24`,
+  `guardExplainRedact.ts:197`, `historyRunner.ts:233`, `historyTypes.ts:245`,
+  `keySelection.ts:59`, `loweredBase.ts:296,349,375` (three in one file), `loweredStructured.ts:56`,
+  `mutantKinds.ts:300`, `nodeText.ts:288,362,395` (three), `operationDerived.ts:262`,
+  `ops/eval.ts:66`, `ops/foreignCall.ts:27`. Each re-decides cycle handling, enumerable keys,
+  and which host forms to descend into — the traversal item 66 made read-once and copy-based
+  for the step, still open per walk elsewhere.
+- **One substitution idiom copied four times**: `Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) })`
+  at `abstract/afterWrites.ts:105`, `fnSubstitute.ts:82`, `migrationAst.ts:280`, and in the
+  `sqlKeyed.ts:215` variant. A kernel question ("the literal of a path's value in this supplied
+  record") with four spellings.
+- **`Schema.is` on the author's Schema outside the step, in 25 files** (counts by file:
+  `transitionObserveSchema.ts` 4, `prove/shape.ts` 3, `conformanceValues.ts` 3,
+  `transitionCommutes.ts` 2, `fnRun.ts` 2, `prove/fits.ts` 2, and single sites in `prove/`,
+  `temporal*`, `pairs.ts`, `sqlKeyed.ts`, `machineRecords.ts`, `operation*`, among others).
+  Row 268 C adopts item 66's premise condition for these; the census above is its starting list.
+
+## Candidates (copies exist; disagreement not probed)
+
+- **`BigDecimal` handled in three places**: the codec that makes them (`domain/fixed.ts:219`),
+  the read that refuses or converts them at a declared scale (`heldForms.ts:336`), and the copy
+  that rebuilds them on a learned prototype (`stateCopyDecimal.ts`, item 66's). Scale
+  normalisation (units at a target scale) is computed in `heldForms.ts:383` and again in the
+  domain codec; whether the two refuse the same values at the same scale is unprobed.
+- **`-0` normalised in many places** (72 files mention `-0`): `readHeld` (`nodeText.ts:240`),
+  `loweredBase.ts:490`, `keyFrom` (`loweredBase.ts:407`, `raw + 0`), `same`'s `a === 0 && b === 0`
+  (`:433`). Each is a local decision that zero's sign is not stored; a site that forgets is
+  `#789`'s shape with the sign instead of the wrapper.
+- **Four identity systems for definitions** — `Node.key`, `definitionHash` domains,
+  `schemaFingerprint` (`schemaInterface.ts:288`, for a target's Schema beyond the definition,
+  row 97) and the artifact `fingerprint` (`artifactCanonical.ts:78`) — decided apart in rows 8,
+  97, 98 and 140, with K38 (`#745`) the standing instance of two identities being read as one.
+  No disagreement was found in this pass; the census of row 268 D is the guardrail.
+- **Rule 17's file size**: fifteen files over 20,000 characters at this audit
+  (`sqlStatements.ts` 66,406 bytes largest), as P8 recorded in December. Known, W3 step 5's;
+  listed here because the largest are also the files with the densest private copies
+  (`transitionObserveSchema.ts`, `prove/shape.ts`, `compileNode.ts`).
+
+## What this pass did not find
+
+`structuredClone` is used nowhere in `src` to carry a verdict (only named in
+`temporalReport.ts`'s comments, row 44 kept after T20). Aggregates no longer evaluate folds of
+their own (row 92 held: `aggregatesRun.ts:11` imports `evalNode`). No second private
+fingerprint remains in `tooling.ts` (`#660`'s shape: it reads `info.fingerprint` at `:228`).
