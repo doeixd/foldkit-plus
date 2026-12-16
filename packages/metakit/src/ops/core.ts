@@ -128,9 +128,22 @@ const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set(
   })
 }
 
+/** True where an expression sits inside `value`, at any depth: the record of expressions `Rec.make` builds. */
+const holdsExpr = (value: unknown, seen: Set<object> = new Set()): boolean => {
+  if (typeof value !== 'object' || value === null || seen.has(value)) return false
+  if (isExpr(value)) return true
+  seen.add(value)
+  return Object.values(value).some(inner => holdsExpr(inner, seen))
+}
+
 /** A literal node of `value`; throws where the value is one no reader can hold. */
 export const literal = (value: unknown): Node.Node => {
   if (outsideDomain(value)) {
+    if (holdsExpr(value)) {
+      throw new Error(
+        '[metakit] a literal must not hold an expression; build a record of expressions with Rec.make(Schema, { ... })',
+      )
+    }
     throw new Error(
       `[metakit] a literal must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'a value holding one that is not (encode a Date as date.getTime(), a Map or Set as an array or object)' : typeof value}`,
     )

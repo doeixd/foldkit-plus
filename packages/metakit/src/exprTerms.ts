@@ -204,6 +204,26 @@ export const opaque = <Env, A>(
     }),
   )
 
+/** True where an expression sits inside the literal `T`, at any depth. */
+type HoldsExpr<T> = T extends { readonly [Path.ExprTypeId]: unknown }
+  ? true
+  : T extends object
+    ? true extends { [K in keyof T]-?: HoldsExpr<T[K]> }[keyof T]
+      ? true
+      : false
+    : false
+
+/**
+ * Refuses a literal that holds an expression: a literal is a value, so `{ a: row.n }` has none.
+ * The property names the fix, and lands the error on the returned object.
+ */
+type NoExprInLiteral<A> =
+  true extends HoldsExpr<A>
+    ? {
+        readonly 'Expr.in: a literal cannot hold an expression; return Rec.make(Schema, { ... }) to build a record': never
+      }
+    : unknown
+
 /**
  * Build an `Expr` over a multi-slice environment declared as `{ slice: Schema }`,
  * such as `{ row: Account, principal: Principal }` or `{ model: Account }`.
@@ -212,7 +232,7 @@ export const inEnv = <Shape extends Readonly<Record<string, Schema.Top>>, A>(
   shape: Shape,
   build: (env: {
     readonly [K in keyof Shape & string]: PathAccessor<Path.EnvOf<Shape>, Shape[K]['Type']>
-  }) => ExprInput<Path.EnvOf<Shape>, A>,
+  }) => ExprInput<Path.EnvOf<Shape>, A> & NoInfer<NoExprInLiteral<A>>,
 ): ExprType<Path.EnvOf<Shape>, A> => wrap(toNode(build(Path.forEnv(shape))))
 
 /** Lift an `Expr<Inner, A>` along `Path<Outer, Inner>` into `Expr<Outer, A>`. */
