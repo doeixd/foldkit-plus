@@ -117,13 +117,20 @@ export const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects
   return nonEmpty.length === 1 ? structAstOf(nonEmpty[0]!) : Option.none()
 }
 
-const nodeSchemas = new WeakMap<Node.Node, StructSchema>()
+const nodeSchemaOf = (node: Node.Node): StructSchema | undefined =>
+  (node as unknown as RecordCarrier)[RecordSchemaKey]
 
 export const withRecordSchema = <Env, A>(
   expr: Expr<Env, A>,
   struct: StructSchema,
 ): Expr<Env, A> => {
-  nodeSchemas.set(expr.node, struct)
+  if (Object.isExtensible(expr.node)) {
+    Object.defineProperty(expr.node, RecordSchemaKey, {
+      value: struct,
+      enumerable: false,
+      configurable: true,
+    })
+  }
   return Object.assign(expr, { [RecordSchemaKey]: struct })
 }
 
@@ -197,7 +204,7 @@ const sameBranchAst = (leftNode: Node.Node, rightNode: Node.Node): Option.Option
 }
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> => {
-  const carried = nodeSchemas.get(node)
+  const carried = nodeSchemaOf(node)
   if (carried !== undefined) return Option.some(carried.ast)
   return Node.$match(node, {
     Lit: () => Option.none(),
@@ -307,7 +314,7 @@ export const fieldSpec = (name: string, type: SchemaAST.AST): FieldSpec => {
 
 /** The `Schema.Struct` carried by a `Rec` expression or a struct-yielding expression, when known. */
 export const schemaOf = (record: Expr<never, unknown>): Option.Option<StructSchema> => {
-  const carried = carriedSchema(record) ?? nodeSchemas.get(record.node)
+  const carried = carriedSchema(record) ?? nodeSchemaOf(record.node)
   if (carried !== undefined) return Option.some(carried)
   if (Path.isPath(record) && Option.isSome(record.ast)) {
     const ast = structAstOf(record.ast.value)

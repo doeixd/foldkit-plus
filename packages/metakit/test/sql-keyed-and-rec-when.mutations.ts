@@ -7,12 +7,18 @@ const tests = ['packages/metakit/test/sql-keyed-and-rec-when.test.ts']
 
 export default [
   {
-    name: 'recSchema: skip nodeSchemas recording in withRecordSchema',
+    name: 'recSchema: skip node symbol attachment in withRecordSchema',
     edits: [
       {
         file: '../src/ops/recSchema.ts',
-        find: '  nodeSchemas.set(expr.node, struct)\n  return Object.assign(expr, { [RecordSchemaKey]: struct })',
-        replace: '  return Object.assign(expr, { [RecordSchemaKey]: struct })',
+        find: `  if (Object.isExtensible(expr.node)) {
+    Object.defineProperty(expr.node, RecordSchemaKey, {
+      value: struct,
+      enumerable: false,
+      configurable: true,
+    })
+  }`,
+        replace: '  // mutated: skip node symbol attachment',
       },
     ],
     tests,
