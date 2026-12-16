@@ -156,8 +156,8 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'hostWire.ts': {
     'Option.isOption': heldValue(
-      3,
-      'encodes held Option values to wire sentinels and compares held Option values structurally in wireValuesEqual',
+      6,
+      'encodes held Option values to wire sentinels, buckets them in wireBucketKey, and compares held Option values structurally in wireValuesEqual',
     ),
   },
   'inspect.ts': {
