@@ -82,11 +82,13 @@ the lowered walk's descents, which the lowered entry cannot import from `nodeTex
   the read that refuses or converts them at a declared scale (`heldForms.ts:336`), and the copy
   that rebuilds them on a learned prototype (`stateCopyDecimal.ts`, item 66's). Scale
   normalisation (units at a target scale) is computed in `heldForms.ts:383` and again in the
-  domain codec; whether the two refuse the same values at the same scale is unprobed.
+  domain codec; whether the two refuse the same values at the same scale was unprobed here —
+  the second pass below probed it: they agree, because the codec delegates.
 - **`-0` normalised in many places** (72 files mention `-0`): `readHeld` (`nodeText.ts:240`),
   `loweredBase.ts:490`, `keyFrom` (`loweredBase.ts:407`, `raw + 0`), `same`'s `a === 0 && b === 0`
   (`:433`). Each is a local decision that zero's sign is not stored; a site that forgets is
-  `#789`'s shape with the sign instead of the wrapper.
+  `#789`'s shape with the sign instead of the wrapper. Probed in the second pass: eval, compile
+  and kept agree at the sites that decide; the rest refuse or answer a different question.
 - **Four identity systems for definitions** — `Node.key`, `definitionHash` domains,
   `schemaFingerprint` (`schemaInterface.ts:288`, for a target's Schema beyond the definition,
   row 97) and the artifact `fingerprint` (`artifactCanonical.ts:78`) — decided apart in rows 8,
@@ -96,6 +98,31 @@ the lowered walk's descents, which the lowered entry cannot import from `nodeTex
   (`sqlStatements.ts` 66,406 bytes largest), as P8 recorded in December. Known, W3 step 5's;
   listed here because the largest are also the files with the densest private copies
   (`transitionObserveSchema.ts`, `prove/shape.ts`, `compileNode.ts`).
+
+## Second pass (2026-12-16, later): the two candidates probed and cleared
+
+**`BigDecimal`: held read and domain codec agree, by construction and by test.** The codec's
+encode delegates to the held read (`domain/fixed.ts:234` calls `readHeldValue`), so they cannot
+drift apart on encode; decode makes exact-scale values the read accepts. Probed at declared
+scales 0 and 2 over: `123` units at scale 2 (both `123`), `1.234` at declared 2 (both refuse),
+`1.5` at declared 0 (both refuse), `100` held at scale −2 (both `10000` at declared 2, `100` at
+0), `0` at scale 5 (both `0`), `2^53+1` units and a `10^20` value at declared 0 (both refuse
+`unsafe-integer`), and a plain number in place of a `BigDecimal` (both refuse ill-typed).
+`Eq.is` over two fields holding `1.00` and `1` as `BigDecimal`s is `true`, agreeing with the
+codec units (both `100` at scale 2). One clarification the probe forced: the evaluator does not
+convert a `BigDecimal` host value to units on read (`Num.add` on such a field refuses
+ill-typed) — arithmetic is over `Decimal.make` units by design, and `readHeldValue`'s only
+consumer outside `heldForms.ts` itself is the domain codec. The SQL decimal lowering
+(`sqlMulScaled.ts`) was not probed in this pass.
+
+**`-0`: eval, compile and kept agree on the probed paths.** `Eq.is(x, 0)` at `x = -0` is `true`
+in both `evalResult` and `Compile.expr`. `Arr.countDistinct` over rows `{-0}`, `{0}`, `{1}`
+gives 2 fresh and 2 kept, and after a kept update moving a row to `-0` the maintained value
+still equals fresh evaluation. The sites that treat `-0` as distinct or refuse it
+(`conformanceValues.ts:40`'s shape counter, `hash.ts:151`'s leaf refusal,
+`artifactSchema.ts:122`'s portability filter, `pairsOutcome.ts`'s stored-exact equality) are
+refusals or a different question, named at their sites — census material under row 268, not
+divergences found here.
 
 ## What this pass did not find
 
