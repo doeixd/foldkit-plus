@@ -20,7 +20,7 @@ import { holdsSymbol, joined, q, unsupported, type Sql, type SqlDialect } from '
 import { foldRefusal } from './sqlRelatedRows.js'
 import { updateGuard } from './sqlStatements.js'
 import { defaultColumn, quoteIdent, renderer, type SqlFragment } from './sqlText.js'
-import { Why, type Refused, type Transition } from './transition.js'
+import { Why, type NoSupplied, type Refused, type Transition } from './transition.js'
 
 type Outcome<A> = Result.Result<A, LowerUnsupportedError>
 
@@ -267,10 +267,18 @@ const checkedAboveColumns = (state: SchemaAST.AST, field: string): boolean => {
 }
 
 /** Lower a transition's one pinned patch of this list to an indexed `UPDATE`. */
-export const toKeyedUpdate = <State, Input, Emit, Q extends Selection, D extends SqlDialect>(
+export const toKeyedUpdate = <
+  State,
+  Input,
+  Emit,
+  Q extends Selection,
+  D extends SqlDialect = 'postgres',
+  Supplied = NoSupplied,
+  InputServices = unknown,
+>(
   table: KeyedSqlTable<Q, D>,
-  transition: Transition<State, Input, Emit>,
-  input: Input,
+  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  input: NoInfer<Input>,
   options?: { readonly front?: Front },
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
   const admittedInput = admission(

@@ -117,8 +117,15 @@ export const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects
   return nonEmpty.length === 1 ? structAstOf(nonEmpty[0]!) : Option.none()
 }
 
-export const withRecordSchema = <Env, A>(expr: Expr<Env, A>, struct: StructSchema): Expr<Env, A> =>
-  Object.assign(expr, { [RecordSchemaKey]: struct })
+const nodeSchemas = new WeakMap<Node.Node, StructSchema>()
+
+export const withRecordSchema = <Env, A>(
+  expr: Expr<Env, A>,
+  struct: StructSchema,
+): Expr<Env, A> => {
+  nodeSchemas.set(expr.node, struct)
+  return Object.assign(expr, { [RecordSchemaKey]: struct })
+}
 
 export const carriedSchema = (record: Expr<never, unknown>): StructSchema | undefined =>
   (record as RecordCarrier)[RecordSchemaKey]
@@ -153,19 +160,46 @@ const fitsStructLit = (node: Node.Node, ast: SchemaAST.AST): boolean => {
   return Object.keys(node.value).every(key => declared.has(key))
 }
 
+const sameStructAst = (a: SchemaAST.Objects, b: SchemaAST.Objects): boolean =>
+  a === b ||
+  (a.indexSignatures.length === 0 &&
+    b.indexSignatures.length === 0 &&
+    a.propertySignatures.length === b.propertySignatures.length &&
+    a.propertySignatures.every(
+      (prop, index) =>
+        b.propertySignatures[index]?.name === prop.name &&
+        b.propertySignatures[index]?.type === prop.type,
+    ))
+
+const unifyAst = (left: SchemaAST.AST, right: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
+  if (left === right) return Option.some(left)
+  const leftStruct = structAstOf(left)
+  const rightStruct = structAstOf(right)
+  if (
+    Option.isSome(leftStruct) &&
+    Option.isSome(rightStruct) &&
+    sameStructAst(leftStruct.value, rightStruct.value)
+  ) {
+    return leftStruct
+  }
+  return Option.none()
+}
+
 const sameBranchAst = (leftNode: Node.Node, rightNode: Node.Node): Option.Option<SchemaAST.AST> => {
   const left = astOfNode(leftNode)
   const right = astOfNode(rightNode)
   if (Option.isSome(left) && Option.isSome(right)) {
-    return left.value === right.value ? left : Option.none()
+    return unifyAst(left.value, right.value)
   }
   if (Option.isSome(left) && fitsStructLit(rightNode, left.value)) return left
   if (Option.isSome(right) && fitsStructLit(leftNode, right.value)) return right
   return Option.none()
 }
 
-const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
-  Node.$match(node, {
+const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> => {
+  const carried = nodeSchemas.get(node)
+  if (carried !== undefined) return Option.some(carried.ast)
+  return Node.$match(node, {
     Lit: () => Option.none(),
     Opaque: () => Option.none(),
     Path: ({ ast }) => ast,
@@ -213,7 +247,11 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
         const found = astOfNode(branch)
         if (Option.isSome(found)) {
           if (Option.isNone(current)) current = found
-          else if (current.value !== found.value) return Option.none()
+          else {
+            const unified = unifyAst(current.value, found.value)
+            if (Option.isNone(unified)) return Option.none()
+            current = unified
+          }
         }
       }
       if (Option.isNone(current)) return Option.none()
@@ -237,6 +275,7 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
       return Option.none()
     },
   })
+}
 
 export type FieldSpec = (readonly [string, boolean] | readonly [string, boolean, boolean]) & {
   readonly [FieldHoldKey]?: FieldHoldMeta
@@ -268,7 +307,7 @@ export const fieldSpec = (name: string, type: SchemaAST.AST): FieldSpec => {
 
 /** The `Schema.Struct` carried by a `Rec` expression or a struct-yielding expression, when known. */
 export const schemaOf = (record: Expr<never, unknown>): Option.Option<StructSchema> => {
-  const carried = carriedSchema(record)
+  const carried = carriedSchema(record) ?? nodeSchemas.get(record.node)
   if (carried !== undefined) return Option.some(carried)
   if (Path.isPath(record) && Option.isSome(record.ast)) {
     const ast = structAstOf(record.ast.value)

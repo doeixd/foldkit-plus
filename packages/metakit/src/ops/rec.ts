@@ -236,7 +236,7 @@ const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo
     }
     return { struct, ast, fields, presentCond: Option.some(Opt.isSome(record).node) }
   }
-  const struct = carriedSchema(record)
+  const struct = carriedSchema(record) ?? Option.getOrUndefined(schemaOf(record))
   if (struct === undefined) {
     throw new Error(`[metakit] ${caller}: record expression has no Schema`)
   }
