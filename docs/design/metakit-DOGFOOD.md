@@ -259,6 +259,42 @@ Each cold-build agent appends a summary block here when finishing a build (and a
 - **Reader disagreements:** None (all edge-value, redaction, client-forgery, and cross-tenant probes agreed across all 6 execution paths; 3 high-value interaction defects surfaced below)
 - **Build-specific metrics:** 9/9 crucible stress suites passing
 
+### Build 2 — Sign-Up & Checkout Forms (Pass 1)
+- **Date:** 2026-12-15
+- **Commit:** `14ef9bd68`
+- **Files:** `examples/metakit/src/dogfood-forms/index.ts`, `examples/metakit/test/dogfood-forms.test.ts`
+- **Counts:** Casts: 0 | Guesses: 8 | Source reads: 4 (`.d.ts` only) | Ceremony lines: 0 | Unclear errors: 1
+- **Readers probed:** Reference (`Fn.run`/`runChecked`/`partial`/`map`, `Expr.evalResult`/`holds`/`explain`/`rulesOf`), Inspect (`fieldSpecs`/`toJsonSchema`/`fn`), Compile & Lowered, SQL (`toCheck`/`toWhere`/`toValue` on PGlite & `node:sqlite`), Conformance (`checkResidualizeSoundness`/`valuesForSchema`), Abstract, Prove (`invariant`/`fn`), Tooling (`makeIndex`/`context`/`obligations`/`manifest`/`semanticDiff`/`ToolingVerify.verify`)
+- **Reader disagreements:** None
+- **Build-specific metrics:** 21/21 Build 2 entries exercised; 10/10 tests passing
+
+### Build 5 — Feature-Flag & Pricing Rules Engine (Pass 1)
+- **Date:** 2026-12-15
+- **Commit:** `cc3fab8c5`
+- **Files:** `examples/metakit/src/dogfood-flags/index.ts`, `examples/metakit/test/dogfood-flags.test.ts`
+- **Counts:** Casts: 0 | Guesses: 12 | Source reads: 5 (`.d.ts` only) | Ceremony lines: 5 | Unclear errors: 0
+- **Readers probed:** Reference (`eval`/`evalResult`/`step`/`History.verify*`), Artifact (`encodeExpr`/`decodeExpr`/`decodeForSchema`/`encodeExprBundle`/`decodeBundle`/`fingerprint` + untrusted payload rejections), Interpreter (`prepare`/`evaluateSync`/`evalExpr`), SQL & SqlStored (PGlite & `node:sqlite`), Compile & CompileStored, Abstract, Prove, Conformance, Inspect, Sets, Tooling (`makeIndex`/`context`/`obligations`/`manifest`/`semanticDiff`/`ToolingVerify.verify`)
+- **Reader disagreements:** None
+- **Build-specific metrics:** 20/20 Build 5 entries exercised; 10/10 tests passing
+
+### Build 6 — Booking Calendar (Pass 1)
+- **Date:** 2026-12-15
+- **Commit:** `b7770e508`
+- **Files:** `examples/metakit/src/dogfood-booking/index.ts`, `examples/metakit/test/dogfood-booking.test.ts`
+- **Counts:** Casts: 0 | Guesses: 9 | Source reads: 6 (`.d.ts` only) | Ceremony lines: 0 | Unclear errors: 1
+- **Readers probed:** Reference (`eval`/`evalResult`/`step`/`dispatch`/`affordances`/`Relation.withRows`/`History.verify*`), Temporal & Store & StoreCheck, SQL (PGlite & `node:sqlite`: `toCheck`/`toCheckPartial`/`toWhere`/`toValue`/`toUpdate`/`toKeyedTable`/`toKeyWhere`), Compile + `/lowered` + `/lowered/structured`, Abstract, Prove (`machine`/`implements`), Tooling (`makeIndex`/`context`/`obligations`/`diagnostics`/`ToolingVerify.verify`)
+- **Reader disagreements:** None
+- **Build-specific metrics:** 20/20 Build 6 entries exercised; 10/10 tests passing
+
+### Build 7 — Derived Totals Dashboard (Pass 1)
+- **Date:** 2026-12-15
+- **Commit:** `6f03c6741`
+- **Files:** `examples/metakit/src/dogfood-dashboard/index.ts`, `examples/metakit/test/dogfood-dashboard.test.ts`
+- **Counts:** Casts: 0 | Guesses: 18 | Source reads: 10 (8 `.d.ts`, 2 `.ts`) | Ceremony lines: 3 | Unclear errors: 1
+- **Readers probed:** Reference (`eval`/`evalResult`/`Relation.withRows`/`Rows.*`/`step`/`dispatch`/`stepObserved`/`applyObserved`/`History.verify*`), Keys/Keyed/Address/Path, Change & Kept, Graph (`analyze`/`footprints`/`ofState`/`readsOf`/`access`/`disjoint`/`writesOverlapReads`/`apart`/`exact`, `GraphMatch`, `GraphPrune`, `GraphReadiness`), SQL & AggregatesSql (PGlite & `node:sqlite`), Compile & LoweredObserved, Abstract, Prove, Tooling (`makeIndex`/`context`/`obligations`/`manifest`/`semanticDiff`/`ToolingVerify.verify`)
+- **Reader disagreements:** 1 (`Kept.deltasFromObserved` silently drops `keyed-field` updates on composite `Key.by` lists; workaround via `Kept.diffTables`)
+- **Build-specific metrics (Row 266 D):** Evaluations skipped: `18 / 72` (25%); work per affected value: `9.0 delta ops` vs `37+ full-scan rows`; patches delivered: `12 observed writes` (< full snapshot bytes)
+
 ---
 
 ## Triage Table (W11 step 4)
@@ -287,3 +323,13 @@ Each cold-build agent appends a summary block here when finishing a build (and a
 | Build 12 | `design problem` | `high` | `Machine.states` + `Machine.each` classifies the keyed list under `ChildKeys` so parent transitions cannot insert/remove rows (`'Machine.make: a child is written only by its own transitions': never`), contradicting `metakit.md:308` | 0 / 1 / 3 | `open` |
 | Build 12 | `defect` | `medium` | `Journal.verify` flags a false `CheckpointStateMismatch` across a checkpoint boundary after a segment containing a `skipped.redacted` redacted-read step | 0 / 1 / 2 | `fixed` (`88df18fd1`) |
 | Build 12 | `rough edge` | `low` | `Machine.each` Schema overload accepts composite `Key.by` keyed schemas while its Path overload rejects them | 0 / 1 / 1 | `open` |
+| Build 2 | `defect` | `medium` | `Rec.with` loses struct schema metadata through `Expr.when` / `Opt.getOrElse`, typechecking with 0 errors then throwing `expected a struct path or record expression` at definition time | 0 / 1 / 0 | `open` |
+| Build 2 | `rough edge` | `medium` | `Fn` symbolic guarded call rejects `Text.schema` (`metakit/text/noNul`) with `Fn.UnstatedGuard`, forcing `.bare(...)` | 0 / 1 / 0 | `open` |
+| Build 2 | `rough edge` | `medium` | `Prove.fn` returns `Unknown` for `Rec.make`/`Rec.with`-returning functions (`"rec.make(...)" is not known to be what the field takes`) | 0 / 1 / 0 | `open` |
+| Build 5 | `documentation gap` | `low` | `packages/metakit/docs/bundles.md:185` says `read: null` passes without clarifying `Artifact.decodeForSchema`/`decodeExpr` default refusal (`allowUntypedReads: false`) | 0 / 1 / 0 | `open` |
+| Build 6 | `defect` | `high` | `Sql.toKeyedUpdate` types its transition parameter as `Transition<State, Input, Emit>` (defaulting `Supplied = NoSupplied, Name = undefined`), rejecting every `Transition.make(...)` and `Machine` arm under `exactOptionalPropertyTypes: true` | 0 / 1 / 1 | `open` |
+| Build 6 | `rough edge` | `medium` | `Compile` has no lowering for `time.daysBetween` / `time.overlaps`; `packages/metakit/docs/domain-types.md:99` inaccurately says `CalendarDay.diffDays` lowers to `num.sub` | 0 / 1 / 0 | `open` |
+| Build 6 | `rough edge` | `medium` | `Compile.machine` refuses `Id.make` (`metakit/id`) without naming the failing field or check | 0 / 1 / 0 | `open` |
+| Build 7 | `defect` | `high` | `Kept.deltasFromObserved` (`keptDelta.ts:386,413-414`) silently drops `keyed-field` updates on composite `Key.by` lists (passes decoded tuple instead of `structured.encode` key to `ordOf`), returning `[]` and leaving kept pipelines stale | 0 / 1 / 1 | `open` |
+| Build 7 | `defect` | `high` | `Kept.join` (`keptMake.ts`) types its relation parameter as legacy `Relation<Child>` instead of `Relation<Parent, Child>`, binding `Child` to `Parent` | 0 / 1 / 1 | `open` |
+| Build 7 | `defect` | `medium` | `Kept.rescanReport` rejects `FilterOp<Row>` / `CollectionOp<Row, Out>` due to `never` contravariance | 0 / 1 / 1 | `open` |
