@@ -857,17 +857,15 @@ describe('W11 Cold Build 6 — Booking Calendar', () => {
       )
       expect(sqKeyedRow.status).toBe('pending')
 
-      // Defect probe: Sql.toKeyedUpdate's signature defaults Transition's 4th/5th params to
-      // (NoSupplied, undefined), rejecting Transition.make(...) under exactOptionalPropertyTypes.
-      const _sqlKeyedUpdateDefect = () => {
-        // @ts-expect-error — defect: Sql.toKeyedUpdate rejects Transition.make under exactOptionalPropertyTypes
-        return Sql.toKeyedUpdate(pgKeyedTable, PatchBookingStatus, {
+      // Sql.toKeyedUpdate accepts Transition.make(...) cleanly under exactOptionalPropertyTypes.
+      const keyedUpdate = Result.getOrThrow(
+        Sql.toKeyedUpdate(pgKeyedTable, PatchBookingStatus, {
           resourceId: roomA,
           slotId: slot2,
           status: 'confirmed',
-        })
-      }
-      void _sqlKeyedUpdateDefect
+        }),
+      )
+      expect(keyedUpdate.text).toContain('UPDATE')
 
       sqlite.close()
       await pglite.close()
