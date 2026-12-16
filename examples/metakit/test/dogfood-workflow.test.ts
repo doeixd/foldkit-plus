@@ -358,7 +358,7 @@ describe('W11 Build 4 — Contract-First Order Workflow, Journal & Migration', (
         stream,
         OrderMachineV1,
         { _tag: 'AddItem', input: { priceCents: 2_000 } },
-        { expectedRevision: opened.latestRevision },
+        { expectedRevision: 0 },
       )
       const a2 = yield* Journal.append(
         stream,

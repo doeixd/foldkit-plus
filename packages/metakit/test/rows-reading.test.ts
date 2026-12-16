@@ -128,6 +128,7 @@ describe('Rows holds its fold (decision 30)', () => {
       Artifact.decodeExpr(encoded, {
         env: { rows: Schema.Array(Schema.Struct({ selected: Schema.Boolean })) },
         result: Schema.Boolean,
+        allowUntypedReads: true,
       }),
     )
     expect(Node.$is('Rows')(decoded.node) && decoded.node.fold).toBe(anyFold)

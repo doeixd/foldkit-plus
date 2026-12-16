@@ -9,6 +9,7 @@ import { relatedSegment } from '../src/node.js'
 import { holding, resume } from '../src/graph/resume.js'
 import { project } from '../src/graph/slice.js'
 import { evalNode } from '../src/ops/eval.js'
+import { observedPlanOf } from '../src/transitionObserve.js'
 import { prepareObserved } from '../src/transitionObservePrepare.js'
 import { decodeWire, isPlainRecord } from '../src/transitionObserveSchema.js'
 import { holdsText } from './support/text.js'
@@ -290,7 +291,7 @@ it('covers every keyed walk and resumes every suffix with the same outcomes and 
       for (let cut = 0; cut <= walk.length; cut++) {
         const plan = Result.getOrThrow(resume(machine, state, page))
         const wire = JSON.parse(JSON.stringify(prepareObserved(plan.state)))
-        let local = Machine.applyObserved(decodeWire(wire), [], { schema: State })
+        let local = Machine.applyObserved(decodeWire(wire), [], { plan: observedPlanOf(State) })
         expect(isPlainRecord(local) && Keyed.isKeyed(local.lines)).toBe(true)
         let full = state
         const reads = new Set<string>()
