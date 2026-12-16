@@ -1,13 +1,4 @@
-/**
- * The ways of writing a list held in the state. Each builds the value the
- * list becomes.
- *
- * An element is a record of field name to expression, or an expression that
- * gives a whole element (`input.todo`). A key is the element's `id` field
- * unless `key` selects another (`{ key: each => each.sku }`). A key no element
- * has changes nothing, and the step returns the list it was given, so a no-op
- * keeps the state's identity.
- */
+/** Ways of writing a list held in the state. */
 import { Option, SchemaAST } from 'effect'
 import type { Keyed } from './keyedList.js'
 import { HeldListId, unheld } from './nodeText.js'
@@ -32,7 +23,6 @@ import { anyFold, keepFold, patchFold } from './ops/folds.js'
 import { andOp, notOp } from './ops/bool.js'
 import { isExpr, toNode, wrap, type ExprInput, type NoInferEach } from './ops/core.js'
 import { isOp } from './ops/eq.js'
-import { recordFields } from './ops/rec.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'
 import {
@@ -189,6 +179,20 @@ const optionFields = (list: Node.Node): ReadonlySet<string> =>
           : [],
     }),
   )
+
+const recordFields = (
+  node: Node.Node,
+): Option.Option<ReadonlyArray<readonly [string, Node.Node]>> => {
+  if (!Node.$is('Call')(node) || Node.isForeign(node.op) || node.op.id !== 'rec.make')
+    return Option.none()
+  const [spec, ...values] = node.args
+  return spec !== undefined &&
+    Node.$is('Lit')(spec) &&
+    Array.isArray(spec.value) &&
+    spec.value.length === values.length
+    ? Option.some(spec.value.map((f, i) => [String((f as ReadonlyArray<unknown>)[0]), values[i]!]))
+    : Option.none()
+}
 
 const fieldOfRecord = (
   fields: ReadonlyArray<readonly [string, Node.Node]>,

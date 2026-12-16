@@ -115,7 +115,10 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'fnGuardedCall.ts': {
-    'SchemaAST.isOptional': keyOmitted(1, 'records whether an argument may be left out of a call'),
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      'records whether an argument may be left out of a call and checks optional keys on guarded invocation',
+    ),
   },
   'graph/projection.ts': {
     'SchemaAST.isOptional': keyOmitted(
@@ -188,6 +191,10 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'operationDerived.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'unwraps held Option values when checking derived operation arguments',
+    ),
     'SchemaAST.isOptional': keyOmitted(
       1,
       'decides whether a null literal given for an argument that may be left out is passed as a present key',
@@ -435,9 +442,9 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
     ),
   },
   'fnGuardPlan.ts': {
-    'SchemaAST.isNull': nullNode(2, 'a parameter whose node is null needs no guard of its own'),
+    'SchemaAST.isNull': nullNode(3, 'a parameter whose node is null needs no guard of its own'),
     'SchemaAST.isUndefined': undefinedNode(
-      1,
+      2,
       'a parameter whose node is undefined needs no guard of its own',
     ),
   },

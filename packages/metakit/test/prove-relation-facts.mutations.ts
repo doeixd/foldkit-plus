@@ -122,7 +122,8 @@ export default [
       {
         file: '../src/prove/evidence.ts',
         find: '          ...Verdict.Proved(tier, solver, assumptions),\n          ...(vacuous === undefined ? {} : { vacuous }),',
-        replace: '          ...Verdict.Proved(tier, solver),\n          ...(vacuous === undefined ? {} : { vacuous }),',
+        replace:
+          '          ...Verdict.Proved(tier, solver),\n          ...(vacuous === undefined ? {} : { vacuous }),',
       },
     ],
     tests,

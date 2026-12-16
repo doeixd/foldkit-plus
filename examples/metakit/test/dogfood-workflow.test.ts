@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
-import { Effect, Result } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
@@ -353,13 +353,12 @@ describe('W11 Build 4 — Contract-First Order Workflow, Journal & Migration', (
   it('probes Journal lifecycle and Visible optimistic model', async () => {
     const program = Effect.gen(function* () {
       const stream = Journal.stream('order-1')
-      const authority = Journal.authority('orders-api')
-      const opened = yield* Journal.open(stream, OrderMachineV1, initialOrderV1, { authority })
+      const opened = yield* Journal.open(stream, OrderMachineV1, initialOrderV1)
       const a1 = yield* Journal.append(
         stream,
         OrderMachineV1,
         { _tag: 'AddItem', input: { priceCents: 2_000 } },
-        { expectedRevision: opened.revision },
+        { expectedRevision: opened.latestRevision },
       )
       const a2 = yield* Journal.append(
         stream,
@@ -369,6 +368,7 @@ describe('W11 Build 4 — Contract-First Order Workflow, Journal & Migration', (
       )
       const cp = yield* Journal.checkpoint(stream, OrderMachineV1)
       const replayed = yield* Journal.replay(stream, {
+        plan: undefined,
         redactedPlan: Journal.redactedPlanOf(OrderV1),
       })
       const verified = yield* Journal.verify(stream, OrderMachineV1, {
@@ -380,14 +380,15 @@ describe('W11 Build 4 — Contract-First Order Workflow, Journal & Migration', (
     }).pipe(Effect.provide(Journal.memoryStore))
 
     const res = await Effect.runPromise(program)
-    expect(res.replayed.state.phase).toBe('Submitted')
-    expect(res.replayed.state.totalCents).toBe(2_000)
+    const replayedOrder = Schema.decodeUnknownSync(OrderV1)(res.replayed.state)
+    expect(replayedOrder.phase).toBe('Submitted')
+    expect(replayedOrder.totalCents).toBe(2_000)
     expect(Journal.passed(res.verified)).toBe(true)
     expect(res.migrated.startV2.phase).toBe('Submitted')
     expect(res.migrated.startV2.priority).toBe('normal')
 
     // Visible optimistic model: enqueue local intent and rebase onto newer authoritative state
-    const vis = Visible.make(OrderMachineV1, initialOrderV1, 0)
+    const vis = Visible.make(OrderMachineV1, initialOrderV1, { baseRevision: 0 })
     const vis1 = Result.getOrThrow(
       Visible.enqueue(vis, {
         id: 'intent-1',

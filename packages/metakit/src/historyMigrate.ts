@@ -40,7 +40,7 @@ import { descriptorOf, hasOwn } from './platform.js'
 import { nodeReadsRedacted, stopSegmentsAtRedacted } from './redactedFlow.js'
 import { rebuilt } from './schemaRebuild.js'
 import { Segment } from './storedPath.js'
-import { applyObserved } from './transitionObserve.js'
+import { applyObserved, observedPlanOf } from './transitionObserve.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { checkerOf, WholeFailure, type WholeCheck } from './wholeCheck.js'
@@ -87,13 +87,14 @@ export const replaySegment = <M extends AnyMachine>(
   }
   let current: StateOf<M> = segment.start
   const stateAst = machine.stateSchema.ast
+  const obsPlan = observedPlanOf(machine.stateSchema)
   for (let i = 0; i < segment.entries.length; i++) {
     const entry = segment.entries[i]!
     if (entry.command._tag === 'Rejected' || entry.outcome._tag === 'Refused') continue
     const { writes } = entry.outcome
     if (writes.length === 0) continue
     try {
-      current = applyObserved(current, writes, { schema: machine.stateSchema })
+      current = applyObserved(current, writes, { plan: obsPlan })
     } catch {
       const firstPath = writes[0]?.path ?? []
       return Result.fail(
