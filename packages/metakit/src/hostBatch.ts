@@ -1,8 +1,4 @@
-/**
- * Versioned host batch protocol (`BatchRequestSchema`, `BatchResponse`, `Call`,
- * `Answer`) and an in-process reference `Host` (`inProcessHost`) running
- * expressions, transitions, and machines against MetaKit's reference evaluators.
- */
+/** Versioned host batch protocol and in-process reference `Host`. */
 import { Data, Effect, Match, Option, Result, Schema } from 'effect'
 import type { ArtifactLimits } from './artifactLimits.js'
 import { resolveLimits } from './artifactWire.js'
@@ -48,7 +44,7 @@ const boundBatchJson = (raw: unknown, limits: ArtifactLimits): string | undefine
     }
     if (at === null || typeof at !== 'object') return undefined
     if (depth > maxDepth) return `batch depth ${depth} exceeds maxDepth budget ${maxDepth}`
-    if (Array.isArray(at)) {
+    if (Array.isArray(at) || at instanceof Set) {
       for (const item of at) {
         const err = visit(item, depth + 1)
         if (err !== undefined) return err
@@ -64,6 +60,12 @@ const boundBatchJson = (raw: unknown, limits: ArtifactLimits): string | undefine
   }
   return visit(raw, 0)
 }
+
+const withBatchBounds = <T extends Schema.Top>(schema: T, limits: ArtifactLimits) =>
+  S.Unknown.pipe(
+    S.check(S.makeFilter(raw => boundBatchJson(raw, limits) ?? true)),
+    S.decodeTo(schema),
+  )
 
 export const StepStageSchema = S.Literals([...StepOrder])
 export type StepStageWire = Schema.Schema.Type<typeof StepStageSchema>
@@ -112,7 +114,7 @@ const wireObservedWriteSchema = (Value: Schema.Codec<unknown, unknown>, limits: 
   ]).pipe(S.toTaggedUnion('kind'))
 }
 
-/** Construct the discriminated `Call` union Schema with bounded `WireValue` payloads. */
+/** Discriminated `Call` union Schema with bounded `WireValue` payloads. */
 export const callSchema = (limits?: Partial<ArtifactLimits>) => {
   const Value = wireValueSchema(limits)
   return S.Union([
@@ -139,18 +141,21 @@ export const callEntrySchema = (limits?: Partial<ArtifactLimits>) => {
 export const CallEntrySchema = callEntrySchema()
 export type CallEntry = Schema.Schema.Type<typeof CallEntrySchema>
 
-/** Parameterized `BatchRequest` Schema: each host supplies its own `program` codec. */
+/** Parameterized `BatchRequest` Schema; each host supplies its own `program` codec. */
 export const BatchRequestSchema = <P, E = P>(
   program: Schema.Codec<P, E>,
   limits?: Partial<ArtifactLimits>,
 ) => {
   const l = resolveLimits(limits)
-  return obj({
-    version: lit(BATCH_PROTOCOL_VERSION),
-    identity: metaStr(l),
-    program,
-    calls: arr(callEntrySchema(l)).check(maxLen(l.maxNodes)),
-  })
+  return withBatchBounds(
+    obj({
+      version: lit(BATCH_PROTOCOL_VERSION),
+      identity: metaStr(l),
+      program,
+      calls: arr(callEntrySchema(l)).check(maxLen(l.maxNodes)),
+    }),
+    l,
+  )
 }
 
 export interface BatchRequest<P> {
@@ -160,7 +165,7 @@ export interface BatchRequest<P> {
   readonly calls: ReadonlyArray<CallEntry>
 }
 
-/** Construct the discriminated `Answer` union Schema with bounded `WireValue` payloads. */
+/** Discriminated `Answer` union Schema with bounded `WireValue` payloads. */
 export const answerSchema = (limits?: Partial<ArtifactLimits>) => {
   const l = resolveLimits(limits)
   const Value = wireValueSchema(l)
@@ -197,21 +202,24 @@ export type AnswerEntry = {
   readonly answer: Answer
 }
 
-/** Strict top-level `BatchResponse` tagged union (`Loaded` | `Unloadable`). */
+/** Strict bounded `BatchResponse` tagged union (`Loaded` | `Unloadable`). */
 export const batchResponseSchema = (limits?: Partial<ArtifactLimits>) => {
   const l = resolveLimits(limits)
-  return S.Union([
-    obj({
-      _tag: lit('Loaded'),
-      version: lit(BATCH_PROTOCOL_VERSION),
-      answers: arr(answerEntrySchema(l)).check(maxLen(l.maxNodes)),
-    }),
-    obj({
-      _tag: lit('Unloadable'),
-      version: lit(BATCH_PROTOCOL_VERSION),
-      reasons: arr(unloadableReasonSchema(l)).check(S.isMinLength(1), maxLen(l.maxNodes)),
-    }),
-  ]).pipe(S.toTaggedUnion('_tag'))
+  return withBatchBounds(
+    S.Union([
+      obj({
+        _tag: lit('Loaded'),
+        version: lit(BATCH_PROTOCOL_VERSION),
+        answers: arr(answerEntrySchema(l)).check(maxLen(l.maxNodes)),
+      }),
+      obj({
+        _tag: lit('Unloadable'),
+        version: lit(BATCH_PROTOCOL_VERSION),
+        reasons: arr(unloadableReasonSchema(l)).check(S.isMinLength(1), maxLen(l.maxNodes)),
+      }),
+    ]).pipe(S.toTaggedUnion('_tag')),
+    l,
+  )
 }
 
 export const BatchResponseSchema = batchResponseSchema()
@@ -230,46 +238,49 @@ export class HostTransportError extends Data.TaggedError('HostTransportError')<{
 const mapTransport = <A>(effect: Effect.Effect<A, unknown>): Effect.Effect<A, HostTransportError> =>
   effect.pipe(Effect.mapError(cause => new HostTransportError({ detail: String(cause), cause })))
 
-const decodeBounded = <A, E>(
-  makeSchema: (limits: ArtifactLimits) => Schema.Codec<A, E>,
-  raw: unknown,
-  limits?: Partial<ArtifactLimits>,
-): Effect.Effect<A, HostTransportError> => {
-  const resolved = resolveLimits(limits)
-  const err = boundBatchJson(raw, resolved)
+const encodeBounded = <A>(
+  schema: Schema.Codec<A, unknown>,
+  value: A,
+  limits: ArtifactLimits,
+): Effect.Effect<unknown, HostTransportError> => {
+  const err = boundBatchJson(value, limits)
   if (err !== undefined) return Effect.fail(new HostTransportError({ detail: err }))
-  return mapTransport(S.decodeUnknownEffect(makeSchema(resolved))(raw, STRICT_DECODE))
+  return mapTransport(S.encodeEffect(schema)(value, STRICT_DECODE))
 }
 
-/** Decode a `BatchRequest` strictly (enforcing whole-message bounds, excess properties, and wire limits). */
+/** Decode a `BatchRequest` strictly. */
 export const decodeBatchRequest = <P, E = P>(
   program: Schema.Codec<P, E>,
   raw: unknown,
   limits?: Partial<ArtifactLimits>,
 ): Effect.Effect<BatchRequest<P>, HostTransportError> =>
-  decodeBounded(l => BatchRequestSchema(program, l), raw, limits)
+  mapTransport(S.decodeUnknownEffect(BatchRequestSchema(program, limits))(raw, STRICT_DECODE))
 
-/** Encode a `BatchRequest` strictly into JSON wire data. */
+/** Encode a `BatchRequest` strictly into bounded JSON wire data. */
 export const encodeBatchRequest = <P, E = P>(
   program: Schema.Codec<P, E>,
   request: BatchRequest<P>,
   limits?: Partial<ArtifactLimits>,
-): Effect.Effect<unknown, HostTransportError> =>
-  mapTransport(S.encodeEffect(BatchRequestSchema(program, limits))(request, STRICT_DECODE))
+): Effect.Effect<unknown, HostTransportError> => {
+  const l = resolveLimits(limits)
+  return encodeBounded(BatchRequestSchema(program, l), request, l)
+}
 
-/** Decode a `BatchResponse` strictly (enforcing whole-message bounds, excess properties, and wire limits). */
+/** Decode a `BatchResponse` strictly. */
 export const decodeBatchResponse = (
   raw: unknown,
   limits?: Partial<ArtifactLimits>,
 ): Effect.Effect<BatchResponse, HostTransportError> =>
-  decodeBounded(batchResponseSchema, raw, limits)
+  mapTransport(S.decodeUnknownEffect(batchResponseSchema(limits))(raw, STRICT_DECODE))
 
-/** Encode a `BatchResponse` strictly into JSON wire data. */
+/** Encode a `BatchResponse` strictly into bounded JSON wire data. */
 export const encodeBatchResponse = (
   response: BatchResponse,
   limits?: Partial<ArtifactLimits>,
-): Effect.Effect<unknown, HostTransportError> =>
-  mapTransport(S.encodeEffect(batchResponseSchema(limits))(response, STRICT_DECODE))
+): Effect.Effect<unknown, HostTransportError> => {
+  const l = resolveLimits(limits)
+  return encodeBounded(batchResponseSchema(l), response, l)
+}
 
 /** A host that executes a batch of calls against one program. */
 export interface Host<P> {
@@ -436,7 +447,7 @@ export interface InProcessHostOptions {
   readonly expectedIdentity?: string | undefined
 }
 
-/** In-process reference `Host` running `Expr`, `Step`, and `Machine` calls against MetaKit's reference evaluators. */
+/** In-process reference `Host` running `Expr`, `Step`, and `Machine` calls. */
 export const inProcessHost = (options?: InProcessHostOptions): Host<InProcessProgram> => ({
   id: options?.id ?? 'metakit/in-process-reference',
   runBatch: request =>
@@ -496,7 +507,7 @@ const originEqual = (a: RefusalOrigin, b: RefusalOrigin): boolean =>
     Selection: ({ place }) => b._tag === 'Selection' && stringArrayEqual(place, b.place),
   })
 
-/** Structural agreement between two `Answer`s; `Refused.detail` is diagnostic and `Crashed` never agrees. */
+/** Structural agreement between two `Answer`s; `Crashed` never agrees. */
 export const answersAgree = (expected: Answer, actual: Answer): boolean =>
   Match.valueTags(expected, {
     Value: ({ value }) => actual._tag === 'Value' && wireValuesEqual(value, actual.value),

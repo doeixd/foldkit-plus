@@ -4,8 +4,11 @@ import { Num, Path } from '@doeixd/metakit'
 import {
   answersAgree,
   BATCH_PROTOCOL_VERSION,
+  BatchRequestSchema,
+  BatchResponseSchema,
   decodeBatchRequest,
   decodeBatchResponse,
+  encodeBatchResponse,
   type Answer,
   type BatchResponse,
   type Host,
@@ -157,6 +160,92 @@ describe('hostBatch security: whole-message bounds and ObservedWrite decoding', 
     expect(
       Exit.isFailure(runExit(decodeBatchRequest(Schema.String, tooManyCalls, { maxNodes: 3 }))),
     ).toBe(true)
+  })
+
+  it('direct BatchResponseSchema and BatchRequestSchema decode enforce whole-message bounds', () => {
+    const oversizedResponse = {
+      _tag: 'Loaded',
+      version: BATCH_PROTOCOL_VERSION,
+      answers: Array.from({ length: 1_000 }, (_, i) => ({
+        id: `c${i}`,
+        answer: { _tag: 'Value', value: Array.from({ length: 100 }, (_, j) => j) },
+      })),
+    }
+    const startRes = performance.now()
+    expect(
+      Exit.isFailure(runExit(Schema.decodeUnknownEffect(BatchResponseSchema)(oversizedResponse))),
+    ).toBe(true)
+    expect(performance.now() - startRes).toBeLessThan(100)
+
+    const oversizedRequest = {
+      version: BATCH_PROTOCOL_VERSION,
+      identity: 'id-1',
+      program: 'p',
+      calls: Array.from({ length: 1_000 }, (_, i) => ({
+        id: `c${i}`,
+        call: { _tag: 'Expr', env: Array.from({ length: 100 }, (_, j) => j) },
+      })),
+    }
+    const startReq = performance.now()
+    expect(
+      Exit.isFailure(
+        runExit(Schema.decodeUnknownEffect(BatchRequestSchema(Schema.String))(oversizedRequest)),
+      ),
+    ).toBe(true)
+    expect(performance.now() - startReq).toBeLessThan(100)
+  })
+
+  it('hostedLaw and encodeBatchResponse bound raw responses before encoding all answers', async () => {
+    const Env = Schema.Struct({ a: Schema.Number })
+    const $ = Path.from(Env)
+    const exprProgram: InProcessProgram = { _tag: 'Expr', expr: $.a }
+
+    let tailRead = false
+    const emitted = Array.from({ length: 200 }, (_, j) => j)
+    const answers = Array.from({ length: 500 }, (_, i) => ({
+      id: `s${i}`,
+      answer: { _tag: 'Stepped' as const, state: { a: i }, emitted, writes: [] },
+    }))
+    Object.defineProperty(answers, 499, {
+      enumerable: true,
+      get() {
+        tailRead = true
+        return {
+          id: 's499',
+          answer: { _tag: 'Stepped' as const, state: { a: 499 }, emitted, writes: [] },
+        }
+      },
+    })
+    const hostileResponse: BatchResponse = {
+      _tag: 'Loaded',
+      version: BATCH_PROTOCOL_VERSION,
+      answers,
+    }
+
+    const startEnc = performance.now()
+    expect(Exit.isFailure(runExit(encodeBatchResponse(hostileResponse)))).toBe(true)
+    expect(performance.now() - startEnc).toBeLessThan(100)
+    expect(tailRead).toBe(false)
+
+    const hostileHost: Host<string> = {
+      id: 'target/hostile-stepped',
+      runBatch: () => Effect.succeed(hostileResponse),
+    }
+    const startLaw = performance.now()
+    const err = await Effect.runPromise(
+      Effect.flip(
+        hostedLaw({
+          host: hostileHost,
+          program: 'src',
+          referenceProgram: exprProgram,
+          identity: 'id-1',
+          calls: [{ id: 's0', call: { _tag: 'Expr', env: { a: 1 } } }],
+        }),
+      ),
+    )
+    expect(err._tag).toBe('HostTransportError')
+    expect(performance.now() - startLaw).toBeLessThan(100)
+    expect(tailRead).toBe(false)
   })
 })
 
@@ -341,6 +430,45 @@ describe('hostWire fidelity: order-independent Set equality and BigInt codec', (
     expect(decodeWireValue({ _id: WIRE_BIG_INT_ID, value: '1', extra: true })._tag).toBe('Failure')
     expect(decodeWireValue({ _id: WIRE_BIG_INT_ID, value: 1 })._tag).toBe('Failure')
     expect(encodeWireValue(1n, { maxStringLength: 0 })._tag).toBe('Failure')
+  })
+
+  it('caps BigInt digit length on encode and decode and rejects 65k-digit batches fast', () => {
+    const maxDigits = '9'.repeat(1_024)
+    const maxBig = BigInt(maxDigits)
+    expect(encodeWireValue(maxBig)._tag).toBe('Success')
+    expect(decodeWireValue({ _id: WIRE_BIG_INT_ID, value: maxDigits })._tag).toBe('Success')
+    expect(decodeWireValue({ _id: WIRE_BIG_INT_ID, value: `-${maxDigits}` })._tag).toBe('Success')
+
+    const overDigits = '9'.repeat(1_025)
+    expect(encodeWireValue(BigInt(overDigits))._tag).toBe('Failure')
+    expect(decodeWireValue({ _id: WIRE_BIG_INT_ID, value: overDigits })._tag).toBe('Failure')
+    expect(decodeWireValue({ _id: WIRE_BIG_INT_ID, value: `-${overDigits}` })._tag).toBe('Failure')
+
+    const digits65k = '9'.repeat(65_536)
+    const batch = {
+      _tag: 'Loaded',
+      version: BATCH_PROTOCOL_VERSION,
+      answers: Array.from({ length: 1_000 }, (_, i) => ({
+        id: `b${i}`,
+        answer: { _tag: 'Value', value: { _id: WIRE_BIG_INT_ID, value: digits65k } },
+      })),
+    }
+    const start = performance.now()
+    expect(Exit.isFailure(runExit(decodeBatchResponse(batch)))).toBe(true)
+    expect(performance.now() - start).toBeLessThan(100)
+  })
+
+  it('compares large reversed object Sets without O(N^2) blowup', () => {
+    const a = new Set(Array.from({ length: 1_020 }, (_, i) => ({ id: i })))
+    const b = new Set(Array.from({ length: 1_020 }, (_, i) => ({ id: 1_019 - i })))
+    const c = new Set(Array.from({ length: 1_020 }, (_, i) => ({ id: i === 0 ? -1 : 1_019 - i })))
+
+    const start = performance.now()
+    for (let k = 0; k < 10; k++) {
+      expect(wireValuesEqual(a, b)).toBe(true)
+    }
+    expect(performance.now() - start).toBeLessThan(200)
+    expect(wireValuesEqual(a, c)).toBe(false)
   })
 })
 

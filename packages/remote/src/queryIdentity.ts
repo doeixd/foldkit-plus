@@ -26,6 +26,9 @@ const MAX_NODES = 16_384
 /** Maximum output length in UTF-16 code units during canonical serialization. */
 const MAX_OUTPUT_CHARS = 1_048_576
 
+/** Maximum decimal digits accepted for a BigInt literal during canonical parsing. */
+const MAX_BIGINT_DIGITS = 1_024
+
 /** A value the encoding cannot tell from another, so it is refused rather than collapsed. */
 export class QueryInputNotEncodable extends Schema.TaggedError<QueryInputNotEncodable>()(
   'QueryInputNotEncodable',
@@ -220,10 +223,12 @@ const setOwn = (target: Record<string, unknown>, key: string, value: unknown): v
  * Parses canonical text produced by `strictStringify` / `queryIdentity`,
  * including non-JSON bare tokens (`NaN`, `Infinity`, `-Infinity`, `-0`,
  * `undefined`, `hole`, and bigints like `12n`). Returns `Option.none()` for
- * malformed or excessively nested text.
+ * malformed, oversized, or excessively nested text.
  */
 export const parseCanonical = (text: string): Option.Option<unknown> => {
+  if (text.length > MAX_OUTPUT_CHARS) return Option.none()
   let pos = 0
+  let nodes = 0
 
   const fail = (): never => {
     throw undefined
@@ -245,7 +250,7 @@ export const parseCanonical = (text: string): Option.Option<unknown> => {
   }
 
   const readValue = (depth: number, allowHole: boolean): unknown => {
-    if (depth > MAX_DEPTH || pos >= text.length) return fail()
+    if (depth > MAX_DEPTH || pos >= text.length || ++nodes > MAX_NODES) return fail()
     const ch = text[pos]
     if (ch === '"') return readString()
     if (ch === '{') {
@@ -331,8 +336,11 @@ export const parseCanonical = (text: string): Option.Option<unknown> => {
     BIGINT_RE.lastIndex = pos
     const bigintMatch = BIGINT_RE.exec(text)
     if (bigintMatch !== null) {
-      pos += bigintMatch[0].length
-      return BigInt(bigintMatch[0].slice(0, -1))
+      const raw = bigintMatch[0]
+      const digitsLen = raw.length - (raw.startsWith('-') ? 2 : 1)
+      if (digitsLen > MAX_BIGINT_DIGITS) return fail()
+      pos += raw.length
+      return BigInt(raw.slice(0, -1))
     }
     NUMBER_RE.lastIndex = pos
     const numberMatch = NUMBER_RE.exec(text)

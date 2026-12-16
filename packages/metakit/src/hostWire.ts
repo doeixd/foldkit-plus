@@ -1,13 +1,4 @@
-/**
- * Bounded bidirectional wire codec (`WireValue`) for cross-process host calls.
- *
- * Carries JSON primitives alongside MetaKit's held value forms (`BigInt`,
- * `BigDecimal`, `DateTime.Utc`, `Date`, `Duration`, `Option`, `Set`, `Absent`,
- * `undefined`, `-0`, `NaN`, `Infinity`, `-Infinity`) with explicit tagged
- * escaping for colliding user records, strict resource limits (`maxDepth`,
- * `maxNodes`, `maxStringLength`), rejection of malformed sentinels, and
- * rejection of `__proto__` keys.
- */
+/** Bounded bidirectional JSON wire codec (`WireValue`) for cross-process host calls. */
 import {
   BigDecimal,
   DateTime,
@@ -24,11 +15,10 @@ import { Absent } from './absent.js'
 import { type ArtifactLimits, DEFAULT_LIMITS } from './artifactLimits.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 
-// ECMAScript TimeClip bounds for valid JavaScript `Date` / `DateTime.Utc` timestamps.
-const DATE_MIN_EPOCH_MILLIS = -8_640_000_000_000_000
-const DATE_MAX_EPOCH_MILLIS = 8_640_000_000_000_000
-const WireOptionTagSchema = Schema.Literals(['None', 'Some'])
-const decodeWireOptionTag = Schema.decodeUnknownOption(WireOptionTagSchema)
+const DATE_MAX_MS = 8_640_000_000_000_000
+const MAX_BIGINT_DIGITS = 1_024
+const WIRE_OPTION_TAG = Schema.Literals(['None', 'Some'])
+const decodeOptionTag = Schema.decodeUnknownOption(WIRE_OPTION_TAG)
 
 export const WIRE_SENTINEL_PREFIX = 'metakit/'
 export const WIRE_UNDEFINED_ID = 'metakit/Undefined'
@@ -73,6 +63,23 @@ const checkString = (budget: Budget, value: string, label: string): string | und
     ? `${label} (${value.length}) exceeds maxStringLength ${budget.limits.maxStringLength}`
     : undefined
 
+const checkDigits = (budget: Budget, value: string, label: string): string | undefined => {
+  const max = Math.min(budget.limits.maxStringLength, MAX_BIGINT_DIGITS)
+  const len = value.startsWith('-') ? value.length - 1 : value.length
+  return len > max ? `${label} (${len}) exceeds ${max}` : undefined
+}
+
+const decodeBigIntText = (
+  value: unknown,
+  budget: Budget,
+  label: string,
+): Result.Result<bigint, string> => {
+  if (typeof value !== 'string') return fail(`malformed metakit/${label}`)
+  const err = checkDigits(budget, value, label)
+  if (err !== undefined) return fail(err)
+  return CANONICAL_BIGINT.test(value) ? ok(BigInt(value)) : fail(`malformed metakit/${label}`)
+}
+
 const hasExactKeys = (
   record: Readonly<Record<string, unknown>>,
   expected: ReadonlyArray<string>,
@@ -89,21 +96,54 @@ const isValidEpochMillis = (value: unknown): value is number =>
   typeof value === 'number' &&
   Number.isSafeInteger(value) &&
   !Object.is(value, -0) &&
-  value >= DATE_MIN_EPOCH_MILLIS &&
-  value <= DATE_MAX_EPOCH_MILLIS
+  value >= -DATE_MAX_MS &&
+  value <= DATE_MAX_MS
 
-const encodeNonFiniteValue = (
-  value: number,
-): 'NaN' | 'Infinity' | '-Infinity' | '-0' | undefined => {
-  if (Number.isNaN(value)) return 'NaN'
-  if (value === Number.POSITIVE_INFINITY) return 'Infinity'
-  if (value === Number.NEGATIVE_INFINITY) return '-Infinity'
-  if (Object.is(value, -0)) return '-0'
-  return undefined
+const NON_FINITE: Readonly<Record<string, number>> = {
+  NaN: Number.NaN,
+  Infinity: Number.POSITIVE_INFINITY,
+  '-Infinity': Number.NEGATIVE_INFINITY,
+  '-0': -0,
 }
 
-const isReservedId = (value: unknown): value is string =>
-  typeof value === 'string' && value.startsWith(WIRE_SENTINEL_PREFIX)
+const encodeNonFinite = (v: number): string | undefined => {
+  if (Number.isNaN(v)) return 'NaN'
+  if (v === Number.POSITIVE_INFINITY) return 'Infinity'
+  if (v === Number.NEGATIVE_INFINITY) return '-Infinity'
+  return Object.is(v, -0) ? '-0' : undefined
+}
+
+const isReservedId = (v: unknown): v is string =>
+  typeof v === 'string' && v.startsWith(WIRE_SENTINEL_PREFIX)
+
+const encodeItems = (
+  items: Iterable<unknown>,
+  depth: number,
+  budget: Budget,
+  ancestors: Set<object>,
+): Result.Result<Array<unknown>, string> => {
+  const out: Array<unknown> = []
+  for (const item of items) {
+    const encoded = encodeNode(item, depth + 1, budget, ancestors)
+    if (Result.isFailure(encoded)) return fail(encoded.failure)
+    out.push(encoded.success)
+  }
+  return ok(out)
+}
+
+const decodeItems = (
+  items: ReadonlyArray<unknown>,
+  depth: number,
+  budget: Budget,
+): Result.Result<Array<unknown>, string> => {
+  const out: Array<unknown> = []
+  for (let i = 0; i < items.length; i++) {
+    const item = decodeNode(items[i], depth + 1, budget)
+    if (Result.isFailure(item)) return fail(item.failure)
+    out.push(item.success)
+  }
+  return ok(out)
+}
 
 const encodeRecordFields = (
   record: Readonly<Record<string, unknown>>,
@@ -114,8 +154,8 @@ const encodeRecordFields = (
   const out: Record<string, unknown> = {}
   for (const key of Object.keys(record)) {
     if (key === '__proto__') return fail('wire record key "__proto__" is forbidden')
-    const keyErr = checkString(budget, key, 'wire record key')
-    if (keyErr !== undefined) return fail(keyErr)
+    const err = checkString(budget, key, 'wire record key')
+    if (err !== undefined) return fail(err)
     const encoded = encodeNode(record[key], depth + 1, budget, ancestors)
     if (Result.isFailure(encoded)) return fail(encoded.failure)
     out[key] = encoded.success
@@ -142,19 +182,17 @@ const encodeNode = (
   }
 
   if (typeof value === 'number') {
-    const marker = encodeNonFiniteValue(value)
+    const marker = encodeNonFinite(value)
     return marker !== undefined ? ok({ _id: WIRE_NON_FINITE_ID, value: marker }) : ok(value)
   }
 
   if (typeof value === 'bigint') {
     const digits = value.toString()
-    const strErr = checkString(budget, digits, 'BigInt digits')
-    return strErr !== undefined ? fail(strErr) : ok({ _id: WIRE_BIG_INT_ID, value: digits })
+    const err = checkDigits(budget, digits, 'BigInt digits')
+    return err !== undefined ? fail(err) : ok({ _id: WIRE_BIG_INT_ID, value: digits })
   }
 
-  if (typeof value !== 'object') {
-    return fail(`unsupported wire value of type ${typeof value}`)
-  }
+  if (typeof value !== 'object') return fail(`unsupported wire value of type ${typeof value}`)
 
   if (Option.isOption(value)) {
     if (Option.isNone(value)) return ok({ _id: WIRE_OPTION_ID, _tag: 'None' })
@@ -165,11 +203,9 @@ const encodeNode = (
 
   if (BigDecimal.isBigDecimal(value)) {
     const digits = value.value.toString()
-    const strErr = checkString(budget, digits, 'BigDecimal digits')
-    if (strErr !== undefined) return fail(strErr)
-    if (!Number.isSafeInteger(value.scale)) {
-      return fail(`BigDecimal scale ${value.scale} is not a safe integer`)
-    }
+    const err = checkDigits(budget, digits, 'BigDecimal digits')
+    if (err !== undefined) return fail(err)
+    if (!Number.isSafeInteger(value.scale)) return fail(`invalid BigDecimal scale ${value.scale}`)
     return ok({
       _id: WIRE_BIG_DECIMAL_ID,
       value: digits,
@@ -178,24 +214,20 @@ const encodeNode = (
   }
 
   if (DateTime.isDateTime(value)) {
-    if (!DateTime.isUtc(value)) {
-      return fail('zoned DateTime is not supported on wire; use DateTime.Utc')
-    }
+    if (!DateTime.isUtc(value)) return fail('zoned DateTime is not supported on wire')
     const ms = DateTime.toEpochMillis(value)
     const normalized = ms === 0 ? 0 : ms
-    if (!isValidEpochMillis(normalized)) {
-      return fail(`DateTime.Utc epochMillis ${ms} is outside valid range`)
-    }
-    return ok({ _id: WIRE_DATE_TIME_ID, epochMillis: normalized })
+    return isValidEpochMillis(normalized)
+      ? ok({ _id: WIRE_DATE_TIME_ID, epochMillis: normalized })
+      : fail(`DateTime.Utc epochMillis ${ms} is outside valid range`)
   }
 
   if (value instanceof Date) {
     const ms = value.getTime()
     const normalized = ms === 0 ? 0 : ms
-    if (!isValidEpochMillis(normalized)) {
-      return fail(`Date epochMillis ${ms} is not a valid timestamp`)
-    }
-    return ok({ _id: WIRE_DATE_ID, epochMillis: normalized })
+    return isValidEpochMillis(normalized)
+      ? ok({ _id: WIRE_DATE_ID, epochMillis: normalized })
+      : fail(`Date epochMillis ${ms} is not a valid timestamp`)
   }
 
   if (Duration.isDuration(value)) {
@@ -208,9 +240,9 @@ const encodeNode = (
           : fail(`Duration millis ${millis} is not finite`),
       onNanos: nanos => {
         const text = nanos.toString()
-        const strErr = checkString(budget, text, 'Duration nanos')
-        return strErr !== undefined
-          ? fail(strErr)
+        const err = checkDigits(budget, text, 'Duration nanos')
+        return err !== undefined
+          ? fail(err)
           : ok({ _id: WIRE_DURATION_ID, kind: 'nanos', value: text })
       },
     })
@@ -220,24 +252,13 @@ const encodeNode = (
   ancestors.add(value)
   try {
     if (value instanceof Set) {
-      const items: Array<unknown> = []
-      for (const item of value) {
-        const encoded = encodeNode(item, depth + 1, budget, ancestors)
-        if (Result.isFailure(encoded)) return encoded
-        items.push(encoded.success)
-      }
+      const encoded = encodeItems(value, depth, budget, ancestors)
+      if (Result.isFailure(encoded)) return encoded
+      const items = encoded.success
       return ok({ _id: WIRE_SET_ID, values: items })
     }
 
-    if (Array.isArray(value)) {
-      const items: Array<unknown> = []
-      for (let i = 0; i < value.length; i++) {
-        const encoded = encodeNode(value[i], depth + 1, budget, ancestors)
-        if (Result.isFailure(encoded)) return encoded
-        items.push(encoded.success)
-      }
-      return ok(items)
-    }
+    if (Array.isArray(value)) return encodeItems(value, depth, budget, ancestors)
 
     if (isPlainRecord(value)) {
       const encoded = encodeRecordFields(value, depth, budget, ancestors)
@@ -284,24 +305,14 @@ const decodeSentinel = (
     case WIRE_ABSENT_ID:
       return hasExactKeys(record, ['_id']) ? ok(Absent) : malformed('Absent')
 
-    case WIRE_NON_FINITE_ID: {
+    case WIRE_NON_FINITE_ID:
       if (!hasExactKeys(record, ['_id', 'value'])) return malformed('NonFinite')
-      switch (record.value) {
-        case 'NaN':
-          return ok(Number.NaN)
-        case 'Infinity':
-          return ok(Number.POSITIVE_INFINITY)
-        case '-Infinity':
-          return ok(Number.NEGATIVE_INFINITY)
-        case '-0':
-          return ok(-0)
-        default:
-          return fail('malformed metakit/NonFinite marker')
-      }
-    }
+      return typeof record.value === 'string' && Object.hasOwn(NON_FINITE, record.value)
+        ? ok(NON_FINITE[record.value])
+        : fail('malformed metakit/NonFinite marker')
 
     case WIRE_OPTION_ID:
-      return Option.match(decodeWireOptionTag(record._tag), {
+      return Option.match(decodeOptionTag(record._tag), {
         onNone: () => fail('malformed metakit/Option _tag'),
         onSome: tag =>
           Match.value(tag).pipe(
@@ -317,43 +328,30 @@ const decodeSentinel = (
           ),
       })
 
-    case WIRE_SET_ID: {
+    case WIRE_SET_ID:
       if (!hasExactKeys(record, ['_id', 'values']) || !Array.isArray(record.values)) {
         return malformed('Set')
       }
-      const out = new Set<unknown>()
-      for (let i = 0; i < record.values.length; i++) {
-        const item = decodeNode(record.values[i], depth + 1, budget)
-        if (Result.isFailure(item)) return item
-        out.add(item.success)
-      }
-      return ok(out)
-    }
+      return Result.map(decodeItems(record.values, depth, budget), items => new Set(items))
 
-    case WIRE_BIG_INT_ID: {
-      if (!hasExactKeys(record, ['_id', 'value']) || typeof record.value !== 'string') {
-        return malformed('BigInt')
-      }
-      const strErr = checkString(budget, record.value, 'BigInt digits')
-      if (strErr !== undefined) return fail(strErr)
-      if (!CANONICAL_BIGINT.test(record.value)) return fail('malformed metakit/BigInt digits')
-      return ok(BigInt(record.value))
-    }
+    case WIRE_BIG_INT_ID:
+      return hasExactKeys(record, ['_id', 'value'])
+        ? decodeBigIntText(record.value, budget, 'BigInt digits')
+        : malformed('BigInt')
 
     case WIRE_BIG_DECIMAL_ID: {
+      const scale = record.scale
       if (
         !hasExactKeys(record, ['_id', 'value', 'scale']) ||
-        typeof record.value !== 'string' ||
-        typeof record.scale !== 'number' ||
-        !Number.isSafeInteger(record.scale) ||
-        Object.is(record.scale, -0)
+        typeof scale !== 'number' ||
+        !Number.isSafeInteger(scale) ||
+        Object.is(scale, -0)
       ) {
         return malformed('BigDecimal')
       }
-      const strErr = checkString(budget, record.value, 'BigDecimal digits')
-      if (strErr !== undefined) return fail(strErr)
-      if (!CANONICAL_BIGINT.test(record.value)) return fail('malformed metakit/BigDecimal digits')
-      return ok(BigDecimal.make(BigInt(record.value), record.scale))
+      return Result.map(decodeBigIntText(record.value, budget, 'BigDecimal digits'), v =>
+        BigDecimal.make(v, scale),
+      )
     }
 
     case WIRE_DATE_TIME_ID:
@@ -367,7 +365,7 @@ const decodeSentinel = (
         : malformed('Date')
 
     case WIRE_DURATION_ID: {
-      const kind = record.kind
+      const { kind } = record
       if (kind === 'infinity' || kind === 'negative-infinity') {
         return hasExactKeys(record, ['_id', 'kind'])
           ? ok(kind === 'infinity' ? Duration.infinity : Duration.negativeInfinity)
@@ -382,23 +380,17 @@ const decodeSentinel = (
           : malformed('Duration millis')
       }
       if (kind === 'nanos') {
-        if (!hasExactKeys(record, ['_id', 'kind', 'value']) || typeof record.value !== 'string') {
-          return malformed('Duration nanos')
-        }
-        const strErr = checkString(budget, record.value, 'Duration nanos')
-        if (strErr !== undefined) return fail(strErr)
-        if (!CANONICAL_BIGINT.test(record.value))
-          return fail('malformed metakit/Duration nanos digits')
-        return ok(Duration.nanos(BigInt(record.value)))
+        return hasExactKeys(record, ['_id', 'kind', 'value'])
+          ? Result.map(decodeBigIntText(record.value, budget, 'Duration nanos'), Duration.nanos)
+          : malformed('Duration nanos')
       }
       return fail('malformed metakit/Duration kind')
     }
 
     case WIRE_ESCAPE_ID:
-      if (!hasExactKeys(record, ['_id', 'value']) || !isPlainRecord(record.value)) {
-        return malformed('Escape')
-      }
-      return decodePlainFields(record.value, depth + 1, budget)
+      return hasExactKeys(record, ['_id', 'value']) && isPlainRecord(record.value)
+        ? decodePlainFields(record.value, depth + 1, budget)
+        : malformed('Escape')
 
     default:
       return fail(`unknown wire sentinel "${id}"`)
@@ -422,24 +414,14 @@ const decodeNode = (
 
   if (typeof wire === 'number') {
     if (!Number.isFinite(wire) || Object.is(wire, -0)) {
-      return fail(
-        `raw non-finite number or -0 (${String(wire)}) is not valid on wire; use metakit/NonFinite`,
-      )
+      return fail(`raw non-finite or -0 (${String(wire)}) is invalid on wire`)
     }
     return ok(wire)
   }
 
   if (typeof wire !== 'object') return fail(`raw ${typeof wire} is not valid JSON wire data`)
 
-  if (Array.isArray(wire)) {
-    const items: Array<unknown> = []
-    for (let i = 0; i < wire.length; i++) {
-      const item = decodeNode(wire[i], depth + 1, budget)
-      if (Result.isFailure(item)) return item
-      items.push(item.success)
-    }
-    return ok(items)
-  }
+  if (Array.isArray(wire)) return decodeItems(wire, depth, budget)
 
   if (!isPlainRecord(wire)) return fail('non-plain object is not valid JSON wire data')
 
@@ -452,29 +434,29 @@ const decodeNode = (
   return decodePlainFields(wire, depth, budget)
 }
 
-/** Encode a runtime value into bounded JSON wire data. */
+/** Encode a runtime value to bounded JSON wire data. */
 export const encodeWireValue = (
   value: unknown,
   limits?: Partial<ArtifactLimits>,
 ): Result.Result<unknown, string> =>
   encodeNode(value, 0, { limits: resolveLimits(limits), nodes: 0 }, new Set())
 
-/** Decode bounded JSON wire data into a runtime value. */
+/** Decode bounded JSON wire data to a runtime value. */
 export const decodeWireValue = (
   wire: unknown,
   limits?: Partial<ArtifactLimits>,
 ): Result.Result<unknown, string> =>
   decodeNode(wire, 0, { limits: resolveLimits(limits), nodes: 0 })
 
-const resultToSchemaEffect = (
-  result: Result.Result<unknown, string>,
+const toSchemaEffect = (
+  res: Result.Result<unknown, string>,
   input: unknown,
 ): Effect.Effect<unknown, SchemaIssue.Issue> =>
-  Result.isSuccess(result)
-    ? Effect.succeed(result.success)
-    : Effect.fail(new SchemaIssue.InvalidValue({ message: result.failure }, input))
+  Result.isSuccess(res)
+    ? Effect.succeed(res.success)
+    : Effect.fail(new SchemaIssue.InvalidValue({ message: res.failure }, input))
 
-/** Construct a bounded bidirectional `WireValue` `Schema.Codec` with the given resource limits. */
+/** Bounded `WireValue` `Schema.Codec` with optional resource limits. */
 export const wireValueSchema = (
   limits?: Partial<ArtifactLimits>,
 ): Schema.Codec<unknown, unknown> => {
@@ -483,25 +465,42 @@ export const wireValueSchema = (
     Schema.decodeTo(
       Schema.Unknown,
       SchemaTransformation.transformEffect({
-        decode: wire => resultToSchemaEffect(decodeWireValue(wire, resolved), wire),
-        encode: value => resultToSchemaEffect(encodeWireValue(value, resolved), value),
+        decode: wire => toSchemaEffect(decodeWireValue(wire, resolved), wire),
+        encode: value => toSchemaEffect(encodeWireValue(value, resolved), value),
       }),
     ),
   )
 }
 
-/** Default bounded `WireValue` `Schema.Codec` using `DEFAULT_LIMITS`. */
+/** Default `WireValue` `Schema.Codec` using `DEFAULT_LIMITS`. */
 export const WireValue: Schema.Codec<unknown, unknown> = wireValueSchema()
 
-/** Structural equality over decoded wire values (distinguishing `-0`/`0`, `NaN === NaN`, `Set`, `Option`, `BigDecimal`, `DateTime.Utc`, `Date`, `Duration`, `Absent`). */
+const wireBucketKey = (v: unknown, d: number): string => {
+  if (v === null) return 'n'
+  if (typeof v === 'number') return Object.is(v, -0) ? 'd:-0' : `d:${v}`
+  if (typeof v !== 'object') return `${typeof v}:${String(v)}`
+  if (d >= 2) return '_'
+  if (Option.isOption(v)) return Option.isNone(v) ? 'O:N' : `O:S:${wireBucketKey(v.value, d + 1)}`
+  if (BigDecimal.isBigDecimal(v)) return `BD:${v.value}:${v.scale}`
+  if (DateTime.isDateTime(v)) return `DT:${DateTime.isUtc(v) ? DateTime.toEpochMillis(v) : 'z'}`
+  if (v instanceof Date) return `D:${v.getTime()}`
+  if (Duration.isDuration(v)) return 'Du'
+  if (v instanceof Set) return `S:${v.size}`
+  if (Array.isArray(v)) return `A:${v.length}:${v.length > 0 ? wireBucketKey(v[0], d + 1) : ''}`
+  if (isPlainRecord(v)) {
+    const ks = Object.keys(v).sort()
+    return `R:${ks.length}:${ks.map(k => `${k}=${wireBucketKey(v[k], d + 1)}`).join(',')}`
+  }
+  return '?'
+}
+
+/** Structural equality over decoded wire values. */
 export const wireValuesEqual = (a: unknown, b: unknown): boolean => {
   if (Object.is(a, b)) return true
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false
 
-  const aIsOption = Option.isOption(a)
-  const bIsOption = Option.isOption(b)
-  if (aIsOption || bIsOption) {
-    if (!aIsOption || !bIsOption) return false
+  if (Option.isOption(a) || Option.isOption(b)) {
+    if (!Option.isOption(a) || !Option.isOption(b)) return false
     if (Option.isNone(a) && Option.isNone(b)) return true
     return Option.isSome(a) && Option.isSome(b) && wireValuesEqual(a.value, b.value)
   }
@@ -530,18 +529,24 @@ export const wireValuesEqual = (a: unknown, b: unknown): boolean => {
   }
 
   if (Duration.isDuration(a) || Duration.isDuration(b)) {
-    if (!Duration.isDuration(a) || !Duration.isDuration(b)) return false
-    return Duration.equals(a, b)
+    return Duration.isDuration(a) && Duration.isDuration(b) && Duration.equals(a, b)
   }
 
   if (a instanceof Set || b instanceof Set) {
     if (!(a instanceof Set) || !(b instanceof Set) || a.size !== b.size) return false
-    const right = Array.from(b)
-    const matched = new Array<boolean>(right.length).fill(false)
+    const buckets = new Map<string, Array<unknown>>()
+    for (const item of b) {
+      const k = wireBucketKey(item, 0)
+      const list = buckets.get(k)
+      if (list !== undefined) list.push(item)
+      else buckets.set(k, [item])
+    }
     for (const item of a) {
-      const idx = right.findIndex((cand, i) => !matched[i] && wireValuesEqual(item, cand))
+      const list = buckets.get(wireBucketKey(item, 0))
+      if (list === undefined) return false
+      const idx = list.findIndex(cand => wireValuesEqual(item, cand))
       if (idx === -1) return false
-      matched[idx] = true
+      list.splice(idx, 1)
     }
     return true
   }
