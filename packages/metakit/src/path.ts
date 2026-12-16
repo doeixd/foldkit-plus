@@ -292,7 +292,7 @@ export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
 /**
  * Pure structural update at `path` inside `env`, returning `env` untouched when unchanged.
  */
-export const set = <Env, A>(path: Path<Env, A>, env: Env, value: A): Env => {
+export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): Env => {
   if (path.node.bound !== undefined) {
     throw new Error(
       `[metakit] Path: "${format(path.segments)}" reads a fold's element, which is not a place to write`,
