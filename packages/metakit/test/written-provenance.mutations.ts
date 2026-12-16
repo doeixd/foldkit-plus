@@ -60,7 +60,7 @@ export default [
     edits: [
       {
         file: decimal,
-        find: "  if (some(all, each => Taught.$is('Proto')(each) && each.proto === proto))\n",
+        find: "  if (\n    some(all, each => Taught.$is('Proto')(each) && each.kind === 'decimal' && each.proto === proto)\n  )\n",
         replace: '  if (true)\n',
       },
     ],

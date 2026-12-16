@@ -52,7 +52,7 @@ import {
   isStop,
   Stop,
 } from './stateCopy.js'
-import { decimalAt, decimalId } from './stateCopyDecimal.js'
+import { dateTimeAt, dateTimeId, decimalAt, decimalId } from './stateCopyDecimal.js'
 import { declarationsOf, flat, kindCopiers, NONE, type Nodes, structsOf } from './stateCopyNodes.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
@@ -164,6 +164,8 @@ const effectGuide: Guide<Nodes, Segment> = {
     if (proto === redactedProto) return redactedCopy(nodes, value, copy, state)
     if (proto !== null && priorAt(proto, decimalId) !== undefined)
       return decimalAt(nodes, value, proto, state)
+    if (proto !== null && priorAt(proto, dateTimeId) !== undefined)
+      return dateTimeAt(nodes, value, proto, state)
     const registered = proto === null ? undefined : kindCopiers.get(proto)
     if (registered !== undefined) return registered(nodes, value, earlier, copy, state)
     return classCopy(nodes, value, proto, earlier, copy, state)

@@ -79,8 +79,8 @@ export default [
     edits: [
       {
         file: decimal,
-        find: "Taught.$is('Proto')(each) && each.proto === proto",
-        replace: "Taught.$is('Proto')(each)",
+        find: "each.kind === 'decimal' && each.proto === proto",
+        replace: "each.kind === 'decimal'",
       },
     ],
     tests: cases,
@@ -90,7 +90,7 @@ export default [
     edits: [
       {
         file: decimal,
-        find: '!isObject(proto) || some(decimalKeys, key => key in proto)',
+        find: '!isObject(proto) || some(keys, key => key in proto)',
         replace: '!isObject(proto)',
       },
     ],
@@ -101,8 +101,8 @@ export default [
     edits: [
       {
         file: decimal,
-        find: '  if (untaught !== undefined) return new Stop<Segment>([], untaught.why)\n',
-        replace: '',
+        find: "each.kind === 'decimal')\n  if (untaught !== undefined && Taught.$is('Untaught')(untaught))\n    return new Stop<Segment>([], untaught.why)\n",
+        replace: "each.kind === 'decimal')\n",
       },
     ],
     tests: cases,

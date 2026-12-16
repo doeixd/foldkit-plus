@@ -180,7 +180,7 @@ export const toUpdate = <
 >(
   table: string,
   transition: Transition<State, Input, Emit>,
-  input: Input,
+  input: NoInfer<Input>,
   options?: {
     /** Default `postgres`; it also types what the statement binds (`SqlParam`). */
     readonly dialect?: D

@@ -114,10 +114,17 @@ export const renderPiece = <S>(
   combine: (parts: ReadonlyArray<string | S>) => S,
 ): S => Result.getOrThrow(renderPieceWith(fragment, raw => Result.succeed(raw as S), combine))
 
+type TupleOfSqlPieces<
+  N extends number,
+  Acc extends ReadonlyArray<SqlPiece> = readonly [],
+> = number extends N
+  ? ReadonlyArray<SqlPiece>
+  : Acc['length'] extends N
+    ? Acc
+    : TupleOfSqlPieces<N, readonly [...Acc, SqlPiece]>
+
 /** Tuple of `SqlPiece` matching an operation's argument arity. */
-export type PieceArgs<Args extends ReadonlyArray<Schema.Top>> = {
-  readonly [K in keyof Args]: SqlPiece
-}
+export type PieceArgs<Args extends ReadonlyArray<Schema.Top>> = TupleOfSqlPieces<Args['length']>
 
 export type SqlDialect = 'sqlite' | 'postgres'
 

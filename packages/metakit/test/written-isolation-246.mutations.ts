@@ -42,8 +42,8 @@ export default [
     ...one(
       "a BigDecimal's representation read through the prototype chain",
       'stateCopyDecimal.ts',
-      "  if (representationOf(node) !== 'effect/schema/BigDecimal') return Taught.NotDecimal()",
-      "  if ((node.annotations?.representation as { readonly id?: unknown } | undefined)?.id !== 'effect/schema/BigDecimal') return Taught.NotDecimal()",
+      '  const rep = representationOf(node)\n',
+      '  const rep = (node.annotations?.representation as { readonly id?: unknown } | undefined)?.id\n',
     ),
     survives:
       "equivalent in every verdict: a BigDecimal's copy is taught only for a value on a BigDecimal's prototype, and a declaration an inherited key taught as one is not a BigDecimal Effect's parse admits",
