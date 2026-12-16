@@ -307,6 +307,51 @@ Each cold-build agent appends a summary block here when finishing a build (and a
 - **Reader disagreements:** 1 (`Kept.deltasFromObserved` silently drops `keyed-field` updates on composite `Key.by` lists; workaround via `Kept.diffTables`)
 - **Build-specific metrics (Row 266 D):** Evaluations skipped: `18 / 72` (25%); work per affected value: `9.0 delta ops` vs `37+ full-scan rows`; patches delivered: `12 observed writes` (< full snapshot bytes)
 
+### Build 8 — Custom Language (Pass 1)
+- **Date:** 2026-12-16
+- **Commit:** `1981348b0`
+- **Files:** `examples/metakit/src/dogfood-lang/index.ts`, `examples/metakit/test/dogfood-lang.test.ts`
+- **Counts:** Casts: 0 | Guesses: 19 | Source reads: 13 (`.d.ts` only) | Ceremony lines: 4 | Unclear errors: 2
+- **Readers probed:** Reference (`evalResult`/`Operation.*`/`Language.*`/`Build.*`/`Node.*`), Conformance & Syntax (`checkOperation`/`lawObligations`/`checkResidualizeSoundness`/`Syntax.dualLanguage`/`testLanguage`), Passes & Pass Laws (`Pass.*`/`Pipeline.*`/`Law.same`/`sound`/`runs`/`prints`/`trace`/`witness`), SQL (`LanguageSql`/`Operation.sql`/`toCheck`/`toValue`/`toWhere` on PGlite & `node:sqlite`), Compile, Abstract, Prove, Inspect, Tooling & ToolingVerify
+- **Reader disagreements:** None
+- **Build-specific metrics:** 18/18 Build 8 entries exercised; 8/8 tests passing
+
+### Build 9 — Opaque Fallback (Pass 1)
+- **Date:** 2026-12-16
+- **Commit:** `5365007cc`
+- **Files:** `examples/metakit/src/dogfood-opaque/index.ts`, `examples/metakit/test/dogfood-opaque.test.ts`
+- **Counts:** Casts: 0 | Guesses: 13 | Source reads: 7 (`.d.ts` only) | Ceremony lines: 4 | Unclear errors: 1
+- **Readers probed:** Reference (`evalResult`/`reads`/`judge`/`residualize`/`explain`/`step`/`can`/`dispatch`/`affordances`/`History.verify*`), SQL (PGlite & `node:sqlite`), Abstract, Prove (`invariant`/`machine`/`implements`), Pairs (`commutes`/`idempotent`/`pairs`/`walkPair`/`settle`), Compile, Graph, Inspect, Tooling & ToolingVerify
+- **Reader disagreements:** None (0 false `True` verdicts, 0 empty footprints; `SneakyOpaque` undeclared write caught by name)
+- **Build-specific metrics:** 15/15 Build 9 entries exercised; 13/13 tests passing
+
+### Build 10 — Folder of Structured Documents Checked as One Value (Pass 1)
+- **Date:** 2026-12-16
+- **Commit:** `f2a88c5d1`
+- **Files:** `examples/metakit/src/dogfood-docs-folder/index.ts`, `examples/metakit/test/dogfood-docs-folder.test.ts`
+- **Counts:** Casts: 0 | Guesses: 10 | Source reads: 8 (`.d.ts` only) | Ceremony lines: 3 | Unclear errors: 1
+- **Readers probed:** Reference (`eval`/`evalResult`/`step`/`stepObserved`/`applyObserved`/`Relation.withRows`/`over`/`History.verify*`), Kept & Change, LoweredObserved, SQL (PGlite & `node:sqlite`), Compile, Inspect, Abstract, Prove (`machine`/`implements`/`transition`/`invariant` with `Prove.whole`), Tooling & ToolingVerify
+- **Reader disagreements:** None
+- **Build-specific metrics:** **Row 264 E:** Folder reader 224 raw / 207 non-empty lines (~106 generic) + writer 127 raw / 114 non-empty lines (~92 generic) = **351 raw / 321 non-empty lines (~198 generic reusable)**. **Row 266 D:** Evaluations skipped `18 / 36` (50%); work per affected value `3.0 delta ops` vs `19.5 full-scan rows`; patches delivered `8 observed writes` (< full snapshot bytes). 6/6 tests passing.
+
+### Build 11 — Typed Language on `@doeixd/metakit/kit` Alone (Pass 1)
+- **Date:** 2026-12-16
+- **Commit:** `2c494afc4`
+- **Files:** `examples/metakit/src/dogfood-kit-lang/index.ts`, `examples/metakit/src/dogfood-kit-lang/sql.ts`, `examples/metakit/test/dogfood-kit-lang.test.ts`, `examples/metakit/test/dogfood-kit-lang.test-d.ts`
+- **Counts:** Casts: 0 | Guesses: 10 | Source reads: 5 (`.d.ts` only; zero `src/` or `billing/` reads) | Ceremony lines: 0 | Unclear errors: 0
+- **Readers probed:** Reference, Operation/Conformance/Syntax, Custom Pass & Laws (`Law.same`/`trace`/`witness`), SQL (`LanguageSql`/`Operation.sql` on PGlite & `node:sqlite`), Compile, Abstract, Prove, Tooling & ToolingVerify
+- **Reader disagreements:** None
+- **Build-specific metrics:** 15/15 Build 11 entries exercised; 6/6 unit tests + 8/8 negative `@ts-expect-error` assertions landing on exact offending lines
+
+### Build 13 — Complex Types, Transformations & Multi-Feature Stress Lab (Pass 1)
+- **Date:** 2026-12-16
+- **Commit:** `1225d2764`
+- **Files:** `examples/metakit/src/dogfood-treasury/index.ts`, `examples/metakit/test/dogfood-treasury.test.ts`, `examples/metakit/test/dogfood-treasury.test-d.ts`
+- **Counts:** Casts: 0 | Guesses: 14 | Source reads: 0 `src/` (27 `.d.ts` reads) | Ceremony lines: ~18 | Unclear errors: 3
+- **Readers probed:** Reference (`eval`/`evalResult`/`step`/`explain`/`dispatch`/`stepObserved`), SQL (`toCheck`/`toCheckPartial`/`toWhere`/`toUpdate`/`toKeyedTable`/`toKeyedUpdate`/`RowsSql.toSql` on PGlite & `node:sqlite`), Compile, Artifact, Interpreter, Abstract, Prove (`machine`/`fn`/`changeDecider`), Pairs, Graph, Inspect, Kept, Change, Migration, Journal & VisibleModel, Tooling & ToolingVerify
+- **Reader disagreements:** 1 (`Transition.step` refuses `Schema.DateTimeUtc` as `Unreadable` while `Expr.eval` and `Transition.explain` accept it)
+- **Build-specific metrics:** 14/14 stress tests + positive/negative `.test-d.ts` passing; 12 concrete type cliffs/rough edges logged
+
 ---
 
 ## Triage Table (W11 step 4)
@@ -345,3 +390,12 @@ Each cold-build agent appends a summary block here when finishing a build (and a
 | Build 7 | `defect` | `high` | `Kept.deltasFromObserved` (`keptDelta.ts:386,413-414`) silently drops `keyed-field` updates on composite `Key.by` lists (passes decoded tuple instead of `structured.encode` key to `ordOf`), returning `[]` and leaving kept pipelines stale | 0 / 1 / 1 | `fixed` (`ce7be63ef`) |
 | Build 7 | `defect` | `high` | `Kept.join` (`keptMake.ts`) types its relation parameter as legacy `Relation<Child>` instead of `Relation<Parent, Child>`, binding `Child` to `Parent` | 0 / 1 / 1 | `fixed` (`ce7be63ef`) |
 | Build 7 | `defect` | `medium` | `Kept.rescanReport` rejects `FilterOp<Row>` / `CollectionOp<Row, Out>` due to `never` contravariance | 0 / 1 / 1 | `fixed` (`ce7be63ef`) |
+| Build 8 | `defect` | `medium` | `PieceArgs` in `@doeixd/metakit/operation/sql` intersects `readonly SqlPiece[]` with the tuple for `Operation.derived`, breaking named positional params in `lowering(derivedOp, { sqlite: (a, b) => ... })` | 0 / 1 / 1 | `open` |
+| Build 9, 10 | `defect` | `medium` | `Sql.toUpdate` lacks `NoInfer<Input>` on `input`, widening inline literal-union inputs (`{ status: 'decided' }`) and causing confusing `TS2379` errors under `exactOptionalPropertyTypes: true` | 0 / 2 / 2 | `open` |
+| Build 10 | `missing feature` | `medium` | W12 item 62(j) dangling-references helper not yet exported on `@doeixd/metakit/relation` | 0 / 1 / 1 | `open` |
+| Build 10 | `rough edge` | `medium` | `Prove.transition` on `Sets.of(rangedInt)` downgrades refutation to `Unknown (unreplayed)` because `SMTSet` does not constrain element ranges during model replay | 0 / 1 / 0 | `open` |
+| Build 13 | `defect` | `high` | `Transition.step` refuses Effect's `Schema.DateTimeUtc` as `Unreadable` while `Expr.eval` and `Transition.explain` both succeed on structs containing `Schema.DateTimeUtc` | 0 / 1 / 0 | `open` |
+| Build 13 | `design problem` | `high` | `Machine.states` `choose` throws `choose needs the same write targets in every alternative` when one branch stays in the current state (`with: { field }`) and another enters a different state (`to: state.Halted`) | 0 / 1 / 0 | `open` |
+| Build 13 | `rough edge` | `medium` | `Expr.in` accepts plain JS object `{ a: Expr }` at compile time and throws at runtime (`a literal must be a number...`) instead of failing at compile time | 0 / 1 / 0 | `open` |
+| Build 13 | `rough edge` | `medium` | `Pairs.commutes` returns `Unknown` on completely disjoint writes (`SetNote` vs `ReserveMargin`) when the state Schema has a root `Expr.refine` | 0 / 1 / 0 | `open` |
+| Build 13 | `rough edge` | `low` | `Sql.toWhere(..., { dialect: 'sqlite' })` does not narrow `params` to `SqlParam<'sqlite'>` in some overloads; `Composite Key.by` lookups require `Arr.make(TupleSchema, [...])` wrapper | 0 / 2 / 0 | `open` |
