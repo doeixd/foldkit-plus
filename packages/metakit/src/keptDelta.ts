@@ -17,6 +17,7 @@ import {
   replacedAt,
   rowAt,
 } from './keyedTable.js'
+import type { StructuredKey } from './keySelection.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
 /** A row entered the collection (optionally at 0-based index `at`; otherwise appended). */
@@ -355,6 +356,18 @@ const pathEquals = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean
 const pathIsPrefix = (prefix: ReadonlyArray<string>, full: ReadonlyArray<string>): boolean =>
   prefix.length <= full.length && prefix.every((seg, i) => seg === full[i])
 
+const resolveObservedKey = (raw: unknown, structured: StructuredKey | undefined): unknown => {
+  if (structured === undefined) return normalizeKey(raw)
+  const encoded = structured.encode(raw)
+  return encoded === undefined ? normalizeKey(raw) : encoded
+}
+
+const isKeyField = (
+  field: string,
+  keyField: string,
+  structured: StructuredKey | undefined,
+): boolean => (structured === undefined ? field === keyField : structured.fields.includes(field))
+
 /**
  * Lower a step's `ObservedWrite`s targeting a keyed list at `path` into
  * `RowDelta`s. Keyed writes (`keyed-field`, `keyed-field-delete`,
@@ -372,6 +385,7 @@ export const deltasFromObserved = <Row, K extends string>(
   let relevant = false
   let needsFullDiff = false
   const touchedKeys = new Set<unknown>()
+  const structured = before.structured ?? after.structured
 
   for (const write of writes) {
     if (!pathIsPrefix(write.path, path) && !pathIsPrefix(path, write.path)) continue
@@ -383,17 +397,17 @@ export const deltasFromObserved = <Row, K extends string>(
     switch (write.kind) {
       case 'keyed-field':
       case 'keyed-field-delete': {
-        const key = normalizeKey(write.key.value)
+        const key = resolveObservedKey(write.key.value, structured)
         touchedKeys.add(key)
-        // If the key field itself was written, the row may sit under a new key in `after`.
-        if (write.field === before.keyField) {
+        // If a key field itself was written, the row may sit under a new key in `after`.
+        if (isKeyField(write.field, before.keyField, structured)) {
           needsFullDiff = true
         }
         break
       }
       case 'keyed-remove':
       case 'keyed-insert': {
-        touchedKeys.add(normalizeKey(write.key.value))
+        touchedKeys.add(resolveObservedKey(write.key.value, structured))
         break
       }
       case 'path':

@@ -109,7 +109,7 @@ export type CollectionOp<In = never, Out = unknown> =
 /** Join a parent collection with pointing child rows through a declared `Relation`. */
 export interface JoinOp<Parent, Child, Out> {
   readonly _tag: 'Join'
-  readonly relation: Relation<Child>
+  readonly relation: Relation<Parent, Child>
   /** The parent's key fields, paired one for one with `foreignKeyFields`. */
   readonly parentKeyFields: ReadonlyArray<string>
   readonly foreignKeyFields: ReadonlyArray<string>
@@ -255,14 +255,14 @@ const fieldList = (key: string | ReadonlyArray<string>): ReadonlyArray<string> =
  * where every part is equal; a part that is null matches nothing, as in SQL.
  */
 export function join<Parent, Child, F extends FoldSpec<Child, unknown>>(
-  relation: Relation<Child>,
+  relation: Relation<Parent, Child>,
   fold: F,
 ): JoinOp<Parent, Child, JoinedFoldEntry<Parent, FoldOutput<F>>>
 export function join<Parent, Child>(
-  relation: Relation<Child>,
+  relation: Relation<Parent, Child>,
 ): JoinOp<Parent, Child, JoinedEntry<Parent, Child>>
 export function join<Parent, Child>(
-  relation: Relation<Child>,
+  relation: Relation<Parent, Child>,
   fold?: FoldSpec<Child, unknown>,
 ): JoinOp<Parent, Child, unknown> {
   if (relation.foreignKey === undefined) {

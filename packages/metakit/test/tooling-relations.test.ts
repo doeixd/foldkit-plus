@@ -304,7 +304,7 @@ describe('W9 Bout 2: H4 Certainty.Exact vs May vs Unknown soundness rules', () =
       Kept.reduce(LineItem, sumOp, r => r.amount, {}),
     )
     const keptJoin = Kept.join(
-      accountLines as unknown as Relation.Relation<Schema.Schema.Type<typeof LineItem>>,
+      accountLines,
       Kept.sum(LineItem, r => r.amount),
     )
     const keptFallback = Kept.pipe(

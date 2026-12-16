@@ -836,12 +836,12 @@ describe('Named pipeline, joins with cross term, fallback report, atomicity, and
       {
         name: 'intTotal',
         kind: 'fold',
-        spec: Kept.sum(RowSchema, $ => $.price) as Kept.FoldSpec<never, unknown>,
+        spec: Kept.sum(RowSchema, $ => $.price),
       },
       {
         name: 'floatTotal',
         kind: 'fold',
-        spec: Kept.sum(FloatRow, $ => $.x) as Kept.FoldSpec<never, unknown>,
+        spec: Kept.sum(FloatRow, $ => $.x),
       },
       {
         name: 'customStep',
@@ -851,7 +851,7 @@ describe('Named pipeline, joins with cross term, fallback report, atomicity, and
           reason: 'no-incremental-rule',
           keyOf: r => r,
           compute: xs => xs,
-        }) as Kept.CollectionOp<never, unknown>,
+        }),
       },
     ])
     expect(report.map(r => [r.name, r.reason])).toEqual([

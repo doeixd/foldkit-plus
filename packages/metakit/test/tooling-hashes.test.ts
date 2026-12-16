@@ -650,7 +650,7 @@ describe('keptFingerprint (metakit/kept@1)', () => {
     const j1Copy = Kept.join(relA)
     const j2 = Kept.join(relB)
     const jFold = Kept.join(
-      relA as unknown as Relation.Relation<Schema.Schema.Type<typeof Line>>,
+      relA,
       Kept.sum(Line, l => l.qty),
     )
     const jLegacy = Kept.join(legacyRel)

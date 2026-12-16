@@ -109,11 +109,11 @@ export const classifyFold = <Row, Out>(
 }
 
 /** Classify a kept collection operator (`Filter`, `Map`, `Sort`, `Group`, `Distinct`, `Join`, `Fallback`). */
-export const classifyOperator = <In, Out>(
-  spec: CollectionOp<In, Out> | JoinOp<In, unknown, Out>,
+export const classifyOperator = <In, Out, Child = unknown>(
+  spec: CollectionOp<In, Out> | JoinOp<In, Child, Out>,
   options?: ClassifyOptions,
 ): Classification =>
-  Match.valueTags(spec as CollectionOp<In, unknown> | JoinOp<In, unknown, unknown>, {
+  Match.valueTags(spec as CollectionOp<any, any> | JoinOp<any, any, any>, {
     Filter: () => Classification.Update({ by: 'row-local-filter' }),
     Map: () => Classification.Update({ by: 'row-local-map' }),
     Sort: () => Classification.Update({ by: 'sorted-placement' }),
@@ -166,11 +166,11 @@ export interface RescanReportEntry {
 /** Return every rescanning kept fold or operator in `entries` with its reason and message. */
 export const rescanReport = (
   entries: ReadonlyArray<
-    | { readonly name: string; readonly kind: 'fold'; readonly spec: FoldSpec<never, unknown> }
+    | { readonly name: string; readonly kind: 'fold'; readonly spec: FoldSpec<any, any> }
     | {
         readonly name: string
         readonly kind: 'operator'
-        readonly spec: CollectionOp<never, unknown> | JoinOp<never, unknown, unknown>
+        readonly spec: CollectionOp<any, any> | JoinOp<any, any, any>
       }
   >,
 ): ReadonlyArray<RescanReportEntry> => {
