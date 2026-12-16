@@ -124,6 +124,54 @@ still equals fresh evaluation. The sites that treat `-0` as distinct or refuse i
 refusals or a different question, named at their sites — census material under row 268, not
 divergences found here.
 
+## Third pass (2026-12-16, later): cleared candidates, and dead exports
+
+**`wellFormed` ×3 agree.** `nodeOps.ts:194` and `loweredBase.ts:146` are the same hand loop
+(the lowered copy is byte-for-byte the algorithm of the kernel one, minus an identity
+fast-path), and `keptMap.ts:71`'s regex spelling agrees with both on thirteen strings:
+empty, plain, lone high, lone low, a valid pair, high-high-low, low-high, high-x-low, a
+maximal pair in context, two emoji, reversed emoji, and doubled-pair edges. Copies, yes
+(K41's census); divergence, no.
+
+**Kept distinct keys agree with fresh evaluation, refusal included.** `countDistinct` over
+record keys (in either key order), `Date` keys equal by instant, and `Set` keys equal as sets
+all refuse identically in fresh evaluation and in a kept pipeline — `ill-typed` at
+`rows.countDistinct`, "expected a string, number, or boolean", same detail both sides.
+Scalar keys only is the shared rule; the maintained reader does not invent its own.
+
+**Integer edges agree.** `Num.add(MAX_SAFE_INTEGER, 1)` refuses `unsafe-integer` at `num.add`
+with the same detail in `evalResult` and in `Compile.expr`; `Eq.is` at the safe-range edge and
+`Eq.is` on an `Option` field agree. `Compile.expr` on `Arr.sum` throws
+`LowerUnsupportedError` ("the fold sum has no lowering") where evaluation answers — a named
+refusal at compile time (rule 11), not a divergence.
+
+**SQL `mulScaled` agrees by reading; execution unprobed.** `sqlMulScaled.ts`'s floor-form
+half-even (`r = ((p % d) + d) % d`, tie to the even quotient) gives the same neighbour as
+`roundHalfEvenBig`'s truncation form on every negative case checked by hand (−15/10 → −2,
+−25/10 → −2, −35/10 → −4, −16/10 → −2, −14/10 → −1); its `shift > 16 → exact * 0` shortcut is
+sound because no product in the safe range reaches half of 10¹⁷; and its refusal chunks test
+the same product, result and operand bounds evaluation tests (`ops/mulScaled.ts:45–52,63`), in
+`numeric` on Postgres and in float on SQLite where the boundary values are still exactly
+representable. Existing conformance samples include `num.mulScaled`
+(`conformanceSamples.ts:54`); a executed-SQL differential was not run in this pass.
+
+**Dead exports (slop), verified across `packages/`, `examples/` and `skills/`.** A heuristic
+pass (every exported name in `src`, counted outside its defining file) returned 180
+candidates, most of them public type surface a barrel re-exports — not findings. The
+function-shaped subset was checked by name across the repository: ten are referenced in no
+other file at all — `onOrAfter` (`domain/calendarDay.ts:149`), `termFromExpr`
+(`keptMakeFolds.ts:46`), `extractRegion` (`keyedRegion.ts:231`) and `rebindBinder` (`:372`),
+`isVerifiedHistory` (`historyTypes.ts:309`), `scalarListKind`/`scalarValueKind`
+(`abstract/support.ts:313,373`), `answerStatesOf` (`machineTypes.ts:184`), and
+`annotateMachinePass`/`lowerMachineClientPass` (`compileJsPipeline.ts:65,92`). The last two are
+the notable pair: the pipelines that run use the private request forms
+(`annotateMachineRequestPass`, `lowerMachineRequestPass`, carrying `clientOnly`), whose ids
+are the same strings (`metakit.annotate.machine`) — two passes with one id, one of them dead.
+Their siblings (`annotateTransitionPass`, `lowerTransitionPass`, `lowerMachinePass`) are used
+in tests and pipelines. Ledger P22 carries this; rule 32's census, extended to exports, is
+the guardrail (an export with no reference and no deliberate entry re-export is deleted or
+listed with its reason).
+
 ## What this pass did not find
 
 `structuredClone` is used nowhere in `src` to carry a verdict (only named in
