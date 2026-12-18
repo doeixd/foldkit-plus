@@ -733,7 +733,11 @@ const place =
       try {
         return Result.succeed(Path.set(c.path, state, v))
       } catch (error) {
-        return Result.fail(error instanceof Error ? error.message : String(error))
+        // A refusal by name; anything else thrown is a crash, which the law does not count as one.
+        if (error instanceof Error && error.message.startsWith('[metakit')) {
+          return Result.fail(error.message)
+        }
+        throw error
       }
     }
     const breaks = (law: RoundTripBreak['law'], fixture: string) =>

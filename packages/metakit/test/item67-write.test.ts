@@ -9,12 +9,13 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Expr, Path, Rec } from '@doeixd/metakit'
 import { stillBroken } from './support/holdLaw.js'
 
-/** `thunk`'s value, or none where it threw: a write that refuses throws by name. */
+/** `thunk`'s value, or none where it refused by name (`[metakit…`); any other throw is a crash and fails. */
 const written = <A>(thunk: () => A): Option.Option<A> => {
   try {
     return Option.some(thunk())
-  } catch {
-    return Option.none()
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('[metakit')) return Option.none()
+    throw error
   }
 }
 

@@ -18,6 +18,7 @@ import { sameAnswer } from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Kept from '@doeixd/metakit/kept'
+import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 
 /** What a reader answered at one environment. */
 export type Outcome =
@@ -51,13 +52,24 @@ export const agrees = (want: Outcome, got: Outcome): boolean => {
   return sameAnswer(want.value, got.value)
 }
 
-/** `thunk`'s answer, or a decline naming the error it threw. */
+/**
+ * `thunk`'s answer; a decline where it threw a named refusal (a
+ * `LowerUnsupportedError`, or an error MetaKit names, `[metakit…`); anything
+ * else it threw is a crash, which agrees with no answer.
+ */
 export const caught = (thunk: () => Outcome): Outcome => {
   try {
     return thunk()
   } catch (error) {
-    return declined(error instanceof Error ? error.message : String(error))
+    return thrown(error)
   }
+}
+
+const thrown = (error: unknown): Outcome => {
+  const message = error instanceof Error ? error.message : String(error)
+  return error instanceof LowerUnsupportedError || message.startsWith('[metakit')
+    ? declined(message)
+    : refused(`crashed: ${message}`)
 }
 
 /** The reference: `Expr.evalResult`. */
@@ -303,7 +315,7 @@ const caughtPair = (thunk: () => readonly [Outcome, Outcome]): readonly [Outcome
   try {
     return thunk()
   } catch (error) {
-    const why = declined(error instanceof Error ? error.message : String(error))
+    const why = thrown(error)
     return [why, why]
   }
 }
@@ -357,7 +369,7 @@ const keptOutcomes = <Env>(
           ),
     ]
   } catch (error) {
-    const why = declined(error instanceof Error ? error.message : String(error))
+    const why = thrown(error)
     return [why, why, why]
   }
 }
