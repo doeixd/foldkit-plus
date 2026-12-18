@@ -196,7 +196,8 @@ const ceilings: Record<string, number> = {
   // 82,423 on 2026-12-13, plus 2%: the registry keeps each instantiation of a generic operation by its signature (row 237).
   // 2026-12-14: memoized DAG decode and resource bounds (W12 item 38g, `c2c7d1f44`) and EvidenceStore relation assumptions (W12 item 62 part i, `e1485e02a`); measured 90,935, plus 2%.
   // 2026-12-14: W12 item 54 (`metakit/machine@4` arm visibility, `targetIdentity`, `KeptOutput`/`resolveKept`, hardened `layerFileSystem`, row 257); measured 96,275, plus 3%.
-  './artifact': 99_200,
+  // 2026-12-18: `loweredBase` reads an Effect Option's payload through `loweredOption.heldBy` (own keys and a descriptor, so no getter runs) where it read `.value` (`6542a0bc9`); 99,268 in CI, plus 0.5%.
+  './artifact': 99_770,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -427,7 +428,8 @@ const ceilings: Record<string, number> = {
   // `passes/shapeKind`; `1edb7c8e0`).
   // 70,221 on 2026-12-13, plus 2%: the registry keeps each instantiation of a generic operation by its signature (row 237).
   // 2026-12-14: memoized DAG decode and resource bounds (`c2c7d1f44`); measured 72,565, plus 2%.
-  './syntax': 74_100,
+  // 2026-12-18: as `./artifact` (`loweredOption.heldBy`, `6542a0bc9`); 74,129 in CI, plus 0.5%.
+  './syntax': 74_500,
   // 5,300 bytes measured on 2026-12-07, plus 3% (W12 item 59): browser-safe DSL kit (refs, carriers, staged builders, dual).
   // 10,277 on 2026-12-12, plus 3% (compile-passes item G): `Pass`, `Pipeline`, `Front` and `Normalize`, whose
   // fronts read terms through `node` and `path`; a page building terms already holds those from the root entry.

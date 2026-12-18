@@ -84,9 +84,10 @@ const entries = [
   {
     entry: './lowered/observed',
     // The keyed table brings its index and tree (`keyedIndex.ts`, `keyedTree.ts`) and the mark every table carries (`loweredTable.ts`),
-    // whose records are asked through the platform functions captured at load (`platform.ts`, row 243).
+    // whose records are asked through the platform functions captured at load (`platform.ts`, row 243),
+    // and knows an Effect Option by its type id without importing Effect (`loweredOption.ts`).
     excludes: [
-      /^(?!(?:loweredObserved\w*|loweredBase|loweredTable|keyedTable|keyedTree|keyedIndex|platform)\.ts$)/,
+      /^(?!(?:loweredObserved\w*|loweredBase|loweredOption|loweredTable|keyedTable|keyedTree|keyedIndex|platform)\.ts$)/,
     ],
   },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
