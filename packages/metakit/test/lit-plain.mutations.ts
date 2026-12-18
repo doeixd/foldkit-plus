@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: 'if (prototype !== Object.prototype && prototype !== null) return true',
-        replace: 'if (prototype !== Object.prototype && prototype !== null) return false',
+        find: '(isArray || prototype !== null)',
+        replace: '(isArray || false)',
       },
     ],
     tests,
@@ -17,9 +17,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: "return !('value' in descriptor) || outsideDomain(descriptor.value, inside)",
-        replace:
-          "return !('value' in descriptor) || (isArray ? false : outsideDomain(descriptor.value, inside))",
+        find: '? outsideDomain(descriptor.value, inside)',
+        replace: '? (isArray ? 0 : outsideDomain(descriptor.value, inside))',
       },
     ],
     tests,

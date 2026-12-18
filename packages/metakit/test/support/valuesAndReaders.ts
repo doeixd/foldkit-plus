@@ -304,6 +304,7 @@ export const roles = {
   'loweredWritten.ts': 'reader',
   'loweredWrittenCheck.ts': 'reader',
   'loweredCopy.ts': 'reader',
+  'loweredOption.ts': 'reader',
   'loweredWrittenTable.ts': 'reader',
   'machine.ts': 'entry',
   'machineEach.ts': 'value',

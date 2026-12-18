@@ -6,13 +6,14 @@
  * (children included) read back from the state.
  */
 import { SchemaAST } from 'effect'
+import { absenceOf } from './absence.js'
 import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import * as Path from './path.js'
 import { recordOf } from './transitionReplace.js'
 
 /** A write of a phase's lowering: where, and the value. */
-export interface PhaseWrite {
+interface PhaseWrite {
   readonly target: ReadonlyArray<string>
   readonly value: Node.Node
 }
@@ -36,7 +37,10 @@ export const carried = (
   const fields = variant.propertySignatures.flatMap(
     ({ name, type }): ReadonlyArray<readonly [string, unknown]> => {
       // The tag, like any literal field, is the variant's own.
-      if (typeof name !== 'string' || (SchemaAST.isLiteral(type) && !SchemaAST.isOptional(type))) {
+      if (
+        typeof name !== 'string' ||
+        (SchemaAST.isLiteral(type) && !absenceOf(type).forms.omitted)
+      ) {
         return []
       }
       const here = [...base, name]

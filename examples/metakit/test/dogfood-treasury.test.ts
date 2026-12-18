@@ -264,12 +264,14 @@ describe('W11 Build 13: Multi-Currency Treasury & Derivatives Clearinghouse', ()
       expect(serialized).not.toContain('top-secret-token')
 
       // Transition.step over TransformedTicket (contains Date, BigDecimal, DateTimeUtc, Redacted):
-      // DateTime.Utc is an Effect class instance not in MetaKit's rebuildable-value set, so Transition.step
-      // refuses it as Unreadable!
+      // a step copies a DateTime.Utc like the other Effect values it reads (bdbcf0663), so it commits.
       const stepped = Transition.step(secretGuard, decoded, {})
-      expect(Result.isFailure(stepped)).toBe(true)
-      if (Result.isFailure(stepped)) {
-        expect(stepped.failure.why._tag).toBe('Unreadable')
+      expect(Result.isSuccess(stepped)).toBe(true)
+      if (Result.isSuccess(stepped)) {
+        expect(stepped.success.state.nullableTag).toBe('verified')
+        expect(DateTime.toEpochMillis(stepped.success.state.receivedAt)).toBe(
+          DateTime.toEpochMillis(decoded.receivedAt),
+        )
       }
 
       // Without DateTimeUtc (keeping NumberFromString, DateFromString, BigDecimal, Option, OptionFromNullOr, Redacted),

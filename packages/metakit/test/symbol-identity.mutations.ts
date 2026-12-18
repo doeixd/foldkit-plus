@@ -38,8 +38,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: "return !('value' in descriptor) || outsideDomain(descriptor.value, inside)",
-        replace: "return !('value' in descriptor)",
+        find: '? outsideDomain(descriptor.value, inside)',
+        replace: '? 0',
       },
     ],
     tests,

@@ -10,30 +10,30 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '    if (holdsExpr(value)) {',
+        find: '    if (outside === 2) {',
         replace: '    if (false) {',
       },
     ],
     tests,
   },
   {
-    name: 'holdsExpr does not descend',
+    name: 'the domain walk does not report an expression below the top',
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '  return Object.values(value).some(inner => holdsExpr(inner, seen))',
-        replace: '  return false',
+        find: '    if (here === 2) return 2',
+        replace: '    if (here === 2) return 1',
       },
     ],
     tests,
   },
   {
-    name: 'holdsExpr takes every object for an expression',
+    name: 'the domain walk takes every object for an expression',
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '  if (isExpr(value)) return true',
-        replace: '  return true',
+        find: '  if (isExpr(value)) return 2',
+        replace: '  return 2',
       },
     ],
     tests,

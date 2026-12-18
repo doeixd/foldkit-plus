@@ -89,8 +89,14 @@ export const wrap = <Env, A>(node: Node.Node): Expr<Env, A> =>
 export const isExpr = (value: unknown): value is Expr<never, unknown> =>
   typeof value === 'object' && value !== null && ExprTypeId in value
 
-/** A value outside MetaKit's value domain, which no reader can hold: `undefined`, a bigint, a symbol, a function, or an object that is neither a plain array nor plain (a `Date`, a `Map`, a class instance, an `Array` subclass), at any depth. */
-const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set()): boolean => {
+/**
+ * Whether a value is outside MetaKit's value domain, which no reader can hold: `undefined`, a
+ * bigint, a symbol, a function, or an object that is neither a plain array nor plain (a `Date`,
+ * a `Map`, a class instance, an `Array` subclass), at any depth. 0 inside, 1 outside, 2 where an
+ * expression sits anywhere inside, so the refusal can name `Rec.make`; ranked so one walk keeps
+ * the worst it meets, by descriptors, running no accessor.
+ */
+const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set()): 0 | 1 | 2 => {
   // `undefined` has no wire form (JSON drops it from an object and writes null in an array),
   // and readers disagree on it: evaluation takes it as present, residualize as null.
   if (
@@ -99,47 +105,45 @@ const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set(
     typeof value === 'symbol' ||
     typeof value === 'function'
   ) {
-    return true
+    return 1
   }
-  if (typeof value !== 'object' || value === null) return false
+  if (typeof value !== 'object' || value === null) return 0
+  if (isExpr(value)) return 2
   if (ancestors.has(value)) {
     throw new Error(
       '[metakit] a literal must not contain itself: a cyclic object has no finite value',
     )
   }
   const isArray = Array.isArray(value)
-  if (!isArray) {
-    const prototype = Object.getPrototypeOf(value)
-    if (prototype !== Object.prototype && prototype !== null) return true
-  } else if (Object.getPrototypeOf(value) !== Array.prototype) {
-    return true
-  } else {
-    for (let i = 0; i < value.length; i++) {
-      if (!Object.hasOwn(value, i)) return true
-    }
-  }
+  const prototype = Object.getPrototypeOf(value)
+  if (
+    prototype !== (isArray ? Array.prototype : Object.prototype) &&
+    (isArray || prototype !== null)
+  )
+    return 1
+  let worst: 0 | 1 | 2 = 0
+  if (isArray) for (let i = 0; i < value.length; i++) if (!Object.hasOwn(value, i)) worst = 1
   const inside = new Set(ancestors).add(value)
   // Descriptors, not reads: an accessor is outside the domain and is never run; a symbol key holds no value a reader reaches.
-  return Reflect.ownKeys(value).some(key => {
-    if (isArray && key === 'length') return false
-    if (typeof key === 'symbol') return true
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)!
-    return !('value' in descriptor) || outsideDomain(descriptor.value, inside)
-  })
-}
-
-/** True where an expression sits inside `value`, at any depth: the record of expressions `Rec.make` builds. */
-const holdsExpr = (value: unknown, seen: Set<object> = new Set()): boolean => {
-  if (typeof value !== 'object' || value === null || seen.has(value)) return false
-  if (isExpr(value)) return true
-  seen.add(value)
-  return Object.values(value).some(inner => holdsExpr(inner, seen))
+  for (const key of Reflect.ownKeys(value)) {
+    if (isArray && key === 'length') continue
+    const descriptor =
+      typeof key === 'symbol' ? undefined : Object.getOwnPropertyDescriptor(value, key)!
+    const here =
+      descriptor !== undefined && 'value' in descriptor
+        ? outsideDomain(descriptor.value, inside)
+        : 1
+    if (here === 2) return 2
+    if (here > worst) worst = here
+  }
+  return worst
 }
 
 /** A literal node of `value`; throws where the value is one no reader can hold. */
 export const literal = (value: unknown): Node.Node => {
-  if (outsideDomain(value)) {
-    if (holdsExpr(value)) {
+  const outside = outsideDomain(value)
+  if (outside !== 0) {
+    if (outside === 2) {
       throw new Error(
         '[metakit] a literal must not hold an expression; build a record of expressions with Rec.make(Schema, { ... })',
       )

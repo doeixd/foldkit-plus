@@ -1188,6 +1188,8 @@ const wholeChecking = [
 // 2026-12-14, #769 (`caa7ea0c3`): whole-check and incremental-check walks split out of `loweredWritten` into `loweredWrittenCheck`.
 const loweredChecking = [
   'loweredCopy',
+  // 2026-12-18: how the lowered readers know an Effect Option, once (it had three copies).
+  'loweredOption',
   'loweredPlaces',
   'loweredRules',
   'loweredTable',
@@ -1218,7 +1220,8 @@ console.log(Expr.lit(1))`,
     // 16,148 in Rolldown on 2026-12-07, plus 2%: sixth footprint soundness pass H3/H6 (`path` root anchor and `nodeKey` Absent key).
     // 17,641 / 26,068 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 18,144 in Rolldown / 26,674 in esbuild, plus 1%.
-    ceilings: { rolldown: 18_350, esbuild: 26_950 },
+    // 2026-12-18: a literal holding an expression is refused naming `Rec.make` (`83be64720`), found in the one walk that checks the domain (`ops/core`); measured 18,354 in Rolldown, plus 1%.
+    ceilings: { rolldown: 18_540, esbuild: 26_950 },
   },
   compare: {
     source: `import * as Expr from '@doeixd/metakit/expr'
@@ -1456,6 +1459,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'pathSegments',
       'pathStore',
       'plain',
+      // 2026-12-18: an insert reads the element's key from a `rec.make`; `transitionLists` held a private copy of this reader until `74414ea49`.
+      'recordFields',
       'schemaAdmits',
       'schemaNumericChecks',
       'transitionAssemble',

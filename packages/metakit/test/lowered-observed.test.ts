@@ -908,6 +908,7 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
       'src/loweredBase.ts',
       'src/loweredObserved.ts',
       'src/loweredObservedTable.ts',
+      'src/loweredOption.ts',
       'src/loweredTable.ts',
       // The functions the table's records are asked through, captured at load (row 243).
       'src/platform.ts',

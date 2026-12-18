@@ -10,7 +10,7 @@ export default [
     edits: [
       {
         file: '../src/loweredBase.ts',
-        find: 'return held.some && holdsNul(held.value, seen)',
+        find: 'return held !== undefined && holdsNul(held.value, seen)',
         replace: 'return false',
       },
     ],
@@ -21,7 +21,7 @@ export default [
     edits: [
       {
         file: '../src/loweredBase.ts',
-        find: 'return held.some ? equalityRefusal(at, held.value, seen) : undefined',
+        find: 'return held === undefined ? undefined : equalityRefusal(at, held.value, seen)',
         replace: 'return undefined',
       },
     ],

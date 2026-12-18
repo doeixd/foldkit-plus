@@ -76,7 +76,7 @@ export default [
   edit(
     'a literal outside the value domain is built',
     'ops/core.ts',
-    '  if (outsideDomain(value)) {',
+    '  if (outside !== 0) {',
     '  if (false) {',
   ),
   // §4: strictness.

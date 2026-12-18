@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: "if (typeof key === 'symbol') return true",
-        replace: 'if (typeof key === "symbol") return false',
+        find: "typeof key === 'symbol' ? undefined : Object.getOwnPropertyDescriptor(value, key)!",
+        replace: 'Object.getOwnPropertyDescriptor(value, key)!',
       },
     ],
     tests,
@@ -17,8 +17,13 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: "return !('value' in descriptor) || outsideDomain(descriptor.value, inside)",
-        replace: 'return outsideDomain((value as Record<string, unknown>)[key], inside)',
+        find: "descriptor !== undefined && 'value' in descriptor",
+        replace: 'descriptor !== undefined',
+      },
+      {
+        file: '../src/ops/core.ts',
+        find: '? outsideDomain(descriptor.value, inside)',
+        replace: '? outsideDomain((value as Record<string, unknown>)[key as string], inside)',
       },
     ],
     tests,

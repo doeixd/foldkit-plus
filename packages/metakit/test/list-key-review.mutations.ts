@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '} else if (Object.getPrototypeOf(value) !== Array.prototype) {',
-        replace: '} else if (false) {',
+        find: 'prototype !== (isArray ? Array.prototype : Object.prototype)',
+        replace: 'prototype !== (isArray ? prototype : Object.prototype)',
       },
     ],
     tests: own,

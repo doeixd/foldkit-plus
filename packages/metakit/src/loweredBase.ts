@@ -5,6 +5,7 @@
  * condition's branch. It imports only `platform.ts`, whose functions it calls
  * as they were when MetaKit loaded.
  */
+import { heldBy, isEffectOption } from './loweredOption.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {
   append,
@@ -343,27 +344,14 @@ const canonicalSet = (set: object, seen: Marks = marks()): ReadonlyArray<unknown
   return out
 }
 
-/** Whether `value` carries the type id Effect's `Option.isOption` tests, without importing Effect. */
-const isEffectOption = (value: object): boolean => {
-  for (let at: object | null = value; at !== null; at = protoOf(at))
-    if (hasOwn(at, '~effect/Option')) return true
-  return false
-}
-
-/** The payload an Effect `Some` holds, or `undefined` for a `None`; the walk's own read, not a getter's. */
-const optionPayload = (value: object): { readonly some: boolean; readonly value: unknown } =>
-  hasOwn(value, 'value')
-    ? { some: true, value: (value as { readonly value: unknown }).value }
-    : { some: false, value: undefined }
-
 /** Whether `value` holds text with a NUL, at any depth of arrays, sets, keyed tables, plain records and Effect Options. */
 export const holdsNul = (value: unknown, seen: Marks = marks()): boolean => {
   if (typeof value === 'string') return hasNul(value)
   if (value === null || typeof value !== 'object' || seen.has(value)) return false
   seen.add(value)
   if (isEffectOption(value)) {
-    const held = optionPayload(value)
-    return held.some && holdsNul(held.value, seen)
+    const held = heldBy(value)
+    return held !== undefined && holdsNul(held.value, seen)
   }
   const items = isSetObject(value) ? setItems(value) : tableRows(value)
   if (items !== undefined) {
@@ -392,8 +380,8 @@ export const equalityRefusal = (
   if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
   seen.add(value)
   if (isEffectOption(value)) {
-    const held = optionPayload(value)
-    return held.some ? equalityRefusal(at, held.value, seen) : undefined
+    const held = heldBy(value)
+    return held === undefined ? undefined : equalityRefusal(at, held.value, seen)
   }
   const items = isSetObject(value) ? setItems(value) : tableRows(value)
   if (items !== undefined) {

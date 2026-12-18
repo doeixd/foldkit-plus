@@ -15,6 +15,7 @@ import {
   type Parts,
 } from './keyedTable.js'
 import { equalityRefusal, ill, isPlain, isRefusal, Refusal, wellFormed } from './loweredBase.js'
+import { isEffectOption as carriesOption } from './loweredOption.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
 /** Which row fields form a structured key (`Key.by`), as plain JSON data. */
@@ -79,7 +80,6 @@ interface TableCodec {
 
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
-const EFFECT_OPTION_KEY = '~effect/Option'
 const TAG_KEY = '_tag'
 
 /** Sentinel returned by `unwrapSome` when a value is not a `Some` option. */
@@ -166,7 +166,7 @@ export const readOwn = (value: object, field: string): unknown =>
   Object.hasOwn(value, field) ? (value as Readonly<Record<string, unknown>>)[field] : undefined
 
 export const isEffectOption = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && EFFECT_OPTION_KEY in value
+  typeof value === 'object' && value !== null && carriesOption(value)
 
 export const isJsonEffectOption = (value: unknown): value is Readonly<Record<string, unknown>> => {
   if (typeof value !== 'object' || value === null || !isPlain(value)) return false
