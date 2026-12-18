@@ -17,6 +17,8 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 - **(e) Combining the prover's tiers** (row 274 C; row 271 E), in the soundness lane with row 271's build. It changes an answer and no surface, so it does not wait for the gate.
 - **(f) One translation validated** (row 272 F), after item 65's reader review and row 271's build: the equivalence reader asked of a rewrite's input and output, its answer evidence about that pair. The first rewrites are constant folding and branch simplification; reassociation is the negative case, since `(a + b) + c` and `a + (b + c)` refuse on different inputs in the safe range; `x * 0` to `0` is the other, where `x` may be null or refuse.
 
+- **(g) `verified` admits established evidence by default** (added 2026-12-18 from `#848`'s review; row 274 H, row 279 D), in the soundness lane after row 274's design review, since it changes an answer. `EvidenceAssurance` and its numeric rank (`ops/lawsForeign.ts:14-19`) join the method union and lose the rank. `RewritePolicy.verified(evidence)` stops admitting `tested` by default; a policy that accepts sampled evidence is chosen by name. First the note finds what produces `proven` for a custom operation today; if nothing does, a derived operation's law proved from its body comes first. *Done when:* a kept fold over a custom operation with only sampled laws rescans, and updates under the named sampled policy or a proved law; `Transition.commutes` answers `Unknown` with its walk obligation in the first case; a census finds no comparison of assurances by number; the changelog says how to keep today's behaviour.
+
 ## Done when
 
 - The note exists, its reviews have run and their findings are answered in rows 273 and 274.

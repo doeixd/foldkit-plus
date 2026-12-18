@@ -605,6 +605,7 @@ Lower a transition bundle to one function returning `Result<Step, Boundary>` whe
 ### B4. Measure and decide
 - **What to time:** `Interpreter.prepare` in MetaKit, `Metakit.embed` called in-process from a small Rust harness, and the subprocess. One `UpdateCounter` step, and batches of 1 000, 10 000 and 100 000 vectors of `canIncrement`.
 - **How:** the same vectors on both sides; release profile; five runs, report the median and the spread; state the machine. Report marshalling (building the slot array) separately from evaluation. Also report cold `cargo build` time and binary size.
+- **Added 2026-12-18 ([row 278](./metakit/decisions/278.md) B, from `#848`).** `Interpreter.prepare` is not a fair baseline alone: W6 step 1 measured no gain from it on a fold and 261 times from emitted JavaScript. So also time the lowered JavaScript step (`Compile`) on the same vectors; the same algorithm written by hand in JavaScript and in release Rust; and one workload, named before it is run, on which the native path should gain nothing. Attach one disassembly of the scalar rule and list the checks that remained in it. Say of each number whether it is marshalling, evaluation or build. Speed is still reported and not a gate (§1).
 - **Write** `docs/design/598-612-metakit-reffect-FINDINGS.md` in this repository: parity results, any gap found, the numbers, the deviation of D4, the compatibility table, and the recommendation under §10. Update `#598`, `#612` and `#649`.
 
 ---
