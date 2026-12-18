@@ -11,7 +11,12 @@ import { Data, Option, type Schema } from 'effect'
 import type * as Node from '../node.js'
 import type * as Verdict from '../verdict.js'
 import type { ForeignRewriteEvidence } from './lawsForeign.js'
-import type { EvidenceAssurance, ForeignClaimKind, ForeignRewritePolicy } from './rewritePolicy.js'
+import type {
+  ClaimRejection,
+  EvidenceAssurance,
+  ForeignClaimKind,
+  ForeignRewritePolicy,
+} from './rewritePolicy.js'
 
 /**
  * Under what run-time condition an assumption holds:
@@ -215,4 +220,10 @@ export interface ObservedRewritePolicy extends ForeignRewritePolicy {
     foreign: Node.ForeignImplementations,
     observer: ClaimObserver,
   ) => boolean
+  /** Why this policy did not apply `claim` of `op` for the implementation `foreign` binds; `RewritePolicy.diagnose` reads it. */
+  readonly diagnose?: (
+    op: Node.ForeignOp,
+    claim: ForeignClaimKind,
+    foreign: Node.ForeignImplementations,
+  ) => ClaimRejection
 }

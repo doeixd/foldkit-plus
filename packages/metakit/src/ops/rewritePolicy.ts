@@ -7,7 +7,13 @@
  */
 import { Data, type Option } from 'effect'
 import * as Node from '../node.js'
-import { ForeignRewriteEvidence, trusted, verified as verifiedBase } from './lawsForeign.js'
+import type { ObservedRewritePolicy } from './factSource.js'
+import {
+  ASSURANCE_RANK,
+  ForeignRewriteEvidence,
+  trusted,
+  verified as verifiedBase,
+} from './lawsForeign.js'
 export { trusted }
 
 /** Assurance level backing a foreign algebraic claim rewrite. */
@@ -90,32 +96,20 @@ export const applies = (
   foreign?: Node.ForeignImplementations,
 ): boolean => policy !== undefined && policy.applies(op, claim, foreign)
 
-const ASSURANCE_RANK: Readonly<Record<EvidenceAssurance, number>> = {
-  claim: 0,
-  tested: 1,
-  proven: 2,
-  builtin: 3,
-}
-
-interface VerifiedRecord {
-  readonly evidence: ReadonlyArray<ForeignRewriteEvidence>
-  readonly minAssurance: EvidenceAssurance
-}
-
-const VerifiedRecordKey: unique symbol = Symbol('metakit/RewritePolicy.verifiedRecord')
-
-/** Permit a claim rewrite only when bound evidence at or above `minAssurance` (default `'tested'`) matches. */
+/**
+ * Permit a claim rewrite only when bound evidence at or above `minAssurance`
+ * (default `'tested'`) matches. The policy holds its own `diagnose`, closed
+ * over the evidence and minimum it was made with.
+ */
 export const verified = (
   evidence: ReadonlyArray<ForeignRewriteEvidence>,
   options?: { readonly minAssurance?: EvidenceAssurance },
 ): ForeignRewritePolicy => {
-  const policy = verifiedBase(evidence, options)
-  Object.defineProperty(policy, VerifiedRecordKey, {
-    value: {
-      evidence,
-      minAssurance: options?.minAssurance ?? 'tested',
-    } satisfies VerifiedRecord,
-  })
+  const minAssurance = options?.minAssurance ?? 'tested'
+  const policy: ObservedRewritePolicy = {
+    ...verifiedBase(evidence, { minAssurance }),
+    diagnose: (op, claim, foreign) => diagnoseEvidence(evidence, minAssurance, op, claim, foreign),
+  }
   return policy
 }
 
@@ -147,9 +141,19 @@ export const diagnose = (
   claim: ForeignClaimKind,
   foreign: Node.ForeignImplementations,
 ): ClaimRejection => {
-  const record = (policy as { readonly [VerifiedRecordKey]?: VerifiedRecord })[VerifiedRecordKey]
-  if (record === undefined) return ClaimRejection.PolicyRejected()
-  const entries = record.evidence.filter(entry => entry instanceof ForeignRewriteEvidence)
+  const observed: ObservedRewritePolicy = policy
+  return observed.diagnose?.(op, claim, foreign) ?? ClaimRejection.PolicyRejected()
+}
+
+/** `diagnose` for a `verified` policy made with `evidence` and `minAssurance`. */
+const diagnoseEvidence = (
+  evidence: ReadonlyArray<ForeignRewriteEvidence>,
+  minAssurance: EvidenceAssurance,
+  op: Node.ForeignOp,
+  claim: ForeignClaimKind,
+  foreign: Node.ForeignImplementations,
+): ClaimRejection => {
+  const entries = evidence.filter(entry => entry instanceof ForeignRewriteEvidence)
   if (entries.length === 0) return ClaimRejection.NoEvidence()
   const name = Node.foreignName(op)
   const boundImpl = foreign[name]
@@ -162,14 +166,14 @@ export const diagnose = (
       const attested = [...new Set(forImpl.flatMap(entry => [...entry.claims]))]
       return ClaimRejection.MissingClaim({ attested })
     }
-    const minRank = ASSURANCE_RANK[record.minAssurance]
+    const minRank = ASSURANCE_RANK[minAssurance]
     if (!forClaim.some(entry => ASSURANCE_RANK[entry.assurance] >= minRank)) {
       const best = forClaim.reduce((highest, entry) =>
         ASSURANCE_RANK[entry.assurance] > ASSURANCE_RANK[highest.assurance] ? entry : highest,
       )
       return ClaimRejection.InsufficientAssurance({
         have: best.assurance,
-        required: record.minAssurance,
+        required: minAssurance,
       })
     }
     return ClaimRejection.StaleEvidence()

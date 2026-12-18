@@ -12,7 +12,8 @@ import { astWithin } from './lawsSchema.js'
 import { nodeView } from './residualize.js'
 import type { EvidenceAssurance, ForeignClaimKind, ForeignRewritePolicy } from './rewritePolicy.js'
 
-const ASSURANCE_RANK: Readonly<Record<EvidenceAssurance, number>> = {
+/** How strongly each assurance backs a claim; the one rank every reader of evidence compares by. */
+export const ASSURANCE_RANK: Readonly<Record<EvidenceAssurance, number>> = {
   claim: 0,
   tested: 1,
   proven: 2,

@@ -16,10 +16,16 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
-    'verified does not record evidence for diagnosis',
+    'verified does not hold its diagnosis',
     policy,
-    "  Object.defineProperty(policy, VerifiedRecordKey, {\n    value: {\n      evidence,\n      minAssurance: options?.minAssurance ?? 'tested',\n    } satisfies VerifiedRecord,\n  })",
-    '  void evidence',
+    '    diagnose: (op, claim, foreign) => diagnoseEvidence(evidence, minAssurance, op, claim, foreign),',
+    '',
+  ),
+  mutation(
+    'diagnosis ignores the minimum the policy was made with',
+    policy,
+    '    diagnose: (op, claim, foreign) => diagnoseEvidence(evidence, minAssurance, op, claim, foreign),',
+    "    diagnose: (op, claim, foreign) => diagnoseEvidence(evidence, 'claim', op, claim, foreign),",
   ),
   mutation(
     'empty evidence is not distinguished as NoEvidence',
