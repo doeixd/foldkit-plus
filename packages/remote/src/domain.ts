@@ -5,7 +5,7 @@
  * and `remote.ts` its operations.
  */
 import { EdgeCache, type CachePolicy } from './edgeCache.js'
-import { Clock, Duration, Effect, Option, Record, Result, Schema, Stream } from 'effect'
+import { Clock, Duration, Effect, Option, Predicate, Record, Result, Schema, Stream } from 'effect'
 import {
   Derivation,
   Entity as DomainEntity,
@@ -83,7 +83,12 @@ import { deadlineOf, plan, refreshedOf, type Deadline, type PlanOptions } from '
 import { RemotePolicy } from './policy.js'
 import { stableStringify } from './queryIdentity.js'
 import type { ConnectionSpec, QueryDescriptor, QueryRef, QueryWindow } from './query.js'
-import { remoteDataSchema, type RemoteData, type RemoteError } from './remoteData.js'
+import {
+  remoteDataSchema,
+  remoteErrorSchema,
+  type RemoteData,
+  type RemoteError,
+} from './remoteData.js'
 import { heldForHistory, type ConnectionRoot, type RetentionRoots } from './retain.js'
 import { marked, persistOf, type PersistOption } from './persist.js'
 import { storePaths } from './storePath.js'
@@ -1967,6 +1972,17 @@ export interface ReadDependencies {
    * will clear them. The entry's first Message takes them back.
    */
   readonly abandoned: ReadonlyArray<string>
+  /**
+   * Set when the ask could not be keyed or planned (a cycle, or nesting past
+   * the encoder's depth, in what a list was asked with): what it covers, and
+   * why. The entry asks nothing and fails these reads, so the page shows the
+   * reason instead of waiting on a subscription that threw.
+   */
+  readonly failed: {
+    readonly requests: ReadonlyArray<Requirement>
+    readonly connections: ReadonlyArray<string>
+    readonly error: RemoteError
+  } | null
 }
 
 /** `RefreshStarted` for these fields and lists, naming lists only when there are some. */
@@ -1977,6 +1993,40 @@ const refreshStarted = (
   connections.length === 0
     ? { _tag: 'RefreshStarted', requests }
     : { _tag: 'RefreshStarted', requests, connections }
+
+/** The ask's reads as failed, with why it could not be keyed or planned. */
+const failedDependencies = (
+  remote: RemoteModel,
+  ask: Asked,
+  cause: unknown,
+  by: string,
+): ReadDependencies => ({
+  requirements: [],
+  after: [],
+  retry: null,
+  queries: [],
+  refresh: refreshedAt(
+    remote.refresh,
+    ask.requirements,
+    ask.connections.map(connection => connection.identity),
+  ),
+  refreshing: [],
+  refreshes: [],
+  expires: null,
+  // Nothing is asked now, so what this entry's earlier asks left `loading` is taken back.
+  abandoned: ownedMarks(remote, by),
+  failed: {
+    requests: ask.requirements,
+    connections: ask.connections.map(connection => connection.identity),
+    error: remoteError({
+      _tag:
+        Predicate.hasProperty(cause, '_tag') && typeof cause._tag === 'string'
+          ? cause._tag
+          : 'Defect',
+      message: cause instanceof Error ? cause.message : String(cause),
+    }),
+  },
+})
 
 /** How many read entries were made: each one's `by` is its own. */
 let readEntries = 0
@@ -2063,6 +2113,13 @@ export const observeEntry = <AppModel, Store extends RemoteModel, Message>(
       // What the restart a plan change caused takes back, so no part of what
       // restarts the entry: taking it back must not restart it again.
       abandoned: Schema.Array(Schema.String).pipe(Schema.overrideToEquivalence(() => () => true)),
+      failed: Schema.NullOr(
+        Schema.Struct({
+          requests: Schema.Array(ReadRequest),
+          connections: Schema.Array(Schema.String),
+          error: remoteErrorSchema,
+        }),
+      ),
     }),
     modelToDependencies: model => {
       const policy = policyAt(options.policy, model)
@@ -2087,15 +2144,27 @@ export const observeEntry = <AppModel, Store extends RemoteModel, Message>(
         return last.dependencies
       const ask = asked.of(model)
       // A policy picked from the Model can change while the Remote model does not.
-      const askedKey = stableStringify([policy, ask])
-      let byAsked = planned.get(remote)
-      const known = byAsked?.get(askedKey)
       const remember = (until: number, dependencies: ReadDependencies) => {
         if (readValues !== undefined) last = { remote, policy, readValues, until, dependencies }
         return dependencies
       }
+      // An ask that cannot be keyed or planned fails what it covers: thrown
+      // here, it would end the subscription with only a log line.
+      let askedKey: string
+      try {
+        askedKey = stableStringify([policy, ask])
+      } catch (cause) {
+        return remember(Infinity, failedDependencies(remote, ask, cause, by))
+      }
+      let byAsked = planned.get(remote)
+      const known = byAsked?.get(askedKey)
       if (known !== undefined && at < known.until) return remember(known.until, known.dependencies)
-      const plan = planAsked(bound, remote, ask, RemotePolicy.toPlan(policy, at))
+      let plan: Planned
+      try {
+        plan = planAsked(bound, remote, ask, RemotePolicy.toPlan(policy, at))
+      } catch (cause) {
+        return remember(Infinity, failedDependencies(remote, ask, cause, by))
+      }
       const tokens = readAfterIn(bound[Capability])
       const { now: due, later } = tokens.waiting(remote.entities, plan.requirements)
       const { requirements, after } = tokens.withTokens(remote.entities, due)
@@ -2127,6 +2196,7 @@ export const observeEntry = <AppModel, Store extends RemoteModel, Message>(
         refreshes: RemotePolicy.refreshes(policy) ? plan.refreshes : [],
         expires: plan.expires,
         abandoned: ownedMarks(remote, by).filter(mark => !asking.has(mark)),
+        failed: null,
       }
       if (byAsked === undefined) {
         byAsked = new Map()
@@ -2146,12 +2216,35 @@ export const observeEntry = <AppModel, Store extends RemoteModel, Message>(
       refreshes,
       expires,
       abandoned,
+      failed,
     }) =>
       Stream.concat(
         Stream.fromIterable([
           ...(abandoned.length === 0
             ? []
             : [toMessage({ _tag: 'ReadAbandoned', by, marks: abandoned })]),
+          ...(failed === null
+            ? []
+            : [
+                ...(failed.requests.length === 0
+                  ? []
+                  : [
+                      toMessage({
+                        _tag: 'ReadFailed',
+                        requests: failed.requests,
+                        error: failed.error,
+                        generation: refresh,
+                      }),
+                    ]),
+                ...failed.connections.map(connection =>
+                  toMessage({
+                    _tag: 'QueryFailed',
+                    connection,
+                    error: failed.error,
+                    generation: refresh,
+                  }),
+                ),
+              ]),
           // Absent fields read as `Loading` until the read lands.
           ...(requirements.length === 0
             ? []
