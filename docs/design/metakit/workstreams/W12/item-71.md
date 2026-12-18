@@ -1,0 +1,28 @@
+# W12 item 71: The guard a step implies
+
+An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 71". The workstream's needs and its closing done-when are in its index.
+
+**Status (2026-12-18).** Not started. Added by the Fable review of `#844` ([report](../../probes/fable-rfc-844-2026-12-18.md)); decided in [row 275](../../decisions/275.md), which owes a design review before any code. Nothing was built. Its probe may run now.
+
+**The claim.** A step refuses a state its Schema rejects (item 66, row 215), so a withdrawal of 50 from a balance of 100 with 80 reserved is refused when it runs. Nothing says so before it runs: `Transition.can` reads only the guard the author wrote, and the button is offered. The condition is computable: the Schema's rules with each written place replaced by its write, plus that each write evaluates and is admitted, specialised under what the state before already satisfies. For the account that is `amount <= balance - reserved`.
+
+**Why not a part of item 66.** Item 66 is the guarantee and closes with the soundness loop. This is a new reader built on it, with surface, after the gate.
+
+## The parts
+
+- **(a) The probe,** now, in `examples/metakit/src/account/`: the implied guard of the withdrawal built by hand from `Expr.rulesOfExact`, the substitution and `Expr.specialize`, with the term and its size printed, and the same for a transition with a list write. It adds no surface and reports what the parts cannot yet do.
+- **(b) The design note,** after the probe: the helper's name and entry, how its relation is computed (row 275 B), what each of rule 24's shapes gives, and the funnel with `Sql.toUpdate`'s refusal condition and item 66's lowerings (row 275 D). Then row 275's design review.
+- **(c) The reader and its law,** after the gate: it lands refusing (rule 33) and gains Exact answers, then Over answers, each with the generated test of row 275 C.
+- **(d) The readers that take it,** each with its own design: `Transition.can` and `Machine.affordances` first.
+
+## Done when
+
+- On the account: the implied guard is the term above, Exact; 50 from 100 with 80 reserved is false and the step refuses; 20 is true and the step commits; zero, the boundary, one past it and both ends of the safe range agree with the step.
+- The generated law holds with every shape of row 275 C drawn a counted number of times, and a mutation that drops a write's own refusal from the guard is killed.
+- A Schema with a check MetaKit cannot read gives an Over guard that names the check, and passing it where an Exact one is required is a type error (row 273 D).
+- `Sql.toUpdate` reads the same term, and no stored statement's key or text changes; the census lists no second answer.
+- An owner and status policy composed with it by `Bool.and` is a separate term in every report.
+
+*Needs:* row 275's design review; the W1, W2 and W4 gate; item 67 phase 1 (the write half) and item 23's one substitution; row 273 for the relation's type. *Tier:* judgement for the note; ordinary for the reader.
+
+*Reviewed* ([kinds](../../reviews.md)): the design review row 275 names; a reader review of the implied guard by the family that did not build it; bout, mutations and Jev.
