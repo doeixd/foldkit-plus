@@ -15,7 +15,11 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 - **(c) The reader and its law,** after the gate: it lands refusing (rule 33) and gains Exact answers, then Over answers, each with the generated test of row 275 C.
 - **(d) The readers that take it,** each with its own design: `Transition.can` and `Machine.affordances` first.
 
+**After the design review of rows 273 and 274 (2026-12-18; [report](../../probes/design-review-273-274-2026-12-18.md)).** Two things change here. *The guard is a root.* It conjoins "each write evaluates", so it is false where the step refuses, and it is Exact to "the step commits" under the observation *holds* only. *Holds* is not a congruence for `not`, `or`, `implies` or a conditional (row 273 C), so nothing is derived from the guard by those: a "why is this blocked" view reads `Transition.explain` and the step's own outcome, and never the guard's negation; `implies` with the guard on the left is refused. *An upper-bound guard carries its residue* (row 273 D): the checks it could not read, by reference, which is what "names the check" below means. And what a reader may do with the guard depends on the claim's standing (row 274 C), not on its type alone.
+
 ## Done when
+
+- The guard's negation and `implies` with the guard on the left are refused by name, with the design review's case as the test: a step that refuses on a zero divisor has a guard that is false there, and the negated guard would be true where the negated source refuses.
 
 - On the account: the implied guard is the term above, Exact; 50 from 100 with 80 reserved is false and the step refuses; 20 is true and the step commits; zero, the boundary, one past it and both ends of the safe range agree with the step.
 - The generated law holds with every shape of row 275 C drawn a counted number of times, and a mutation that drops a write's own refusal from the guard is killed.
