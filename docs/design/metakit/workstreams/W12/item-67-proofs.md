@@ -2,7 +2,7 @@
 
 A transition can pass verification because its guard appears impossible. Start with a valid state where the guard holds and run the step. If the checker rules that state out, even a proof of `false` can succeed.
 
-**Planned, 2026-12-16.** This is the proof work in [W12 item 67](./item-67.md), phases 0 and 4. It extends the [existing operator checks](../../../../../packages/metakit/src/conformanceLowerings.ts) to composed expressions and steps. [Row 271](../../decisions/271.md) was decided on 2026-12-18 and owes its design review before the representation changes are built. The tests use existing APIs.
+**Planned, 2026-12-16.** This is the proof work in [W12 item 67](./item-67.md), phases 0 and 4. It extends the [existing operator checks](../../../../../packages/metakit/src/conformanceLowerings.ts) to composed expressions and steps. [Row 271](../../decisions/271.md) was decided on 2026-12-18 and amended after its design review the same day: the model is an upper bound on the reference's outcomes, built by lowerers that read only their operands' terms. A third case joins the two below: a fact that contradicts the Schema, under which a `True` must be marked vacuous (`#857`). The tests use existing APIs.
 
 ## Start with the two ways to get a false proof
 
