@@ -20,10 +20,10 @@ export const IDENTITY_SEPARATOR = '\u0000'
 /** Maximum nesting depth for canonical serialization and parsing. */
 const MAX_DEPTH = 256
 
-/** Maximum visited values and array slots during canonical serialization. */
+/** Maximum visited values and array slots during strict serialization and parsing. */
 const MAX_NODES = 16_384
 
-/** Maximum output length in UTF-16 code units during canonical serialization. */
+/** Maximum output length in UTF-16 code units during strict serialization and parsing. */
 const MAX_OUTPUT_CHARS = 1_048_576
 
 /** Maximum decimal digits accepted for a BigInt literal during canonical parsing. */
@@ -41,6 +41,9 @@ const refuse = (what: string): never => {
 
 type Budget = { nodes: number; chars: number }
 
+// Only the strict encoding is budgeted: it encodes a query's input, which a
+// server takes off the wire. `stableStringify` keys the process's own values
+// (a page's whole ask, a persisted store), whose size the process owns.
 let activeBudget: Budget | undefined
 
 const chargeNodes = (delta: number): void => {
@@ -55,11 +58,11 @@ const chargeChars = (delta: number): void => {
   if (activeBudget.chars > MAX_OUTPUT_CHARS) refuse('a value larger than the encoding limit')
 }
 
-const withBudget = (run: () => string): string => {
+const encode = (value: unknown, strict: boolean): string => {
   const previous = activeBudget
-  activeBudget = { nodes: 0, chars: 0 }
+  activeBudget = strict ? { nodes: 0, chars: 0 } : undefined
   try {
-    return run()
+    return write(value, new Set(), strict, 0)
   } finally {
     activeBudget = previous
   }
@@ -68,7 +71,8 @@ const withBudget = (run: () => string): string => {
 const writePrimitive = (value: unknown, strict: boolean): string => {
   switch (typeof value) {
     case 'string':
-      if (value.length > MAX_OUTPUT_CHARS) return refuse('a value larger than the encoding limit')
+      if (activeBudget !== undefined && value.length > MAX_OUTPUT_CHARS)
+        return refuse('a value larger than the encoding limit')
       return JSON.stringify(value)
     case 'boolean':
       return JSON.stringify(value)
@@ -171,20 +175,22 @@ const write = (value: unknown, ancestors: Set<object>, strict: boolean, depth: n
  * keys and non-enumerable properties are omitted, and non-plain objects with no
  * enumerable own keys (`Date`, `Map`, `Set`, `RegExp`, Effect `Option`, class
  * instances) collapse to `'{}'`. Do not use this for cache keys over arbitrary
- * values — use `queryIdentity` or `strictStringify` instead. Cycles, excessive
- * depth, and inputs exceeding the node or output-size limits throw
- * `QueryInputNotEncodable` in both.
+ * values — use `queryIdentity` or `strictStringify` instead. A cycle or
+ * excessive depth throws `QueryInputNotEncodable`. It has no size limit: it
+ * keys values the process built (a page's whole ask, a persisted store), and a
+ * value off the wire has already been held to the request's byte limit.
  */
 export const stableStringify = (value: unknown): string =>
-  value === undefined ? 'null' : withBudget(() => write(value, new Set(), false, 0))
+  value === undefined ? 'null' : encode(value, false)
 
 /**
  * Strict canonical text: refuses functions, symbols, symbol keys,
  * non-enumerable own properties, cycles, non-plain objects, excessive depth,
- * and inputs exceeding the node or output-size limits.
+ * and inputs exceeding the node or output-size limits that `parseCanonical`
+ * also holds an identity to.
  */
 export const strictStringify = (value: unknown): string =>
-  value === undefined ? 'null' : withBudget(() => write(value, new Set(), true, 0))
+  value === undefined ? 'null' : encode(value, true)
 
 /**
  * A connection's identity: the query's name and its input, encoded and

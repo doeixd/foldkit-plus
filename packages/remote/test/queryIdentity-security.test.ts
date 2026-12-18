@@ -18,11 +18,7 @@ describe('queryIdentity security hardening (Boundary 3)', () => {
 
     it('rejects a 20-level shared-reference DAG fast (< 50ms) with QueryInputNotEncodable', () => {
       const dag = makeDag(20)
-      for (const fn of [
-        () => strictStringify(dag),
-        () => queryIdentity('Q', dag),
-        () => stableStringify(dag),
-      ]) {
+      for (const fn of [() => strictStringify(dag), () => queryIdentity('Q', dag)]) {
         const start = performance.now()
         expect(fn).toThrow(QueryInputNotEncodable)
         expect(performance.now() - start).toBeLessThan(50)
@@ -36,11 +32,7 @@ describe('queryIdentity security hardening (Boundary 3)', () => {
       huge[1e8] = 1
 
       for (const input of [sparse, huge]) {
-        for (const fn of [
-          () => strictStringify(input),
-          () => queryIdentity('Q', input),
-          () => stableStringify(input),
-        ]) {
+        for (const fn of [() => strictStringify(input), () => queryIdentity('Q', input)]) {
           const start = performance.now()
           expect(fn).toThrow(QueryInputNotEncodable)
           expect(performance.now() - start).toBeLessThan(50)
@@ -53,16 +45,26 @@ describe('queryIdentity security hardening (Boundary 3)', () => {
       const manyStrings = Array.from({ length: 2_000 }, () => 'a'.repeat(1_000))
 
       for (const input of [oversizedString, manyStrings]) {
-        for (const fn of [
-          () => strictStringify(input),
-          () => queryIdentity('Q', input),
-          () => stableStringify(input),
-        ]) {
+        for (const fn of [() => strictStringify(input), () => queryIdentity('Q', input)]) {
           const start = performance.now()
           expect(fn).toThrow(QueryInputNotEncodable)
           expect(performance.now() - start).toBeLessThan(50)
         }
       }
+    })
+
+    // The bounds hold what crosses the wire. stableStringify keys the process's
+    // own values: a page of 2,500 rows asks for more than 16,384 nodes (#354).
+    it('stableStringify keys a page’s whole ask, past the limits a query input is held to', () => {
+      const ask = Array.from({ length: 2_500 }, (_, index) => ({
+        entity: 'Price',
+        fields: ['cents'],
+        id: `name${index}`,
+      }))
+      const long = 'x'.repeat(1_100_000)
+      expect(() => strictStringify(ask)).toThrow(QueryInputNotEncodable)
+      expect(stableStringify(ask)).toBe(JSON.stringify(ask))
+      expect(stableStringify([long])).toBe(JSON.stringify([long]))
     })
   })
 

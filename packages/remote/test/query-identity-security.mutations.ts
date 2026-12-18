@@ -11,6 +11,13 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 const identityFile = '../src/queryIdentity.ts'
+
+/** Which encodings the size bounds hold, judged by the bounds' own tests. */
+const boundsEdit = (name: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: identityFile, find, replace }],
+  tests: ['packages/remote/test/queryIdentity-security.test.ts'],
+})
 const coalesceFile = '../src/coalesce.ts'
 const remoteFile = '../src/remote.ts'
 const queryRequestFile = '../src/queryRequest.ts'
@@ -99,6 +106,16 @@ export default [
     identityFile,
     "if (depth > MAX_DEPTH) return refuse('a value deeper than the nesting limit')",
     "if (false) return refuse('a value deeper than the nesting limit')",
+  ),
+  boundsEdit(
+    'stableStringify is held to the wire’s node and size budget',
+    'activeBudget = strict ? { nodes: 0, chars: 0 } : undefined',
+    'activeBudget = { nodes: 0, chars: 0 }',
+  ),
+  boundsEdit(
+    'stableStringify refuses a string past the wire’s size limit',
+    'if (activeBudget !== undefined && value.length > MAX_OUTPUT_CHARS)',
+    'if (value.length > MAX_OUTPUT_CHARS)',
   ),
   edit(
     'L1: write reads each object property twice',
