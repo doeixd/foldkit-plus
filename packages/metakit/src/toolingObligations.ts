@@ -104,7 +104,11 @@ export interface ObligationsOptions {
   readonly id?: DeclarationId
   readonly target?: ReadinessTarget
   readonly targets?: ReadonlyArray<ReadinessTarget>
-  /** Verified or cached claim records merged into the static obligations by `(id, claim)`. */
+  /**
+   * Verified or cached claim records combined with the static obligations by
+   * `(id, claim)`: a negative answer outranks every positive one, and
+   * otherwise the strongest evidence stands, whatever the records' order.
+   */
   readonly evidence?: ReadonlyArray<ObligationClaim>
 }
 
@@ -135,6 +139,32 @@ export const countClaimStatuses = (claims: ReadonlyArray<ObligationClaim>): Clai
   return counts
 }
 
+/**
+ * Where a status stands among the answers for one claim: every negative answer
+ * (a counterexample, a failed run, no body, a target's refusal) above every
+ * positive one, positive evidence by strength, and an `Unknown`, which is no
+ * evidence, last; one a run may not leave open above one it may.
+ */
+const standing = (status: ClaimStatus): number =>
+  ClaimStatus.$match(status, {
+    Refuted: () => 8,
+    Tested: ({ passed }) => (passed ? 3 : 7),
+    Unimplemented: () => 6,
+    Unsupported: () => 5,
+    Proven: () => 4,
+    Trusted: () => 2,
+    Unknown: ({ allowedReason }) => (Option.isNone(allowedReason) ? 1 : 0),
+  })
+
+/**
+ * The record a claim is reported with, given the one held so far and another
+ * answer for the same claim: the one that stands higher, so a refutation is
+ * never superseded by a pass, whichever arrives first (#854). Of two that
+ * stand equal, `next`, so a run's answer replaces a static `Unknown`.
+ */
+const combineEvidence = (held: ObligationClaim, next: ObligationClaim): ObligationClaim =>
+  standing(next.status) >= standing(held.status) ? next : held
+
 const collectTargets = (options?: ObligationsOptions): ReadonlyArray<ReadinessTarget> => {
   const list: Array<ReadinessTarget> = []
   if (options?.target !== undefined) list.push(options.target)
@@ -149,7 +179,8 @@ const compareClaims = (a: ObligationClaim, b: ObligationClaim): number =>
  * Pure aggregator for `index.obligations(options)`: derives static 7-state
  * claims for `selected` definitions, suppresses `Unimplemented` when a
  * `TransitionContract` is implemented (emitting `Unknown('not-yet-verified')`
- * until `verify` runs), and merges any provided `evidence` claims by `(id, claim)`.
+ * until `verify` runs), and combines any provided `evidence` claims with them
+ * by `(id, claim)` through `combineEvidence`.
  */
 export const buildObligationsReport = (params: {
   readonly selected: ReadonlyArray<DefinitionInfo>
@@ -163,7 +194,9 @@ export const buildObligationsReport = (params: {
   const byKey = new Map<string, ObligationClaim>()
 
   const put = (claim: ObligationClaim): void => {
-    byKey.set(`${claim.id}\0${claim.claim}`, claim)
+    const key = `${claim.id}\0${claim.claim}`
+    const held = byKey.get(key)
+    byKey.set(key, held === undefined ? claim : combineEvidence(held, claim))
   }
 
   for (const info of selected) {
