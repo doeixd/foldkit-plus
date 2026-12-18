@@ -80,7 +80,7 @@ describe.each([
   it('keeps serving the asks after it', () => {
     // The entry is the same one: a later ask that can be keyed is planned as usual.
     const dependencies = entry.modelToDependencies({ trap: 'ok', remote: Remote.initial })
-    expect(dependencies.failed).toBeNull()
+    expect(Option.isNone(dependencies.failed)).toBe(true)
     expect(dependencies.queries).toHaveLength(1)
     expect(dependencies.requirements).toHaveLength(1)
   })
@@ -89,17 +89,18 @@ describe.each([
     const first = entry.modelToDependencies(model)
     expect(first.queries).toEqual([])
     expect(first.requirements).toEqual([])
-    expect(first.failed?.error._tag).toBe('QueryInputNotEncodable')
+    const failure = Option.getOrThrow(first.failed)
+    expect(failure.error._tag).toBe('QueryInputNotEncodable')
     const landed = entry.modelToDependencies({
       ...model,
       remote: Data.reduce(model, {
         _tag: 'ReadFailed',
-        requests: first.failed?.requests ?? [],
-        error: first.failed!.error,
+        requests: failure.requests,
+        error: failure.error,
         generation: first.refresh,
       }).remote,
     })
-    expect(landed.failed).toEqual(first.failed)
-    expect(landed.refresh).toBe(first.refresh)
+    // Foldkit restarts an entry only when its dependencies differ under their schema's equivalence.
+    expect(Schema.toEquivalence(entry.dependenciesSchema)(landed, first)).toBe(true)
   })
 })

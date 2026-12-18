@@ -23,8 +23,8 @@ export default [
     edits: [
       {
         file: '../src/domain.ts',
-        find: 'requests: failed.requests,',
-        replace: 'requests: [],',
+        find: "_tag: 'ReadFailed', requests, error, generation: refresh",
+        replace: "_tag: 'ReadFailed', requests: [], error, generation: refresh",
       },
     ],
     tests,
@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: '../src/domain.ts',
-        find: '...failed.connections.map(connection =>',
-        replace: '...failed.connections.slice(1).map(connection =>',
+        find: '...connections.map(connection =>',
+        replace: '...connections.slice(1).map(connection =>',
       },
     ],
     tests,

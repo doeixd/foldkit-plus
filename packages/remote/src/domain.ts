@@ -1978,11 +1978,11 @@ export interface ReadDependencies {
    * why. The entry asks nothing and fails these reads, so the page shows the
    * reason instead of waiting on a subscription that threw.
    */
-  readonly failed: {
+  readonly failed: Option.Option<{
     readonly requests: ReadonlyArray<Requirement>
     readonly connections: ReadonlyArray<string>
     readonly error: RemoteError
-  } | null
+  }>
 }
 
 /** `RefreshStarted` for these fields and lists, naming lists only when there are some. */
@@ -2015,7 +2015,7 @@ const failedDependencies = (
   expires: null,
   // Nothing is asked now, so what this entry's earlier asks left `loading` is taken back.
   abandoned: ownedMarks(remote, by),
-  failed: {
+  failed: Option.some({
     requests: ask.requirements,
     connections: ask.connections.map(connection => connection.identity),
     error: remoteError({
@@ -2025,7 +2025,7 @@ const failedDependencies = (
           : 'Defect',
       message: cause instanceof Error ? cause.message : String(cause),
     }),
-  },
+  }),
 })
 
 /** How many read entries were made: each one's `by` is its own. */
@@ -2113,7 +2113,7 @@ export const observeEntry = <AppModel, Store extends RemoteModel, Message>(
       // What the restart a plan change caused takes back, so no part of what
       // restarts the entry: taking it back must not restart it again.
       abandoned: Schema.Array(Schema.String).pipe(Schema.overrideToEquivalence(() => () => true)),
-      failed: Schema.NullOr(
+      failed: Schema.Option(
         Schema.Struct({
           requests: Schema.Array(ReadRequest),
           connections: Schema.Array(Schema.String),
@@ -2196,7 +2196,7 @@ export const observeEntry = <AppModel, Store extends RemoteModel, Message>(
         refreshes: RemotePolicy.refreshes(policy) ? plan.refreshes : [],
         expires: plan.expires,
         abandoned: ownedMarks(remote, by).filter(mark => !asking.has(mark)),
-        failed: null,
+        failed: Option.none(),
       }
       if (byAsked === undefined) {
         byAsked = new Map()
@@ -2223,28 +2223,17 @@ export const observeEntry = <AppModel, Store extends RemoteModel, Message>(
           ...(abandoned.length === 0
             ? []
             : [toMessage({ _tag: 'ReadAbandoned', by, marks: abandoned })]),
-          ...(failed === null
-            ? []
-            : [
-                ...(failed.requests.length === 0
-                  ? []
-                  : [
-                      toMessage({
-                        _tag: 'ReadFailed',
-                        requests: failed.requests,
-                        error: failed.error,
-                        generation: refresh,
-                      }),
-                    ]),
-                ...failed.connections.map(connection =>
-                  toMessage({
-                    _tag: 'QueryFailed',
-                    connection,
-                    error: failed.error,
-                    generation: refresh,
-                  }),
-                ),
-              ]),
+          ...Option.match(failed, {
+            onNone: () => [],
+            onSome: ({ requests, connections, error }) => [
+              ...(requests.length === 0
+                ? []
+                : [toMessage({ _tag: 'ReadFailed', requests, error, generation: refresh })]),
+              ...connections.map(connection =>
+                toMessage({ _tag: 'QueryFailed', connection, error, generation: refresh }),
+              ),
+            ],
+          }),
           // Absent fields read as `Loading` until the read lands.
           ...(requirements.length === 0
             ? []

@@ -172,7 +172,7 @@ describe('a value ageing out under staleWhileRevalidate', () => {
       refreshes: [],
       expires: { at: 2_000, due: [request], connections: [] },
       abandoned: [],
-      failed: null,
+      failed: Option.none(),
       after: [],
       retry: null,
     })
