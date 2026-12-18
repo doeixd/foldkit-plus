@@ -151,16 +151,19 @@ interface Standing {
   readonly rank: number
 }
 
+const negative = (rank: number): Standing => ({ kind: 'negative', rank })
+const open = (rank: number): Standing => ({ kind: 'open', rank })
+const evidence = (rank: number): Standing => ({ kind: 'evidence', rank })
+
 const standing = (status: ClaimStatus): Standing =>
   ClaimStatus.$match(status, {
-    Refuted: () => ({ kind: 'negative', rank: 3 }),
-    Tested: ({ passed }) =>
-      passed ? { kind: 'evidence', rank: 1 } : { kind: 'negative', rank: 2 },
-    Unimplemented: () => ({ kind: 'negative', rank: 1 }),
-    Unsupported: () => ({ kind: 'negative', rank: 0 }),
-    Proven: () => ({ kind: 'evidence', rank: 2 }),
-    Trusted: () => ({ kind: 'evidence', rank: 0 }),
-    Unknown: ({ allowedReason }) => ({ kind: 'open', rank: Option.isNone(allowedReason) ? 1 : 0 }),
+    Refuted: () => negative(3),
+    Tested: ({ passed }) => (passed ? evidence(1) : negative(2)),
+    Unimplemented: () => negative(1),
+    Unsupported: () => negative(0),
+    Proven: () => evidence(2),
+    Trusted: () => evidence(0),
+    Unknown: ({ allowedReason }) => open(Option.isNone(allowedReason) ? 1 : 0),
   })
 
 /**

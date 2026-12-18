@@ -26,15 +26,15 @@ export default [
   mutation(
     'a refutation ranks with the mildest negative answer',
     file,
-    "Refuted: () => ({ kind: 'negative', rank: 3 }),",
-    "Refuted: () => ({ kind: 'negative', rank: 0 }),",
+    'Refuted: () => negative(3),',
+    'Refuted: () => negative(0),',
     oneClaim,
   ),
   mutation(
     'a failed test is positive evidence',
     file,
-    ": { kind: 'negative', rank: 2 },",
-    ": { kind: 'evidence', rank: 1 },",
+    '(passed ? evidence(1) : negative(2))',
+    '(passed ? evidence(1) : evidence(1))',
     oneClaim,
   ),
   mutation(
@@ -61,8 +61,8 @@ export default [
   mutation(
     'an allowed unknown stands with one a run may not leave open',
     file,
-    'rank: Option.isNone(allowedReason) ? 1 : 0 }),',
-    'rank: Option.isNone(allowedReason) ? 1 : 1 }),',
+    'open(Option.isNone(allowedReason) ? 1 : 0)',
+    'open(Option.isNone(allowedReason) ? 1 : 1)',
     [...oneClaim, ...parts],
   ),
   mutation(
