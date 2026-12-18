@@ -65,6 +65,7 @@ const cases: ReadonlyArray<
 > = [
   ['a refutation beats a proof', [refuted, proven], refuted],
   ['a refutation beats a passed test', [refuted, passed], refuted],
+  ['a refutation beats a failed test', [refuted, failed], refuted],
   ['a failed test beats a proof', [failed, proven], failed],
   ['a failed test beats a passed one', [failed, passed], failed],
   ['a proof beats a passed test', [proven, passed], proven],

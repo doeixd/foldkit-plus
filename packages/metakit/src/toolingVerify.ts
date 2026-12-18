@@ -29,6 +29,7 @@ import type {
 } from './toolingDefinitions.js'
 import {
   ClaimStatus,
+  conjoinClaimStatus,
   type ClaimStatusCounts,
   type ObligationClaim,
   type ObligationsReport,
@@ -191,8 +192,7 @@ const verifyEntry = (
             const implStatuses = out
               .filter(c => c.claim.startsWith('contract:implements:'))
               .map(c => c.status)
-            const failed = implStatuses.find(s => claimFails(s, strict))
-            push('transition-spec', 'contract:implements', failed ?? implStatuses[0]!)
+            push('transition-spec', 'contract:implements', implStatuses.reduce(conjoinClaimStatus))
           }
         }),
 

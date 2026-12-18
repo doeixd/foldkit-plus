@@ -140,30 +140,69 @@ export const countClaimStatuses = (claims: ReadonlyArray<ObligationClaim>): Clai
 }
 
 /**
- * Where a status stands among the answers for one claim: every negative answer
- * (a counterexample, a failed run, no body, a target's refusal) above every
- * positive one, positive evidence by strength, and an `Unknown`, which is no
- * evidence, last; one a run may not leave open above one it may.
+ * What a status says about its claim, and how strongly: a `negative` answer
+ * (a counterexample, a failed run, no body, a target's refusal; graver ranks
+ * higher), an `open` one (`Unknown`, which is no evidence; one a run may not
+ * leave open ranks higher), or positive `evidence` (stronger ranks higher).
+ * Both rules below read this one table.
  */
-const standing = (status: ClaimStatus): number =>
+interface Standing {
+  readonly kind: 'negative' | 'open' | 'evidence'
+  readonly rank: number
+}
+
+const standing = (status: ClaimStatus): Standing =>
   ClaimStatus.$match(status, {
-    Refuted: () => 8,
-    Tested: ({ passed }) => (passed ? 3 : 7),
-    Unimplemented: () => 6,
-    Unsupported: () => 5,
-    Proven: () => 4,
-    Trusted: () => 2,
-    Unknown: ({ allowedReason }) => (Option.isNone(allowedReason) ? 1 : 0),
+    Refuted: () => ({ kind: 'negative', rank: 3 }),
+    Tested: ({ passed }) =>
+      passed ? { kind: 'evidence', rank: 1 } : { kind: 'negative', rank: 2 },
+    Unimplemented: () => ({ kind: 'negative', rank: 1 }),
+    Unsupported: () => ({ kind: 'negative', rank: 0 }),
+    Proven: () => ({ kind: 'evidence', rank: 2 }),
+    Trusted: () => ({ kind: 'evidence', rank: 0 }),
+    Unknown: ({ allowedReason }) => ({ kind: 'open', rank: Option.isNone(allowedReason) ? 1 : 0 }),
   })
 
 /**
+ * How one rule reads `standing`: which kind wins over which, and whether
+ * stronger evidence wins (answers for one claim) or weaker (parts of a whole).
+ * A negative answer wins in both, and of two open ones the one a run may not
+ * leave open.
+ */
+interface Reading {
+  readonly kinds: Readonly<Record<Standing['kind'], number>>
+  readonly evidence: 1 | -1
+}
+
+const forOneClaim: Reading = { kinds: { negative: 2, evidence: 1, open: 0 }, evidence: 1 }
+const forEveryPart: Reading = { kinds: { negative: 2, open: 1, evidence: 0 }, evidence: -1 }
+
+/** Positive where `a` wins over `b` under `reading`, zero where they stand equal. */
+const compare = (reading: Reading, a: ClaimStatus, b: ClaimStatus): number => {
+  const sa = standing(a)
+  const sb = standing(b)
+  if (sa.kind !== sb.kind) return reading.kinds[sa.kind] - reading.kinds[sb.kind]
+  return (sa.rank - sb.rank) * (sa.kind === 'evidence' ? reading.evidence : 1)
+}
+
+/**
  * The record a claim is reported with, given the one held so far and another
- * answer for the same claim: the one that stands higher, so a refutation is
- * never superseded by a pass, whichever arrives first (#854). Of two that
- * stand equal, `next`, so a run's answer replaces a static `Unknown`.
+ * answer for the same claim: a negative answer over any other, then the
+ * strongest evidence, then an `Unknown`, so a refutation is never superseded
+ * by a pass, whichever arrives first (#854). Of two that stand equal, `next`,
+ * so a run's answer replaces a static `Unknown`.
  */
 const combineEvidence = (held: ObligationClaim, next: ObligationClaim): ObligationClaim =>
-  standing(next.status) >= standing(held.status) ? next : held
+  compare(forOneClaim, next.status, held.status) >= 0 ? next : held
+
+/**
+ * The status of a claim that holds only where each of two parts holds (a
+ * contract with several implementing transitions): a negative answer over any
+ * other, then an `Unknown`, then the weakest evidence, so the whole is never
+ * reported more established than its least part, whatever the parts' order.
+ */
+export const conjoinClaimStatus = (a: ClaimStatus, b: ClaimStatus): ClaimStatus =>
+  compare(forEveryPart, b, a) > 0 ? b : a
 
 const collectTargets = (options?: ObligationsOptions): ReadonlyArray<ReadinessTarget> => {
   const list: Array<ReadinessTarget> = []

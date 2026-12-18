@@ -1,58 +1,103 @@
+/**
+ * Mutations of the two rules over `standing` in `toolingObligations.ts`
+ * (answers for one claim; parts of a whole) and of `verify`'s use of the
+ * second, each broken in turn (#854):
+ *   `pnpm mutate packages/metakit/test/tooling-obligations-evidence.mutations.ts`
+ */
 const file = '../src/toolingObligations.ts'
-const tests = ['packages/metakit/test/tooling-obligations-evidence.test.ts']
+const verifyFile = '../src/toolingVerify.ts'
+const oneClaim = ['packages/metakit/test/tooling-obligations-evidence.test.ts']
+const parts = ['packages/metakit/test/tooling-verify-implementations.test.ts']
+
+const mutation = (name: string, at: string, find: string, replace: string, tests: string[]) => ({
+  name,
+  edits: [{ file: at, find, replace }],
+  tests,
+})
 
 export default [
-  {
-    name: 'the last record for a claim wins (#854)',
-    edits: [
-      {
-        file,
-        find: 'byKey.set(key, held === undefined ? claim : combineEvidence(held, claim))',
-        replace: 'byKey.set(key, claim)',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'a proof outranks a refutation',
-    edits: [{ file, find: 'Refuted: () => 8,', replace: 'Refuted: () => 3,' }],
-    tests,
-  },
-  {
-    name: 'a failed test stands with a passed one',
-    edits: [{ file, find: '(passed ? 3 : 7)', replace: '(passed ? 3 : 3)' }],
-    tests,
-  },
-  {
-    name: 'a passed test outranks a proof',
-    edits: [{ file, find: 'Proven: () => 4,', replace: 'Proven: () => 2,' }],
-    tests,
-  },
-  {
-    name: 'an unknown outranks a trust',
-    edits: [{ file, find: 'Trusted: () => 2,', replace: 'Trusted: () => 0,' }],
-    tests,
-  },
-  {
-    name: 'an allowed unknown stands with one a run may not leave open',
-    edits: [
-      {
-        file,
-        find: '(Option.isNone(allowedReason) ? 1 : 0)',
-        replace: '(Option.isNone(allowedReason) ? 1 : 1)',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'of two equal answers the one held stays',
-    edits: [
-      {
-        file,
-        find: 'standing(next.status) >= standing(held.status) ? next : held',
-        replace: 'standing(next.status) > standing(held.status) ? next : held',
-      },
-    ],
-    tests,
-  },
+  mutation(
+    'the last record for a claim wins',
+    file,
+    'byKey.set(key, held === undefined ? claim : combineEvidence(held, claim))',
+    'byKey.set(key, claim)',
+    oneClaim,
+  ),
+  mutation(
+    'a refutation ranks with the mildest negative answer',
+    file,
+    "Refuted: () => ({ kind: 'negative', rank: 3 }),",
+    "Refuted: () => ({ kind: 'negative', rank: 0 }),",
+    oneClaim,
+  ),
+  mutation(
+    'a failed test is positive evidence',
+    file,
+    ": { kind: 'negative', rank: 2 },",
+    ": { kind: 'evidence', rank: 1 },",
+    oneClaim,
+  ),
+  mutation(
+    'for one claim, evidence outranks a negative answer',
+    file,
+    'kinds: { negative: 2, evidence: 1, open: 0 }, evidence: 1 }',
+    'kinds: { negative: 0, evidence: 1, open: 0 }, evidence: 1 }',
+    oneClaim,
+  ),
+  mutation(
+    'for one claim, the weakest evidence wins',
+    file,
+    'kinds: { negative: 2, evidence: 1, open: 0 }, evidence: 1 }',
+    'kinds: { negative: 2, evidence: 1, open: 0 }, evidence: -1 }',
+    oneClaim,
+  ),
+  mutation(
+    'for one claim, an unknown outranks evidence',
+    file,
+    'kinds: { negative: 2, evidence: 1, open: 0 }, evidence: 1 }',
+    'kinds: { negative: 2, evidence: 1, open: 1 }, evidence: 1 }',
+    oneClaim,
+  ),
+  mutation(
+    'an allowed unknown stands with one a run may not leave open',
+    file,
+    'rank: Option.isNone(allowedReason) ? 1 : 0 }),',
+    'rank: Option.isNone(allowedReason) ? 1 : 1 }),',
+    [...oneClaim, ...parts],
+  ),
+  mutation(
+    'of two equal answers for one claim the one held stays',
+    file,
+    'compare(forOneClaim, next.status, held.status) >= 0 ? next : held',
+    'compare(forOneClaim, next.status, held.status) > 0 ? next : held',
+    oneClaim,
+  ),
+  mutation(
+    'for a whole, the strongest evidence wins',
+    file,
+    'kinds: { negative: 2, open: 1, evidence: 0 }, evidence: -1 }',
+    'kinds: { negative: 2, open: 1, evidence: 0 }, evidence: 1 }',
+    parts,
+  ),
+  mutation(
+    'for a whole, evidence outranks an unknown',
+    file,
+    'kinds: { negative: 2, open: 1, evidence: 0 }, evidence: -1 }',
+    'kinds: { negative: 2, open: 0, evidence: 1 }, evidence: -1 }',
+    parts,
+  ),
+  mutation(
+    'for a whole, an unknown outranks a negative answer',
+    file,
+    'kinds: { negative: 2, open: 1, evidence: 0 }, evidence: -1 }',
+    'kinds: { negative: 1, open: 2, evidence: 0 }, evidence: -1 }',
+    parts,
+  ),
+  mutation(
+    'verify takes the first failing implementation, else the first',
+    verifyFile,
+    "push('transition-spec', 'contract:implements', implStatuses.reduce(conjoinClaimStatus))",
+    "push('transition-spec', 'contract:implements', implStatuses.find(s => claimFails(s, strict)) ?? implStatuses[0]!)",
+    parts,
+  ),
 ]
