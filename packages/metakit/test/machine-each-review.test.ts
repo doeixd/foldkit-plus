@@ -1881,7 +1881,8 @@ describe('seeded property comparison: child stepped on its row vs Machine.each',
       cases += 13
     }
     expect(cases).toBe(1560)
-  })
+    // About 2.7 s on a workstation; CI's unit shard ran it past the 5 s default (run 50380326368).
+  }, 30_000)
 
   it('seeded nested colliding-key Machine.each agrees on writeChecks RHS and emit refusal order (H4, H5)', () => {
     const Phase = Schema.Union([
