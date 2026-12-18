@@ -13,3 +13,5 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 - *Reviewed* ([kinds](../../reviews.md)): bout and mutations; a reader review of the equivalence answer (rule 24: an "equivalent" is a `True`).
 
 **Sharpened (2026-12-18, `#844` §7; row 272 F).** The equivalence reader has a second use: asked of a rewrite's input and output it validates that one translation, and its answer is evidence about the pair (row 274), beside `Law.same`'s sampled evidence about the pass. That use is W12 item 70 part (f). It makes the owed reader review a gate for more than mutant classes, and nothing reads an "equivalent" as proof of a translation before that review and row 271's build, since the answer rests on the solver encoding K42 found wrong.
+
+**Sharpened (2026-12-18, `#849` §1; [row 280](../../decisions/280.md) A).** Three kinds join the list (`mutantKinds.ts:14-37` has none of them): an emit duplicated, a write sent to another key, and a guard widened. With `drop-write` over every write they give the RFC's no-op, wrong key, overbroad admission and duplicate emit. Survivors are item 64 (c)'s fifth question. After this item's owed reader review.

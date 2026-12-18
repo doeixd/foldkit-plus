@@ -20,3 +20,17 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 - *Place in the order:* before W11, whose builds are its second consumer, and before W8 step 5 teaches `Fn`.
 - *Done when:* a function with two accepted examples and one refused runs them on the reference, on `Compile`'s output and on SQL where the function lowers, with one call; a wrong expected result fails naming the example, and a refusal with another reason fails naming both reasons; an example's arguments and result infer from `params` and `returns` with no cast, and a wrong argument type is an error on its own line (a type test with negatives); adding or changing an example moves no hash (a test); `context` prints them; one W11 build is written with them; a mutation spec; the changelog entry and the skill reference's `Fn` section.
 - *Reviewed* ([kinds](../../reviews.md)): a design review of the note's section by the other family before code; bout, mutations and Jev (which includes a types review); a cold reader of the guide lines that teach it.
+
+**(c) A contract's own checks** (added 2026-12-18, `#849` §1; [row 280](../../decisions/280.md) A). Design now, a section of this item's note; code after its design review and the gate. `Prove.implements` asks whether an implementation meets a contract. Nothing asks whether the contract says enough: "available stays nonnegative" is met by a reservation that does nothing. Five questions, each a claim with a witness, an established answer with its scope, or `Unknown` with its reason, and no score:
+
+1. *It can apply:* some admitted state and input satisfy `requires` (item 12's vacuity, asked of a contract). Reachability is a separate answer.
+2. *It can be met:* every admitted input that satisfies `requires` has a next state and records that satisfy `ensures`.
+3. *It decides what a consumer observes:* under a named observation (row 273 B) no input has two permitted outcomes the observation tells apart.
+4. *It says what else may change:* a contract may name the places allowed to change, by typed reference, and `Prove.implements` gains the obligation that the implementation's write footprint lies inside them. A contract with no frame is checked as today, and the report says its frame is open.
+5. *Each clause matters:* a clause the others imply is reported, and the mutants of an implementation that still meet the contract are listed by kind (item 65).
+
+`obligations` prints the report with the proposition as it was checked: the terms after the front's passes, what is quantified over which Schemas, and the assumptions.
+
+- *Done when:* on the account fixture, a reservation contract that promises only a nonnegative available balance reports the pair (reserve nothing, reserve five) under question 3 and the do-nothing mutant under question 5; adding the exact postcondition clears both; a contract whose `requires` asks a positive amount below zero is reported under question 1; a contract with a frame of one row refuses an implementation that also writes another row, at the write; a permissive contract written on purpose passes with its open points listed and nothing fails; a mutation spec; the changelog entry.
+- *Needs:* row 273's observation for question 3; item 12's vacuity for question 1; item 65's owed reader review for question 5.
+- *Reviewed:* a design review by the other family, asked for a contract that passes all five and still admits an implementation its author would reject; a reader review of questions 2 and 3, each a new `True`; Jev on the frame's method.

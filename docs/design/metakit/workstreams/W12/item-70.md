@@ -27,7 +27,8 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 - The census of directions holds the six sites and fails on a planted seventh (rule 32).
 - `Law.same` over a pass that declines every case does not succeed (the probe of 2026-12-18 shows it does today).
 - For one claim, a replayed counterexample beside a `True` answers refuted and reports the disagreement; `#824` is the first case.
-- Each of the five transfer rules has a generated test, and a conclusion prints its premises.
+- (Added 2026-12-18, `#849`; row 274 D rule 6 and part I, row 273 G.) The transfer rules are six, the sixth a method on its premises (the fold on parts). Every piece of evidence lists what it trusts and derived evidence the union of its premises' lists; evidence from a deterministic tier is rechecked by running the tier. A clean `verify` (an empty store, a stated policy) gives the warm run's conclusions after each of: an edit, a removal, a renamed binding, an assumption changed under the same name, a changed null encoding, a restored stale store and an interrupted write; a difference never licenses the stronger conclusion. A proof over quantities 1 to 100 serves 1 to 20 and not 1 to 200; a witness serves a narrower domain only if it lies in it. `Prove.implements` names the direction of each guard obligation, and an implementation more permissive than the one it replaces passes availability and fails the policy's direction, by a test.
+- Each of the six transfer rules has a generated test, and a conclusion prints its premises.
 - Stale evidence is not found after a change to a premise, and is found after a rename and after an edit to a doc comment.
 - Mutations for each of the above, in one spec per part.
 
