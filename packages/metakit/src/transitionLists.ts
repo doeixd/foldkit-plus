@@ -25,6 +25,7 @@ import { isExpr, toNode, wrap, type ExprInput, type NoInferEach } from './ops/co
 import { isOp } from './ops/eq.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'
+import { recordFields } from './recordFields.js'
 import {
   targetOf,
   type NoSupplied,
@@ -179,20 +180,6 @@ const optionFields = (list: Node.Node): ReadonlySet<string> =>
           : [],
     }),
   )
-
-const recordFields = (
-  node: Node.Node,
-): Option.Option<ReadonlyArray<readonly [string, Node.Node]>> => {
-  if (!Node.$is('Call')(node) || Node.isForeign(node.op) || node.op.id !== 'rec.make')
-    return Option.none()
-  const [spec, ...values] = node.args
-  return spec !== undefined &&
-    Node.$is('Lit')(spec) &&
-    Array.isArray(spec.value) &&
-    spec.value.length === values.length
-    ? Option.some(spec.value.map((f, i) => [String((f as ReadonlyArray<unknown>)[0]), values[i]!]))
-    : Option.none()
-}
 
 const fieldOfRecord = (
   fields: ReadonlyArray<readonly [string, Node.Node]>,

@@ -23,4 +23,3 @@ void goodT
 
 // @ts-expect-error 'c' is not one of the declared literals
 Path.set(q.x, tbase, 'c')
-

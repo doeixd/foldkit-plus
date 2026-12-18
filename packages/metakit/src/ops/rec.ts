@@ -10,6 +10,7 @@ import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
+import { recordFields } from '../recordFields.js'
 import { readFieldHold } from '../writeHoldRun.js'
 import * as Bool from './bool.js'
 import { toNode, wrap, type EnvOfEach, type ExprInput } from './core.js'
@@ -30,6 +31,7 @@ import {
 
 export { get, getOp } from './recGet.js'
 export { schemaOf }
+export { recordFields }
 
 const nullLit: Node.Node = Node.Lit({ value: null })
 
@@ -131,30 +133,6 @@ export const memberOfRecord = (
       )
     }),
   )
-
-/** The fields and values of a `rec.make` call, where `node` is one. */
-export const recordFields = (
-  node: Node.Node,
-): Option.Option<ReadonlyArray<readonly [string, Node.Node]>> => {
-  if (!Node.$is('Call')(node) || Node.isForeign(node.op) || node.op.id !== 'rec.make') {
-    return Option.none()
-  }
-  const [spec, ...values] = node.args
-  if (
-    spec === undefined ||
-    !Node.$is('Lit')(spec) ||
-    !Array.isArray(spec.value) ||
-    spec.value.length !== values.length
-  ) {
-    return Option.none()
-  }
-  return Option.some(
-    spec.value.map((field, index) => [
-      String((field as ReadonlyArray<unknown>)[0]),
-      values[index]!,
-    ]),
-  )
-}
 
 const mayBeAbsent = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isOptional(ast) ||
