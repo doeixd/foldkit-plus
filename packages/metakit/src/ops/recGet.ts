@@ -10,7 +10,7 @@ import { readHeld } from '../nodeText.js'
 import type * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { isPlainObject } from '../plain.js'
-import { wrap } from './core.js'
+import { wrapOver } from './core.js'
 import {
   schemaOf,
   structAstOf,
@@ -66,11 +66,12 @@ export const get: {
     select,
     'Rec.get',
   )
-  const expr = wrap(
+  const expr = wrapOver(
     Node.Call({
       op: getOp,
       args: [record.node, Node.Lit({ value: fieldName })],
     }),
+    [record],
   )
   if (Option.isSome(schema) && Object.hasOwn(schema.value.fields, fieldName)) {
     const fieldSchema = schema.value.fields[fieldName]!

@@ -8,7 +8,7 @@ import { Function } from 'effect'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import * as Bool from './bool.js'
-import { call, toNode, wrap, type AnyInput, type ExprInput, type NoInferEach } from './core.js'
+import { call, toNode, wrapOver, type AnyInput, type ExprInput, type NoInferEach } from './core.js'
 import { coalesceOp, isNullOp } from './optOps.js'
 
 export { coalesceOp, isNullOp } from './optOps.js'
@@ -53,13 +53,15 @@ export const map: {
     value: ExprInput<E, A>,
     f: (value: Expr<E, NonNullable<A>>) => ExprInput<ER, B>,
   ): Expr<E & ER, B | null> => {
-    const present = wrap<E, NonNullable<A>>(toNode(value))
-    return wrap(
+    const present = wrapOver<E, NonNullable<A>>(toNode(value), [value])
+    const body = f(present)
+    return wrapOver(
       Node.If({
         cond: isSome(present).node,
-        then: toNode(f(present)),
+        then: toNode(body),
         otherwise: nullLit,
       }),
+      [present, body],
     )
   },
 )
@@ -86,13 +88,16 @@ export const match: {
       readonly onSome: (value: Expr<E, NonNullable<A>>) => ExprInput<ES, S>
     },
   ): Expr<E & EN & ES, N | S> => {
-    const present = wrap<E, NonNullable<A>>(toNode(value))
-    return wrap(
+    const present = wrapOver<E, NonNullable<A>>(toNode(value), [value])
+    const onSome = branches.onSome(present)
+    const onNone = branches.onNone()
+    return wrapOver(
       Node.If({
         cond: isSome(present).node,
-        then: toNode(branches.onSome(present)),
-        otherwise: toNode(branches.onNone()),
+        then: toNode(onSome),
+        otherwise: toNode(onNone),
       }),
+      [present, onSome, onNone],
     )
   },
 )
@@ -113,17 +118,19 @@ export const filter: {
     predicate: (value: Expr<E, NonNullable<A>>) => ExprInput<EP, boolean | null>,
   ): Expr<E & EP, NonNullable<A> | null> => {
     const valueNode = toNode(value)
-    const present = wrap<E, NonNullable<A>>(valueNode)
-    return wrap(
+    const present = wrapOver<E, NonNullable<A>>(valueNode, [value])
+    const test = predicate(present)
+    return wrapOver(
       Node.If({
         cond: isSome(present).node,
         then: Node.If({
-          cond: toNode(predicate(present)),
+          cond: toNode(test),
           then: valueNode,
           otherwise: nullLit,
         }),
         otherwise: nullLit,
       }),
+      [present, test],
     )
   },
 )

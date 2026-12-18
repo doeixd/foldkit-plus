@@ -7,6 +7,7 @@ import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Sql from '@doeixd/metakit/sql'
+import { withRecordSchema } from '../src/ops/recSchema.js'
 
 const ResourceId = Id.make('Resource', { prefix: 'res_' })
 const SlotId = Id.make('Slot', { prefix: 'slot_' })
@@ -284,6 +285,58 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
       country: 'JP',
     })
     expect(Expr.eval(fromMapMake, { ...baseEnv, billing: null })).toBeNull()
+  })
+
+  it('keeps each record Schema where two expressions share one node', () => {
+    const made = Rec.make(Address, { city: 'Austin', postalCode: '73301', country: 'US' })
+    const asAddress = withRecordSchema(
+      Expr.fromNode<unknown, typeof Address.Type>(made.node),
+      Address,
+    )
+    const asOther = withRecordSchema(
+      Expr.fromNode<unknown, typeof OtherRecord.Type>(made.node),
+      OtherRecord,
+    )
+    const fieldsOf = (record: Expr.Expr<never, unknown>) =>
+      Option.map(Rec.schemaOf(record), struct => Object.keys(struct.fields))
+
+    const addressChosen = Expr.when(p.sameAsShipping, { then: asAddress, else: p.shipping })
+    const otherChosen = Expr.when(p.sameAsShipping, { then: asOther, else: p.other })
+    expect(fieldsOf(addressChosen)).toEqual(Option.some(['city', 'postalCode', 'country']))
+    expect(fieldsOf(otherChosen)).toEqual(Option.some(['label', 'code', 'region']))
+    // One expression knowing one node by two Schemas knows it by neither.
+    expect(fieldsOf(Expr.when(p.sameAsShipping, { then: asAddress, else: asOther }))).toEqual(
+      Option.none(),
+    )
+    expect(
+      Expr.eval(addressChosen.pipe(Rec.with({ city: 'Denver' })), {
+        ...baseEnv,
+        sameAsShipping: true,
+      }),
+    ).toEqual({ city: 'Denver', postalCode: '73301', country: 'US' })
+  })
+
+  it('passes a record Schema on through Arr.find and Opt.match', () => {
+    const fallback = Rec.make(Address, { city: 'Austin', postalCode: '73301', country: 'US' })
+    const q = Path.from(Schema.Struct({ cities: Schema.Array(Text.schema) }))
+    const found = Arr.find(
+      q.cities,
+      () => true,
+      () => fallback,
+    ).pipe(Rec.with({ country: 'MX' }))
+    expect(Expr.eval(found, { cities: ['x'] })).toEqual({
+      city: 'Austin',
+      postalCode: '73301',
+      country: 'MX',
+    })
+    const matched = Opt.match(p.billing, { onSome: () => fallback, onNone: () => fallback }).pipe(
+      Rec.with({ city: 'Reno' }),
+    )
+    expect(Expr.eval(matched, { ...baseEnv, billing: null })).toEqual({
+      city: 'Reno',
+      postalCode: '73301',
+      country: 'US',
+    })
   })
 
   it('refuses Rec.with when Expr.when branches have incompatible struct schemas', () => {

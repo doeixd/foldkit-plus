@@ -58,7 +58,7 @@ export default [
     edits: [
       {
         file: '../src/ops/arr.ts',
-        find: '  (list: NullableItems, test?: (each: Each<unknown>) => unknown): Expr<unknown, unknown> =>\n    test === undefined ? call(countOp, [list]) : wrap(fold(countFold)(list, { test })),',
+        find: '  (list: NullableItems, test?: (each: Each<unknown>) => unknown): Expr<unknown, unknown> =>\n    test === undefined ? call(countOp, [list]) : fold(countFold)(list, { test }),',
         replace:
           '  (list: NullableItems, _test?: (each: Each<unknown>) => unknown): Expr<unknown, unknown> =>\n    call(countOp, [list]),',
       },

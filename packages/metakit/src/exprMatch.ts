@@ -7,7 +7,7 @@ import { absenceOf } from './absence.js'
 import * as Node from './node.js'
 import {
   toNode,
-  wrap,
+  wrapOver,
   type EnvOfInput,
   type ExprInput,
   type UnionToIntersection,
@@ -112,12 +112,13 @@ export const match = <
     entries.map(([value]) => value),
     true,
   )
-  return wrap(
+  return wrapOver(
     Node.Match({
       on: on.node,
       cases: entries.map(([value, branch]) => [value, toNode(branch as ExprInput<never, unknown>)]),
       otherwise: Option.none(),
     }),
+    [on, ...entries.map(([, branch]) => branch)],
   )
 }
 
@@ -146,12 +147,13 @@ export const matchOrElse = <
     entries.map(([value]) => value),
     false,
   )
-  return wrap(
+  return wrapOver(
     Node.Match({
       on: on.node,
       cases: entries.map(([value, branch]) => [value, toNode(branch as ExprInput<never, unknown>)]),
       otherwise: Option.some(toNode(otherwise)),
     }),
+    [on, ...entries.map(([, branch]) => branch), otherwise],
   )
 }
 
@@ -211,7 +213,7 @@ const buildTagMatch = <Env>(
     Record<string, ((variant: PathAccessor<Env, unknown>) => ExprInput<never, unknown>) | undefined>
   >,
   otherwise: Option.Option<ExprInput<never, unknown>>,
-): Node.Node => {
+): readonly [match: Node.Node, arms: ReadonlyArray<unknown>] => {
   const { discriminant, variants, tagAst, nullable } = taggedVariantsOf(name, on.node, on.ast)
   const exhaustive = Option.isNone(otherwise)
   if (exhaustive && nullable) {
@@ -245,14 +247,21 @@ const buildTagMatch = <Env>(
     ...(on.node.bound === undefined ? {} : { bound: on.node.bound }),
     ...(root === undefined ? {} : { root }),
   })
-  return Node.Match({
-    on: tagNode,
-    cases: entries.map(([tag, handler]) => [
-      tag,
-      toNode(handler(Path.reroot<Env, unknown>(on, Option.fromUndefinedOr(variants.get(tag))))),
-    ]),
-    otherwise: Option.map(otherwise, toNode),
-  })
+  const arms = entries.map(
+    ([tag, handler]) =>
+      [
+        tag,
+        handler(Path.reroot<Env, unknown>(on, Option.fromUndefinedOr(variants.get(tag)))),
+      ] as const,
+  )
+  return [
+    Node.Match({
+      on: tagNode,
+      cases: arms.map(([tag, arm]) => [tag, toNode(arm)]),
+      otherwise: Option.map(otherwise, toNode),
+    }),
+    [...arms.map(([, arm]) => arm), ...Option.toArray(otherwise)],
+  ]
 }
 
 type TagOf<U> = DiscriminantKey<U> extends infer D extends keyof U ? U[D] & string : never
@@ -287,7 +296,7 @@ export const matchTagsExhaustive = <
   ..._discriminant: [DiscriminantKey<U>] extends [never] ? [never] : []
 ): ExprType<Env & UnionToIntersection<EnvOfInput<R[keyof R]>>, ValueOfInput<R[keyof R]>> =>
   // cast: cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
-  wrap(buildTagMatch('matchTagsExhaustive', on, cases as never, Option.none()))
+  wrapOver(...buildTagMatch('matchTagsExhaustive', on, cases as never, Option.none()))
 
 /**
  * Partial tagged-union `Match` with an explicit fallback branch, which handles
@@ -319,4 +328,4 @@ export const matchTags = <
   ValueOfInput<Exclude<R[keyof R], undefined>> | F
 > =>
   // cast: cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
-  wrap(buildTagMatch('matchTags', on, cases as never, Option.some(otherwise)))
+  wrapOver(...buildTagMatch('matchTags', on, cases as never, Option.some(otherwise)))

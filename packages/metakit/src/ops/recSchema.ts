@@ -4,6 +4,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
+import { carriedRecords, wrapOver } from './core.js'
 import * as Node from '../node.js'
 import type { FieldHoldKey } from '../nodeKey.js'
 import * as Path from '../path.js'
@@ -14,10 +15,6 @@ import { attachFieldHold, type FieldHoldMeta } from '../writeHolds.js'
 import { compileHoldPlan } from '../writeHoldsOf.js'
 
 export type StructSchema = Schema.Struct<Schema.Struct.Fields>
-
-const RecordSchemaKey: unique symbol = Symbol.for('metakit/Rec.schema')
-
-type RecordCarrier = { readonly [RecordSchemaKey]?: StructSchema }
 
 const isObjectLike = (value: unknown): value is object =>
   (typeof value === 'object' || typeof value === 'function') && value !== null
@@ -117,25 +114,29 @@ export const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects
   return nonEmpty.length === 1 ? structAstOf(nonEmpty[0]!) : Option.none()
 }
 
-const nodeSchemaOf = (node: Node.Node): StructSchema | undefined =>
-  (node as unknown as RecordCarrier)[RecordSchemaKey]
+/** The record Schema an expression knows a node inside it by, if it knows one. */
+type Known = (node: Node.Node) => StructSchema | undefined
 
-export const withRecordSchema = <Env, A>(
-  expr: Expr<Env, A>,
-  struct: StructSchema,
-): Expr<Env, A> => {
-  if (Object.isExtensible(expr.node)) {
-    Object.defineProperty(expr.node, RecordSchemaKey, {
-      value: struct,
-      enumerable: false,
-      configurable: true,
-    })
+/** What `record` knows each node by: none where it knows two Schemas that differ. */
+const knownIn = (record: Expr<never, unknown>): Known => {
+  const carried = carriedRecords(record)
+  return node => {
+    let found: StructSchema | undefined
+    for (const [at, schema] of carried) {
+      if (at !== node) continue
+      if (found !== undefined && !sameStructAst(found.ast, schema.ast)) return undefined
+      found = schema
+    }
+    return found
   }
-  return Object.assign(expr, { [RecordSchemaKey]: struct })
 }
 
+/** `expr`, known by `struct`, still carrying what it carried for the nodes inside it. */
+export const withRecordSchema = <Env, A>(expr: Expr<Env, A>, struct: StructSchema): Expr<Env, A> =>
+  wrapOver(expr.node, [expr], struct)
+
 export const carriedSchema = (record: Expr<never, unknown>): StructSchema | undefined =>
-  (record as RecordCarrier)[RecordSchemaKey]
+  knownIn(record)(record.node)
 
 const elementAstOfArray = (
   ast: SchemaAST.AST,
@@ -192,9 +193,13 @@ const unifyAst = (left: SchemaAST.AST, right: SchemaAST.AST): Option.Option<Sche
   return Option.none()
 }
 
-const sameBranchAst = (leftNode: Node.Node, rightNode: Node.Node): Option.Option<SchemaAST.AST> => {
-  const left = astOfNode(leftNode)
-  const right = astOfNode(rightNode)
+const sameBranchAst = (
+  leftNode: Node.Node,
+  rightNode: Node.Node,
+  known: Known,
+): Option.Option<SchemaAST.AST> => {
+  const left = astOfNode(leftNode, known)
+  const right = astOfNode(rightNode, known)
   if (Option.isSome(left) && Option.isSome(right)) {
     return unifyAst(left.value, right.value)
   }
@@ -203,8 +208,8 @@ const sameBranchAst = (leftNode: Node.Node, rightNode: Node.Node): Option.Option
   return Option.none()
 }
 
-const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> => {
-  const carried = nodeSchemaOf(node)
+const astOfNode = (node: Node.Node, known: Known): Option.Option<SchemaAST.AST> => {
+  const carried = known(node)
   if (carried !== undefined) return Option.some(carried.ast)
   return Node.$match(node, {
     Lit: () => Option.none(),
@@ -213,7 +218,7 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> => {
     Call: ({ op, args }) => {
       if (Node.isForeign(op)) return Option.none()
       if (op.id === 'arr.at' && args.length >= 2) {
-        const listAst = astOfNode(args[0]!)
+        const listAst = astOfNode(args[0]!, known)
         const index =
           Node.$is('Lit')(args[1]!) && typeof args[1].value === 'number' ? args[1].value : undefined
         return Option.flatMap(listAst, ast => elementAstOfArray(ast, index))
@@ -225,7 +230,7 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> => {
         typeof args[1].value === 'string'
       ) {
         const fieldName = args[1].value
-        return Option.flatMap(astOfNode(args[0]!), ast =>
+        return Option.flatMap(astOfNode(args[0]!, known), ast =>
           Option.flatMap(structAstOf(ast), struct => {
             const prop = struct.propertySignatures.find(p => p.name === fieldName)
             return prop === undefined ? Option.none() : Option.some(prop.type)
@@ -233,17 +238,17 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> => {
         )
       }
       if (op.id === 'null.coalesce' && args.length === 2) {
-        return sameBranchAst(args[0]!, args[1]!)
+        return sameBranchAst(args[0]!, args[1]!, known)
       }
       if (
         (op.id === 'arr.append' || op.id === 'arr.move' || op.id === 'arr.with') &&
         args.length > 0
       ) {
-        return astOfNode(args[0]!)
+        return astOfNode(args[0]!, known)
       }
       return Option.none()
     },
-    If: ({ then, otherwise }) => sameBranchAst(then, otherwise),
+    If: ({ then, otherwise }) => sameBranchAst(then, otherwise, known),
     Match: ({ cases, otherwise }) => {
       const branches = [
         ...cases.map(([, arm]) => arm),
@@ -251,7 +256,7 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> => {
       ]
       let current: Option.Option<SchemaAST.AST> = Option.none()
       for (const branch of branches) {
-        const found = astOfNode(branch)
+        const found = astOfNode(branch, known)
         if (Option.isSome(found)) {
           if (Option.isNone(current)) current = found
           else {
@@ -263,7 +268,7 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> => {
       }
       if (Option.isNone(current)) return Option.none()
       return branches.every(
-        branch => Option.isSome(astOfNode(branch)) || fitsStructLit(branch, current.value),
+        branch => Option.isSome(astOfNode(branch, known)) || fitsStructLit(branch, current.value),
       )
         ? current
         : Option.none()
@@ -271,13 +276,13 @@ const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> => {
     Rows: rows => {
       if (rows.fold.id === 'find') {
         return Option.isSome(rows.value)
-          ? astOfNode(rows.value.value)
-          : Option.flatMap(astOfNode(Node.rowsSource(rows.over)), ast =>
+          ? astOfNode(rows.value.value, known)
+          : Option.flatMap(astOfNode(Node.rowsSource(rows.over), known), ast =>
               elementAstOfArray(ast, undefined),
             )
       }
       if (rows.fold.id === 'keep' || rows.fold.id === 'patch') {
-        return astOfNode(Node.rowsSource(rows.over))
+        return astOfNode(Node.rowsSource(rows.over), known)
       }
       return Option.none()
     },
@@ -314,7 +319,8 @@ export const fieldSpec = (name: string, type: SchemaAST.AST): FieldSpec => {
 
 /** The `Schema.Struct` carried by a `Rec` expression or a struct-yielding expression, when known. */
 export const schemaOf = (record: Expr<never, unknown>): Option.Option<StructSchema> => {
-  const carried = carriedSchema(record) ?? nodeSchemaOf(record.node)
+  const known = knownIn(record)
+  const carried = known(record.node)
   if (carried !== undefined) return Option.some(carried)
   if (Path.isPath(record) && Option.isSome(record.ast)) {
     const ast = structAstOf(record.ast.value)
@@ -324,5 +330,7 @@ export const schemaOf = (record: Expr<never, unknown>): Option.Option<StructSche
       () => Option.some(structFromAst(ast.value)),
     )
   }
-  return Option.flatMap(astOfNode(record.node), ast => Option.map(structAstOf(ast), structFromAst))
+  return Option.flatMap(astOfNode(record.node, known), ast =>
+    Option.map(structAstOf(ast), structFromAst),
+  )
 }

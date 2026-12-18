@@ -6,19 +6,87 @@
 const tests = ['packages/metakit/test/sql-keyed-and-rec-when.test.ts']
 
 export default [
+  // The patch row 270 J1 replaced: the Schema written onto the shared node, read before the
+  // expression's own carriers. The shared-node test must fail on it.
   {
-    name: 'recSchema: skip node symbol attachment in withRecordSchema',
+    name: 'recSchema: restore the record Schema written onto the node (28f84197c, 3c4ecf369)',
     edits: [
       {
         file: '../src/ops/recSchema.ts',
-        find: `  if (Object.isExtensible(expr.node)) {
-    Object.defineProperty(expr.node, RecordSchemaKey, {
-      value: struct,
-      enumerable: false,
-      configurable: true,
-    })
-  }`,
-        replace: '  // mutated: skip node symbol attachment',
+        find: `export const withRecordSchema = <Env, A>(expr: Expr<Env, A>, struct: StructSchema): Expr<Env, A> =>
+  wrapOver(expr.node, [expr], struct)`,
+        replace: `export const withRecordSchema = <Env, A>(expr: Expr<Env, A>, struct: StructSchema): Expr<Env, A> => {
+  Object.defineProperty(expr.node, Symbol.for('metakit/Rec.schema'), { value: struct, configurable: true })
+  return wrapOver(expr.node, [expr], struct)
+}`,
+      },
+      {
+        file: '../src/ops/recSchema.ts',
+        find: '  const carried = known(node)\n',
+        replace:
+          "  const carried = Reflect.get(node, Symbol.for('metakit/Rec.schema')) ?? known(node)\n",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'recSchema: a node known by two differing Schemas takes the last',
+    edits: [
+      {
+        file: '../src/ops/recSchema.ts',
+        find: '      if (found !== undefined && !sameStructAst(found.ast, schema.ast)) return undefined\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'core: call passes on no carrier (Opt.getOrElse)',
+    edits: [
+      {
+        file: '../src/ops/core.ts',
+        find: 'wrapOver<Env, A>(Node.Call({ op, args: args.map(toNode) }), args)',
+        replace: 'wrapOver<Env, A>(Node.Call({ op, args: args.map(toNode) }), [])',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'exprTerms: Expr.when passes on no carrier',
+    edits: [
+      {
+        file: '../src/exprTerms.ts',
+        find: '    [cond, branches.then, branches.else],',
+        replace: '    [],',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'opt: Opt.map passes on no carrier from its body',
+    edits: [
+      { file: '../src/ops/opt.ts', find: '      [present, body],', replace: '      [present],' },
+    ],
+    tests,
+  },
+  {
+    name: 'opt: Opt.match passes on no carrier from its arms',
+    edits: [
+      {
+        file: '../src/ops/opt.ts',
+        find: '      [present, onSome, onNone],',
+        replace: '      [present],',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'arr: a fold passes on no carrier from its bodies (Arr.find)',
+    edits: [
+      {
+        file: '../src/ops/arr.ts',
+        find: '      [list, ...Option.toArray(test), ...Option.toArray(value)],',
+        replace: '      [list],',
       },
     ],
     tests,

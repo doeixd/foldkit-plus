@@ -45,8 +45,8 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '    return wrap(\n      Node.If({\n        cond: isSome(present).node,\n        then: toNode(f(present)),\n        otherwise: nullLit,\n      }),\n    )',
-        replace: '    return wrap(toNode(f(present)))',
+        find: '    return wrapOver(\n      Node.If({\n        cond: isSome(present).node,\n        then: toNode(body),\n        otherwise: nullLit,\n      }),\n      [present, body],\n    )',
+        replace: '    return wrapOver(toNode(body), [present, body])',
       },
     ],
     tests,
@@ -56,9 +56,9 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '        cond: isSome(present).node,\n        then: toNode(f(present)),\n        otherwise: nullLit,',
+        find: '        cond: isSome(present).node,\n        then: toNode(body),\n        otherwise: nullLit,',
         replace:
-          '        cond: isSome(present).node,\n        then: nullLit,\n        otherwise: toNode(f(present)),',
+          '        cond: isSome(present).node,\n        then: nullLit,\n        otherwise: toNode(body),',
       },
     ],
     tests,
@@ -68,9 +68,9 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '        cond: isSome(present).node,\n        then: toNode(branches.onSome(present)),\n        otherwise: toNode(branches.onNone()),',
+        find: '        cond: isSome(present).node,\n        then: toNode(onSome),\n        otherwise: toNode(onNone),',
         replace:
-          '        cond: isSome(present).node,\n        then: toNode(branches.onNone()),\n        otherwise: toNode(branches.onSome(present)),',
+          '        cond: isSome(present).node,\n        then: toNode(onNone),\n        otherwise: toNode(onSome),',
       },
     ],
     tests,
@@ -80,9 +80,9 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '      Node.If({\n        cond: isSome(present).node,\n        then: Node.If({\n          cond: toNode(predicate(present)),\n          then: valueNode,\n          otherwise: nullLit,\n        }),\n        otherwise: nullLit,\n      }),',
+        find: '      Node.If({\n        cond: isSome(present).node,\n        then: Node.If({\n          cond: toNode(test),\n          then: valueNode,\n          otherwise: nullLit,\n        }),\n        otherwise: nullLit,\n      }),',
         replace:
-          '      Node.If({\n        cond: toNode(predicate(present)),\n        then: valueNode,\n        otherwise: nullLit,\n      }),',
+          '      Node.If({\n        cond: toNode(test),\n        then: valueNode,\n        otherwise: nullLit,\n      }),',
       },
     ],
     tests,
@@ -92,7 +92,7 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '        then: Node.If({\n          cond: toNode(predicate(present)),\n          then: valueNode,\n          otherwise: nullLit,\n        }),',
+        find: '        then: Node.If({\n          cond: toNode(test),\n          then: valueNode,\n          otherwise: nullLit,\n        }),',
         replace: '        then: valueNode,',
       },
     ],
@@ -103,9 +103,9 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '          cond: toNode(predicate(present)),\n          then: valueNode,\n          otherwise: nullLit,',
+        find: '          cond: toNode(test),\n          then: valueNode,\n          otherwise: nullLit,',
         replace:
-          '          cond: toNode(predicate(present)),\n          then: nullLit,\n          otherwise: valueNode,',
+          '          cond: toNode(test),\n          then: nullLit,\n          otherwise: valueNode,',
       },
     ],
     tests,

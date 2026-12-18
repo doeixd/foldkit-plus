@@ -30,11 +30,11 @@ export default [
     edits: [
       {
         file: '../src/ops/arr.ts',
-        find: `    const binder = Node.binder()
-    return rowsOver(kind, source, {`,
-        replace: `    const shared = globalThis as { metakitBinder?: Node.Binder }
-    const binder = (shared.metakitBinder ??= Node.binder())
-    return rowsOver(kind, source, {`,
+        find: `    const name = \`Arr.\${kind.id}\`
+    const binder = Node.binder()`,
+        replace: `    const name = \`Arr.\${kind.id}\`
+    const shared = globalThis as { metakitBinder?: Node.Binder }
+    const binder = (shared.metakitBinder ??= Node.binder())`,
       },
     ],
     tests: ['packages/metakit/test/rows.test.ts'],

@@ -14,7 +14,7 @@ import { schemaOf } from '../pathSchema.js'
 import {
   call,
   toNode,
-  wrap,
+  wrapOver,
   type EnvOfInput,
   type ExprInput,
   type NoInferEach,
@@ -306,5 +306,5 @@ export const withAt: {
     index: I,
     value: ExprInput<EV, NoInferEach<ValueAt<Held<L>, I>>>,
   ): Expr<EL & EnvOfInput<I> & EV, Held<L> | NullIn<L> | NullOf<I>> =>
-    wrap(withCall(toNode(list), index, value, 'Arr.with')),
+    wrapOver(withCall(toNode(list), index, value, 'Arr.with'), [list, index, value]),
 )

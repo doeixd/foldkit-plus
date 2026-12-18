@@ -2,7 +2,7 @@
  * Internal helpers for wrapping `Node`s into typed `Expr<Env, A>` values and
  * accepting either an `Expr<Env, A>` or a plain literal `A` at call sites.
  */
-import { Equal, Hash, Inspectable, Pipeable } from 'effect'
+import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
 import * as Node from '../node.js'
 import { ExprTypeId, type Expr, type Path } from '../path.js'
 
@@ -90,6 +90,44 @@ export const isExpr = (value: unknown): value is Expr<never, unknown> =>
   typeof value === 'object' && value !== null && ExprTypeId in value
 
 /**
+ * The record Schemas an expression knows for nodes inside it, by node identity, until a node
+ * carries its type (W12 item 69 phase 6). They ride on the expression, never on the node: one
+ * node can sit in two expressions that know it by different Schemas (row 270 J).
+ */
+const RecordSchemasKey: unique symbol = Symbol.for('metakit/Rec.schemas')
+
+/** A node inside an expression and the record Schema the expression knows it by. */
+type CarriedRecord = readonly [node: Node.Node, schema: Schema.Struct<Schema.Struct.Fields>]
+
+type Carrying = Expr<never, unknown> & {
+  readonly [RecordSchemasKey]?: ReadonlyArray<CarriedRecord>
+}
+
+const isCarrying: (value: unknown) => value is Carrying = isExpr
+
+const noRecords: ReadonlyArray<CarriedRecord> = []
+
+/** The record Schemas `input` carries: none for a literal. */
+export const carriedRecords = (input: unknown): ReadonlyArray<CarriedRecord> =>
+  (isCarrying(input) && input[RecordSchemasKey]) || noRecords
+
+/** `node` as an expression carrying what `inputs` carry, and `own` for `node` itself. */
+export const wrapOver = <Env, A>(
+  node: Node.Node,
+  inputs: ReadonlyArray<unknown>,
+  own?: Schema.Struct<Schema.Struct.Fields>,
+): Expr<Env, A> => {
+  const expr = wrap<Env, A>(node)
+  // Most terms carry none: no allocation until one does.
+  let carried: Set<CarriedRecord> | undefined
+  for (const input of inputs) {
+    for (const record of carriedRecords(input)) (carried ??= new Set()).add(record)
+  }
+  if (own !== undefined) (carried ??= new Set()).add([node, own])
+  return carried === undefined ? expr : Object.assign(expr, { [RecordSchemasKey]: [...carried] })
+}
+
+/**
  * Whether a value is outside MetaKit's value domain, which no reader can hold: `undefined`, a
  * bigint, a symbol, a function, or an object that is neither a plain array nor plain (a `Date`,
  * a `Map`, a class instance, an `Array` subclass), at any depth. 0 inside, 1 outside, 2 where an
@@ -163,4 +201,4 @@ export const toNode = <Env, A>(input: ExprInput<Env, A>): Node.Node =>
 export const call = <Env, A>(
   op: Node.AnyOp,
   args: ReadonlyArray<ExprInput<Env, unknown>>,
-): Expr<Env, A> => wrap<Env, A>(Node.Call({ op, args: args.map(toNode) }))
+): Expr<Env, A> => wrapOver<Env, A>(Node.Call({ op, args: args.map(toNode) }), args)

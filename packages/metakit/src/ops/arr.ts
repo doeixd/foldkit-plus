@@ -18,7 +18,7 @@ import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } fro
 import * as Path from '../path.js'
 import type { Expr, PathAccessor } from '../path.js'
 import * as Bool from './bool.js'
-import { call, isExpr, toNode, wrap, type ExprInput, type NullIn } from './core.js'
+import { call, isExpr, toNode, wrap, wrapOver, type ExprInput, type NullIn } from './core.js'
 import {
   anyFold,
   countDistinctFold,
@@ -205,22 +205,35 @@ export const rowsOver = (
 
 const fold =
   (kind: Node.Fold) =>
-  (
+  <Env, A>(
     list: NullableItems,
     parts: {
       readonly test?: ((each: Each<unknown>) => unknown) | undefined
       readonly value?: ((each: Each<unknown>) => unknown) | undefined
     },
-  ): Node.Node => {
+  ): Expr<Env, A> => {
     const source = toNode(list)
     const element = elementAst(source)
     const name = `Arr.${kind.id}`
     const binder = Node.binder()
-    return rowsOver(kind, source, {
-      binder,
-      ...(parts.test === undefined ? {} : { where: bodyOf(element, parts.test, name, binder) }),
-      ...(parts.value === undefined ? {} : { value: bodyOf(element, parts.value, name, binder) }),
-    })
+    // The body's expression is read while its element is open, carriers included.
+    const built = (part: ((each: Each<unknown>) => unknown) | undefined) =>
+      Option.map(Option.fromUndefinedOr(part), run =>
+        within(binder, element, name, each => {
+          const body = run(each)
+          return wrapOver(checkBody(toNode(body), name), [body])
+        }),
+      )
+    const test = built(parts.test)
+    const value = built(parts.value)
+    return wrapOver(
+      rowsOver(kind, source, {
+        binder,
+        ...Option.match(test, { onNone: () => ({}), onSome: body => ({ where: body.node }) }),
+        ...Option.match(value, { onNone: () => ({}), onSome: body => ({ value: body.node }) }),
+      }),
+      [list, ...Option.toArray(test), ...Option.toArray(value)],
+    )
   }
 
 const isDataFirst = (args: IArguments): boolean =>
@@ -256,7 +269,7 @@ export const any: {
   <EL, L extends Items, ER>(
     list: ExprInput<EL, L>,
     test: Test<ElementIn<L>, ER>,
-  ): Expr<EL & ER, boolean | NullIn<L>> => wrap(fold(anyFold)(list, { test: test as Body })),
+  ): Expr<EL & ER, boolean | NullIn<L>> => fold(anyFold)(list, { test: test as Body }),
 )
 
 /** Whether every element passes `test`: true over none. */
@@ -273,7 +286,7 @@ export const every: {
   <EL, L extends Items, ER>(
     list: ExprInput<EL, L>,
     test: Test<ElementIn<L>, ER>,
-  ): Expr<EL & ER, boolean | NullIn<L>> => wrap(fold(everyFold)(list, { test: test as Body })),
+  ): Expr<EL & ER, boolean | NullIn<L>> => fold(everyFold)(list, { test: test as Body }),
 )
 
 /** The number of elements (always `>= 0`), or, with `test`, of the elements that pass it. */
@@ -290,7 +303,7 @@ export const count: {
 } = /* @__PURE__ */ Function.dual(
   isDataFirst,
   (list: NullableItems, test?: (each: Each<unknown>) => unknown): Expr<unknown, unknown> =>
-    test === undefined ? call(countOp, [list]) : wrap(fold(countFold)(list, { test })),
+    test === undefined ? call(countOp, [list]) : fold(countFold)(list, { test }),
 )
 
 type Body = (each: Each<unknown>) => unknown
@@ -314,7 +327,7 @@ const numeric = (kind: Node.Fold) =>
   Function.dual(
     isDataFirst,
     (list: NullableItems, value: Body, test?: Body): Expr<unknown, unknown> =>
-      wrap(fold(kind)(list, { value, test })),
+      fold(kind)(list, { value, test }),
   )
 
 /**
@@ -424,7 +437,7 @@ export const the: {
     list: NullableItems,
     value: (each: Each<unknown>) => unknown,
     test?: (each: Each<unknown>) => unknown,
-  ): Expr<unknown, unknown> => wrap(fold(theFold)(list, { value, test })),
+  ): Expr<unknown, unknown> => fold(theFold)(list, { value, test }),
 )
 
 /** Count distinct non-null scalar values over elements passing `test`: 0 over none. */
@@ -451,7 +464,7 @@ export const countDistinct: {
     list: NullableItems,
     value: (each: Each<unknown>) => unknown,
     test?: (each: Each<unknown>) => unknown,
-  ): Expr<unknown, unknown> => wrap(fold(countDistinctFold)(list, { value, test })),
+  ): Expr<unknown, unknown> => fold(countDistinctFold)(list, { value, test }),
 )
 
 /** Read the first element that passes `test`, or evaluate `value` on it. Returns null where none passes. */
@@ -478,7 +491,7 @@ export const find: {
     list: NullableItems,
     test: (each: Each<unknown>) => unknown,
     value?: (each: Each<unknown>) => unknown,
-  ): Expr<unknown, unknown> => wrap(fold(findFold)(list, { test, value })),
+  ): Expr<unknown, unknown> => fold(findFold)(list, { test, value }),
 )
 
 /** Preserve any `KeyedArray` brand on `L` while keeping `ReadonlyArray<ElementIn<L>>` immediately visible for inference. */
@@ -504,7 +517,7 @@ export const keep: {
     list: ExprInput<EL, L>,
     test: Test<ElementIn<L>, ER>,
   ): Expr<EL & ER, (ReadonlyArray<ElementIn<L>> & KeyedBrandOf<L>) | NullIn<L>> =>
-    wrap(fold(keepFold)(list, { test: test as Body })),
+    fold(keepFold)(list, { test: test as Body }),
 )
 
 /** True when `items` has zero elements. */

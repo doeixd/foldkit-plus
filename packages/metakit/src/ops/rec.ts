@@ -13,7 +13,7 @@ import { rootOf } from '../pathRoot.js'
 import { recordFields } from '../recordFields.js'
 import { readFieldHold } from '../writeHoldRun.js'
 import * as Bool from './bool.js'
-import { toNode, wrap, type EnvOfEach, type ExprInput } from './core.js'
+import { toNode, wrap, wrapOver, type EnvOfEach, type ExprInput } from './core.js'
 import * as Opt from './opt.js'
 import { getOp } from './recGet.js'
 import {
@@ -24,7 +24,6 @@ import {
   structAstOf,
   structFromAst,
   structFromRoot,
-  withRecordSchema,
   type FieldSpec,
   type StructSchema,
 } from './recSchema.js'
@@ -290,7 +289,11 @@ export const make = <
     throw new Error(`[metakit] Rec.make: "${extra}" is not a field of this struct`)
   }
   const node = Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
-  return withRecordSchema(wrap<EnvOfEach<F[keyof F]>, S['Type']>(node), asStructSchema(schema, ast))
+  return wrapOver<EnvOfEach<F[keyof F]>, S['Type']>(
+    node,
+    Object.values(given),
+    asStructSchema(schema, ast),
+  )
 }
 
 /** Copy a record with one or more fields replaced (data-first or `.pipe`). */
@@ -320,7 +323,7 @@ const with_: {
       info.presentCond,
       'Rec.with',
     )
-    return withRecordSchema(wrap(node), info.struct)
+    return wrapOver(node, [record, ...Object.values(changes)], info.struct)
   },
 )
 
@@ -351,7 +354,7 @@ const projectRecord = (
     info.presentCond,
     caller,
   )
-  return withRecordSchema(wrap(node), nextSchema)
+  return wrapOver(node, [record], nextSchema)
 }
 
 /** Project selected fields from a record (`Schema.mapFields(Struct.pick(...))`). */
@@ -454,6 +457,6 @@ export const merge: {
       presentCond,
       'Rec.merge',
     )
-    return withRecordSchema(wrap(node), mergedSchema)
+    return wrapOver(node, [self, other], mergedSchema)
   },
 )

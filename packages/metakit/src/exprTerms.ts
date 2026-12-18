@@ -10,10 +10,10 @@ import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
 import * as Eq from './ops/eq.js'
 import {
-  isExpr,
   literal,
   toNode,
   wrap,
+  wrapOver,
   type EnvOfInput,
   type ExprInput,
   type NullIn,
@@ -80,34 +80,19 @@ export const implies = <E1, E2, C extends boolean | null, T extends boolean | nu
 ): ExprType<E1 & E2, boolean | NullIn<C> | NullIn<T>> =>
   wrap(Node.Call({ op: Bool.orOp, args: [Bool.not(condition).node, toNode(then)] }))
 
-const RecordSchemaKey: unique symbol = Symbol.for('metakit/Rec.schema')
-
 /** Two-way conditional expression; a null condition gives null. */
 export const when = <EC, ET, EE, C extends boolean | null, const T, const E>(
   cond: ExprInput<EC, C>,
   branches: { readonly then: ExprInput<ET, T>; readonly else: ExprInput<EE, E> },
-): ExprType<EC & ET & EE, T | E | NullIn<C>> => {
-  const expr = wrap<EC & ET & EE, T | E | NullIn<C>>(
+): ExprType<EC & ET & EE, T | E | NullIn<C>> =>
+  wrapOver(
     Node.If({
       cond: toNode(cond),
       then: toNode(branches.then),
       otherwise: toNode(branches.else),
     }),
+    [cond, branches.then, branches.else],
   )
-  const thenSchema = isExpr(branches.then)
-    ? (branches.then as { readonly [RecordSchemaKey]?: unknown })[RecordSchemaKey]
-    : undefined
-  const elseSchema = isExpr(branches.else)
-    ? (branches.else as { readonly [RecordSchemaKey]?: unknown })[RecordSchemaKey]
-    : undefined
-  const carried =
-    thenSchema !== undefined && (elseSchema === thenSchema || branches.else === null)
-      ? thenSchema
-      : elseSchema !== undefined && branches.then === null
-        ? elseSchema
-        : undefined
-  return carried === undefined ? expr : Object.assign(expr, { [RecordSchemaKey]: carried })
-}
 
 /**
  * What `andThen` and `orElse` count a null left operand as: `Null` keeps it null (the result is
