@@ -5,7 +5,7 @@
  */
 const unit = 'packages/form/test/metakit.test.ts'
 const browser = 'packages/form/test/metakit.browser.test.ts'
-const file = '../src/metakit.ts'
+const file = '../src/metakitMembers.ts'
 const edit = (
   name: string,
   find: string,
@@ -14,21 +14,6 @@ const edit = (
 ) => ({ name, edits: [{ file, find, replace }], tests })
 
 export default [
-  edit(
-    'a refused evaluation is left undecided',
-    "Option.exists(verdict.obligation, ({ kind }) => kind === 'refused')",
-    'false',
-  ),
-  edit(
-    'a value not entered yet is taken as refused',
-    "Option.exists(verdict.obligation, ({ kind }) => kind === 'refused')",
-    'true',
-  ),
-  edit(
-    'a guard refused over the values entered leaves `can` Unknown',
-    '    refusedIsFalse(\n      Transition.can(',
-    '    (verdict => verdict)(\n      Transition.can(',
-  ),
   edit(
     'an exclusive lower bound of a whole key is shown as it is',
     'n => Math.floor(n) + 1',
@@ -84,13 +69,13 @@ export default [
   ),
   edit(
     'a Money key gets no amount control',
-    'money: scaled => Option.some(DecimalInput.of(scaled)),',
+    'money: scaled => Option.some(Decimal.of(scaled)),',
     'money: () => Option.none(),',
     [unit, browser],
   ),
   edit(
     'a CalendarDay key gets no date control',
-    'calendarDay: (): Option.Option<Control> => Option.some(CalendarDayInput.of({})),',
+    'calendarDay: (): Option.Option<Control> => Option.some(CalendarDay.of({})),',
     'calendarDay: (): Option.Option<Control> => Option.none(),',
   ),
   edit(
@@ -115,7 +100,7 @@ export default [
   ),
   edit(
     'a rule still undecided is reported as broken',
-    'Verdict.isFalse(refusedIsFalse(Expr.judge(failure.rule, values)))',
+    'Verdict.isFalse(Expr.judge(failure.rule, values))',
     '!Verdict.isTrue(Expr.judge(failure.rule, values))',
   ),
   edit(

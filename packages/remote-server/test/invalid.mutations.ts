@@ -15,8 +15,8 @@ export default [
   edit(
     'any invalid refusal matches every invariant',
     '../../remote/src/mutationDescriptor.ts',
-    '    Option.contains(refusal.rule, invariant.id),',
-    '    true,',
+    '  Option.contains(refusal.rule, invariant.id)',
+    '  true',
   ),
   edit(
     'an unnamed refusal matches every invariant',

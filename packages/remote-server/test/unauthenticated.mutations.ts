@@ -59,8 +59,8 @@ export default [
     edits: [
       {
         file: '../../remote/src/wire.ts',
-        find: 'error: Schema.Union([RemoteReadError, RemoteProtocolError, RemoteUnauthenticated]),',
-        replace: 'error: Schema.Union([RemoteReadError, RemoteProtocolError]),',
+        find: '    RemoteReadError,\n    RemoteProtocolError,\n    RemoteUnauthenticated,',
+        replace: '    RemoteReadError,\n    RemoteProtocolError,',
       },
     ],
     tests,
@@ -81,8 +81,8 @@ export default [
     edits: [
       {
         file: '../../remote/src/sse.ts',
-        find: 'if (Predicate.isObject(said) && Predicate.isObject(said.unauthenticated)) {',
-        replace: 'if (false) {',
+        find: "if ('unauthenticated' in said)",
+        replace: 'if (false)',
       },
     ],
     tests,

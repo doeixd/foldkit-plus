@@ -5,7 +5,7 @@
  */
 import type { Schema } from 'effect'
 import type { EdgeRef, Edge } from './connection.js'
-import { stableStringify } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import type { Requirement } from './requirement.js'
 import { entityKey } from './store.js'
 import type { QueryRequest } from './wire.js'
@@ -85,7 +85,11 @@ export const liveStreamKey = ({ requirements, queries }: LiveAsk): string =>
       requirement =>
         `${entityKey(requirement.entity, requirement.id)}:${[...requirement.fields].sort().join(',')}`,
     ),
-    ...queries.map(query => stableStringify(query)),
+    // The input is keyed on its own: wrapped in the request, an input at the
+    // encoder's depth limit (which its identity accepted) would be refused here.
+    ...queries.map(
+      ({ input, ...rest }) => `${stableStringify(rest)}\u0000${stableStringify(input)}`,
+    ),
   ]
     .sort()
     .join('|')

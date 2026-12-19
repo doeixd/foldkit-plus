@@ -78,51 +78,45 @@ export const portRunner = (
   readonly closed: Effect.Effect<void>
 } => {
   const closed = Deferred.makeUnsafe<void>()
-  const platform: WorkerRunner.WorkerRunnerPlatform['Service'] = {
-    start: <O, I>() =>
-      Effect.gen(function* () {
-        const disconnects = yield* Queue.make<number>()
-        const sendUnsafe = (_: number, message: O, transfer?: ReadonlyArray<unknown>) =>
-          served.postMessage([1, message], {
-            transfer: [...(transfer ?? [])] as Array<Transferable>,
-          })
-        const run = <A, E, R>(
-          handler: (portId: number, message: I) => Effect.Effect<A, E, R> | void,
-        ) =>
-          Effect.scopedWith(scope =>
-            Effect.gen(function* () {
-              const fork = Effect.runForkWith(yield* Effect.context<R>())
-              const onMessage = (event: MessageEvent) => {
-                const message = event.data as WorkerRunner.PlatformMessage<I>
-                if (message[0] === 1) {
-                  Deferred.doneUnsafe(closed, Exit.void)
-                  return
-                }
-                const result = handler(0, message[1])
-                if (Effect.isEffect(result)) fork(result)
-              }
-              served.addEventListener('message', onMessage)
-              served.start()
-              served.postMessage([0])
-              yield* Scope.addFinalizer(
-                scope,
-                Effect.sync(() => {
-                  served.removeEventListener('message', onMessage)
-                  served.close()
-                }),
-              )
-              yield* Deferred.await(closed)
+  const start = Effect.fn('RemotePort.start')(function* <O, I>() {
+    const disconnects = yield* Queue.make<number>()
+    const sendUnsafe = (_: number, message: O, transfer?: ReadonlyArray<unknown>) =>
+      served.postMessage([1, message], {
+        transfer: [...(transfer ?? [])] as Array<Transferable>,
+      })
+    const run = <A, E, R>(handler: (portId: number, message: I) => Effect.Effect<A, E, R> | void) =>
+      Effect.scopedWith(scope =>
+        Effect.gen(function* () {
+          const fork = Effect.runForkWith(yield* Effect.context<R>())
+          const onMessage = (event: MessageEvent) => {
+            const message = event.data as WorkerRunner.PlatformMessage<I>
+            if (message[0] === 1) {
+              Deferred.doneUnsafe(closed, Exit.void)
+              return
+            }
+            const result = handler(0, message[1])
+            if (Effect.isEffect(result)) fork(result)
+          }
+          served.addEventListener('message', onMessage)
+          served.start()
+          served.postMessage([0])
+          yield* Scope.addFinalizer(
+            scope,
+            Effect.sync(() => {
+              served.removeEventListener('message', onMessage)
+              served.close()
             }),
           )
-        const runner: WorkerRunner.WorkerRunner<O, I> = {
-          run,
-          send: (portId, message, transfer) =>
-            Effect.sync(() => sendUnsafe(portId, message, transfer)),
-          sendUnsafe,
-          disconnects,
-        }
-        return runner
-      }),
-  }
-  return { platform, closed: Deferred.await(closed) }
+          yield* Deferred.await(closed)
+        }),
+      )
+    const runner: WorkerRunner.WorkerRunner<O, I> = {
+      run,
+      send: (portId, message, transfer) => Effect.sync(() => sendUnsafe(portId, message, transfer)),
+      sendUnsafe,
+      disconnects,
+    }
+    return runner
+  })
+  return { platform: { start }, closed: Deferred.await(closed) }
 }

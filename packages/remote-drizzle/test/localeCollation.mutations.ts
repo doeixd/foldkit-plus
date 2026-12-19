@@ -25,8 +25,8 @@ export default [
     name: 'binary text takes the database collation',
     edits: [
       {
-        file: '../../metakit/src/sqlLowering.ts',
-        find: '? q`(${left} ${operator} ${right} COLLATE "C")`',
+        file: '../../metakit/src/sqlBuilders.ts',
+        find: '? q`(${left} ${operator} ${exactText(ctx.dialect, right)})`',
         replace: '? q`(${left} ${operator} ${right})`',
       },
     ],
@@ -53,8 +53,8 @@ export default [
     name: 'asciiFold text lowers by the database collation',
     edits: [
       {
-        file: '../../metakit/src/sqlLowering.ts',
-        find: 'q`lower(${s} COLLATE "C")`',
+        file: '../../metakit/src/sqlOperators.ts',
+        find: 'q`lower(${exactText(ctx.dialect, s)})`',
         replace: 'q`lower(${s})`',
       },
     ],

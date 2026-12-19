@@ -65,7 +65,7 @@ export default [
   },
   {
     name: 'a not is not named among the operations',
-    edits: [{ file: dependencies, find: "  'bool.not': 'not',\n", replace: '' }],
+    edits: [{ file: dependencies, find: "  [Bool.notOp, 'not'],\n", replace: '' }],
     tests: ir,
   },
   {

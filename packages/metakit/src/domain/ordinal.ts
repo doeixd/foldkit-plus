@@ -1,5 +1,5 @@
 /**
- * `Ordinal`: lexicographic fractional-index ordering keys (`metakit/domain`).
+ * `Ordinal`: lexicographic fractional-index ordering keys (`@doeixd/metakit/domain`).
  *
  * Uses base-62 ASCII digits (`0-9A-Za-z`, strictly ascending by Unicode code
  * point), so JavaScript (`Str.lt`), Postgres (`ORDER BY col COLLATE "C"` /
@@ -10,7 +10,7 @@
  */
 import { Schema } from 'effect'
 import * as Bool from '../ops/bool.js'
-import type { EnvOfInput, ExprInput, NullOf } from '../ops/core.js'
+import type { ExprInput, NullIn } from '../build.js'
 import * as Str from '../ops/str.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
@@ -45,10 +45,12 @@ export const schema: Schema.Codec<OrdinalValue, string> = Schema.String.check(
     },
     {
       [DOMAIN_ANNOTATION_KEY]: { kind: 'ordinal' },
+      representation: { id: 'metakit/ordinal', payload: null },
       expected: 'base-62 ordinal key',
+      toJsonSchema: () => ({ pattern: '^[0-9A-Za-z]+$' }),
     } as Schema.Annotations.Filter,
   ),
-) as unknown as Schema.Codec<OrdinalValue, string>
+) as Schema.Codec<OrdinalValue, string>
 
 /** Initial midpoint ordinal key for the first item in an ordered collection. */
 export const initial: OrdinalValue = `${MID}` as OrdinalValue
@@ -126,41 +128,28 @@ export const before = (a: OrdinalValue): OrdinalValue => {
 
 export type NullableOrdinal = ExprInput<never, OrdinalValue | null>
 
-export const lt = <L extends NullableOrdinal, R extends NullableOrdinal>(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L> | NullOf<R>> => Str.lt(left, right)
+type Order = <E1, E2, L extends OrdinalValue | null, R extends OrdinalValue | null>(
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
+) => Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>>
 
-export const lte = <L extends NullableOrdinal, R extends NullableOrdinal>(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L> | NullOf<R>> => Str.lte(left, right)
-
-export const gt = <L extends NullableOrdinal, R extends NullableOrdinal>(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L> | NullOf<R>> => Str.gt(left, right)
-
-export const gte = <L extends NullableOrdinal, R extends NullableOrdinal>(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L> | NullOf<R>> => Str.gte(left, right)
+export const lt: Order = Str.lt
+export const lte: Order = Str.lte
+export const gt: Order = Str.gt
+export const gte: Order = Str.gte
 
 export const inRange = <
-  X extends NullableOrdinal,
-  Lo extends NullableOrdinal,
-  Hi extends NullableOrdinal,
+  E1,
+  E2,
+  E3,
+  X extends OrdinalValue | null,
+  Lo extends OrdinalValue | null,
+  Hi extends OrdinalValue | null,
 >(
-  value: X,
-  lo: Lo,
-  hi: Hi,
-): Expr<
-  EnvOfInput<X> & EnvOfInput<Lo> & EnvOfInput<Hi>,
-  boolean | NullOf<X> | NullOf<Lo> | NullOf<Hi>
-> =>
-  Bool.and(gte(value, lo), lte(value, hi)) as Expr<
-    EnvOfInput<X> & EnvOfInput<Lo> & EnvOfInput<Hi>,
-    boolean | NullOf<X> | NullOf<Lo> | NullOf<Hi>
-  >
+  value: ExprInput<E1, X>,
+  lo: ExprInput<E2, Lo>,
+  hi: ExprInput<E3, Hi>,
+): Expr<E1 & E2 & E3, boolean | NullIn<X> | NullIn<Lo> | NullIn<Hi>> =>
+  Bool.and(gte(value, lo), lte(value, hi))
 
 export { MAX_DIGIT, MIN_DIGIT }

@@ -6,7 +6,7 @@ export default [
     name: 'epochFor ignores a Model track did not make',
     edits: [
       {
-        file: '../../surface/src/writes.ts',
+        file: '../../surface/src/writesCore.ts',
         find: '      return root => {\n        adopt(root)\n',
         replace: '      return _root => {\n',
       },

@@ -9,7 +9,7 @@
  * by every tab on the same key, and written as a merge so no tab's write
  * overwrites another's.
  */
-import { Context, Duration, Effect, Match, Option, Random, Schema, SchemaAST } from 'effect'
+import { Context, type Duration, Effect, Match, Option, Schema, SchemaAST } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { lowerAsciiName, Operators, type Computation } from 'foldkit-entity'
 import type { OptimisticOperation } from './optimistic.js'
@@ -290,39 +290,37 @@ export const mergeStored = (store: StoredOutbox, mine: StoredOutbox): StoredOutb
 }
 
 /** The record under `key` for `scope`: none when absent, of another scope or version, or not JSON. */
-export const readStored = (
+export const readStored = /* @__PURE__ */ Effect.fnUntraced(function* (
   key: string,
   scope: string,
-): Effect.Effect<StoredOutbox, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> =>
-  Effect.gen(function* () {
-    const kv = yield* KeyValueStore.KeyValueStore
-    const text = yield* kv.get(key)
-    if (text === undefined) return emptyStoredOutbox
-    const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(text)
-    return Option.match(parsed, {
-      onNone: () => emptyStoredOutbox,
-      onSome: record => (record.scope === scope ? fromRecord(record) : emptyStoredOutbox),
-    })
+): Effect.fn.Return<StoredOutbox, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> {
+  const kv = yield* KeyValueStore.KeyValueStore
+  const text = yield* kv.get(key)
+  if (text === undefined) return emptyStoredOutbox
+  const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(text)
+  return Option.match(parsed, {
+    onNone: () => emptyStoredOutbox,
+    onSome: record => (record.scope === scope ? fromRecord(record) : emptyStoredOutbox),
   })
+})
 
 /**
  * Whether the record under `key` holds writes waiting for another scope than
  * `scope`: a key that is not one per principal. Writing over it would lose
  * them, so it is not written.
  */
-export const othersWaiting = (
+export const othersWaiting = /* @__PURE__ */ Effect.fnUntraced(function* (
   key: string,
   scope: string,
-): Effect.Effect<boolean, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> =>
-  Effect.gen(function* () {
-    const text = yield* (yield* KeyValueStore.KeyValueStore).get(key)
-    return Option.exists(
-      Option.flatMap(Option.fromUndefinedOr(text), stored =>
-        Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(stored),
-      ),
-      record => record.scope !== scope && record.entries.length > 0,
-    )
-  })
+): Effect.fn.Return<boolean, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> {
+  const text = yield* (yield* KeyValueStore.KeyValueStore).get(key)
+  return Option.exists(
+    Option.flatMap(Option.fromUndefinedOr(text), stored =>
+      Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(stored),
+    ),
+    record => record.scope !== scope && record.entries.length > 0,
+  )
+})
 
 export const storedText = (outbox: StoredOutbox, scope: string): string =>
   JSON.stringify({
@@ -475,17 +473,6 @@ export interface RetryOptions {
   readonly base?: Duration.Input | undefined
   /** The longest; 30 seconds unless given. */
   readonly max?: Duration.Input | undefined
-}
-
-/** `base` doubled per attempt, up to `max`, ±20% so tabs that failed together do not retry together. */
-export const backoff = (
-  attempt: number,
-  options: RetryOptions = {},
-): Effect.Effect<Duration.Duration> => {
-  const base = Duration.toMillis(Duration.fromInputUnsafe(options.base ?? '1 second'))
-  const max = Duration.toMillis(Duration.fromInputUnsafe(options.max ?? '30 seconds'))
-  const wait = Math.min(max, base * 2 ** Math.max(0, attempt - 1))
-  return Effect.map(Random.nextBetween(0.8, 1.2), jitter => Duration.millis(wait * jitter))
 }
 
 /**

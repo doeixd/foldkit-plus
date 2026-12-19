@@ -5,10 +5,11 @@ import { Arr, Eq, Expr, Ord, Path, reduceProperties, Transition } from '../src/i
 import * as Node from '../src/node.js'
 import * as Operation from '../src/operation.js'
 import * as OperationSql from '../src/operationSql.js'
-import * as Eval from '../src/ops/eval.js'
+import { applyForeign } from '../src/ops/foreignCall.js'
 import { judgeNode } from '../src/ops/judge.js'
 import * as Relation from '../src/relation.js'
 import * as Sql from '../src/sql.js'
+import * as Pairs from '../src/pairs.js'
 
 const Uint31 = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0x7fffffff }))
 
@@ -85,7 +86,7 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
       at: 'test',
       detail: 'origin refusal',
     })
-    const result = Eval.applyForeign(ownCoalesce.descriptor, [refused], impls)
+    const result = applyForeign(ownCoalesce.descriptor, [refused], impls)
     expect(Node.isRefusal(result)).toBe(true)
     if (Node.isRefusal(result)) {
       expect(result.reason).toBe('failed')
@@ -213,7 +214,7 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
       {
         dialect: 'sqlite',
         table: 'parent',
-        relations: { 'Item.parentId': { table: 'items', foreignKey: 'parent_id' } },
+        relations: [[ParentItems, { table: 'items', foreignKey: 'parent_id' }]],
         foreign: nulLow,
       },
     )
@@ -234,10 +235,12 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
     )
     const State = Schema.Struct({ flags: Uint31 })
     const Input = Schema.Struct({ mask: Uint31 })
+    // A custom operation's result is not written (its refusal has no SQL test); its guard is lowered.
     const grant = Transition.make({
       state: State,
       input: Input,
-      apply: ({ state, input }) => [Transition.combine(state.flags, addOp, input.mask)],
+      when: ({ state, input }) => Ord.gt(addOp(state.flags, input.mask), 0),
+      apply: ({ state, input }) => [Transition.set(state.flags, input.mask)],
     })
     const upd = Sql.toUpdate('roles', grant, { mask: 4 }, { dialect: 'sqlite', foreign: addLow })
     expect(Result.isSuccess(upd)).toBe(true)
@@ -311,14 +314,16 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
 
     // L2: identity rejected by second argument Schema throws
     expect(() =>
-      Operation.define({
-        id: 'rev.badId2',
-        version: 1,
-        args: [Schema.Int, Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))],
-        returns: Schema.Int,
-        nulls: 'strict',
-        claims: { identity: { value: 0, side: 'both' } },
-      }),
+      Operation.validate(
+        Operation.define({
+          id: 'rev.badId2',
+          version: 1,
+          args: [Schema.Int, Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))],
+          returns: Schema.Int,
+          nulls: 'strict',
+          claims: { identity: { value: 0, side: 'both' } },
+        }),
+      ),
     ).toThrow(/second argument Schema/)
 
     // L2: reduceProperties omits identity when side !== 'both'
@@ -333,7 +338,7 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
     expect(reduceProperties(leftIdOp.descriptor).identity).toBeUndefined()
   })
 
-  it('M6: operationSql rejects forged SqlPiece holes and duck-typed ForeignLowerings', () => {
+  it('M6: operationSql rejects forged SqlPiece holes', () => {
     const forgedPiece = {
       [Symbol.for('metakit/operation/sqlPiece')]: true,
       strings: ['', ''],
@@ -341,10 +346,9 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
     } as unknown as OperationSql.SqlPiece
     expect(() => OperationSql.piece`(${forgedPiece})`).toThrow(/SqlPiece/)
     expect(() => OperationSql.renderPiece(forgedPiece, parts => parts.join(''))).toThrow(/SqlPiece/)
-    expect(OperationSql.isForeignLowerings({ aggregateForDialect: () => null })).toBe(false)
   })
 
-  it('L3: Transition.commutes checks both opA and opB claims in same-operation', () => {
+  it('L3: Pairs.commutes checks both opA and opB claims in same-operation', () => {
     const opGood = Operation.define({
       id: 'rev.commCheck',
       version: 1,
@@ -372,6 +376,6 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
       input: Input,
       apply: ({ state, input }) => [Transition.combine(state.flags, opBad, input.mask)],
     })
-    expect(Transition.commutes(tGood, tBad)._tag).not.toBe('True')
+    expect(Pairs.commutes(tGood, tBad)._tag).not.toBe('True')
   })
 })

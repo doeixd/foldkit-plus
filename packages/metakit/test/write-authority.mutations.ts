@@ -3,8 +3,8 @@ export default [
     name: 'a dynamic transition write accepts an input path',
     edits: [
       {
-        file: '../src/transition.ts',
-        find: "if (target.segments[0] !== 'state') {",
+        file: '../src/transitionShape.ts',
+        find: "if (target.node.bound !== undefined || target.segments[0] !== 'state') {",
         replace: 'if (false) {',
       },
     ],

@@ -75,8 +75,8 @@ export default [
     edits: [
       {
         file: liveState,
-        find: '    ...queries.map(query => stableStringify(query)),\n',
-        replace: '',
+        find: '      ({ input, ...rest }) => `${stableStringify(rest)}\\u0000${stableStringify(input)}`,',
+        replace: "      () => '',",
       },
     ],
     tests: clientTests,

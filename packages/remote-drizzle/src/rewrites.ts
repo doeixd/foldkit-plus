@@ -8,8 +8,9 @@
  */
 import { Schema } from 'effect'
 import { Collation } from 'foldkit-entity'
-import { Node, Ord } from 'metakit'
-import { define } from 'metakit/operation'
+import { Node } from '@doeixd/metakit'
+import { gtOp, gteOp, ltOp, lteOp } from '@doeixd/metakit/ord'
+import { define } from '@doeixd/metakit/operation'
 
 /** The segment under `row` a path not of the judged row is read at, so it lowers as a column of its own. */
 const PAST = { next: '#next', viewer: '#viewer', now: '#now', input: '#input' } as const
@@ -129,10 +130,10 @@ export const typed = (node: Node.Node): Node.Node =>
     : node
 
 const comparisons: ReadonlyMap<string, Node.Op> = new Map<string, Node.Op>([
-  ['ord.lt', Ord.ltOp],
-  ['ord.lte', Ord.lteOp],
-  ['ord.gt', Ord.gtOp],
-  ['ord.gte', Ord.gteOp],
+  ['ord.lt', ltOp],
+  ['ord.lte', lteOp],
+  ['ord.gt', gtOp],
+  ['ord.gte', gteOp],
 ])
 
 const ACROSS: Readonly<Record<string, string>> = {

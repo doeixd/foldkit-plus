@@ -163,8 +163,15 @@ interface PlainSpec<Data> extends ControlSpec<Data, 'flag' | 'rows' | 'model'> {
 /** What `Input.kind` takes. */
 type Spec<Data> = TextSpec<Data> | ListSpec<Data> | PlainSpec<Data>
 
-/** A kind of control. The kinds below are made with it, and so is an application's. */
-const kind = <Data = Record<string, never>>(name: string, spec: Spec<Data>): ControlKind<Data> => {
+/**
+ * A kind of control. `Input.kind<{ min: string }>('Date', { draft: 'text' })`
+ * gives `.of(data)` to make one and `.is(control)` to tell one, exactly as the
+ * kinds below were made. A view draws it once it is given a renderer for `Date`.
+ */
+export const kind = <Data = Record<string, never>>(
+  name: string,
+  spec: Spec<Data>,
+): ControlKind<Data> => {
   return {
     kind: name,
     of: data =>
@@ -271,10 +278,11 @@ export interface NestedData {
 
 const nothing: Record<string, never> = Object.freeze({})
 
-const Text = kind('Text', { draft: 'text' })
-const Hidden = kind('Hidden', { draft: 'text', shown: false })
-const Multiline = kind('Multiline', { draft: 'text' })
-const Number_ = kind('Number', {
+// The kinds this package resolves to. A view finds its renderer by `kind`.
+export const Text = kind('Text', { draft: 'text' })
+export const Hidden = kind('Hidden', { draft: 'text', shown: false })
+export const Multiline = kind('Multiline', { draft: 'text' })
+export const Number_ = kind('Number', {
   draft: 'text',
   // `Number(' ')` is 0, which nobody typed: a number's draft of spaces is nothing.
   parse: draft => {
@@ -283,7 +291,7 @@ const Number_ = kind('Number', {
   },
   unparsed: 'Enter a number',
 })
-const Toggle = kind('Toggle', { draft: 'flag' })
+export const Toggle = kind('Toggle', { draft: 'flag' })
 
 /**
  * A kind over a fixed set whose draft is each option's text, refusing a set in
@@ -312,7 +320,7 @@ const spelledApart = <Data extends { readonly options: ReadonlyArray<string | nu
  * One of a fixed set, text or numbers. The draft is the option as text, as a
  * `<select>` holds it; the value is the option itself, so `3` is stored as `3`.
  */
-const Select = spelledApart(
+export const Select = spelledApart(
   kind<{ readonly options: ReadonlyArray<string | number> }>('Select', {
     draft: 'text',
     parse: (draft, data) => data.options.find(option => String(option) === draft),
@@ -324,7 +332,7 @@ const Select = spelledApart(
  * as text, as a group of checkboxes holds them; the value is the options
  * themselves, so `3` is stored as `3`.
  */
-const Choices = spelledApart(
+export const Choices = spelledApart(
   kind<{ readonly options: ReadonlyArray<string | number> }>('Choices', {
     draft: 'list',
     parseList: (draft, data) => {
@@ -334,15 +342,15 @@ const Choices = spelledApart(
     unparsed: 'Choose from the options',
   }),
 )
-const RelationOne = kind<RelationData>('RelationOne', {
+export const RelationOne = kind<RelationData>('RelationOne', {
   draft: 'text',
   searches: data => data.search,
 })
-const RelationMany = kind<RelationData>('RelationMany', {
+export const RelationMany = kind<RelationData>('RelationMany', {
   draft: 'list',
   searches: data => data.search,
 })
-const Nested = kind<NestedData>('Nested', { draft: 'rows' })
+export const Nested = kind<NestedData>('Nested', { draft: 'rows' })
 
 const key = Metadata.key<Control>('foldkit-form/input', {
   // The last control attached wins: a later annotation refines an earlier one.
@@ -384,147 +392,139 @@ const fromSchema = (schema: Schema.Top): Control | undefined => {
     : undefined
 }
 
-export const Input = {
-  /**
-   * A kind of control. `Input.kind<{ min: string }>('Date', { draft: 'text' })`
-   * gives `.of(data)` to make one and `.is(control)` to tell one, exactly as the
-   * kinds below were made. A view draws it once it is given a renderer for `Date`.
-   */
-  kind,
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Input from './inputMembers.js'
 
-  // The kinds this package resolves to. A view finds its renderer by `kind`.
-  Text,
-  Hidden,
-  Multiline,
-  Number: Number_,
-  Toggle,
-  Select,
-  Choices,
-  RelationOne,
-  RelationMany,
-  Nested,
+/**
+ * A control backed by a Bundle, for a draft that is a Model of its own: a
+ * color picker with a popover, a page builder, a rich-text editor. The key's
+ * draft is the Bundle's Model; `value` reads what the key validates and
+ * submits from it, and `fill` writes a given value into it. The Bundle's
+ * Messages travel as the form's `Control` Message, and its Commands,
+ * Subscriptions and Resources become the form's.
+ */
+export const bundle = <
+  Args,
+  Model,
+  Message extends { readonly _tag: string },
+  Value,
+  Resources extends Bundle.ResourceEntries<Model, Message> = {},
+>(
+  kind: string,
+  spec: BundleControlSpec<Args, Model, Message, Value, Resources>,
+): BundleControl<Model, Message, Value, Resources> => {
+  if (spec.busy !== undefined && spec.settled === undefined)
+    throw new Error(
+      `Input.bundle("${kind}"): give busy a settled too, or a stored form shown again waits for good`,
+    )
+  return Object.freeze({
+    kind,
+    draft: 'model' as const,
+    shown: true,
+    searches: false,
+    data: Object.freeze({
+      bundle: spec.bundle as Bundle.AnyBundle,
+      args: spec.args,
+      value: spec.value,
+      fill: spec.fill,
+      settled: spec.settled ?? ((model: Model) => model),
+      busy: spec.busy ?? (() => false),
+    }),
+  })
+}
 
-  /**
-   * A control backed by a Bundle, for a draft that is a Model of its own: a
-   * color picker with a popover, a page builder, a rich-text editor. The key's
-   * draft is the Bundle's Model; `value` reads what the key validates and
-   * submits from it, and `fill` writes a given value into it. The Bundle's
-   * Messages travel as the form's `Control` Message, and its Commands,
-   * Subscriptions and Resources become the form's.
-   */
-  bundle: <
-    Args,
-    Model,
-    Message extends { readonly _tag: string },
-    Value,
-    Resources extends Bundle.ResourceEntries<Model, Message> = {},
-  >(
-    kind: string,
-    spec: BundleControlSpec<Args, Model, Message, Value, Resources>,
-  ): BundleControl<Model, Message, Value, Resources> => {
-    if (spec.busy !== undefined && spec.settled === undefined)
-      throw new Error(
-        `Input.bundle("${kind}"): give busy a settled too, or a stored form shown again waits for good`,
-      )
-    return Object.freeze({
-      kind,
-      draft: 'model' as const,
-      shown: true,
-      searches: false,
-      data: Object.freeze({
-        bundle: spec.bundle as Bundle.AnyBundle,
-        args: spec.args,
-        value: spec.value,
-        fill: spec.fill,
-        settled: spec.settled ?? ((model: Model) => model),
-        busy: spec.busy ?? (() => false),
-      }),
-    })
+/** Whether a control is backed by a Bundle, whatever its kind is called. */
+export const isBundle = (control: Control): control is Control<BundleData> =>
+  control.draft === 'model'
+
+/** One line of text. */
+export const text = (): Control => Text.of(nothing)
+/** Carried and submitted, not shown: the id of the thing being edited. Set it with `fill`. */
+export const hidden = (): Control => Hidden.of(nothing)
+/** Text over several lines. */
+export const multiline = (): Control => Multiline.of(nothing)
+/** A number, typed as text and parsed. */
+export const number = (): Control => Number_.of(nothing)
+/** On or off. */
+export const toggle = (): Control => Toggle.of(nothing)
+/** One of a fixed set, text or numbers. */
+export const select = (options: ReadonlyArray<string | number>): Control => Select.of({ options })
+/**
+ * Any number of a fixed set, text or numbers. A key typed
+ * `Schema.Array(Schema.Literals([...]))` resolves to one without asking; name
+ * it here for a set the schema cannot spell.
+ */
+export const choices = (options: ReadonlyArray<string | number>): Control => Choices.of({ options })
+/**
+ * A picker of one of `target`, for a value that is not a relation of the
+ * form's Entity: a page Builder's Block prop that holds an id. A relation key
+ * resolves to its picker without asking.
+ */
+export const relationOne = (target: AnyEntity): Control => RelationOne.of({ target, search: false })
+/** A picker of any number of `target`, as `relationOne` is of one. */
+export const relationMany = (target: AnyEntity): Control =>
+  RelationMany.of({ target, search: false })
+
+/**
+ * For a relation key, under `inputs`: its picker, with a search. Too many to
+ * list is the usual case for a relation; the form holds the search text, and
+ * the query that lists the options takes it as input.
+ */
+export const search = (): ControlChange => ({
+  change: (resolved, inputKey) => {
+    if (resolved !== undefined && RelationOne.is(resolved))
+      return RelationOne.of({ ...resolved.data, search: true })
+    if (resolved !== undefined && RelationMany.is(resolved))
+      return RelationMany.of({ ...resolved.data, search: true })
+    throw new Error(`"${inputKey}" is not a relation, so it has no picker to search`)
   },
+})
 
-  /** Whether a control is backed by a Bundle, whatever its kind is called. */
-  isBundle: (control: Control): control is Control<BundleData> => control.draft === 'model',
+/**
+ * Under `inputs`: the key's own control, following another key. Until the
+ * author writes this key, its draft is `through` of that key's text, rewritten
+ * as that key is edited; once they write it, it is theirs. Emptying it hands
+ * it back. A form filled with a value for it does not follow: an address that
+ * is already published must not move because its title did.
+ */
+export const following = (
+  key: string,
+  through: (text: string) => string = text => text,
+): ControlChange => ({
+  change: (resolved, inputKey) => {
+    if (resolved === undefined || resolved.draft !== 'text')
+      throw new Error(`"${inputKey}" holds no text, so it cannot follow "${key}"`)
+    return Object.freeze({ ...resolved, follows: { key, through } })
+  },
+})
 
-  text: (): Control => Text.of(nothing),
-  /** Carried and submitted, not shown: the id of the thing being edited. Set it with `fill`. */
-  hidden: (): Control => Hidden.of(nothing),
-  multiline: (): Control => Multiline.of(nothing),
-  number: (): Control => Number_.of(nothing),
-  toggle: (): Control => Toggle.of(nothing),
-  select: (options: ReadonlyArray<string | number>): Control => Select.of({ options }),
-  /**
-   * Any number of a fixed set, text or numbers. A key typed
-   * `Schema.Array(Schema.Literals([...]))` resolves to one without asking; name
-   * it here for a set the schema cannot spell.
-   */
-  choices: (options: ReadonlyArray<string | number>): Control => Choices.of({ options }),
-  /**
-   * A picker of one of `target`, for a value that is not a relation of the
-   * form's Entity: a page Builder's Block prop that holds an id. A relation key
-   * resolves to its picker without asking.
-   */
-  relationOne: (target: AnyEntity): Control => RelationOne.of({ target, search: false }),
-  /** A picker of any number of `target`, as `relationOne` is of one. */
-  relationMany: (target: AnyEntity): Control => RelationMany.of({ target, search: false }),
+/**
+ * Entity metadata: the control a member is edited with wherever it appears,
+ * e.g. `Entity.annotateMembers({ body: Input.of(Input.multiline()) })`.
+ */
+export const of = (control: Control) => key.of(control)
 
-  /**
-   * For a relation key, under `inputs`: its picker, with a search. Too many to
-   * list is the usual case for a relation; the form holds the search text, and
-   * the query that lists the options takes it as input.
-   */
-  search: (): ControlChange => ({
-    change: (resolved, inputKey) => {
-      if (resolved !== undefined && RelationOne.is(resolved))
-        return RelationOne.of({ ...resolved.data, search: true })
-      if (resolved !== undefined && RelationMany.is(resolved))
-        return RelationMany.of({ ...resolved.data, search: true })
-      throw new Error(`"${inputKey}" is not a relation, so it has no picker to search`)
-    },
-  }),
-
-  /**
-   * Under `inputs`: the key's own control, following another key. Until the
-   * author writes this key, its draft is `through` of that key's text, rewritten
-   * as that key is edited; once they write it, it is theirs. Emptying it hands
-   * it back. A form filled with a value for it does not follow: an address that
-   * is already published must not move because its title did.
-   */
-  following: (key: string, through: (text: string) => string = text => text): ControlChange => ({
-    change: (resolved, inputKey) => {
-      if (resolved === undefined || resolved.draft !== 'text')
-        throw new Error(`"${inputKey}" holds no text, so it cannot follow "${key}"`)
-      return Object.freeze({ ...resolved, follows: { key, through } })
-    },
-  }),
-
-  /**
-   * Entity metadata: the control a member is edited with wherever it appears,
-   * e.g. `Entity.annotateMembers({ body: Input.of(Input.multiline()) })`.
-   */
-  of: (control: Control) => key.of(control),
-
-  /**
-   * The control for one input key, from the most to the least explicit source:
-   * the member's `Input.of` metadata, the relation it writes, then the shape of
-   * its schema. `undefined` when none of them says, which a form reports rather
-   * than guessing.
-   */
-  resolve: (member: InputMember, schema: Schema.Top): Control | undefined => {
-    switch (member._tag) {
-      case 'Unmapped':
-        return fromSchema(schema)
-      // A nested key is not a control to choose: the form builds it from the nested input.
-      case 'NestedInput':
-        return undefined
-      case 'Field':
-        return key.get(member.metadata)[0] ?? fromSchema(schema)
-      case 'RelationInput': {
-        const { relation } = member
-        const [explicit] = key.get(relation.metadata)
-        if (explicit !== undefined) return explicit
-        const data = { target: relation.target(), search: false }
-        return relation.cardinality === 'many' ? RelationMany.of(data) : RelationOne.of(data)
-      }
+/**
+ * The control for one input key, from the most to the least explicit source:
+ * the member's `Input.of` metadata, the relation it writes, then the shape of
+ * its schema. `undefined` when none of them says, which a form reports rather
+ * than guessing.
+ */
+export const resolve = (member: InputMember, schema: Schema.Top): Control | undefined => {
+  switch (member._tag) {
+    case 'Unmapped':
+      return fromSchema(schema)
+    // A nested key is not a control to choose: the form builds it from the nested input.
+    case 'NestedInput':
+      return undefined
+    case 'Field':
+      return key.get(member.metadata)[0] ?? fromSchema(schema)
+    case 'RelationInput': {
+      const { relation } = member
+      const [explicit] = key.get(relation.metadata)
+      if (explicit !== undefined) return explicit
+      const data = { target: relation.target(), search: false }
+      return relation.cardinality === 'many' ? RelationMany.of(data) : RelationOne.of(data)
     }
-  },
+  }
 }

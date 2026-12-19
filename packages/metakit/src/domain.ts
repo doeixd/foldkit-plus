@@ -1,5 +1,5 @@
 /**
- * Domain Schemas & symbolic ops (`metakit/domain`):
+ * Domain Schemas & symbolic ops (`@doeixd/metakit/domain`):
  *   - `Money` (fixed-scale integer minor units + compile-time currency safety)
  *   - `Decimal` (fixed-scale integer units + compile-time scale safety + half-even rounding)
  *   - `CalendarDay` (timezone-free epoch days)
@@ -17,7 +17,7 @@ export * as Ordinal from './domain/ordinal.js'
 export * as Text from './domain/text.js'
 export type { CalendarDayValue } from './domain/calendarDay.js'
 export type { DecimalValue } from './domain/decimal.js'
-export type { IdOptions, IdValue } from './domain/id.js'
+export type { IdOptions, IdValue, KeyId } from './domain/id.js'
 export type { MoneyValue } from './domain/money.js'
 export type { OrderedEnum as OrderedEnumDef } from './domain/orderedEnum.js'
 export type { OrdinalValue } from './domain/ordinal.js'

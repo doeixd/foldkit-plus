@@ -5,13 +5,13 @@
  */
 import { Match, Option } from 'effect'
 import { hasNext, hasPrevious, isGapped } from '../connection.js'
-import type { ModelOfDomain, QueryProjection, Registered, RemoteDomain } from '../index.js'
+import type { ModelOfDomain, QueryProjection, Registered, ClientDomain } from '../index.js'
 import type { QueryDescriptor } from '../query.js'
 import type { QueryNames } from '../registered.js'
 import type { EntityKey } from '../store.js'
 import { aggregateKeeper, type AggregateValue, type ListAggregate } from './aggregate.js'
 import { join, joinKeeper, type JoinDefinition, type JoinedRows } from './join.js'
-import { reduce, reduceKeeper, type ReduceDefinition } from './reduce.js'
+import { reduce, reduceKeeper, type ReduceDefinition, type ReduceOptions } from './reduce.js'
 import {
   follow,
   readingOf,
@@ -22,9 +22,9 @@ import {
 } from './deltas.js'
 
 export { join, reduce }
-export type { JoinDefinition, JoinedRows, ReduceDefinition }
+export type { JoinDefinition, JoinedRows, ReduceDefinition, ReduceOptions }
 
-type AnyDomain = RemoteDomain<any, any, any, any, any>
+type AnyDomain = ClientDomain<any, any, any, any, any>
 
 /** The counted rows in the loaded connection's order. */
 export interface ListDefinition {
@@ -39,7 +39,7 @@ export interface ListDefinition {
  */
 export const list: ListDefinition = { _tag: 'List' }
 
-/** What a maintained value keeps: a `metakit/aggregates` value, `reduce`, `join`, or `list`. */
+/** What a maintained value keeps: a `@doeixd/metakit/aggregates` value, `reduce`, `join`, or `list`. */
 export type Definition<Row> =
   | ListAggregate<Row>
   | ListDefinition
@@ -153,15 +153,21 @@ interface State<Row> {
   result: MaintainedValue<unknown> | undefined
 }
 
-/** Kept values per definition, domain and read; a few reads each, the latest kept. */
+/** Kept values per definition, domain, Selection Schema and read; a few reads each, the latest kept. */
 const READS_KEPT = 16
-const states = new WeakMap<object, WeakMap<object, Map<string, State<unknown>>>>()
+const states = new WeakMap<object, WeakMap<object, WeakMap<object, Map<string, State<unknown>>>>>()
 
-const keptFor = <Row>(definition: Definition<Row>, domain: object): Map<string, State<Row>> => {
+const keptFor = <Row>(
+  definition: Definition<Row>,
+  domain: object,
+  schema: object,
+): Map<string, State<Row>> => {
   let byDomain = states.get(definition)
   if (byDomain === undefined) states.set(definition, (byDomain = new WeakMap()))
-  let reads = byDomain.get(domain)
-  if (reads === undefined) byDomain.set(domain, (reads = new Map()))
+  let bySchema = byDomain.get(domain)
+  if (bySchema === undefined) byDomain.set(domain, (bySchema = new WeakMap()))
+  let reads = bySchema.get(schema)
+  if (reads === undefined) bySchema.set(schema, (reads = new Map()))
   // A state is the value it keeps for this definition's rows; `unknown` is how
   // the map holds states of every row type.
   return reads as Map<string, State<Row>>
@@ -223,7 +229,7 @@ export function value<Row>(
   where?: MaintainedWhere<QueryDescriptor<any, any, any>>,
 ): MaintainedValue<never> {
   const reading = readingOf(domain, model, over, where)
-  const kept = keptFor(definition, domain)
+  const kept = keptFor(definition, domain, over.selection.schema)
   // Taken out while it moves: when a read throws, a keeper stepped part of
   // the way agrees with no list, and the next call starts again.
   const known = kept.get(reading.key)

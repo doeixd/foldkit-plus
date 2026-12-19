@@ -2,7 +2,7 @@
  * Marks (an invariant's or a refusal's failure on a key), broken in turn:
  * `pnpm mutate packages/form/test/marks.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/form.ts'
 const tests = [
   'packages/form/test/invariant.test.ts',
   'packages/form/test/refused.test.ts',
@@ -18,12 +18,12 @@ export default [
   edit(
     'an edit keeps the marks',
     `const edited = (model: Model): Model => ({
-      ...model,
-      errors: [],
-      marks: {},`,
+    ...model,
+    errors: [],
+    marks: {},`,
     `const edited = (model: Model): Model => ({
-      ...model,
-      errors: [],`,
+    ...model,
+    errors: [],`,
   ),
   edit(
     'a refusal lands on whatever the key holds',

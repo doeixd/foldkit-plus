@@ -4,9 +4,9 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
-import { Expr, Num, Transition } from 'metakit'
-import { Money } from 'metakit/domain'
-import * as Machine from 'metakit/machine'
+import { Expr, Num, Transition } from '@doeixd/metakit'
+import { Money } from '@doeixd/metakit/domain'
+import * as Machine from '@doeixd/metakit/machine'
 import { describe, expect, it } from 'vitest'
 import { Agent } from '../src/index.js'
 import { machineTools } from '../src/metakit.js'
@@ -16,6 +16,7 @@ import {
   type Caller,
   Message,
   type Model,
+  Usd,
   auditWindow,
   update,
 } from './bankApp.js'
@@ -41,7 +42,7 @@ const definition = BankAgent.make({
   }),
 })
 
-const usd = (cents: number) => Money.minor('USD', cents)
+const usd = (cents: number) => Money.minor(Usd, cents)
 
 const bank = (account: Account, caller: Caller = { canPay: true }) => {
   let model: Model = { account }

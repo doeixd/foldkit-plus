@@ -4,10 +4,9 @@
  *   `pnpm mutate packages/metakit/test/metakit.mutations.ts`
  */
 const partial = '../src/ops/partial.ts'
-const transition = '../src/transition.ts'
+const transition = '../src/transitionMake.ts'
 const zone = '../src/abstract/zone.ts'
 const sql = '../src/sqlLowering.ts'
-const proveLower = '../src/prove/lower.ts'
 const proveMachine = '../src/prove/machine.ts'
 const proveShape = '../src/prove/shape.ts'
 const proveSolve = '../src/prove/solve.ts'
@@ -38,14 +37,14 @@ const unordered = (name: string, file: string, find: string, replace: string) =>
 export default [
   policy(
     'the Zone proves an implication over a number that may be NaN',
-    '../src/policy.ts',
-    'return ordered(verdict, slicesOf(policy), [fromRule.node, toRule.node])',
+    '../src/policyChecks.ts',
+    'return ordered(verdict, slices, [fromRule.node, toRule.node])',
     'return verdict',
   ),
   policy(
     'the Zone calls dead a rule that NaN passes',
-    '../src/policy.ts',
-    'ordered(Verdict.False<never>(), slicesOf(policy), [target.node])',
+    '../src/policyChecks.ts',
+    'ordered(Verdict.False<never>(), slices, [target.node])',
     'Verdict.False<never>()',
   ),
   policy(
@@ -91,20 +90,20 @@ export default [
   policy(
     'a null that a rule compares is ordered',
     '../src/abstract/unordered.ts',
-    ': compared && nullableNumber(current)',
-    ': false',
+    '  return compared && nullable',
+    '  return false',
   ),
   policy(
     'a null that no rule compares stops a proof',
     '../src/abstract/unordered.ts',
-    ': compared && nullableNumber(current)',
-    ': nullableNumber(current)',
+    '  return compared && nullable',
+    '  return nullable',
   ),
   policy(
     'a number whose key may be absent is ordered',
     '../src/abstract/unordered.ts',
-    '? absent || Schema.is(Schema.make(current))(NaN)',
-    '? Schema.is(Schema.make(current))(NaN)',
+    '  if (absent || Schema.is(Schema.make(numberMember))(NaN)) return true',
+    '  if (Schema.is(Schema.make(numberMember))(NaN)) return true',
   ),
   policy(
     'a path of no known sort is an integer to the solver',
@@ -116,7 +115,7 @@ export default [
     name: 'mixed literal sorts silently alias text with numbers',
     edits: [
       {
-        file: proveLower,
+        file: '../src/prove/lowerNode.ts',
         find: "if (info.sort === 'other' && info.literals.length > 0) {",
         replace: 'if (false) {',
       },
@@ -127,7 +126,7 @@ export default [
     name: 'a policy implication is refuted without showing the update is reachable',
     edits: [
       {
-        file: '../src/policy.ts',
+        file: '../src/policyChecks.ts',
         find: 'if (Verdict.isFalse(verdict))',
         replace: 'if (false)',
       },
@@ -138,8 +137,8 @@ export default [
     name: 'a satisfiable policy model skips concrete validation',
     edits: [
       {
-        file: proveSolve,
-        find: 'valid(slices, env) && given.every(rule => holdsOf(rule, env)) && reproduces(env)',
+        file: '../src/prove/refute.ts',
+        find: 'valid(slices, env) &&\n            given.every(rule => holdsOf(rule, env)) &&\n            reproduces(env) &&\n            assumedNodes.every(rule => holdsOf(rule, env))',
         replace: 'true',
       },
     ],
@@ -160,9 +159,9 @@ export default [
     name: 'Transition.step skips when guard',
     edits: [
       {
-        file: transition,
-        find: 'if (evalNode(transition.when.node, env, options?.foreign) !== true) {',
-        replace: 'if (false && evalNode(transition.when.node, env, options?.foreign) !== true) {',
+        file: '../src/transitionStep.ts',
+        find: '  if (answer === true) return undefined',
+        replace: '  return undefined',
       },
     ],
     tests: coreTests,
@@ -193,9 +192,9 @@ export default [
     name: 'SQL is uses plain = instead of NULL-safe IS NOT DISTINCT FROM',
     edits: [
       {
-        file: sql,
-        find: "'eq.is': textEqual(byDialect('IS NOT DISTINCT FROM', 'IS')),",
-        replace: "'eq.is': textEqual(() => '='),",
+        file: '../src/sqlOperators.ts',
+        find: "textEqual(byDialect('IS NOT DISTINCT FROM', 'IS'))(checked, proof, inner),",
+        replace: "textEqual(() => '=')(checked, proof, inner),",
       },
     ],
     tests: sqlTests,
@@ -205,7 +204,7 @@ export default [
     edits: [
       {
         file: sql,
-        find: 'Opaque: ({ name }) => unsupported(`cannot lower opaque term "${name}" to SQL`),',
+        find: 'Opaque: ({ name }) => unsupported(`cannot lower opaque term "${name}" to SQL`, current),',
         replace: 'Opaque: () => unsupported("wrong"),',
       },
     ],
@@ -245,12 +244,13 @@ export default [
     tests: proveTests,
   },
   {
-    name: 'Graph.analyze drops reverse Path.isPrefix overlap (child write -> parent read)',
+    name: 'Graph.analyze drops reverse path overlap (child write -> parent read)',
     edits: [
       {
         file: graph,
-        find: 'Path.isPrefix(a, b) || Path.isPrefix(b, a)',
-        replace: 'Path.isPrefix(b, a)',
+        find: "import { meets as pathsOverlap } from '../pathSegments.js'",
+        replace:
+          "import { isPrefix } from '../pathSegments.js'\nconst pathsOverlap = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) => isPrefix(b, a)",
       },
     ],
     tests: graphTests,

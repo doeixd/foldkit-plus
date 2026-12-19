@@ -1,14 +1,243 @@
 /**
- * Dependent-query readiness (`metakit/graph/readiness`).
+ * Dependent-query readiness (`@doeixd/metakit/graph/readiness`).
  *
- * Kept in its own module so browser pages using `metakit/graph/match` never
+ * Kept in its own module so browser pages using `@doeixd/metakit/graph/match` never
  * load `sqlLowering` or `ops/residualize`.
  */
-import { Option, Result } from 'effect'
+import { Option, Redacted, Result, type SchemaAST } from 'effect'
+import { ARRAY_INDEX, residualizeNode } from '../build.js'
 import * as Expr from '../expr.js'
+import * as Node from '../node.js'
+import type { LowerUnsupportedError } from '../passes/error.js'
 import * as Path from '../path.js'
-import { lowerNode } from '../sqlLowering.js'
+import { defaultRowPrefix, literal, lowerPredicate, type Sql } from '../sqlLowering.js'
+import { matchSqlPiece, unsupportedError } from '../sqlPieces.js'
+import { columnNames, PARAMETER_LIMIT } from '../sqlRender.js'
+import { atPiece } from '../sqlSource.js'
+import { defaultColumn } from '../sqlText.js'
 import { minimizePaths } from './match.js'
+
+const pathKey = (segments: ReadonlyArray<string>): string => JSON.stringify(segments)
+
+const containsSymbol = (value: unknown, seen = new Set<unknown>()): boolean => {
+  if (typeof value === 'symbol') return true
+  if (typeof value !== 'object' || value === null || seen.has(value)) return false
+  seen.add(value)
+  const unwrapped = Path.readable(value)
+  if (!Object.is(unwrapped, value)) return containsSymbol(unwrapped, seen)
+  if (Redacted.isRedacted(value)) return containsSymbol(Redacted.value(value), seen)
+  if (Path.isHeldList(value)) return value.toArray().some(each => containsSymbol(each, seen))
+  if (value instanceof Set) {
+    for (const each of value) if (containsSymbol(each, seen)) return true
+    return false
+  }
+  if (value instanceof Map) {
+    for (const [k, v] of value) {
+      if (containsSymbol(k, seen) || containsSymbol(v, seen)) return true
+    }
+    return false
+  }
+  return Object.values(value).some(each => containsSymbol(each, seen))
+}
+
+const collectPathAsts = (root: Node.Node): ReadonlyMap<string, SchemaAST.AST> => {
+  const asts = new Map<string, SchemaAST.AST>()
+  const binderPrefixes = new Map<Node.Binder, ReadonlyArray<string>>()
+  const visit = (node: Node.Node): void => {
+    Node.$match(node, {
+      Lit: () => {},
+      Opaque: () => {},
+      Path: path => {
+        if (Option.isNone(path.ast)) return
+        if (path.bound === undefined) {
+          const key = pathKey(path.segments)
+          if (!asts.has(key)) asts.set(key, path.ast.value)
+          return
+        }
+        const prefix = binderPrefixes.get(path.bound)
+        if (prefix !== undefined) {
+          const key = pathKey([...prefix, ...path.segments])
+          if (!asts.has(key)) asts.set(key, path.ast.value)
+        }
+      },
+      Call: ({ args }) => {
+        for (const arg of args) visit(arg)
+      },
+      If: ({ cond, then, otherwise }) => {
+        visit(cond)
+        visit(then)
+        visit(otherwise)
+      },
+      Match: ({ on, cases, otherwise }) => {
+        visit(on)
+        for (const [, arm] of cases) visit(arm)
+        if (Option.isSome(otherwise)) visit(otherwise.value)
+      },
+      Rows: rows => {
+        const source = Node.rowsSource(rows.over)
+        visit(source)
+        if (Node.RowsOver.$is('List')(rows.over) && Node.$is('Path')(source)) {
+          if (source.bound === undefined) {
+            binderPrefixes.set(rows.binder, [...source.segments, '*'])
+          } else {
+            const outer = binderPrefixes.get(source.bound)
+            if (outer !== undefined) {
+              binderPrefixes.set(rows.binder, [...outer, ...source.segments, '*'])
+            }
+          }
+        }
+        for (const part of Node.rowsBody(rows)) visit(part)
+      },
+    })
+  }
+  visit(root)
+  return asts
+}
+
+const isBoundInPartial = (
+  partial: unknown,
+  segments: ReadonlyArray<string>,
+  ast: Option.Option<SchemaAST.AST>,
+): boolean => {
+  const star = segments.indexOf('*')
+  if (star === -1) {
+    return Node.$is('Lit')(residualizeNode(Node.Path({ segments, ast }), partial))
+  }
+  let current: unknown = partial
+  for (let i = 0; i < star; i++) {
+    const segment = segments[i]!
+    current = Path.readable(current)
+    if (current === null) return true
+    if (Path.isHeldList(current)) {
+      if (!current.whole) return false
+      if (!ARRAY_INDEX.test(segment)) return true
+      const row = current.at(+segment)
+      if (Option.isNone(row)) return true
+      current = row.value
+      continue
+    }
+    if (current === undefined || typeof current !== 'object' || !Object.hasOwn(current, segment)) {
+      return false
+    }
+    const next = (current as Record<string, unknown>)[segment]
+    if (next === undefined) return false
+    current = next
+  }
+  current = Path.readable(current)
+  if (current === null) return true
+  const rest = segments.slice(star + 1)
+  if (Path.isHeldList(current)) {
+    if (!current.whole) return false
+    const rows = current.toArray()
+    for (let i = 0; i < rows.length; i++) {
+      if (!Object.hasOwn(rows, i) || !isBoundInPartial(rows[i], rest, ast)) return false
+    }
+    return true
+  }
+  if (Array.isArray(current)) {
+    for (let i = 0; i < current.length; i++) {
+      if (!Object.hasOwn(current, i) || !isBoundInPartial(current[i], rest, ast)) return false
+    }
+    return true
+  }
+  return false
+}
+
+const isLiteralPrefix = (prefix: ReadonlyArray<string>, target: ReadonlyArray<string>): boolean => {
+  if (prefix.length > target.length) return false
+  for (let i = 0; i < prefix.length; i++) {
+    if (prefix[i] !== target[i]) return false
+  }
+  return true
+}
+
+const checkStructural = (sql: Sql): Result.Result<void, LowerUnsupportedError> => {
+  let paramCount = 0
+  const column = columnNames(defaultColumn)
+  const relatedColumnNames = new Map<string, ReturnType<typeof columnNames>>()
+  const walk = (
+    pieces: Sql,
+    relatedStack: ReadonlyArray<ReturnType<typeof columnNames>> = [],
+  ): Result.Result<void, LowerUnsupportedError> => {
+    for (const piece of pieces) {
+      const step: Result.Result<unknown, LowerUnsupportedError> = matchSqlPiece(piece, {
+        Text: () => Result.succeed(undefined),
+        Column: ({ segments }) => column(segments),
+        Value: () => {
+          paramCount++
+          return paramCount > PARAMETER_LIMIT.postgres
+            ? Result.fail(
+                unsupportedError(
+                  `postgres binds at most ${PARAMETER_LIMIT.postgres} parameters in one statement, and this one binds more`,
+                ),
+              )
+            : Result.succeed(undefined)
+        },
+        Foreign: ({ args }) => {
+          for (const arg of args) {
+            const checked = walk(arg, relatedStack)
+            if (Result.isFailure(checked)) return checked
+          }
+          return Result.succeed(undefined)
+        },
+        Each: ({ segments, depth }) => {
+          const entry = relatedStack[relatedStack.length - 1 - depth]
+          return entry === undefined
+            ? Result.fail(unsupportedError('a related row is read outside its rows'))
+            : entry(segments)
+        },
+        Rows: ({ fold, of, ofDepth, relation, value, where, op }) => {
+          if (of.length > 0) {
+            return Result.fail(
+              unsupportedError(`rows related to a row reached through "${of.join('.')}"`),
+            )
+          }
+          if (ofDepth !== 'root' && relatedStack[relatedStack.length - 1 - ofDepth] === undefined) {
+            return Result.fail(unsupportedError('a related row is read outside its rows'))
+          }
+          let relColumn = relatedColumnNames.get(relation)
+          if (relColumn === undefined) {
+            relColumn = columnNames(defaultColumn)
+            relatedColumnNames.set(relation, relColumn)
+          }
+          const nextStack = [...relatedStack, relColumn]
+          if (fold === 'reduce') {
+            if (op === undefined) {
+              return Result.fail(
+                unsupportedError('rows.reduce over related rows has no aggregate lowering'),
+              )
+            }
+            if (Option.isNone(value)) {
+              return Result.fail(
+                unsupportedError('rows.reduce over related rows has no value to fold'),
+              )
+            }
+            const identity = op.claims?.identity
+            if (identity === undefined) {
+              return Result.fail(unsupportedError('rows.reduce over related rows has no identity'))
+            }
+            const idChecked = Result.flatMap(literal(identity.value), idPieces =>
+              walk(idPieces, nextStack),
+            )
+            if (Result.isFailure(idChecked)) return idChecked
+          }
+          if (Option.isSome(value)) {
+            const checked = walk(value.value, nextStack)
+            if (Result.isFailure(checked)) return checked
+          }
+          if (Option.isSome(where)) {
+            const checked = walk(where.value, nextStack)
+            if (Result.isFailure(checked)) return checked
+          }
+          return Result.succeed(undefined)
+        },
+      })
+      if (Result.isFailure(step)) return Result.fail(atPiece(step.failure, piece))
+    }
+    return Result.succeed(undefined)
+  }
+  return walk(sql)
+}
 
 export type QueryReadiness<Env, A> =
   | {
@@ -20,7 +249,7 @@ export type QueryReadiness<Env, A> =
       /** The parameter paths still unbound; none when an opaque term declares no reads. */
       readonly missing: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
       /** Why preparation failed after every parameter was bound. */
-      readonly unsupported: Option.Option<string>
+      readonly unsupported: Option.Option<LowerUnsupportedError>
       readonly residual: Expr.Expr<Env, A>
     }
 
@@ -31,35 +260,61 @@ export type QueryReadiness<Env, A> =
  */
 export const queryReadiness = <Env, A>(
   expr: Expr.Expr<Env, A>,
-  partialEnv: Expr.PartialEnv<NoInfer<Env>>,
+  partialEnv: NoInfer<Expr.PartialEnv<Env>>,
   options?: {
-    readonly rowPrefix?: ReadonlyArray<string>
+    readonly rowPrefix?: Path.AnyPath
     /** The selected backend's preparation, called after all parameters are bound. */
     readonly prepare?: (
       residual: Expr.Expr<Env, A>,
-    ) => Result.Result<unknown, { readonly reason: string }>
+    ) => Result.Result<unknown, LowerUnsupportedError>
   },
 ): QueryReadiness<Env, A> => {
-  const rowPrefix = options?.rowPrefix ?? ['row']
+  const rowPrefix = options?.rowPrefix ?? defaultRowPrefix
+  if (typeof partialEnv === 'object' && partialEnv !== null) {
+    const symbolEntry = Object.entries(partialEnv).find(([, value]) => containsSymbol(value))
+    if (symbolEntry !== undefined) {
+      return {
+        ready: false,
+        missing: Option.some([]),
+        unsupported: Option.some(
+          unsupportedError(
+            `the parameter "${symbolEntry[0]}" holds a symbol, which is not a value a column holds`,
+            expr.node,
+          ),
+        ),
+        residual: expr,
+      }
+    }
+  }
   const residual = Expr.residualize(expr, partialEnv)
   const reads = Expr.reads(residual)
   if (Option.isNone(reads)) {
     return { ready: false, missing: Option.none(), unsupported: Option.none(), residual }
   }
-  const missing = minimizePaths(reads.value.filter(segs => !Path.isPrefix(rowPrefix, segs)))
+  const pathAsts = collectPathAsts(expr.node)
+  const missing = minimizePaths(
+    reads.value.filter(
+      segs =>
+        !isLiteralPrefix(rowPrefix.segments, segs) &&
+        !isBoundInPartial(partialEnv, segs, Option.fromUndefinedOr(pathAsts.get(pathKey(segs)))),
+    ),
+  )
   if (missing.length > 0) {
     return { ready: false, missing: Option.some(missing), unsupported: Option.none(), residual }
   }
   const prepared =
     options?.prepare === undefined
-      ? lowerNode(residual.node, { dialect: 'postgres', rowPrefix })
+      ? Result.flatMap(
+          lowerPredicate(residual.node, { dialect: 'postgres', rowPrefix }, 'toWhere'),
+          checkStructural,
+        )
       : options.prepare(residual)
   return Result.match(prepared, {
     onSuccess: (): QueryReadiness<Env, A> => ({ ready: true, residual }),
-    onFailure: ({ reason }) => ({
+    onFailure: error => ({
       ready: false,
       missing: Option.some([]),
-      unsupported: Option.some(reason),
+      unsupported: Option.some(error),
       residual,
     }),
   })

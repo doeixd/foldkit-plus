@@ -48,6 +48,8 @@ export const buildTests = [
   'packages/mixins-ui/test/breadcrumbBuild.test.ts',
   'packages/mixins-ui/test/treeShaking.test.ts',
   'scripts/test/{readOnlyPage,publishedBuild}.test.ts',
+  // Builds a page with `@doeixd/metakit/vite`'s plugin, and runs Vite servers.
+  'packages/metakit/test/loadable-vite.test.ts',
   // Prerenders the whole site: 10 of the 12.5 minutes of the shard that held it.
   'examples/site/test/prerender.test.ts',
 ] as const

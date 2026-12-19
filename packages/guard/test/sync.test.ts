@@ -12,6 +12,7 @@ import { DocumentId, localSequence, opId, replicaId, sequence, type Operation } 
 import { describe, expect, it } from 'vitest'
 import type { Attach } from '../src/attach.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 import { GuardSync, type CellChange } from '../src/sync.js'
 
@@ -57,7 +58,7 @@ const Product = ProductFields.pipe(
   }),
 )
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isStaff: principal => Option.exists(principal, user => user.role !== 'guest'),
   isPricer: principal => Option.exists(principal, user => user.role === 'pricer'),
   isGuest: principal => Option.exists(principal, user => user.role === 'guest'),
@@ -272,7 +273,7 @@ describe('GuardSync.admit, before the journal sees an edit', () => {
     }),
     { key: user => user.id, unguarded: 'allow' },
   )
-  const Pricing = P.implement({})
+  const Pricing = GuardPolicy.implement(P, {})
   const admitPriced =
     (members: NonNullable<Attach<User, 'Pricing', typeof ProductFields>['members']>) =>
     (changes: ReadonlyArray<CellChange>) => {

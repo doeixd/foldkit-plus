@@ -14,7 +14,7 @@ import { Optic, Option, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import { Entity as DomainEntity, Expr, Order, Relation } from 'foldkit-entity'
 import { ModelRef, Projection, Surface } from 'foldkit-surface'
-import * as Rows from 'metakit/aggregates'
+import * as Rows from '@doeixd/metakit/aggregates'
 import { describe, expect, it } from 'vitest'
 import { Maintained, type ListAggregate } from '../src/maintained/index.js'
 import { filtered } from '../src/filter.js'
@@ -79,7 +79,7 @@ const show = (value: unknown): string =>
 /** The aggregate worked out from nothing: `filtered`'s rows, folded whole. */
 const recomputed = (model: Model, aggregate: ListAggregate<Row>, unpaid: boolean) => {
   const rows = filtered(Data, model, list, unpaid ? Unpaid : All, {})
-  return { value: aggregate.evaluate(rows.items), complete: rows.complete }
+  return { value: Rows.evaluate(aggregate, rows.items), complete: rows.complete }
 }
 
 const kept = (model: Model, aggregate: ListAggregate<Row>, unpaid: boolean) =>

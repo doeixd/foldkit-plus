@@ -17,7 +17,7 @@
  * checked when a source is registered, and the order terms.
  */
 import { sql, type AnyColumn, type SQL } from 'drizzle-orm'
-import { Match, Option } from 'effect'
+import { Match, Option, Schema } from 'effect'
 import {
   Computation,
   Expr,
@@ -39,8 +39,8 @@ import type {
   Predicate,
   Ordering,
 } from 'foldkit-entity'
-import { Node, Str } from 'metakit'
-import { wrap } from 'metakit/build'
+import { Node, Str } from '@doeixd/metakit'
+import { wrap } from '@doeixd/metakit/build'
 import type { OrderTerm } from './cursor.js'
 import { isKernelOperator } from './kernel.js'
 import { isPostgresColumn } from './dialect.js'
@@ -81,12 +81,13 @@ const predicate = (
   input: Readonly<Record<string, unknown>>,
   query: string,
   entity: AnyEntity | undefined,
+  inline: boolean,
 ): SQL => {
   const reading = readingFor(node)
   const residual = decided(node.node, reading, target, input, query)
   return Node.$is('Lit')(residual)
     ? constant(residual.value, query)
-    : toSql(residual, frameOf(reading, target, entity, query))
+    : toSql(residual, frameOf(reading, target, entity, query, false, `query "${query}"`, inline))
 }
 
 /** Whether `expr` is a call that calls an operator: what `compileCall` selects. */
@@ -101,14 +102,24 @@ const callsAnOperator = (expr: AnyExpr): boolean =>
 const ordersByCall = (expr: AnyExpr): boolean =>
   callsAnOperator(expr) && Node.$is('Call')(expr.node) && expr.node.op.returns !== 'boolean'
 
+/** A binding: the table's columns, and the Schema of each field a computation reads. */
+type ComputedTarget = CompileTarget & { readonly fields: Readonly<Record<string, Schema.Top>> }
+
 /**
  * A computed assignment, as data, as a node: a field its column, a value
  * itself, a call by the operator the binding's tables name (text a collation
  * compares arrives folded, as a call of `lowerAsciiName`).
  */
-const computedNode = (computation: Computation, target: CompileTarget, query: string): Node.Node =>
+const computedNode = (computation: Computation, target: ComputedTarget, query: string): Node.Node =>
   Computation.$match(computation, {
-    Field: ({ key }) => Node.Path({ segments: ['row', key], ast: Option.none() }),
+    // The field's own Schema, so the SQL operand-kind check knows what the column holds.
+    Field: ({ key }) =>
+      Node.Path({
+        segments: ['row', key],
+        ast: Object.hasOwn(target.fields, key)
+          ? Option.some(Schema.toEncoded(target.fields[key]!).ast)
+          : Option.none(),
+      }),
     Value: ({ value }) => Node.Lit({ value }),
     Call: ({ operator, args }) => {
       if (operator === lowerAsciiName) {
@@ -140,7 +151,7 @@ const computedNode = (computation: Computation, target: CompileTarget, query: st
  */
 export const computationSql = (
   computation: Computation,
-  target: CompileTarget,
+  target: ComputedTarget,
   query: string,
 ): SQL => {
   const node = computedNode(computation, target, query)
@@ -345,7 +356,15 @@ export const compilePredicates = (
   input: Readonly<Record<string, unknown>>,
   query: string,
   entity?: AnyEntity,
-): ReadonlyArray<SQL> => predicates.map(node => predicate(node, target, input, query, entity))
+): ReadonlyArray<SQL> =>
+  predicates.map(node => predicate(node, target, input, query, entity, false))
+
+/** `compilePredicates` for a CHECK: its literals are inlined, so they are not cast. */
+export const compileCheckPredicates = (
+  predicates: ReadonlyArray<Predicate>,
+  target: CompileTarget,
+  query: string,
+): ReadonlyArray<SQL> => predicates.map(node => predicate(node, target, {}, query, undefined, true))
 
 /**
  * One call of a primitive operator as SQL, by the binding's table, its

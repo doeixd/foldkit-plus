@@ -1,18 +1,7 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import {
-  Abstract,
-  Arr,
-  Bool,
-  Eq,
-  Expr,
-  Node,
-  Null,
-  Num,
-  Ord,
-  Path,
-  Transition,
-} from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Node, Opt, Num, Ord, Path, Transition } from '../src/index.js'
+import { Abstract } from '../src/abstract.js'
 import { Zone } from '../src/abstract/zone.js'
 import * as Machine from '../src/machine.js'
 import * as Judge from '../src/ops/judge.js'
@@ -36,9 +25,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
     const ns = Path.from(NumState)
     const badBool = Ord.lte(
       Arr.count(
-        Arr.keep(ns.items, each =>
-          Bool.not(each as unknown as Expr.Expr<{ readonly each: number }, boolean>),
-        ),
+        Arr.keep(ns.items, each => Bool.not(each as unknown as Expr.Expr<unknown, boolean>)),
       ),
       Arr.count(ns.items),
     )
@@ -61,27 +48,30 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
     expect(Number.isFinite(z.diffBound(1, 2))).toBe(true)
   })
 
-  it('M1: Temporal.registry.report keeps an obligation open if a later walk is Broken', () => {
-    const reg = Temporal.makeRegistry()
+  it('M1: Temporal.report keeps an obligation open if a later walk is Broken', () => {
     const scope = { owner: 'Test', where: 'test:1' }
-    reg.declare(scope, [Temporal.obligation({ name: 'op', over: ['s'], shows: 'check' })])
-    reg.record(scope, { obligation: 'op', result: Temporal.WalkResult.Held({ seed: 1, runs: 5 }) })
-    reg.record(scope, {
-      obligation: 'op',
-      result: Temporal.WalkResult.Broken({
-        seed: 2,
-        interleaving: ['a'],
-        minimal: ['a'],
-        reason: 'failed',
-      }),
+    const evidence = Temporal.evidence(scope, {
+      owed: [Temporal.obligation({ name: 'op', over: ['s'], shows: 'check' })],
+      discharges: [
+        { obligation: 'op', result: Temporal.WalkResult.Held({ seed: 1, runs: 5 }) },
+        {
+          obligation: 'op',
+          result: Temporal.WalkResult.Broken({
+            seed: 2,
+            interleaving: ['a'],
+            minimal: ['a'],
+            reason: 'failed',
+          }),
+        },
+      ],
     })
-    const report = reg.report()
+    const report = Temporal.report(evidence)
     expect(report.ok).toBe(false)
     expect(report.discharged).toHaveLength(0)
     expect(report.open).toHaveLength(1)
   })
 
-  it('M2: walk and walkPair reject runs <= 0, and registry.decide does not overwrite a refuted decision', () => {
+  it('M2: walk and walkPair reject runs <= 0, and a refuted decision cannot be decided again', () => {
     expect(() =>
       Temporal.walk(
         {
@@ -103,28 +93,43 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
       state: State,
       transitions: { Inc },
     })
-    expect(() => Pairs.walkPair(M, ['Inc', 'Inc'], { runs: 0 })).toThrow(/positive integer/)
+    expect(() => Pairs.walkPair(M, [M.transitions.Inc, M.transitions.Inc], { runs: 0 })).toThrow(
+      /positive integer/,
+    )
 
-    const reg = Temporal.makeRegistry()
     const scope = { owner: 'M', where: 'test:2' }
-    reg.decide(scope, {
-      name: 'a / b',
-      reason: 'claimed',
-      checked: Temporal.WalkResult.Broken({
-        seed: 1,
-        interleaving: ['a', 'b'],
-        minimal: ['a', 'b'],
-        reason: 'differed',
-      }),
+    const refuted = Temporal.evidence(scope, {
+      owed: [],
+      decided: [
+        {
+          name: 'a / b',
+          reason: 'claimed',
+          checked: Temporal.WalkResult.Broken({
+            seed: 1,
+            interleaving: ['a', 'b'],
+            minimal: ['a', 'b'],
+            reason: 'differed',
+          }),
+        },
+      ],
     })
-    reg.decide(scope, {
-      name: 'a / b',
-      reason: 'claimed',
-      checked: Temporal.WalkResult.Held({ seed: 2, runs: 10 }),
-    })
-    const report = reg.report()
+    const heldAgain = Temporal.evidence(
+      { owner: 'M', where: 'test:3' },
+      {
+        owed: [],
+        decided: [
+          {
+            name: 'a / b',
+            reason: 'claimed',
+            checked: Temporal.WalkResult.Held({ seed: 2, runs: 10 }),
+          },
+        ],
+      },
+    )
+    const report = Temporal.report(refuted)
     expect(report.ok).toBe(false)
     expect(report.refuted).toHaveLength(1)
+    expect(() => Temporal.report(refuted, heldAgain)).toThrow('M declares "a / b"')
   })
 
   it('L1: eq.in / eq.among with a non-array second arg is not marked cannotRefuse', () => {
@@ -142,11 +147,11 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
   })
 
   it('L2: Judge normalizes undefined on Lit and Opaque to null', () => {
-    const litIsNull = Node.Call({ op: Null.isNullOp, args: [Node.Lit({ value: undefined })] })
+    const litIsNull = Node.Call({ op: Opt.isNullOp, args: [Node.Lit({ value: undefined })] })
     expect(Judge.judgeNode(litIsNull, {}, {})._tag).toBe('True')
 
     const opaqueIsNull = Node.Call({
-      op: Null.isNullOp,
+      op: Opt.isNullOp,
       args: [Node.Opaque({ name: 'undef', reads: Option.some([]), run: () => undefined })],
     })
     expect(Judge.judgeNode(opaqueIsNull, {}, {})._tag).toBe('True')
@@ -164,7 +169,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.exclude(state.tags, 'c')],
     })
-    expect(Transition.commutes(AddB, DropC)._tag).toBe('True')
+    expect(Pairs.commutes(AddB, DropC)._tag).toBe('True')
     const start = { tags: ['c', 'a'] }
     const ab = Result.getOrThrow(
       Transition.run(DropC, Result.getOrThrow(Transition.run(AddB, start, {})), {}),
@@ -176,7 +181,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
     expect(ba).toEqual({ tags: ['a', 'b'] })
   })
 
-  it('L4: Transition.commutes does not treat +0 and -0 as the same literal', () => {
+  it('L4: Pairs.commutes does not treat +0 and -0 as the same literal', () => {
     const State = Schema.Struct({ n: Schema.Number })
     const Pos = Transition.make({
       state: State,
@@ -188,10 +193,10 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.n, -0)],
     })
-    expect(Transition.commutes(Pos, Neg)._tag).not.toBe('True')
+    expect(Pairs.commutes(Pos, Neg)._tag).not.toBe('True')
   })
 
-  it('H2 (deep review 2): Transition.idempotent rejects patchWhere writing a field read by a fallible test', () => {
+  it('H2 (deep review 2): Pairs.idempotent rejects patchWhere writing a field read by a fallible test', () => {
     const State = Schema.Struct({
       list: Schema.Array(Schema.Struct({ id: Schema.String, n: Schema.Int })),
     })
@@ -206,7 +211,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
         ),
       ],
     })
-    expect(Transition.idempotent(Risky)._tag).not.toBe('True')
+    expect(Pairs.idempotent(Risky)._tag).not.toBe('True')
     const r1 = Transition.run(Risky, { list: [{ id: '1', n: 5 }] }, {})
     expect(Result.isSuccess(r1)).toBe(true)
     if (Result.isSuccess(r1)) {
@@ -223,7 +228,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
       input: Schema.Struct({ id: Schema.String }),
       apply: ({ state, input }) => [Transition.insert(state.list, { id: input.id, title: 'x' })],
     })
-    expect(Transition.idempotent(Add)._tag).toBe('True')
+    expect(Pairs.idempotent(Add)._tag).toBe('True')
     // Both run 1 (empty list) and run 2 must agree on NUL keys (both refused).
     expect(Result.isFailure(Transition.run(Add, { list: [] }, { id: '\0' }))).toBe(true)
   })
@@ -243,7 +248,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
     await expect(
       Temporal.walkAsync({
         initial: async () => 0,
-        steps: [{ name: 'a', after: ['missing' as 'a'], run: async () => {} }],
+        steps: [{ name: 'a', after: [{ name: 'a', run: async () => {} }], run: async () => {} }],
         holds: async () => Option.none(),
       }),
     ).rejects.toThrow(/which is no step/)

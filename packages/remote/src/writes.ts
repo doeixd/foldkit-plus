@@ -36,6 +36,7 @@ import type { RemoteError } from './remoteData.js'
 import type { RelationRequirement } from './requirement.js'
 import { parsedQueryRequest } from './queryRequest.js'
 import { installReadAfter } from './readAfter.js'
+import { assertStorable } from './redacted.js'
 import { isPatch, patchedFields, shownOf } from './shown.js'
 import { entityKey } from './store.js'
 import { tableOf } from './table.js'
@@ -200,6 +201,8 @@ const writes: WriteCapability = {
       )
       const remote = context.bound.store.get(model)
       const durable = options.durable === true
+      if (durable)
+        assertStorable(`the durable write of mutation "${mutation.name}"`, mutation.Input)
       if (durable && options.timeout !== undefined)
         throw new Error(
           `[foldkit-remote] Data.mutate(${mutation.name}, { durable: true, timeout }): the outbox sends a durable write under the client's timeout; pass none`,

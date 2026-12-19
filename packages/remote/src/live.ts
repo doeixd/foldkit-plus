@@ -13,7 +13,7 @@ import { Capability, type Capabilities } from './capability.js'
 import type { RemoteClient } from './client.js'
 import type {
   ActiveEntry,
-  BoundRemote,
+  RemoteBinding,
   EntitySelection,
   LiveDependencies,
   LiveOptions,
@@ -23,7 +23,7 @@ import type {
   QueryOptions,
   QueryProjection,
   Registered,
-  RemoteDomain,
+  ClientDomain,
 } from './index.js'
 import { Remote } from './index.js'
 import { innerOf } from './inner.js'
@@ -37,11 +37,11 @@ import { RemoteRequirements, requirementsOf } from './requirement.js'
 
 export { httpWithLive, liveFetch, type LiveFetchOptions } from './sse.js'
 
-type AnyDomain = RemoteDomain<any, any, any, any, any>
+type AnyDomain = ClientDomain<any, any, any, any, any>
 
 /** The query names a domain registers. */
 type QueryNames<Domain> =
-  Domain extends RemoteDomain<any, any, any, infer Queries, any>
+  Domain extends ClientDomain<any, any, any, infer Queries, any>
     ? Queries[number] extends QueryDescriptor<infer Name, any, any>
       ? Name
       : never
@@ -60,7 +60,7 @@ export const live = <
   Name extends string,
   Id extends string = string,
 >(
-  domain: BoundRemote<AppModel, Store, Names>,
+  domain: RemoteBinding<AppModel, Store, Names>,
   selection: EntitySelection<Value, Name, Id> & Registered<Name, Names, 'Entity'>,
   // The id type of the Entity selected: another Entity's branded id does not fit.
   id: NoInfer<Id>,
@@ -140,7 +140,7 @@ export type LiveStatus =
  * own, with backoff.
  */
 export const liveStatus = <AppModel>(
-  domain: RemoteDomain<AppModel, any, any, any, any>,
+  domain: ClientDomain<AppModel, any, any, any, any>,
   model: AppModel,
   active: ActiveEntry<AppModel>,
 ): LiveStatus => {
@@ -180,7 +180,7 @@ export const observeLive = <
   Params,
   Message = RemoteMessage,
 >(
-  bound: BoundRemote<AppModel, Store, Names>,
+  bound: RemoteBinding<AppModel, Store, Names>,
   surface: Surface<AppModel, Model, SurfaceMessage, Params>,
   params: Params,
   toMessage: (message: RemoteMessage) => Message = identityMessage as never,

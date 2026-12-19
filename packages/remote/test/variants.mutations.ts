@@ -8,8 +8,8 @@ export default [
     edits: [
       {
         file: '../src/selection.ts',
-        find: '      schema: Domain.Entity.selectionSchema(\n',
-        replace: '      schema: ((_: unknown, __: unknown) => remote.schema)(\n',
+        find: '    schema: Domain.Entity.selectionSchema(\n',
+        replace: '    schema: ((_: unknown, __: unknown) => remote.schema)(\n',
       },
     ],
     tests: ['packages/remote/test/variants.test.ts'],

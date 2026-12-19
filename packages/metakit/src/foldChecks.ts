@@ -9,9 +9,9 @@ import * as Node from './node.js'
 import { andOp, orOp } from './ops/bool.js'
 import { evalNode } from './ops/eval.js'
 import { addOp, subOp } from './ops/num.js'
-import { loadRows } from './ops/rowsLoad.js'
-import { opProperties, type Domain, type FoldProperties } from './properties.js'
-import { sameAnswer, type PropertyFailure, type PropertyReport } from './propertyChecks.js'
+import type { Domain, FoldProperties } from './properties.js'
+import { sameAnswer } from './ops/sameAnswer.js'
+import type { PropertyFailure, PropertyReport } from './propertyChecks.js'
 
 /** The descriptors of the operations a fold takes its properties from, and their inverses. */
 const operations: Partial<Record<Node.CoreOpId, Node.Op>> = {
@@ -34,7 +34,12 @@ const values: ReadonlyArray<unknown> = [0, 1, -3, 0.5, MAX, -MAX, null, refused]
 const tests: ReadonlyArray<unknown> = [true, false, null, refused]
 const pool: ReadonlyArray<Element> = values.flatMap(v => tests.map(t => ({ v, t })))
 
-/** mulberry32: the lists are the same on every run. */
+/**
+ * Seeded generator (mulberry32), so the checked lists are the same on every run.
+ * Not Effect's `Random.withSeed`: it works only inside an Effect, and Effect does not
+ * promise its sequence across versions, while this pure check must draw the same sample
+ * outside an Effect and after an upgrade.
+ */
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -57,21 +62,22 @@ const lists: ReadonlyArray<ReadonlyArray<Element>> = (() => {
 const within = (domain: Domain, list: ReadonlyArray<Element>): boolean =>
   domain === 'all' || list.every(({ v }) => typeof v !== 'number' || Number.isSafeInteger(v))
 
-const each = (field: keyof Element): Node.Node =>
-  Node.Path({ segments: [Node.EACH, field], ast: Option.none() })
+const each = (binder: Node.Binder, field: keyof Element): Node.Node =>
+  Node.Path({ segments: [field], ast: Option.none(), bound: binder })
 
 /** The fold asked of a list: a test for `any`, `every` and `count`, a value for the numeric folds. */
-const asked = (fold: Node.RowsFold): Node.Rows => {
-  loadRows()
+const asked = (fold: Node.Fold): Node.Rows => {
+  const binder = Node.binder()
   return Node.Rows({
     fold,
     over: Node.RowsOver.List({ list: Node.Path({ segments: ['list'], ast: Option.none() }) }),
     where:
-      fold === 'any' || fold === 'every' || fold === 'count'
-        ? Option.some(each('t'))
+      fold.id === 'any' || fold.id === 'every' || fold.id === 'count'
+        ? Option.some(each(binder, 't'))
         : Option.none(),
-    value: Option.some(each('v')),
+    value: Option.some(each(binder, 'v')),
     set: [],
+    binder,
   })
 }
 
@@ -92,11 +98,11 @@ const order = (a: unknown, b: unknown): Option.Option<number> => {
 
 /**
  * Check each property `properties` declares of `fold` against the evaluator.
- * `foldProperties[fold]` is the table's declaration; a test passes another
+ * `foldProperties[fold.id]` is the table's declaration; a test passes another
  * to show that a false one is caught.
  */
 export const checkFoldProperties = (
-  fold: Node.RowsFold,
+  fold: Node.Fold,
   properties: FoldProperties,
 ): PropertyReport => {
   const node = asked(fold)
@@ -117,8 +123,8 @@ export const checkFoldProperties = (
   const combined = Option.flatMap(Option.fromUndefinedOr(coreFrom), id =>
     Option.fromUndefinedOr(operations[id]),
   )
-  const undone = Option.flatMap(Option.fromUndefinedOr(coreFrom), id =>
-    Option.flatMap(Option.fromUndefinedOr(opProperties[id].invertible), ({ inverse }) =>
+  const undone = Option.flatMap(combined, op =>
+    Option.flatMap(Option.fromUndefinedOr(op.properties.invertible), ({ inverse }) =>
       Option.fromUndefinedOr(operations[inverse]),
     ),
   )
@@ -180,5 +186,5 @@ export const checkFoldProperties = (
       }
     }
   }
-  return { op: `rows.${fold}`, ok: failures.length === 0, checked, failures }
+  return { op: `rows.${fold.id}`, ok: failures.length === 0, checked, failures }
 }

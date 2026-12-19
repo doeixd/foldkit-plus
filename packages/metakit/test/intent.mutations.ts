@@ -1,12 +1,12 @@
 export default [
   {
-    name: 'canDispatch ignores the host-supplied facts',
+    name: 'an intent ignores the host-supplied facts',
     edits: [
       {
         file: '../src/can.ts',
-        find: 'onSome: transition => can(transition, partial, options),',
+        find: 'can: partial => can(transition, partial, options),',
         replace:
-          'onSome: transition => can(transition, { state: partial.state, input: partial.input }, options),',
+          'can: partial => can(transition, { state: partial.state, input: partial.input }, options),',
       },
     ],
     tests: ['packages/metakit/test/integrations.test.ts'],

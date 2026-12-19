@@ -501,16 +501,21 @@ export const LiveChange = Schema.Union([
   }),
 ])
 
-export const Read = Rpc.make('FoldkitRemoteRead', {
+// JSON and RPC share the wire Schemas. Without the RPC group these descriptors can be dropped.
+export const Read = /* @__PURE__ */ Rpc.make('FoldkitRemoteRead', {
   payload: ReadBatch,
   success: ReadBatchResult,
-  error: Schema.Union([RemoteReadError, RemoteProtocolError, RemoteUnauthenticated]),
+  error: /* @__PURE__ */ Schema.Union([
+    RemoteReadError,
+    RemoteProtocolError,
+    RemoteUnauthenticated,
+  ]),
 })
 
-export const Mutate = Rpc.make('FoldkitRemoteMutate', {
+export const Mutate = /* @__PURE__ */ Rpc.make('FoldkitRemoteMutate', {
   payload: MutationRequest,
   success: MutationResult,
-  error: Schema.Union([
+  error: /* @__PURE__ */ Schema.Union([
     RemoteMutationError,
     RemoteForbidden,
     RemoteUnauthenticated,
@@ -518,10 +523,10 @@ export const Mutate = Rpc.make('FoldkitRemoteMutate', {
   ]),
 })
 
-export const Live = Rpc.make('FoldkitRemoteLive', {
+export const Live = /* @__PURE__ */ Rpc.make('FoldkitRemoteLive', {
   payload: LiveRequirement,
   success: LiveChange,
-  error: Schema.Union([
+  error: /* @__PURE__ */ Schema.Union([
     RemoteLiveError,
     RemoteLiveRefused,
     RemoteProtocolError,
@@ -535,10 +540,10 @@ export class RemoteQueryError extends Schema.TaggedError<RemoteQueryError>()('Re
   incident,
 }) {}
 
-export const QueryRpc = Rpc.make('FoldkitRemoteQuery', {
+export const QueryRpc = /* @__PURE__ */ Rpc.make('FoldkitRemoteQuery', {
   payload: QueryRequest,
   success: QueryResult,
-  error: Schema.Union([RemoteQueryError, RemoteUnauthenticated]),
+  error: /* @__PURE__ */ Schema.Union([RemoteQueryError, RemoteUnauthenticated]),
 })
 
-export const RemoteRpc = RpcGroup.make(Read, Mutate, QueryRpc, Live)
+export const RemoteRpc = /* @__PURE__ */ RpcGroup.make(Read, Mutate, QueryRpc, Live)

@@ -62,9 +62,9 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: '    if (verdicts.some(Verdict.isFalse)) return Verdict.False()',
+        find: '  if (verdicts.some(Verdict.isFalse)) return Verdict.False()',
         replace:
-          '    if (verdicts.some(each => Verdict.isFalse(each) && Option.isNone(each.witness))) return Verdict.False()',
+          '  if (verdicts.some(each => Verdict.isFalse(each) && Option.isNone(each.witness))) return Verdict.False()',
       },
     ],
     tests: judge,
@@ -85,8 +85,8 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: '    return options.serverOnly === undefined',
-        replace: '    return true',
+        find: '  return options.serverOnly === undefined',
+        replace: '  return true',
       },
     ],
     tests: judge,

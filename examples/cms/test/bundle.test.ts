@@ -66,12 +66,30 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +2,844 on 2026-11-26 (CI read 172,128): metakit's core evaluator and judge grew with Sets,
 // Domain.Id/Ordinal and Pipeable/Inspectable, and foldkit-remote gained IVM fixes and Effect Clock
 // integration. Ceiling: CI's reading plus ~400, rounded up.
-const CEILING = 172_500
+// +664 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
+// 173,210 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
+// +323 bytes over the last ceiling: MetaKit W3 steps since 93aeacf0d (2026-11-29: Expr.lit's PlainLiteral descriptor walk, a Rows node's fold descriptor, the node.ts split, one wellFormed/isPlainObject, frozen arms).
+// 173,922 bytes in CI at 4436e66d4 (+22 over the last ceiling): the same later fixes as the other entity pages (bcac8a9cc: a lifted transition carries the Schema its path is read from; b5a6bff76, 2b4ba4332: rows known in part, refused aggregate sums). Ceiling: CI's reading plus ~200, rounded up.
+// 2026-12-04: 174,200 to 175,400 (175,343 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+// 2026-12-04: 175,400 to 165,500 (165,162 measured at ec32af377, plus 300 for CI's build): W12 item 41's
+// work of the day, not measured step by step: a rewrite policy carries its claim readers (7889b741a), a
+// step reads records instead of Schemas (61da4af6a), namespaces are modules in guard, form, entity and
+// remote, and `Expr.operator` and `Entity.sets` leave the start chunk (28713ceb3, the operation validator).
+// 2026-12-05: 165,500 to 141,700 (141,345 measured, from 163,756, plus 300 for CI's build): W12 item 41
+// (j). The entry reached `Query` for `stableStringify` and `Query.define` installs the body capability,
+// so the entry kept the matcher, the judge and 29 MetaKit modules; the identity facts are
+// `foldkit-remote`'s `queryIdentity` module now, and the entry keeps no MetaKit (`absentPackages`).
+// 2026-12-05: 141,700 to 143,300 (142,922 measured, plus 300 for CI's build): the workspace's Effect
+// moved from 4.1.4 to 4.2.0 with no other change, and `effect` is the package that grew (55.1 kB
+// brotli~ in the report).
+const CEILING = 143_300
 
 clientBudget({
   name: 'cms',
   dir: resolve(import.meta.dirname, '..'),
   ceiling: CEILING,
+  // The start chunk runs no MetaKit: the judge and the matcher belong to the lazy apps that write.
+  absentPackages: ['@doeixd/metakit'],
   childProcess: true,
   // Its lists read nothing live, so none of Remote's live reads may come with Crud.
   absent: ['foldkit-remote/live', 'foldkit-remote/liveReads', 'foldkit-remote/liveEvents'],

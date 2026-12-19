@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: tools,
-        find: '!Verdict.isFalse(\n        canDispatch',
-        replace: 'Verdict.isTrue(\n        canDispatch',
+        find: '!Verdict.isFalse(\n        Transition.can',
+        replace: 'Verdict.isTrue(\n        Transition.can',
       },
     ],
     tests,
@@ -21,8 +21,8 @@ export default [
     edits: [
       {
         file: tools,
-        find: '!Verdict.isFalse(\n        canDispatch',
-        replace: '!Verdict.isUnknown(\n        canDispatch',
+        find: '!Verdict.isFalse(\n        Transition.can',
+        replace: '!Verdict.isUnknown(\n        Transition.can',
       },
     ],
     tests,

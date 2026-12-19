@@ -9,7 +9,7 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
   tests,
 })
 const drizzle = '../../remote-drizzle/src/index.ts'
-const server = '../src/server.ts'
+const server = '../src/serverMembers.ts'
 const condition = '../src/condition.ts'
 
 export default [
@@ -88,8 +88,8 @@ export default [
   edit(
     'one row decides a rule that reads another, as false',
     condition,
-    '          if (reachesOther(row.guard)) return each',
-    '          if (false) return each',
+    '        if (reachesOther(row.guard)) return each',
+    '        if (false) return each',
   ),
   edit(
     'may answers what one row cannot decide, as false',

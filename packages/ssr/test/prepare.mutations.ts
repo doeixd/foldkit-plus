@@ -2,7 +2,7 @@
  * `SSR.entry`'s `prepare` (#393), broken in turn: `pnpm mutate
  * packages/ssr/test/prepare.mutations.ts` checks that a test fails for each.
  */
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const tests = ['packages/ssr/test/prepare.test.ts']
 
 export default [

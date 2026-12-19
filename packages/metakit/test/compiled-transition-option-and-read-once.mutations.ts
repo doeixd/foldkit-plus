@@ -1,0 +1,203 @@
+/**
+ * The compiled reader against the reference where the cross-reader review of
+ * 2026-12-18 found them apart, each fault restored in turn:
+ * `pnpm mutate packages/metakit/test/compiled-transition-option-and-read-once.mutations.ts`.
+ */
+const tests = ['packages/metakit/test/compiled-transition-option-and-read-once.test.ts']
+const ops = '../src/loweredOps.ts'
+const step = '../src/compileStep.ts'
+const copy = '../src/loweredCopy.ts'
+const check = '../src/loweredWrittenCheck.ts'
+const structured = '../src/loweredStructured.ts'
+
+export default [
+  {
+    name: 'a lazy walk reads every element of a list a path ends at, not only what a fold reads',
+    edits: [
+      {
+        file: '../src/copyWalk.ts',
+        find: '      state.reads === undefined\n        ? copy(',
+        replace: '      true\n        ? copy(',
+      },
+    ],
+    tests: [...tests, 'packages/metakit/test/footprint-agreement.test.ts'],
+  },
+  {
+    name: 'a value a path ends at is copied again at every read of it',
+    edits: [
+      {
+        file: '../src/copyWalk.ts',
+        find: '    if (known !== undefined) return known\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an own accessor read in lazy mode runs its getter',
+    edits: [
+      {
+        file: '../src/copyWalk.ts',
+        find: "  return hasOwn(descriptor, 'value') ? { value: descriptor.value } : new Stop<S>([], undefined)",
+        replace:
+          "  return hasOwn(descriptor, 'value') ? { value: descriptor.value } : { value: Reflect.get(owner, key) }",
+      },
+    ],
+    tests,
+  },
+  {
+    name: "evaluation's path reads the caller's value in place",
+    edits: [
+      {
+        file: '../src/ops/eval.ts',
+        find: '        segments,\n        reads,\n      ),',
+        replace: '        segments,\n      ),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "residualize's path reads the caller's value in place",
+    edits: [
+      {
+        file: '../src/ops/residualize.ts',
+        find: 'Option.match(lookupRead(env, path, reads), {',
+        replace: 'Option.match(lookupRead(env, path), {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a compiled expression's path reads the caller's value in place",
+    edits: [
+      {
+        file: '../src/compileNode.ts',
+        find: "const at = scope.reads === undefined ? use(scope.unit, 'at') : J.member(scope.reads, 'at')",
+        replace: "const at = use(scope.unit, 'at')",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a lazy read of an Effect Some refuses another own key beside its value',
+    edits: [
+      {
+        file: '../src/readOnce.ts',
+        find: '  const read = effectOption(value)\n',
+        replace:
+          "  const read = ownKeys(value).length > 1 ? { read: 'accessor' as const } : effectOption(value)\n",
+      },
+    ],
+    tests: [...tests, 'packages/metakit/test/compiled-option-recognition.test.ts'],
+  },
+  {
+    name: 'a lazy read refuses a kind no copy rebuilds (a keyed list, a class instance) instead of reading it in place',
+    edits: [
+      {
+        file: '../src/readOnce.ts',
+        find: 'walkWith((_side, _guide, value) => value)',
+        replace: "walkWith(() => new Stop([], 'an object of a kind no copy rebuilds'))",
+      },
+    ],
+    tests: [...tests, 'packages/metakit/test/keyed-reads.test.ts'],
+  },
+  {
+    name: "arr.with's index screen reads an Effect Some, not what it holds",
+    edits: [
+      {
+        file: structured,
+        find: "const finite = screened('arr.with', index)",
+        replace: 'const finite = index',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "arr.move's index screen reads an Effect Some, not what it holds",
+    edits: [
+      {
+        file: structured,
+        find: "const at = screened('arr.move', index)",
+        replace: 'const at = index',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "arr.move's key screen does not look inside an Effect Some",
+    edits: [
+      {
+        file: structured,
+        find: '  const held = screened(at, value)\n',
+        replace: '  const held = value\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Compile.transition runs against the page runtime, whose copy refuses an Effect Option',
+    edits: [
+      {
+        file: step,
+        find: 'const step = executeModule(program, hostLowered, LoweredStructured) as Step<',
+        replace: 'const step = executeModule(program, Lowered, LoweredStructured) as Step<',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "the host's copy knows no Effect Option by its prototypes",
+    edits: [
+      {
+        file: copy,
+        find: 'proto !== null && (proto === effect.someProto || proto === effect.noneProto)',
+        replace: 'false',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "the host's copy takes a Some with another own key beside its value",
+    edits: [
+      {
+        file: copy,
+        find: "keys.length === 1 && keys[0] === 'value'",
+        replace: "keys[0] === 'value'",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the whole check reads only the plain form, refusing the Effect Option the copy rebuilt',
+    edits: [
+      {
+        file: check,
+        find: '(isObject(value) && ours.has(value) && !isPlainRecord(value) ? effectOption(value) : undefined)',
+        replace: 'undefined',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the arithmetic non-finite screen reads an Effect Some, not what it holds',
+    edits: [
+      {
+        file: ops,
+        find: '    const value = screened(id, operand)\n',
+        replace: '    const value = operand\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the comparison NaN screen reads an Effect Some, not what it holds',
+    edits: [
+      {
+        file: ops,
+        find: 'if (Number.isNaN(screened(id, value))) throw unordered(id)',
+        replace: 'if (Number.isNaN(value)) throw unordered(id)',
+      },
+    ],
+    tests,
+  },
+]

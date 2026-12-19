@@ -2,6 +2,10 @@
 
 Read before changing a package's build (tsdown), exports or declarations, a bundle budget, or adding an import that may pull a namespace or a server into a page.
 
+## Example and demo budgets are report-only
+
+- **An example's byte, CPU or HTML ceiling warns and passes** until MetaKit UI is built (maintainer's decision, 2026-12-05; the demos go when Foldkit does). `holdBudget` and `cpuBudget` in `scripts/perf-report.mjs` are the one switch: `EXAMPLE_BUDGETS=enforce` makes a miss fail again, so a CPU mutation spec marked `survives` can be run that way. Architecture guards stay enforced: `absent` and `absentPackages` in `clientBudget`, MetaKit's budgets, `publishedBuild`, `entry-closures` and the packages' tree-shaking tests. Keep bundle size and tree shaking in mind as you build; the warning is the reading to watch.
+
 ## A page keeps modules it does not use
 
 - **A page keeps every module its imports run, read or not.** Causes found, all invisible in the examples because they resolve source:
@@ -12,6 +16,9 @@ Read before changing a package's build (tsdown), exports or declarations, a bund
   - A flag that switches a capability on imports it (`Crud.list`'s `live: boolean` kept Remote's live reads, about 1.5 kB brotli, in every list page). Take the capability from the caller (`live: liveQuery`), import only its type, and pin it with a budget's `absent`. So does a main entry that accepts or offers another package's values: a `check` on the `Guards` object (now `GuardCheck.policy`) and `Sync.make` evaluating metakit expressions each put metakit's checker in every page (about 10 kB brotli each, seven budgets red); the metakit side lives in a subpath (`foldkit-guard/check`, `foldkit-sync/metakit`) that hands the main entry plain functions, held by `publishedBuild.test.ts`.
   - A constant from `foldkit/experimental/server` (`FOLDKIT_APP_ATTRIBUTE` in `client.ts`) brought the server renderer and HTML parser into the browser bundle (700 KB to 880 KB); so does anything imported from `foldkit-ssr` (use `foldkit-ssr/client`). Check bundle size after importing from a package that also runs on a server.
 
+- **No chunking setting keeps a module out of the start chunk when the start page imports any export of it.** Rolldown places whole modules, so a module that holds one export the start page calls and another only a lazy route calls is in the start chunk with everything the second imports: `examples/cms` starts with all 31 MetaKit modules (40.3 kB minified) though its start code reaches none, since lazy chunks call code in modules the start chunk also holds (foldkit-entity's `operator`, which brings the 8.4 kB operation validator, sits beside the `makeOperator` the start code uses). `strictExecutionOrder`, `codeSplitting` groups (also with `entriesAware`) and `experimental.onDemandWrapping` only move the modules into a chunk the start chunk imports, and `chunkPlacement.test.ts` holds that. Put the route-only exports in a module of their own and read the start chunk's imports (`chunk.imports`, as that test does), not the manifest's.
+
+- **Read a namespace by member, never destructure it.** `const { foldAscii } = Collation` in foldkit-entity's `rowOrder` made the authoring page's lazy editor build a namespace object with Rolldown's `__exportAll` helper, and a built namespace object keeps every member of the module: the bytes are the reason to read by member (`Collation.foldAscii`, `Behaviors.Keys.route`), and `pnpm namespaces:check` finds a destructured namespace. Rolldown 1.2.15 (Vite 8.3.5) also put the one helper in the editor's shared chunk (its runtime placement counted an unused static import of a lazy module, such as mixins' `slotView` importing foldkit-surface, as an edge the start page already had), so the start chunk loaded Remote, Entity and MetaKit for one binding: 217.3 kB against 151.3 read by member. Rolldown 1.3.4 (Vite 8.4.1) gives the helper a chunk of its own and the route stays lazy; `chunkPlacement.test.ts` holds both cases.
 ## Measuring
 
 - **Measure an example against `dist` with `foldkit:view-identity` spliced out.**

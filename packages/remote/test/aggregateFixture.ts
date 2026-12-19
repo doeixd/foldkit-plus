@@ -8,8 +8,9 @@ import { Option, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import { Entity as DomainEntity, Expr, Order } from 'foldkit-entity'
 import { Surface } from 'foldkit-surface'
-import { Ord } from 'metakit'
-import * as Rows from 'metakit/aggregates'
+import { Ord } from '@doeixd/metakit'
+import * as Rows from '@doeixd/metakit/aggregates'
+import { vi } from 'vitest'
 import { Query, Remote, terminal, type RemoteMessage } from '../src/index.js'
 import { live } from '../src/live.js'
 
@@ -66,61 +67,52 @@ export const AnyLarge = Rows.any(Row, $ => Ord.gt($.cents, 500))
 
 /** How many rows an aggregate was handed, by how. */
 export interface Calls {
-  evaluated: number
-  inserted: number
-  deleted: number
-  updated: number
+  readonly evaluated: number
+  readonly inserted: number
+  readonly deleted: number
+  readonly updated: number
+}
+
+/**
+ * Watches the readers of `@doeixd/metakit/aggregates` and counts, for one
+ * aggregate, the rows each was handed. The spies call through, and the counts
+ * are read live.
+ */
+const watching = <R, A extends Rows.Runnable<R>>(given: A): { aggregate: A; calls: Calls } => {
+  // A copy per watcher, so two watchers of one aggregate count apart.
+  const aggregate = { ...given }
+  const evaluate = vi.spyOn(Rows, 'evaluate')
+  const insertDelta = vi.spyOn(Rows, 'insertDelta')
+  const insertStep = vi.spyOn(Rows, 'insertStep')
+  const deleteDelta = vi.spyOn(Rows, 'deleteDelta')
+  const replaceTotal = vi.spyOn(Rows, 'replaceTotal')
+  const mine = <T extends ReadonlyArray<unknown>>(calls: ReadonlyArray<T>) =>
+    calls.filter(([handed]) => handed === aggregate)
+  return {
+    aggregate,
+    calls: {
+      get evaluated() {
+        return mine(evaluate.mock.calls).reduce((rows, [, handed]) => rows + handed.length, 0)
+      },
+      get inserted() {
+        return mine(insertDelta.mock.calls).length + mine(insertStep.mock.calls).length
+      },
+      get deleted() {
+        return mine(deleteDelta.mock.calls).length
+      },
+      get updated() {
+        return mine(replaceTotal.mock.calls).length
+      },
+    },
+  }
 }
 
 /** `sum` with every row it is handed counted. */
-export const counting = <R>(
-  aggregate: Rows.Sum<R, number>,
-): { aggregate: Rows.Sum<R, number>; calls: Calls } => {
-  const calls: Calls = { evaluated: 0, inserted: 0, deleted: 0, updated: 0 }
-  return {
-    calls,
-    aggregate: {
-      ...aggregate,
-      evaluate: rows => {
-        calls.evaluated += rows.length
-        return aggregate.evaluate(rows)
-      },
-      insertDelta: row => {
-        calls.inserted += 1
-        return aggregate.insertDelta(row)
-      },
-      deleteDelta: row => {
-        calls.deleted += 1
-        return aggregate.deleteDelta(row)
-      },
-      replaceTotal: (total, before, after) => {
-        calls.updated += 1
-        return aggregate.replaceTotal(total, before, after)
-      },
-    },
-  }
-}
+export const counting = <R>(aggregate: Rows.Sum<R, number>) =>
+  watching<R, Rows.Sum<R, number>>(aggregate)
 
 /** `min` with every row it is handed counted. */
-export const countingMin = (
-  aggregate: typeof Earliest,
-): { aggregate: typeof Earliest; calls: Calls } => {
-  const calls: Calls = { evaluated: 0, inserted: 0, deleted: 0, updated: 0 }
-  return {
-    calls,
-    aggregate: {
-      ...aggregate,
-      evaluate: rows => {
-        calls.evaluated += rows.length
-        return aggregate.evaluate(rows)
-      },
-      insertStep: (current, row) => {
-        calls.inserted += 1
-        return aggregate.insertStep(current, row)
-      },
-    },
-  }
-}
+export const countingMin = (aggregate: typeof Earliest) => watching<Row, typeof Earliest>(aggregate)
 
 export type Values = {
   readonly cents?: number

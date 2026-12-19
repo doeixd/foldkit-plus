@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { build as buildPackage, type UserConfig } from 'tsdown'
 import { build as buildPage, type Alias } from 'vite'
+import { mutation } from '../mutation-plugin.mjs'
 
 export const packages = resolve(import.meta.dirname, '..', '..', 'packages')
 
@@ -19,7 +20,7 @@ export const scratchIn = (name: string, prefix: string): string => {
 /**
  * Builds the package with its own `tsdown.config.ts` into `root/dist`, and
  * returns the file its manifest sends an import of `.` to there: the file a
- * consumer gets.
+ * consumer gets. A `pnpm mutate` edit of the package's source reaches the build.
  */
 export const buildPublished = async (name: string, root: string): Promise<string> => {
   const packageDir = join(packages, name)
@@ -31,6 +32,7 @@ export const buildPublished = async (name: string, root: string): Promise<string
     outDir: join(root, 'dist'),
     dts: false,
     logLevel: 'silent',
+    plugins: [config.plugins, mutation()],
   })
   const manifest: { readonly exports: { readonly '.': { readonly import: string } } } = JSON.parse(
     readFileSync(join(packageDir, 'package.json'), 'utf8'),

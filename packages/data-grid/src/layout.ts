@@ -1,3 +1,4 @@
+import * as ColumnLayoutMembers from './layoutMembers.js'
 import type { Columns, ColumnSpec } from './columns.js'
 
 /**
@@ -15,22 +16,22 @@ export interface ColumnLayout<Id extends string> {
   readonly hidden: ReadonlyArray<Id>
 }
 
-export const ColumnLayout = {
-  /** The layout the columns declare: definition order, each in its `pinned` region. */
-  initial: <Row, Specs extends Record<string, ColumnSpec<Row, unknown>>>(
-    columns: Columns<Row, Specs>,
-  ): ColumnLayout<keyof Specs & string> => {
-    type Id = keyof Specs & string
-    const start: Array<Id> = []
-    const center: Array<Id> = []
-    const end: Array<Id> = []
-    const hidden: Array<Id> = []
-    const pinned = { start, end }
-    for (const id of columns.ids) {
-      const column = columns.byId[id]
-      ;(column.pinned === undefined ? center : pinned[column.pinned]).push(id)
-      if (column.hidden === true) hidden.push(id)
-    }
-    return { start, center, end, hidden }
-  },
+/** The layout the columns declare: definition order, each in its `pinned` region. */
+export const initial = <Row, Specs extends Record<string, ColumnSpec<Row, unknown>>>(
+  columns: Columns<Row, Specs>,
+): ColumnLayout<keyof Specs & string> => {
+  type Id = keyof Specs & string
+  const start: Array<Id> = []
+  const center: Array<Id> = []
+  const end: Array<Id> = []
+  const hidden: Array<Id> = []
+  const pinned = { start, end }
+  for (const id of columns.ids) {
+    const column = columns.byId[id]
+    ;(column.pinned === undefined ? center : pinned[column.pinned]).push(id)
+    if (column.hidden === true) hidden.push(id)
+  }
+  return { start, center, end, hidden }
 }
+
+export { ColumnLayoutMembers as ColumnLayout }

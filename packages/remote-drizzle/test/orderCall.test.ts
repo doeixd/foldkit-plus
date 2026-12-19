@@ -272,7 +272,7 @@ describe('A call order compiled', () => {
     )
     const [first] = orderByTerms(terms, 'forward')
     expect(new PgDialect().sqlToQuery(first!).sql).toBe(
-      'abs("parts"."rank" - cast($1 as integer)) asc nulls last',
+      `NULLIF(NULLIF(NULLIF(abs("parts"."rank" - cast($1 as integer)), 'NaN'::float8), 'Infinity'::float8), '-Infinity'::float8) + 0 asc nulls last`,
     )
   })
 

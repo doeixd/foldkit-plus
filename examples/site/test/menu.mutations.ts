@@ -67,8 +67,8 @@ export default [
   edit(
     'the rail body shows under the phone bar as well as in the menu',
     '../src/style.ts',
-    "      Style.nest('> [role=\"group\"]', { alignSelf: 'flex-start' }),\n      Style.media(NARROW, { display: 'none' }),",
-    "      Style.nest('> [role=\"group\"]', { alignSelf: 'flex-start' }),",
+    "        backgroundColor: t.outline.default,\n      }),\n      Style.media(NARROW, { display: 'none' }),\n    ],\n    // The menu's head",
+    "        backgroundColor: t.outline.default,\n      }),\n    ],\n    // The menu's head",
   ),
   edit(
     'the menu button shows at a desktop width',

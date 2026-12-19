@@ -264,6 +264,7 @@ export const uploadPolicyAny = <E, R>(
     }),
   )
 
+// `crypto.subtle` directly, not Effect's `crypto/Digest`: that module is unstable and needs a service every caller is given.
 const digestOf = (text: string) =>
   Effect.promise(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).pipe(
     Effect.map(digest => new Uint8Array(digest)),

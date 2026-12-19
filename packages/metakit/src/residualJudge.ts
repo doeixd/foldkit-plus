@@ -1,6 +1,6 @@
 /**
  * The reference a judge of a partly known environment is held to
- * (`metakit/conformance`): the value and the verdict read off the expression
+ * (`@doeixd/metakit/conformance`): the value and the verdict read off the expression
  * partial evaluation leaves (`residualizeNode`). `judgeNode` and
  * `settleNode` decide without building that expression; over every node and
  * environment they must answer as these do.
@@ -10,8 +10,8 @@ import * as Node from './node.js'
 import * as Path from './path.js'
 import * as Verdict from './verdict.js'
 import type { ForeignImplementations } from './ops/eval.js'
-import { Settled } from './ops/judge.js'
-import type { ForeignRewritePolicy } from './ops/laws.js'
+import { knownVerdict, Settled } from './ops/judge.js'
+import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import { readsOfNode } from './ops/reads.js'
 import { residualizeNode } from './ops/residualize.js'
 
@@ -93,13 +93,8 @@ export const residualVerdict = (
   partialEnv: unknown,
   foreign: ForeignImplementations = {},
   rewritePolicy?: ForeignRewritePolicy,
-): Verdict.Verdict<never> => {
+): Verdict.Verdict<Node.Refusal> => {
   const residual = residualizeNode(node, partialEnv, foreign, rewritePolicy)
   if (!Node.$is('Lit')(residual)) return openVerdict(residual, foreign)
-  if (residual.value === true) return Verdict.True(Option.some(Verdict.Proved('concrete')))
-  if (!Node.isRefusal(residual.value)) return Verdict.False<never>()
-  return Verdict.Unknown(
-    `evaluation refused: ${residual.value.message}`,
-    Option.some({ kind: 'refused', detail: residual.value.message }),
-  )
+  return knownVerdict(residual.value)
 }

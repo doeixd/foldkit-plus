@@ -1,0 +1,250 @@
+import { Effect, Layer, Option, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Bool, Eq, Expr, Num, Ord, Path, Verdict } from '@doeixd/metakit'
+import * as Artifact from '@doeixd/metakit/artifact'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Relation from '@doeixd/metakit/relation'
+import type { Question } from '../src/change.js'
+
+const Order = Schema.Struct({ id: Schema.String, note: Schema.String })
+const Company = Schema.Struct({ id: Schema.String })
+const Profile = Schema.Struct({
+  id: Schema.String,
+  orderId: Schema.String,
+  score: Schema.Int,
+  divisor: Schema.Int,
+  name: Schema.String,
+})
+const AltProfile = Schema.Struct({
+  id: Schema.String,
+  orderId: Schema.String,
+  active: Schema.Boolean,
+})
+
+const $ = Path.from(Order)
+const $company = Path.from(Company)
+
+const Profiles = Relation.define({
+  name: 'Profile.order',
+  from: Profile,
+  by: p => p.orderId,
+  to: Order,
+  key: o => o.id,
+})
+
+const SameNameOtherProfiles = Relation.define({
+  name: 'Profile.order',
+  from: AltProfile,
+  by: p => p.orderId,
+  to: Order,
+  key: o => o.id,
+})
+
+const options = (facts?: ReadonlyArray<Prove.ProveFact<typeof Order.Type>>) => ({
+  timeoutMs: 10_000,
+  ...(facts === undefined ? {} : { facts }),
+})
+
+describe('Prove.whole and Prove.assume explicit slot facts', () => {
+  it('proves count >= 0 with Prove.whole and leaves it Unknown without it', async () => {
+    const goal = Ord.gte(Relation.count($, Profiles), 0)
+
+    const withoutFact = await Effect.runPromise(Prove.invariant(Order, goal, options()))
+    expect(Verdict.isUnknown(withoutFact)).toBe(true)
+
+    const withWhole = await Effect.runPromise(
+      Prove.invariant(Order, goal, options([Prove.whole($, Profiles)])),
+    )
+    expect(Verdict.isTrue(withWhole)).toBe(true)
+    if (Verdict.isTrue(withWhole)) {
+      expect(Option.isSome(withWhole.evidence)).toBe(true)
+      if (Option.isSome(withWhole.evidence)) {
+        expect(withWhole.evidence.value.assumptions).toEqual([
+          { kind: 'whole-slot', detail: 'whole($, Profile.order)' },
+        ])
+      }
+    }
+  })
+
+  it('proves count <= 1 under Prove.assume and leaves it Unknown without it', async () => {
+    const bound = Ord.lte(Relation.count($, Profiles), 1)
+    const looser = Ord.lte(Relation.count($, Profiles), 2)
+
+    const withoutBound = await Effect.runPromise(
+      Prove.invariant(Order, bound, options([Prove.whole($, Profiles)])),
+    )
+    expect(Verdict.isUnknown(withoutBound)).toBe(true)
+
+    const withDeclared = await Effect.runPromise(
+      Prove.invariant(
+        Order,
+        bound,
+        options([Prove.whole($, Profiles), Prove.assume(bound, 'declared')]),
+      ),
+    )
+    expect(Verdict.isTrue(withDeclared)).toBe(true)
+    if (Verdict.isTrue(withDeclared) && Option.isSome(withDeclared.evidence)) {
+      expect(withDeclared.evidence.value.assumptions).toEqual([
+        { kind: 'whole-slot', detail: 'whole($, Profile.order)' },
+        { kind: 'declared', detail: Expr.show(bound) },
+      ])
+    }
+
+    const withTrustedReason = await Effect.runPromise(
+      Prove.invariant(
+        Order,
+        looser,
+        options([Prove.assume(bound, 'trusted', 'unique index on orderId')]),
+      ),
+    )
+    expect(Verdict.isTrue(withTrustedReason)).toBe(true)
+    if (Verdict.isTrue(withTrustedReason) && Option.isSome(withTrustedReason.evidence)) {
+      expect(withTrustedReason.evidence.value.assumptions).toEqual([
+        { kind: 'trusted', detail: `unique index on orderId: ${Expr.show(bound)}` },
+      ])
+    }
+  })
+
+  it('clears slot refusal under Prove.whole without clearing refusable where bodies', async () => {
+    const safeWhere = Ord.gte(
+      Relation.count($, Profiles, p => Ord.gt(p.score, 0)),
+      0,
+    )
+    const divByZeroWhere = Ord.gte(
+      Relation.count($, Profiles, p =>
+        Ord.gt(Num.div(p.score, p.divisor, { rounding: 'floor' }), 0),
+      ),
+      0,
+    )
+    const nulTextWhere = Ord.gte(
+      Relation.count($, Profiles, p => Eq.equals(p.name, 'a')),
+      0,
+    )
+
+    const safeVerdict = await Effect.runPromise(
+      Prove.invariant(Order, safeWhere, options([Prove.whole($, Profiles)])),
+    )
+    expect(Verdict.isTrue(safeVerdict)).toBe(true)
+
+    const divVerdict = await Effect.runPromise(
+      Prove.invariant(Order, divByZeroWhere, options([Prove.whole($, Profiles)])),
+    )
+    expect(Verdict.isUnknown(divVerdict)).toBe(true)
+
+    const nulVerdict = await Effect.runPromise(
+      Prove.invariant(Order, nulTextWhere, options([Prove.whole($, Profiles)])),
+    )
+    expect(Verdict.isUnknown(nulVerdict)).toBe(true)
+
+    const anySafe = Relation.any($, Profiles, p => Ord.gt(p.score, 0))
+    const anyTautology = Bool.or(anySafe, Bool.not(anySafe))
+    const anyWithoutWhole = await Effect.runPromise(Prove.invariant(Order, anyTautology, options()))
+    expect(Verdict.isUnknown(anyWithoutWhole)).toBe(true)
+    const anyWithWhole = await Effect.runPromise(
+      Prove.invariant(Order, anyTautology, options([Prove.whole($, Profiles)])),
+    )
+    expect(Verdict.isTrue(anyWithWhole)).toBe(true)
+  })
+
+  it('does not let Prove.whole for one relation clear another relation with the same name', async () => {
+    const goal = Ord.gte(Relation.count($, SameNameOtherProfiles), 0)
+
+    const wrongRel = await Effect.runPromise(
+      Prove.invariant(Order, goal, options([Prove.whole($, Profiles)])),
+    )
+    expect(Verdict.isUnknown(wrongRel)).toBe(true)
+
+    const rightRel = await Effect.runPromise(
+      Prove.invariant(Order, goal, options([Prove.whole($, SameNameOtherProfiles)])),
+    )
+    expect(Verdict.isTrue(rightRel)).toBe(true)
+  })
+
+  it('omits ProofEvidence.assumptions when no facts are supplied', async () => {
+    const goal = Ord.gte(Num.add(1, 2), 0)
+    const verdict = await Effect.runPromise(Prove.invariant(Order, goal, options()))
+    expect(Verdict.isTrue(verdict)).toBe(true)
+    if (Verdict.isTrue(verdict) && Option.isSome(verdict.evidence)) {
+      expect(verdict.evidence.value.assumptions).toBeUndefined()
+    }
+  })
+
+  it('rejects evidence other than declared or trusted in types and at runtime', () => {
+    const bound = Ord.lte(Relation.count($, Profiles), 1)
+    expect(() =>
+      // @ts-expect-error caller-supplied assumption cannot claim 'proved'
+      Prove.assume(bound, 'proved'),
+    ).toThrow(/declared.*trusted/)
+    expect(() =>
+      // @ts-expect-error caller-supplied assumption requires 'declared' | 'trusted'
+      Prove.assume(bound, 'other'),
+    ).toThrow(/declared.*trusted/)
+    // @ts-expect-error wrong target row type for Profiles
+    const _badWhole = () => Prove.whole($company, Profiles)
+    expect(typeof _badWhole).toBe('function')
+  })
+
+  it('keys and persists assumptions in EvidenceStore so facts never poison unassumed calls', async () => {
+    const $state = Path.from(Schema.Struct({ state: Order }))
+    const countExpr = Relation.count($state.state, Profiles)
+    const question: Question = {
+      state: Order,
+      input: Option.none(),
+      supplied: Option.none(),
+      given: Expr.lit(true).node,
+      before: Ord.gte(countExpr, 0).node,
+      after: Expr.lit(true).node,
+    }
+
+    const withWholeFact = [Prove.whole($, Profiles)] as const
+    const withDifferentFact = [
+      Prove.whole($, Profiles),
+      Prove.assume(Ord.lte(Relation.count($, Profiles), 1), 'declared', 'singleton'),
+    ] as const
+
+    const runInStore = await Effect.runPromise(
+      Effect.gen(function* () {
+        const first = yield* Prove.changeDecider({ facts: withWholeFact })(question)
+        const withoutFacts = yield* Prove.changeDecider()(question)
+        const withDifferent = yield* Prove.changeDecider({ facts: withDifferentFact })(question)
+        return { first, withoutFacts, withDifferent }
+      }).pipe(Effect.provide(Artifact.EvidenceStore.layerMemory)),
+    )
+
+    expect(Verdict.isTrue(runInStore.first)).toBe(true)
+    expect(Verdict.isUnknown(runInStore.withoutFacts)).toBe(true)
+    expect(Verdict.isTrue(runInStore.withDifferent)).toBe(true)
+
+    // Verify cache hit on identical facts restores assumptions without re-invoking the solver.
+    let solverCalls = 0
+    const countingSolver = Layer.succeed(Prove.Solver, {
+      name: 'counting-fixture',
+      encoding: 'test-v1',
+      version: Effect.succeed('1'),
+      solve: () =>
+        Effect.sync(() => {
+          solverCalls += 1
+          return Prove.SolverAnswer.Unsat()
+        }),
+    })
+
+    const cached = await Effect.runPromise(
+      Effect.gen(function* () {
+        const cold = yield* Prove.changeDecider({ facts: withWholeFact })(question)
+        const warm = yield* Prove.changeDecider({ facts: withWholeFact })(question)
+        const unassumed = yield* Prove.changeDecider()(question)
+        return { cold, warm, unassumed }
+      }).pipe(Effect.provide(Layer.merge(countingSolver, Artifact.EvidenceStore.layerMemory))),
+    )
+
+    // Cold: the proof, then the ask whether its facts admit anything; warm: none; unassumed: one.
+    expect(solverCalls).toBe(3)
+    expect(Verdict.isTrue(cached.cold)).toBe(true)
+    expect(Verdict.isTrue(cached.warm)).toBe(true)
+    if (Verdict.isTrue(cached.warm) && Option.isSome(cached.warm.evidence)) {
+      expect(cached.warm.evidence.value.assumptions).toEqual([
+        { kind: 'whole-slot', detail: 'whole(state, Profile.order)' },
+      ])
+    }
+  })
+})

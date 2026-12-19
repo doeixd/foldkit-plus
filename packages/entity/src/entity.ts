@@ -24,7 +24,6 @@ import {
   type EntityInput,
   type EntityMember,
   type EntityRelation,
-  type EntitySets,
   type IdOf,
   type IdSchemaOf,
   type InputMember,
@@ -43,7 +42,6 @@ import {
 } from './index.js'
 import { own, put } from './record.js'
 import { linkId } from './rows.js'
-import { checkedSet, type EntitySet, type SetOn } from './sets.js'
 import { SchemaShape } from './shape.js'
 import {
   declareVariants,
@@ -138,11 +136,10 @@ type CaseOnlyWithoutTag<E extends AnyEntity, K, Spec> = [CaseFieldSets<E>] exten
 type SelectionSpec<E extends AnyEntity, Spec> = {
   readonly [K in keyof Spec]: K extends keyof E['relations']
     ? E['relations'][K] extends EntityRelation<any, any, infer Target, infer C, any>
-      ?
-          | true
-          | AnySelection<Target['name']>
-          // Only a `many` relation has pages.
-          | (C extends 'many' ? SelectionPage<Target['name'], any> : never)
+      ? | true
+        | AnySelection<Target['name']>
+        // Only a `many` relation has pages.
+        | (C extends 'many' ? SelectionPage<Target['name'], any> : never)
       : never
     : K extends keyof E['members']
       ? CaseOnlyWithoutTag<E, K, Spec> extends true
@@ -753,40 +750,6 @@ export const derived =
     return entity as never
   }
 
-/**
- * Says which members take their value from the write's context, never its
- * input: `Expr.viewer(User)`, whoever asks (a `one` relation to a User, or a
- * field holding their id), and `Expr.now`, when (a field stored as a
- * number). `on` says which writes set them: `'create'`, every insert, or
- * `'write'`, every insert and every update.
- *
- * ```ts
- * const Post = Blog.Post.pipe(
- *   Entity.sets({ author: Expr.viewer(User), createdAt: Expr.now }, { on: 'create' }),
- *   Entity.sets({ editedAt: Expr.now }, { on: 'write' }),
- * )
- * ```
- *
- * Every write of the Entity follows from it: a server writes the values and
- * a client predicts them, and a write whose input sets one is refused where
- * it is declared. Refused here: the id, a member set already, a `many`
- * relation, a relation set to anything but the viewer of its target, and a
- * field that cannot hold its value. Added after `Entity.relate` to set a
- * relation.
- */
-export const sets =
-  <E extends AnyEntity>(values: EntitySets<E>, options: { readonly on: SetOn }) =>
-  (entity: E): E => {
-    const given: Readonly<Record<string, unknown>> = values
-    const added: Record<string, EntitySet> = {}
-    for (const [key, value] of Object.entries(given)) {
-      if (value === undefined) continue
-      put(added, key, checkedSet(entity, key, value, options.on))
-    }
-    extend(entity, { sets: added })
-    return entity
-  }
-
 /** Attaches an interpreter's metadata to the Entity itself. */
 export const annotate =
   (metadata: Metadata) =>
@@ -1026,7 +989,42 @@ export const valuesFor = <E extends AnyEntity, Fields extends Schema.Struct.Fiel
   return Object.fromEntries(entries) as Partial<Schema.Struct.Type<Fields>>
 }
 
+/** The Schema of what a store holds for `field`: its encoded form. */
+export const storedSchema = <S extends Schema.Constraint>(
+  field: EntityField<string, string, S>,
+): Schema.toEncoded<S> => Schema.toEncoded(field.schema)
+
+const storedChecks = new WeakMap<
+  Schema.Struct<Schema.Struct.Fields>,
+  ReadonlyArray<readonly [string, (value: unknown) => boolean]>
+>()
+
+/**
+ * The fields `row` holds a value for that the field's stored Schema
+ * (`storedSchema`) refuses: a count below its minimum. A field the row lacks
+ * is not judged: an insert stores the values it was given. It is the rule
+ * `transitionOf`'s state Schema keeps, and a writer's check of the row a write
+ * would leave. It reads `schema`, so an Entity and a store's binding of it
+ * (an `EntityDescriptor`) are judged alike.
+ */
+export const refusedFields = (
+  of: { readonly schema: Schema.Struct<Schema.Struct.Fields> },
+  row: Readonly<Record<string, unknown>>,
+): ReadonlyArray<string> => {
+  let checks = storedChecks.get(of.schema)
+  if (checks === undefined) {
+    checks = Object.entries(of.schema.fields).map(
+      ([key, schema]) => [key, Schema.is(Schema.toEncoded(schema))] as const,
+    )
+    storedChecks.set(of.schema, checks)
+  }
+  return checks.flatMap(([key, accepts]) =>
+    Object.hasOwn(row, key) && !accepts(row[key]) ? [key] : [],
+  )
+}
+
 export { isEntity as is, isSameEntity as same }
+export { sets } from './sets.js'
 export { inState, refine, states } from './refine.js'
 export {
   check,

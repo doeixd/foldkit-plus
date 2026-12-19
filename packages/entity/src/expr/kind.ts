@@ -1,6 +1,6 @@
 /** What a node comes to, read from its stored form or its operation: the checks made while building read it. */
 import { Option, Schema, SchemaAST } from 'effect'
-import { Node } from 'metakit'
+import { Node } from '@doeixd/metakit'
 import { SchemaShape } from '../shape.js'
 import { originTagged } from './operand.js'
 
@@ -46,12 +46,12 @@ export const kindOf = (node: Node.Node): Kind =>
       Option.match(originTagged(node, 'Call'), {
         onSome: ({ operator }) => kindOfAst(Schema.toEncoded(operator.output).ast),
         onNone: () => {
-          if (op.returns !== 'operand') return op.returns
+          if (op.returns !== 'operand') return op.returns === 'object' ? 'other' : op.returns
           const [first] = args.map(kindOf).filter(kind => kind !== 'null')
           return first ?? 'null'
         },
       }),
-    Rows: ({ fold }): Kind =>
+    Rows: ({ fold: { id: fold } }): Kind =>
       fold === 'any' || fold === 'every'
         ? 'boolean'
         : fold === 'count' || fold === 'sum'

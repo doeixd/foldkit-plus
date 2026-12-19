@@ -34,8 +34,6 @@ import {
   type Model,
 } from './app.js'
 
-const { Keys } = Behaviors
-
 export const PopupSlots = Slots.define({
   root: Slot.make({ capability: Capability.Container }),
   trigger: Slot.make({ capability: Capability.Interactive, events: [Event.KeyDown] }),
@@ -80,12 +78,12 @@ const Selects = Selection.behavior(Sel, selArgs)(Popup)({
 })
 
 /** Enter and Space on the option that has the keyboard: the click's keyboard twin. */
-const Activates = Keys.behavior(Popup)({
+const Activates = Behaviors.Keys.behavior(Popup)({
   slot: 'option',
   name: 'Activates',
   routes: [
-    Keys.route<Model, Message>('Activate', {
-      on: [Keys.chord('Enter'), Keys.chord(' ')],
+    Behaviors.Keys.route<Model, Message>('Activate', {
+      on: [Behaviors.Keys.chord('Enter'), Behaviors.Keys.chord(' ')],
       handle: ({ item }) =>
         item?.id === undefined ? Option.none() : Option.some(Message.Picked({ id: item.id })),
     }),
@@ -93,12 +91,12 @@ const Activates = Keys.behavior(Popup)({
 })
 
 /** ArrowDown and ArrowUp on the trigger open the popup, as a native select does. */
-const Opens = Keys.behavior(Popup)({
+const Opens = Behaviors.Keys.behavior(Popup)({
   slot: 'trigger',
   name: 'Opens',
   routes: [
-    Keys.route<Model, Message>('Open', {
-      on: [Keys.chord('ArrowDown'), Keys.chord('ArrowUp')],
+    Behaviors.Keys.route<Model, Message>('Open', {
+      on: [Behaviors.Keys.chord('ArrowDown'), Behaviors.Keys.chord('ArrowUp')],
       handle: () => Option.some(Message.Opened()),
     }),
   ],

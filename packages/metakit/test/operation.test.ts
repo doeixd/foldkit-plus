@@ -1,6 +1,8 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import * as Conformance from '../src/conformance.js'
 import { Expr, Node, Path } from '../src/index.js'
+import * as Language from '../src/language.js'
 import * as Operation from '../src/operation.js'
 import * as OperationSql from '../src/operationSql.js'
 
@@ -81,7 +83,7 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
     if (Result.isFailure(outOfRangeArg)) {
       expect(outOfRangeArg.failure.reason).toBe('ill-typed')
       expect(outOfRangeArg.failure.detail).toContain(
-        'flags.or@1: argument 1 is 2147483648, outside its Schema (an integer, a value between 0 and 2147483647)',
+        'flags.or@1: argument 1 is 2147483648, outside its Schema (Expected a value between 0 and 2147483647)',
       )
     }
 
@@ -91,20 +93,22 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
     if (Result.isFailure(outOfRangeResult)) {
       expect(outOfRangeResult.failure.reason).toBe('ill-typed')
       expect(outOfRangeResult.failure.detail).toContain(
-        'flags.or@1: the implementation gave -1, outside its result Schema (an integer, a value between 0 and 2147483647)',
+        'flags.or@1: the implementation gave -1, outside its result Schema (Expected a value between 0 and 2147483647)',
       )
     }
   })
 
   it('checks an argument whose Schema accepts different scalar kinds', () => {
     const Value = Schema.Union([Schema.Boolean, Schema.Int])
-    const present = Operation.define({
-      id: 'flags.present',
-      version: 1,
-      args: [Value],
-      returns: Schema.Boolean,
-      nulls: 'strict',
-    })
+    const present = Operation.validate(
+      Operation.define({
+        id: 'flags.present',
+        version: 1,
+        args: [Value],
+        returns: Schema.Boolean,
+        nulls: 'strict',
+      }),
+    )
     const foreign = Operation.implementations(
       'mixed scalars',
       Operation.implement(present, value => (typeof value === 'boolean' ? value : value > 0)),
@@ -128,7 +132,7 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
         nulls: 'strict',
       }),
     ).toThrow(
-      '[metakit] Operation.define: "num.half" is under the core prefix "num."; choose an id outside bool., eq., null., ord., num., time., str., arr., set., rows.',
+      '[metakit] Operation.define: "num.half" is under the core prefix "num."; choose an id outside bool., eq., null., ord., num., time., str., arr., set., rec., rows.',
     )
 
     expect(() =>
@@ -142,56 +146,88 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
     ).toThrow(
       '[metakit] Operation.define: the version of "flags.bad" is 0; a version is a positive integer, and a changed meaning takes a new one.',
     )
+  })
 
-    expect(() =>
-      Operation.define({
-        id: 'geo.near',
-        version: 1,
-        args: [Schema.Date],
-        returns: Schema.Boolean,
-        nulls: 'strict',
-      }),
-    ).toThrow(
-      /\[metakit\] Operation\.define: argument 1 of "geo\.near" holds .*; an operation takes and gives numbers, booleans and text\./,
-    )
-
-    expect(() =>
-      Operation.define({
+  // Rule 28: the Schema walk is a reader. `define` builds these without a word, and
+  // `validate` refuses each with the message `define` gave before the walk moved.
+  const malformed = [
+    {
+      name: 'an argument Schema no operation takes',
+      op: Operation.define({ id: 'geo.near', args: [Schema.Date], returns: Schema.Boolean }),
+      message:
+        /\[metakit\] Operation\.define: argument 1 of "geo\.near" holds .*; an operation takes and gives numbers, booleans, text, structs, or tagged unions\./,
+    },
+    {
+      name: 'a result Schema no operation gives',
+      op: Operation.define({ id: 'geo.at', args: [Schema.Number], returns: Schema.Date }),
+      message:
+        /\[metakit\] Operation\.define: result of "geo\.at" holds .*; an operation takes and gives/,
+    },
+    {
+      name: 'an argument Schema that decodes from another form',
+      op: Operation.define({
         id: 'x.parse',
-        version: 1,
         args: [Schema.NumberFromString],
         returns: Schema.Number,
-        nulls: 'strict',
       }),
-    ).toThrow(
-      /\[metakit\] Operation\.define: argument 1 of "x\.parse" decodes from another form \(.*\); declare the Schema of the value as stored, such as Schema\.Number\./,
-    )
-
-    expect(() =>
-      Operation.define({
+      message:
+        /\[metakit\] Operation\.define: argument 1 of "x\.parse" decodes from another form \(.*\); declare the Schema of the value as stored, such as Schema\.Number\./,
+    },
+    {
+      name: 'an identity outside the argument Schema',
+      op: Operation.define({
         id: 'flags.badId',
-        version: 1,
         args: [Flags, Flags],
         returns: Flags,
-        nulls: 'strict',
         claims: { identity: { value: -1, side: 'both' } },
       }),
-    ).toThrow(
-      '[metakit] Operation.define: the identity of "flags.badId" is -1, which its first argument Schema does not admit (an integer, a value between 0 and 2147483647).',
-    )
-
-    expect(() =>
-      Operation.define({
+      message:
+        '[metakit] Operation.define: the identity of "flags.badId" is -1, which its first argument Schema does not admit (an integer, a value between 0 and 2147483647).',
+    },
+    {
+      name: 'an identity outside the result Schema',
+      op: Operation.define({
+        id: 'flags.badRight',
+        args: [Schema.Number, Schema.Number],
+        returns: Flags,
+        claims: { identity: { value: -1, side: 'both' } },
+      }),
+      message:
+        '[metakit] Operation.define: the identity of "flags.badRight" is -1, which its result Schema does not admit (an integer, a value between 0 and 2147483647).',
+    },
+    {
+      name: 'an absorbing value outside the argument Schema',
+      op: Operation.define({
         id: 'flags.badAbs',
-        version: 1,
         args: [Flags, Flags],
         returns: Flags,
-        nulls: 'strict',
         claims: { absorbing: { value: -1, result: 0, side: 'both' } },
       }),
-    ).toThrow(
-      '[metakit] Operation.define: the absorbing value of "flags.badAbs" is -1, which its first argument Schema does not admit (an integer, a value between 0 and 2147483647).',
-    )
+      message:
+        '[metakit] Operation.define: the absorbing value of "flags.badAbs" is -1, which its first argument Schema does not admit (an integer, a value between 0 and 2147483647).',
+    },
+    {
+      name: 'an absorbing result outside the result Schema',
+      op: Operation.define({
+        id: 'flags.badAbsResult',
+        args: [Flags, Flags],
+        returns: Flags,
+        claims: { absorbing: { value: 0, result: -1, side: 'both' } },
+      }),
+      message:
+        '[metakit] Operation.define: the absorbing result of "flags.badAbsResult" is -1, which its result Schema does not admit (an integer, a value between 0 and 2147483647).',
+    },
+  ]
+
+  it.each(malformed)('validate refuses $name, which define builds', ({ op, message }) => {
+    expect(() => Operation.validate(op)).toThrow(message)
+    expect(() => Language.make({ geo: { op } })).toThrow(message)
+    expect(() => Conformance.checkOperation(op, Operation.implementations('none'))).toThrow(message)
+  })
+
+  it('validate returns a well-formed operation as it was given', () => {
+    expect(Operation.validate(flagsOr)).toBe(flagsOr)
+    expect(Operation.validate(flagsXor)).toBe(flagsXor)
   })
 
   it('describes and compares operations across boundaries', () => {
@@ -263,24 +299,25 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
     })
     const server = OperationSql.lowerings(orSql, xorSql)
 
-    const sqliteTable = server.toForeignSql<string>('sqlite', parts => parts.join(''))
-    const pgTable = server.toForeignSql<string>('postgres', parts => parts.join(''))
-    expect(sqliteTable['flags.or@1']!.sql(['"a"', '"b"'], 'sqlite')).toBe('("a" | "b")')
-    expect(sqliteTable['flags.xor@1']!.sql(['"a"', '"b"'], 'sqlite')).toBe(
-      '(("a" | "b") - ("a" & "b"))',
-    )
-    expect(pgTable['flags.xor@1']!.sql(['"a"', '"b"'], 'postgres')).toBe('("a" # "b")')
+    const render = (dialect: OperationSql.SqlDialect, op: Node.ForeignOp) =>
+      Result.getOrThrow(
+        server.renderCall(dialect, op, ['"a"', '"b"'], Result.succeed, parts => parts.join('')),
+      )
+    // A lowering is written in parentheses of its own, whatever it wrote.
+    expect(render('sqlite', flagsOr.descriptor)).toBe('(("a" | "b"))')
+    expect(render('sqlite', flagsXor.descriptor)).toBe('((("a" | "b") - ("a" & "b")))')
+    expect(render('postgres', flagsXor.descriptor)).toBe('(("a" # "b"))')
 
     const missingDialect = server.forDialect('postgres', flagsClamp.descriptor)
     expect(Result.isFailure(missingDialect)).toBe(true)
     if (Result.isFailure(missingDialect)) {
-      expect(missingDialect.failure.reason).toContain('no postgres lowering of "flags.clamp@1"')
+      expect(missingDialect.failure.message).toContain('no postgres lowering of "flags.clamp@1"')
     }
 
     const missingAgg = server.aggregateForDialect('sqlite', flagsOr.descriptor)
     expect(Result.isFailure(missingAgg)).toBe(true)
     if (Result.isFailure(missingAgg)) {
-      expect(missingAgg.failure.reason).toContain(
+      expect(missingAgg.failure.message).toContain(
         'Arr.reduce over "flags.or@1" has no sqlite aggregate',
       )
     }

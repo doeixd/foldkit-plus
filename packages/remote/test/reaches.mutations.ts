@@ -2,14 +2,13 @@
  * `reaches`: each reach variant, the own fields, the Unknown cases and the
  * owner comparison dropped. `pnpm mutate packages/remote/test/reaches.mutations.ts`.
  *
- * `reaches` builds a `metakit/graph` of row edges (one namespace per Entity
+ * `reaches` builds a `@doeixd/metakit/graph` of row edges (one namespace per Entity
  * identity) and asks which readers the write affects, so each entry drops the
  * edges one kind of read contributes, or changes how a namespace is named.
  */
 const file = '../src/reaches.ts'
 const tests = ['packages/remote/test/reaches.test.ts']
-const edge = (owner: string, key: string) =>
-  `knownEdge(rowPath(nsOf(${owner}), [${key}]), 'derived')`
+const edge = (owner: string, key: string) => `rowEdge(nsOf(${owner}), ${key})`
 
 export default [
   {
@@ -17,7 +16,7 @@ export default [
     edits: [
       {
         file,
-        find: `const readEdges: Array<PathEdge> = read.fields.map(field =>\n    ${edge('field.owner', 'field.key')},\n  )`,
+        find: `const readEdges: Array<PathEdge> = read.fields.map(field => ${edge('field.owner', 'field.key')})`,
         replace: 'const readEdges: Array<PathEdge> = []',
       },
     ],
@@ -50,7 +49,7 @@ export default [
     edits: [
       {
         file,
-        find: `          readEdges.push(\n            ${edge('exists.relation.owner', 'exists.relation.key')},\n          )\n`,
+        find: `          readEdges.push(${edge('exists.relation.owner', 'exists.relation.key')})\n`,
         replace: '',
       },
     ],
@@ -102,7 +101,7 @@ export default [
   },
   {
     // One namespace per owner decides the members and the footprint alike: the
-    // rewrite onto `metakit/graph` left a single place where owners are compared.
+    // rewrite onto `@doeixd/metakit/graph` left a single place where owners are compared.
     name: 'members and footprints are compared by their Entity name, not its identity',
     edits: [
       {
@@ -168,15 +167,15 @@ export default [
     edits: [
       {
         file,
-        find: "Derived: ({ writes }) => writes.map(key => knownEdge(rowPath(entityNs, [key]), 'derived')),",
+        find: 'Derived: ({ writes }) => writes.map(key => rowEdge(entityNs, key)),',
         replace:
-          "Derived: ({ reads }: { readonly reads: ReadonlyArray<string> }) => reads.map(key => knownEdge(rowPath(entityNs, [key]), 'derived')),",
+          'Derived: ({ reads }: { readonly reads: ReadonlyArray<string> }) => reads.map(key => rowEdge(entityNs, key)),',
       },
       {
         file,
-        find: "Declared: ({ writes }) => writes.map(key => knownEdge(rowPath(entityNs, [key]), 'declared')),",
+        find: "Declared: ({ writes }) => writes.map(key => rowEdge(entityNs, key, 'declared')),",
         replace:
-          "Declared: ({ reads }: { readonly reads: ReadonlyArray<string> }) => reads.map(key => knownEdge(rowPath(entityNs, [key]), 'declared')),",
+          "Declared: ({ reads }: { readonly reads: ReadonlyArray<string> }) => reads.map(key => rowEdge(entityNs, key, 'declared')),",
       },
     ],
     tests,

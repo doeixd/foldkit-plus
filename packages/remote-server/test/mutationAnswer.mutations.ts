@@ -55,7 +55,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '    for (const gone of outcome.deleted) named.delete(`${gone.entity}:${gone.id}`)',
+        find: '    for (const gone of outcome.deleted) named.delete(entityKey(gone.entity, gone.id))',
         replace: '',
       },
     ],
@@ -66,7 +66,7 @@ export default [
     edits: [
       {
         file: index,
-        find: 'const found = requests.filter(request => reached.has(`${request.entity}:${request.id}`))',
+        find: 'const found = requests.filter(request => reached.has(entityKey(request.entity, request.id)))',
         replace: 'const found = requests',
       },
     ],

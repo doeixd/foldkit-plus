@@ -131,6 +131,39 @@ export default [
     tests,
   },
   {
+    name: 'a pending edit is placed by another domain’s query',
+    edits: [
+      {
+        file: layers,
+        find: '[pages, layers, kept, entities, connections, lists]',
+        replace: '[pages, layers, kept, entities, connections, tableOf(lists.operators)]',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a query page reuses another domain’s list order',
+    edits: [
+      {
+        file: remote,
+        find: '[visible, connection, lists, remote.optimistic.overlays',
+        replace: '[visible, connection, remote.optimistic.overlays',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a live insert uses another domain’s list order',
+    edits: [
+      {
+        file: layers,
+        find: '[pages, overlays, store, lists]',
+        replace: '[pages, overlays, store]',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'an inserted row stays where its overlay put it',
     edits: [{ file: layers, find: 'const placed = inserts', replace: 'const placed = false' }],
     tests,

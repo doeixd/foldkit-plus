@@ -6,6 +6,7 @@
 import { Schema } from 'effect'
 import { Entity, Expr, Relation, Write } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Mutation } from 'foldkit-remote'
 import { describe, expect, it } from 'vitest'
 import { Lower, LoweringFinding } from '../../src/lower/index.js'
@@ -115,7 +116,7 @@ describe('Lower.write', () => {
     )
     expect(() =>
       Lower.write(Retitle, {
-        policy: G.implement({}),
+        policy: GuardPolicy.implement(G, {}),
         revision: 'revision',
         // Refused before any of these is read.
         principal: undefined as never,

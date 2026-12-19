@@ -1,55 +1,62 @@
-/**
- * Questions asked of the rows of another kind that point at a row
- * (`metakit/relation`): does any follow row point at this author with me as
- * its follower, how many lines does this order have, what do they sum to.
- *
- * A relation names the kind of the pointing rows and the field they point
- * by (`Follow.followee`), and the Schema of a pointing row. An environment
- * holds the rows pointing at a row under that row, at the segment
- * `<Follow.followee`, as `{ rows, whole }`, where `whole` says whether these
- * are all of them. Evaluation folds them; `Expr.judge` folds them where all
- * are held, and with some held answers `any` once one passes and `every`
- * once one fails; SQL writes a correlated subquery from a table of relations
- * (`Sql.toWhere`'s `relations`, `Drizzle.toWhere`'s); the checker and the
- * solver answer `Unknown`.
- *
- * A body reads the pointing row under `each`, and may read any slice but the
- * one the row asked about is in: SQL carries no second row into a subquery.
- */
-import { Option, Pipeable } from 'effect'
-import type { Schema } from 'effect'
-import * as Node from './node.js'
-import {
-  assertCommutativeMonoid,
-  bodyOf,
-  currentEach,
-  type CommutativeMonoid,
-  type Each,
-  type Outside,
-} from './ops/arr.js'
-import { toNode, wrap, type EnvOfInput, type ExprInput, type NullOf } from './ops/core.js'
-import { readsOfNode } from './ops/reads.js'
-import { loadRows } from './ops/rowsLoad.js'
+/** Two-ended typed relations (`@doeixd/metakit/relation`): pure value module (no reader imports). */
+import { Match, Option, Pipeable } from 'effect'
+import type { Schema, SchemaAST } from 'effect'
+import { fieldsOf } from './fieldSelector.js'
+import * as Path from './path.js'
 import type { Expr } from './path.js'
+import * as Node from './node.js'
+import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
+import { andOp, notOp } from './ops/bool.js'
+import { toNode, wrap, type ExprInput, type NullIn } from './ops/core.js'
+import { isOp } from './ops/eq.js'
+import {
+  anyFold,
+  countDistinctFold,
+  countFold,
+  everyFold,
+  maxFold,
+  minFold,
+  reduceFold,
+  sumFold,
+  theFold,
+} from './ops/folds.js'
+import { isNullOp } from './ops/optOps.js'
+import { getOp } from './ops/recGet.js'
+import { assertCompatibleFields, assertDeclared, fieldAst } from './relationCheck.js'
+import { scopedWhere, type FoldScope, type ScopedRelation } from './relationScope.js'
 
-/** Cardinality of a relation from parent to child rows. */
-export type Cardinality = 'one' | 'optional' | 'many'
+export type { FoldScope, ScopedRelation } from './relationScope.js'
 
-/** Referential action when the parent row is deleted. */
-export type OnDelete = 'restrict' | 'cascade' | 'setNull'
+/** @deprecated */ export type Cardinality = 'one' | 'optional' | 'many'
+/** @deprecated */ export type OnDelete = 'restrict' | 'cascade' | 'setNull'
 
-/** A single field key or a composite tuple of field keys on `Row`. */
-export type KeySpec<Row> =
-  | (keyof Row & string)
-  | readonly [keyof Row & string, ...(keyof Row & string)[]]
-
-/** Optional relational metadata on a `Relation`. */
-export interface RelationOptions {
+type FieldOf<Row> = Path.Fields<Row>[keyof Path.Fields<Row>]
+export type KeyFields<Row> = FieldOf<Row> | readonly [FieldOf<Row>, ...FieldOf<Row>[]]
+export type KeySelector<Row> = (row: Path.Fields<Row>) => KeyFields<Row>
+/** @deprecated */ export interface RelationOptions<Row> {
   readonly cardinality?: Cardinality
-  readonly foreignKey?: string | ReadonlyArray<string>
-  readonly parentKey?: string | ReadonlyArray<string>
+  readonly foreignKey?: KeySelector<Row>
   readonly onDelete?: OnDelete
 }
+
+type ValueTypesOf<Sel> =
+  Sel extends Path.Expr<any, infer V>
+    ? readonly [NonNullable<V>]
+    : Sel extends readonly [infer H, ...infer T]
+      ? readonly [H extends Path.Expr<any, infer V> ? NonNullable<V> : never, ...ValueTypesOf<T>]
+      : readonly []
+
+type KeyMismatch<B, K> = {
+  readonly __error: 'by field types do not match key field types (brands included)'
+  readonly expected: ValueTypesOf<K>
+  readonly got: ValueTypesOf<B>
+}
+
+type MatchingBy<B, K> = [ValueTypesOf<B>] extends [ValueTypesOf<K>]
+  ? [ValueTypesOf<K>] extends [ValueTypesOf<B>]
+    ? B
+    : KeyMismatch<B, K>
+  : KeyMismatch<B, K>
 
 const relationProto = /*#__PURE__*/ (() => ({
   pipe(this: unknown) {
@@ -63,224 +70,455 @@ const relationProto = /*#__PURE__*/ (() => ({
   },
 }))()
 
-/** The rows of one kind pointing at a row of another through one of their fields. */
-export interface Relation<Row> extends Pipeable.Pipeable {
+/** A typed reference from rows of `From` (holding `by`) to rows of `To` (holding `key`). */
+export interface Relation<To, From = unknown> extends Pipeable.Pipeable {
   readonly _tag: 'Relation'
-  /** The kind and the field it points by, as `Follow.followee`. */
   readonly name: string
-  /** The Schema of a pointing row. */
-  readonly row: Schema.Codec<Row>
-  /** Cardinality from parent row to pointing rows (`'one'`, `'optional'`, or `'many'`). */
-  readonly cardinality?: Cardinality
-  /** Foreign-key field(s) on the child row pointing to the parent. */
-  readonly foreignKey?: string | ReadonlyArray<string>
-  /** Primary/key field(s) on the parent row (default `'id'`). */
-  readonly parentKey?: string | ReadonlyArray<string>
-  /** Referential action when the parent row is deleted. */
-  readonly onDelete?: OnDelete
+  /** Unique `Symbol` under which `withRows` attaches `{ rows, whole }`. */
+  readonly slot: symbol
+  readonly from: Schema.Codec<From>
+  readonly to: Schema.Codec<To>
+  readonly by: ReadonlyArray<string>
+  readonly key: ReadonlyArray<string>
+  /** @deprecated */ readonly row: Schema.Codec<From>
+  /** @deprecated */ readonly foreignKey?: string | ReadonlyArray<string>
+  /** @deprecated */ readonly parentKey?: string | ReadonlyArray<string>
+  /** @deprecated */ readonly cardinality?: Cardinality
+  /** @deprecated */ readonly onDelete?: OnDelete
 }
 
-/** Declare a relation: `Relation.make('Follow.followee', Follow, { cardinality: 'many' })`. */
+/** A `Relation<To, From>` backed by a model-held list of `From` rows. */
+export interface ListRelation<To, From, EL> {
+  readonly _tag: 'ListRelation'
+  readonly relation: Relation<To, From>
+  readonly list: Expr<EL, ReadonlyArray<From> | null>
+}
+
+/** A slot/table-backed `Relation`, a model-held `ListRelation` from `Relation.over`, or a `ScopedRelation`. */
+export type RelationSource<To, From, EL = unknown> =
+  | Relation<To, From>
+  | ListRelation<To, From, EL>
+  | ScopedRelation<To, From, EL>
+
+const legacyRelations = new WeakSet<object>()
+const inverses = new WeakMap<object, Relation<any, any>>()
+
+const asList = (f: string | ReadonlyArray<string>): ReadonlyArray<string> =>
+  typeof f === 'string' ? [f] : f
+
+const createRel = <To, From>(
+  name: string,
+  from: Schema.Top,
+  extra: Record<string, unknown>,
+): Relation<To, From> => {
+  const fromCodec = from as Schema.Codec<From, unknown, unknown, unknown>
+  return Object.assign(Object.create(relationProto) as Relation<To, From>, {
+    _tag: 'Relation' as const,
+    name,
+    slot: Symbol(name),
+    from: fromCodec,
+    row: fromCodec,
+    ...extra,
+  })
+}
+
+const buildTyped = <To, From>(
+  name: string,
+  from: Schema.Top,
+  to: Schema.Top,
+  by: ReadonlyArray<string>,
+  key: ReadonlyArray<string>,
+): Relation<To, From> =>
+  createRel(name, from, {
+    to: to as Schema.Codec<To, unknown, unknown, unknown>,
+    by,
+    key,
+    foreignKey: by.length === 1 ? by[0]! : by,
+    parentKey: key.length === 1 ? key[0]! : key,
+  })
+
+const asLegacy = <Row>(
+  name: string,
+  row: Schema.Top,
+  p: {
+    readonly cardinality?: Cardinality | undefined
+    readonly foreignKey?: string | ReadonlyArray<string> | undefined
+    readonly parentKey?: string | ReadonlyArray<string> | undefined
+    readonly onDelete?: OnDelete | undefined
+  },
+): Relation<any, Row> => {
+  const extra: Record<string, unknown> = {
+    to: undefined,
+    by: p.foreignKey === undefined ? [] : asList(p.foreignKey),
+    key: p.parentKey === undefined ? [] : asList(p.parentKey),
+  }
+  for (const k of ['cardinality', 'foreignKey', 'parentKey', 'onDelete'] as const) {
+    if (p[k] !== undefined) extra[k] = p[k]
+  }
+  const rel = createRel<any, Row>(name, row, extra)
+  legacyRelations.add(rel)
+  return rel
+}
+
+/** @deprecated Use `Relation.define`. */
 export const make = <S extends Schema.Top>(
   name: string,
   row: S,
-  options?: RelationOptions,
-): Relation<S['Type']> =>
-  Object.assign(Object.create(relationProto) as Relation<S['Type']>, {
-    _tag: 'Relation' as const,
-    name,
-    row: row as unknown as Schema.Codec<S['Type']>,
-    ...(options?.cardinality === undefined ? {} : { cardinality: options.cardinality }),
-    ...(options?.foreignKey === undefined ? {} : { foreignKey: options.foreignKey }),
-    ...(options?.parentKey === undefined ? {} : { parentKey: options.parentKey }),
-    ...(options?.onDelete === undefined ? {} : { onDelete: options.onDelete }),
+  options?: RelationOptions<S['Type']>,
+): Relation<any, S['Type']> =>
+  asLegacy(name, row, {
+    cardinality: options?.cardinality,
+    foreignKey:
+      options?.foreignKey === undefined
+        ? undefined
+        : fieldsOf(Option.some(row.ast), options.foreignKey, `Relation.make("${name}")`),
+    onDelete: options?.onDelete,
   })
 
-/**
- * Declare a type-checked relation between a `parent` Schema and a `child`
- * Schema, verifying that `foreignKey` exists on `child` and `parentKey` exists
- * on `parent` (supporting both single and composite keys).
- */
-export const define = <Parent extends Schema.Top, Child extends Schema.Top>(config: {
+/** @deprecated */
+export function define<P extends Schema.Top, C extends Schema.Top>(config: {
   readonly name: string
-  readonly parent: Parent
-  readonly child: Child
-  readonly foreignKey: KeySpec<Child['Type']>
-  readonly parentKey?: KeySpec<Parent['Type']>
+  readonly parent: P
+  readonly child: C
+  readonly foreignKey: KeySelector<C['Type']>
+  readonly parentKey?: KeySelector<P['Type']>
   readonly cardinality?: Cardinality
   readonly onDelete?: OnDelete
-}): Relation<Child['Type']> => {
-  const fk = Array.isArray(config.foreignKey) ? config.foreignKey : [config.foreignKey]
-  const pk =
-    config.parentKey === undefined
-      ? ['id']
-      : Array.isArray(config.parentKey)
-        ? config.parentKey
-        : [config.parentKey]
-  if (fk.length !== pk.length) {
-    throw new Error(
-      `[metakit] Relation.define("${config.name}"): foreignKey has ${fk.length} column(s) but parentKey has ${pk.length}.`,
-    )
+}): Relation<any, C['Type']>
+/** Declare a typed two-ended relation (`from`/`by` -> `to`/`key`). */
+export function define<
+  F extends Schema.Top,
+  T extends Schema.Top,
+  const B extends KeyFields<F['Type']>,
+  const K extends KeyFields<T['Type']>,
+>(config: {
+  readonly name: string
+  readonly from: F
+  readonly to: T
+  readonly key: (to: Path.Fields<T['Type']>) => K
+  readonly by: (from: Path.Fields<F['Type']>) => B & MatchingBy<B, NoInfer<K>>
+}): Relation<T['Type'], F['Type']>
+export function define(config: Record<string, any>): Relation<any, any> {
+  const at = `Relation.define("${config.name}")`
+  if (
+    config.from !== undefined &&
+    config.to !== undefined &&
+    config.by !== undefined &&
+    config.key !== undefined
+  ) {
+    const by = asList(fieldsOf(Option.some(config.from.ast), config.by, at))
+    const key = asList(fieldsOf(Option.some(config.to.ast), config.key, at))
+    assertDeclared(config.from.ast, by, 'from', at)
+    assertDeclared(config.to.ast, key, 'to', at)
+    if (by.length !== key.length)
+      throw new Error(`[metakit] ${at}: by has ${by.length} column(s) but key has ${key.length}.`)
+    assertCompatibleFields(config.from.ast, config.to.ast, by, key, at)
+    return buildTyped(config.name, config.from, config.to, by, key)
   }
-  return make(config.name, config.child, {
-    ...(config.cardinality === undefined ? {} : { cardinality: config.cardinality }),
-    foreignKey: config.foreignKey,
-    ...(config.parentKey === undefined ? {} : { parentKey: config.parentKey }),
-    ...(config.onDelete === undefined ? {} : { onDelete: config.onDelete }),
+  const foreignKey = fieldsOf(Option.some(config.child.ast), config.foreignKey, at)
+  const parentKey =
+    config.parentKey === undefined
+      ? undefined
+      : fieldsOf(Option.some(config.parent.ast), config.parentKey, at)
+  const fk = asList(foreignKey)
+  const pk = parentKey === undefined ? ['id'] : asList(parentKey)
+  if (fk.length !== pk.length)
+    throw new Error(
+      `[metakit] ${at}: foreignKey has ${fk.length} column(s) but parentKey has ${pk.length}.`,
+    )
+  return asLegacy(config.name, config.child, {
+    cardinality: config.cardinality,
+    foreignKey,
+    parentKey,
+    onDelete: config.onDelete,
   })
 }
 
-/**
- * Attach the rows pointing at `row` through `relation` for in-memory
- * evaluation and partial evaluation (`whole` defaults to `true`).
- */
-export const withRows = <Target extends object, Row>(
-  row: Target,
-  relation: Relation<Row>,
-  rows: ReadonlyArray<Row>,
-  options?: { readonly whole?: boolean },
-): Target =>
-  ({
-    ...row,
-    [Node.relatedSegment(relation.name)]: { rows, whole: options?.whole ?? true },
-  }) as Target
-
-/** The row a question is asked of: an expression giving it, null where there is none. */
-type RowInput = ExprInput<never, object | null>
-
-/** A body over the pointing rows, which reads nothing of the slice the row asked of is in. */
-const bodyOver = <Row>(
-  of: Node.Node,
-  relation: Relation<Row>,
-  build: (each: Each<Row>) => unknown,
-  name: string,
-  each: string,
-): Node.Node => {
-  const body = bodyOf(
-    Option.some(relation.row.ast),
-    build as (each: Each<unknown>) => unknown,
-    name,
-    each,
-  )
-  const slice = Node.$is('Path')(of) ? of.segments[0] : undefined
-  const reads = Option.getOrElse(readsOfNode(body), () => [])
-  const own = reads.find(segments => slice !== undefined && segments[0] === slice)
-  if (own !== undefined) {
-    throw new Error(
-      `[metakit] ${name}: a body over ${relation.name} reads "${own.join('.')}", in the slice of the row it is asked of; SQL carries no second row`,
-    )
-  }
-  return body
+const assertTyped = (rel: Relation<any, any>, at: string): void => {
+  if (legacyRelations.has(rel))
+    throw new Error(`[metakit] ${at}("${rel.name}"): requires Relation.define.`)
 }
 
-const related = <Row>(
-  fold: Node.RowsFold,
-  of: RowInput,
-  relation: Relation<Row>,
-  parts: {
-    readonly test?: ((each: Each<Row>) => unknown) | undefined
-    readonly value?: ((each: Each<Row>) => unknown) | undefined
-    readonly op?: Node.ForeignOp | undefined
-  },
+/** Reverse `relation` (`from` ↔ `to`, `by` ↔ `key`). */
+export const inverse = <To, From>(
+  relation: Relation<To, From>,
+  options?: { readonly name?: string },
+): Relation<From, To> => {
+  assertTyped(relation, 'Relation.inverse')
+  const customName = options?.name
+  if (customName === undefined) {
+    const cached = inverses.get(relation)
+    if (cached !== undefined) return cached as Relation<From, To>
+  }
+  const name =
+    customName ??
+    (relation.name.endsWith(':inverse') ? relation.name.slice(0, -8) : `${relation.name}:inverse`)
+  const reversed = buildTyped<From, To>(name, relation.to, relation.from, relation.key, relation.by)
+  if (customName === undefined) {
+    inverses.set(relation, reversed)
+    inverses.set(reversed, relation)
+  }
+  return reversed
+}
+
+/** Bind `relation` to a model-held list of `From` rows (`RowsOver.List`). */
+export const over = <To, From, EL>(
+  relation: Relation<To, From>,
+  list: ExprInput<EL, ReadonlyArray<From> | null>,
+): ListRelation<To, From, EL> => {
+  assertTyped(relation, 'Relation.over')
+  return { _tag: 'ListRelation', relation, list: wrap(toNode(list)) }
+}
+
+/** Attach related rows to `row` under `relation.slot` (`whole` defaults to `true`). */
+export const withRows = <Target extends To, To extends object, From>(
+  row: Target,
+  relation: Relation<To, From>,
+  rows: ReadonlyArray<From>,
+  options?: { readonly whole?: boolean },
+): Target => {
+  const key: PropertyKey = legacyRelations.has(relation)
+    ? Node.relatedSegment(relation.name)
+    : relation.slot
+  return { ...row, [key]: { rows, whole: options?.whole ?? true } } as Target
+}
+
+type FoldParts<From> = {
+  readonly test?: ((each: Each<From>) => unknown) | undefined
+  readonly value?: ((each: Each<From>) => unknown) | undefined
+  readonly op?: Node.ForeignOp | undefined
+}
+
+const fieldOfNode = (
+  target: Node.Node,
+  field: string,
+  fallbackAst: Option.Option<SchemaAST.AST>,
+): Node.Node =>
+  Node.$is('Path')(target)
+    ? Node.Path({
+        segments: [...target.segments, field],
+        ast: fieldAst(
+          Option.orElse(target.ast, () => fallbackAst),
+          field,
+        ),
+        ...(target.bound === undefined ? {} : { bound: target.bound }),
+        ...(target.root === undefined ? {} : { root: target.root }),
+      })
+    : Node.Call({ op: getOp, args: [target, Node.Lit({ value: field })] })
+
+const foldOverList = <To, From, EL>(
+  fold: Node.Fold,
+  of: Node.Node,
+  source: ListRelation<To, From, EL>,
+  parts: FoldParts<From>,
+  scope?: FoldScope,
 ): Node.Node => {
-  const row = toNode(of)
-  const name = `Relation.${fold}`
-  const each = currentEach()
-  loadRows()
-  return Node.Rows({
+  const { relation, list } = source,
+    name = `Relation.${fold.id}`,
+    binder = Node.binder()
+  const fromAst = Option.some(relation.from.ast),
+    toAst = Option.some(relation.to.ast)
+  const call = (op: Node.AnyOp, ...args: ReadonlyArray<Node.Node>) => Node.Call({ op, args })
+  const joinChecks = relation.by.map((byField, i) => {
+    const eachKey = Node.Path({
+      segments: [byField],
+      ast: fieldAst(fromAst, byField),
+      bound: binder,
+    })
+    const ofKey = fieldOfNode(of, relation.key[i]!, toAst)
+    const keyPresent = call(notOp, call(isNullOp, ofKey))
+    const keyEqual = call(isOp, eachKey, ofKey)
+    return call(andOp, keyPresent, keyEqual)
+  })
+  const joinMatch = joinChecks.reduce((a, b) => call(andOp, a, b))
+  const build = (fn: (each: Each<From>) => unknown) =>
+    bodyOf(fromAst, fn as (each: Each<unknown>) => unknown, name, binder)
+  const innerWhere = scopedWhere(
+    fold,
+    binder,
+    Option.map(Option.fromUndefinedOr(parts.test), build),
+    scope,
+  )
+  const whereNode = Option.match(innerWhere, {
+    onNone: () => joinMatch,
+    onSome: body =>
+      Node.If({
+        cond: joinMatch,
+        then: body,
+        otherwise: Node.Lit({ value: fold.id === 'every' }),
+      }),
+  })
+  const rowsNode = Node.Rows({
+    fold,
+    over: Node.RowsOver.List({ list: list.node }),
+    where: Option.some(whereNode),
+    value: Option.map(Option.fromUndefinedOr(parts.value), build),
+    set: [],
+    ...(parts.op === undefined ? {} : { op: parts.op }),
+    binder,
+  })
+  if (scope !== undefined) Node.foldScopes.set(rowsNode, scope)
+  return Node.If({
+    cond: Node.Call({ op: isNullOp, args: [of] }),
+    then: Node.Lit({ value: null }),
+    otherwise: rowsNode,
+  })
+}
+
+const foldOverRelated = <To, From>(
+  fold: Node.Fold,
+  row: Node.Node,
+  relation: Relation<To, From>,
+  parts: FoldParts<From>,
+  scope?: FoldScope,
+): Node.Node => {
+  const name = `Relation.${fold.id}`,
+    binder = Node.binder()
+  const build = (fn: (each: Each<From>) => unknown) =>
+    bodyOf(Option.some(relation.from.ast), fn as (each: Each<unknown>) => unknown, name, binder)
+  const rowsNode = Node.Rows({
     fold,
     over: Node.RowsOver.Related({
       of: row,
       relation: relation.name,
+      ...(legacyRelations.has(relation) ? {} : { ref: relation }),
       ...(relation.cardinality === undefined ? {} : { cardinality: relation.cardinality }),
     }),
-    where: Option.map(Option.fromUndefinedOr(parts.test), test =>
-      bodyOver(row, relation, test, name, each),
-    ),
-    value: Option.map(Option.fromUndefinedOr(parts.value), value =>
-      bodyOver(row, relation, value, name, each),
-    ),
+    where: scopedWhere(fold, binder, Option.map(Option.fromUndefinedOr(parts.test), build), scope),
+    value: Option.map(Option.fromUndefinedOr(parts.value), build),
     set: [],
     ...(parts.op === undefined ? {} : { op: parts.op }),
-    ...(each === Node.EACH ? {} : { each }),
+    binder,
+  })
+  if (scope !== undefined) Node.foldScopes.set(rowsNode, scope)
+  return rowsNode
+}
+
+const related = <To, From, EL>(
+  fold: Node.Fold,
+  of: ExprInput<never, object | null>,
+  source: RelationSource<To, From, EL>,
+  parts: FoldParts<From>,
+): Node.Node => {
+  const row = toNode(of)
+  return Match.valueTags(source, {
+    ListRelation: list => foldOverList(fold, row, list, parts),
+    Relation: rel => foldOverRelated(fold, row, rel, parts),
+    ScopedRelation: scoped =>
+      Match.valueTags(scoped.source, {
+        ListRelation: list => foldOverList(fold, row, list, parts, scoped.scope),
+        Relation: rel => foldOverRelated(fold, row, rel, parts, scoped.scope),
+      }),
   })
 }
 
-type Test = ExprInput<never, boolean | null>
-type Value = ExprInput<never, number | null>
+type Test<From, ER> = (each: Each<From>) => ExprInput<ER, boolean | null>
 
-/** Whether some row pointing at `of` through `relation` passes `test` (`exists`): false over none. */
-export const any = <O extends RowInput, Row, R extends Test>(
-  of: O,
-  relation: Relation<Row>,
-  test: (each: Each<Row>) => R,
-): Expr<EnvOfInput<O> & Outside<EnvOfInput<R>>, boolean | NullOf<O>> =>
-  wrap(related('any', of, relation, { test }))
+type Quantified = <EO, O extends To | null, To extends object, From, ER, EL = unknown>(
+  of: ExprInput<EO, O>,
+  relation: RelationSource<To, From, EL>,
+  test: Test<From, ER>,
+) => Expr<EO & EL & ER, boolean | NullIn<O>>
 
-/** Whether every row pointing at `of` passes `test`: true over none, and a null test fails. */
-export const every = <O extends RowInput, Row, R extends Test>(
-  of: O,
-  relation: Relation<Row>,
-  test: (each: Each<Row>) => R,
-): Expr<EnvOfInput<O> & Outside<EnvOfInput<R>>, boolean | NullOf<O>> =>
-  wrap(related('every', of, relation, { test }))
+const quantified =
+  (fold: Node.Fold): Quantified =>
+  (of, relation, test) =>
+    wrap(related(fold, of, relation, { test }))
 
-/** How many rows point at `of`, or how many of them pass `test`. */
-export const count = <O extends RowInput, Row, R extends Test = true>(
-  of: O,
-  relation: Relation<Row>,
-  test?: (each: Each<Row>) => R,
-): Expr<EnvOfInput<O> & Outside<EnvOfInput<R>>, number | NullOf<O>> =>
-  wrap(related('count', of, relation, { test }))
+/** Whether some related row passes `test`: false over none. */
+export const any: Quantified = quantified(anyFold)
+/** Whether every related row passes `test`: true over none; a null test fails. */
+export const every: Quantified = quantified(everyFold)
 
-/** A fold of `value` over the rows pointing at `of` that pass `test`. */
-type Numeric<Result> = <O extends RowInput, Row, V extends Value, R extends Test = true>(
-  of: O,
-  relation: Relation<Row>,
-  value: (each: Each<Row>) => V,
-  test?: (each: Each<Row>) => R,
-) => Expr<EnvOfInput<O> & Outside<EnvOfInput<V>> & Outside<EnvOfInput<R>>, Result | NullOf<O>>
+/** Count of related rows, or those passing `test`. */
+export const count = <EO, O extends To | null, To extends object, From, ER = unknown, EL = unknown>(
+  of: ExprInput<EO, O>,
+  relation: RelationSource<To, From, EL>,
+  test?: Test<From, ER>,
+): Expr<EO & EL & ER, number | NullIn<O>> => wrap(related(countFold, of, relation, { test }))
+
+type Numeric<Result> = <
+  EO,
+  O extends To | null,
+  To extends object,
+  From,
+  EV,
+  ER = unknown,
+  EL = unknown,
+>(
+  of: ExprInput<EO, O>,
+  relation: RelationSource<To, From, EL>,
+  value: (each: Each<From>) => ExprInput<EV, number | null>,
+  test?: Test<From, ER>,
+) => Expr<EO & EL & EV & ER, Result | NullIn<O>>
 
 const numeric =
-  (fold: Node.RowsFold) =>
-  (
-    of: RowInput,
-    relation: Relation<unknown>,
-    value: (each: Each<unknown>) => unknown,
-    test?: (each: Each<unknown>) => unknown,
-  ): Expr<unknown, unknown> =>
+  <R>(fold: Node.Fold): Numeric<R> =>
+  (of, relation, value, test) =>
     wrap(related(fold, of, relation, { value, test }))
 
-/** The total of `value` over the rows pointing at `of` that pass `test`: 0 over none. */
-export const sum: Numeric<number> = numeric('sum') as Numeric<number>
+/** Sum of `value` over matching related rows: 0 over none. */
+export const sum: Numeric<number> = numeric(sumFold)
+/** Minimum of `value` over matching related rows: null over none. */
+export const min: Numeric<number | null> = numeric(minFold)
+/** Maximum of `value` over matching related rows: null over none. */
+export const max: Numeric<number | null> = numeric(maxFold)
 
-/** The least `value` of the rows pointing at `of` that pass `test`: null over none. */
-export const min: Numeric<number | null> = numeric('min') as Numeric<number | null>
+/** Comparable scalar for `countDistinct`. */
+export type DistinctValue = string | number | boolean
 
-/** The greatest `value` of the rows pointing at `of` that pass `test`: null over none. */
-export const max: Numeric<number | null> = numeric('max') as Numeric<number | null>
-
-/**
- * Fold `value` over the rows pointing at `of` that pass `test` using a
- * declared commutative-monoid operation `op`: returns `op`'s identity over no
- * rows and skips null contributions.
- */
-export const reduce = <
-  O extends RowInput,
-  Row,
-  Op extends CommutativeMonoid,
-  V extends ExprInput<never, Schema.Schema.Type<Op['descriptor']['result']> | null>,
-  R extends Test = true,
+/** Value at unique matching related row: null on 0, refuses `'ambiguous'` on >1. */
+export const the = <
+  EO,
+  O extends To | null,
+  To extends object,
+  From,
+  EV,
+  V,
+  ER = unknown,
+  EL = unknown,
 >(
-  of: O,
-  relation: Relation<Row>,
+  of: ExprInput<EO, O>,
+  relation: RelationSource<To, From, EL>,
+  value: (each: Each<From>) => ExprInput<EV, V>,
+  test?: Test<From, ER>,
+): Expr<EO & EL & EV & ER, V | null> => wrap(related(theFold, of, relation, { value, test }))
+
+/** Count of distinct non-null values over matching related rows: 0 over none. */
+export const countDistinct = <
+  EO,
+  O extends To | null,
+  To extends object,
+  From,
+  EV,
+  V extends DistinctValue | null,
+  ER = unknown,
+  EL = unknown,
+>(
+  of: ExprInput<EO, O>,
+  relation: RelationSource<To, From, EL>,
+  value: (each: Each<From>) => ExprInput<EV, V>,
+  test?: Test<From, ER>,
+): Expr<EO & EL & EV & ER, number | NullIn<O>> =>
+  wrap(related(countDistinctFold, of, relation, { value, test }))
+
+/** Fold `value` over matching related rows using a commutative-monoid `op`. */
+export const reduce = <
+  EO,
+  O extends To | null,
+  To extends object,
+  From,
+  Op extends CommutativeMonoid,
+  EV,
+  ER = unknown,
+  EL = unknown,
+>(
+  of: ExprInput<EO, O>,
+  relation: RelationSource<To, From, EL>,
   op: Op,
-  value: (each: Each<Row>) => V,
-  test?: (each: Each<Row>) => R,
-): Expr<
-  EnvOfInput<O> & Outside<EnvOfInput<V>> & Outside<EnvOfInput<R>>,
-  Schema.Schema.Type<Op['descriptor']['result']> | NullOf<O>
-> => {
+  value: (each: Each<From>) => ExprInput<EV, Schema.Schema.Type<Op['descriptor']['result']> | null>,
+  test?: Test<From, ER>,
+): Expr<EO & EL & EV & ER, Schema.Schema.Type<Op['descriptor']['result']> | NullIn<O>> => {
   assertCommutativeMonoid(op.descriptor, 'Relation.reduce')
-  return wrap(related('reduce', of, relation, { op: op.descriptor, value, test }))
+  return wrap(related(reduceFold, of, relation, { op: op.descriptor, value, test }))
 }

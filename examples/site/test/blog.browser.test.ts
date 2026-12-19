@@ -75,6 +75,20 @@ const body = (h: HtmlBuilder<never>): ReadonlyArray<Html> => [
       ),
     ],
   ),
+  h.figure(
+    [h.Class('diagram'), h.Id('diagram'), h.Attribute('style', '--diagram-width: 730px')],
+    [
+      h.svg(
+        [
+          h.Attribute('viewBox', '0 0 730 200'),
+          h.Attribute('width', '730'),
+          h.Attribute('height', '200'),
+          h.Attribute('style', 'max-width:100%;height:auto'),
+        ],
+        [],
+      ),
+    ],
+  ),
   h.h2([h.Id('two')], ['Two']),
   h.p([], [SENTENCE]),
 ]
@@ -111,12 +125,14 @@ const chOf = (element: Element): number => {
   return width
 }
 
-test('at 1440 the text is 18px on a 48ch measure, the contents beside it', async () => {
+test('at 1440 the text is 17.5px on a 48ch measure, the contents beside it', async () => {
   await mount(1440)
   const long = document.querySelector<HTMLElement>('#long')!
   const style = getComputedStyle(long)
-  expect(style.fontSize).toBe('18px')
+  expect(style.fontSize).toBe('17.5px')
   expect(px(style.lineHeight) / px(style.fontSize)).toBeCloseTo(1.65, 2)
+  expect(getComputedStyle(document.querySelector('h1')!).fontSize).toBe('49px')
+  expect(getComputedStyle(document.querySelector('header ul li')!).fontSize).toBe('11px')
   // The paragraph is exactly the measure: the column it sits in is wider.
   const measure = 48 * chOf(long)
   expect(long.getBoundingClientRect().width).toBeCloseTo(measure, 0)
@@ -133,17 +149,24 @@ test('a heading has more room above than below, and dates are tabular', async ()
   await mount(1440)
   const heading = getComputedStyle(document.querySelector('h2')!)
   const after = getComputedStyle(document.querySelector('#after')!)
+  expect(heading.fontSize).toBe('29px')
+  expect(px(heading.lineHeight) / px(heading.fontSize)).toBeCloseTo(1.3, 2)
   expect(px(heading.marginBlockStart)).toBeGreaterThan(2.5 * px(after.marginBlockStart))
   expect(getComputedStyle(document.querySelector('time')!).fontVariantNumeric).toBe('tabular-nums')
 })
 
-test('at 390 the text is 17px, nothing scrolls sideways, the table scrolls in its own box, the contents are folded', async () => {
+test('at 390 the text is 16.5px, nothing scrolls sideways, the table scrolls in its own box, the contents are folded', async () => {
   await mount(390)
-  expect(getComputedStyle(document.querySelector('#long')!).fontSize).toBe('17px')
+  expect(getComputedStyle(document.querySelector('#long')!).fontSize).toBe('16.5px')
+  expect(getComputedStyle(document.querySelector('article h2')!).fontSize).toBe('25px')
   const root = document.documentElement
   expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth)
   const table = document.querySelector<HTMLElement>('#table')!
   expect(table.scrollWidth).toBeGreaterThan(table.clientWidth)
+  const diagram = document.querySelector<HTMLElement>('#diagram')!
+  const svg = diagram.querySelector('svg')!
+  expect(svg.getBoundingClientRect().width).toBeGreaterThanOrEqual(730 * 0.75 - 1)
+  expect(diagram.scrollWidth).toBeGreaterThan(diagram.clientWidth)
   const details = document.querySelector('details')!
   expect(getComputedStyle(details).display).toBe('block')
   expect(details.open).toBe(false)

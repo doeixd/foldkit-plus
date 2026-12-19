@@ -91,8 +91,8 @@ describe('metakit/interpreter (Effect service & composable layers)', () => {
           { id: 'a1', balance: 10 },
           { amount: 25 },
         )
-        const fnVal = yield* Interpreter.runFn(BonusFn, { amount: 7 }, { checked: true })
-        const allowed = yield* Interpreter.allow(AccountPolicy, 'highValue', {
+        const fnVal = yield* Interpreter.runFn(BonusFn, { amount: 7 })
+        const allowed = yield* Interpreter.allow(AccountPolicy, AccountPolicy.rules.highValue, {
           row: { id: 'a1', balance: 50 },
           principal: { id: 'u1', role: 'viewer' },
         })
@@ -113,7 +113,7 @@ describe('metakit/interpreter (Effect service & composable layers)', () => {
     const fullLayer = Interpreter.layer({
       foreign: Operation.implementations('math', doubleImpl, tripleImpl),
     })
-    const sandboxLayer = Interpreter.withAllowlist(new Set(['math.double'])).pipe(
+    const sandboxLayer = Interpreter.withAllowlist([doubleOp.descriptor]).pipe(
       Layer.provide(fullLayer),
     )
 
@@ -160,12 +160,43 @@ describe('metakit/interpreter (Effect service & composable layers)', () => {
     expect(events[1]?.kind === 'judge' && events[1].verdict).toBe('True')
   })
 
+  it('names the rule it allowed in its event, and refuses a rule of another policy', async () => {
+    const events: Array<Interpreter.InterpreterEvent> = []
+    const make = () =>
+      Policy.make({
+        row: Account,
+        principal: Principal,
+        rules: ({ row }) => ({ positive: Num.gt(row.balance, 0) }),
+      })
+    const policy = make()
+    const env = { row: { id: 'a', balance: 1 }, principal: { id: 'u', role: 'viewer' as const } }
+    const observed = Interpreter.withObserver(event =>
+      Effect.sync(() => {
+        events.push(event)
+      }),
+    )
+    const allowed = await Effect.runPromise(
+      Interpreter.allow(policy, policy.rules.positive, env).pipe(Effect.provide(observed)),
+    )
+    expect(allowed).toBe(true)
+    expect(events.map(e => e.kind === 'allow' && e.rule)).toEqual(['positive'])
+
+    const foreign = await Effect.runPromiseExit(
+      Interpreter.allow(policy, make().rules.positive, env).pipe(
+        Effect.provide(Interpreter.layer()),
+      ),
+    )
+    expect(Exit.isFailure(foreign) && String(foreign.cause)).toContain(
+      'Interpreter.allow: the rule named "positive" is not a member of this definition',
+    )
+  })
+
   it('preserves observer middleware when withForeign or withAllowlist is layered on top, and blocks step foreign smuggling', async () => {
     const events: Array<Interpreter.InterpreterEvent> = []
     const acc = Path.from(Account)
 
     // Layer order: withAllowlist -> withForeign -> withObserver (observer is UNDER withForeign/withAllowlist)
-    const stackedLayer = Interpreter.withAllowlist(new Set(['math.double'])).pipe(
+    const stackedLayer = Interpreter.withAllowlist([doubleOp.descriptor]).pipe(
       Layer.provide(
         Interpreter.withForeign(Operation.implementations('math', doubleImpl, tripleImpl)),
       ),

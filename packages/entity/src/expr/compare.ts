@@ -6,7 +6,9 @@
  * chosen here, where the comparison is written, and reaches no operation.
  */
 import { Option, type Schema } from 'effect'
-import { Node, Ord, Str } from 'metakit'
+import { Node } from '@doeixd/metakit'
+import * as Ord from '@doeixd/metakit/ord'
+import * as Str from '@doeixd/metakit/str'
 import type { Collation } from '../collation.js'
 import type { EntityField } from '../index.js'
 import type { Fits } from './logic.js'

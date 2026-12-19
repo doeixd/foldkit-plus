@@ -1,4 +1,5 @@
 import { Schema } from 'effect'
+import { assertStorable } from './redacted.js'
 
 /**
  * Encodes a value to JSON-compatible data and decodes it back strictly.
@@ -41,10 +42,13 @@ export type CodecInput<Value, Encoded = unknown> =
 
 const fromSchema = <Value, Encoded>(
   schema: Schema.Codec<Value, Encoded>,
-): Codec<Value, Encoded> => ({
-  encode: Schema.encodeSync(schema),
-  decode: Schema.decodeUnknownSync(schema),
-})
+): Codec<Value, Encoded> => {
+  assertStorable('a journal Schema', schema)
+  return {
+    encode: Schema.encodeSync(schema),
+    decode: Schema.decodeUnknownSync(schema),
+  }
+}
 
 export const Codec = {
   /**

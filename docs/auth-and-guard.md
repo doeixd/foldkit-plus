@@ -83,11 +83,12 @@ const server = RemoteServer.make<Option.Option<User>>({ entities: [] })
 ```ts
 import { Option } from 'effect'
 import { AuthServer } from 'foldkit-auth/server'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { RemoteServer } from 'foldkit-remote-server'
 import { serveFetch } from 'foldkit-remote-server/fetch'
 
 // Guard: server-only bodies for principal predicates.
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 

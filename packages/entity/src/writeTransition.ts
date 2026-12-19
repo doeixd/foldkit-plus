@@ -1,6 +1,6 @@
 /**
  * A declared write as a metakit `Transition`, so the checker, the prover,
- * `Transition.commutes` and the graph read an Entity's writes as they read
+ * `Pairs.commutes` and the graph read an Entity's writes as they read
  * any other transition (the kernel convergence note, "How are an insert and a
  * delete transitions"). Its own entry, `foldkit-entity/transition`: a page
  * that declares writes does not carry it.
@@ -17,9 +17,16 @@
  * - an insert is `set` of `present` to true, and a delete to false.
  */
 import { Effect, Match, Option, Schema, SchemaAST } from 'effect'
-import { Bool, Eq, Expr, Node, Null, Num, Path, Transition } from 'metakit'
+import { Node } from '@doeixd/metakit'
+import * as Bool from '@doeixd/metakit/bool'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Expr from '@doeixd/metakit/expr'
+import * as Opt from '@doeixd/metakit/opt'
+import * as Num from '@doeixd/metakit/num'
+import * as Transition from '@doeixd/metakit/transition'
 import type { ExprContext } from './context.js'
 import { matchContext, viewerIdOf } from './context.js'
+import { storedSchema } from './entity.js'
 import type { OneRelation } from './expr/operand.js'
 import {
   setValue,
@@ -30,7 +37,12 @@ import {
   type WriteSet,
 } from './write.js'
 
-/** A row's place in its table: whether it is there, and what it holds, as the store holds it. */
+/**
+ * A row's place in its table: whether it is there, and what it holds, as the
+ * store holds it. A column may be absent (an inserted row holds what it was
+ * given); one held is a value of its field's stored Schema, and a step that
+ * would leave one that is not (a decrement below a minimum) is refused.
+ */
 export interface WriteState {
   readonly present: boolean
   readonly row: Readonly<Record<string, unknown>>
@@ -49,7 +61,7 @@ export type WriteSupplied = Readonly<Record<string, unknown>>
 /** The transition of a declared write. */
 export type WriteTransition = Transition.Transition<WriteState, WriteInput, never, WriteSupplied>
 
-type Equation = WriteTransition['writes'][number]
+type Equation = Transition.WriteEquation<WriteState, WriteInput, unknown, WriteSupplied>
 
 const VIEWER = 'viewer'
 const NOW = 'now'
@@ -59,8 +71,18 @@ const wrap = (node: Node.Node): Equation['value'] => Expr.fromNode(node)
 const read = (segments: ReadonlyArray<string>, schema: Schema.Top): Node.Node =>
   Node.Path({ segments, ast: Option.some(Schema.toEncoded(schema).ast) })
 
-const fail = (write: AnyWrite, message: string): never => {
-  throw new Error(`[foldkit-entity] transitionOf ${write.input.entity.name}: ${message}`)
+/** A write `transitionOf` cannot translate, and why. */
+export class TransitionUnreadable extends Schema.TaggedError<TransitionUnreadable>()(
+  'TransitionUnreadable',
+  { entity: Schema.String, reason: Schema.String },
+) {
+  override get message(): string {
+    return `[foldkit-entity] transitionOf ${this.entity}: ${this.reason}`
+  }
+}
+
+const fail = (write: AnyWrite, reason: string): never => {
+  throw new TransitionUnreadable({ entity: write.input.entity.name, reason })
 }
 
 /** Whether a key of the input may be left out: it is optional, or takes `undefined` or an empty `Option`. */
@@ -186,7 +208,6 @@ const build = (write: AnyWrite): WriteTransition => {
     _tag: 'WriteEquation',
     target,
     value: wrap(value),
-    way: Transition.Way.set(),
   })
   const optional = ({ key, field }: WriteSet) => {
     const decodeKey = Schema.decodeUnknownSync(inputFields[key] as Schema.Codec<unknown>)
@@ -194,7 +215,7 @@ const build = (write: AnyWrite): WriteTransition => {
     const before = rowOf(field)
     if (!holdsNull(field.schema as Schema.Top)) {
       return Node.If({
-        cond: Node.Call({ op: Null.isNullOp, args: [given] }),
+        cond: Node.Call({ op: Opt.isNullOp, args: [given] }),
         then: before,
         otherwise: given,
       })
@@ -221,12 +242,15 @@ const build = (write: AnyWrite): WriteTransition => {
     )
 
   const supplied: Record<string, Schema.Top> = {}
+  // Each column may be absent, as a store holds an inserted row (its values, not its id or a
+  // field it was not given) and as no row is held before an insert; a column held is a value
+  // of its stored Schema, which the step's `Written` stage checks of the row it leaves.
   const state: Record<string, Schema.Top> = {}
   for (const [key, field] of Object.entries(entity.fields)) {
-    state[key] = Schema.toEncoded(field.schema as unknown as Schema.Top)
+    state[key] = Schema.optionalKey(storedSchema(field))
   }
   const link = (relation: OneRelation): Schema.Top =>
-    relation.optional ? Schema.NullOr(Schema.String) : Schema.String
+    Schema.optionalKey(relation.optional ? Schema.NullOr(Schema.String) : Schema.String)
   for (const { relation } of write.links) state[relation.key] = link(relation)
 
   const writes: Array<Equation> = []
@@ -243,7 +267,7 @@ const build = (write: AnyWrite): WriteTransition => {
         // An amount left out moves nothing.
         const amount = mayBeLeftOut(inputFields[key]!)
           ? Node.If({
-              cond: Node.Call({ op: Null.isNullOp, args: [given] }),
+              cond: Node.Call({ op: Opt.isNullOp, args: [given] }),
               then: Node.Lit({ value: 0 }),
               otherwise: given,
             })
@@ -253,7 +277,6 @@ const build = (write: AnyWrite): WriteTransition => {
           _tag: 'WriteEquation',
           target: ['row', field.key],
           value: wrap(Node.Call({ op: Num.addOp, args: [rowOf(field), by] })),
-          way: Transition.Way.add({ amount: by }),
         }
       }),
     )
@@ -293,8 +316,7 @@ const build = (write: AnyWrite): WriteTransition => {
       )
     }
   }
-  return Object.assign(Object.create(Transition.transitionProto), {
-    _tag: 'Transition' as const,
+  return Transition.assemble<WriteState, WriteInput, never, WriteSupplied>({
     stateSchema: Option.some(
       Schema.Struct({
         present: Schema.Boolean,
@@ -305,9 +327,11 @@ const build = (write: AnyWrite): WriteTransition => {
       Schema.toEncoded(write.input.schema) as unknown as Schema.Codec<WriteInput>,
     ),
     suppliedSchema: Option.some(Schema.Struct(supplied) as unknown as Schema.Codec<WriteSupplied>),
+    carried: [],
     when: wrap(joined(Bool.andOp, guard)) as WriteTransition['when'],
     writes,
     emits: [],
+    ensures: Option.none(),
   })
 }
 

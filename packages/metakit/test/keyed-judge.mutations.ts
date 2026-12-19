@@ -1,0 +1,117 @@
+// The judge over a partly known keyed list (W12 item 42 (e)).
+const partialRows = '../src/ops/partialRows.ts'
+const partial = '../src/ops/partial.ts'
+const rows = '../src/ops/rows.ts'
+const folds = '../src/ops/folds.ts'
+const evaluate = '../src/ops/eval.ts'
+
+const test = 'packages/metakit/test/keyed-judge.test.ts'
+
+export default [
+  {
+    name: 'a partial list is judged as the whole list',
+    edits: [
+      {
+        file: partialRows,
+        find: 'const whole = Option.isSome(pinned) || listed.whole',
+        replace: 'const whole = true',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a pinned row the list lacks is read as no row',
+    edits: [
+      {
+        file: partialRows,
+        find: 'if (Option.exists(pinned, ({ row }) => Option.isNone(row))) return keptOpen()',
+        replace: '',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a negated pin is read as a pinned row',
+    edits: [
+      {
+        file: partialRows,
+        find: 'if (Option.exists(pinned, ({ pin }) => pin.negated)) return keptOpen()',
+        replace: '',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'the pin is not read over a partial list',
+    edits: [
+      {
+        file: folds,
+        find: 'fromPinned === selecting,',
+        replace: 'false,',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a fold pinned by another field is read as pinned',
+    edits: [
+      {
+        file: rows,
+        find: 'pin.field !== list.keyField',
+        replace: 'false',
+      },
+    ],
+    tests: ['packages/metakit/test/keyed-reads.test.ts', test],
+    survives:
+      'every probe of the pin tests the key field; a pin of another field is not constructible with `Arr.keyed`',
+  },
+  {
+    name: 'a partial list is a known value where it is read whole',
+    edits: [
+      {
+        file: partial,
+        find: 'return value.whole && listWhole(value.toArray(), ast)',
+        replace: 'return listWhole(value.toArray(), ast)',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a row of a partial list is read by its index among the known rows',
+    edits: [
+      {
+        file: partial,
+        find: 'if (!current.whole) return Option.none()',
+        replace: '',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'evaluation reads a partial list as the list it is read as',
+    edits: [
+      {
+        file: evaluate,
+        find: 'return isHeldList(leaf) && !leaf.whole ? partialList() : readValue(leaf)',
+        replace: 'return readValue(leaf)',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'evaluation indexes a partial list',
+    edits: [
+      {
+        file: evaluate,
+        find: 'return value.whole ? Option.getOrNull(rowAtSegment(value, segment)) : partialList()',
+        replace: 'return Option.getOrNull(rowAtSegment(value, segment))',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'the list Schema admits a partial list',
+    edits: [{ file: '../src/keyedParse.ts', find: '!input.whole ||', replace: '' }],
+    tests: [test],
+  },
+] as const

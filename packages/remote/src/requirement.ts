@@ -6,6 +6,7 @@
 import { Metadata } from 'foldkit-surface'
 import type { QueryWindow } from './query.js'
 import { own, put } from './record.js'
+import * as RequirementMembers from './requirementMembers.js'
 
 /**
  * The slice required of an entity. `windows` carries a pagination window per
@@ -51,7 +52,7 @@ const windowKey = (window: QueryWindow): string =>
  * unioning what they select of each item, live when either is; the first keeps
  * its other properties.
  */
-function mergeConnections(
+export function mergeConnections(
   connections: readonly ConnectionRequirement[],
 ): readonly ConnectionRequirement[] {
   const merged = new Map<string, ConnectionRequirement>()
@@ -73,7 +74,7 @@ function mergeConnections(
 }
 
 /** Unions two relation slices for the same target: fields, windows, and nested relations. */
-function mergeRelation(
+export function mergeRelation(
   current: RelationRequirement,
   next: RelationRequirement,
 ): RelationRequirement {
@@ -110,7 +111,7 @@ function mergeRelations(
 }
 
 /** Unions requirements for the same entity + id, dropping duplicate fields. */
-function mergeRequirements(requirements: readonly Requirement[]): readonly Requirement[] {
+export function mergeRequirements(requirements: readonly Requirement[]): readonly Requirement[] {
   const grouped = new Map<string, Requirement>()
   for (const requirement of requirements) {
     const key = `${requirement.entity}\u0000${requirement.id}`
@@ -126,16 +127,11 @@ function mergeRequirements(requirements: readonly Requirement[]): readonly Requi
   return [...grouped.values()]
 }
 
-/**
- * Requirement helpers, for the packages that plan and serve requirements.
- * `merge` unions same-entity+id requirements; `mergeRelation` unions two
- * slices of one target (fields, windows, nested relations).
- */
-export const Requirement = {
-  merge: mergeRequirements,
-  mergeRelation,
-  mergeConnections,
-}
+// Requirement helpers, for the packages that plan and serve requirements.
+// `merge` unions same-entity+id requirements; `mergeRelation` unions two
+// slices of one target (fields, windows, nested relations). A namespace, not an
+// object (rule 29); exported under the interface's name.
+export { RequirementMembers as Requirement }
 
 /** Remote's entity requirements on a Projection, unioned per entity and id as nodes compose. */
 export const RemoteRequirements = Metadata.key<Requirement>('remote', {

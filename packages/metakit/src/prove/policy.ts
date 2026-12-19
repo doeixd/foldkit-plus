@@ -1,12 +1,15 @@
 import { Effect, Option, type Schema } from 'effect'
 import * as Expr from '../expr.js'
+import type * as Node from '../node.js'
 import type * as Path from '../path.js'
 import * as Policy from '../policy.js'
+import { readsNext, readsSlice } from '../policyMake.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
-import { refute, type Proof, type SolverUnavailableError } from './solve.js'
+import { refute } from './refute.js'
+import type { Proof, SolverUnavailableError } from './solve.js'
 import { holdsOf } from './witness.js'
-import type { Slice } from '../abstract/unordered.js'
+import type { Slice } from '../abstract/check.js'
 
 /**
  * Prove that `goal` holds of every environment the Schemas of `shape` accept
@@ -30,53 +33,91 @@ export const policy = <Shape extends Readonly<Record<string, Schema.Top>>>(
     ({ verdict }) => verdict,
   )
 
-const policyShape = <Row, Principal>(pol: {
-  readonly rowSchema: Schema.Codec<Row>
-  readonly principalSchema: Schema.Codec<Principal>
-}) => ({ row: pol.rowSchema, principal: pol.principalSchema })
+const policySlices = <Row, Principal, Input>(
+  pol: {
+    readonly rowSchema: Schema.Codec<Row, unknown, unknown, unknown>
+    readonly principalSchema: Schema.Codec<Principal, unknown, unknown, unknown>
+    readonly inputSchema?: Schema.Codec<Input, unknown, unknown, unknown> | undefined
+  },
+  nodes: ReadonlyArray<Node.Node>,
+): ReadonlyArray<Slice> => {
+  const slices: Array<Slice> = [
+    [['row'], pol.rowSchema],
+    [['principal'], pol.principalSchema],
+  ]
+  if (nodes.some(readsNext)) slices.push([['next'], pol.rowSchema])
+  if (pol.inputSchema !== undefined && nodes.some(node => readsSlice(node, 'input'))) {
+    slices.push([['input'], pol.inputSchema])
+  }
+  return slices
+}
 
 /**
- * Prove that `policy.rules[from]` (with the `row` and `principal` Schemas)
- * entails `policy.rules[to]`: non-disclosure is `Update => Read`.
+ * Prove that rule `from` of `pol` (with the policy's Schemas) entails its rule
+ * `to`: non-disclosure is `pol.rules.Update` entailing `pol.rules.Read`.
  *
  * Runs Tier 3 first and asks Z3 where it is undecided. `False` carries a
- * replayed environment that `from` allows and `to` does not.
+ * replayed environment that `from` allows and `to` does not. A rule of
+ * another policy throws.
  */
 export const policyImplies = <
   Row,
   Principal,
-  Rules extends Readonly<Record<string, Expr.Expr<Policy.PolicyEnv<Row, Principal>, boolean>>>,
+  Rules extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
+  Input,
+  Always extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
 >(
-  pol: Policy.Definition<Row, Principal, Rules>,
-  from: keyof Rules & string,
-  to: keyof Rules & string,
-  options?: ProveOptions,
+  pol: Policy.Definition<Row, Principal, Rules, Input, Always>,
+  from: NoInfer<Policy.RuleOf<Rules>>,
+  to: NoInfer<Policy.RuleOf<Rules>>,
+  options?: ProveOptions & Expr.ReaderOptions,
 ): Effect.Effect<Proof, SolverUnavailableError> => {
-  const tier3 = Policy.checkImplication(pol, from, to)
+  // Tier 3 checks that both are rules of `pol`.
+  const tier3 = Policy.checkImplication(pol, from, to, options)
   if (Verdict.isTrue(tier3)) return Effect.succeed(tier3)
-  return policy(policyShape(pol), pol.rules[to]!, { ...options, hypotheses: [pol.rules[from]!] })
+  return Effect.map(
+    refute(
+      policySlices(pol, [from.node, to.node]),
+      [from.node],
+      [to.node],
+      options,
+      env => !holdsOf(to.node, env),
+    ),
+    ({ verdict }) => verdict,
+  )
 }
 
 /**
- * Whether `policy.rules[rule]` can allow anything: `True` with a rule some
- * environment satisfies, `False` for a rule none does (a dead rule), and
- * `Unknown` where an opaque term or the solver leaves it undecided.
+ * Whether `rule`, one of `pol.rules`, can allow anything: `True` with a rule
+ * some environment satisfies, `False` for a rule none does (a dead rule), and
+ * `Unknown` where an opaque term or the solver leaves it undecided. A rule of
+ * another policy throws.
  */
 export const policyConsistent = <
   Row,
   Principal,
-  Rules extends Readonly<Record<string, Expr.Expr<Policy.PolicyEnv<Row, Principal>, boolean>>>,
+  Rules extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
+  Input,
+  Always extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
 >(
-  pol: Policy.Definition<Row, Principal, Rules>,
-  rule: keyof Rules & string,
-  options?: ProveOptions,
+  pol: Policy.Definition<Row, Principal, Rules, Input, Always>,
+  rule: NoInfer<Policy.RuleOf<Rules>>,
+  options?: ProveOptions & Expr.ReaderOptions,
 ): Effect.Effect<Proof, SolverUnavailableError> => {
-  const tier3 = Policy.checkConsistent(pol, rule)
+  // Tier 3 checks that `rule` is one of `pol`'s.
+  const tier3 = Policy.checkConsistent(pol, rule, options)
   if (Verdict.isFalse(tier3)) return Effect.succeed(Verdict.False(Option.none()))
   // An environment where the rule holds refutes "nothing satisfies it".
+  const falseNode = Expr.lit(false).node
   return Effect.map(
-    policy(policyShape(pol), Expr.lit(false), { ...options, hypotheses: [pol.rules[rule]!] }),
-    reachable =>
+    refute(
+      policySlices(pol, [rule.node]),
+      [rule.node],
+      [falseNode],
+      options,
+      env => !holdsOf(falseNode, env),
+    ),
+    ({ verdict: reachable }) =>
       Verdict.match(reachable, {
         True: () => Verdict.False(Option.none()),
         False: () => Verdict.True(Option.some(Verdict.Proved('concrete'))),
@@ -100,10 +141,12 @@ export interface PolicyConsistencyReport<Rule extends string = string> {
 export const policyAllConsistent = <
   Row,
   Principal,
-  Rules extends Readonly<Record<string, Expr.Expr<Policy.PolicyEnv<Row, Principal>, boolean>>>,
+  Rules extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
+  Input,
+  Always extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
 >(
-  pol: Policy.Definition<Row, Principal, Rules>,
-  options?: ProveOptions,
+  pol: Policy.Definition<Row, Principal, Rules, Input, Always>,
+  options?: ProveOptions & Expr.ReaderOptions,
 ): Effect.Effect<PolicyConsistencyReport<keyof Rules & string>, SolverUnavailableError> =>
   Effect.gen(function* () {
     const names = Object.keys(pol.rules) as Array<keyof Rules & string>
@@ -111,7 +154,8 @@ export const policyAllConsistent = <
     const unreachable: Array<keyof Rules & string> = []
     let ok = true
     for (const name of names) {
-      const verdict = yield* policyConsistent(pol, name, options)
+      const rule = pol.rules[name] as Policy.RuleOf<Rules>
+      const verdict = yield* policyConsistent(pol, rule, options)
       verdicts[name] = verdict
       if (Verdict.isFalse(verdict)) {
         unreachable.push(name)

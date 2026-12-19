@@ -3,7 +3,7 @@
  * `pnpm mutate packages/remote/test/trace.mutations.ts`
  */
 const tests = ['packages/remote/test/trace.test.ts', 'packages/remote/test/departed.test.ts']
-const edit = (name: string, find: string, replace: string, file = '../src/testing.ts') => ({
+const edit = (name: string, find: string, replace: string, file = '../src/testingCore.ts') => ({
   name,
   edits: [{ file, find, replace }],
   tests,

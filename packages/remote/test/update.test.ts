@@ -9,6 +9,7 @@ import {
   Mutation,
   Remote,
   RemoteClient,
+  RemoteRpc,
   Selection,
   emptyStore,
   entityKey,
@@ -405,11 +406,23 @@ const FakeClient = Layer.succeed(RemoteClient, {
 describe('Remote domain submodel', () => {
   it('Remote.define exposes Model, initial, Message, and rpc', () => {
     expect(Data.initial).toEqual(initialRemoteModel)
-    expect(Data.rpc).toBeDefined()
+    expect(Data.rpc).toBe(RemoteRpc)
     expect(Data.entities).toHaveLength(1)
     expect(Data.registry.entities.get('User')?.name).toBe('User')
     expect(Data.registry.mutations.get('RenameUser')?.name).toBe('RenameUser')
     expect(Data.registry.queries.size).toBe(0)
+  })
+
+  it('keeps RPC on Remote.make and builds a domain without it through Remote.makeDomain', () => {
+    const config = { model: App.model.remote, entities: [User], mutations: [RenameUser] }
+    const rpc = Remote.make(config)
+    expect(rpc.rpc).toBe(RemoteRpc)
+    expect(rpc.definition.rpc).toBe(RemoteRpc)
+
+    const json = Remote.makeDomain(config)
+    expect(json).not.toHaveProperty('rpc')
+    expect(json.definition).not.toHaveProperty('rpc')
+    expect(json.registry.mutations.get('RenameUser')).toBe(RenameUser)
   })
 
   it('mutateInto reconciles patches and returns the typed output', async () => {

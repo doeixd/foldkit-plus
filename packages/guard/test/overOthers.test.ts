@@ -22,6 +22,7 @@ import { RemoteServer, type StoreCapabilities } from 'foldkit-remote-server'
 import { afterAll, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 postgres()
@@ -53,7 +54,7 @@ const Task = Related.Task.pipe(
   Guards.attach(G, { row: { Update: [G.projectOpen], Delete: [G.projectOpen] } }),
 )
 const Project = Related.Project.pipe(Guards.attach(G, { row: { Update: [G.noActiveTask] } }))
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 
 const Activate = Mutation.write(
   'Activate',
@@ -223,7 +224,7 @@ describe('the rules of the rows a delete takes or unlinks', () => {
   const Board = Linked.Board.pipe(Guards.attach(B, { row: {} }))
   const Card = Linked.Card.pipe(Guards.attach(B, { row: { Delete: [B.cardBoardOpen] } }))
   const Pin = Linked.Pin.pipe(Guards.attach(B, { row: { Update: [B.pinBoardOpen] } }))
-  const BoardPolicy = B.implement({})
+  const BoardPolicy = GuardPolicy.implement(B, {})
   const boards = pgTable('boards', {
     id: pgText('id').primaryKey(),
     open: pgBoolean('open').notNull(),
@@ -368,7 +369,7 @@ describe('a post-update guard over another row (leaving)', () => {
   const GuardedTask = Linked.Task.pipe(
     Guards.attach(OrGuard, { row: { Update: [OrGuard.inactiveOrOpen] } }),
   )
-  const OrPolicy = OrGuard.implement({})
+  const OrPolicy = GuardPolicy.implement(OrGuard, {})
   const ActivateOr = Mutation.write(
     'Activate',
     Write.update(
@@ -466,7 +467,7 @@ describe('H1 & M1 (deep review 2): hidden link unlink bypass and read-ruled writ
         Guards.attach(H, { row: { Read: [H.ownProject] } }),
       )
       const GuardedTask = Linked.Task.pipe(Guards.attach(H, { row: { Update: [H.projectOpen] } }))
-      const HPolicy = H.implement({})
+      const HPolicy = GuardPolicy.implement(H, {})
       const Unlink = Mutation.write(
         'UnlinkTask',
         Write.update(
@@ -544,7 +545,7 @@ describe('H1 & M1 (deep review 2): hidden link unlink bypass and read-ruled writ
       { key: user => user.id, unguarded: 'allow' },
     )
     const RevPost = PostBase.pipe(Guards.attach(R, { members: { version: { Read: [R.isAdmin] } } }))
-    const RPolicy = R.implement({})
+    const RPolicy = GuardPolicy.implement(R, {})
     const Rename = Mutation.write(
       'RenameRevPost',
       Write.update(

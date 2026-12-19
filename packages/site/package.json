@@ -51,7 +51,7 @@
     "foldkit": "^0.170.0"
   },
   "devDependencies": {
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-bundle": "workspace:*",
     "foldkit-entity": "workspace:*",
@@ -59,7 +59,7 @@
     "foldkit-remote": "workspace:*",
     "foldkit-ssr": "workspace:*",
     "foldkit-surface": "workspace:*",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }

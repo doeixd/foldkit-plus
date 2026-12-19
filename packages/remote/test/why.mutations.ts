@@ -129,6 +129,6 @@ export default [
     'every change is a regression',
     '.filter(change => change.regression)',
     '.filter(() => true)',
-    '../src/testing.ts',
+    '../src/testingCore.ts',
   ),
 ]

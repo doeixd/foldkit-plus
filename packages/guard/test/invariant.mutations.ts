@@ -3,7 +3,7 @@
  * `pnpm mutate packages/guard/test/invariant.mutations.ts` checks that a test
  * fails for every one.
  */
-const file = '../src/server.ts'
+const file = '../src/serverMembers.ts'
 const tests = ['packages/guard/test/invariant.test.ts']
 const edit = (name: string, find: string, replace: string) => ({
   name,
@@ -29,8 +29,8 @@ export default [
   ),
   edit(
     'an update is told as its writer said',
-    'told(context.ensures),\n        ),',
-    'error => error,\n        ),',
+    'told(context.ensures),\n      ),',
+    'error => error,\n      ),',
   ),
   edit(
     'a guarded writer hides that its writer judges postconditions',

@@ -109,6 +109,7 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Schema } from 'effect'
 import { Entity, Expr, Write } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Mutation } from 'foldkit-remote'
 import { bind, writer } from 'foldkit-remote-drizzle'
 const User = Schema.Struct({ id: Schema.String })
@@ -134,7 +135,7 @@ const Shop = Guards.declare(
 const Product = ProductFields.pipe(
   Guards.attach(Shop, { row: { Read: [Shop.isOwner], Update: [Shop.isOwner] } }),
 )
-const Policy = Shop.implement({})
+const Policy = GuardPolicy.implement(Shop, {})
 const products = sqliteTable('products', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id').notNull(),
@@ -438,7 +439,7 @@ Client previews and local refusals (`Invalid` from held invariants or `Forbidden
 `Data.can` evaluates held `may` flags, `when` preconditions, and invariants in memory—matching the server's check order—to guide button states:
 
 ```ts
-import { Verdict } from 'metakit'
+import { Verdict } from '@doeixd/metakit'
 
 const answer = Data.can(model, Publish, { id: 'p1', status: 'published' })
 const label = Verdict.match(answer, {
@@ -448,7 +449,7 @@ const label = Verdict.match(answer, {
 })
 ```
 
-`Data.can` answers a `Verdict` from `metakit`, read with `Verdict.match`:
+`Data.can` answers a `Verdict` from `@doeixd/metakit`, read with `Verdict.match`:
 
 - **`True`:** Held data passes all checks.
 - **`False`:** Its `witness` is the `Forbidden`, `Unmet`, or `Invalid` refusal the server returns, as a `CanRefusal`.

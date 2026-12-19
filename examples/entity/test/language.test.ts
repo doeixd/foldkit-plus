@@ -5,7 +5,7 @@
  * that holds only part of the rows is never wrong about what it says it knows.
  */
 import { Option, Result } from 'effect'
-import { Verdict } from 'metakit'
+import { Verdict } from '@doeixd/metakit'
 import { Judge, type EntityRef } from 'foldkit-entity'
 import { describe, expect, it } from 'vitest'
 import { openDatabase, runLanguage } from '../src/language.js'
@@ -64,7 +64,7 @@ describe('the language trace', () => {
       '  SQLite ran: select "id", "headline" from "posts" where (NOT ("posts"."editor_id" COLLATE BINARY = ?)) order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["a2",101]',
       '  SQLite ran: select "id", "headline" from "posts" where (("posts"."editor_id" IS NULL) OR (NOT ("posts"."editor_id" COLLATE BINARY = ?))) order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["a2",101]',
       '  SQLite ran: select "id", "headline" from "posts" where instr(lower((select "authors"."name" from "authors" where "authors"."id" = "posts"."author_id")), ?) > 0 order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["ada",101]',
-      '  SQLite ran: select "id", "headline" from "posts" where EXISTS (SELECT 1 FROM "comments" WHERE "comments"."post_id" = "posts"."id" AND (("comments"."author_id" COLLATE BINARY = ?)) IS TRUE) order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["a1",101]',
+      '  SQLite ran: select "id", "headline" from "posts" where (EXISTS (SELECT 1 FROM "comments" WHERE "comments"."post_id" = "posts"."id" AND (("comments"."author_id" COLLATE BINARY = ?)) IS TRUE)) order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["a1",101]',
     ])
   })
 })

@@ -1,7 +1,8 @@
 /**
  * `num.add`, `num.sub` and `num.mul` over integer columns on a database: for every row,
  * the value SQL stores or filters on is what `Expr.evalResult` gives, a refusal
- * (a result past ±(2^53−1)) being NULL, on Postgres (PGlite) and SQLite
+ * (a result past ±(2^53−1)) being NULL in a filter and leaving its row as it
+ * was in an update, on Postgres (PGlite) and SQLite
  * (`node:sqlite`), as text and through Drizzle. SQLite would return such a sum
  * as a float and Postgres would raise on an `integer` sum of its own. The rows
  * sit at the boundary and one step either side of it, past an `int4`, past
@@ -15,9 +16,9 @@ import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Bool, Expr, Null, Num, Ord, Path, Transition } from 'metakit'
-import * as Drizzle from 'metakit/drizzle'
-import * as Sql from 'metakit/sql'
+import { Bool, Expr, Opt, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import * as Drizzle from '@doeixd/metakit/drizzle'
+import * as Sql from '@doeixd/metakit/sql'
 
 const MAX = Number.MAX_SAFE_INTEGER
 
@@ -137,6 +138,15 @@ const expected = (name: keyof typeof sums): ReadonlyMap<string, number | null> =
     }),
   )
 
+/** What the update leaves in `r`: the value, or, where the step refuses, what `r` held. */
+const stored = (name: keyof typeof sums): ReadonlyMap<string, number | null> =>
+  new Map(
+    rows.map(row => {
+      const result = Expr.evalResult(sums[name](at), asState(row))
+      return [row.id, Result.isSuccess(result) ? result.success : Number(UNTOUCHED)] as const
+    }),
+  )
+
 const update = (name: keyof typeof sums) =>
   Transition.make({
     state: State,
@@ -162,19 +172,14 @@ const conditionNames = Object.keys(conditions) as ReadonlyArray<keyof typeof con
 const holding = (name: keyof typeof conditions): ReadonlyArray<string> =>
   rows.filter(row => Expr.holds(conditions[name], { row: asState(row) })).map(row => row.id)
 
-/**
- * The one place SQL and memory part, as for `num.mulScaled`: a refusal is NULL
- * in SQL, so a test of nullness holds of a refused sum there and is itself
- * refused in memory.
- */
-const nullness = Expr.in({ row: State }, ({ row }) => Null.isNull(Num.add(row.a, row.b)))
+const nullness = Expr.in({ row: State }, ({ row }) => Opt.isNone(Num.add(row.a, row.b)))
+const holdingNullness = rows
+  .filter(row => Expr.holds(nullness, { row: asState(row) }))
+  .map(row => row.id)
+  .sort()
 const refusedSums = rows
   .filter(row => row.a !== null && row.b !== null && expected('a + b').get(row.id) === null)
   .map(row => row.id)
-const heldWhereRefused = [
-  ...rows.filter(row => Expr.holds(nullness, { row: asState(row) })).map(row => row.id),
-  ...refusedSums,
-].sort()
 
 const UNTOUCHED = 4_611_686_018_427_387_904n
 
@@ -246,7 +251,7 @@ describe('Postgres stores and filters as Expr.evalResult does', () => {
     const fragment = Result.getOrThrow(Sql.toUpdate('rows', update(name), {}))
     await pg.query(fragment.text, [...fragment.params])
     const found = await pg.query<{ id: string; r: unknown }>(`SELECT "id", "r" FROM "rows"`)
-    expect(read(found.rows)).toEqual(expected(name))
+    expect(read(found.rows)).toEqual(stored(name))
   })
 
   it.each(names)('stores %s, through Drizzle', async name => {
@@ -255,7 +260,7 @@ describe('Postgres stores and filters as Expr.evalResult does', () => {
     const db = drizzlePg({ client: pg })
     await db.update(pgRows).set(built.set).where(built.where)
     const found = await db.select({ id: pgRows.id, r: pgRows.r }).from(pgRows)
-    expect(read(found)).toEqual(expected(name))
+    expect(read(found)).toEqual(stored(name))
   })
 
   it.each(conditionNames)('holds %s for the rows evaluation holds it for', async name => {
@@ -267,14 +272,14 @@ describe('Postgres stores and filters as Expr.evalResult does', () => {
     expect(found.rows.map(row => row.id)).toEqual(holding(name))
   })
 
-  it('holds a nullness test of a refused sum, which memory refuses', async () => {
+  it('selects only genuine null sums', async () => {
     expect(refusedSums.length).toBeGreaterThan(8)
     const where = Result.getOrThrow(Sql.toWhere(nullness))
     const found = await pg.query<{ id: string }>(
       `SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`,
       [...where.params],
     )
-    expect(found.rows.map(row => row.id)).toEqual(heldWhereRefused)
+    expect(found.rows.map(row => row.id)).toEqual(holdingNullness)
   })
 
   it('sums two int4 columns past int4 without raising', async () => {
@@ -353,7 +358,7 @@ describe('SQLite stores and filters as Expr.evalResult does', () => {
     // A float past the safe range, or an untouched value, reads as itself and not as an error.
     select.setReadBigInts(true)
     const found = select.all()
-    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(expected(name))
+    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(stored(name))
     // An integer, never a float that happens to be whole.
     const kinds = db
       .prepare(`SELECT DISTINCT typeof("r") AS kind FROM "rows" WHERE "r" IS NOT NULL`)
@@ -368,8 +373,11 @@ describe('SQLite stores and filters as Expr.evalResult does', () => {
     )
     const orm = drizzleSqlite({ client: db })
     await orm.update(sqliteRows).set(built.set).where(built.where)
-    const found = await orm.select({ id: sqliteRows.id, r: sqliteRows.r }).from(sqliteRows)
-    expect(read(found)).toEqual(expected(name))
+    // A refused row keeps the untouched value, which Drizzle's number column cannot read.
+    const select = db.prepare(`SELECT "id", "r" FROM "rows"`)
+    select.setReadBigInts(true)
+    const found = select.all()
+    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(stored(name))
   })
 
   it.each(conditionNames)('holds %s for the rows evaluation holds it for', name => {
@@ -380,12 +388,11 @@ describe('SQLite stores and filters as Expr.evalResult does', () => {
     expect(found.map(row => row['id'])).toEqual(holding(name))
   })
 
-  it('holds a nullness test of a refused sum, which memory refuses', () => {
+  it('selects only genuine null sums', () => {
     const where = Result.getOrThrow(Sql.toWhere(nullness, { dialect: 'sqlite' }))
-    const found = db
-      .prepare(`SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`)
-      .all(...(where.params as Array<SQLInputValue>))
-    expect(found.map(row => row['id'])).toEqual(heldWhereRefused)
+    expect(where.params).toEqual([])
+    const found = db.prepare(`SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`).all()
+    expect(found.map(row => row['id'])).toEqual(holdingNullness)
   })
 })
 
@@ -410,7 +417,7 @@ describe('a sum with a fraction in it', () => {
   it.each(Object.entries(fractionSums))(
     '%s holds on Postgres as in memory',
     async (_, predicate) => {
-      const pg = new PGlite()
+      const pg = await PGlite.create()
       await pg.exec(`CREATE TABLE "f" ("id" TEXT PRIMARY KEY, "x" DOUBLE PRECISION, "n" BIGINT)`)
       for (const row of fractionRows) {
         await pg.query(`INSERT INTO "f" VALUES ($1, $2, $3)`, [row.id, row.x, row.n])
@@ -424,6 +431,7 @@ describe('a sum with a fraction in it', () => {
       expect(found.rows.map(row => row.id)).toEqual(fractionHolds(predicate))
       expect(fractionHolds(predicate).length).toBeGreaterThan(0)
     },
+    60_000,
   )
 
   it.each(Object.entries(fractionSums))('%s holds on SQLite as in memory', (_, predicate) => {

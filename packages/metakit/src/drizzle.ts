@@ -1,68 +1,130 @@
 /**
- * Drizzle `SQL` (`metakit/drizzle`, optional peer `drizzle-orm`): a Schema's
+ * Drizzle `SQL` (`@doeixd/metakit/drizzle`, optional peer `drizzle-orm`): a Schema's
  * rules for `check(name, sql)`, a boolean expression for `.where(...)`, and a
  * transition as `{ set, where }` for `db.update(table)`.
  *
- * The lowering is `sqlLowering.ts`, the one `metakit/sql` renders as text;
+ * The lowering is `sqlLowering.ts`, the one `@doeixd/metakit/sql` renders as text;
  * this module renders its pieces with the table's own columns and Drizzle's
  * parameters.
  */
-import { getTableColumns, sql, type SQL, type SQLChunk, type Table } from 'drizzle-orm'
+import { atNode, atPiece } from './sqlSource.js'
+import {
+  getTableColumns,
+  getTableName,
+  isTableAlias,
+  sql,
+  type AnyColumn,
+  type SQL,
+  type SQLChunk,
+  type Table,
+} from 'drizzle-orm'
 import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
-import * as Node from './node.js'
-import { isForeignLowerings, type ForeignLowerings } from './operationSql.js'
-import { literal, SqlPiece, SqlUnsupportedError, type Sql, type SqlDialect } from './sqlLowering.js'
-import { lowerCheck, lowerUpdate, lowerWhere } from './sqlStatements.js'
+import type * as Path from './path.js'
+import type { LowerUnsupportedError } from './passes/error.js'
+import { lowerings, type ForeignLowerings } from './operationSql.js'
 import {
+  run as runFront,
+  standard as defaultFront,
+  transitionTerms,
+  type Front,
+} from './passes/front.js'
+import { exactColumn, readColumn, textKey } from './drizzleColumns.js'
+import { nestingRefusal, termDepthRefusal } from './sqlDepth.js'
+import { joinCollation } from './sqlExact.js'
+import { specializeUnder } from './sqlParameters.js'
+import {
+  defaultRowPrefix,
+  lowerPredicate,
+  literal,
+  type Sql,
+  type SqlDialect,
+  type SqlPiece,
+} from './sqlLowering.js'
+import { matchSqlPiece, unsupported, unsupportedError } from './sqlPieces.js'
+import {
+  claimUnder,
+  exactCheck,
+  lowerCheckPartial,
+  lowerUpdate,
+  namingTransition,
+  totalUnder,
+  updateGuard,
+  type ClaimOptions,
+  type PartialCheck,
+} from './sqlStatements.js'
+import {
+  PARAMETER_LIMIT,
   bound,
   columnNames,
-  foreignSql,
   inlineLiteral,
+  listParameter,
+  parameterCast,
   relatedSubquery,
   relationSql,
-  type ForeignSql,
+  relationTables,
+  selfAliases,
+  type RelationName,
 } from './sqlRender.js'
 import type { Refused, Transition } from './transition.js'
 
 /**
  * Where the rows related to a row through a relation are: their table, the
- * key of its column that holds the id of the row they point at, and the key
- * of the row's own table's column that id is (default `id`).
+ * column of it that holds the id of the row they point at, and the column of
+ * the row's own table that id is (default its `id`). A column that is not of
+ * its table is refused when the relation is lowered.
  */
 export interface DrizzleRelation {
   readonly table: Table
-  readonly foreignKey: string | ReadonlyArray<string>
-  readonly key?: string | ReadonlyArray<string>
+  readonly foreignKey: AnyColumn | ReadonlyArray<AnyColumn>
+  readonly key?: AnyColumn | ReadonlyArray<AnyColumn>
 }
 
-/** The table of each relation a `Rows` node over related rows names, by relation. */
-export type DrizzleRelations = Readonly<Record<string, DrizzleRelation>>
-
 /**
- * The Drizzle `SQL` of each foreign operation, by `id@version`
- * (`Node.foreignName`), from its arguments rendered as Drizzle `SQL`. A
- * foreign call with no entry is refused by that name.
+ * The table of each relation a `Rows` node over related rows names, as
+ * `[relation, table]` pairs. A relation listed twice throws.
  */
-export type ForeignDrizzle = Readonly<Record<string, ForeignSql<SQL>>>
+export type DrizzleRelations = ReadonlyArray<readonly [RelationName, DrizzleRelation]>
 
-export interface DrizzleOptions {
+export interface DrizzleOptions extends ClaimOptions {
   readonly dialect?: SqlDialect
-  /** As `SqlOptions.rowPrefix`: default `['row']`, and `[]` reads every path as a column. */
-  readonly rowPrefix?: ReadonlyArray<string>
+  /** As `SqlOptions.rowPrefix`: default `row`, and `Path.root()` reads every path as a column. */
+  readonly rowPrefix?: Path.AnyPath
   readonly env?: Readonly<Record<string, unknown>>
-  readonly foreign?: ForeignDrizzle | ForeignLowerings
+  /** As `SqlOptions.foreign`: the lowerings of the foreign operations called. */
+  readonly foreign?: ForeignLowerings
   readonly relations?: DrizzleRelations
+  /** As `SqlOptions.front`: the rewrites the term goes through before it is lowered. */
+  readonly front?: Front
 }
 
 const columnOf = (
   columns: Readonly<Record<string, SQLChunk>>,
   name: string,
-): Result.Result<SQLChunk, SqlUnsupportedError> =>
+): Result.Result<SQLChunk, LowerUnsupportedError> =>
   Object.hasOwn(columns, name)
     ? Result.succeed(columns[name]!)
-    : Result.fail(new SqlUnsupportedError({ reason: `table has no column "${name}"` }))
+    : Result.fail(unsupportedError(`table has no column "${name}"`))
+
+const isColumns = (
+  value: AnyColumn | ReadonlyArray<AnyColumn>,
+): value is ReadonlyArray<AnyColumn> => Array.isArray(value)
+
+/** `column` itself, when it is one of `columns`: a relation's key names a column of its own table. */
+const belongsTo = (
+  columns: Readonly<Record<string, SQLChunk>>,
+  column: AnyColumn,
+  relation: string,
+  role: 'foreignKey' | 'key',
+): Result.Result<SQLChunk, LowerUnsupportedError> =>
+  Object.values(columns).includes(column)
+    ? Result.succeed(column)
+    : Result.fail(
+        unsupportedError(
+          `relation ${relation} ${role} "${column.name}" is not a column of its table`,
+        ),
+      )
 
 /** Renders pieces as Drizzle `SQL`, reading a path as the table's column of that key (segments joined by `_`). */
 const renderer = (
@@ -70,156 +132,240 @@ const renderer = (
   options: {
     readonly dialect: SqlDialect
     readonly inline: boolean
-    readonly foreign: ForeignDrizzle | ForeignLowerings
+    readonly foreign?: ForeignLowerings | undefined
     readonly relations?: DrizzleRelations | undefined
   },
 ) => {
+  let paramCount = 0
+  const outerName = getTableName(table)
   const columns: Readonly<Record<string, SQLChunk>> = getTableColumns(table)
-  let aliasCount = 0
+  const foreign = options.foreign ?? lowerings()
+  const relations = relationTables(options.relations ?? [])
+  const freshAlias = selfAliases([
+    outerName,
+    ...Array.from(relations.values(), related => getTableName(related.table)),
+  ])
   const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`
   const aliasedCol = (col: SQLChunk, alias: string): SQLChunk => {
     const colName = (col as { readonly name?: string }).name
     return colName !== undefined ? sql.raw(`${quoteIdent(alias)}.${quoteIdent(colName)}`) : col
   }
   const key = columnNames(segments => segments.join('_'))
-  const column = (segments: ReadonlyArray<string>): Result.Result<string, SqlUnsupportedError> =>
+  const relatedColumnNames = new Map<Table, ReturnType<typeof columnNames>>()
+  const column = (segments: ReadonlyArray<string>): Result.Result<string, LowerUnsupportedError> =>
     Result.flatMap(key(segments), name => Result.map(columnOf(columns, name), () => name))
+  type AliasEntry = {
+    readonly rel: DrizzleRelation
+    readonly key: ReturnType<typeof columnNames>
+    readonly alias: string
+  }
   const render = (
     pieces: Sql,
-    related?: { readonly rel: DrizzleRelation; readonly alias?: string },
-  ): Result.Result<SQL, SqlUnsupportedError> => {
+    aliasStack: ReadonlyArray<AliasEntry> = [],
+  ): Result.Result<SQL, LowerUnsupportedError> => {
+    if (aliasStack.length === 0) {
+      const nested = nestingRefusal(options.dialect, pieces)
+      if (Option.isSome(nested)) return Result.fail(nested.value)
+    }
     const chunks: Array<SQLChunk> = []
     for (const piece of pieces) {
-      const chunk = SqlPiece.$match(piece, {
-        Text: ({ text }): Result.Result<SQLChunk, SqlUnsupportedError> =>
+      const chunk = matchSqlPiece(piece, {
+        Text: ({ text }): Result.Result<SQLChunk, LowerUnsupportedError> =>
           Result.succeed(sql.raw(text)),
-        Column: ({ segments }) => Result.map(column(segments), name => columns[name]!),
-        Value: ({ value }) =>
-          options.inline
-            ? Result.map(inlineLiteral(value), text => sql.raw(text))
-            : Result.succeed(sql`${bound(value, options.dialect)}`),
-        Foreign: ({ op, args }) => {
-          const table = options.foreign
-          if (isForeignLowerings(table)) {
-            return Result.flatMap(Result.all(args.map(arg => render(arg, related))), rendered =>
-              table.renderCall(options.dialect, op, rendered, parts =>
-                sql.join(parts.map(part => (typeof part === 'string' ? sql.raw(part) : part))),
+        Column: ({ segments }) =>
+          Result.flatMap(column(segments), name =>
+            Result.map(exactColumn(options.dialect, columns[name]!, name), exact =>
+              readColumn(options.dialect, exact, exact),
+            ),
+          ),
+        Value: ({ value, cast }) => {
+          if (options.inline) return Result.map(inlineLiteral(value), text => sql.raw(text))
+          const limit = PARAMETER_LIMIT[options.dialect]
+          if (++paramCount > limit) {
+            return Result.fail(
+              unsupportedError(
+                `${options.dialect} binds at most ${limit} parameters in one statement, and this one binds more`,
               ),
             )
           }
-          return Result.flatMap(foreignSql(table, op), entry =>
-            Result.map(Result.all(args.map(arg => render(arg, related))), rendered =>
-              entry.sql(rendered, options.dialect),
-            ),
+          if (listParameter(value, options.dialect)) {
+            return Result.succeed(sql`json(${bound(value, options.dialect)})`)
+          }
+          const [before, after] = parameterCast(value, cast, options.dialect)
+          // `sql.param`: Drizzle spreads a bare array into a parenthesized list.
+          return Result.succeed(
+            sql`${sql.raw(before)}${sql.param(bound(value, options.dialect))}${sql.raw(after)}`,
           )
         },
-        Each: ({ segments }) =>
-          related === undefined
-            ? Result.fail(
-                new SqlUnsupportedError({ reason: 'a related row is read outside its rows' }),
+        Foreign: ({ op, args }) =>
+          foreign.renderCall(
+            options.dialect,
+            op,
+            args,
+            arg => render(arg, aliasStack),
+            parts => sql.join(parts.map(part => (typeof part === 'string' ? sql.raw(part) : part))),
+          ),
+        Each: ({ segments, depth }) => {
+          const entry = aliasStack[aliasStack.length - 1 - depth]
+          return entry === undefined
+            ? Result.fail(unsupportedError('a related row is read outside its rows'))
+            : Result.flatMap(entry.key(segments), name =>
+                Result.flatMap(columnOf(getTableColumns(entry.rel.table), name), col =>
+                  Result.map(exactColumn(options.dialect, col, name), exact =>
+                    readColumn(options.dialect, exact, aliasedCol(exact, entry.alias)),
+                  ),
+                ),
               )
-            : Result.map(columnOf(getTableColumns(related.rel.table), segments.join('_')), col =>
-                related.alias === undefined ? col : aliasedCol(col, related.alias),
-              ),
-        Rows: piece => renderRows(piece),
+        },
+        Rows: piece => renderRows(piece, aliasStack),
       })
-      if (Result.isFailure(chunk)) return Result.fail(chunk.failure)
+      if (Result.isFailure(chunk)) return Result.fail(atPiece(chunk.failure, piece))
       chunks.push(chunk.success)
     }
     return Result.succeed(sql.join(chunks))
   }
   const renderRows = (
     piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>,
-  ): Result.Result<SQLChunk, SqlUnsupportedError> => {
+    aliasStack: ReadonlyArray<AliasEntry>,
+  ): Result.Result<SQLChunk, LowerUnsupportedError> => {
     if (piece.of.length > 0) {
       return Result.fail(
-        new SqlUnsupportedError({
-          reason: `rows related to a row reached through "${piece.of.join('.')}"`,
-        }),
+        unsupportedError(`rows related to a row reached through "${piece.of.join('.')}"`),
       )
     }
-    return Result.flatMap(relationSql(options.relations ?? {}, piece.relation), related => {
-      const selfRef = related.table === table
-      const alias = selfRef ? `__rel_${aliasCount++}` : undefined
-      const relCols: Readonly<Record<string, SQLChunk>> = getTableColumns(related.table)
-      const fkNames = Array.isArray(related.foreignKey) ? related.foreignKey : [related.foreignKey]
-      const pkNames =
-        related.key === undefined
-          ? ['id']
-          : Array.isArray(related.key)
-            ? related.key
-            : [related.key]
-      if (fkNames.length !== pkNames.length) {
+    let targetCols: Readonly<Record<string, SQLChunk>>
+    let targetAlias: string
+    if (piece.ofDepth === 'root') {
+      targetCols = columns
+      targetAlias = outerName
+    } else {
+      const parent = aliasStack[aliasStack.length - 1 - piece.ofDepth]
+      if (parent === undefined) {
+        return Result.fail(unsupportedError('a related row is read outside its rows'))
+      }
+      targetCols = getTableColumns(parent.rel.table)
+      targetAlias = parent.alias
+    }
+    return Result.flatMap(relationSql(relations, piece.relation), related => {
+      if (isTableAlias(related.table)) {
         return Result.fail(
-          new SqlUnsupportedError({
-            reason: `relation ${piece.relation} foreignKey (${fkNames.length}) and key (${pkNames.length}) column counts differ`,
-          }),
+          unsupportedError(
+            `relation ${piece.relation} table "${getTableName(related.table)}" is a Drizzle alias; pass the base table`,
+          ),
         )
       }
-      const relCtx = alias === undefined ? { rel: related } : { rel: related, alias }
+      const selfRef = related.table === table
+      const alias = freshAlias()
+      const relCols: Readonly<Record<string, SQLChunk>> = getTableColumns(related.table)
+      const fkColumns: ReadonlyArray<AnyColumn> = isColumns(related.foreignKey)
+        ? related.foreignKey
+        : [related.foreignKey]
+      if (fkColumns.length === 0) {
+        return Result.fail(
+          unsupportedError(`relation ${piece.relation} foreignKey must name at least one column`),
+        )
+      }
+      const pkColumns: ReadonlyArray<AnyColumn> | undefined =
+        related.key === undefined ? undefined : isColumns(related.key) ? related.key : [related.key]
+      if (pkColumns !== undefined && fkColumns.length !== pkColumns.length) {
+        return Result.fail(
+          unsupportedError(
+            `relation ${piece.relation} foreignKey (${fkColumns.length}) and key (${pkColumns.length}) column counts differ`,
+          ),
+        )
+      }
+      if (pkColumns === undefined && fkColumns.length !== 1) {
+        return Result.fail(
+          unsupportedError(
+            `relation ${piece.relation} foreignKey names ${fkColumns.length} columns but no key, whose default is the single column "id"`,
+          ),
+        )
+      }
+      let relKey = selfRef ? key : relatedColumnNames.get(related.table)
+      if (relKey === undefined) {
+        relKey = columnNames(segments => segments.join('_'))
+        relatedColumnNames.set(related.table, relKey)
+      }
+      const nextStack: ReadonlyArray<AliasEntry> = [
+        ...aliasStack,
+        { rel: related, key: relKey, alias },
+      ]
       const body = (part: Option.Option<Sql>) =>
         Option.match(part, {
           onNone: () => Result.succeed(Option.none<SQL>()),
-          onSome: each => Result.map(render(each, relCtx), Option.some),
+          onSome: each => Result.map(render(each, nextStack), Option.some),
         })
-      return Result.flatMap(Result.all(fkNames.map(fk => columnOf(relCols, fk))), foreignCols =>
-        Result.flatMap(Result.all(pkNames.map(pk => columnOf(columns, pk))), ownCols =>
-          Result.flatMap(body(piece.where), where =>
-            Result.flatMap(body(piece.value), value =>
-              relatedSubquery<SQL>(
-                piece.fold,
-                {
-                  from:
-                    alias === undefined
-                      ? sql`${related.table}`
-                      : sql`${related.table} AS ${sql.raw(quoteIdent(alias))}`,
-                  matches: sql.join(
-                    foreignCols.map((fc, i) => {
-                      const left = alias === undefined ? fc : aliasedCol(fc, alias)
-                      return sql`${left} = ${ownCols[i]!}`
-                    }),
-                    sql.raw(' AND '),
-                  ),
-                  where,
-                  value,
-                  aggregate:
-                    piece.fold === 'reduce' && piece.op !== undefined
-                      ? val => {
-                          const op = piece.op!
-                          if (!isForeignLowerings(options.foreign)) {
-                            return Result.fail(
-                              new SqlUnsupportedError({
-                                reason: `[metakit/sql] Arr.reduce over "${Node.foreignName(op)}" has no ${options.dialect} aggregate; declare lowering(${op.id}, { aggregate: { ${options.dialect} } }) or read the rows into memory.`,
-                              }),
-                            )
-                          }
-                          const foreign = options.foreign
-                          const identity = op.claims?.identity?.value
-                          return Result.flatMap(literal(identity), idPieces =>
-                            Result.flatMap(
-                              foreign.renderAggregate(options.dialect, op, val, parts =>
-                                sql.join(
-                                  parts.map(part =>
-                                    typeof part === 'string' ? sql.raw(part) : part,
-                                  ),
-                                ),
-                              ),
-                              agg =>
-                                Result.map(
-                                  render(idPieces, relCtx),
-                                  idSql => sql`COALESCE(${agg}, ${idSql})`,
-                                ),
-                            ),
+      const reduced = piece.fold === 'reduce'
+      const aggregateOf = (): Result.Result<Option.Option<SQL>, LowerUnsupportedError> => {
+        const op = piece.op
+        if (!reduced || op === undefined) return Result.succeed(Option.none())
+        if (Option.isNone(piece.value)) {
+          return unsupported('rows.reduce over related rows has no value to fold')
+        }
+        const identity = op.claims?.identity
+        if (identity === undefined) {
+          return unsupported('rows.reduce over related rows has no identity')
+        }
+        return Result.flatMap(literal(identity.value), idPieces =>
+          Result.flatMap(render(idPieces, nextStack), idSql =>
+            Result.map(
+              foreign.renderAggregate(
+                options.dialect,
+                op,
+                sql.raw('"v"'),
+                each => Result.succeed(each),
+                parts =>
+                  sql.join(parts.map(part => (typeof part === 'string' ? sql.raw(part) : part))),
+              ),
+              agg => Option.some(sql`CASE WHEN COUNT("v") = 0 THEN ${idSql} ELSE ${agg} END`),
+            ),
+          ),
+        )
+      }
+      const own =
+        pkColumns === undefined
+          ? [columnOf(targetCols, 'id')]
+          : pkColumns.map(pk => belongsTo(targetCols, pk, piece.relation, 'key'))
+      // A join compares its keys as a WHERE compares a column it reads.
+      const exactKeys = (keys: ReadonlyArray<Result.Result<SQLChunk, LowerUnsupportedError>>) =>
+        Result.flatMap(Result.all(keys), cols =>
+          Result.all(cols.map(col => exactColumn(options.dialect, col))),
+        )
+      return Result.flatMap(
+        exactKeys(fkColumns.map(fk => belongsTo(relCols, fk, piece.relation, 'foreignKey'))),
+        foreignCols =>
+          Result.flatMap(exactKeys(own), ownCols =>
+            Result.flatMap(aggregateOf(), aggregate =>
+              Result.flatMap(body(piece.where), where =>
+                Result.flatMap(body(piece.value), value =>
+                  relatedSubquery<SQL>(
+                    piece.fold,
+                    {
+                      dialect: options.dialect,
+                      from: sql`${related.table} AS ${sql.raw(quoteIdent(alias))}`,
+                      matches: sql.join(
+                        foreignCols.map((fc, i) => {
+                          const left = aliasedCol(fc, alias)
+                          const right = aliasedCol(ownCols[i]!, targetAlias)
+                          const joinEq = sql.raw(
+                            `${joinCollation(options.dialect, textKey(fc))} = `,
                           )
-                        }
-                      : undefined,
-                },
-                text => sql.raw(text),
-                parts => sql.join([...parts]),
+                          return sql`${left}${joinEq}${right}`
+                        }),
+                        sql.raw(' AND '),
+                      ),
+                      where,
+                      value,
+                      aggregate: Option.getOrUndefined(aggregate),
+                      textDistinct: piece.textDistinct,
+                    },
+                    text => sql.raw(text),
+                    parts => sql.join([...parts]),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
       )
     })
   }
@@ -227,18 +373,31 @@ const renderer = (
 }
 
 /**
- * Every rule of `schema` as a Drizzle `SQL` expression for `check(name, sql)`.
- * It fails where a rule is unknown of a null, as the Schema refuses that
- * value; literals are written into the text.
+ * Every rule of `schema` as a Drizzle `SQL` expression for `check(name, sql)`,
+ * as `Sql.toCheck` writes it: a check SQL cannot state the same way is a
+ * failure naming each one, never a weaker constraint.
  */
 export const toCheck = <S extends Schema.Top>(
   schema: S,
   table: Table,
   options?: { readonly dialect?: SqlDialect },
-): Result.Result<SQL, SqlUnsupportedError> => {
+): Result.Result<SQL, LowerUnsupportedError> =>
+  Result.flatMap(toCheckPartial(schema, table, options), exactCheck)
+
+/**
+ * `toCheck`'s expression with the checks SQL cannot state left out, and
+ * `omitted` naming each one, as `Sql.toCheckPartial` gives them.
+ */
+export const toCheckPartial = <S extends Schema.Top>(
+  schema: S,
+  table: Table,
+  options?: { readonly dialect?: SqlDialect },
+): Result.Result<PartialCheck<SQL>, LowerUnsupportedError> => {
   const dialect = options?.dialect ?? 'postgres'
-  const { render } = renderer(table, { dialect, inline: true, foreign: {} })
-  return Result.flatMap(lowerCheck(schema, dialect), pieces => render(pieces))
+  const { render } = renderer(table, { dialect, inline: true })
+  return Result.flatMap(lowerCheckPartial(schema, dialect), ({ sql, omitted }) =>
+    Result.map(render(sql), rendered => ({ sql: rendered, omitted })),
+  )
 }
 
 /** A boolean `Expr` as a Drizzle `SQL` predicate for `.where(...)`, which keeps a row only where it is true. */
@@ -246,49 +405,79 @@ export const toWhere = <Env>(
   expr: Expr.Expr<Env, boolean | null>,
   table: Table,
   options?: DrizzleOptions,
-): Result.Result<SQL, SqlUnsupportedError> => {
+): Result.Result<SQL, LowerUnsupportedError> => {
+  const deep = termDepthRefusal(expr.node)
+  if (Option.isSome(deep)) return Result.fail(deep.value)
+  const env = options?.env
+  const specialized =
+    env === undefined
+      ? Result.succeed(expr.node)
+      : Result.mapError(specializeUnder(env, expr.node, options), refused =>
+          unsupportedError(refused, expr.node),
+        )
+  if (Result.isFailure(specialized)) return Result.fail(specialized.failure)
   const dialect = options?.dialect ?? 'postgres'
   const { render } = renderer(table, {
     dialect,
     inline: false,
-    foreign: options?.foreign ?? {},
+    foreign: options?.foreign,
     relations: options?.relations,
   })
-  return Result.flatMap(
-    lowerWhere(expr, { dialect, rowPrefix: options?.rowPrefix ?? ['row'], env: options?.env }),
-    pieces => render(pieces),
+  const node = runFront(options?.front ?? defaultFront, specialized.success)
+  const total = totalUnder(options?.rewritePolicy, options?.implementations)
+  const claim = claimUnder(options?.rewritePolicy, options?.implementations)
+  const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix, total, claim }
+  return Result.mapError(
+    Result.flatMap(lowerPredicate(node, at, 'toWhere'), pieces => render(pieces)),
+    error => atNode(error, expr.node, node),
   )
 }
 
 /**
  * A `Transition` and one `input` as `{ set, where }` for
  * `db.update(table).set(set).where(where)`, `set` keyed by the table's column
- * keys. An input the transition's input Schema refuses is `Refused`.
+ * keys. `where` holds of a row only where the guard does and its step does
+ * not refuse. An input the transition's input Schema refuses is `Refused`.
+ * Where `transition` is a machine's arm, a `LowerUnsupportedError` names it.
  */
 export const toUpdate = <State, Input, Emit>(
   transition: Transition<State, Input, Emit>,
   input: Input,
   table: Table,
-  options?: { readonly dialect?: SqlDialect; readonly foreign?: ForeignDrizzle | ForeignLowerings },
+  options?: {
+    readonly dialect?: SqlDialect
+    readonly foreign?: ForeignLowerings
+    /** As `Sql.toUpdate`'s `front`. */
+    readonly front?: Front
+  } & ClaimOptions,
 ): Result.Result<
   { readonly set: Readonly<Record<string, SQL>>; readonly where: SQL },
-  SqlUnsupportedError | Refused
+  LowerUnsupportedError | Refused
 > => {
+  for (const term of transitionTerms(transition)) {
+    const deep = termDepthRefusal(term)
+    if (Option.isSome(deep)) return namingTransition(transition, Result.fail(deep.value))
+  }
   const dialect = options?.dialect ?? 'postgres'
   const { column, render } = renderer(table, {
     dialect,
     inline: false,
-    foreign: options?.foreign ?? {},
+    foreign: options?.foreign,
   })
-  return Result.flatMap(lowerUpdate(transition, input, dialect), ({ sets, when }) => {
-    const set: Record<string, SQL> = {}
-    for (const [target, value] of sets) {
-      const name = column(target)
-      if (Result.isFailure(name)) return Result.fail(name.failure)
-      const rhs = render(value)
-      if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
-      set[name.success] = rhs.success
-    }
-    return Result.map(render(when), where => ({ set, where }))
-  })
+  const total = totalUnder(options?.rewritePolicy, options?.implementations)
+  const lowered = Result.flatMap(
+    lowerUpdate(transition, input, dialect, total, options?.front, options),
+    update => {
+      const set: Record<string, SQL> = Object.create(null)
+      for (const [target, value, source] of update.sets) {
+        const name = column(target)
+        if (Result.isFailure(name)) return Result.fail(atNode(name.failure, source))
+        const rhs = render(value)
+        if (Result.isFailure(rhs)) return Result.fail(rhs.failure)
+        set[name.success] = rhs.success
+      }
+      return Result.map(render(updateGuard(update)), where => ({ set, where }))
+    },
+  )
+  return namingTransition(transition, lowered)
 }

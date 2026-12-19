@@ -1,14 +1,15 @@
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Option, Result } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Transition, Verdict } from 'metakit'
-import { Decimal, Money } from 'metakit/domain'
-import * as Machine from 'metakit/machine'
-import * as Pairs from 'metakit/pairs'
-import * as Prove from 'metakit/prove'
-import * as Sql from 'metakit/sql'
-import * as Store from 'metakit/store'
-import * as Temporal from 'metakit/temporal'
+import { Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { Decimal, Money } from '@doeixd/metakit/domain'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Pairs from '@doeixd/metakit/pairs'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Sql from '@doeixd/metakit/sql'
+import * as Store from '@doeixd/metakit/store'
+import * as Temporal from '@doeixd/metakit/temporal'
 import {
   BuggyTreasuryMachine,
   CaptureHold,
@@ -19,9 +20,10 @@ import {
   ReleaseHold,
   TreasuryAccount,
   TreasuryMachine,
+  Usd,
 } from '../src/treasury/index.js'
 
-const usd = (cents: number) => Money.minor('USD', cents)
+const usd = (cents: number) => Money.minor(Usd, cents)
 const rate4 = (units: number) => Decimal.units(units, 4)
 
 describe('Example 1: Treasury & FX Settlement Ledger', () => {
@@ -72,13 +74,21 @@ describe('Example 1: Treasury & FX Settlement Ledger', () => {
 
     const provedReport = await Effect.runPromise(
       Prove.machine(TreasuryMachine, {
-        pin: ['Credit', 'HoldFunds', 'CaptureHold', 'ReleaseHold', 'Freeze'],
+        pin: [
+          TreasuryMachine.transitions.Credit,
+          TreasuryMachine.transitions.HoldFunds,
+          TreasuryMachine.transitions.CaptureHold,
+          TreasuryMachine.transitions.ReleaseHold,
+          TreasuryMachine.transitions.Freeze,
+        ],
       }),
     )
     expect(provedReport.ok).toBe(true)
 
     const buggyReport = await Effect.runPromise(
-      Prove.machine(BuggyTreasuryMachine, { pin: ['BuggyCapture'] }),
+      Prove.machine(BuggyTreasuryMachine, {
+        pin: [BuggyTreasuryMachine.transitions.BuggyCapture],
+      }),
     )
     expect(buggyReport.ok).toBe(false)
     expect(buggyReport.entries[0]?.status).toBe('refuted')
@@ -125,7 +135,7 @@ describe('Example 1: Treasury & FX Settlement Ledger', () => {
   })
 
   it('executes Sql.toCheck and Sql.toUpdate against a real PGlite database', async () => {
-    const db = new PGlite()
+    const db = await PGlite.create()
     const check = Result.getOrThrow(Sql.toCheck(TreasuryAccount, { dialect: 'postgres' }))
     await db.exec(`
       CREATE TABLE accounts (
@@ -154,7 +164,7 @@ describe('Example 1: Treasury & FX Settlement Ledger', () => {
         'accounts',
         CaptureHold,
         { amount: usd(200) },
-        { dialect: 'postgres', whereId: { column: 'id', value: 'a1' } },
+        { dialect: 'postgres', whereId: { field: state => state.id, value: 'a1' } },
       ),
     )
     await db.query(update.text, [...update.params])

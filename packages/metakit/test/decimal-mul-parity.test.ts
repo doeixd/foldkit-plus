@@ -1,6 +1,6 @@
 /**
  * `num.mulScaled` on a database: for every row, the value SQL stores equals
- * what `Expr.evalResult` gives (a refusal is NULL), on Postgres (PGlite) and
+ * what `Expr.evalResult` gives (a refused step leaves the row as it was), on Postgres (PGlite) and
  * SQLite (`node:sqlite`), as text and through Drizzle. The rows hold exact
  * halves of either sign at each shift, the safe-range boundary and its two
  * neighbours, products past int64 (which Postgres would raise on as `bigint`
@@ -15,9 +15,9 @@ import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Expr, Null, Num, Path, Transition } from 'metakit'
-import * as Drizzle from 'metakit/drizzle'
-import * as Sql from 'metakit/sql'
+import { Expr, Opt, Num, Path, Transition } from '@doeixd/metakit'
+import * as Drizzle from '@doeixd/metakit/drizzle'
+import * as Sql from '@doeixd/metakit/sql'
 
 const MAX = Number.MAX_SAFE_INTEGER
 const INT64_MAX = 9_223_372_036_854_775_807n
@@ -119,6 +119,22 @@ const expected = (shift: number): ReadonlyMap<string, number | null> => {
   )
 }
 
+/** What the update leaves in `r`: the product, or, where the step refuses, what `r` held. */
+const stored = (shift: number): ReadonlyMap<string, number | null> => {
+  const product = Num.mulScaled(Path.forSchema(State).a, Path.forSchema(State).b, { shift })
+  return new Map(
+    rows.map(row => {
+      const result = Expr.evalResult(product, {
+        id: row.id,
+        a: numberOf(row.a),
+        b: numberOf(row.b),
+        r: null,
+      })
+      return [row.id, Result.isSuccess(result) ? result.success : Number(UNTOUCHED)] as const
+    }),
+  )
+}
+
 const update = (shift: number) =>
   Transition.make({
     state: State,
@@ -148,23 +164,17 @@ describe('what the fixtures are', () => {
   })
 })
 
-/**
- * The one place SQL and memory part, which the docs name: a refusal is NULL in
- * SQL, so a test of nullness holds of a refused product there and is itself
- * refused in memory. Every consumer that is null-strict (an order, arithmetic,
- * `Eq.equals`) agrees, as the rows above show.
- */
 const nullness = Expr.in(
   { row: Schema.Struct({ a: Schema.NullOr(Schema.Int), b: Schema.NullOr(Schema.Int) }) },
-  ({ row }) => Null.isNull(Num.mulScaled(row.a, row.b, { shift: 2 })),
+  ({ row }) => Opt.isNone(Num.mulScaled(row.a, row.b, { shift: 2 })),
 )
-const inMemory = rows
+const holdingNullness = rows
   .filter(row => Expr.holds(nullness, { row: { a: numberOf(row.a), b: numberOf(row.b) } }))
   .map(row => row.id)
+  .sort()
 const refusedAtTwo = rows
   .filter(row => row.a !== null && row.b !== null && expected(2).get(row.id) === null)
   .map(row => row.id)
-const heldWhereRefused = [...inMemory, ...refusedAtTwo].sort()
 
 const pgRows = pgTable('rows', {
   id: pgText('id').primaryKey(),
@@ -203,17 +213,17 @@ describe('Postgres stores what Expr.evalResult gives', () => {
     const fragment = Result.getOrThrow(Sql.toUpdate('rows', update(shift), {}))
     await pg.query(fragment.text, [...fragment.params])
     const found = await pg.query<{ id: string; r: unknown }>(`SELECT "id", "r" FROM "rows"`)
-    expect(read(found.rows)).toEqual(expected(shift))
+    expect(read(found.rows)).toEqual(stored(shift))
   })
 
-  it('holds a nullness test of a refused product, which memory refuses', async () => {
+  it('selects only genuine null products', async () => {
     expect(refusedAtTwo.length).toBeGreaterThan(8)
     const where = Result.getOrThrow(Sql.toWhere(nullness))
     const found = await pg.query<{ id: string }>(
       `SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`,
       [...where.params],
     )
-    expect(found.rows.map(row => row.id)).toEqual(heldWhereRefused)
+    expect(found.rows.map(row => row.id)).toEqual(holdingNullness)
   })
 
   it.each(shifts)('through Drizzle, at shift %i', async shift => {
@@ -222,7 +232,7 @@ describe('Postgres stores what Expr.evalResult gives', () => {
     const db = drizzlePg({ client: pg })
     await db.update(pgRows).set(built.set).where(built.where)
     const found = await db.select({ id: pgRows.id, r: pgRows.r }).from(pgRows)
-    expect(read(found)).toEqual(expected(shift))
+    expect(read(found)).toEqual(stored(shift))
   })
 })
 
@@ -246,15 +256,14 @@ describe('SQLite stores what Expr.evalResult gives', () => {
     // An untouched or a wrong value past the safe range reads as itself, not as an error.
     select.setReadBigInts(true)
     const found = select.all()
-    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(expected(shift))
+    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(stored(shift))
   })
 
-  it('holds a nullness test of a refused product, which memory refuses', () => {
+  it('selects only genuine null products', () => {
     const where = Result.getOrThrow(Sql.toWhere(nullness, { dialect: 'sqlite' }))
-    const found = db
-      .prepare(`SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`)
-      .all(...(where.params as Array<SQLInputValue>))
-    expect(found.map(row => row['id'])).toEqual(heldWhereRefused)
+    expect(where.params).toEqual([])
+    const found = db.prepare(`SELECT "id" FROM "rows" WHERE ${where.text} ORDER BY "id"`).all()
+    expect(found.map(row => row['id'])).toEqual(holdingNullness)
   })
 
   it.each(shifts)('through Drizzle, at shift %i', async shift => {
@@ -264,7 +273,10 @@ describe('SQLite stores what Expr.evalResult gives', () => {
     )
     const orm = drizzleSqlite({ client: db })
     await orm.update(sqliteRows).set(built.set).where(built.where)
-    const found = await orm.select({ id: sqliteRows.id, r: sqliteRows.r }).from(sqliteRows)
-    expect(read(found)).toEqual(expected(shift))
+    // A refused row keeps the untouched value, which Drizzle's number column cannot read.
+    const select = db.prepare(`SELECT "id", "r" FROM "rows"`)
+    select.setReadBigInts(true)
+    const found = select.all()
+    expect(read(found.map(row => ({ id: row['id'], r: row['r'] })))).toEqual(stored(shift))
   })
 })

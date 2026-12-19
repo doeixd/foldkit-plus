@@ -1,4 +1,5 @@
 import { Option, Schema, SchemaAST } from 'effect'
+import { absenceOf } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -6,9 +7,6 @@ import * as Verdict from '../verdict.js'
 
 /** A schema of the environment, and the path it sits under: `[]` for the whole of it. */
 export type Slice = readonly [under: ReadonlyArray<string>, schema: Schema.Top]
-
-const nullableNumber = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isUnion(ast) && ast.types.some(SchemaAST.isNull) && ast.types.some(SchemaAST.isNumber)
 
 /** Whether the number at `segments` may be NaN or absent, or null where `compared`. */
 const unordered = (
@@ -18,16 +16,26 @@ const unordered = (
 ): boolean => {
   let current = ast
   let absent = false
+  let nullable = false
   for (const segment of segments) {
-    if (!SchemaAST.isObjects(current)) return false
-    const property = current.propertySignatures.find(({ name }) => name === segment)
+    const info = absenceOf(current)
+    absent ||= info.forms.omitted
+    nullable ||= info.forms.null || info.forms.undefined
+    if (info.present.length !== 1) return false
+    const container = info.present[0]!
+    if (!SchemaAST.isObjects(container)) return false
+    const property = container.propertySignatures.find(({ name }) => name === segment)
     if (property === undefined) return false
     absent ||= SchemaAST.isOptional(property.type)
     current = property.type
   }
-  return SchemaAST.isNumber(current)
-    ? absent || Schema.is(Schema.make(current))(NaN)
-    : compared && nullableNumber(current)
+  const leaf = absenceOf(current)
+  absent ||= leaf.forms.omitted
+  nullable ||= leaf.forms.null || leaf.forms.undefined
+  const numberMember = leaf.present.find(SchemaAST.isNumber)
+  if (numberMember === undefined) return false
+  if (absent || Schema.is(Schema.make(numberMember))(NaN)) return true
+  return compared && nullable
 }
 
 const arithmetic = /^(ord|num)\./
@@ -82,6 +90,7 @@ const unorderedRead = (
   return Option.map(found, path =>
     Verdict.Unknown(
       `"${path}" may hold NaN, be absent, or be null where it is compared, which the checkers do not order`,
+      Option.some({ kind: 'refused', detail: path }),
     ),
   )
 }

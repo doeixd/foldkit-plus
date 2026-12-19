@@ -1,5 +1,5 @@
 // Written by `pnpm icons` from icons.json. Do not edit.
-// Lucide (ISC, Lucide Contributors): @iconify-json/lucide 1.2.147, https://github.com/lucide-icons/lucide/blob/main/LICENSE
+// Lucide (ISC, Lucide Contributors): @iconify-json/lucide 1.2.164, https://github.com/lucide-icons/lucide/blob/main/LICENSE
 import type { IconData } from 'foldkit-media'
 
 export type IconName =
@@ -308,7 +308,7 @@ export const imports: {
   'rotate-ccw': { set: 'lucide', name: 'rotateCcw' },
   'rotate-cw': { set: 'lucide', name: 'rotateCw' },
   success: { set: 'lucide', name: 'circleCheck' },
-  warning: { set: 'lucide', name: 'triangleAlert' },
+  warning: { set: 'lucide', name: 'triangleExclamationPoint' },
   error: { set: 'lucide', name: 'circleX' },
   info: { set: 'lucide', name: 'info' },
   lock: { set: 'lucide', name: 'lock' },

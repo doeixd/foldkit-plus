@@ -10,6 +10,7 @@ import { REMOTE_PROTOCOL_VERSION, Remote } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { Guards, Interaction, May, ME } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({ id: Schema.String, role: Schema.Literals(['admin', 'member']) })
@@ -25,7 +26,7 @@ const Me = Guards.me(G, {
     [OpenAdmin.key]: Guards.on([G.isAdmin], Guards.explain('Only an admin may open this.')),
   },
 })
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 const server = RemoteServer.make<Option.Option<User>>({ entities: [GuardServer.me(Me, Policy)] })
@@ -102,7 +103,7 @@ describe('Guards.me served by GuardServer.me', () => {
       key: user => user.id,
       unguarded: 'deny',
     })
-    expect(() => GuardServer.me(Me, H.implement({ isAdmin: () => true }))).toThrow(
+    expect(() => GuardServer.me(Me, GuardPolicy.implement(H, { isAdmin: () => true }))).toThrow(
       'Me carries the guards of Site, not Other',
     )
   })
@@ -110,7 +111,7 @@ describe('Guards.me served by GuardServer.me', () => {
   it("counts as applying Me's rules for its Policy, and for no other", () => {
     const domain = Remote.define({ entities: [Me] })
     // Built before either is checked: one Source's rules must not become another's.
-    const Other = G.implement({ isAdmin: () => true })
+    const Other = GuardPolicy.implement(G, { isAdmin: () => true })
     const served = RemoteServer.make<Option.Option<User>>({ entities: [GuardServer.me(Me, Other)] })
     expect(() => GuardServer.validate(Policy, { entities: [Me], domain, server })).not.toThrow()
     expect(() =>

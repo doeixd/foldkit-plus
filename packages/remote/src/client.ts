@@ -2,7 +2,7 @@
  * The transport seam: the `RemoteClient` Effect service, the RPC client it is
  * built from, the wire-to-client reconstructions, and the mutation call.
  */
-import { Context, type Duration, Effect, Match, Schema, Stream } from 'effect'
+import { Context, type Duration, Effect, Match, Option, Schema, Stream } from 'effect'
 import { withCallTimeout } from './deadline.js'
 import type { RelationRequirement, Requirement } from './requirement.js'
 import type { LiveCursor, LiveEvent } from './liveState.js'
@@ -78,6 +78,19 @@ export class RemoteClient extends Context.Service<
     >
   }
 >()('foldkit-remote/RemoteClient') {}
+
+/**
+ * Whom a read or a query is sent as, where one `RemoteClient` serves several
+ * principals at once (one server-side client answering many users): a session
+ * id or a principal's key, provided by whoever asks, around the request. The
+ * coalescer joins and batches a request only with others asked as the same,
+ * and runs each batch in the context of one of its own askers, so a transport
+ * that reads who it sends as from that context sends each as its own (#767).
+ * A client that serves one principal at a time, as a page's does, needs none.
+ */
+export const AskedAs = Context.Reference<Option.Option<string>>('foldkit-remote/AskedAs', {
+  defaultValue: () => Option.none(),
+})
 
 /**
  * The methods an Effect RPC client for `RemoteRpc` exposes. `R` is the

@@ -1,0 +1,67 @@
+/**
+ * The checks the `Written` screen states of text holding no NUL, a list
+ * literal, and a record a condition chooses: each mutation drops one, states
+ * it of the wrong arm, or decides a literal the wrong way.
+ * `pnpm mutate packages/metakit/test/sql-written-fits.mutations.ts`.
+ */
+const test = 'packages/metakit/test/sql-written-fits.test.ts'
+const file = '../src/sqlStatements.ts'
+
+export default [
+  {
+    name: 'SQLite states no NUL check',
+    edits: [
+      {
+        file,
+        find: "...(fit.value.noNul && options.dialect === 'sqlite'",
+        replace: "...(false && options.dialect === 'sqlite'",
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a read whose own Schema holds no NUL is screened anyway',
+    edits: [
+      {
+        file,
+        find: 'noNul: rules.length > 0 && mayHoldNul(term),',
+        replace: 'noNul: rules.length > 0,',
+      },
+      { file, find: '(!fit.noNul || own.noNul)', replace: '!fit.noNul' },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a list literal is decided as refused',
+    edits: [
+      {
+        file,
+        find: '    ? Option.some(admits(own, value))\n',
+        replace: '    ? Option.some(false)\n',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a chosen record owes its first arm on every row',
+    edits: [
+      {
+        file,
+        find: 'THEN (${kept}) WHEN (${cond}) IS FALSE THEN (${other})',
+        replace: 'THEN (${kept}) WHEN (${cond}) IS FALSE THEN (${kept})',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a chosen record owes its second arm on every row',
+    edits: [
+      {
+        file,
+        find: 'THEN (${kept}) WHEN (${cond}) IS FALSE THEN (${other})',
+        replace: 'THEN (${other}) WHEN (${cond}) IS FALSE THEN (${other})',
+      },
+    ],
+    tests: [test],
+  },
+]

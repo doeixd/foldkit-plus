@@ -2,7 +2,7 @@
  * An optional key in a form's value, broken in turn:
  * `pnpm mutate packages/form/test/optional.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/form.ts'
 const tests = ['packages/form/test/optional.test.ts']
 
 export default [

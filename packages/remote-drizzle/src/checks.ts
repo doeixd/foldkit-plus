@@ -33,7 +33,7 @@ import * as Domain from 'foldkit-entity'
 import { SchemaShape, type Invariant } from 'foldkit-entity'
 import type { AnyEntityBinding, RelationBinding } from './binding.js'
 import {
-  compilePredicates,
+  compileCheckPredicates,
   QueryCompileError,
   type CompileTarget,
   type StoredRelation,
@@ -76,8 +76,11 @@ const render = (table: Table, condition: SQL, what: string): string => {
 
 const number = (value: number): SQL => sql.raw(String(value))
 
+/** What a rule is held of: a column, or the value an update would leave in it. */
+type Held = AnyColumn | SQL
+
 /** How a dialect counts a column's code points. */
-type Count = (column: AnyColumn) => SQL
+type Count = (column: Held) => SQL
 
 const plainLength: Count = column => sql`length(${column})`
 
@@ -94,9 +97,9 @@ const nulSafeLength: Count = column =>
     `'${BACKSLASH}${BACKSLASH}', '${BACKSLASH}u005c'`,
   )}), ${sql.raw(`'${BACKSLASH}u0000'`)}, ' '), '$'))`
 
-const atLeast = (count: Count, column: AnyColumn, minimum: number): ReadonlyArray<SQL> =>
+const atLeast = (count: Count, column: Held, minimum: number): ReadonlyArray<SQL> =>
   minimum <= 0 ? [] : [sql`${count(column)} >= ${number(minimum)}`]
-const atMost = (count: Count, column: AnyColumn, maximum: number): ReadonlyArray<SQL> => [
+const atMost = (count: Count, column: Held, maximum: number): ReadonlyArray<SQL> => [
   sql`${count(column)} <= ${number(maximum)}`,
 ]
 
@@ -161,7 +164,7 @@ const asciiClass = (source: string, flags: string): Option.Option<AsciiClass> =>
  * GLOB stops at a NUL as `length` does, and no class holds one, so on SQLite a
  * NUL anywhere refuses the value; with none, `length` counts it all.
  */
-const classSql = (column: AnyColumn, held: AsciiClass, dialect: Dialect): ReadonlyArray<SQL> => [
+const classSql = (column: Held, held: AsciiClass, dialect: Dialect): ReadonlyArray<SQL> => [
   ...(dialect === 'sqlite'
     ? [
         sql`instr(${column}, char(0)) = 0`,
@@ -205,7 +208,7 @@ interface Context {
 
 type Translate = (
   payload: Schema.Json,
-  column: AnyColumn,
+  column: Held,
   context: Context,
 ) => Option.Option<ReadonlyArray<SQL>>
 
@@ -214,13 +217,13 @@ type Translate = (
  * and its lower bounds refuse it, so each bound says what it does with NaN.
  */
 const NAN = sql.raw(`'NaN'::double precision`)
-const lower = (column: AnyColumn, condition: SQL, dialect: Dialect): SQL =>
+const lower = (column: Held, condition: SQL, dialect: Dialect): SQL =>
   dialect === 'postgres' ? sql`(${condition} and ${column} <> ${NAN})` : condition
-const upper = (column: AnyColumn, condition: SQL, dialect: Dialect): SQL =>
+const upper = (column: Held, condition: SQL, dialect: Dialect): SQL =>
   dialect === 'postgres' ? sql`(${condition} or ${column} = ${NAN})` : condition
 
 const bound =
-  (key: string, side: typeof lower, toSql: (column: AnyColumn, value: number) => SQL): Translate =>
+  (key: string, side: typeof lower, toSql: (column: Held, value: number) => SQL): Translate =>
   (payload, column, { dialect }) =>
     Schema.decodeUnknownOption(Bound(key))(payload).pipe(
       Option.map(read => read[key]!),
@@ -455,12 +458,14 @@ const literalList = (values: ReadonlyArray<unknown>): Option.Option<SQL> => {
 /**
  * One field's rules as one condition over its column, and the rules SQL cannot
  * say. The column holds the encoded value, so that side is read; a rule only the
- * decoded side has (one made after a transformation) is the server's.
+ * decoded side has (one made after a transformation) is the server's. `of` is
+ * what the rules are held of: the column, or what an update would leave in it.
  */
 const fieldRules = (
   ast: SchemaAST.AST,
   column: AnyColumn,
   dialect: Dialect,
+  of: Held = column,
 ): { readonly parts: ReadonlyArray<SQL>; readonly serverOnly: ReadonlyArray<string> } => {
   const encoded = SchemaAST.toEncoded(ast)
   const compiled = new Set<SchemaAST.Filter<unknown>>()
@@ -484,9 +489,9 @@ const fieldRules = (
           parts.push(
             typeof literals[0] === 'string'
               ? dialect === 'sqlite'
-                ? sql`${column} collate binary in (${list})`
-                : sql`(${column} collate "C") in (${list})`
-              : sql`${column} in (${list})`,
+                ? sql`${of} collate binary in (${list})`
+                : sql`(${of} collate "C") in (${list})`
+              : sql`${of} in (${list})`,
           ),
       })
   } else if (
@@ -517,7 +522,7 @@ const fieldRules = (
         withheld.set(filter, why.value)
         continue
       }
-      Option.match(table[id]!(payload, column, { dialect, ascii }), {
+      Option.match(table[id]!(payload, of, { dialect, ascii }), {
         onNone: () => {},
         onSome: held => {
           compiled.add(filter)
@@ -540,6 +545,26 @@ const fieldRules = (
         .map(filter => describe(filter, Option.fromNullishOr(withheld.get(filter)))),
     ],
   }
+}
+
+/**
+ * A field's stored-Schema rules over the value an update would leave in
+ * `column` (the column itself for a field it leaves alone), as the condition
+ * SQL states them by, exactly as the field's CHECK does (one unknown passes):
+ * none when SQL cannot state every rule, and no condition for a field with no
+ * rule. Not exported from the package.
+ */
+export const storedRule = (
+  ast: SchemaAST.AST,
+  column: AnyColumn,
+): Option.Option<(value: Held) => ReadonlyArray<SQL>> => {
+  const dialect = dialectOf(getColumnTable(column))
+  const { parts, serverOnly } = fieldRules(ast, column, dialect)
+  if (serverOnly.length > 0) return Option.none()
+  if (parts.length === 0) return Option.some(() => [])
+  return Option.some(value => [
+    sql`(${sql.join([...fieldRules(ast, column, dialect, value).parts], sql` and `)}) is not false`,
+  ])
 }
 
 /**
@@ -579,7 +604,7 @@ const derive = (
     }
     const what = `${owner}'s invariant "${held.id}"`
     const condition = sql.join(
-      [...compilePredicates([held.predicate], target, {}, what)],
+      [...compileCheckPredicates([held.predicate], target, what)],
       sql` and `,
     )
     // A plain check passes a row its condition calls unknown (a null); an invariant does not.

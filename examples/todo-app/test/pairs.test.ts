@@ -1,28 +1,17 @@
 // @vitest-environment jsdom
 /**
  * The order of the application's Messages: which pairs of its transitions
- * overlap, which `Transition.commutes` decides, and the walk each other pair
+ * overlap, which `Pairs.commutes` decides, and the walk each other pair
  * has (`pairs.obligations.ts`, which declares and walks them).
  */
-import { Verdict } from 'metakit'
-import * as Pairs from 'metakit/pairs'
-import * as Temporal from 'metakit/temporal'
+import { Verdict } from '@doeixd/metakit'
+import * as Pairs from '@doeixd/metakit/pairs'
+import * as Temporal from '@doeixd/metakit/temporal'
 import { describe, expect, it } from 'vitest'
 import { todoMachine } from '../src/surface.js'
-import './pairs.obligations.js'
+import { report } from './pairs.obligations.js'
 
 const pairs = Pairs.pairs(todoMachine)
-const mine = () => {
-  const report = Temporal.registry.report()
-  const owned = <T extends { readonly owner: string }>(rows: ReadonlyArray<T>) =>
-    rows.filter(({ owner }) => owner === 'todo-app')
-  return {
-    open: owned(report.open),
-    discharged: owned(report.discharged),
-    decided: owned(report.decided),
-    refuted: owned(report.refuted),
-  }
-}
 
 describe('the pairs of the todo machine', () => {
   it('lists each overlapping pair once, the declared and the opaque transitions together', () => {
@@ -60,7 +49,7 @@ describe('the pairs of the todo machine', () => {
 
 describe('the walks of the todo machine', () => {
   it('discharges every undecided pair and leaves none open', () => {
-    const { open, discharged, decided, refuted } = mine()
+    const { open, discharged, decided, refuted } = report
     expect(open).toEqual([])
     expect(discharged.map(({ obligation }) => obligation.name)).toEqual(
       Pairs.owed(todoMachine).map(({ name }) => name),
@@ -70,7 +59,7 @@ describe('the walks of the todo machine', () => {
   })
 
   it('shows a toggle and a clear of completed todos give another state in one order', () => {
-    const found = mine().discharged.find(
+    const found = report.discharged.find(
       ({ obligation }) => obligation.name === 'ToggledTodo/ClearedCompleted',
     )
     expect(found?.discharge.answer).toBe('order-matters')
@@ -78,7 +67,7 @@ describe('the walks of the todo machine', () => {
   })
 
   it('shows two toggles of one todo commute though the rule cannot say so', () => {
-    const found = mine().discharged.find(
+    const found = report.discharged.find(
       ({ obligation }) => obligation.name === 'ToggledTodo/ToggledTodo',
     )
     expect(found?.discharge.answer).toBeUndefined()

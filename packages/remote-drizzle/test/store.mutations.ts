@@ -3,7 +3,7 @@
  * `pnpm mutate packages/remote-drizzle/test/store.mutations.ts`.
  */
 const drizzle = '../src/index.ts'
-const guard = '../../guard/src/server.ts'
+const guard = '../../guard/src/serverMembers.ts'
 const tests = ['packages/remote-drizzle/test/store.test.ts', 'packages/guard/test/pinned.test.ts']
 const edit = (name: string, find: string, replace: string, file = drizzle) => ({
   name,
@@ -58,17 +58,17 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: '          at.where,\n          ...required,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants(',
+        find: '          at.where,\n          ...required,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants(judged,',
         replace:
-          '          at.where,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants(',
+          '          at.where,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants(judged,',
       },
     ],
     tests: ['packages/remote-drizzle/test/parentRace.test.ts'],
   },
   edit(
     'a guarded writer says a weaker store than its writer does',
-    '      store: writer.store,\n',
-    "      store: { name: 'guard', isolation: 'eventual', parentRowLock: false },\n",
+    '    store: writer.store,\n',
+    "    store: { name: 'guard', isolation: 'eventual', parentRowLock: false },\n",
     guard,
   ),
 ]

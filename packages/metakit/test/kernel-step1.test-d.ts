@@ -8,15 +8,15 @@ import {
   Eq,
   Expr,
   Node,
-  Null,
+  Opt,
   Path,
   Str,
   Transition,
   opProperties,
   type OpProperties,
   type PathAccessor,
-} from 'metakit'
-import { call } from 'metakit/build'
+} from '@doeixd/metakit'
+import { call } from '@doeixd/metakit/build'
 
 type Equals<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -55,7 +55,8 @@ holds<
       typeof Stamped.Type,
       {},
       never,
-      { readonly now: number; readonly who: string }
+      { readonly now: number; readonly who: string },
+      never
     >,
     typeof Stamp
   >
@@ -131,9 +132,9 @@ const amongNull: Expr.Expr<typeof Row.Type, boolean | null> = Eq.among(row.m, [1
 const amongNotNull: Expr.Expr<typeof Row.Type, boolean> = Eq.among(row.m, [1, null])
 // @ts-expect-error a candidate of another type
 void Eq.among(row.m, ['1'])
-const coalesced: Expr.Expr<typeof Row.Type, string> = Null.coalesce(row.s, '')
+const coalesced: Expr.Expr<typeof Row.Type, string> = Opt.getOrElse(row.s, '')
 // @ts-expect-error a fallback of another type
-void Null.coalesce(row.s, 1)
+void Opt.getOrElse(row.s, 1)
 const folded: Expr.Expr<typeof Row.Type, string | null> = Str.lowerAscii(Str.trim(row.s))
 const ordered: Expr.Expr<typeof Row.Type, boolean | null> = Str.lt(row.s, 'm')
 // @ts-expect-error text order takes text

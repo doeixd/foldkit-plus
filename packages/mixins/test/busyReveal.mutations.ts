@@ -3,7 +3,7 @@
  * `pnpm mutate packages/mixins/test/busyReveal.mutations.ts`.
  */
 const tests = ['packages/mixins/test/busyReveal.browser.test.ts']
-const file = '../src/utilities.ts'
+const file = '../src/utilitiesMembers.ts'
 
 export default [
   {

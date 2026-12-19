@@ -4,7 +4,8 @@
  * into the low-level `defineSync` contract, and exposes a read-only Surface over
  * the same projection.
  */
-import { Equal, Option, Predicate, Schema } from 'effect'
+import { Equal, Option, Schema } from 'effect'
+import type * as Graph from '@doeixd/metakit/graph'
 import {
   MessageSet,
   ownedFields,
@@ -19,6 +20,7 @@ import {
   type WritableProjection,
 } from 'foldkit-surface'
 import type { DocumentId } from './ids.js'
+import { messageTag, tagOf } from './messageTags.js'
 import type { Migrations } from './migrations.js'
 import { fitWords } from './refusal.js'
 import {
@@ -68,19 +70,6 @@ export type ServerMsgOf<SMs extends readonly unknown[]> = [SMs[number]] extends 
   ? never
   : MsgOf<SMs>
 
-/** Reads the tag off a Foldkit Message constructor without constructing one. */
-export const messageTag = (constructor: unknown): string | undefined => {
-  const literal = (constructor as { fields?: { _tag?: { ast?: { literal?: unknown } } } }).fields
-    ?._tag?.ast?.literal
-  return typeof literal === 'string' ? literal : undefined
-}
-
-/** A Message's tag. The application's union is generic here, so its `_tag` is read, not typed. */
-export const tagOf = (message: unknown): Option.Option<string> =>
-  Predicate.hasProperty(message, '_tag') && typeof message._tag === 'string'
-    ? Option.some(message._tag)
-    : Option.none()
-
 /** The `_tag` literal of the Message a constructor produces. */
 type TagOf<C> = C extends (...args: never[]) => infer M
   ? M extends { readonly _tag: infer T extends string }
@@ -115,15 +104,8 @@ export interface Law<Shared, Key extends string> {
   readonly path?: ReadonlyArray<Key>
 }
 
-/** The static paths a declared transition reads and writes. */
-export interface Footprint {
-  /** Every read, from the root of `{ state, input }`; none when one is opaque. */
-  readonly reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
-  /** The reads of the state, from the state as `writes` are. */
-  readonly stateReads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
-  /** Every write, from the state. */
-  readonly writes: ReadonlyArray<ReadonlyArray<string>>
-}
+/** What a declared transition reads and writes: its `Transition.footprint`. */
+export type Footprint = Graph.Footprint
 
 /**
  * A durable Message's replay declared apart from the application's `update`,

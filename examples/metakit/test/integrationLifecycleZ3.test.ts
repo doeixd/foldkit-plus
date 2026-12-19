@@ -4,11 +4,11 @@
  * `OrderedEnum`, `Time`, and `Money.mul`.
  */
 import { Effect, Result, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Path, Time, Transition, Verdict } from 'metakit'
-import { CalendarDay, Money, OrderedEnum } from 'metakit/domain'
-import * as Graph from 'metakit/graph'
-import * as Machine from 'metakit/machine'
-import * as Prove from 'metakit/prove'
+import { Bool, Eq, Expr, Num, Opt, Path, Time, Transition, Verdict } from '@doeixd/metakit'
+import { CalendarDay, Money, OrderedEnum } from '@doeixd/metakit/domain'
+import * as Graph from '@doeixd/metakit/graph'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Prove from '@doeixd/metakit/prove'
 import { describe, expect, it } from 'vitest'
 
 describe('Bug-Hunting Sweep 5B: Lifted nullable children, list writes, opaque & Z3 proofs', () => {
@@ -23,7 +23,12 @@ describe('Bug-Hunting Sweep 5B: Lifted nullable children, list writes, opaque & 
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.add(state.count, 1)],
     })
-    const ChildMachine = Machine.make({ state: Child, transitions: { Inc: IncChild } })
+    // A parent attaches a child only as the child machine's declared start.
+    const ChildMachine = Machine.make({
+      state: Child,
+      start: { count: 0 },
+      transitions: { Inc: IncChild },
+    })
     const $p = Path.from(Parent)
     const ParentMachine = Machine.compose({
       state: Parent,
@@ -31,7 +36,7 @@ describe('Bug-Hunting Sweep 5B: Lifted nullable children, list writes, opaque & 
         AttachChild: Transition.make({
           state: Parent,
           input: Schema.Struct({}),
-          when: ({ state }) => Null.isNull(state.child),
+          when: ({ state }) => Opt.isNone(state.child),
           apply: ({ state }) => [Transition.set(state.child, Expr.lit({ count: 0 }))],
         }),
       },
@@ -41,7 +46,9 @@ describe('Bug-Hunting Sweep 5B: Lifted nullable children, list writes, opaque & 
     const withoutChild = { name: 'p', child: null }
     // Dispatching ChildInc when child is null MUST be refused
     expect(
-      Result.isFailure(ParentMachine.dispatch(withoutChild, { _tag: 'ChildInc', input: {} })),
+      Result.isFailure(
+        Machine.dispatch(ParentMachine, withoutChild, { _tag: 'ChildInc', input: {} }),
+      ),
     ).toBe(true)
     // Machine.affordances should NOT list ChildInc as available when child is null
     const affNull = Machine.affordances(ParentMachine, withoutChild)
@@ -49,9 +56,12 @@ describe('Bug-Hunting Sweep 5B: Lifted nullable children, list writes, opaque & 
     expect(affNull.disabled).toContain('ChildInc')
 
     // After attaching child, ChildInc becomes available and increments count
-    const [withChild] = ParentMachine.update(withoutChild, { _tag: 'AttachChild', input: {} })
+    const [withChild] = Machine.update(ParentMachine, withoutChild, {
+      _tag: 'AttachChild',
+      input: {},
+    })
     expect(withChild.child).toEqual({ count: 0 })
-    const [incremented] = ParentMachine.update(withChild, { _tag: 'ChildInc', input: {} })
+    const [incremented] = Machine.update(ParentMachine, withChild, { _tag: 'ChildInc', input: {} })
     expect(incremented.child).toEqual({ count: 1 })
 
     const analysis = Graph.analyze(ParentMachine, {
@@ -116,26 +126,24 @@ describe('Bug-Hunting Sweep 5B: Lifted nullable children, list writes, opaque & 
       ],
     }
     const noopPatch = Result.getOrThrow(
-      Transition.stepObserved(BumpMatching, initial, { tag: 'missing' }),
+      Machine.stepObserved(BumpMatching, initial, { tag: 'missing' }),
     )
     expect(noopPatch.state).toBe(initial)
     expect(noopPatch.writes).toEqual([])
 
     const noopRemove = Result.getOrThrow(
-      Transition.stepObserved(RemoveMatching, initial, { tag: 'missing' }),
+      Machine.stepObserved(RemoveMatching, initial, { tag: 'missing' }),
     )
     expect(noopRemove.state).toBe(initial)
     expect(noopRemove.writes).toEqual([])
 
     const noopMove = Result.getOrThrow(
-      Transition.stepObserved(MoveRow, initial, { id: 1, toIndex: 0 }),
+      Machine.stepObserved(MoveRow, initial, { id: 1, toIndex: 0 }),
     )
     expect(noopMove.state).toBe(initial)
     expect(noopMove.writes).toEqual([])
 
-    const moved = Result.getOrThrow(
-      Transition.stepObserved(MoveRow, initial, { id: 2, toIndex: 0 }),
-    )
+    const moved = Result.getOrThrow(Machine.stepObserved(MoveRow, initial, { id: 2, toIndex: 0 }))
     expect(moved.state.rows.map(r => r.id)).toEqual([2, 1])
     expect(moved.writes.length).toBeGreaterThan(0)
   })

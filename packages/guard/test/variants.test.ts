@@ -6,6 +6,7 @@ import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr } from 'foldkit-entity'
 import { describe, expect, it } from 'vitest'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 
 const Domain = Entity.defineVariants('Domain', {
   Available: { id: Schema.String, name: Schema.String, price: Schema.Finite },
@@ -26,7 +27,7 @@ const G = Guards.declare(
   }),
   { key: buyer => buyer.id, unguarded: 'deny' },
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 
 const rows = {
   cheap: { _tag: 'Available', id: 'a', name: 'a.dev', price: 10 },

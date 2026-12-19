@@ -4,6 +4,7 @@
  * properties so switching a class or a root style is cheap and SSR-safe.
  */
 import { inline, type StyleValue } from '../styleValue.js'
+import * as ThemeMembers from './coreMembers.js'
 
 export type ThemeTokens = {
   readonly [group: string]: { readonly [name: string]: string }
@@ -92,4 +93,4 @@ export const compose = <A extends ThemeTokens, B extends ThemeTokens>(
   return define(merged) as unknown as Readonly<Merge<A, B>>
 }
 
-export const Theme = { define, ref, variables, lightDark, compose } as const
+export { ThemeMembers as Theme }

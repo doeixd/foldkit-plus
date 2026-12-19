@@ -5,7 +5,7 @@
 import { Option } from 'effect'
 import { type ActiveSurface, type Projection, type SurfaceSource } from 'foldkit-surface'
 import type { ActiveEntry } from './index.js'
-import { stableStringify } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import {
   connectionsOf,
   requirementsOf,

@@ -293,6 +293,9 @@ installs beside Foldkit. Upstream declined that for 0.170: an Effect minor
 can change APIs (4.1 removed `effect/Crypto`), so each one is reviewed
 before Foldkit accepts it. Until that changes, `setup` keeps the pins:
 `pinsOf` in `packages/plus/src/setup.ts` and the fields in the root README.
+Upstream has since stopped, so the ask will not be answered: the workspace
+runs Effect 4.2.0 beside Foldkit 0.170, whose `~4.1.0` peers
+`peerDependencyRules.allowedVersions` in `pnpm-workspace.yaml` widens.
 
 **The ssg scaffold leaves a peer floating.** `create-foldkit-app` pins every
 package it names from its release manifest, but its ssg template names no

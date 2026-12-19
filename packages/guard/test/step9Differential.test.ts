@@ -26,10 +26,11 @@ import { Effect, Option, Result, Schema } from 'effect'
 import { Entity, Expr, Held, Relation, type AnyEntity } from 'foldkit-entity'
 import { bind } from 'foldkit-remote-drizzle'
 import { postgres } from 'foldkit-remote-drizzle/pg'
-import { Verdict } from 'metakit'
+import { Verdict } from '@doeixd/metakit'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Condition, Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 
 postgres()
 
@@ -82,7 +83,7 @@ const G = Guards.declare(
   }),
   { key: user => user.id, unguarded: 'deny', viewer: Related.User },
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isRoot: principal => Option.exists(principal, user => user.id === 'root'),
 })
 

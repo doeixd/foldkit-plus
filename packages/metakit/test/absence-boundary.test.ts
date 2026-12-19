@@ -1,0 +1,654 @@
+/**
+ * How a field holds no value is answered in one place, `absenceOf` (`src/absence.ts`),
+ * and every reader asks it. Two questions are not about a field's Schema and stay
+ * where they are asked, each listed here with the reason:
+ *
+ * - `Option.isOption(value)` asks of a held value, not of a Schema, whether it is
+ *   an `Option` (a step reads a state, a hash reads a value).
+ * - `SchemaAST.isNull(node)` and `SchemaAST.isUndefined(node)` ask what kind of Schema
+ *   node a reader has reached (a leaf kind it dispatches on, or a union member it
+ *   sets aside), not whether a field holds no value; a reader that wants the second
+ *   asks `absenceOf`, as `prove/shape.ts` and `bundleSlots.ts` do.
+ * - `SchemaAST.isOptional(ast)` asks only whether a struct key may be left out
+ *   (the `omitted` form of `absenceOf`), where the reader builds or matches a
+ *   record by its keys and does not ask how the value holds no value.
+ *
+ * A file outside the list that asks either, or a file that asks more times than
+ * its entry says, fails; so does an entry that asks fewer times.
+ */
+import { readFileSync, readdirSync } from 'node:fs'
+import ts from 'typescript-6'
+import { expect, test } from 'vitest'
+
+const packageDir = new URL('../', import.meta.url)
+const srcDir = new URL('src/', packageDir)
+const read = (path: string, dir = packageDir) => readFileSync(new URL(path, dir), 'utf8')
+
+/** The modules that answer the question: `absenceOf` and the Schema walk it is built on. */
+const kernel: ReadonlySet<string> = new Set(['absence.ts', 'absenceShape.ts'])
+
+const asks = [
+  'Option.isOption',
+  'SchemaAST.isOptional',
+  'SchemaAST.isNull',
+  'SchemaAST.isUndefined',
+] as const
+type Ask = (typeof asks)[number]
+
+interface Exception {
+  readonly kind: 'held value' | 'key omitted' | 'null node' | 'undefined node'
+  readonly count: number
+  readonly because: string
+}
+
+const heldValue = (count: number, because: string): Exception => ({
+  kind: 'held value',
+  count,
+  because,
+})
+const keyOmitted = (count: number, because: string): Exception => ({
+  kind: 'key omitted',
+  count,
+  because,
+})
+
+const nullNode = (count: number, because: string): Exception => ({
+  kind: 'null node',
+  count,
+  because,
+})
+const undefinedNode = (count: number, because: string): Exception => ({
+  kind: 'undefined node',
+  count,
+  because,
+})
+
+/** Each file, each question it asks outside the kernel, how many times, and why. */
+const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
+  'abstract/unordered.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'walks the struct keys of a path and notes that one may be left out',
+    ),
+  },
+  'checkOf.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      3,
+      'states whether each tuple position and struct key may be left out in the Check it builds, and refuses an optional rest',
+    ),
+  },
+  'compileHeld.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'converts held Effect Options inside literal values to plain tagged page values',
+    ),
+  },
+  'compileNode.ts': {
+    'Option.isOption': heldValue(
+      3,
+      'reads held Effect Options inside literal record/array values while lowering compiled expressions',
+    ),
+  },
+  'conformanceValues.ts': {
+    'Option.isOption': heldValue(
+      2,
+      'keys a generated value and reads the value inside a generated base: both are data a draw holds, not a Schema',
+    ),
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      'leaves an optional key out of the base it builds, and draws a record with that key left out',
+    ),
+  },
+  'exprRules.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'guards each rule under an optional key so that it holds where the key is left out',
+    ),
+  },
+  'fnBuild.ts': {
+    'SchemaAST.isOptional': keyOmitted(1, 'names the parameters a call may leave out'),
+  },
+  'fnGuardPlan.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      "a variant's tag literal must be a required key, and each field's plan records whether the key may be left out",
+    ),
+  },
+  'graph/projection.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'a struct field it cuts down keeps whether its key may be left out',
+    ),
+  },
+  'guardExplainRedact.ts': {
+    'Option.isOption': heldValue(
+      2,
+      'checks whether a held value is an Option before skipping or descending into it while redacting',
+    ),
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      "a tagged union variant's `_tag` literal must be a required key to identify which variant holds secret fields",
+    ),
+  },
+  'heldForms.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'checks that a host value held for an Option form is an Option before it converts the value to its stored form',
+    ),
+  },
+  'historyAuthor.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'unwraps an optional Option<Schema.Top> supplied schema when authoring contract histories',
+    ),
+  },
+  'historyEncode.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'normalizes held Option values carrying Redacted markers when sanitizing observed writes',
+    ),
+  },
+  'hostWire.ts': {
+    // No Schema reaches the wire codec, so there is no plan to ask; the held-forms table of
+    // W12 item 69 phase 3 takes these over.
+    'Option.isOption': heldValue(
+      4,
+      'a held Option is a wire sentinel (encodeNode), a bucket of its own (wireBucketKey), and equal only to an Option (wireValuesEqual, once per side)',
+    ),
+  },
+  'inspect.ts': {
+    'SchemaAST.isOptional': keyOmitted(1, 'reports each field of a Schema as optional or required'),
+  },
+  'journalRedactNormalize.ts': {
+    'Option.isOption': heldValue(
+      2,
+      'normalizes held Option values wrapping Redacted values or markers during evaluator-free replay',
+    ),
+  },
+  'journalRetention.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'checks whether a retention floor option is present when computing retention windows',
+    ),
+  },
+  'journalVerify.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'walks held Option values when scanning observed writes for redacted markers',
+    ),
+  },
+  'nodeOps.ts': {
+    'Option.isOption': heldValue(1, 'defines `readable`, the one held-value Option boundary'),
+  },
+  'nodeText.ts': {
+    'Option.isOption': heldValue(
+      8,
+      'Option canonical order/equality, and walks held values for text, NUL and unordered numbers',
+    ),
+  },
+  'operationDerived.ts': {
+    // A copy of nodeText's held-value screen (`refusedForSet`), which no door here reaches: it
+    // leaves when that screen is reachable from here.
+    'Option.isOption': heldValue(
+      1,
+      "looks inside a held Option for a non-finite number or a NUL text, asking whether a literal can be refused by a foreign call's own screen",
+    ),
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'decides whether a null literal given for an argument that may be left out is passed as a present key',
+    ),
+  },
+  'operationSchema.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      "a variant's `_tag` literal must be a required key to tell the variants apart",
+    ),
+  },
+  'ops/folds.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'a fold that patches a row writes the value back as the row held it, an Option where the row held one',
+    ),
+  },
+  'ops/foreignCall.ts': {
+    'Option.isOption': heldValue(1, 'walks a held argument for a number that is not finite'),
+  },
+  'ops/rec.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      4,
+      'builds and matches a record by its keys: which may be left out, and which literal fixes a variant',
+    ),
+  },
+  'pairs.ts': {
+    'Option.isOption': heldValue(1, 'reads the leaves of a held value, going inside an Option'),
+  },
+  'pairsOutcome.ts': {
+    'Option.isOption': heldValue(
+      2,
+      'compares the values held by two Options in either order of a pair',
+    ),
+  },
+  'passes/shapeSchema.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      "counts a list's required positions, and lists a struct key's values with its omission",
+    ),
+    'SchemaAST.isNull': nullNode(1, 'lists the one value a null member admits'),
+    'SchemaAST.isUndefined': undefinedNode(1, 'lists the one value an undefined member admits'),
+  },
+  'path.ts': {
+    'Option.isOption': heldValue(
+      2,
+      'refuses to read a field inside a held Option, which the path accessor was built to avoid, and walks logical segments through a held Option',
+    ),
+  },
+  'pathSchema.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'a literal member that tells union variants apart must be a required key',
+    ),
+  },
+  'policyCompose.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      'compares optionality of struct property signatures when verifying Policy.compose schema equality',
+    ),
+  },
+  'prove/fn.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'detects held Option values in Z3 witness params so OptionFromNullOr witnesses encode cleanly for runChecked replay',
+    ),
+  },
+  'prove/lowerRows.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'rejects optional ancestor property signatures when checking whether a related path is guaranteed non-null',
+    ),
+  },
+  'prove/shape.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      "passes a key's omission to `readShape`, which merges it with `absenceOf`'s forms",
+    ),
+  },
+  'toolingFormat.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'converts held Effect Options inside dynamic JSON/witness payloads to T | null during defense-in-depth sanitization',
+    ),
+  },
+  'transitionObserve.ts': {
+    'Option.isOption': heldValue(
+      3,
+      'compares held Option values, descends through a held Option on replay, and refuses deleting an Option as a record',
+    ),
+  },
+  'transitionObserveDomain.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'walks a held value for what the wire cannot carry, going inside an Option where its plan holds one',
+    ),
+  },
+  'transitionObservePlan.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'checks held Option values when hydrating observed writes over Option-wrapped fields',
+    ),
+  },
+  'transitionObservePrepare.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'checks held Option values when preparing observed replay entries',
+    ),
+  },
+  'transitionObserveReplay.ts': {
+    'Option.isOption': heldValue(1, 'checks held Option values while replaying observed writes'),
+  },
+  'transitionObserveSchema.ts': {
+    'Option.isOption': heldValue(
+      11,
+      'checks held Option values when scanning for undefined, wiring Sets, reviving JSON Options, and rebuilding held values',
+    ),
+  },
+  'transitionReplace.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      "builds a variant's record from its keys: a literal tag must be required, and a key left out may be skipped",
+    ),
+  },
+  'writeStepChecks.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'refuses a write through a parent that holds an Option, which only the held value tells',
+    ),
+  },
+  'writtenStage.ts': {
+    'Option.isOption': heldValue(
+      1,
+      "puts an owner's checked copy back at its place through an Option on the way, which only the held value tells",
+    ),
+  },
+  'unionDiscriminant.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'a string literal that tells union variants apart must be a required key',
+    ),
+  },
+  'valueCheck.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'tests that a held value is an Option, as `Schema.is` does of an Option Schema',
+    ),
+  },
+  'variantWrite.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'a variant tag a write names must be a literal at a required key',
+    ),
+  },
+  'wholeCheck.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'goes inside a held value when its Schema declares an Option and the value is one',
+    ),
+  },
+  'writeHoldRun.ts': {
+    'Option.isOption': heldValue(
+      3,
+      'reads and unwraps held Option values in `holdWrite` and `plainHeld`',
+    ),
+  },
+  'writeHolds.ts': {
+    'Option.isOption': heldValue(
+      4,
+      'reads the storage forms of previous and written values to rebuild them and preserve no-op identity',
+    ),
+  },
+  'writeHoldsOf.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'a union variant tag used in HoldPlan compilation must be a required key',
+    ),
+  },
+}
+
+/** Each file that dispatches on a Schema node being null or undefined, how many times, and why. */
+const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
+  'aggregatesMake.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'takes the member of a union that is not null as the aggregate operand type',
+    ),
+  },
+  'artifactKinds.ts': {
+    'SchemaAST.isNull': nullNode(
+      6,
+      'names the kind of a Schema node for the artifact language, where null and undefined are kinds of their own',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      5,
+      'names the kind of a Schema node for the artifact language, where null and undefined are kinds of their own',
+    ),
+  },
+  'artifactResult.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'asks whether a Schema node is a null leaf, which a decoded null value fits, while matching a decoded value to its declared node',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'asks whether a Schema node is an undefined leaf, which a decoded null value fits, while matching a decoded value to its declared node',
+    ),
+    'SchemaAST.isOptional': keyOmitted(
+      3,
+      'matches a decoded record to its struct keys: a key may be absent from the record only where the Schema leaves it out',
+    ),
+  },
+  'checkOf.ts': {
+    'SchemaAST.isNull': nullNode(1, 'builds the Check of a null leaf as the literal it admits'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'builds the Check of an undefined leaf as the literal it admits',
+    ),
+  },
+  'conformanceValues.ts': {
+    'SchemaAST.isNull': nullNode(
+      5,
+      'draws a value for a Schema node: a null node draws null, and a union is split into its present and its null members',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      5,
+      'draws a value for a Schema node: an undefined node draws undefined, and a union is split into its present and its undefined members',
+    ),
+  },
+  'domain/fixed.ts': {
+    'SchemaAST.isNull': nullNode(1, 'picks the member of a domain union that is not null'),
+  },
+  'exprRules.ts': {
+    'SchemaAST.isNull': nullNode(
+      2,
+      'splits the members of a union into null and present ones to guard each rule',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      2,
+      'splits the members of a union into undefined and present ones to guard each rule',
+    ),
+  },
+  'fnGuardPlan.ts': {
+    'SchemaAST.isNull': nullNode(
+      2,
+      "sets a union's null members aside from the members it guards, and dispatches a null leaf to an is-null guard",
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      "sets a union's undefined members aside from the members it guards",
+    ),
+  },
+  'footprintWalk.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'skips null union members when walking keyed/struct write targets',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'skips undefined union members when walking keyed/struct write targets',
+    ),
+  },
+  'guardExplainRedact.ts': {
+    'SchemaAST.isNull': nullNode(
+      3,
+      'skips null union members when matching a tagged variant or checking non-null members for Redacted, and checks whether a union admits null',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      3,
+      'skips undefined union members when matching a tagged variant or checking non-null members for Redacted, and checks whether a union admits undefined',
+    ),
+  },
+  'keptMakeFolds.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'skips the null member of a union when asking whether the rest are integers, for the exactness of a kept sum',
+    ),
+  },
+  'inspect.ts': {
+    'SchemaAST.isNull': nullNode(
+      2,
+      'reports a union member that is null and the members left, for display',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'reports the members of a union that are neither null nor undefined, for display',
+    ),
+  },
+  'journalRedactNormalize.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'detects NullOr(Redacted) union members when compiling an evaluator-free RedactedPlan',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'detects undefined union members when compiling an evaluator-free RedactedPlan',
+    ),
+  },
+  'operationDefine.ts': {
+    'SchemaAST.isNull': nullNode(1, 'takes the member of a union that is not null as a field type'),
+  },
+  'operationSchema.ts': {
+    'SchemaAST.isNull': nullNode(
+      4,
+      'names a node null or recognises a scalar-or-null union where a variant field is read',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'names a node undefined where a variant field is read',
+    ),
+  },
+  'ops/arrKeyed.ts': {
+    'SchemaAST.isNull': nullNode(
+      2,
+      "finds a keyed list's declaration inside a union of it and null, and accepts null as a key's Schema",
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      2,
+      "finds a keyed list's declaration inside a union of it and undefined, and accepts undefined as a key's Schema",
+    ),
+  },
+  'ops/reads.ts': {
+    'SchemaAST.isNull': nullNode(1, 'skips null union members when collecting read footprints'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'skips undefined union members when collecting read footprints',
+    ),
+  },
+  'ops/recSchema.ts': {
+    'SchemaAST.isNull': nullNode(2, "keeps the members of a field's union that hold a value"),
+    'SchemaAST.isUndefined': undefinedNode(
+      2,
+      "keeps the members of a field's union that hold a value",
+    ),
+  },
+  'policyCompose.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'compares null AST leaves for structural equality in Policy.compose',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'compares undefined AST leaves for structural equality in Policy.compose',
+    ),
+  },
+  'ops/traits.ts': {
+    'SchemaAST.isNull': nullNode(1, 'a leaf kind that has an equality and an order of its own'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'a leaf kind that has an equality and an order of its own',
+    ),
+  },
+  'parsedReads.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'sets aside the null member of a union, which the parser and storage both read as absent',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'sets aside the undefined member of a union, which the parser and storage both read as absent',
+    ),
+  },
+  'prove/witness.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'draws a placeholder for the members of a union that hold a value',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'draws a placeholder for the members of a union that hold a value',
+    ),
+  },
+  'schemaAdmits.ts': {
+    'SchemaAST.isNull': nullNode(1, 'lists the members a union admits other than null'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'lists the members a union admits other than undefined',
+    ),
+  },
+  'schemaChecks.ts': {
+    'SchemaAST.isNull': nullNode(1, 'lists the members a union checks other than null'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'lists the members a union checks other than undefined',
+    ),
+  },
+  'stepCheck.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'names a null leaf among the scalar nodes whose parse gives back the value it reads',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'names an undefined leaf among the scalar nodes whose parse gives back the value it reads',
+    ),
+  },
+}
+
+/** Every file's exceptions: its held-value and key-omitted reads together with its node-kind reads. */
+const exceptions: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = Object.fromEntries(
+  [...new Set([...Object.keys(heldAndOmitted), ...Object.keys(nodeKinds)])].map(file => [
+    file,
+    { ...heldAndOmitted[file], ...nodeKinds[file] },
+  ]),
+)
+
+/** The questions `text` asks of `Option.isOption` and `SchemaAST.isOptional`, by name and count. */
+const asked = (file: string, text: string): Partial<Record<Ask, number>> => {
+  const counts: Partial<Record<Ask, number>> = {}
+  const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
+      const name = `${node.expression.text}.${node.name.text}`
+      const ask = asks.find(each => each === name)
+      if (ask !== undefined) counts[ask] = (counts[ask] ?? 0) + 1
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true))
+  return counts
+}
+
+const sourceFiles = (): ReadonlyArray<string> =>
+  readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
+    .map(path => path.replaceAll('\\', '/'))
+    .filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts') && !kernel.has(file))
+
+const observed = (): Readonly<Record<string, Partial<Record<Ask, number>>>> =>
+  Object.fromEntries(
+    sourceFiles()
+      .map(file => [file, asked(file, read(file, srcDir))] as const)
+      .filter(([, counts]) => Object.keys(counts).length > 0),
+  )
+
+test('no module outside the kernel asks how a field holds no value, beyond the listed exceptions', () => {
+  const listed = Object.fromEntries(
+    Object.entries(exceptions).map(([file, byAsk]) => [
+      file,
+      Object.fromEntries(Object.entries(byAsk).map(([ask, entry]) => [ask, entry.count])),
+    ]),
+  )
+  expect(observed()).toEqual(listed)
+})
+
+test('every exception says why, and names the question it answers', () => {
+  const kinds: Readonly<Record<Ask, Exception['kind']>> = {
+    'Option.isOption': 'held value',
+    'SchemaAST.isOptional': 'key omitted',
+    'SchemaAST.isNull': 'null node',
+    'SchemaAST.isUndefined': 'undefined node',
+  }
+  for (const byAsk of Object.values(exceptions)) {
+    for (const ask of asks) {
+      const entry = byAsk[ask]
+      if (entry === undefined) continue
+      expect(entry.because.length).toBeGreaterThan(20)
+      expect(entry.kind).toBe(kinds[ask])
+    }
+  }
+})

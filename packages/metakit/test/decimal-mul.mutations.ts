@@ -5,12 +5,10 @@
  */
 const op = '../src/ops/mulScaled.ts'
 const sqlText = '../src/sqlMulScaled.ts'
-const lowering = '../src/sqlLowering.ts'
 const checker = '../src/abstract/mulScaled.ts'
 const stateOf = '../src/abstract/state.ts'
 const solver = '../src/prove/mulScaled.ts'
-const solverRow = '../src/prove/lower.ts'
-const aggregates = '../src/aggregates.ts'
+const aggregates = '../src/aggregatesMake.ts'
 
 const unit = ['packages/metakit/test/decimal-mul.test.ts']
 const parity = ['packages/metakit/test/decimal-mul-parity.test.ts']
@@ -99,8 +97,8 @@ export default [
   mutation(
     'SQL does not refuse an operand past the safe range beside a zero',
     sqlText,
-    "    ' OR ',\n    ...outside([LEFT]),\n",
-    '',
+    "return [...outside(result), ' OR ', ...outside([LEFT]), ' OR ', ...outside([RIGHT])]",
+    "return [...outside(result), ' OR ', ...outside([RIGHT])]",
     parity,
   ),
   mutation(
@@ -113,15 +111,15 @@ export default [
   mutation(
     'SQL tests only the product when it moves up',
     sqlText,
-    "return guarded(['(', ...wide, up, ')'], ['(', ...exact, up, ')'])",
-    "return guarded(wide, ['(', ...exact, up, ')'])",
+    "shift < 0 ? ['(', ...wide, ` * ${10n ** BigInt(-shift)})`] : wide",
+    'wide',
     parity,
   ),
   mutation(
     'SQL writes a zero for a null operand past the last divisor',
     sqlText,
-    "guarded(wide, ['(', ...exact, ' * 0)'])",
-    "guarded(wide, ['0'])",
+    "guarded(['(', ...exact, ' * 0)'])",
+    "guarded(['0'])",
     parity,
   ),
   mutation(
@@ -133,7 +131,7 @@ export default [
   ),
   mutation(
     'SQL lowers a column that may hold a fraction',
-    lowering,
+    '../src/sqlOperators.ts',
     'if (![args[0]!, args[1]!].every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))) {',
     'if (false) {',
     unit,
@@ -191,16 +189,16 @@ export default [
   ),
   mutation(
     'the solver does not refuse a product past the safe range',
-    solverRow,
-    'halfEven(z3, product, shift), unsafe(product))',
-    'halfEven(z3, product, shift), never)',
+    '../src/prove/lowerOpsNum.ts',
+    'z3.Or(operandUnsafe, unsafe(product)),',
+    'operandUnsafe,',
     unit,
   ),
   mutation(
     'the solver reads a fraction as an integer',
-    solverRow,
-    "if (!z3.isInt(left) || !z3.isInt(right)) {\n        throw new Unsupported('num.mulScaled of an operand the solver does not read as an integer')",
-    "if (false) {\n        throw new Unsupported('num.mulScaled of an operand the solver does not read as an integer')",
+    '../src/prove/lowerOpsNum.ts',
+    "if (!z3.isInt(left) || !z3.isInt(right)) {\n        throw unsupported('num.mulScaled of an operand the solver does not read as an integer')",
+    "if (false) {\n        throw unsupported('num.mulScaled of an operand the solver does not read as an integer')",
     unit,
   ),
   // Aggregates

@@ -9,7 +9,7 @@
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { formatServerReport, measureServer } from '../../../../scripts/bundle-report.mjs'
-import { record } from '../../../../scripts/perf-report.mjs'
+import { holdBudget, record } from '../../../../scripts/perf-report.mjs'
 
 // Raw bytes, not minified. 3,175.4 kB measured on 2026-11-11, plus about 2%.
 // Never raise it without saying here what the growth bought. From 3,136.1 kB
@@ -72,7 +72,7 @@ import { record } from '../../../../scripts/perf-report.mjs'
 // `Entity.transition`, `decrement`, row-reading `when` and `Mutation.update`'s `input` (#600) in
 // `foldkit-entity` and `foldkit-remote` (and their doc comments). Ceiling: reading, rounded up.
 // +4,700 on 2026-11-21: measured 3,275,610, 2,610 over the ceiling above, from server code the Worker runs: the
-// set-up-time store check (`metakit/store`'s `mount`, 1.1 kB, no other metakit module, plus about
+// set-up-time store check (`@doeixd/metakit/store`'s `mount`, 1.1 kB, no other metakit module, plus about
 // 700 bytes in `remote-server`), the SSR coverage fix (198 bytes), and about 1.4 kB in
 // `foldkit-remote` since v0.43.0 (`storePaths`, the store-step bookkeeping, the plan's reuse in
 // `observeEntry`), which nobody bisected. Ceiling: reading plus 2,000, rounded up.
@@ -85,7 +85,7 @@ import { record } from '../../../../scripts/perf-report.mjs'
 // +743 on 2026-11-22: CI on Linux read 3,292,806 after the Phase 1 gate fixes (an operand past the safe
 // range refused by every reader; ops/integerTerm). Ceiling: CI's reading plus 300.
 // +597 on 2026-11-22: 3,293,403 measured after Phase 5 items 2 and 4 (a store says how far its isolation
-// reaches and where a rule is judged, `metakit/store`; `RemoteServer.write` checks a writer's own rules
+// reaches and where a rule is judged, `@doeixd/metakit/store`; `RemoteServer.write` checks a writer's own rules
 // against its store), about 700 raw bytes estimated by their author. Code every server with writes runs.
 // Ceiling: the reading plus 300.
 // +1,582 on 2026-11-22: 3,294,985 measured. 1,108 of it is the Phase 5 review's fix that a write's answer
@@ -93,7 +93,7 @@ import { record } from '../../../../scripts/perf-report.mjs'
 // at 331a7de4b from the day's other server growth, not bisected. Ceiling: the reading plus 300.
 // +2,511 on 2026-11-22: 3,297,496 measured at ab41873a8 after the Phase 5 review's store findings:
 // `RemoteServer.write` holds a delete through an onDelete relation, and a link through one, to the
-// store (`EntityWriter.checksTargets` and `foreignKey`), and `metakit/store` judges a rule a
+// store (`EntityWriter.checksTargets` and `foreignKey`), and `@doeixd/metakit/store` judges a rule a
 // constraint holds. About 2,520 raw estimated per module. Code every server with writes runs.
 // Ceiling: the reading plus 300.
 // +966 on 2026-11-22: 3,298,462 measured after the review of those findings: `RemoteServer.memoryWriter`
@@ -106,13 +106,31 @@ import { record } from '../../../../scripts/perf-report.mjs'
 // +1,000 on 2026-11-27 (3,395,203 measured): metakit #648 P0 #3 evidence-gated foreign rewrites
 // (`permitsForeignRewrite`, `foreignCallCannotRefuse`) and `claims.total` parity/soundness in
 // `ops/laws.ts` and `ops/residualize.ts`. Ceiling: reading plus ~800, rounded up.
-const CEILING = 3_396_000
+// +4502 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
+// +6283 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
+// 3,410,340 bytes raw after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
+// 3,415,202 bytes raw after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
+// +7,000 bytes over the last ceiling on 2026-12-01 (CI read 3,422,415 raw at a4d12d0c7): the days since 2026-11-28 of MetaKit work in the Worker, among it union variant writes (697c7dff3, f2d138224: `variantWrite`, `transitionRun`, `sqlStatements`); not measured module by module. Ceiling: CI's reading plus ~600, rounded up.
+// +500 bytes on 2026-12-01 (CI read 3,423,420 raw at 877078997): the SQL fixes of #716-#721 in the Worker
+// (44afd47e0, 7a0351818, 69cfed113); not measured module by module. Ceiling: CI's reading plus ~100.
+// +500 bytes on 2026-12-01 (CI read 3,423,718 raw at f7e7c61eb): arr.at, arr.with and setAt (9808972e8,
+// 1078757d2; #727, #728). Ceiling: CI's reading plus ~300.
+const CEILING = 3_424_000
 
 test('the Worker bundle is at most the budgeted size', async () => {
   const report = await measureServer(resolve(import.meta.dirname, '..'))
+  // Reading hydrate through the client SSR object in packages/ssr/src/index.ts
+  // keeps Foldkit's browser runtime even when the Worker fits the byte ceiling.
+  const browser = report.files.filter(
+    file => file.startsWith('foldkit/runtime/') || file.startsWith('foldkit/devTools/'),
+  )
+  expect(browser, 'the Worker bundles Foldkit browser runtime modules').toEqual([])
   record({ kind: 'size', name: 'domains-plus Worker bundle', value: report.bytes, budget: CEILING })
   const message = `${formatServerReport(report)}\n\nbudget: ${CEILING} bytes`
-  expect(report.bytes, message).toBeLessThanOrEqual(CEILING)
-  // A drop of more than 10% means the ceiling is stale: lower it.
-  expect(report.bytes, message).toBeGreaterThan(CEILING * 0.9)
+  holdBudget({
+    name: 'domains-plus Worker bundle',
+    reading: report.bytes,
+    ceiling: CEILING,
+    report: message,
+  })
 }, 300_000)

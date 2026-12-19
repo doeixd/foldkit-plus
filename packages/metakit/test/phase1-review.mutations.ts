@@ -14,9 +14,9 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 export default [
   mutation(
     'holdsNul does not look inside an array candidate',
-    '../src/node.ts',
-    "Array.isArray(value) ? holdsNul(value) : typeof value === 'string' && value.includes('\\u0000'),",
-    "typeof value === 'string' && value.includes('\\u0000'),",
+    '../src/nodeText.ts',
+    '  if (items instanceof Set || Array.isArray(items)) {\n    for (const item of items) if (valueHoldsNul(item, seen)) return true\n    return false\n  }',
+    '  if (items instanceof Set || Array.isArray(items)) return false',
   ),
   mutation(
     'the NUL flag of a coalesce is that of both operands, taken or not',
@@ -26,14 +26,14 @@ export default [
   ),
   mutation(
     'a coalesce is taken never to be null',
-    '../src/prove/transition.ts',
+    '../src/prove/fits.ts',
     "if (op.id === 'null.coalesce') return args.every(arg => mayBeNull(arg, shape))",
     "if (op.id === 'null.coalesce') return false",
   ),
   {
     ...mutation(
       'a coalesce is null when one operand may be',
-      '../src/prove/transition.ts',
+      '../src/prove/fits.ts',
       "if (op.id === 'null.coalesce') return args.every(arg => mayBeNull(arg, shape))",
       "if (op.id === 'null.coalesce') return args.some(arg => mayBeNull(arg, shape))",
     ),
@@ -42,13 +42,13 @@ export default [
   },
   mutation(
     'eq text equality leaves a lone surrogate as it is',
-    '../src/node.ts',
-    "typeof value === 'string' ? wellFormed(value) : value",
-    'value',
+    '../src/nodeText.ts',
+    "export const textIdentity = (value: unknown): unknown => {\n  if (typeof value === 'string') return wellFormed(value)",
+    "export const textIdentity = (value: unknown): unknown => {\n  if (typeof value === 'string') return value",
   ),
   mutation(
     'equal to NaN marks the term valued',
-    '../src/abstract/ops.ts',
+    '../src/abstract/opsDecide.ts',
     "if (typeof literal === 'number' && !Number.isFinite(literal)) {",
     'if (false) {',
   ),

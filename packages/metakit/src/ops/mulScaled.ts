@@ -11,13 +11,13 @@
  */
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, type EnvOfInput, type NullOf } from './core.js'
-import type { NullableNumber } from './ord.js'
+import { call, type ExprInput, type NullIn } from './core.js'
+import { notFinite } from './nonFinite.js'
 
 /** The most places a product moves: two scales of 12 digits down to none. */
-export const MAX_SHIFT = 24
+const MAX_SHIFT = 24
 /** The most places a product moves up: scale 12 from two scale-0 operands. */
-export const MIN_SHIFT = -12
+const MIN_SHIFT = -12
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER)
 
@@ -39,18 +39,8 @@ export const isShift = (shift: unknown): shift is number =>
 const refused = (detail: string): Node.Refusal =>
   new Node.Refusal({ reason: 'unsafe-integer', at: 'num.mulScaled', detail })
 
-/** NaN or an infinity, refused before null as every numeric operand of that kind is. */
-const notFinite = (value: unknown): Node.Refusal | undefined =>
-  typeof value === 'number' && !Number.isFinite(value)
-    ? new Node.Refusal({
-        reason: 'non-finite',
-        at: 'num.mulScaled',
-        detail: `an operand is ${value}`,
-      })
-    : undefined
-
 /** `a * b` (safe integers) in units moved `shift` places, or the refusal where it leaves the safe range. */
-export const mulScaledUnits = (a: number, b: number, shift: number): number | Node.Refusal => {
+const mulScaledUnits = (a: number, b: number, shift: number): number | Node.Refusal => {
   const product = BigInt(a) * BigInt(b)
   if (product > MAX_SAFE || product < -MAX_SAFE) {
     return refused(`the product of ${a} and ${b} is past ±(2^53−1)`)
@@ -82,19 +72,21 @@ export const mulScaledOp: Node.Op<'num.mulScaled'> = {
   id: 'num.mulScaled',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite,
+  refuses: notFinite('num.mulScaled'),
   evaluate,
+  // No identity: the unit that leaves a product alone is `10^shift`, which one descriptor cannot name per call.
+  properties: {},
 }
 
 /**
  * The product of two integer counts of units, moved `shift` places down with
  * half-even rounding (up where `shift` is negative); null where an operand is.
  */
-export const mulScaled = <L extends NullableNumber, R extends NullableNumber>(
-  left: L,
-  right: R,
+export const mulScaled = <E1, E2, L extends number | null, R extends number | null>(
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
   options: { readonly shift: number },
-): Expr<EnvOfInput<L> & EnvOfInput<R>, number | NullOf<L> | NullOf<R>> => {
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => {
   if (!isShift(options.shift)) {
     throw new Error(
       `[metakit] Num.mulScaled: shift must be an integer from ${MIN_SHIFT} to ${MAX_SHIFT}, got ${options.shift}`,

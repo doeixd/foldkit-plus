@@ -1,0 +1,263 @@
+/**
+ * `Transition.explain` shows no secret text, and `Transition.refusal` none
+ * either, whatever term reads a `Schema.Redacted` place: generated guards
+ * over a state holding secrets at Redacted paths, as raw text (a state not
+ * decoded) and as `Redacted` values. The guards read the secrets through
+ * terms other than a bare path: a `Match` on text derived from one, a
+ * condition that is not boolean, a connective given text, a row's field
+ * under an `any`, and an opaque term that hands the secret back.
+ *
+ * `pnpm mutate packages/metakit/test/explain-redaction.mutations.ts`.
+ */
+import { Option, Redacted, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Arr, Bool, Eq, Expr, Node, Opt, Str, Transition, Verdict } from '@doeixd/metakit'
+import { randomOf, type Random } from './support/generateTransitions.js'
+import { holdsText } from './support/text.js'
+
+const SENTINEL = 'S3CRET'
+
+const Acct = Schema.Struct({ id: Schema.String, pin: Schema.Redacted(Schema.String) })
+const State = Schema.Struct({
+  api: Schema.Redacted(Schema.String),
+  maybe: Schema.NullOr(Schema.Redacted(Schema.String)),
+  nested: Schema.Struct({ user: Schema.String, pass: Schema.Redacted(Schema.String) }),
+  accts: Schema.Array(Acct),
+  plain: Schema.String,
+})
+const Input = Schema.Struct({
+  id: Schema.String,
+  guess: Schema.String,
+  tok: Schema.Redacted(Schema.String),
+})
+
+/** `template`'s operator over other operands. */
+const recall = (template: { readonly node: Node.Node }, args: ReadonlyArray<Node.Node>) =>
+  Node.$is('Call')(template.node) ? Node.Call({ op: template.node.op, args }) : template.node
+
+const lit = (value: unknown) => Node.Lit({ value })
+
+/** A transition whose guard reads the secrets through terms other than a bare path. */
+const transitionOf = (random: Random) =>
+  Transition.make({
+    state: State,
+    input: Input,
+    when: ({ state, input }) => {
+      const { pick } = random
+      const coalesce = (value: Node.Node, fallback: Node.Node) =>
+        recall(Opt.getOrElse(state.maybe, input.tok), [value, fallback])
+      const lower = (value: Node.Node) => recall(Str.lowerAscii(input.guess), [value])
+      const echo = Expr.opaque({ name: 'echo', reads: [state.api] }, env => env.state.api)
+      const text = (): Node.Node =>
+        pick<() => Node.Node>([
+          () => state.api.node,
+          () => state.maybe.node,
+          () => state.nested.pass.node,
+          () => coalesce(state.maybe.node, lit('none')),
+          () => lower(state.api.node),
+          () => lower(coalesce(state.maybe.node, lit('x'))),
+          () => Node.If({ cond: boolean(0), then: state.api.node, otherwise: lit('x') }),
+          () => echo.node,
+          () => input.tok.node,
+          () => input.guess.node,
+          () => state.plain.node,
+        ])()
+      const choose = (on: Node.Node) =>
+        Node.Match({
+          on,
+          cases: [
+            ['a', lit(true)],
+            ['b', lit(false)],
+          ],
+          otherwise: pick([Option.none(), Option.some(lit(false))]),
+        })
+      const atoms: ReadonlyArray<() => Node.Node> = [
+        () => choose(text()),
+        () => Node.If({ cond: text(), then: lit(true), otherwise: lit(false) }),
+        () => recall(Eq.equals(input.guess, input.guess), [text(), text()]),
+        () => recall(Bool.and(true, true), [text(), boolean(0)]),
+        () => recall(Bool.or(false, false), [boolean(0), text()]),
+        () =>
+          Arr.any(state.accts, acct => Expr.fromNode<never, boolean>(choose(acct.pin.node))).node,
+        () =>
+          Arr.any(state.accts, acct =>
+            Bool.and(
+              Eq.equals(acct.id, input.id),
+              Expr.fromNode<never, boolean>(choose(acct.pin.node)),
+            ),
+          ).node,
+        () => Eq.equals(state.plain, input.guess).node,
+      ]
+      const boolean = (depth: number): Node.Node =>
+        depth <= 0
+          ? pick(atoms)()
+          : pick<() => Node.Node>([
+              ...atoms,
+              () => recall(Bool.not(true), [boolean(depth - 1)]),
+              () => recall(Bool.and(true, true), [boolean(depth - 1), boolean(depth - 1)]),
+              () => recall(Bool.or(false, false), [boolean(depth - 1), boolean(depth - 1)]),
+              () =>
+                Node.If({
+                  cond: boolean(depth - 1),
+                  then: boolean(depth - 1),
+                  otherwise: boolean(depth - 1),
+                }),
+            ])()
+      return Expr.fromNode<unknown, boolean>(boolean(random.random() < 0.5 ? 1 : 2))
+    },
+    apply: () => [],
+  })
+
+const secret = (random: Random, k: number): Redacted.Redacted<string> | string =>
+  random.random() < 0.5 ? `${SENTINEL}${k}` : Redacted.make(`${SENTINEL}${k}`)
+
+const stateOf = (random: Random): typeof State.Type => ({
+  // @ts-expect-error raw text at a Schema.Redacted path: a state the caller has not decoded
+  api: secret(random, 1),
+  // @ts-expect-error raw text at a Schema.Redacted path
+  maybe: random.pick([null, secret(random, 2)]),
+  // @ts-expect-error raw text at a Schema.Redacted path
+  nested: { user: 'u', pass: secret(random, 3) },
+  // @ts-expect-error raw text at a Schema.Redacted path
+  accts: random.pick([[], ['a'], ['a', 'b']]).map(id => ({ id, pin: secret(random, 4) })),
+  plain: random.pick(['a', 'b', 'x']),
+})
+
+const inputOf = (random: Random): typeof Input.Type => ({
+  id: random.pick(['a', 'b', 'z']),
+  guess: random.pick(['a', 'b']),
+  // @ts-expect-error raw text at a Schema.Redacted path
+  tok: secret(random, 5),
+})
+
+describe('Transition.explain and Transition.refusal show no text read at a Schema.Redacted place', () => {
+  it.each([1, 2, 3])('generated guards, seed %i', seed => {
+    const random = randomOf(seed)
+    let refused = 0
+    let leaked = 0
+    for (let n = 0; n < 150; n++) {
+      const transition = transitionOf(random)
+      for (let k = 0; k < 4; k++) {
+        const state = stateOf(random)
+        const input = inputOf(random)
+        for (const partial of [{ state, input }, { state }, { input }]) {
+          const explained = Transition.explain(transition, partial)
+          const witnessed = Verdict.match(explained.verdict, {
+            True: () => false,
+            False: ({ witness }) => Option.isSome(witness),
+            Unknown: () => false,
+          })
+          if (witnessed) refused++
+          const shown = { explained, refusal: Transition.refusal(transition, partial) }
+          if (holdsText(shown, SENTINEL)) {
+            leaked++
+            expect.soft(shown, Expr.show(transition.when)).toBe('no secret text')
+          }
+        }
+      }
+    }
+    expect(leaked).toBe(0)
+    // The generated guards do reach refusals, whose detail is where a value is quoted.
+    expect(refused).toBeGreaterThan(50)
+  })
+
+  const lower = Str.lowerAscii('').node
+  const refusalOf = (explained: {
+    readonly parts: ReadonlyArray<{ readonly value: Option.Option<unknown> }>
+  }) => explained.parts.flatMap(part => Option.toArray(Option.filter(part.value, Node.isRefusal)))
+
+  it('withholds the detail of a refusal whose term reads a secret only through a recursive Schema', () => {
+    interface Tree {
+      readonly secret: Redacted.Redacted<string>
+      readonly kids: ReadonlyArray<Tree>
+    }
+    const Tree = Schema.Struct({
+      secret: Schema.Redacted(Schema.String),
+      kids: Schema.Array(Schema.suspend((): Schema.Codec<Tree> => Tree)),
+    })
+    const transition = Transition.make({
+      state: Schema.Struct({ tree: Tree }),
+      input: Schema.Struct({}),
+      // Lowering a list is refused as ill-typed: the refusal is the condition's value.
+      when: ({ state }) =>
+        Expr.fromNode<unknown, boolean>(
+          Node.If({
+            cond: Node.$is('Call')(lower)
+              ? Node.Call({ op: lower.op, args: [state.tree.kids.node] })
+              : lower,
+            then: lit(true),
+            otherwise: lit(false),
+          }),
+        ),
+      apply: () => [],
+    })
+    const explained = Transition.explain(transition, {
+      state: { tree: { secret: Redacted.make('s'), kids: [] } },
+      input: {},
+    })
+    expect(refusalOf(explained).map(({ reason, detail }) => ({ reason, detail }))).toEqual([
+      { reason: 'ill-typed', detail: 'withheld: the term reads a Schema.Redacted place' },
+    ])
+  })
+
+  it('scrubs a bare path by its Schema, keeping the fields that are not secret', () => {
+    const transition = Transition.make({
+      state: State,
+      input: Input,
+      when: ({ state }) =>
+        Expr.fromNode<unknown, boolean>(
+          Node.Match({
+            on: state.nested.node,
+            cases: [['a', lit(true)]],
+            otherwise: Option.some(lit(false)),
+          }),
+        ),
+      apply: () => [],
+    })
+    const explained = Transition.explain(transition, {
+      state: { ...stateOf(randomOf(1)), nested: { user: 'u', pass: Redacted.make('p') } },
+      input: inputOf(randomOf(1)),
+    })
+    expect(explained.parts.map(part => part.value)).toEqual([
+      Option.some({ user: 'u', pass: { _tag: 'Redacted' } }),
+    ])
+  })
+
+  it('shows what an opaque term gives where no Schema holds a secret', () => {
+    // Declaring no reads lets a partial judgement run it.
+    const shown = Expr.opaque({ name: 'shown', reads: [] }, () => 'visible')
+    const explained = Expr.explain(
+      Expr.fromNode<unknown, boolean>(
+        Node.Match({
+          on: shown.node,
+          cases: [['a', lit(true)]],
+          otherwise: Option.some(lit(false)),
+        }),
+      ),
+      {},
+    )
+    expect(explained.parts.map(part => part.value)).toEqual([Option.some('visible')])
+  })
+
+  it('keeps the detail of a refusal whose term reads no secret', () => {
+    const transition = Transition.make({
+      state: State,
+      input: Input,
+      when: ({ state }) =>
+        Expr.fromNode<unknown, boolean>(
+          Node.Match({ on: state.plain.node, cases: [['a', lit(true)]], otherwise: Option.none() }),
+        ),
+      apply: () => [],
+    })
+    const explained = Transition.explain(transition, {
+      state: { ...stateOf(randomOf(1)), plain: 'x' },
+      input: inputOf(randomOf(1)),
+    })
+    const witness = Verdict.match(explained.verdict, {
+      True: () => Option.none<Node.Refusal>(),
+      False: ({ witness }) => witness,
+      Unknown: () => Option.none<Node.Refusal>(),
+    })
+    expect(Option.map(witness, refusal => refusal.detail)).toEqual(Option.some('no case names "x"'))
+  })
+})

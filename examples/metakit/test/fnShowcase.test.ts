@@ -1,15 +1,15 @@
 /**
- * End-to-end showcase & verification suite for `metakit/fn`, `Prove.fn`,
+ * End-to-end showcase & verification suite for `@doeixd/metakit/fn`, `Prove.fn`,
  * and relational `ensures` postconditions on `Transition.make`.
  */
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Option, Result, Schema } from 'effect'
-import { Eq, Expr, Num, Path, Sets, Transition, Verdict } from 'metakit'
-import { Money, OrderedEnum } from 'metakit/domain'
-import * as Fn from 'metakit/fn'
-import * as Machine from 'metakit/machine'
-import * as Prove from 'metakit/prove'
-import * as Sql from 'metakit/sql'
+import { Eq, Expr, Num, Path, Sets, Transition, Verdict } from '@doeixd/metakit'
+import { Money, OrderedEnum } from '@doeixd/metakit/domain'
+import * as Fn from '@doeixd/metakit/fn'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
 
 const Usd = Money.make('USD')
@@ -29,16 +29,16 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     .ensures(({ params, result }) => Expr.all(Num.lte(result, params.price), Num.gte(result, 0)))
 
   it('evaluates directly via run(), validates contracts via runChecked(), and composes symbolically', () => {
-    expect(applyDiscount.run({ price: Money.minor('USD', 2500), pct: 10 })).toBe(2250)
-    expect(applyDiscount.runChecked({ price: 2500, pct: 10 })).toEqual(Result.succeed(2250))
+    expect(Fn.run(applyDiscount, { price: Money.minor(Usd, 2500), pct: 10 })).toBe(2250)
+    expect(Fn.runChecked(applyDiscount, { price: 2500, pct: 10 })).toEqual(Result.succeed(2250))
 
     // Schema failure -> phase: 'params'
-    const badParam = applyDiscount.runChecked({ price: 2500, pct: 150 })
+    const badParam = Fn.runChecked(applyDiscount, { price: 2500, pct: 150 })
     expect(Result.isFailure(badParam)).toBe(true)
     if (Result.isFailure(badParam)) expect(badParam.failure.phase).toBe('params')
 
     // Precondition failure (`price === 0` violates `where: price > 0`) -> phase: 'where'
-    const badPre = applyDiscount.runChecked({ price: 0, pct: 10 })
+    const badPre = Fn.runChecked(applyDiscount, { price: 0, pct: 10 })
     expect(Result.isFailure(badPre)).toBe(true)
     if (Result.isFailure(badPre)) expect(badPre.failure.phase).toBe('where')
 
@@ -56,7 +56,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     const expr = lineTotal({ line: $cart.item, pct: $cart.discount })
     expect(
       Expr.evaluate(expr, {
-        item: { qty: 3, unitPrice: Money.minor('USD', 1000) },
+        item: { qty: 3, unitPrice: Money.minor(Usd, 1000) },
         discount: 20,
       }),
     ).toBe(2400)
@@ -65,7 +65,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     const pre = applyDiscount.precondition({ price: $cart.item.unitPrice, pct: $cart.discount })
     expect(
       Expr.evaluate(pre, {
-        item: { qty: 1, unitPrice: Money.minor('USD', 500) },
+        item: { qty: 1, unitPrice: Money.minor(Usd, 500) },
         discount: 10,
       }),
     ).toBe(true)
@@ -83,7 +83,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
         Num.lte(applyDiscount({ price: row.price, pct: row.discountPct }), budget.max),
     )
 
-    const db = new PGlite()
+    const db = await PGlite.create()
     await db.exec(`
       CREATE TABLE products (id TEXT PRIMARY KEY, price INTEGER NOT NULL, "discountPct" INTEGER NOT NULL);
       INSERT INTO products VALUES ('p1', 1000, 10), ('p2', 2000, 50), ('p3', 3000, 10);
@@ -91,7 +91,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     const where = Result.getOrThrow(
       Sql.toWhere(isAffordable, {
         dialect: 'postgres',
-        env: { budget: { max: Money.minor('USD', 1000) } },
+        env: { budget: { max: Money.minor(Usd, 1000) } },
       }),
     )
     const rows = await db.query<{ id: string }>(
@@ -101,7 +101,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     // p1: 900 <= 1000, p2: 1000 <= 1000, p3: 2700 > 1000
     expect(rows.rows).toEqual([{ id: 'p1' }, { id: 'p2' }])
     await db.close()
-  })
+  }, 60_000)
 
   it('proves Hoare contracts via Prove.fn in Z3 and refutes buggy functions with witnesses', async () => {
     // 1. Valid discount function proves True in Z3
@@ -164,7 +164,7 @@ describe('metakit/fn: callable, inspectable, Z3-verified functions', () => {
     })
 
     const M = Machine.make({ state: Account, transitions: { Withdraw } })
-    const report = await Effect.runPromise(Prove.machine(M, { pin: ['Withdraw'] }))
+    const report = await Effect.runPromise(Prove.machine(M, { pin: [M.transitions.Withdraw] }))
     expect(report.ok).toBe(true)
 
     // Buggy ensures: claims balance strictly increased on withdraw -> Z3 refutes with witness!

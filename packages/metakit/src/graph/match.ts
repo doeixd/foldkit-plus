@@ -1,17 +1,14 @@
 /**
- * Minimal path-matching helpers (`metakit/graph/match`).
+ * Minimal path-matching helpers (`@doeixd/metakit/graph/match`).
  *
- * Imports ONLY `../path.js` and `effect/Option` — zero `Expr`, zero
- * `ops/residualize`, and zero `sqlLowering` — so browser code (such as
- * `foldkit-surface/writes`) can match written paths against read paths at
- * view-definition time without pulling partial evaluation or SQL into a page.
+ * Browser code such as `foldkit-surface/writes` can match written paths
+ * against read paths at view-definition time using the kernel's path segment comparisons.
  */
-import { Option } from 'effect'
-import * as Path from '../path.js'
+import * as Option from 'effect/Option'
+import { meets as pathsOverlap } from '../pathSegments.js'
 
 /** True when `a` and `b` overlap in either direction (`a` is a prefix of `b` or `b` of `a`). */
-export const pathsOverlap = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
-  Path.isPrefix(a, b) || Path.isPrefix(b, a)
+export { pathsOverlap }
 
 /**
  * Deduplicate and minimize a list of paths: `['account']` subsumes
@@ -54,13 +51,14 @@ export const covers = (cover: ReadonlyArray<string>, candidate: ReadonlyArray<st
 }
 
 /**
- * Whether a transition's `writes` can affect a reader with `reads`.
+ * Whether a transition's `writes` can affect a reader with `reads`, both lists
+ * of paths from one root.
  *
  * - A transition with zero writes affects nothing.
  * - A reader with unknown reads (`Option.none()`) is conservatively affected by
  *   every transition that writes at least one path (never treated as empty).
  */
-export const writesOverlapReads = (
+const pathsAffect = (
   writes: ReadonlyArray<ReadonlyArray<string>>,
   reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>,
 ): boolean => {
@@ -80,7 +78,7 @@ export const affectedTags = <Tag extends string>(
 ): ReadonlyArray<Tag> => {
   const out: Array<Tag> = []
   for (const tag of Object.keys(footprints) as Array<Tag>) {
-    if (writesOverlapReads(footprints[tag].writes, reads)) {
+    if (pathsAffect(footprints[tag].writes, reads)) {
       out.push(tag)
     }
   }

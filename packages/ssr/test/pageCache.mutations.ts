@@ -3,7 +3,7 @@
  * `pnpm mutate packages/ssr/test/pageCache.mutations.ts`
  */
 const tests = ['packages/ssr/test/pageCache.test.ts']
-const entry = '../src/index.ts'
+const entry = '../src/ssr.ts'
 const page = '../src/pageCache.ts'
 const context = '../src/requestContext.ts'
 const edit = (name: string, file: string, find: string, replace: string) => ({

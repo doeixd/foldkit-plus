@@ -49,18 +49,18 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "foldkit-surface": "workspace:*",
-    "metakit": "workspace:*"
+    "@doeixd/metakit": "workspace:*",
+    "foldkit-surface": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.0",
     "foldkit": "^0.170.0"
   },
   "devDependencies": {
-    "@effect/platform-browser": "4.1.4",
-    "effect": "4.1.4",
+    "@effect/platform-browser": "4.2.0",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }

@@ -15,7 +15,17 @@ import {
   withCandidate,
 } from './matches.js'
 import type { AbstractState } from './state.js'
-import { MAX_SPLITS, agree, numberOf, proved, refuted, show } from './support.js'
+import {
+  MAX_SPLITS,
+  agree,
+  checkTime,
+  isBooleanNode,
+  numberOf,
+  proved,
+  refuted,
+  show,
+  undecided,
+} from './support.js'
 import { notNaN, refusesNaN } from './values.js'
 import { ZERO } from './zone.js'
 
@@ -38,18 +48,47 @@ export function assumeLeq(
   // A term is a double, so against a constant `x < m` is `x <= nextDown(m)`
   // exactly; between two terms the difference rounds, so `<` keeps `<=`.
   const strictReal = strict && !bothInt
+  const opName = strict ? 'ord.lt' : 'ord.lte'
+  if (Option.exists(lConst, Number.isNaN) || Option.exists(rConst, Number.isNaN)) {
+    this.markBottom()
+    return
+  }
   if (Option.isSome(lv) && Option.isSome(rConst)) {
-    this.zone.constrainUpper(
-      lv.value,
-      strictReal ? Interval.nextDown(rConst.value) : rConst.value + delta,
-    )
+    if (Number.isFinite(rConst.value)) {
+      this.zone.constrainUpper(
+        lv.value,
+        strictReal ? Interval.nextDown(rConst.value) : rConst.value + delta,
+      )
+    } else if (rConst.value === -Infinity) {
+      const finite = this.isIntRef(left) || Option.exists(this.fieldOf(left), info => info.finite)
+      if (strict || finite) this.markBottom()
+      else this.drop('unsupported', opName)
+    } else if (strict) {
+      const finite = this.isIntRef(left) || Option.exists(this.fieldOf(left), info => info.finite)
+      if (!finite) this.drop('unsupported', opName)
+    }
   } else if (Option.isSome(lConst) && Option.isSome(rv)) {
-    this.zone.constrainLower(
-      rv.value,
-      strictReal ? Interval.nextUp(lConst.value) : lConst.value - delta,
-    )
+    if (Number.isFinite(lConst.value)) {
+      this.zone.constrainLower(
+        rv.value,
+        strictReal ? Interval.nextUp(lConst.value) : lConst.value - delta,
+      )
+    } else if (lConst.value === Infinity) {
+      const finite = this.isIntRef(right) || Option.exists(this.fieldOf(right), info => info.finite)
+      if (strict || finite) this.markBottom()
+      else this.drop('unsupported', opName)
+    } else if (strict) {
+      const finite = this.isIntRef(right) || Option.exists(this.fieldOf(right), info => info.finite)
+      if (!finite) this.drop('unsupported', opName)
+    }
   } else if (Option.isSome(lv) && Option.isSome(rv)) {
     this.zone.constrainDiff(lv.value, rv.value, delta)
+    if (strictReal) this.drop('unsupported', opName)
+  } else if (Option.isSome(lConst) && Option.isSome(rConst)) {
+    const holds = strict ? lConst.value < rConst.value : lConst.value <= rConst.value
+    if (!holds) this.markBottom()
+  } else {
+    this.drop('unsupported', opName)
   }
   // The rewrites below move a term across the comparison, which is exact
   // for integers and not for doubles (`x <= y + 0.1` does not give
@@ -89,6 +128,7 @@ export function assumeLeq(
 
 export function propagate(this: AbstractState): boolean {
   for (let round = 0; round < MAX_ROUNDS; round++) {
+    checkTime()
     if (!this.zone.close()) return false
     let changed = false
 
@@ -114,8 +154,12 @@ export function propagate(this: AbstractState): boolean {
         }
         continue
       }
-      const liv = this.evalInterval(left)
-      const riv = this.evalInterval(right)
+      const valuesOf = (operand: Node.Node): Interval.Interval => {
+        const iv = this.evalInterval(operand)
+        return Interval.isBottom(iv) ? Interval.top : iv
+      }
+      const liv = valuesOf(left)
+      const riv = valuesOf(right)
       if (relation === 'sub') {
         if (Option.isSome(lv)) {
           if (Number.isFinite(riv.lo)) tighten(id, lv.value, -riv.lo)
@@ -137,9 +181,12 @@ export function propagate(this: AbstractState): boolean {
       }
     }
 
+    // An interval is of a term's values where it has one. An empty one says the term is null or
+    // refused wherever the state holds, not that the state is unreachable, so it bounds nothing.
     for (const [id, term] of this.termNodes) {
       if (!Node.$is('Call')(term)) continue
       const iv = this.evalInterval(term)
+      if (Interval.isBottom(iv)) continue
       tighten(id, ZERO, iv.hi)
       tighten(ZERO, id, -iv.lo)
     }
@@ -202,23 +249,26 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
   return Node.$match(goal, {
     Lit: ({ value }) => {
       if (value === true) return proved('concrete')
-      return value === false ? refuted() : Verdict.Unknown('not a truth value')
+      return value === false ? refuted() : undecided('unsupported', 'not a truth value')
     },
     Path: path => {
       const pk = Node.key(path)
       const known = this.eqFacts.get(pk)
       if (known === true) return proved('zone')
       if (known === false) return refuted()
-      return Verdict.Unknown(`boolean path "${show(path)}" unknown`)
+      return undecided('imprecise', `boolean path "${show(path)}" unknown`, show(path))
     },
     Opaque: ({ name }) =>
       Verdict.Unknown(`opaque term "${name}"`, Option.some({ kind: 'opaque', detail: name })),
-    Rows: ({ fold }) =>
+    Rows: ({ fold: { id: fold } }) =>
       Verdict.Unknown(
         `rows.${fold} undecided in Tier 3`,
         Option.some({ kind: 'unsupported', detail: `rows.${fold}` }),
       ),
     If: branch => {
+      if (!isBooleanNode(this, branch.cond)) {
+        return undecided('refused', 'if condition may not be boolean')
+      }
       const cond = this.decide(branch.cond)
       if (Verdict.isTrue(cond)) return this.decide(branch.then)
       if (Verdict.isFalse(cond)) return this.decide(branch.otherwise)
@@ -236,7 +286,7 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
     Match: match => {
       const arm = (value: unknown): Verdict.Verdict<never> =>
         Option.match(resolveMatchArm(match, value), {
-          onNone: () => Verdict.Unknown('no case of the match is taken'),
+          onNone: () => undecided('refused', 'no case of the match is taken'),
           onSome: taken => this.decide(taken),
         })
       if (Node.$is('Lit')(match.on)) return arm(match.on.value ?? null)
@@ -245,12 +295,12 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
         if (this.nullFacts.get(pk) === true) return arm(null)
         if (this.eqFacts.has(pk)) return arm(this.eqFacts.get(pk))
       }
-      return Verdict.Unknown('match scrutinee unknown')
+      return undecided('imprecise', 'match scrutinee unknown')
     },
     Call: call =>
-      Match.valueTags(abstractOf(call.op, this.foreign), {
-        Term: () => Verdict.Unknown('not a truth value'),
-        Value: () => Verdict.Unknown(`${call.op.id} undecided in Tier 3`),
+      Match.valueTags(abstractOf(call.op, this), {
+        Term: () => undecided('unsupported', 'not a truth value', call.op.id),
+        Value: () => undecided('unsupported', `${call.op.id} undecided in Tier 3`, call.op.id),
         Predicate: row => {
           if (call.op.nulls === 'strict') {
             const open = call.args.find(arg => !this.hasValue(arg))
@@ -258,11 +308,14 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
           }
           // Text holding a NUL is refused, which is neither true nor false.
           if (row.unportable && !call.args.every(arg => this.portable(arg))) {
-            return Verdict.Unknown('an operand may be text holding a NUL')
+            return undecided('refused', 'an operand may be text holding a NUL')
           }
           // NaN is refused by equality and ordering operations, which is neither true nor false.
           if (refusesNaN.has(call.op.id) && !call.args.every(arg => notNaN.call(this, arg))) {
-            return Verdict.Unknown('an operand may be NaN')
+            return undecided('refused', 'an operand may be NaN')
+          }
+          if (row.operandsFit !== undefined && !row.operandsFit(call.args, this)) {
+            return undecided('refused', 'an operand may have the wrong kind', call.op.id)
           }
           return row.decide(call.args, this)
         },

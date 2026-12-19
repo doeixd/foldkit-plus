@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  const logical = Option.isSome(path.ast)\n  let current: unknown = env\n',
-        replace: '  const logical = false\n  let current: unknown = env\n',
+        find: 'return readAt(path.segments, current, Option.isSome(path.ast)) as Option.Option<A>',
+        replace: 'return readAt(path.segments, current, false) as Option.Option<A>',
       },
     ],
     tests,
@@ -22,8 +22,48 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  const stored =\n    logical && optionPath(path) ? (value === null ? Option.none() : Option.some(value)) : value',
+        find: '  const stored = option ? (value === null ? Option.none() : Option.some(value)) : value',
         replace: '  const stored = value',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a path forgets that its Schema declares an Option',
+    edits: [
+      {
+        file: '../src/pathSchema.ts',
+        find: '    option: absence.isOption,',
+        replace: '    option: false,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a composed path forgets that its inner Schema declares an Option',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: `      Option.map(inner.ast, ast => ({
+        ast,
+        rawAst: Option.getOrUndefined(rawAstOf(inner)),
+        option: holdsOption(inner),
+      })),`,
+        replace: `      Option.map(inner.ast, ast => ({
+        ast,
+        option: false,
+      })),`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: "an accessor's path forgets that its Schema declares an Option",
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: '      [HoldsOption]: holdsOption(base),\n',
+        replace: '',
       },
     ],
     tests,
@@ -33,7 +73,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  if (logical && !optionPath(path)) {',
+        find: '  if (logical) {',
         replace: '  if (false) {',
       },
     ],

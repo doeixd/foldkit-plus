@@ -115,8 +115,9 @@ describe('verifyPredictions', () => {
   })
 
   describe('a list stale only for its check', () => {
+    const priceSelect = DomainEntity.select(Project, { price: true })
     const shown = (Data: ReturnType<typeof make>) =>
-      Data.query(ByPrice, {}, { select: DomainEntity.select(Project, { price: true }), first: 10 })
+      Data.query(ByPrice, {}, { select: priceSelect, first: 10 })
 
     it('reads as it would without the check while its page is fetched', () => {
       const Data = make(true)

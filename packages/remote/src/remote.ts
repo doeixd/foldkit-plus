@@ -13,6 +13,7 @@ import type { EntryWithoutKeepAlive } from 'foldkit/subscription'
 import { Diagnostics, ModelRef, type Projection, type Surface } from 'foldkit-surface'
 import { RemoteClient, liveEventOf, mutateRemote, type RemoteRpcClient } from './client.js'
 import { madeAsOf } from './queue.js'
+import type { ReplayOptions } from './replay.js'
 import {
   emptyConnection,
   hasNext,
@@ -91,14 +92,19 @@ import type { MutationDescriptor } from './mutationDescriptor.js'
 import type { Can } from './can.js'
 import { plan as planRequirements, type PlanOptions } from './plan.js'
 import { RemotePolicy } from './policy.js'
-import { IDENTITY_SEPARATOR, queryIdentity, stableStringify } from './query.js'
+import {
+  IDENTITY_SEPARATOR,
+  parseCanonical,
+  queryIdentity,
+  stableStringify,
+} from './queryIdentity.js'
 import type { ConnectionSpec, QueryDescriptor, QueryRef } from './query.js'
 import { remoteDataSchema, type RemoteData, type RemoteError } from './remoteData.js'
 import { heldForHistory, type RetentionRoots } from './retain.js'
 import { combinePersist, marked, persistOf, withPersist, type Persist } from './persist.js'
 import { Selection, pageSchema, type Page } from './selection.js'
 import { sameData } from './data.js'
-import { recent } from './recent.js'
+import { recent, type Recent } from './recent.js'
 import { INITIAL, LOADING, failedWith, readRow } from './rowRead.js'
 import { entityKey, type EntityStore } from './store.js'
 import {
@@ -109,6 +115,7 @@ import {
   RemoteMutationError,
   RemoteQueryError,
   RemoteReadError,
+  RemoteRpc,
   RemoteUnreachable,
 } from './wire.js'
 import { coalescedLayer, type ClientOptions } from './coalesce.js'
@@ -146,6 +153,7 @@ import {
   checkedHistoryWindow,
   retentionChanged,
   defineRemote,
+  withDefinition,
   bindRemote,
   planAsked,
   itemsOf,
@@ -165,13 +173,15 @@ import {
   type EntitySelection,
   type Registered,
   type RemoteDescriptor,
+  type RemoteDefinition,
   type BoundRemote,
+  type RemoteBinding,
   type ActiveEntry,
   type RemoteEntry,
   type SubscriptionEntries,
   type RemoteWiring,
   type SubscriptionsOptions,
-  type RemoteDomain,
+  type ClientDomain,
   type RemoteFold,
   type ModelOfDomain,
   type QueryRequirement,
@@ -251,7 +261,7 @@ export const Message = /* @__PURE__ */ defineMessageUnion(remoteMessageCases)
  * )
  * ```
  */
-export const fold = <Domain extends RemoteDomain<any, any, any, any, any>, ParentMessage>(
+export const fold = <Domain extends ClientDomain<any, any, any, any, any>, ParentMessage>(
   domain: Domain,
   toParentMessage: (message: RemoteMessage) => ParentMessage,
 ): RemoteFold<ModelOfDomain<Domain>, ParentMessage, Domain> => {
@@ -267,19 +277,19 @@ export const fold = <Domain extends RemoteDomain<any, any, any, any, any>, Paren
   return Object.assign(fold, {
     mutate: (...args: Parameters<Domain['mutate']>) => {
       const started = domain.mutate(
-        ...(args as Parameters<RemoteDomain<AppModel, any, any, any, any>['mutate']>),
+        ...(args as Parameters<ClientDomain<AppModel, any, any, any, any>['mutate']>),
       )
       return { ...started, command: mapMessage(started.command, toParentMessage) }
     },
     retry: (...args: Parameters<Domain['retry']>) =>
       Option.map(
-        domain.retry(...(args as Parameters<RemoteDomain<AppModel, any, any, any, any>['retry']>)),
+        domain.retry(...(args as Parameters<ClientDomain<AppModel, any, any, any, any>['retry']>)),
         started => ({ ...started, command: mapMessage(started.command, toParentMessage) }),
       ),
     preload: (...args: Parameters<Domain['preload']>) =>
       mapMessage(
         domain.preload(
-          ...(args as Parameters<RemoteDomain<AppModel, any, any, any, any>['preload']>),
+          ...(args as Parameters<ClientDomain<AppModel, any, any, any, any>['preload']>),
         ),
         toParentMessage,
       ),
@@ -334,18 +344,13 @@ export const ref = <E extends EntityLike>(
 ): EntityRef<NameOf<E>, FieldsOf<E>> =>
   descriptorOf(entity).ref(id) as EntityRef<NameOf<E>, FieldsOf<E>>
 
-/**
- * Declares a Remote domain and binds it to its place in the application Model
- * in one step; the result carries the application-facing operations. The
- * descriptor alone is `Remote.define`, the binding alone `Remote.at`.
- */
-export const make = <
+interface DomainOptions<
   AppModel,
   Store extends RemoteModel,
-  const Entities extends readonly EntityLike[],
-  const Queries extends readonly QueryDescriptor<any, any, any>[] = readonly [],
-  const Mutations extends readonly MutationDescriptor<any, any, any>[] = readonly [],
->(config: {
+  Entities extends readonly EntityLike[],
+  Queries extends readonly QueryDescriptor<any, any, any>[],
+  Mutations extends readonly MutationDescriptor<any, any, any>[],
+> {
   readonly model: ModelRef<AppModel, Store>
   readonly entities: Entities
   readonly queries?: Queries
@@ -378,6 +383,15 @@ export const make = <
    */
   readonly operators?: MemoryOperators | undefined
   /**
+   * What replaying a pending custom-operation `combine` write over a newer
+   * server value needs: the page's implementations of the operation, and the
+   * policy under which its `commutative` and `associative` claims apply
+   * (`Expr.RewritePolicy.verified(evidence)`, or `trusted`). Without it, or
+   * without a policy, such a write is never replayed: its field is read
+   * again whenever another value moved it meanwhile.
+   */
+  readonly replay?: ReplayOptions | undefined
+  /**
    * Who reads, as a row (`Remote.ref(User, model.me)`), or none for a
    * visitor: whom a declared write predicts each `Derived.exists` for. The
    * store holds one viewer's values, as it holds one principal's: a change
@@ -402,14 +416,43 @@ export const make = <
    * navigation the reader started, it is refetched. 0 holds nothing.
    */
   readonly historyWindow?: number | undefined
-}): RemoteDomain<AppModel, Store, Entities, Queries, Mutations> =>
-  bindDomain(defineRemote(config), config.model, {
-    verifyPredictions: config.verifyPredictions,
-    operators: config.operators,
-    viewer: config.viewer,
-    budget: config.budget,
-    historyWindow: config.historyWindow,
-  })
+}
+
+const makeWithDefinition = <const Extensions extends object>(extensions: Extensions) => {
+  const define = withDefinition(extensions)
+  return <
+    AppModel,
+    Store extends RemoteModel,
+    const Entities extends readonly EntityLike[],
+    const Queries extends readonly QueryDescriptor<any, any, any>[] = readonly [],
+    const Mutations extends readonly MutationDescriptor<any, any, any>[] = readonly [],
+  >(
+    config: DomainOptions<AppModel, Store, Entities, Queries, Mutations>,
+  ) =>
+    bindDomain<AppModel, Store, Entities, Queries, Mutations, Extensions>(
+      define<Entities, Queries, Mutations>(config),
+      config.model,
+      {
+        verifyPredictions: config.verifyPredictions,
+        operators: config.operators,
+        replay: config.replay,
+        viewer: config.viewer,
+        budget: config.budget,
+        historyWindow: config.historyWindow,
+      },
+    )
+}
+
+/**
+ * Declares and binds a Remote domain, including its Effect RPC group.
+ * Use `Remote.define` and `Remote.at` to declare and bind it separately.
+ */
+export const make = /* @__PURE__ */ makeWithDefinition<Pick<RemoteDescriptor, 'rpc'>>({
+  rpc: RemoteRpc,
+})
+
+/** Declares and binds a domain without adding the Effect RPC group to its descriptor. */
+export const makeDomain = /* @__PURE__ */ makeWithDefinition({})
 
 /**
  * Declares a Remote domain without binding it: its entities, queries, and
@@ -423,7 +466,8 @@ export const define = defineRemote
  * registered entity names are carried on the returned value, so `Remote.select`
  * rejects a selection for an entity this domain never declared. `operators`
  * is the client's table, which a pending computed assignment is predicted by
- * (`Operators.kernel` when not given), as `Remote.make`'s is.
+ * (`Operators.kernel` when not given), and `replay` what replays a pending
+ * `combine`, as `Remote.make`'s are.
  */
 export const at = <
   AppModel,
@@ -434,9 +478,12 @@ export const at = <
 >(
   definition: RemoteDescriptor<Entities, Queries, Mutations>,
   store: ModelRef<AppModel, Store>,
-  options: { readonly operators?: MemoryOperators | undefined } = {},
+  options: {
+    readonly operators?: MemoryOperators | undefined
+    readonly replay?: ReplayOptions | undefined
+  } = {},
 ): BoundRemote<AppModel, Store, EntityName<Entities[number]>> =>
-  bindRemote(definition, store, Option.fromUndefinedOr(options.operators))
+  bindRemote(definition, store, Option.fromUndefinedOr(options.operators), options.replay)
 
 /**
  * The resume part for this domain, for `foldkit-ssr`'s `SSR.plan({ parts })`:
@@ -460,7 +507,7 @@ export const select = <
   Value,
   Name extends string,
 >(
-  bound: BoundRemote<AppModel, Store, Names>,
+  bound: RemoteBinding<AppModel, Store, Names>,
   given: EntitySelection<Value, Name> & Registered<Name, Names, 'Entity'>,
 ): ((id: string) => Projection<AppModel, RemoteData<Value>>) => {
   let byBound = selectReaders.get(bound)
@@ -486,7 +533,7 @@ export const select = <
  * previews do not date: showing only one reads `updatedAt: undefined`.
  */
 export const meta = <AppModel, Store extends RemoteModel, Value>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   projection: Projection<AppModel, Value>,
 ): ReadMeta => metaOf(bound, bound.store.get(model), askedOf(projection))
@@ -497,7 +544,7 @@ export const meta = <AppModel, Store extends RemoteModel, Value>(
  * Surface's projection is `surface.projection(params)`.
  */
 export const plan = <AppModel, Store extends RemoteModel, Value>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   projection: Projection<AppModel, Value>,
   options?: PlanOptions,
@@ -509,7 +556,7 @@ export const plan = <AppModel, Store extends RemoteModel, Value>(
  * Model does not hold, or holds stale (every one under `force`).
  */
 export const planQueries = <AppModel, Store extends RemoteModel, Value>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   projection: Projection<AppModel, Value>,
   options?: PlanOptions,
@@ -531,7 +578,7 @@ export const prefetch = /* @__PURE__ */ Effect.fn('Remote.prefetch')(function* <
   Store extends RemoteModel,
   Value,
 >(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   projection: Projection<AppModel, Value>,
   options: ObserveOptions<AppModel> = {},
@@ -584,7 +631,7 @@ export const prefetch = /* @__PURE__ */ Effect.fn('Remote.prefetch')(function* <
  * already being refreshed returns the same Model.
  */
 export const refresh = <AppModel, Store extends RemoteModel>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   target: RefreshTarget<AppModel>,
   options: RefreshOptions = {},
@@ -689,7 +736,7 @@ export const refresh = <AppModel, Store extends RemoteModel>(
  * mutation in flight is treated as applied: its answer writes nothing here.
  */
 export const forget = <AppModel, Store extends RemoteModel>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
 ): AppModel => bound.store.set(model, forgetRemote(bound.store.get(model)) as Store)
 
@@ -894,7 +941,7 @@ export const mutateInto = /* @__PURE__ */ Effect.fn('Remote.mutateInto')(functio
   AppModel,
   Store extends RemoteModel,
 >(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   mutation: MutationDescriptor<Name, Input, Output>,
   input: Input,
@@ -944,7 +991,7 @@ export const observe = <
   Params,
   Message = RemoteMessage,
 >(
-  bound: BoundRemote<AppModel, Store, Names>,
+  bound: RemoteBinding<AppModel, Store, Names>,
   surface: Surface<AppModel, Model, SurfaceMessage, Params>,
   params: Params,
   toMessage: (message: RemoteMessage) => Message = identityMessage as never,
@@ -1019,32 +1066,48 @@ const bindDomain = <
   Entities extends readonly EntityLike[],
   Queries extends readonly QueryDescriptor<any, any, any>[],
   Mutations extends readonly MutationDescriptor<any, any, any>[],
+  Extensions extends object,
 >(
-  definition: RemoteDescriptor<Entities, Queries, Mutations>,
+  definition: RemoteDefinition<Entities, Queries, Mutations> & Extensions,
   ref: ModelRef<AppModel, Store>,
   options: {
     readonly verifyPredictions?: boolean | VerifyPredictions | undefined
     readonly operators?: MemoryOperators | undefined
+    readonly replay?: ReplayOptions | undefined
     readonly viewer?:
       | ((model: AppModel) => Option.Option<{ readonly entity: string; readonly id: string }>)
       | undefined
     readonly budget?: number | undefined
     readonly historyWindow?: number | undefined
   } = {},
-): RemoteDomain<AppModel, Store, Entities, Queries, Mutations> => {
+) => {
   const operators = Option.fromUndefinedOr(options.operators)
   const budget = checkedBudget(options.budget)
   const historyWindow = checkedHistoryWindow(options.historyWindow)
-  const bound = bindRemote(definition, ref, operators)
+  const bound = bindRemote<AppModel, Store, Entities, Queries, Mutations, Extensions>(
+    definition,
+    ref,
+    operators,
+    options.replay,
+  )
   const capabilities = bound[Capability]
   const verify = verification(options.verifyPredictions, {
     mutations: new Set(definition.registry.mutations.keys()),
     queries: new Set(definition.registry.queries.keys()),
   })
   const store = bound.store
-  // Each list's last page, so a page whose rows are the objects they were is
-  // the object it was: its memo above is per store, and a write makes a store.
-  const pages = recent<string, RemoteData<Page<unknown>>>(PAGES_KEPT)
+  // Each list's last page, per Selection Schema, so a page whose rows are the
+  // objects they were is the object it was: its memo above is per store, and a
+  // write makes a store.
+  const pagesBySchema = new WeakMap<object, Recent<string, RemoteData<Page<unknown>>>>()
+  const pagesFor = (schema: object): Recent<string, RemoteData<Page<unknown>>> => {
+    let known = pagesBySchema.get(schema)
+    if (known === undefined) {
+      known = recent<string, RemoteData<Page<unknown>>>(PAGES_KEPT)
+      pagesBySchema.set(schema, known)
+    }
+    return known
+  }
   const viewerOf = options.viewer ?? (() => Option.none())
   // What a body's `Expr.viewer` reads here. The client has no reading of the
   // time a server judges a list at, so a body over `Expr.now` is the server's.
@@ -1270,14 +1333,17 @@ const bindDomain = <
     identity: string,
   ): Option.Option<Pick<HeldConnection, 'descriptor' | 'encoded' | 'filtered'>> => {
     const separator = identity.indexOf(IDENTITY_SEPARATOR)
+    if (separator === -1) return Option.none()
     const descriptor = definition.registry.queries.get(identity.slice(0, separator))
     if (descriptor === undefined) return Option.none()
-    const encoded = JSON.parse(identity.slice(separator + 1)) as Record<string, unknown>
+    const parsed = parseCanonical(identity.slice(separator + 1))
+    if (Option.isNone(parsed)) return Option.none()
+    const encoded = parsed.value as Record<string, unknown>
     const over = descriptor.body?.entity.name
     const filtered = (over === undefined ? undefined : definition.registry.filtered.get(over)) ?? []
     return Option.some({ descriptor, encoded, filtered })
   }
-  const lists: Lists = { queryOf, operators }
+  const lists: Lists = { queryOf, operators, foreign: options.replay?.foreign }
   /** The edges a loaded list shows, its pending edits and inserts placed. */
   const shownEdges = (
     remote: RemoteModel,
@@ -1466,106 +1532,103 @@ const bindDomain = <
    * `prefetch` and `satisfy`, each Message they reduce also kept in `heard`,
    * so `preload` can hand them to the Model as it is by the time they land.
    */
-  const prefetchInto = (
+  const prefetchInto = Effect.fnUntraced(function* (
     model: AppModel,
     projections: ReadonlyArray<Projection<AppModel, unknown>>,
     options: ObserveOptions<AppModel>,
     heard: Array<RemoteMessage>,
-  ) => {
+  ) {
     const hear = (current: AppModel, message: RemoteMessage): AppModel => {
       heard.push(message)
       return reduce(current, message)
     }
-    return Effect.gen(function* () {
-      const { now = wallClock } = options
-      const client = yield* RemoteClient
-      const planOptions = RemotePolicy.toPlan(policyAt(options.policy, model), now())
-      // Asked under the Model it started from: one that lands after a
-      // `forget` is the previous principal's, and writes nothing (#484).
-      const generation = store.get(model).refresh.generation
-      let current = model
-      // The pages first, so their items join the one entity read below. A
-      // page with a payload already writes its items' selected fields, so
-      // the read below is only for what the server left out.
-      for (const query of planAsked(bound, store.get(current), askedUnion(projections), planOptions)
-        .queries) {
-        const page = yield* queryRequestOf(query).pipe(
-          Effect.flatMap(request => client.query(request)),
-        )
-        current = hear(
-          current,
-          pageMessage(query.identity, page, true, query.window, query.select, now(), generation),
-        )
-      }
-      const { requirements, after } = readAfterIn(bound[Capability]).withTokens(
-        store.get(current).entities,
-        planAsked(bound, store.get(current), askedUnion(projections), planOptions).requirements,
+    const { now = wallClock } = options
+    const client = yield* RemoteClient
+    const planOptions = RemotePolicy.toPlan(policyAt(options.policy, model), now())
+    // Asked under the Model it started from: one that lands after a
+    // `forget` is the previous principal's, and writes nothing (#484).
+    const generation = store.get(model).refresh.generation
+    let current = model
+    // The pages first, so their items join the one entity read below. A
+    // page with a payload already writes its items' selected fields, so
+    // the read below is only for what the server left out.
+    for (const query of planAsked(bound, store.get(current), askedUnion(projections), planOptions)
+      .queries) {
+      const page = yield* queryRequestOf(query).pipe(
+        Effect.flatMap(request => client.query(request)),
       )
-      if (requirements.length === 0) return current
-      const at = now()
-      const result = yield* client.read({
-        version: REMOTE_PROTOCOL_VERSION,
-        requests: requirements,
-        ...(after.length === 0 ? {} : { after }),
-      })
-      return hear(current, {
-        _tag: 'ReadReceived',
-        requests: requirements,
-        result,
-        now: at,
-        ...(after.length === 0 ? {} : { after }),
-        generation,
-      })
+      current = hear(
+        current,
+        pageMessage(query.identity, page, true, query.window, query.select, now(), generation),
+      )
+    }
+    const { requirements, after } = readAfterIn(bound[Capability]).withTokens(
+      store.get(current).entities,
+      planAsked(bound, store.get(current), askedUnion(projections), planOptions).requirements,
+    )
+    if (requirements.length === 0) return current
+    const at = now()
+    const result = yield* client.read({
+      version: REMOTE_PROTOCOL_VERSION,
+      requests: requirements,
+      ...(after.length === 0 ? {} : { after }),
     })
-  }
-  const satisfyInto = (
+    return hear(current, {
+      _tag: 'ReadReceived',
+      requests: requirements,
+      result,
+      now: at,
+      ...(after.length === 0 ? {} : { after }),
+      generation,
+    })
+  })
+  const satisfyInto = Effect.fnUntraced(function* (
     model: AppModel,
     active: Readonly<Record<string, ActiveEntry<AppModel>>>,
     options: SatisfyOptions,
     heard: Array<RemoteMessage>,
-  ) =>
-    Effect.gen(function* () {
-      const { passes = 8, now = wallClock } = options
-      const entries = Object.values(active)
-      entries.forEach(assertOwned)
-      const planOptions = RemotePolicy.toPlan(RemotePolicy.cacheFirst, now())
-      const plans = (
-        current: AppModel,
-        projections: ReadonlyArray<Projection<AppModel, unknown>>,
-      ) => {
-        const planned = planAsked(bound, store.get(current), askedUnion(projections), planOptions)
-        return planned.queries.length > 0 || planned.requirements.length > 0
-      }
-      let current = model
-      for (let pass = 0; pass < passes; pass++) {
-        if (
-          !entries.some(entry =>
-            plans(
-              current,
-              resolvedOf(entry, current).map(({ projection }) => projection),
-            ),
-          )
+  ) {
+    const { passes = 8, now = wallClock } = options
+    const entries = Object.values(active)
+    entries.forEach(assertOwned)
+    const planOptions = RemotePolicy.toPlan(RemotePolicy.cacheFirst, now())
+    const plans = (
+      current: AppModel,
+      projections: ReadonlyArray<Projection<AppModel, unknown>>,
+    ) => {
+      const planned = planAsked(bound, store.get(current), askedUnion(projections), planOptions)
+      return planned.queries.length > 0 || planned.requirements.length > 0
+    }
+    let current = model
+    for (let pass = 0; pass < passes; pass++) {
+      if (
+        !entries.some(entry =>
+          plans(
+            current,
+            resolvedOf(entry, current).map(({ projection }) => projection),
+          ),
         )
-          return current
-        // Every Surface's reads for the pass go out as one read, planned over
-        // the Model the pass began with: what a Surface reveals is read in the
-        // next pass, a family's instances after its parent included.
-        current = yield* prefetchInto(
-          current,
-          entries.flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),
-          { now },
-          heard,
-        )
-      }
-      const reading = entries.flatMap(entry =>
-        resolvedOf(entry, current).filter(({ projection }) => plans(current, [projection])),
       )
-      if (reading.length === 0) return current
-      return yield* new RemoteUnsatisfied({
-        surfaces: reading.map(({ name }) => name),
-        passes,
-      })
+        return current
+      // Every Surface's reads for the pass go out as one read, planned over
+      // the Model the pass began with: what a Surface reveals is read in the
+      // next pass, a family's instances after its parent included.
+      current = yield* prefetchInto(
+        current,
+        entries.flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),
+        { now },
+        heard,
+      )
+    }
+    const reading = entries.flatMap(entry =>
+      resolvedOf(entry, current).filter(({ projection }) => plans(current, [projection])),
+    )
+    if (reading.length === 0) return current
+    return yield* new RemoteUnsatisfied({
+      surfaces: reading.map(({ name }) => name),
+      passes,
     })
+  })
   // The write capability a registered Mutation installed, or a stub that says there is none.
   const writes: WriteMethods<AppModel> = Option.match(capabilities.writes, {
     onNone: () => noWrites(bound.contract.name),
@@ -1686,6 +1749,7 @@ const bindDomain = <
     // and no row the window would show was deleted: a list that lost its rows
     // to a delete is a known list without them, not one waiting for its first
     // rows (#263).
+    const pages = pagesFor(select.schema)
     const readPage = (
       remote: RemoteModel,
       connection: Connection,
@@ -1694,8 +1758,9 @@ const bindDomain = <
       // Whether a history navigation holds it is no part of the connection.
       const held = heldForHistory(remote.history, remote.connections, ref.identity)
       const key = `${ref.identity}\u0000${relationKey}\u0000${String(sizeOf(remote))}\u0000${held}`
+      // Two domains can place the same connection in different orders.
       const read = memoRead<RemoteData<Page<Value>> | undefined>(
-        [visible, connection, remote.optimistic.overlays, remote.placed],
+        [visible, connection, lists, remote.optimistic.overlays, remote.placed, select.schema],
         key,
         () => {
           const made = pageOf(remote, connection, visible)
@@ -1864,7 +1929,10 @@ const bindDomain = <
     markAll(entries)
     return entries
   }
-  const domain: RemoteDomain<AppModel, Store, Entities, Queries, Mutations> = {
+  const domain: ClientDomain<AppModel, Store, Entities, Queries, Mutations> &
+    Extensions & {
+      readonly definition: RemoteDefinition<Entities, Queries, Mutations> & Extensions
+    } = {
     ...definition,
     ...bound,
     get: (selection, id) => select(bound, selection)(id),

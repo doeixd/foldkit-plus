@@ -5,8 +5,8 @@
  * `SSR.hydrate` once the runtime wakes.
  */
 import { Option, Result, Schema } from 'effect'
-import { type Expr, Transition } from 'metakit'
-import { covers } from 'metakit/graph/match'
+import { type Expr, Transition } from '@doeixd/metakit'
+import { covers } from '@doeixd/metakit/graph/match'
 import { ANCHOR_ATTRIBUTE, type Bindings, type BindingValue } from './binding.js'
 export { ANCHOR_ATTRIBUTE, Binding, type Bindings, type BindingValue } from './binding.js'
 import { offerBinder } from './handoff.js'
@@ -38,7 +38,7 @@ const markTouchedAttribute = (el: Element, attrName: string): void => {
 /** Any declared `Transition` over `Model`, regardless of its `Input`, `Emit`, or `Supplied` types. */
 export interface BinderTransitionLike<Model> {
   readonly _tag: 'Transition'
-  readonly stateSchema: Option.Option<Schema.Codec<Model, Model>>
+  readonly stateSchema: Option.Option<Schema.Codec<Model, unknown, unknown, unknown>>
   readonly suppliedSchema?: Option.Option<Schema.Top> | undefined
   readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>
   readonly emits: ReadonlyArray<unknown>
@@ -47,7 +47,7 @@ export interface BinderTransitionLike<Model> {
 export interface BinderTransition<Model, Tag extends string = string> {
   readonly tag: Tag
   /** Schema that decodes the element's untrusted payload before the transition runs. */
-  readonly schema: Schema.Top
+  readonly schema: Schema.Codec<unknown, unknown, never, unknown>
   /** Declared transition to step against the current Model. */
   readonly transition: BinderTransitionLike<Model>
   /** Optional foreign operation implementations for `Transition.step`. */
@@ -408,9 +408,7 @@ export const start = <Model, Tag extends string = string, Keys extends string = 
     parsed: Record<string, unknown>,
     event?: Event,
   ): void => {
-    const decoded = Schema.decodeUnknownResult(entry.schema as Schema.Codec<unknown, unknown>)(
-      parsed,
-    )
+    const decoded = Schema.decodeUnknownResult(entry.schema)(parsed)
     if (Result.isFailure(decoded)) {
       reportInvalid(formatInvalidPayload(tag, decoded.failure.message))
       return
@@ -682,8 +680,5 @@ export const start = <Model, Tag extends string = string, Keys extends string = 
   }
 }
 
-export const Binder = {
-  start,
-  canAnswerLocally,
-  applyAnchors,
-}
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Binder from './binderMembers.js'

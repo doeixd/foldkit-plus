@@ -9,16 +9,13 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { coreOps } from '../src/conformance.js'
+import { coreOps } from '../src/build.js'
 import * as Text from '../src/domain/text.js'
 import * as Node from '../src/node.js'
 import { judgeNode, Settled, settleNode } from '../src/ops/judge.js'
 import type { ForeignImplementations } from '../src/ops/eval.js'
 import { residualSettled, residualVerdict } from '../src/residualJudge.js'
-import { loadRows } from '../src/ops/rowsLoad.js'
-
-// The generator builds `Rows` nodes by hand, with no constructor to load their reading.
-loadRows()
+import { folds } from '../src/ops/folds.js'
 
 /** A small seeded generator (mulberry32), so a failing case is found again. */
 const random = (seed: number) => {
@@ -161,14 +158,17 @@ const unary: ReadonlySet<Node.CoreOpId> = new Set([
 const ops = Object.values(coreOps)
 const opaqueRun = (env: unknown): unknown => (typeof env === 'object' && env !== null ? 1 : 0)
 
+const element = Node.binder()
+
 const read = (r: Random, scope: 'row' | 'each'): Node.Node => {
   if (scope === 'row' && r.chance(0.12)) {
     return Node.Path({ segments: ['input', r.pick(['v', 'w'])], ast: Option.none() })
   }
   const [key, schema] = r.pick(scope === 'row' ? fields : itemFields)
   return Node.Path({
-    segments: [scope, key],
+    segments: scope === 'row' ? [scope, key] : [key],
     ast: r.chance(0.9) ? Option.some(schema.ast) : Option.none(),
+    ...(scope === 'row' ? {} : { bound: element }),
   })
 }
 
@@ -215,17 +215,9 @@ const expression = (r: Random, depth: number, scope: 'row' | 'each' = 'row'): No
   if (scope === 'row') {
     const body = (): Node.Node => expression(r, depth - 1, 'each')
     return Node.Rows({
-      fold: r.pick([
-        'any',
-        'every',
-        'count',
-        'sum',
-        'min',
-        'max',
-        'find',
-        'keep',
-        'patch',
-      ] as const),
+      fold: folds[
+        r.pick(['any', 'every', 'count', 'sum', 'min', 'max', 'find', 'keep', 'patch'] as const)
+      ],
       over: r.chance(0.5)
         ? Node.RowsOver.List({
             list: r.chance(0.8)
@@ -239,6 +231,7 @@ const expression = (r: Random, depth: number, scope: 'row' | 'each' = 'row'): No
       where: r.chance(0.8) ? Option.some(body()) : Option.none(),
       value: r.chance(0.5) ? Option.some(body()) : Option.none(),
       set: r.chance(0.3) ? [['x', body()]] : [],
+      binder: element,
     })
   }
   return sub()

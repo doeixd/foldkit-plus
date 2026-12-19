@@ -10,11 +10,12 @@
  * 6. Security policy theorems (separation of duties + cross-tenant escalation counterexample)
  */
 import { Effect, Option, Result, Schema } from 'effect'
-import { Abstract, Bool, Eq, Expr, Null, Num, Path, Str, Time, Transition, Verdict } from 'metakit'
-import { CalendarDay, Money, Text } from 'metakit/domain'
-import * as Machine from 'metakit/machine'
-import * as Policy from 'metakit/policy'
-import * as Prove from 'metakit/prove'
+import { Bool, Eq, Expr, Num, Opt, Path, Str, Time, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { CalendarDay, Money, Text } from '@doeixd/metakit/domain'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Policy from '@doeixd/metakit/policy'
+import * as Prove from '@doeixd/metakit/prove'
 import { describe, expect, it } from 'vitest'
 
 const Usd = Money.make('USD')
@@ -62,7 +63,7 @@ describe('Bug-Hunting Sweep 7: Theorem Proving & Formal Verification', () => {
 
     const M = Machine.make({ state: Ledger, transitions: { TransferAtoB, TransferBtoA } })
     const report = await Effect.runPromise(
-      Prove.machine(M, { pin: ['TransferAtoB', 'TransferBtoA'] }),
+      Prove.machine(M, { pin: [M.transitions.TransferAtoB, M.transitions.TransferBtoA] }),
     )
     expect(report.ok).toBe(true)
 
@@ -79,7 +80,7 @@ describe('Bug-Hunting Sweep 7: Theorem Proving & Formal Verification', () => {
         ),
       apply: ({ state, input }) => [
         Transition.set(state.a, Money.sub(state.a, input.amount)),
-        Transition.set(state.b, Money.add(state.b, Money.sub(input.amount, Money.minor('USD', 1)))),
+        Transition.set(state.b, Money.add(state.b, Money.sub(input.amount, Money.minor(Usd, 1)))),
       ],
     })
     const leakyProof = await Effect.runPromise(Prove.transition(Ledger, LeakyTransfer))
@@ -161,7 +162,7 @@ describe('Bug-Hunting Sweep 7: Theorem Proving & Formal Verification', () => {
         await Effect.runPromise(
           Prove.invariant(
             DivPair,
-            Null.isNull(Num.div($.a, 0, { rounding: 'floor', onZero: 'null' })),
+            Opt.isNone(Num.div($.a, 0, { rounding: 'floor', onZero: 'null' })),
           ),
         ),
       ),
@@ -246,20 +247,21 @@ describe('Bug-Hunting Sweep 7: Theorem Proving & Formal Verification', () => {
       }),
     })
 
+    const { canApprove, notAuthor, sameTenant, buggyEdit } = SafePolicy.rules
     // Separation of duties: canApprove => notAuthor
     expect(
       Verdict.isTrue(
-        await Effect.runPromise(Prove.policyImplies(SafePolicy, 'canApprove', 'notAuthor')),
+        await Effect.runPromise(Prove.policyImplies(SafePolicy, canApprove, notAuthor)),
       ),
     ).toBe(true)
     // Tenant isolation: canApprove => sameTenant
     expect(
       Verdict.isTrue(
-        await Effect.runPromise(Prove.policyImplies(SafePolicy, 'canApprove', 'sameTenant')),
+        await Effect.runPromise(Prove.policyImplies(SafePolicy, canApprove, sameTenant)),
       ),
     ).toBe(true)
     // Cross-tenant escalation: buggyEdit does NOT imply sameTenant -> Z3 produces a counterexample!
-    const leak = await Effect.runPromise(Prove.policyImplies(SafePolicy, 'buggyEdit', 'sameTenant'))
+    const leak = await Effect.runPromise(Prove.policyImplies(SafePolicy, buggyEdit, sameTenant))
     expect(Verdict.isFalse(leak)).toBe(true)
     if (Verdict.isFalse(leak)) {
       expect(Option.isSome(leak.witness)).toBe(true)

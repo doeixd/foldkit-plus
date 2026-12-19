@@ -863,7 +863,7 @@ Judge.query(ByHandle, { handle: 'ada' }, Option.getOrThrow(holder.row(Post, 'p2'
 // { _tag: 'Unknown', reason: 'User u2 is not held', obligation: none }
 ```
 
-A verdict is metakit's `Verdict` (read it with `Verdict.match` from `metakit`):
+A verdict is metakit's `Verdict` (read it with `Verdict.match` from `@doeixd/metakit`):
 `True`, `False` or `Unknown`. A predicate SQL leaves null is `False` (a row is
 not kept on it; `Judge.predicate` gives the witness `'null'`); `Unknown` means the answer
 rests on a field or row the holder lacks or may not see, or on an operator only
@@ -1258,10 +1258,12 @@ prediction treats as unknown and a writer answers as its own error.
 ### A write as a metakit transition: `foldkit-entity/transition`
 
 `transitionOf(write)` (from `foldkit-entity/transition`) gives a declared write
-as a metakit `Transition`, so metakit's checker, prover, `Transition.commutes`
-and graph read it as they read any transition. Its state is the row's place in
+as a MetaKit `Transition` that its checker, prover and graph can read. You can
+pass it to `commutes` from `@doeixd/metakit/pairs` to check whether two writes
+can run in either order. Its state is the row's place in
 its table, `{ present, row }` (`present` says whether the row is there; `row` is
-the Entity's row as the store holds it), its input is the write's input with
+the Entity's row as the store holds it, where a column may be absent, as in a
+row an insert made from the values it was given), its input is the write's input with
 each key in its stored form, and what no caller passes arrives as `supplied`
 (`suppliedOf(write, context, read)` reads it once: the viewer's id as `viewer`,
 the time as `now`).
@@ -1276,7 +1278,9 @@ the time as `now`).
 
 It applies where the row is `present` (an insert: is not), the `when` and
 `from` hold, and the revision it `expect`s is the row's; the revision then
-moves on by one. A page that only declares and binds writes does not carry it:
+moves on by one. It refuses a step that would leave a column holding a value
+its field's stored Schema refuses: a decrement taking a `Schema.isBetween({
+minimum: 0, ... })` count below zero, for one. A page that only declares and binds writes does not carry it:
 the main entry never imports it.
 
 ### What a client foresees of a supplied member

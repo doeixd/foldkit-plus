@@ -5,7 +5,7 @@
 const tests = ['packages/form/test/over.test.ts', 'packages/form/test/invariant.test.ts']
 const edit = (name: string, find: string, replace: string) => ({
   name,
-  edits: [{ file: '../src/index.ts', find, replace }],
+  edits: [{ file: '../src/form.ts', find, replace }],
   tests,
 })
 
@@ -19,8 +19,8 @@ export default [
   edit('a form with no row judges on an edit', 'if (Option.isNone(model.over)) return model', ''),
   edit(
     'a blur judges',
-    "case 'Blurred':\n          case 'FollowedIssue':",
-    "case 'Blurred':\n            return { model: judgedOnEdit(model) }\n          case 'FollowedIssue':",
+    "case 'Blurred':\n        case 'FollowedIssue':",
+    "case 'Blurred':\n          return { model: judgedOnEdit(model) }\n        case 'FollowedIssue':",
   ),
   edit(
     'a failure shows before every key it reads is reached',

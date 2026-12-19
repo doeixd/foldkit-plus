@@ -1,12 +1,12 @@
 /**
- * Unit tests for `metakit/fn`: hygienic nested `Rows` calls, `Inspect.fn`,
+ * Unit tests for `@doeixd/metakit/fn`: hygienic nested `Rows` calls, `Inspect.fn`,
  * `Expr.residualize` / `Expr.judge`, contract error phases, and `Prove.fn`.
  */
 import { Effect, Option, Result, Schema } from 'effect'
-import { Arr, Eq, Expr, Num, Path, Verdict } from 'metakit'
-import * as Fn from 'metakit/fn'
-import * as Inspect from 'metakit/inspect'
-import * as Prove from 'metakit/prove'
+import { Arr, Eq, Expr, Num, Path, Verdict } from '@doeixd/metakit'
+import * as Fn from '@doeixd/metakit/fn'
+import * as Inspect from '@doeixd/metakit/inspect'
+import * as Prove from '@doeixd/metakit/prove'
 import { describe, expect, it } from 'vitest'
 
 describe('metakit/fn: hygiene, partial evaluation, inspection & contract phases', () => {
@@ -56,8 +56,12 @@ describe('metakit/fn: hygiene, partial evaluation, inspection & contract phases'
     const $ = Path.from(Env)
     const expr = isDiscounted({ price: $.price, pct: $.pct })
 
-    // Knowing only pct = 0 settles the whole conjunction to false!
-    expect(Verdict.isFalse(Expr.judge(expr, { pct: 0 }))).toBe(true)
+    // Guarded symbolic call checks non-nullness of `price`, so knowing only pct = 0 stays Unknown;
+    // `bare` omits parameter guards and settles the conjunction to False.
+    expect(Verdict.isUnknown(Expr.judge(expr, { pct: 0 }))).toBe(true)
+    expect(
+      Verdict.isFalse(Expr.judge(isDiscounted.bare({ price: $.price, pct: $.pct }), { pct: 0 })),
+    ).toBe(true)
     // Knowing only pct = 10 leaves price > 0 undecided
     expect(Verdict.isUnknown(Expr.judge(expr, { pct: 10 }))).toBe(true)
   })
@@ -66,24 +70,24 @@ describe('metakit/fn: hygiene, partial evaluation, inspection & contract phases'
     const fnReturnsBad = Fn.make({ x: Schema.Int }, ({ x }) => Num.sub(x, 10))
       .where(({ x }) => Num.gte(x, 0))
       .returns(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))
-    const retFail = fnReturnsBad.runChecked({ x: 5 })
+    const retFail = Fn.runChecked(fnReturnsBad, { x: 5 })
     expect(Result.isFailure(retFail)).toBe(true)
     if (Result.isFailure(retFail)) expect(retFail.failure.phase).toBe('returns')
 
     const fnEnsuresBad = Fn.make({ x: Schema.Int }, ({ x }) => Num.add(x, 1)).ensures(
       ({ params, result }) => Num.lt(result, params.x),
     )
-    const ensFail = fnEnsuresBad.runChecked({ x: 5 })
+    const ensFail = Fn.runChecked(fnEnsuresBad, { x: 5 })
     expect(Result.isFailure(ensFail)).toBe(true)
     if (Result.isFailure(ensFail)) expect(ensFail.failure.phase).toBe('ensures')
 
     const fnBodyRefuses = Fn.make({ x: Schema.Int }, ({ x }) =>
       Num.div(x, 0, { rounding: 'floor', onZero: 'null' }),
     )
-    expect(fnBodyRefuses.runChecked({ x: 5 })).toEqual(Result.succeed(null))
+    expect(Fn.runChecked(fnBodyRefuses, { x: 5 })).toEqual(Result.succeed(null))
 
     const fnOverflow = Fn.make({ x: Schema.Int }, ({ x }) => Num.add(x, 1))
-    const bodyFail = fnOverflow.runChecked({ x: Number.MAX_SAFE_INTEGER })
+    const bodyFail = Fn.runChecked(fnOverflow, { x: Number.MAX_SAFE_INTEGER })
     expect(Result.isFailure(bodyFail)).toBe(true)
     if (Result.isFailure(bodyFail)) expect(bodyFail.failure.phase).toBe('body')
   })
@@ -102,7 +106,6 @@ describe('metakit/fn: hygiene, partial evaluation, inspection & contract phases'
 
     const info = Inspect.fn(calc)
     expect(info.params.map(p => p.name)).toEqual(['amount', 'rate'])
-    expect(info.hasWhere).toBe(true)
     expect(info.whereCount).toBe(1)
     expect(info.hasEnsures).toBe(true)
     expect(info.ensuresCount).toBe(1)
@@ -153,15 +156,17 @@ describe('metakit/fn: hygiene, partial evaluation, inspection & contract phases'
     const opaqueFn = Fn.make({ x: Schema.Int }, () =>
       Expr.opaque<{ readonly x: number }, number>({ name: 'hostRandom' }, env => env.x + 1),
     )
-    expect(opaqueFn.run({ x: 10 })).toBe(11)
+    expect(Fn.run(opaqueFn, { x: 10 })).toBe(11)
     const Outer = Schema.Struct({ a: Schema.Int })
     const $o = Path.from(Outer)
-    expect(() => opaqueFn({ x: $o.a })).toThrow(/cannot symbolically substitute Opaque node/)
+    expect(() => opaqueFn({ x: $o.a })).toThrow(
+      new Fn.UnstatedGuard({ reason: Fn.Unstated.OpaqueSubstitution({ name: 'hostRandom' }) }),
+    )
 
     // 3. Exponential Fn.iterate (add(x, x)) fails loudly when exceeding expansion node budget
     const dbl = Fn.make({ x: Schema.Int }, ({ x }) => Num.add(x, x))
     expect(() => Fn.iterate(dbl, 15, { maxNodes: 200 })).toThrow(RangeError)
-    expect(Fn.iterate(dbl, 3, { maxNodes: 200 }).run({ x: 2 })).toBe(16)
+    expect(Fn.run(Fn.iterate(dbl, 3, { maxNodes: 200 }), { x: 2 })).toBe(16)
 
     // 4. Nested Rows inside Fn called with user field named `each` must NOT capture inner binder!
     const sharesScore = Fn.make(
@@ -200,11 +205,13 @@ describe('metakit/fn: hygiene, partial evaluation, inspection & contract phases'
         env => env.a + env.b,
       ),
     )
-    expect(() => opaquePair.partial({ a: 1 })).toThrow(/cannot symbolically substitute Opaque node/)
+    expect(() => opaquePair.partial({ a: 1 })).toThrow(
+      new Fn.UnstatedGuard({ reason: Fn.Unstated.OpaqueSubstitution({ name: 'sumOpaque' }) }),
+    )
 
     const clampZero = Fn.params({ x: Schema.Int })
       .returns(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))
       .body(({ x }) => Expr.when(Num.gte(x, 0), { then: x, else: 0 }))
-    expect(Fn.iterate(clampZero, 0).runChecked({ x: -5 })).toEqual(Result.succeed(-5))
+    expect(Fn.runChecked(Fn.iterate(clampZero, 0), { x: -5 })).toEqual(Result.succeed(-5))
   })
 })

@@ -2,7 +2,7 @@
  * A guard set's write rules on declared writes, broken in turn:
  * `pnpm mutate packages/guard/test/write.mutations.ts`.
  */
-const file = '../src/server.ts'
+const file = '../src/serverMembers.ts'
 const tests = ['packages/guard/test/write.test.ts']
 
 export default [
@@ -88,8 +88,8 @@ export default [
     edits: [
       {
         file,
-        find: "'Unlink'),\n            policy.linkable(entity, principal, relation, 'Link'),",
-        replace: "'Link'),\n            policy.linkable(entity, principal, relation, 'Link'),",
+        find: "'Unlink'),\n          policy.linkable(entity, principal, relation, 'Link'),",
+        replace: "'Link'),\n          policy.linkable(entity, principal, relation, 'Link'),",
       },
     ],
     tests,
@@ -291,7 +291,7 @@ export default [
     name: 'an absent id is checked as the edit is',
     edits: [
       {
-        file: '../src/server.ts',
+        file: '../src/serverMembers.ts',
         find: "id !== undefined && Option.isNone(target) ? 'Create' : interaction,",
         replace: 'interaction,',
       },
@@ -302,7 +302,7 @@ export default [
     name: 'an edit is checked as a create',
     edits: [
       {
-        file: '../src/server.ts',
+        file: '../src/serverMembers.ts',
         find: "id !== undefined && Option.isNone(target) ? 'Create' : interaction,",
         replace: "id !== undefined ? 'Create' : interaction,",
       },

@@ -33,12 +33,14 @@ const PricingLang = Language.make({
   },
 })
 
-const pricingImpls = PricingLang.implement('pricing-js', {
-  pricing: {
-    discount: (price, bps) => price - Math.trunc((price * bps) / 10000),
-    clamp: (price, lo, hi) => Math.max(lo, Math.min(hi, price)),
-  },
-})
+const pricingImpls = Language.complete(
+  PricingLang,
+  Operation.implementations(
+    'pricing-js',
+    Operation.implement(ApplyDiscount, (price, bps) => price - Math.trunc((price * bps) / 10000)),
+    Operation.implement(ClampPrice, (price, lo, hi) => Math.max(lo, Math.min(hi, price))),
+  ),
+)
 
 const pricingSql = OperationSql.lowerings(
   OperationSql.lowering(ApplyDiscount, {
@@ -50,17 +52,6 @@ const pricingSql = OperationSql.lowerings(
     sqlite: (p, lo, hi) => OperationSql.piece`MAX(${lo}, MIN(${hi}, ${p}))`,
   }),
 )
-
-// ---------------------------------------------------------------------------
-// Independent DSL #2: Staged Query builder grammar
-// ---------------------------------------------------------------------------
-
-const QueryGrammar = Syntax.grammar('Initial', {
-  Initial: { from: 'Source' },
-  Source: { where: 'Source', select: 'Selected' },
-  Selected: { orderBy: 'Selected', limit: 'Selected', build: 'Complete' },
-  Complete: {},
-} as const)
 
 describe('metakit/syntax (#647 P0/P1)', () => {
   it('dual preserves operand order for non-commutative ops with explicit self: 0 and self: 1', () => {
@@ -105,37 +96,6 @@ describe('metakit/syntax (#647 P0/P1)', () => {
       pricing: { then: ApplyDiscount },
     })
     expect(() => Syntax.dualLanguage(BadLang)).toThrow(/reserved operation name/)
-  })
-
-  it('grammar enforces staged transitions at compile time and validates dynamic sequences at runtime', async () => {
-    const s0 = QueryGrammar.start({ table: '' as string, filters: 0, limit: 0 })
-    const s1 = QueryGrammar.step(s0, 'from', ctx => ({ ...ctx, table: 'products' }))
-    const s2 = QueryGrammar.step(s1, 'where', ctx => ({ ...ctx, filters: ctx.filters + 1 }))
-    const s3 = QueryGrammar.step(s2, 'select', ctx => ctx)
-    const s4 = QueryGrammar.step(s3, 'limit', ctx => ({ ...ctx, limit: 10 }))
-    const done = QueryGrammar.step(s4, 'build', ctx => ctx)
-
-    expect(done.state).toBe('Complete')
-    expect(done.context).toEqual({ table: 'products', filters: 1, limit: 10 })
-    expect(done.steps).toEqual(['from', 'where', 'select', 'limit', 'build'])
-
-    // Runtime validation accepts valid sequence and rejects illegal order or incomplete terminal
-    const valid = await Effect.runPromise(QueryGrammar.validate(done.steps, ['Complete']))
-    expect(valid).toBe('Complete')
-
-    const badOrder = await Effect.runPromise(
-      Effect.flip(QueryGrammar.validate(['from', 'limit', 'select'])),
-    )
-    expect(badOrder._tag).toBe('GrammarViolationError')
-    expect(badOrder.stepIndex).toBe(1)
-    expect(badOrder.transition).toBe('limit')
-    expect(badOrder.allowed).toEqual(['select', 'where'])
-
-    const incomplete = await Effect.runPromise(
-      Effect.flip(QueryGrammar.validate(['from', 'select'], ['Complete'])),
-    )
-    expect(incomplete._tag).toBe('GrammarViolationError')
-    expect(incomplete.transition).toBe('<end>')
   })
 
   it('testLanguage runs shared artifact round-trip, fingerprint, differential JS, and readiness checks', async () => {
@@ -189,7 +149,7 @@ describe('metakit/syntax (#647 P0/P1)', () => {
     expect(report.cases[0]?.sqlReady).toEqual({ postgres: true, sqlite: true })
   })
 
-  it('testLanguage handles refusal samples cleanly and grammar validates target states at definition time', async () => {
+  it('testLanguage handles refusal samples cleanly', async () => {
     const Cart = Schema.Struct({ subtotal: Schema.Int, bps: Schema.Int })
     const report = await Effect.runPromise(
       Syntax.testLanguage({
@@ -211,11 +171,5 @@ describe('metakit/syntax (#647 P0/P1)', () => {
     )
     expect(report.passed).toBe(true)
     expect(report.failures).toEqual([])
-
-    expect(() =>
-      Syntax.grammar('Start', {
-        Start: { go: 'MissingState' },
-      } as never),
-    ).toThrow(/unknown state "MissingState"/)
   })
 })

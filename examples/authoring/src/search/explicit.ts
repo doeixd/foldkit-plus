@@ -9,20 +9,18 @@ import { FocusRecovery, ListNavigation, RovingTabindex } from 'foldkit-primitive
 import { Message, Nav, navArgs, resultId, resultsOf, type Model } from './app.js'
 import { SearchSlots, SearchStyle, itemsOf } from './slots.js'
 
-const { Keys } = Behaviors
-
 const items = itemsOf
 
-const keys = Keys.behavior(SearchSlots)<Model, Message>({
+const keys = Behaviors.Keys.behavior(SearchSlots)<Model, Message>({
   slot: 'input',
   name: 'SearchKeys',
   routes: [
-    Keys.route<Model, Message>('EscapeClears', {
-      on: [Keys.chord('Escape')],
+    Behaviors.Keys.route<Model, Message>('EscapeClears', {
+      on: [Behaviors.Keys.chord('Escape')],
       handle: ({ input }) => (input.query === '' ? Option.none() : Option.some(Message.Cleared())),
     }),
-    Keys.route<Model, Message>('EnterPicks', {
-      on: [Keys.chord('Enter')],
+    Behaviors.Keys.route<Model, Message>('EnterPicks', {
+      on: [Behaviors.Keys.chord('Enter')],
       handle: ({ input }) => {
         const id = input.results.current
         return id !== null && items(input).indexOf(id) !== -1

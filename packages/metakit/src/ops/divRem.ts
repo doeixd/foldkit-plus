@@ -9,9 +9,9 @@
  */
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, toNode, wrap, type EnvOfInput, type NullOf } from './core.js'
-import { mulOp } from './num.js'
-import type { NullableNumber } from './ord.js'
+import { call, type ExprInput, type NullIn } from './core.js'
+import { notFinite } from './nonFinite.js'
+import { mulOp } from './arith.js'
 
 /** Explicit rounding mode for integer/decimal division and conversions. */
 export type RoundingMode = 'half-even' | 'half-away-from-zero' | 'floor' | 'ceiling' | 'toward-zero'
@@ -19,13 +19,14 @@ export type RoundingMode = 'half-even' | 'half-away-from-zero' | 'floor' | 'ceil
 /** Behaviour when the divisor is 0. */
 export type OnZero = 'null' | 'refuse'
 
-const ROUNDING_MODES: ReadonlySet<string> = new Set<RoundingMode>([
+const ROUNDING_NAMES: ReadonlyArray<RoundingMode> = [
   'half-even',
   'half-away-from-zero',
   'floor',
   'ceiling',
   'toward-zero',
-])
+]
+const ROUNDING_MODES: ReadonlySet<string> = new Set(ROUNDING_NAMES) // state: a fixed set read once, never written; a second copy builds the same one
 
 export const isRoundingMode = (value: unknown): value is RoundingMode =>
   typeof value === 'string' && ROUNDING_MODES.has(value)
@@ -33,13 +34,6 @@ export const isRoundingMode = (value: unknown): value is RoundingMode =>
 export const isOnZero = (value: unknown): value is OnZero => value === 'null' || value === 'refuse'
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER)
-
-const notFinite =
-  (id: Node.CoreOpId) =>
-  (value: unknown): Node.Refusal | undefined =>
-    typeof value === 'number' && !Number.isFinite(value)
-      ? new Node.Refusal({ reason: 'non-finite', at: id, detail: `an operand is ${value}` })
-      : undefined
 
 /** Exact `bigint` division of `n / d` (`d !== 0n`) under `mode`. */
 export const divBig = (n: bigint, d: bigint, mode: RoundingMode): bigint => {
@@ -124,6 +118,7 @@ export const divOp: Node.Op<'num.div'> = {
     if (!isOnZero(onZero)) return Node.illTyped('num.div', 'an onZero policy', onZero)
     return divInt(a, b, mode, onZero)
   },
+  properties: {},
 }
 
 export const remOp: Node.Op<'num.rem'> = {
@@ -150,6 +145,7 @@ export const remOp: Node.Op<'num.rem'> = {
     const r = Number(BigInt(a) % BigInt(b))
     return r === 0 ? 0 : r
   },
+  properties: {},
 }
 
 /**
@@ -158,17 +154,16 @@ export const remOp: Node.Op<'num.rem'> = {
  * when `onZero` is `'refuse'`.
  */
 export const div = <
-  L extends NullableNumber,
-  R extends NullableNumber,
+  E1,
+  E2,
+  L extends number | null,
+  R extends number | null,
   Z extends OnZero = 'refuse',
 >(
-  left: L,
-  right: R,
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
   options: { readonly rounding: RoundingMode; readonly onZero?: Z },
-): Expr<
-  EnvOfInput<L> & EnvOfInput<R>,
-  number | NullOf<L> | NullOf<R> | (Z extends 'null' ? null : never)
-> => {
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R> | (Z extends 'null' ? null : never)> => {
   const onZero: OnZero = options.onZero ?? 'refuse'
   if (typeof right === 'number' && right === 0 && onZero === 'refuse') {
     throw new Error(
@@ -184,17 +179,16 @@ export const div = <
  * `'refuse'`.
  */
 export const rem = <
-  L extends NullableNumber,
-  R extends NullableNumber,
+  E1,
+  E2,
+  L extends number | null,
+  R extends number | null,
   Z extends OnZero = 'refuse',
 >(
-  left: L,
-  right: R,
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
   options?: { readonly onZero?: Z },
-): Expr<
-  EnvOfInput<L> & EnvOfInput<R>,
-  number | NullOf<L> | NullOf<R> | (Z extends 'null' ? null : never)
-> => {
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R> | (Z extends 'null' ? null : never)> => {
   const onZero: OnZero = options?.onZero ?? 'refuse'
   if (typeof right === 'number' && right === 0 && onZero === 'refuse') {
     throw new Error(
@@ -211,38 +205,35 @@ const checkScale = (name: string, scale: number): void => {
 }
 
 /** Convert an integer `value` to decimal units at `scale` (`value * 10^scale`), exact. */
-export const toDecimal = <X extends NullableNumber>(
-  value: X,
+export const toDecimal = <E, X extends number | null>(
+  value: ExprInput<E, X>,
   scale: number,
-): Expr<EnvOfInput<X>, number | NullOf<X>> => {
+): Expr<E, number | NullIn<X>> => {
   checkScale('Num.toDecimal', scale)
-  return scale === 0 ? wrap(toNode(value)) : call(mulOp, [value, 10 ** scale])
+  return call(mulOp, [value, 10 ** scale])
 }
 
 /** Convert decimal units at `scale` to an integer using explicit `rounding`. */
-export const toInt = <X extends NullableNumber>(
-  value: X,
+export const toInt = <E, X extends number | null>(
+  value: ExprInput<E, X>,
   options: { readonly scale: number; readonly rounding: RoundingMode },
-): Expr<EnvOfInput<X>, number | NullOf<X>> => {
+): Expr<E, number | NullIn<X>> => {
   checkScale('Num.toInt', options.scale)
-  return options.scale === 0
-    ? wrap(toNode(value))
-    : call(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])
+  return call(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])
 }
 
 /** Round decimal units from `fromScale` to `toScale` using explicit `rounding`. */
-export const round = <X extends NullableNumber>(
-  value: X,
+export const round = <E, X extends number | null>(
+  value: ExprInput<E, X>,
   options: {
     readonly fromScale: number
     readonly toScale: number
     readonly rounding: RoundingMode
   },
-): Expr<EnvOfInput<X>, number | NullOf<X>> => {
+): Expr<E, number | NullIn<X>> => {
   checkScale('Num.round(fromScale)', options.fromScale)
   checkScale('Num.round(toScale)', options.toScale)
   const diff = options.fromScale - options.toScale
-  if (diff === 0) return wrap(toNode(value))
-  if (diff > 0) return call(divOp, [value, 10 ** diff, options.rounding, 'refuse'])
+  if (diff >= 0) return call(divOp, [value, 10 ** diff, options.rounding, 'refuse'])
   return call(mulOp, [value, 10 ** -diff])
 }

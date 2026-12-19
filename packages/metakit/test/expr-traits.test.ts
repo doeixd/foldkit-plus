@@ -1,0 +1,183 @@
+import { readFileSync } from 'node:fs'
+import { inspect } from 'node:util'
+import { Arr, Eq, Expr, Node, Num, Path } from '@doeixd/metakit'
+import { Equal, Hash, HashMap, HashSet, Inspectable, Option, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { wrap } from '../src/ops/core.js'
+import { isPlainObject } from '../src/plain.js'
+import { generate } from './support/generate.js'
+
+const Sample = Schema.Struct({
+  x: Schema.Int,
+  a: Schema.Int,
+  b: Schema.Int,
+  xs: Schema.Array(Schema.Int),
+})
+
+describe('Expr and Path Equal / Hash / Inspectable traits', () => {
+  it('agrees with Node.key on generated expressions and preserves the hash contract', () => {
+    const generated = generate(20261203, 24).map(entry => entry.expr)
+    const $1 = Path.from(Sample)
+    const $2 = Path.from(Sample)
+    const pool: ReadonlyArray<Expr.Expr<never, unknown>> = [
+      ...generated,
+      // Re-wrapped copies built apart from the generated expressions so equal-but-distinct pairs are tested.
+      ...generated.slice(0, 8).map(expr => wrap(expr.node)),
+      $1.x,
+      $2.x,
+      Path.make(['x']),
+      Num.add($1.x, 1),
+      Num.add($2.x, 1),
+    ]
+
+    let equalDistinctPairs = 0
+    let unequalPairs = 0
+    for (let i = 0; i < pool.length; i++) {
+      const a = pool[i]!
+      expect(Equal.isEqual(a)).toBe(true)
+      expect(Hash.isHash(a)).toBe(true)
+      for (let j = 0; j < pool.length; j++) {
+        const b = pool[j]!
+        const sameKey = Node.key(a.node) === Node.key(b.node)
+        expect(Equal.equals(a, b)).toBe(sameKey)
+        if (sameKey) {
+          expect(Hash.hash(a)).toBe(Hash.hash(b))
+          if (a !== b) equalDistinctPairs++
+        } else {
+          unequalPairs++
+        }
+      }
+    }
+    expect(equalDistinctPairs).toBeGreaterThan(0)
+    expect(unequalPairs).toBeGreaterThan(0)
+  })
+
+  it('keys HashMap and HashSet by expressions and paths built apart', () => {
+    const $1 = Path.from(Sample)
+    const $2 = Path.from(Sample)
+
+    const add1 = Num.add($1.x, 1)
+    const add2 = Num.add($2.x, 1)
+    const addOther = Num.add($2.x, 2)
+    expect(Equal.equals(add1, add2)).toBe(true)
+    expect(Hash.hash(add1)).toBe(Hash.hash(add2))
+    expect(Equal.equals(add1, addOther)).toBe(false)
+
+    const exprMap = HashMap.make([add1, 'v'] as const)
+    expect(HashMap.get(exprMap, add2)).toEqual(Option.some('v'))
+    expect(HashMap.get(exprMap, addOther)).toEqual(Option.none())
+    expect(HashSet.size(HashSet.fromIterable([add1, add2, addOther]))).toBe(2)
+
+    const path1 = $1.x
+    const path2 = $2.x
+    const rawPath = Path.make(['x'])
+    const wrappedPath = wrap(path1.node)
+    expect(Equal.equals(path1, path2)).toBe(true)
+    expect(Equal.equals(path1, rawPath)).toBe(true)
+    expect(Equal.equals(path1, wrappedPath)).toBe(true)
+    expect(Equal.equals(wrappedPath, path1)).toBe(true)
+    expect(Hash.hash(path1)).toBe(Hash.hash(path2))
+    expect(Hash.hash(path1)).toBe(Hash.hash(rawPath))
+    expect(Hash.hash(path1)).toBe(Hash.hash(wrappedPath))
+
+    const pathMap = HashMap.set(
+      HashMap.empty<Expr.Expr<never, unknown>, string>(),
+      path1,
+      'field-x',
+    )
+    expect(HashMap.get(pathMap, path2)).toEqual(Option.some('field-x'))
+    expect(HashMap.get(pathMap, rawPath)).toEqual(Option.some('field-x'))
+    expect(HashMap.get(pathMap, wrappedPath)).toEqual(Option.some('field-x'))
+    expect(HashMap.get(pathMap, $2.a)).toEqual(Option.none())
+    expect(HashSet.size(HashSet.fromIterable([path1, path2, rawPath, wrappedPath]))).toBe(1)
+
+    const eq1 = Eq.is($1.a, $1.b)
+    const eq2 = Eq.is($2.a, $2.b)
+    expect(HashMap.get(HashMap.make([eq1, 'eq'] as const), eq2)).toEqual(Option.some('eq'))
+
+    const fold1 = Arr.every($1.xs, each => Num.gt(each, 0))
+    const fold2 = Arr.every($2.xs, each => Num.gt(each, 0))
+    expect(Equal.equals(fold1, fold2)).toBe(true)
+    expect(Hash.hash(fold1)).toBe(Hash.hash(fold2))
+    expect(HashSet.size(HashSet.fromIterable([fold1, fold2]))).toBe(1)
+
+    expect(Equal.equals(Expr.lit(-0), Expr.lit(0))).toBe(true)
+    expect(Hash.hash(Expr.lit(-0))).toBe(Hash.hash(Expr.lit(0)))
+  })
+
+  it('returns false when comparing an Expr or Path to a non-Expr value (including hash collisions)', () => {
+    const $ = Path.from(Sample)
+    const expr = Num.add($.x, 1)
+    const path = $.x
+    const colliding = (hash: number): Equal.Equal => {
+      const value: Equal.Equal = {
+        [Equal.symbol](that: Equal.Equal) {
+          return that === value
+        },
+        [Hash.symbol]() {
+          return hash
+        },
+      }
+      return value
+    }
+    const foreignForExpr = colliding(Hash.hash(expr))
+    const foreignForPath = colliding(Hash.hash(path))
+
+    for (const other of [null, undefined, {}, 42, 'x', Option.some(1), foreignForExpr]) {
+      expect(Equal.equals(expr, other)).toBe(false)
+      expect(Equal.equals(other, expr)).toBe(false)
+    }
+    for (const other of [null, undefined, {}, 42, 'x', Option.some(1), foreignForPath]) {
+      expect(Equal.equals(path, other)).toBe(false)
+      expect(Equal.equals(other, path)).toBe(false)
+    }
+    // Directly exercise [Equal.symbol] for unequal terms (what Equal.equals calls on a hash collision).
+    expect(expr[Equal.symbol](Num.add($.x, 2))).toBe(false)
+    expect(path[Equal.symbol]($.a)).toBe(false)
+  })
+
+  it('keeps the escaped fold-element guard when hashing or comparing an escaped path', () => {
+    const $ = Path.from(Sample)
+    let leaked: Expr.Expr<never, unknown> | undefined
+    Arr.every($.xs, each => {
+      leaked = each
+      return Num.gt(each, 0)
+    })
+    expect(() => Hash.hash(leaked!)).toThrow(/reads the element of a body that has returned/)
+    expect(() => Equal.equals(leaked!, $.x)).toThrow(
+      /reads the element of a body that has returned/,
+    )
+  })
+
+  it('supports Inspectable without importing exprShow.ts', () => {
+    const $ = Path.from(Sample)
+    const expr = Num.add($.x, 1)
+    const path = $.x
+
+    expect(Inspectable.toStringUnknown(expr)).toContain('metakit/Expr')
+    expect(Inspectable.toStringUnknown(path)).toContain('metakit/Path')
+    expect(JSON.parse(JSON.stringify(expr))).toEqual({
+      _id: 'metakit/Expr',
+      expr: Node.key(expr.node),
+    })
+    expect(JSON.parse(JSON.stringify(path))).toEqual({
+      _id: 'metakit/Path',
+      path: 'x',
+    })
+    expect(String(expr)).toBe(`Expr(${Node.key(expr.node)})`)
+    expect(String(path)).toBe('Path(x)')
+    expect(inspect(expr)).toBe(`Expr(${Node.key(expr.node)})`)
+    expect(inspect(path)).toBe('Path(x)')
+
+    const coreSrc = readFileSync(new URL('../src/ops/core.ts', import.meta.url), 'utf8')
+    const pathSrc = readFileSync(new URL('../src/path.ts', import.meta.url), 'utf8')
+    expect(coreSrc).not.toContain('exprShow')
+    expect(pathSrc).not.toContain('exprShow')
+  })
+
+  it('keeps Node values plain objects and structuredClone-compatible', () => {
+    const lit = Node.Lit({ value: 42 })
+    expect(isPlainObject(lit)).toBe(true)
+    expect(structuredClone(lit)).toEqual(lit)
+  })
+})

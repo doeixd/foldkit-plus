@@ -3,7 +3,7 @@
  * `pnpm mutate packages/mixins/test/scrollFade.mutations.ts`.
  */
 const tests = ['packages/mixins/test/scrollFade.browser.test.ts']
-const file = '../src/utilities.ts'
+const file = '../src/utilitiesMembers.ts'
 
 export default [
   {

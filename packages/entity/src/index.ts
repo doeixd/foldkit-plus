@@ -470,148 +470,11 @@ export type OneOptions<Optional extends boolean> = {
     }
 )
 
-function one<Target extends AnyEntity>(target: Target): RelationSpec<Target, 'one', false>
-function one<Target extends AnyEntity, const Optional extends boolean>(
-  target: Target,
-  options: OneOptions<Optional> & { readonly optional: Optional },
-): RelationSpec<Target, 'one', Optional>
-function one<Target extends AnyEntity>(
-  target: Target,
-  options: OneOptions<false>,
-): RelationSpec<Target, 'one', false>
-function one(
-  target: AnyEntity,
-  options?: OneOptions<boolean>,
-): RelationSpec<AnyEntity, 'one', boolean> {
-  const onDelete = options?.onDelete
-  const authorizedBy = options?.authorizedBy
-  if (
-    onDelete !== undefined &&
-    onDelete !== 'cascade' &&
-    onDelete !== 'restrict' &&
-    onDelete !== 'setNull'
-  )
-    throw new Error(
-      `[foldkit-entity] Relation.one(${target.name}): onDelete is 'cascade', 'restrict' or 'setNull'; ${String(onDelete)} is not one`,
-    )
-  if (onDelete === 'setNull' && options?.optional !== true)
-    throw new Error(
-      `[foldkit-entity] Relation.one(${target.name}): onDelete: 'setNull' clears the link, so it needs optional: true`,
-    )
-  if (authorizedBy !== undefined && authorizedBy !== 'child' && authorizedBy !== 'parent')
-    throw new Error(
-      `[foldkit-entity] Relation.one(${target.name}): authorizedBy is 'child' or 'parent'; ${String(authorizedBy)} is not one`,
-    )
-  if (authorizedBy !== undefined && onDelete !== 'cascade')
-    throw new Error(
-      `[foldkit-entity] Relation.one(${target.name}): authorizedBy says who lets a cascade take the row, so it needs onDelete: 'cascade'`,
-    )
-  return {
-    target,
-    cardinality: 'one',
-    optional: options?.optional ?? false,
-    onDelete: Option.fromUndefinedOr(onDelete),
-    authorizedBy: onDelete === 'cascade' ? Option.some(authorizedBy ?? 'child') : Option.none(),
-  }
-}
-
+// Namespaces, not objects, so a page keeps only the members it reads (rule 29).
 /** What the owner sees: one or many of `target`. Used inside `Entity.relate`. */
-export const Relation = {
-  one,
-
-  /** For `Entity.input`: the input key holds this relation's target id, or ids for a `many`. */
-  input: <R extends EntityRelation<any, any, any, any, any>>(relation: R): RelationInput<R> =>
-    Object.freeze({ _tag: 'RelationInput', relation }),
-
-  /**
-   * For `Entity.input`: the input key holds the relation's target itself, written
-   * through `input`, an `Entity.input` of the target. A `many` holds a list.
-   */
-  nested: <R extends EntityRelation<any, any, any, any, any>, I extends EntityInput<any, any, any>>(
-    relation: R,
-    input: I,
-  ): NestedInput<R, I> => Object.freeze({ _tag: 'NestedInput', relation, input }),
-
-  many: <Target extends AnyEntity>(target: Target): RelationSpec<Target, 'many', false> => ({
-    target,
-    cardinality: 'many',
-    optional: false,
-    onDelete: Option.none(),
-    authorizedBy: Option.none(),
-  }),
-}
-
-/** A count: never negative, never a fraction. */
-const CountSchema = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))
-
-/** The id of the row an exists found, as every Remote id is held: text, or none. */
-const WitnessSchema = Schema.OptionFromNullOr(Schema.String)
-
-type OwnerName<R> = R extends EntityRelation<infer Name, any, any, any, any> ? Name : never
-
-export const Derived = {
-  /**
-   * A member only an interpreter can compute, of type `schema`: it supplies the
-   * value. `predict` says how a client foresees it for a row it writes (Guard's
-   * `may`); without it the row reads as missing the member until the answer.
-   * `forbids` says which write to the row its value refuses (Guard's `may`
-   * again), so a client holding it refuses that write where it is made.
-   */
-  make: <S extends Schema.Constraint>(
-    schema: S,
-    options: {
-      readonly predict?: Predict | undefined
-      readonly forbids?: Forbids | undefined
-    } = {},
-  ): DerivedSpec<S, Extract<Derivation, { readonly _tag: 'Supplied' }>> => ({
-    schema,
-    derives: Derivation.Supplied({
-      predict: Option.fromUndefinedOr(options.predict),
-      forbids: Option.fromUndefinedOr(options.forbids),
-    }),
-  }),
-
-  /**
-   * How many rows point at this one through `relation`, a `one` relation of
-   * the counted Entity: `likeCount: Derived.count(Like.relations.post)` on
-   * Post. Added after `Entity.relate`, which makes the relation. A server
-   * compiles it from the relation's storage, and a client predicts it from
-   * the rows a pending write inserts, deletes or points elsewhere.
-   */
-  count: <R extends EntityRelation<string, string, AnyEntity, 'one', boolean>>(
-    relation: R,
-  ): DerivedSpec<typeof CountSchema, { readonly _tag: 'Count'; readonly relation: R }> => ({
-    schema: CountSchema,
-    derives: Derivation.Count({ relation }) as { readonly _tag: 'Count'; readonly relation: R },
-  }),
-
-  /**
-   * Whether a row points at this one through `relation` and at whoever reads
-   * it through `viewer`, another `one` relation of the same pointing Entity:
-   * `liked: Derived.exists(Like.relations.post, { viewer: Like.relations.user })`
-   * on Post. Its value is that row's id as the store holds it, or none, so the
-   * reader can take it back (`Write.delete` by that id). It depends on who
-   * reads it: a server answers it for the principal it reads as, and a client
-   * predicts it for the viewer it is told of.
-   */
-  exists: <
-    R extends OneRelation,
-    V extends EntityRelation<OwnerName<R>, string, AnyEntity, 'one', boolean>,
-  >(
-    relation: R,
-    options: { readonly viewer: V },
-  ): DerivedSpec<
-    typeof WitnessSchema,
-    { readonly _tag: 'Exists'; readonly relation: R; readonly viewer: V }
-  > => ({
-    schema: WitnessSchema,
-    derives: Derivation.Exists({ relation, viewer: options.viewer }) as {
-      readonly _tag: 'Exists'
-      readonly relation: R
-      readonly viewer: V
-    },
-  }),
-}
+export * as Relation from './relationMembers.js'
+/** Members an interpreter computes rather than stores (`Derived.make`, `count`, `exists`). */
+export * as Derived from './derivedMembers.js'
 
 /** A typed expression over an Entity's environment, giving a `T`: a metakit `Expr` (`Expr.eq`, `Expr.field`, …). */
 export interface Expr<T> extends ExprOf<T> {}
@@ -676,12 +539,20 @@ export {
   type ViewerExpr,
   type ViewerPathExpr,
 } from './context.js'
-export * from './collation.js'
-export * from './operators.js'
-export * from './text.js'
-export * from './readFilter.js'
-export * from './words.js'
-export * from './shape.js'
+// Named, not `export *`: each module also exports its namespace's members by
+// name, which are reached through the namespace (rule 29).
+export { Collation } from './collation.js'
+export {
+  OperatorDescription,
+  Operators,
+  type MemoryImplementation,
+  type MemoryOperators,
+  type OperatorContext,
+} from './operators.js'
+export { Text } from './text.js'
+export { ReadFilter } from './readFilter.js'
+export { Words, type SchemaWords } from './words.js'
+export { SchemaShape } from './shape.js'
 export type {
   AnyVariantUnion,
   CheckCases,
@@ -694,8 +565,36 @@ export type {
 // an interpreter agrees with it is `foldkit-entity/conformance`, kept out of
 // this entry because it is fixture data every form and admin screen would
 // otherwise carry.
-export * from './evaluate.js'
-export * from './held.js'
+export {
+  ContextMissingError,
+  Judge,
+  OperatorMissingError,
+  QueryEvaluateError,
+  RowsMissingError,
+  applyOperator,
+  assertSupported,
+  compareRows,
+  decided,
+  evaluate,
+  evaluateEach,
+  supported,
+  truthOver,
+  valueOfOperand,
+  type Evaluated,
+  type Pins,
+  type PredicateTruth,
+  type PredicateVerdict,
+  type Row,
+} from './evaluate.js'
+export {
+  Held,
+  idOfRef,
+  type HeldRow,
+  type HeldRows,
+  type HeldTable,
+  type Pinned,
+  type Pointing,
+} from './held.js'
 export type {
   AfterRow,
   BeforeRow,

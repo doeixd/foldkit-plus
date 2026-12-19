@@ -20,7 +20,7 @@
  * Model) would register a class per value; such a value belongs in an inline
  * custom property read by a rule instead.
  */
-import { standard } from './layers.js'
+import { standard } from './layersCore.js'
 
 interface Registered {
   readonly css: string

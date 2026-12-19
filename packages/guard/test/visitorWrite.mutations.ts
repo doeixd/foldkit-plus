@@ -9,7 +9,7 @@ export default [
     name: 'a visitor refused by a rule is Forbidden',
     edits: [
       {
-        file: '../src/server.ts',
+        file: '../src/serverMembers.ts',
         find: 'Option.isSome(principal)\n    ? write',
         replace: 'true\n    ? write',
       },

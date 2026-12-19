@@ -9,7 +9,7 @@
  * `httpWithLive` is this live stream beside `http`'s reads, queries, and
  * mutations, for `Remote.clientLayer`.
  */
-import { Effect, Predicate, Schema, Stream } from 'effect'
+import { Effect, Option, Predicate, Schema, Stream } from 'effect'
 import type { RemoteJsonClient, RemoteRpcClient } from './client.js'
 import { http } from './json.js'
 import {
@@ -29,6 +29,20 @@ export interface LiveFetchOptions {
 }
 
 const decodeChange = Schema.decodeUnknownSync(LiveChange)
+const decodeError = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Union([
+      Schema.Struct({
+        message: Schema.String,
+        unauthenticated: Schema.Struct({ reason: Schema.optional(Schema.String) }),
+      }),
+      Schema.Struct({ message: Schema.String, refused: Schema.Literal(true) }),
+      Schema.Struct({ message: Schema.String, incident: Schema.optional(Schema.String) }),
+    ]),
+  ),
+  // Otherwise a malformed refusal also matches the message-only failure.
+  { onExcessProperty: 'error' },
+)
 
 /**
  * One SSE frame: its event (default `message`) and its data lines. Comment
@@ -42,7 +56,7 @@ interface Frame {
 const parseFrame = (text: string): Frame => {
   let event = 'message'
   const data: string[] = []
-  for (const line of text.split(/\r\n|\n/)) {
+  for (const line of text.split(/\r\n?|\n/)) {
     if (line.startsWith(':') || line === '') continue
     const colon = line.indexOf(':')
     if (colon < 0) continue
@@ -67,7 +81,8 @@ async function* frames(body: ReadableStream<Uint8Array>): AsyncGenerator<Frame> 
       if (next.done) break
       buffer += decoder.decode(next.value, { stream: true })
       for (;;) {
-        const found = /(?:\r\n|\n){2}/.exec(buffer)
+        // Never backtrack into counting a single CRLF as a blank line.
+        const found = /(?:\r\n|\r(?!\n)|\n){2}/.exec(buffer)
         if (found === null) break
         yield parseFrame(buffer.slice(0, found.index))
         buffer = buffer.slice(found.index + found[0].length)
@@ -81,7 +96,7 @@ async function* frames(body: ReadableStream<Uint8Array>): AsyncGenerator<Frame> 
   }
 }
 
-/** The incident an error frame or a failed open names, as the error's own field. */
+/** The incident a failed HTTP open names. */
 const incidentOf = (said: unknown): { readonly incident?: string } =>
   Predicate.isObject(said) && typeof said.incident === 'string' ? { incident: said.incident } : {}
 
@@ -93,22 +108,13 @@ async function* changes(
     if (frame.data.length === 0) continue
     const text = frame.data.join('\n')
     if (frame.event === 'error') {
-      const said: unknown = JSON.parse(text)
-      const message =
-        Predicate.isObject(said) && typeof said.message === 'string' ? said.message : text
-      // A stream ended because who it serves could no longer be told says so.
-      if (Predicate.isObject(said) && Predicate.isObject(said.unauthenticated)) {
-        const reason = said.unauthenticated.reason
-        throw new RemoteUnauthenticated({
-          message,
-          ...(typeof reason === 'string' ? { reason } : {}),
-        })
-      }
-      // Refused for what it asks: opening it again is refused again.
-      if (Predicate.isObject(said) && said.refused === true) {
-        throw new RemoteLiveRefused({ message })
-      }
-      throw new RemoteLiveError({ message, ...incidentOf(said) })
+      const decoded = decodeError(text)
+      if (Option.isNone(decoded)) throw new RemoteLiveError({ message: 'Invalid live error frame' })
+      const said = decoded.value
+      if ('unauthenticated' in said)
+        throw new RemoteUnauthenticated({ message: said.message, ...said.unauthenticated })
+      if ('refused' in said) throw new RemoteLiveRefused({ message: said.message })
+      throw new RemoteLiveError(said)
     }
     yield decodeChange(JSON.parse(text))
   }

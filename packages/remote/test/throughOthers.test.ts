@@ -11,7 +11,7 @@ import { Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import { Collation, Entity, Expr, Order, ReadFilter, Relation } from 'foldkit-entity'
 import { Surface } from 'foldkit-surface'
-import * as Rows from 'metakit/aggregates'
+import * as Rows from '@doeixd/metakit/aggregates'
 import { describe, expect, it } from 'vitest'
 import { Maintained } from '../src/maintained/index.js'
 import {
@@ -264,14 +264,15 @@ describe('A pending follow', () => {
     expect(shown(answered)).toEqual(['p3', 'p2', 'p1', 'p4'])
   })
 
-  it('leaves to the server a held post whose author the store lacks', () => {
+  it('leaves to the server a held post whose author the store lacks, and one whose exists is incomplete', () => {
     const store = Data.storeOf(following(loaded(), 'bo'))
-    // p1 is the viewer's own: the exists beside it over rows the store may lack
-    // is not judged, but it cannot refuse (it compares stored ids with the
-    // input's, which holds no NUL), so the or is settled by p1's own side.
+    // Residualize review R-H7 / judge review J-H8 (218412a8a, ecae4914a): without a
+    // whole list of follows, the exists over User:me's incomplete related rows may
+    // refuse, so `or` does not fold past it and p1 is skipped beside p5; p2, p3 and
+    // p4 still match because a held follow witnesses their exists true.
     expect(matching(store, Home, { accountId: 'me' })).toEqual({
-      matched: ['Post:p3', 'Post:p2', 'Post:p1', 'Post:p4'],
-      skipped: ['Post:p5'],
+      matched: ['Post:p3', 'Post:p2', 'Post:p4'],
+      skipped: ['Post:p1', 'Post:p5'],
     })
   })
 

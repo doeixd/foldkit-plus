@@ -66,10 +66,38 @@ describe('liveFetch', () => {
     expect([...changes]).toEqual([JSON.parse(patched), JSON.parse(deleted), JSON.parse(split)])
   })
 
+  it('ends lines and frames on a lone CR and keeps a split CRLF together', async () => {
+    const changes = await collect(
+      serve([
+        `: keep-alive\rdata: ${patched}\r\r`,
+        'data: {"_tag":\r',
+        '\ndata: "EntityDeleted","cursor":2,"entity":"Item","id":"a"}\r\n\r\n',
+      ]),
+    )
+    expect([...changes]).toEqual([JSON.parse(patched), JSON.parse(deleted)])
+  })
+
   it('fails on an error frame with its message', async () => {
     const error = await failed(serve(['event: error\ndata: {"message":"gone"}\n\n']))
     expect(error._tag).toBe('RemoteLiveError')
     expect(error.message).toBe('gone')
+  })
+
+  it('recognizes a refusal with CR line endings', async () => {
+    const error = await failed(
+      serve(['event: error\rdata: {"message":"Too many","refused":true}\r\r']),
+    )
+    expect(error).toMatchObject({ _tag: 'RemoteLiveRefused', message: 'Too many' })
+  })
+
+  it.each([
+    { message: 'Expired', unauthenticated: { reason: 42 } },
+    { message: 42, refused: true },
+    { message: 'Broken', incident: 42 },
+    { message: 'Ambiguous', refused: true, unauthenticated: {} },
+  ])('rejects a malformed error frame %j', async frame => {
+    const error = await failed(serve([`event: error\ndata: ${JSON.stringify(frame)}\n\n`]))
+    expect(error).toMatchObject({ _tag: 'RemoteLiveError', message: 'Invalid live error frame' })
   })
 
   it.each([
@@ -90,6 +118,13 @@ describe('liveFetch', () => {
 
   it('fails when a data frame is not a change', async () => {
     const error = await failed(serve(['data: {"nope":1}\n\n']))
+    expect(error._tag).toBe('RemoteLiveError')
+  })
+
+  it('keeps separate data lines from joining two digits into a cursor', async () => {
+    const error = await failed(
+      serve(['data: {"_tag":"EntityDeleted","cursor":1\rdata: 2,"entity":"Item","id":"a"}\r\r']),
+    )
     expect(error._tag).toBe('RemoteLiveError')
   })
 

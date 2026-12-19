@@ -149,7 +149,8 @@ const hex = (bytes: ArrayBuffer): string =>
 /**
  * The key a request's answer is kept under: the SHA-256 of `text` (the
  * request as stable JSON), under the request's own origin, since the Workers
- * Cache API keys by URL.
+ * Cache API keys by URL. The digest is `crypto.subtle`, not Effect's `crypto/Digest`,
+ * which is unstable and needs a service every caller is given.
  */
 export const cacheKey = (url: string, kind: string, text: string): Effect.Effect<string> =>
   Effect.promise(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).pipe(

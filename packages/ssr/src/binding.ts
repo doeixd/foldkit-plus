@@ -8,8 +8,8 @@
  */
 import { Option } from 'effect'
 import type { Attribute, HtmlBuilder } from 'foldkit/html'
-import { Expr, Path } from 'metakit'
-import { minimizePaths } from 'metakit/graph/match'
+import { Expr, Path } from '@doeixd/metakit'
+import { minimizePaths } from '@doeixd/metakit/graph/match'
 
 /** Attribute written on every anchored element by the server. */
 export const ANCHOR_ATTRIBUTE = 'data-fk-anchor' as const
@@ -115,93 +115,98 @@ const evaluateBinding = <Model>(
   }
 }
 
-export const Binding = {
-  /** Text content of an anchored element, written as `textContent` (never HTML). */
-  text: <Model>(expr: Expr.Expr<Model, string | number | boolean | null>): TextBinding<Model> => ({
-    _tag: 'Text',
-    expr,
-  }),
+/** `Binding.text`: text content of an anchored element, written as `textContent` (never HTML). */
+export const textBinding = <Model>(
+  expr: Expr.Expr<Model, string | number | boolean | null>,
+): TextBinding<Model> => ({
+  _tag: 'Text',
+  expr,
+})
 
-  /** Attribute `name` of an anchored element (`null` removes the attribute). */
-  attribute: <Model>(
-    name: string,
-    expr: Expr.Expr<Model, string | number | boolean | null>,
-  ): AttributeBinding<Model> => ({
-    _tag: 'Attribute',
-    name,
-    expr,
-  }),
+/** `Binding.attribute`: attribute `name` of an anchored element (`null` removes the attribute). */
+export const attributeBinding = <Model>(
+  name: string,
+  expr: Expr.Expr<Model, string | number | boolean | null>,
+): AttributeBinding<Model> => ({
+  _tag: 'Attribute',
+  name,
+  expr,
+})
 
-  /** Visibility of an anchored element (`hidden` toggled when `false`). */
-  shown: <Model>(expr: Expr.Expr<Model, boolean | null>): ShownBinding<Model> => ({
-    _tag: 'Shown',
-    expr,
-  }),
+/** `Binding.shown`: visibility of an anchored element (`hidden` toggled when `false`). */
+export const shownBinding = <Model>(
+  expr: Expr.Expr<Model, boolean | null>,
+): ShownBinding<Model> => ({
+  _tag: 'Shown',
+  expr,
+})
 
-  /** Child element ordering of an anchored container, keyed by `key` on `listPath`'s elements. */
-  order: <Model, E, K extends keyof E & string>(
-    listPath: Path.Path<Model, ReadonlyArray<E>>,
-    key: K,
-  ): OrderBinding<Model, K> => ({
-    _tag: 'Order',
-    listPath: listPath as Path.Path<Model, ReadonlyArray<unknown>>,
-    key,
-  }),
+/** `Binding.order`: child element ordering of an anchored container, keyed by `key` on `listPath`'s elements. */
+export const orderBinding = <Model, E, K extends keyof E & string>(
+  listPath: Path.Path<Model, ReadonlyArray<E>>,
+  key: K,
+): OrderBinding<Model, K> => ({
+  _tag: 'Order',
+  listPath: listPath as Path.Path<Model, ReadonlyArray<unknown>>,
+  key,
+})
 
-  /**
-   * Declare a Surface's typed anchor bindings. Any key passed to `attr` or
-   * `anchor` that is not in `spec` fails to compile and throws at runtime.
-   */
-  define: <
-    Model,
-    const Spec extends Readonly<Record<string, AnyBinding<Model>>> = Readonly<
-      Record<string, AnyBinding<Model>>
-    >,
-  >(
-    spec: Spec & Readonly<Record<string, AnyBinding<Model>>>,
-  ): Bindings<Model, keyof Spec & string> => {
-    type Keys = keyof Spec & string
-    const keys = Object.keys(spec) as Array<Keys>
-    const keySet = new Set<string>(keys)
+/**
+ * `Binding.define`: declare a Surface's typed anchor bindings. Any key passed to
+ * `attr` or `anchor` that is not in `spec` fails to compile and throws at runtime.
+ */
+export const defineBindings = <
+  Model,
+  const Spec extends Readonly<Record<string, AnyBinding<Model>>> = Readonly<
+    Record<string, AnyBinding<Model>>
+  >,
+>(
+  spec: Spec & Readonly<Record<string, AnyBinding<Model>>>,
+): Bindings<Model, keyof Spec & string> => {
+  type Keys = keyof Spec & string
+  const keys = Object.keys(spec) as Array<Keys>
+  const keySet = new Set<string>(keys)
 
-    let unbounded = false
-    const allReads: Array<ReadonlyArray<string>> = []
-    for (const key of keys) {
-      const r = readsOfBinding(spec[key]!)
-      if (Option.isNone(r)) {
-        unbounded = true
-      } else {
-        for (const p of r.value) allReads.push(p)
+  let unbounded = false
+  const allReads: Array<ReadonlyArray<string>> = []
+  for (const key of keys) {
+    const r = readsOfBinding(spec[key]!)
+    if (Option.isNone(r)) {
+      unbounded = true
+    } else {
+      for (const p of r.value) allReads.push(p)
+    }
+  }
+
+  const assertDeclared = (key: Keys): void => {
+    if (!keySet.has(key)) {
+      throw new Error(
+        `[foldkit-ssr] Binding: anchor key "${key}" is not declared in this Surface's bindings`,
+      )
+    }
+  }
+
+  return {
+    entries: spec as Readonly<Record<Keys, AnyBinding<Model>>>,
+    keys,
+    reads: unbounded ? Option.none() : Option.some(minimizePaths(allReads)),
+    attr: (h, key) => {
+      assertDeclared(key)
+      return h.DataAttribute('fk-anchor', key)
+    },
+    anchor: key => {
+      assertDeclared(key)
+      return [ANCHOR_ATTRIBUTE, key] as const
+    },
+    evaluate: (model, options) => {
+      const out: Record<string, BindingValue> = Object.create(null)
+      for (const key of keys) {
+        out[key] = evaluateBinding(spec[key]!, model, options)
       }
-    }
-
-    const assertDeclared = (key: Keys): void => {
-      if (!keySet.has(key)) {
-        throw new Error(
-          `[foldkit-ssr] Binding: anchor key "${key}" is not declared in this Surface's bindings`,
-        )
-      }
-    }
-
-    return {
-      entries: spec as Readonly<Record<Keys, AnyBinding<Model>>>,
-      keys,
-      reads: unbounded ? Option.none() : Option.some(minimizePaths(allReads)),
-      attr: (h, key) => {
-        assertDeclared(key)
-        return h.DataAttribute('fk-anchor', key)
-      },
-      anchor: key => {
-        assertDeclared(key)
-        return [ANCHOR_ATTRIBUTE, key] as const
-      },
-      evaluate: (model, options) => {
-        const out: Record<string, BindingValue> = Object.create(null)
-        for (const key of keys) {
-          out[key] = evaluateBinding(spec[key]!, model, options)
-        }
-        return out as Readonly<Record<Keys, BindingValue>>
-      },
-    }
-  },
+      return out as Readonly<Record<Keys, BindingValue>>
+    },
+  }
 }
+
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Binding from './bindingMembers.js'

@@ -2,7 +2,7 @@
  * Saved reads' ages and eviction order (#404), broken in turn:
  * `pnpm mutate packages/remote/test/persistenceAge.mutations.ts`.
  */
-const file = '../src/persistence.ts'
+const file = '../src/persistenceCore.ts'
 const persist = '../src/persist.ts'
 const tests = [
   'packages/remote/test/persistenceAge.test.ts',
@@ -84,8 +84,8 @@ export default [
     edits: [
       {
         file,
-        find: 'RemotePersistence.snapshotOf(remote, { connections, maxAge })',
-        replace: 'RemotePersistence.snapshotOf(remote, { connections })',
+        find: 'snapshotOf(remote, { connections, maxAge })',
+        replace: 'snapshotOf(remote, { connections })',
       },
     ],
     tests,

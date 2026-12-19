@@ -1508,16 +1508,69 @@ const heardAs = (
   if (heard === undefined || generation === undefined || askedBeforeForget(model, generation)) {
     return outbox
   }
-  const same = Option.exists(outbox.principal, held =>
-    Match.valueTags(held, {
-      Visitor: () => heard._tag === 'Visitor',
-      Signed: ({ key }) => heard._tag === 'Signed' && heard.key === key,
-    }),
-  )
+  const same = Option.exists(outbox.principal, held => samePrincipal(held, heard))
   const owner = ownerAfter(outbox.owner, heard)
   return same && owner === outbox.owner
     ? outbox
     : { ...outbox, principal: Option.some(heard), owner }
+}
+
+const samePrincipal = (held: MadeAs, heard: MadeAs): boolean =>
+  Match.valueTags(held, {
+    Visitor: () => heard._tag === 'Visitor',
+    Signed: ({ key }) => heard._tag === 'Signed' && heard.key === key,
+  })
+
+/**
+ * Whether an answer asked under the current floor names someone other than
+ * whom the page last heard: the cookie changed hands outside this page (#763).
+ * The first principal heard is no change: none was held, and nothing read
+ * before it was read for anyone else the page knows of.
+ */
+const changedHands = (
+  model: RemoteModel,
+  heard: MadeAs | undefined,
+  generation: number | undefined,
+): boolean =>
+  heard !== undefined &&
+  generation !== undefined &&
+  !askedBeforeForget(model, generation) &&
+  Option.exists(model.outbox.principal, held => !samePrincipal(held, heard))
+
+/**
+ * An answer that named someone else (`changedHands`), reduced after
+ * everything read for the one before is forgotten as `forget` forgets it, its
+ * reads and streams in flight restarted. The answer is asked under the new
+ * floor: it was answered for whom it names, and so lands. The outbox is the
+ * page's own writes, not something read, and stays: the writes made for the
+ * one before are held as on any change of cookie (`OutboxHeld`), and each is
+ * in the ledger again (a waiting one shown), as the outbox's own read adopts
+ * it after `forget`.
+ */
+const heardAnother = (
+  capabilities: Capabilities,
+  model: RemoteModel,
+  message: Extract<
+    RemoteMessage,
+    { readonly _tag: 'ReadReceived' | 'ConnectionMerged' | 'MutationSucceeded' }
+  >,
+): RemoteModel => {
+  const forgotten = model.outbox.queue.reduce<RemoteModel>(
+    (current, queued) => {
+      if (queued._tag !== 'Readable') return current
+      const started = model.mutations.writes.get(queued.write.operation)
+      return started === undefined
+        ? current
+        : adopted(capabilities, current, undefined, {
+            _tag: 'Readable',
+            write: queued.write,
+            input: started.input,
+          })
+    },
+    // Whom the page heard goes with the rest: the answer says whom.
+    { ...forgetRemote(model), outbox: { ...model.outbox, principal: Option.none() } },
+  )
+  return reduceRemote(capabilities, forgotten, { ...message, generation: forgotten.refresh.floor })
 }
 
 /** A durable write queued to wait its turn: new, or a failed one retried, its revision moved on. */
@@ -1946,6 +1999,11 @@ const reduceRemote = (
       return model
     case 'ReadReceived': {
       if (askedBeforeForget(model, message.generation)) return model
+      const heard =
+        message.result.principal === undefined ? undefined : madeAsOf(message.result.principal)
+      if (changedHands(model, heard, message.generation)) {
+        return heardAnother(capabilities, model, message)
+      }
       const read = readAfterIn(capabilities).read(
         model.entities,
         message.requests,
@@ -1956,12 +2014,7 @@ const reduceRemote = (
       const { held } = read
       return {
         ...model,
-        outbox: heardAs(
-          model,
-          model.outbox,
-          message.result.principal === undefined ? undefined : madeAsOf(message.result.principal),
-          message.generation,
-        ),
+        outbox: heardAs(model, model.outbox, heard, message.generation),
         entities: read.store,
         kept: capabilities.keeps(model, message.result.entities, held, message.now),
         echoes: answeredSince(
@@ -2200,6 +2253,9 @@ const reduceRemote = (
         ),
       }
     case 'MutationSucceeded': {
+      if (changedHands(model, message.principal, message.generation)) {
+        return heardAnother(capabilities, model, message)
+      }
       // Settling is release-the-layer-and-overlays, so overlapping optimistic
       // layers rebase instead of needing inverse patches.
       const layers = layersIn(capabilities)
@@ -2252,6 +2308,7 @@ const reduceRemote = (
             message.now,
             earlier,
             applied,
+            Option.getOrUndefined(capabilities.replay),
           )
       const repeated = model.mutations.applied.has(message.requestId)
       const written =
@@ -2424,6 +2481,9 @@ const reduceRemote = (
       return clearGap(model, message.stream)
     case 'ConnectionMerged': {
       if (askedBeforeForget(model, message.generation)) return model
+      if (changedHands(model, message.principal, message.generation)) {
+        return heardAnother(capabilities, model, message)
+      }
       const current = model.connections[message.connection] ?? emptyConnection
       const loading = withoutQueryLoading(model.loading, message.connection)
       // The page answering an invalidation is the server's list as it now is, so it

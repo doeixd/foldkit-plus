@@ -1,9 +1,11 @@
 import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Bool, Eq, Expr, Num, Ord, Path, Verdict, opProperties } from 'metakit'
-import * as Conformance from 'metakit/conformance'
+import { Bool, Eq, Expr, Num, Ord, Path, Verdict, opProperties } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { coreOps } from '@doeixd/metakit/build'
+import * as Conformance from '@doeixd/metakit/conformance'
 
-const resolve = (id: keyof typeof Conformance.coreOps) => Conformance.coreOps[id]
+const resolve = (id: keyof typeof coreOps) => coreOps[id]
 const binary = { arity: 2, resolve }
 
 describe('opProperties', () => {
@@ -14,7 +16,7 @@ describe('opProperties', () => {
   })
 
   it('checks each operation that declares something, and every operation has a row', () => {
-    expect(reports.map(report => report.op)).toEqual(Object.keys(Conformance.coreOps))
+    expect(reports.map(report => report.op)).toEqual(Object.keys(coreOps))
     const declaring = Object.entries(opProperties)
       .filter(([, row]) => Object.keys(row).length > 0)
       .map(([id]) => id)
@@ -53,7 +55,10 @@ describe('opProperties', () => {
     ],
     ['idempotent num.add', Num.addOp, { idempotent: true }],
     ['involution of num.mul', Num.mulOp, { involution: true }],
-    ['reflexive true of eq.isNot', Eq.isNotOp, { reflexive: { value: true } }],
+    ['reflexive false of eq.is', Eq.isOp, { reflexive: { value: false } }],
+    // A comparison answers false below true: a larger left side never turns `a > b` false.
+    ['monotone down in the left side of ord.gt', Ord.gtOp, { monotone: ['down', 'up'] }],
+    ['monotone up in the right side of ord.gte', Ord.gteOp, { monotone: ['up', 'up'] }],
   ] as const)('a false declaration is caught: %s', (_, op, properties) => {
     const report = Conformance.checkProperties(op, properties, {
       ...binary,

@@ -68,7 +68,7 @@ export default [
   edit(
     'a read entry sends its answers with no generation',
     '../src/domain.ts',
-    '...(after.length === 0 ? {} : { after }),\n          generation,',
+    '...(after.length === 0 ? {} : { after }),\n        generation,',
     '...(after.length === 0 ? {} : { after }),',
   ),
   edit(
@@ -194,8 +194,8 @@ export default [
   edit(
     "a read's answer is not heard",
     model,
-    'message.result.principal === undefined ? undefined : madeAsOf(message.result.principal),',
-    'undefined,',
+    'heardAs(model, model.outbox, heard, message.generation),',
+    'heardAs(model, model.outbox, undefined, message.generation),',
   ),
   edit(
     "a write's answer is not heard",

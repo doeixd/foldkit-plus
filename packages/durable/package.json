@@ -54,17 +54,17 @@
     "effect": "^4.1.0"
   },
   "dependencies": {
-    "@effect/sql-sqlite-node": "4.1.4",
+    "@effect/sql-sqlite-node": "4.2.0",
     "@noble/hashes": "^2.4.0"
   },
   "devDependencies": {
-    "@effect/sql-d1": "^4.1.4",
-    "@effect/sql-sqlite-wasm": "4.1.4",
-    "effect": "4.1.4",
+    "@doeixd/metakit": "workspace:*",
+    "@effect/sql-d1": "^4.2.0",
+    "@effect/sql-sqlite-wasm": "4.2.0",
+    "effect": "4.2.0",
     "esbuild": "0.28.2",
-    "metakit": "workspace:*",
     "miniflare": "4.20260730.0",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }

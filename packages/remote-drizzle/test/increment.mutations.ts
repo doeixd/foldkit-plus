@@ -5,7 +5,7 @@
  */
 const drizzle = '../src/index.ts'
 const server = '../../remote-server/src/index.ts'
-const guard = '../../guard/src/server.ts'
+const guard = '../../guard/src/serverMembers.ts'
 const entity = '../../entity/src/write.ts'
 const tests = [
   'packages/remote-drizzle/test/increment.test.ts',
@@ -72,8 +72,8 @@ export default [
   edit(
     'keys does not narrow increments',
     entity,
-    '      if (!asked(key)) continue\n      const schema',
-    '      const schema',
+    '    if (!asked(key)) continue\n    const schema',
+    '    const schema',
   ),
   edit(
     'Write.writes leaves increments out',
@@ -84,7 +84,7 @@ export default [
   edit(
     'the incremented member needs no Update rule',
     guard,
-    '            ...Object.keys(context.increments),\n',
+    '          ...Object.keys(context.increments),\n',
     '',
   ),
   edit(

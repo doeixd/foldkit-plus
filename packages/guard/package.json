@@ -26,38 +26,43 @@
   "exports": {
     ".": {
       "foldkit-plus:source": "./src/index.ts",
-      "types": "./dist/index.d.mts",
-      "import": "./dist/index.mjs"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./policy": {
+      "foldkit-plus:source": "./src/policy.ts",
+      "types": "./dist/policy.d.ts",
+      "import": "./dist/policy.js"
     },
     "./server": {
       "foldkit-plus:source": "./src/server.ts",
-      "types": "./dist/server.d.mts",
-      "import": "./dist/server.mjs"
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
     },
     "./drizzle": {
       "foldkit-plus:source": "./src/drizzle.ts",
-      "types": "./dist/drizzle.d.mts",
-      "import": "./dist/drizzle.mjs"
+      "types": "./dist/drizzle.d.ts",
+      "import": "./dist/drizzle.js"
     },
     "./agent": {
       "foldkit-plus:source": "./src/agent.ts",
-      "types": "./dist/agent.d.mts",
-      "import": "./dist/agent.mjs"
+      "types": "./dist/agent.d.ts",
+      "import": "./dist/agent.js"
     },
     "./sync": {
       "foldkit-plus:source": "./src/sync.ts",
-      "types": "./dist/sync.d.mts",
-      "import": "./dist/sync.mjs"
+      "types": "./dist/sync.d.ts",
+      "import": "./dist/sync.js"
     },
     "./media": {
       "foldkit-plus:source": "./src/media.ts",
-      "types": "./dist/media.d.mts",
-      "import": "./dist/media.mjs"
+      "types": "./dist/media.d.ts",
+      "import": "./dist/media.js"
     },
     "./check": {
       "foldkit-plus:source": "./src/check.ts",
-      "types": "./dist/check.d.mts",
-      "import": "./dist/check.mjs"
+      "types": "./dist/check.d.ts",
+      "import": "./dist/check.js"
     }
   },
   "files": [
@@ -70,9 +75,9 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@doeixd/metakit": "workspace:*",
     "foldkit-entity": "workspace:*",
-    "foldkit-metadata": "workspace:*",
-    "metakit": "workspace:*"
+    "foldkit-metadata": "workspace:*"
   },
   "peerDependencies": {
     "drizzle-orm": "1.0.0-rc.5",
@@ -106,7 +111,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "0.5.11",
     "drizzle-orm": "1.0.0-rc.5",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-agent": "workspace:*",
     "foldkit-media": "workspace:*",
@@ -115,7 +120,7 @@
     "foldkit-remote-server": "workspace:*",
     "foldkit-surface": "workspace:*",
     "foldkit-sync": "workspace:*",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }

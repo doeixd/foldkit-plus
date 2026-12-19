@@ -1,8 +1,8 @@
 import { Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
-import { Eq, Expr, Num, Transition } from 'metakit'
-import { Money } from 'metakit/domain'
-import * as Machine from 'metakit/machine'
+import { Eq, Expr, Num, Transition } from '@doeixd/metakit'
+import { Money } from '@doeixd/metakit/domain'
+import * as Machine from '@doeixd/metakit/machine'
 
 /**
  * An account whose rules are a metakit Machine, and an application whose
@@ -67,11 +67,11 @@ export interface Caller {
 export const update = (model: Model, message: Message): Model => {
   const [account] = Message.match(message, {
     Withdraw: ({ amount }) =>
-      AccountMachine.update(model.account, { _tag: 'Withdraw', input: { amount } }),
+      Machine.update(AccountMachine, model.account, { _tag: 'Withdraw', input: { amount } }),
     Paid: ({ amount }) =>
-      AccountMachine.update(model.account, { _tag: 'Withdraw', input: { amount } }),
-    Freeze: () => AccountMachine.update(model.account, { _tag: 'Freeze', input: {} }),
-    Audit: () => AccountMachine.update(model.account, { _tag: 'Audit', input: {} }),
+      Machine.update(AccountMachine, model.account, { _tag: 'Withdraw', input: { amount } }),
+    Freeze: () => Machine.update(AccountMachine, model.account, { _tag: 'Freeze', input: {} }),
+    Audit: () => Machine.update(AccountMachine, model.account, { _tag: 'Audit', input: {} }),
   })
   return account === model.account ? model : { account }
 }

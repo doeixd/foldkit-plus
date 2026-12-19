@@ -8,6 +8,7 @@
  */
 import { Option, Pipeable, type Result, Schema } from 'effect'
 import { Metadata } from 'foldkit-metadata'
+import * as BlockMembers from './blockMembers.js'
 import type { Content } from './content.js'
 import { put } from './record.js'
 import type { Region } from './region.js'
@@ -126,7 +127,7 @@ const make = <
     },
   })
 
-const define = <
+export const define = <
   const Name extends string,
   Props extends Schema.Top,
   const Regions extends Readonly<Record<string, Region>> = {},
@@ -209,7 +210,7 @@ const checkName = (
 }
 
 /** What is wrong with a node's stored appearance, against the Block's axes. */
-const checkAppearance = (
+export const checkAppearance = (
   block: AnyBlock,
   appearance: unknown,
 ): ReadonlyArray<AppearanceFinding> => {
@@ -259,7 +260,7 @@ const checkAppearance = (
  * that axis's list, and for a responsive axis each breakpoint's name that is.
  * Anything else is left out, not drawn.
  */
-const offeredAppearance = (
+export const offeredAppearance = (
   block: AnyBlock,
   appearance: unknown,
 ): Readonly<Record<string, AppearanceChoice>> => {
@@ -291,16 +292,13 @@ const offeredAppearance = (
 // error, so a prop left behind by an old version is found, not silently kept.
 const strict = { onExcessProperty: 'error' } as const
 
-export const Block = {
-  define,
-
-  /**
-   * Pipe step: what the Block is called and what it is for, each given word in
-   * place of what it had, as
-   * `Hero.pipe(Block.words({ label: 'Hero', description: 'The big opening of a page', group: 'Layout' }))`.
-   * An application words a Block another package defined the same way.
-   */
-  words:
+/**
+ * Pipe step: what the Block is called and what it is for, each given word in
+ * place of what it had, as
+ * `Hero.pipe(Block.words({ label: 'Hero', description: 'The big opening of a page', group: 'Layout' }))`.
+ * An application words a Block another package defined the same way.
+ */
+export const blockWords =
     (given: { readonly label?: string; readonly description?: string; readonly group?: string }) =>
     <B extends AnyBlock>(block: B): B =>
       make({
@@ -314,51 +312,42 @@ export const Block = {
           group: given.group === undefined ? block.words.group : Option.some(given.group),
         }),
       }) as B,
-
   /** Pipe step: attaches an interpreter's metadata, beside what the Block already has. */
-  annotate:
+  blockAnnotate =
     (metadata: Metadata) =>
     <B extends AnyBlock>(block: B): B =>
       make({ ...block, metadata: Metadata.combine([block.metadata, metadata]) }) as B,
-
   /**
    * Pipe step: the appearance choices a node of this Block may store, in place
    * of any it had. A look from `foldkit-composition/appearance` attaches them.
    */
-  withAppearance:
+  blockWithAppearance =
     (axes: AppearanceAxes) =>
     <B extends AnyBlock>(block: B): B =>
       make({ ...block, appearance: Object.freeze({ ...axes }) }) as B,
-
-  /** What is wrong with a node's stored appearance: an axis it lacks, a value off the list. */
-  checkAppearance,
-  /** The stored choices the Block offers, as a view receives them; the rest left out. */
-  offeredAppearance,
-
   /** Decodes stored props against the Block's schema. An excess key fails. */
-  decode: <B extends AnyBlock>(
+  blockDecode = <B extends AnyBlock>(
     block: B,
     props: unknown,
   ): Result.Result<PropsOf<B>, Schema.SchemaError> =>
     Schema.decodeUnknownResult(block.Props as Schema.Codec<PropsOf<B>, unknown>, strict)(props),
-
   /** Encodes props for storage. */
-  encode: <B extends AnyBlock>(
+  blockEncode = <B extends AnyBlock>(
     block: B,
     props: PropsOf<B>,
   ): Result.Result<unknown, Schema.SchemaError> =>
     Schema.encodeUnknownResult(block.Props as Schema.Codec<PropsOf<B>, unknown>)(props),
-
   /**
    * How one prop is stored: its field's encoded side, for a tool that edits
    * the Document. A prop drawn as an `Option` (`Schema.OptionFromNullOr`) is
    * stored as `null`, which only this side says. None for a key the Block's
    * props do not declare.
    */
-  stored: (block: AnyBlock, key: string): Option.Option<Schema.Top> => {
+  blockStored = (block: AnyBlock, key: string): Option.Option<Schema.Top> => {
     const fields = fieldsOf(block.Props)
     return Object.hasOwn(fields, key)
       ? Option.fromUndefinedOr(fields[key]).pipe(Option.map(Schema.toEncoded))
       : Option.none()
-  },
-}
+  }
+
+export { BlockMembers as Block }

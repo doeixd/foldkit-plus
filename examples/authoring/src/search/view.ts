@@ -12,18 +12,16 @@ import { FocusRecovery, ListNavigation } from 'foldkit-primitives/interaction'
 import { Message, Nav, navArgs, resultId, resultsOf, type Model } from './app.js'
 import { CompactSearchStyle, SearchSlots, SearchStyle, itemsOf } from './slots.js'
 
-const { Keys } = Behaviors
-
 const Search = SlotView.over(SearchSlots)<Model, Message>()
 
 /** Escape clears what was typed; with nothing typed it is the page's. */
-const escapeClears = Keys.route<Model, Message>('EscapeClears', {
-  on: [Keys.chord('Escape')],
+const escapeClears = Behaviors.Keys.route<Model, Message>('EscapeClears', {
+  on: [Behaviors.Keys.chord('Escape')],
   handle: ({ input }) => (input.query === '' ? Option.none() : Option.some(Message.Cleared())),
 })
 
-const enterPicks = Keys.route<Model, Message>('EnterPicks', {
-  on: [Keys.chord('Enter')],
+const enterPicks = Behaviors.Keys.route<Model, Message>('EnterPicks', {
+  on: [Behaviors.Keys.chord('Enter')],
   handle: ({ input }) => {
     const id = input.results.current
     return id !== null && itemsOf(input).indexOf(id) !== -1
@@ -42,7 +40,7 @@ const arrows = ListNavigation.keys(
   typeahead: false,
 })
 
-export const SearchKeys = Keys.behavior(Search)({
+export const SearchKeys = Behaviors.Keys.behavior(Search)({
   slot: 'input',
   name: 'SearchKeys',
   routes: [escapeClears, enterPicks, arrows],

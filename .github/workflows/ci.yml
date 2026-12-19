@@ -88,6 +88,8 @@ jobs:
 
       - run: pnpm paths:check
 
+      - run: pnpm inventory:check
+
       - run: pnpm icons:check
 
       # Every branch on a `_tag` goes through a type the checker holds (AGENTS.md).
@@ -95,6 +97,12 @@ jobs:
 
       # No physical left/right in a style without a `// physical:` reason.
       - run: pnpm rtl:check
+
+      # No exported object literal of functions: a namespace is a module (rule 29).
+      - run: pnpm namespaces:check
+
+      # No issue, decision row, ledger or plan label in a MetaKit source comment.
+      - run: pnpm comments:check
 
       # No `ModelRef`/`WritableProjection` write outside the packages that own
       # those seams without a `// write: infrastructure — <why>` reason.

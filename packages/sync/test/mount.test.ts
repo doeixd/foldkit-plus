@@ -5,7 +5,7 @@ import { defineMessageUnion } from 'foldkit/message'
 import * as Command from 'foldkit/command'
 import type * as Update from 'foldkit/update'
 import { Closure, MessageSet, Projection, Surface } from 'foldkit-surface'
-import { Arr, Num, Transition } from 'metakit'
+import { Arr, Num, Transition } from '@doeixd/metakit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   documentId,
@@ -261,7 +261,7 @@ describe('Sync.mount', () => {
       expect(Effect.runSync(replica.snapshot).shared.todos).toEqual(replacement)
       expect(pending(replica)).toHaveLength(1)
       expect(reads).not.toHaveBeenCalled()
-      expect(sync.footprints?.CreatedTodo?.writes).toEqual([['model', 'todos']])
+      expect(sync.footprints?.CreatedTodo?.writes.must).toEqual([['state', 'model', 'todos']])
     } finally {
       reads.mockRestore()
     }

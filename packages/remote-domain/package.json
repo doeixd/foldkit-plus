@@ -76,10 +76,10 @@
   },
   "devDependencies": {
     "@alchemy.run/domain": "2.0.0-beta.86",
-    "@cloudflare/workers-types": "5.20261112.1",
+    "@cloudflare/workers-types": "5.20261203.1",
     "alchemy": "2.0.0-beta.86",
-    "effect": "4.1.4",
-    "tsdown": "^0.23.1",
+    "effect": "4.2.0",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }

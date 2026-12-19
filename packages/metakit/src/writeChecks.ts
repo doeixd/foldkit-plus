@@ -26,11 +26,15 @@ const Entry = Schema.Struct({
   c: Schema.Boolean,
 })
 const SmallInt = Schema.Int.check(Schema.isBetween({ minimum: -50, maximum: 50 }))
+const Pair = Schema.Struct({ x: SmallInt, label: Schema.String })
+// `n` has no bound of its own: each step checks the state it leaves, and a
+// bound would refuse one order of two adds near it, which is the check's question, not the way's.
 const State = Schema.Struct({
-  n: SmallInt,
+  n: Schema.Int,
   tag: Schema.String,
   list: Schema.Array(Entry),
   set: Schema.Array(Schema.String),
+  pair: Pair,
 })
 type State = typeof State.Type
 const None = Schema.Struct({})
@@ -103,10 +107,11 @@ const writesOf = (
       return [...literals, '\0'].map(id =>
         write(state => Transition.insert(state.list, { id, a: true, b: 1, c: true })),
       )
-    case 'remove':
-      return ['p', 'q'].map(id => write(state => Transition.remove(state.list, id)))
     case 'removeWhere':
-      return [write(state => Transition.removeWhere(state.list, each => each.c))]
+      return [
+        write(state => Transition.removeWhere(state.list, each => each.c)),
+        ...['p', 'q'].map(id => write(state => Transition.remove(state.list, id))),
+      ]
     case 'patch':
       return fields.map(sets =>
         write(state => Transition.patch(state.list, 'p', each => setOf(sets, each))),
@@ -129,10 +134,24 @@ const writesOf = (
       return ['p', 'q'].flatMap(id =>
         [0, 1, 2].map(toIndex => write(state => Transition.move(state.list, id, toIndex))),
       )
+    case 'replace':
+      return literals.map(label =>
+        write(state => Transition.replace(state.pair, Pair, { x: state.n, label })),
+      )
+    // Indexes in and past the sets the states hold, of none to two elements.
+    case 'setAt':
+      return literals.flatMap(value =>
+        [0, 1, 2].map(index => write(state => Transition.setAt(state.set, index, value))),
+      )
   }
 }
 
-/** mulberry32: the states are the same on every run. */
+/**
+ * Seeded generator (mulberry32), so the checked states are the same on every run.
+ * Not Effect's `Random.withSeed`: it works only inside an Effect, and Effect does not
+ * promise its sequence across versions, while this pure check must draw the same sample
+ * outside an Effect and after an upgrade.
+ */
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -153,6 +172,8 @@ const states: ReadonlyArray<State> = (() => {
       c: pick([true, false]),
     })),
     set: pick([[], ['x'], ['a', 'y'], ['x', 'y']]),
+    // Drawn after the rest and not at random, so the other fields keep their draws.
+    pair: { x: 0, label: 'z' },
   }))
 })()
 
