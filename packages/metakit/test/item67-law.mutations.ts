@@ -57,7 +57,7 @@ export default [
     edits: [
       {
         file: 'support/holdLawCases.ts',
-        find: '      shapes: [holdShapes.twinSchemas],',
+        find: '      shapes: [table.twinSchemas],',
         replace: '      shapes: [],',
       },
     ],
