@@ -6,7 +6,8 @@
  */
 import { Match } from 'effect'
 import { distinctKeyOrder } from './keptDistinct.js'
-import type { CollectionOp, KeptSource } from './keptMake.js'
+import type { CollectionOpTop } from './keptMake.js'
+import type { KeptSource } from './keptMakePipeline.js'
 import { compareCanonicalKey } from './keptMap.js'
 import type { StructuredKey } from './keySelection.js'
 import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
@@ -60,7 +61,7 @@ export const sourceKeyOrder = (source: KeptSource): KeyOrder => {
 }
 
 /** The order of an operator's output keys, given its input's. */
-export const outputKeyOrder = (op: CollectionOp<any, any>, input: KeyOrder): KeyOrder =>
+export const outputKeyOrder = (op: CollectionOpTop, input: KeyOrder): KeyOrder =>
   Match.valueTags(op, {
     Filter: () => input,
     Map: () => input,

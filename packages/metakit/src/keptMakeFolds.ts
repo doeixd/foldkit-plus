@@ -12,6 +12,7 @@ import * as Node from './node.js'
 import type { CommutativeMonoid } from './ops/arr.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
+import { KeptTypeId, keptRecord, type KeptVariance } from './keptVariance.js'
 import * as Path from './path.js'
 import type { PathAccessor } from './path.js'
 
@@ -37,7 +38,7 @@ export const keptIncomplete = <A = never>(reason: string): KeptOutcome<A> => ({
 })
 
 /** An expression evaluated per row, optionally bound to a `Rows` element binder. */
-export interface RowTerm<Row, Out> {
+export interface RowTerm<in Row, out Out> {
   readonly node: Node.Node
   readonly binder?: Node.Binder | undefined
   readonly _phantom?: (row: Row) => Out
@@ -93,84 +94,84 @@ export const isIntegerNode = (node: Node.Node): boolean =>
   })
 
 /** Kept sum of a numeric expression (optional filter predicate). */
-export interface KeptSumSpec<Row> {
+export interface KeptSumSpec<in Row> {
+  readonly [KeptTypeId]: KeptVariance<Row, number>
   readonly _tag: 'Sum'
   readonly value: RowTerm<Row, number | null>
   readonly where?: RowTerm<Row, boolean | null> | undefined
   readonly integerOnly: boolean
-  readonly _out?: number
 }
 
 /** Kept count of rows (optional filter predicate). */
-export interface KeptCountSpec<Row> {
+export interface KeptCountSpec<in Row> {
+  readonly [KeptTypeId]: KeptVariance<Row, number>
   readonly _tag: 'Count'
   readonly where?: RowTerm<Row, boolean | null> | undefined
-  readonly _out?: number
 }
 
 /** Kept minimum of a numeric expression (`Option.none()` when empty or all null). */
-export interface KeptMinSpec<Row> {
+export interface KeptMinSpec<in Row> {
+  readonly [KeptTypeId]: KeptVariance<Row, Option.Option<number>>
   readonly _tag: 'Min'
   readonly value: RowTerm<Row, number | null>
   readonly where?: RowTerm<Row, boolean | null> | undefined
   /** Give the answer as `Arr.min` evaluates, a number or `null`, not an `Option`: what `Kept.fromExpr` builds. */
   readonly nullable?: true | undefined
-  readonly _out?: Option.Option<number>
 }
 
 /** Kept maximum of a numeric expression (`Option.none()` when empty or all null). */
-export interface KeptMaxSpec<Row> {
+export interface KeptMaxSpec<in Row> {
+  readonly [KeptTypeId]: KeptVariance<Row, Option.Option<number>>
   readonly _tag: 'Max'
   readonly value: RowTerm<Row, number | null>
   readonly where?: RowTerm<Row, boolean | null> | undefined
   /** Give the answer as `Arr.max` evaluates, a number or `null`, not an `Option`: what `Kept.fromExpr` builds. */
   readonly nullable?: true | undefined
-  readonly _out?: Option.Option<number>
 }
 
 /** Kept universal quantifier (`true` when empty; settles past refused rows once any fails). */
-export interface KeptEverySpec<Row> {
+export interface KeptEverySpec<in Row> {
+  readonly [KeptTypeId]: KeptVariance<Row, boolean>
   readonly _tag: 'Every'
   readonly where: RowTerm<Row, boolean | null>
-  readonly _out?: boolean
 }
 
 /** Kept existential quantifier (`false` when empty; settles past refused rows once any holds). */
-export interface KeptAnySpec<Row> {
+export interface KeptAnySpec<in Row> {
+  readonly [KeptTypeId]: KeptVariance<Row, boolean>
   readonly _tag: 'Any'
   readonly where: RowTerm<Row, boolean | null>
-  readonly _out?: boolean
 }
 
 /** Kept custom commutative-monoid `reduce` fold gated by `rewritePolicy`. */
-export interface KeptReduceSpec<Row, V> {
+export interface KeptReduceSpec<in Row, out V> {
+  readonly [KeptTypeId]: KeptVariance<Row, V>
   readonly _tag: 'Reduce'
   readonly op: Node.ForeignOp
   readonly value: RowTerm<Row, V | null>
   readonly where?: RowTerm<Row, boolean | null> | undefined
   readonly implementations: Node.ForeignImplementations
   readonly rewritePolicy?: ForeignRewritePolicy | undefined
-  readonly _out?: V
 }
 
 /** Kept value at the unique matching row (`null` on 0 matches, refuses `'ambiguous'` on >1). */
-export interface KeptTheSpec<Row, V> {
+export interface KeptTheSpec<in Row, out V> {
+  readonly [KeptTypeId]: KeptVariance<Row, V | null>
   readonly _tag: 'The'
   readonly value: RowTerm<Row, V>
   readonly where?: RowTerm<Row, boolean | null> | undefined
-  readonly _out?: V | null
 }
 
 /** Kept count of distinct non-null scalar values (`0` when empty). */
-export interface KeptCountDistinctSpec<Row> {
+export interface KeptCountDistinctSpec<in Row> {
+  readonly [KeptTypeId]: KeptVariance<Row, number>
   readonly _tag: 'CountDistinct'
   readonly value: RowTerm<Row, string | number | boolean | null>
   readonly where?: RowTerm<Row, boolean | null> | undefined
-  readonly _out?: number
 }
 
-/** Any kept fold specification over `Row` producing `Out`. */
-export type FoldSpec<Row, Out = unknown> =
+/** Any kept fold over `Row` whose result is `Out`. */
+export type FoldSpec<Row, Out = unknown> = (
   | KeptSumSpec<Row>
   | KeptCountSpec<Row>
   | KeptCountDistinctSpec<Row>
@@ -178,30 +179,15 @@ export type FoldSpec<Row, Out = unknown> =
   | KeptMaxSpec<Row>
   | KeptEverySpec<Row>
   | KeptAnySpec<Row>
-  | KeptTheSpec<Row, Out>
-  | KeptReduceSpec<Row, Out>
+  | KeptTheSpec<Row, unknown>
+  | KeptReduceSpec<Row, unknown>
+) & { readonly [KeptTypeId]: KeptVariance<Row, Out> }
 
-/** Output type of a `FoldSpec`. */
-export type FoldOutput<F> =
-  F extends KeptSumSpec<never>
-    ? number
-    : F extends KeptCountSpec<never>
-      ? number
-      : F extends KeptCountDistinctSpec<never>
-        ? number
-        : F extends KeptMinSpec<never>
-          ? Option.Option<number>
-          : F extends KeptMaxSpec<never>
-            ? Option.Option<number>
-            : F extends KeptEverySpec<never>
-              ? boolean
-              : F extends KeptAnySpec<never>
-                ? boolean
-                : F extends KeptTheSpec<never, infer V>
-                  ? V | null
-                  : F extends KeptReduceSpec<never, infer V>
-                    ? V
-                    : never
+/** Any kept fold that reads rows of `Row`: what a consumer that hands it those rows takes. */
+export type FoldOver<Row> = FoldSpec<Row, unknown>
+
+/** Any kept fold. */
+export type FoldSpecTop = FoldOver<never>
 
 /** Define a kept `sum` fold from a Schema and row expression builder. */
 export const sum = <S extends Schema.Top>(
@@ -211,6 +197,7 @@ export const sum = <S extends Schema.Top>(
 ): KeptSumSpec<S['Type']> => {
   const value = termFromBuilder(rowSchema, build)
   return {
+    [KeptTypeId]: keptRecord,
     _tag: 'Sum',
     value,
     ...(where === undefined ? {} : { where: termFromBuilder(rowSchema, where) }),
@@ -223,6 +210,7 @@ export const count = <S extends Schema.Top>(
   rowSchema?: S,
   where?: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], boolean | null>,
 ): KeptCountSpec<S extends Schema.Top ? S['Type'] : unknown> => ({
+  [KeptTypeId]: keptRecord,
   _tag: 'Count',
   ...(rowSchema !== undefined && where !== undefined
     ? { where: termFromBuilder(rowSchema, where) }
@@ -235,6 +223,7 @@ export const the = <S extends Schema.Top, V>(
   build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], V>,
   where?: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], boolean | null>,
 ): KeptTheSpec<S['Type'], V> => ({
+  [KeptTypeId]: keptRecord,
   _tag: 'The',
   value: termFromBuilder(rowSchema, build),
   ...(where === undefined ? {} : { where: termFromBuilder(rowSchema, where) }),
@@ -248,6 +237,7 @@ export const countDistinct = <S extends Schema.Top>(
   ) => ExprInput<S['Type'], string | number | boolean | null>,
   where?: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], boolean | null>,
 ): KeptCountDistinctSpec<S['Type']> => ({
+  [KeptTypeId]: keptRecord,
   _tag: 'CountDistinct',
   value: termFromBuilder(rowSchema, build),
   ...(where === undefined ? {} : { where: termFromBuilder(rowSchema, where) }),
@@ -259,6 +249,7 @@ export const min = <S extends Schema.Top>(
   build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], number | null>,
   where?: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], boolean | null>,
 ): KeptMinSpec<S['Type']> => ({
+  [KeptTypeId]: keptRecord,
   _tag: 'Min',
   value: termFromBuilder(rowSchema, build),
   ...(where === undefined ? {} : { where: termFromBuilder(rowSchema, where) }),
@@ -270,6 +261,7 @@ export const max = <S extends Schema.Top>(
   build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], number | null>,
   where?: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], boolean | null>,
 ): KeptMaxSpec<S['Type']> => ({
+  [KeptTypeId]: keptRecord,
   _tag: 'Max',
   value: termFromBuilder(rowSchema, build),
   ...(where === undefined ? {} : { where: termFromBuilder(rowSchema, where) }),
@@ -280,6 +272,7 @@ export const every = <S extends Schema.Top>(
   rowSchema: S,
   where: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], boolean | null>,
 ): KeptEverySpec<S['Type']> => ({
+  [KeptTypeId]: keptRecord,
   _tag: 'Every',
   where: termFromBuilder(rowSchema, where),
 })
@@ -289,6 +282,7 @@ export const any = <S extends Schema.Top>(
   rowSchema: S,
   where: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], boolean | null>,
 ): KeptAnySpec<S['Type']> => ({
+  [KeptTypeId]: keptRecord,
   _tag: 'Any',
   where: termFromBuilder(rowSchema, where),
 })
@@ -322,6 +316,7 @@ export const reduce = <S extends Schema.Top, O extends CommutativeMonoid>(
     )
   }
   return {
+    [KeptTypeId]: keptRecord,
     _tag: 'Reduce',
     op: op.descriptor,
     value: termFromBuilder(rowSchema, value),
@@ -335,27 +330,33 @@ export const reduce = <S extends Schema.Top, O extends CommutativeMonoid>(
 export const fromAggregate = <Row>(aggregate: RunnableAggregate<Row>): FoldSpec<Row, unknown> =>
   Match.valueTags(aggregate, {
     Sum: ({ contribution }): FoldSpec<Row, number> => ({
+      [KeptTypeId]: keptRecord,
       _tag: 'Sum',
       value: termFromExpr(contribution),
       integerOnly: isIntegerNode(contribution.node),
     }),
     Count: ({ predicate }): FoldSpec<Row, number> => ({
+      [KeptTypeId]: keptRecord,
       _tag: 'Count',
       ...(Option.isSome(predicate) ? { where: termFromExpr(predicate.value) } : {}),
     }),
     Min: ({ expr }): FoldSpec<Row, Option.Option<number>> => ({
+      [KeptTypeId]: keptRecord,
       _tag: 'Min',
       value: termFromExpr(expr),
     }),
     Max: ({ expr }): FoldSpec<Row, Option.Option<number>> => ({
+      [KeptTypeId]: keptRecord,
       _tag: 'Max',
       value: termFromExpr(expr),
     }),
     Every: ({ expr }): FoldSpec<Row, boolean> => ({
+      [KeptTypeId]: keptRecord,
       _tag: 'Every',
       where: termFromExpr(expr),
     }),
     Any: ({ expr }): FoldSpec<Row, boolean> => ({
+      [KeptTypeId]: keptRecord,
       _tag: 'Any',
       where: termFromExpr(expr),
     }),

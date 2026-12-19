@@ -11,7 +11,7 @@ import {
   type CollectionPipeline,
   type FoldPipeline,
   type KeptPipeline,
-} from './keptMake.js'
+} from './keptMakePipeline.js'
 import { initPipeline, pipelineOutcome, stepPipeline, type PipelineState } from './keptPipeline.js'
 import { entryAt, KeyedTable } from './keyedTable.js'
 import * as Node from './node.js'

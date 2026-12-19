@@ -13,8 +13,8 @@ import {
 } from './definitionHash.js'
 import { domains, Unhashable } from './hash.js'
 import { keptFingerprint, normalizeRowTerm, type KeptDefinition } from './keptHash.js'
-import type { CollectionOp } from './keptMake.js'
-import type { FoldSpec, RowTerm } from './keptMakeFolds.js'
+import type { CollectionOpTop } from './keptMake.js'
+import type { FoldSpecTop, RowTerm } from './keptMakeFolds.js'
 import { languageFingerprint } from './languageHash.js'
 import {
   readiness,
@@ -74,10 +74,10 @@ export const callParts = (terms: {
 
 const nodesOf = (clauses: ReadonlyArray<{ readonly node: Node.Node }>) => clauses.map(c => c.node)
 
-const foldParts = (prefix: string, fold: FoldSpec<any, any>): ReadonlyArray<TransitionPart> => {
+const foldParts = (prefix: string, fold: FoldSpecTop): ReadonlyArray<TransitionPart> => {
   const push = (
     label: string,
-    term: RowTerm<any, any> | undefined,
+    term: RowTerm<never, unknown> | undefined,
   ): ReadonlyArray<TransitionPart> =>
     term === undefined ? [] : [{ label, node: normalizeRowTerm(term) }]
   return Match.valueTags(fold, {
@@ -93,9 +93,7 @@ const foldParts = (prefix: string, fold: FoldSpec<any, any>): ReadonlyArray<Tran
   })
 }
 
-const keptOpParts = (
-  operators: ReadonlyArray<CollectionOp<any, any>>,
-): ReadonlyArray<TransitionPart> =>
+const keptOpParts = (operators: ReadonlyArray<CollectionOpTop>): ReadonlyArray<TransitionPart> =>
   operators.flatMap((op, i) =>
     Match.valueTags(op, {
       Filter: f => [{ label: `op:${i}:predicate`, node: normalizeRowTerm(f.predicate) }],
@@ -122,7 +120,7 @@ const keptParts = (kept: KeptDefinition): ReadonlyArray<TransitionPart> =>
   })
 
 const fallbackReasonsOf = (
-  operators: ReadonlyArray<CollectionOp<any, any>>,
+  operators: ReadonlyArray<CollectionOpTop>,
 ): ReadonlyArray<UnsupportedReason> =>
   operators.flatMap((op, i) =>
     Match.value(op).pipe(

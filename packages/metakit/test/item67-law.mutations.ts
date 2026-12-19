@@ -25,8 +25,8 @@ export default [
     edits: [
       {
         file: '../src/keptPipeline.ts',
-        find: '      fold: initFold(fp.fold, currentEntries, outerEnv),',
-        replace: '      fold: initFold(fp.fold, currentEntries, undefined),',
+        find: 'fold: initFold(fold, currentEntries, outerEnv)',
+        replace: 'fold: initFold(fold, currentEntries, undefined)',
       },
     ],
     tests,

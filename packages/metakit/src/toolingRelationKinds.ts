@@ -5,8 +5,8 @@
  */
 import { Data, Match, Option, type SchemaAST } from 'effect'
 import { readsAt, segmentsOf, type Reads } from './footprint.js'
-import type { CollectionOp } from './keptMake.js'
-import type { FoldSpec, RowTerm } from './keptMakeFolds.js'
+import type { CollectionOpTop } from './keptMake.js'
+import type { FoldSpecTop, RowTerm } from './keptMakeFolds.js'
 import { refs, type AnyRefs, type RefOf } from './kitRef.js'
 import * as Node from './node.js'
 import { cannotRefuse } from './ops/kind.js'
@@ -462,7 +462,7 @@ export const unconditionalTransitionNodes = (t: {
 ]
 
 export const collectBoundRowReads = (
-  term: RowTerm<any, any>,
+  term: RowTerm<never, unknown>,
   sourceAst: Option.Option<SchemaAST.AST>,
   rootAsts: ReadonlyMap<string, SchemaAST.AST>,
   facts: Map<string, DerivedFact>,
@@ -507,11 +507,11 @@ export const collectBoundRowReads = (
 }
 
 export const collectFoldTerms = (
-  fold: FoldSpec<any, any>,
-  terms: Array<RowTerm<any, any>>,
+  fold: FoldSpecTop,
+  terms: Array<RowTerm<never, unknown>>,
   reduceOps: Array<Node.ForeignOp>,
 ): void => {
-  const pushOpt = (t: RowTerm<any, any> | undefined) => {
+  const pushOpt = (t: RowTerm<never, unknown> | undefined) => {
     if (t !== undefined) terms.push(t)
   }
   Match.valueTags(fold, {
@@ -528,8 +528,8 @@ export const collectFoldTerms = (
 }
 
 export const collectKeptOps = (
-  operators: ReadonlyArray<CollectionOp<any, any>>,
-  terms: Array<RowTerm<any, any>>,
+  operators: ReadonlyArray<CollectionOpTop>,
+  terms: Array<RowTerm<never, unknown>>,
   reduceOps: Array<Node.ForeignOp>,
 ): boolean => {
   let hasFallback = false

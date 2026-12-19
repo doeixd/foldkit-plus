@@ -71,7 +71,7 @@ const relationProto = /*#__PURE__*/ (() => ({
 }))()
 
 /** A typed reference from rows of `From` (holding `by`) to rows of `To` (holding `key`). */
-export interface Relation<To, From = unknown> extends Pipeable.Pipeable {
+export interface Relation<out To, out From = unknown> extends Pipeable.Pipeable {
   readonly _tag: 'Relation'
   readonly name: string
   /** Unique `Symbol` under which `withRows` attaches `{ rows, whole }`. */

@@ -90,9 +90,9 @@ export default [
     edits: [
       {
         file: '../src/keptHash.ts',
-        find: 'export const normalizeRowTerm = (term: RowTerm<any, any>): Node.Node =>\n  term.binder === undefined\n    ? term.node\n    : Node.Rows({',
+        find: 'export const normalizeRowTerm = (term: RowTerm<never, unknown>): Node.Node =>\n  term.binder === undefined\n    ? term.node\n    : Node.Rows({',
         replace:
-          'export const normalizeRowTerm = (term: RowTerm<any, any>): Node.Node =>\n  term.binder !== undefined\n    ? term.node\n    : Node.Rows({',
+          'export const normalizeRowTerm = (term: RowTerm<never, unknown>): Node.Node =>\n  term.binder !== undefined\n    ? term.node\n    : Node.Rows({',
       },
     ],
     tests,

@@ -4,10 +4,10 @@
  * (`markUnknown`, `asResumable`, `stepResumable`, `readResumable`,
  * `snapshotPipeline`).
  */
-import { Match } from 'effect'
+import { Match, Option } from 'effect'
 import type { RowDelta } from './keptDelta.js'
 import { evaluateFold, foldOutcome, initFold, stepFold, type FoldState } from './keptFolds.js'
-import type { KeptPipeline } from './keptMake.js'
+import { chainOf, type KeptPipeline } from './keptMakePipeline.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import { outputKeyOrder, sourceKeyOrder } from './keptKeyOrder.js'
 import {
@@ -23,8 +23,9 @@ import {
 /** Persistent state of a `CollectionPipeline` or `FoldPipeline`. */
 export interface PipelineState<In, Out> {
   readonly spec: KeptPipeline<In, Out>
-  readonly stages: ReadonlyArray<OperatorState<any, any>>
-  readonly fold?: FoldState<any, Out> | undefined
+  /** Each stage's state, over the rows that pass between stages (`chainOf`). */
+  readonly stages: ReadonlyArray<OperatorState<unknown, unknown>>
+  readonly fold?: FoldState<unknown, Out> | undefined
   readonly outerEnv?: unknown
 }
 
@@ -43,23 +44,19 @@ export const initPipeline = <In, Out>(
   entries: ReadonlyArray<readonly [unknown, In]>,
   outerEnv?: unknown,
 ): PipelineState<In, Out> => {
-  const stages: Array<OperatorState<any, any>> = []
-  let currentEntries: ReadonlyArray<readonly [unknown, any]> = entries
+  const chain = chainOf(spec)
+  const stages: Array<OperatorState<unknown, unknown>> = []
+  let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = entries
   let keyOrder = sourceKeyOrder(spec.source)
-  for (const op of spec.operators) {
+  for (const op of chain.operators) {
     const stageState = initOperatorOver(keyOrder, op, currentEntries, outerEnv)
     stages.push(stageState)
     currentEntries = operatorHeldEntries(stageState)
     keyOrder = outputKeyOrder(op, keyOrder)
   }
-  return Match.valueTags(spec, {
-    FoldPipeline: fp => ({
-      spec,
-      stages,
-      fold: initFold(fp.fold, currentEntries, outerEnv),
-      outerEnv,
-    }),
-    CollectionPipeline: () => ({ spec, stages, outerEnv }),
+  return Option.match(chain.fold, {
+    onSome: fold => ({ spec, stages, fold: initFold(fold, currentEntries, outerEnv), outerEnv }),
+    onNone: () => ({ spec, stages, outerEnv }),
   })
 }
 
@@ -72,8 +69,8 @@ export const stepPipeline = <In, Out>(
   deltas: ReadonlyArray<RowDelta<In, unknown>>,
 ): PipelineStepResult<In, Out> => {
   if (deltas.length === 0) return { state, deltas: [], recomputed: [] }
-  let currentDeltas: ReadonlyArray<RowDelta<any, unknown>> = deltas
-  const nextStages: Array<OperatorState<any, any>> = state.stages.slice()
+  let currentDeltas: ReadonlyArray<RowDelta<unknown, unknown>> = deltas
+  const nextStages: Array<OperatorState<unknown, unknown>> = state.stages.slice()
   const recomputed: Array<RecomputeEvent> = []
 
   for (let i = 0; i < nextStages.length; i++) {
@@ -124,9 +121,10 @@ export const evaluatePipeline = <In, Out>(
   entries: ReadonlyArray<readonly [unknown, In]>,
   outerEnv?: unknown,
 ): KeptOutcome<Out> => {
-  let current: ReadonlyArray<readonly [unknown, any]> = entries
+  const chain = chainOf(spec)
+  let current: ReadonlyArray<readonly [unknown, unknown]> = entries
   let keyOrder = sourceKeyOrder(spec.source)
-  for (const op of spec.operators) {
+  for (const op of chain.operators) {
     const outcome = evaluateOperatorOver(keyOrder, op, current, outerEnv)
     keyOrder = outputKeyOrder(op, keyOrder)
     const stopped = Match.valueTags(outcome, {
@@ -139,14 +137,11 @@ export const evaluatePipeline = <In, Out>(
     })
     if (stopped !== undefined) return stopped
   }
-  return Match.valueTags(spec, {
-    FoldPipeline: fp =>
-      evaluateFold(
-        fp.fold,
-        current.map(([, r]) => r),
-        outerEnv,
-      ),
-    CollectionPipeline: () => keptValue(current.map(([, r]) => r) as Out),
+  const rows = current.map(([, r]) => r)
+  return Option.match(chain.fold, {
+    onSome: fold => evaluateFold(fold, rows, outerEnv),
+    // cast: a collection pipeline's value is its last stage's rows, checked by `pipe`.
+    onNone: () => keptValue(rows as Out),
   })
 }
 

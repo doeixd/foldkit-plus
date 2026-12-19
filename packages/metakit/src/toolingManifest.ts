@@ -21,8 +21,8 @@ import {
 } from './definitionHash.js'
 import { canonical, domains, type Digest, type Hashable, Unhashable } from './hash.js'
 import { keptExecutable, type KeptDefinition } from './keptHash.js'
-import type { CollectionOp } from './keptMake.js'
-import type { FoldSpec } from './keptMakeFolds.js'
+import type { CollectionOpTop } from './keptMake.js'
+import type { FoldSpecTop } from './keptMakeFolds.js'
 import { languageExecutable } from './languageHash.js'
 import { migrationContract, migrationExecutable, migrationParts } from './migrationHash.js'
 import * as Node from './node.js'
@@ -179,7 +179,7 @@ const relationsOf = (nodes: ReadonlyArray<Node.Node>): ReadonlyArray<Referent> =
   return [...found.values()].map(relationReferent)
 }
 
-const foldDerivedOps = (fold: FoldSpec<any, any> | undefined): ReadonlyArray<Referent> => {
+const foldDerivedOps = (fold: FoldSpecTop | undefined): ReadonlyArray<Referent> => {
   if (fold === undefined) return []
   return Match.value(fold).pipe(
     Match.tag('Reduce', ({ op }): ReadonlyArray<Referent> =>
@@ -189,9 +189,7 @@ const foldDerivedOps = (fold: FoldSpec<any, any> | undefined): ReadonlyArray<Ref
   )
 }
 
-const groupDerivedOps = (
-  operators: ReadonlyArray<CollectionOp<any, any>>,
-): ReadonlyArray<Referent> =>
+const groupDerivedOps = (operators: ReadonlyArray<CollectionOpTop>): ReadonlyArray<Referent> =>
   operators.flatMap(op =>
     Match.value(op).pipe(
       Match.tag('Group', g => foldDerivedOps(g.fold)),

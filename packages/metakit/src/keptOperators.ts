@@ -28,7 +28,8 @@ import {
   type DistinctState,
 } from './keptDistinct.js'
 import { sourceKeyOrder, type KeyOrder } from './keptKeyOrder.js'
-import type { CollectionOp, FallbackOp, FilterOp, MapOp, RowOf, SourceList } from './keptMake.js'
+import type { CollectionOp, FallbackOp, FilterOp, MapOp } from './keptMake.js'
+import type { RowOf, SourceList } from './keptMakePipeline.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import {
   emptyAuxTable,

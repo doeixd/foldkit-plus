@@ -6,7 +6,6 @@
 import { Match, Option, type SchemaAST } from 'effect'
 import { armsOf } from './definitionHash.js'
 import { of as footprintOf, readsAt, segmentsOf, type Reads } from './footprint.js'
-import type { KeptPipeline } from './keptMake.js'
 import type { RowTerm } from './keptMakeFolds.js'
 import { migrationParts } from './migrationHash.js'
 import * as Node from './node.js'
@@ -434,12 +433,12 @@ export const analyzeEntryRelations = (
     },
     Kept: ({ kept }) => {
       pushFact(facts, FactKind.ReadsPath, 'source', Certainty.Exact())
-      const terms: Array<RowTerm<any, any>> = []
+      const terms: Array<RowTerm<never, unknown>> = []
       const reduceOps: Array<Node.ForeignOp> = []
       let sourceAst: Option.Option<SchemaAST.AST> = Option.none()
       let hasFallback = false
       Match.valueTags(kept, {
-        CollectionPipeline: (p: KeptPipeline<any, any>) => {
+        CollectionPipeline: p => {
           sourceAst = Option.some(p.source.ast)
           hasFallback = collectKeptOps(p.operators, terms, reduceOps)
         },

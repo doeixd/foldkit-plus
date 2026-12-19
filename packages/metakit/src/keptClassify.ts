@@ -10,8 +10,8 @@
  * with the exact reason.
  */
 import { Data, Match } from 'effect'
-import type { CollectionOp, JoinOp } from './keptMake.js'
-import type { FoldSpec } from './keptMakeFolds.js'
+import type { CollectionOpTop, JoinOpTop } from './keptMake.js'
+import type { FoldSpecTop } from './keptMakeFolds.js'
 import * as Node from './node.js'
 import type { AnyOperation } from './operationDefine.js'
 import { reduceProperties } from './ops/reduceProperties.js'
@@ -82,12 +82,9 @@ export const classifyOperation = (
 }
 
 /** Classify a kept `FoldSpec` into its incremental strategy or rescan reason. */
-export const classifyFold = <Row, Out>(
-  spec: FoldSpec<Row, Out>,
-  options?: ClassifyOptions,
-): Classification => {
+export const classifyFold = (spec: FoldSpecTop, options?: ClassifyOptions): Classification => {
   const on = options?.on ?? 'delete'
-  return Match.valueTags(spec as FoldSpec<Row, unknown>, {
+  return Match.valueTags(spec, {
     Sum: s =>
       s.integerOnly
         ? Classification.Update({ by: 'fold-invertible' })
@@ -109,11 +106,11 @@ export const classifyFold = <Row, Out>(
 }
 
 /** Classify a kept collection operator (`Filter`, `Map`, `Sort`, `Group`, `Distinct`, `Join`, `Fallback`). */
-export const classifyOperator = <In, Out, Child = unknown>(
-  spec: CollectionOp<In, Out> | JoinOp<In, Child, Out>,
+export const classifyOperator = (
+  spec: CollectionOpTop | JoinOpTop,
   options?: ClassifyOptions,
 ): Classification =>
-  Match.valueTags(spec as CollectionOp<any, any> | JoinOp<any, any, any>, {
+  Match.valueTags(spec, {
     Filter: () => Classification.Update({ by: 'row-local-filter' }),
     Map: () => Classification.Update({ by: 'row-local-map' }),
     Sort: () => Classification.Update({ by: 'sorted-placement' }),
@@ -166,11 +163,11 @@ export interface RescanReportEntry {
 /** Return every rescanning kept fold or operator in `entries` with its reason and message. */
 export const rescanReport = (
   entries: ReadonlyArray<
-    | { readonly name: string; readonly kind: 'fold'; readonly spec: FoldSpec<any, any> }
+    | { readonly name: string; readonly kind: 'fold'; readonly spec: FoldSpecTop }
     | {
         readonly name: string
         readonly kind: 'operator'
-        readonly spec: CollectionOp<any, any> | JoinOp<any, any, any>
+        readonly spec: CollectionOpTop | JoinOpTop
       }
   >,
 ): ReadonlyArray<RescanReportEntry> => {

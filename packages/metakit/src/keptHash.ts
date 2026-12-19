@@ -10,8 +10,9 @@ import type { EncodeOptions } from './artifactEncode.js'
 import type { EncodeError } from './artifactSchema.js'
 import { claimsPayload, operationContract } from './definitionHash.js'
 import { domains, Unhashable, type Digest, type Hashable } from './hash.js'
-import type { CollectionOp, JoinOp, KeptPipeline } from './keptMake.js'
-import type { FoldSpec, RowTerm } from './keptMakeFolds.js'
+import type { CollectionOpTop, JoinOpTop } from './keptMake.js'
+import type { PipelineTop } from './keptMakePipeline.js'
+import type { FoldSpecTop, RowTerm } from './keptMakeFolds.js'
 import * as Node from './node.js'
 import { theFold } from './ops/folds.js'
 import { isTypedRelation, relationFingerprint } from './relationHash.js'
@@ -19,7 +20,7 @@ import { interfaceOfAst } from './schemaInterface.js'
 import { hashed, type Hashed } from './transitionHash.js'
 
 /** Any kept collection pipeline or join accepted by `keptExecutable` / `keptFingerprint`. */
-export type KeptDefinition = KeptPipeline<any, any> | JoinOp<any, any, any>
+export type KeptDefinition = PipelineTop | JoinOpTop
 
 type Failure = Unhashable | EncodeError
 
@@ -30,7 +31,7 @@ type Failure = Unhashable | EncodeError
  * De Bruijn distance 0 (guaranteeing alpha-equivalence and avoiding
  * unbound-binder failures).
  */
-export const normalizeRowTerm = (term: RowTerm<any, any>): Node.Node =>
+export const normalizeRowTerm = (term: RowTerm<never, unknown>): Node.Node =>
   term.binder === undefined
     ? term.node
     : Node.Rows({
@@ -43,7 +44,7 @@ export const normalizeRowTerm = (term: RowTerm<any, any>): Node.Node =>
       })
 
 const hashTerm = (
-  term: RowTerm<any, any>,
+  term: RowTerm<never, unknown>,
   options?: EncodeOptions,
 ): Effect.Effect<Hashable, Failure> =>
   Effect.map(rootHashes([normalizeRowTerm(term)], options), hashes => ({
@@ -52,7 +53,7 @@ const hashTerm = (
   }))
 
 const hashOptionalTerm = (
-  term: RowTerm<any, any> | undefined,
+  term: RowTerm<never, unknown> | undefined,
   options?: EncodeOptions,
 ): Effect.Effect<Hashable, Failure> =>
   term === undefined ? Effect.succeed(null) : hashTerm(term, options)
@@ -86,10 +87,7 @@ const hashOpRef = (op: Node.ForeignOp): Effect.Effect<Hashable, Failure> =>
     }
   })
 
-const hashFold = (
-  fold: FoldSpec<any, any>,
-  options?: EncodeOptions,
-): Effect.Effect<Hashable, Failure> =>
+const hashFold = (fold: FoldSpecTop, options?: EncodeOptions): Effect.Effect<Hashable, Failure> =>
   Match.valueTags(fold, {
     Sum: f =>
       Effect.all({
@@ -153,7 +151,7 @@ const hashFold = (
   })
 
 const hashOperator = (
-  op: CollectionOp<any, any>,
+  op: CollectionOpTop,
   options?: EncodeOptions,
 ): Effect.Effect<Hashable, Failure> =>
   Match.valueTags(op, {
@@ -201,9 +199,7 @@ const hashOperator = (
       ),
   })
 
-const hashJoinRelation = (
-  relation: JoinOp<any, any, any>['relation'],
-): Effect.Effect<Hashable, Failure> => {
+const hashJoinRelation = (relation: JoinOpTop['relation']): Effect.Effect<Hashable, Failure> => {
   const candidate: unknown = relation
   if (isTypedRelation(candidate)) return relationFingerprint(candidate)
   return Effect.map(interfaceOfAst(relation.row.ast, `${relation.name}.row`), row => ({
