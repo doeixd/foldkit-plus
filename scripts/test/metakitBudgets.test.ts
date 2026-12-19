@@ -1678,7 +1678,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-14, row 250: a step reads its input and supplied values into a copy (`taken`), a machine its message and options through one reader (`dispatched`), and an unbound root's way to a place (`spineOf`); measured 25,227 / 25,654, plus 1%.
     // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 28,505 / 28,963, plus 3%.
     // 2026-12-18: one Option recogniser read by descriptors, refusing an accessor (`e4dfce58e`); CI measured 29,433 / 29,922, plus 0.5%.
-    ceilings: { rolldown: 29_580, esbuild: 30_070 },
+    // 2026-12-18: a compiled step reads an Effect Option through the host's copy guide, `admitsOption` and `copiedOption` (`ef9f20b4b`), and screens a Some(NaN) index (`979e0f3bb`, `298b51ea1`); CI measured 30,430 / 30,934, plus 0.5%.
+    ceilings: { rolldown: 30_590, esbuild: 31_090 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1708,7 +1709,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 2026-12-14, row 250: as `counterLowered`; measured 27,454 / 27,943, plus 1%.
     // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 30,267 / 30,774, plus 3%.
     // 2026-12-18: as `counterLowered` (`e4dfce58e`); CI measured esbuild 31,733, plus 0.5%.
-    ceilings: { rolldown: 31_200, esbuild: 31_890 },
+    // 2026-12-18: as `counterLowered` (`ef9f20b4b`); CI measured 31,991 / 32,541, plus 0.5%.
+    ceilings: { rolldown: 32_150, esbuild: 32_710 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1744,7 +1746,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 2026-12-14, row 247: as `counterLowered`; measured 38,869 / 39,446, plus 1%.
     // 2026-12-14, row 250: as `counterLowered`; measured 40,412 / 41,007, plus 1%.
     // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 43,215 / 43,833, plus 3%.
-    ceilings: { rolldown: 44_600, esbuild: 45_200 },
+    // 2026-12-18: as `counterLowered` (`ef9f20b4b`); CI measured 44,942 / 45,602, plus 0.5%.
+    ceilings: { rolldown: 45_170, esbuild: 45_830 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -1768,7 +1771,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-14, row 250: as `counterLowered`; measured 26,488 / 26,950, plus 1%.
     // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 29,306 / 29,790, plus 3%.
     // 2026-12-18: as `counterLowered` (`e4dfce58e`); CI measured 30,233 / 30,749, plus 0.5%.
-    ceilings: { rolldown: 30_390, esbuild: 30_910 },
+    // 2026-12-18: as `counterLowered` (`ef9f20b4b`); CI measured 31,230 / 31,765, plus 0.5%.
+    ceilings: { rolldown: 31_390, esbuild: 31_930 },
   },
   machine: {
     source: `import { Schema } from 'effect'
