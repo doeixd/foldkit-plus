@@ -407,6 +407,7 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
       state: S2,
       input: Schema.Struct({ useNull: Schema.Boolean }),
       apply: ({ state }) => [Transition.set(state.x, 1)],
+      // @ts-expect-error: the refused `items` below leaves `box` over no known environment, so the emit is refused too
       emits: ({ state, input }) => [
         Transition.emit('OptBuilt', {
           box: Rec.make(OptBox, {
@@ -436,6 +437,7 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
     expect(rHoldIn.ok).toBe(true)
     expect(rHoldOut.ok).toBe(true)
     if (rHoldOut.ok) {
+      // @ts-expect-error: the refused emit above leaves the transition no record type to read
       const box = rHoldOut.emitted[0]!.box
       expect(box.items._tag).toBe('Some')
       if (box.items._tag === 'Some') {

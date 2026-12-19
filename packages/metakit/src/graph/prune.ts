@@ -9,24 +9,14 @@
 import { Option } from 'effect'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import type { EnvOfEach } from '../ops/core.js'
 import { minimizePaths } from './match.js'
 
 type ExprValue<E> = E extends Expr.Expr<never, infer A> ? A : unknown
 type ExprEnvOf<E> = E extends Expr.Expr<infer Env, unknown> ? Env : never
-type NonUnknown<T> = unknown extends T ? never : T
-type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) extends (
-  k: infer I,
-) => void
-  ? I
-  : never
-type SpecificEnvs<Bindings extends Readonly<Record<string, unknown>>> = {
-  readonly [K in keyof Bindings]: NonUnknown<ExprEnvOf<Bindings[K]>>
-}[keyof Bindings]
-type BindingsEnv<Bindings extends Readonly<Record<string, unknown>>> = [
-  SpecificEnvs<Bindings>,
-] extends [never]
-  ? Readonly<Record<string, unknown>>
-  : UnionToIntersection<SpecificEnvs<Bindings>>
+type BindingsEnv<Bindings extends Readonly<Record<string, unknown>>> = EnvOfEach<
+  Bindings[keyof Bindings]
+>
 
 export interface PrunedBindings<Bindings extends Readonly<Record<string, unknown>>> {
   /** Bindings that folded completely to a literal value (including known `null`). */

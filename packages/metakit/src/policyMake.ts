@@ -9,7 +9,7 @@ import type * as Expr from './expr.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
-import { wrap } from './ops/core.js'
+import { wrap, type EnvOfEach } from './ops/core.js'
 import * as Rec from './ops/rec.js'
 import { getOp } from './ops/recGet.js'
 import * as Path from './path.js'
@@ -76,12 +76,7 @@ export interface Definition<
 }
 
 export type EnvOfExpr<T> = [T] extends [Expr.Expr<infer E, any>] ? E : unknown
-type UnionToIntersection<U> = (U extends any ? (k: U) => void : never) extends (k: infer I) => void
-  ? I
-  : unknown
-export type CombinedEnv<M> = [keyof M] extends [never]
-  ? unknown
-  : UnionToIntersection<EnvOfExpr<M[keyof M]>>
+export type CombinedEnv<M> = EnvOfEach<M[keyof M]>
 
 type ExtraSlices<E, Row, Input> = unknown extends E
   ? unknown

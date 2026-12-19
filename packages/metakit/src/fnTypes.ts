@@ -5,7 +5,7 @@
 import { Data } from 'effect'
 import type { Option, Pipeable, Result, Schema } from 'effect'
 import type * as Expr from './expr.js'
-import type { EnvOfInput, ExprInput } from './ops/core.js'
+import type { EnvOfEach, ExprInput } from './ops/core.js'
 import type * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor, SchemaOf } from './path.js'
 
@@ -65,18 +65,10 @@ export type DeferredArgs<P extends ParamSchemas> = Readonly<
   Record<keyof P & string, ExprType<never, unknown>>
 >
 
-type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
-  x: infer I,
-) => void
-  ? I
-  : never
-
 /** Merged environment of all symbolic argument expressions passed to a `Fn` call. */
-export type MergedArgEnv<Args extends Readonly<Record<string, unknown>>> = [keyof Args] extends [
-  never,
-]
-  ? unknown
-  : UnionToIntersection<{ [K in keyof Args]: EnvOfInput<Args[K]> }[keyof Args]>
+export type MergedArgEnv<Args extends Readonly<Record<string, unknown>>> = EnvOfEach<
+  Args[keyof Args]
+>
 
 /** Environment available inside `Fn.ensures`: `{ params, result }`. */
 export interface EnsuresEnv<P extends ParamSchemas, R> {

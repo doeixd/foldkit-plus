@@ -11,9 +11,9 @@ import { outsideRoots } from './nodeTree.js'
 import {
   toNode,
   wrap,
+  type EnvOfEach,
   type ExprInput,
   type NoInferEach,
-  type UnionToIntersection,
   type ValueOfInput,
 } from './ops/core.js'
 import { addOp } from './ops/num.js'
@@ -141,10 +141,7 @@ export const emit = <
   fields: F,
   options?: { readonly when?: W },
 ): Emitted<
-  UnionToIntersection<
-    { [K in keyof F]: F[K] extends ExprType<infer E, unknown> ? E : unknown }[keyof F]
-  > &
-    (W extends ExprType<infer E, unknown> ? E : unknown),
+  EnvOfEach<F[keyof F] | W>,
   { readonly _tag: Tag } & { readonly [K in keyof F]: ValueOfInput<F[K]> }
 > => {
   for (const name of Object.keys(fields)) rejectReservedField(name)
