@@ -8,6 +8,7 @@ import {
   isRecordWrite,
   project,
   readRecordWrite,
+  rerooted,
   takesAbsence,
   type Unfollowable,
   type Write,
@@ -615,16 +616,11 @@ const solveTransition = <State, Input, Emit, Supplied>(
     })
 
   const substituteNext = (node: Node.Node): Node.Node =>
-    Node.substitutePaths(node, segments => {
-      if (segments[0] !== 'next') return Option.none()
-      return Option.some(
-        afterWrites(
-          Node.Path({ segments: ['state', ...segments.slice(1)], ast: Option.none() }),
-          writes,
-          refuseUnfollowable,
-        ),
-      )
-    })
+    Node.mapPaths(node, path =>
+      path.segments[0] === 'next'
+        ? afterWrites(rerooted(path, 'state'), writes, refuseUnfollowable)
+        : path,
+    )
 
   let goals: ReadonlyArray<Node.Node>
   let variants: ReadonlyArray<Node.Node>

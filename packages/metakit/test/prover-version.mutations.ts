@@ -20,8 +20,8 @@ export default [
     edits: [
       {
         file: '../src/prove/evidence.ts',
-        find: '  version: `${PACKAGE_VERSION}+prove@4`,',
-        replace: '  version: `${PACKAGE_VERSION}+prove@5`,',
+        find: '  version: `${PACKAGE_VERSION}+prove@5`,',
+        replace: '  version: `${PACKAGE_VERSION}+prove@6`,',
       },
     ],
     tests,

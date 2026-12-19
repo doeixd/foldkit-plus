@@ -10,7 +10,7 @@
  * reference evaluator. A universal refutation over the approximation alone
  * leaves the public verdict `Unknown`.
  */
-import { Option, Schema } from 'effect'
+import { Schema } from 'effect'
 import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import type { Transition, TransitionEnv } from '../transition.js'
@@ -18,7 +18,7 @@ import type * as Verdict from '../verdict.js'
 import { invariantUnder } from './invariant.js'
 import { goalCounterexample, replayFalse, transitionCounterexample } from './replay.js'
 import { afterWritesRead, checkTransitionGaps, stepState, unlessDropped } from './stepCheck.js'
-import { provedVacuously } from './support.js'
+import { provedVacuously, rerooted } from './support.js'
 
 // The published face: what a caller asks. MetaKit's own readers take the rest from `readers.ts`.
 export { facts } from './factSource.js'
@@ -60,15 +60,8 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
     transition,
     assume,
     writes => [
-      Node.substitutePaths(options.goal.node, segments =>
-        segments[0] === 'next'
-          ? Option.some(
-              afterWritesRead(
-                Node.Path({ segments: ['state', ...segments.slice(1)], ast: Option.none() }),
-                writes,
-              ),
-            )
-          : Option.none(),
+      Node.mapPaths(options.goal.node, path =>
+        path.segments[0] === 'next' ? afterWritesRead(rerooted(path, 'state'), writes) : path,
       ),
     ],
     options,

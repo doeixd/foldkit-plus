@@ -27,5 +27,5 @@ export {
   structsOf,
   type RecordReader,
 } from './recordFits.js'
-export { noCandidate, withinTime } from './support.js'
+export { noCandidate, rerooted, withinTime } from './support.js'
 export { ordered } from './unordered.js'

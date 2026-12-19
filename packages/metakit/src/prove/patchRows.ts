@@ -4,7 +4,7 @@
  * told of the rows before the step, and the lists it may hold as one row.
  */
 import { Option, Schema, SchemaAST } from 'effect'
-import { project, type Write } from '../abstract/readers.js'
+import { project, rerooted, type Write } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
@@ -181,11 +181,7 @@ export const rowsMeetTheirRules = (
 
 /** `node` with its reads of the state after the step (`next`) made reads of the state, for a search of what it reads. */
 export const nextAsState = (node: Node.Node): Node.Node =>
-  Node.substitutePaths(node, ([root, ...rest]) =>
-    root === 'next'
-      ? Option.some(Node.Path({ segments: ['state', ...rest], ast: Option.none() }))
-      : Option.none(),
-  )
+  Node.mapPaths(node, path => (path.segments[0] === 'next' ? rerooted(path, 'state') : path))
 
 /** Whether `path` or `opaque` holds of a read or an opaque term in `node`, a fold's source and body included. */
 const anyLeaf = (

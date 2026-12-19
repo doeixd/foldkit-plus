@@ -138,6 +138,18 @@ export const noCandidate = (candidates: Node.Node | undefined): boolean =>
   Array.isArray(candidates.value) &&
   candidates.value.length === 0
 
+/**
+ * `path` read from `root` in place of its first segment (a goal's `next`
+ * read as the state's), each position read as `path` reads it (rule 37): a
+ * reroot that dropped `forms` would read every position as storage.
+ */
+export const rerooted = (path: Node.PathNode, root: string): Node.PathNode =>
+  Node.Path({
+    segments: [root, ...path.segments.slice(1)],
+    ast: Option.none(),
+    ...(path.forms === undefined ? {} : { forms: path.forms }),
+  })
+
 /** A literal that is not a refusal, or a path: a term evaluation reads and cannot refuse. */
 export const isRead = (node: Node.Node): boolean =>
   Node.$is('Path')(node) || (Node.$is('Lit')(node) && !Node.isRefusal(node.value))
