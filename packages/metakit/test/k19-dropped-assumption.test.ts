@@ -20,18 +20,21 @@ describe('K19 (#672): dropped assumptions must not produce False refutations', (
     )
   })
 
+  // A False carries the counterexample its replay found: a state the goal is false of.
   it('still refutes False when no assumption was dropped', () => {
     const Status = Schema.Struct({ s: Schema.Literals(['a', 'b']) })
     const s = Path.forSchema(Status)
     expect(Abstract.checkInvariant(Status, Ord.gt(Expr.match(s.s, { a: 1, b: 5 }), 9))).toEqual(
-      Verdict.False(Option.none()),
+      Verdict.False(Option.some({ s: 'a' })),
     )
 
     const NonNeg = Schema.Struct({
       n: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
     })
     const n = Path.forSchema(NonNeg)
-    expect(Abstract.checkInvariant(NonNeg, Ord.lt(n.n, 0))).toEqual(Verdict.False(Option.none()))
+    expect(Abstract.checkInvariant(NonNeg, Ord.lt(n.n, 0))).toEqual(
+      Verdict.False(Option.some({ n: 0 })),
+    )
   })
 
   it('still proves True when the goal follows without the dropped fold refinement', () => {
