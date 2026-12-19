@@ -1,8 +1,15 @@
 # Testing a machine: matchers that say why, and claims as tests
 
-**Status:** Design note for [row 287](./metakit/decisions/287.md) parts B and C, with D in brief (W9 step 5). Written 2026-12-19 from the source and from probes run that day on the 2×2 tic-tac-toe and booking examples. Owed before code: a design review by the other model family, then Jev on the API (section 8). B builds after that review; C after the review and the W1, W2 and W4 gate.
+**Status:** Design note for [row 287](./metakit/decisions/287.md) parts B and C, with D in brief (W9 step 5). Written 2026-12-19 from the source and from probes run that day on the 2×2 tic-tac-toe and booking examples. **Revised the same day** after the other-family design review ([report](./metakit/probes/design-review-testing-2026-12-19.md): adopt with changes; H1 to H5, M1 to M6, L1 to L3) and the friction the testing guide's author met (`packages/metakit/docs/testing.md`, part A). Every finding was checked against the source, two by probe; the dispositions are in section 12, the friction's in section 11. Still owed before code: Jev on the API and the reviews of section 8. B builds after this revision is accepted; C after the W1, W2 and W4 gate.
 
-**Governing rows and rules:** rows 55 (members named by the member), 69 and 276 (the walk and its *complete* answer), 210 (mutants, the CLI), 263 (the tooling entries), 274 (claims and evidence), 277 (the captured graph; one walk, not two), 286 (what the 2×2 example showed). Plan rules 2, 22, 23, 24, 26, 29, 33, 46.
+**Governing rows and rules:** rows 55 (members named by the member), 69 and 276 (the walk and its *complete* answer), 210 (mutants, the CLI), 253 and 263 (redaction, the tooling entries), 274 (claims and evidence), 277 (the captured graph; one walk, not two), 286 (what the 2×2 example showed). Plan rules 2, 3, 22, 23, 24, 26, 29, 33, 46.
+
+**Four principles the review held the note to, and which every section below keeps:**
+
+1. **No matcher passes on `Unknown`,** under `.not` or otherwise, and a failed `Effect` fails the test whatever the matcher's polarity.
+2. **`never` and `reaches` agree on nullable fields:** a term that evaluates to `null` did not hold, for both.
+3. **Every reader that answers a claim reads the same claim, or refuses it by name.** A reader that cannot read part of a claim (a depth bound, narrowed inputs) says so in the answer and gives no evidence.
+4. **Redaction fails closed on every printed path.** A printer that cannot show a value is safe prints that it withheld it.
 
 ---
 
@@ -18,7 +25,7 @@ MetaKit already answers all three, in four namespaces:
 
 - A **history** (`@doeixd/metakit/history`) is a run written as data: a start state and a list of messages, each with what you expect (`History.author(machine, start).send(arm, input, Expect.refused('Guard'))`). `History.verify` replays it through the reference evaluator and returns a `Verification`; `History.passed(verification)` is its verdict.
 - A **walk** (`@doeixd/metakit/temporal`) visits the states a machine can reach, breadth first, from its start, trying every input it can enumerate. `Temporal.explore(machine, { invariants })` returns `Defect` with the shortest run that breaks an invariant (that run is the **witness**), `StartDefect` if a start already breaks one, or `Unknown` with counts when it found nothing. `Temporal.reach(machine, target)` returns the shortest run to a state where `target` holds (`Reached`) or `Unreached`. `generate` writes suites of runs and `shrink` shortens a failing one.
-- A **proof** (`@doeixd/metakit/prove`) shows a step keeps a rule from every state the state's Schema admits: `Prove.machine` returns a report whose `ok` is its verdict, `Prove.transition` a `Verdict` that is `True`, `False` with a witness, or `Unknown`.
+- A **proof** (`@doeixd/metakit/prove`) shows a step keeps a rule from every state the state's Schema admits: `Prove.machine` returns a report with one entry per arm, `Prove.transition` a `Verdict` that is `True`, `False` with a witness, or `Unknown`.
 - A **mutant** (`@doeixd/metakit/conformance`) is a copy of a machine with one rule changed (`Conformance.mutantsOfMachine`); a test suite is measured by how many mutants it notices.
 
 Two things are missing, and row 287 counted their cost. First, a failed check prints nothing useful: a history is held with `expect(History.passed(run)).toBe(true)`, which fails as "expected false to be true", the message CI gave for the tic-tac-toe failure on 2026-12-19, although the result knew the step, the refusal and what was expected. Second, there is no one place to say what a machine must do: eleven example test files drive `Machine.dispatch` in loops, `Temporal.reach` appears in no test, and the 2×2 example's author hand-wrote a walk `Temporal.explore` already did.
@@ -27,16 +34,16 @@ This note decides the two pieces that close the gap: **matchers** (part B), whic
 
 ## Decisions in brief
 
-1. **A matcher prints a result and asserts the result's own verdict; it never judges again.** Its `pass` is one read of a field or function the result's namespace already defines (`History.passed`, a `_tag`, `Verdict.isTrue`, `report.ok`, a claim answer's `holds`). Everything else it does is printing.
-2. **Four matchers in B, named for what they assert:** `toPass` (a history), `toFindNoDefect` (a walk), `toReach` (a reach, with `.not` refused) and `toBeProved` (a proof); part C adds `toHold` and `toBeRefuted` (a claim's answer). Each takes the result or an `Effect` producing it, so a test needs no `Effect.runPromise`.
-3. **Printers belong to the result's own namespace** (`History.pretty`, `Temporal.pretty`, `Prove.pretty`, named after Effect's `Cause.pretty`), format values with Effect's `Formatter` (which hides a `Redacted` value), and are what the CLI, the matchers and the claim answers all print. The `format()` closures on today's reports move onto them.
-4. **History's result gains what the judge saw:** `Verification.history` (the history it checked) and, on each `Difference`, the actual value (the refusal's reason on an outcome mismatch, the predicate and its value on a failed predicate, the expected and actual value at a differing place). Without them the best a printer can say is "predicate 1 is not true".
-5. **The matchers live in a new test-only entry, `@doeixd/metakit/vitest`,** which exports a plain `matchers` object and `describeClaims`, carries the `declare module 'vitest'` types, and is the only module of MetaKit that imports Vitest. Installing is one line in a setup file: `expect.extend(matchers)`.
-6. **A claim is a value made by `Claim.about(machine, builders => ({ name: claim, … }))`** in a new entry `@doeixd/metakit/claim`. Four kinds: `always(term)`, `never(term)`, `reaches(term, { within })`, `run(history)`. Each claim's term is a MetaKit expression over the state, so the walk, the prover and SQL read the same claim. The record key names it, and the returned claim carries the key as `name`, as `Machine.make` does for arms (row 55). It is row 274's claim value, not a second one.
-7. **Each claim is answered by the cheapest reader that can, in order, until the answer meets what the claim requires or is final**: the walk, then the prover, for `always` and `never`; the walk for `reaches`; `History.verify` for `run`. The answer is row 274's standing (`Refuted`, `Established`, `Tested`, `Unknown`) with each piece of evidence and the reader that gave it. A test passes on `Tested` or better by default; `{ requires: Claim.established }` asks for a proof or a complete walk.
-8. **`describeClaims('tic-tac-toe 2×2', claims)` registers one `describe` per declaration and one `it` per claim,** runs each check itself, and annotates each passing case with how it was answered. `@doeixd/metakit/claim` has no Vitest import; anything that can run an `Effect` can run `Claim.check`.
-9. **Results name members by the member.** Where a result value that code reads holds a list of tags, indexes or phase names, it holds the arm, the predicate or the phase instead (rule 22); tags stay in printed text and in stored or sent data (histories, evidence records). This reopens row 55's "reports stay keyed by tag" for in-process results, and changes `Temporal`'s result types once, together with rows 276 and 277's change to the same types.
-10. **Stage and order.** All of this is stage 1 (MetaKit, W9). B adds no meaning and builds after its design review. C is new public surface and waits for the W1, W2 and W4 gate (plan §7) and for item 70's claim value, which it uses. D's own design review follows B.
+1. **A matcher prints a result and asserts the result's own verdict; it never judges again,** and it never passes on `Unknown`. Its `pass` is one read of a verdict the result's namespace defines. `.not` is allowed only where every non-passing verdict makes the negated sentence true, which rules it out everywhere a result can be `Unknown`; a negative assertion has its own matcher (`toBeRefuted`, `toDiffer`, `toFindDefect`). A failed `Effect` rejects the matcher's promise, so `.not` cannot turn it into a pass.
+2. **Matchers in B:** `toPass` and `toDiffer` (a history), `toReach` (a reach), `toBeProved` and `toBeRefuted` (a proof), `toFindDefect` (a walk). `toFindNoDefect` waits for row 276 to give a bounded walk that found nothing an answer of its own, distinct from `Unknown`. Part C adds `toHold` and `toBeRefuted` for a claim's answer. Each takes the result or an `Effect` producing it.
+3. **Printers belong to the result's own namespace** (`History.pretty`, `Temporal.pretty`, `Prove.pretty`, after Effect's `Cause.pretty`) and **take the machine**, through whose Schemas they redact; given no machine, they print the structure of a failure (step, arm, outcome kind, refusal kind, the predicate's text) and withhold every runtime value. The `format()` closures on six reports move onto them at the gate.
+4. **History's result gains what the judge saw, at the gate, not in B:** the history checked, the actual refusal on an outcome mismatch, the predicate and its outcome, and the values at a differing place, each scrubbed through the machine's Schema when `verify` records it.
+5. **The matchers live in a new test-only entry, `@doeixd/metakit/vitest`,** the only MetaKit module that imports Vitest. Installing is one line in a setup file: `expect.extend(matchers)`.
+6. **A claim is a value made by `Claim.about(machine, builders => ({ name: claim, … }))`.** Values in `@doeixd/metakit/claim` (browser-safe, importable by the tooling); the reader `Claim.check` in `@doeixd/metakit/claim/check`. Four kinds: `always(term)`, `never(term)`, `reaches(term, { within })`, `run(history)`. `never` and `reaches` both read a term as holding only where it is `true`. Each claim is row 274's claim value.
+7. **Each claim is answered by the readers that can read it, cheapest first, until the answer is final or meets what the claim requires.** A reader that cannot read part of the claim refuses by name. The standing comes from row 274's combiner. `Unknown` fails. A test passes on `Tested` or better by default; `{ requires: Claim.established }` asks for a proof or a complete walk.
+8. **`describeClaims('tic-tac-toe 2×2', claims)`** registers one `describe` per declaration and one `it` per claim, each runnable alone.
+9. **Results name members by the member, and every taker takes the arm.** Lists of tags, indexes or phase names in in-process results become arms, predicates and phases; tags stay in printed text and in stored or sent data. `Temporal.WalkObligation` keeps its strings (it describes protocols that have no arms, and crosses `structuredClone`).
+10. **Stage and order.** All stage 1 (W9). B (matchers and structure-only printers) before the gate; History's fields, `toFindNoDefect`, the typed results and C after it; C also after item 70.
 
 ---
 
@@ -46,19 +53,21 @@ Each finding below was read in the source and confirmed by running it on 2026-12
 
 | Result | Its verdict | What it carries for a reader | What a printer cannot get from it |
 |---|---|---|---|
-| `History.Verification` | `History.passed(v)`: identity `Pinned` or `Unpinned`, run `Agreed`, fidelity `full` (`historyWitness.ts:42`) | `run`: `Agreed`, `Partial`, `Differs { entry, fields }`, `Unsupported`, `Missing`, `Exceeded`, `Failed`; `identity` (pinned hashes against running ones) | The history it checked (only `verified`, present on success, holds it), so not the failing step's message or the expectation. In `Difference`: `OutcomeKind` says `'Refused'` but not why; `Predicate` and `Invariant` give an index, not the expression or its value; `State` gives the place, not the two values |
-| `Temporal.ExploreResult` | `_tag`: `Defect`, `StartDefect`, `Unknown` | `Defect.witness`: a `History.Witness` with the start, each step's message and outcome (writes and emitted records), and the claim it breaks (`StateInvariant` with its place, `Ensures` with the arm's tag, `Predicate` with the expression). `stats`: states visited, steps evaluated, depth, `exhausted`, `exhaustiveInputs`, inputs per arm, dead ends with their runs, phase coverage | The machine (so no Schema to format with). `StartDefect` names the invariant by its index in the caller's array |
-| `Temporal.ReachResult` | `_tag`: `Reached`, `Unreached` | `Reached { history, state, depth, stats }`; `Unreached { stats }` | Nothing missing for printing |
-| `Verdict` (`Proof`) | `_tag`: `True`, `False`, `Unknown` | `False`'s witness (`WitnessReport`: before, input, after, violated, a reproducer); `Unknown`'s reason; `True`'s tier and solver | Nothing missing |
-| `Prove.MachineProofReport` | `ok` | per arm: status, verdict, witness, pinned, reused; walk obligations; `format()` | Its entries are keyed by tag |
+| `History.Verification` | `History.passed(v)`: identity `Pinned` or `Unpinned`, run `Agreed`, fidelity `full` (`historyWitness.ts:42`) | `run`: `Agreed`, `Partial`, `Differs { entry, fields }`, `Unsupported`, `Missing`, `Exceeded`, `Failed`; `identity` | The history it checked (only `verified`, present on success, holds it). In `Difference`: `OutcomeKind` says `'Refused'` but not why; `Predicate` and `Invariant` give an index, not the expression or its outcome; `State` gives the place, not the two values |
+| `Temporal.ExploreResult` | `_tag`: `Defect`, `StartDefect`, `Unknown` | `Defect.witness`: a `History.Witness` with the start, each step's message and outcome, and the claim it breaks. `stats`: counts, `exhausted`, `exhaustiveInputs`, inputs per arm (with any `arbitraryError`), dead ends with their full runs, phase coverage | The machine (so no Schema to redact or format with). `StartDefect` names the invariant by its index. `Unknown` does not say whether the walk was cut, sampled, or never stepped at all |
+| `Temporal.ReachResult` | `_tag`: `Reached`, `Unreached` | `Reached { history, state, depth, stats }`; `Unreached { stats }` | The machine |
+| `Proof` (`Verdict<Readonly<Record<string, unknown>>>`, `prove/solve.ts:54`) | `_tag`: `True`, `False`, `Unknown` | `False`'s witness is a flat map from path to value; `Unknown`'s reason; `True`'s evidence (tier, solver, assumptions, `vacuous`) | The Schemas the witness's paths belong to |
+| `Prove.MachineProofReport` | `ok`, which is `true` with undecided arms under `strict: false` or `allowUnknown`, and ignores `startChecked` and the walk obligations (`prove/machine.ts:162-168`) | per arm: status, verdict, a `WitnessReport` (before, input, after, violated, reproducer), pinned, reused; walk obligations; `format()` | Its `format()` prints witnesses and the reproducer with raw `JSON.stringify` (`prove/machine.ts:69-73`, `prove/witness.ts:335`) |
 
 What the probes showed:
 
-- **The walk finds a broken rule in a mutated machine and prints well from the witness alone.** On a 2×2 machine whose win rule forgets the columns and diagonals (only the two rows win), `Temporal.explore` with the invariant "the phase is not `Drawn`" returns `Defect` with a 4-step witness from the machine's start, after visiting 29 states and evaluating 72 steps with every input enumerated. On the real 2×2 machine the same call returns `Unknown` after 29 states, 116 steps, depth 3, `exhausted: true`, `exhaustiveInputs: true` (row 286 B's numbers, reproduced).
-- **A walk stops at the first defect of any kind.** Of the 512 mutants `mutantsOfMachine` makes of the 2×2 machine (the cap; 17 more skipped), 198 give `Defect` and every one of them is a `StateInvariant` defect (a write the state Schema refuses), found before the "never Drawn" invariant is evaluated; 314 give `Unknown`. So a claim's walk can stop on a different claim's defect, and the claim front door must say so rather than call it a refutation of the claim asked (section 4.5).
-- **The prover establishes "never Drawn" on the real 2×2 machine.** `Prove.transition` over the state Schema narrowed by "the phase is not `Drawn`" answered `True` (z3) for `Play`: on a 2×2 board the mover's second mark always shares a line with the first, so no step can enter `Drawn`. The walk, by contrast, can say only `Unknown` until row 276's *complete* answer is built. Which reader answers a claim matters.
-- **A history failure has the step but not the values.** Against three mutants of the booking machine the failures were `Differs` at entry 0 with `Refusal { expected: Guard, actual: Invalid at secondaryStart }`, `OutcomeKind { expected: Admitted, actual: Refused }` (no reason), and `Predicate { index: 0 }` (no value: `next.revision` was 0, expected 1).
-- **Phase coverage already holds phase references.** `EdgeCoverage.phase` and `.to` are the very objects `Machine.phases` returned (`coverage.uncovered[0].to === phase.Drawn` is `true`); the 2×2 test compares their `.name` strings anyway. Its `message` field is the tag `'Play'`, not the arm.
+- **The walk finds a broken rule in a mutated machine.** On a 2×2 machine whose win rule forgets the columns and diagonals, `Temporal.explore` with the invariant "the phase is not `Drawn`" returns `Defect` with a 4-step witness from the start, after 29 states and 72 steps with every input enumerated. On the real 2×2 machine it returns `Unknown` after 29 states, 116 steps, depth 3, `exhausted`, `exhaustiveInputs` (row 286 B's numbers, reproduced).
+- **A walk stops at the first defect of any kind.** Of the 512 mutants `mutantsOfMachine` makes of the 2×2 machine (the cap; 17 more skipped), 198 give `Defect`, every one a `StateInvariant` defect found before the "never Drawn" invariant is evaluated; 314 give `Unknown`.
+- **The prover establishes "never Drawn" on the real 2×2 machine.** `Prove.transition` over the state Schema narrowed by the term answered `True` (z3) for `Play`. The walk can say only `Unknown` until row 276's *complete* answer is built.
+- **A history failure has the step but not the values** (three booking mutants: a refusal mismatch with both reasons, an outcome mismatch with no reason, a failed predicate with only its index).
+- **Phase coverage already holds phase references** (`coverage.uncovered[0].to === phase.Drawn`); its `message` is the tag `'Play'`.
+- **`never` written as `Bool.not(term)` and `reaches(term)` disagree on null** (review H3, probed). On a machine whose state has `score: Schema.NullOr(Schema.Number)`, starting at `null`, the invariant `s => Bool.not(Ord.gt(s.score, 5))` gives `StartDefect` (`Ord.gt(null, 5)` is `null`, `Bool.not(null)` is `null`, and the walk counts `null` as failing), while `reach(s => Ord.gt(s.score, 5))` gives `Unreached` with the walk exhausted. Both "never score > 5" and "score > 5 is reachable" come out false. The review's own example used `Eq.is`, which the probe shows is not affected (`Eq.is(null, 'O')` is `false`, and the walk answered `Unknown`); the class is real for every null-strict operator.
+- **Under `.not`, a matcher that returns `{ pass: false }` passes** (review H2, probed under Vitest 5.1.2): a matcher reporting a failed `Effect` that way would let `.not.toBeProved()` pass when z3 is missing.
 
 ---
 
@@ -66,24 +75,33 @@ What the probes showed:
 
 ### 2.1 The rule: print, and assert the result's own verdict
 
-A matcher is a function Vitest calls with the value under test; it returns whether the assertion passed and a message for when it did not. The rule for every matcher here: its `pass` is exactly one read of the verdict the result's own namespace defines, and it does nothing else that could disagree with the reader that produced the result. It never re-runs a check, re-evaluates a predicate, compares states itself, or decides that a `Partial` run is good enough. If a matcher and the result could disagree, there would be two judges, and the second would be untested where the first is held by rule 24.
+A matcher is a function Vitest calls with the value under test; it returns whether the assertion passed and a message for when it did not. Every matcher here keeps three rules.
 
-What a matcher may do beyond that read: run the `Effect` it was handed (that produces the result; it judges nothing), and print. A printer reads only what the result carries; where the result lacks something a reader needs, the result gains it (2.5), the printer does not recompute it.
+- **Its `pass` is one read of a verdict the result's namespace defines.** It never re-runs a check, re-evaluates a predicate or compares states itself. If a matcher and the result could disagree, there would be two judges, and the second would be untested where the first is held by rule 24.
+- **It never passes on `Unknown`** (rule 2). A matcher whose subject can be `Unknown` passes only on the verdict it names, and `.not` is refused on it, because the negated sentence ("is not proved") would pass on `Unknown`. A negative assertion is a matcher of its own that passes only on its own verdict (`toBeRefuted` passes on `False`, never on `Unknown`).
+- **A failed `Effect` rejects.** Handed an `Effect`, the matcher runs it; if it fails or dies, the matcher throws with `Cause.pretty` of the failure rather than returning `{ pass: false }`, which `.not` would invert (probed, section 1).
 
 ### 2.2 The matchers
 
 | Matcher | Takes | Passes when | `.not` | Prints on failure |
 |---|---|---|---|---|
-| `toPass()` | `History.Verification`, or an `Effect` of one | `History.passed(v)` | allowed: "did not pass" is true of every other run | `History.pretty(v)`: the step, the message, what was expected, what happened (2.3) |
-| `toFindNoDefect()` | `Temporal.ExploreResult`, or an `Effect` | `_tag` is `Unknown` (and, once row 276 lands, its *complete* variant) | allowed | `Temporal.pretty(r)`: the witness run, the claim it breaks, the walk's counts |
-| `toReach()` | `Temporal.ReachResult`, or an `Effect` | `_tag` is `Reached` | **refused**, with a message pointing to `explore` with an invariant or to `Claim.never`: an `Unreached` from a bounded walk says nothing about whether the machine can get there | on `Unreached`: the counts and the bound that stopped the walk |
-| `toBeProved()` | `Verdict` (a `Proof`), `MachineProofReport`, or an `Effect` of either | `Verdict.isTrue(v)`; for a report, `report.ok` | allowed: "is not proved" is true of `False` and `Unknown` alike | the witness (before, input, after, what it violated, the reproducer) or the `Unknown` reason; for a report, `Prove.pretty(report)` |
-| `toHold()` (part C) | a claim's `Answer`, or `Claim.check(claim)` | `answer.holds` (2.4 of part C) | **refused**: use `toBeRefuted`, since `Unknown` also "does not hold" | `Claim.pretty(answer)` |
-| `toBeRefuted()` (part C) | the same | the answer's standing is `Refuted` | refused | the answer, including what was found instead |
+| `toPass(machine?)` | `History.Verification` or an `Effect` of one | `History.passed(v)` | refused: `Exceeded`, `Drifted` and the rest are `Unknown`, not "did not pass" | `History.pretty` (2.3) |
+| `toDiffer(machine?)` | the same | `run._tag` is `Differs` (the replay is the counterexample) | refused | the run, or why it did not differ |
+| `toReach(machine?)` | `Temporal.ReachResult` or an `Effect` | `_tag` is `Reached` | refused: a bounded `Unreached` says nothing about whether the machine can get there | the counts and the bound that stopped the walk |
+| `toFindDefect(machine?)` | `Temporal.ExploreResult` or an `Effect` | `_tag` is `Defect` or `StartDefect` | refused | the counts and what cut the walk |
+| `toBeProved(machine?)` | a `Proof`, a `MachineProofReport`, or an `Effect` of either | a `Proof`: `True` and not `vacuous`; a report: every entry's status is `proved` and `startChecked` | refused | the reason, the vacuity, or `Prove.pretty` of the witness |
+| `toBeRefuted(machine?)` | the same | a `Proof`: `False`; a report: some entry `refuted` | refused | what it was instead |
+| `toFindNoDefect(machine?)` | `Temporal.ExploreResult` | the walk's own answer is *complete* or *bounded with no defect* (row 276's split) | refused | the witness and the walk |
+| `toHold()`, `toBeRefuted()` (part C) | a claim's `Answer` or `Claim.check(claim)` | `answer.holds`; standing `Refuted` | refused | `Claim.pretty(answer)` |
 
-Names were chosen for what each sentence asserts, read aloud. `toHold` was the brief's word for a walk, and it is rejected there: a walk that found nothing returns `Unknown` (rule 2), and "the invariant holds" would claim more than the walk showed. The claim answer earns `toHold` because the claim states what it requires and the answer says whether that was met.
+Choices the review changed (section 12):
 
-A matcher handed an `Effect` runs it with `Effect.runPromise` and is asynchronous, so the call is awaited. Its type says so: the return type is `Promise<void>` when the value is an `Effect` and Vitest's own `R` otherwise (checked under Vitest 5.1.2, whose `Matchers` interface is `Matchers<R extends void | Promise<void>, T>`; a declaration with other type parameters is the compile error TS2428). An `Effect` with requirements does not type-check: provide its layer first. If the `Effect` fails, the matcher fails with `Cause.pretty` of the failure.
+- **`toBeProved` on a report reads its entries, not `report.ok`.** `ok` is a gate a caller configures (`strict: false`, `allowUnknown`) and is `true` with undecided arms; a matcher named "proved" that passes on undecided arms would pass on `Unknown`. The entries' own statuses are the report's verdicts per arm, so reading them judges nothing new. A caller who wants the gate asserts `report.ok` with `Prove.pretty` as the message.
+- **A vacuous `True` fails `toBeProved`,** with the message "true because no step can commit: the Schemas, the guard and the writes contradict". `verdict.ts` says a reader reports it apart from a proof; the matcher is such a reader, and `vacuous` is part of the verdict, not a second judgement.
+- **`toFindNoDefect` is not in B.** Today a walk that found nothing returns `Unknown`, whether it walked the whole space, was cut by a bound, sampled an infinite input, or took no step because an input's `Arbitrary` threw (`arbitraryError`). Passing on that `Unknown` breaks principle 1. Row 276 A already requires the answer to say which condition failed; this note asks row 276's design review to make *bounded with no defect* (steps were taken, every active arm drew at least one input, no `arbitraryError`) a variant of its own, sampled evidence with its coverage, and leave `Unknown` for the inconclusive. `toFindNoDefect` passes on that variant and on *complete*; `toBeComplete` on *complete* alone. Until then B offers `toFindDefect` (for "this wrong machine is caught") and `Temporal.pretty`.
+- **`toPass` refuses `.not`;** a history expected to fail uses `toDiffer`.
+
+The `machine` argument is optional and typed as the result's machine. With it the matcher prints values through the machine's Schemas; without it, it prints structure and withholds values (2.4). Named `T` in Vitest's `Matchers<R, T>`, the return type is `Promise<void>` when `T` is an `Effect` and `R` otherwise (checked under Vitest 5.1.2; another declaration of `Matchers`' type parameters is the compile error TS2428). An `Effect` with requirements does not type-check.
 
 ```ts
 // test setup file, listed in vitest.config's setupFiles and in the tsconfig
@@ -93,20 +111,15 @@ expect.extend(matchers)
 ```
 
 ```ts
-// in a test; RowsOnly is the mutated 2×2 machine of 2.3
-const neverDrawn = (s: PathAccessor<State, State>) => Bool.not(Eq.is(s.phase, phase.Drawn.name))
-
-await expect(History.verify(BookingMachine, bookingHappyHistory, History.runner, { budget })).toPass()
-await expect(Temporal.explore(RowsOnly, { invariants: [neverDrawn] })).toFindNoDefect()
+await expect(History.verify(BookingMachine, bookingHappyHistory, History.runner, { budget })).toPass(BookingMachine)
+await expect(Temporal.explore(RowsOnly, { invariants: [neverDrawn] })).toFindDefect(RowsOnly)
 ```
-
-(With `Machine.inPhase` of section 6 the invariant is `s => Bool.not(Machine.inPhase(phase.Drawn)(s))`.)
 
 ### 2.3 What they print
 
-These texts come from a prototype printer run on the real fixtures (section 10). Lines marked *needs 2.5* print only once History's result carries the value; the prototype printed the line before it.
+These texts come from a prototype printer run on the real fixtures (section 10), with the machine given. Lines marked *gate* print only once History's result carries the value (section 2.5).
 
-**The 2×2 claim "never Drawn" made false.** The machine is the 2×2 machine with its win rule cut to the two rows, a believable slip (the columns and diagonals forgotten). `await expect(Temporal.explore(RowsOnly, { invariants: [neverDrawn] })).toFindNoDefect()` fails with:
+**The 2×2 claim "never Drawn" made false.** The machine's win rule is cut to the two rows (the columns and diagonals forgotten). Once `toFindNoDefect` exists (or today, as the failure of C's claim, 3.5), `Temporal.explore(RowsOnly, { invariants: [neverDrawn] })` fails with:
 
 ```text
 Temporal.explore found a defect: a run of 4 steps from the machine's start breaks an invariant.
@@ -124,72 +137,65 @@ Temporal.explore found a defect: a run of 4 steps from the machine's start break
   It visited 29 states and evaluated 72 steps (seed 1); every input of Play was enumerated.
 ```
 
-Each step prints the message, whether it was admitted, and what it wrote, read from the witness's recorded outcome; the printer applies nothing. The invariant prints through `Expr.show`, which exists. The last two lines read `stats`. When the defect is the state Schema's rather than an invariant, the invariant line reads `the state Schema (a write at <place> leaves a state it refuses)`; for an arm's `ensures`, `the ensures of Play`.
+Without the machine, each value is replaced by `(withheld: pass the machine to print values)` and the lines keep the arm, the outcome kind and the written paths (`board :=`, `turn :=`). The walk's `stats` are summarized, never dumped: counts, what cut the walk, inputs per arm as "enumerated" or "N drawn", the number of dead ends and the first one's run only, and phase coverage as "2 of 3 declared phase edges taken; not taken: Playing → Drawn" (the guide's author found raw `stats` too large to print: every dead end carries its whole run).
 
-**A failing history step.** The booking example's happy history, verified against a mutant that drops `ReserveSlot`'s write to `revision`:
+**A failing history step.** The booking happy history against a mutant that drops `ReserveSlot`'s write to `revision`:
 
 ```text
 History.verify: the history did not pass. Step 1 of 2 differs.
 
-  step 1     ReserveSlot {"startDay":20609,"endDay":20613}
+  step 1     ReserveSlot {"startDay":"2026-06-05","endDay":"2026-06-09"}
   expected   admitted, where (1) next.revision == 1
-  actual     admitted, but (1) is false: next.revision is 0          (needs 2.5)
+  actual     admitted, but (1) is false                                   (gate)
   step 2     not run
 ```
 
-Against a mutant whose `ReserveSlot` guard is `true`, the conflict history:
+The predicate prints through `Expr.show` and its outcome is one of false, null or the refusal; the values it read (`next.revision is 0`) are not printed, because neither `Verification` nor any field proposed here carries them, and re-evaluating them would make the printer a judge (review M2). Carrying the predicate's scrubbed read paths is the gate's design question (2.5). Against a mutant whose guard is `true`, the conflict history prints `expected refused by Guard` and `actual refused by Invalid: the write to secondaryStart leaves a state the Schema refuses`. A run that neither passed nor differed prints its reason in one line (`Exceeded: the steps budget (100) ran out at step 7`, `Drifted: ReserveSlot's hash is not the one the history pinned`). A raw step (`sendRaw`) prints `raw message (not printed)`: its payload is undecoded JSON, where a secret is a plain string (review H1).
 
-```text
-History.verify: the history did not pass. Step 1 of 2 differs.
+Dates print as the wire codec writes them (`"2026-06-05"`) because the printer encodes through the machine's Schemas; without the machine they are withheld, not printed as day numbers.
 
-  step 1     ReserveSlot {"startDay":20608,"endDay":20612}
-  expected   refused by Guard
-  actual     refused by Invalid: the write to secondaryStart leaves a state the Schema refuses
-```
+### 2.4 Printers: where they live, and redaction that fails closed
 
-Against a mutant whose guard is `false`, the happy history: `expected admitted …`, `actual refused by Guard` (*needs 2.5*: today the result says only "refused"). A run that did not differ but did not pass either prints its own reason in one line: `Exceeded: the steps budget (100) ran out at step 7`, `Drifted: ReserveSlot's hash is not the one the history pinned`, `Partial: 3 steps compared at state-only fidelity, which passed does not accept`.
+`History.pretty(machine, verification)`, `Temporal.pretty(machine, result)` and `Prove.pretty(machine, proofOrReport)` are pure functions in reader modules of their namespaces (`historyPretty.ts`, `temporalPretty.ts`, `provePretty.ts`; rule 26). The machine argument may be omitted, and then the printer prints structure only. `Temporal.pretty` prints a witness with `History.pretty`'s step printer. `metakit verify` prints a refuted claim with the same functions.
 
-The day numbers (`20609`) are how `CalendarDay` holds a date in memory. B's printers format without the machine's Schema (2.4), so they print what memory holds; part C's answers carry the machine and format through the arm's input Schema, which prints a date wherever the domain type gives Effect a formatter (`Schema.overrideToFormatter`).
+**Redaction fails closed, on every path.** The first draft argued that every secret a history holds is a runtime `Redacted` value, so Effect's `Formatter.format` would hide it with no Schema. The review showed four paths where that is false, each confirmed in the source: `History.author` never calls `History.schema` and `History.verify` drops a failed codec silently (`historyVerify.ts:168-169`), so a history exists for a machine whose secrets are not wrapped; a raw command's payload is undecoded JSON (`historyTypes.ts:88-92`); `MachineProofReport.format()` prints witnesses and the reproducer with raw `JSON.stringify`, which row 263 H1 built `scrubWitnessReport` and `scrubFlatWitness` (`toolingVerifyWitness.ts:73,103`) to prevent; and a value derived from a secret (its length, a comparison's refusal detail) is a plain value, which is why `guardExplainRedact.ts` withholds derived values. So:
 
-### 2.4 Printers belong to their results, and format with Effect
+- A printer encodes a value only through the machine's own codecs: History's wire codecs for states, inputs and emitted records (`History.encodeValue`'s path), `scrubWitnessReport` and `scrubFlatWitness` for a prover's witness. If the codec for that value cannot be built (`HistorySchemaError`: `unwrapped-redacted`, `secret-flow`, …), the printer withholds the value and says why.
+- Without the machine, no runtime value is printed.
+- A raw command's payload is never printed.
+- `Prove.pretty` never forwards `report.format()` or a raw reproducer; it rebuilds the reproducer from the scrubbed witness, as `toolingVerify` does.
+- Effect's `Formatter.format` is used only on values the codec has already produced, as layout.
 
-`History.pretty(verification)`, `Temporal.pretty(result)` and `Prove.pretty(proofOrReport)` are pure functions in the namespaces whose results they print, in reader modules (`historyPretty.ts`, `temporalPretty.ts`, rule 26). `Temporal.pretty` prints a witness with `History.pretty`'s step printer, so a run is printed one way wherever it appears. The CLI's `metakit verify` prints a refuted claim with the same functions (`toolingFormat.ts` may import `/history`; it may not import `/temporal`, so the walk's counts are printed by `toolingVerify`, which may). The matchers are those printers plus one read each.
+There are four other value sanitizers in `src` answering "print this without a secret" (`toolingFormat.ts`'s `sanitizeForJson` with its own marker, `mutantKinds.ts`'s `scrubRedacted` with a different one, `redactedJson.ts`, `guardExplainRedact.ts`). The printers add none: they call the Schema-driven ones, and rule 32's census lists the structural two with the question each alone answers.
 
-The name follows Effect's `Cause.pretty`. Today four reports print themselves through a `format()` closure on the value (`MachineProofReport`, the diagnosis report, the mutant and pairs reports; 49 calls in tests). Rule 26 already removes methods that run a value, and two ways to print one report would drift, so those closures become the namespace's `pretty` in the same change, after the gate (they are public). Until then `Prove.pretty(report)` is `report.format()`.
+**The `format()` closures.** Six reports print themselves through a closure on the value: `MachineProofReport`, the diagnosis report, the mutant report, `CalibrationReport` (`mutantKinds.ts:274`), the pairs report, and `PhaseTable` (`machinePhaseGraph.ts:386`). Besides about 50 test calls, `packages/plus/src/laws.ts:45-48,166` recognizes an obligation report by `typeof value.format === 'function'` and prints it, and `examples/metakit/src/demo.ts` and `packages/successor/test/todoProof.test.ts` call them. At the gate each closure becomes its namespace's `pretty`, with those callers moved in the same change (`laws.ts` calls `Temporal.pretty`); until then the closures stay as they are and the matchers do not call them.
 
-**Values are formatted by Effect.** A printer formats a value with `Formatter.format` from `effect`, which prints a `Redacted` value as `<redacted>`, an `Option` as `some(…)` and a `Date` readably (probed under Effect 4.2.0). Where the machine is in hand (part C), it formats with `Schema.toFormatter` of the state, input or emitted record's Schema, which also prints `<redacted>` and honours a domain type's own formatter. Failure text goes into CI logs, so this is a security property, not a style: a history can only be built for a machine whose Schema passes `History.schema`, which refuses a secret not wrapped in `Redacted` (`unwrapped-redacted`, `secret-flow`), so every secret a history or a witness holds is a runtime `Redacted` value and `Formatter.format` hides it without the Schema. The security review checks that argument (section 8).
+### 2.5 What History's result gains, at the gate
 
-There are four other value sanitizers in `src` that answer the same question ("print this without a secret"): `toolingFormat.ts`'s `sanitizeForJson` and its own `REDACTED_MARKER`, `mutantKinds.ts`'s `scrubRedacted` (which prints a different marker, `'<redacted>'` as a string), `redactedJson.ts` (Schema-driven, for stored witnesses), and `guardExplainRedact.ts`. Rule 32's ratchet applies: the printers add no sixth, and the census lists the others with the question each alone answers (the Schema-driven ones answer "encode for storage", which is a different question from "print for a person").
+| Field | Today | Gains |
+|---|---|---|
+| `Verification.history` | only on success, inside `verified` | the history checked, always |
+| `Difference.OutcomeKind` | `expected`, `actual` | the actual refusal's reason (`WhyWire`, already scrubbed for the wire) |
+| `Difference.Predicate`, `Invariant` | `index` | the predicate (the expression) and its outcome: false, null, or the refusal's kind |
+| `Difference.State` | `place` | the expected and actual values at the place, encoded through the state codec when `verify` records them, and withheld (with the reason) where the codec cannot be built |
 
-### 2.5 Two things History's result gains
-
-| Field | Today | Gains | Why the printer cannot do without it |
-|---|---|---|---|
-| `Verification.history` | only on success, inside `verified` | the history checked, always | to print the failing step's message and expectation from a `Differs` |
-| `Difference.OutcomeKind` | `expected`, `actual` as `'Admitted' \| 'Refused'` | `actualWhy: Option<WhyWire>` | "refused by Guard" instead of "refused" |
-| `Difference.Predicate`, `Invariant` | `index` | `predicate` (the expression) and `value` (what it evaluated to: false, null or the refusal) | "(1) is false: next.revision is 0"; the value of `next.revision` comes from the evaluated environment the judge already built |
-| `Difference.State` | `place` | `expected`, `actual` (the two values at the place) | the two values a reader wants to compare |
-
-Each holds what `verify` already computed when it judged; nothing new is evaluated. The values are held as the judge saw them and printed through the formatter of 2.4; when a history is encoded, they are not part of the history and are not stored. `index` stays beside `predicate` only until the gate's breaking changes, where it goes (rule 22: name the predicate by the value).
+The review answered the first draft's open question: these go to the gate, not to B. They widen `/history`'s published types, and the values they carry cross the secret boundary above, so they are designed and reviewed with it. Whether a failed predicate also carries the values it read (its read paths, scrubbed as `guardExplainRedact` scrubs derived values) is that design's question. Each field holds what `verify` already computed; nothing new is evaluated. `index` goes at the same time (rule 22).
 
 ### 2.6 Where the matchers live
 
-**Decided: a new entry, `@doeixd/metakit/vitest`.** It exports `matchers` (a plain object whose functions follow the `{ pass, message }` contract Vitest and Jest share) and, with part C, `describeClaims`. Its declaration file holds the `declare module 'vitest'` augmentation. It is the only MetaKit module that imports `vitest` (for `describe`, `it`, `expect` in `describeClaims`); `vitest` becomes an optional peer dependency, as `vite` and `z3-solver` are. `entry-closures.test.ts` gains a row: no SQL, Drizzle, store checker, Vite or `node:*`; `z3-solver` only as the dynamic import `/prove` already uses; and every other entry's row excludes `vitest`.
+**A new entry, `@doeixd/metakit/vitest`.** It exports `matchers` (declared with an explicit interface type, so `pnpm namespaces:check`, which rejects an exported untyped object literal, passes) and, with part C, `describeClaims`; its declaration file holds the `declare module 'vitest'` augmentation. It imports `vitest` at run time and is the only MetaKit module that does. The package changes with it: `vitest` an optional peer dependency (as `vite` and `z3-solver` are) and a dev dependency; `vitest` added to `tsdown.config.ts`'s `neverBundle`; `entry-closures.test.ts` gains rows for `./vitest` and `./claim/check` (no SQL, Drizzle, store checker, Vite or `node:*`; `vitest` external), adds both to the `z3-solver` dynamic-import-only assertion, and every other entry excludes `vitest`.
 
-Weighed and rejected:
+It is a Vitest binding only. The first draft said Jest could use the same matchers; the entry imports Vitest, so a Jest project would fail to load it. A Jest binding, if someone asks, is an entry of its own over the same printers.
 
-- **`@doeixd/metakit/tooling`.** Row 263 keeps it browser-safe and free of `temporal*`, `prove*` and `node:*` (`entry-closures.test.ts:113-120`); the matchers print walks and proofs, so they would break that row.
-- **`@doeixd/metakit/tooling/verify`.** Its closure allows the walk and the prover, but it is the CLI's library. Putting Vitest's types into its declarations would make every program that imports it resolve `vitest`, and a program without Vitest would meet an augmentation of a module it cannot find (not probed; the types review confirms).
-- **A `/test` entry holding both the claims and the matchers.** The claims are runner-free (part C) and are read by the tooling; tying them to Vitest's types would make `metakit verify` depend on Vitest. So the claims get `/claim` and the Vitest binding gets `/vitest`.
-- **A side-effect import (`import '@doeixd/metakit/vitest/setup'`) that installs the matchers.** It saves one line and is a module-level installer, which rule 23 forbids, and it would need an exception to `"sideEffects": false`.
-
-The printers are not in `/vitest`; they are in their namespaces (2.4), so a Jest user, the CLI and a page get the same text.
+Rejected: `@doeixd/metakit/tooling` (row 263 keeps it free of `temporal*`, `prove*` and `node:*`); `@doeixd/metakit/tooling/verify` (the CLI's library would carry Vitest's types); a side-effect setup import (a module-level installer, which rule 23 forbids, and an exception to `"sideEffects": false`).
 
 ### 2.7 Alternatives weighed for part B
 
-- **Snapshot the result** (`expect(result).toMatchSnapshot()`). It prints a diff of the whole value, which is long, unstable across seeds and bounds, and shows no verdict.
-- **Throw from `History.verify` on failure.** It changes a total function into a failing one and makes "did not pass" an exception where it is a value (rule 11: a data-dependent failure is a value).
-- **A matcher that evaluates the predicate itself to print its value.** It would be a second judge that can disagree with the first; 2.5 carries the value instead.
+- **Snapshot the result.** Long, unstable across seeds and bounds, and shows no verdict.
+- **Throw from `History.verify` on failure.** A data-dependent failure is a value (rule 11).
+- **A matcher that evaluates the predicate itself to print its value.** A second judge; the value, if wanted, is carried by the result (2.5).
+- **`toBeProved` reading `report.ok`.** Passes on undecided arms (2.2).
+- **`toFindNoDefect` passing on `Unknown` now, with a warning.** Breaks principle 1; the variant it needs is row 276's to add.
 
 ---
 
@@ -213,71 +219,76 @@ export const gameClaims = Claim.about(Game, ({ always, never, reaches }) => ({
 }))
 ```
 
-`Claim.about(machine, builders => record)` takes the machine and a function that receives four constructors bound to that machine's state type, and returns the record of claims. The callback is how a term builder `s => …` gets its state type with no annotation: a constructor standing alone cannot know which machine's state `s` is. Each key is the claim's name, written once where it is defined, and the returned record holds each claim with that key as `name`, as `Machine.make` returns each arm with its tag (row 55). So the claim is referred to as `gameClaims['no game is drawn']`, a misspelled key is a compile error on its line, and the key is the test's name.
+`Claim.about(machine, builders => record)` takes the machine and a function that receives four constructors bound to its state type, so a term builder `s => …` gets its type with no annotation. The machine must have a start, or every claim must say `from`; otherwise `about` throws at definition time (rule 11). The machine's start is the default, so the author never writes `Option.getOrThrow(Game.start)`.
 
-A type sketch of this signature was compiled against the real fixtures with `pnpm typecheck:fast` (section 10): the state type of `s` is inferred inside each constructor; a misspelled state field (`s.winnr`), a misspelled claim key, and a history of another machine passed to `run` are each an error on their line; `answer.claim` has the type of the claim checked; and `expect(Claim.check(claim)).toHold()` types as `Promise<void>` while `expect(answer).toHold()` types as `void`.
+It returns a `ClaimSet`: `claims`, the caller's record with each claim carrying its key as `name` (as `Machine.make` does for arms, row 55), so `gameClaims.claims['no game is drawn']` is typed and a misspelled key is an error on its line; and `assumed`, the claims every walk checks anyway (3.5), kept apart so they never collide with or widen the caller's keys.
+
+A type sketch of this signature was compiled against the real fixtures with `pnpm typecheck:fast` (section 10): the state type of `s` is inferred; a misspelled field, a misspelled key and another machine's history passed to `run` are each an error on their line; `answer.claim` has the claim's type; and the matcher's return type follows the `Effect` or the value.
 
 ### 3.2 Four kinds, and what each means
 
-| Constructor | Means | Quantifier (row 274 A) | Term |
+| Constructor | Means | Quantifier (row 274 A) | Reads the term as |
 |---|---|---|---|
-| `always(term, options?)` | the term is true in every state reachable from the starts | for all reachable states | a state predicate |
-| `never(term, options?)` | the term is false in every reachable state; it builds `always` of the negation | for all | a state predicate |
-| `reaches(term, options?)` | some run from a start reaches a state where the term is true, within `within` steps if given | there exists | a state predicate |
-| `run(history)` | this run, replayed, does what each step expects | this one run | an authored history of the same machine |
+| `always(term, options?)` | the term holds in every reachable state | for all reachable states | holds only where `true` |
+| `never(term, options?)` | the term holds in no reachable state | for all | holds only where `true`; so `null` means "did not hold" and keeps `never` |
+| `reaches(term, options?)` | some run reaches a state where the term holds, within `within` steps if given | there exists | holds only where `true` |
+| `run(history)` | this run, replayed, does what each step expects | this one run | the history's own expectations |
 
-Options are the claim's **assumptions**, which change what is claimed and so are part of its key (row 274 A): `from` (the starts; default the machine's start), `inputs` (narrowed input Schemas per arm, built with `Temporal.narrow`), and `within` (a depth: "never within 2 steps" is a narrower claim than "never"). The walk's budgets (`maxStates`, `maxSteps`, `maxInputsPerArm`) are **not** claim options: they limit how much a reader may do, so they belong to the run (`describeClaims(…, { bounds })`) and are recorded in the evidence's coverage, as row 274's review required (H4: budgets are not assumptions).
+**`never(term)` is `always(Bool.not(isTrue(term)))`, not `always(Bool.not(term))`** (review H3, probed in section 1). `isTrue` maps `true` to `true`, `false` and `null` to `false`, and lets a refusal through, so a refusal still decides before null (rule 3) and fails the claim. It is the helper `Machine.phases` already uses for its guards (`machinePhases.ts:120-131`), exported once from where it lives. With it, `never(P)` and `reaches(P)` are exact duals on `true`, `false` and `null`, matching the walk's target test (`hit === true`) and the prover's `holdsOf` (`value === true`). `always(term)` keeps the walk's reading (`null` fails), which is what an author writing `always` means.
 
-`never` is a constructor and not a second idea: it builds the same `always` claim over the negated term, and its name and the printed answer read the way the author wrote it. A claim about steps rather than states ("a won game takes no move", "a transfer keeps the total") is the fifth kind and is deferred: the walk checks an arm's `ensures` but takes no step predicate from a caller, so it would need a new option on `explore`. It reopens when a build needs one that an arm's `ensures` cannot carry.
+Options are the claim's **assumptions**, part of its key (row 274 A): `from` (the starts; default the machine's start), `inputs` (narrowed input Schemas per arm, built with `Temporal.narrow`), and `within` (a depth). Budgets are not assumptions; they belong to the run (3.6) and are recorded in the evidence's coverage.
+
+`run(history)` takes what `History.verify` takes (`History<M> | Decoded<M> | AuthoredFor<M>`), so a recorded or generated run can be a regression claim. A step whose expectation is a bare `Expect.admitted()` checks only that the step was admitted; the guide's author found such runs let mutants survive. The answer counts these steps and the annotation shows the count (`2 of 2 steps check only acceptance`); D's mutant report names what survives. A predicate is not required: an acceptance-only step is a fair way to set up a later step.
+
+Step claims ("a won game takes no move") are the fifth kind and are deferred: the walk takes no step predicate from a caller. They reopen when a build needs one an arm's `ensures` cannot carry. Claims about a transition contract stay with W12 item 64 (the review agreed).
 
 ### 3.3 A claim is a term, and it is row 274's claim
 
-Each term is an ordinary MetaKit expression over the state, built from core operators (`explore` and `reach` refuse anything else at definition time). So the same value is read by the walk (as an invariant or a target), by the prover (as a goal), and, where the state is stored as a row, by `Sql.toCheck` as a `CHECK` constraint. A claim as a plain function over values (`s => s.phase !== 'Drawn'`) is rejected for that reason (row 287).
+Each term is an ordinary MetaKit expression over the state, built from core operators. Phases are named by reference: `Machine.inPhase(phase.Drawn)` returns the state predicate "the phase field holds `Drawn`". It needs the field's path, which `Machine.phases` knows when it makes the references; `Machine.states` makes its references through `refOf(name)` (`machineMakeStates.ts:180`), which must be handed the path too, inside `state-tree-budget.test.ts`'s ceilings. `inPhase` is also what an `explore` invariant and a Schema's `Expr.refine` take.
 
-Phases and arms are named by reference. `Machine.inPhase(phase.Drawn)` is a helper (plan §4.3's lowest class: it builds existing terms) that returns the state predicate "the phase field holds `Drawn`". It needs the phase field's path, which `Machine.phases` knows when it makes the references, so a phase reference carries its path and `inPhase` needs no machine (section 6). It is also what `explore`'s invariants and a state Schema's `Expr.refine` take, so the 2×2 example's `Eq.is($.phase, phase.Won.name)` becomes `Machine.inPhase(phase.Won)`.
+A claim is row 274 A's value: its key hashes the machine's definition hash, **the identities of the foreign implementations the machine's arms call** (the first draft left these out; a claim's truth depends on them, review M6), the reference's version, the term, the assumptions, the domain and the quantifier. Item 70 builds the value and its key; part C builds on it. `metakit obligations` and `verify` report these same claims (row 274 F replaces `ObligationClaim.claim: string` with the value).
 
-A claim is the value row 274 A defines: its key hashes the machine's definition hash, the reference's version, the term, the assumptions, the domain and the quantifier, and its name and documentation are outside the key. `Claim.about` is where such values are declared for a machine; item 70 builds the value and its key, and part C builds on it rather than beside it. One consequence: `metakit obligations` and `metakit verify` report these same claims (row 274 F already replaces `ObligationClaim.claim: string` with the claim value), so a claim declared for a test is also a line of the CLI's report, with the same answer.
+**Which other readers read a claim.** The first draft said SQL reads every claim; it does not (review H4). `Sql.toCheck` takes a Schema, not an expression, and a `CHECK` constraint holds of every stored row, so it cannot say "from these starts", "with these inputs" or "within two steps". So: an `always` or `never` claim **with no `from`, `inputs` or `within`** is also a row predicate, and `Sql.toWhere` lowers its term to the `WHERE` clause that finds rows breaking it; every other claim is not offered to SQL, and the tooling's report says so by name. SQL finds stored rows that break a claim; it never answers the claim.
 
 ### 3.4 Which reader answers, and in what order
 
-Each claim is asked of the readers that can answer it, cheapest first, and asking stops when the answer is *final* (a refutation that replays, or establishing evidence whose coverage contains the claim's domain) or meets what the claim requires.
+Each claim is asked of the readers that can read the whole of it, cheapest first, and asking stops when the answer is *final* (a refutation that replays, or establishing evidence whose coverage contains the claim's domain) or meets the claim's requirement. A reader that cannot read part of a claim is not asked; the answer lists it with the reason ("the prover does not read `within`").
 
-| Kind | Reader, in order | What each answer becomes (row 274 C) |
-|---|---|---|
-| `always`, `never` | 1. the walk, `Temporal.explore` with the claim's term as its one invariant | `Defect` breaking this term: **Refuted** (the witness was produced by the reference in this run, rule 46). `StartDefect`: **Refuted**. *Complete* (row 276 A, once built): **Established** by exhaustive evidence, scoped to the starts and input domains. `Unknown`: **Tested**, with the counts as coverage. A `Defect` of another claim: see 3.5 |
-| | 2. the prover, `Prove.machine(machine, { invariants: [term] })`, asked only when the walk's answer is not final and the claim requires `Established` | every arm proved and the term true at every start: **Established** by proof, through row 274 D's rule 4, *sequence* (holds at the starts, kept by every arm). An arm refuted: not a refutation of this claim, since its `before` may be unreachable; it is reported with `Temporal.diagnose`'s label (unreachable in the complete model, or not found within these bounds; row 276 D) and the standing stays the walk's. `Unknown`: no evidence |
-| `reaches` | the walk, `Temporal.reach` with `maxDepth` set to `within` | `Reached`: **Established** (a witness serves an existential claim, row 274 D rule 2). `Unreached` and *complete*: **Refuted** by exhaustive evidence. `Unreached` otherwise: **Unknown**, because a bounded search that found nothing says nothing about a "there exists" |
-| `run` | `History.verify` with the reference runner | `History.passed`: **Established** by replay, for that one run. `Differs`: **Refuted** (the replay is the counterexample). `Exceeded`, `Unsupported`, `Missing`, `Failed`, `Drifted`, `Partial`: **Unknown**, with the run's reason |
+| Kind | Reader | Reads | Refuses by name | Its answer becomes (row 274 C) |
+|---|---|---|---|---|
+| `always`, `never` | 1. the walk, `Temporal.explore` with the claim's term as its one invariant | everything: starts, narrowed inputs, `within` as `maxDepth` | — | `Defect` breaking this term, or `StartDefect`: **Refuted** (produced by the reference in this run, rule 46). *Complete* (row 276): **Established**, exhaustive. *Bounded with no defect* (row 276's split, 2.2): **Tested**, with its coverage. `Unknown` (inconclusive: no step, an `arbitraryError`, an arm with no input drawn, a refused arm): **Unknown**. A `Defect` of another claim: **Unknown** (3.5) |
+| | 2. the prover, `Prove.machine(machine, { invariants: [term] })` | starts given as the machine's start or a start Schema (base case: the term at the start, or `Prove.invariant(startSchema, term)`) | `within` (a bounded claim is not an inductive one), `inputs` narrowing, client mode | every arm proved, the base case true, nothing vacuous: **Established**, through row 274 D's rule 4. An arm refuted: `Temporal.diagnose` classifies it; `Defect` (a reachable, replayed witness the walk missed) makes the claim **Refuted** (rule 46); `NotInductive` adds no evidence and is reported as "not inductive: the term needs a stronger invariant". `Unknown`: no evidence |
+| `reaches` | the walk, `Temporal.reach` with `maxDepth` set to `within` | everything | — | `Reached`: **Established** (a witness serves an existential, row 274 D rule 2). `Unreached` and *complete*: **Refuted**, once row 274 C is amended (below). `Unreached` otherwise: **Unknown** |
+| `run` | `History.verify` with the reference runner | the history | — | passed: **Established** by replay for that run. `Differs`: **Refuted**. `Exceeded`, `Unsupported`, `Missing`, `Failed`, `Drifted`, `Partial`: **Unknown**, with the reason |
 
-The mapping from a reader's result to a standing is not written in `Claim.check`: it is row 274 C's one combining function (item 70), which is where all evidence for one claim meets. `Claim.check` calls the readers and hands what they return to that function. That is why C waits for item 70, and why C adds no answering reader: every `Established` it reports rests on a reader rule 24 already holds (the prover's `True`, row 276's *complete* with its closure check, replay through the reference), and `Claim.check`'s own work (choosing readers, building `never` and `inPhase` terms) is held by tests that plant each wrong choice (section 8).
+**The prover's `invariants` option, specified** (review H4, each point confirmed in the source):
 
-`Prove.machine` gains an `invariants` option, spelled as `explore`'s is, for its goal. The 2×2 probe used `Prove.transition` over the state Schema narrowed by the term, because that option does not exist; the option checks the term as a postcondition of each step with the term assumed before it, and never by narrowing the machine's Schema, which row 276 H forbids (a Schema holding the term would make the falsifying write refuse, and the claim would pass).
+- The invariants are hashed into the proof's subject. `throughStore` keys a proof on the arm's contract, the state Schema, the front, the timeout and the facts (`prove/machine.ts:138-147`); without the invariants in that key, a proof kept for the machine with no invariant would be reused as `True [reused]` for any term.
+- Each term is a dedicated inductive goal: assumed of the state before the step, asserted of the state after, checked at the starts, with non-vacuity asked at the starts only. It is not passed as `Prove.assume`, which would record it as a declared assumption.
+- Tier 3 does not stop early when the arm has no `ensures` but invariants are given (`prove/transition.ts:402`); the row-by-row check reads the invariants as well as the Schema's refinements (`:528-534`); and `witnessReport` names the broken invariant in `violated` (`prove/witness.ts:326-334` reads only the Schema's refinements today).
+- Claims are proved one at a time, so two claims that are inductive only together are each "not inductive". Proving a claim set together is row 276 H's promotion loop, not this option.
 
-The prover is not asked by default because a default test should be fast and a sampled answer (`Tested`) is what an ordinary test gives today. A claim that must be more than tested says so:
+**`reaches` refuted by exhaustion needs row 274 C amended** (review M6). Row 274 C defines *Refuted* as a replayed counterexample. For an existential claim the counterexample is the absence of any run, which only exhaustive or proved evidence shows. Until item 70's combiner admits that (an amendment owed to row 274, raised in section 9), a complete `Unreached` answers **Unknown** with the note "no run reaches it in the complete walk; this refutes the claim once row 274 C admits exhaustive refutation of an existential".
 
-```ts
-'no game is drawn': never(Machine.inPhase(phase.Drawn), { requires: Claim.established }),
-```
-
-`Claim.established` and `Claim.tested` are values, not strings (rule 22; row 274 H's "a method value, not a string").
+The prover is asked only when the claim requires `Established` and the walk's answer is not final. `Claim.established` and `Claim.tested` are values (rule 22).
 
 ### 3.5 What an answer says
 
-`Claim.check(claim)` returns an `Effect` of an `Answer`: the claim (by reference), its standing, `holds` (whether the standing meets the claim's requirement), and each piece of evidence with its method, the reader and version that gave it, and its coverage (bounds, states visited, whether every input was enumerated, seed) or its artifact (the witness run, the proof's tier and solver). `Claim.pretty(answer)` prints it; a failing `it` prints it in full; a passing `it` is annotated with one line through Vitest's test annotations (Vitest 5 exports their type, `TestAnnotationArtifact`; the call itself is checked when it is built):
+`Claim.check(claim, options?)` returns an `Effect` of an `Answer`: the claim (by reference), its standing, `holds`, and each piece of evidence with its method, reader and version, and coverage or artifact; the readers not asked, with why; and, for `run` claims, the count of acceptance-only steps. `Claim.pretty(answer)` prints it through the machine's Schemas (the claim carries the machine), failing closed as 2.4 says. A passing `it` is annotated with one line through Vitest's `context.annotate`, which returns a promise and is awaited:
 
 ```text
-✓ no game is drawn            tested: a walk of 29 states, every input of Play enumerated (not complete: row 276)
+✓ no game is drawn            tested: a walk of 29 states, every input of Play enumerated, nothing cut
 ✓ no game is drawn            established: proved by z3 for every state the Schema admits (Play)
 ✗ no game is drawn            refuted: a run of 4 steps from the start reaches Drawn
 ```
 
-For the rows-only machine the failure body is the walk text of 2.3, headed `Claim "no game is drawn" is refuted` and ending `answered by the walk; the run was replayed through the reference in this run`. It is printed through the machine's Schemas (3.3 has the machine), so values format as their Schema formats them.
+**`Unknown` fails the test, by name,** saying what stopped each reader: a bound, a sampled input with no draw, an `arbitraryError`, a refused part of the claim, a timeout, or a walk that stopped at **another claim's defect** (`the walk stopped at a write the state Schema refuses; see "the state Schema holds"`). An `Unknown` is never printed as "holds".
 
-**`Unknown` fails the test, by name.** The answer says what stopped each reader, in row 276 A's terms: a bound that cut the walk (`stopped by maxStates: 500`), inputs that were sampled (`Play: 12 of an infinite domain`), a reader that refused (`the prover does not read str.matches`), a timeout, or a walk that stopped at **another claim's defect** (`the walk stopped at a write the state Schema refuses; see "the state Schema holds"`). That last case is common (the 198 mutants of section 1) and is not a refutation of the claim asked, so it is `Unknown`, and the claim it actually broke fails in its own case. An `Unknown` never passes and is never printed as "holds" (rule 2).
+**A cut walk is `Tested`, and says it was cut.** The 3×3 game's complete walk takes about 63 seconds and 48,600 steps (the guide's author's measurement); the walk's default bounds (500 states, 5,000 steps) cut it. A cut walk that took steps, drew an input for every active arm and found no defect is *bounded with no defect*: **Tested**, annotated `tested: cut by maxStates (500 states, of more); inputs of Play enumerated`. Such a claim passes by default and never reads as complete. An author who wants the 3×3 claim *established* asks for it, and gets the prover where it can read the claim, or a complete walk by raising `bounds` for that declaration (and accepting its time).
 
-**The claims every walk checks anyway are cases too.** Every walk checks the state Schema's refinements and every arm's `ensures` (they are the `StateInvariant` and `Ensures` defects). `Claim.about` adds them as claims whose origin is *assumed* (row 274 G): `the state Schema holds` and `Play keeps its ensures`. Their answers come from the walks the other claims ran, so they cost nothing extra.
+**The assumed claims.** Every walk checks the state Schema's refinements and every arm's `ensures`. `Claim.about` adds them as claims of origin *assumed* (row 274 G), in the set's `assumed` field: `the state Schema holds`, and one `keeps its ensures` per arm (named by the arm). They are cases of `describeClaims` like the others, and each can run alone: run alone, it takes its own walk with no invariant; inside one `describeClaims` run, walks with the same machine, starts, inputs and bounds are shared, so the assumed claims usually cost nothing more. A declaration of `run` claims only still has them, at the cost of one walk: they are claims about the machine whatever else is declared.
 
-**One walk per claim, for now.** `explore` stops at the first defect, so a walk shared by several invariants could answer only one of them. `Claim.check` runs one walk per `always` or `never` claim (the 2×2 machine's walk takes milliseconds). When row 277 B's captured graph lands, one walk captures the graph and each claim is read from it, with the closure check of row 277 E as its evidence; the claim API does not change.
+**One walk per claim.** `explore` stops at the first defect, so claims with different terms take a walk each. The review agreed not to add a shared-walk mode to `explore` before row 277 B's captured graph, which makes every claim a reading of one graph.
 
 ### 3.6 Running claims in a test
 
@@ -288,9 +299,16 @@ import { gameClaims } from './tictactoe2x2.claims.js'
 describeClaims('tic-tac-toe 2×2', gameClaims)
 ```
 
-`describeClaims(name, claims, options?)` calls `describe(name, …)` and, inside it, one `it` per claim, named by the claim's key. Each `it` runs `Claim.check` with `Effect.runPromise` (the test writes none), fails with `Claim.pretty(answer)` when `answer.holds` is false, and annotates on success. It needs no setup file: it does not use the installed matchers, it fails directly. Its options are the run's, not the claims': `bounds` for the walks, `timeoutMs` for the prover, and `layer` for an `Effect` that needs services (foreign operations, a solver layer).
+`describeClaims(name, set, options?)` calls `describe(name, …)` and one `it` per claim, named by its key, the assumed claims after. Each `it` runs `Claim.check` (the test writes no `Effect.runPromise`), fails with `Claim.pretty(answer)` when `holds` is false, and annotates on success. It needs no setup file. Its options, which are also `Claim.check`'s, belong to the run, not the claims:
 
-`@doeixd/metakit/claim` imports no Vitest, so the library depends on Vitest at run time only in `/vitest`. Another runner calls `Claim.check` and `Claim.pretty` itself; the matchers' `{ pass, message }` objects also work with Jest's `expect.extend`.
+- `bounds`, for the walks (the walk's defaults otherwise);
+- `historyBudget`, for `run` claims, defaulting to `metakit verify`'s (10,000 steps);
+- `timeoutMs`, for the prover per arm (default 10,000, the prover's);
+- `layer`, for an `Effect` that needs services.
+
+Each `it`'s Vitest timeout is set from them (the prover's time per arm times the arms, plus the walk's), so a slow proof ends as an `Unknown` with "the prover timed out", printed by `Claim.pretty`, rather than as Vitest's bare timeout after its default five seconds.
+
+`@doeixd/metakit/claim` and `/claim/check` import no Vitest; another runner calls `Claim.check` and `Claim.pretty`.
 
 ### 3.7 The 2×2 test, rewritten (proposed; types sketched, not built)
 
@@ -302,7 +320,7 @@ import * as Claim from '@doeixd/metakit/claim'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Temporal from '@doeixd/metakit/temporal'
 import { describeClaims } from '@doeixd/metakit/vitest'
-import { gameTree, Mark, phase, TicTacToe2x2Machine as Game } from '../src/tictactoe2x2/index.js'
+import { Mark, phase, TicTacToe2x2Machine as Game } from '../src/tictactoe2x2/index.js'
 
 const marks = <Env>(board: Expr.Expr<Env, ReadonlyArray<string>>) =>
   Arr.count(board, cell => Bool.not(Eq.is(cell, Mark.Empty)))
@@ -331,12 +349,9 @@ describe('tic-tac-toe 2×2: the walk', () => {
 })
 ```
 
-What moved, and what stayed:
-
-- **Moved to claims:** "ends every game on the third move with X winning" and "no node is Drawn" (the hand walk's assertions over `gameTree`'s leaves) become three claims the walk answers without the hand walk; "holds the state rules at every node" is the assumed claim `the state Schema holds`, added by `Claim.about`; `Machine.reachability` reporting `Drawn` reachable stays a one-line assertion where the guide teaches the difference (row 286 A).
-- **`no game is drawn` asks for `Established`,** and gets it from the prover today (section 1) and from the complete walk once row 276 lands; it is the claim the 2×2 machine exists to show.
-- **Kept as they are:** the counts of `gameTree` (41 nodes, 24 games) test the example's own published function, which row 286 D rewrites to unfold row 277 B's captured graph; "refuses every move on a finished game" stays a loop until step claims exist (3.2), and says so in a comment.
-- **The coverage assertion compares references.** Phase references are already in the result (section 1); the arm replaces the tag `'Play'` (section 6). `Machine.phaseOf(Game, end.state)` replaces `end.state.phase` where the dead ends are checked, until row 276 C classifies a won game as finished.
+- **Moved to claims:** the hand walk's "X wins on the third move" and "no node is Drawn", and "holds the state rules at every node" (an assumed claim). `no game is drawn` asks for `Established` and gets it from the prover today (the prover reads it: no `within`, the machine's start) and from the complete walk once row 276 lands. `nobody has won after two moves` has `within`, so the prover is not asked and the walk answers.
+- **Kept:** `gameTree`'s counts (row 286 D rewrites it on row 277 B's graph); "refuses every move on a finished game" stays a loop until step claims exist, with a comment saying so; `Machine.reachability` reporting `Drawn` reachable (row 286 A).
+- **The coverage assertion compares references.** `arm` in place of `message` depends on row 277 A's declared graph holding arms (section 6).
 
 ### 3.8 The booking test's histories, rewritten (proposed)
 
@@ -350,35 +365,36 @@ describeClaims(
 )
 
 it('meets the two contracts it was written against', async () => {
-  const budget = { steps: 100, evaluations: 10_000 }
-  await expect(History.verifyContract(ReserveSlotContract, ReserveSlot, reserveSlotContractHistory, { budget })).toPass()
-  await expect(History.verifyContract(RescheduleSlotContract, RescheduleSlot, rescheduleSlotContractHistory, { budget })).toPass()
+  await expect(History.verifyContract(ReserveSlotContract, ReserveSlot, reserveSlotContractHistory)).toPass(BookingMachine)
+  await expect(History.verifyContract(RescheduleSlotContract, RescheduleSlot, rescheduleSlotContractHistory)).toPass(BookingMachine)
 })
 ```
 
-The two machine histories become `run` claims, so they are also lines of `metakit verify`'s report. The two contract histories are about one transition and its contract, not a machine, so they stay assertions, now with `toPass` and a readable failure; claims about a contract wait for W12 item 64. The `affordances` lines (`expect(aff.pending).toContain('ReserveSlot')`) become `toContain(BookingMachine.transitions.ReserveSlot)` with section 6.
+The machine histories become `run` claims; the contract histories stay assertions until item 64 (`History.verifyContract` without `budget` assumes section 11's default). The `affordances` lines become `toContain(BookingMachine.transitions.ReserveSlot)` with section 6.
 
 ### 3.9 Alternatives weighed for part C
 
-- **A new walker or assertion language beside `Temporal` and `History`** (row 287's rejection; row 277's of `Temporal.graph`). `Claim.check` composes `explore`, `reach`, `History.verify` and `Prove.machine` and adds no walk.
-- **Each claim a separate exported constant** (`export const neverDrawn = Claim.never(Game, …)`). It repeats the machine on every line and gives no place for the assumed claims or for `describeClaims` to find them all.
-- **An exported zero-argument boolean read as a claim by convention** (row 276's rejection): an ordinary export would become an obligation.
-- **`describeClaims` taking `describe` and `it` as arguments** so `/vitest` need not import Vitest. It keeps no dependency the entry exists to avoid, and costs every caller two arguments.
-- **Running the prover by default.** It makes every claim test take seconds for evidence most tests do not ask for; the requirement is stated per claim instead.
-- **Passing on `Unknown` with a warning.** A test that passes when nothing was shown is the hole rule 2 closes.
-- **`Claim.never(phase.Drawn)` taking a phase directly.** A second spelling of `never(Machine.inPhase(phase.Drawn))`; one helper that builds the term serves claims, invariants and Schema refinements alike.
+- **A new walker or assertion language beside `Temporal` and `History`** (row 287; row 277's rejection of `Temporal.graph`).
+- **Each claim a separate exported constant.** Repeats the machine and gives no place for the assumed claims.
+- **An exported boolean read as a claim by convention** (row 276's rejection).
+- **`describeClaims` taking `describe` and `it` as arguments.** Saves no dependency the entry exists to avoid.
+- **Running the prover by default.** Seconds per claim for evidence most tests do not ask for.
+- **Passing on `Unknown` with a warning.** Principle 1.
+- **`never(term)` as `always(Bool.not(term))`.** Disagrees with `reaches` on `null` (section 1).
+- **Assumed claims mixed into the caller's record.** Widens `keyof` and can collide with the caller's names.
+- **The prover answering a bounded claim by proving the unbounded one.** It would answer a different claim (principle 3).
 
 ---
 
 ## 4. Part D, in brief: mutants from terms
 
-The project's mutation specs (`test/<area>.mutations.ts`, run by `pnpm mutate`) find their target by exact text and edit the file in memory; a refactor that moves the text breaks the spec (twelve went stale on 2026-12-19). Where the code under test is a MetaKit definition, the mutation can be made from the definition instead, with nothing to go stale.
+The project's mutation specs find their target by exact text; a refactor breaks them (twelve went stale on 2026-12-19). Where the code under test is a MetaKit definition, the mutation can be made from the definition.
 
-- **What a term-mutant spec names.** The definition by typed reference (the arm, `Game.transitions.Play`, or a rule of a policy), optionally the kinds (`'drop-conjunct'`, …, a closed list today) and a location inside the term, and what must kill it: a claims declaration (section 3) or a list of histories. A renamed arm is then a compile error in the spec, not a stale anchor. The location is today a `nodePath` of numbers (`MutantLocation`); naming a node by reference rather than by position is the question for D's own review.
-- **How it composes.** `Conformance.checkMachineMutants` already verifies histories against each mutant and reports killed, survived, equivalent and invalid. D adds claims as killers: a mutant is killed by a claim whose answer is `Refuted` on the mutant, and the report names that claim, not an index (`MutantKiller.History.index` becomes the history or the claim, section 6). The term mutants run inside the test process, where the definition is a value, so `pnpm mutate` runs no edit for them; its `--check` lists them with the text specs, and for text specs it suggests where a moved anchor's text now is.
-- **Evidence it would pay.** On the 2×2 machine, "never Drawn" with the state Schema's own rules kills 198 of 512 mutants (all through the Schema) and lets 314 survive: one claim is a weak suite, and the survivors name the behaviour nobody tested. That is row 210 B's use, available from the claims declaration with no extra writing.
-
-The rest (equivalent mutants under a claim set, the cost per mutant of one walk each, and whether a survivor's report proposes a claim) is D's review's.
+- **What a term-mutant spec names.** The definition by typed reference (the arm, or a rule of a policy), the kinds, a location inside the term, and what must kill it: a claim set or histories. A renamed arm is a compile error, not a stale anchor. A location is a `nodePath` of numbers today; naming it by reference is D's review's question.
+- **Each case of a `choose` is a location.** Mutants of a `choose` arm today change the combined guard, not one case (the guide's author's finding), so a mutant cannot say "the `Drawn` case's condition". D's spec addresses a case; this joins row 286 E's question of whether a case has a name.
+- **A spread sample, not the first N.** `maxMutants` keeps the first N in generation order, all from `Play`'s guard on the 2×2 machine (filed by the guide's author). The cap draws across arms, locations and kinds in turn.
+- **How it composes.** `Conformance.checkMachineMutants` verifies histories against each mutant; D adds claims as killers (a mutant is killed by a claim whose answer is `Refuted` on it), named by reference. The mutants run in the test process; `pnpm mutate --check` lists them with the text specs and suggests where a moved text anchor went. `/claim` and `/claim/check` must not import `/conformance`, so `checkMachineMutants` can import them without a cycle.
+- **Evidence it would pay.** "Never Drawn" with the Schema's own rules kills 198 of 512 mutants of the 2×2 machine (all through the Schema) and lets 314 survive.
 
 ---
 
@@ -386,77 +402,93 @@ The rest (equivalent mutants under a claim set, the cost per mutant of one walk 
 
 | Entry | Holds | May import | Must not import |
 |---|---|---|---|
-| `@doeixd/metakit/history` | `History.pretty` (new, a reader module) | as today | as today |
+| `@doeixd/metakit/history` | `History.pretty` (reader module); at the gate, the `Verification` fields | as today | as today |
 | `@doeixd/metakit/temporal` | `Temporal.pretty` | `/history`'s printer | as today |
-| `@doeixd/metakit/prove` | `Prove.pretty`; the `invariants` option of `Prove.machine` | as today | as today |
-| `@doeixd/metakit/machine` | `Machine.inPhase` (a helper: builds a term), `Machine.phaseOf` (a reader) | as today | readers (rule 26: `inPhase` builds from `Eq.is` and a path) |
-| `@doeixd/metakit/claim` (new) | `Claim.about`, the four constructors, `Claim.established`, `Claim.tested`, `Claim.check`, `Claim.pretty`, the `Answer` type | `/history`, `/temporal`, `/prove` (z3 dynamic only), item 70's evidence combiner | `vitest`, SQL, Drizzle, `node:*` |
-| `@doeixd/metakit/vitest` (new, test-only) | `matchers`, `describeClaims`, the `vitest` augmentation | `vitest`, `/claim` and the printers | SQL, Drizzle, `node:*` |
+| `@doeixd/metakit/prove` | `Prove.pretty`; `Prove.machine`'s `invariants` option | `toolingVerifyWitness`'s scrubbers, moved to a leaf module both import | as today |
+| `@doeixd/metakit/machine` | `Machine.inPhase` (a helper), the exported `isTrue` | as today | readers |
+| `@doeixd/metakit/claim` (new, browser-safe) | `Claim.about`, the four constructors, `Claim.established`, `Claim.tested`, the claim and `ClaimSet` types | values only (rule 26) | any reader, `vitest`, `/conformance` |
+| `@doeixd/metakit/claim/check` (new) | `Claim.check`, `Claim.pretty`, the `Answer` type | `/claim`, `/history`, `/temporal`, `/prove` (z3 dynamic only), item 70's combiner | `vitest`, SQL, Drizzle, `node:*`, `/conformance` |
+| `@doeixd/metakit/vitest` (new, test-only) | `matchers`, `describeClaims`, the augmentation | `vitest`, `/claim/check`, the printers | SQL, Drizzle, `node:*` |
 
-Inside `/claim`, the constructors are value modules (`claim.ts`) that import no reader, and `Claim.check` is a reader module (`claimCheck.ts`), so the tooling's browser-safe index can import the claim values without the walk (rule 26), as it imports a machine without `dispatch`. The tooling entries of row 263 are unchanged: `/tooling` indexes claims as values, `/tooling/verify` runs `Claim.check`.
+The review found the first draft's single `/claim` entry wrong for its own purpose: a user writing a claims manifest for the browser-safe tooling may import only public entries (rule 23), and an entry holding `Claim.check` drags the walk, `effect/Arbitrary` and the prover into it. So the values and the reader are two entries. Inside them, the value module is `claimMake.ts` (role `value`) and `claim.ts` is a thin entry re-exporting it, since `import-graph.test.ts:285` requires an entry to declare nothing of its own; likewise `claimCheck.ts` and `claimCheckEntry.ts`.
+
+**Costs (plan §4.3).** Estimated, measured at build: `/claim` a few kilobytes minified (constructors over existing terms; no reader), with a use fixture holding it to its modules; `/claim/check` and `/vitest` are test and tooling entries, held by `entry-closures.test.ts` rather than a page budget. Type cost: `Claim.about`'s mapped return type and the matchers' conditional return type are measured on a representative file against the 10% bound, and `Phase` gaining its path is measured against `state-tree-budget.test.ts`'s ceilings (28,200 instantiations; a 6,800-character declaration).
 
 ---
 
-## 6. Typed results: what names a member by string today
+## 6. Typed results, and arms at every taker
 
-Rule 22: a thing is named by a string once, where it is defined; everywhere else by the value. Strings remain at a definition, on the wire and in a report for people. The census below is of results that code reads (tests compare them), found by searching `examples/metakit/test` and `packages/metakit/test` for comparisons of tags, phase names and indexes.
+Rule 22: a thing is named by a string once, where it is defined; elsewhere by the value. Strings remain at a definition, on the wire and in text for people.
+
+**Every taker takes the arm, and a bare transition is a compile error.** The guide's author passed the original transition (`Play`) where an arm (`Game.transitions.Play`) was wanted, to `History.author(...).send` and to `explore`'s `arms`; it compiled and threw at run time (filed). An arm is the transition with `name` set (row 55), and the takers' parameter types accept the transition's structural type. Every taker (`send`, `arms`, `pin`, `allowUnknown`, `Machine.intent`, `Pairs.walkPair`, `mutantsOfMachine`'s `arms`, and the claims' `from`/`inputs` where they name arms) requires the arm type with its literal `name`, so the mistake is an error on its line; a type test holds each.
+
+**Results that code reads.** Found by searching `examples/metakit/test`, `packages/metakit/test` and the packages; the review corrected several counts.
 
 | Result | Field today | Becomes | Callers that change |
 |---|---|---|---|
-| `Temporal.EdgeCoverage` | `message: Tag` | `arm` (the arm value) | the 2×2 test; the phase-coverage tests |
-| `Temporal.ExploreResult.StartDefect` | `invariantIndex: number` | `invariant` (the predicate the caller passed) | `temporal-scenarios.test.ts:584` |
-| `Temporal.ExploreResult.Defect` | the witness's claim (`Ensures.arm` is a tag; `Predicate.expr` the built term) | gains `violated`: the arm, the caller's predicate or the state Schema, resolved from the witness | none (additive); the witness stays history data with the tag |
-| `Temporal.ArmInputSummary` | `tag` | `arm` | the input-coverage tests |
-| `History.Difference.Predicate`, `Invariant` | `index` | `predicate` (2.5); `index` removed at the gate | history tests that read `index` |
-| `Prove.MachineProofEntry` | `tag` | `arm` | prove tests; the tooling's verify |
-| `Prove.MachineProofReport.obligations`, `Temporal.WalkObligation.name` | `'ReserveSlot/RescheduleSlot'` | the pair of arms | `dogfood-booking.test.ts:353` and the discharge tests |
-| `Machine.affordances` | `available`, `disabled`, `pending` as tags | arms | four example tests (`dogfood-booking:338-339`, `dogfood-opaque:207`, `techtree:109`) and `packages/agent` |
-| `Prove.PolicyConsistencyReport.unreachable` | rule names | the rules | `booking.test.ts:138` |
+| `Temporal.EdgeCoverage` | `message: Tag` | `arm` | phase-coverage tests, the 2×2 test; **depends on row 277 A**, since `PhaseCoverage.children` is built from `Machine.phaseTable`, whose rows hold `message: Tag` (`machinePhaseGraph.ts:430`) |
+| `Temporal.ExploreResult.StartDefect` | `invariantIndex` | `invariant` (the predicate passed) | `temporal-scenarios.test.ts:584` |
+| `Temporal.ExploreResult.Defect` | the witness's claim | gains `violated` (the arm, the predicate or the state Schema); the witness keeps the tag | none |
+| `Temporal.ArmInputSummary` | `tag` | `arm` | input-coverage tests |
+| `History.Difference.Predicate`, `Invariant` | `index` | the predicate (2.5) | history tests |
+| `Prove.MachineProofEntry` | `tag` | `arm` | prove tests, `toolingVerify`, `dogfood-treasury.test.ts:1093`, `dogfood-opaque.test.ts:587`, `machine-conformance`, `machine-states-choose-mixed`, `prove-optional-null-write`, `prove.test.ts`; **and `Temporal.diagnose`'s input type `ProofReportInput` (`temporalDiagnose.ts:36`) with six sites in `temporal-shrink-diagnose.test.ts`** |
+| `Machine.affordances` | `available`, `disabled`, `pending` as tags | arms | 15 test files across `examples/metakit/test` and `packages/metakit/test`, `examples/metakit/src/demo.ts:113,118`, and four mutation specs. **Not `packages/agent`**, which calls `Transition.can` (the first draft was wrong) |
+| `Prove.PolicyConsistencyReport.unreachable` | rule names | the rules | `booking.test.ts:138`, `dogfood-invoice.test.ts:335,373`, `policy-soundness-review.test.ts:440` |
 | `Conformance.MutantLocation.MachineArm.arm`, `MutantKiller.Proof.arm`, `MutantKiller.History.index` | tag, tag, index | arm, arm, the history or claim | part D |
-| `Machine.Reachability`, `EdgeCoverage.phase` and `.to` | already phase references | unchanged | tests that compare `.name` (`dogfood-workflow.test.ts:78`, `tictactoe2x2.test.ts:72`) compare the references instead |
-| a state's phase (`end.state.phase`) | the literal the state holds (data) | read with `Machine.phaseOf(machine, state)` where a test wants the reference | `tictactoe2x2.test.ts:81`, `temporal-scenarios.test.ts:593` |
+| `Machine.Reachability`, `EdgeCoverage.phase`, `.to` | phase references already | unchanged | tests comparing `.name` (`dogfood-workflow.test.ts:78`, `tictactoe2x2.test.ts:72`) compare the references |
 
-The rule this applies: **a list or a single field that names a member holds the member; a record keyed by the definition's own keys stays** (`report.verdicts.fullRefund` is a property access a rename reaches, as `machine.transitions.Play` is). This reopens row 55's "Reports stay keyed by tag (output)" for in-process results: row 55 read a report as output for people, but tests and the claim front door read these values as data, and a tag there is the string rule 22 removes. What row 55 got right stays: printed text, histories and evidence records keep the tag.
+**Kept as strings:** `Temporal.WalkObligation.name`, `of` and `over`. The first draft proposed a pair of arms; the review showed why not, and the source agrees: `WalkObligation` describes protocols with no MetaKit arms (row 55 kept `of` and `over` as strings for Remote's protocols), `packages/sync/src/convergence.ts` and `pairs.ts` use it, and `Temporal.Evidence` holding it is kept plain data so it crosses `structuredClone` (`temporalReport.ts:33,169`); an arm holds Schemas and functions. Records keyed by the definition's own keys also stay (`report.verdicts.fullRefund`). `Machine.phaseOf` is deferred (the review: narrow use that row 276 C's dead-end classification replaces).
 
-**It is a change to `Temporal`'s existing result types**, and it breaks every reader of `EdgeCoverage.message`, `StartDefect.invariantIndex` and `ArmInputSummary.tag`. Rows 276 and 277 already change the same types (a *complete* variant on `ExploreResult` and `ReachResult`, a captured graph and what cut it on `ExploreStats`), and row 277 put them in one design review "so the result type is written once". These changes join that review and that build. The phase reference gaining its field's path (for `Machine.inPhase`) is additive.
+This reopens row 55's "Reports stay keyed by tag" for in-process lists and fields read by code; what row 55 got right stays (printed text, histories, evidence records, protocols). The `Temporal` changes join rows 276 and 277's one review and build of the same types.
 
 ---
 
-## 7. What it breaks, moves and costs; its stage
+## 7. What it breaks, moves and costs; build order and size (revised)
 
-**Breaks.** Part B: nothing (a new entry; History's result gains fields). The `format()` closures moving to `pretty`, at the gate: 49 test calls. Section 6, with rows 276 and 277's build: the fields in its table, about 20 test sites and `packages/agent`'s read of `affordances`. Part C: nothing existing; new entries.
+**Breaks.** B: nothing (a new entry, new printers). At the gate: History's fields; the six `format()` closures and their callers, `packages/plus/src/laws.ts` among them; section 6's fields (about 40 test files counted by the review, `demo.ts`, four mutation specs, `ProofReportInput`); arm types at every taker. C: nothing existing.
 
-**Moves.** The example tests in 3.7 and 3.8, and the other hand-written dispatch loops row 287 A counts, onto claims where that is shorter and says more (part A moves them onto `History` and `Temporal` first, with no new surface; part C moves them again onto claims).
+**Build order:**
 
-**Size.** B: two printers and the proof printer over existing reports, five matchers, the entry, the two History fields, golden-text tests of each failure shape on the two fixtures, and a mutation spec: two bouts. Section 6: about ten source files and twenty test sites, in the rows 276 and 277 build. C: claim values and `about` (small), `Claim.check` over four readers (the bulk), `describeClaims`, `Prove.machine`'s `invariants` option, `Machine.inPhase` and `phaseOf`, type tests and the composition table's rows: three bouts after item 70.
+1. **B, before the gate** (after this revision is accepted, and Jev): `History.pretty`, `Temporal.pretty`, `Prove.pretty` with fail-closed redaction, structure-only without the machine; `toPass`, `toDiffer`, `toReach`, `toFindDefect`, `toBeProved`, `toBeRefuted`; the `/vitest` entry and its package changes. Golden-text tests on the 2×2 and booking fixtures, the redaction probes of section 8, and a mutation spec.
+2. **With rows 276 and 277's build, after the gate:** the *bounded with no defect* variant and `toFindNoDefect`, `toBeComplete`; section 6's `Temporal` changes; `EdgeCoverage.arm` after row 277 A.
+3. **At the gate, in History's lane:** the `Verification` fields of 2.5 with their redaction design; the `format()` closures onto `pretty`; the arm types at every taker; section 11's History defaults.
+4. **C, after the gate, item 70 and item 16's reader review:** `/claim`, `/claim/check`, `Prove.machine`'s `invariants` option, `Machine.inPhase` and `isTrue`, `describeClaims`; row 274 C's amendment for existential refutation first.
+5. **D's design review after B.**
 
-**Stage.** Every part is stage 1: MetaKit's own testing tools (W9), which stage 2 takes as it takes `Prove.machine`. So `docs/direction.md`'s "The order" ("Work on a later stage before its gate is allowed where it is research, a design note or a probe. It is not allowed where it adds public surface that the earlier stage would have to carry") does not by itself hold any of it back: it governs work for a *later* stage. What holds C is the plan's §7 rule for stage 1 itself: "Do not start new surface … until W1, W2 and W4 are done". Row 287 calls that "stage 1's gate"; it is the W1, W2 and W4 gate.
+**Size.** B: two bouts (unchanged; the History fields left it, fail-closed redaction and two more matchers came in). Section 6 and `toFindNoDefect`: about ten source files and forty test files, in rows 276 and 277's build. History's gate work: one bout. C: four bouts, up from three, because `Prove.machine`'s `invariants` option touches the proof key, Tier 3, the row-by-row check and `witnessReport`.
 
-B is admitted before that gate for the reason row 287 gives, and the note confirms it against the source: the matchers produce no answer, so no corpus records them and no reader relies on them (§3.4's lesson is about surface built on answers not yet held). The two History fields are surface on `/history`; they are admitted with B because they carry values the reference already computed, change no answer, and break no caller. If the design review reads §7 as covering them, B ships printing without the values (the lines marked *needs 2.5* print "is false" with no value) and the fields wait for the gate.
-
-C is new surface that rests on answers (`Established` above all), so it waits for the gate, for item 70's claim value and combiner, and for item 16's owed reader review, which rows 276 and 277 also wait on.
+**Stage.** All stage 1 (W9). `docs/direction.md`'s "The order" governs later-stage work and does not by itself hold any of this back; the plan's §7 rule ("Do not start new surface … until W1, W2 and W4 are done") holds C and the gate items. B is admitted before it because its matchers produce no answer and widen no existing entry's types: it adds one test-only entry and printers.
 
 ---
 
 ## 8. Reviews owed
 
-- **A design review by the other model family**, given this note, `historyVerify.ts`, `historyTypes.ts`, `temporalExplore.ts`, `temporalBfs.ts`, `temporalExploreTypes.ts`, `prove/machine.ts` and rows 274, 276 and 277. Asked for: a result on which a matcher's `pass` and the reader's verdict disagree; a claim and a machine on which `Claim.check` answers `Established` or `Tested` and the reference finds a reachable state breaking the claim; a claim whose walk stopped at another claim's defect and was reported as anything but `Unknown`.
-- **A security review of the printers** (failure text goes to CI logs): that every value a history, witness or `Difference` holds that is secret is a runtime `Redacted` value by the time a printer sees it; a probe with a `Schema.Redacted` field in a state, an input and an emitted record, each in a failing history and a witness.
-- **Jev** on the exports of `/vitest`, `/claim`, the printers, History's two fields and section 6's type changes, split by file.
-- **A types review** of `Claim.about`'s inference and of the matchers' declarations, with rows in rule 39's composition table: an `explore` result, an `Effect` of one, a `Verification` and a claim answer each passed to its matcher with no annotation, under `exactOptionalPropertyTypes`.
-- **Mutations** (rule 18) on the matchers and printers: each `pass` flipped and each replaced by a judgement of its own (for example `run._tag === 'Agreed'` in place of `History.passed`, which passes a `state-only` run); the printed step number, the expected and actual lines, and the invariant line each dropped or swapped. The golden-text tests on the 2×2 and booking fixtures kill them. For `Claim.check`: the reader order swapped, a `Defect` of another claim read as `Refuted`, `Unreached` read as `Refuted` without *complete*, `Unknown` passed.
+- **Jev** on `/vitest`, `/claim`, `/claim/check`, the printers, and, at the gate, History's fields and section 6, split by file.
+- **A security review of the printers before B merges:** a machine with a `Schema.Redacted` field in its state, an input and an emitted record, and one whose Schema fails `History.schema`; each in a failing history, a raw command, a walk's witness, a prover witness and a report. Nothing secret prints; every withheld value says so.
+- **A types review:** `Claim.about`'s inference, the matchers' declarations (`Proof` accepted, a judge's `Verdict<Refusal>` refused by `toBeProved`), arm types at every taker; rule 39's table rows for each result and its `Effect` into its matcher with no annotation, under `exactOptionalPropertyTypes`.
+- **Mutations** (rule 18): each `pass` flipped, `.not` allowed where refused, an `Effect` failure returned as `{ pass: false }`, `report.ok` read in place of the entries, a vacuous `True` passed, a value printed without the codec; for `Claim.check`: `never` built with `Bool.not` alone (killed by the nullable fixture of section 1), the reader order swapped, another claim's `Defect` read as `Refuted`, a complete `Unreached` read as `Refuted` before row 274 C's amendment, `Unknown` passed, the prover asked a claim with `within`, the invariants left out of the proof key.
+- **A design review of row 276's split** (bounded with no defect apart from `Unknown`), which this note asks of that row.
 
 ---
 
-## 9. Open questions for the design review
+## 9. Open questions
 
-1. **Do History's two fields belong to B (before the gate) or to the gate?** Section 7 argues B; the review decides.
-2. **`toFindNoDefect` or another name** for a walk that found nothing. It is honest and long; `toHold` was rejected (2.2). Once row 276 lands, should a matcher assert *complete*, or is that only a claim's `requires: Claim.established`?
-3. **Should `Claim.check` share one walk among a machine's claims before row 277 B,** by giving `explore` a mode that records the first witness per invariant instead of stopping? It saves walks and adds an option to `explore` that the captured graph later makes unnecessary.
-4. **The prover's reading of an `always` claim** as a new `invariants` option on `Prove.machine` (3.4): does the review find a machine where checking the term as a postcondition with the term assumed before differs from the Schema-narrowing the probe used, other than row 276 H's case?
-5. **`Machine.phaseOf` and the phase reference carrying its path:** is a reader that maps a state to its phase reference worth an export, or should tests compare `Machine.inPhase(phase.Won)` evaluated on the state?
-6. **`affordances` returning arms** reaches `packages/agent`, which sends tags to an agent over the wire: the boundary converts there. Is that the right place, or should `affordances` keep tags because its main reader is a wire?
-7. **Claims about a contract** (`History.verifyContract`'s subject) and **step claims** are deferred (3.2, 3.8). Should `Claim.about` accept a transition contract now, since W11's contract-first builds are its first user?
+**Decided since the first draft** (the review's answers, each checked):
+
+1. History's fields go to the gate, not B (2.5).
+2. `toFindNoDefect` stays the name and waits for row 276's split; `toBeComplete` is added with it; no flag on one matcher (2.2).
+3. No shared-walk mode on `explore` before row 277 B (3.5).
+4. The prover's `invariants` option differs from narrowing the Schema in the ways listed in 3.4, which the build must cover.
+5. `Machine.inPhase` is exported; `Machine.phaseOf` is deferred (section 6).
+6. `affordances` returns arms; its premise about `packages/agent` was false (section 6).
+7. `Claim.about` does not take a transition contract; that stays with item 64 (3.2).
+
+**Still open, for the maintainer or a later row:**
+
+1. **Row 274 C's amendment:** may exhaustive or proved evidence refute an existential claim (3.4)? Owed to item 70's note; `reaches` reports `Unknown` until it is decided.
+2. **Row 276's split:** a *bounded with no defect* answer apart from `Unknown` (2.2). Owed to row 276's design review.
+3. **`History.verify`'s budget default** (section 11, item 4): the maintainer made the budget required; this note proposes a finite default.
+4. **Whether a failed predicate carries its read values** (2.5), designed with History's gate fields.
 
 ---
 
@@ -464,19 +496,62 @@ C is new surface that rests on answers (`Established` above all), so it waits fo
 
 **Findings** (each for its lane, not built here):
 
-- **`Temporal.generate` accepts `invariants` and never checks them.** `GenerateOptions` extends `ExploreOptions`, which has `invariants`; `generate` runs the walk with `stopOnDefect: false` (`temporalGenerate.ts:86`) and nothing else reads them. A caller who passes invariants gets a suite and no defect, silently: a quiet fallback. It should either check them or not accept them (an issue for W9).
-- **Four sanitizers answer "print this without a secret"** (2.4), with two different markers. A census for rule 32.
-- **`Difference` carries indexes and kinds where a reader needs values** (2.5).
-- **The 2×2 claim "never Drawn" is provable today** (section 1), while row 286 B treats it as waiting on row 276's *complete*. Both are right for the walk; the claim's answer can be `Established` now, through the prover.
+- **`Temporal.generate` accepts `invariants` and never checks them** (`GenerateOptions` extends `ExploreOptions`; `generate` runs the walk with `stopOnDefect: false`, `temporalGenerate.ts:86`). A W9 issue.
+- **Four sanitizers answer "print this without a secret"** with two markers (2.4). A rule 32 census entry.
+- **`MachineProofReport.format()` prints unscrubbed witnesses and reproducers** (`prove/machine.ts:69-73`, `prove/witness.ts:335`), the leak row 263 H1 closed for the tooling and not for the report's own text. A finding for the soundness lane (it is a printed path today).
+- **`History.verify` drops a failed state codec silently** (`historyVerify.ts:168-169`) and `History.author` never checks `History.schema`. A History issue: a history for a machine that fails `History.schema` should be refused where it is made.
+- **The 2×2 claim "never Drawn" is provable today** (section 1).
 
 **Probes** (throwaway Vitest files under `packages/metakit/test`, named `zz-probe-testing-*.test.ts`, run with `npx vitest run <file>` from the repository root on 2026-12-19, and deleted):
 
-- `explore` and `reach` on the 2×2 machine: `Unknown`, 29 states, 116 steps, depth 3, exhausted, inputs enumerated; `reach` to `Drawn` `Unreached`, to `Won` at depth 3; `EdgeCoverage` phases are identical to `phase.Playing` and `phase.Drawn`, `message` is `'Play'`.
-- `explore` with "never Drawn" on all 512 mutants of the 2×2 machine: 198 `StateInvariant` defects, 314 `Unknown`, none a `Predicate` defect.
-- The rows-only 2×2 machine: `Defect` on "never Drawn", a 4-step witness from the start, 29 states, 72 steps; `reach` to `Drawn` at depth 4. `Prove.machine` on the real machine: `ok`, `Play` proved by z3; `Prove.transition` over the Schema narrowed by "never Drawn": `True` (z3).
-- `History.verify` of the booking histories against the booking machine's mutants: the three failure shapes of section 1.
-- A prototype of the printers and two matchers, registered with `expect.extend`, run on the two fixtures: the texts of 2.3 (the lines marked *needs 2.5* are the proposal; the prototype printed "refused" and "predicate 1 is not true").
-- A type sketch of `Claim.about`, `Claim.check` and the `toHold` declaration, compiled with `pnpm typecheck:fast packages/metakit` (it reported errors in the file before it was fixed, so the file is checked; the final run reported none in it, with every `@ts-expect-error` used).
-- `Formatter.format` and `Schema.toFormatter` from Effect 4.2.0 on a struct holding a `Redacted` string: both print `<redacted>`.
+- `explore` and `reach` on the 2×2 machine; `EdgeCoverage` phases identical to the references.
+- `explore` with "never Drawn" on 512 mutants of the 2×2 machine: 198 `StateInvariant` defects, 314 `Unknown`.
+- The rows-only 2×2 machine: `Defect` on "never Drawn"; `Prove.machine` and `Prove.transition` on the real machine.
+- `History.verify` of the booking histories against the booking mutants.
+- A prototype printer and two matchers on the two fixtures (the texts of 2.3).
+- A type sketch of `Claim.about`, `Claim.check` and `toHold`, compiled with `pnpm typecheck:fast packages/metakit`.
+- `Formatter.format` and `Schema.toFormatter` on a `Redacted` field.
+- **For the review:** a nullable-field machine, where `Bool.not(Eq.is(winner, 'O'))` gave `Unknown` (not the review's predicted `StartDefect`) and `Bool.not(Ord.gt(score, 5))` gave `StartDefect` while `reach(Ord.gt(score, 5))` gave a complete `Unreached`; and a Vitest matcher returning `{ pass: false }`, which passes under `.not`.
 
-**Read:** `history.ts`, `historyTypes.ts`, `historyExpect.ts`, `historyAuthor.ts`, `historyVerify.ts` (the signature), `historyWitness.ts`, `historyEncode.ts`; `temporal.ts`, `temporalExplore.ts`, `temporalExploreTypes.ts`, `temporalBfs.ts` (the defect order), `temporalGenerate.ts`, `temporalShrink.ts`; `conformance.ts`, `mutantKinds.ts`, `mutantMachine.ts`, `mutantReport.ts`, `mutantReportFormat.ts`; `prove.ts`, `prove/machine.ts`; `machine.ts`, `machinePhaseTypes.ts`, `machinePhaseGraph.ts` (reachability), `can.ts` (affordances); `exprShow.ts`; `toolingFormat.ts`; `entry-closures.test.ts`; `scripts/mutate.mjs`'s header; the 2×2 example and test, the booking example and test; rows 55, 69, 210, 263, 274, 276, 277, 286 and 287; the plan's §4 and §7; `docs/direction.md`; `metakit-tooling-cli-DESIGN.md` §2 and §3. Not read: the 3×3 tic-tac-toe test beyond its grep hits, `temporalDiagnose*.ts` beyond its exports, and Vitest's `annotate` API beyond its exported type name (`TestAnnotationArtifact`), which the build checks.
+**Read:** the files listed in the first draft, and for the review `historyAuthor.ts`, `historyVerify.ts:160-172`, `historyTypes.ts:88-102`, `prove/machine.ts:23-170`, `prove/witness.ts:268-337`, `prove/transition.ts:398-404`, `prove/solve.ts:54`, `verdict.ts:30-42`, `ops/bool.ts:45-57`, `temporalBfs.ts:318-588`, `temporalInputs.ts:370-392`, `temporalDiagnose.ts:36-60`, `machinePhases.ts:118-132`, `machineMakeStates.ts:180-190`, `machinePhaseGraph.ts:386,425-432`, `sql.ts:95-130`, `toolingVerifyWitness.ts:73-144`, `temporalReport.ts:33,169`, `mutantKinds.ts:229,274`, `packages/plus/src/laws.ts:45-48,166`, `scripts/namespaces-check.mjs:160-168`, `tsdown.config.ts:15`, `import-graph.test.ts:280-287`, Vitest 5.1.2's `TestContext.annotate` type. Searched: users of `WalkObligation` (metakit, `packages/sync`), callers of `affordances(` (15 test files; none in `packages/agent`).
+
+---
+
+## 11. The guide author's friction, decided
+
+From writing `packages/metakit/docs/testing.md` (part A):
+
+| # | Friction | Decision | Where |
+|---|---|---|---|
+| 1 | Passing the original transition where an arm is wanted compiles and throws (filed) | Every taker requires the arm type; a bare transition is a compile error, held by a type test per taker | §6, at the gate |
+| 2 | `expect(History.passed(run)).toBe(true)` gives no reason | `toPass` and `History.pretty` | §2 |
+| 3 | `machine.start` is an `Option`, so every author call is `History.author(M, Option.getOrThrow(M.start))` | `Claim.about` defaults to the machine's start. `History.author(machine, start?)` takes the start as optional, defaulting to the machine's, and throws at definition time when there is none (rule 11) | §3.1; History, at the gate |
+| 4 | `verify` demands a budget even for a 4-step history | `History.verify`'s budget becomes optional with a finite default (`metakit verify`'s: 10,000 steps), recorded in the result so the answer still says what bounded it. The finiteness the maintainer required is kept; the ceremony goes. Marked for the maintainer, since he made it required | §9; History, at the gate |
+| 5 | `Effect.runPromise` everywhere; `explore`'s `stats` too big to print | Matchers and `describeClaims` take `Effect`s; `Temporal.pretty` summarizes `stats` (counts, cut, first dead end only, coverage as a fraction) | §2.2, §2.3 |
+| 6 | A bare `Expect.admitted()` checks only acceptance and lets mutants survive | No predicate required; the claim answer counts acceptance-only steps and the annotation shows them; `toPass` does not warn (a matcher only prints its verdict); D's survivors name the gap | §3.2 |
+| 7 | `maxMutants` keeps the first N in generation order (filed) | The cap draws across arms, locations and kinds in turn | §4 |
+| 8 | A complete walk of the 3×3 game takes about 63 s (48,600 steps) | `Claim.about` uses the walk's default bounds; a cut walk is *Tested* and says it was cut; *Established* comes from the prover or from bounds the author raises for that declaration; `describeClaims` sets each `it`'s timeout from the run's options | §3.5, §3.6 |
+| 9 | Mutants of a `choose` arm change the combined guard, not one case | D's spec addresses one case of a `choose`; joins row 286 E's question of naming cases | §4 |
+
+---
+
+## 12. Disposition of the design review
+
+Review: [`design-review-testing-2026-12-19.md`](./metakit/probes/design-review-testing-2026-12-19.md). Fourteen findings, all accepted: H3 with its example corrected (the probe refutes the `Eq.is` case and confirms the class), L3 in part; none rejected.
+
+| Finding | Verdict | Evidence | Section changed |
+|---|---|---|---|
+| **H1** redaction argument fails on four paths | Accepted | `historyAuthor.ts` has no `History.schema` call; `historyVerify.ts:168-169` drops a failed codec; `historyTypes.ts:88-92` `RawCommand` is `unknown`; `prove/machine.ts:69-73` and `prove/witness.ts:335` print raw; `toolingVerifyWitness.ts:73,103` scrubbers exist | Principles; 2.3, 2.4, 2.5; §8; §10 |
+| **H2** `Unknown` passes in four places; `.not` and Effect failure trap | Accepted | `prove/machine.ts:162-168` (`ok` with undecided arms); `verdict.ts:36-41` (`vacuous`); probe: `{ pass: false }` passes under `.not`; `temporalBfs.ts:588` (`exhausted` from caps only) | Principles; 2.1, 2.2 (`.not` refused, `toBeProved` reads entries, vacuous fails, `toFindNoDefect` deferred); 3.4, 3.5 |
+| **H3** `never` via `Bool.not` breaks on null and contradicts `reaches` | Accepted, example corrected | `ops/bool.ts:52` (`nulls: 'strict'`); `temporalBfs.ts:325` (null fails); `:359,520` (`hit === true`); probe: `Ord.gt` on a null field gives `StartDefect` for never and complete `Unreached` for reaches; the review's `Eq.is` example does not, since `Eq.is(null, 'O')` is `false` | §1; 3.2 (`never` = `always(not(isTrue))`); §5 |
+| **H4** walk, prover and SQL do not read a claim the same way | Accepted | `sql.ts` `toCheck` takes a Schema, `toWhere` an `Expr`; `prove/machine.ts:138-147` key lacks invariants; `prove/transition.ts:402,528-534`; `prove/witness.ts:326-334`; `temporalDiagnose.ts:56` `Defect` variant | Principles; 3.3 (SQL eligibility), 3.4 (per-reader reads/refuses table, `invariants` spec, `Defect` → Refuted) |
+| **H5** `WalkObligation.name` to arms breaks protocols and `structuredClone`; `format()` census short | Accepted | `packages/sync/src/convergence.ts`, `pairs.ts` use it; `temporalReport.ts:33,169`; `mutantKinds.ts:274`, `machinePhaseGraph.ts:386`; `packages/plus/src/laws.ts:45-48,166` | §6 (kept as strings), 2.4 (six closures and their callers) |
+| **M1** `Proof` carries a flat witness, not a `WitnessReport` | Accepted | `prove/solve.ts:54` | §1, 2.2, §8 (types review on `Verdict<Refusal>`) |
+| **M2** `{ predicate, value }` cannot print `next.revision is 0` | Accepted | `Verification` holds no post state | 2.3 (prints the outcome only), 2.5, §9 |
+| **M3** entry, bundler and guard details | Accepted | `namespaces-check.mjs:164`; `tsdown.config.ts:15`; `import-graph.test.ts:285`; `entry-closures.test.ts:113-130,211` | 2.6 (Jest claim dropped, package changes), §5 (`/claim` split, `claimMake.ts`) |
+| **M4** typed-result blast radius undercounted | Accepted | no `affordances` in `packages/agent/src`; 15 test files call it; `temporalDiagnose.ts:36` `ProofReportInput.tag`; `machinePhaseGraph.ts:430` | §6 |
+| **M5** assumed claims underspecified | Accepted | design | 3.1 (`ClaimSet` with `assumed`), 3.5 (standalone, shared walks, run-only sets) |
+| **M6** foreign identities; existential refutation not in row 274 C | Accepted | row 274 A lists implementation identities; row 274 C defines Refuted as a replayed counterexample | 3.3, 3.4, §9 (amendment owed) |
+| **L1** run options, async `annotate`, timeouts | Accepted | Vitest 5.1.2 `annotate` returns `Promise<TestAnnotation>`; prover default 10 s against Vitest's 5 s | 3.5, 3.6 |
+| **L2** `refOf` and the state-tree budget; `run` too narrow | Accepted | `machineMakeStates.ts:180,189` | 3.2, 3.3, §5 |
+| **L3** §4.3 costs; "five matchers"; `/claim` must not import `/conformance` | Accepted in part | the costs are estimates to be measured, not measured here | §4, §5, §7 |
