@@ -178,6 +178,7 @@ describe('H1: Machine.each eachGuardFold.judge matches Transition.step', () => {
 
 describe('H2: isWhole walks Redacted, Schema.Class, and ReadonlyMap values', () => {
   const SecretObj = Schema.Struct({ a: Schema.Int, b: Schema.Int })
+  const outsideEquality = { reason: 'unsupported', at: 'eq.is' }
 
   it('leaves Redacted wrapping a partial struct Unknown until completed', () => {
     const S = Schema.Struct({
@@ -238,8 +239,9 @@ describe('H2: isWhole walks Redacted, Schema.Class, and ReadonlyMap values', () 
 
     expect(Verdict.isUnknown(Transition.can(CheckEq, { state: partial as never }))).toBe(true)
     expect(Verdict.isUnknown(Transition.can(CheckNeq, { state: partial as never }))).toBe(true)
-    expect(Verdict.isTrue(Transition.can(CheckEq, { state: full }))).toBe(true)
-    expect(Result.isSuccess(Transition.step(CheckEq, full, {}))).toBe(true)
+    // Whole, the instances reach equality, which has no meaning for a class instance (semantics.md).
+    expect(refusalOf(Transition.can(CheckEq, { state: full }))).toMatchObject(outsideEquality)
+    expect(Result.isFailure(Transition.step(CheckEq, full, {}))).toBe(true)
   })
 
   it('leaves a ReadonlyMap holding a partial struct Unknown until completed', () => {
@@ -270,8 +272,9 @@ describe('H2: isWhole walks Redacted, Schema.Class, and ReadonlyMap values', () 
 
     expect(Verdict.isUnknown(Transition.can(CheckEq, { state: partial as never }))).toBe(true)
     expect(Verdict.isUnknown(Transition.can(CheckNeq, { state: partial as never }))).toBe(true)
-    expect(Verdict.isTrue(Transition.can(CheckEq, { state: full }))).toBe(true)
-    expect(Result.isSuccess(Transition.step(CheckEq, full, {}))).toBe(true)
+    // Whole, the maps reach equality, which has no meaning for a Map (semantics.md).
+    expect(refusalOf(Transition.can(CheckEq, { state: full }))).toMatchObject(outsideEquality)
+    expect(Result.isFailure(Transition.step(CheckEq, full, {}))).toBe(true)
   })
 })
 
