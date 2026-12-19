@@ -20,6 +20,7 @@ import {
   generateTransitions,
   randomOf,
   type GeneratedTransition,
+  type Input,
   type Random,
   type State,
 } from './support/generateTransitions.js'
@@ -241,6 +242,29 @@ const asked = generateTransitions(seed, count / goalsPer).flatMap(g =>
   Array.from({ length: goalsPer }, () => g),
 )
 
+/**
+ * The environment of each of `g`'s runs the step runs from, stepped once:
+ * the `goalsPer` goals asked of `g`, and their null-condition goals, read the same steps.
+ */
+const stepsFrom = (() => {
+  const stepped = new WeakMap<
+    GeneratedTransition,
+    ReadonlyArray<{ readonly state: State; readonly input: Input; readonly next: State }>
+  >()
+  return (g: GeneratedTransition) => {
+    const known = stepped.get(g)
+    if (known !== undefined) return known
+    const envs = g.runs.flatMap(([state, input]) =>
+      Result.match(Transition.run(g.transition, state, input), {
+        onSuccess: next => [{ state, input, next }],
+        onFailure: () => [],
+      }),
+    )
+    stepped.set(g, envs)
+    return envs
+  }
+})()
+
 // Each sweep takes seconds alone, more beside other files.
 describe('goal conformance', { timeout: 60_000 }, () => {
   it(`holds each True and False of Abstract.checkInvariant to evaluation (seed ${seed}, ${count} compound goals)`, () => {
@@ -343,12 +367,9 @@ goal ${Expr.show(goal)}`,
       const verdict = Abstract.checkGoal(g.stateSchema, g.transition, { goal, assume })
       Option.match(everywhere(verdict), {
         onNone: () => {
-          const broken = g.runs.some(([state, input]) => {
-            const stepped = Transition.run(g.transition, state, input)
-            if (Result.isFailure(stepped)) return false
-            const env = { state, input, next: stepped.success }
-            return assume.every(each => Expr.holds(each, env)) && !evaluatesTo(goal, env, true)
-          })
+          const broken = stepsFrom(g).some(
+            env => assume.every(each => Expr.holds(each, env)) && !evaluatesTo(goal, env, true),
+          )
           if (broken)
             declines.saw(
               verdict,
@@ -359,15 +380,12 @@ goal ${Expr.show(goal)}`,
         onSome: expected => {
           counts[expected ? 'trues' : 'falses']++
           if (assume.length > 0) counts.assumed++
-          for (const [state, input] of g.runs) {
-            const stepped = Transition.run(g.transition, state, input)
-            if (Result.isFailure(stepped)) continue
-            const env = { state, input, next: stepped.success }
+          for (const env of stepsFrom(g)) {
             if (!assume.every(each => Expr.holds(each, env))) continue
             counts.steps++
             if (evaluatesTo(goal, env, expected)) continue
             failures.push(
-              `${g.label}\ngoal ${Expr.show(goal)}${assume.map(each => `\nassuming ${Expr.show(each)}`).join('')}\n${verdict._tag}, yet from ${show(state)} with ${show(input)} the step leaves ${show(stepped.success)}, where it gives ${show(Expr.evalResult(goal, env))}`,
+              `${g.label}\ngoal ${Expr.show(goal)}${assume.map(each => `\nassuming ${Expr.show(each)}`).join('')}\n${verdict._tag}, yet from ${show(env.state)} with ${show(env.input)} the step leaves ${show(env.next)}, where it gives ${show(Expr.evalResult(goal, env))}`,
             )
             break
           }
@@ -381,13 +399,10 @@ goal ${Expr.show(goal)}`,
           onNone: () => {},
           onSome: expected => {
             counts.nullDecided++
-            for (const [state, input] of g.runs) {
-              const stepped = Transition.run(g.transition, state, input)
-              if (Result.isFailure(stepped)) continue
-              const env = { state, input, next: stepped.success }
+            for (const env of stepsFrom(g)) {
               if (evaluatesTo(nullGoal, env, expected)) continue
               failures.push(
-                `${g.label}\ngoal ${Expr.show(nullGoal)}\n${expected}, yet from ${show(state)} with ${show(input)} the step leaves ${show(stepped.success)}, where it gives ${show(Expr.evalResult(nullGoal, env))}`,
+                `${g.label}\ngoal ${Expr.show(nullGoal)}\n${expected}, yet from ${show(env.state)} with ${show(env.input)} the step leaves ${show(env.next)}, where it gives ${show(Expr.evalResult(nullGoal, env))}`,
               )
               break
             }
