@@ -44,22 +44,25 @@ const leaves = (value: unknown, at: ReadonlyArray<string>): Array<string> =>
     ? Object.keys(value).flatMap(key => leaves(value[key], [...at, key]))
     : [at.join('.')]
 
-/** `value` with each leaf field recording its full path in `reads` when it is read. */
+/**
+ * `value` with each record behind a proxy that records a leaf field's full path in `reads` when it
+ * is read, by `get` or by its descriptor (a getter would be refused unread).
+ */
 const watched = (value: unknown, at: ReadonlyArray<string>, reads: Set<string>): unknown => {
   if (!isRecord(value)) return value
-  const copy = {}
-  for (const key of Object.keys(value)) {
-    const path = [...at, key]
-    const field = value[key]
-    Object.defineProperty(copy, key, {
-      enumerable: true,
-      get: () => {
-        if (!isRecord(field)) reads.add(path.join('.'))
-        return watched(field, path, reads)
-      },
-    })
+  const copy: Record<string, unknown> = {}
+  for (const key of Object.keys(value)) copy[key] = watched(value[key], [...at, key], reads)
+  const read = (key: PropertyKey): void => {
+    if (typeof key === 'string' && Object.hasOwn(value, key) && !isRecord(value[key]))
+      reads.add([...at, key].join('.'))
   }
-  return copy
+  return new Proxy(copy, {
+    get: (held, key, receiver) => (read(key), Reflect.get(held, key, receiver)),
+    getOwnPropertyDescriptor: (held, key) => (
+      read(key),
+      Reflect.getOwnPropertyDescriptor(held, key)
+    ),
+  })
 }
 
 const step = (arm: unknown, state: unknown, input: unknown) => {

@@ -12,7 +12,7 @@ import * as Node from '../node.js'
 import { readHeld } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
-import { copyRead, onTheWay, rooted } from '../readOnce.js'
+import { copyRead, onTheWay } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, type Stop } from '../copyWalk.js'
 import { applyForeign } from './foreignCall.js'
 import { formatValue } from './format.js'
@@ -179,10 +179,7 @@ export const evalNode = (
   env: unknown,
   foreign: Node.ForeignImplementations = none,
 ): unknown => {
-  const reads = reading()
-  // A property no copy reads (an accessor) is held as the refusal a read of it gives.
-  const root = rooted(env, reads, stop => ({ value: unreadable(stop) }))
-  return evalRead(node, root, foreign, reads)
+  return evalRead(node, env, foreign, reading())
 }
 
 const evalRead = (

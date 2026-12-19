@@ -17,7 +17,6 @@
  */
 import {
   type Copying,
-  fieldOnce,
   type Guide,
   isObject,
   isPlainArray,
@@ -28,7 +27,6 @@ import {
   walkWith,
 } from './copyWalk.js'
 import { effectOption } from './loweredOption.js'
-import { ownKeys, put } from './platform.js'
 
 /** The walk of a reader that reads every object neither plain nor an `Option` in place. */
 const readWalk = /* @__PURE__ */ walkWith((_side, _guide, value) => value)
@@ -73,34 +71,3 @@ export const copyRead = (value: unknown, state: Copying): unknown =>
  */
 export const onTheWay = (value: unknown, state: Copying): unknown =>
   !isObject(value) || isPlainRecord(value) || isPlainArray(value) ? value : copyRead(value, state)
-
-/**
- * The environment a reader in lazy mode starts from: the caller's own
- * plain record where each of its own properties, read once by its
- * descriptor, is data; else a plain record of them, where `stopped` says
- * what a property no walk reads (an accessor) holds instead, or that it is
- * left out, so a fold that extends it runs no getter. Any other value is the
- * value itself, walked as it is read.
- */
-export const rooted = (
-  env: unknown,
-  state: Copying,
-  stopped: (stop: Stop<unknown>) => { readonly value: unknown } | undefined,
-): unknown => {
-  if (!isObject(env) || !isPlainRecord(env)) return env
-  const out = {}
-  let plain = true
-  const keys = ownKeys(env)
-  for (let at = 0; at < keys.length; at++) {
-    const key = keys[at]!
-    let read = fieldOnce<unknown>(env, key, state)
-    if (isStop<unknown>(read)) {
-      plain = false
-      read = stopped(read)
-    }
-    // Defined, not assigned: `__proto__` as an own key is a field.
-    if (read !== undefined) put(out, key, read.value)
-  }
-  // Plain data is the caller's own environment, so a reader keyed by it (an opaque body's one run a step) finds it.
-  return plain ? env : out
-}

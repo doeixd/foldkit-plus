@@ -807,7 +807,10 @@ describe('W11 Cold Build 7 — Derived Totals Dashboard', () => {
       expect(step3.ready).toBe(true)
       if (step3.ready) {
         const where = Result.getOrThrow(preparePg(step3.residual))
-        expect(where.params).toEqual(['eu', 10_000])
+        // Postgres text equality is written plain (for the index) and pinned to code points
+        // (`COLLATE "C"`), so the region is bound twice (docs/targets.md, "Text compares by code point").
+        expect(where.text).toContain('COLLATE "C"')
+        expect(where.params).toEqual(['eu', 'eu', 10_000])
       }
     })
   })

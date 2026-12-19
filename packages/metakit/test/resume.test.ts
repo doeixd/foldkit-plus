@@ -12,6 +12,7 @@ import { evalNode } from '../src/ops/eval.js'
 import { observedPlanOf } from '../src/transitionObserve.js'
 import { prepareObserved } from '../src/transitionObservePrepare.js'
 import { decodeWire, isPlainRecord } from '../src/transitionObserveSchema.js'
+import { counted } from './support/countedReads.js'
 import { holdsText } from './support/text.js'
 import { unchecked } from './support/unchecked.js'
 
@@ -297,27 +298,18 @@ it('covers every keyed walk and resumes every suffix with the same outcomes and 
         const reads = new Set<string>()
         for (const input of walk.slice(cut)) {
           // Probe a separate step so copying or inspecting its result can't inflate the read set.
-          // Its getters are not data fields, which the whole check (W12 item 66) refuses.
+          // Its fields sit behind counting proxies (a getter is refused unread), on a step with no
+          // whole check (W12 item 66), so only evaluation's reads are counted.
           Machine.stepObserved(
             unchecked(Change),
-            {
-              ...full,
-              get lines() {
-                reads.add('lines')
-                return full.lines
+            counted(
+              {
+                ...full,
+                audit: counted({ ...full.audit }, { stamp: 'audit.stamp' }, reads),
               },
-              get limit() {
-                reads.add('limit')
-                return full.limit
-              },
-              audit: {
-                ...full.audit,
-                get stamp() {
-                  reads.add('audit.stamp')
-                  return full.audit.stamp
-                },
-              },
-            },
+              { lines: 'lines', limit: 'limit' },
+              reads,
+            ),
             input,
           )
           const expected = Machine.stepObserved(Change, full, input)

@@ -61,7 +61,6 @@ import {
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupPartial, lookupRead } from './partial.js'
-import { rooted } from '../readOnce.js'
 import { reading } from '../copyWalk.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
@@ -148,15 +147,14 @@ const hasAbsorbingLit = (op: Node.Op, args: ReadonlyArray<Node.Node>): boolean =
 
 const runSpecialize = (
   node: Node.Node,
-  callerEnv: unknown,
+  partialEnv: unknown,
   foreign: ForeignImplementations,
   rewritePolicy: ForeignRewritePolicy | undefined,
   facts: FactSources | undefined,
   trace: Trace | undefined,
 ): Node.Node => {
-  // The caller's environment is read once (`readOnce.ts`); a property no copy reads is not known.
+  // The caller's environment is read once (`readOnce.ts`); a property no walk reads is not known.
   const reads = reading()
-  const partialEnv = rooted(callerEnv, reads, () => undefined)
   const bounds = new WeakMap<Node.Node, BoundHint>()
   const residual = viewFor(foreign, rewritePolicy, trace, bounds)
   const observed: ObservedRewritePolicy | undefined = rewritePolicy

@@ -3,8 +3,9 @@
  * their Schemas, every place a step's evaluation reads is a place its
  * footprint reads (or a field a patch carries over), every place read on
  * every step it takes was read, and every write it made is a place its
- * footprint writes. Reads are counted by getters on every field of the state
- * and the input, as `keyed-reads.test.ts` counts a row's.
+ * footprint writes. Reads are counted by a proxy on every record of the state
+ * and the input (`get` and descriptor reads of each field), as
+ * `keyed-reads.test.ts` counts a row's.
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -34,7 +35,7 @@ const rowSegment = (list: HeldList, row: unknown): string =>
     ? (list.structured.encode(list.structured.read(row)) ?? String(row))
     : String(isPlainObject(row) ? row[list.keyField] : row)
 
-/** `value` with a getter on every field of every record in it, logging each read under `path`. */
+/** `value` with every record in it behind a proxy, logging each read of a field under `path`. */
 const instrument = (
   value: unknown,
   path: ReadonlyArray<string>,
@@ -53,18 +54,24 @@ const instrument = (
   if (Array.isArray(value))
     return value.map((each, at) => instrument(each, [...path, String(at)], log, evaluating))
   if (!isPlainObject(value)) return value
-  const out = {}
+  // Each field read, by `get` or by its descriptor, is logged; a getter would be refused unread.
+  const out: Record<string, unknown> = {}
+  const raws: Record<string, unknown> = {}
   for (const [field, raw] of Object.entries(value)) {
-    const inner = instrument(raw, [...path, field], log, evaluating)
-    Object.defineProperty(out, field, {
-      enumerable: true,
-      get: () => {
-        log.push({ path: [...path, field], value: raw, evaluating: evaluating() })
-        return inner
-      },
-    })
+    out[field] = instrument(raw, [...path, field], log, evaluating)
+    raws[field] = raw
   }
-  return out
+  const read = (key: PropertyKey): void => {
+    if (typeof key === 'string' && Object.hasOwn(raws, key))
+      log.push({ path: [...path, key], value: raws[key], evaluating: evaluating() })
+  }
+  return new Proxy(out, {
+    get: (held, key, receiver) => (read(key), Reflect.get(held, key, receiver)),
+    getOwnPropertyDescriptor: (held, key) => (
+      read(key),
+      Reflect.getOwnPropertyDescriptor(held, key)
+    ),
+  })
 }
 
 /** The element of a list `list` the concrete segment `at` names: a held list's by key, an array's by index. */
@@ -242,10 +249,10 @@ const agreesOver = <S, I, E>(
           depth--
         }
       }
-      // cast: `instrument` gives the value it was given, each field read through a getter
+      // cast: `instrument` gives the value it was given, each record behind a counting proxy
       const { state: s, input: i } = held as { readonly state: S; readonly input: I }
-      // The whole check reads the state whole, through getters decoded form refuses: evaluation's
-      // reads are counted on a step with none, and the step is taken where the plain one is.
+      // The whole check reads the state whole: evaluation's reads are counted on a step with none,
+      // and the step is taken where the plain one is.
       const counted = Transition.stepWith(evaluate, unchecked(transition), s, i, undefined)
       const stepped = Result.flatMap(counted, () => Transition.step(transition, raw, given))
       tally.steps++
