@@ -261,7 +261,7 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // `passes/shapeSchema` is what a Schema bounds (a number's range and integrality): `ops/kind`,
   // `ops/judge` and `ops/laws` read it since compile-passes item C, where they read the checks
   // themselves, so a page keeps it as it kept that code in `ops/`.
-  /^(node(Key|Ops|Paths|Text|Tree)?|plain|verdict|path|pathSchema|pathSchemaLists|pathStore|flatChecks|absenceShape|schemaAdmits|schemaNumericChecks|intCheck|passes\/shapeSchema)$/,
+  /^(node(Key|Ops|Paths|Reads|Text|Tree)?|plain|verdict|path|pathSchema|pathSchemaLists|pathStore|flatChecks|absenceShape|schemaAdmits|schemaNumericChecks|intCheck|passes\/shapeSchema)$/,
   // The evaluator reads the caller's environment once (rule 35, 137228bd3 and 545566abb): `readOnce`
   // over the one descriptor walk `copyWalk` and its marks, `loweredOption` to know an Option without
   // Effect, `effectOptions` for Effect's Option prototypes, and the built-ins `platform` captured at
