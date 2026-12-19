@@ -96,13 +96,20 @@ describe('a read a Match case narrows', () => {
 
   it('refuses a narrowed interface claimed for a path no case narrows', async () => {
     // `n` reads `Schema.Int`, the interface of `Set`'s `count`; moved to `msg.count` outside any
-    // case, it claims the variant's field where the receiver reads `count` of every message.
+    // case, it claims the variant's field where the receiver reads `count` of every message. Its
+    // forms gain the position the move adds, so the entry stays well formed and only the read lies.
     const outside = Expr.in({ msg: Message, n: Schema.Int }, ({ n }) => Num.add(n, 1))
     const wire = await Effect.runPromise(Artifact.encodeExpr(outside))
     const claimed = {
       ...wire,
       nodes: wire.nodes.map(entry =>
-        entry._tag === 'Path' ? { ...entry, segments: ['msg', 'count'] } : entry,
+        entry._tag === 'Path'
+          ? {
+              ...entry,
+              segments: ['msg', 'count'],
+              forms: ['storage', 'exact', 'exact'] as const,
+            }
+          : entry,
       ),
     }
     expect(
@@ -113,6 +120,24 @@ describe('a read a Match case narrows', () => {
         }),
       ),
     ).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'msg.count' })
+  })
+
+  it('refuses a path whose forms do not count its positions', async () => {
+    const wire = await Effect.runPromise(Artifact.encodeExpr(next))
+    const moved = {
+      ...wire,
+      nodes: wire.nodes.map(entry =>
+        entry._tag === 'Path' ? { ...entry, segments: ['row'] } : entry,
+      ),
+    }
+    expect(
+      await failure(
+        Artifact.decodeExpr(moved, { env, result: Schema.Int, allowUntypedReads: true }),
+      ),
+    ).toMatchObject({
+      _tag: 'ArtifactDecodeError',
+      detail: expect.stringContaining('carries 3 forms for 2 positions'),
+    })
   })
 })
 

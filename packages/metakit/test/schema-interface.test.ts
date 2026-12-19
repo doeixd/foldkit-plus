@@ -158,7 +158,10 @@ describe('Artifact.fingerprint covers what the definition reads (K16)', () => {
       ({ flag, a, b }) => Expr.when(flag, { then: a, else: b }),
     )
     const path = (name: string, read: string) =>
-      recompute('metakit/expr@4', `{"_tag":"Path","read":${read},"segments":["${name}"]}`)
+      recompute(
+        'metakit/expr@4',
+        `{"_tag":"Path","forms":["storage","exact"],"read":${read},"segments":["${name}"]}`,
+      )
     const cond = path('flag', '{"_tag":"Boolean","checks":[]}')
     const then = path(
       'a',

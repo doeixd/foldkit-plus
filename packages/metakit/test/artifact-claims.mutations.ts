@@ -59,6 +59,17 @@ export default [
     tests,
   },
   {
+    name: "a path's forms are taken whatever their count",
+    edits: [
+      {
+        file: '../src/artifactDecode.ts',
+        find: 'carried === undefined || carried.length === segments.length + 1',
+        replace: 'true',
+      },
+    ],
+    tests,
+  },
+  {
     name: "a bundle's path reads are not checked",
     edits: [
       {

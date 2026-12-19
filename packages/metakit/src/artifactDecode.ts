@@ -409,10 +409,6 @@ const decodeAgainstRoot = <Env, A>(
     }
 
     /**
-     * The fold `segments` reads from (none: the root) and its Schema there, before any case
-     * narrows it: as a path built from it reads it (`wide`), and as declared (`raw`).
-     */
-    /**
      * The forms a path entry carries (`Node.PathNode.forms`), one per position.
      * They are part of what the path means, and so of its hash: a receiver
      * reads the path as it was written.
@@ -428,6 +424,10 @@ const decodeAgainstRoot = <Env, A>(
             `path "${formatPath(segments)}" carries ${carried.length} forms for ${segments.length + 1} positions`,
           )
 
+    /**
+     * The fold `segments` reads from (none: the root) and its Schema there, before any case
+     * narrows it: as a path built from it reads it (`wide`), and as declared (`raw`).
+     */
     const resolvePath = (
       segments: ReadonlyArray<string>,
       distance: number | undefined,
