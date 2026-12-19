@@ -116,7 +116,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 105,750, plus 1%.
   // 2026-12-14: check identity rebuild (`schemaRebuild`, #770), least failing place (#769), and two-ended `Relation.define` (W12 item 62); measured 116,036, plus 2%.
   // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `keyedRegion`, `footprintWrites`/`footprintApart`, row 258) and W12 item 54 (`metakit/machine@4`, `targetIdentity`, row 257); measured 119,489, plus 3%.
-  '.': 123_100,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 123,450, plus 0.5%.
+  '.': 124_070,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -136,7 +137,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-15: `Abstract.checkTransition` & `Prove` core 5H/2M soundness fixes (`afterWrites`, `facts`, `stepCheck`); measured 66,898, plus 3%.
   // 2026-12-15, #786: a public `False` of the checker is given only with a counterexample replayed through the reference step (`abstract/replay.ts`, which brings the step runner); measured 72,081, plus 1%.
   // 2026-12-15, #786 review H1 (`332c9feec`): replay admits candidates through the rebuilt checks (`schemaRebuild.ts`, `wholeCheck.ts`), which every page that builds a `Transition` already loads (`transitionAssemble.ts`); the entry alone counts them again. Measured 89,073, plus 1%.
-  './abstract': 90_000,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 90,373, plus 0.5%.
+  './abstract': 90_830,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
@@ -156,7 +158,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 22,882, plus 1%.
   // 2026-12-14: correlated body reads and nested related folds (W12 item 62 part e, `d18708f4d`); measured 23,348, plus 2%.
   // 2026-12-18: as `./eq` (`6e6ae4a2e`); CI measured 23,931, plus 0.5%.
-  './aggregates': 24_050,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 25,988, plus 0.5%.
+  './aggregates': 26_120,
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
@@ -198,7 +201,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: memoized DAG decode and resource bounds (W12 item 38g, `c2c7d1f44`) and EvidenceStore relation assumptions (W12 item 62 part i, `e1485e02a`); measured 90,935, plus 2%.
   // 2026-12-14: W12 item 54 (`metakit/machine@4` arm visibility, `targetIdentity`, `KeptOutput`/`resolveKept`, hardened `layerFileSystem`, row 257); measured 96,275, plus 3%.
   // 2026-12-18: `loweredBase` reads an Effect Option's payload through `loweredOption.heldBy` (own keys and a descriptor, so no getter runs) where it read `.value` (`6542a0bc9`); 99,268 in CI, plus 0.5%.
-  './artifact': 99_770,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 100,253, plus 0.5%.
+  './artifact': 100_760,
   // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
   // presence test for a struct.
@@ -218,7 +222,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 74,251, plus 1%.
   // 2026-12-14: `Drizzle.toCheck` exactness (`ff83ee078`), `schemaRebuild` (#770), and correlated body reads / nested related folds (`d18708f4d`); measured 87,038, plus 2%.
   // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`) and `Abstract`/`Can` soundness fixes; measured 88,953, plus 3%.
-  './drizzle': 91_700,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 92,356, plus 0.5%.
+  './drizzle': 92_820,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
@@ -227,7 +232,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 49,516, plus 1%.
   // 2026-12-14: correlated body reads and nested related folds (`d18708f4d`); measured 50,169, plus 2%.
   // 2026-12-15: W2's siblings of fixes C to E (`f5cdb7c28`: explicit-null and object guards, expansion kept unexpanded unless the body is admitted); measured 52,032, plus 1%.
-  './fn': 52_600,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 54,683, plus 0.5%.
+  './fn': 54_960,
   // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
   // 43,553 later that day: 45a811d37 keeps shared subterms shared, bcac8a9cc gives a lifted
   // transition its path's root Schema.
@@ -262,7 +268,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 101,189, plus 1%.
   // 2026-12-14: check identity rebuild (`schemaRebuild`, #770) and least failing place (#769); measured 110,842, plus 2%.
   // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `keyedRegion`, `footprintWrites`/`footprintApart`, row 258); measured 114,086, plus 3%.
-  './machine': 117_600,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 117,938, plus 0.5%.
+  './machine': 118_530,
   // 2026-12-14: initial ceiling for `@doeixd/metakit/history` (W12 item 63, row 253); measured 113,171, plus 2%.
   // 2026-12-14: W12 item 16 (`History.generated` and `witnessTrace`, row 256); measured 126,890, plus 3%.
   // 2026-12-15: W12 item 64 (`historySignature`/`verifyContract`, row 261) and W12 item 46 (`verifySegment`, row 262); measured 138,266, plus 3%.
@@ -316,7 +323,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 40,619, plus 1%.
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 41,081, plus 2%.
   // 2026-12-14: `the` and `countDistinct` (W12 item 62 parts f & g); measured 42,049, plus 2%.
-  './kept': 42_900,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 43,856, plus 0.5%.
+  './kept': 44_080,
   // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
   // linear forms and the rules they decide by; no SQL, solver or checker.
   // 41,362 on 2026-12-07, plus 3% (W12 item 21): `Change.plans`, the rules over keyed rows,
@@ -324,7 +332,8 @@ const ceilings: Record<string, number> = {
   // 42,685 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 43,825, plus 2%.
   // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `footprintApart`, `FactSource.withSlice`, `Plan.KeepWhile<A>`, `Change.next` own-property verification, row 258); measured 57,817, plus 3%.
-  './change': 59_600,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 60,646, plus 0.5%.
+  './change': 60_950,
   // 32,040 bytes measured on 2026-12-05, plus 3%: a key's admission, equality and order (`ops/traits`)
   // and its codec over Effect's `toCodecJson` and `toCodecStringTree` (W12 item 55).
   // 34,651 on 2026-12-06: W12 item 56 `Key.by` and its structured pin, term, observe and
@@ -346,7 +355,8 @@ const ceilings: Record<string, number> = {
   // 41,642 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 42,890, plus 2%.
   // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `keyedRegion`, `footprintWrites`/`footprintApart`, `FactSource.withSlice`, row 258); measured 52,245, plus 3%.
-  './graph': 53_900,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 55,097, plus 0.5%.
+  './graph': 55_380,
   // 3,365 bytes measured on 2026-11-29. Effect 4.2: 3,226.
   './graph/match': 3400,
   // 32,048 bytes measured on 2026-11-29.
@@ -358,7 +368,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 35,600, plus 1%.
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 36,040, plus 2%.
   // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`); measured 37,708, plus 3%.
-  './graph/prune': 38_900,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 38,987, plus 0.5%.
+  './graph/prune': 39_190,
   // 42,482 bytes measured on 2026-11-30 (was 42,020: 294a21ac0 and 326d2bcbc, the month operations' refusal test it lowers through).
   // 44,194 later that day: the SQL fixes of #709 it lowers through, and the partial reads of
   // 2b4ba4332 and b5a6bff76 (a list or related rows known in part stays open).
@@ -375,7 +386,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 56,688, plus 1%.
   // 2026-12-14: `queryReadiness` soundness fixes (H1-H4, `f51674fcd`) and correlated body reads (`d18708f4d`); measured 58,134, plus 2%.
   // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`); measured 60,089, plus 3%.
-  './graph/readiness': 61_900,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 62,860, plus 0.5%.
+  './graph/readiness': 63_180,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
@@ -389,7 +401,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: `Policy` soundness fix (1H, `4aa81efdb`); measured 61,229, plus 2%.
   // 2026-12-14: W12 item 22 guard-on-policy extensions (`ec65bf042`, row 255: `onNext`, `substituteNext`, `compose`, `restrict`, `decide`, `readable`/`allRows`); measured 67,224, plus 3%.
   // 2026-12-15: Policy 4H/1M soundness fixes (`policyChecks`, `policyCompose`, `policyMake`, `policyScope`); measured 73,222, plus 3%.
-  './policy': 75_500,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 76,245, plus 0.5%.
+  './policy': 76_630,
   // 30,347 bytes measured on 2026-11-29.
   // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 35,739 on 2026-12-05, plus 2%: a derived operation's implementation calls `Fn.runChecked`,
@@ -398,7 +411,8 @@ const ceilings: Record<string, number> = {
   // 36,015 on 2026-12-07, plus 3%: expr3 kernel fixes (`a72d5d4d5`, `35c0d0e61`, `76a8ee9bb`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 37,420, plus 1%.
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 38,271, plus 2%.
-  './operation': 39_100,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 40,734, plus 0.5%.
+  './operation': 40_940,
   // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
   // Effect 4.2: 6,274 (the ceiling had not followed the entry's earlier drop).
   // 6,641 on 2026-12-12, plus 2%: a missing lowering is the one LowerUnsupportedError, its parts and message (compile-passes item F).
@@ -430,7 +444,8 @@ const ceilings: Record<string, number> = {
   // 70,221 on 2026-12-13, plus 2%: the registry keeps each instantiation of a generic operation by its signature (row 237).
   // 2026-12-14: memoized DAG decode and resource bounds (`c2c7d1f44`); measured 72,565, plus 2%.
   // 2026-12-18: as `./artifact` (`loweredOption.heldBy`, `6542a0bc9`); 74,129 in CI, plus 0.5%.
-  './syntax': 74_500,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 77,170, plus 0.5%.
+  './syntax': 77_560,
   // 5,300 bytes measured on 2026-12-07, plus 3% (W12 item 59): browser-safe DSL kit (refs, carriers, staged builders, dual).
   // 10,277 on 2026-12-12, plus 3% (compile-passes item G): `Pass`, `Pipeline`, `Front` and `Normalize`, whose
   // fronts read terms through `node` and `path`; a page building terms already holds those from the root entry.
@@ -451,7 +466,8 @@ const ceilings: Record<string, number> = {
   // 72,816 on 2026-12-12, plus 3%: the step's whole check of the state it leaves.
   // 2026-12-14: actionable `Pairs.commutes` and idempotent walk reasons (#726, `990d30add`); measured 76,779, plus 2%.
   // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order` footprint walk, row 258); measured 79,719, plus 3%.
-  './pairs': 82_200,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 82,909, plus 0.5%.
+  './pairs': 83_330,
   // 28,539 bytes measured on 2026-11-29.
   // 29,921 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // Effect 4.2: 30,939.
@@ -503,7 +519,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: `Sql.toCheck` exactness (`ff83ee078`), `RowsSql.toSql` soundness (`f51674fcd`), `schemaRebuild` (#770), and correlated body reads / nested related folds (`d18708f4d`); measured 91,769, plus 2%.
   // 2026-12-14: W12 item 54 Phase 5 `sqlTarget.lowerStepTemplate` + `SqlTemplate` (`6d89800a5`, row 257); measured 95,024, plus 3%.
   // 2026-12-15: W12 item 11 Phase 5 `Sql.migration*` (`68a3eeaf5`, row 260) + SQL H1–H4 soundness fixes (`8386f2fdb`); measured 98,724, plus 3%.
-  './sql': 101_700,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 101,793, plus 0.5%.
+  './sql': 102_310,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -520,7 +537,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: as `./sql` plus EvidenceStore relation assumptions (`e1485e02a`); measured 110,009, plus 2%.
   // 2026-12-14: W12 item 54 (`KeptOutput`/`resolveKept`, `targetIdentity`, hardened `layerFileSystem`, row 257); measured 114,910, plus 3%.
   // 2026-12-14: W12 item 54 Phase 5 instance-free `SqlTemplate` + `SqlParamSlot` + `bindSlots` (`6d89800a5`, row 257); measured 118,528, plus 3%.
-  './sql/stored': 122_100,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 123,512, plus 0.5%.
+  './sql/stored': 124_130,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -550,7 +568,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-15: W12 item 11 (`Prove.checkMigration`, row 260) and `Abstract`/`Can` soundness fixes; measured 145,493, plus 3%.
   // 2026-12-15: W12 item 64 (`Prove.implements`, row 261); measured 151,470, plus 3%.
   // 2026-12-15, #786 and its review (`70f4a21da`, `332c9feec`): `Prove` reads `Abstract.checkInvariant`, which now replays through the step runner; measured 161,128, plus 1%.
-  './prove': 162_800,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 163,538, plus 0.5%.
+  './prove': 164_360,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -582,7 +601,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14, row 246, row 245's frame removed; a structured key's functions in `keyRow` and a throw during a check refused stay; measured 184,924, plus 1%.
   // 2026-12-14: test-time entry carrying `schemaRebuild` (#770), `Sql.toCheck` (`ff83ee078`), `Prove`/`Abstract` soundness (`4aa81efdb`), and correlated folds (`d18708f4d`); measured 193,152, plus 2%.
   // 2026-12-15: test-time entry carrying W12 item 11 (`Migration`, `Prove.checkMigration`, `Sql.toMigrationPreflight`, row 260) and W12 item 65 / `Abstract`/`Can` soundness fixes; measured 248,750, plus 3%.
-  './conformance': 256_300,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 256,772, plus 0.5%.
+  './conformance': 258_060,
   // 40,171 bytes measured on 2026-11-29.
   // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).
@@ -593,7 +613,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 60,558, plus 1%.
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 61,468, plus 2%.
   // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order` and `keyedRegion`, row 258); measured 63,640, plus 3%.
-  './build': 65_600,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 67,535, plus 0.5%.
+  './build': 67_880,
   // 14,965 bytes measured on 2026-11-29.
   // 15,523 on 2026-12-01, after 697c7dff3 gives a path the Schema of a field every member of a union declares (#712).
   // 16,790 on 2026-12-02: W12 items 25/27/28/29/32/35 (`absence`, `unionDiscriminant`, #724) and #729/#730.
@@ -617,7 +638,8 @@ const ceilings: Record<string, number> = {
   // 16,088 on 2026-12-07, plus 3%: expr3 `path`/`pathSchema` HoldPlan integration (`76a8ee9bb`) and `nodeText` (`a72d5d4d5`).
   // 16,621 on 2026-12-13, plus 0.5%: row 230, `KeyedTable.since`, the rows a table holds that an earlier did not.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 17,628, plus 1%.
-  './path': 17_850,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 18,305, plus 0.5%.
+  './path': 18_400,
   // 6,947 on 2026-12-11, plus 3%: the entry's first ceiling (compile-passes items A and B: `Pass.fact`, `annotate`, `Pipeline`).
   './pass': 7200,
   // 6,168 on 2026-12-11, plus 3%: the entry's first ceiling (the pass laws, which answer counted `Result`s).
@@ -655,7 +677,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 72,763, plus 1%.
   // 2026-12-14: check identity rebuild (`schemaRebuild`, #770) and least failing place (#769); measured 83,224, plus 2%.
   // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `keyedRegion`, `footprintWrites`/`footprintApart` in `Transition.footprint`, row 258); measured 86,680, plus 3%.
-  './transition': 89_300,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 90,709, plus 0.5%.
+  './transition': 91_170,
   // 6,654 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 7,181 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 7,403, plus 2%.
@@ -665,7 +688,8 @@ const ceilings: Record<string, number> = {
   // 14,959 on 2026-12-07, plus 3%: expr3 H1/H6/H14 (`a72d5d4d5`, `35c0d0e61`: `nodeText` Option order & eq.in screening).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 15,546, plus 1%.
   // 2026-12-18: a record Schema rides on the expression in `ops/core` (`6e6ae4a2e`), not on a hidden symbol of a shared node; CI measured 15,755, plus 0.5%.
-  './eq': 15_840,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 15,845, plus 0.5%.
+  './eq': 15_930,
   // null and opt (one entry, `opt`, since 2026-12-05, its operators in `ops/optOps`): 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
   // rewrite from the laws table onto its descriptor (rule 27): the entry now carries what the
   // judge used to look up, and the judge no longer carries it for every operator.
@@ -678,7 +702,8 @@ const ceilings: Record<string, number> = {
   // 13,890 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 14,327, plus 1%.
   // 2026-12-18: as `./eq` (`6e6ae4a2e`); CI measured 14,534, plus 0.5%.
-  './ord': 14_610,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 14,655, plus 0.5%.
+  './ord': 14_730,
   // 8,353 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 8,900 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   // 2026-12-18: as `./eq` (`6e6ae4a2e`); CI measured 9,279, plus 0.5%.
@@ -708,7 +733,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 51,193, plus 1%.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 52,552, plus 1%.
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 53,203, plus 2%.
-  './arr': 54_300,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 54,634, plus 0.5%.
+  './arr': 54_910,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
@@ -717,12 +743,14 @@ const ceilings: Record<string, number> = {
   // 23,688 on 2026-12-12, plus 2%: `For.tuple`, `For.fold`, `For.table`, and the origin with its printer,
   // which ships only with `For` (`forOrigin`, W12 item 35).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 24,714, plus 1%.
-  './for': 25000,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 26,013, plus 0.5%.
+  './for': 26_150,
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 36,555, plus 1%.
   // 2026-12-18: as `./eq` (`6e6ae4a2e`, which also reshaped `ops/recSchema`); CI measured 37,068, plus 0.5%.
-  './rec': 37_260,
+  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 37,331, plus 0.5%.
+  './rec': 37_520,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   // Effect 4.2: 16,597 in one run and over 16,600 in the next.
   // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries
@@ -786,7 +814,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14, row 250: a step reads its input and supplied values into a copy (`taken`), a machine its message and options through one reader (`dispatched`), and an unbound root's way to a place (`spineOf`); measured 16,299, plus 1%.
   // 2026-12-15: Compile/lowered H1–H8 & M1–M2 soundness fixes (`loweredBase`, `loweredOps`, `loweredPlaces`, `loweredWrittenCheck`); measured 17,149, plus 3%.
   // 2026-12-18: a compiled step reads an Effect Option through the host's copy guide and `admitsOption`, and screens a Some(NaN) index (`ef9f20b4b`, `979e0f3bb`, `298b51ea1`); measured 17,854, plus 0.5%.
-  './lowered': 17_950,
+  // 2026-12-18: the copy split into `copyWalk` (`545566abb`); measured 18,378, plus 0.5%.
+  './lowered': 18_470,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -886,7 +915,8 @@ const coldStepCeiling = 62_400
 // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 26,108, plus 1%.
 // 2026-12-14, row 246, row 245's frame removed; a throw during a check refused stays; measured 26,436, plus 1%.
 // 2026-12-14: check identity rebuild (`schemaRebuild` with Effect `SchemaRepresentation` revivers, #770) and least failing place (#769); measured 36,556, plus 2%.
-const coldStepShareCeiling = 37_300
+// 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 37,612, plus 0.5%.
+const coldStepShareCeiling = 37_800
 
 test('the cold step floor: decoding one stored state and running one transition with one operator', async () => {
   const state = `const State = Schema.Struct({ n: Schema.Int })`
@@ -1283,7 +1313,8 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
     // 26,916 / 35,629 on 2026-12-11, plus 2%: the fold record `Node.key` reads (expression soundness round 4 H1, #756).
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 28,024 in Rolldown / 36,746 in esbuild, plus 1%.
     // 2026-12-14: correlated body reads (`d18708f4d`); measured 29,098 in Rolldown / 37,888 in esbuild, plus 2%.
-    ceilings: { rolldown: 29_700, esbuild: 38_650 },
+    // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 35,956 in Rolldown / 45,088 in esbuild, plus 0.5%.
+    ceilings: { rolldown: 36_140, esbuild: 45_320 },
   },
   step: {
     source: `import { Schema } from 'effect'
@@ -1366,7 +1397,8 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 155,443 in Rolldown / 432,428 in esbuild, plus 1%.
     // 2026-12-14, row 247: `schemaFreeze` and the `State` stage; measured 157,271 in Rolldown, plus 1%.
     // 2026-12-14: check identity rebuild (`schemaRebuild`, #770) and least failing place (#769); measured 197,908 in Rolldown / 482,269 in esbuild, plus 2%.
-    ceilings: { rolldown: 201_900, esbuild: 492_000 },
+    // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 202,337 in Rolldown, plus 0.5%.
+    ceilings: { rolldown: 203_350, esbuild: 492_000 },
   },
   counter: {
     source: `import { Schema } from 'effect'
@@ -1440,7 +1472,8 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 154,294 in Rolldown / 431,200 in esbuild, plus 1%.
     // 2026-12-14, row 247: `schemaFreeze` and the `State` stage; measured 156,122 in Rolldown, plus 1%.
     // 2026-12-14: check identity rebuild (`schemaRebuild`, #770) and least failing place (#769); measured 196,767 in Rolldown / 481,043 in esbuild, plus 2%.
-    ceilings: { rolldown: 200_800, esbuild: 490_700 },
+    // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 201,197 in Rolldown, plus 0.5%.
+    ceilings: { rolldown: 202_210, esbuild: 490_700 },
   },
   cart: {
     source: `import { Schema } from 'effect'
@@ -1532,7 +1565,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 169,428 in Rolldown / 444,928 in esbuild, plus 1%.
     // 2026-12-14, row 247: `schemaFreeze` and the `State` stage; measured 171,255 in Rolldown, plus 1%.
     // 2026-12-14: check identity rebuild (`schemaRebuild`, #770) and least failing place (#769); measured 209,986 in Rolldown / 495,201 in esbuild, plus 2%.
-    ceilings: { rolldown: 214_200, esbuild: 505_200 },
+    // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 215,771 in Rolldown, plus 0.5%.
+    ceilings: { rolldown: 216_850, esbuild: 505_200 },
   },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
   // will hand it, so the page holds the step's own code and none of the building.
@@ -1582,7 +1616,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 35,722 in Rolldown / 44,218 in esbuild, plus 1%.
     // 2026-12-14, row 246, row 245's frame removed; a throw during a check refused stays; measured 36,215 in Rolldown / 44,720 in esbuild, plus 1%.
     // 2026-12-14: least failing place (#769) and correlated body reads (`d18708f4d`); measured 37,587 in Rolldown / 46,245 in esbuild, plus 2%.
-    ceilings: { rolldown: 38_350, esbuild: 47_200 },
+    // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 42,816 in Rolldown / 51,645 in esbuild, plus 0.5%.
+    ceilings: { rolldown: 43_030, esbuild: 51_910 },
   },
   // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
   // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
@@ -1641,7 +1676,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 43,591 in Rolldown / 54,942 in esbuild, plus 1%.
     // 2026-12-14, row 246, row 245's frame removed; a throw during a check refused stays; measured 44,078 in Rolldown, plus 1%.
     // 2026-12-14: least failing place (#769) and correlated body reads (`d18708f4d`); measured 45,821 in Rolldown / 57,340 in esbuild, plus 2%.
-    ceilings: { rolldown: 46_750, esbuild: 58_500 },
+    // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 51,053 in Rolldown / 62,727 in esbuild, plus 0.5%.
+    ceilings: { rolldown: 51_310, esbuild: 63_040 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -1694,7 +1730,8 @@ console.log(step(Increment, { count: 0 }, {}))`,
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 42,029 in Rolldown / 53,318 in esbuild, plus 1%.
     // 2026-12-14, row 246, row 245's frame removed; a throw during a check refused stays; measured 42,516 in Rolldown, plus 1%.
     // 2026-12-14: least failing place (#769) and correlated body reads (`d18708f4d`); measured 44,100 in Rolldown / 55,557 in esbuild, plus 2%.
-    ceilings: { rolldown: 45_000, esbuild: 56_700 },
+    // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 49,332 in Rolldown / 60,951 in esbuild, plus 0.5%.
+    ceilings: { rolldown: 49_580, esbuild: 61_260 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
   // holds the printed step and the runtime functions it calls, and no Effect.
@@ -1724,7 +1761,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 28,505 / 28,963, plus 3%.
     // 2026-12-18: one Option recogniser read by descriptors, refusing an accessor (`e4dfce58e`); CI measured 29,433 / 29,922, plus 0.5%.
     // 2026-12-18: a compiled step reads an Effect Option through the host's copy guide, `admitsOption` and `copiedOption` (`ef9f20b4b`), and screens a Some(NaN) index (`979e0f3bb`, `298b51ea1`); CI measured 30,430 / 30,934, plus 0.5%.
-    ceilings: { rolldown: 30_590, esbuild: 31_090 },
+    // 2026-12-18: the copy split into `copyWalk` (`545566abb`); measured 30,594 in Rolldown / 31,110 in esbuild, plus 0.5%.
+    ceilings: { rolldown: 30_750, esbuild: 31_270 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1755,7 +1793,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 30,267 / 30,774, plus 3%.
     // 2026-12-18: as `counterLowered` (`e4dfce58e`); CI measured esbuild 31,733, plus 0.5%.
     // 2026-12-18: as `counterLowered` (`ef9f20b4b`); CI measured 31,991 / 32,541, plus 0.5%.
-    ceilings: { rolldown: 32_150, esbuild: 32_710 },
+    // 2026-12-18: the copy split into `copyWalk` (`545566abb`); measured 32,155 in Rolldown / 32,721 in esbuild, plus 0.5%.
+    ceilings: { rolldown: 32_320, esbuild: 32_890 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1817,7 +1856,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 29,306 / 29,790, plus 3%.
     // 2026-12-18: as `counterLowered` (`e4dfce58e`); CI measured 30,233 / 30,749, plus 0.5%.
     // 2026-12-18: as `counterLowered` (`ef9f20b4b`); CI measured 31,230 / 31,765, plus 0.5%.
-    ceilings: { rolldown: 31_390, esbuild: 31_930 },
+    // 2026-12-18: the copy split into `copyWalk` (`545566abb`); measured 31,394 in Rolldown / 31,941 in esbuild, plus 0.5%.
+    ceilings: { rolldown: 31_560, esbuild: 32_100 },
   },
   machine: {
     source: `import { Schema } from 'effect'
@@ -1918,7 +1958,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 175,006 in Rolldown, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 178,917 in Rolldown / 454,286 in esbuild, plus 1%.
     // 2026-12-14: check identity rebuild (`schemaRebuild`, #770) and least failing place (#769); measured 221,487 in Rolldown / 504,445 in esbuild, plus 2%.
-    ceilings: { rolldown: 226_000, esbuild: 514_600 },
+    // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 226,205 in Rolldown, plus 0.5%.
+    ceilings: { rolldown: 227_340, esbuild: 514_600 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -2020,7 +2061,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // 2026-12-13, row 243, a class instance is rebuilt by its declaration and the copy and the checks call only the built-ins `platform` captured at load, reading lists by index; measured 190,104 in Rolldown, plus 1%.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 194,754 in Rolldown / 518,790 in esbuild, plus 1%.
     // 2026-12-14: check identity rebuild (`schemaRebuild`, #770) and least failing place (#769); measured 236,206 in Rolldown / 568,922 in esbuild, plus 2%.
-    ceilings: { rolldown: 241_000, esbuild: 580_400 },
+    // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 241,556 in Rolldown, plus 0.5%.
+    ceilings: { rolldown: 242_770, esbuild: 580_400 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.
@@ -2115,7 +2157,8 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
     // 105,057 on 2026-12-06 in rolldown: residualize/judge reader-review soundness fixes in `ops/kind`, `ops/partial`, `ops/judge`, and `nodeKey`.
     // 2026-12-07: fact-backed specialization (`50f1ded1a`: `ops/factQuery`, `ops/factSource`) and expr3 (`a72d5d4d5`, `76a8ee9bb`).
     // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`, `stateCopy`, `platform`); measured 121,581 / 382,225, plus 3%.
-    ceilings: { rolldown: 125_300, esbuild: 393_700 },
+    // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 126,324 in Rolldown, plus 0.5%.
+    ceilings: { rolldown: 126_960, esbuild: 393_700 },
   },
   operation: {
     source: `import { Schema } from 'effect'
