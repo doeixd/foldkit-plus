@@ -170,42 +170,19 @@ const PinsSchema = Schema.Struct({
 
 const ModeSchema = Schema.Literals(['host', 'client'])
 
-const WhyPatternSchema = Schema.Union([
-  Schema.TaggedStruct('Input', {}),
-  Schema.TaggedStruct('Supplied', {}),
-  Schema.TaggedStruct('UnknownMessage', {}),
-  Schema.TaggedStruct('Guard', {
-    answer: Schema.optionalKey(Schema.Union([Schema.Literal(false), Schema.Null])),
-  }),
-  Schema.TaggedStruct('GuardRefused', {
-    reason: Schema.optionalKey(Schema.String),
-    at: Schema.optionalKey(Schema.String),
-  }),
-  Schema.TaggedStruct('Evaluation', {
-    reason: Schema.optionalKey(Schema.String),
-    at: Schema.optionalKey(Schema.String),
-  }),
-  Schema.TaggedStruct('Unwritable', {
-    target: Schema.optionalKey(Schema.Array(Schema.String)),
-  }),
-  Schema.TaggedStruct('Invalid', {
-    at: Schema.optionalKey(Schema.Array(SegmentWire)),
-    origin: Schema.optionalKey(
-      Schema.Union([
-        Schema.TaggedStruct('Write', { target: Schema.Array(Schema.String) }),
-        Schema.TaggedStruct('Selection', { place: Schema.Array(SegmentWire) }),
-      ]),
+/** A refusal pattern is a wire refusal with each field but the tag optional, so it is derived from `WhyWire`, never listed. */
+const WhyPatternSchema = Schema.Union(
+  WhyWire.members.map(member =>
+    Schema.Struct(
+      Object.fromEntries(
+        Object.entries(member.fields).map(([name, field]) => [
+          name,
+          name === '_tag' ? field : Schema.optionalKey(field),
+        ]),
+      ),
     ),
-  }),
-  Schema.TaggedStruct('Unreadable', {
-    stage: Schema.optionalKey(Schema.Literals(['Input', 'Supplied', 'State', 'Written'])),
-    at: Schema.optionalKey(Schema.Array(SegmentWire)),
-  }),
-  Schema.TaggedStruct('Unavailable', {
-    stage: Schema.optionalKey(Schema.Literals(['Input', 'Supplied', 'State', 'Written'])),
-    at: Schema.optionalKey(Schema.Array(SegmentWire)),
-  }),
-])
+  ),
+)
 
 export const getMachineCodecs = (
   machine: AnyMachine,

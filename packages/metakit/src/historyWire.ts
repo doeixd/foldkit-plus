@@ -10,7 +10,8 @@ import { Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
 import { keyedListOf } from './pathSchema.js'
 import { Segment } from './storedPath.js'
-import { Origin, Why, type CheckingStage } from './transitionStep.js'
+import { StepOrder } from './writeStepOrder.js'
+import { CheckingStages, Origin, Why, type CheckingStage } from './transitionStep.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 import { UnrecordableError, type RejectedWhy } from './historyTypes.js'
 
@@ -55,10 +56,24 @@ const RefusalReasonSchema = Schema.Literals([
   'ambiguous',
 ])
 
-const CheckingStageSchema = Schema.Literals(['Input', 'Supplied', 'State', 'Written'])
-const StepOneStageSchema = Schema.Literals(['Input', 'Supplied'])
+const CheckingStageSchema = Schema.Literals(CheckingStages)
 
-/** Wire Schema for a step refusal's compared fields (never carries prose). */
+/** The stages that run first, before a state is read: a refusal there carries no place. */
+const StepOneStages = [StepOrder[0], StepOrder[1]] as const satisfies ReadonlyArray<CheckingStage>
+type StepOneStage = (typeof StepOneStages)[number]
+const StepOneStageSchema = Schema.Literals(StepOneStages)
+
+const isStepOneStage = (stage: CheckingStage): stage is StepOneStage =>
+  StepOneStages.some(each => each === stage)
+
+/** The refusals no wire carries: an observed step's, which is never recorded. */
+type Unrecordable = 'Unobservable'
+
+/**
+ * Wire Schema for a step refusal's compared fields (never carries prose).
+ * The assertions below it make a variant added to `Why` a compile error here
+ * until it has a member, or is listed as `Unrecordable`.
+ */
 export const WhyWire = Schema.Union([
   Schema.TaggedStruct('Input', {}),
   Schema.TaggedStruct('Supplied', {}),
@@ -74,6 +89,22 @@ export const WhyWire = Schema.Union([
 
 export type WhyWire = Schema.Schema.Type<typeof WhyWire>
 
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+type Assert<T extends true> = T
+
+/** The stage a variant of `T` carries, or `never` when it has none. */
+type StageOf<T> = T extends { readonly stage: infer S } ? S : never
+
+// A variant of `Why` with no wire member, or a wire member of no `Why` variant.
+export type WireCoversWhy = Assert<Same<WhyWire['_tag'], Exclude<Why['_tag'], Unrecordable>>>
+// The wire's stage names are the step's own, for each variant that carries one.
+export type WireStagesAreWhys = Assert<
+  Same<
+    { [W in WhyWire as W['_tag']]: StageOf<W> },
+    { [W in Why as Exclude<W['_tag'], Unrecordable>]: StageOf<W> }
+  >
+>
+
 /** Wire Schema for a step-1 rejected entry's reason (never carries a place). */
 export const RejectedWhyWire = Schema.Union([
   Schema.TaggedStruct('Input', {}),
@@ -83,38 +114,21 @@ export const RejectedWhyWire = Schema.Union([
   Schema.TaggedStruct('Unavailable', { stage: StepOneStageSchema }),
 ]).pipe(Schema.toTaggedUnion('_tag'))
 
-/** Pattern matching a refusal in an authored `Expect.refused` expectation. */
-export type WhyPattern =
-  | { readonly _tag: 'Input' }
-  | { readonly _tag: 'Supplied' }
-  | { readonly _tag: 'UnknownMessage' }
-  | { readonly _tag: 'Guard'; readonly answer?: false | null | undefined }
-  | {
-      readonly _tag: 'GuardRefused'
-      readonly reason?: string | undefined
-      readonly at?: string | undefined
-    }
-  | {
-      readonly _tag: 'Evaluation'
-      readonly reason?: string | undefined
-      readonly at?: string | undefined
-    }
-  | { readonly _tag: 'Unwritable'; readonly target?: ReadonlyArray<string> | undefined }
-  | {
-      readonly _tag: 'Invalid'
-      readonly at?: ReadonlyArray<SegmentWire> | undefined
-      readonly origin?: OriginWire | undefined
-    }
-  | {
-      readonly _tag: 'Unreadable'
-      readonly stage?: CheckingStage | undefined
-      readonly at?: ReadonlyArray<SegmentWire> | undefined
-    }
-  | {
-      readonly _tag: 'Unavailable'
-      readonly stage?: CheckingStage | undefined
-      readonly at?: ReadonlyArray<SegmentWire> | undefined
-    }
+// A rejected entry's reasons are wire refusals, with the stage of the first two.
+export type RejectedIsOnTheWire = Assert<
+  Same<Schema.Schema.Type<typeof RejectedWhyWire>, RejectedWhy> &
+    ([RejectedWhy['_tag']] extends [WhyWire['_tag']] ? true : false) &
+    ([StageOf<RejectedWhy>] extends [StepOneStage] ? true : false)
+>
+
+/** Pattern matching a refusal in an authored `Expect.refused` expectation: a wire variant with each field optional. */
+export type WhyPattern = WhyWire extends infer W
+  ? W extends { readonly _tag: string }
+    ? { readonly _tag: W['_tag'] } & {
+        readonly [K in Exclude<keyof W, '_tag'>]?: W[K] | undefined
+      }
+    : never
+  : never
 
 /** Unwrap Suspend / Option / NullOr / Union wrappers around an AST node. */
 const unwrapToBranches = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
@@ -298,8 +312,8 @@ export const isStepOneRefusal = (why: Why): boolean =>
     Input: () => true,
     Supplied: () => true,
     UnknownMessage: () => true,
-    Unreadable: ({ stage }) => stage === 'Input' || stage === 'Supplied',
-    Unavailable: ({ stage }) => stage === 'Input' || stage === 'Supplied',
+    Unreadable: ({ stage }) => isStepOneStage(stage),
+    Unavailable: ({ stage }) => isStepOneStage(stage),
     Guard: () => false,
     GuardRefused: () => false,
     Evaluation: () => false,
@@ -315,11 +329,11 @@ export const toRejectedWhy = (why: Why): Option.Option<RejectedWhy> =>
     Supplied: () => Option.some<RejectedWhy>({ _tag: 'Supplied' }),
     UnknownMessage: () => Option.some<RejectedWhy>({ _tag: 'UnknownMessage' }),
     Unreadable: ({ stage }) =>
-      stage === 'Input' || stage === 'Supplied'
+      isStepOneStage(stage)
         ? Option.some<RejectedWhy>({ _tag: 'Unreadable', stage })
         : Option.none(),
     Unavailable: ({ stage }) =>
-      stage === 'Input' || stage === 'Supplied'
+      isStepOneStage(stage)
         ? Option.some<RejectedWhy>({ _tag: 'Unavailable', stage })
         : Option.none(),
     Guard: () => Option.none(),
@@ -358,19 +372,19 @@ export const whyToWire = (
         })),
       ),
     Unreadable: ({ stage, at }) => {
-      const ast = stage === 'State' || stage === 'Written' ? stateAst : undefined
+      const ast = isStepOneStage(stage) ? undefined : stateAst
       return Result.map(segmentsToWire(at, ast), wireAt => ({
         _tag: 'Unreadable' as const,
         stage,
-        at: stage === 'Input' || stage === 'Supplied' ? [] : wireAt,
+        at: isStepOneStage(stage) ? [] : wireAt,
       }))
     },
     Unavailable: ({ stage, at }) => {
-      const ast = stage === 'State' || stage === 'Written' ? stateAst : undefined
+      const ast = isStepOneStage(stage) ? undefined : stateAst
       return Result.map(segmentsToWire(at, ast), wireAt => ({
         _tag: 'Unavailable' as const,
         stage,
-        at: stage === 'Input' || stage === 'Supplied' ? [] : wireAt,
+        at: isStepOneStage(stage) ? [] : wireAt,
       }))
     },
     Unobservable: ({ at }) => {
@@ -418,12 +432,12 @@ export const stopWhyWire = (why: WhyWire, stateAst?: SchemaAST.AST): WhyWire =>
     Unreadable: ({ stage, at }): WhyWire => ({
       _tag: 'Unreadable',
       stage,
-      at: stage === 'Input' || stage === 'Supplied' ? [] : stopWirePlaceAtRedacted(stateAst, at),
+      at: isStepOneStage(stage) ? [] : stopWirePlaceAtRedacted(stateAst, at),
     }),
     Unavailable: ({ stage, at }): WhyWire => ({
       _tag: 'Unavailable',
       stage,
-      at: stage === 'Input' || stage === 'Supplied' ? [] : stopWirePlaceAtRedacted(stateAst, at),
+      at: isStepOneStage(stage) ? [] : stopWirePlaceAtRedacted(stateAst, at),
     }),
   })
 
