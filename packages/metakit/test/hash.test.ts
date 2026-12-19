@@ -123,7 +123,10 @@ const qtyOverOne = Expr.in({ qty: Schema.Int }, ({ qty }) => Ord.gt(qty, 1))
 // The interface of `Schema.Int`, as `docs/semantics.md` ("The interface of a Schema") writes it.
 const INT = '{"_tag":"Number","checks":[{"id":"effect/schema/isInt","payload":null}]}'
 // Node by node (`docs/semantics.md`, "A node's hash"): each child written as its hash.
-const QTY = recompute('metakit/expr@4', `{"_tag":"Path","read":${INT},"segments":["qty"]}`)
+const QTY = recompute(
+  'metakit/expr@4',
+  `{"_tag":"Path","forms":["storage","exact"],"read":${INT},"segments":["qty"]}`,
+)
 const ONE = recompute('metakit/expr@4', '{"_tag":"Lit","value":1}')
 const QTY_OVER_ONE = recompute(
   'metakit/expr@4',

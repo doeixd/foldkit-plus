@@ -24,107 +24,107 @@ export const goldenHashes: Readonly<Record<string, Golden>> = {
     hash: 'sha256:1d5109e5330ea9fd581820302874c03acb264ae21aa01306b1cdf23f4f20c087',
   },
   'expr path': {
-    hash: 'sha256:bb004d6255386170f3cc018ffb5bea08c9b810e36c44c8cd4e87c2f12cd72301',
+    hash: 'sha256:f6ec31a94f2c9a68f3233b82e8dacd1dba49c6e3cb1d40cc7d51ed64bac15a6e',
   },
   'expr arithmetic': {
-    hash: 'sha256:d6b6ddad0f51e9baf464ca53d86c023da8b9da0fd72e00a3eee0d0b22f6b23bc',
+    hash: 'sha256:cf0c3b2b25a9b5a35fc58a955c13bfa251ad88d08a7ee1f0b88ca55a795e69a1',
   },
   'expr conjunction': {
-    hash: 'sha256:04acb8e7e47baa995b7228e517c3e9ae6ec544352021ca81b27e331597bd43ef',
+    hash: 'sha256:9c840bb2e1cd1cc9011a016355524e6f0a2b2c3a1890d93a25939b7ccacec55c',
   },
   'expr null and text': {
-    hash: 'sha256:5a4ce4f97e86d43c1097b5e8110e02b8ad8bfabb411b80174ce7faa39e9370fa',
+    hash: 'sha256:db80ed397e0ad32f7909962da36b76c16e3556b61f93c904e3427b553b91ac07',
   },
   'expr conditional': {
-    hash: 'sha256:34fcf54783cf1e651b8f28cf8db7349382bc60874b51d9649ad015eece7947d4',
+    hash: 'sha256:715a368b967d9d8d4e57ebe583ab192da0423c3efbcc22a9f7d412a8b0de171c',
   },
   'expr match': {
-    hash: 'sha256:a30327cc091ba60f05e169c7e6232723d1b597c79aa0b18d5a65bc65154c1564',
+    hash: 'sha256:dd40f3db6a717d066c39eab6fecab16a6cecf3131a9b8809090afdf4d491c032',
   },
   'expr derived call': {
-    hash: 'sha256:96be107e8f1bece74f2937d685cc0d9f6d73bfa0d7167c40c9a66c507a1bc374',
+    hash: 'sha256:ac694fbb6a883e826aba9a4fc0f96a0b5b04bd3e38e32cc712eac4f0bd40f25a',
   },
   'expr nested derived call': {
-    hash: 'sha256:5365675203356cf6e8095d79a389904d5ea12a2b718671062e2c21c518382a7f',
+    hash: 'sha256:eac891f9af5c22c925d13aca0bce42f1f27726996a79d615ac6f81db49d55e87',
   },
   'operation tax': {
-    executable: 'sha256:5190e25219aead8a4c6549711dd5684c1928e8b3d4e8ac899266e1f38ebbfa5a',
-    contract: 'sha256:4b2aa1ade724c484675631fe8974a758af22f3aa94693525c29a6c695aeecbe5',
+    executable: 'sha256:9760a6d040e0e36cfb3f9aea39e64f337b710432d8eddcd61628a046777677e0',
+    contract: 'sha256:a9cf78d99edb0d28419e47ee6d0227b5abb09834af2a6ef58268add5b76ce56f',
   },
   'operation total': {
-    executable: 'sha256:987257f203a13f587059f864722f9c1693f7245668568802d3966a5031819dd8',
-    contract: 'sha256:312e060200999b138b309b655410925f83a5a792e25667f62eb6c527be9457a0',
+    executable: 'sha256:94c228db0a96d0bc362c215a01dd9779f127837b70a48bb07841bf95ea8ce311',
+    contract: 'sha256:a9e2ad629e44f09e310417d36316d85d7e340676a826535d5ec66d114acf6346',
   },
   'operation scale': {
-    executable: 'sha256:5190e25219aead8a4c6549711dd5684c1928e8b3d4e8ac899266e1f38ebbfa5a',
-    contract: 'sha256:cc242dd579c8312d0ec728e50fd858941f4e442a22f338d01ab5e5d7c120cef4',
+    executable: 'sha256:9760a6d040e0e36cfb3f9aea39e64f337b710432d8eddcd61628a046777677e0',
+    contract: 'sha256:59fd614d978d15247e4f6a1133643b9c33570616763c6d918aebff38c8407d65',
   },
   'operation headroom': {
-    executable: 'sha256:4469a186256ad9f472210f6f4d255fdd731e97347d612a66a5a3b873e06d8c9f',
-    contract: 'sha256:d9bcd5caecdf22e6e9d727dd7a0e6e244d65bd0225431771b0b813965fea35d6',
+    executable: 'sha256:0971c9eeac6503c2626e36379f529852dc79123d955f30f64a6891262572f170',
+    contract: 'sha256:ad307304d7b18d88659fd3e6c2ea1ceea0be9e2b5b0e66313ec8d9663da99a97',
   },
   'fn clamp': {
-    executable: 'sha256:9da9dd044aa06e3095064e775e445a321ccbedbac0a58f32b24e8c6c672a240b',
-    contract: 'sha256:5cd4b554e07e05904842b6aa251a1f87e9a9165863b084552586a28cdb84dcb3',
+    executable: 'sha256:6d124040a3715d0efb4823a15b2a69d21ea8c1f0cf67c8a91c42bc1575323eae',
+    contract: 'sha256:ad9ea37195410b25bfeddf705de74044ed987d8f7343f17035a57d207415cb61',
   },
   'fn affine': {
-    executable: 'sha256:29e477a8d2b431de6f5cf4cde0bfd340474bfefce8c25ca07d8bac70eda9e79b',
-    contract: 'sha256:28918f7dfa7185946e7c9d265821db7da638dffad95c865dee59fe1c93eafd74',
+    executable: 'sha256:18301d38ed900a403e264457168d9405e81de832b4d53bb0cfb3fdf575b0bdf4',
+    contract: 'sha256:a07a17b973dbc8f804943456200c3bbcb89185378e28f88c7139058e81210797',
   },
   'fn greeting': {
-    executable: 'sha256:836432522efa1dd791a67775e9dba4962542b50e43150056afb7f1b3d86ab210',
-    contract: 'sha256:8a959a9017a36c08b33a9b558be386f17e3fb61c1273668b9d5a87ffca868a66',
+    executable: 'sha256:5ca02b0fcd4f0a2b1355fc59beb0ac87f12b5941ee5fa734051c5e0b529bc7ee',
+    contract: 'sha256:1de8756878b7eeb97519ea1d31cb855ed08a881d0832878ac6785fcfcf359ed0',
   },
   'fn via total': {
-    executable: 'sha256:996ff8a6307c694d83d546e8f853209c6423faa1fe99d2ca7e8c3a8c48ad0e3b',
-    contract: 'sha256:c90a9df90a21a4fb8df71849079a0aafbae60ac47d60de0b3a7311ff6d2041b4',
+    executable: 'sha256:39ef6ac97e21c2b93f6a202eb086d4cd318291a4a2e21bc3ea1df8fb60a65709',
+    contract: 'sha256:575380ad24e59d09c193257df840b3934d600b77db9abfee4abff4a715ba7e11',
   },
   'fn scale definition': {
-    executable: 'sha256:09f6f0922c3d2454fb8aa38969a593efbd22b0cfff54caa85953edd23f5a55b7',
-    contract: 'sha256:93c731cb21b6887f5ffec4692d5d32a236d7b997461eb933e9fda4b233232f64',
+    executable: 'sha256:4336cb8d3d7fb82fc958f1b9335f34ed006aff3fe4ce7c658c6d0f6b62473ed5',
+    contract: 'sha256:7d698c8356ffe499defe66dfaa34f8ff3c611c7f23aa72f75c2044f5a1160e2f',
   },
   'transition bump': {
-    executable: 'sha256:84e6315b33631b6782085dc20c3e225ed816683d59626d415be58088ea9011d5',
-    contract: 'sha256:15b242a22abc184590caf9d70004703554657266fb8dbbbf5f4e6f9f77a27876',
+    executable: 'sha256:ca9be43f3e5929ce37bdf74f1f52be3e245d11d1c307066462e0b130a9e01e6d',
+    contract: 'sha256:8c4a410d12c3234c4a9870b52c982a0a0eca54f1c5fe10afe4a322256a0bbfb1',
   },
   'transition bump grows': {
-    executable: 'sha256:84e6315b33631b6782085dc20c3e225ed816683d59626d415be58088ea9011d5',
-    contract: 'sha256:d0970debcc6236fcdbd0825c5715553e6a73f9ef38bb8f1da1d6b01259c1cb53',
+    executable: 'sha256:ca9be43f3e5929ce37bdf74f1f52be3e245d11d1c307066462e0b130a9e01e6d',
+    contract: 'sha256:e727e673ffd1841193ac179bb16b1f76d99f0d1189ffdcd9a5557f9e05165ae8',
   },
   'transition reset': {
     executable: 'sha256:6e4716dbdd1a2cbccd7e43a1783aab346d857fd91041a8e95268ebe4736e9971',
     contract: 'sha256:4e9f3f89ed93962f1fe84cc4196a049425d1081af46953f71fc7b7ed3e7bdddd',
   },
   'transition taxed': {
-    executable: 'sha256:01bc33351a8733995c298e943f64250b8f4417486c4001dffd49ccddcf6ac06b',
-    contract: 'sha256:eb6ab0ea731cd38c4d7898bf10f454c6ffc1242a1587876f5ff551632722dd58',
+    executable: 'sha256:4e5990c9308f56ecee30164ca67b5d3621a3a4845fb39c40ee48f7c63905ee84',
+    contract: 'sha256:b53a0058c34100f7ffcadcad11470a1750fef4fa4a076d256d21d603c2f451f1',
   },
   'transition update': {
-    executable: 'sha256:4e3e1d5b3cddf72f499db43afd342d32080c74ac39868613a05440877d68491a',
-    contract: 'sha256:5ebf379d1877d3b2e4b2e8e2c881cc4d828d8cb2d759f02b274878881f9dc651',
+    executable: 'sha256:57f4cc8056a7f7bca085af41645317e98ece077333f8c4571375f118afa1d037',
+    contract: 'sha256:a9f7f20d2f186a361a04c846ece1fdbaa65b9cc5c553d1b8c58ea37e93fd8fc2',
   },
   'transition freeze': {
-    executable: 'sha256:e96ab0fd90c8d7b6505e055a5b041e50c4d873f59cac63f50bed6a3440818d7a',
-    contract: 'sha256:8794708f9c2f6dd43e552bd8eef0d79b64d201cffcdee6d08336fe65ee18707a',
+    executable: 'sha256:5518ae5c1bcbd460c9bafe410afddf2b025d0de9eac65cddb7a98395e06984e3',
+    contract: 'sha256:ac83fcc97026bd0a9394ebb8da1fbb266414719006cb8bcdee06e766ef8dd74d',
   },
   'transition deposit': {
-    executable: 'sha256:172286a7345620db65c34474ffdf29edfe7fed9ec4babde41ca544cce097041b',
-    contract: 'sha256:f68793e80e1c25bc96b1027d727e7d5c6a880324aedfdf3f9ec00d75435d6672',
+    executable: 'sha256:7ab133303637e44f06aae693f994b1ce2c90db78f17f1a16353cf9144f938263',
+    contract: 'sha256:c764f856bfeb8fb027ce09e9a962a8792d1afd39c4faa44e6d2dffd33e55d457',
   },
   'machine counter': {
-    executable: 'sha256:66e61ec0b1982e727fdb5f9df47094a7bda1f7b5cc4fbfef23426d7fb9fde6dc',
-    contract: 'sha256:9fb979951ec5db12c8949277fd9ee2a064fcb17181038068008ff6335347d7c0',
+    executable: 'sha256:012bba1dd27132bf24ee03f6cb225e09948c1bf65103c7dcb5dd497b6830a805',
+    contract: 'sha256:b7365f9bab53383afc60ac40f83de8b1147a04595e328ff1f37e83e368d5fab2',
   },
   'machine counter started': {
-    executable: 'sha256:66e61ec0b1982e727fdb5f9df47094a7bda1f7b5cc4fbfef23426d7fb9fde6dc',
-    contract: 'sha256:6b8d5b19e6885c24326961237f138f5752c0aa38d6b456c95ef5949bc667ba5b',
+    executable: 'sha256:012bba1dd27132bf24ee03f6cb225e09948c1bf65103c7dcb5dd497b6830a805',
+    contract: 'sha256:ade3908cdcc18966461d93d83630944196eef26c777918406517ce2df4c4ee6e',
   },
   'machine ledger': {
-    executable: 'sha256:296eda375a766043545dcdd109ab00fe36fa9cd263dd34ec2ded43c787cbd051',
-    contract: 'sha256:d112def066e9f8ea9ce12fc1dccc9183bae9e73ea14814e06fcd85b7de603cde',
+    executable: 'sha256:d95aa720201dc07dec20a3aef13220e78d500c0c55a7d93705843c909b9cd721',
+    contract: 'sha256:d67433fcf8adb02d5e4c980fe520182cef94147dc758a5b34234dbb78e5b4b96',
   },
   'machine board': {
-    executable: 'sha256:3ae3438aafe94e80b9de2157ed4c10f6ff287227936df5b428407513938978f2',
-    contract: 'sha256:45a4066a84a6931ad495e082d302a9a7dd946c16b3d2a44ad11611472756a11e',
+    executable: 'sha256:d14efc113463cb7480ac063ebfea6f7e79271dd25e62981dd8d46dcc3f0b6de4',
+    contract: 'sha256:98a77ea4864d05d931a6bb1368fbf477171b059dd6c0534c7a069f96f490f5a3',
   },
 }

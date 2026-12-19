@@ -82,6 +82,7 @@ const unshared = (
       Node.Path({
         segments: [...path.segments],
         ast: path.ast,
+        ...(path.forms === undefined ? {} : { forms: [...path.forms] }),
         ...(path.bound === undefined ? {} : { bound: binders.get(path.bound) ?? path.bound }),
       }),
     Opaque: opaque => opaque,

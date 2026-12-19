@@ -210,7 +210,10 @@ describe("§5 a node's hash", () => {
 
   it("a node's hash is the hash of its kind and its own fields, with each child written as that child's hash", async () => {
     const expr = Expr.in(Env, ({ n }) => Ord.gt(n, 1))
-    const path = recompute('metakit/expr@4', `{"_tag":"Path","read":${INT},"segments":["n"]}`)
+    const path = recompute(
+      'metakit/expr@4',
+      `{"_tag":"Path","forms":["storage","exact"],"read":${INT},"segments":["n"]}`,
+    )
     const one = recompute('metakit/expr@4', '{"_tag":"Lit","value":1}')
     expect(await run(Artifact.fingerprint(expr))).toBe(
       recompute(
@@ -318,7 +321,12 @@ describe('§5 what a definition reads', () => {
       run(Artifact.fingerprint(Expr.in({ x }, ({ x }) => Opt.isNone(x))))
     expect(await over(Schema.Int)).not.toBe(await over(Schema.String))
     const artifact = await run(Artifact.encodeExpr(Expr.in({ x: Schema.Int }, ({ x }) => x)))
-    expect(artifact.nodes[0]).toEqual({ _tag: 'Path', segments: ['x'], read: JSON.parse(INT) })
+    expect(artifact.nodes[0]).toEqual({
+      _tag: 'Path',
+      segments: ['x'],
+      read: JSON.parse(INT),
+      forms: ['storage', 'exact'],
+    })
   })
 
   it('read is null for a path that carries none (one built with Path.of<T>())', async () => {
@@ -391,7 +399,10 @@ describe('§5 what a definition calls', () => {
   }
   const Row = { p: Schema.Int }
   const callerOf = (tax: ReturnType<typeof taxOf>) => Expr.in(Row, ({ p }) => tax(p))
-  const P = recompute('metakit/expr@4', `{"_tag":"Path","read":${INT},"segments":["p"]}`)
+  const P = recompute(
+    'metakit/expr@4',
+    `{"_tag":"Path","forms":["storage","exact"],"read":${INT},"segments":["p"]}`,
+  )
   const foreignCall = (id: string, calls: string, arg: string) =>
     recompute(
       'metakit/expr@4',
@@ -1015,7 +1026,12 @@ describe('§5 the interface of a Schema', () => {
     expect(checks[0]).toHaveProperty('rule')
     const rule = checks[0]!['rule'] as Artifact.PortableArtifact
     expect(rule.codecVersion).toBe(2)
-    expect(rule.nodes[0]).toEqual({ _tag: 'Path', segments: ['a'], read: null })
+    expect(rule.nodes[0]).toEqual({
+      _tag: 'Path',
+      segments: ['a'],
+      read: null,
+      forms: ['exact', 'exact'],
+    })
   })
 
   it('a check group with no identity is { group, domain } with group its checks', async () => {

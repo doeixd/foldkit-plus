@@ -143,7 +143,10 @@ describe('a call holds the definition hash of the derived operation it calls (K1
 })
 
 describe('the hash a consumer outside the repository recomputes (docs/semantics.md)', () => {
-  const P = recompute('metakit/expr@4', `{"_tag":"Path","read":${INT},"segments":["p"]}`)
+  const P = recompute(
+    'metakit/expr@4',
+    `{"_tag":"Path","forms":["storage","exact"],"read":${INT},"segments":["p"]}`,
+  )
   const call = (id: string, calls: string, ...args: ReadonlyArray<string>) =>
     recompute(
       'metakit/expr@4',
