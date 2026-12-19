@@ -10,15 +10,16 @@ import type { Schema, SchemaAST } from 'effect'
 import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
 import { rootOf, withRoot } from './pathRoot.js'
+import { holdOptionAst, leftOut } from './absenceShape.js'
+import { findHoldPlanOf, readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
 import {
-  findHoldPlanOf,
-  holdOptionAst,
-  readOf,
-  schemaOf,
-  type PathRead,
-  type PathSchema,
-} from './pathSchema.js'
-import { format, isHeldList, readAt as readStored, rowAtSegment, storeAt } from './pathStore.js'
+  format,
+  isHeldList,
+  readable,
+  readAt as readStored,
+  rowAtSegment,
+  storeAt,
+} from './pathStore.js'
 import { readHeld } from './nodeText.js'
 
 export { optionInner } from './absenceShape.js'
@@ -290,7 +291,41 @@ export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
 }
 
 /**
+ * `env` with `held`, the stored form the hold plan gave for a write at
+ * `segments` (`holdOptionAst`), put there: the key left out for `leftOut`,
+ * `env` itself where the place holds it already; a refusal throws.
+ */
+const storeHeld = <Env>(
+  segments: ReadonlyArray<string>,
+  env: Env,
+  previous: Option.Option<unknown>,
+  held: unknown,
+): Env => {
+  if (Node.isRefusal(held)) throw new Error(`[metakit] Path.set: ${held.detail}`)
+  if (held === leftOut) {
+    if (Option.isNone(previous)) return env
+    const parentAt = segments.slice(0, -1)
+    // A key left out is a struct's (`absentWriteOf`), so its parent, read at `previous`, is a record.
+    const holder: unknown = Option.getOrNull(readStored(parentAt, env))
+    if (typeof holder !== 'object' || holder === null) {
+      throw new Error(
+        `[metakit] Path.set: "${format(segments)}" has no record to leave its key out of`,
+      )
+    }
+    const parent = { ...holder }
+    Reflect.deleteProperty(parent, segments[segments.length - 1]!)
+    // cast: a write at a place copies `env`'s own shape with one key left out
+    return (parentAt.length === 0 ? parent : storeAt(parentAt, env, parent)) as Env
+  }
+  if (Option.isSome(previous) && Object.is(previous.value, held)) return env
+  // cast: a write at a place copies `env`'s own shape with one value replaced
+  return (segments.length === 0 ? held : storeAt(segments, env, held)) as Env
+}
+
+/**
  * Pure structural update at `path` inside `env`, returning `env` untouched when unchanged.
+ * A logical `null` is stored as the place holds absence, or refused where it holds none;
+ * a write beneath an ancestor that holds no value refuses (a `null` there is a no-op).
  */
 export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): Env => {
   if (path.node.bound !== undefined) {
@@ -310,7 +345,14 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): En
       }
       if (index === path.segments.length - 1) break
       const next = readStored([path.segments[index]!], current)
-      if (Option.isNone(next)) break
+      // An ancestor holding no value (its key left out, null, undefined, a none) is not built: a null
+      // written beneath it is the value read there already, and any other write refuses.
+      if (Option.isNone(next) || readable(next.value) === null || next.value === undefined) {
+        if (value === null) return env
+        throw new Error(
+          `[metakit] Path: "${format(path.segments)}" is beneath "${format(path.segments.slice(0, index + 1))}", which holds no value: write the whole value`,
+        )
+      }
       current = next.value
     }
   }
@@ -320,6 +362,15 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): En
   if (planAst !== undefined) {
     const prevOpt = path.segments.length === 0 ? Option.some(env) : readStored(path.segments, env)
     const prevVal = Option.getOrUndefined(prevOpt)
+    // A null is stored as the place holds absence, whatever else its Schema holds.
+    if (value === null && Option.isSome(rawAst)) {
+      return storeHeld(
+        path.segments,
+        env,
+        prevOpt,
+        holdOptionAst(null, rawAst.value, prevVal, Option.isSome(prevOpt)),
+      )
+    }
     const holdPlanOf = findHoldPlanOf(planAst)
     if (holdPlanOf !== undefined) {
       const targetSegs = Option.isSome(root) ? path.segments : []
@@ -333,10 +384,12 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): En
       }
     }
     if (Option.isSome(rawAst)) {
-      const held = holdOptionAst(value, rawAst.value, prevVal)
-      if (Option.isSome(prevOpt) && Object.is(prevOpt.value, held)) return env
-      // cast: a write at a place copies `env`'s own shape with one value replaced
-      return (path.segments.length === 0 ? held : storeAt(path.segments, env, held)) as Env
+      return storeHeld(
+        path.segments,
+        env,
+        prevOpt,
+        holdOptionAst(value, rawAst.value, prevVal, Option.isSome(prevOpt)),
+      )
     }
   }
   if (path.node.set !== undefined) {

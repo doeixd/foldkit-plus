@@ -27,7 +27,9 @@ import {
 /** A list's value: the list or tuple, or null. */
 type Items = ReadonlyArray<unknown> | null
 import { present } from '../schemaAdmits.js'
-import { compileNodeElementHold } from '../writeHoldsJoin.js'
+import { holdOptionAst, leftOut } from '../absenceShape.js'
+import { elementAstOfList, nodeListAst } from '../writeHoldsJoin.js'
+import { compileHoldPlan } from '../writeHoldsOf.js'
 import { atOp, badIndex } from './arrAt.js'
 
 const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.Node>): unknown => {
@@ -52,14 +54,26 @@ const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.N
     })
   }
   let nextValue = value
-  if (nodes !== undefined && nodes.length > 0) {
-    const elementHold = compileNodeElementHold(nodes[0]!, at)
-    if (Option.isSome(elementHold)) {
-      const prev = Array.isArray(list) ? list[at] : Option.getOrUndefined(list.at(at))
-      const held = elementHold.value.writeHolds.hold(value, prev)
-      if (Node.isRefusal(held)) return held
-      nextValue = held
+  const element =
+    nodes === undefined || nodes.length === 0
+      ? Option.none()
+      : Option.flatMap(nodeListAst(nodes[0]!), ast => elementAstOfList(ast, at))
+  if (Option.isSome(element)) {
+    const prev = Array.isArray(list) ? list[at] : Option.getOrUndefined(list.at(at))
+    // A null is stored as the element holds absence; any other value through the element's plan.
+    const plan = value === null ? Option.none() : compileHoldPlan(element.value, [])
+    const held = Option.isSome(plan)
+      ? plan.value.writeHolds.hold(value, prev)
+      : holdOptionAst(value, element.value, prev, true)
+    if (Node.isRefusal(held)) return held
+    if (held === leftOut) {
+      return new Node.Refusal({
+        reason: 'ill-typed',
+        at: 'arr.with',
+        detail: 'null written at a list position, which has no key to leave out',
+      })
     }
+    nextValue = held
   }
   // A held list refuses a row that takes a key another row holds (`duplicate-key`).
   if (!Array.isArray(list)) return list.setAt(at, nextValue)

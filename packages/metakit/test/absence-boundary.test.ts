@@ -215,7 +215,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'ops/rec.ts': {
     'SchemaAST.isOptional': keyOmitted(
-      5,
+      4,
       'builds and matches a record by its keys: which may be left out, and which literal fixes a variant',
     ),
   },
@@ -243,13 +243,9 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'pathSchema.ts': {
-    'Option.isOption': heldValue(
-      3,
-      'reads held Option values when applying a Schema hold plan in Path.set',
-    ),
     'SchemaAST.isOptional': keyOmitted(
-      2,
-      'a literal member that tells union variants apart must be a required key, and Path.set tracks optional struct keys',
+      1,
+      'a literal member that tells union variants apart must be a required key',
     ),
   },
   'policyCompose.ts': {
@@ -525,10 +521,6 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'skips undefined union members when collecting read footprints',
     ),
   },
-  'ops/rec.ts': {
-    'SchemaAST.isNull': nullNode(1, 'a leaf kind a record field may hold'),
-    'SchemaAST.isUndefined': undefinedNode(1, 'a leaf kind a record field may hold'),
-  },
   'ops/recSchema.ts': {
     'SchemaAST.isNull': nullNode(2, "keeps the members of a field's union that hold a value"),
     'SchemaAST.isUndefined': undefinedNode(
@@ -552,10 +544,6 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       1,
       'a leaf kind that has an equality and an order of its own',
     ),
-  },
-  'pathSchema.ts': {
-    'SchemaAST.isNull': nullNode(1, 'a leaf kind a path reads as a scalar'),
-    'SchemaAST.isUndefined': undefinedNode(1, 'a leaf kind a path reads as a scalar'),
   },
   'parsedReads.ts': {
     'SchemaAST.isNull': nullNode(

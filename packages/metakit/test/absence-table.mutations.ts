@@ -9,9 +9,9 @@ export default [
     name: 'absenceOf reads no key as left out',
     edits: [
       {
-        file: '../src/absence.ts',
-        find: '  const omitted = SchemaAST.isOptional(ast)',
-        replace: '  const omitted = false',
+        file: '../src/absenceShape.ts',
+        find: '      omitted: SchemaAST.isOptional(ast),',
+        replace: '      omitted: false,',
       },
     ],
     tests,
@@ -31,9 +31,9 @@ export default [
     name: 'absenceOf reads an Option as no none',
     edits: [
       {
-        file: '../src/absence.ts',
-        find: '    none: isOption || containsOption(current),',
-        replace: '    none: false,',
+        file: '../src/absenceShape.ts',
+        find: '      none: shape.isOption || containsOption(shape.inner),',
+        replace: '      none: false,',
       },
     ],
     tests,

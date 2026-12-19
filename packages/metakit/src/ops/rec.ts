@@ -5,7 +5,9 @@
  */
 import { Function, Option, SchemaAST, Struct } from 'effect'
 import type { Schema } from 'effect'
+import { absenceOf } from '../absence.js'
 import { fieldsOf } from '../fieldSelector.js'
+import { schemaOf as pathSchemaOf } from '../pathSchema.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
@@ -133,12 +135,25 @@ export const memberOfRecord = (
     }),
   )
 
-const mayBeAbsent = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isOptional(ast) ||
-  SchemaAST.isNull(ast) ||
-  SchemaAST.isUndefined(ast) ||
-  Option.isSome(Path.optionInner(ast)) ||
-  (SchemaAST.isUnion(ast) && ast.types.some(mayBeAbsent))
+/**
+ * Whether the record at `path`, or a place on the way to it from its root,
+ * may hold no value: the path then reads null, and a record built from it
+ * must be null there too, never built beneath the absent place.
+ */
+const absentAlong = (path: Path.Path<never, unknown>, held: SchemaAST.AST): boolean =>
+  Option.match(rootOf(path), {
+    onNone: () => absenceOf(held).mayBeAbsent,
+    onSome: root => {
+      let at = pathSchemaOf(root.ast)
+      for (const segment of path.segments) {
+        const next = at.field(segment)
+        if (Option.isNone(next)) return true
+        at = next.value
+        if (absenceOf(at.rawAst ?? at.ast).mayBeAbsent) return true
+      }
+      return false
+    },
+  })
 
 const declaredNames = (ast: SchemaAST.Objects): ReadonlySet<string> =>
   new Set(
@@ -177,7 +192,9 @@ const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo
         Path.make([...record.segments, prop.name], Option.some(prop.type), record.node.bound).node,
       )
     }
-    const presentCond = mayBeAbsent(held) ? Option.some(Opt.isSome(record).node) : Option.none()
+    const presentCond = absentAlong(record, held)
+      ? Option.some(Opt.isSome(record).node)
+      : Option.none()
     return { struct, ast, fields, presentCond }
   }
 
@@ -448,12 +465,15 @@ export const merge: {
             ),
         }),
     })
+    // A field the right Schema declares is the right's, as the merged Schema says, even where the
+    // right record leaves it out: a constructor lists only the fields it was given.
+    const fromRight = declaredNames(right.ast)
     const node = buildRecNode(
       mergedAst,
       name =>
-        right.fields.has(name)
-          ? Option.some(right.fields.get(name)!)
-          : Option.fromUndefinedOr(left.fields.get(name)),
+        Option.fromUndefinedOr(
+          fromRight.has(name) ? right.fields.get(name) : left.fields.get(name),
+        ),
       presentCond,
       'Rec.merge',
     )

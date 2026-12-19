@@ -4,20 +4,18 @@
  * `Schema.optionalKey`, `Schema.optional`, and their combinations).
  */
 import { Option, SchemaAST } from 'effect'
-import { containsOption, flatUnion, optionShape } from './absenceShape.js'
+import {
+  absentWriteOf,
+  flatUnion,
+  formsOf,
+  type AbsenceForms,
+  type AbsentWrite,
+} from './absenceShape.js'
+
+export type { AbsenceForms, AbsentWrite } from './absenceShape.js'
 
 /** What writing `null` onto a field leaves: fits, fits only where the key is absent, or is refused. */
 export type NullWritePolicy = 'fits' | 'whereAbsent' | 'refused'
-
-/** The ways a field holds no value, each of which an expression reads as `null`. */
-export interface AbsenceForms {
-  readonly null: boolean
-  readonly undefined: boolean
-  /** Its key may be left out (`Schema.optionalKey`, `Schema.optional`). */
-  readonly omitted: boolean
-  /** It stores an `Option`, so a none, and a value inside a `Some`. */
-  readonly none: boolean
-}
 
 /** Complete absence metadata for a field's Schema AST. */
 export interface AbsenceInfo {
@@ -35,23 +33,16 @@ export interface AbsenceInfo {
   readonly nullWrite: NullWritePolicy
   /** Whether writing `null` onto a record field (`Transition.replace`, `Rec.make`, `Machine.each`) omits the key. */
   readonly omitsNull: boolean
+  /** What the hold plan stores for a write of logical `null` (`absentWriteOf`). */
+  readonly absentWrite: AbsentWrite
 }
 
 /** Read how `ast` holds no value, its unwrapped inner AST, and its `null` write policy. */
 export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
-  const omitted = SchemaAST.isOptional(ast)
-  const outerMembers = flatUnion(ast)
-  const admitsNull = outerMembers.some(SchemaAST.isNull)
-  const admitsUndefined = outerMembers.some(SchemaAST.isUndefined)
-
-  const { inner: current, isOption, isNestedOption, isNullableOption } = optionShape(ast)
-
-  const forms: AbsenceForms = {
-    null: admitsNull,
-    undefined: admitsUndefined,
-    omitted,
-    none: isOption || containsOption(current),
-  }
+  const {
+    forms,
+    shape: { inner: current, isOption, isNestedOption, isNullableOption },
+  } = formsOf(ast)
   const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none
   const nullWrite: NullWritePolicy =
     forms.null || (isOption && !forms.undefined && !isNestedOption)
@@ -72,6 +63,7 @@ export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
     isNullableOption,
     nullWrite,
     omitsNull: !isOption && forms.omitted && !forms.null,
+    absentWrite: absentWriteOf(ast, forms),
   }
 }
 

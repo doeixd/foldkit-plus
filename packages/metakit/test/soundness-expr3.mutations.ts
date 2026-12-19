@@ -84,12 +84,10 @@ export default [
 
   // H4: Arr.with, arr.append, patchFold, and Path.set route through HoldPlan
   mutation(
-    'H4: arr.with skips compileNodeElementHold',
+    "H4: arr.with skips its element's hold plan",
     'ops/arrIndex.ts',
-    `  if (nodes !== undefined && nodes.length > 0) {
-    const elementHold = compileNodeElementHold(nodes[0]!, at)`,
-    `  if (false && nodes !== undefined && nodes.length > 0) {
-    const elementHold = compileNodeElementHold(nodes[0]!, at)`,
+    '    const plan = value === null ? Option.none() : compileHoldPlan(element.value, [])',
+    '    const plan = Option.none()',
   ),
   mutation(
     'H4: arr.append skips compileNodeElementHold',

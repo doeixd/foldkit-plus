@@ -20,9 +20,9 @@ export default [
     name: 'absenceOf ignores optionalKey (omitted)',
     edits: [
       {
-        file: '../src/absence.ts',
-        find: '  const omitted = SchemaAST.isOptional(ast)',
-        replace: '  const omitted = false',
+        file: '../src/absenceShape.ts',
+        find: '      omitted: SchemaAST.isOptional(ast),',
+        replace: '      omitted: false,',
       },
     ],
     tests,
@@ -31,9 +31,9 @@ export default [
     name: 'absenceOf ignores Null in unions',
     edits: [
       {
-        file: '../src/absence.ts',
-        find: '  const admitsNull = outerMembers.some(SchemaAST.isNull)',
-        replace: '  const admitsNull = false',
+        file: '../src/absenceShape.ts',
+        find: '      null: outerMembers.some(SchemaAST.isNull),',
+        replace: '      null: false,',
       },
     ],
     tests,
@@ -42,9 +42,9 @@ export default [
     name: 'absenceOf ignores Undefined in unions',
     edits: [
       {
-        file: '../src/absence.ts',
-        find: '  const admitsUndefined = outerMembers.some(SchemaAST.isUndefined)',
-        replace: '  const admitsUndefined = false',
+        file: '../src/absenceShape.ts',
+        find: '      undefined: outerMembers.some(SchemaAST.isUndefined),',
+        replace: '      undefined: false,',
       },
     ],
     tests,

@@ -126,12 +126,9 @@ export default [
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: `right.fields.has(name)
-          ? Option.some(right.fields.get(name)!)
-          : Option.fromUndefinedOr(left.fields.get(name)),`,
-        replace: `left.fields.has(name)
-          ? Option.some(left.fields.get(name)!)
-          : Option.fromUndefinedOr(right.fields.get(name)),`,
+        find: '          fromRight.has(name) ? right.fields.get(name) : left.fields.get(name),',
+        replace:
+          '          left.fields.has(name) ? left.fields.get(name) : right.fields.get(name),',
       },
     ],
     tests,

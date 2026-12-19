@@ -106,19 +106,6 @@ const known: ReadonlyArray<Known> = [
     why: 'Visible publishes a refusal as the derived value',
   },
   {
-    issue: 791,
-    family: 'absentAncestor',
-    readers: ['declared result'],
-    why: 'Rec.pick beneath an absent ancestor builds a record its Schema refuses',
-  },
-  {
-    issue: 790,
-    family: 'recordWrite',
-    readers: ['declared result'],
-    holds: /a\.n\)/,
-    why: "Rec.merge takes a side by the constructor's listed fields, not the merged Schema's",
-  },
-  {
     issue: 792,
     family: 'recordWrite',
     readers: ['declared result'],
@@ -185,14 +172,6 @@ const knownBreaks: ReadonlyArray<{
   readonly place: string
   readonly law: RoundTripBreak['law']
 }> = [
-  { issue: 814, place: 'UndefinedOr', law: 'read(write(v)) = v' },
-  { issue: 814, place: 'UndefinedOr', law: 'write(read(s)) = canonical(s)' },
-  { issue: 814, place: 'optionalKey', law: 'read(write(v)) = v' },
-  { issue: 814, place: 'optionalKey', law: 'write(read(s)) = canonical(s)' },
-  { issue: 814, place: 'optional', law: 'read(write(v)) = v' },
-  { issue: 814, place: 'optional', law: 'write(read(s)) = canonical(s)' },
-  { issue: 815, place: 'a child beneath a NullOr parent', law: 'read(write(v)) = v' },
-  { issue: 815, place: 'a child beneath a NullOr parent', law: 'write(read(s)) = canonical(s)' },
   { issue: 816, place: "a union's shared field", law: 'read(write(v)) = v' },
   { issue: 816, place: "a union's tag", law: 'read(write(v)) = v' },
 ]

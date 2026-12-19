@@ -45,9 +45,9 @@ export default [
     name: "the plan's write stores a logical null verbatim at an Option place",
     edits: [
       {
-        file: '../src/pathSchema.ts',
-        find: '    if (value === null) return prevIsOpt && prevInner === null ? previous : Option.none()',
-        replace: '    if (value === null) return null',
+        file: '../src/absenceShape.ts',
+        find: "    case 'none':\n      return Option.none()",
+        replace: "    case 'none':\n      return null",
       },
     ],
     tests,
