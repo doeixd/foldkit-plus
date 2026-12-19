@@ -46,13 +46,6 @@ const known: ReadonlyArray<Known> = [
     why: 'presence proved of a Struct({}) place holding an admitted Option.none',
   },
   {
-    issue: 805,
-    family: 'collectionForm',
-    readers: ['compiled'],
-    holds: /find\(ns/,
-    why: 'the compiled find returns the stored Option element',
-  },
-  {
     issue: 794,
     family: 'collectionForm',
     readers: ['residual over one field'],

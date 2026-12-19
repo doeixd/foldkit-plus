@@ -305,11 +305,20 @@ export const lowerRows = (
           ),
         ]
       : id === 'find'
-        ? Option.toArray(
-            Option.map(rows.value, node =>
-              held(overElement(scope, rows.binder, rowAsts, inner => lower(inner, node))),
+        ? [
+            // With no projection the found element is read as a read of the element itself
+            // reads it, through its plan (an Option opened, a set as its list), as evaluation does.
+            held(
+              overElement(scope, rows.binder, rowAsts, inner =>
+                lower(
+                  inner,
+                  Option.getOrElse(rows.value, () =>
+                    Node.Path({ segments: [], ast: Option.none(), bound: rows.binder }),
+                  ),
+                ),
+              ),
             ),
-          )
+          ]
         : []
   const over = (elements: J.Js): J.Js =>
     eachWhere !== undefined

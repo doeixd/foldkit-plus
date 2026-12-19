@@ -63,4 +63,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: "the compiled find with no projection reads its element without the element's plan (#805)",
+    edits: [
+      {
+        file: '../src/compileRows.ts',
+        find: '            held(\n              overElement(scope, rows.binder, rowAsts, inner =>',
+        replace: '            held(\n              overElement(scope, rows.binder, [], inner =>',
+      },
+    ],
+    tests: [...tests, 'packages/metakit/test/item67-read.test.ts'],
+  },
 ]

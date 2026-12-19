@@ -8,7 +8,7 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Opt, Path, Rec, Sets } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Num, Opt, Path, Rec, Sets } from '@doeixd/metakit'
 import { call, coreOps } from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -129,7 +129,21 @@ describe('W12 item 67: the read half and one equality', () => {
     const env = { ns: [Option.none()] }
     const want = referenceOutcome(goal, env)
     expect(want).toEqual(value(false))
-    stillDisagrees(805, want, compiledOutcome(goal, env))
+    expect(compiledOutcome(goal, env)).toEqual(want)
+    // A Some is read as what it holds: adding to it is a number, not ill-typed.
+    const plus = Num.add(
+      Arr.find(p.ns, () => true),
+      1,
+    )
+    const some = { ns: [Option.some(3)] }
+    expect(referenceOutcome(plus, some)).toEqual(value(4))
+    expect(compiledOutcome(plus, some)).toEqual(value(4))
+    // A set element is read as its canonical list, not the stored Set.
+    const s = Path.from(Schema.Struct({ ss: Schema.Array(Sets.of(Schema.Int)) }))
+    const first = Arr.find(s.ss, () => true)
+    const sets = { ss: [new Set([2, 1])] }
+    expect(referenceOutcome(first, sets)).toEqual(value([1, 2]))
+    expect(compiledOutcome(first, sets)).toEqual(referenceOutcome(first, sets))
   })
 
   describe('the cross-reader review of evaluation and the compiled reader', () => {
