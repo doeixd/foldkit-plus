@@ -300,7 +300,7 @@ The checker has two doors (row 64). `Abstract` is what a caller asks: the three 
 
 ### Names exported by `Abstract`
 
-`checkInvariant`, `checkGoal`, `checkTransition`, `facts`, `fieldsOf`, `FactsOptions`, `FieldInfo`, `FieldKind`, `GoalEnv`, `Slice`, `SlicedFactsOptions`
+`checkInvariant`, `checkGoal`, `checkTransition`, `facts`, `fieldsOf`, `FactsOptions`, `FieldInfo`, `FieldKind`, `GoalEnv`, `Slice`, `SlicedFactsOptions`, `Witness`
 
 MetaKit's own readers (`policy.ts`, `prove/`, `conformance.ts`, `conformanceSamples.ts`) take the rest from `src/abstract/readers.ts`, which no `package.json` entry exports and no entry may re-export: `AbstractState`, `abstractOps` with `AbstractOp`, `PredicateOp` and `TermOp`, `ordered`, `noCandidate`, `afterWrites`, `project`, `Write`, `Unfollowable`, `checkTransitionGaps`, `ResultFit` with `resultFit`, and `Absent` with `absentForms` and `takesAbsence` (which absent forms a field takes). `transitionWrites.ts` needs only the published face. `prove/` is guarded the same way: `prove.ts` is its published door, and `src/prove/readers.ts` gives conformance `refute` and `holdsOf`.
 
