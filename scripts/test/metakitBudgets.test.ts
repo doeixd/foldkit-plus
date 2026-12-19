@@ -1675,7 +1675,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-14, row 247: the lowered `State` stage (`copied`) and an Option opened only where a check declares one (`loweredPlaces`); measured 24,293 in Rolldown / 24,718 in esbuild, plus 1%.
     // 2026-12-14, row 250: a step reads its input and supplied values into a copy (`taken`), a machine its message and options through one reader (`dispatched`), and an unbound root's way to a place (`spineOf`); measured 25,227 / 25,654, plus 1%.
     // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 28,505 / 28,963, plus 3%.
-    ceilings: { rolldown: 29_400, esbuild: 29_900 },
+    // 2026-12-18: one Option recogniser read by descriptors, refusing an accessor (`e4dfce58e`); CI measured 29,433 / 29,922, plus 0.5%.
+    ceilings: { rolldown: 29_580, esbuild: 30_070 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1704,7 +1705,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 2026-12-14, row 247: as `counterLowered`; measured 26,520 / 27,007, plus 1%.
     // 2026-12-14, row 250: as `counterLowered`; measured 27,454 / 27,943, plus 1%.
     // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 30,267 / 30,774, plus 3%.
-    ceilings: { rolldown: 31_200, esbuild: 31_700 },
+    // 2026-12-18: as `counterLowered` (`e4dfce58e`); CI measured esbuild 31,733, plus 0.5%.
+    ceilings: { rolldown: 31_200, esbuild: 31_890 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -1763,7 +1765,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-14, row 247: as `counterLowered`; measured 25,554 / 26,014, plus 1%.
     // 2026-12-14, row 250: as `counterLowered`; measured 26,488 / 26,950, plus 1%.
     // 2026-12-15: Compile/lowered H1–H8 soundness fixes; measured 29,306 / 29,790, plus 3%.
-    ceilings: { rolldown: 30_200, esbuild: 30_700 },
+    // 2026-12-18: as `counterLowered` (`e4dfce58e`); CI measured 30,233 / 30,749, plus 0.5%.
+    ceilings: { rolldown: 30_390, esbuild: 30_910 },
   },
   machine: {
     source: `import { Schema } from 'effect'
