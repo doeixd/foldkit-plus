@@ -51,14 +51,37 @@ export const inputBlobs = pathspecs => {
     // A rename lists its origin next; the origin is gone.
     if (field[0] === 'R' || field[0] === 'C') blobs.delete(fields[++i])
   }
-  const present = dirty.filter(path => existsSync(join(root, path)))
+  const present = dirty.filter(path => existsSync(join(root, path)) && !reserved(path))
   for (const path of dirty) if (!present.includes(path)) blobs.delete(path)
   if (present.length > 0) {
-    const ids = git(['hash-object', '--stdin-paths'], `${present.join('\n')}\n`).split('\n')
-    present.forEach((path, i) => blobs.set(path, ids[i]))
+    const hashed = spawnSync('git', ['hash-object', '--stdin-paths'], {
+      cwd: root,
+      encoding: 'utf8',
+      input: `${present.join('\n')}\n`,
+      maxBuffer: 256 * 2 ** 20,
+    })
+    if (hashed.status === 0) {
+      const ids = hashed.stdout.split('\n')
+      present.forEach((path, i) => blobs.set(path, ids[i]))
+    } else {
+      // One unreadable file fails the batch: hash each, and leave out (with a note) what git cannot read.
+      for (const path of present) {
+        const one = spawnSync('git', ['hash-object', '--', path], { cwd: root, encoding: 'utf8' })
+        if (one.status === 0) blobs.set(path, one.stdout.trim())
+        else console.error(`cached: ${path} is not an input: git cannot read it`)
+      }
+    }
   }
   return blobs
 }
+
+/**
+ * A name Windows reserves for a device (`nul.json`, `con.ts`): Node reads it,
+ * Git on Windows cannot, so it is no input there.
+ */
+export const reserved = (path, platform = process.platform) =>
+  platform === 'win32' &&
+  /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(path.slice(path.lastIndexOf('/') + 1))
 
 const sha = text => createHash('sha256').update(text).digest('hex')
 
