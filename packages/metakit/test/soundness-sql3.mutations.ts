@@ -121,7 +121,8 @@ export default [
       {
         file: '../src/sqlText.ts',
         find: '${joinCollation(options.dialect, holdsText(fk))} =',
-        replace: "${options.dialect === 'sqlite' ? '' : joinCollation(options.dialect, holdsText(fk))} =",
+        replace:
+          "${options.dialect === 'sqlite' ? '' : joinCollation(options.dialect, holdsText(fk))} =",
       },
     ],
     tests,
@@ -132,7 +133,8 @@ export default [
       {
         file: '../src/drizzle.ts',
         find: '`${joinCollation(options.dialect, textKey(fc))} = `,',
-        replace: "options.dialect === 'sqlite' ? ' = ' : `${joinCollation(options.dialect, textKey(fc))} = `,",
+        replace:
+          "options.dialect === 'sqlite' ? ' = ' : `${joinCollation(options.dialect, textKey(fc))} = `,",
       },
     ],
     tests,

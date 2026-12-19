@@ -50,7 +50,7 @@ const optionRead = (value: object, walk: (held: unknown) => unknown): unknown =>
 }
 
 /** How a reader reads a value no Schema describes, once. */
-export const readGuide: Guide<undefined, Place> = {
+const readGuide: Guide<undefined, Place> = {
   fields: () => key => ({ guide: undefined, segment: { _tag: 'Key', key } }),
   inherited: () => undefined,
   index: () => undefined,
