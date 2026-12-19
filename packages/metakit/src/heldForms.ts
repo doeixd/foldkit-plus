@@ -18,7 +18,7 @@ import {
 import { absenceOf, readAbsent, type AbsenceInfo } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import * as Node from './node.js'
-import { canonicalizeSet } from './nodeText.js'
+import { canonicalizeSet } from './nodeOrder.js'
 
 /** Earliest valid JavaScript `Date` / `DateTime.Utc` timestamp in epoch milliseconds. */
 export const DATE_MIN_EPOCH_MILLIS = -8_640_000_000_000_000

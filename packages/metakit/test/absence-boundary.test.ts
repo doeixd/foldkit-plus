@@ -180,10 +180,13 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'nodeOps.ts': {
     'Option.isOption': heldValue(1, 'defines `readable`, the one held-value Option boundary'),
   },
+  'nodeOrder.ts': {
+    'Option.isOption': heldValue(5, 'orders and compares held Option values canonically'),
+  },
   'nodeText.ts': {
     'Option.isOption': heldValue(
-      8,
-      'Option canonical order/equality, and walks held values for text, NUL and unordered numbers',
+      3,
+      'Option equality, and walks held values for text, NUL and unordered numbers',
     ),
   },
   'operationDerived.ts': {

@@ -15,7 +15,8 @@ import * as Key from '../src/key.js'
 import * as Keyed from '../src/keyed.js'
 import * as Operation from '../src/operation.js'
 import { countFold, maxFold, minFold, patchFold } from '../src/ops/folds.js'
-import { canonicalizeSet, compareCanonical, readHeld } from '../src/nodeText.js'
+import { canonicalizeSet, compareCanonical } from '../src/nodeOrder.js'
+import { readHeld } from '../src/nodeText.js'
 import * as Verdict from '../src/verdict.js'
 
 const expectRefusal = (

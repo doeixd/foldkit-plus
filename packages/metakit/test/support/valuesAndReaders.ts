@@ -347,6 +347,7 @@ export const roles = {
   'node.ts': 'value',
   'nodeKey.ts': 'value',
   'nodeOps.ts': 'value',
+  'nodeOrder.ts': 'shared',
   'nodePaths.ts': 'value',
   'nodeText.ts': 'shared',
   'nodeTree.ts': 'value',

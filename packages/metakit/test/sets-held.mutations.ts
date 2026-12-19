@@ -32,7 +32,7 @@ export default [
     name: 'canonicalizeSet returns insertion order instead of canonical ascending order',
     edits: [
       {
-        file: '../src/nodeText.ts',
+        file: '../src/nodeOrder.ts',
         find: '  const sorted = [...items].sort(compareCanonical)',
         replace: '  const sorted = [...items]',
       },

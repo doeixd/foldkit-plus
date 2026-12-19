@@ -13,7 +13,8 @@
  */
 import { Schema } from 'effect'
 import * as Node from '../node.js'
-import { canonicalSetFrom, canonicalizeSet, refusedForSet, registerSetReader } from '../nodeText.js'
+import { canonicalizeSet } from '../nodeOrder.js'
+import { canonicalSetFrom, refusedForSet, registerSetReader } from '../nodeText.js'
 import type { Expr } from '../path.js'
 import { SET_ANNOTATION_KEY } from '../pathSchema.js'
 import { setDeclaration } from '../setHeld.js'
