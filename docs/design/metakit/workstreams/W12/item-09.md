@@ -19,3 +19,5 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 *Added to the done-when:* on the account fixture (row 272 A), the available balance as a derived operation has a cell in every column, compared with the expanded term's by a test; a failing precondition and an unsupported nested operation each give the cell the body gives; a profile that excludes custom calls accepts the derived call exactly where its expansion is inside the profile; the report for the form's rules says Over and for the `CHECK` says Exact or names what was left out.
 
 *Reviewed* ([kinds](../../reviews.md)): bout, mutations and Jev; a design review of the pipeline; a reader review of each stage that lowers.
+
+**Sharpened (2026-12-19, `#872` §1; [row 283](../../decisions/283.md) E).** The report's list of a term's legal alternatives (row 278 D) covers a statement that returns rows ([item 72](./item-72.md)): for a per-row aggregate, the correlated, the grouped and the windowed form, each with its claim, and which the target used. MetaKit lists them and chooses none.
