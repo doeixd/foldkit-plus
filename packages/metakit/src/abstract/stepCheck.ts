@@ -632,11 +632,14 @@ const namingUnreadGuardCalls = (
  * first of them where there is one. `refused` are the terms, over the state
  * before the step, true where a write takes a case its field refuses
  * (`AbstractState.refusedCases`): the prover must show each never holds.
+ * `assume` are facts over the step's environment the checker holds as well
+ * (the prover's `Prove.assume`): where they contradict the rest, the `True`
+ * is vacuous.
  */
 export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   stateSchema: S,
   transition: Transition<S['Type'], I, Emit, Sup>,
-  options?: Expr.ReaderOptions,
+  options?: Expr.ReaderOptions & { readonly assume?: ReadonlyArray<Node.Node> },
 ): {
   readonly verdict: Verdict.Verdict<never>
   readonly state: AbstractState
@@ -646,7 +649,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   const { state, fields, writes, postGoals, reachable } = stepState(
     stateSchema,
     transition,
-    [],
+    options?.assume ?? [],
     (writes, preInvariants) =>
       preInvariants
         .filter(inv => !Node.$is('Opaque')(inv))

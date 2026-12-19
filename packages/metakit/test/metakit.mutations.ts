@@ -138,7 +138,7 @@ export default [
     edits: [
       {
         file: proveSolve,
-        find: 'valid(slices, env) &&\n        given.every(rule => holdsOf(rule, env)) &&\n        reproduces(env) &&\n        assumedNodes.every(rule => holdsOf(rule, env))',
+        find: 'valid(slices, env) &&\n            given.every(rule => holdsOf(rule, env)) &&\n            reproduces(env) &&\n            assumedNodes.every(rule => holdsOf(rule, env))',
         replace: 'true',
       },
     ],

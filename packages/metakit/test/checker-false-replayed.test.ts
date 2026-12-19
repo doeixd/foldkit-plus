@@ -187,7 +187,7 @@ describe('public checker refutations require reference replay', () => {
     })
     const tag = Path.make<typeof Fixtures.Type, 'first' | 'second'>(['choice', 'tag'])
     const state = new AbstractState([], fieldsOf([[[], Fixtures]]))
-    expect(invariantCounterexample(state, Fixtures, Eq.is(tag, 'first').node)).toBe(true)
+    expect(invariantCounterexample(state, Fixtures, [], Eq.is(tag, 'first').node)).toBe(true)
   })
 
   it.each([false, true])(
@@ -256,7 +256,7 @@ describe('public checker refutations require reference replay', () => {
     const before = new AbstractState([], fieldsOf([[[], State]]))
     const step = stepState(State, keep, [], () => []).state
     const alwaysNull = Expr.lit(null).node
-    expect(invariantCounterexample(before, State, alwaysNull)).toBe(true)
+    expect(invariantCounterexample(before, State, [], alwaysNull)).toBe(true)
     expect(goalCounterexample(step, State, keep, [], alwaysNull)).toBe(true)
   })
 
@@ -272,7 +272,7 @@ describe('public checker refutations require reference replay', () => {
     const before = new AbstractState([], fieldsOf([[[], State]]))
     const step = stepState(State, keep, [], () => []).state
     const paths = Path.from(Schema.Struct({ next: State }))
-    expect(invariantCounterexample(before, State, missing(Path.from(State).n).node)).toBe(false)
+    expect(invariantCounterexample(before, State, [], missing(Path.from(State).n).node)).toBe(false)
     expect(goalCounterexample(step, State, keep, [], missing(paths.next.n).node)).toBe(false)
   })
 

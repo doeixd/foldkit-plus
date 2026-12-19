@@ -19,7 +19,7 @@ export default [
       {
         file: '../src/abstract/check.ts',
         find: ": provedVacuously('zone')",
-        replace: ": proved('zone')",
+        replace: ': unlessDropped(state, state.entails(postGoals[0]!))',
       },
     ],
     tests,

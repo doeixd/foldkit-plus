@@ -188,7 +188,8 @@ describe('Phase 0 (H3): options.facts and options.front isolation in EvidenceSto
     expect(result.unassumed.entries[0]!.reused).toBe(false)
     expect(result.assumedAgain.entries[0]!.reused).toBe(true)
     expect(result.differentFact.entries[0]!.reused).toBe(false)
-    expect(solver.calls()).toBe(3)
+    // A proof under facts asks once more whether they admit anything: 2 + 1 + 0 + 2.
+    expect(solver.calls()).toBe(5)
   })
 
   it('Prove.fn keys options.facts so assumed proofs never poison unassumed lookups', async () => {
@@ -214,7 +215,8 @@ describe('Phase 0 (H3): options.facts and options.front isolation in EvidenceSto
     expect(Verdict.isTrue(result.assumed)).toBe(true)
     expect(Verdict.isTrue(result.unassumed)).toBe(true)
     expect(Verdict.isTrue(result.assumedAgain)).toBe(true)
-    expect(solver.calls()).toBe(2)
+    // A proof under facts asks once more whether they admit anything: 2 + 1 + 0.
+    expect(solver.calls()).toBe(3)
   })
 
   it('Prove.machine keys options.front in EvidenceStore', async () => {

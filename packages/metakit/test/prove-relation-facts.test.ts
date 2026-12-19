@@ -237,7 +237,8 @@ describe('Prove.whole and Prove.assume explicit slot facts', () => {
       }).pipe(Effect.provide(Layer.merge(countingSolver, Artifact.EvidenceStore.layerMemory))),
     )
 
-    expect(solverCalls).toBe(2)
+    // Cold: the proof, then the ask whether its facts admit anything; warm: none; unassumed: one.
+    expect(solverCalls).toBe(3)
     expect(Verdict.isTrue(cached.cold)).toBe(true)
     expect(Verdict.isTrue(cached.warm)).toBe(true)
     if (Verdict.isTrue(cached.warm) && Option.isSome(cached.warm.evidence)) {

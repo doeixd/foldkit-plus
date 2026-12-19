@@ -10,11 +10,18 @@
  * Schemas and the evaluator before it is called a counterexample.
  */
 import { Effect, Result, Schema } from 'effect'
-import * as AbstractCheck from './abstract/check.js'
+import type { Slice } from './abstract/check.js'
+import { invariantUnder } from './abstract/readers.js'
 import type * as Expr from './expr.js'
 import * as Front from './passes/front.js'
-import { beforeSolver, refute, SolverUnavailableError, type Proof } from './prove/solve.js'
-import { frontFact, type ProveFact } from './prove/facts.js'
+import {
+  beforeSolver,
+  refute,
+  SolverUnavailableError,
+  underFacts,
+  type Proof,
+} from './prove/solve.js'
+import { frontFact, partitionFacts, type ProveFact } from './prove/facts.js'
 import { frontPipelines, fronted } from './prove/frontPipelines.js'
 import { proveTransition } from './prove/transition.js'
 import { holdsOf } from './prove/witness.js'
@@ -102,31 +109,23 @@ export const invariant = <S extends Schema.Top>(
 ): Effect.Effect<Proof, SolverUnavailableError> =>
   // Tier 3 runs when the proof does, within its `timeoutMs`, and the solver has what is left.
   Effect.suspend(() => {
-    const goal = fronted(frontPipelines(options?.front ?? Front.standard).invariant, given)
-    const checked = beforeSolver(options, () => AbstractCheck.checkInvariant(schema, goal))
-    if (Result.isFailure(checked)) return Effect.succeed(checked.failure)
-    const { value: tier3, spentMs } = checked.success
-    if (Verdict.isTrue(tier3)) return Effect.succeed(tier3)
+    const front = frontPipelines(options?.front ?? Front.standard).invariant
+    const goal = fronted(front, given)
     const frontedOptions =
       options?.facts === undefined
         ? options
         : {
             ...options,
-            facts: options.facts.map(fact =>
-              frontFact(fact, expr =>
-                fronted(frontPipelines(options?.front ?? Front.standard).invariant, expr),
-              ),
-            ),
+            facts: options.facts.map(fact => frontFact(fact, expr => fronted(front, expr))),
           }
+    const { assumedNodes } = partitionFacts(frontedOptions?.facts)
+    const checked = beforeSolver(options, () => invariantUnder(schema, goal, assumedNodes))
+    if (Result.isFailure(checked)) return Effect.succeed(checked.failure)
+    const { value: tier3, spentMs } = checked.success
+    const slices: ReadonlyArray<Slice> = [[[], schema]]
+    if (Verdict.isTrue(tier3)) return underFacts(tier3, slices, [], frontedOptions, spentMs)
     return Effect.map(
-      refute(
-        [[[], schema]],
-        [],
-        [goal.node],
-        frontedOptions,
-        env => !holdsOf(goal.node, env),
-        spentMs,
-      ),
+      refute(slices, [], [goal.node], frontedOptions, env => !holdsOf(goal.node, env), spentMs),
       ({ verdict }) => verdict,
     )
   })

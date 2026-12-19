@@ -15,23 +15,10 @@ import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import type { Transition, TransitionEnv } from '../transition.js'
 import type * as Verdict from '../verdict.js'
-import { fieldsOf } from './fields.js'
-import { normalize } from './normalize.js'
-import {
-  goalCounterexample,
-  invariantCounterexample,
-  replayFalse,
-  transitionCounterexample,
-} from './replay.js'
-import { AbstractState } from './state.js'
-import {
-  afterWritesRead,
-  checkTransitionGaps,
-  rulesUnder,
-  stepState,
-  unlessDropped,
-} from './stepCheck.js'
-import { proved, provedVacuously } from './support.js'
+import { invariantUnder } from './invariant.js'
+import { goalCounterexample, replayFalse, transitionCounterexample } from './replay.js'
+import { afterWritesRead, checkTransitionGaps, stepState, unlessDropped } from './stepCheck.js'
+import { provedVacuously } from './support.js'
 
 // The published face: what a caller asks. MetaKit's own readers take the rest from `readers.ts`.
 export { facts } from './factSource.js'
@@ -45,16 +32,7 @@ export const checkInvariant = <S extends Schema.Top>(
   schema: S,
   goal: Expr.Expr<S['Type'], boolean | null>,
   options?: Expr.ReaderOptions,
-): Verdict.Verdict<never> => {
-  const fields = fieldsOf([[[], schema]])
-  const invariants = rulesUnder(schema, []).map(normalize)
-  const target = normalize(goal.node)
-  const state = new AbstractState([...invariants, target], fields, undefined, options)
-  for (const inv of invariants) state.assume(inv)
-  return replayFalse(unlessDropped(state, state.entails(target)), () =>
-    invariantCounterexample(state, schema, goal.node),
-  )
-}
+): Verdict.Verdict<never> => invariantUnder(schema, goal, [], options)
 
 /** The environment a goal of `checkGoal` reads: a step's, and the state it leaves as `next`. */
 export interface GoalEnv<State, Input, Supplied> extends TransitionEnv<State, Input, Supplied> {

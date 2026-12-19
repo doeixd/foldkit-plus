@@ -161,11 +161,15 @@ const doesNotHold = (value: unknown): boolean =>
 export const invariantCounterexample = (
   state: AbstractState,
   schema: Schema.Top,
+  assume: ReadonlyArray<Node.Node>,
   goal: Node.Node,
 ): boolean => {
   const check = checkSchema(schema)
   return candidates(state, []).some(
-    value => Result.isSuccess(check(value)) && doesNotHold(evalNode(goal, value, state.foreign)),
+    value =>
+      Result.isSuccess(check(value)) &&
+      assume.every(node => evalNode(node, value, state.foreign) === true) &&
+      doesNotHold(evalNode(goal, value, state.foreign)),
   )
 }
 

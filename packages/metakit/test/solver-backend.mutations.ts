@@ -31,12 +31,12 @@ export default [
   },
   mutation(
     'the prover ignores the injected solver backend',
-    'const backend = yield* Solver',
-    'const backend = z3Backend',
+    'const backend = yield* Solver\n    const { wholeSlots, assumedNodes } = partitionFacts(options?.facts)\n    const startedAt',
+    'const backend = z3Backend\n    const { wholeSlots, assumedNodes } = partitionFacts(options?.facts)\n    const startedAt',
   ),
   mutation(
     'a solver assignment skips validation and replay',
-    'valid(slices, env) &&\n        given.every(rule => holdsOf(rule, env)) &&\n        reproduces(env) &&\n        assumedNodes.every(rule => holdsOf(rule, env))',
+    'valid(slices, env) &&\n            given.every(rule => holdsOf(rule, env)) &&\n            reproduces(env) &&\n            assumedNodes.every(rule => holdsOf(rule, env))',
     'true',
   ),
   {

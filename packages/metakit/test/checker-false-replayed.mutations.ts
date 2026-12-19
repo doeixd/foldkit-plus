@@ -42,8 +42,8 @@ export default [
     edits: [
       {
         file,
-        find: 'value => Result.isSuccess(check(value)) && doesNotHold(evalNode(goal, value, state.foreign))',
-        replace: 'value => doesNotHold(evalNode(goal, value, state.foreign))',
+        find: '      Result.isSuccess(check(value)) &&\n      assume.every(node => evalNode(node, value, state.foreign) === true) &&',
+        replace: '      assume.every(node => evalNode(node, value, state.foreign) === true) &&',
       },
     ],
     tests,

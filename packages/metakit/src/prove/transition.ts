@@ -39,7 +39,14 @@ import { frontPipelines, fronted } from './frontPipelines.js'
 import { readName, unsupported } from './lower.js'
 import { nextAsState, rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'
-import { beforeSolver, refute, type Proof, type SolverUnavailableError } from './solve.js'
+import { partitionFacts } from './facts.js'
+import {
+  beforeSolver,
+  refute,
+  underFacts,
+  type Proof,
+  type SolverUnavailableError,
+} from './solve.js'
 import { at, candidateOf, holdsOf, type Replay } from './witness.js'
 
 export { writtenFits } from './fits.js'
@@ -390,11 +397,17 @@ export const proveTransition = <State, Input, Emit, Supplied>(
     const ensuresOpt = tr.ensures
     const synchronous = (verdict: Proof) =>
       Effect.succeed({ verdict, replay: Option.none<Replay>() })
-    const checked = beforeSolver(options, () => checkTransitionGaps(stateSchema, tr))
+    const { assumedNodes } = partitionFacts(options?.facts)
+    const checked = beforeSolver(options, () =>
+      checkTransitionGaps(stateSchema, tr, { assume: assumedNodes }),
+    )
     if (Result.isFailure(checked)) return synchronous(checked.failure)
     const { value: tier3, spentMs } = checked.success
     if (Option.isNone(ensuresOpt) && Verdict.isTrue(tier3.verdict)) {
-      return synchronous(tier3.verdict)
+      return Effect.map(
+        underFacts(tier3.verdict, slices, [tr.when.node], options, spentMs),
+        verdict => ({ verdict, replay: Option.none<Replay>() }),
+      )
     }
     // What Tier 3 could not show of the state Schema the solver reads no better: its `True` would prove past it.
     const [gap] = tier3.gaps

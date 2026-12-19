@@ -158,7 +158,7 @@ export default [
     edits: [
       {
         file: prove,
-        find: 'const goal = fronted(frontPipelines(options?.front ?? Front.standard).invariant, given)',
+        find: 'const goal = fronted(front, given)',
         replace: 'const goal = given',
       },
     ],

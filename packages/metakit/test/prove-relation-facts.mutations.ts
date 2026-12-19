@@ -87,18 +87,8 @@ export default [
     edits: [
       {
         file: '../src/prove/solve.ts',
-        find: `            Verdict.Proved(
-              backend === z3Backend ? 'z3' : 'solver',
-              {
-                backend: backend.name,
-                encoding: backend.encoding,
-              },
-              assumptions,
-            ),`,
-        replace: `            Verdict.Proved(backend === z3Backend ? 'z3' : 'solver', {
-              backend: backend.name,
-              encoding: backend.encoding,
-            }),`,
+        find: '              ...Verdict.Proved(evidence.tier, evidence.solver, assumptions),',
+        replace: '              ...Verdict.Proved(evidence.tier, evidence.solver),',
       },
     ],
     tests,
