@@ -17,8 +17,20 @@ import { schemaFingerprint } from '../schemaInterface.js'
 import * as Verdict from '../verdict.js'
 import { Solver, type Proof } from './solve.js'
 
-/** Bump the `prove@` part where a change to the prover could change what one of its proofs means. */
-const PROVER = { id: '@doeixd/metakit/prove', version: `${PACKAGE_VERSION}+prove@2` } as const
+/**
+ * The prover's reader version, in every kept proof's key. Bump the `prove@`
+ * part where a change to the prover could change what one of its proofs
+ * answers or means, so a proof kept before it is not served after it;
+ * `test/prover-version.test.ts` fails on a change to the prover's code
+ * until the change is recorded there.
+ *
+ * 3: about twenty fixes to the solver's encodings and to the checker since 2
+ * withdrew `True`s that proofs kept under 2 may hold.
+ */
+export const PROVER = {
+  id: '@doeixd/metakit/prove',
+  version: `${PACKAGE_VERSION}+prove@3`,
+} as const
 
 const StoredAssumption = Schema.Struct({
   kind: Schema.Literals(['whole-slot', 'declared', 'trusted']),
