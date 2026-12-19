@@ -233,7 +233,9 @@ export interface RowsReader<T> {
  * The question a `Rows` node asks, as a `Call` holds its `Op`: its name, by
  * which every static reader's table is keyed, and the reference reading of
  * it, concrete evaluation and partial judgement. A page carries only the
- * folds it builds.
+ * folds it builds. Partial judgement's `lookup` gives what the partial
+ * environment holds where a read reads, whole or not, through the read's
+ * forms and the walk that reads the caller's value once.
  */
 export interface Fold {
   readonly id: RowsFold
@@ -248,7 +250,7 @@ export interface Fold {
     rows: Rows,
     partialEnv: unknown,
     reader: RowsReader<T>,
-    lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
+    lookup: (path: PathNode) => Option.Option<unknown>,
     foreign?: ForeignImplementations,
   ) => T
 }

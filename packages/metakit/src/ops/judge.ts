@@ -51,7 +51,8 @@ import {
   sameKind,
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
-import { lookupPartial, lookupRead } from './partial.js'
+import { reading } from '../copyWalk.js'
+import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { readsOfRows, readsOfTerm, type Read } from './reads.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 import { maxMagnitude } from '../passes/shapeSchema.js'
@@ -332,6 +333,8 @@ const settleWithTracker = (
 ): Settled => {
   const sink = trackerSink(tracker)
   const initialFacts = normalizeFacts(facts)
+  // The caller's environment is read once (`readOnce.ts`); a property no walk reads is not known.
+  const walk = reading()
 
   const visit = (
     node: Node.Node,
@@ -365,7 +368,7 @@ const settleWithTracker = (
     return Node.$match(node, {
       Lit: ({ value }) => (value === undefined ? null : normalizeRead(value)),
       Path: path =>
-        Option.getOrElse(lookupRead(env, path), () =>
+        Option.getOrElse(lookupRead(env, path, walk), () =>
           Option.getOrElse(
             settlePathWithFacts(path, activeFacts, sink),
             () =>
@@ -494,7 +497,7 @@ const settleWithTracker = (
           !inBranch &&
           Option.isSome(opaque.reads) &&
           opaque.reads.value.every(segments =>
-            Option.isSome(lookupPartial(env, segments, Option.none())),
+            Option.isSome(lookupPartial(env, segments, Option.none(), false, walk)),
           )
         ) {
           const value = opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign))
@@ -561,7 +564,7 @@ const settleWithTracker = (
               )
             },
           },
-          segments => lookupPartial(env, segments, Option.none(), true),
+          path => lookupHeld(env, path, walk),
           foreign,
         )
       },

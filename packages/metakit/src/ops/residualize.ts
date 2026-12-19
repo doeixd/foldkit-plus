@@ -61,7 +61,7 @@ import {
   partialFoldCannotRefuse,
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
-import { lookupPartial, lookupRead } from './partial.js'
+import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { reading } from '../copyWalk.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 import { nodeListAst } from '../writeHoldsJoin.js'
@@ -492,7 +492,7 @@ const runSpecialize = (
               return Option.isSome(decided) ? Node.Lit({ value: decided.value }) : built
             },
           },
-          segments => lookupPartial(env, segments, Option.none(), true, reads),
+          path => lookupHeld(env, path, reads),
           foreign,
         )
       },

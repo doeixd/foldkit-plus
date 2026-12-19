@@ -341,12 +341,24 @@ const readPartial = (
   partial: unknown,
   path: Node.PathNode,
   reads: Copying | undefined,
+  raw = false,
 ): Option.Option<unknown> =>
   path.bound === undefined
-    ? lookupPartial(Node.rootOf(partial), path.segments, path.ast, false, reads, path.forms)
+    ? lookupPartial(Node.rootOf(partial), path.segments, path.ast, raw, reads, path.forms)
     : Option.flatMap(Node.held(partial, path.bound), element =>
-        lookupPartial(element, path.segments, path.ast, false, reads, path.forms),
+        lookupPartial(element, path.segments, path.ast, raw, reads, path.forms),
       )
+
+/**
+ * What `partial` holds where `path` reads, whole or not, read through the
+ * path's forms as evaluation reads it: a list a fold reads in part, or the row
+ * related rows hang from (`Node.Fold`'s `lookup`).
+ */
+export const lookupHeld = (
+  partial: unknown,
+  path: Node.PathNode,
+  reads: Copying,
+): Option.Option<unknown> => readPartial(partial, path, reads, true)
 
 /**
  * The value `partial` holds whole where `path` reads: of the element its

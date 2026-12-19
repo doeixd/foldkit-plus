@@ -59,21 +59,6 @@ const isAtomic = (value: unknown): boolean => {
   return !isHeldList(value) && !(value instanceof Set) && !isPlainObject(value)
 }
 
-/** Walk `segments` starting from the row bound to `bound` in `env`. */
-const lookupBound = (
-  env: unknown,
-  bound: Node.Binder,
-  segments: ReadonlyArray<string>,
-): Option.Option<unknown> => {
-  if (!isRecord(env) || !Object.hasOwn(env, bound.slot)) return Option.none()
-  let current: unknown = env[bound.slot]
-  for (const segment of segments) {
-    if (!isRecord(current) || !Object.hasOwn(current, segment)) return Option.none()
-    current = current[segment]
-  }
-  return Option.some(current)
-}
-
 /** `env` without the element `binder` holds, which inside the fold's own body is that body's element. */
 const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
   if (env === null || typeof env !== 'object' || !Object.hasOwn(env, binder.slot)) return env
@@ -84,13 +69,10 @@ const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
 /** The rows the environment holds of the list `source` reads, where it is a path to a list it holds in part. */
 const partialListAt = (
   source: Node.Node,
-  lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
+  lookup: (path: Node.PathNode) => Option.Option<unknown>,
 ): Option.Option<HeldList> =>
   Node.$is('Path')(source) && source.bound === undefined && source.set === undefined
-    ? Option.filter(
-        lookup(source.segments),
-        (value): value is HeldList => isHeldList(value) && !value.whole,
-      )
+    ? Option.filter(lookup(source), (value): value is HeldList => isHeldList(value) && !value.whole)
     : Option.none()
 
 /**
@@ -123,16 +105,16 @@ const decidedBy = <T>(
 
 /**
  * `rows` over `partialEnv` as `reader` judges it, its fold combining known
- * answers with `combine`. `lookup` reads a value the environment holds at a
- * path, which is how related rows are found under a row only part of which
- * is known.
+ * answers with `combine`. `lookup` reads what the environment holds where a
+ * read reads, through its forms, whole or not: a list held in part, or a row
+ * only part of which is known, whose related rows can be held all the same.
  */
 export const partialRows = <T>(
   combine: Combine,
   rows: Node.Rows,
   partialEnv: unknown,
   reader: Node.RowsReader<T>,
-  lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
+  lookup: (path: Node.PathNode) => Option.Option<unknown>,
   foreign?: Node.ForeignImplementations,
   writes = false,
   pinnable = false,
@@ -164,11 +146,7 @@ export const partialRows = <T>(
         // The row may be known only in part: its related rows can be held all the same.
         Related: related => {
           if (!Node.$is('Path')(related.of)) return Option.none()
-          const target =
-            related.of.bound === undefined
-              ? lookup(related.of.segments)
-              : lookupBound(partialEnv, related.of.bound, related.of.segments)
-          return Option.flatMap(target, row =>
+          return Option.flatMap(lookup(related.of), row =>
             isRecord(row)
               ? Option.map(readRelatedSlot(row, related), slot =>
                   elementsOf(rows, { [relatedSlotKey(related)]: slot }, true),

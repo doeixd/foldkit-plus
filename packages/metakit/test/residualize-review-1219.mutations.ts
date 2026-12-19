@@ -75,4 +75,27 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'H3: a fold source is looked up by its segments alone, without its forms',
+    edits: [
+      {
+        file: '../src/ops/partial.ts',
+        find: '): Option.Option<unknown> => readPartial(partial, path, reads, true)',
+        replace:
+          '): Option.Option<unknown> =>\n  lookupPartial(Node.rootOf(partial), path.segments, Option.none(), true, reads)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'L1: the judge reads a path without the read-once walk',
+    edits: [
+      {
+        file: '../src/ops/judge.ts',
+        find: 'lookupRead(env, path, walk)',
+        replace: 'lookupRead(env, path)',
+      },
+    ],
+    tests,
+  },
 ]

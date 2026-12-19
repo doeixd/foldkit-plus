@@ -5,10 +5,12 @@
  * environment gives evaluation's outcome, and the same shapes through
  * `Expr.judge`, which shares the partial readers.
  */
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Node, Ord, Path, Verdict } from '@doeixd/metakit'
-import { evalNode, residualizeNode, sameAnswer } from '@doeixd/metakit/build'
+import { evalNode, judgeNode, residualizeNode, sameAnswer } from '@doeixd/metakit/build'
+import * as Keyed from '@doeixd/metakit/keyed'
+import * as Relation from '@doeixd/metakit/relation'
 
 /** Evaluation of `node` on `env`, and evaluation of its residual over `partial` on `env`. */
 const both = (node: Node.Node, partial: unknown, env: unknown) => ({
@@ -154,5 +156,68 @@ describe('H2: a value that holds itself is not walked forever', () => {
     // Evaluation refuses equality of a value that holds itself; the judge says so or stays open.
     expect(Node.isRefusal(want)).toBe(true)
     expect(Verdict.isTrue(verdict)).toBe(false)
+  })
+})
+
+describe('H3: a fold source is read through its path forms', () => {
+  it('a keyed list held in part under an Option at a place declaring a list', () => {
+    const Line = Schema.Struct({ id: Schema.String, qty: Schema.Int })
+    const Lines = Arr.keyed(Line, each => each.id)
+    const $ = Path.forSchema(Schema.Struct({ lines: Lines }))
+    const whole = Keyed.make(Lines, [
+      { id: 'a', qty: 1 },
+      { id: 'b', qty: 5 },
+    ])
+    const part = Keyed.partial(Lines, [{ id: 'b', qty: 5 }])
+    const node = Arr.any($.lines, each => Eq.is(each.qty, 5)).node
+    expect(reasonOf(evalNode(node, { lines: Option.some(whole) }))).toBe('unsupported')
+    expectAgrees(node, { lines: Option.some(part) }, { lines: Option.some(whole) })
+    expectAgrees(node, { lines: part }, { lines: whole })
+  })
+
+  it('related rows of a row held under an Option at a place declaring none', () => {
+    const Parent = Schema.Struct({ id: Schema.optionalKey(Schema.Int) })
+    const Child = Schema.Struct({ n: Schema.Int })
+    const Follows = Relation.make('follows', Child, { cardinality: 'many' })
+    const { row } = Path.forSchema(Schema.Struct({ row: Parent }))
+    const held = Relation.withRows({}, Follows, [{ n: 1 }], { whole: true })
+    const env = { row: Option.some(held) }
+    for (const expr of [
+      Relation.any(row, Follows, each => Eq.is(each.n, 1)),
+      Relation.count(row, Follows),
+    ]) {
+      expect(reasonOf(evalNode(expr.node, env))).toBe('unsupported')
+      expectAgrees(expr.node, env, env)
+      expect(Verdict.isTrue(judgeNode(Ord.gte(Relation.count(row, Follows), 1).node, env))).toBe(
+        false,
+      )
+    }
+  })
+})
+
+describe('L1: related rows under a fold element are read through the read-once walk', () => {
+  const Parent = Schema.Struct({ id: Schema.Int })
+  const Child = Schema.Struct({ n: Schema.Int })
+  const Follows = Relation.make('follows', Child, { cardinality: 'many' })
+  const $ = Path.forSchema(Schema.Struct({ parents: Schema.Array(Parent) }))
+  const expr = Arr.any($.parents, p => Relation.any(p, Follows, c => Eq.is(c.n, 1)))
+  const held = Relation.withRows({ id: 1 }, Follows, [{ n: 1 }], { whole: true })
+  const slots = Reflect.ownKeys(held).filter(key => key !== 'id')
+
+  it('the judge does not run a getter that holds a row the walk does not read', () => {
+    let calls = 0
+    const parent = { id: 1 }
+    expect(slots).toHaveLength(1)
+    Object.defineProperty(parent, slots[0]!, {
+      enumerable: true,
+      get: () => {
+        calls++
+        return { rows: [{ n: calls }], whole: true }
+      },
+    })
+    const env = { parents: [parent] }
+    const verdict = judgeNode(expr.node, env)
+    expect(calls).toBe(0)
+    expect(Verdict.isUnknown(verdict)).toBe(true)
   })
 })

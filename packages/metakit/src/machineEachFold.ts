@@ -175,7 +175,7 @@ export const eachGuardFold = (keyField: string): Node.Fold =>
           rows: Node.Rows,
           partialEnv: unknown,
           reader: Node.RowsReader<T>,
-          lookup: (segments: ReadonlyArray<string>) => Option.Option<unknown>,
+          lookup: (path: Node.PathNode) => Option.Option<unknown>,
           foreign?: Node.ForeignImplementations,
         ): T => {
           const where = Option.getOrUndefined(rows.where)
@@ -196,7 +196,7 @@ export const eachGuardFold = (keyField: string): Node.Fold =>
                 sourceNode.set === undefined
               ? Option.getOrUndefined(
                   Option.filter(
-                    lookup(sourceNode.segments),
+                    lookup(sourceNode),
                     (value): value is HeldList => isHeldList(value) && !value.whole,
                   ),
                 )
