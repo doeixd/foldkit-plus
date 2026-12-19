@@ -10,7 +10,7 @@ import * as Node from '../node.js'
 import { canonicalizeSet, compareCanonical, readHeld, refusedForSet } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowsOf } from '../pathStore.js'
-import { compileNodeElementHold } from '../writeHoldsOf.js'
+import { compileNodeElementHold } from '../writeHoldsJoin.js'
 import { isOp } from './eq.js'
 import { wellFormed } from './str.js'
 

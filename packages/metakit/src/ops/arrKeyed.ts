@@ -28,7 +28,8 @@ import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
 import { structAstOf, structFromAst, withRecordSchema } from './recSchema.js'
-import { holdPlanOf, holdsOf, joinBranches } from '../writeHoldsOf.js'
+import { joinBranches } from '../schemaJoin.js'
+import { holdPlanOf, holdsOf } from '../writeHoldsOf.js'
 import type { ElementOf, NullableItems } from './arr.js'
 
 export { KEYED_ANNOTATION_KEY }

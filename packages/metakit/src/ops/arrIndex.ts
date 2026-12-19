@@ -27,7 +27,7 @@ import {
 /** A list's value: the list or tuple, or null. */
 type Items = ReadonlyArray<unknown> | null
 import { present } from '../schemaAdmits.js'
-import { compileNodeElementHold } from '../writeHoldsOf.js'
+import { compileNodeElementHold } from '../writeHoldsJoin.js'
 import { atOp, badIndex } from './arrAt.js'
 
 const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.Node>): unknown => {

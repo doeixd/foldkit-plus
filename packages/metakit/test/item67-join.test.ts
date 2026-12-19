@@ -75,6 +75,12 @@ describe('W12 item 67: the join of a conditional', () => {
     const p = Path.from(Schema.Struct({ a: row(), b: row(), flag: Schema.Boolean }))
     const either = Expr.when(p.flag, { then: p.a, else: p.b })
     expect(Option.isSome(Rec.schemaOf(either))).toBe(true)
+    // A key either branch may leave out stays one the joined record may leave out.
+    const note = () =>
+      Schema.Struct({ n: Schema.Int, note: Schema.optionalKey(Schema.Array(Schema.Int)) })
+    const q = Path.from(Schema.Struct({ a: note(), b: note(), flag: Schema.Boolean }))
+    const joined = Rec.schemaOf(Expr.when(q.flag, { then: q.a, else: q.b }))
+    expect(Option.map(joined, schema => Schema.is(schema)({ n: 1 }))).toEqual(Option.some(true))
     const env = { a: { tags: new Set([1]), n: 1 }, b: { tags: new Set([2]), n: 2 }, flag: false }
     expect(referenceOutcome(Rec.with(either, { tags: [3, 3] }), env)).toEqual(
       value({ tags: new Set([3]), n: 2 }),

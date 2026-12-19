@@ -12,7 +12,8 @@ import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
 import { present } from '../schemaAdmits.js'
 import { attachFieldHold, type FieldHoldMeta } from '../writeHolds.js'
-import { compileHoldPlan, joinBranchAst } from '../writeHoldsOf.js'
+import { unionAst } from '../schemaJoin.js'
+import { compileHoldPlan } from '../writeHoldsOf.js'
 
 export type StructSchema = Schema.Struct<Schema.Struct.Fields>
 
@@ -174,9 +175,10 @@ const fitsStructLit = (node: Node.Node, ast: SchemaAST.AST): boolean => {
 }
 
 /**
- * Two record Schemas joined field by field (`joinBranchAst`): none where they
- * differ in a field's name, position or optionality, or a field stores its
- * value differently.
+ * Two record Schemas joined field by field (`unionAst`): none where they
+ * differ in a field's name, position or optionality. A field's write plan is
+ * the hold plan of its union, which holds only where the branches' plans
+ * agree (`agreedHoldPlan` over the union's members).
  */
 const joinStructAst = (
   a: SchemaAST.Objects,
@@ -190,22 +192,21 @@ const joinStructAst = (
   ) {
     return Option.none()
   }
-  const fields: Record<string, Schema.Struct.Fields[string]> = {}
+  const fields: Array<SchemaAST.PropertySignature> = []
   for (const [index, prop] of a.propertySignatures.entries()) {
     const other = b.propertySignatures[index]!
     if (typeof prop.name !== 'string' || other.name !== prop.name) return Option.none()
     if (prop.type === other.type) {
-      fields[prop.name] = Schema.make(prop.type)
+      fields.push(prop)
       continue
     }
-    const optional = SchemaAST.isOptional(prop.type)
-    if (optional !== SchemaAST.isOptional(other.type)) return Option.none()
-    const joined = joinBranchAst(prop.type, other.type)
-    if (Option.isNone(joined)) return Option.none()
-    const field = Schema.make(joined.value)
-    fields[prop.name] = optional ? Schema.optionalKey(field) : field
+    const omitted = absenceOf(prop.type).forms.omitted
+    if (omitted !== absenceOf(other.type).forms.omitted) return Option.none()
+    // The joined field keeps the key's optionality, which lives on its type's context.
+    const joined = unionAst(prop.type, other.type, omitted ? prop.type.context : undefined)
+    fields.push(new SchemaAST.PropertySignature(prop.name, joined))
   }
-  return Option.some(Schema.Struct(fields).ast)
+  return Option.some(new SchemaAST.Objects(fields, []))
 }
 
 const unifyAst = (left: SchemaAST.AST, right: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
@@ -214,7 +215,7 @@ const unifyAst = (left: SchemaAST.AST, right: SchemaAST.AST): Option.Option<Sche
   const rightStruct = structAstOf(right)
   return Option.isSome(leftStruct) && Option.isSome(rightStruct)
     ? joinStructAst(leftStruct.value, rightStruct.value)
-    : joinBranchAst(left, right)
+    : Option.some(unionAst(left, right))
 }
 
 const sameBranchAst = (

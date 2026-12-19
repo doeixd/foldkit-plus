@@ -18,7 +18,7 @@ import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } fro
 import * as Path from '../path.js'
 import type { Expr, PathAccessor } from '../path.js'
 import * as Bool from './bool.js'
-import { joinBranches } from '../writeHoldsOf.js'
+import { joinBranches } from '../schemaJoin.js'
 import { call, isExpr, toNode, wrap, wrapOver, type ExprInput, type NullIn } from './core.js'
 import {
   anyFold,

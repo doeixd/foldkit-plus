@@ -145,13 +145,6 @@ const known: ReadonlyArray<Known> = [
     why: 'a nullable Schema.declare is taken as present',
   },
   {
-    issue: 801,
-    family: 'transportedFact',
-    readers: ['residual over nothing'],
-    holds: /if flag then xs else/,
-    why: "a fold over a conditional inherits one branch's refinement",
-  },
-  {
     issue: 798,
     family: 'refusalOrder',
     readers: ['kept, initialised', 'kept, stepped'],

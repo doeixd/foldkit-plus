@@ -102,7 +102,7 @@ export default [
   const rightStruct = structAstOf(right)
   return Option.isSome(leftStruct) && Option.isSome(rightStruct)
     ? joinStructAst(leftStruct.value, rightStruct.value)
-    : joinBranchAst(left, right)
+    : Option.some(unionAst(left, right))
 }`,
         replace:
           'const unifyAst = (left: SchemaAST.AST, right: SchemaAST.AST): Option.Option<SchemaAST.AST> =>\n  left === right ? Option.some(left) : Option.none()',

@@ -522,6 +522,8 @@ export const roles = {
   'schemaAdmits.ts': 'value',
   'schemaChecks.ts': 'value',
   'schemaInterface.ts': 'reader',
+  // A conditional's Schema as the union of its branches', which a fold's element reads.
+  'schemaJoin.ts': 'value',
   'schemaNumericChecks.ts': 'shared',
   'setHeld.ts': 'value',
   'sql.ts': 'reader',
@@ -654,6 +656,8 @@ export const roles = {
   'writeHoldRun.ts': 'value',
   'writeHolds.ts': 'value',
   'writeHoldsCodec.ts': 'reader',
+  // A node's Schema for the hold plan, which Arr.with writes its element through.
+  'writeHoldsJoin.ts': 'value',
   'writeHoldsOf.ts': 'value',
   // The checks a step makes of one write, run by the step and by Machine.each's row patch.
   'writeStepChecks.ts': 'value',

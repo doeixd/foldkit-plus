@@ -11,6 +11,7 @@ import { Arr, Eq, Expr, Num, Opt, Ord, Path, Sets, Transition, Verdict } from '@
 import { Abstract } from '@doeixd/metakit/abstract'
 import {
   abstractOutcome,
+  agrees,
   referenceOutcome,
   residualOutcome,
   stillBroken,
@@ -43,7 +44,7 @@ describe('W12 item 67: facts widen at transport', () => {
     )
   })
 
-  it('#801: a fold over a conditional carries only the refinement both branches give', () => {
+  it('#801 (fixed by the join of a conditional, #859): a fold over a conditional carries only the refinement both branches give', () => {
     const S = Schema.Struct({ xs: Schema.Array(Schema.Finite), flag: Schema.Boolean })
     const p = Path.from(S)
     const rows = Expr.when(p.flag, { then: p.xs, else: [NaN] })
@@ -51,8 +52,8 @@ describe('W12 item 67: facts widen at transport', () => {
     const env = { xs: [2], flag: false }
     const want = referenceOutcome(goal, env)
     expect(want).toEqual({ kind: 'refused', reason: 'non-finite' })
-    stillDisagrees(801, want, abstractOutcome(S, goal))
-    stillDisagrees(801, want, residualOutcome(goal, {}, env))
+    expect(agrees(want, abstractOutcome(S, goal))).toBe(true)
+    expect(agrees(want, residualOutcome(goal, {}, env))).toBe(true)
   })
 
   it('#802: an interval of a nullable divisor is no evidence the step cannot commit', () => {

@@ -11,9 +11,9 @@ export default [
     name: 'two branches join only where they are one Schema object',
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
-        find: '  return agree ? Option.some(new SchemaAST.Union([left, right])) : Option.none()',
-        replace: '  return Option.none()',
+        file: '../src/schemaJoin.ts',
+        find: '  return Option.some(unionAst(left.value, right.value))',
+        replace: '  return left.value === right.value ? left : Option.none()',
       },
     ],
     tests,
@@ -22,9 +22,9 @@ export default [
     name: "the join of two branches is the left branch's Schema",
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
-        find: '  return agree ? Option.some(new SchemaAST.Union([left, right])) : Option.none()',
-        replace: '  return agree ? Option.some(left) : Option.none()',
+        file: '../src/schemaJoin.ts',
+        find: '    : new SchemaAST.Union([left, right], undefined, undefined, undefined, undefined, context)',
+        replace: '    : left',
       },
     ],
     tests,
@@ -33,7 +33,7 @@ export default [
     name: 'a union of lists has no element',
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
+        file: '../src/writeHoldsJoin.ts',
         find: '  if (elements.length === 0) return Option.none()',
         replace: '  if (elements.length !== 1) return Option.none()',
       },
@@ -45,9 +45,19 @@ export default [
     edits: [
       {
         file: '../src/ops/recSchema.ts',
-        find: '    const joined = joinBranchAst(prop.type, other.type)\n    if (Option.isNone(joined)) return Option.none()',
-        replace:
-          '    const joined = Option.none<SchemaAST.AST>()\n    if (Option.isNone(joined)) return Option.none()',
+        find: '    const joined = unionAst(prop.type, other.type, omitted ? prop.type.context : undefined)\n',
+        replace: '    return Option.none()\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a joined record field loses its key's optionality",
+    edits: [
+      {
+        file: '../src/ops/recSchema.ts',
+        find: '    const joined = unionAst(prop.type, other.type, omitted ? prop.type.context : undefined)',
+        replace: '    const joined = unionAst(prop.type, other.type)',
       },
     ],
     tests,
@@ -56,9 +66,9 @@ export default [
     name: 'a known branch is taken whatever the other branch is',
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
-        find: "  if (Option.isSome(left) && Node.$is('Lit')(rightNode) && rightNode.value === null) return left",
-        replace: '  if (Option.isSome(left)) return left',
+        file: '../src/schemaJoin.ts',
+        find: '  if (Option.isNone(right)) return isNull(rightNode) ? left : right',
+        replace: '  if (Option.isNone(right)) return left',
       },
     ],
     tests,
