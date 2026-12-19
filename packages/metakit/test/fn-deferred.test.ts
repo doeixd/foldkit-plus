@@ -1,7 +1,7 @@
 import { Eq, Expr, Node, Opt, Ord, Path } from '@doeixd/metakit'
 import { coreOps, evalNode } from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
-import { lowerNode, SqlPiece } from '@doeixd/metakit/sql'
+import { lowerNode, pieces, SqlPiece } from '@doeixd/metakit/sql'
 import { Option, Result, Schema } from 'effect'
 import { expect, test } from 'vitest'
 
@@ -133,15 +133,15 @@ test('guardOf recognizes a hand-built guard and SQL lowers it as a CASE', () => 
   expect(Fn.guardOf(Node.Match({ ...parts, otherwise: Option.some(body) }))).toEqual(Option.none())
   expect(evalNode(generated, { n: 1 })).toBe(2)
   expect(evalNode(generated, { n: 5 })).toMatchObject({ reason: 'unmatched' })
-  const lowered = Result.getOrThrow(
-    lowerNode(manual, { dialect: 'sqlite', rowPrefix: Path.root() }),
+  const lowered = pieces(
+    Result.getOrThrow(lowerNode(manual, { dialect: 'sqlite', rowPrefix: Path.root() })),
   )
   // A recognised guard lowers to one CASE with no ELSE and never binds its contract label; the
   // unrecognised Match lowers to a CASE over the label values instead.
   const text = lowered.map(piece => (SqlPiece.$is('Text')(piece) ? piece.text : '?')).join('')
   expect(text).toBe('(CASE WHEN (? < ?) THEN ? END)')
   expect(lowered).toEqual(
-    Result.getOrThrow(lowerNode(generated, { dialect: 'sqlite', rowPrefix: Path.root() })),
+    pieces(Result.getOrThrow(lowerNode(generated, { dialect: 'sqlite', rowPrefix: Path.root() }))),
   )
   expect(lowered).not.toContainEqual(SqlPiece.Value({ value: contract }))
 })

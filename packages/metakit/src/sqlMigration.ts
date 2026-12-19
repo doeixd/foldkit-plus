@@ -24,7 +24,7 @@ import {
 import { rebuilt } from './schemaRebuild.js'
 import { normalizeNegativeZero } from './sqlBuilders.js'
 import { literalRules, withSchemaAst } from './sqlCheckExact.js'
-import { lowerKept, lowerPredicate, type Sql, type SqlDialect } from './sqlLowering.js'
+import { lowerKept, lowerPredicate, type SqlDialect } from './sqlLowering.js'
 import {
   checkNoExtraRecordFields,
   collectStructColumns,
@@ -35,7 +35,7 @@ import {
   type LoweredColumn,
   type TargetColumn,
 } from './sqlMigrationPrep.js'
-import { holdsSymbol, joined, q, textPiece, unsupportedError } from './sqlPieces.js'
+import { holdsSymbol, joined, q, Sql, textPiece, unsupportedError } from './sqlPieces.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import {
   claimUnder,
@@ -250,7 +250,7 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
 
   const toFitSql =
     toFitParts.length === 0 ? textPiece('TRUE') : q`((${joined(toFitParts, ' AND ')}) IS TRUE)`
-  const anyRefused = refusals.length === 0 ? [] : joined(refusals, ' OR ')
+  const anyRefused = refusals.length === 0 ? Sql.empty : joined(refusals, ' OR ')
 
   return Result.succeed({
     fromRebuilt,

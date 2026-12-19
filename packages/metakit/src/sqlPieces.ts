@@ -4,6 +4,7 @@ import { isFraction, isIntegerTerm } from './ops/integerTerm.js'
 import type { ForeignClaimKind } from './ops/rewritePolicy.js'
 import * as Node from './node.js'
 import { refusal, type LowerUnsupportedError, type PassMeta } from './passes/error.js'
+import { onlyPiece, pieces, Sql } from './sqlRope.js'
 import { copySite, sourced } from './sqlSource.js'
 
 export type SqlDialect = 'postgres' | 'sqlite'
@@ -36,7 +37,7 @@ export type SqlPiece = Data.TaggedEnum<{
   /** A column, by its path under the row. */
   Column: { readonly segments: ReadonlyArray<string> }
   /** A call of a foreign operation over its lowered arguments, which the renderer's own table writes. */
-  Foreign: { readonly op: Node.ForeignOp; readonly args: ReadonlyArray<ReadonlyArray<SqlPiece>> }
+  Foreign: { readonly op: Node.ForeignOp; readonly args: ReadonlyArray<Sql> }
   /** A column of a related row a `Rows` body reads (`depth` 0 is the innermost subquery, 1 its parent, etc.). */
   Each: { readonly segments: ReadonlyArray<string>; readonly depth: number }
   /**
@@ -51,8 +52,8 @@ export type SqlPiece = Data.TaggedEnum<{
     readonly relation: string
     readonly of: ReadonlyArray<string>
     readonly ofDepth: 'root' | number
-    readonly where: Option.Option<ReadonlyArray<SqlPiece>>
-    readonly value: Option.Option<ReadonlyArray<SqlPiece>>
+    readonly where: Option.Option<Sql>
+    readonly value: Option.Option<Sql>
     readonly op?: Node.ForeignOp | undefined
     readonly textDistinct?: boolean | undefined
   }
@@ -104,8 +105,7 @@ export const matchSqlPiece = Piece.$match
 /** Read-only tag guard over a `SqlPiece`. */
 export const isSqlPiece = Piece.$is
 
-/** Lowered SQL: its pieces in the order they are written. */
-export type Sql = ReadonlyArray<SqlPiece>
+export { onlyPiece, pieces, Sql }
 
 export type Lowered = Result.Result<Sql, LowerUnsupportedError>
 
@@ -115,24 +115,24 @@ export const unsupported = (
 ): Result.Result<never, LowerUnsupportedError> => Result.fail(unsupportedError(detail, node))
 
 /** Internal: wrap a template slot marker as a `Value` piece (used by `sqlTemplate.ts`). */
-export const rawValuePiece = (value: unknown, cast?: ParameterCast): Sql => [
-  cast === undefined ? Piece.Value({ value }) : Piece.Value({ value, cast }),
-]
+export const rawValuePiece = (value: unknown, cast?: ParameterCast): Sql =>
+  Sql.of([cast === undefined ? Piece.Value({ value }) : Piece.Value({ value, cast })])
 
 /** Static SQL text piece (keywords and punctuation only; never runtime values). */
-export const textPiece = (text: string): Sql => (text === '' ? [] : [Piece.Text({ text })])
+export const textPiece = (text: string): Sql =>
+  text === '' ? Sql.empty : Sql.of([Piece.Text({ text })])
 
 /** A column read under the current row. */
-export const columnPiece = (segments: ReadonlyArray<string>): Sql => [Piece.Column({ segments })]
+export const columnPiece = (segments: ReadonlyArray<string>): Sql =>
+  Sql.of([Piece.Column({ segments })])
 
 /** A column read under a related row (`depth` 0 is the innermost `Rows` body). */
-export const eachPiece = (segments: ReadonlyArray<string>, depth = 0): Sql => [
-  Piece.Each({ segments, depth }),
-]
+export const eachPiece = (segments: ReadonlyArray<string>, depth = 0): Sql =>
+  Sql.of([Piece.Each({ segments, depth })])
 
 /** A foreign call piece with untyped-parameter casting applied. */
 export const foreignPiece = (op: Node.ForeignOp, args: ReadonlyArray<Sql>): Sql =>
-  markUntyped([Piece.Foreign({ op, args })])
+  markUntyped(Sql.of([Piece.Foreign({ op, args })]))
 
 /** A correlated subquery piece over related rows. */
 export const rowsPiece = ({
@@ -148,57 +148,38 @@ export const rowsPiece = ({
   readonly value: Option.Option<Sql>
   readonly op?: Node.ForeignOp | undefined
   readonly textDistinct?: boolean | undefined
-}): Sql => sourced([Piece.Rows(spec)], node)
+}): Sql => sourced(Sql.of([Piece.Rows(spec)]), node)
 
-/** Lowered SQL from a template whose holes are lowered SQL or plain text. */
+/**
+ * Lowered SQL from a template whose holes are lowered SQL or plain text. A
+ * hole is held by reference, so wrapping a term costs the wrapping, not a copy
+ * of the term.
+ */
 export const q = (strings: TemplateStringsArray, ...holes: ReadonlyArray<Sql | string>): Sql => {
-  const out: Array<SqlPiece> = []
+  const parts: Array<SqlPiece | Sql> = []
   strings.forEach((text, index) => {
-    if (text !== '') out.push(Piece.Text({ text }))
+    if (text !== '') parts.push(Piece.Text({ text }))
     const hole = holes[index]
-    if (typeof hole === 'string') out.push(Piece.Text({ text: hole }))
-    // A loop, not `push(...hole)`: a spread of a long list (65,535 candidates) overflows the stack.
-    else if (hole !== undefined) for (const piece of hole) out.push(piece)
+    if (typeof hole === 'string') parts.push(Piece.Text({ text: hole }))
+    else if (hole !== undefined) parts.push(hole)
   })
-  // Known from the holes, so a chain of calls never scans what it wraps again.
-  columnRead.set(
-    out,
-    holes.some(hole => typeof hole !== 'string' && hasColumn(hole)),
-  )
-  return out
-}
-
-const columnRead = new WeakMap<Sql, boolean>() // state: whether lowered SQL reads a column, known once per array, which is never changed once built
-
-const hasColumn = (sql: Sql): boolean => {
-  const known = columnRead.get(sql)
-  if (known !== undefined) return known
-  const answer = sql.some(piece =>
-    Piece.$match(piece, {
-      Text: () => false,
-      Value: () => false,
-      Column: () => true,
-      Each: () => true,
-      Rows: () => true,
-      Foreign: ({ args }) => args.some(hasColumn),
-    }),
-  )
-  columnRead.set(sql, answer)
-  return answer
+  return Sql.of(parts)
 }
 
 const castValues = (sql: Sql): Sql =>
-  sql.map(piece =>
-    Piece.$match(piece, {
-      Text: each => each,
-      Column: each => each,
-      Each: each => each,
-      Rows: each => each,
-      Value: piece =>
-        copySite(piece, Piece.Value({ value: piece.value, cast: piece.cast ?? 'operand' })),
-      Foreign: piece =>
-        copySite(piece, Piece.Foreign({ op: piece.op, args: piece.args.map(castValues) })),
-    }),
+  Sql.of(
+    pieces(sql).map(piece =>
+      Piece.$match(piece, {
+        Text: each => each,
+        Column: each => each,
+        Each: each => each,
+        Rows: each => each,
+        Value: piece =>
+          copySite(piece, Piece.Value({ value: piece.value, cast: piece.cast ?? 'operand' })),
+        Foreign: piece =>
+          copySite(piece, Piece.Foreign({ op: piece.op, args: piece.args.map(castValues) })),
+      }),
+    ),
   )
 
 /**
@@ -209,17 +190,19 @@ const castValues = (sql: Sql): Sql =>
  * types an argument by the operation's declared input still finds it.
  */
 export const markArgument = (sql: Sql): Sql =>
-  sql.map(piece =>
-    Piece.$is('Value')(piece)
-      ? copySite(
-          piece,
-          Array.isArray(piece.value)
-            ? Option.isSome(postgresArrayType(piece.value))
-              ? Piece.Value({ value: piece.value, cast: 'operand' })
-              : Piece.Value({ value: piece.value })
-            : Piece.Value({ value: piece.value, cast: 'argument' }),
-        )
-      : piece,
+  Sql.of(
+    pieces(sql).map(piece =>
+      Piece.$is('Value')(piece)
+        ? copySite(
+            piece,
+            Array.isArray(piece.value)
+              ? Option.isSome(postgresArrayType(piece.value))
+                ? Piece.Value({ value: piece.value, cast: 'operand' })
+                : Piece.Value({ value: piece.value })
+              : Piece.Value({ value: piece.value, cast: 'argument' }),
+          )
+        : piece,
+    ),
   )
 
 /**
@@ -227,8 +210,9 @@ export const markArgument = (sql: Sql): Sql =>
  * refusing empty, all-null, or mixed-kind array literals that Postgres cannot type.
  */
 export const castPostgresArrayValue = (sql: Sql): Option.Option<Lowered> => {
-  if (sql.length !== 1) return Option.none()
-  const piece = sql[0]!
+  const only = onlyPiece(sql)
+  if (Option.isNone(only)) return Option.none()
+  const piece = only.value
   if (!Piece.$is('Value')(piece) || !Array.isArray(piece.value)) return Option.none()
   if (Option.isNone(postgresArrayType(piece.value))) {
     return Option.some(
@@ -239,24 +223,30 @@ export const castPostgresArrayValue = (sql: Sql): Option.Option<Lowered> => {
   }
   return Option.some(
     Result.succeed(
-      piece.cast === undefined ? [Piece.Value({ value: piece.value, cast: 'operand' })] : sql,
+      piece.cast === undefined
+        ? Sql.of([Piece.Value({ value: piece.value, cast: 'operand' })])
+        : sql,
     ),
   )
 }
 
 /** Whether `sql` is a single uncast `Value` piece (for Postgres `CASE` arm typing). */
 export const isUncastValue = (sql: Sql): boolean =>
-  sql.length === 1 && Piece.$is('Value')(sql[0]!) && sql[0]!.cast === undefined
+  Option.exists(onlyPiece(sql), piece => Piece.$is('Value')(piece) && piece.cast === undefined)
 
 /**
  * A call's lowered SQL, its values marked for a cast when no column or related
  * row is among its operands: Postgres types a parameter by the column it meets
  * and cannot type one that meets none (`$1 IS NULL`).
  */
-export const markUntyped = (sql: Sql): Sql => (hasColumn(sql) ? sql : castValues(sql))
+export const markUntyped = (sql: Sql): Sql => (sql.readsColumn ? sql : castValues(sql))
 
 export const joined = (parts: ReadonlyArray<Sql>, separator: string): Sql =>
-  parts.flatMap((part, index) => (index === 0 ? part : [...q`${separator}`, ...part]))
+  Sql.of(
+    parts.flatMap((part, index) =>
+      index === 0 ? [part] : [Piece.Text({ text: separator }), part],
+    ),
+  )
 
 /** Why a column cannot hold `value` as evaluation reads it, or none where it can. */
 export const unheld = (value: unknown): Option.Option<string> => {
@@ -309,9 +299,9 @@ export const literal = (value: unknown): Lowered => {
     ? Option.firstSomeOf(value.map(item => (item === null ? Option.none() : unheld(item))))
     : unheld(value)
   if (Option.isSome(why)) return unsupported(why.value)
-  return Result.succeed([
-    castByValue(value) ? Piece.Value({ value, cast: 'operand' }) : Piece.Value({ value }),
-  ])
+  return Result.succeed(
+    Sql.of([castByValue(value) ? Piece.Value({ value, cast: 'operand' }) : Piece.Value({ value })]),
+  )
 }
 
 /**
@@ -337,7 +327,7 @@ export const noFractionBesideInteger = (
 
 /** One literal `NULL` token, whether written directly or simplified from a subexpression. */
 export const isBareNull = (sql: Sql): boolean =>
-  sql.length === 1 && Piece.$is('Text')(sql[0]!) && sql[0]!.text === 'NULL'
+  Option.exists(onlyPiece(sql), piece => Piece.$is('Text')(piece) && piece.text === 'NULL')
 
 const fitsInt4 = (value: number): boolean => value >= -(2 ** 31) && value < 2 ** 31
 

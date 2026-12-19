@@ -36,11 +36,10 @@ import type { Aggregate } from './aggregates.js'
 import * as Path from './path.js'
 import type { Expr } from './path.js'
 import { combineChecks, nonFiniteScreens } from './sqlBuilders.js'
-import type { Sql as Pieces } from './sqlLowering.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerNode, lowerRefusal, type SqlDialect } from './sqlLowering.js'
 import { checkArgDomain } from './sqlOperandKinds.js'
-import { joined, unsupportedError } from './sqlPieces.js'
+import { joined, Sql, unsupportedError } from './sqlPieces.js'
 import * as Front from './passes/front.js'
 import { PARAMETER_LIMIT } from './sqlRender.js'
 import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
@@ -93,7 +92,7 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
     inline: false,
   })
   // One renderer for both fragments, so Postgres numbers their parameters apart.
-  const rendered = (sql: Pieces): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
+  const rendered = (sql: Sql): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
     const start = params.length
     return Result.map(render(sql), text => ({ text, params: params.slice(start) }))
   }
@@ -131,7 +130,7 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
     // `numberOf` in `ops/folds.ts`: NaN (Postgres; SQLite stores it as NULL) and an infinity.
     const nonFinite = reading.numeric
       ? combineChecks(nonFiniteScreens(dialect, [[node, lowered.success]]))
-      : []
+      : Sql.empty
     const refusal = joined(
       [check.success, nonFinite].filter(part => part.length > 0),
       ' OR ',

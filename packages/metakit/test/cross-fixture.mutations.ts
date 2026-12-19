@@ -52,7 +52,7 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: '${e.length === 0 ? [] : q` ELSE ${e}`}',
+        find: '${e.length === 0 ? Sql.empty : q` ELSE ${e}`}',
         replace: '',
       },
     ],

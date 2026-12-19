@@ -553,9 +553,11 @@ describe('Sql.toUpdate soundness (reader review 2026-12-14)', () => {
         when: textPiece('a OR b'),
         refused: textPiece('c'),
       })
-      expect(guarded.map(p => (p._tag === 'Text' ? p.text : '')).join('')).toBe(
-        '(a OR b) AND NOT COALESCE((c), FALSE)',
-      )
+      expect(
+        Sql.pieces(guarded)
+          .map(p => (p._tag === 'Text' ? p.text : ''))
+          .join(''),
+      ).toBe('(a OR b) AND NOT COALESCE((c), FALSE)')
 
       const State = Schema.Struct({ id: Schema.String, n: Schema.Int })
       const tr = Transition.make({

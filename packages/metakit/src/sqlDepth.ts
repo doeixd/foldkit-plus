@@ -1,12 +1,13 @@
 /**
- * How deep a term SQL takes: the depth MetaKit lowers without exhausting the
- * stack, and the nesting each dialect's parser takes. Past either, the
- * lowering refuses by name, before it recurses or the database raises.
+ * How deep and how large a term SQL takes: the depth MetaKit lowers without
+ * exhausting the stack, the nesting each dialect's parser takes, and the
+ * pieces a statement may write. Past any, the lowering refuses by name, before
+ * it recurses, writes the text or the database raises.
  */
 import { Option } from 'effect'
 import type * as Node from './node.js'
 import { LowerUnsupportedError } from './passes/error.js'
-import { matchSqlPiece, sqlLowerPass, sqlTargetId, type Sql, type SqlDialect } from './sqlPieces.js'
+import { sqlLowerPass, sqlTargetId, type Sql, type SqlDialect } from './sqlPieces.js'
 import { children } from './sqlSource.js'
 
 /**
@@ -65,43 +66,40 @@ export const termDepthRefusal = (root: Node.Node): Option.Option<LowerUnsupporte
 }
 
 /**
- * How deep `sql`'s parentheses nest, counting the text outside quotes; a
- * related subquery and a custom call nest their parts a few levels further.
+ * The most pieces lowered SQL may write (`Sql.weight`). A subterm read in
+ * several places is written at each, so `Num.mul(x, x)` writes `x` twice and a
+ * chain of them doubles at every level, past a gigabyte of text 24 deep. A
+ * statement binds at most 65,535 parameters, each written with a few pieces
+ * around it: a text membership list at Postgres's binding limit writes about
+ * 164,000, a third of this bound.
  */
-const nesting = (sql: Sql): number => {
-  let depth = 0
-  let deepest = 0
-  let quote: string | undefined
-  const inner = (parts: ReadonlyArray<Sql>, around: number) => {
-    for (const part of parts) deepest = Math.max(deepest, depth + around + nesting(part))
-  }
-  for (const piece of sql) {
-    matchSqlPiece(piece, {
-      Text: ({ text }) => {
-        for (const char of text) {
-          if (quote !== undefined) {
-            if (char === quote) quote = undefined
-          } else if (char === "'" || char === '"') quote = char
-          else if (char === '(') deepest = Math.max(deepest, ++depth)
-          else if (char === ')') depth--
-        }
-      },
-      Value: () => undefined,
-      Column: () => undefined,
-      Each: () => undefined,
-      Foreign: ({ args }) => inner(args, 2),
-      Rows: ({ where, value }) => inner([...Option.toArray(where), ...Option.toArray(value)], 4),
-    })
-  }
-  return deepest
-}
+const MAX_WEIGHT = 500_000
 
-/** The refusal of `sql` nested deeper than `dialect` parses, or none. */
+/**
+ * The refusal of lowered SQL that writes more than `MAX_WEIGHT` pieces, or
+ * none: asked of each term as it is lowered, so a term whose SQL grows
+ * exponentially with its depth is refused after at most that much work.
+ */
+export const weightRefusal = (sql: Sql): Option.Option<LowerUnsupportedError> =>
+  sql.weight > MAX_WEIGHT
+    ? Option.some(
+        refusal(
+          `the term's SQL writes ${sql.weight} pieces, and SQL writes at most ${MAX_WEIGHT}: a subterm read in several places is written out at each`,
+          'read a repeated subterm from a column computed once, or reshape the term so a growing subterm is not read twice at each level',
+        ),
+      )
+    : Option.none()
+
+/**
+ * The refusal of `sql` nested deeper than `dialect` parses (`Sql.nesting`: a
+ * related subquery and a custom call nest their parts a few levels further),
+ * or none.
+ */
 export const nestingRefusal = (
   dialect: SqlDialect,
   sql: Sql,
 ): Option.Option<LowerUnsupportedError> => {
-  const depth = nesting(sql)
+  const depth = sql.nesting
   return depth > MAX_NESTING[dialect]
     ? Option.some(
         refusal(

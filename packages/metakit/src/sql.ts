@@ -42,6 +42,7 @@ export {
 export type SqlPiece = SqlPieceType
 /** Public tagged-enum helper for external renderers inspecting `lowerNode` output. */
 export const SqlPiece = Data.taggedEnum<SqlPiece>()
+export { pieces } from './sqlRope.js'
 export { relatedSubquery } from './sqlRender.js'
 export type { ColumnName, RelationTable, RelationTables, SqlFragment, SqlParam } from './sqlText.js'
 export type { ClaimOptions, PartialCheck } from './sqlStatements.js'

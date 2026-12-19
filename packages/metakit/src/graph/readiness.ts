@@ -11,7 +11,7 @@ import * as Node from '../node.js'
 import type { LowerUnsupportedError } from '../passes/error.js'
 import * as Path from '../path.js'
 import { defaultRowPrefix, literal, lowerPredicate, type Sql } from '../sqlLowering.js'
-import { matchSqlPiece, unsupportedError } from '../sqlPieces.js'
+import { matchSqlPiece, pieces, unsupportedError } from '../sqlPieces.js'
 import { columnNames, PARAMETER_LIMIT } from '../sqlRender.js'
 import { atPiece } from '../sqlSource.js'
 import { defaultColumn } from '../sqlText.js'
@@ -156,10 +156,10 @@ const checkStructural = (sql: Sql): Result.Result<void, LowerUnsupportedError> =
   const column = columnNames(defaultColumn)
   const relatedColumnNames = new Map<string, ReturnType<typeof columnNames>>()
   const walk = (
-    pieces: Sql,
+    lowered: Sql,
     relatedStack: ReadonlyArray<ReturnType<typeof columnNames>> = [],
   ): Result.Result<void, LowerUnsupportedError> => {
-    for (const piece of pieces) {
+    for (const piece of pieces(lowered)) {
       const step: Result.Result<unknown, LowerUnsupportedError> = matchSqlPiece(piece, {
         Text: () => Result.succeed(undefined),
         Column: ({ segments }) => column(segments),

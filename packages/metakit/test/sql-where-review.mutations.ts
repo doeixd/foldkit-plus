@@ -59,12 +59,12 @@ export default [
     tests: ['packages/metakit/test/sql-where-review-parameters.test.ts'],
   },
   {
-    name: 'a long hole is spread into push, which overflows the stack at 65,535 candidates',
+    name: "a rope's long list of parts is spread into push, which overflows the stack at 65,535 candidates",
     edits: [
       {
-        file: '../src/sqlPieces.ts',
-        find: 'for (const piece of hole) out.push(piece)',
-        replace: 'out.push(...hole)',
+        file: '../src/sqlRope.ts',
+        find: '      for (let index = part.#parts.length - 1; index >= 0; index--)\n        pending.push(part.#parts[index]!)',
+        replace: '      pending.push(...part.#parts.toReversed())',
       },
     ],
     tests: ['packages/metakit/test/sql-where-review-parameters.test.ts'],

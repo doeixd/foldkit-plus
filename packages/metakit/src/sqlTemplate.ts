@@ -25,6 +25,7 @@ import {
   castPostgresArrayValue,
   columnPiece,
   isSqlPiece,
+  onlyPiece,
   q,
   rawValuePiece,
   unsupported,
@@ -293,8 +294,9 @@ export const lowerExprTemplate = <D extends SqlDialect = SqlDialect>(
   const finalized = Result.flatMap(lowered, sql => {
     if (options.observe !== 'value') return Result.succeed(sql)
     if (options.dialect === 'postgres') {
-      if (sql.length === 1 && isSqlPiece('Value')(sql[0]!)) {
-        const piece = sql[0]!
+      const only = onlyPiece(sql)
+      if (Option.isSome(only) && isSqlPiece('Value')(only.value)) {
+        const piece = only.value
         const slotVal = piece.value
         if (isSlotValue(slotVal) && isArrayKind(slotVal.slot.kind) && piece.cast === undefined) {
           return Result.succeed(rawValuePiece(slotVal, 'operand'))

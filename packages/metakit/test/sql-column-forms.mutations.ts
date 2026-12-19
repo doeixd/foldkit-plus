@@ -20,7 +20,7 @@ export default [
   edit(
     'H1: a bound text value is not pinned on Postgres',
     '../src/sqlExact.ts',
-    "  if (dialect !== 'postgres' || sql.length !== 1) return sql",
+    "  if (dialect !== 'postgres') return sql",
     '  if (true) return sql',
   ),
   edit(

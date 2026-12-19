@@ -7,7 +7,7 @@ import { LEFT, type Chunk } from './sqlMulScaled.js'
 import * as Node from './node.js'
 import {
   type SqlDialect,
-  type Sql,
+  Sql,
   type Lowered,
   unsupported,
   q,
@@ -362,7 +362,9 @@ const floatArithmetic = (
 }
 
 export const writeMulScaled = (chunks: ReadonlyArray<Chunk>, left: Sql, right: Sql): Sql =>
-  chunks.flatMap(chunk => (typeof chunk === 'string' ? q`${chunk}` : chunk === LEFT ? left : right))
+  Sql.of(
+    chunks.map(chunk => (typeof chunk === 'string' ? q`${chunk}` : chunk === LEFT ? left : right)),
+  )
 
 /**
  * `+`, `-` or `*` as evaluation gives it: NULL where a row-dependent operand

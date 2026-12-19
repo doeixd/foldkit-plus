@@ -3,7 +3,8 @@ import { Option } from 'effect'
 import * as Node from './node.js'
 import { LowerUnsupportedError, type UnsupportedPart } from './passes/error.js'
 import { hasOrigin, originOf } from './passes/origin.js'
-import type { Sql, SqlPiece } from './sqlPieces.js'
+import type { SqlPiece } from './sqlPieces.js'
+import { forEachPiece, type Sql } from './sqlRope.js'
 
 /** Primitive emitters only see operands or SQL pieces. The enclosing term fills a missing site. */
 export const atNode = (
@@ -89,12 +90,12 @@ interface Site {
 const sites = new WeakMap<SqlPiece, Site>() // state: a piece's source for either renderer
 
 export const sourced = (sql: Sql, node: Node.Node, written: Node.Node = node): Sql => {
-  for (const piece of sql) {
-    if (piece._tag === 'Text') continue
+  forEachPiece(sql, piece => {
+    if (piece._tag === 'Text') return
     const site = sites.get(piece)
     if (site === undefined) sites.set(piece, { node })
     else if (node !== written) sites.set(piece, { node: site.node, original: node, written })
-  }
+  })
   return sql
 }
 

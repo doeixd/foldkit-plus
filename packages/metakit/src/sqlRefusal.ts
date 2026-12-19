@@ -16,7 +16,7 @@ import {
 } from './sqlOperandKinds.js'
 import { anyBodyRefusal, numericFold, quantifiedStatus, relatedRows } from './sqlRelatedRows.js'
 import {
-  type Sql,
+  Sql,
   type Lowered,
   unsupported,
   q,
@@ -250,7 +250,7 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
     return refusalOf(
       node,
       q`(CASE${
-        check.value.length === 0 ? [] : q` WHEN ${check.value} THEN TRUE`
+        check.value.length === 0 ? Sql.empty : q` WHEN ${check.value} THEN TRUE`
       } WHEN ${typedArm(ctx.dialect, cond, test.success)} IS TRUE THEN ${falseIfNull(guarded.value)} ELSE TRUE END)`,
     )
   }
@@ -275,7 +275,7 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
       return refusalOf(
         node,
         q`(CASE${
-          condition.value.length === 0 ? [] : q` WHEN ${condition.value} THEN TRUE`
+          condition.value.length === 0 ? Sql.empty : q` WHEN ${condition.value} THEN TRUE`
         } WHEN ${c} IS TRUE THEN ${falseIfNull(yes.value)} WHEN ${c} IS FALSE THEN ${falseIfNull(no.value)} ELSE FALSE END)`,
       )
     },
@@ -314,7 +314,7 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
         const check = combineChecks(first.value)
         return refusalOf(
           node,
-          q`(CASE${check.length === 0 ? [] : q` WHEN ${check} THEN TRUE`}
+          q`(CASE${check.length === 0 ? Sql.empty : q` WHEN ${check} THEN TRUE`}
           WHEN ${typedArm(ctx.dialect, args[0]!, value.success)} IS NULL THEN ${falseIfNull(fallback.value)} ELSE FALSE END)`,
         )
       }
@@ -380,7 +380,9 @@ const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<Ref
   if (Result.isFailure(checkArgDomain('match', on, 'text'))) return Option.none()
   const subject = refusalChecks(on, ctx)
   const branchChecks = Option.all(cases.map(([, branch]) => refusedSql(branch, ctx)))
-  const fallback = Option.isSome(otherwise) ? refusedSql(otherwise.value, ctx) : Option.some([])
+  const fallback = Option.isSome(otherwise)
+    ? refusedSql(otherwise.value, ctx)
+    : Option.some(Sql.empty)
   if (Option.isNone(subject) || Option.isNone(branchChecks) || Option.isNone(fallback))
     return Option.none()
   const lowered = bare(ctx, on)
@@ -466,7 +468,7 @@ const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> 
   if (Result.isFailure(related)) return Option.none()
   const each = ctx.enterEach(rows.binder)
   const where = Option.isNone(rows.where)
-    ? Option.some([])
+    ? Option.some(Sql.empty)
     : eachRefusal(rows.where.value, each, false)
   const valKind = Option.isSome(rows.value) ? operandKind(rows.value.value) : 'null'
   const needNumeric =
@@ -474,15 +476,15 @@ const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> 
     (rows.fold.id === 'countDistinct' && (valKind === 'number' || valKind === 'unknown'))
   const needNul = rows.fold.id === 'countDistinct' && (valKind === 'text' || valKind === 'unknown')
   const value = Option.isNone(rows.value)
-    ? Option.some([])
+    ? Option.some(Sql.empty)
     : eachRefusal(rows.value.value, each, needNumeric, needNul)
   if (Option.isNone(where) || Option.isNone(value)) return Option.none()
-  const test = Option.isNone(rows.where) ? Result.succeed([]) : bare(each, rows.where.value)
+  const test = Option.isNone(rows.where) ? Result.succeed(Sql.empty) : bare(each, rows.where.value)
   if (Result.isFailure(test)) return Option.none()
   if (rows.fold.id === 'any' || rows.fold.id === 'every') {
     return Option.some(
       where.value.length === 0
-        ? []
+        ? Sql.empty
         : q`(${quantifiedStatus(related.success, where.value, test.success)} = 1)`,
     )
   }

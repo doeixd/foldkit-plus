@@ -51,7 +51,7 @@ const select = (dialect: 'sqlite' | 'postgres', expr: Term) => {
   const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: $.row })
   if (Result.isFailure(lowered)) throw new Error(lowered.failure.message)
   const params: Array<number | string | null> = []
-  const text = lowered.success
+  const text = Sql.pieces(lowered.success)
     .map(piece =>
       Sql.SqlPiece.$match(piece, {
         Text: ({ text: t }) => t,

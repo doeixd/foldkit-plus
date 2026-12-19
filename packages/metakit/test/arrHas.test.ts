@@ -22,7 +22,7 @@ const evalSqlTerm = (
   const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: $.row })
   if (Result.isFailure(lowered)) throw new Error(lowered.failure.message)
   const params: Array<unknown> = []
-  const text = lowered.success
+  const text = Sql.pieces(lowered.success)
     .map(piece =>
       Sql.SqlPiece.$match(piece, {
         Text: ({ text: t }) => t,
@@ -157,7 +157,7 @@ describe('Arr.has (Bout 1.4)', () => {
         expect(Result.isSuccess(lowered)).toBe(true)
         if (Result.isSuccess(lowered)) {
           const params: Array<number | string | null> = []
-          const text = lowered.success
+          const text = Sql.pieces(lowered.success)
             .map(piece =>
               Sql.SqlPiece.$match(piece, {
                 Text: ({ text: t }) => t,

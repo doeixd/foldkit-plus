@@ -3,8 +3,9 @@
  * (`node:sqlite`). A membership list at each dialect's binding limit lowers
  * and runs, and one past it is refused by name; a term deeper than the
  * lowering takes or nested deeper than the dialect parses is refused by name
- * (SS-L1, SS-L2), and a deep sum still lowers in time quadratic in its depth
- * (known: SS-L3); long
+ * (SS-L1, SS-L2), a deep sum lowers in time linear in its depth (SS-L3), and a
+ * term whose SQL grows exponentially (`Num.mul(x, x)` chained) is refused by
+ * name in bounded time; long
  * text, many columns, reserved and quote-heavy names, and the terms SQL must
  * refuse by name (row 78's `mixedArms`, `structRead`, `listOfLists`,
  * `delimiterKey`, `calendarEnds`). With `SQL_STRESS_BIG=1`, generated
@@ -173,15 +174,39 @@ describe.each(dialects)('%s', dialect => {
     )
   }, 120_000)
 
-  it('lowers a deep sum in time quadratic in its depth (known: SS-L3)', () => {
-    fastest(deepSum(50))
-    const [small, large] = [fastest(deepSum(98)), fastest(deepSum(392))]
-    // SS-L3: four times the depth takes about twelve times the time. The per-level re-walks are
-    // gone (#865); what is left is each level copying the flat pieces of the term it wraps (`q`),
-    // 130 ms at 1,000 deep on SQLite. Once the lowering is linear this falls under eight, and fails.
-    expect(large, `${small.toFixed(1)}ms at 250, ${large.toFixed(1)}ms at 1000`).toBeGreaterThan(
-      8 * small,
+  // SS-L3 (#865): each level of a sum wraps the SQL of the one below it. Copied, as a flat list of
+  // pieces was, eight times the depth took 17 (SQLite) and 24 (Postgres) times the time; held by
+  // reference in a rope (`sqlRope.ts`), about eight.
+  it('lowers a deep sum in time linear in its depth', () => {
+    fastest(deepSum(98))
+    const [small, large] = [fastest(deepSum(49)), fastest(deepSum(392))]
+    expect(large, `${small.toFixed(1)}ms at 49, ${large.toFixed(1)}ms at 392`).toBeLessThan(
+      Math.max(12 * small, 15),
     )
+  }, 120_000)
+
+  /** `Num.mul(x, x)` nested `depth` deep: the term shares `x`, and its SQL writes `x` twice. */
+  const squares = (depth: number) => {
+    let term: Expr.Expr<{ readonly row: typeof N.Type }, number | null> = n.n
+    for (let level = 0; level < depth; level++) term = Num.mul(term, term)
+    return Ord.gt(term, 0)
+  }
+
+  // #865: a subterm read twice is written twice, so the SQL of a chain of squares doubles at each
+  // level, and 250 deep ran the worker out of memory. Its size is counted as it is lowered, and
+  // past the bound both doors refuse by name after bounded work.
+  it('refuses by name, in bounded time, a term whose SQL grows exponentially', async () => {
+    const lowered = Result.getOrThrow(Sql.toWhere(squares(8), { dialect }))
+    const twice = Result.getOrThrow(Sql.toWhere(squares(9), { dialect }))
+    expect(twice.text.length).toBeGreaterThan(1.9 * lowered.text.length)
+    // 17 deep first: written out it is about 20 MB, so a lowering that does not refuse it still ends.
+    for (const depth of [17, 250]) {
+      const started = performance.now()
+      for (const got of await throughDoors(squares(depth))) {
+        expect(Result.isFailure(got) && got.failure).toMatch(/SQL writes at most 500000/)
+      }
+      expect(performance.now() - started, `${depth} deep`).toBeLessThan(10_000)
+    }
   }, 120_000)
 
   /** `Bool.and` nested `depth` deep on its right, which SQLite's parser nests deeper than the left. */

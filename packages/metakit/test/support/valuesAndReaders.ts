@@ -550,6 +550,7 @@ export const roles = {
   'sqlRefusal.ts': 'reader',
   'sqlRelatedRows.ts': 'reader',
   'sqlRender.ts': 'reader',
+  'sqlRope.ts': 'reader',
   'sqlShapes.ts': 'reader',
   'sqlSource.ts': 'reader',
   'sqlPipeline.ts': 'reader',

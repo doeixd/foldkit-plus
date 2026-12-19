@@ -7,6 +7,7 @@
  * placeholder can never part from its parameter. A reader renders the pieces
  * with its own column and bind strategy.
  */
+import { weightRefusal } from './sqlDepth.js'
 import { atNode, sourced } from './sqlSource.js'
 import { Option, Result, SchemaAST } from 'effect'
 import { guardOf } from './fnGuard.js'
@@ -18,7 +19,6 @@ import * as Path from './path.js'
 import { lowerPosition } from './sqlElementAt.js'
 import {
   type SqlDialect,
-  type Sql,
   type Lowered,
   unsupported,
   q,
@@ -32,6 +32,7 @@ import {
   markArgument,
   markUntyped,
   postgresArrayType,
+  Sql,
   type SqlObserve,
   type SqlLowerer,
   type LoweringContext,
@@ -409,7 +410,7 @@ const lowerMatch = (
         )
       }
       const rest = Option.match(otherwise, {
-        onNone: (): Lowered => Result.succeed([]),
+        onNone: (): Lowered => Result.succeed(Sql.empty),
         onSome: fallback =>
           Result.map(ctx.lower(fallback, observe), f => {
             if (!isBareNull(f)) allNull = false
@@ -422,7 +423,7 @@ const lowerMatch = (
         const body =
           arms.length === 0
             ? e
-            : q`(CASE ${target} ${joined(arms, ' ')}${e.length === 0 ? [] : q` ELSE ${e}`} END)`
+            : q`(CASE ${target} ${joined(arms, ' ')}${e.length === 0 ? Sql.empty : q` ELSE ${e}`} END)`
         return ctx.covered
           ? body
           : guardOperands(ctx.dialect, [[on, rawTarget]], body, { nul: true, nan: false })
@@ -584,7 +585,11 @@ const lowering = (options: LoweringOptions, scopes: ReadonlyArray<Node.Binder>) 
       Opaque: ({ name }) => unsupported(`cannot lower opaque term "${name}" to SQL`, current),
       Rows: rows => lowerRows(rows, ctx),
     })
-    return Result.isFailure(result) ? Result.fail(atNode(result.failure, current)) : result
+    if (Result.isFailure(result)) return Result.fail(atNode(result.failure, current))
+    return Option.match(weightRefusal(result.success), {
+      onNone: () => result,
+      onSome: refused => Result.fail(atNode(refused, current)),
+    })
   }
   return { lowerAt, contextAt }
 }
@@ -674,7 +679,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
     numeric = false,
     checkNul = false,
   ): Lowered => {
-    if (Option.isNone(part)) return Result.succeed([])
+    if (Option.isNone(part)) return Result.succeed(Sql.empty)
     const check = eachRefusal(part.value, each, numeric, checkNul)
     return Option.isSome(check)
       ? Result.succeed(check.value)
@@ -683,14 +688,14 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   const whereNode = Option.map(checkedWhere, checked => checked.node)
   const whereCheck =
     ctx.covered || (quantified && ctx.observe === 'truth')
-      ? Result.succeed([])
+      ? Result.succeed(Sql.empty)
       : bodyCheck(whereNode)
   if (Result.isFailure(whereCheck)) return whereCheck
   const valKind = Option.isSome(rows.value) ? operandKind(rows.value.value) : 'null'
   const screenPerRow = related.fold === 'countDistinct' || related.fold === 'reduce'
   const valueCheck =
     ctx.covered || quantified
-      ? Result.succeed([])
+      ? Result.succeed(Sql.empty)
       : bodyCheck(
           rows.value,
           numericFold(rows.fold.id) ||
@@ -726,7 +731,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
     !quantified || whereCheck.success.length > 0,
   )
   if (Result.isFailure(where)) return Result.fail(where.failure)
-  const test = Option.getOrElse(where.success, () => [])
+  const test = Option.getOrElse(where.success, () => Sql.empty)
   if (quantified && whereCheck.success.length > 0) {
     const status = quantifiedStatus(related, whereCheck.success, test)
     const decisive = related.fold === 'any'
@@ -765,7 +770,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
       const tooMany =
         related.fold === 'the' && !ctx.covered
           ? q`(${rowsPiece({ ...related, fold: 'count', where: where.success, value: Option.none() })} > 1)`
-          : []
+          : Sql.empty
       const refusal =
         bodyRefusal.length === 0
           ? tooMany

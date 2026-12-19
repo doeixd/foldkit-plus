@@ -17,7 +17,7 @@ export default [
     edits: [
       {
         file: '../src/sqlPieces.ts',
-        find: 'hasColumn(sql) ? sql : castValues(sql)',
+        find: 'sql.readsColumn ? sql : castValues(sql)',
         replace: 'sql',
       },
     ],

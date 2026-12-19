@@ -47,7 +47,6 @@ import {
   lowerNode,
   lowerPredicate,
   lowerRefusal,
-  type Sql,
   type SqlDialect,
 } from './sqlLowering.js'
 import { checkArgDomain, describeOperand, sameKind, type SameKindProof } from './sqlOperandKinds.js'
@@ -57,6 +56,7 @@ import {
   joined,
   literal,
   q,
+  Sql,
   sqlLowerPass,
   sqlTargetId,
   textPiece,
@@ -334,7 +334,7 @@ const variantRefusal = (
   rhs: Option.Option<readonly [node: Node.Node, sql: Sql]>,
   dialect: SqlDialect,
 ): Lowered => {
-  if (Option.isNone(state)) return Result.succeed([])
+  if (Option.isNone(state)) return Result.succeed(Sql.empty)
   const operator = `the write of ${Path.format(target)}`
   const walked = variantChecks(state.value, target)
   if (Result.isFailure(walked)) {
@@ -1221,7 +1221,8 @@ const writtenScreen = (
   written: ReadonlyArray<WrittenColumn>,
   options: { readonly dialect: SqlDialect; readonly rowPrefix: Path.AnyPath },
 ): Lowered => {
-  if (Option.isNone(transition.stateSchema) || written.length === 0) return Result.succeed([])
+  if (Option.isNone(transition.stateSchema) || written.length === 0)
+    return Result.succeed(Sql.empty)
   const schema = transition.stateSchema.value
   // A carried Schema checks the value its place holds where it holds one (`writtenRefusal`): where
   // that place's one held member is the carried Schema itself (a lift over `Path.from(Outer)`, along
@@ -1440,7 +1441,7 @@ const writtenScreen = (
     if (reads) conditions.push(withSchemaAst(substituted, schema.ast, prefix))
   }
   return Result.map(stated({ conditions, pieces }), lowered =>
-    lowered.length === 0 ? [] : q`NOT ((${joined(lowered, ' AND ')}) IS TRUE)`,
+    lowered.length === 0 ? Sql.empty : q`NOT ((${joined(lowered, ' AND ')}) IS TRUE)`,
   )
 }
 

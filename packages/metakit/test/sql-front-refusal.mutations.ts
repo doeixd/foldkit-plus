@@ -73,8 +73,8 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: 'return Result.isFailure(result) ? Result.fail(atNode(result.failure, current)) : result',
-        replace: 'return result',
+        find: 'if (Result.isFailure(result)) return Result.fail(atNode(result.failure, current))',
+        replace: 'if (Result.isFailure(result)) return result',
       },
     ],
     tests: refusal,

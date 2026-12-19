@@ -3,7 +3,8 @@
  * column declares: the one spelling per dialect, and where each comparison
  * puts it.
  */
-import { isSqlPiece, q, type Sql, type SqlDialect } from './sqlPieces.js'
+import { Option } from 'effect'
+import { isSqlPiece, onlyPiece, q, type Sql, type SqlDialect } from './sqlPieces.js'
 
 /**
  * The clause that compares text by code point: SQLite's `BINARY` (against
@@ -75,12 +76,11 @@ export const exactMatch = (plain: Sql, pinned: Sql): Sql =>
  * a column as its text. SQLite pins the term instead (`sqliteCollation`).
  */
 export const exactValue = (dialect: SqlDialect, sql: Sql): Sql => {
-  if (dialect !== 'postgres' || sql.length !== 1) return sql
-  const [piece] = sql
+  if (dialect !== 'postgres') return sql
   const text = (value: unknown) =>
     typeof value === 'string' ||
     (Array.isArray(value) && value.length > 0 && value.every(each => typeof each === 'string'))
-  return piece !== undefined && isSqlPiece('Value')(piece) && text(piece.value)
+  return Option.exists(onlyPiece(sql), piece => isSqlPiece('Value')(piece) && text(piece.value))
     ? exactText(dialect, sql)
     : sql
 }

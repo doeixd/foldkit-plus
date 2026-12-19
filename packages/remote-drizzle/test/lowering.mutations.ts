@@ -79,8 +79,8 @@ export default [
     edits: [
       {
         file: render,
-        find: '  return render(isConnective(wrote) ? pieces : unparenthesized(pieces), frame)',
-        replace: '  return render(pieces, frame)',
+        find: '  return render(isConnective(wrote) ? written : unparenthesized(written), frame)',
+        replace: '  return render(written, frame)',
       },
     ],
     tests: [
@@ -93,8 +93,8 @@ export default [
     edits: [
       {
         file: render,
-        find: '  return render(isConnective(wrote) ? pieces : unparenthesized(pieces), frame)',
-        replace: '  return render(unparenthesized(pieces), frame)',
+        find: '  return render(isConnective(wrote) ? written : unparenthesized(written), frame)',
+        replace: '  return render(unparenthesized(written), frame)',
       },
     ],
     tests: ['packages/remote-drizzle/test/compile.test.ts'],

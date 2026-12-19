@@ -10,7 +10,7 @@ import {
   rowsPiece,
   unsupported,
   q,
-  type Sql,
+  Sql,
   type SqlPiece,
 } from './sqlPieces.js'
 import { falseIfNull } from './sqlBuilders.js'
@@ -147,8 +147,8 @@ export const anyBodyRefusal = (related: RelatedRows, where: Sql, value: Sql, tes
       ? where
       : test.length === 0
         ? value
-        : q`(CASE${where.length === 0 ? [] : q` WHEN ${where} THEN TRUE`} WHEN (${test}) IS TRUE THEN ${falseIfNull(value)} ELSE FALSE END)`
+        : q`(CASE${where.length === 0 ? Sql.empty : q` WHEN ${where} THEN TRUE`} WHEN (${test}) IS TRUE THEN ${falseIfNull(value)} ELSE FALSE END)`
   return check.length === 0
-    ? []
+    ? Sql.empty
     : rowsPiece({ ...related, fold: 'any', where: Option.some(check), value: Option.none() })
 }

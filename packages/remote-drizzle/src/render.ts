@@ -18,7 +18,7 @@ import {
 import { type Reading, type RelatedSlot } from 'foldkit-entity/lowering'
 import { Node, Path } from '@doeixd/metakit'
 import type { LowerUnsupportedError } from '@doeixd/metakit/pass'
-import { lowerNode, relatedSubquery, SqlPiece, type Sql } from '@doeixd/metakit/sql'
+import { lowerNode, pieces, relatedSubquery, SqlPiece, type Sql } from '@doeixd/metakit/sql'
 import { collatedColumn } from './cursor.js'
 import { collated, collatedInfo, columnFirst, pastRow, typed, typedNumber } from './rewrites.js'
 import { walk, rewrite } from './nodes.js'
@@ -55,6 +55,8 @@ export interface Frame {
 }
 
 type ValueCast = Extract<SqlPiece, { readonly _tag: 'Value' }>['cast']
+/** Lowered SQL read out through `pieces`, once, where it is rendered. */
+type Written = ReadonlyArray<SqlPiece>
 
 const unwrap = <A>(result: Result.Result<A, LowerUnsupportedError>, subject: string): A => {
   if (Result.isFailure(result)) {
@@ -213,12 +215,12 @@ const columnSql = (segments: ReadonlyArray<string>, frame: Frame): SQL => {
 /** A text comparison written for a column's collation (`collated`). */
 const collatedSql = (
   info: { readonly symbol: string; readonly collation: Collation },
-  args: ReadonlyArray<Sql>,
+  args: ReadonlyArray<Written>,
   frame: Frame,
 ): SQL => {
-  const [first, second] = args as readonly [Sql, Sql]
-  const columnOfPiece = (pieces: Sql): AnyColumn | undefined => {
-    const [piece] = pieces
+  const [first, second] = args as readonly [Written, Written]
+  const columnOfPiece = (written: Written): AnyColumn | undefined => {
+    const [piece] = written
     return piece !== undefined && SqlPiece.$is('Column')(piece)
       ? columnFor(frame.target, piece.segments[0]!, frame.query)
       : undefined
@@ -258,10 +260,11 @@ const foreignSql = (
   frame: Frame,
   each: CompileTarget | undefined,
 ): SQL => {
+  const written = args.map(pieces)
   const info = collatedInfo.get(op)
-  if (info !== undefined) return collatedSql(info, args, frame)
+  if (info !== undefined) return collatedSql(info, written, frame)
   if (op === typedNumber) {
-    const [piece] = args[0]!
+    const [piece] = written[0]!
     const value =
       piece !== undefined && SqlPiece.$is('Value')(piece) ? sql`${piece.value}` : sql`null`
     return sql`cast(${value} as double precision)`
@@ -274,11 +277,11 @@ const foreignSql = (
       : Option.getOrUndefined(operatorsOf(frame.target).sql.get(descriptor))
   if (descriptor === undefined || build === undefined) throw unrun(name, frame.query)
   return build({
-    args: args.map((pieces, position) => {
-      const [piece] = pieces
-      return piece !== undefined && pieces.length === 1 && SqlPiece.$is('Value')(piece)
+    args: written.map((arg, position) => {
+      const [piece] = arg
+      return piece !== undefined && arg.length === 1 && SqlPiece.$is('Value')(piece)
         ? parameterSql(piece.value, descriptor.input[position], frame)
-        : render(pieces, frame, each)
+        : render(arg, frame, each)
     }),
     dialect: dialectOf(frame.target),
   })
@@ -304,7 +307,7 @@ const rowsSql = (piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>, frame: Fra
         onSome: rule => sql`${own} and (${rule})`,
       })
       const body = (part: Option.Option<Sql>) =>
-        Option.map(part, each => render(each, frame, pointing))
+        Option.map(part, each => render(pieces(each), frame, pointing))
       return unwrap(
         relatedSubquery<SQL>(
           piece.fold,
@@ -326,9 +329,9 @@ const rowsSql = (piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>, frame: Fra
 }
 
 /** Lowered pieces as Drizzle SQL; `each` is the table of the related row a `Rows` body reads. */
-const render = (pieces: Sql, frame: Frame, each?: CompileTarget): SQL =>
+const render = (written: Written, frame: Frame, each?: CompileTarget): SQL =>
   sql.join(
-    pieces.map(piece =>
+    written.map(piece =>
       SqlPiece.$match(piece, {
         Text: ({ text }) => sql.raw(text),
         Value: ({ value, cast }) => valueSql(value, frame, cast),
@@ -351,10 +354,10 @@ const render = (pieces: Sql, frame: Frame, each?: CompileTarget): SQL =>
 const isConnective = (node: Node.Node): boolean =>
   Node.$is('Call')(node) && !Node.isForeign(node.op) && /^bool\.(and|or|not)$/.test(node.op.id)
 
-/** `pieces` without the parentheses that enclose all of them: `(a = $1)` is `a = $1` where it stands alone. */
-const unparenthesized = (pieces: Sql): Sql => {
-  const first = pieces[0]
-  const last = pieces[pieces.length - 1]
+/** `written` without the parentheses that enclose all of them: `(a = $1)` is `a = $1` where it stands alone. */
+const unparenthesized = (written: Written): Written => {
+  const first = written[0]
+  const last = written[written.length - 1]
   if (
     first === undefined ||
     last === undefined ||
@@ -365,19 +368,19 @@ const unparenthesized = (pieces: Sql): Sql => {
     /^\(\s*SELECT\b/i.test(first.text) ||
     !last.text.endsWith(')')
   ) {
-    return pieces
+    return written
   }
   let depth = 0
-  for (const [index, piece] of pieces.entries()) {
+  for (const [index, piece] of written.entries()) {
     if (!SqlPiece.$is('Text')(piece)) continue
     for (const [at, character] of [...piece.text].entries()) {
       depth += character === '(' ? 1 : character === ')' ? -1 : 0
       // The first parenthesis closes before the end: it encloses only part.
-      const end = index === pieces.length - 1 && at === piece.text.length - 1
-      if (depth === 0 && !end) return pieces
+      const end = index === written.length - 1 && at === piece.text.length - 1
+      if (depth === 0 && !end) return written
     }
   }
-  const inner = [...pieces]
+  const inner = [...written]
   inner[0] = SqlPiece.Text({ text: first.text.slice(1) })
   const tail = inner.length - 1
   const closing = SqlPiece.Text({ text: last.text.slice(0, -1) })
@@ -405,8 +408,8 @@ export const toSql = (node: Node.Node, frame: Frame): SQL => {
       unwrap(lowerNode(read, options), frame.subject)
     }
   }
-  const pieces = unwrap(lowerNode(wrote, options), frame.subject)
-  return render(isConnective(wrote) ? pieces : unparenthesized(pieces), frame)
+  const written = pieces(unwrap(lowerNode(wrote, options), frame.subject))
+  return render(isConnective(wrote) ? written : unparenthesized(written), frame)
 }
 
 /** A frame for what `reading` read. */

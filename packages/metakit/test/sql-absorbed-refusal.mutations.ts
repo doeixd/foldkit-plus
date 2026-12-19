@@ -101,8 +101,8 @@ export default [
   ),
   lowerMut(
     'drop rows fold value absorbed-refusal check',
-    "  const valueCheck =\n    ctx.covered || quantified\n      ? Result.succeed([])\n      : bodyCheck(\n          rows.value,\n          numericFold(rows.fold.id) ||\n            (screenPerRow && (valKind === 'number' || valKind === 'unknown')),\n          screenPerRow && (valKind === 'text' || valKind === 'unknown'),\n        )",
-    '  const valueCheck = Result.succeed([])',
+    "  const valueCheck =\n    ctx.covered || quantified\n      ? Result.succeed(Sql.empty)\n      : bodyCheck(\n          rows.value,\n          numericFold(rows.fold.id) ||\n            (screenPerRow && (valKind === 'number' || valKind === 'unknown')),\n          screenPerRow && (valKind === 'text' || valKind === 'unknown'),\n        )",
+    '  const valueCheck = Result.succeed(Sql.empty)',
   ),
   lowerMut(
     'bool.not keeps observation context instead of flipping truth/falsity',

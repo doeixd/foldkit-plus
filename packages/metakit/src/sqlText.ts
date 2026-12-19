@@ -12,7 +12,13 @@ import { nestingRefusal } from './sqlDepth.js'
 import { joinCollation } from './sqlExact.js'
 import { astOperandKind } from './passes/shapeKind.js'
 import { fieldsOf } from './sqlPresence.js'
-import { matchSqlPiece, unsupported, unsupportedError, type ParameterCast } from './sqlPieces.js'
+import {
+  matchSqlPiece,
+  pieces,
+  unsupported,
+  unsupportedError,
+  type ParameterCast,
+} from './sqlPieces.js'
 import {
   PARAMETER_LIMIT,
   bound,
@@ -122,7 +128,7 @@ export const renderer = <D extends SqlDialect>(options: {
       if (Option.isSome(nested)) return Result.fail(nested.value)
     }
     let text = ''
-    for (const piece of sql) {
+    for (const piece of pieces(sql)) {
       const part = matchSqlPiece(piece, {
         Text: ({ text }) => Result.succeed(text),
         Column: ({ segments }) =>

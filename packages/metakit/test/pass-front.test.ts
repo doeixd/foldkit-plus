@@ -287,8 +287,8 @@ describe('Compile and SQL see the one front', () => {
       lowerNode(lit(-0), options),
       Result.map(lowerKept(lit(-0), options, 'test'), ({ value }) => value),
     ]) {
-      const pieces = Result.getOrThrow(lowered)
-      expect(pieces.some(piece => piece._tag === 'Value' && Object.is(piece.value, 0))).toBe(true)
+      const written = Sql.pieces(Result.getOrThrow(lowered))
+      expect(written.some(piece => piece._tag === 'Value' && Object.is(piece.value, 0))).toBe(true)
     }
   })
 })
@@ -302,7 +302,7 @@ describe('no target canonicalizes a literal itself', () => {
     ) => Lowered.Answer<unknown>
     const answer = run({})
     expect(answer.ok && Object.is(answer.value, -0)).toBe(true)
-    const bound = Result.getOrThrow(literal(-0))
+    const bound = Sql.pieces(Result.getOrThrow(literal(-0)))
     expect(bound.some(piece => piece._tag === 'Value' && Object.is(piece.value, -0))).toBe(true)
     expect(Result.isFailure(literal(undefined))).toBe(true)
   })

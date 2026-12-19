@@ -94,6 +94,27 @@ export default [
     [limits],
   ),
   edit(
+    'each level copies the pieces of the term it wraps, so a deep sum lowers in quadratic time (SS-L3)',
+    '../src/sqlPieces.ts',
+    '    else if (hole !== undefined) parts.push(hole)',
+    '    else if (hole !== undefined) for (const piece of pieces(hole)) parts.push(piece)',
+    [limits],
+  ),
+  edit(
+    'lowered SQL counts a part once, not the pieces it writes, so a chain of squares is not refused (#865)',
+    '../src/sqlRope.ts',
+    '      weight += each.weight',
+    '      weight += 1',
+    [limits],
+  ),
+  edit(
+    'a term is lowered whatever its SQL writes, so a chain of squares grows exponentially (#865)',
+    '../src/sqlLowering.ts',
+    '    return Option.match(weightRefusal(result.success), {',
+    '    return Option.match(Option.none(), {',
+    [limits],
+  ),
+  edit(
     'Drizzle reads a Postgres uuid or enum column as the column compares (SS-K1..K3)',
     '../src/drizzleColumns.ts',
     '    ? sql`${rendered}::text`',

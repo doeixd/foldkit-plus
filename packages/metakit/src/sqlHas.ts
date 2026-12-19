@@ -1,7 +1,7 @@
 /** The SQL lowering of `arr.has`: whether a list held in a column has an element equal to a needle, as evaluation compares them. */
 import * as Node from './node.js'
 import { exactValue } from './sqlExact.js'
-import { q, joined, unsupported, type Sql } from './sqlPieces.js'
+import { q, joined, unsupported, Sql } from './sqlPieces.js'
 import type { SameKindLowerer } from './sqlOperandKinds.js'
 import { elementHazards, needleKind } from './sqlShapes.js'
 import {
@@ -75,14 +75,14 @@ export const lowerHas: SameKindLowerer<'arr.has'> = ({ args }, _proof, ctx) => {
     const refusing = (elementRefuses: Sql, answer: Sql) =>
       needleRefuses.length === 0 && elementRefuses.length === 0
         ? answer
-        : q`(CASE${needleRefuses.length === 0 ? [] : q` WHEN ${needleRefuses} THEN NULL`}${
-            elementRefuses.length === 0 ? [] : q` WHEN ${elementRefuses} THEN NULL`
+        : q`(CASE${needleRefuses.length === 0 ? Sql.empty : q` WHEN ${needleRefuses} THEN NULL`}${
+            elementRefuses.length === 0 ? Sql.empty : q` WHEN ${elementRefuses} THEN NULL`
           } ELSE ${answer} END)`
     if (ctx.dialect === 'postgres') {
       // Postgres stores no NUL; a `double precision[]` holds infinities and NaN.
       const elementRefuses = hazards.nonFinite
         ? q`EXISTS (SELECT 1 FROM unnest(${list}) AS "__each"("value") WHERE "__each"."value" IN ('Infinity'::float8, '-Infinity'::float8, 'NaN'::float8))`
-        : []
+        : Sql.empty
       return nullDecides(
         [
           [args[0]!, list],
@@ -108,7 +108,7 @@ export const lowerHas: SameKindLowerer<'arr.has'> = ({ args }, _proof, ctx) => {
       ...(hazards.nonFinite ? [q`(${type} = 'real' AND abs(${element}) = 9e999)`] : []),
     ]
     return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE ${refusing(
-      elementRefuses.length === 0 ? [] : each(joined(elementRefuses, ' OR ')),
+      elementRefuses.length === 0 ? Sql.empty : each(joined(elementRefuses, ' OR ')),
       each(hasMatch(needleKind(args[1]!), element, type, needle)),
     )} END)`
   })

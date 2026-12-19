@@ -42,7 +42,7 @@ import {
   type SqlDialect,
   type SqlPiece,
 } from './sqlLowering.js'
-import { matchSqlPiece, unsupported, unsupportedError } from './sqlPieces.js'
+import { matchSqlPiece, pieces, unsupported, unsupportedError } from './sqlPieces.js'
 import {
   claimUnder,
   exactCheck,
@@ -160,15 +160,15 @@ const renderer = (
     readonly alias: string
   }
   const render = (
-    pieces: Sql,
+    lowered: Sql,
     aliasStack: ReadonlyArray<AliasEntry> = [],
   ): Result.Result<SQL, LowerUnsupportedError> => {
     if (aliasStack.length === 0) {
-      const nested = nestingRefusal(options.dialect, pieces)
+      const nested = nestingRefusal(options.dialect, lowered)
       if (Option.isSome(nested)) return Result.fail(nested.value)
     }
     const chunks: Array<SQLChunk> = []
-    for (const piece of pieces) {
+    for (const piece of pieces(lowered)) {
       const chunk = matchSqlPiece(piece, {
         Text: ({ text }): Result.Result<SQLChunk, LowerUnsupportedError> =>
           Result.succeed(sql.raw(text)),
