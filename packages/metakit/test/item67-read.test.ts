@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Num, Opt, Path, Rec, Sets } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Node, Num, Opt, Path, Rec, Sets, Transition } from '@doeixd/metakit'
 import { call, coreOps } from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
 import * as Artifact from '@doeixd/metakit/artifact'
@@ -72,6 +72,31 @@ describe('W12 item 67: the read half and one equality', () => {
     expect(referenceOutcome(goal, { x: {} })).toEqual(value(true))
     expect(compiledOutcome(goal, { x: {} })).toEqual(value(true))
     stillDisagrees(793, want, abstractOutcome(S, goal))
+  })
+
+  it('a prefixed or lifted read keeps how each position of the child reads (#852)', () => {
+    const Child = Schema.Struct({ x: Schema.Struct({}), k: Schema.Int })
+    const x = Path.from(Child).x
+    const prefixed = Node.prefix(x.node, ['outer'])
+    expect(Node.$is('Path')(prefixed) ? prefixed.forms : undefined).toEqual([
+      'storage',
+      ...(x.node.forms ?? []),
+    ])
+    expect(
+      referenceOutcome(Expr.fromNode(prefixed), { outer: { x: Option.none(), k: 0 } }),
+    ).toEqual({ kind: 'refused', reason: 'unsupported' })
+    // A lifted step reads the child's place as the child's Schema declares it.
+    const Outer = Schema.Struct({ child: Child })
+    const bump = Transition.make({
+      state: Child,
+      input: Schema.Struct({}),
+      when: $ => Opt.isSome($.state.x),
+      apply: $ => [Transition.set($.state.k, 1)],
+    })
+    const lifted = Transition.lift(Path.from(Outer).child, bump)
+    // (Read as a guard here: a step first copies its state by the Schema, which this case is not about.)
+    const env = { state: { child: { x: Option.none(), k: 0 } }, input: {}, supplied: {} }
+    expect(referenceOutcome(lifted.when, env)).toEqual({ kind: 'refused', reason: 'unsupported' })
   })
 
   it("#794: residualizing Arr.with's list keeps the element's set storage", () => {

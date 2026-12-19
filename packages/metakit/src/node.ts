@@ -62,6 +62,7 @@ export {
   binder,
   element,
   escaped,
+  formsInserted,
   held,
   mapRows,
   outsideRoots,

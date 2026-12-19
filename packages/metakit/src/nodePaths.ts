@@ -4,6 +4,7 @@ import { readHeldPath } from './nodeText.js'
 import { isPlainObject } from './plain.js'
 import {
   Call,
+  formsInserted,
   If,
   Match,
   Opaque,
@@ -106,6 +107,7 @@ export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
             segments: [...segments, ...path.segments],
             ast: path.ast,
             ...(path.set === undefined ? {} : { set: path.set }),
+            ...(path.forms === undefined ? {} : { forms: formsInserted(path, 0, segments.length) }),
             ...(path.root === undefined
               ? {}
               : { root: { at: [...segments, ...path.root.at], ast: path.root.ast } }),

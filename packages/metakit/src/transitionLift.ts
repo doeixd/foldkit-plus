@@ -70,6 +70,10 @@ const stateRewriter = (
             segments: [head, ...outerSegments, ...path.segments.slice(1)],
             ast: path.ast,
             ...(path.set === undefined ? {} : { set: path.set }),
+            // The outer place's positions carry no Schema; the child's keep their forms.
+            ...(path.forms === undefined
+              ? {}
+              : { forms: Node.formsInserted(path, 1, outerSegments.length) }),
           })
         : path
     },

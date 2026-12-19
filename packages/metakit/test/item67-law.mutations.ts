@@ -163,4 +163,26 @@ export default [
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],
   },
+  {
+    name: 'a prefixed read drops the forms its child path carries',
+    edits: [
+      {
+        file: '../src/nodePaths.ts',
+        find: '            ...(path.forms === undefined ? {} : { forms: formsInserted(path, 0, segments.length) }),\n',
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/item67-read.test.ts'],
+  },
+  {
+    name: 'a lifted read drops the forms its child path carries',
+    edits: [
+      {
+        file: '../src/transitionLift.ts',
+        find: '              : { forms: Node.formsInserted(path, 1, outerSegments.length) }),',
+        replace: '              : {}),',
+      },
+    ],
+    tests: ['packages/metakit/test/item67-read.test.ts'],
+  },
 ]
