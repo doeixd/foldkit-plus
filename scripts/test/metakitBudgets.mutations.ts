@@ -96,7 +96,7 @@ export default [
     edits: [
       {
         file: './metakitBudgets.test.ts',
-        find: 'ceilings: { rolldown: 19_800,',
+        find: 'ceilings: { rolldown: 19_980,',
         replace: 'ceilings: { rolldown: 17_000,',
       },
     ],
@@ -107,9 +107,9 @@ export default [
     edits: [
       {
         file: './metakitBudgets.test.ts',
-        find: "'nodeKey',\n      'nodeOps',\n      'nodeReads',\n      'nodeTree',\n      'path',\n      'pathRoot',",
+        find: "modules: ['nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'pathStore', 'plain'],",
         replace:
-          "'nodeKey',\n      'ops/judge',\n      'nodeOps',\n      'nodeReads',\n      'nodeTree',\n      'path',\n      'pathRoot',",
+          "modules: ['nodeKey', 'ops/judge', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'pathStore', 'plain'],",
       },
     ],
     tests,
