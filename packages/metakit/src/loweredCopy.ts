@@ -359,7 +359,7 @@ export const copyChecked = (
   guide: CopyGuide = pageGuide,
 ): unknown => copyOf(guide, flat([check]), value, earlier, state)
 
-/** How a compiled expression reads its environment, once (`readsUnder`). */
+/** How a compiled expression reads its environment, once (`reads`). */
 export interface EnvReads {
   /** The environment a read starts from: the caller's plain record, or any other value walked once. */
   readonly root: unknown
