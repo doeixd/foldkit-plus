@@ -7,15 +7,10 @@
  * zero `history*` modules.
  */
 import { Data, Effect, Match, Option, Result, SchemaAST } from 'effect'
-import { absenceOf, evalNode, readHeld, type ForeignImplementations } from './build.js'
+import { evalNode, type ForeignImplementations } from './build.js'
 import type { Digest } from './hash.js'
 import { hashAny } from './historyEncode.js'
-import {
-  isNullOrRedacted,
-  isOptionOfRedacted,
-  isRedactedAst,
-  WIRE_REDACTED_ID,
-} from './historyEscape.js'
+import { findNonIdentityRedactedRead, normalizeRedactedMarkers } from './historyRedactedMarkers.js'
 import { computePins } from './historyRecord.js'
 import { schema as buildHistorySchema } from './historySchema.js'
 import {
@@ -31,17 +26,15 @@ import {
   type SentCommand,
   type StateOf,
 } from './historyTypes.js'
-import { stopStringPathAtRedacted, type SegmentWire } from './historyWire.js'
+import { stopStringPathAtRedacted, type SegmentWire, type WhyWire } from './historyWire.js'
 import { run as runMigration } from './migrationRun.js'
 import type { MachineMigration, MigrationRefused } from './migrationTypes.js'
 import * as Node from './node.js'
-import { recordFields } from './ops/rec.js'
 import { descriptorOf, hasOwn } from './platform.js'
-import { nodeReadsRedacted, stopSegmentsAtRedacted } from './redactedFlow.js'
+import { stopSegmentsAtRedacted } from './redactedFlow.js'
 import { rebuilt } from './schemaRebuild.js'
 import { Segment } from './storedPath.js'
 import { applyObserved, observedPlanOf } from './transitionObserve.js'
-import { isPlainRecord } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { checkerOf, WholeFailure, type WholeCheck } from './wholeCheck.js'
 import type { WriteHolds } from './writeHoldRun.js'
@@ -52,6 +45,9 @@ export class CrossSegmentError extends Data.TaggedError('CrossSegmentError')<{
   readonly detail: string
 }> {}
 
+/** A step refusal an upcast passes on, named by the wire's own tags: a name `Why` lacks is an error. */
+type StepWhy<Tag extends WhyWire['_tag']> = Tag
+
 /** Failure during `History.upcastCommand`. */
 export class UpcastRefused extends Data.TaggedError('UpcastRefused')<{
   readonly migration: Option.Option<Digest<'machine-migration'>>
@@ -59,13 +55,7 @@ export class UpcastRefused extends Data.TaggedError('UpcastRefused')<{
   readonly why:
     | 'UnknownArm'
     | 'Retired'
-    | 'State'
-    | 'Input'
-    | 'Supplied'
-    | 'Guard'
-    | 'GuardRefused'
-    | 'Evaluation'
-    | 'Invalid'
+    | StepWhy<'State' | 'Input' | 'Supplied' | 'Guard' | 'GuardRefused' | 'Evaluation' | 'Invalid'>
   readonly at: ReadonlyArray<SegmentWire>
   readonly reason?: string | undefined
 }> {}
@@ -107,102 +97,6 @@ export const replaySegment = <M extends AnyMachine>(
     }
   }
   return Result.succeed(current)
-}
-
-const isRedactedMarker = (value: unknown): boolean =>
-  isPlainRecord(value) && value._id === WIRE_REDACTED_ID
-
-const normalizeRedactedMarkers = (
-  value: unknown,
-  rawAst: SchemaAST.AST,
-  path: ReadonlyArray<string>,
-  markerPaths: Array<ReadonlyArray<string>>,
-): unknown => {
-  const ast = SchemaAST.isSuspend(rawAst) ? rawAst.thunk() : SchemaAST.toType(rawAst)
-  if (isOptionOfRedacted(ast)) {
-    if (isRedactedMarker(value)) {
-      markerPaths.push(path)
-      return Option.none()
-    }
-    if (typeof value === 'object' && value !== null && !(value instanceof Set)) {
-      const held = readHeld(value)
-      if (held !== value && isRedactedMarker(held)) {
-        markerPaths.push(path)
-        return Option.none()
-      }
-    }
-    return value
-  }
-  if (Option.isSome(isNullOrRedacted(ast))) {
-    if (isRedactedMarker(value)) {
-      markerPaths.push(path)
-      return null
-    }
-    return value
-  }
-  if (SchemaAST.isObjects(ast) && isPlainRecord(value)) {
-    let changed = false
-    const out: Record<string, unknown> = {}
-    const propByName = new Map(
-      ast.propertySignatures.flatMap(p =>
-        typeof p.name === 'string' ? [[p.name, p] as const] : [],
-      ),
-    )
-    for (const key of Object.keys(value)) {
-      const prop = propByName.get(key)
-      const val = value[key]
-      if (prop !== undefined) {
-        const propAst = SchemaAST.isSuspend(prop.type) ? prop.type.thunk() : prop.type
-        if (absenceOf(propAst).forms.omitted && isRedactedAst(propAst) && isRedactedMarker(val)) {
-          markerPaths.push([...path, key])
-          changed = true
-          continue
-        }
-        const nextVal = normalizeRedactedMarkers(val, propAst, [...path, key], markerPaths)
-        if (nextVal !== val) changed = true
-        out[key] = nextVal
-      } else {
-        out[key] = val
-      }
-    }
-    return changed ? out : value
-  }
-  if (SchemaAST.isArrays(ast) && Array.isArray(value)) {
-    let changed = false
-    const out = value.map((item, idx) => {
-      const itemAst = idx < ast.elements.length ? ast.elements[idx]! : ast.rest[0]
-      if (itemAst === undefined) return item
-      const nextItem = normalizeRedactedMarkers(item, itemAst, [...path, String(idx)], markerPaths)
-      if (nextItem !== item) changed = true
-      return nextItem
-    })
-    return changed ? out : value
-  }
-  return value
-}
-
-const findNonIdentityRedactedRead = (
-  node: Node.Node,
-  markerPaths: ReadonlyArray<ReadonlyArray<string>>,
-): Option.Option<ReadonlyArray<string>> => {
-  if (markerPaths.length === 0) return Option.none()
-  const fields = recordFields(node)
-  if (Option.isSome(fields)) {
-    for (const [, valNode] of fields.value) {
-      const hit = findNonIdentityRedactedRead(valNode, markerPaths)
-      if (Option.isSome(hit)) return hit
-    }
-    return Option.none()
-  }
-  return Node.$match(node, {
-    Lit: () => Option.none(),
-    Path: () => Option.none(),
-    Call: () => nodeReadsRedacted(node, markerPaths),
-    If: () => nodeReadsRedacted(node, markerPaths),
-    Match: () => nodeReadsRedacted(node, markerPaths),
-    Opaque: () => nodeReadsRedacted(node, markerPaths),
-    Rows: () => nodeReadsRedacted(node, markerPaths),
-  })
 }
 
 const pinsMatch = (recorded: Pins, expected: Pins): Option.Option<string> => {

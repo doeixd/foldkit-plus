@@ -198,6 +198,7 @@ export const roles = {
   'historyExpect.ts': 'reader',
   'historyFlow.ts': 'reader',
   'historyMigrate.ts': 'reader',
+  'historyRedactedMarkers.ts': 'reader',
   'historyPretty.ts': 'reader',
   'historyRecord.ts': 'reader',
   'historyRedact.ts': 'reader',
