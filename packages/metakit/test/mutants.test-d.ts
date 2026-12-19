@@ -96,7 +96,7 @@ describe('mutants type inference and negative checks', () => {
     })
 
     const histA = History.author(MachineA, { count: 0, open: true }).done()
-    // @ts-expect-error budget is required on checkMachineMutants
+    // budget is optional: History.verify's default applies
     checkMachineMutants(MachineA, {
       histories: [histA],
     })

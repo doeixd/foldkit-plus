@@ -509,9 +509,7 @@ describe('W11 Build 13: Multi-Currency Treasury & Derivatives Clearinghouse', ()
 
     it('verifies authored contract history, Policy compose/restrict/onNext/readable/allRows', async () => {
       const verified = await Effect.runPromise(
-        History.verifyContract(ReserveMarginContract, ReserveMargin, reserveHistory, {
-          budget: { steps: 10, evaluations: 100 },
-        }),
+        History.verifyContract(ReserveMarginContract, ReserveMargin, reserveHistory),
       )
       expect(History.passed(verified)).toBe(true)
 

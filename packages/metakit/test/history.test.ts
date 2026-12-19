@@ -345,17 +345,62 @@ describe('History: Rejected entries, budgets, decode limits, and unsupported run
     const stepLimit = run(
       History.verify(Bank, h, History.runner, { budget: { steps: 1, evaluations: 10 } }),
     )
-    expect(stepLimit.run).toEqual({ _tag: 'Exceeded', budget: 'steps', entry: 1 })
+    expect(stepLimit.run).toEqual({
+      _tag: 'Exceeded',
+      budget: 'steps',
+      entry: 1,
+      limit: 1,
+      defaulted: false,
+    })
 
     const evalLimit = run(
       History.verify(Bank, h, History.runner, { budget: { steps: 10, evaluations: 0 } }),
     )
-    expect(evalLimit.run).toEqual({ _tag: 'Exceeded', budget: 'evaluations', entry: 0 })
+    expect(evalLimit.run).toEqual({
+      _tag: 'Exceeded',
+      budget: 'evaluations',
+      entry: 0,
+      limit: 0,
+      defaulted: false,
+    })
 
     const infLimit = run(
       History.verify(Bank, h, History.runner, { budget: { steps: Infinity, evaluations: 10 } }),
     )
     expect(infLimit.run._tag).toBe('Exceeded')
+  })
+
+  it('uses DEFAULT_BUDGET when given no budget, says so when it runs out, and an explicit budget wins', () => {
+    const Ticks = Machine.make({
+      state: Schema.Struct({ n: Schema.Number }),
+      transitions: {
+        Tick: Transition.make({
+          state: Schema.Struct({ n: Schema.Number }),
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+        }),
+      },
+    })
+    let author = History.author(Ticks, { n: 0 })
+    for (let i = 0; i <= History.DEFAULT_BUDGET.steps; i++) {
+      author = author.send(Ticks.transitions.Tick, {}, History.Expect.admitted())
+    }
+    const long = author.done()
+
+    expect(run(History.verify(Ticks, long, History.runner)).run).toEqual({
+      _tag: 'Exceeded',
+      budget: 'steps',
+      entry: History.DEFAULT_BUDGET.steps,
+      limit: History.DEFAULT_BUDGET.steps,
+      defaulted: true,
+    })
+    expect(
+      run(
+        History.verify(Ticks, long, History.runner, {
+          budget: { steps: 20_000, evaluations: 10 },
+        }),
+      ).run._tag,
+    ).toBe('Agreed')
   })
 
   it('reports Unsupported for a runner that cannot lower an arm, and requires History.Foreign for foreign ops', () => {

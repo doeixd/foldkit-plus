@@ -104,8 +104,6 @@ const snakeColumn = (segments: ReadonlyArray<string>) =>
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .toLowerCase()
 
-const historyBudget = { steps: 100, evaluations: 10_000 } as const
-
 describe('W11 Cold Build 9 — Fallback with Opaque Transitions & Expressions', () => {
   describe('1. Reference execution, partial evaluation, and footprint enforcement', () => {
     it('evaluates declarative and opaque expressions identically via Expr.evalResult', () => {
@@ -247,7 +245,6 @@ describe('W11 Cold Build 9 — Fallback with Opaque Transitions & Expressions', 
           ApplyDiscountContract,
           ApplyDiscountDeclarative,
           applyDiscountContractHistory,
-          { budget: historyBudget },
         ),
       )
       expect(History.passed(decContractReport)).toBe(true)
@@ -258,22 +255,17 @@ describe('W11 Cold Build 9 — Fallback with Opaque Transitions & Expressions', 
           ApplyDiscountContract,
           ApplyDiscountOpaque,
           applyDiscountContractHistory,
-          { budget: historyBudget },
         ),
       )
       expect(History.passed(opqContractReport)).toBe(true)
 
       const decReport = await Effect.runPromise(
-        History.verify(DeclarativeCartMachine, declarativeHappyHistory, History.runner, {
-          budget: historyBudget,
-        }),
+        History.verify(DeclarativeCartMachine, declarativeHappyHistory, History.runner),
       )
       expect(History.passed(decReport)).toBe(true)
 
       const opqReport = await Effect.runPromise(
-        History.verify(MixedOpaqueCartMachine, mixedOpaqueHappyHistory, History.runner, {
-          budget: historyBudget,
-        }),
+        History.verify(MixedOpaqueCartMachine, mixedOpaqueHappyHistory, History.runner),
       )
       expect(History.passed(opqReport)).toBe(true)
     })

@@ -215,7 +215,7 @@ export default [
         file: '../src/historyVerify.ts',
         find: `    for (let i = 0; i < h.entries.length; i++) {
       if (stepsUsed >= budget.steps) {
-        return yield* finishRun({ _tag: 'Exceeded', budget: 'steps', entry: i })
+        return yield* finishRun(exceeded('steps', i))
       }
       stepsUsed++
 

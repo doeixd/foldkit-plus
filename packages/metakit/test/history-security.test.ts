@@ -242,7 +242,13 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const rejRes = run(
       History.verify(Bank, recorded, History.runner, { budget: { steps: 2, evaluations: 10 } }),
     )
-    expect(rejRes.run).toEqual({ _tag: 'Exceeded', budget: 'steps', entry: 2 })
+    expect(rejRes.run).toEqual({
+      _tag: 'Exceeded',
+      budget: 'steps',
+      entry: 2,
+      limit: 2,
+      defaulted: false,
+    })
 
     const BadTransfer = Transition.make({
       state: AccountState,
@@ -263,7 +269,13 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const wRes = run(
       History.verify(BadBank, w, History.runner, { budget: { steps: 5, evaluations: 0 } }),
     )
-    expect(wRes.run).toEqual({ _tag: 'Exceeded', budget: 'evaluations', entry: 0 })
+    expect(wRes.run).toEqual({
+      _tag: 'Exceeded',
+      budget: 'evaluations',
+      entry: 0,
+      limit: 0,
+      defaulted: false,
+    })
   })
 
   it('M3: History.hash refuses unbranded { history, hash } forgery and Recorded at runtime', () => {

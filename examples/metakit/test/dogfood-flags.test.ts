@@ -290,16 +290,13 @@ describe('W11 Cold Build 5 — Feature-Flag & Pricing Rules Engine', () => {
       }
       void _rejectUnimplemented
 
-      const budget = { steps: 50, evaluations: 5_000 } as const
       const contractRun = await Effect.runPromise(
-        History.verifyContract(PublishPricingRuleContract, PublishPricingRule, publishRuleHistory, {
-          budget,
-        }),
+        History.verifyContract(PublishPricingRuleContract, PublishPricingRule, publishRuleHistory),
       )
       expect(History.passed(contractRun)).toBe(true)
 
       const machineRun = await Effect.runPromise(
-        History.verify(PricingMachine, pricingHappyHistory, History.runner, { budget }),
+        History.verify(PricingMachine, pricingHappyHistory, History.runner),
       )
       expect(History.passed(machineRun)).toBe(true)
     })

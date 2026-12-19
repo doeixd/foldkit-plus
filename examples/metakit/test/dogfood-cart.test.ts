@@ -222,22 +222,20 @@ describe('W11 Cold Build 1 — Shopping Cart', () => {
       }
       void _verifyUnimplementedRejected
 
-      const budget = { steps: 100, evaluations: 10_000 } as const
-
       // Verify contract history against AddItem
       const contractRun = await Effect.runPromise(
-        History.verifyContract(AddItemContract, AddItem, addItemContractHistory, { budget }),
+        History.verifyContract(AddItemContract, AddItem, addItemContractHistory),
       )
       expect(History.passed(contractRun)).toBe(true)
 
       // Verify happy and refusal machine histories
       const happyRun = await Effect.runPromise(
-        History.verify(CartMachine, cartHappyHistory, History.runner, { budget }),
+        History.verify(CartMachine, cartHappyHistory, History.runner),
       )
       expect(History.passed(happyRun)).toBe(true)
 
       const refusalRun = await Effect.runPromise(
-        History.verify(CartMachine, cartRefusalHistory, History.runner, { budget }),
+        History.verify(CartMachine, cartRefusalHistory, History.runner),
       )
       expect(History.passed(refusalRun)).toBe(true)
 

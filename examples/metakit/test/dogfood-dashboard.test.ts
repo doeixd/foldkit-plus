@@ -328,27 +328,22 @@ describe('W11 Cold Build 7 — Derived Totals Dashboard', () => {
       }
       void _rejectContractStep
 
-      const budget = { steps: 100, evaluations: 10_000 } as const
-
       const transferRun = await Effect.runPromise(
         History.verifyContract(
           TransferBetweenRegionsContract,
           TransferBetweenRegions,
           transferContractHistory,
-          { budget },
         ),
       )
       expect(History.passed(transferRun)).toBe(true)
 
       const saleRun = await Effect.runPromise(
-        History.verifyContract(RecordSaleContract, RecordSale, recordSaleContractHistory, {
-          budget,
-        }),
+        History.verifyContract(RecordSaleContract, RecordSale, recordSaleContractHistory),
       )
       expect(History.passed(saleRun)).toBe(true)
 
       const happyRun = await Effect.runPromise(
-        History.verify(LedgerMachine, ledgerHappyHistory, History.runner, { budget }),
+        History.verify(LedgerMachine, ledgerHappyHistory, History.runner),
       )
       expect(History.passed(happyRun)).toBe(true)
     })

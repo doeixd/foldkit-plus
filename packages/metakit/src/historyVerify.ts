@@ -12,6 +12,7 @@ import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { transitionParts } from './transitionHash.js'
 import { applyObserved } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
+import { resolveBudget } from './historyBudget.js'
 import { hashAny } from './historyCodec.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
 import { buildHistoryValueCodec } from './historyRedact.js'
@@ -71,10 +72,10 @@ export const verifySegment = <M extends AnyMachine, R = never>(
   machine: M,
   history: History<M> | Decoded<M> | AuthoredFor<M>,
   runner: Runner<R>,
-  options: { readonly budget: VerifyBudget; readonly initialTaint?: ReadonlySet<string> },
+  options: { readonly budget?: VerifyBudget; readonly initialTaint?: ReadonlySet<string> },
 ): Effect.Effect<SegmentVerification<M>, never, R> =>
   Effect.gen(function* () {
-    const { budget } = options
+    const { budget, invalid, exceeded } = resolveBudget(options.budget)
     const h = snapshotHistory(history as History<M> | Decoded<M>)
     const tainted = new Set<string>(options.initialTaint)
     let stepsUsed = 0
@@ -115,17 +116,11 @@ export const verifySegment = <M extends AnyMachine, R = never>(
       }),
     })
 
-    if (
-      !Number.isFinite(budget.steps) ||
-      budget.steps < 0 ||
-      !Number.isFinite(budget.evaluations) ||
-      budget.evaluations < 0
-    ) {
-      return failPack(Option.isNone(meta.pins) ? { _tag: 'Unpinned' } : emptyDrifted, {
-        _tag: 'Exceeded',
-        budget: 'steps',
-        entry: 0,
-      })
+    if (Option.isSome(invalid)) {
+      return failPack(
+        Option.isNone(meta.pins) ? { _tag: 'Unpinned' } : emptyDrifted,
+        exceeded(invalid.value, 0),
+      )
     }
 
     const foreignSvc = yield* Effect.serviceOption(Foreign)
@@ -229,11 +224,7 @@ export const verifySegment = <M extends AnyMachine, R = never>(
       entry: 'start' | number,
     ): Result.Result<boolean, VerificationRun> => {
       if (evaluationsUsed >= budget.evaluations) {
-        return Result.fail({
-          _tag: 'Exceeded',
-          budget: 'evaluations',
-          entry: entry === 'start' ? 0 : entry,
-        })
+        return Result.fail(exceeded('evaluations', entry === 'start' ? 0 : entry))
       }
       evaluationsUsed++
       const val = evalNode(node, env, foreignImpls)
@@ -262,7 +253,7 @@ export const verifySegment = <M extends AnyMachine, R = never>(
 
     for (let i = 0; i < h.entries.length; i++) {
       if (stepsUsed >= budget.steps) {
-        return yield* finishRun({ _tag: 'Exceeded', budget: 'steps', entry: i })
+        return yield* finishRun(exceeded('steps', i))
       }
       stepsUsed++
 
@@ -535,11 +526,14 @@ export const verifySegment = <M extends AnyMachine, R = never>(
     })
   })
 
-/** Verify a `History<M>`, `Decoded<M>`, or `AuthoredFor<M>` against `machine` under `budget`. */
+/**
+ * Verify a `History<M>`, `Decoded<M>`, or `AuthoredFor<M>` against `machine`
+ * under `budget` (`DEFAULT_BUDGET` when none is given).
+ */
 export const verify = <M extends AnyMachine, R = never>(
   machine: M,
   history: History<M> | Decoded<M> | AuthoredFor<M>,
   runner: Runner<R>,
-  options: { readonly budget: VerifyBudget },
+  options: { readonly budget?: VerifyBudget } = {},
 ): Effect.Effect<Verification<M>, never, R> =>
   Effect.map(verifySegment(machine, history, runner, options), r => r.verification)

@@ -170,4 +170,31 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'verify given no budget runs without a limit',
+    edits: [
+      {
+        file: '../src/historyBudget.ts',
+        find: `  const budget = given ?? DEFAULT_BUDGET`,
+        replace: `  const budget = given ?? {
+    steps: Number.MAX_SAFE_INTEGER,
+    evaluations: Number.MAX_SAFE_INTEGER,
+  }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an Exceeded run never says the default budget was used',
+    edits: [
+      {
+        file: '../src/historyBudget.ts',
+        find: `      limit: budget[which],
+      defaulted,`,
+        replace: `      limit: budget[which],
+      defaulted: false,`,
+      },
+    ],
+    tests,
+  },
 ]

@@ -303,8 +303,6 @@ describe('W11 Cold Build 10 — Folder of Structured Documents Checked as One Va
       }
       void _rejectUnimplemented
 
-      const budget = { steps: 100, evaluations: 10_000 } as const
-
       // Verify all 4 contract histories & machine history
       expect(
         History.passed(
@@ -313,7 +311,6 @@ describe('W11 Cold Build 10 — Folder of Structured Documents Checked as One Va
               SyncDecisionStatusContract,
               SyncDecisionStatus,
               syncDecisionStatusHistory,
-              { budget },
             ),
           ),
         ),
@@ -322,9 +319,7 @@ describe('W11 Cold Build 10 — Folder of Structured Documents Checked as One Va
       expect(
         History.passed(
           await Effect.runPromise(
-            History.verifyContract(CiteDecisionContract, CiteDecision, citeDecisionHistory, {
-              budget,
-            }),
+            History.verifyContract(CiteDecisionContract, CiteDecision, citeDecisionHistory),
           ),
         ),
       ).toBe(true)
@@ -336,7 +331,6 @@ describe('W11 Cold Build 10 — Folder of Structured Documents Checked as One Va
               RegisterDecisionContract,
               RegisterDecision,
               registerDecisionHistory,
-              { budget },
             ),
           ),
         ),
@@ -345,9 +339,7 @@ describe('W11 Cold Build 10 — Folder of Structured Documents Checked as One Va
       expect(
         History.passed(
           await Effect.runPromise(
-            History.verifyContract(RetireDecisionContract, RetireDecision, retireDecisionHistory, {
-              budget,
-            }),
+            History.verifyContract(RetireDecisionContract, RetireDecision, retireDecisionHistory),
           ),
         ),
       ).toBe(true)
@@ -355,7 +347,7 @@ describe('W11 Cold Build 10 — Folder of Structured Documents Checked as One Va
       expect(
         History.passed(
           await Effect.runPromise(
-            History.verify(DocSyncMachine, docSyncHappyHistory, History.runner, { budget }),
+            History.verify(DocSyncMachine, docSyncHappyHistory, History.runner),
           ),
         ),
       ).toBe(true)

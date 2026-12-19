@@ -72,8 +72,8 @@ export interface CheckMachineMutantsOptions<
   readonly histories: ReadonlyArray<History.History<M> | History.Decoded<M> | NamedHistory<M>>
   /** Runner for `History.verify`. Default: `History.runner` (the reference interpreter). */
   readonly runner?: History.Runner<R>
-  /** Required finite budget forwarded to `History.verify`. */
-  readonly budget: History.VerifyBudget
+  /** Budget forwarded to `History.verify` (default: `History.DEFAULT_BUDGET`). */
+  readonly budget?: History.VerifyBudget
   /** When omitted, no solver is loaded (Rule 10); unkilled valid mutants are `Survived`. */
   readonly prove?: MutantProveOptions
 }
@@ -352,9 +352,7 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
     const failedSet = new Set<number>()
     const warnings: Array<string> = []
     for (let i = 0; i < normalized.length; i++) {
-      const ver = yield* History.verify(machine, normalized[i]!.history, runner, {
-        budget: options.budget,
-      })
+      const ver = yield* History.verify(machine, normalized[i]!.history, runner, options)
       Match.valueTags(ver.run, {
         Agreed: () => {},
         Partial: ({ compared }) => {
@@ -372,8 +370,11 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
           failedSet.add(i)
           warnings.push(`history #${i} failed on original at entry ${entry} (${reason})`)
         },
-        Exceeded: ({ budget, entry }) => {
-          warnings.push(`history #${i} exceeded ${budget} budget on original at entry ${entry}`)
+        Exceeded: ({ budget, entry, limit, defaulted }) => {
+          const which = defaulted ? `the default ${budget}` : budget
+          warnings.push(
+            `history #${i} exceeded ${which} budget (${limit}) on original at entry ${entry}`,
+          )
         },
         Unsupported: ({ refusal }) => {
           warnings.push(`history #${i} unsupported on original (${refusal.kind}: ${refusal.id})`)
@@ -403,9 +404,7 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
       for (let i = 0; i < normalized.length; i++) {
         if (failedSet.has(i)) continue
         const item = normalized[i]!
-        const ver = yield* History.verify(m.definition, item.history, runner, {
-          budget: options.budget,
-        })
+        const ver = yield* History.verify(m.definition, item.history, runner, options)
         const killedEntry: Option.Option<'start' | number> = Match.valueTags(ver.run, {
           Differs: ({ entry }) => Option.some(entry),
           Failed: ({ entry }) => Option.some(entry),

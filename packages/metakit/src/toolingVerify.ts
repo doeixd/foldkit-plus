@@ -56,10 +56,6 @@ export {
 
 const DEFAULT_TIMEOUT_MS = 10_000
 const DEFAULT_TOTAL_TIMEOUT_MS = 60_000
-const DEFAULT_HISTORY_BUDGET: History.VerifyBudget = {
-  steps: 10_000,
-  evaluations: 100_000,
-}
 
 /** Options for `verify` and `verifyById`. */
 export interface VerifyOptions {
@@ -70,7 +66,7 @@ export interface VerifyOptions {
   readonly timeoutMs?: number
   /** Total wall-clock budget for the entire verify run in ms (default: 60_000). */
   readonly totalTimeoutMs?: number
-  /** History verification budget (default: `{ steps: 10_000, evaluations: 100_000 }`). */
+  /** History verification budget (default: `History.DEFAULT_BUDGET`). */
   readonly historyBudget?: History.VerifyBudget
   /** Strict mode (default: true): fail on Refuted, failed Tested, Unsupported, Unimplemented, or disallowed Unknown. */
   readonly strict?: boolean
@@ -103,7 +99,7 @@ const makeBudgetState = (options: VerifyOptions | undefined): VerifyBudgetState 
       }
       return Option.some(Math.min(effectivePerCheck, Math.max(1, remaining)))
     },
-    historyBudget: options?.historyBudget ?? DEFAULT_HISTORY_BUDGET,
+    historyBudget: options?.historyBudget ?? History.DEFAULT_BUDGET,
   }
   return state
 }

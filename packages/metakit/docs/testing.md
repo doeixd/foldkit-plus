@@ -82,13 +82,12 @@ const firstWin = History.author(Game, Option.getOrThrow(Game.start))
   .send(Game.transitions.Play, { cell: 3 }, History.Expect.refused('Guard'))
   .done()
 
-const budget = { steps: 100, evaluations: 10_000 }
-const run = await Effect.runPromise(History.verify(Game, firstWin, History.runner, { budget }))
+const run = await Effect.runPromise(History.verify(Game, firstWin, History.runner))
 console.log(History.passed(run))
 // true
 ```
 
-What happened: `verify` stepped the real machine four times and found each outcome as written, so `passed` is `true`. Arms are named by reference (`Game.transitions.Play`), so a misspelt arm is a type error, and in `admitted`, `$` is the step and `$.next` is the state after it. `History.runner` plays each step on the machine as written; `budget` caps a run at 100 steps and 10,000 expression evaluations, far more than a short history needs. The machine's start state is an `Option` because a machine may have none, so `Option.getOrThrow` takes it out.
+What happened: `verify` stepped the real machine four times and found each outcome as written, so `passed` is `true`. Arms are named by reference (`Game.transitions.Play`), so a misspelt arm is a type error, and in `admitted`, `$` is the step and `$.next` is the state after it. `History.runner` plays each step on the machine as written. A run is capped at `History.DEFAULT_BUDGET` (10,000 steps and 1,000,000 expression evaluations) unless you pass `{ budget }`; a run past its cap answers `Exceeded`, which never passes. The machine's start state is an `Option` because a machine may have none, so `Option.getOrThrow` takes it out.
 
 When a step goes differently, `verify` says which. Here is a history that expects the first move to be refused:
 
@@ -96,7 +95,7 @@ When a step goes differently, `verify` says which. Here is a history that expect
 const wrong = History.author(Game, Option.getOrThrow(Game.start))
   .send(Game.transitions.Play, { cell: 0 }, History.Expect.refused('Guard'))
   .done()
-const failed = await Effect.runPromise(History.verify(Game, wrong, History.runner, { budget }))
+const failed = await Effect.runPromise(History.verify(Game, wrong, History.runner))
 console.log(History.passed(failed), failed.run)
 // false {
 //   _tag: 'Differs',
@@ -173,7 +172,7 @@ const suite = await Effect.runPromise(
   Temporal.generate(Game, { scenarios: 20, maxLength: 8, seed: 7 }),
 )
 for (const history of suite.histories) {
-  const run = await Effect.runPromise(History.verify(Game, history, History.runner, { budget }))
+  const run = await Effect.runPromise(History.verify(Game, history, History.runner))
   if (!History.passed(run)) throw new Error(JSON.stringify(run.run))
 }
 ```
@@ -211,7 +210,7 @@ Passing tests prove nothing if they would pass on a broken machine too. `Conform
 import * as Conformance from '@doeixd/metakit/conformance'
 
 const report = await Effect.runPromise(
-  Conformance.checkMachineMutants(Game, { histories: [firstWin, ...suite.histories], budget, maxMutants: 30 }),
+  Conformance.checkMachineMutants(Game, { histories: [firstWin, ...suite.histories], maxMutants: 30 }),
 )
 console.log(report.summary.killed, report.summary.survived)
 // 16 14

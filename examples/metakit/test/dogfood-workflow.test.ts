@@ -49,7 +49,6 @@ describe('W11 Build 4 — Contract-First Order Workflow, Journal & Migration', (
 
     const contractVerification = await Effect.runPromise(
       History.verifyContract(AddItemContract, AddItem, AddItemHistory, {
-        budget: { steps: 50, evaluations: 500 },
         runner: History.runner,
       }),
     )
@@ -58,16 +57,12 @@ describe('W11 Build 4 — Contract-First Order Workflow, Journal & Migration', (
 
   it('verifies authored happy and refused machine histories', async () => {
     const happy = await Effect.runPromise(
-      History.verify(OrderMachineV1, HappyOrderHistory, History.runner, {
-        budget: { steps: 50, evaluations: 500 },
-      }),
+      History.verify(OrderMachineV1, HappyOrderHistory, History.runner),
     )
     expect(History.passed(happy)).toBe(true)
 
     const refused = await Effect.runPromise(
-      History.verify(OrderMachineV1, RefusedOrderHistory, History.runner, {
-        budget: { steps: 50, evaluations: 500 },
-      }),
+      History.verify(OrderMachineV1, RefusedOrderHistory, History.runner),
     )
     expect(History.passed(refused)).toBe(true)
   })

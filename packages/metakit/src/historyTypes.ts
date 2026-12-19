@@ -311,11 +311,20 @@ export const getVerifiedHash = (value: unknown): Option.Option<Digest<'history'>
     ? Option.fromUndefinedOr(verifiedHashes.get(value))
     : Option.none()
 
-/** Required, finite budget for `verify`. */
+/** Finite budget for `verify`. */
 export interface VerifyBudget {
   readonly steps: number
   readonly evaluations: number
 }
+
+/**
+ * The budget `verify` uses when it is given none: far above any history a
+ * test writes, and finite, so a run that loops ends `Exceeded`.
+ */
+export const DEFAULT_BUDGET: VerifyBudget = Object.freeze({
+  steps: 10_000,
+  evaluations: 1_000_000,
+})
 
 /** Required byte-length and nesting-depth limits for `decode`. */
 export interface DecodeOptions {
@@ -443,7 +452,15 @@ export type VerificationRun =
       readonly arm: string
       readonly hash: Option.Option<Digest<'transition'>>
     }
-  | { readonly _tag: 'Exceeded'; readonly budget: 'steps' | 'evaluations'; readonly entry: number }
+  | {
+      readonly _tag: 'Exceeded'
+      readonly budget: 'steps' | 'evaluations'
+      readonly entry: number
+      /** The limit that ran out. */
+      readonly limit: number
+      /** True when the caller gave no budget and `DEFAULT_BUDGET` was used. */
+      readonly defaulted: boolean
+    }
   | { readonly _tag: 'Failed'; readonly entry: number; readonly reason: RunFailed['reason'] }
 
 /** Result of `History.verify`. */

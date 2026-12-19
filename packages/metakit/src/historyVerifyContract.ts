@@ -16,7 +16,7 @@ import { verify } from './historyVerify.js'
 /**
  * Verify a single-transition `ContractHistory` against an implemented `Transition`.
  * Wraps `transition` in `Machine.make({ state: contract.stateSchema, transitions: { Step: transition } })`
- * and defaults `runner` to `History.runner`.
+ * and defaults `runner` to `History.runner` and `budget` to `DEFAULT_BUDGET`.
  */
 export const verifyContract = <
   State,
@@ -29,7 +29,7 @@ export const verifyContract = <
   contract: TransitionContract<State, Input, Emit, Supplied, any, boolean>,
   transition: T,
   history: ContractHistory<State, Input, Emit, Supplied>,
-  options: { readonly budget: VerifyBudget; readonly runner?: Runner<R> },
+  options: { readonly budget?: VerifyBudget; readonly runner?: Runner<R> } = {},
 ): Effect.Effect<Verification<Machine<State, { readonly Step: T }>>, never, R> => {
   const machine = makeMachine({
     state: contract.stateSchema,
@@ -40,6 +40,6 @@ export const verifyContract = <
     machine,
     history as unknown as AuthoredFor<Machine<State, { readonly Step: T }>>,
     activeRunner,
-    { budget: options.budget },
+    options.budget === undefined ? {} : { budget: options.budget },
   )
 }

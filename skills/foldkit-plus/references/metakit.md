@@ -177,7 +177,7 @@ Test a machine you wrote with data and walks, not a hand-written loop over `Mach
 | Does a claim hold in every reachable state? | `Temporal.explore(machine, { invariants })` |
 | What is the shortest way to a state? | `Temporal.reach(machine, $ => ...)` |
 | What runs did I not think of? | `Temporal.generate`, then `Temporal.shrink` on one that fails |
-| Would my tests notice a wrong rule? | `Conformance.checkMachineMutants(machine, { histories, budget })` |
+| Would my tests notice a wrong rule? | `Conformance.checkMachineMutants(machine, { histories })` |
 | Is it true for every state, not only reachable ones? | `Prove.machine` |
 
 ```ts standalone
@@ -196,14 +196,14 @@ const Inc = Transition.make({
   apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
 })
 const machine = Machine.make({ state: Counter, start: { n: 0 }, transitions: { Inc } })
-const budget = { steps: 100, evaluations: 10_000 }
 
 const history = History.author(machine, { n: 2 })
   .send(machine.transitions.Inc, {}, History.Expect.admitted($ => Eq.is($.next.n, 3)))
   .send(machine.transitions.Inc, {}, History.Expect.refused('Guard'))
   .done()
-const run = await Effect.runPromise(History.verify(machine, history, History.runner, { budget }))
+const run = await Effect.runPromise(History.verify(machine, history, History.runner))
 // History.passed(run) is true; a failure's reason is run.run: { _tag: 'Differs', entry, fields }.
+// With no { budget }, a run is capped at History.DEFAULT_BUDGET and past it answers 'Exceeded'.
 
 const walk = await Effect.runPromise(
   Temporal.explore(machine, { invariants: [$ => Num.lte($.n, 3)] }),
@@ -217,7 +217,7 @@ const goal = await Effect.runPromise(Temporal.reach(machine, $ => Eq.is($.n, 3))
 
 const suite = await Effect.runPromise(Temporal.generate(machine, { scenarios: 5, seed: 1 }))
 const report = await Effect.runPromise(
-  Conformance.checkMachineMutants(machine, { histories: [history, ...suite.histories], budget }),
+  Conformance.checkMachineMutants(machine, { histories: [history, ...suite.histories] }),
 )
 // report.summary.killed and .survived count mutants your histories caught or missed.
 ```
@@ -348,7 +348,7 @@ void mayHoldValues
 - `@doeixd/metakit/drizzle`: `toCheck`, `toWhere`, `toUpdate`, each over a Drizzle table; the same lowering as `@doeixd/metakit/sql`, and `foreign` takes the same `lowerings(...)` table. A relation's `foreignKey` and `key` are Drizzle columns (`lines.owner`), refused when not of the relation's table.
 - `@doeixd/metakit/policy`: `Policy.make({ row, principal, input?, always?, rules })` builds named authorization rules kept strictly apart from data validity (`row` invariants never see `principal`); `Policy.onNext(({ row, principal, next, input }) => ...)` writes post-state update rules; `Policy.compose(base, extra)` conjoins `always` and merges rules without weakening; `Policy.restrict(policy, keep)` narrows the exposed rule set; `Policy.readable(rel, childPolicy)` scopes a related-row fold to rows the child policy admits, while `Policy.allRows(rel, { disclosure })` opts into unscoped rows with an explicit disclosure tracked by `Tooling.obligations`; `Policy.allow`, `Policy.can`, and `Policy.decide` evaluate rules; `checkConsistent(policy, policy.rules.Owner)` and `checkImplication(policy, policy.rules.Update, policy.rules.Read)` run synchronous Zone checks. Every taker of a rule throws for a rule of another policy.
 - `Transition.contract({ state, input, supplied? })`: body-less, signature-first transition contract with fluent `.requires(...)`, `.emits(...taggedSchemas)` (takes `Schema.TaggedStruct(...)` schemas, or no args to forbid emits), `.ensures(...)`, and `.withHistory(...)`, finalized into an ordinary `Transition` via `.implement({ when?, apply, emits? })`. A body-less contract is a compile-time error to pass to `Transition.step` and surfaces as `Unimplemented` (`MK005`) in `@doeixd/metakit/tooling` until implemented.
-- `@doeixd/metakit/history`: typed, portable histories (`History.author`, `History.authorContract`, `History.Expect.admitted` / `.refused`, `History.recording`, `History.verify`, `History.verifyContract`, `History.passed`, `History.runner`, `History.decode`, `History.schema`).
+- `@doeixd/metakit/history`: typed, portable histories (`History.author`, `History.authorContract`, `History.Expect.admitted` / `.refused`, `History.recording`, `History.verify` and `History.verifyContract` (an optional `{ budget }`, default `History.DEFAULT_BUDGET`: 10,000 steps, 1,000,000 evaluations; a run past it is `Exceeded` with `defaulted: true`), `History.passed`, `History.runner`, `History.decode`, `History.schema`).
 - `@doeixd/metakit/migration`: declarative `From -> To` and `Machine -> Machine` migrations (`Migration.make`, `carry`, `reversible`, `chain`, `compose`, `machine`, `keep`, `retire`, `upcast`, `run`, `can`, `runReversible`, `rollback`).
 - `@doeixd/metakit/journal` and `@doeixd/metakit/journal/visible`: append-only history journals (`Journal.stream`, `authority`, `open`, `append`, `checkpoint`, `compact`, `replay`, `verify`, `passed`, `migrate`, `memoryStore`, `redactedPlanOf`) and optimistic client visible models (`Visible.make`, `enqueue`, `rebase`, `drop`).
 - `@doeixd/metakit/store`: a store declares `StoreCapabilities` (`{ name, isolation: 'eventual' | 'read-committed' | 'serializable', isolates?: 'transaction' | 'statement', parentRowLock }`); `isolates` is how far the isolation reaches, `'statement'` (one statement or batch, as on D1) when unsaid. A `Requirement` may say where its rule is judged (`judged: 'in-statement' | 'read-first' | 'constraint'`, `'read-first'` when unsaid; `'constraint'`: a constraint the database enforces, such as a foreign key, holds it). `gives(store, capability, judged?)` answers for `'row-atomic'` (any store but an eventual one when judged in the statement that writes or by a constraint; read first, only a serializable store isolating a transaction) and `'parent-serialized'` (by a constraint, any store but an eventual one; otherwise serializable, or read-committed with a parent row lock, and either `isolates: 'transaction'` or the rule judged in the statement that writes). `mount(store, requirements)` throws `StoreRefused`, naming each rule, what it needs, where it is judged and the store; `refused` returns the same list. It imports no expression code.

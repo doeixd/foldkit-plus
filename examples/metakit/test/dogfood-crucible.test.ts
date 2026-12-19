@@ -310,7 +310,6 @@ describe('W11 Build 12 — Soundness & Cross-Feature Interaction Crucible', () =
   it('verifies contract-first histories and scrubs Schema.Redacted from Transition.explain', async () => {
     const contractVer = await Effect.runPromise(
       History.verifyContract(DepositContract, Deposit, DepositContractHistory, {
-        budget: { steps: 50, evaluations: 500 },
         runner: History.runner,
       }),
     )
@@ -334,7 +333,6 @@ describe('W11 Build 12 — Soundness & Cross-Feature Interaction Crucible', () =
       .done()
     const holdContractVer = await Effect.runPromise(
       History.verifyContract(HoldContract, Hold, holdHistory, {
-        budget: { steps: 50, evaluations: 500 },
         runner: History.runner,
       }),
     )
@@ -343,17 +341,13 @@ describe('W11 Build 12 — Soundness & Cross-Feature Interaction Crucible', () =
     // HappyLedgerHistory and AdversarialLedgerHistory contain Deposit (redacted read) -> Partial with redacted skips,
     // never fabricating or leaking secrets.
     const happyVer = await Effect.runPromise(
-      History.verify(EscrowLedgerMachineV1, HappyLedgerHistory, History.runner, {
-        budget: { steps: 50, evaluations: 500 },
-      }),
+      History.verify(EscrowLedgerMachineV1, HappyLedgerHistory, History.runner),
     )
     expect(happyVer.run._tag).toBe('Partial')
     expect(JSON.stringify(happyVer)).not.toContain('SECRET_HISTORY_MEMO')
 
     const advVer = await Effect.runPromise(
-      History.verify(EscrowLedgerMachineV1, AdversarialLedgerHistory, History.runner, {
-        budget: { steps: 50, evaluations: 500 },
-      }),
+      History.verify(EscrowLedgerMachineV1, AdversarialLedgerHistory, History.runner),
     )
     expect(advVer.run._tag).toBe('Partial')
     expect(JSON.stringify(advVer)).not.toContain('SECRET_FORGED')

@@ -10,6 +10,7 @@
  */
 export {
   AdoptError,
+  DEFAULT_BUDGET,
   Foreign,
   FORMAT,
   HISTORY_DOMAIN,
