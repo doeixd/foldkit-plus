@@ -2,6 +2,7 @@
 import { Effect, Match, Option, Result, Schema, type SchemaAST } from 'effect'
 import {
   caseNarrowings,
+  checkForms,
   checkRead,
   chooseRead,
   codecVersionError,
@@ -17,7 +18,7 @@ import {
   tableHashes,
   tableProblem,
 } from './artifactEntry.js'
-import { resolveAstSegments } from './artifactKinds.js'
+import { resolveAstSegments, resolveRawSegments } from './artifactKinds.js'
 import {
   ArtifactDecodeError,
   ArtifactClaimError,
@@ -193,8 +194,20 @@ const checkReads = (
       done.add(key)
       const entry = nodes[index]!
       if (entry._tag === 'Path') {
-        return Effect.asVoid(
-          chooseRead(entry.read, readAt(narrowed, entry.segments), formatPath(entry.segments)),
+        const at = formatPath(entry.segments)
+        return Effect.andThen(
+          chooseRead(entry.read, readAt(narrowed, entry.segments), at),
+          // How it reads each position, as the receiver's Schema there reads it.
+          checkForms(
+            entry.forms,
+            entry.segments.length + 1,
+            position => {
+              if (entry.read === null) return []
+              const prefix = entry.segments.slice(0, position)
+              return [narrowedRead(narrowed, undefined, prefix), resolveRawSegments(root, prefix)]
+            },
+            at,
+          ),
         )
       }
       if (entry._tag !== 'Match') {

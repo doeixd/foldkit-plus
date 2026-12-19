@@ -280,9 +280,27 @@ describe('High 2.2: Path.read = null cannot bypass carried interface checks', ()
       ),
     ).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'row.x' })
 
-    // Explicit opt-in permits untyped Path.of artifacts when intended.
+    // Explicit opt-in permits untyped Path.of artifacts when intended: such a path reads every
+    // position as storage, so one still carrying a Schema's forms is refused (#875).
+    expect(
+      await failureOf(
+        Artifact.decodeExpr(forged, {
+          env: { row: Schema.Struct({ x: PositiveInt }) },
+          result: Schema.Int,
+          allowUntypedReads: true,
+        }),
+      ),
+    ).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'row.x' })
+    const untyped = {
+      ...wire,
+      nodes: wire.nodes.map(n => {
+        if (n._tag !== 'Path') return n
+        const { forms: _, ...rest } = n
+        return { ...rest, read: null }
+      }),
+    }
     const allowed = await Effect.runPromise(
-      Artifact.decodeExpr(forged, {
+      Artifact.decodeExpr(untyped, {
         env: { row: Schema.Struct({ x: PositiveInt }) },
         result: Schema.Int,
         allowUntypedReads: true,

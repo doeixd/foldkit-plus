@@ -3,10 +3,11 @@
  * Schema interface, a transition's input and supplied interfaces, a foreign
  * call's meaning) are checked against the receiver's Schemas and registry.
  */
-import { Effect, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Num, Transition } from '../src/index.js'
+import { Bool, Eq, Expr, Num, Transition } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
+import { tableHashes } from '../src/artifactEntry.js'
 import * as Language from '../src/language.js'
 import * as Operation from '../src/operation.js'
 
@@ -69,6 +70,75 @@ describe('a decoded artifact is refused where a carried fact is not the receiver
       fact: 'calls',
       at: 'app.bump@1',
     })
+  })
+})
+
+// `note` declares an Option ('option'), `extra` admits one it does not declare ('value'),
+// `count` admits none ('exact'): how a read takes each (#875).
+const Held = Schema.Struct({
+  note: Schema.Option(Schema.Int),
+  extra: Schema.Unknown,
+  count: Schema.Int,
+})
+const heldEnv = { row: Held }
+const reads = Expr.in(heldEnv, ({ row }) =>
+  Bool.and(Eq.is(row.extra, row.count), Eq.is(row.note, row.count)),
+)
+
+/** `entries` with the last form of the path entry at `segments` replaced by `form`. */
+const withEndForm = <E extends { readonly _tag: string }>(
+  entries: ReadonlyArray<E>,
+  segments: ReadonlyArray<string>,
+  form: string,
+): ReadonlyArray<E> =>
+  entries.map(entry =>
+    'segments' in entry &&
+    'forms' in entry &&
+    Array.isArray(entry.forms) &&
+    JSON.stringify(entry.segments) === JSON.stringify(segments)
+      ? { ...entry, forms: [...entry.forms.slice(0, -1), form] }
+      : entry,
+  )
+
+describe("a path's forms are checked against the receiver's Schema (#875)", () => {
+  it('decodes an honest artifact to the hash it was sent with', async () => {
+    const wire = await Effect.runPromise(Artifact.encodeExpr(reads))
+    const decoded = await Effect.runPromise(
+      Artifact.decodeExpr(wire, { env: heldEnv, result: Schema.Boolean }),
+    )
+    expect(await Effect.runPromise(Artifact.fingerprint(decoded))).toBe(
+      await Effect.runPromise(Artifact.fingerprint(reads)),
+    )
+  })
+
+  it.each([
+    ['row', 'extra', 'storage'],
+    ['row', 'extra', 'exact'],
+    ['row', 'note', 'storage'],
+    ['row', 'note', 'exact'],
+    ['row', 'note', 'value'],
+  ])('refuses %s.%s claimed read as %s', async (slice, field, form) => {
+    const wire = await Effect.runPromise(Artifact.encodeExpr(reads))
+    const tampered = { ...wire, nodes: withEndForm(wire.nodes, [slice, field], form) }
+    expect(tampered).not.toEqual(wire)
+    expect(
+      await failure(Artifact.decodeExpr(tampered, { env: heldEnv, result: Schema.Boolean })),
+    ).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: `${slice}.${field}` })
+  })
+
+  it('refuses a typed path whose forms were stripped where its Schema declares an Option', async () => {
+    const wire = await Effect.runPromise(Artifact.encodeExpr(reads))
+    const stripped = {
+      ...wire,
+      nodes: wire.nodes.map(entry => {
+        if (entry._tag !== 'Path' || entry.segments.join('.') !== 'row.note') return entry
+        const { forms: _, ...rest } = entry
+        return rest
+      }),
+    }
+    expect(
+      await failure(Artifact.decodeExpr(stripped, { env: heldEnv, result: Schema.Boolean })),
+    ).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'row.note' })
   })
 })
 
@@ -164,6 +234,30 @@ describe('a decoded bundle is refused where a carried interface is not the recei
       fact: 'read',
       at: 'input.by',
     })
+  })
+
+  it("refuses a match's tag path claimed read as storage where a payload-less variant makes its subject 'value' (#875)", async () => {
+    const Step = Schema.Union([
+      Schema.TaggedStruct('Reset', {}),
+      Schema.TaggedStruct('Set', { count: Schema.Int }),
+    ])
+    const stepEnv = { msg: Step }
+    const step = Expr.in(stepEnv, ({ msg }) =>
+      Expr.matchTagsExhaustive(msg, { Reset: () => 0, Set: ({ count }) => count }),
+    )
+    const bundleOptions = { env: stepEnv, profile: Language.safeIntK3 }
+    const bundle = await Effect.runPromise(Artifact.encodeExprBundle(step, bundleOptions))
+    await Effect.runPromise(Artifact.decodeBundle(bundle, bundleOptions))
+    const nodes = bundle.nodes.map(entry =>
+      entry._tag === 'Path' && entry.segments.join('.') === 'msg._tag'
+        ? { ...entry, forms: ['storage', 'storage', 'exact'] as const }
+        : entry,
+    )
+    expect(nodes).not.toEqual(bundle.nodes)
+    const fingerprint = Result.getOrThrow(tableHashes(nodes))[bundle.node]!
+    expect(
+      await failure(Artifact.decodeBundle({ ...bundle, nodes, fingerprint }, bundleOptions)),
+    ).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'msg._tag' })
   })
 
   it('refuses an altered input interface', async () => {

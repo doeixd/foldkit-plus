@@ -6,6 +6,7 @@ import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import * as Node from './node.js'
 import { toNode, wrapOver, type EnvOfEach, type ExprInput, type ValueOfInput } from './ops/core.js'
+import { formOf } from './pathSchema.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, Path as PathType, PathAccessor } from './path.js'
@@ -232,11 +233,22 @@ const buildTagMatch = <Env>(
       ? undefined
       : (on.node.root ??
         (Option.isSome(on.ast) ? { at: on.segments, ast: on.ast.value } : undefined))
+  // The tag is read through the subject as the subject reads it: a subject's undeclared
+  // Option is refused here too, and a decoder checking the forms against its Schema finds them.
+  const onForms = on.node.forms
   const tagNode = Node.Path({
     segments: [...on.segments, discriminant],
     ast: tagAst,
     ...(on.node.bound === undefined ? {} : { bound: on.node.bound }),
     ...(root === undefined ? {} : { root }),
+    ...(onForms === undefined
+      ? {}
+      : {
+          forms: [
+            ...onForms,
+            Option.match(tagAst, { onNone: (): Node.HeldRead => 'storage', onSome: formOf }),
+          ],
+        }),
   })
   const arms = entries.map(
     ([tag, handler]) =>

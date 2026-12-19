@@ -559,7 +559,7 @@
     {
       "name": "counter/UpdateCounter",
       "env": "updateCounter",
-      "fingerprint": "sha256:7e5a4057d2a042f68a09f63e75a53d277e8acf7e3a7a3ebb301219788ba79201",
+      "fingerprint": "sha256:9a249c80ce058d150de0faa2d9195e8e5c42ab288c0463bad9dee520c99a8695",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 2,
@@ -664,7 +664,8 @@
                   "literal": "Add"
                 }
               ]
-            }
+            },
+            "forms": ["storage", "exact", "value", "exact"]
           },
           {
             "_tag": "Path",
@@ -1013,7 +1014,7 @@
             ]
           }
         ],
-        "fingerprint": "sha256:7e5a4057d2a042f68a09f63e75a53d277e8acf7e3a7a3ebb301219788ba79201"
+        "fingerprint": "sha256:9a249c80ce058d150de0faa2d9195e8e5c42ab288c0463bad9dee520c99a8695"
       },
       "vectors": [
         {

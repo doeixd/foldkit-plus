@@ -17,7 +17,9 @@ import {
   type PortableLiteral,
 } from './artifactSchema.js'
 import { canonical, type Hashable } from './hash.js'
+import { formAt, type HeldRead } from './heldRead.js'
 import * as Node from './node.js'
+import { formOf } from './pathSchema.js'
 import { interfaceOfRead } from './schemaInterface.js'
 import { discriminantOf } from './unionDiscriminant.js'
 
@@ -247,6 +249,42 @@ export const chooseRead = (
       `the artifact carries the interface ${bounded(claimed)}; the receiver's Schema there gives ${first ?? 'none'}`,
     )
   })
+
+/**
+ * Refuses a path whose carried `forms` (`Node.PathNode.forms`, absent: all
+ * storage) read some position otherwise than the receiver's Schema there
+ * does. `schemasAt(i)` gives the Schemas the receiver may read at position
+ * `i` (the environment or element first); a form is the receiver's where it
+ * is that of one of them (`formOf`), or any form where that Schema admits no
+ * Option ('exact'), since every form reads such a value alike. Where the
+ * receiver has no Schema the form is storage.
+ */
+export const checkForms = (
+  carried: ReadonlyArray<HeldRead> | undefined,
+  positions: number,
+  schemasAt: (position: number) => ReadonlyArray<Option.Option<SchemaAST.AST>>,
+  at: string,
+): Effect.Effect<void, ArtifactClaimError> => {
+  for (let position = 0; position < positions; position++) {
+    const claimed = formAt(carried, position)
+    const own = schemasAt(position)
+      .filter(Option.isSome)
+      .map(ast => formOf(ast.value))
+    const agrees =
+      own.length === 0
+        ? claimed === 'storage'
+        : own.some(form => form === claimed || form === 'exact')
+    if (!agrees) {
+      return Effect.fail(
+        refusedRead(
+          at,
+          `path "${at}" carries the form ${claimed} at position ${position}, ${own.length === 0 ? 'where a read with no Schema reads storage' : `where the receiver's Schema reads ${own.join(' or ')}`}`,
+        ),
+      )
+    }
+  }
+  return Effect.void
+}
 
 /** Refuses unless `carried` is the interface of `ast`, the one Schema the receiver reads at `at`. */
 export const checkRead = (

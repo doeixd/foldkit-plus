@@ -70,6 +70,77 @@ export default [
     tests,
   },
   {
+    name: "a decoded path's forms are taken without checking them (#875)",
+    edits: [
+      {
+        file: '../src/artifactDecode.ts',
+        find: '            yield* checkForms(\n',
+        replace: '            void checkForms(\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a bundle's path forms are taken without checking them (#875)",
+    edits: [
+      {
+        file: bundleDecode,
+        find: '          checkForms(\n',
+        replace: '          Effect.void ?? checkForms(\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a form is the receiver's wherever the receiver's Schema reads it otherwise",
+    edits: [
+      {
+        file: claims,
+        find: "own.some(form => form === claimed || form === 'exact')",
+        replace: 'own.length > 0',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'storage is refused where the Schema admits no Option, though both read it alike',
+    edits: [
+      {
+        file: claims,
+        find: "own.some(form => form === claimed || form === 'exact')",
+        replace: 'own.some(form => form === claimed)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a path written with no Schema is checked against the receiver’s',
+    edits: [
+      {
+        file: '../src/artifactDecode.ts',
+        find: '                if (read === null) return []\n',
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/security-artifact-decode.test.ts'],
+  },
+  {
+    name: "a match's tag path reads its subject as storage",
+    edits: [
+      {
+        file: '../src/exprMatch.ts',
+        find: '    ...(onForms === undefined\n',
+        replace: '    ...(true\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a read the receiver has no Schema for may claim any form',
+    edits: [{ file: claims, find: "? claimed === 'storage'", replace: '? true' }],
+    tests: [...tests, 'packages/metakit/test/security-artifact-decode.test.ts'],
+  },
+  {
     name: "a bundle's path reads are not checked",
     edits: [
       {

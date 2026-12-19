@@ -3,6 +3,7 @@ import { Effect, Match, Option, Schema, SchemaAST } from 'effect'
 import {
   caseNarrowings,
   checkCalls,
+  checkForms,
   chooseRead,
   codecVersionError,
   narrowedRead,
@@ -301,6 +302,22 @@ const decodeAgainstRoot = <Env, A>(
           Effect.gen(function* () {
             const { binder, wide, raw } = yield* resolvePath(segments, distance, scope.bound)
             const formed = yield* formsOf(segments, carried)
+            // How the path reads each position is checked against the receiver's Schema there, so a
+            // claimed storage cannot open an Option the Schema does not declare; a path written with
+            // no Schema reads every position as storage.
+            yield* checkForms(
+              formed,
+              segments.length + 1,
+              position => {
+                if (read === null) return []
+                const prefix = segments.slice(0, position)
+                return [
+                  narrowedRead(scope.narrowed, binder, prefix),
+                  declaredAt(prefix, distance, scope.bound),
+                ]
+              },
+              formatPath(segments),
+            ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, undefined)))
             const parts = {
               ...(binder === undefined ? {} : { bound: binder }),
               ...(formed === undefined ? {} : { forms: formed }),
@@ -423,6 +440,21 @@ const decodeAgainstRoot = <Env, A>(
             'Path.forms',
             `path "${formatPath(segments)}" carries ${carried.length} forms for ${segments.length + 1} positions`,
           )
+
+    /** The Schema, as declared, that `segments` reads from the root or from the fold `distance` out; none where unknown. */
+    const declaredAt = (
+      segments: ReadonlyArray<string>,
+      distance: number | undefined,
+      bound: ReadonlyArray<Fold>,
+    ): Option.Option<SchemaAST.AST> => {
+      if (distance !== undefined) {
+        const fold = bound[bound.length - 1 - distance]
+        return fold === undefined
+          ? Option.none()
+          : Option.flatMap(fold.element, element => resolveRawSegments(element, segments))
+      }
+      return segments.length === 0 ? Option.some(rootAst) : resolveRootSegment(segments)
+    }
 
     /**
      * The fold `segments` reads from (none: the root) and its Schema there, before any case
