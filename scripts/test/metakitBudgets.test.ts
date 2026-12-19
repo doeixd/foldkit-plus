@@ -1172,6 +1172,8 @@ const stepping = ['loweredRules', 'platform', 'storedPath']
 // (`domain/id`, `domain/ordinal`, `domain/text`, `domain/wellFormed`, `domain/annotation`).
 const wholeChecking = [
   ...stepping,
+  // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
+  'copyWalk',
   'domain/annotation',
   'domain/id',
   'domain/ordinal',
@@ -1207,6 +1209,8 @@ const wholeChecking = [
 // Row 241: the platform functions a copy calls are captured at load (`platform`), so a global replaced later builds no copy.
 // 2026-12-14, #769 (`caa7ea0c3`): whole-check and incremental-check walks split out of `loweredWritten` into `loweredWrittenCheck`.
 const loweredChecking = [
+  // 2026-12-18, 545566abb: the one copy walk `stateCopy` builds on.
+  'copyWalk',
   'loweredCopy',
   // 2026-12-18: how the lowered readers know an Effect Option, once (it had three copies).
   'loweredOption',
@@ -1266,11 +1270,11 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
       'path',
       'pathStore',
       'plain',
+      // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
+      'copyWalk',
       // 2026-12-18: 137228bd3 (`readOnce`, `loweredOption`) and the `stateCopy` split.
       'platform',
       'readOnce',
-      'stateCopy',
-      'stateCopyBuiltins',
       'stateCopyMarks',
       'stateCopyStop',
     ],
@@ -1547,10 +1551,10 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'ops/format',
       'pathStore',
       'plain',
+      // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
+      'copyWalk',
       // 2026-12-18: 137228bd3 (`readOnce`, `loweredOption`) and the `stateCopy` split.
       'readOnce',
-      'stateCopy',
-      'stateCopyBuiltins',
       'stateCopyMarks',
       'stateCopyStop',
       'transitionRun',
@@ -1607,10 +1611,10 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'path',
       'pathStore',
       'plain',
+      // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
+      'copyWalk',
       // 2026-12-18: 137228bd3 (`readOnce`, `loweredOption`) and the `stateCopy` split.
       'readOnce',
-      'stateCopy',
-      'stateCopyBuiltins',
       'stateCopyMarks',
       'stateCopyStop',
       'transitionRecorded',
@@ -1664,10 +1668,10 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'path',
       'pathStore',
       'plain',
+      // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
+      'copyWalk',
       // 2026-12-18: 137228bd3 (`readOnce`, `loweredOption`) and the `stateCopy` split.
       'readOnce',
-      'stateCopy',
-      'stateCopyBuiltins',
       'stateCopyMarks',
       'stateCopyStop',
       'transitionRecorded',
@@ -2092,11 +2096,11 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'pathSchemaLists',
       'pathStore',
       'plain',
+      // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
+      'copyWalk',
       // 2026-12-18: 137228bd3 (`readOnce`, `loweredOption`) and the `stateCopy` split.
       'platform',
       'readOnce',
-      'stateCopy',
-      'stateCopyBuiltins',
       'stateCopyMarks',
       'stateCopyStop',
       'schemaAdmits',
@@ -2309,7 +2313,7 @@ test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))
     expect(
       kept.modules.filter(
         module =>
-          !/^(lowered\w*|keyedIndex|keyedTable|keyedTree|stateCopy|stateCopyBuiltins|stateCopyMarks|stateCopyStop|platform)$/.test(
+          !/^(lowered\w*|copyWalk|keyedIndex|keyedTable|keyedTree|stateCopy|stateCopyBuiltins|stateCopyMarks|stateCopyStop|platform)$/.test(
             module,
           ),
       ),
