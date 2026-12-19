@@ -53,14 +53,13 @@ export {
   type ObligationsReport,
   type VerifyReport,
 } from './toolingObligations.js'
+export { REDACTED_MARKER } from './redactedMarker.js'
+export { safeJsonStringify, sanitizeForJson } from './valueJson.js'
 export {
-  REDACTED_MARKER,
   formatContext,
   formatDiff,
   formatObligations,
   formatVerify,
-  safeJsonStringify,
-  sanitizeForJson,
   type FormatOptions,
   type FormattableDiff,
   type FormattableDiffReport,

@@ -96,15 +96,41 @@ const wrong = History.author(Game, Option.getOrThrow(Game.start))
   .send(Game.transitions.Play, { cell: 0 }, History.Expect.refused('Guard'))
   .done()
 const failed = await Effect.runPromise(History.verify(Game, wrong, History.runner))
-console.log(History.passed(failed), failed.run)
-// false {
-//   _tag: 'Differs',
-//   entry: 0,
-//   fields: [ { _tag: 'OutcomeKind', expected: 'Refused', actual: 'Admitted' } ]
-// }
+console.log(History.passed(failed))
+// false
+console.log(History.pretty(failed))
+// History.verify: the history did not pass.
+//   Step 1 differs.
+//
+//   expected   refused
+//   actual     admitted
 ```
 
-`entry: 0` is the first step, and `fields` says what differed. `History.passed` is only a yes or no, so a test that asserts on it alone fails without this detail: assert on `failed.run`, or print it, to see which step broke.
+`History.passed` is only a yes or no; `History.pretty` prints which step differed and how (`failed.run` holds the same as data: `{ _tag: 'Differs', entry: 0, fields: [...] }`).
+
+In a Vitest test, let the assertion print it. Install MetaKit's matchers once, in a setup file or at the top of the test file:
+
+```ts
+import { expect } from 'vitest'
+import { matchers } from '@doeixd/metakit/vitest'
+
+expect.extend(matchers)
+```
+
+Then a history is held with `toPass`, which takes the `verify` Effect itself (await it), and a failure prints the text above instead of "expected false to be true":
+
+<!-- docs-check
+import { expect } from 'vitest'
+import { matchers } from '@doeixd/metakit/vitest'
+expect.extend(matchers)
+-->
+
+```ts
+await expect(History.verify(Game, firstWin, History.runner)).toPass()
+await expect(History.verify(Game, wrong, History.runner)).toDiffer()
+```
+
+`toDiffer` is how you assert a history fails. The matchers cannot be negated (`.not.toPass()` throws): a run that was not judged, such as one past its budget, is neither a pass nor a difference, and `.not` would pass on it. If the `Effect` itself fails, the matcher throws with the failure.
 
 To pin the exact writes of a step instead of testing the new state, use `History.Expect.exact`; to refuse for a reason other than `'Guard'`, name that reason (`'Input'` when the input fails its Schema, `'Invalid'` when the step would leave a state that breaks a rule of the state). `History.Expect.admitted()` with no predicate checks only that the step was accepted: add a predicate on `$.next` for whatever the step must change.
 
@@ -135,15 +161,23 @@ When a claim is false, the answer is a `Defect` with the shortest run that break
 const neverWon = await Effect.runPromise(
   Temporal.explore(Game, { invariants: [$ => Bool.not(Eq.is($.phase, phase.Won.name))] }),
 )
-if (neverWon._tag === 'Defect') {
-  console.log(neverWon.witness.entries.map(entry => entry.command))
-}
-// [
-//   { _tag: 'Sent', arm: 'Play', input: { cell: 0 }, supplied: {} },
-//   { _tag: 'Sent', arm: 'Play', input: { cell: 1 }, supplied: {} },
-//   { _tag: 'Sent', arm: 'Play', input: { cell: 2 }, supplied: {} }
-// ]
+console.log(Temporal.pretty(neverWon, Game))
+// Temporal.explore found a defect: a run of 3 steps from the machine's start breaks the invariant !(phase == "Won").
+//
+//   start      {"board":["empty","empty","empty","empty"],"turn":"X","winner":"none","phase":"Playing"}
+//   step 1     Play {"cell":0}   admitted   board := ["X","empty","empty","empty"]; turn := "O"
+//   step 2     Play {"cell":1}   admitted   board := ["X","O","empty","empty"]; turn := "X"
+//   step 3     Play {"cell":2}   admitted   phase := "Won"; board := ["X","O","X","empty"]; winner := "X"; turn := "O"
+//              the invariant !(phase == "Won") is broken after step 3
+//
+//   The walk is breadth first, so no shorter run among the inputs it tried breaks it.
+//   It visited 17 states and evaluated 23 steps to depth 2 (seed 1).
+//   The walk stopped at this defect.
+//   Inputs: every input of Play was enumerated (4).
+//   Phase edges: 2 of 3 declared taken; not taken: Playing → Drawn (Play).
 ```
+
+`Temporal.pretty` prints the answer: the run that breaks the claim (`neverWon.witness`), and a summary of the walk. Given the machine, it prints values through the machine's Schemas, so a `Schema.Redacted` field prints as `{"_id":"metakit/Redacted"}`; without it, every value prints as `(withheld: pass the machine to print values)`. In a test, `expect(neverWon).toFindDefect(Game)` passes on a `Defect` and fails with this text on anything else, and `expect(toWin).toReach(Game)` does the same for `Temporal.reach`. There is no matcher for "found no defect" yet: an `Unknown` walk may have been cut short, so read `stats.exhausted` and `stats.exhaustiveInputs` as above.
 
 The witness is itself a history: pass it to `History.verify` to replay it, or keep it as a regression test.
 
@@ -165,7 +199,7 @@ console.log(toWin._tag, toWin._tag === 'Reached' && toWin.depth)
 
 ## Find runs you did not think of
 
-`Temporal.generate` builds a suite of histories for you: one that plays each move between phases the walk finds (for example `Playing` to `Won`), plus seeded random runs that mix accepted and refused steps. The same `seed` gives the same suite.
+`Temporal.generate` builds a suite of histories for you: one that plays each move between phases the walk finds (for example `Playing` to `Won`), plus seeded random runs that mix accepted and refused steps. The same `seed` gives the same suite. `generate` takes no `invariants` (a suite has nowhere to report a broken one, and passing one throws); put the rule in `Temporal.explore`, or check each history you generate.
 
 ```ts
 const suite = await Effect.runPromise(
@@ -221,7 +255,7 @@ console.log(report.format())
 
 ## Prove a rule instead of testing it
 
-A walk visits states and answers for those. When the machine is too large to walk, or you want the answer for every state the Schema allows, ask the prover. `Prove.machine` shows that no transition can leave a state that breaks a rule of the state, or returns the input that does. It is a different tool and a different guide: [Verify a state machine in CI](./proving-transitions.md).
+A walk visits states and answers for those. When the machine is too large to walk, or you want the answer for every state the Schema allows, ask the prover. `Prove.machine` shows that no transition can leave a state that breaks a rule of the state, or returns the input that does. It is a different tool and a different guide: [Verify a state machine in CI](./proving-transitions.md). In a test, `expect(report).toBeProved(Game)` passes only when every arm is proved, none vacuously (true only because no step can commit), and the start was checked; `toBeRefuted` passes when some arm is refuted. A failure prints `Prove.pretty(report, Game)`, whose counterexample values pass through the machine's Schemas.
 
 ## Next
 

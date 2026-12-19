@@ -113,6 +113,10 @@ const entryClasses = {
   ],
   '@doeixd/metakit/node': [formation, 'the node kinds and their keys'],
   '@doeixd/metakit/vite': [boundary, 'the build step that writes definitions for a page'],
+  '@doeixd/metakit/vitest': [
+    boundary,
+    'test-only Vitest matchers that print a result and assert its own verdict',
+  ],
   '@doeixd/metakit/compile': [boundary, 'a reader: a definition lowered to plain code'],
   '@doeixd/metakit/compile/stored': [
     boundary,

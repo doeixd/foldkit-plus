@@ -154,3 +154,5 @@ export {
 } from './historyBuild.js'
 
 export { passed, projectBundleOutcome } from './historyWitness.js'
+
+export { pretty } from './historyPretty.js'

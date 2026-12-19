@@ -443,7 +443,7 @@ describe('checkMachineMutants', () => {
     const formatted = report.format()
     expect(formatted).not.toContain('SUPER_SECRET_TOKEN_123')
     expect(formatted).not.toContain('NESTED_SECRET_456')
-    expect(formatted).toContain('<redacted>')
+    expect(formatted).toContain('{"_id":"metakit/Redacted"}')
   })
 })
 

@@ -75,6 +75,7 @@
       "@doeixd/metakit/transition": ["../metakit/src/transition.ts"],
       "@doeixd/metakit/verdict": ["../metakit/src/verdict.ts"],
       "@doeixd/metakit/vite": ["../metakit/src/vite.ts"],
+      "@doeixd/metakit/vitest": ["../metakit/src/vitest.ts"],
       "foldkit-agent": ["./src/index.ts"],
       "foldkit-agent/metakit": ["./src/metakit.ts"],
       "foldkit-metadata": ["../metadata/src/index.ts"],

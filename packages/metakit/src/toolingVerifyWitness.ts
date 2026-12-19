@@ -1,125 +1,17 @@
 /**
- * Witness redaction scrubbing (`redactedJson(schema)` + AST redacted-path
- * masking + rebuilt `reproducer`), `Verdict` -> `ClaimStatus` conversion, and
- * `Temporal.discharge` over verified histories for `@doeixd/metakit/tooling/verify`.
+ * `Verdict` -> `ClaimStatus` conversion (witnesses scrubbed through
+ * `valueScrub.ts`) and `Temporal.discharge` over verified histories for
+ * `@doeixd/metakit/tooling/verify`.
  */
 import { Duration, Effect, Match, Option, Result, Schema } from 'effect'
 import type * as Artifact from './artifact.js'
 import * as History from './history.js'
-import type * as Prove from './prove.js'
-import { collectRedactedPaths } from './redactedFlow.js'
-import { redactedJson } from './redactedJson.js'
 import * as Temporal from './temporal.js'
 import type { IndexedHistory } from './toolingDefinitions.js'
-import { REDACTED_MARKER, safeJsonStringify, sanitizeForJson } from './toolingFormat.js'
 import { ClaimStatus } from './toolingObligations.js'
 import * as Transition from './transition.js'
+import { scrubFlatWitness } from './valueScrub.js'
 import * as Verdict from './verdict.js'
-
-const isAtOrUnderRedacted = (
-  segments: ReadonlyArray<string>,
-  prefix: ReadonlyArray<string>,
-): boolean =>
-  segments.length >= prefix.length &&
-  prefix.every((seg, i) => seg === '*' || segments[i] === '*' || segments[i] === seg)
-
-const maskRedactedPaths = (
-  value: unknown,
-  segments: ReadonlyArray<string>,
-  redactedPaths: ReadonlyArray<ReadonlyArray<string>>,
-): unknown => {
-  if (redactedPaths.length === 0) return value
-  if (redactedPaths.some(prefix => isAtOrUnderRedacted(segments, prefix))) {
-    return REDACTED_MARKER
-  }
-  if (Array.isArray(value)) {
-    return value.map((item, idx) =>
-      maskRedactedPaths(item, [...segments, String(idx)], redactedPaths),
-    )
-  }
-  if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(value)) {
-      out[k] = maskRedactedPaths(v, [...segments, k], redactedPaths)
-    }
-    return out
-  }
-  return value
-}
-
-/**
- * Scrub a witness value through `redactedJson(schema)` when `schema` is in scope,
- * falling back to `sanitizeForJson` + AST redacted-path masking when the value
- * violates a Schema refinement (e.g. a counterexample's `after` state).
- */
-export const scrubValue = (value: unknown, schema: Option.Option<Schema.Top>): unknown => {
-  if (Option.isSome(schema)) {
-    const encoded = Schema.encodeUnknownOption(redactedJson(schema.value))(value)
-    if (Option.isSome(encoded)) {
-      return sanitizeForJson(encoded.value)
-    }
-    const sanitized = sanitizeForJson(value)
-    const redactedPaths = collectRedactedPaths(schema.value.ast, [])
-    return maskRedactedPaths(sanitized, [], redactedPaths)
-  }
-  return sanitizeForJson(value)
-}
-
-/**
- * Scrub a flat `path -> value` Z3 witness map against the slice Schemas in scope,
- * encoding whole slices through `redactedJson(schema)` and masking any path at
- * or beneath a `Schema.Redacted` leaf.
- */
-export const scrubFlatWitness = (
-  flat: Readonly<Record<string, unknown>>,
-  sliceSchemas: Readonly<Record<string, Schema.Top>>,
-): Readonly<Record<string, unknown>> => {
-  const redactedPaths: Array<ReadonlyArray<string>> = []
-  for (const [slice, schema] of Object.entries(sliceSchemas)) {
-    const prefix = slice === '' ? [] : [slice]
-    redactedPaths.push(...collectRedactedPaths(schema.ast, prefix))
-  }
-  const out: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(flat)) {
-    const segments = key === '' ? [] : key.split('.')
-    if (redactedPaths.some(prefix => isAtOrUnderRedacted(segments, prefix))) {
-      out[key] = REDACTED_MARKER
-      continue
-    }
-    if (segments.length === 1 && Object.hasOwn(sliceSchemas, segments[0]!)) {
-      out[key] = scrubValue(value, Option.some(sliceSchemas[segments[0]!]!))
-      continue
-    }
-    out[key] = maskRedactedPaths(sanitizeForJson(value), segments, redactedPaths)
-  }
-  return out
-}
-
-/**
- * Scrub a `WitnessReport` (`before`, `input`, `after`) through `redactedJson(schema)`
- * and rebuild `reproducer` exclusively from the scrubbed JSON values — never
- * forwarding raw `report.reproducer`.
- */
-export const scrubWitnessReport = (
-  tag: string,
-  report: Prove.WitnessReport,
-  stateSchema: Schema.Top,
-  inputSchema: Option.Option<Schema.Top>,
-): {
-  readonly witness: Readonly<Record<string, unknown>>
-  readonly reproducer: string
-  readonly violated: ReadonlyArray<string>
-} => {
-  const before = scrubValue(report.before, Option.some(stateSchema))
-  const input = scrubValue(report.input, inputSchema)
-  const after = scrubValue(report.after, Option.some(stateSchema))
-  const reproducer = `Transition.run(${tag}, ${safeJsonStringify(before, 0)}, ${safeJsonStringify(input, 0)})`
-  return {
-    witness: { before, input, after },
-    reproducer,
-    violated: report.violated,
-  }
-}
 
 /** Convert a prover `Verdict` into a unified `ClaimStatus`, scrubbing any flat witness. */
 export const proofToClaimStatus = (

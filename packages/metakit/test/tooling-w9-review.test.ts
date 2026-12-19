@@ -22,9 +22,9 @@ import * as Tooling from '../src/tooling.js'
 import { runCli } from '../src/toolingCli.js'
 import { resolveContainedPath } from '../src/toolingCliFs.js'
 import { cliUsageText } from '../src/toolingCliParse.js'
-import { REDACTED_MARKER } from '../src/toolingFormat.js'
+import { REDACTED_MARKER } from '../src/redactedMarker.js'
 import { dataFlowCertainty } from '../src/toolingRelations.js'
-import { scrubFlatWitness } from '../src/toolingVerifyWitness.js'
+import { scrubFlatWitness } from '../src/valueScrub.js'
 import * as Transition from '../src/transition.js'
 
 const run = <A, E>(eff: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(eff)

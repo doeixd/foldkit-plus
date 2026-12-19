@@ -21,7 +21,7 @@ import * as Prove from '../src/prove.js'
 import * as Relation from '../src/relation.js'
 import * as Tooling from '../src/tooling.js'
 import { verify, verifyById } from '../src/toolingVerify.js'
-import { scrubFlatWitness, scrubWitnessReport } from '../src/toolingVerifyWitness.js'
+import { scrubFlatWitness, scrubWitnessReport } from '../src/valueScrub.js'
 import * as Transition from '../src/transition.js'
 
 const NonNeg = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))

@@ -150,6 +150,11 @@
       "types": "./dist/vite.d.ts",
       "import": "./dist/vite.js"
     },
+    "./vitest": {
+      "foldkit-plus:source": "./src/vitest.ts",
+      "types": "./dist/vitest.d.ts",
+      "import": "./dist/vitest.js"
+    },
     "./graph": {
       "foldkit-plus:source": "./src/graph.ts",
       "types": "./dist/graph.d.ts",
@@ -384,6 +389,7 @@
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "^4.1.0",
     "vite": "^8.0.0",
+    "vitest": "^5.1.0",
     "z3-solver": ">=4.15.0"
   },
   "peerDependenciesMeta": {
@@ -391,6 +397,9 @@
       "optional": true
     },
     "vite": {
+      "optional": true
+    },
+    "vitest": {
       "optional": true
     },
     "z3-solver": {
@@ -405,6 +414,7 @@
     "tsdown": "^0.23.8",
     "typescript": "7.0.2",
     "vite": "8.4.1",
+    "vitest": "^5.1.2",
     "z3-solver": "5.5.0"
   }
 }

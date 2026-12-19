@@ -9,10 +9,10 @@ import { DEFAULT_BUDGET, type VerificationRun, type VerifyBudget } from './histo
 type Limit = 'steps' | 'evaluations'
 
 /** The `Exceeded` variant of a run. */
-export type ExceededRun = Extract<VerificationRun, { readonly _tag: 'Exceeded' }>
+type ExceededRun = Extract<VerificationRun, { readonly _tag: 'Exceeded' }>
 
 /** A budget ready to charge. */
-export interface ResolvedBudget {
+interface ResolvedBudget {
   readonly budget: VerifyBudget
   /** The first limit that is not a finite count, which ends the run before its first step. */
   readonly invalid: Option.Option<Limit>

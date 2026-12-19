@@ -74,7 +74,8 @@
       "@doeixd/metakit/tooling/verify": ["../../packages/metakit/src/toolingVerify.ts"],
       "@doeixd/metakit/transition": ["../../packages/metakit/src/transition.ts"],
       "@doeixd/metakit/verdict": ["../../packages/metakit/src/verdict.ts"],
-      "@doeixd/metakit/vite": ["../../packages/metakit/src/vite.ts"]
+      "@doeixd/metakit/vite": ["../../packages/metakit/src/vite.ts"],
+      "@doeixd/metakit/vitest": ["../../packages/metakit/src/vitest.ts"]
     }
   },
   "include": ["src/**/*.ts", "test/**/*.ts"],

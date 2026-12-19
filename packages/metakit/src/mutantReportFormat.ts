@@ -7,10 +7,10 @@ import type * as History from './history.js'
 import { equalWhyWire, whyToWire } from './historyWire.js'
 import { sameAnswer } from './ops/sameAnswer.js'
 import type * as Transition from './transition.js'
+import { safeJsonStringify } from './valueJson.js'
 import * as Verdict from './verdict.js'
 import {
   emptyByKind,
-  formatScrubbed,
   MutantKiller,
   MutantStatus,
   type MutantBaseline,
@@ -30,14 +30,14 @@ const formatStatusLine = <M extends History.AnyMachine>(status: MutantStatus<M>)
         Proof: ({ arm }) =>
           `KILLED (proof${Option.match(arm, { onNone: () => '', onSome: a => ` ${a}` })})`,
         Evaluation: ({ envIndex, env, original, mutated }) =>
-          `KILLED (eval #${envIndex} env=${formatScrubbed(env)} orig=${formatScrubbed(original)} mut=${formatScrubbed(mutated)})`,
+          `KILLED (eval #${envIndex} env=${safeJsonStringify(env, 0)} orig=${safeJsonStringify(original, 0)} mut=${safeJsonStringify(mutated, 0)})`,
       }),
     Equivalent: () => 'EQUIVALENT',
     Invalid: ({ reason }) => `INVALID (${reason})`,
     Survived: ({ distinguishingWitness, equivalenceUnknown }) => {
       const parts: Array<string> = ['SURVIVED']
       if (Option.isSome(distinguishingWitness)) {
-        parts.push(`witness=${formatScrubbed(distinguishingWitness.value)}`)
+        parts.push(`witness=${safeJsonStringify(distinguishingWitness.value, 0)}`)
       }
       if (Option.isSome(equivalenceUnknown)) {
         parts.push(`unknown=${equivalenceUnknown.value}`)

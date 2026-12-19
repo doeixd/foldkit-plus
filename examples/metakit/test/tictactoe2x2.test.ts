@@ -1,16 +1,23 @@
-import { Effect, Option } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, For, Transition } from '@doeixd/metakit'
 import * as History from '@doeixd/metakit/history'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Temporal from '@doeixd/metakit/temporal'
+import { matchers } from '@doeixd/metakit/vitest'
 import {
+  CellIndex,
+  emptyBoard,
+  from,
   gameTree,
   Mark,
   phase,
+  TicTacToe2x2,
   TicTacToe2x2Machine,
   type GameNode,
 } from '../src/tictactoe2x2/index.js'
+
+expect.extend(matchers)
 
 const nodes = (node: GameNode): ReadonlyArray<GameNode> => [node, ...node.children.flatMap(nodes)]
 const tree = gameTree()
@@ -87,7 +94,8 @@ describe('tictactoe 2×2: claims over every reachable state', () => {
     const result = await Effect.runPromise(
       Temporal.reach(TicTacToe2x2Machine, $ => Eq.is($.phase, phase.Won.name)),
     )
-    expect(result).toMatchObject({ _tag: 'Reached', depth: 3 })
+    expect(result).toReach(TicTacToe2x2Machine)
+    expect(result).toMatchObject({ depth: 3 })
   })
 
   it('never reaches a state that breaks a rule of the state', async () => {
@@ -98,9 +106,84 @@ describe('tictactoe 2×2: claims over every reachable state', () => {
   })
 })
 
-describe('tictactoe 2×2: a run written as data', () => {
-  const budget = { steps: 100, evaluations: 10_000 }
+describe('tictactoe 2×2: a wrong win rule is caught', () => {
+  // The same game, its win rule cut to the two rows: the columns and diagonals are forgotten.
+  const ROWS = [
+    [0, 1],
+    [2, 3],
+  ] as const
+  const RowsPlay = from(phase.Playing)
+    .input(Schema.Struct({ cell: CellIndex }))
+    .choose(({ state, input }) => {
+      const emptyCell = Eq.is(Arr.at(state.board, input.cell), Mark.Empty)
+      const after = Arr.with(state.board, input.cell, state.turn)
+      const won = For.any(For.table('rows', ROWS), ({ each: line }) =>
+        For.every(line, ({ each: i }) => Eq.is(Arr.at(after, i), state.turn)),
+      )
+      const full = Arr.every(after, cell => Bool.not(Eq.is(cell, Mark.Empty)))
+      const place = Transition.setAt(state.board, input.cell, state.turn)
+      const flip = Transition.set(
+        state.turn,
+        Expr.when(Eq.is(state.turn, Mark.X), { then: Mark.O, else: Mark.X }),
+      )
+      return [
+        {
+          when: Bool.and(emptyCell, won),
+          to: phase.Won,
+          writes: [place, Transition.set(state.winner, state.turn), flip],
+        },
+        { when: Bool.and(emptyCell, full), to: phase.Drawn, writes: [place, flip] },
+        { when: emptyCell, to: phase.Playing, writes: [place, flip] },
+      ]
+    })
+  const RowsOnly = Machine.make({
+    state: TicTacToe2x2,
+    start: { board: emptyBoard, turn: Mark.X, winner: 'none', phase: phase.Playing.name },
+    transitions: { Play: RowsPlay },
+  })
 
+  it('finds the shortest drawn game and prints it', async () => {
+    const result = await Effect.runPromise(
+      Temporal.explore(RowsOnly, {
+        invariants: [$ => Bool.not(Eq.is($.phase, phase.Drawn.name))],
+      }),
+    )
+    expect(result).toFindDefect(RowsOnly)
+    expect(Temporal.pretty(result, RowsOnly)).toBe(
+      [
+        'Temporal.explore found a defect: a run of 4 steps from the machine\'s start breaks the invariant !(phase == "Drawn").',
+        '',
+        '  start      {"board":["empty","empty","empty","empty"],"turn":"X","winner":"none","phase":"Playing"}',
+        '  step 1     Play {"cell":0}   admitted   board := ["X","empty","empty","empty"]; turn := "O"',
+        '  step 2     Play {"cell":1}   admitted   board := ["X","O","empty","empty"]; turn := "X"',
+        '  step 3     Play {"cell":2}   admitted   board := ["X","O","X","empty"]; turn := "O"',
+        '  step 4     Play {"cell":3}   admitted   phase := "Drawn"; board := ["X","O","X","O"]; turn := "X"',
+        '             the invariant !(phase == "Drawn") is broken after step 4',
+        '',
+        '  The walk is breadth first, so no shorter run among the inputs it tried breaks it.',
+        '  It visited 29 states and evaluated 72 steps to depth 3 (seed 1).',
+        '  The walk stopped at this defect.',
+        '  Inputs: every input of Play was enumerated (4).',
+        '  Phase edges: 3 of 3 declared taken.',
+      ].join('\n'),
+    )
+  })
+
+  it('says the same with no value printed when it is not given the machine', async () => {
+    const result = await Effect.runPromise(
+      Temporal.explore(RowsOnly, {
+        invariants: [$ => Bool.not(Eq.is($.phase, phase.Drawn.name))],
+      }),
+    )
+    const text = Temporal.pretty(result)
+    expect(text).toContain(
+      '  step 1     Play (withheld: pass the machine to print values)   admitted   board := (withheld: pass the machine to print values); turn := (withheld: pass the machine to print values)',
+    )
+    expect(text).not.toContain('"cell"')
+  })
+})
+
+describe('tictactoe 2×2: a run written as data', () => {
   it('refuses a move on an occupied cell and every move on a finished game', async () => {
     const history = History.author(TicTacToe2x2Machine, start)
       .send(
@@ -125,10 +208,6 @@ describe('tictactoe 2×2: a run written as data', () => {
       .send(Play, { cell: 2 }, History.Expect.refused('Guard'))
       .send(Play, { cell: 3 }, History.Expect.refused('Guard'))
       .done()
-    const verification = await Effect.runPromise(
-      History.verify(TicTacToe2x2Machine, history, History.runner, { budget }),
-    )
-    expect(verification.run).toMatchObject({ _tag: 'Agreed' })
-    expect(History.passed(verification)).toBe(true)
+    await expect(History.verify(TicTacToe2x2Machine, history, History.runner)).toPass()
   })
 })

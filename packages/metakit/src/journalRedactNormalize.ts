@@ -11,12 +11,13 @@ import type { Schema } from 'effect'
 import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import { readerOf } from './loweredTable.js'
+import { REDACTED_ID } from './redactedMarker.js'
 import { readHeld } from './nodeText.js'
 import { keyedListOf } from './pathSchemaLists.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 
 /** Wire marker written in place of any `Schema.Redacted` value. */
-export const WIRE_REDACTED_ID = 'metakit/Redacted' as const
+export const WIRE_REDACTED_ID = REDACTED_ID
 
 const defineProp = Reflect.defineProperty
 

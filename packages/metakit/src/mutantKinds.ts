@@ -2,7 +2,7 @@
  * Closed taxonomy, locations, status types, calibration outcomes, and
  * redaction-safe formatting helpers for MetaKit definition mutants.
  */
-import { Data, Option, Redacted } from 'effect'
+import { Data, Option } from 'effect'
 import type * as History from './history.js'
 import type { PassMeta } from './passes/error.js'
 import type * as Law from './passes/laws.js'
@@ -225,7 +225,7 @@ export interface MutantReport<Def, M extends History.AnyMachine = History.AnyMac
   readonly entries: ReadonlyArray<MutantEntry<Def, M>>
   readonly summary: MutantSummary
   readonly byKind: Readonly<Record<MutantKind, MutantKindCounts>>
-  /** Human-readable summary with all `Schema.Redacted` values recursively scrubbed to `'<redacted>'`. */
+  /** Human-readable summary; every runtime `Redacted` value prints as `REDACTED_MARKER`. */
   readonly format: () => string
 }
 
@@ -289,42 +289,6 @@ const formatLocation = (location: MutantLocation): string =>
 /** Deterministic human-readable mutant identifier. */
 export const makeMutantId = (location: MutantLocation, kind: MutantKind, index: number): string =>
   `${formatLocation(location)}:${kind}@${index}`
-
-/**
- * Recursively replace every `Redacted.Redacted` value with `'<redacted>'`
- * across plain objects, arrays, `Map`, `Set`, and `Option` records.
- */
-export const scrubRedacted = (value: unknown, seen = new WeakSet<object>()): unknown => {
-  if (Redacted.isRedacted(value)) return '<redacted>'
-  if (value === null || typeof value !== 'object') return value
-  if (seen.has(value)) return '<circular>'
-  seen.add(value)
-  if (Array.isArray(value)) return value.map(item => scrubRedacted(item, seen))
-  if (value instanceof Map) {
-    return Array.from(value.entries()).map(([k, v]) => [
-      scrubRedacted(k, seen),
-      scrubRedacted(v, seen),
-    ])
-  }
-  if (value instanceof Set) {
-    return Array.from(value.values()).map(item => scrubRedacted(item, seen))
-  }
-  if (value instanceof Date) return value.toISOString()
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(value)) {
-    out[k] = scrubRedacted(v, seen)
-  }
-  return out
-}
-
-/** Safely JSON-stringify a value after scrubbing all `Schema.Redacted` values. */
-export const formatScrubbed = (value: unknown): string => {
-  try {
-    return JSON.stringify(scrubRedacted(value))
-  } catch {
-    return String(scrubRedacted(value))
-  }
-}
 
 /** Initialize an empty per-kind counter record covering all 16 `MutantKind`s. */
 export const emptyByKind = (): Record<

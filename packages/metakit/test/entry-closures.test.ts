@@ -128,6 +128,19 @@ const entries = [
       /^(?:vite|@vitejs\/|foldkit|@effect\/ui|monaco-editor)/,
     ],
   },
+  // The test-only matchers: the printers and the results they read, no solver (they read a
+  // proof, never make one), SQL, Drizzle, store checker or Node. Vitest is types only.
+  {
+    entry: './vitest',
+    excludes: [
+      sql,
+      drizzle,
+      storeCheck,
+      solver,
+      /^node:/,
+      /^(?:vite(?:\/|$)|@vitejs\/|foldkit|@effect\/ui|monaco-editor)/,
+    ],
+  },
   { entry: './sql', excludes: [drizzle, solver, storeCheck] },
   { entry: './sql/stored', excludes: [drizzle, solver, storeCheck] },
   { entry: './prove', excludes: [sql, drizzle, storeCheck] },
@@ -193,8 +206,8 @@ it.each(entries)(
       format: 'esm',
       platform: 'browser',
       conditions: ['foldkit-plus:source'],
-      // `vite` and Node's modules: only the build step (`./vite`) imports them.
-      external: ['effect', 'drizzle-orm', 'z3-solver', 'vite', 'node:*'],
+      // `vite` and Node's modules: only the build step (`./vite`) imports them; `vitest` only `./vitest`.
+      external: ['effect', 'drizzle-orm', 'z3-solver', 'vite', 'vitest', 'node:*'],
       // Check the entry's whole runtime closure, including code a caller could shake out.
       treeShaking: false,
     })
@@ -207,6 +220,7 @@ it.each(entries)(
       ...externals.map(({ path }) => path),
     ])
     expect([...closure].filter(path => excludes.some(pattern => pattern.test(path)))).toEqual([])
+    if (entry !== './vitest') expect([...closure].filter(path => /^vitest/.test(path))).toEqual([])
 
     if (entry === './prove' || entry === './conformance' || entry === './tooling/verify') {
       const z3 = externals.filter(({ path }) => path === 'z3-solver')

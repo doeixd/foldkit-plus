@@ -92,3 +92,4 @@ export {
   type DiagnosisReport,
   type ProofReportInput,
 } from './temporalDiagnose.js'
+export { pretty } from './temporalPretty.js'

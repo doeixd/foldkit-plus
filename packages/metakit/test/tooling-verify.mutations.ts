@@ -1,5 +1,6 @@
 const verifyFile = '../src/toolingVerify.ts'
 const witnessFile = '../src/toolingVerifyWitness.ts'
+const scrubFile = '../src/valueScrub.ts'
 const diffFile = '../src/prove/diffDirection.ts'
 const diffKindsFile = '../src/prove/diffDirectionKinds.ts'
 const tests = ['packages/metakit/test/tooling-verify.test.ts']
@@ -43,9 +44,9 @@ export default [
     name: 'scrubWitnessReport rebuilds reproducer from scrubbed JSON instead of forwarding raw report.reproducer',
     edits: [
       {
-        file: witnessFile,
-        find: '  const reproducer = `Transition.run(${tag}, ${safeJsonStringify(before, 0)}, ${safeJsonStringify(input, 0)})`',
-        replace: '  const reproducer = report.reproducer',
+        file: scrubFile,
+        find: '    reproducer: `Transition.run(${tag}, ${safeJsonStringify(before, 0)}, ${safeJsonStringify(input, 0)})`,',
+        replace: '    reproducer: report.reproducer,',
       },
     ],
     tests,
@@ -54,12 +55,17 @@ export default [
     name: 'scrubFlatWitness masks paths at or beneath Schema.Redacted leaves',
     edits: [
       {
-        file: witnessFile,
-        find: '    if (redactedPaths.some(prefix => isAtOrUnderRedacted(segments, prefix))) {\n      out[key] = REDACTED_MARKER\n      continue\n    }',
-        replace: '    if (false) {\n      out[key] = REDACTED_MARKER\n      continue\n    }',
+        file: scrubFile,
+        find: '    out[key] = maskRedactedPaths(sanitizeForJson(value), segments, redactedPaths)',
+        replace: '    out[key] = sanitizeForJson(value)',
       },
     ],
     tests,
+  },
+  {
+    name: 'scrubFlatWitness prints a path whose slice has no Schema in scope',
+    edits: [{ file: scrubFile, find: '    if (!known(segments)) {', replace: '    if (false) {' }],
+    tests: ['packages/metakit/test/printers-matchers.test.ts'],
   },
   {
     name: 'dischargeWalkObligations sets allowedReason only when strictWalks is false',

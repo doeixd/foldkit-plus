@@ -1,6 +1,7 @@
 const contextFile = '../src/toolingContext.ts'
 const obligationsFile = '../src/toolingObligations.ts'
 const formatFile = '../src/toolingFormat.ts'
+const jsonFile = '../src/valueJson.ts'
 const tests = ['packages/metakit/test/tooling-context-format.test.ts']
 
 export default [
@@ -74,7 +75,7 @@ export default [
     name: 'sanitizeForJson scrubs runtime Redacted values to REDACTED_MARKER',
     edits: [
       {
-        file: formatFile,
+        file: jsonFile,
         find: 'if (Redacted.isRedacted(value)) return REDACTED_MARKER',
         replace: 'if (false) return REDACTED_MARKER',
       },
@@ -85,7 +86,7 @@ export default [
     name: 'sanitizeForJson converts BigInt to string',
     edits: [
       {
-        file: formatFile,
+        file: jsonFile,
         find: "case 'bigint':\n      return value.toString()",
         replace: "case 'bigint':\n      return value",
       },
@@ -96,7 +97,7 @@ export default [
     name: 'sanitizeForJson detects circular references and unmarks active objects for shared DAGs',
     edits: [
       {
-        file: formatFile,
+        file: jsonFile,
         find: "if (active.has(obj)) return '[Circular]'",
         replace: "if (false) return '[Circular]'",
       },
@@ -107,7 +108,7 @@ export default [
     name: 'sanitizeForJson unmarks active objects so shared non-circular objects serialize normally',
     edits: [
       {
-        file: formatFile,
+        file: jsonFile,
         find: 'active.delete(obj)',
         replace: '',
       },

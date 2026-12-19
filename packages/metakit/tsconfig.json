@@ -74,7 +74,8 @@
       "@doeixd/metakit/tooling/verify": ["./src/toolingVerify.ts"],
       "@doeixd/metakit/transition": ["./src/transition.ts"],
       "@doeixd/metakit/verdict": ["./src/verdict.ts"],
-      "@doeixd/metakit/vite": ["./src/vite.ts"]
+      "@doeixd/metakit/vite": ["./src/vite.ts"],
+      "@doeixd/metakit/vitest": ["./src/vitest.ts"]
     }
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "tsdown.config.ts"]

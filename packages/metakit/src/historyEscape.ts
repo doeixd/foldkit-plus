@@ -25,9 +25,10 @@ import { isPlainRecord } from './transitionObserveSchema.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 import { HistoryDecodeError } from './historyTypes.js'
 
-/** Wire marker written in place of any `Schema.Redacted` value. */
-export const WIRE_REDACTED_ID = 'metakit/Redacted'
-export const REDACTED_MARKER = Object.freeze({ _id: 'metakit/Redacted' as const })
+import { REDACTED_ID as WIRE_REDACTED_ID, REDACTED_MARKER } from './redactedMarker.js'
+
+/** The wire marker written in place of any `Schema.Redacted` value, and its `_id`. */
+export { REDACTED_MARKER, WIRE_REDACTED_ID }
 
 export const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))
 

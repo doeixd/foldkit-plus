@@ -53,7 +53,7 @@ export default [
     name: 'H2: scrubFlatWitness masks nested Redacted paths under non-root keys',
     edits: [
       {
-        file: '../src/toolingVerifyWitness.ts',
+        file: '../src/valueScrub.ts',
         find: 'out[key] = maskRedactedPaths(sanitizeForJson(value), segments, redactedPaths)',
         replace: 'out[key] = sanitizeForJson(value)',
       },

@@ -49,7 +49,9 @@ export {
 export { proveFn as fn } from './prove/fn.js'
 export { proveImplements as implements } from './prove/implements.js'
 export { machine } from './prove/machine.js'
+export { pretty } from './provePretty.js'
 export type { MachineProofEntry, MachineProofReport } from './prove/machine.js'
+export type { Proof } from './prove/solve.js'
 export {
   policy,
   policyAllConsistent,

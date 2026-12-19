@@ -8,9 +8,7 @@
 import { type Redacted, Schema, SchemaAST, SchemaGetter } from 'effect'
 import type { Hashable } from './hash.js'
 import { create, facts, protoOf } from './platform.js'
-
-/** What a redacted value is written as: that one was there, nothing of it. */
-const REDACTED_MARKER = { _id: 'metakit/Redacted' } as const
+import { REDACTED_MARKER } from './redactedMarker.js'
 
 const Marker = Schema.Struct({ _id: Schema.Literal(REDACTED_MARKER._id) })
 

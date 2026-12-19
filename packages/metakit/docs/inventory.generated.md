@@ -76,6 +76,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/transition` | domain contract | transition |
 | `@doeixd/metakit/verdict` | formation rule | the judgement: what a reader may say of a term |
 | `@doeixd/metakit/vite` | boundary | the build step that writes definitions for a page |
+| `@doeixd/metakit/vitest` | boundary | test-only Vitest matchers that print a result and assert its own verdict |
 
 ## `@doeixd/metakit`
 
@@ -987,6 +988,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `matchesWhyPattern` | const |
 | `originToWire` | const |
 | `passed` | const |
+| `pretty` | const |
 | `projectBundleOutcome` | const |
 | `record` | const |
 | `recording` | const |
@@ -2103,6 +2105,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `MachineProofEntry` | interface |
 | `MachineProofReport` | interface |
 | `PolicyConsistencyReport` | interface |
+| `Proof` | type |
 | `ProveFact` | type |
 | `ProveOptions` | interface |
 | `RoundTripReport` | interface |
@@ -2128,6 +2131,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `policyAllConsistent` | const |
 | `policyConsistent` | const |
 | `policyImplies` | const |
+| `pretty` | const |
 | `roundTrip` | const |
 | `schemaDirection` | const |
 | `transition` | const |
@@ -2415,6 +2419,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `narrow` | const |
 | `obligation` | const |
 | `obligations` | const |
+| `pretty` | const |
 | `protocol` | const |
 | `reach` | const |
 | `report` | const |
@@ -2657,3 +2662,12 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `LoadableKind` | type |
 | `LoadablesOptions` | interface |
 | `loadables` | const |
+
+## `@doeixd/metakit/vitest`
+
+| Export | Kind |
+| --- | --- |
+| `Matcher` | type |
+| `MatcherSet` | type |
+| `MetaKitMatchers` | interface |
+| `matchers` | const |

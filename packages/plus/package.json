@@ -433,6 +433,11 @@
       "types": "./dist/metakit/vite.d.mts",
       "import": "./dist/metakit/vite.mjs"
     },
+    "./metakit/vitest": {
+      "foldkit-plus:source": "./src/metakit/vitest.ts",
+      "types": "./dist/metakit/vitest.d.mts",
+      "import": "./dist/metakit/vitest.mjs"
+    },
     "./metakit/graph": {
       "foldkit-plus:source": "./src/metakit/graph.ts",
       "types": "./dist/metakit/graph.d.mts",

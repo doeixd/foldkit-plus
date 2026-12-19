@@ -40,11 +40,11 @@ import {
   dischargeWalkObligations,
   historyModeLabel,
   proofToClaimStatus,
-  scrubWitnessReport,
   timeoutClaimStatus,
   verifyAttachedHistories,
   type VerifyBudgetState,
 } from './toolingVerifyWitness.js'
+import { scrubWitnessReport } from './valueScrub.js'
 import type * as Transition from './transition.js'
 
 export {

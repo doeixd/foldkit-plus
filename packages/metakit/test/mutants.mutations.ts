@@ -55,11 +55,11 @@ export default [
     tests: ['packages/metakit/test/mutants.test.ts'],
   },
   {
-    name: 'mutantKinds: break Redacted scrubbing in scrubRedacted',
+    name: 'a mutant report prints a runtime Redacted value in clear',
     edits: [
       {
-        file: '../src/mutantKinds.ts',
-        find: "if (Redacted.isRedacted(value)) return '<redacted>'",
+        file: '../src/valueJson.ts',
+        find: 'if (Redacted.isRedacted(value)) return REDACTED_MARKER',
         replace: 'if (Redacted.isRedacted(value)) return Redacted.value(value)',
       },
     ],

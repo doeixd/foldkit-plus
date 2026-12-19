@@ -10,6 +10,7 @@ import { proveTransition } from './transition.js'
 import { witnessReport, type WitnessReport } from './witness.js'
 import { throughStore } from './evidence.js'
 import { factAssumptionsKey } from './facts.js'
+import { formatReport } from '../provePretty.js'
 import { transitionHashes } from '../transitionHash.js'
 
 export interface MachineProofEntry<Tag extends string = string> {
@@ -36,43 +37,8 @@ export interface MachineProofReport<Tag extends string = string> {
    * `Temporal.undischarged(report.obligations, discharges)` is empty.
    */
   readonly obligations: ReadonlyArray<Temporal.WalkObligation<`${Tag}/${Tag}`, Tag>>
-  /** Human-readable multi-line verification summary. */
+  /** `Prove.pretty(report, machine)`: the verdicts, a counterexample's values scrubbed through the machine's Schemas. */
   readonly format: () => string
-}
-
-const formatEntry = (entry: MachineProofEntry): string => {
-  let pinLabel = ''
-  if (entry.pinBroken) {
-    pinLabel = ' [PIN BROKEN]'
-  } else if (entry.pinned) {
-    pinLabel = ' [pinned]'
-  }
-  if (entry.status === 'proved') {
-    const evidence = Verdict.isTrue(entry.verdict)
-      ? Option.getOrUndefined(entry.verdict.evidence)
-      : undefined
-    const solver = evidence?.solver
-    const source = solver === undefined ? '' : ` [${solver.backend}, ${solver.encoding}]`
-    return `PROVED (${evidence?.tier ?? 'proved'}) ${entry.tag}${pinLabel}${source}${entry.reused ? ' [reused]' : ''}`
-  }
-  if (entry.status === 'undecided') {
-    const reason = Verdict.isUnknown(entry.verdict) ? entry.verdict.reason : 'unknown'
-    const allow = Option.match(entry.allowedReason, {
-      onNone: () => 'disallowed',
-      onSome: why => `allowed: ${why}`,
-    })
-    return `UNDECIDED (${allow}) ${entry.tag}${pinLabel}: ${reason}`
-  }
-  const lines = [`REFUTED ${entry.tag}${pinLabel}`]
-  if (Option.isSome(entry.witness)) {
-    const w = entry.witness.value
-    lines.push(`  before:   ${JSON.stringify(w.before)}`)
-    lines.push(`  input:    ${JSON.stringify(w.input)}`)
-    lines.push(`  after:    ${JSON.stringify(w.after)}`)
-    lines.push(`  violated: ${w.violated.join(' ; ')}`)
-    lines.push(`  repro:    ${w.reproducer}`)
-  }
-  return lines.join('\n')
 }
 
 /**
@@ -169,18 +135,12 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
 
       entries.push({ tag, status, pinned, pinBroken, allowedReason, verdict, witness, reused })
     }
-    const obligations = Temporal.obligations(m)
-    return {
+    const verdicts = {
       ok,
       startChecked: Option.isSome(m.start),
       entries,
-      obligations,
-      format: () =>
-        [
-          ...(Option.isSome(m.start) ? ['START checked against the state Schema'] : []),
-          ...entries.map(formatEntry),
-          ...obligations.map(owed => `OBLIGATION (walk) ${owed.name}: ${owed.detail}`),
-        ].join('\n'),
+      obligations: Temporal.obligations(m),
     }
+    return { ...verdicts, format: () => formatReport(verdicts, m) }
   })
 }

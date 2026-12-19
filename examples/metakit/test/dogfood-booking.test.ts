@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Equal, Hash, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Path, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Path, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Compile from '@doeixd/metakit/compile'
 import { CalendarDay, Id, Money } from '@doeixd/metakit/domain'
@@ -22,6 +22,7 @@ import * as Time from '@doeixd/metakit/time'
 import * as Tooling from '@doeixd/metakit/tooling'
 import * as ToolingVerify from '@doeixd/metakit/tooling/verify'
 import * as Transition from '@doeixd/metakit/transition'
+import { matchers } from '@doeixd/metakit/vitest'
 import {
   Booking,
   BookingKeySchema,
@@ -67,6 +68,8 @@ import {
   windowTotalBookedDays,
   windowTotalBookedDaysCompiled,
 } from '../src/dogfood-booking/index.js'
+
+expect.extend(matchers)
 
 const day = (iso: string) => Schema.decodeUnknownSync(BoundedDay)(CalendarDay.parseIsoUnsafe(iso))
 
@@ -305,34 +308,37 @@ describe('W11 Cold Build 6 — Booking Calendar', () => {
       }
       void _unimplementedCannotStep
 
-      const budget = { steps: 100, evaluations: 10_000 } as const
-
-      const reserveContractRun = await Effect.runPromise(
-        History.verifyContract(ReserveSlotContract, ReserveSlot, reserveSlotContractHistory, {
-          budget,
-        }),
-      )
-      expect(History.passed(reserveContractRun)).toBe(true)
-
-      const rescheduleContractRun = await Effect.runPromise(
+      await expect(
+        History.verifyContract(ReserveSlotContract, ReserveSlot, reserveSlotContractHistory),
+      ).toPass()
+      await expect(
         History.verifyContract(
           RescheduleSlotContract,
           RescheduleSlot,
           rescheduleSlotContractHistory,
-          { budget },
         ),
-      )
-      expect(History.passed(rescheduleContractRun)).toBe(true)
+      ).toPass()
+      await expect(History.verify(BookingMachine, bookingHappyHistory, History.runner)).toPass()
+      await expect(History.verify(BookingMachine, bookingConflictHistory, History.runner)).toPass()
 
-      const happyRun = await Effect.runPromise(
-        History.verify(BookingMachine, bookingHappyHistory, History.runner, { budget }),
+      // A history that expects the wrong revision fails with the step and the predicate it broke.
+      const wrongRevision = History.author(BookingMachine, initialWindow)
+        .send(
+          BookingMachine.transitions.ReserveSlot,
+          { startDay: day('2026-06-05'), endDay: day('2026-06-09') },
+          History.Expect.admitted(({ next }) => Eq.is(next.revision, 7)),
+        )
+        .done()
+      const failed = History.verify(BookingMachine, wrongRevision, History.runner)
+      await expect(failed).toDiffer()
+      await expect(expect(failed).toPass()).rejects.toThrow(
+        [
+          'History.verify: the history did not pass.',
+          '  Step 1 differs.',
+          '',
+          '  predicate  (1) is not true',
+        ].join('\n'),
       )
-      expect(History.passed(happyRun)).toBe(true)
-
-      const conflictRun = await Effect.runPromise(
-        History.verify(BookingMachine, bookingConflictHistory, History.runner, { budget }),
-      )
-      expect(History.passed(conflictRun)).toBe(true)
 
       const aff = Machine.affordances(BookingMachine, initialWindow)
       expect(aff.pending).toContain('ReserveSlot')

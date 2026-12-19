@@ -14,6 +14,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 import * as Temporal from '@doeixd/metakit/temporal'
+import { matchers } from '@doeixd/metakit/vitest'
 import {
   Mark,
   Play,
@@ -26,6 +27,8 @@ import {
   type CellIndexValue,
   type CellValue,
 } from '../src/tictactoe/index.js'
+
+expect.extend(matchers)
 
 type State = typeof TicTacToe.Type
 const start: State = Option.getOrThrow(TicTacToeMachine.start)
@@ -79,7 +82,6 @@ describe('tictactoe: the rules of the state', () => {
 })
 
 describe('tictactoe: Play and Reset', () => {
-  const budget = { steps: 100, evaluations: 10_000 }
   const PlayArm = TicTacToeMachine.transitions.Play
   const Reset = TicTacToeMachine.transitions.Reset
 
@@ -90,14 +92,9 @@ describe('tictactoe: Play and Reset', () => {
       History.author(TicTacToeMachine, initial),
     )
 
-  const holds = async (history: History.Authored<typeof TicTacToeMachine>) => {
-    const verification = await Effect.runPromise(
-      History.verify(TicTacToeMachine, history, History.runner, { budget }),
-    )
-    // The whole run is the message: a failure names the entry and what differed.
-    expect(verification.run).toMatchObject({ _tag: 'Agreed' })
-    expect(History.passed(verification)).toBe(true)
-  }
+  // A failure prints the step that differed and how (`History.pretty`).
+  const holds = (history: History.Authored<typeof TicTacToeMachine>) =>
+    expect(History.verify(TicTacToeMachine, history, History.runner)).toPass()
 
   it('plays a full game where X wins on a row', async () => {
     // X: 0, 1, 2 (top row); O: 3, 4
@@ -221,8 +218,11 @@ describe('tictactoe: Play and Reset', () => {
   it('wins in one move and draws in five from that position', async () => {
     const reachPhase = (name: State['phase']) =>
       Effect.runPromise(Temporal.reach(TicTacToeMachine, $ => Eq.is($.phase, name), from))
-    expect(await reachPhase(phase.Won.name)).toMatchObject({ _tag: 'Reached', depth: 1 })
-    expect(await reachPhase(phase.Drawn.name)).toMatchObject({ _tag: 'Reached', depth: 5 })
+    const won = await reachPhase(phase.Won.name)
+    const drawn = await reachPhase(phase.Drawn.name)
+    expect(won).toReach(TicTacToeMachine)
+    expect(drawn).toReach(TicTacToeMachine)
+    expect([won, drawn]).toMatchObject([{ depth: 1 }, { depth: 5 }])
   })
 })
 
@@ -285,11 +285,8 @@ describe('tictactoe: the prover', () => {
   // rules are proved over the write; the nine-cell win test takes it past the default 10 seconds.
   it('checks start and proves Play and Reset with Z3', async () => {
     const report = await Effect.runPromise(Prove.machine(TicTacToeMachine, { timeoutMs: 90_000 }))
-    expect(report.startChecked).toBe(true)
-    expect(report.ok).toBe(true)
-    const byTag = new Map(report.entries.map(e => [e.tag, e.status]))
-    expect(byTag.get('Reset')).toBe('proved')
-    expect(byTag.get('Play')).toBe('proved')
+    // Every arm proved, none vacuously, and the start checked: the matcher reads each entry.
+    expect(report).toBeProved(TicTacToeMachine)
     expect(report.format()).toContain('PROVED (z3) Play')
   }, 180_000)
 })
