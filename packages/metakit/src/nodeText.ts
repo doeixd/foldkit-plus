@@ -326,12 +326,32 @@ const valueHoldsNul = (value: unknown, seen: Set<object>): boolean => {
 export const holdsNul = (values: ReadonlyArray<unknown>): boolean =>
   values.some(value => valueHoldsNul(value, new Set()))
 
+/** The refusal of a value that holds itself, which no equality can walk to its end. */
+const holdsItself = (at: string): Refusal =>
+  new Refusal({ reason: 'unsupported', at, detail: 'a value that holds itself' })
+
+/**
+ * The refusal `value` is screened to: `seen` the parts already screened, `open`
+ * the parts `value` lies inside, so a part reached again inside itself is
+ * refused, never walked again.
+ */
 const refusedForEqualityInner = (
   at: string,
   value: unknown,
   seen: Set<object>,
   finite: boolean,
+  open: Set<object> = new Set(),
 ): Refusal | undefined => {
+  if (value !== null && typeof value === 'object') {
+    if (open.has(value)) return holdsItself(at)
+    if (seen.has(value)) return undefined
+    open.add(value)
+    try {
+      return refusedParts(at, value, seen, finite, open)
+    } finally {
+      open.delete(value)
+    }
+  }
   if (typeof value === 'string') return value.includes('\u0000') ? unportable(at) : undefined
   if (typeof value === 'number') {
     if (finite && !Number.isFinite(value)) {
@@ -339,7 +359,16 @@ const refusedForEqualityInner = (
     }
     return Number.isNaN(value) ? unordered(at) : undefined
   }
-  if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
+  return undefined
+}
+
+const refusedParts = (
+  at: string,
+  value: object,
+  seen: Set<object>,
+  finite: boolean,
+  open: Set<object>,
+): Refusal | undefined => {
   seen.add(value)
   const option = optionHeld(value)
   if (option !== undefined) {
@@ -347,7 +376,7 @@ const refusedForEqualityInner = (
       case 'none':
         return undefined
       case 'some':
-        return refusedForEqualityInner(at, option.held, seen, finite)
+        return refusedForEqualityInner(at, option.held, seen, finite, open)
       case 'accessor':
         return new Refusal({
           reason: 'unsupported',
@@ -359,14 +388,14 @@ const refusedForEqualityInner = (
   const rows = isReadableHeldList(value) ? value.toArray() : value
   if (rows instanceof Set || Array.isArray(rows)) {
     for (const item of rows) {
-      const refused = refusedForEqualityInner(at, item, seen, finite)
+      const refused = refusedForEqualityInner(at, item, seen, finite, open)
       if (refused !== undefined) return refused
     }
     return undefined
   }
   if (isPlainObject(value)) {
     for (const key of Object.keys(value)) {
-      const refused = refusedForEqualityInner(at, value[key], seen, finite)
+      const refused = refusedForEqualityInner(at, value[key], seen, finite, open)
       if (refused !== undefined) return refused
     }
     return undefined

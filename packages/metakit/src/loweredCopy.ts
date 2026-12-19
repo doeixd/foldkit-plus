@@ -48,7 +48,7 @@ import {
   Stop,
 } from './stateCopy.js'
 import type { PortableCheck } from './valueCheck.js'
-import { copyRead, onTheWay, type Place } from './readOnce.js'
+import { copyRead, listRead, onTheWay, type Place } from './readOnce.js'
 
 type Checks = ReadonlyArray<PortableCheck>
 
@@ -367,6 +367,8 @@ export interface EnvReads {
   readonly at: (from: unknown, key: string) => unknown
   /** The value a read ends at, walked once: the caller's own where it is plain data. */
   readonly end: (value: unknown) => unknown
+  /** The list a fold takes its rows from, read by its positions, its rows left to the fold. */
+  readonly list: (value: unknown) => unknown
 }
 
 /**
@@ -404,6 +406,11 @@ export const reads = (env: unknown): EnvReads => {
       return value === undefined ? null : walked(value)
     },
     end: whole,
+    list: value => {
+      const read = listRead(value, state)
+      if (isStop<Place>(read)) throw unreadable(read)
+      return read
+    },
   }
 }
 

@@ -105,4 +105,25 @@ describe('the equality kernel and its Effect-free mirror', () => {
     expect(kernel(a, b)).toEqual(outcome)
     expect(mirror(a, b)).toEqual(outcome)
   })
+
+  it('#867: a value that holds itself is refused by both screens, never walked again; a part shared twice is not', () => {
+    const list: Array<unknown> = []
+    list.push(list)
+    const record: Record<string, unknown> = {}
+    record['self'] = Option.some(record)
+    const shared = { n: 1 }
+    for (const value of [list, [list], record, { a: [record] }]) {
+      expect(refusedForEquality('eq.is', value)).toMatchObject({
+        detail: 'a value that holds itself',
+      })
+      expect(equalityRefusal('eq.is', value)).toMatchObject({ detail: 'a value that holds itself' })
+    }
+    expect(refusedForEquality('eq.is', [shared, shared])).toBeUndefined()
+    expect(equalityRefusal('eq.is', [shared, shared])).toBeUndefined()
+    // An Option whose value is an accessor is refused unrun by both screens, wherever it is reached.
+    const getter = Object.defineProperty(Option.some(1), 'value', { get: () => 1 })
+    const accessor = { detail: 'an Option whose tag or value is an accessor, which no reader runs' }
+    expect(refusedForEquality('eq.is', [getter])).toMatchObject(accessor)
+    expect(equalityRefusal('eq.is', [getter])).toMatchObject(accessor)
+  })
 })

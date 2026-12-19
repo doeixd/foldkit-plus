@@ -82,7 +82,7 @@ export default [
         find: `  const items = isSetObject(value) ? setItems(value) : tableRows(value)
   if (items !== undefined) {
     for (let index = 0; index < items.length; index++) {
-      const refused = equalityRefusal(at, items[index], seen)
+      const refused = equalityRefusal(at, items[index], seen, open)
       if (refused !== undefined) return refused
     }
     return undefined

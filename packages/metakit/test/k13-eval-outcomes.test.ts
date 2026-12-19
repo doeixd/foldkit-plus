@@ -1,6 +1,7 @@
-import { Expr, Node, Opt, Path } from '@doeixd/metakit'
+import { Eq, Expr, Node, Opt, Path } from '@doeixd/metakit'
 import { call, settleNode, Settled } from '@doeixd/metakit/build'
-import { Option, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
+import * as Compile from '@doeixd/metakit/compile'
 import { expect, it } from 'vitest'
 
 const { subject } = Path.forEnv({ subject: Schema.Unknown })
@@ -48,6 +49,50 @@ it.each([
   expect(Expr.evalResult(match, { subject: value })).toMatchObject({
     failure: { reason: 'unsupported', at: 'path', detail: 'a value that holds itself' },
   })
+})
+
+// #867: a list a path ends at is walked whole, elements included, by both readers; only a fold's
+// source list is read by its positions, its rows left to the fold.
+const pair = Path.forEnv({ l: Schema.Unknown, r: Schema.Unknown })
+type Pair = { readonly l: unknown; readonly r: unknown }
+const both = (goal: Expr.Expr<Pair, unknown>, env: Pair) => {
+  const evaluated = Expr.evalResult(goal, env)
+  const compiled = Compile.expr(goal)(env)
+  return {
+    evaluated: Result.isFailure(evaluated) ? evaluated.failure.detail : 'answered',
+    compiled: compiled.ok ? 'answered' : compiled.refusal.detail,
+  }
+}
+
+it('#867: equality over two distinct cyclic lists refuses in both readers, never overflowing', () => {
+  const a: Array<unknown> = []
+  a.push(a)
+  const b: Array<unknown> = []
+  b.push(b)
+  const held = 'a value that holds itself'
+  expect(both(Eq.is(pair.l, pair.r), { l: [a], r: [b] })).toEqual({
+    evaluated: held,
+    compiled: held,
+  })
+  // Inside a record no path walks, the equality screen refuses it itself.
+  const r: Record<string, unknown> = {}
+  r['s'] = r
+  expect(Node.refusedForEquality('eq.is', [r])).toMatchObject({ detail: held })
+})
+
+it('#867: a getter on a list element is refused unrun by both readers', () => {
+  let reads = 0
+  const element = Object.defineProperty({}, 'x', {
+    enumerable: true,
+    get: () => {
+      reads++
+      return 1
+    },
+  })
+  const got = both(Eq.is(pair.l, pair.r), { l: [element], r: [{ x: 1 }] })
+  expect(got.evaluated).not.toBe('answered')
+  expect(got.compiled).not.toBe('answered')
+  expect(reads).toBe(0)
 })
 
 it('returns an unmatched refusal when a BigInt is known to the partial readers', () => {

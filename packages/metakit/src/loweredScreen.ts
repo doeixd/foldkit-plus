@@ -104,15 +104,32 @@ export const nulRefusal = (
   return undefined
 }
 
-/** The refusal equality gives `value`: text holding a NUL or NaN, at any depth. */
+/**
+ * The refusal equality gives `value`: text holding a NUL or NaN, at any
+ * depth, and a value that holds itself, which no equality walks to its end
+ * (`nodeText.refusedForEquality`). `seen` the parts already screened, `open`
+ * the parts `value` lies inside.
+ */
 export const equalityRefusal = (
   at: string,
   value: unknown,
   seen: Marks = marks(),
+  open: Marks = marks(),
 ): Refusal | undefined => {
   if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
   if (typeof value === 'number') return objectIs(value, NaN) ? unordered(at) : undefined
-  if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
+  if (value === null || typeof value !== 'object') return undefined
+  if (open.has(value)) return new Refusal('unsupported', at, 'a value that holds itself')
+  if (seen.has(value)) return undefined
+  open.add(value)
+  try {
+    return refusedParts(at, value, seen, open)
+  } finally {
+    open.delete(value)
+  }
+}
+
+const refusedParts = (at: string, value: object, seen: Marks, open: Marks): Refusal | undefined => {
   seen.add(value)
   const option = effectOption(value)
   if (option !== undefined) {
@@ -120,7 +137,7 @@ export const equalityRefusal = (
       case 'none':
         return undefined
       case 'some':
-        return equalityRefusal(at, option.held, seen)
+        return equalityRefusal(at, option.held, seen, open)
       case 'accessor':
         return accessorRefusal(at)
     }
@@ -128,14 +145,14 @@ export const equalityRefusal = (
   const items = isSetObject(value) ? setItems(value) : tableRows(value)
   if (items !== undefined) {
     for (let index = 0; index < items.length; index++) {
-      const refused = equalityRefusal(at, items[index], seen)
+      const refused = equalityRefusal(at, items[index], seen, open)
       if (refused !== undefined) return refused
     }
     return undefined
   }
   if (isArray(value)) {
     for (let index = 0; index < value.length; index++) {
-      const refused = equalityRefusal(at, value[index], seen)
+      const refused = equalityRefusal(at, value[index], seen, open)
       if (refused !== undefined) return refused
     }
     return undefined
@@ -148,7 +165,7 @@ export const equalityRefusal = (
       : new Refusal('unsupported', at, OUTSIDE_EQUALITY)
   const keys = ownNames(value)
   for (let each = 0; each < keys.length; each++) {
-    const refused = equalityRefusal(at, (value as Record<string, unknown>)[keys[each]!], seen)
+    const refused = equalityRefusal(at, (value as Record<string, unknown>)[keys[each]!], seen, open)
     if (refused !== undefined) return refused
   }
   return undefined

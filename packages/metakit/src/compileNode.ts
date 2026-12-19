@@ -482,7 +482,8 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   )
 }
 
-const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
+/** `path`'s read; `rows` where it is the list a fold takes its rows from, read by its positions (`reads.list`). */
+const lowerPath = (scope: Scope, path: Node.PathNode, rows = false): J.Js => {
   const [base, segments] =
     path.bound === undefined
       ? scope.root(path.segments, path)
@@ -533,7 +534,11 @@ const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
       ),
     start,
   )
-  return J.invoke(use(scope.unit, 'read'), [ended(walked)])
+  const last =
+    scope.reads === undefined
+      ? walked
+      : J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [walked])
+  return J.invoke(use(scope.unit, 'read'), [last])
 }
 
 /** `node` as an expression of the function `scope` writes. */
@@ -587,5 +592,5 @@ export const lower = (scope: Scope, node: Node.Node): J.Js =>
       return J.sequence([J.assign(held, J.invoke(use(scope.unit, 'subject'), [given])), chosen])
     },
     Opaque: opaque => refuse(scope, `the opaque term ${opaque.name}`, opaque),
-    Rows: rows => lowerRows(scope, rows, lower),
+    Rows: rows => lowerRows(scope, rows, lower, (inner, path) => lowerPath(inner, path, true)),
   })

@@ -146,24 +146,30 @@ describe('record equality refusal and normalization', () => {
       expect(Node.refusedForEquality('eq.is', { a: 1, b: 'ok' })).toBeUndefined()
     })
 
-    it('handles cyclic plain objects and arrays without stack overflow', () => {
+    it('refuses a cyclic plain object or array, by name, without walking it again (#867)', () => {
+      const held = { reason: 'unsupported', detail: 'a value that holds itself' }
       const cleanCycle: Record<string, unknown> = { a: 1 }
       cleanCycle.self = cleanCycle
-      expect(Node.refusedForEquality('eq.is', cleanCycle)).toBeUndefined()
+      expect(Node.refusedForEquality('eq.is', cleanCycle)).toMatchObject(held)
 
-      const nanCycle: Record<string, unknown> = { a: 1 }
+      // A part the screen reaches before the cycle decides: here the NaN, then the NUL.
+      const nanCycle: Record<string, unknown> = { a: 1, bad: Number.NaN }
       nanCycle.self = nanCycle
-      nanCycle.bad = Number.NaN
       expect(Node.refusedForEquality('eq.is', nanCycle)?.reason).toBe('non-finite')
 
-      const nulCycle: Record<string, unknown> = { a: 1 }
+      const nulCycle: Record<string, unknown> = { a: 1, bad: 'a\u0000' }
       nulCycle.self = nulCycle
-      nulCycle.bad = 'a\u0000'
       expect(Node.refusedForEquality('eq.is', nulCycle)?.reason).toBe('unportable')
 
       const arrayCycle: Array<unknown> = [1]
       arrayCycle.push(arrayCycle)
-      expect(Node.refusedForEquality('eq.is', arrayCycle)).toBeUndefined()
+      expect(Node.refusedForEquality('eq.is', arrayCycle)).toMatchObject(held)
+    })
+
+    it('screens a part shared many times once, in linear time', () => {
+      let node: Record<string, unknown> = { s: 'ok' }
+      for (let i = 0; i < 40; i++) node = { left: node, right: node }
+      expect(Node.refusedForEquality('eq.is', node)).toBeUndefined()
     })
   })
 

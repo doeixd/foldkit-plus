@@ -12,7 +12,7 @@ import * as Node from '../node.js'
 import { readHeld, readValue } from '../nodeText.js'
 import { formAt, heldAt } from '../heldRead.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
-import { copyRead, onTheWay } from '../readOnce.js'
+import { copyRead, listRead, onTheWay } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, type Stop } from '../copyWalk.js'
 import { applyForeign } from './foreignCall.js'
 import { formatValue } from './format.js'
@@ -35,9 +35,13 @@ const unreadable = (stop: Stop<unknown>): Node.Refusal =>
     detail: stop.kind ?? 'an accessor or a property no decoded value holds, which no reader runs',
   })
 
-/** `value` walked once in `reads` (`readOnce.ts`), or the refusal of one no walk reads. */
-const whole = (value: unknown, reads: Copying): unknown => {
-  const copy = copyRead(value, reads)
+/**
+ * `value` walked once in `reads` (`readOnce.ts`), or the refusal of one no
+ * walk reads: whole, or, for the list a fold takes its rows from (`rows`), by
+ * its positions, its rows left to the fold.
+ */
+const whole = (value: unknown, reads: Copying, rows = false): unknown => {
+  const copy = rows ? listRead(value, reads) : copyRead(value, reads)
   return isStop<unknown>(copy) ? unreadable(copy) : copy
 }
 
@@ -80,20 +84,22 @@ export const readSegment = (
  * `forms` says (storage where it says nothing: `Node.PathNode.forms`). A
  * list held in part is refused wherever it ends the read, inside an `Option`
  * included. In lazy mode (`reads`) each part on the way is read once and the
- * value read is a copy.
+ * value read is walked whole, but the list a fold takes its rows from
+ * (`rows`), whose positions alone are read.
  */
 export const readSegments = (
   env: unknown,
   segments: ReadonlyArray<string>,
   reads?: Copying,
   forms?: ReadonlyArray<Node.HeldRead>,
+  rows = false,
 ): unknown => {
   let current: unknown = env
   for (let at = 0; at < segments.length; at++) {
     current = readSegment(current, segments[at]!, reads, formAt(forms, at))
     if (current === null || Node.isRefusal(current)) return current
   }
-  if (reads !== undefined) current = whole(current, reads)
+  if (reads !== undefined) current = whole(current, reads, rows)
   if (Node.isRefusal(current)) return current
   const leaf = heldAt(current, formAt(forms, segments.length))
   if (Node.isRefusal(leaf)) return leaf
@@ -199,6 +205,16 @@ export const evalNode = (
   return evalRead(node, env, foreign, reading())
 }
 
+/** What `path` reads in `env`; `rows` where it is the list a fold takes its rows from. */
+const readPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = false): unknown =>
+  readSegments(
+    path.bound === undefined ? Node.rootOf(env) : Node.element(env, path.bound),
+    path.segments,
+    reads,
+    path.forms,
+    rows,
+  )
+
 const evalRead = (
   node: Node.Node,
   env: unknown,
@@ -207,13 +223,7 @@ const evalRead = (
 ): unknown =>
   Node.$match(node, {
     Lit: ({ value }) => valueOf(value),
-    Path: ({ segments, bound, forms }) =>
-      readSegments(
-        bound === undefined ? Node.rootOf(env) : Node.element(env, bound),
-        segments,
-        reads,
-        forms,
-      ),
+    Path: path => readPath(path, env, reads),
     Call: ({ op, args }) => {
       const values = args.map(arg => evalRead(arg, env, foreign, reads))
       return Node.isForeign(op) ? applyForeign(op, values, foreign) : applyCallOp(op, values, args)
@@ -231,9 +241,13 @@ const evalRead = (
     Rows: rows => {
       const unknown = Node.unknownFold(rows)
       if (Option.isSome(unknown)) return unknown.value
+      const source = Node.rowsSource(rows.over)
       const result = rows.fold.evaluate(
         rows,
-        evalRead(Node.rowsSource(rows.over), env, foreign, reads),
+        // A list the fold takes its rows from is read by its positions; the fold reads each row.
+        Node.RowsOver.$is('List')(rows.over) && Node.$is('Path')(source)
+          ? readPath(source, env, reads, true)
+          : evalRead(source, env, foreign, reads),
         env,
         (node, each) => evalRead(node, each, foreign, reads),
         foreign,

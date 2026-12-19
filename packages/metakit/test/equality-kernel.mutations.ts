@@ -59,7 +59,7 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'bound === undefined ? Node.rootOf(env) : Node.element(env, bound),',
+        find: 'path.bound === undefined ? Node.rootOf(env) : Node.element(env, path.bound),',
         replace: 'bound === undefined ? env : Node.element(env, bound),',
       },
     ],

@@ -150,7 +150,7 @@ export default [
   edit(
     'a bound path reads the environment, not its element',
     'ops/eval.ts',
-    'bound === undefined ? Node.rootOf(env) : Node.element(env, bound),',
+    'path.bound === undefined ? Node.rootOf(env) : Node.element(env, path.bound),',
     'Node.rootOf(env),',
   ),
   edit(

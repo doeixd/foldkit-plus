@@ -201,6 +201,8 @@ export const lowerRows = (
   scope: Scope,
   rows: Node.Rows,
   lower: (scope: Scope, node: Node.Node) => J.Js,
+  /** A read of the list the fold takes its rows from: by its positions, the rows left to the fold. */
+  lowerSource: (scope: Scope, path: Node.PathNode) => J.Js,
 ): J.Js => {
   const unit = scope.unit
   const eachPatchReason: unknown = Reflect.get(rows.fold, EACH_PATCH_KEY)
@@ -335,7 +337,7 @@ export const lowerRows = (
     structured === undefined
       ? J.invoke(use(unit, keyed ? 'keyedRows' : 'rows'), [J.value(id), J.name(list)])
       : structure('rows')
-  const read = J.sequence([J.assign(list, lower(scope, source)), ...bodies])
+  const read = J.sequence([J.assign(list, lowerSource(scope, source)), ...bodies])
   if (!keyed) return J.sequence([read, over(elements)])
   const result = temp(scope)
   // A fold that writes a keyed table holds what it gives by key, as a held list's `rebuild`

@@ -11,9 +11,9 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '  if (isPlainObject(value)) {\n    for (const key of Object.keys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite)',
+        find: '  if (isPlainObject(value)) {\n    for (const key of Object.keys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite, open)',
         replace:
-          '  if (false && isPlainObject(value)) {\n    for (const key of Object.keys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite)',
+          '  if (false && isPlainObject(value)) {\n    for (const key of Object.keys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite, open)',
       },
     ],
     tests: [test],
@@ -23,9 +23,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: "  if (value === null || typeof value !== 'object' || seen.has(value)) return undefined\n  seen.add(value)",
-        replace:
-          "  if (value === null || typeof value !== 'object') return undefined\n  seen.add(value)",
+        find: '    if (seen.has(value)) return undefined\n',
+        replace: '',
       },
     ],
     tests: [test],

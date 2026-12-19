@@ -54,6 +54,8 @@ export interface Copying {
 export interface Reads {
   readonly fields: Facts<object, object>
   readonly wholes: Facts<object, unknown>
+  /** Each list read by its positions alone (`positionsOf`), which a whole read does not take for itself. */
+  readonly lists: Facts<object, unknown>
 }
 
 export const copying = (): Copying => ({ fresh: marks(), open: marks() })
@@ -67,7 +69,7 @@ export const copying = (): Copying => ({ fresh: marks(), open: marks() })
 export const reading = (): Copying => ({
   fresh: marks(),
   open: marks(),
-  reads: { fields: facts(), wholes: facts() },
+  reads: { fields: facts(), wholes: facts(), lists: facts() },
 })
 
 /**
@@ -256,9 +258,8 @@ export const remember = <A extends object>(value: A, deep: boolean, state: Copyi
 /**
  * Whether a walk gives `value` back as it is where every part it read is the
  * part it holds: a copy MetaKit made; or, in lazy mode (`reading`), the
- * caller's own plain data, once the walk has read it and found data
- * properties only (no accessor, no hole, no value that holds itself; a
- * list's positions, not its elements, which a fold reads as it goes), so a
+ * caller's own plain data, once the walk has read it all and found data
+ * properties only (no accessor, no hole, no value that holds itself), so a
  * reader that compares by identity (an observed write, a footprint, `find`'s
  * element, a kept view) still finds the caller's object.
  */
@@ -271,6 +272,34 @@ const dataOf = <S>(value: object, key: PropertyKey): { readonly value: unknown }
   return descriptor === undefined || !hasOwn(descriptor, 'value') || descriptor.enumerable !== true
     ? new Stop<S>([], undefined)
     : { value: descriptor.value }
+}
+
+/**
+ * A plain list a fold or a patch takes its rows from, read by its positions
+ * alone (`listPositions` in `readOnce.ts`): its length and each position's
+ * descriptor, so a hole, an accessor element or a property no list holds is
+ * refused, and its elements are left to the fold, which reads each row's
+ * parts as it reads them. The caller's own list, or the `Stop` that refuses it.
+ */
+export const positionsOf = <S>(
+  value: ReadonlyArray<unknown>,
+  indexSegment: (at: number) => S,
+  keySegment: (key: PropertyKey) => S,
+): ReadonlyArray<unknown> | Stop<S> => {
+  const length: unknown = descriptorOf(value, 'length')?.value
+  if (typeof length !== 'number') return new Stop<S>([], 'an array whose length cannot be read')
+  const keys = ownKeys(value)
+  for (let each = 0; each < keys.length; each++) {
+    const key = keys[each]!
+    const at = positionOf(key)
+    if (key !== 'length' && (at === undefined || at >= length))
+      return new Stop<S>([keySegment(key)], undefined)
+  }
+  for (let at = 0; at < length; at++) {
+    const read = dataOf<S>(value, `${at}`)
+    if (isStop(read)) return read.under(indexSegment(at))
+  }
+  return value
 }
 
 const recordCopy = <G, S>(
@@ -331,12 +360,7 @@ const arrayCopy = <G, S>(
     const segment = side.indexSegment(at)
     const read = dataOf<S>(value, `${at}`)
     if (isStop(read)) return read.under(segment)
-    // A reader in lazy mode checks a list's positions, not its elements: a fold or a patch reads
-    // each element's parts as it reads them, through the memo, so no row is read that it does not.
-    const part =
-      state.reads === undefined
-        ? copy(side.index(guide, at, length), read.value, priorAt(earlier, `${at}`))
-        : read.value
+    const part = copy(side.index(guide, at, length), read.value, priorAt(earlier, `${at}`))
     if (isStop(part)) return part.under(segment)
     append(out, part)
     deep &&= settled(part)

@@ -3,11 +3,12 @@
  * beside it (an expression's environment, read by evaluation, partial
  * evaluation and a compiled expression) reads it once: in the copy's lazy
  * mode (`reading`), each own property on a path read once by its
- * descriptor and each value a path ends at walked once (`copyRead`): a
- * record's fields, a list's positions (not its elements, whose parts a fold
- * or a patch reads as it reads them, through the memo). Plain data the walk
- * read (data properties only: no accessor, no hole, no value that holds
- * itself) is given back as the caller's own object, so a
+ * descriptor and each value a path ends at walked once, whole (`copyRead`),
+ * but a list a fold or a patch takes its rows from, whose positions alone are
+ * read (`listRead`): the fold reads each row's parts as it reads them,
+ * through the memo. Plain data the walk read (data properties only: no
+ * accessor, no hole, no value that holds itself) is given back as the
+ * caller's own object, so a
  * reader that compares by identity (an observed write, a footprint, `find`'s
  * element, a kept view, a resumed state) still finds it. An Effect `Option`
  * is read as Effect reads it (`effectOption`): what it holds is walked, an
@@ -25,6 +26,7 @@ import {
   isPlainRecord,
   isStop,
   NOT_MINE,
+  positionsOf,
   Stop,
   walkWith,
 } from './copyWalk.js'
@@ -49,6 +51,9 @@ const optionRead = (value: object, walk: (held: unknown) => unknown): unknown =>
   return isStop(part) ? part : value
 }
 
+const atIndex = (index: number): Place => ({ _tag: 'Index', index })
+const atKey = (key: unknown): Place => ({ _tag: 'Key', key })
+
 /** How a reader reads a value no Schema describes, once. */
 const readGuide: Guide<undefined, Place> = {
   fields: () => key => ({ guide: undefined, segment: { _tag: 'Key', key } }),
@@ -58,13 +63,28 @@ const readGuide: Guide<undefined, Place> = {
   entry: () => [undefined, undefined],
   kind: (_, value, _proto, _earlier, copy) =>
     optionRead(value, held => copy(undefined, held, undefined)),
-  indexSegment: index => ({ _tag: 'Index', index }),
-  keySegment: key => ({ _tag: 'Key', key }),
+  indexSegment: atIndex,
+  keySegment: atKey,
 }
 
 /** `value` walked once in `state` (lazy mode, `reading`): the value itself, or the `Stop` that refuses it. */
 export const copyRead = (value: unknown, state: Copying): unknown =>
   readWalk(readGuide, undefined, value, undefined, state)
+
+/**
+ * The list a fold or a patch takes its rows from, as a reader in lazy mode
+ * reads it: a plain list by its positions alone (`positionsOf`), its rows
+ * left to the fold; a list walked whole already, as that walk gave it; any
+ * other value walked whole (`copyRead`). The value, or the `Stop` that refuses it.
+ */
+export const listRead = (value: unknown, state: Copying): unknown => {
+  if (!isPlainArray(value)) return copyRead(value, state)
+  const known = state.reads?.wholes.get(value) ?? state.reads?.lists.get(value)
+  if (known !== undefined) return known
+  const read = positionsOf<Place>(value, atIndex, atKey)
+  state.reads?.lists.set(value, read)
+  return read
+}
 
 /**
  * A value on a path as a reader in lazy mode walks it: the caller's plain

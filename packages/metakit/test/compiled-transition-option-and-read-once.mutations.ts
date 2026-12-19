@@ -12,12 +12,12 @@ const structured = '../src/loweredStructured.ts'
 
 export default [
   {
-    name: 'a lazy walk reads every element of a list a path ends at, not only what a fold reads',
+    name: "a lazy walk reads every element of a fold's source list, not only what the fold reads",
     edits: [
       {
-        file: '../src/copyWalk.ts',
-        find: '      state.reads === undefined\n        ? copy(',
-        replace: '      true\n        ? copy(',
+        file: '../src/ops/eval.ts',
+        find: '  const copy = rows ? listRead(value, reads) : copyRead(value, reads)',
+        replace: '  const copy = copyRead(value, reads)',
       },
     ],
     tests: [...tests, 'packages/metakit/test/footprint-agreement.test.ts'],
@@ -50,8 +50,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: '        segments,\n        reads,\n        forms,\n      ),',
-        replace: '        segments,\n        undefined,\n        forms,\n      ),',
+        find: '    path.segments,\n    reads,\n    path.forms,',
+        replace: '    path.segments,\n    undefined,\n    path.forms,',
       },
     ],
     tests,
@@ -199,5 +199,52 @@ export default [
       },
     ],
     tests,
+  },
+  {
+    name: '#867: evaluation reads a value a path ends at by its positions, as a fold reads its source',
+    edits: [
+      {
+        file: '../src/ops/eval.ts',
+        find: '  const copy = rows ? listRead(value, reads) : copyRead(value, reads)',
+        replace: '  const copy = listRead(value, reads)',
+      },
+    ],
+    tests: ['packages/metakit/test/k13-eval-outcomes.test.ts'],
+  },
+  {
+    name: '#867: the compiled reader reads a value a path ends at by its positions, as a fold reads its source',
+    edits: [
+      {
+        file: '../src/compileNode.ts',
+        find: "J.member(scope.reads, rows ? 'list' : 'end')",
+        replace: "J.member(scope.reads, 'list')",
+      },
+    ],
+    tests: ['packages/metakit/test/k13-eval-outcomes.test.ts'],
+  },
+  {
+    name: '#867: the equality kernel walks a value that holds itself',
+    edits: [
+      {
+        file: '../src/nodeText.ts',
+        find: '    if (open.has(value)) return holdsItself(at)\n',
+        replace: '',
+      },
+    ],
+    tests: [
+      'packages/metakit/test/equality-kernel.test.ts',
+      'packages/metakit/test/k13-eval-outcomes.test.ts',
+    ],
+  },
+  {
+    name: '#867: the lowered equality screen walks a value that holds itself',
+    edits: [
+      {
+        file: '../src/loweredScreen.ts',
+        find: "  if (open.has(value)) return new Refusal('unsupported', at, 'a value that holds itself')\n",
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/equality-kernel.test.ts'],
   },
 ]
