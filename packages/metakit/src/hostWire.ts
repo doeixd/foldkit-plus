@@ -499,8 +499,10 @@ export const wireValuesEqual = (a: unknown, b: unknown): boolean => {
   if (Object.is(a, b)) return true
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false
 
-  if (Option.isOption(a) || Option.isOption(b)) {
-    if (!Option.isOption(a) || !Option.isOption(b)) return false
+  const aIsOption = Option.isOption(a)
+  const bIsOption = Option.isOption(b)
+  if (aIsOption || bIsOption) {
+    if (!aIsOption || !bIsOption) return false
     if (Option.isNone(a) && Option.isNone(b)) return true
     return Option.isSome(a) && Option.isSome(b) && wireValuesEqual(a.value, b.value)
   }

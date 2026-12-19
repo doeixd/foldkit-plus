@@ -80,12 +80,15 @@ export default [
     tests: siblingTests,
   },
   {
+    // isAdmittedValue reads the held-value screen's walk (W12 item 69 phase 0), so the
+    // plain-object step it skips is that walk's.
     name: 'H4b: isAdmittedValue skips checking fields inside plain object literals',
     edits: [
       {
-        file: '../src/operationDerived.ts',
-        find: '  if (isPlainObject(value)) {\n    return Object.keys(value).every(key => isAdmittedValue(value[key], seen))\n  }',
-        replace: '  if (isPlainObject(value)) return true',
+        file: '../src/nodeText.ts',
+        find: '  if (isPlainObject(value)) {\n    for (const key of Object.keys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite)',
+        replace:
+          '  if (isPlainObject(value)) {\n    for (const key of [] as Array<string>) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite)',
       },
     ],
     tests: siblingTests,

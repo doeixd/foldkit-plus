@@ -9,6 +9,58 @@ const tests = ['packages/metakit/test/absence-boundary.test.ts']
 const find = '.map(file => [file, asked(file, read(file, srcDir))] as const)'
 const reading = (appended: string, target: string) =>
   `.map(file => [file, asked(file, read(file, srcDir) + (file === '${target}' ? ${JSON.stringify(appended)} : ''))] as const)`
+/** `target` read with each `[now, before]` text put back as it stood before a repair. */
+const restoring = (target: string, pairs: ReadonlyArray<readonly [string, string]>) =>
+  `.map(file => [file, asked(file, file === '${target}' ? read(file, srcDir)${pairs.map(([now, before]) => `.replace(${JSON.stringify(now)}, ${JSON.stringify(before)})`).join('')} : read(file, srcDir))] as const)`
+
+/**
+ * The counts raised on 2026-12-15 and 16 (row 270 J4), each site put back as the raise left it:
+ * the census must fail on every one (W12 item 69 phase 0).
+ */
+const raised = [
+  {
+    name: 'absence boundary: hostWire asks each side twice again (a4376b871)',
+    target: 'hostWire.ts',
+    pairs: [
+      [
+        '  const aIsOption = Option.isOption(a)\n  const bIsOption = Option.isOption(b)\n  if (aIsOption || bIsOption) {\n    if (!aIsOption || !bIsOption) return false',
+        '  if (Option.isOption(a) || Option.isOption(b)) {\n    if (!Option.isOption(a) || !Option.isOption(b)) return false',
+      ],
+    ],
+  },
+  {
+    name: 'absence boundary: fnGuardedCall asks SchemaAST.isOptional again (dcbfa51f1)',
+    target: 'fnGuardedCall.ts',
+    pairs: [
+      [
+        'absenceOf(SchemaAST.toEncoded(schema.ast)).forms.omitted',
+        'SchemaAST.isOptional(SchemaAST.toEncoded(schema.ast))',
+      ],
+      [
+        'optional: absenceOf(schema.ast).forms.omitted',
+        'optional: SchemaAST.isOptional(schema.ast)',
+      ],
+    ],
+  },
+  {
+    name: 'absence boundary: operationDerived walks held values itself again (dcbfa51f1)',
+    target: 'operationDerived.ts',
+    pairs: [
+      [
+        "!Node.isRefusal(value) && refusedForSet('derived', value) === undefined",
+        '!Node.isRefusal(value) && (!Option.isOption(value) || Option.isNone(value))',
+      ],
+    ],
+  },
+  {
+    name: 'absence boundary: fnGuardPlan asks null and undefined of its unions itself again (dcbfa51f1)',
+    target: 'fnGuardPlan.ts',
+    pairs: [
+      ['absenceOf(ast).forms.null ||', 'SchemaAST.isNull(ast) ||'],
+      ['absenceOf(ast).forms.undefined', 'membersAll.some(SchemaAST.isUndefined)'],
+    ],
+  },
+] as const
 
 export default [
   {
@@ -119,4 +171,9 @@ export default [
     ],
     tests,
   },
+  ...raised.map(({ name, target, pairs }) => ({
+    name,
+    edits: [{ file: './absence-boundary.test.ts', find, replace: restoring(target, pairs) }],
+    tests,
+  })),
 ]

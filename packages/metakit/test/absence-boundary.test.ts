@@ -114,12 +114,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       "a variant's tag literal must be a required key, and each field's plan records whether the key may be left out",
     ),
   },
-  'fnGuardedCall.ts': {
-    'SchemaAST.isOptional': keyOmitted(
-      2,
-      'records whether an argument may be left out of a call and checks optional keys on guarded invocation',
-    ),
-  },
   'graph/projection.ts': {
     'SchemaAST.isOptional': keyOmitted(
       1,
@@ -155,9 +149,11 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'hostWire.ts': {
+    // No Schema reaches the wire codec, so there is no plan to ask; the held-forms table of
+    // W12 item 69 phase 3 takes these over.
     'Option.isOption': heldValue(
-      6,
-      'encodes held Option values to wire sentinels, buckets them in wireBucketKey, and compares held Option values structurally in wireValuesEqual',
+      4,
+      'a held Option is a wire sentinel (encodeNode), a bucket of its own (wireBucketKey), and equal only to an Option (wireValuesEqual, once per side)',
     ),
   },
   'inspect.ts': {
@@ -191,10 +187,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'operationDerived.ts': {
-    'Option.isOption': heldValue(
-      1,
-      'unwraps held Option values when checking derived operation arguments',
-    ),
     'SchemaAST.isOptional': keyOmitted(
       1,
       'decides whether a null literal given for an argument that may be left out is passed as a present key',
@@ -442,10 +434,13 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
     ),
   },
   'fnGuardPlan.ts': {
-    'SchemaAST.isNull': nullNode(3, 'a parameter whose node is null needs no guard of its own'),
-    'SchemaAST.isUndefined': undefinedNode(
+    'SchemaAST.isNull': nullNode(
       2,
-      'a parameter whose node is undefined needs no guard of its own',
+      "sets a union's null members aside from the members it guards, and dispatches a null leaf to an is-null guard",
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      "sets a union's undefined members aside from the members it guards",
     ),
   },
   'footprintWalk.ts': {

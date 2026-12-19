@@ -3,6 +3,7 @@
  * states each parameter, `where`, obligation, `returns` and `ensures` check as a guard condition.
  */
 import { Option, SchemaAST, Schema } from 'effect'
+import { absenceOf } from './absence.js'
 import { rulesOfExact } from './exprRules.js'
 import { guard, type GuardCondition } from './fnGuard.js'
 import {
@@ -51,7 +52,7 @@ interface ParamPlan {
 export const callPlansOf = <P extends ParamSchemas, R>(parts: FnParts<P, R>): CallPlans => ({
   paramPlans: Object.entries(parts.params).map(([name, schema]) => {
     const needsDecoding = SchemaAST.toType(schema.ast) !== schema.ast
-    const encodedOptional = SchemaAST.isOptional(SchemaAST.toEncoded(schema.ast))
+    const encodedOptional = absenceOf(SchemaAST.toEncoded(schema.ast)).forms.omitted
     const decodeOmittedRecord =
       encodedOptional && needsDecoding
         ? Schema.decodeUnknownSync(Schema.Struct({ [name]: schema }))
@@ -61,7 +62,7 @@ export const callPlansOf = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Ca
       decode: Schema.decodeUnknownSync(schema),
       decodeOmitted: decodeOmittedRecord === undefined ? undefined : () => decodeOmittedRecord({}),
       needsDecoding,
-      optional: SchemaAST.isOptional(schema.ast),
+      optional: absenceOf(schema.ast).forms.omitted,
       encodedOptional,
       plan: guardPlan(schema),
     }
