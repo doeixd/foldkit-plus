@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from 'effect'
 import { expectTypeOf } from 'vitest'
 import { Num, Transition } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
+import type * as History from '@doeixd/metakit/history'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import type * as Store from '@doeixd/metakit/store'
@@ -107,3 +108,10 @@ if (first !== undefined) {
   // @ts-expect-error the scenario's steps are of other Messages than the obligation's
   Temporal.discharge(first, elsewhere)
 }
+
+// generate and reach have no defect channel, so `invariants` is not in their options.
+declare const anyMachine: History.AnyMachine
+Temporal.generate(anyMachine, {
+  // @ts-expect-error invariants belong to Temporal.explore
+  invariants: [],
+})

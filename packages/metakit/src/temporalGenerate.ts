@@ -7,12 +7,15 @@ import { Effect, Match, Option, Result } from 'effect'
 import * as History from './history.js'
 import type { PhaseNameOf } from './machinePhaseGraph.js'
 import { step as runStep } from './transitionRun.js'
-import { prepareExploration, runBfs } from './temporalBfs.js'
+import { prepareExploration, refuseInvariants, runBfs } from './temporalBfs.js'
 import { boundsRecord, type ExploreOptions, type PhaseCoverage } from './temporalExploreTypes.js'
 import { generator } from './temporalWalk.js'
 
-/** Options for `Temporal.generate`. */
-export interface GenerateOptions<M extends History.AnyMachine> extends ExploreOptions<M> {
+/** Options for `Temporal.generate`: the explore options except `invariants`, which only `Temporal.explore` checks. */
+export interface GenerateOptions<M extends History.AnyMachine> extends Omit<
+  ExploreOptions<M>,
+  'invariants'
+> {
   /** Number of seeded random-walk scenarios in addition to edge-covering traces (non-negative int). Default: 12. */
   readonly scenarios?: number
   /** Maximum entries per generated scenario (non-negative int). Default: 16. */
@@ -61,6 +64,7 @@ export const generate = <M extends History.AnyMachine>(
   GeneratedSuite<M>,
   History.HistorySchemaError | History.UnrecordableError | History.HistoryEncodeError
 > => {
+  refuseInvariants(options, 'Temporal.generate')
   const scenarios = options?.scenarios ?? 12
   if (!Number.isInteger(scenarios) || scenarios < 0) {
     throw new Error(

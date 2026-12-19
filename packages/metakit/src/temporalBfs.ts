@@ -73,6 +73,18 @@ export interface PreparedExploration<M extends History.AnyMachine> {
   readonly foreignImpls: ForeignImplementations | undefined
 }
 
+/**
+ * `generate` and `reach` have no defect channel, so an `invariants` option a JS
+ * caller passes them would be silently ignored; refuse it (their types omit it).
+ */
+export const refuseInvariants = (options: object | undefined, readerName: string): void => {
+  if (options !== undefined && 'invariants' in options && options.invariants !== undefined) {
+    throw new Error(
+      `[metakit] ${readerName}: invariants are checked by Temporal.explore; this reader reports no defect`,
+    )
+  }
+}
+
 export const prepareExploration = <M extends History.AnyMachine>(
   machine: M,
   options: ExploreOptions<M> | undefined,

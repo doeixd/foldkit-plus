@@ -172,4 +172,26 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'generate stops refusing invariants',
+    edits: [
+      {
+        file: '../src/temporalGenerate.ts',
+        find: `  refuseInvariants(options, 'Temporal.generate')`,
+        replace: ``,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'reach stops refusing invariants',
+    edits: [
+      {
+        file: '../src/temporalExplore.ts',
+        find: `  refuseInvariants(options, 'Temporal.reach')`,
+        replace: ``,
+      },
+    ],
+    tests,
+  },
 ]

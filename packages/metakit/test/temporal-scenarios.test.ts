@@ -716,3 +716,26 @@ describe('Phase 2: Temporal.explore, Temporal.reach, and Temporal.generate', () 
     }
   })
 })
+
+describe('Temporal.generate and Temporal.reach refuse invariants (explore owns them)', () => {
+  // The invariant GraphMachine breaks: explore reports it; generate and reach have no
+  // defect channel, so an option they would ignore is refused instead.
+  const noBug: NonNullable<Temporal.ExploreOptions<typeof GraphMachine>['invariants']> = [
+    s => Bool.not(Eq.is(s.phase, 'BUG')),
+  ]
+  const bounds = { maxDepth: 6, maxStates: 50, maxSteps: 200 }
+
+  it.each([
+    ['generate', (o: object) => Temporal.generate(GraphMachine, o)],
+    ['reach', (o: object) => Temporal.reach(GraphMachine, s => Eq.is(s.phase, 'DEAD'), o)],
+  ])('%s throws on a JS caller passing invariants', (name, call) => {
+    expect(() => call({ invariants: noBug, bounds })).toThrow(
+      new RegExp(`Temporal\.${name}: invariants`),
+    )
+    expect(() => call({ bounds })).not.toThrow()
+  })
+
+  it('explore still reports the same invariant as a Defect', () => {
+    expect(run(Temporal.explore(GraphMachine, { invariants: noBug, bounds }))._tag).toBe('Defect')
+  })
+})

@@ -38,7 +38,7 @@ export interface ExploreAssumptions<State> {
   readonly arms?: ReadonlyArray<ArmAssumption<NoInfer<State>>>
 }
 
-/** Options shared by `Temporal.explore`, `Temporal.reach`, and `Temporal.generate`. */
+/** Options shared by `Temporal.explore`, `Temporal.reach` and `Temporal.generate` (the last two omit `invariants`). */
 export interface ExploreOptions<M extends History.AnyMachine> {
   readonly seed?: number
   readonly mode?: History.HistoryMode

@@ -9,6 +9,7 @@ import { hasOnlyCoreOps } from './historySchema.js'
 import * as Path from './path.js'
 import {
   prepareExploration,
+  refuseInvariants,
   reconstructTrace,
   runBfs,
   type BfsOutcome,
@@ -134,6 +135,7 @@ export const reach = <M extends History.AnyMachine>(
   ReachResult<M>,
   History.HistorySchemaError | History.UnrecordableError | History.HistoryEncodeError
 > => {
+  refuseInvariants(options, 'Temporal.reach')
   const statePaths = Path.from(machine.stateSchema as Schema.Codec<History.StateOf<M>>)
   const targetExpr = target(statePaths)
   if (!hasOnlyCoreOps(targetExpr.node)) {
