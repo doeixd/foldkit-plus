@@ -22,8 +22,9 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: '        const cmp = q`(${left}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${right})`',
-        replace: '        const cmp = q`(${left} ${operator(ctx.dialect)} ${right})`',
+        find: '        const cmp = q`(${exactValue(ctx.dialect, left)}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${exactValue(ctx.dialect, right)})`',
+        replace:
+          '        const cmp = q`(${exactValue(ctx.dialect, left)} ${operator(ctx.dialect)} ${exactValue(ctx.dialect, right)})`',
       },
     ],
     tests,

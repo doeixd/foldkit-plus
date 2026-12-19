@@ -38,7 +38,7 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: '    return Result.succeed(isAlwaysInteger(node) ? sql : q`(${sql} + 0)`)',
+        find: '    return Result.succeed(mayBeNegativeZero(dialect, isAlwaysInteger(node)) ? q`(${sql} + 0)` : sql)',
         replace: '    return Result.succeed(sql)',
       },
     ],
@@ -49,7 +49,7 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: '  return unsupported(\n    `${options?.context ?? \'toValue\'}: "${describeOperand(node)}" has unknown kind on Postgres, so SQL cannot tell whether to normalize -0; provide a Schema-typed Path`,\n    node,\n  )',
+        find: "  return unsupported(\n    `${options?.context ?? 'toValue'}: \"${describeOperand(node)}\" has unknown kind on ${dialect === 'postgres' ? 'Postgres' : 'SQLite'}, so SQL cannot tell whether to normalize -0; provide a Schema-typed Path`,\n    node,\n  )",
         replace: '  return Result.succeed(sql)',
       },
     ],

@@ -30,8 +30,8 @@ export default [
   edit(
     'SQL searches a title from its start only',
     '../../../packages/metakit/src/sqlOperators.ts',
-    '(${s}, ${sub}) > 0)',
-    '(${s}, ${sub}) = 1)',
+    "(${exactText(ctx.dialect, s, ctx.dialect === 'postgres')}, ${sub}) > 0)",
+    "(${exactText(ctx.dialect, s, ctx.dialect === 'postgres')}, ${sub}) = 1)",
   ),
   edit(
     'a page says it holds every comment when it holds some',

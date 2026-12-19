@@ -13,12 +13,12 @@ export default [
     tests,
   },
   {
-    name: 'M1: toWhere skips holdsSymbol guard on options.env',
+    name: 'M1: toWhere skips the symbol guard on what it reads of options.env',
     edits: [
       {
-        file: '../src/drizzle.ts',
-        find: 'const symbol = Object.entries(options.env).find(([, value]) => holdsSymbol(value))',
-        replace: 'const symbol = Object.entries(options.env).find(() => false)',
+        file: '../src/sqlParameters.ts',
+        find: "    if (typeof from === 'symbol') return Option.none()",
+        replace: '',
       },
     ],
     tests,

@@ -327,21 +327,6 @@ export const noFractionBesideInteger = (
 export const isBareNull = (sql: Sql): boolean =>
   sql.length === 1 && Piece.$is('Text')(sql[0]!) && sql[0]!.text === 'NULL'
 
-/** The SQLite `COLLATE BINARY` clause pinning text comparisons and joins to exact code-point order. */
-export const sqliteCollation = (dialect: SqlDialect, needed = true): string =>
-  dialect === 'sqlite' && needed ? ' COLLATE BINARY' : ''
-
-/** Append `COLLATE BINARY` to a lowered SQLite expression when pinning a text comparison or match. */
-export const withSqliteBinary = (
-  dialect: SqlDialect,
-  sql: Sql,
-  needed = true,
-  parenthesize = false,
-): Sql => {
-  if (dialect !== 'sqlite' || !needed) return sql
-  return parenthesize ? q`(${sql} COLLATE BINARY)` : q`${sql} COLLATE BINARY`
-}
-
 const fitsInt4 = (value: number): boolean => value >= -(2 ** 31) && value < 2 ** 31
 
 const isNumericPgType = (type: string): boolean =>
@@ -427,10 +412,20 @@ export interface LoweringContext extends SqlContext {
   readonly claim?: (op: Node.ForeignOp, kind: ForeignClaimKind) => boolean
 }
 
-/** Whether `value` is or holds a symbol, which no `Lit` has a key for (`nodeKey.ts`). */
-export const holdsSymbol = (value: unknown, seen = new Set<unknown>()): boolean => {
-  if (typeof value === 'symbol') return true
-  if (typeof value !== 'object' || value === null || seen.has(value)) return false
-  seen.add(value)
-  return Object.values(value).some(each => holdsSymbol(each, seen))
+/**
+ * Whether `value` is or holds a symbol, which no `Lit` has a key for
+ * (`nodeKey.ts`): walked with a stack of its own, so a value of any depth
+ * answers rather than overflowing the call stack.
+ */
+export const holdsSymbol = (value: unknown): boolean => {
+  const seen = new Set<unknown>()
+  const pending: Array<unknown> = [value]
+  while (pending.length > 0) {
+    const each = pending.pop()
+    if (typeof each === 'symbol') return true
+    if (typeof each !== 'object' || each === null || seen.has(each)) continue
+    seen.add(each)
+    for (const inner of Object.values(each)) pending.push(inner)
+  }
+  return false
 }

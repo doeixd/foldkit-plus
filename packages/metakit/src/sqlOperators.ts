@@ -18,10 +18,15 @@ import {
   noFractionBesideInteger,
   flipObserve,
   isBareNull,
-  sqliteCollation,
-  withSqliteBinary,
   type LoweringContext,
 } from './sqlPieces.js'
+import {
+  exactCollation,
+  exactText,
+  exactValue,
+  sqliteCollation,
+  withSqliteBinary,
+} from './sqlExact.js'
 import { isNullLit } from './passes/shape.js'
 import { holdsLists, isLitBool, isNullGuardDisjunction, needleKind } from './sqlShapes.js'
 import { nullTestOf } from './sqlPresence.js'
@@ -82,11 +87,24 @@ const listOfCells = (
       )
     : Result.succeed(undefined)
 
-/** A comparison of operands that must be of one kind, as `sameKind` holds them. */
+/**
+ * A comparison of operands that must be of one kind, as `sameKind` holds
+ * them. An operand SQL cannot read at all (a struct, which a flattened table
+ * has no column for) is refused for its own reason before its kind is asked.
+ */
 const oneKind =
   <Id extends Node.CoreOpId>(id: Id, lower: SameKindLowerer<Id>): CheckedLowerer<Id> =>
   (checked, ctx) =>
-    Result.flatMap(sameKind(id, kindsOf(id, checked.args)), proof => lower(checked, proof, ctx))
+    Result.flatMap(
+      Result.orElse(sameKind(id, kindsOf(id, checked.args)), mismatch => {
+        for (const arg of checked.args) {
+          const read = ctx.lower(arg)
+          if (Result.isFailure(read)) return Result.fail(read.failure)
+        }
+        return Result.fail(mismatch)
+      }),
+      proof => lower(checked, proof, ctx),
+    )
 
 /** The lowering of every primitive: a new one fails to compile until it has a row here. */
 export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> } = {
@@ -145,7 +163,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
         for (const item of present) {
           const lowered = literal(item)
           if (Result.isFailure(lowered)) return lowered
-          items.push(lowered.success)
+          items.push(exactValue(ctx.dialect, lowered.success))
         }
         // Unlike `eq.among`, membership refuses NUL text and NaN even among no candidate.
         const guarded = (body: Sql) =>
@@ -191,7 +209,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
       for (const item of candidates) {
         const lowered = literal(item)
         if (Result.isFailure(lowered)) return lowered
-        items.push(lowered.success)
+        items.push(exactValue(ctx.dialect, lowered.success))
       }
       if (ctx.covered) return Result.succeed(q`(${target} IN (${joined(items, ', ')}))`)
       return Result.succeed(
@@ -236,7 +254,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
       guardNul(
         ctx,
         [[args[0]!, s]],
-        ctx.dialect === 'postgres' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`,
+        ctx.dialect === 'postgres' ? q`lower(${exactText(ctx.dialect, s)})` : q`lower(${s})`,
       ),
     ),
   'str.upperAscii': ({ args }, ctx) =>
@@ -244,7 +262,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
       guardNul(
         ctx,
         [[args[0]!, s]],
-        ctx.dialect === 'postgres' ? q`upper(${s} COLLATE "C")` : q`upper(${s})`,
+        ctx.dialect === 'postgres' ? q`upper(${exactText(ctx.dialect, s)})` : q`upper(${s})`,
       ),
     ),
   'str.trim': ({ args }, ctx) =>
@@ -368,7 +386,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
           [args[1]!, prefix],
         ],
         ctx.dialect === 'postgres'
-          ? q`(LEFT(${s}, char_length(${prefix})) = ${prefix})`
+          ? q`(LEFT(${s}, char_length(${prefix}))${exactCollation(ctx.dialect)} = ${prefix})`
           : q`(substr(${s}, 1, length(${prefix}))${sqliteCollation(ctx.dialect)} = ${prefix})`,
       ),
     ),
@@ -381,7 +399,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
           [args[1]!, suffix],
         ],
         ctx.dialect === 'postgres'
-          ? q`(RIGHT(${s}, char_length(${suffix})) = ${suffix})`
+          ? q`(RIGHT(${s}, char_length(${suffix}))${exactCollation(ctx.dialect)} = ${suffix})`
           : q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix}))${sqliteCollation(ctx.dialect)} = ${suffix}) END)`,
       ),
     ),
@@ -393,7 +411,8 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
           [args[0]!, s],
           [args[1]!, sub],
         ],
-        q`(${byDialect('strpos', 'instr')(ctx.dialect)}(${s}, ${sub}) > 0)`,
+        // A Postgres nondeterministic collation refuses `strpos`; SQLite's `instr` reads bytes.
+        q`(${byDialect('strpos', 'instr')(ctx.dialect)}(${exactText(ctx.dialect, s, ctx.dialect === 'postgres')}, ${sub}) > 0)`,
       ),
     ),
   'arr.count': ({ args }, ctx) =>

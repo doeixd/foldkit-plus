@@ -29,7 +29,8 @@ describe('a symbol in env is refused by both doors, naming the parameter', () =>
 
   it('refuses a symbol held inside a list or an object too', () => {
     for (const held of [[1, Symbol('x')], { a: Symbol('x') }]) {
-      expect(Result.isFailure(where(held))).toBe(true)
+      const refused = where(held)
+      expect(Result.isFailure(refused) ? refused.failure.message : '').toContain('holds a symbol')
     }
   })
 

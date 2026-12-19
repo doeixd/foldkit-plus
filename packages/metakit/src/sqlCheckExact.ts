@@ -473,16 +473,26 @@ export const literalRules = (
     if (members.some(hasElementCheck)) {
       omit(at, 'element checks inside a list, tuple, or set')
     }
-    const literals = members.filter(isLiteralMember)
+    // A Boolean is the literal set {true, false}: its column, which SQLite types by
+    // nothing and holds a boolean as 0 or 1, is checked to hold one of them.
+    const literals = members.filter(
+      member => isLiteralMember(member) || SchemaAST.isBoolean(member),
+    )
     if (literals.length === 0) {
       if (members.some(member => containsLiteral(member, new Set()))) {
         omit(at, 'a literal inside a list or a union of structs: its column is not checked')
       }
       return
     }
-    const values = literals.flatMap(literalValues)
+    const values = [
+      ...new Set(
+        literals.flatMap(member =>
+          SchemaAST.isBoolean(member) ? [true, false] : literalValues(member),
+        ),
+      ),
+    ]
     const kinds = new Set(values.map(value => typeof value))
-    const others = members.filter(member => !isLiteralMember(member))
+    const others = members.filter(member => !literals.includes(member))
     if (others.length > 0) {
       // A literal beside the primitive of its own kind adds nothing to that primitive.
       const subsumed = [...kinds].every(kind =>

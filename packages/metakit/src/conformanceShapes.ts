@@ -327,6 +327,31 @@ export const shapes = {
     label:
       'a number chosen on a condition that is null: a null literal, or a field a guard shows null',
   },
+  /**
+   * Text in a Postgres column whose type compares it otherwise than the
+   * driver reads it: `char(n)` pads with spaces the comparison ignores, and
+   * `citext` folds case. A reader that sees the column's type must refuse it.
+   */
+  paddedText: {
+    label: 'a Postgres char(n) or citext column read as text',
+    values: ['a', 'ab'],
+    length: 3,
+  },
+  /** A Postgres array whose first index is not 1 (`'[0:1]={7,8}'`), which the driver reads as a list from its first element. */
+  offsetArray: {
+    label: 'a Postgres array whose first index is not 1',
+    lowerBounds: [0, 2, -3],
+  },
+  /** `-0` in a SQLite column with no declared type, which keeps it, where evaluation reads `0`. */
+  untypedNegativeZero: {
+    label: '-0 held in a column with no declared type',
+    values: [-0],
+  },
+  /** A symbol, and a value nested deeper than the call stack, in a part of the parameters a term does not read. */
+  unreadParameter: {
+    label: 'a symbol and a deeply nested value in a part of the parameters the term does not read',
+    depth: 200_000,
+  },
 } as const
 
 /** One of the `shapes`. */

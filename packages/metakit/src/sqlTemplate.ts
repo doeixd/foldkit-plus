@@ -27,10 +27,10 @@ import {
   isSqlPiece,
   q,
   rawValuePiece,
-  sqliteCollation,
   unsupported,
   type Lowered,
 } from './sqlPieces.js'
+import { exactText, sqliteCollation } from './sqlExact.js'
 import { bound, listParameter, PARAMETER_LIMIT, parameterCast } from './sqlRender.js'
 import { atNode } from './sqlSource.js'
 import { lowerStep, namingTransition, updateGuard } from './sqlStatements.js'
@@ -218,7 +218,7 @@ export const lowerUpdateTemplate = <D extends SqlDialect = SqlDialect>(
           }
           const slot = slotPiece({ _tag: 'WhereId', field, kind })
           return Result.succeed(
-            q`${columnPiece([field])}${sqliteCollation(dialect, kind === 'text')} = ${slot} AND (${when})`,
+            q`${columnPiece([field])}${sqliteCollation(dialect, kind === 'text')} = ${exactText(dialect, slot, dialect === 'postgres' && kind === 'text')} AND (${when})`,
           )
         })
       },
@@ -290,17 +290,22 @@ export const lowerExprTemplate = <D extends SqlDialect = SqlDialect>(
       ? lowerPredicate(prepared, at, 'toWhere')
       : lowerNode(prepared, { ...at, observe: 'value' })
   const finalized = Result.flatMap(lowered, sql => {
-    if (options.observe !== 'value' || options.dialect !== 'postgres') return Result.succeed(sql)
-    if (sql.length === 1 && isSqlPiece('Value')(sql[0]!)) {
-      const piece = sql[0]!
-      const slotVal = piece.value
-      if (isSlotValue(slotVal) && isArrayKind(slotVal.slot.kind) && piece.cast === undefined) {
-        return Result.succeed(rawValuePiece(slotVal, 'operand'))
+    if (options.observe !== 'value') return Result.succeed(sql)
+    if (options.dialect === 'postgres') {
+      if (sql.length === 1 && isSqlPiece('Value')(sql[0]!)) {
+        const piece = sql[0]!
+        const slotVal = piece.value
+        if (isSlotValue(slotVal) && isArrayKind(slotVal.slot.kind) && piece.cast === undefined) {
+          return Result.succeed(rawValuePiece(slotVal, 'operand'))
+        }
       }
+      const arrayCast = castPostgresArrayValue(sql)
+      if (Option.isSome(arrayCast)) return arrayCast.value
     }
-    const arrayCast = castPostgresArrayValue(sql)
-    if (Option.isSome(arrayCast)) return arrayCast.value
-    return normalizeNegativeZero(options.dialect, prepared, sql, { context: 'Sql.toValue' })
+    return normalizeNegativeZero(options.dialect, prepared, sql, {
+      context: 'Sql.toValue',
+      leaving: true,
+    })
   })
   const rendered = Result.flatMap(finalized, sql => render(sql))
   return Result.isFailure(rendered)

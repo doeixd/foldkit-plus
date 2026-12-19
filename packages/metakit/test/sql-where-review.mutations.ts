@@ -22,9 +22,9 @@ export default [
     name: 'a symbol in env is specialized, so toWhere throws where the front keys it',
     edits: [
       {
-        file: '../src/sqlPipeline.ts',
-        find: 'const symbol = Object.entries(env).find(([, value]) => holdsSymbol(value))',
-        replace: 'const symbol = undefined as undefined | readonly [string, unknown]',
+        file: '../src/sqlParameters.ts',
+        find: "    if (typeof from === 'symbol') return Option.none()",
+        replace: '',
       },
     ],
     tests: ['packages/metakit/test/sql-where-review-env.test.ts'],
@@ -33,9 +33,9 @@ export default [
     name: 'only a symbol itself is refused, not one a list or an object holds',
     edits: [
       {
-        file: '../src/sqlPieces.ts',
-        find: 'return Object.values(value).some(each => holdsSymbol(each, seen))',
-        replace: 'return false',
+        file: '../src/sqlParameters.ts',
+        find: '    for (const [key, inner] of Object.entries(from)) {',
+        replace: '    for (const [key, inner] of Object.entries({})) {',
       },
     ],
     tests: ['packages/metakit/test/sql-where-review-env.test.ts'],

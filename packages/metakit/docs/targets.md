@@ -107,6 +107,17 @@ const myTarget = Target.make({
 
 > Read at `10dc81c87`. `pass.ts:11-14`, `passes/target.ts:14-64`, `passes/pass.ts:10-18,94-118`, `passes/pipeline.ts:95-119`, `compileJsPipeline.ts:85-99,111-127`, `compileStep.ts:155-189`, `sqlPipeline.ts:114-155,212-245,262-280`, `prove/solve.ts:82-107,385-406`, `kit.ts:17-18`, `passes/front.ts:23-30`, `passes/normalize.ts:1-23`, `prove.ts:69-84`, `prove/transition.ts:306-323`.
 
+## What does SQL assume of a column?
+
+`Sql.toWhere`, `Sql.toValue` and `Sql.toCheck` see a Schema, not the table, so they read each column as holding and comparing the value its Schema declares. These are the column forms where that needs care (`test/sql-column-forms.test.ts`):
+
+- **Text compares by code point.** A comparison of text, an ordering, a membership and a pattern test are pinned to code points whatever collation the column declares: SQLite's `COLLATE BINARY` on the column, Postgres's `COLLATE "C"` on the value it is compared with and in ordering and pattern tests. Postgres drops the clause where the value meets a `uuid` or enum column, which then compares as before.
+- **On Postgres, a column compared as text is `text` or `varchar` under a deterministic collation.** `char(n)` pads its text with spaces that its own comparison and `char_length` ignore, and `citext` folds case, so `Eq.equals(row.c, 'a')` keeps a row the driver reads as `'a  '`, which evaluation rejects. Two columns compared with each other are not pinned. The lowering cannot see the column's type, so it answers as the column compares; `Drizzle.*`, which sees it, refuses a `char`, `citext` or collated column it reads, naming the column and the fix.
+- **A Postgres array may start at any index.** `'[0:1]={7,8}'` is read by the driver as `[7, 8]`, so `Arr.at(list, i)` reads the element at `array_lower(list, 1) + i`.
+- **`-0` reads as `0`.** A SQLite column with no declared type keeps `-0.0`, and a Postgres `double precision` does too, so a number `Sql.toValue` gives is normalized on both dialects; a value whose kind the Schema does not say is refused, since SQL cannot tell whether it is a number.
+- **A `Schema.Boolean` column holds `true` or `false`.** `Sql.toCheck` checks it holds one of them: on SQLite, which types a column by nothing, the `1` or `0` a boolean is stored as.
+- **The parameters (`env`) are read where the term reads them.** Each value a term reads is read once, and a part of `env` it does not read, whatever it holds, is not looked at. A symbol among the values read is refused by name.
+
 ## How do you keep data out of the source text?
 
 Build a tree of the target's syntax as data. Keep values distinct from instructions. The **printer** converts that tree to the final form. Never paste a value the printer did not print. Bind it separately, quote it according to the language, or use a typed constructor.

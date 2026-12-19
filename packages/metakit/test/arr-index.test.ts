@@ -154,9 +154,10 @@ describe('a tuple (row 120)', () => {
   })
 
   it.each([
-    ['sqlite', `json_extract("pair", '$[1]')`],
-    // No `+ 0`: the position's Schema is an integer, which is never -0.
-    ['postgres', '("pair")[2]'],
+    // `+ 0` on SQLite: a JSON list may hold `-0` whatever the position's Schema (#856).
+    ['sqlite', `(json_extract("pair", '$[1]') + 0)`],
+    // No `+ 0` on Postgres: the position's Schema is an integer, which an integer array never holds as -0.
+    ['postgres', '("pair")[array_lower("pair", 1) + 1]'],
   ] as const)(
     '%s holds it as a list and reads a position, spelled either way, as its element',
     (dialect, read) => {

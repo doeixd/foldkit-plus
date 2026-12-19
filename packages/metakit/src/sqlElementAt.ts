@@ -38,9 +38,11 @@ const elementRead = (
   if (positions.length === 0 || at < 0 || at + 1 > MAX_SUBSCRIPT) {
     return Result.succeed(q`NULL`)
   }
+  // A Postgres array may start at any index (`'[0:1]={7,8}'`), and the driver reads it from
+  // its first element, so a position counts from the array's own lower bound.
   return Result.map(list(), (column: Sql) =>
     ctx.dialect === 'postgres'
-      ? q`(${column})[${String(at + 1)}]`
+      ? q`(${column})[array_lower(${column}, 1) + ${String(at)}]`
       : q`json_extract(${column}, '$[${String(at)}]')`,
   )
 }

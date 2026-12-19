@@ -56,12 +56,12 @@ import {
   joined,
   literal,
   q,
-  sqliteCollation,
   sqlLowerPass,
   sqlTargetId,
   textPiece,
   unsupportedError,
 } from './sqlPieces.js'
+import { exactValue, sqliteCollation } from './sqlExact.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
 import { fieldsOf, mayHoldNoValue, presence, witnesses } from './sqlPresence.js'
@@ -182,23 +182,6 @@ export const exactCheck = <Text>(
       )
 }
 
-/** The front of a `WHERE`: specializing under its parameters where it has any, then `front`. */
-export const frontFor = (
-  env: Readonly<Record<string, unknown>> | undefined,
-  front: Front = defaultFront,
-  options?: ClaimOptions,
-): Front =>
-  env === undefined
-    ? front
-    : specializingFront(
-        {
-          partial: env,
-          foreign: options?.implementations,
-          rewritePolicy: options?.rewritePolicy,
-        },
-        front,
-      )
-
 /**
  * A transition for one input: what each written column becomes, the guard,
  * and the SQL true where the step refuses (empty where it cannot).
@@ -312,7 +295,7 @@ const emitTagWrite = (
   dialect: SqlDialect,
   isText: boolean,
 ): Sql =>
-  q`NOT COALESCE(${columnPiece([...at, tag])}${sqliteCollation(dialect, isText)} = (${value}), FALSE)`
+  q`NOT COALESCE(${columnPiece([...at, tag])}${sqliteCollation(dialect, isText)} = (${exactValue(dialect, value)}), FALSE)`
 
 /** Single emitter for a variant `allowed` tag check: validates every tag through `literal()` and `SameKindProof`. */
 const emitAllowedTags = (
@@ -327,7 +310,7 @@ const emitAllowedTags = (
   for (const value of allowed) {
     const bound = literal(value)
     if (Result.isFailure(bound)) return bound
-    items.push(bound.success)
+    items.push(exactValue(dialect, bound.success))
   }
   const isText = allowed.some(each => typeof each === 'string')
   return Result.succeed(

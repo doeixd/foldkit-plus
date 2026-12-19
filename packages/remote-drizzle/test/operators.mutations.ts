@@ -94,7 +94,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlBuilders.ts',
-        find: '? q`(${left} ${operator} ${right} COLLATE "C")`',
+        find: '? q`(${left} ${operator} ${exactText(ctx.dialect, right)})`',
         replace: '? q`(${left} ${operator} ${right})`',
       },
     ],
@@ -105,8 +105,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlOperators.ts',
-        find: 'ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`',
-        replace: 'ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : s',
+        find: "ctx.dialect === 'postgres' ? q`lower(${exactText(ctx.dialect, s)})` : q`lower(${s})`",
+        replace: "ctx.dialect === 'postgres' ? q`lower(${exactText(ctx.dialect, s)})` : s",
       },
     ],
     tests,

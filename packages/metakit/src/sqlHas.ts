@@ -1,5 +1,6 @@
 /** The SQL lowering of `arr.has`: whether a list held in a column has an element equal to a needle, as evaluation compares them. */
 import * as Node from './node.js'
+import { exactValue } from './sqlExact.js'
 import { q, joined, unsupported, type Sql } from './sqlPieces.js'
 import type { SameKindLowerer } from './sqlOperandKinds.js'
 import { elementHazards, needleKind } from './sqlShapes.js'
@@ -87,7 +88,10 @@ export const lowerHas: SameKindLowerer<'arr.has'> = ({ args }, _proof, ctx) => {
           [args[0]!, list],
           [args[1]!, value],
         ],
-        refusing(elementRefuses, q`COALESCE(${value} = ANY(${list}), FALSE)`),
+        refusing(
+          elementRefuses,
+          q`COALESCE(${exactValue(ctx.dialect, value)} = ANY(${exactValue(ctx.dialect, list)}), FALSE)`,
+        ),
       )
     }
     // `json_each` has columns of its own (`value`, `key`, `type`, `json`, `path` and more),

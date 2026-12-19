@@ -195,8 +195,8 @@ export default [
     edits: [
       {
         file: '../src/sqlPipeline.ts',
-        find: "bound => q`${sqliteCollation(dialect, typeof value === 'string')} = ${bound}`,",
-        replace: 'bound => q` = ${bound}`,',
+        find: "q`${sqliteCollation(dialect, typeof value === 'string')} = ${exactValue(dialect, bound)}`,",
+        replace: 'q` = ${exactValue(dialect, bound)}`,',
       },
     ],
     tests,
@@ -206,8 +206,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '${sqliteCollation(dialect, isText)} = (${value}), FALSE)`',
-        replace: ' = (${value}), FALSE)`',
+        find: '${sqliteCollation(dialect, isText)} = (${exactValue(dialect, value)}), FALSE)`',
+        replace: ' = (${exactValue(dialect, value)}), FALSE)`',
       },
     ],
     tests,

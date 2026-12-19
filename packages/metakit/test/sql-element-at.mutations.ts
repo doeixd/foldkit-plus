@@ -22,8 +22,8 @@ export default [
     edits: [
       {
         file: '../src/sqlElementAt.ts',
-        find: 'q`(${column})[${String(at + 1)}]`',
-        replace: 'q`(${column})[${String(at)}]`',
+        find: 'q`(${column})[array_lower(${column}, 1) + ${String(at)}]`',
+        replace: 'q`(${column})[array_lower(${column}, 1) + ${String(at - 1)}]`',
       },
     ],
     tests,

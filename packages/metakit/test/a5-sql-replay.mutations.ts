@@ -10,7 +10,7 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: 'ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`,',
+        find: "ctx.dialect === 'postgres' ? q`lower(${exactText(ctx.dialect, s)})` : q`lower(${s})`,",
         replace: "ctx.dialect === 'postgres' ? q`lower(${s})` : q`lower(${s})`,",
       },
     ],

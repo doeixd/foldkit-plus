@@ -15,6 +15,7 @@ import {
   unsupported,
   type ParameterCast,
 } from './sqlPieces.js'
+import { sqliteCollation } from './sqlExact.js'
 
 /** SQLite's `SQLITE_MAX_VARIABLE_NUMBER` since 3.32, and the 16-bit parameter count of Postgres's protocol. */
 export const PARAMETER_LIMIT = { sqlite: 32_766, postgres: 65_535 } as const satisfies Record<
@@ -264,7 +265,7 @@ export const relatedSubquery = <S>(
         select(
           'COUNT(DISTINCT ',
           [value],
-          parts.dialect === 'sqlite' && parts.textDistinct ? ' COLLATE BINARY)' : ')',
+          `${sqliteCollation(parts.dialect, parts.textDistinct === true)})`,
         ),
       )
     case 'the':

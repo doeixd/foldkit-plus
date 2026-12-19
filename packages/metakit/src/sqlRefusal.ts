@@ -23,11 +23,11 @@ import {
   joined,
   literal,
   rowsPiece,
-  withSqliteBinary,
   type SqlObserve,
   type SqlContext,
   type LoweringContext,
 } from './sqlPieces.js'
+import { exactValue, withSqliteBinary } from './sqlExact.js'
 import {
   arithmeticOperators,
   integerDivisionSafe,
@@ -407,7 +407,9 @@ const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<Ref
   for (const [i, [label]] of cases.entries()) {
     const when = literal(label)
     if (Result.isFailure(when)) return Option.none()
-    arms.push(q`WHEN ${when.success} THEN ${falseIfNull(branchChecks.value[i]!)}`)
+    arms.push(
+      q`WHEN ${exactValue(ctx.dialect, when.success)} THEN ${falseIfNull(branchChecks.value[i]!)}`,
+    )
   }
   const target = matchTarget(ctx, on, raw)
   const rest = Option.isSome(otherwise) ? falseIfNull(fallback.value) : q`(${raw} IS NOT NULL)`

@@ -51,8 +51,8 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: '? q`(${left} ${operator} ${right} COLLATE "C")`',
-        replace: '? q`(lower(${left}) ${operator} lower(${right}) COLLATE "C")`',
+        find: '? q`(${left} ${operator} ${exactText(ctx.dialect, right)})`',
+        replace: '? q`(lower(${left}) ${operator} ${exactText(ctx.dialect, q`lower(${right})`)})`',
       },
     ],
     tests,
@@ -62,7 +62,7 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: 'const cmp = q`(${left}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${right})`',
+        find: 'const cmp = q`(${exactValue(ctx.dialect, left)}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${exactValue(ctx.dialect, right)})`',
         replace:
           "const cmp = text && ctx.dialect === 'sqlite' ? q`(${left} COLLATE NOCASE ${operator(ctx.dialect)} ${right})` : q`(${left} ${operator(ctx.dialect)} ${right})`",
       },

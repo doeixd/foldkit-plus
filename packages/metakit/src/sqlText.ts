@@ -8,13 +8,8 @@ import { Option, Result } from 'effect'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
 import { literal, type Sql, type SqlDialect, type SqlPiece } from './sqlLowering.js'
-import {
-  matchSqlPiece,
-  sqliteCollation,
-  unsupported,
-  unsupportedError,
-  type ParameterCast,
-} from './sqlPieces.js'
+import { sqliteCollation } from './sqlExact.js'
+import { matchSqlPiece, unsupported, unsupportedError, type ParameterCast } from './sqlPieces.js'
 import {
   PARAMETER_LIMIT,
   bound,

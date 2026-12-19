@@ -36,6 +36,7 @@ import {
   type SqlLowerer,
   type LoweringContext,
 } from './sqlPieces.js'
+import { exactValue } from './sqlExact.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
 import type { ForeignClaimKind } from './ops/rewritePolicy.js'
 import { isInteger } from './schemaAdmits.js'
@@ -383,7 +384,9 @@ const lowerMatch = (
         const then = ctx.lower(branch, observe)
         if (Result.isFailure(then)) return then
         if (!isBareNull(then.success)) allNull = false
-        arms.push(q`WHEN ${when.success} THEN ${typedArm(ctx.dialect, branch, then.success)}`)
+        arms.push(
+          q`WHEN ${exactValue(ctx.dialect, when.success)} THEN ${typedArm(ctx.dialect, branch, then.success)}`,
+        )
       }
       const rest = Option.match(otherwise, {
         onNone: (): Lowered => Result.succeed([]),

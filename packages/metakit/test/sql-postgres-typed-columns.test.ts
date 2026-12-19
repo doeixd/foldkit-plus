@@ -30,7 +30,8 @@ describe('Postgres parameters beside a column', () => {
   it('compares a uuid column with a text parameter', async () => {
     await seed()
     const where = Result.getOrThrow(Sql.toWhere(Eq.is(row.id, id), { rowPrefix: Path.root() }))
-    expect(where.text).toBe('("id" IS NOT DISTINCT FROM $1)')
+    // The value is pinned to code points, and Postgres drops the clause beside a `uuid` (#855).
+    expect(where.text).toBe('("id" IS NOT DISTINCT FROM $1 COLLATE "C")')
     const found = await pg.query(`SELECT 1 FROM rows WHERE ${where.text}`, [...where.params])
     expect(found.rows).toHaveLength(1)
   })

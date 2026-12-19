@@ -210,7 +210,7 @@ export default [
     edits: [
       {
         file: '../src/sqlPipeline.ts',
-        find: `      return normalizeNegativeZero(dialect, node, sql, { context: 'Sql.toValue' })`,
+        find: `      return normalizeNegativeZero(dialect, node, sql, { context: 'Sql.toValue', leaving: true })`,
         replace: `      return Result.succeed(sql)`,
       },
     ],

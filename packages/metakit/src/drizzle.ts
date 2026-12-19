@@ -9,8 +9,10 @@
  */
 import { atNode, atPiece } from './sqlSource.js'
 import {
+  Column,
   getTableColumns,
   getTableName,
+  is,
   isTableAlias,
   sql,
   type AnyColumn,
@@ -22,9 +24,11 @@ import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type * as Path from './path.js'
-import type { LowerUnsupportedError } from './passes/error.js'
+import { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
-import { run as runFront, type Front } from './passes/front.js'
+import { run as runFront, standard as defaultFront, type Front } from './passes/front.js'
+import { sqliteCollation } from './sqlExact.js'
+import { specializeUnder } from './sqlParameters.js'
 import {
   defaultRowPrefix,
   lowerPredicate,
@@ -34,9 +38,9 @@ import {
   type SqlPiece,
 } from './sqlLowering.js'
 import {
-  holdsSymbol,
   matchSqlPiece,
-  sqliteCollation,
+  sqlLowerPass,
+  sqlTargetId,
   unsupported,
   unsupportedError,
 } from './sqlPieces.js'
@@ -45,7 +49,6 @@ import {
   exactCheck,
   lowerCheckPartial,
   lowerUpdate,
-  frontFor,
   namingTransition,
   totalUnder,
   updateGuard,
@@ -104,6 +107,44 @@ const columnOf = (
   Object.hasOwn(columns, name)
     ? Result.succeed(columns[name]!)
     : Result.fail(unsupportedError(`table has no column "${name}"`))
+
+/**
+ * A Postgres column type whose comparison of text is not the driver's read
+ * of it: `char(n)` pads with spaces it then ignores, `citext` folds case, and
+ * a declared collation may be nondeterministic. No collation on the
+ * comparison repairs `char(n)`, so a column of these is refused where it is read.
+ */
+const inexactText = /^\s*(?:(?:char|character)\b(?!\s+varying)|bpchar\b|citext\b)|\bcollate\b/i
+
+/**
+ * `chunk`, a column the lowering reads (by its table key `key`, else its
+ * name), refused where it compares text otherwise than evaluation.
+ */
+const exactColumn = (
+  dialect: SqlDialect,
+  chunk: SQLChunk,
+  key?: string,
+): Result.Result<SQLChunk, LowerUnsupportedError> => {
+  if (dialect !== 'postgres' || !is(chunk, Column)) return Result.succeed(chunk)
+  const type = chunk.getSQLType()
+  const name = key ?? chunk.name
+  return inexactText.test(type)
+    ? Result.fail(
+        new LowerUnsupportedError({
+          target: sqlTargetId,
+          pass: sqlLowerPass,
+          parts: [
+            {
+              at: [name],
+              node: Option.none(),
+              detail: `the column "${name}" is ${type}, which compares text otherwise than the driver reads it`,
+              fix: 'declare the column text or varchar, under a deterministic collation',
+            },
+          ],
+        }),
+      )
+    : Result.succeed(chunk)
+}
 
 const isColumns = (
   value: AnyColumn | ReadonlyArray<AnyColumn>,
@@ -166,7 +207,10 @@ const renderer = (
       const chunk = matchSqlPiece(piece, {
         Text: ({ text }): Result.Result<SQLChunk, LowerUnsupportedError> =>
           Result.succeed(sql.raw(text)),
-        Column: ({ segments }) => Result.map(column(segments), name => columns[name]!),
+        Column: ({ segments }) =>
+          Result.flatMap(column(segments), name =>
+            exactColumn(options.dialect, columns[name]!, name),
+          ),
         Value: ({ value, cast }) => {
           if (options.inline) return Result.map(inlineLiteral(value), text => sql.raw(text))
           const limit = PARAMETER_LIMIT[options.dialect]
@@ -199,8 +243,10 @@ const renderer = (
           return entry === undefined
             ? Result.fail(unsupportedError('a related row is read outside its rows'))
             : Result.flatMap(entry.key(segments), name =>
-                Result.map(columnOf(getTableColumns(entry.rel.table), name), col =>
-                  aliasedCol(col, entry.alias),
+                Result.flatMap(columnOf(getTableColumns(entry.rel.table), name), col =>
+                  Result.map(exactColumn(options.dialect, col, name), exact =>
+                    aliasedCol(exact, entry.alias),
+                  ),
                 ),
               )
         },
@@ -313,10 +359,15 @@ const renderer = (
         pkColumns === undefined
           ? [columnOf(targetCols, 'id')]
           : pkColumns.map(pk => belongsTo(targetCols, pk, piece.relation, 'key'))
+      // A join compares its keys as a WHERE compares a column it reads.
+      const exactKeys = (keys: ReadonlyArray<Result.Result<SQLChunk, LowerUnsupportedError>>) =>
+        Result.flatMap(Result.all(keys), cols =>
+          Result.all(cols.map(col => exactColumn(options.dialect, col))),
+        )
       return Result.flatMap(
-        Result.all(fkColumns.map(fk => belongsTo(relCols, fk, piece.relation, 'foreignKey'))),
+        exactKeys(fkColumns.map(fk => belongsTo(relCols, fk, piece.relation, 'foreignKey'))),
         foreignCols =>
-          Result.flatMap(Result.all(own), ownCols =>
+          Result.flatMap(exactKeys(own), ownCols =>
             Result.flatMap(aggregateOf(), aggregate =>
               Result.flatMap(body(piece.where), where =>
                 Result.flatMap(body(piece.value), value =>
@@ -386,17 +437,14 @@ export const toWhere = <Env>(
   table: Table,
   options?: DrizzleOptions,
 ): Result.Result<SQL, LowerUnsupportedError> => {
-  if (options?.env !== undefined) {
-    const symbol = Object.entries(options.env).find(([, value]) => holdsSymbol(value))
-    if (symbol !== undefined) {
-      return Result.fail(
-        unsupportedError(
-          `the parameter "${symbol[0]}" holds a symbol, which is not a value a column holds`,
-          expr.node,
-        ),
-      )
-    }
-  }
+  const env = options?.env
+  const specialized =
+    env === undefined
+      ? Result.succeed(expr.node)
+      : Result.mapError(specializeUnder(env, expr.node, options), refused =>
+          unsupportedError(refused, expr.node),
+        )
+  if (Result.isFailure(specialized)) return Result.fail(specialized.failure)
   const dialect = options?.dialect ?? 'postgres'
   const { render } = renderer(table, {
     dialect,
@@ -404,7 +452,7 @@ export const toWhere = <Env>(
     foreign: options?.foreign,
     relations: options?.relations,
   })
-  const node = runFront(frontFor(options?.env, options?.front, options), expr.node)
+  const node = runFront(options?.front ?? defaultFront, specialized.success)
   const total = totalUnder(options?.rewritePolicy, options?.implementations)
   const claim = claimUnder(options?.rewritePolicy, options?.implementations)
   const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix, total, claim }

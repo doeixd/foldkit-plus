@@ -229,7 +229,7 @@ describe('a CHECK holds the win rule', () => {
   it('writes it on Postgres with element reads of the array', () => {
     const check = partial('postgres')
     expect(check).not.toMatch(/SELECT|unnest/)
-    expect(check).toContain('[5]')
+    expect(check).toContain('[array_lower("board", 1) + 4]')
   })
 })
 

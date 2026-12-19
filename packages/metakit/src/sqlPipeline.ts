@@ -13,23 +13,22 @@ import type { LowerUnsupportedError } from './passes/error.js'
 import * as Front from './passes/front.js'
 import { over, thenOver } from './passes/frontOver.js'
 import * as Pass from './passes/pass.js'
-import { under } from './passes/specialize.js'
 import * as Pipeline from './passes/pipeline.js'
 import * as Target from './passes/target.js'
 import type * as Path from './path.js'
 import { astOperandKind, ofValue } from './passes/shapeKind.js'
 import { present } from './schemaAdmits.js'
 import { normalizeNegativeZero } from './sqlBuilders.js'
+import { exactValue, sqliteCollation } from './sqlExact.js'
+import { specializeUnder } from './sqlParameters.js'
 import { singleAstAt } from './sqlCheckExact.js'
 import { defaultRowPrefix, literal, lowerNode, lowerPredicate, type Sql } from './sqlLowering.js'
 import { sameKind } from './sqlOperandKinds.js'
 import {
   castPostgresArrayValue,
   columnPiece,
-  holdsSymbol,
   q,
   sqlLowerPass,
-  sqliteCollation,
   sqlTargetId,
   unsupportedError,
   type SqlDialect,
@@ -125,9 +124,8 @@ const withNode = (request: Rewritten, node: Node.Node): Rewritten =>
 
 /**
  * Specialize the term under `env` where it is given, before the front's own
- * rewrites. A symbol in `env` is left unspecialized and refused by name when
- * lowered, as `toValue` always did: specializing would build a `Lit` that
- * throws where the front keys it.
+ * rewrites (`specializeUnder`). A symbol among the values the term reads is
+ * refused by name when lowered, before the front keys the `Lit` holding it.
  */
 const specializeExprPass = Pass.rewrite<ExprRequest>({
   id: 'metakit.sql.specialize',
@@ -135,25 +133,10 @@ const specializeExprPass = Pass.rewrite<ExprRequest>({
   rewrite: (request: Rewritten) => {
     const env = request.options?.env
     if (env === undefined) return request
-    const symbol = Object.entries(env).find(([, value]) => holdsSymbol(value))
-    return symbol === undefined
-      ? withNode(
-          request,
-          Front.run(
-            Pipeline.start(
-              under({
-                partial: env,
-                foreign: request.options?.implementations,
-                rewritePolicy: request.options?.rewritePolicy,
-              }),
-            ),
-            request.node,
-          ),
-        )
-      : {
-          ...request,
-          refused: `the parameter "${symbol[0]}" holds a symbol, which is not a value a column holds`,
-        }
+    return Result.match(specializeUnder(env, request.node, request.options), {
+      onSuccess: node => withNode(request, node),
+      onFailure: refused => ({ ...request, refused }),
+    })
   },
 })
 
@@ -179,11 +162,13 @@ const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>
         ? lowerPredicate(node, at, 'toWhere')
         : lowerNode(node, { ...at, observe })
     const finalized = Result.flatMap(lowered, sql => {
-      if (observe !== 'value' || dialect !== 'postgres') return Result.succeed(sql)
-      const arrayCast = castPostgresArrayValue(sql)
-      if (Option.isSome(arrayCast)) return arrayCast.value
-      // Postgres `DOUBLE PRECISION` keeps `-0.0`; normalize non-integer numeric values and refuse unknown kinds.
-      return normalizeNegativeZero(dialect, node, sql, { context: 'Sql.toValue' })
+      if (observe !== 'value') return Result.succeed(sql)
+      if (dialect === 'postgres') {
+        const arrayCast = castPostgresArrayValue(sql)
+        if (Option.isSome(arrayCast)) return arrayCast.value
+      }
+      // A column may keep `-0.0`; normalize a number that may be `-0` and refuse unknown kinds.
+      return normalizeNegativeZero(dialect, node, sql, { context: 'Sql.toValue', leaving: true })
     })
     const rendered = Result.flatMap(finalized, sql => render(sql))
     return Result.isFailure(rendered)
@@ -256,7 +241,8 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
               ? Result.succeed(q` IS NULL`)
               : Result.map(
                   literal(value),
-                  bound => q`${sqliteCollation(dialect, typeof value === 'string')} = ${bound}`,
+                  bound =>
+                    q`${sqliteCollation(dialect, typeof value === 'string')} = ${exactValue(dialect, bound)}`,
                 ),
             test => q`${columnPiece([field])}${test} AND (${when})`,
           )

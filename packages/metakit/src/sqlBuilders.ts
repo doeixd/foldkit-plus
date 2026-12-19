@@ -18,10 +18,10 @@ import {
   markUntyped,
   noFractionBesideInteger,
   postgresArrayType,
-  sqliteCollation,
   type SqlContext,
   type LoweringContext,
 } from './sqlPieces.js'
+import { exactText, exactValue, sqliteCollation } from './sqlExact.js'
 import { isSafeBounded, mayHoldNul, mayBeNaN } from './passes/shape.js'
 import { astOperandKind, operandKind } from './passes/shapeKind.js'
 import { integerArithmetic, needleKind } from './sqlShapes.js'
@@ -46,39 +46,53 @@ export const nullOnRefusal = (check: Sql, body: Sql): Sql =>
     : q`(CASE WHEN ${markUntyped(check)} THEN NULL ELSE ${markUntyped(body)} END)`
 
 /**
- * Single emitter for Postgres `-0.0` normalization: `DOUBLE PRECISION` preserves
- * `-0.0` while evaluation normalizes `-0` to `0`. Wraps non-integer numeric
- * expressions in `(<sql> + 0)` and refuses unknown-kind non-list expressions
- * whose destination Schema is unknown.
+ * Whether a number `term` computes may be `-0` where evaluation reads `0`: a
+ * Postgres `DOUBLE PRECISION` keeps `-0.0`, and an integer term is held in an
+ * integer column or cast to one (`docs/targets.md`); a SQLite column with no
+ * declared type keeps `-0.0` whatever the Schema says of it.
+ */
+const mayBeNegativeZero = (dialect: SqlDialect, integer: boolean): boolean =>
+  dialect === 'sqlite' || !integer
+
+/**
+ * Single emitter, for both dialects, of `-0` normalization where a value
+ * leaves SQL (evaluation reads `-0` as `0`): wraps a number that may be `-0`
+ * (`mayBeNegativeZero`) in `(<sql> + 0)` and refuses an unknown-kind
+ * non-list expression whose destination Schema is unknown: on Postgres
+ * everywhere, and on SQLite where the value is given back to the caller
+ * (`leaving`, `Sql.toValue`), as a SQLite write or argument of unknown kind
+ * is stored or passed as it is.
  */
 export const normalizeNegativeZero = (
   dialect: SqlDialect,
   node: Node.Node,
   sql: Sql,
-  options?: { readonly targetAst?: Option.Option<SchemaAST.AST>; readonly context?: string },
+  options?: {
+    readonly targetAst?: Option.Option<SchemaAST.AST>
+    readonly context?: string
+    readonly leaving?: boolean
+  },
 ): Lowered => {
-  if (dialect !== 'postgres' || isBareNull(sql) || Node.$is('Lit')(node)) {
-    return Result.succeed(sql)
-  }
+  if (isBareNull(sql) || Node.$is('Lit')(node)) return Result.succeed(sql)
   const nodeKind = operandKind(node)
   if (nodeKind === 'number') {
-    return Result.succeed(isAlwaysInteger(node) ? sql : q`(${sql} + 0)`)
+    return Result.succeed(mayBeNegativeZero(dialect, isAlwaysInteger(node)) ? q`(${sql} + 0)` : sql)
   }
   if (nodeKind !== 'unknown' || isListNode(node)) return Result.succeed(sql)
+  if (dialect === 'sqlite' && options?.leaving !== true) return Result.succeed(sql)
   const targetAst = options?.targetAst ?? Option.none()
   if (Option.isSome(targetAst)) {
     const targetKind = astOperandKind(targetAst.value)
     if (targetKind === 'number') {
-      return Result.succeed(
-        isIntegerTerm(Node.Path({ segments: [], ast: targetAst })) ? sql : q`(${sql} + 0)`,
-      )
+      const integer = isIntegerTerm(Node.Path({ segments: [], ast: targetAst }))
+      return Result.succeed(mayBeNegativeZero(dialect, integer) ? q`(${sql} + 0)` : sql)
     }
     if (targetKind !== 'unknown' || astMatchesDomain(targetAst.value, 'list')) {
       return Result.succeed(sql)
     }
   }
   return unsupported(
-    `${options?.context ?? 'toValue'}: "${describeOperand(node)}" has unknown kind on Postgres, so SQL cannot tell whether to normalize -0; provide a Schema-typed Path`,
+    `${options?.context ?? 'toValue'}: "${describeOperand(node)}" has unknown kind on ${dialect === 'postgres' ? 'Postgres' : 'SQLite'}, so SQL cannot tell whether to normalize -0; provide a Schema-typed Path`,
     node,
   )
 }
@@ -460,17 +474,18 @@ export const textOrder =
           [args[0]!, left],
           [args[1]!, right],
         ],
+        // Order needs the code-point collation between two terms too, so Postgres pins the right side always.
         ctx.dialect === 'postgres'
-          ? q`(${left} ${operator} ${right} COLLATE "C")`
+          ? q`(${left} ${operator} ${exactText(ctx.dialect, right)})`
           : q`(${left}${sqliteCollation(ctx.dialect)} ${operator} ${right})`,
       ),
     )
 
 /**
- * `=`, `IS`: exact identity. A SQLite column may declare a collation that
- * matches text the expression does not (`NOCASE`, `RTRIM`), so its side is
- * pinned to `BINARY`; Postgres compares text exactly unless the database
- * declares a nondeterministic collation, which is its own choice.
+ * `=`, `IS`: exact identity. A column may declare a collation that matches
+ * text the expression does not (SQLite's `NOCASE`, `RTRIM`; a Postgres
+ * nondeterministic collation), so the comparison is pinned to code points:
+ * the term on SQLite, the bound value on Postgres (`exactValue`).
  */
 export const textEqual =
   (operator: (dialect: SqlDialect) => string): SameKindLowerer =>
@@ -478,7 +493,7 @@ export const textEqual =
     const text = needleKind(args[0]!) === 'text' || needleKind(args[1]!) === 'text'
     return Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
       both(args, ctx, (left, right) => {
-        const cmp = q`(${left}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${right})`
+        const cmp = q`(${exactValue(ctx.dialect, left)}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${exactValue(ctx.dialect, right)})`
         return ctx.covered
           ? cmp
           : guardOperands(

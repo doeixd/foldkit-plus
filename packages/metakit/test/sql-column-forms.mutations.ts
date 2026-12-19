@@ -1,0 +1,92 @@
+/**
+ * Mutations restoring each fault of #855 and #856 (the column forms SQL
+ * assumed, `-0` on SQLite, the parameters read whole, a Boolean's CHECK and
+ * `Eq.is` of a struct): `pnpm mutate packages/metakit/test/sql-column-forms.mutations.ts`.
+ */
+const tests = ['packages/metakit/test/sql-column-forms.test.ts']
+const edit = (name: string, file: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file, find, replace }],
+  tests,
+})
+
+export default [
+  edit(
+    'H2: a Postgres position counts from 1, not the array lower bound',
+    '../src/sqlElementAt.ts',
+    'q`(${column})[array_lower(${column}, 1) + ${String(at)}]`',
+    'q`(${column})[${String(at + 1)}]`',
+  ),
+  edit(
+    'H1: a bound text value is not pinned on Postgres',
+    '../src/sqlExact.ts',
+    "  if (dialect !== 'postgres' || sql.length !== 1) return sql",
+    '  if (true) return sql',
+  ),
+  edit(
+    'H1: strpos reads the column collation on Postgres',
+    '../src/sqlOperators.ts',
+    "(${exactText(ctx.dialect, s, ctx.dialect === 'postgres')}, ${sub})",
+    '(${s}, ${sub})',
+  ),
+  edit(
+    'H1: startsWith compares LEFT by the column collation on Postgres',
+    '../src/sqlOperators.ts',
+    'q`(LEFT(${s}, char_length(${prefix}))${exactCollation(ctx.dialect)} = ${prefix})`',
+    'q`(LEFT(${s}, char_length(${prefix})) = ${prefix})`',
+  ),
+  edit(
+    'H1: Drizzle reads a char(n), citext or collated column',
+    '../src/drizzle.ts',
+    '  return inexactText.test(type)',
+    '  return false',
+  ),
+  edit(
+    'H1: Drizzle reads a citext column',
+    '../src/drizzle.ts',
+    '|bpchar\\b|citext\\b)|',
+    '|bpchar\\b)|',
+  ),
+  edit(
+    "H1: Drizzle joins on a relation's char(n) key",
+    '../src/drizzle.ts',
+    '          Result.all(cols.map(col => exactColumn(options.dialect, col))),',
+    '          Result.all(cols.map(col => Result.succeed(col))),',
+  ),
+  edit(
+    'M1: SQLite normalizes -0 only where Postgres would',
+    '../src/sqlBuilders.ts',
+    "  dialect === 'sqlite' || !integer",
+    '  !integer',
+  ),
+  edit(
+    'M1: Sql.toValue on SQLite leaves -0 alone',
+    '../src/sqlPipeline.ts',
+    "      if (observe !== 'value') return Result.succeed(sql)",
+    "      if (observe !== 'value' || dialect !== 'postgres') return Result.succeed(sql)",
+  ),
+  edit(
+    'M2: the whole of env is walked, not only what the term reads',
+    '../src/sqlParameters.ts',
+    '  for (const segments of readsOf(node)) {',
+    "  if (Option.isNone(copied(env))) return Result.fail('the whole env holds a symbol')\n  for (const segments of readsOf(node)) {",
+  ),
+  edit(
+    'M2: a value two reads pass through is read again',
+    '../src/sqlParameters.ts',
+    '    if (!known.has(segment)) known.set(segment, Reflect.get(from, segment))',
+    '    known.set(segment, Reflect.get(from, segment))',
+  ),
+  edit(
+    'L1: a Boolean column is not checked to hold true or false',
+    '../src/sqlCheckExact.ts',
+    '      member => isLiteralMember(member) || SchemaAST.isBoolean(member),',
+    '      isLiteralMember,',
+  ),
+  edit(
+    'L2: an unreadable operand is refused for its kind, not its own reason',
+    '../src/sqlOperators.ts',
+    '        for (const arg of checked.args) {\n          const read = ctx.lower(arg)\n          if (Result.isFailure(read)) return Result.fail(read.failure)\n        }\n',
+    '',
+  ),
+]

@@ -22,7 +22,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlOperators.ts',
-        find: 'ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`',
+        find: "ctx.dialect === 'postgres' ? q`lower(${exactText(ctx.dialect, s)})` : q`lower(${s})`",
         replace: 'q`lower(${s})`',
       },
     ],
