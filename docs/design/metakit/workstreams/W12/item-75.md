@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 75". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-19).** Not started. Decided in [row 293](../../decisions/293.md) A and B; a design review before code.
+**Status (2026-12-19).** Not started. Decided in [row 293](../../decisions/293.md) A and B; a design review before code. The design note is in: [`metakit-construction-DESIGN.md`](../../../metakit-construction-DESIGN.md) (`32acf33d6`). Its other-family review is owed and blocked on quota (Codex until 2026-12-22; Gemini out of credit on 2026-12-19); the prompt is kept, and nothing of it is built before the review, which (a)'s order behind item 69 step 4 allows.
 
 **The claim.** For the concepts it covers, a reader has nothing to implement a second time: the bad value does not type-check, and the concept's answer is one table every reader reads.
 
