@@ -220,7 +220,9 @@ const withShape = <Env>(
 }
 
 /** What `verdict` says each environment's goal evaluates to, or none for `Unknown`. */
-const everywhere = (verdict: Verdict.Verdict<never>): Option.Option<boolean> =>
+const everywhere = (
+  verdict: Verdict.Verdict<Readonly<Record<string, unknown>>>,
+): Option.Option<boolean> =>
   Verdict.match(verdict, {
     True: () => Option.some(true),
     False: () => Option.some(false),
@@ -425,7 +427,7 @@ describe('goal conformance on the boundary shapes (W12 item 67)', { timeout: 60_
   it(`holds each True and False of checkInvariant and checkGoal on runtime forms the Schema admits (seed ${seed}, ${boundaryDraws} draws)`, async () => {
     /** A `True` must hold at every state, a `False` at none. */
     const held = (
-      verdict: Verdict.Verdict<never>,
+      verdict: Verdict.Verdict<Readonly<Record<string, unknown>>>,
       atState: (expected: boolean) => ReadonlyArray<Wrong>,
     ): Judged =>
       Option.match(everywhere(verdict), {

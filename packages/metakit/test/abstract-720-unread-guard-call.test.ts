@@ -41,7 +41,7 @@ const reserveThrough = (op: typeof unclaimed | typeof monotone) =>
     apply: ({ state, input }) => [Transition.add(state.reserved, input.qty)],
   })
 
-const reasonOf = (verdict: Verdict.Verdict<never>): string =>
+const reasonOf = (verdict: Verdict.Verdict<Readonly<Record<string, unknown>>>): string =>
   Verdict.isUnknown(verdict) ? verdict.reason : ''
 
 describe('the checker names a custom operation its guard calls (#720)', () => {

@@ -7,7 +7,8 @@
  * arithmetic past the safe range is refused. A verdict of `True` says the
  * goal evaluates to true in every environment the Schemas and hypotheses
  * allow. A public `False` requires a counterexample replayed through the
- * reference evaluator. A universal refutation over the approximation alone
+ * reference evaluator, and carries it as its witness, each value named by
+ * its path as the solver names a model's. A universal refutation over the approximation alone
  * leaves the public verdict `Unknown`.
  */
 import { Schema } from 'effect'
@@ -16,7 +17,12 @@ import * as Node from '../node.js'
 import type { Transition, TransitionEnv } from '../transition.js'
 import type * as Verdict from '../verdict.js'
 import { invariantUnder } from './invariant.js'
-import { goalCounterexample, replayFalse, transitionCounterexample } from './replay.js'
+import {
+  goalCounterexample,
+  replayFalse,
+  transitionCounterexample,
+  type Witness,
+} from './replay.js'
 import { afterWritesRead, checkTransitionGaps, stepState, unlessDropped } from './stepCheck.js'
 import { provedVacuously, rerooted } from './support.js'
 
@@ -32,7 +38,7 @@ export const checkInvariant = <S extends Schema.Top>(
   schema: S,
   goal: Expr.Expr<S['Type'], boolean | null>,
   options?: Expr.ReaderOptions,
-): Verdict.Verdict<never> => invariantUnder(schema, goal, [], options)
+): Verdict.Verdict<Witness> => invariantUnder(schema, goal, [], options)
 
 /** The environment a goal of `checkGoal` reads: a step's, and the state it leaves as `next`. */
 export interface GoalEnv<State, Input, Supplied> extends TransitionEnv<State, Input, Supplied> {
@@ -53,7 +59,7 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
     readonly assume?: ReadonlyArray<Expr.Expr<TransitionEnv<S['Type'], I, Sup>, boolean | null>>
     readonly goal: Expr.Expr<GoalEnv<S['Type'], I, Sup>, boolean | null>
   },
-): Verdict.Verdict<never> => {
+): Verdict.Verdict<Witness> => {
   const assume = (options.assume ?? []).map(each => each.node)
   const { state, postGoals, reachable } = stepState(
     stateSchema,
@@ -87,7 +93,7 @@ export const checkTransition = <S extends Schema.Top, I, Emit, Sup>(
   stateSchema: S,
   transition: Transition<S['Type'], I, Emit, Sup>,
   options?: Expr.ReaderOptions,
-): Verdict.Verdict<never> => {
+): Verdict.Verdict<Witness> => {
   const { verdict, state } = checkTransitionGaps(stateSchema, transition, options)
   return replayFalse(verdict, () => transitionCounterexample(state, stateSchema, transition))
 }

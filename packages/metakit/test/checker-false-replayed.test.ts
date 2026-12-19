@@ -1,6 +1,6 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Num, Opt, Path, Sets, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Opt, Ord, Path, Sets, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Operation from '@doeixd/metakit/operation'
 import { fieldsOf } from '../src/abstract/fields.js'
@@ -8,6 +8,8 @@ import { goalCounterexample, invariantCounterexample } from '../src/abstract/rep
 import { AbstractState } from '../src/abstract/state.js'
 import { stepState } from '../src/abstract/stepCheck.js'
 import { wrapRefused } from '../src/machineEachFold.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
+import { under } from './support/witness.js'
 
 const State = Schema.Struct({ n: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 })) })
 const Input = Schema.Struct({})
@@ -32,7 +34,7 @@ const refusingEmit = (next: number) =>
     ],
   })
 
-const expectUnreplayed = (verdict: Verdict.Verdict<never>) => {
+const expectUnreplayed = (verdict: Verdict.Verdict<Readonly<Record<string, unknown>>>) => {
   expect(verdict).toMatchObject({
     _tag: 'Unknown',
     obligation: {
@@ -187,7 +189,9 @@ describe('public checker refutations require reference replay', () => {
     })
     const tag = Path.make<typeof Fixtures.Type, 'first' | 'second'>(['choice', 'tag'])
     const state = new AbstractState([], fieldsOf([[[], Fixtures]]))
-    expect(invariantCounterexample(state, Fixtures, [], Eq.is(tag, 'first').node)).toBe(true)
+    expect(
+      Option.isSome(invariantCounterexample(state, Fixtures, [], Eq.is(tag, 'first').node)),
+    ).toBe(true)
   })
 
   it.each([false, true])(
@@ -206,7 +210,9 @@ describe('public checker refutations require reference replay', () => {
       const env = Path.from(Schema.Struct({ state: Many }))
       const atLimit = Eq.is(Num.mul(env.state.n, 2), last * 2)
       const step = stepState(Many, write, [], () => []).state
-      expect(goalCounterexample(step, Many, write, [atLimit.node], neverHolds.node)).toBe(true)
+      expect(
+        Option.isSome(goalCounterexample(step, Many, write, [atLimit.node], neverHolds.node)),
+      ).toBe(true)
     },
   )
 
@@ -256,8 +262,8 @@ describe('public checker refutations require reference replay', () => {
     const before = new AbstractState([], fieldsOf([[[], State]]))
     const step = stepState(State, keep, [], () => []).state
     const alwaysNull = Expr.lit(null).node
-    expect(invariantCounterexample(before, State, [], alwaysNull)).toBe(true)
-    expect(goalCounterexample(step, State, keep, [], alwaysNull)).toBe(true)
+    expect(Option.isSome(invariantCounterexample(before, State, [], alwaysNull))).toBe(true)
+    expect(Option.isSome(goalCounterexample(step, State, keep, [], alwaysNull))).toBe(true)
   })
 
   it('does not use a missing implementation as an invariant or goal counterexample', () => {
@@ -272,8 +278,12 @@ describe('public checker refutations require reference replay', () => {
     const before = new AbstractState([], fieldsOf([[[], State]]))
     const step = stepState(State, keep, [], () => []).state
     const paths = Path.from(Schema.Struct({ next: State }))
-    expect(invariantCounterexample(before, State, [], missing(Path.from(State).n).node)).toBe(false)
-    expect(goalCounterexample(step, State, keep, [], missing(paths.next.n).node)).toBe(false)
+    expect(
+      Option.isSome(invariantCounterexample(before, State, [], missing(Path.from(State).n).node)),
+    ).toBe(false)
+    expect(
+      Option.isSome(goalCounterexample(step, State, keep, [], missing(paths.next.n).node)),
+    ).toBe(false)
   })
 
   it('cannot refute preservation with guard refusals for 2n = 7', () => {
@@ -350,5 +360,33 @@ describe('public checker refutations require reference replay', () => {
       apply: ({ state }) => [Transition.set(state.n, 99)],
     })
     expect(Verdict.isFalse(Abstract.checkTransition(State, write))).toBe(true)
+  })
+})
+
+describe("a checker's False carries the counterexample it replayed", () => {
+  const witnessOf = (verdict: Verdict.Verdict<Readonly<Record<string, unknown>>>) =>
+    Verdict.isFalse(verdict) ? verdict.witness : Option.none()
+
+  it('checkInvariant names the state by its fields, and the goal is false there', () => {
+    const goal = Ord.gt(Path.from(State).n, 10)
+    const state = Option.getOrElse(witnessOf(Abstract.checkInvariant(State, goal)), () => ({}))
+    if (!Schema.is(State)(state)) throw new Error(`a witness the Schema refuses: ${String(state)}`)
+    expect(Expr.evalResult(goal, state)).toEqual(Result.succeed(false))
+  })
+
+  it('checkTransition names the state the step breaks the Schema from', () => {
+    const write = guardedWrite(6, 99)
+    const witness = witnessOf(Abstract.checkTransition(State, write))
+    expect(Option.map(witness, found => under(found, 'state'))).toEqual(Option.some({ n: 3 }))
+    expect(refusedInvalid(Transition.run(write, { n: 3 }, {}))).toBe(true)
+  })
+
+  it('checkGoal names the state a step leaves the goal false from', () => {
+    const keep = Transition.make({ state: State, input: Input, apply: () => [] })
+    const state = Option.match(witnessOf(Abstract.checkGoal(State, keep, { goal: neverHolds })), {
+      onNone: () => undefined,
+      onSome: found => under(found, 'state'),
+    })
+    expect(Schema.is(State)(state)).toBe(true)
   })
 })

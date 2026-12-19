@@ -2,7 +2,9 @@ import { Option, Result, type Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import * as Node from '../node.js'
 import { evalNode } from '../ops/eval.js'
+import * as Path from '../path.js'
 import { setListOf } from '../pathSchema.js'
+import { isPlainObject } from '../plain.js'
 import { rebuiltType } from '../schemaRebuild.js'
 import type { Transition, TransitionEnv } from '../transition.js'
 import type { WrittenStage } from '../transitionShape.js'
@@ -132,14 +134,41 @@ const candidates = (
   return choices
 }
 
+/** A replayed counterexample, each value it holds named by its path, as the solver names a model's. */
+export type Witness = Readonly<Record<string, unknown>>
+
+/** `value` as a witness: a plain record named through its fields, any other value by its own path. */
+const witnessOf = (value: unknown): Witness => {
+  const named: Record<string, unknown> = {}
+  const walk = (at: ReadonlyArray<string>, held: unknown): void => {
+    const keys = isPlainObject(held) ? Object.keys(held) : []
+    if (!isPlainObject(held) || keys.length === 0) {
+      named[Path.format(at)] = held
+      return
+    }
+    for (const key of keys) walk([...at, key], held[key])
+  }
+  walk([], value)
+  return named
+}
+
+/**
+ * `verdict`, its `False` carrying the counterexample `replay` finds; `Unknown`
+ * where the checker refuted over its approximation and replays none.
+ */
 export const replayFalse = (
   verdict: Verdict.Verdict<never>,
-  replay: () => boolean,
-): Verdict.Verdict<never> => {
-  if (!Verdict.isFalse(verdict) || replay()) return verdict
-  const detail =
-    'the checker refuted over its approximation and replayed no admitted counterexample'
-  return Verdict.Unknown(detail, Option.some({ kind: 'unreplayed', detail }))
+  replay: () => Option.Option<unknown>,
+): Verdict.Verdict<Witness> => {
+  if (!Verdict.isFalse(verdict)) return verdict
+  return Option.match(replay(), {
+    onSome: found => Verdict.False(Option.some(witnessOf(found))),
+    onNone: () => {
+      const detail =
+        'the checker refuted over its approximation and replayed no admitted counterexample'
+      return Verdict.Unknown(detail, Option.some({ kind: 'unreplayed', detail }))
+    },
+  })
 }
 
 /**
@@ -201,23 +230,27 @@ export const invariantCounterexample = (
   schema: Schema.Top,
   assume: ReadonlyArray<Node.Node>,
   goal: Node.Node,
-): boolean => {
+): Option.Option<unknown> => {
   const check = domainOf(schema)
   const fails = doesNotHold(state, goal)
-  return candidates(state, []).some(
-    value =>
+  for (const value of candidates(state, [])) {
+    if (
       Result.isSuccess(check(value)) &&
       assume.every(node => evalNode(node, value, state.foreign) === true) &&
-      fails(evalNode(goal, value, state.foreign)),
-  )
+      fails(evalNode(goal, value, state.foreign))
+    )
+      return Option.some(value)
+  }
+  return Option.none()
 }
 
+/** The first step environment of the domain `refutes` holds of. */
 const stepCounterexample = <S, I, Emit, Sup>(
   state: AbstractState,
   schema: Schema.Top,
   transition: Transition<S, I, Emit, Sup>,
   refutes: (env: TransitionEnv<unknown, unknown, unknown>, check: WholeCheck) => boolean,
-): boolean => {
+): Option.Option<TransitionEnv<unknown, unknown, unknown>> => {
   const check = domainOf(schema)
   const bound = Option.filter(transition.stateSchema, bound => bound !== schema)
   const boundCheck = Option.map(bound, domainOf)
@@ -227,16 +260,17 @@ const stepCounterexample = <S, I, Emit, Sup>(
     Option.isSome(transition.inputSchema) ? candidates(state, ['input']) : [{}],
     Option.isSome(transition.suppliedSchema) ? candidates(state, ['supplied']) : [{}],
   ])) {
+    const env = { state: value, input, supplied }
     if (
       Result.isSuccess(check(value)) &&
       admits(boundCheck, value) &&
       admits(keeps.input, input) &&
       admits(keeps.supplied, supplied) &&
-      refutes({ state: value, input, supplied }, check)
+      refutes(env, check)
     )
-      return true
+      return Option.some(env)
   }
-  return false
+  return Option.none()
 }
 
 /**
@@ -286,7 +320,7 @@ export const transitionCounterexample = <S, I, Emit, Sup>(
   state: AbstractState,
   schema: Schema.Top,
   transition: Transition<S, I, Emit, Sup>,
-): boolean =>
+): Option.Option<unknown> =>
   stepCounterexample(state, schema, transition, (env, check) => {
     const { result, invalidOutput } = replayStep(state, transition, env)
     return Result.isSuccess(result)
@@ -300,7 +334,7 @@ export const goalCounterexample = <S, I, Emit, Sup>(
   transition: Transition<S, I, Emit, Sup>,
   assume: ReadonlyArray<Node.Node>,
   goal: Node.Node,
-): boolean => {
+): Option.Option<unknown> => {
   const fails = doesNotHold(state, goal)
   return stepCounterexample(state, schema, transition, env => {
     if (!assume.every(node => evalNode(node, env, state.foreign) === true)) return false

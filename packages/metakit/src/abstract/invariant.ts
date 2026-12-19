@@ -4,7 +4,7 @@ import type * as Node from '../node.js'
 import type * as Verdict from '../verdict.js'
 import { fieldsOf } from './fields.js'
 import { normalize } from './normalize.js'
-import { invariantCounterexample, replayFalse } from './replay.js'
+import { invariantCounterexample, replayFalse, type Witness } from './replay.js'
 import { AbstractState } from './state.js'
 import { rulesUnder, unlessDropped } from './stepCheck.js'
 import { provedVacuously } from './support.js'
@@ -19,7 +19,7 @@ export const invariantUnder = <S extends Schema.Top>(
   goal: Expr.Expr<S['Type'], boolean | null>,
   assume: ReadonlyArray<Node.Node>,
   options?: Expr.ReaderOptions,
-): Verdict.Verdict<never> => {
+): Verdict.Verdict<Witness> => {
   const fields = fieldsOf([[[], schema]])
   const hypotheses = [...rulesUnder(schema, []), ...assume].map(normalize)
   const target = normalize(goal.node)

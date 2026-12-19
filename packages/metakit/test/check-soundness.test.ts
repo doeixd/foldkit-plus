@@ -156,7 +156,7 @@ const FiveUnderOpaque = Transition.make({
 })
 
 interface Case {
-  readonly check: () => Verdict.Verdict<never>
+  readonly check: () => Verdict.Verdict<Readonly<Record<string, unknown>>>
   readonly prove: () => Effect.Effect<Verdict.Verdict<unknown>, Prove.SolverUnavailableError>
 }
 const both = <S extends Schema.Top, I, E, Sup>(
