@@ -50,13 +50,14 @@ const mapOf = (
 const structWhole = (
   value: Readonly<Record<string, unknown>>,
   struct: SchemaAST.Objects,
+  open: Set<object>,
 ): boolean =>
   // A Record declares no keys, so no partial value can be known to hold them all.
   struct.indexSignatures.length === 0 &&
   struct.propertySignatures.every(property => {
     if (typeof property.name !== 'string') return false
     const held = Object.hasOwn(value, property.name) ? value[property.name] : undefined
-    return held !== undefined && isWhole(held, Option.some(property.type))
+    return held !== undefined && isWhole(held, Option.some(property.type), open)
   })
 
 const narrowsToVariant = (
@@ -135,7 +136,7 @@ const relatedPrefix = Node.relatedSegment('')
  * so one that is a plain object is never known whole; a fold over them reads
  * the slot itself (`partialRows`), judging each row by its body's reads.
  */
-const relatedWhole = (row: Readonly<Record<string, unknown>>): boolean =>
+const relatedWhole = (row: Readonly<Record<string, unknown>>, open: Set<object>): boolean =>
   Object.keys(row).every(key => {
     if (!key.startsWith(relatedPrefix) || row[key] === undefined) return true
     const slot = row[key]
@@ -143,14 +144,18 @@ const relatedWhole = (row: Readonly<Record<string, unknown>>): boolean =>
       isPlainObject(slot) &&
       Array.isArray(slot['rows']) &&
       slot['whole'] === true &&
-      isWhole(slot['rows'], Option.none())
+      isWhole(slot['rows'], Option.none(), open)
     )
   })
 
-const listWhole = (rows: ReadonlyArray<unknown>, ast: Option.Option<SchemaAST.AST>): boolean => {
+const listWhole = (
+  rows: ReadonlyArray<unknown>,
+  ast: Option.Option<SchemaAST.AST>,
+  open: Set<object>,
+): boolean => {
   const elementAt = elementAsts(ast)
   for (let index = 0; index < rows.length; index++) {
-    if (!Object.hasOwn(rows, index) || !isWhole(rows[index], elementAt(index))) return false
+    if (!Object.hasOwn(rows, index) || !isWhole(rows[index], elementAt(index), open)) return false
   }
   return true
 }
@@ -193,7 +198,11 @@ const mapAsts = (
     : { key: Option.none(), value: Option.none() }
 }
 
-const classInstanceWhole = (value: object, ast: Option.Option<SchemaAST.AST>): boolean => {
+const classInstanceWhole = (
+  value: object,
+  ast: Option.Option<SchemaAST.AST>,
+  open: Set<object>,
+): boolean => {
   const members = membersOf(ast)
   const structs = members.flatMap(m => {
     const fields = Option.map(classFields(m), unwrapSuspend)
@@ -202,45 +211,68 @@ const classInstanceWhole = (value: object, ast: Option.Option<SchemaAST.AST>): b
   if (structs.length > 0) {
     if (members.some(m => Option.isNone(classFields(m)) && isOpaqueMember(m))) return false
     const record = value as Readonly<Record<string, unknown>>
-    if (!relatedWhole(record)) return false
-    if (structs.length === 1) return structWhole(record, structs[0]!)
-    return Option.exists(narrowsToVariant(record, structs), struct => structWhole(record, struct))
+    if (!relatedWhole(record, open)) return false
+    if (structs.length === 1) return structWhole(record, structs[0]!, open)
+    return Option.exists(narrowsToVariant(record, structs), struct =>
+      structWhole(record, struct, open),
+    )
   }
   if (ArrayBuffer.isView(value)) return true
   const record = value as Readonly<Record<string, unknown>>
-  return Object.keys(record).every(key => isWhole(record[key], Option.none()))
+  return Object.keys(record).every(key => isWhole(record[key], Option.none(), open))
 }
 
-const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>): boolean => {
+/**
+ * Whether `value` is all of what `ast` describes; `open` holds the values
+ * the walk is inside. A value that holds itself is never known whole (the
+ * #867 class): the read-once walk refuses a plain one, and reads a `Map` or a
+ * class instance in place, so the walk here stops at one it is already in,
+ * and evaluation reads it and answers.
+ */
+const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>, open: Set<object>): boolean => {
   if (value === null || typeof value !== 'object') return true
+  if (open.has(value)) return false
+  open.add(value)
+  const whole = objectWhole(value, ast, open)
+  open.delete(value)
+  return whole
+}
+
+const objectWhole = (
+  value: object,
+  ast: Option.Option<SchemaAST.AST>,
+  open: Set<object>,
+): boolean => {
   const unwrapped = Path.readable(value)
-  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast)
-  if (Redacted.isRedacted(value)) return isWhole(Redacted.value(value), redactedInnerAst(ast))
-  if (Array.isArray(value)) return listWhole(value, ast)
-  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast)
+  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open)
+  if (Redacted.isRedacted(value)) return isWhole(Redacted.value(value), redactedInnerAst(ast), open)
+  if (Array.isArray(value)) return listWhole(value, ast, open)
+  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open)
   if (value instanceof Set) {
     const elementAt = elementAsts(ast)
     for (const element of value) {
-      if (!isWhole(element, elementAt(0))) return false
+      if (!isWhole(element, elementAt(0), open)) return false
     }
     return true
   }
   if (value instanceof Map) {
     const { key: keyAst, value: valueAst } = mapAsts(ast)
     for (const [k, v] of value) {
-      if (!isWhole(k, keyAst) || !isWhole(v, valueAst)) return false
+      if (!isWhole(k, keyAst, open) || !isWhole(v, valueAst, open)) return false
     }
     return true
   }
-  if (!isPlainObject(value)) return classInstanceWhole(value, ast)
-  if (!relatedWhole(value)) return false
+  if (!isPlainObject(value)) return classInstanceWhole(value, ast, open)
+  if (!relatedWhole(value, open)) return false
   if (Option.isNone(ast)) return false
   const members = present(ast.value).map(readerAst)
   if (members.some(isOpaqueMember)) return false
   const structs = members.map(unwrapSuspend).filter(SchemaAST.isObjects)
-  if (structs.length === 1) return structWhole(value, structs[0]!)
+  if (structs.length === 1) return structWhole(value, structs[0]!, open)
   if (structs.length > 1) {
-    return Option.exists(narrowsToVariant(value, structs), struct => structWhole(value, struct))
+    return Option.exists(narrowsToVariant(value, structs), struct =>
+      structWhole(value, struct, open),
+    )
   }
   return false
 }
@@ -292,7 +324,7 @@ export const lookupPartial = (
   }
   current = heldAt(current, formAt(forms, segments.length))
   if (current === undefined || Node.isRefusal(current)) return Option.none()
-  return raw || isWhole(current, ast)
+  return raw || isWhole(current, ast, new Set())
     ? Option.some(raw ? normalizeRead(current) : readValue(current))
     : Option.none()
 }

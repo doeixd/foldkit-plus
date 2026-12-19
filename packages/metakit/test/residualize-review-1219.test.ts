@@ -8,13 +8,18 @@
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Node, Ord, Path, Verdict } from '@doeixd/metakit'
-import { evalNode, residualizeNode } from '@doeixd/metakit/build'
+import { evalNode, residualizeNode, sameAnswer } from '@doeixd/metakit/build'
 
 /** Evaluation of `node` on `env`, and evaluation of its residual over `partial` on `env`. */
 const both = (node: Node.Node, partial: unknown, env: unknown) => ({
   want: evalNode(node, env),
   got: evalNode(residualizeNode(node, partial), env),
 })
+
+const expectAgrees = (node: Node.Node, partial: unknown, env: unknown): void => {
+  const { want, got } = both(node, partial, env)
+  expect(sameAnswer(want, got), `want ${String(want)}, got ${String(got)}`).toBe(true)
+}
 
 const reasonOf = (value: unknown): string | undefined =>
   Node.isRefusal(value) ? value.reason : undefined
@@ -114,5 +119,40 @@ describe('H1: a partial fold gives a refusal in the order evaluation reads its r
     ]
     const residual = residualizeNode(Arr.find($.list, testK).node, { list })
     expect(residual).toEqual(Node.Lit({ value: list[0] }))
+  })
+})
+
+describe('H2: a value that holds itself is not walked forever', () => {
+  const Env = Schema.Struct({ m: Schema.Unknown, k: Schema.Int })
+  const $ = Path.forSchema(Env)
+  class Box {
+    self: unknown = undefined
+  }
+  const map = new Map<string, unknown>()
+  map.set('self', map)
+  const box = new Box()
+  box.self = box
+  const plain: Record<string, unknown> = {}
+  plain['self'] = plain
+
+  it.each([
+    ['a Map', map],
+    ['a class instance', box],
+  ] as const)('residualize reads %s that holds itself', (_name, m) => {
+    expectAgrees($.m.node, { m }, { m, k: 1 })
+    expectAgrees(Eq.is($.m, $.m).node, { m }, { m, k: 1 })
+  })
+
+  it.each([
+    ['a Map', map],
+    ['a class instance', box],
+    ['a plain record', plain],
+  ] as const)('the judge reads %s that holds itself', (_name, m) => {
+    const expr = Expr.when(Eq.is($.m, $.m), { then: true, else: Eq.is($.k, 1) })
+    const want = Result.merge(Expr.evalResult(expr, { m, k: 1 }))
+    const verdict = Expr.judge(expr, { m, k: 1 })
+    // Evaluation refuses equality of a value that holds itself; the judge says so or stays open.
+    expect(Node.isRefusal(want)).toBe(true)
+    expect(Verdict.isTrue(verdict)).toBe(false)
   })
 })

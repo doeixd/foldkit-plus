@@ -64,4 +64,15 @@ export default [
     ],
     tests: ['packages/metakit/test/relation-the-distinct.test.ts'],
   },
+  {
+    name: 'H2: isWhole walks into a value it is already inside',
+    edits: [
+      {
+        file: '../src/ops/partial.ts',
+        find: '  if (open.has(value)) return false\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
 ]
