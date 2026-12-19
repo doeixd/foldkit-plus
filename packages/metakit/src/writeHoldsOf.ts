@@ -10,7 +10,7 @@ import { Equal, Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf, type SetListInfo } from './pathSchema.js'
 import { readable } from './pathStore.js'
-import { present } from './schemaAdmits.js'
+import { present, propertyOf, unwrapSuspend } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
 import {
   agreedHoldPlan,
@@ -23,22 +23,6 @@ import {
 } from './writeHolds.js'
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
-
-export const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
-  let current = ast
-  const seen = new Set<SchemaAST.AST>()
-  while (SchemaAST.isSuspend(current) && !seen.has(current)) {
-    seen.add(current)
-    current = current.thunk()
-  }
-  return current
-}
-
-export const propertyOf = (
-  member: SchemaAST.Objects,
-  name: string,
-): Option.Option<SchemaAST.PropertySignature> =>
-  Option.fromUndefinedOr(member.propertySignatures.find(prop => prop.name === name))
 
 const literalTagOf = (ast: SchemaAST.AST): Option.Option<VariantTag> => {
   const current = unwrapSuspend(ast)

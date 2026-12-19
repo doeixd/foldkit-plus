@@ -347,6 +347,8 @@ export const roles = {
   'mutantTransition.ts': 'reader',
   'node.ts': 'value',
   'nodeKey.ts': 'value',
+  // The Schema a list- or record-yielding node gives, read by the evaluator and by the hold plan.
+  'nodeListAst.ts': 'value',
   'nodeOps.ts': 'value',
   'nodeOrder.ts': 'shared',
   'nodePaths.ts': 'value',
@@ -669,7 +671,7 @@ export const roles = {
   'writeHoldRun.ts': 'value',
   'writeHolds.ts': 'value',
   'writeHoldsCodec.ts': 'reader',
-  // A node's Schema for the hold plan, which Arr.with writes its element through.
+  // A list node's element hold plan, which Arr.with writes its element through.
   'writeHoldsJoin.ts': 'value',
   'writeHoldsOf.ts': 'value',
   // The checks a step makes of one write, run by the step and by Machine.each's row patch.

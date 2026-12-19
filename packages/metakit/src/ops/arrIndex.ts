@@ -28,7 +28,7 @@ import {
 type Items = ReadonlyArray<unknown> | null
 import { present } from '../schemaAdmits.js'
 import { holdOptionAst, leftOut } from '../absenceShape.js'
-import { elementAstOfList, nodeListAst } from '../writeHoldsJoin.js'
+import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
 import { compileHoldPlan } from '../writeHoldsOf.js'
 import { atOp, badIndex } from './arrAt.js'
 

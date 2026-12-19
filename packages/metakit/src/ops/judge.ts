@@ -16,7 +16,7 @@ import {
   readsArgNodes,
   type ForeignImplementations,
 } from './eval.js'
-import { nodeListAst } from '../writeHoldsJoin.js'
+import { nodeListAst } from '../nodeListAst.js'
 import {
   createEvidenceTracker,
   decideIfCondWithFacts,

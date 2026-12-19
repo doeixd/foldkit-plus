@@ -22,6 +22,24 @@ const declares = (
       (check._tag === 'FilterGroup' && declares(check.checks, kinds)),
   )
 
+/** `ast` with its lazy (`Schema.suspend`) wrappers opened; a cycle of them stops where it began. */
+export const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
+  let current = ast
+  const seen = new Set<SchemaAST.AST>()
+  while (SchemaAST.isSuspend(current) && !seen.has(current)) {
+    seen.add(current)
+    current = current.thunk()
+  }
+  return current
+}
+
+/** The property `name` of a struct Schema. */
+export const propertyOf = (
+  member: SchemaAST.Objects,
+  name: string,
+): Option.Option<SchemaAST.PropertySignature> =>
+  Option.fromUndefinedOr(member.propertySignatures.find(prop => prop.name === name))
+
 /** The members of `ast` other than null and undefined; an `Option`'s are its value's, which a path reads. */
 export const present = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   if (SchemaAST.isUnion(ast)) return ast.types.flatMap(present)

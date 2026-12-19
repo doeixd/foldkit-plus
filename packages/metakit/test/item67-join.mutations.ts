@@ -33,7 +33,7 @@ export default [
     name: 'a union of lists has no element',
     edits: [
       {
-        file: '../src/writeHoldsJoin.ts',
+        file: '../src/nodeListAst.ts',
         find: '  if (elements.length === 0) return Option.none()',
         replace: '  if (elements.length !== 1) return Option.none()',
       },
