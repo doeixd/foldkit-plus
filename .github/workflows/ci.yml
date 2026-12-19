@@ -112,6 +112,32 @@ jobs:
       # themselves are too slow for CI, and a spec that rots runs nothing.
       - run: pnpm mutate:check
 
+  # The rules gate over the whole tree (`pnpm rules --all`, W12 item 77): every
+  # check that enforces a plan rule, the messages of the pushed commits, and the
+  # quarantine (`scripts/rules-quarantine.json`), whose closed issues fail it.
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # The commits this run brings: the pull request's, or the push's.
+      RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The design-document lint reads the tree at its cutoff commit, and
+          # the message check reads the range.
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-workspace
+
+      # A branch's first push has no `before` (all zeros): check its head alone.
+      - run: |
+          case "$RANGE" in
+            0000000000000000000000000000000000000000..*) RANGE="${GITHUB_SHA}~1..${GITHUB_SHA}" ;;
+          esac
+          pnpm rules --all --messages "$RANGE"
+
   # Incremental `.tsbuild` cache on PRs (invalidated whenever any tsconfig or
   # lockfile changes); forced full rebuild on `main`.
   typecheck:

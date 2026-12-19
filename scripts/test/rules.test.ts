@@ -1,0 +1,273 @@
+// @vitest-environment node
+/**
+ * The rules gate (`pnpm rules`, W12 item 77): its table is held against the
+ * plan's §4 and the gate, and each check it adds of its own (the design-document
+ * lint, the commit message, the scoping and the quarantine) fails on a planted
+ * violation.
+ */
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, test } from 'vitest'
+import { problemsOf as messageProblems } from '../commit-message-check.mjs'
+import { CUTOFF, kindOf, problemsOf as docProblems } from '../design-docs-check.mjs'
+import { root } from '../changed-projects.mjs'
+import { checks, filesOf, plan, readQuarantine, rulesOf, verdict } from '../rules.mjs'
+import { REVIEW_ONLY, rules } from '../rules-table.mjs'
+
+const read = (path: string) => readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n')
+
+/** The numbered rules of the plan's §4, from the document. */
+const planRules = () => {
+  const section = read('docs/design/metakit-PLAN.md')
+    .split('\n## 4. The rules\n')[1]!
+    .split('\n## ')[0]!
+  return [...section.matchAll(/^(\d+)\. /gm)].map(([, n]) => Number(n)).sort((a, b) => a - b)
+}
+
+type Entry = {
+  readonly checks?: ReadonlyArray<string>
+  readonly ci?: { readonly job: string; readonly tests: ReadonlyArray<string> }
+  readonly review?: string
+}
+const table: Readonly<Record<string, Entry>> = rules
+
+describe('the rules table', () => {
+  test('lists every rule of §4, and only those', () => {
+    const listed = Object.keys(table)
+      .map(Number)
+      .sort((a, b) => a - b)
+    expect(planRules().length).toBeGreaterThan(40)
+    expect(listed).toEqual(planRules())
+  })
+
+  test('every entry says what enforces it, and names only checks the gate has', () => {
+    for (const [rule, entry] of Object.entries(table)) {
+      expect(
+        (entry.checks?.length ?? 0) > 0 || entry.ci !== undefined || entry.review !== undefined,
+        `rule ${rule}`,
+      ).toBe(true)
+      for (const name of entry.checks ?? [])
+        expect(Object.keys(checks), `rule ${rule}`).toContain(name)
+    }
+  })
+
+  test('a CI entry names a job of ci.yml and test files that exist', () => {
+    const ci = read('.github/workflows/ci.yml')
+    for (const [rule, entry] of Object.entries(table)) {
+      if (entry.ci === undefined) continue
+      expect(ci, `rule ${rule}: job ${entry.ci.job}`).toMatch(
+        new RegExp(`^  ${entry.ci.job}:$`, 'm'),
+      )
+      for (const file of entry.ci.tests)
+        expect(existsSync(join(root, file)), `rule ${rule}: ${file}`).toBe(true)
+    }
+  })
+
+  test('"review only" does not grow, and its recorded count falls with it', () => {
+    const reviewOnly = Object.values(table).filter(
+      entry => entry.checks === undefined && entry.ci === undefined,
+    )
+    expect(
+      reviewOnly.length,
+      'lower REVIEW_ONLY in rules-table.mjs when a rule gains a check',
+    ).toBe(REVIEW_ONLY)
+  })
+
+  test('every census the gate runs exists, unless it is marked as being written', () => {
+    for (const [name, check] of Object.entries(checks)) {
+      if (!('kind' in check) || check.optional === true) continue
+      for (const file of filesOf(check))
+        expect(existsSync(join(root, file)), `${name}: ${file}`).toBe(true)
+    }
+  })
+
+  test('every check the table names enforces a rule the gate can print', () => {
+    expect(rulesOf('census:import-graph')).toEqual([26, 27, 28])
+    expect(rulesOf('commit-message')).toEqual([42])
+  })
+
+  test('the quarantine names checks of the gate, each with an issue and a reason', () => {
+    for (const entry of readQuarantine()) {
+      expect(Object.keys(checks)).toContain(entry.check)
+      expect(Number.isInteger(entry.issue)).toBe(true)
+      expect(entry.why.length).toBeGreaterThan(10)
+    }
+  })
+})
+
+describe('scoping', () => {
+  const file = (path: string) => ({ path, exists: true })
+  const ran = (paths: ReadonlyArray<string>) =>
+    plan({ files: paths.map(file) }).steps.map(step => step.name)
+
+  test('a MetaKit source file runs its project typecheck, format, and the censuses that read source', () => {
+    const steps = ran(['packages/metakit/src/absence.ts'])
+    expect(steps).toEqual(
+      expect.arrayContaining([
+        'typecheck',
+        'format',
+        'comments',
+        'inventory',
+        'census:import-graph',
+        'census:file-size',
+      ]),
+    )
+    expect(steps).not.toContain('design-docs')
+  })
+
+  test('a design document runs the design lint and no census', () => {
+    expect(ran(['docs/design/metakit/decisions/293.md'])).toEqual(['design-docs'])
+  })
+
+  test('a plan edit runs the rules table', () => {
+    expect(ran(['docs/design/metakit-PLAN.md'])).toContain('rules-table')
+  })
+
+  test('a deleted source file runs the censuses and the typecheck, and lints no text', () => {
+    const steps = plan({
+      files: [{ path: 'packages/metakit/src/gone.ts', exists: false }],
+    }).steps.map(step => step.name)
+    expect(steps).toEqual(
+      expect.arrayContaining(['typecheck', 'census:import-graph', 'census:file-size']),
+    )
+    expect(steps).not.toContain('format')
+  })
+
+  test('a document inside a project runs what reads it, not the typecheck', () => {
+    const steps = ran(['packages/metakit/docs/semantics.md'])
+    expect(steps).toEqual(expect.arrayContaining(['inventory', 'census:semantics-claims']))
+    expect(steps).not.toContain('typecheck')
+  })
+
+  test('a message is checked only when given', () => {
+    expect(ran([])).not.toContain('commit-message')
+    expect(plan({ files: [], message: 'fix: x' }).steps.map(step => step.name)).toContain(
+      'commit-message',
+    )
+  })
+
+  test('--all runs every census and skips the typecheck with its reason', () => {
+    const { steps, skipped } = plan({ files: [], all: true })
+    expect(steps.map(step => step.name)).toContain('census:exports')
+    expect(skipped.map(skip => skip.name)).toContain('typecheck')
+  })
+})
+
+describe('the verdict and the quarantine', () => {
+  const held = [{ check: 'census:file-size', issue: 1, why: 'a planted quarantine entry' }]
+
+  test('an unquarantined failure fails, naming the rules it enforces', () => {
+    const { failed, lines } = verdict({
+      results: [{ name: 'census:file-size', status: 1 }],
+      quarantine: [],
+    })
+    expect(failed).toBe(true)
+    expect(lines.join('\n')).toContain('plan rules 17, 34')
+  })
+
+  test('a quarantined failure is reported and does not fail', () => {
+    const { failed, lines } = verdict({
+      results: [{ name: 'census:file-size', status: 1 }],
+      quarantine: held,
+    })
+    expect(failed).toBe(false)
+    expect(lines.join('\n')).toContain('quarantined under #1')
+  })
+
+  test('a quarantined check that passes fails --all, so the entry is removed', () => {
+    expect(
+      verdict({ results: [{ name: 'census:file-size', status: 0 }], quarantine: held, all: true })
+        .failed,
+    ).toBe(true)
+    expect(
+      verdict({ results: [{ name: 'census:file-size', status: 0 }], quarantine: held }).failed,
+    ).toBe(false)
+  })
+
+  test('an entry whose issue is closed fails', () => {
+    expect(verdict({ results: [], quarantine: held, all: true, closed: new Set([1]) }).failed).toBe(
+      true,
+    )
+  })
+
+  test('an entry naming no check fails', () => {
+    expect(
+      verdict({ results: [], quarantine: [{ check: 'nope', issue: 2, why: 'x' }] }).failed,
+    ).toBe(true)
+  })
+})
+
+describe('the design-document lint (rule 47)', () => {
+  const seams = '**Seams** (rule 47). The map.\n'
+  const row = `# Decision 300\n\n## Decision\n\n**decided 2026-12-20 by the coordinator.**\n\n${seams}`
+
+  test('covers rows and items from the cutoff on, and design notes new since it', () => {
+    expect(kindOf(`docs/design/metakit/decisions/${CUTOFF.row}.md`)).toBe('decision')
+    expect(kindOf(`docs/design/metakit/decisions/${CUTOFF.row - 1}.md`)).toBeUndefined()
+    expect(kindOf(`docs/design/metakit/workstreams/W12/item-${CUTOFF.item}.md`)).toBe('item')
+    expect(kindOf(`docs/design/metakit/workstreams/W12/item-${CUTOFF.item - 1}.md`)).toBeUndefined()
+    expect(kindOf('docs/design/new-DESIGN.md', () => false)).toBe('note')
+    expect(kindOf('docs/design/old-DESIGN.md', () => true)).toBeUndefined()
+  })
+
+  test.each([
+    ['a row with both', 'decision', row, 0],
+    ['a row without Seams', 'decision', row.replace(seams, ''), 1],
+    ['a row without its decided line', 'decision', row.replace('**decided', 'decided'), 1],
+    ['an item with both', 'item', `**Status.** Decided in [row 293](x).\n\n${seams}`, 0],
+    ['an item naming no row', 'item', `**Status.** Not started.\n\n## Seams\n`, 1],
+    ['a note with both', 'note', `**Status:** Design note for [row 287](x).\n\n## Seams\n`, 0],
+    ['a note with no status', 'note', `# Note\n\n## Seams\n`, 1],
+    [
+      'a draft for review, its row in the head, a numbered Seams section',
+      'note',
+      `# Note\n\nDecided in [row 293](x).\n\n**Status (2026-12-19).** Draft for the design review.\n\n## 5. Seams (rule 47)\n`,
+      0,
+    ],
+    [
+      'a note whose row is named only after its first section',
+      'note',
+      `# Note\n\n**Status:** Draft.\n\n## 1. Seams\n\nRow 293.\n`,
+      1,
+    ],
+    [
+      'a reviewed note without its review',
+      'note',
+      `**Status:** Revised after review, row 290.\n\n## Seams\n`,
+      1,
+    ],
+    [
+      'a reviewed note linking its review',
+      'note',
+      `**Status:** Revised after [review](./probes/design-review-x.md), row 290.\n\n- *Seams* (rule 47): none.\n`,
+      0,
+    ],
+  ])('%s', (_, kind, text, problems) => {
+    expect(docProblems(kind, text)).toHaveLength(problems)
+  })
+})
+
+describe('the commit message (AGENTS.md "Fixing a finding", rule 42)', () => {
+  test.each([
+    ['a feature', 'feat(metakit): a thing\n\nBody.', 0],
+    ['a fix with neither line', 'fix(metakit): null write\n\nBody.', 1],
+    [
+      'a fix with a class removed by construction',
+      'fix: x\n\nClass: rule 30; construction: the write carries its descriptor.',
+      0,
+    ],
+    [
+      'a fix with a class held by a named guard',
+      'fix: x\n\nClass: rule 24; a guard,\n  packages/metakit/test/x-conformance.test.ts draws the shape.',
+      0,
+    ],
+    ['a fix with a guard named by no test', 'fix: x\n\nClass: rule 24; a guard.', 1],
+    ['a fix whose class says no way', 'fix: x\n\nClass: rule 24.', 1],
+    ['a fix that is a slip', 'fix: typo\n\nSlip: a misspelt word in one message.', 0],
+    ['a slip with no reason', 'fix: typo\n\nSlip: typo', 1],
+    ['a fixup is not a fix', 'fixup! feat: a thing', 0],
+    ['Git comments are not read', '# fix: not the subject\nfeat: a thing\n', 0],
+  ])('%s', (_, message, problems) => {
+    expect(messageProblems(message)).toHaveLength(problems)
+  })
+})

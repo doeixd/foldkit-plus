@@ -1,0 +1,492 @@
+/**
+ * `pnpm rules`: every check that enforces a rule, on the files a change touches,
+ * before the change lands (W12 item 77). The rules and what enforces each are in
+ * `scripts/rules-table.mjs`; a failure prints the rules its check enforces.
+ *
+ *   pnpm rules [--changed]       the change being committed: the paths the index
+ *                                differs from HEAD in, or, when nothing is staged,
+ *                                what the working tree changed (as `check:changed`)
+ *   pnpm rules --files <path...> these paths (the temporary-index recipe's form)
+ *   pnpm rules --all             every check over the whole tree (CI's `rules` job)
+ *   --message <text> | --message-file <path>   also check a commit message
+ *   --messages <a..b>            also check every commit message in a range
+ *   --since <ref>                with --changed, count what differs from <ref> too
+ *   --dry                        print the plan and run nothing
+ *   --table                      print the rules table
+ *
+ * The change set comes from `changed-projects.mjs`, which `check:changed` and
+ * `typecheck:fast` read too. A scoped run reads the working tree as it is: a
+ * census reads every file of its package, so another session's uncommitted file
+ * can fail it, and the failure names that file. `--all` runs the repo-wide
+ * checks through `lint:cached`'s cache (`scripts/cached.mjs`), so one that passed
+ * on these inputs is skipped. Checks run in parallel (`RULES_JOBS`, default 4).
+ *
+ * A check known to fail is quarantined in `scripts/rules-quarantine.json` with
+ * its issue: reported, not failed. `--all` fails an entry whose check now
+ * passes, and (with `gh`) one whose issue is closed. Exit status: 0 pass, 1 a
+ * check failed, 2 a bad call.
+ */
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { changedFiles, projectOf, root, stagedFiles } from './changed-projects.mjs'
+import { problemsOf as messageProblems } from './commit-message-check.mjs'
+import { argumentsFor } from './lint-cached.mjs'
+import { rules } from './rules-table.mjs'
+
+const metakit = 'packages/metakit/'
+const inMetakitSrc = path => path.startsWith(`${metakit}src/`)
+const isCode = path => /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/.test(path)
+const isTs = path => /\.(?:ts|tsx)$/.test(path)
+const formatted = path => /\.(?:ts|json|yaml)$/.test(path)
+
+/**
+ * A census: a test file whose suite holds a rule over a whole package, run when
+ * a touched path is one it reads. `optional` is a census another piece of work is
+ * writing; until its file exists it is skipped by name.
+ */
+const census = (file, reads, optional = false) => ({ kind: 'census', file, reads, optional })
+const metakitSrcOr = (...more) => path =>
+  inMetakitSrc(path) || more.some(prefix => path === prefix || path.startsWith(prefix))
+
+/**
+ * Every check of the gate. `also` names what it enforces beyond the plan's §4
+ * (the table says which §4 rules it holds). A process check's `plan` returns the
+ * command for a change set, or `undefined` when nothing it reads was touched;
+ * `whole` is its form over the tree (`--all`), or a `cached` name of `lint:cached`.
+ */
+export const checks = {
+  typecheck: {
+    also: 'AGENTS.md: a commit is gated on typecheck:fast',
+    plan: ({ projects }) =>
+      projects.length === 0 ? undefined : ['node', 'scripts/typecheck-fast.mjs', ...projects],
+    whole: { skip: 'CI\'s typecheck job runs tsc -b on every project; it is the verdict' },
+  },
+  format: {
+    also: 'AGENTS.md: format with pnpm format',
+    plan: ({ present }) => {
+      const files = present.filter(formatted)
+      return files.length === 0 ? undefined : ['npx', 'oxfmt', '--check', ...files]
+    },
+    whole: { cached: 'format' },
+  },
+  tags: {
+    also: 'AGENTS.md: tag branching the checker cannot see',
+    plan: ({ present }) => {
+      const projects = [
+        ...new Set(
+          present.filter(path => isTs(path) && /^(?:packages|examples)\//.test(path)).flatMap(path => projectOf(path) ?? []),
+        ),
+      ].sort()
+      return projects.length === 0 ? undefined : ['node', 'scripts/tags-check.mjs', ...projects]
+    },
+    whole: { cached: 'tags' },
+  },
+  comments: {
+    also: 'AGENTS.md: comments explain why (no issue, row or rule labels in MetaKit source)',
+    plan: ({ present }) =>
+      present.some(path => inMetakitSrc(path) || path === 'scripts/comment-labels-check.mjs')
+        ? ['node', 'scripts/comment-labels-check.mjs']
+        : undefined,
+    whole: { cached: 'comments' },
+  },
+  namespaces: {
+    plan: ({ present }) =>
+      present.some(path => (isTs(path) && /^(?:packages|examples)\//.test(path)) || path === 'scripts/namespaces-check.mjs')
+        ? ['node', 'scripts/namespaces-check.mjs']
+        : undefined,
+    whole: { cached: 'namespaces' },
+  },
+  evidence: {
+    // A new finding is a call of `issuer`, so only a file that mentions it can add one.
+    plan: ({ present }) =>
+      present.some(
+        path =>
+          path === 'scripts/evidence-check.mjs' ||
+          (isCode(path) && readFileSync(join(root, path), 'utf8').includes('issuer')),
+      )
+        ? ['node', 'scripts/evidence-check.mjs']
+        : undefined,
+    whole: { cached: 'evidence' },
+  },
+  mutate: {
+    also: 'AGENTS.md: every test can fail',
+    plan: ({ present, touched }) => {
+      const specs = specsTouching(present, touched)
+      return specs.length === 0 ? undefined : ['npx', 'tsx', 'scripts/mutate.mjs', '--check', ...specs]
+    },
+    whole: { cached: 'mutate' },
+  },
+  inventory: {
+    plan: ({ touched }) =>
+      touched.some(
+        path =>
+          inMetakitSrc(path) ||
+          path.startsWith(`${metakit}docs/`) ||
+          path === `${metakit}package.json` ||
+          path === 'scripts/metakit-inventory.mjs',
+      )
+        ? ['node', 'scripts/metakit-inventory.mjs', '--check']
+        : undefined,
+    whole: { command: ['node', 'scripts/metakit-inventory.mjs', '--check'] },
+  },
+  'design-docs': {
+    plan: ({ present }) => {
+      const files = present.filter(path => path.startsWith('docs/design/') && path.endsWith('.md'))
+      return files.length === 0 ? undefined : ['node', 'scripts/design-docs-check.mjs', ...files]
+    },
+    whole: { command: ['node', 'scripts/design-docs-check.mjs', '--all'] },
+  },
+  'commit-message': {
+    also: 'AGENTS.md "Fixing a finding": remove the class, not the instance',
+    plan: ({ message, messages }) =>
+      message !== undefined
+        ? () => {
+            const found = messageProblems(message)
+            return { status: found.length === 0 ? 0 : 1, output: found.join('\n'), seconds: 0 }
+          }
+        : messages !== undefined
+          ? ['node', 'scripts/commit-message-check.mjs', '--range', messages]
+          : undefined,
+  },
+  'rules-table': {
+    also: 'W12 item 77: every rule of §4 has its check, and review-only does not grow',
+    ...census(
+      'scripts/test/rules.test.ts',
+      path =>
+        path === 'docs/design/metakit-PLAN.md' ||
+        path === '.github/workflows/ci.yml' ||
+        /^scripts\/(?:rules|design-docs-check|commit-message-check)/.test(path) ||
+        path === 'scripts/test/rules.test.ts',
+    ),
+  },
+  'census:exports': census(
+    `${metakit}test/exports-census.test.ts`,
+    path => path.startsWith(`${metakit}src/`) || path.startsWith(`${metakit}test/`) || path === `${metakit}package.json`,
+  ),
+  'census:type-composition': census(
+    `${metakit}test/type-composition-census.test.ts`,
+    path => path.startsWith(`${metakit}src/`) || path.startsWith(`${metakit}test/`),
+  ),
+  'census:value-printers': census(`${metakit}test/value-printers-census.test.ts`, metakitSrcOr()),
+  'census:equality-kernel': census(`${metakit}test/equality-kernel.test.ts`, metakitSrcOr()),
+  'census:base-boundary': census(
+    `${metakit}test/base-boundary.test.ts`,
+    metakitSrcOr(`${metakit}docs/inventory.md`, `${metakit}package.json`),
+  ),
+  'census:import-graph': census(
+    `${metakit}test/import-graph.test.ts`,
+    metakitSrcOr(`${metakit}package.json`, `${metakit}test/support/valuesAndReaders.ts`),
+  ),
+  'census:file-size': census(`${metakit}test/file-size.test.ts`, metakitSrcOr()),
+  'census:entry-closures': census(
+    `${metakit}test/entry-closures.test.ts`,
+    metakitSrcOr(`${metakit}package.json`),
+  ),
+  'census:semantics-claims': {
+    ...census(`${metakit}test/semantics-claims.test.ts`, metakitSrcOr(`${metakit}docs/semantics.md`)),
+    files: [
+      'semantics-claims.test.ts',
+      'semantics-claims-hashes.test.ts',
+      'semantics-claims-kept.test.ts',
+      'semantics-claims-readers.test.ts',
+      'semantics-claims-step.test.ts',
+    ].map(name => `${metakit}test/${name}`),
+  },
+  'census:absence-table': census(
+    `${metakit}test/absence-table.test.ts`,
+    metakitSrcOr(`${metakit}docs/semantics.md`),
+  ),
+  'census:seams-map': census(
+    `${metakit}test/seams-map.test.ts`,
+    metakitSrcOr(`${metakit}docs/seams.md`),
+    true,
+  ),
+}
+
+/** The test files a census check runs (most run their one file). */
+export const filesOf = check => check.files ?? [check.file]
+
+/** The mutation specs a change can break: those it touches, and those that name a touched file. */
+const specsTouching = (present, touched) => {
+  const specs = []
+  const walk = dir => {
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
+      const path = `${dir}/${entry.name}`
+      if (entry.isDirectory()) walk(path)
+      else if (entry.name.endsWith('.mutations.ts')) specs.push(path)
+    }
+  }
+  for (const top of ['packages', 'examples', 'scripts']) if (existsSync(join(root, top))) walk(top)
+  const names = touched
+    .filter(path => isCode(path) && !path.endsWith('.mutations.ts'))
+    .map(path => path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, ''))
+  const edited = new Set(present.filter(path => path.endsWith('.mutations.ts')))
+  return specs.filter(spec => {
+    if (edited.has(spec)) return true
+    if (names.length === 0) return false
+    const text = readFileSync(join(root, spec), 'utf8')
+    return names.some(name => text.includes(`/${name}.`))
+  })
+}
+
+/** The §4 rules each check enforces, from the table. */
+export const rulesOf = name =>
+  Object.entries(rules)
+    .filter(([, entry]) => entry.checks?.includes(name))
+    .map(([rule]) => Number(rule))
+
+const enforces = name => {
+  const numbers = rulesOf(name)
+  const parts = numbers.length === 0 ? [] : [`plan rule${numbers.length > 1 ? 's' : ''} ${numbers.join(', ')}`]
+  if (checks[name].also !== undefined) parts.push(checks[name].also)
+  return parts.join('; ')
+}
+
+/**
+ * What to run for a change set: `{ name, command }` for each process check,
+ * `{ name, files }` for each census, and `{ name, why }` for each left out.
+ */
+export const plan = ({ files, all = false, message, messages }) => {
+  // A deleted file changes what a census, a typecheck or a mutation spec reads; it has no text to lint.
+  const touched = files.map(file => file.path)
+  const present = files.filter(file => file.exists).map(file => file.path)
+  // A document or a fixture inside a project does not change what it compiles.
+  const compiled = path => isCode(path) || /(?:^|\/)(?:tsconfig[\w.]*|package)\.json$/.test(path)
+  const projects = [
+    ...new Set(touched.filter(compiled).flatMap(path => projectOf(path) ?? [])),
+  ].sort()
+  const context = { present, touched, projects, message, messages }
+  const steps = []
+  const skipped = []
+  for (const [name, check] of Object.entries(checks)) {
+    if (check.kind === 'census') {
+      if (check.optional && !existsSync(join(root, check.file))) {
+        skipped.push({ name, why: `${check.file} does not exist yet` })
+      } else if (all || touched.some(path => check.reads(path) || filesOf(check).includes(path))) {
+        steps.push({ name, files: filesOf(check) })
+      } else {
+        skipped.push({ name, why: 'the change touches nothing it reads' })
+      }
+      continue
+    }
+    const whole = all ? check.whole : undefined
+    if (whole?.skip !== undefined) skipped.push({ name, why: whole.skip })
+    else if (whole?.cached !== undefined) steps.push({ name, command: ['node', ...argumentsFor(whole.cached)] })
+    else if (whole?.command !== undefined) steps.push({ name, command: whole.command })
+    else {
+      const command = check.plan(context)
+      if (command === undefined) {
+        skipped.push({
+          name,
+          why: name === 'commit-message' ? 'no message given (--message, --messages)' : 'the change touches nothing it reads',
+        })
+      } else steps.push({ name, command })
+    }
+  }
+  return { steps, skipped }
+}
+
+/**
+ * The gate's verdict over the results (`{ name, status, output }`) and the
+ * quarantine: each line to print, and whether the gate fails.
+ */
+export const verdict = ({ results, quarantine, all = false, closed = new Set() }) => {
+  const lines = []
+  let failed = false
+  for (const { name, status, seconds } of results) {
+    const held = quarantine.find(entry => entry.check === name)
+    const time = seconds === undefined ? '' : ` (${seconds.toFixed(1)}s)`
+    if (status === 0 && held !== undefined && all) {
+      failed = true
+      lines.push(`  FAIL  ${name}${time}: passes, but is quarantined under #${held.issue}; remove its entry from scripts/rules-quarantine.json`)
+    } else if (status === 0) {
+      lines.push(`  ok    ${name}${time}`)
+    } else if (held !== undefined) {
+      lines.push(`  QUAR  ${name}${time}: fails, quarantined under #${held.issue} (${held.why}); enforces ${enforces(name)}`)
+    } else {
+      failed = true
+      lines.push(`  FAIL  ${name}${time}: enforces ${enforces(name)}`)
+    }
+  }
+  for (const entry of quarantine) {
+    if (!Object.hasOwn(checks, entry.check)) {
+      failed = true
+      lines.push(`  FAIL  quarantine names ${entry.check}, which is no check`)
+    }
+    if (closed.has(entry.issue)) {
+      failed = true
+      lines.push(`  FAIL  quarantine of ${entry.check}: issue #${entry.issue} is closed; fix the check or reopen the issue`)
+    }
+  }
+  return { lines, failed }
+}
+
+export const readQuarantine = () =>
+  JSON.parse(readFileSync(join(root, 'scripts', 'rules-quarantine.json'), 'utf8')).entries
+
+const windows = process.platform === 'win32'
+const quote = arg => (/[\s"&|<>^()%!]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg)
+
+/** Runs one command, its output kept; resolves to its status and output. */
+const exec = command =>
+  new Promise(done => {
+    const started = Date.now()
+    const child = spawn(windows ? command.map(quote).join(' ') : command[0], windows ? [] : command.slice(1), {
+      cwd: root,
+      shell: windows,
+      env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' },
+    })
+    let output = ''
+    child.stdout.on('data', chunk => (output += chunk))
+    child.stderr.on('data', chunk => (output += chunk))
+    child.on('close', status => done({ status: status ?? 1, output, seconds: (Date.now() - started) / 1000 }))
+    child.on('error', error => done({ status: 2, output: String(error), seconds: 0 }))
+  })
+
+/** Runs every census file in one Vitest start, and reads which files failed from its JSON report. */
+const runCensuses = async steps => {
+  const dir = mkdtempSync(join(tmpdir(), 'rules-'))
+  const report = join(dir, 'vitest.json')
+  const files = [...new Set(steps.flatMap(step => step.files))]
+  const run = await exec([
+    'npx', 'vitest', 'run', '--project', 'unit', ...files,
+    '--reporter=default', '--reporter=json', `--outputFile.json=${report}`,
+    // The gate runs beside other checks on a shared machine: a slow census is not a failed one.
+    '--testTimeout=60000',
+  ])
+  const json = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')) : { testResults: [] }
+  rmSync(dir, { recursive: true, force: true })
+  const statusOf = new Map(
+    json.testResults.map(result => [
+      result.name.split(sep).join('/').replace(`${root.split(sep).join('/')}/`, ''),
+      result.status,
+    ]),
+  )
+  return steps.map(step => {
+    // A file Vitest never reported did not load: that fails too.
+    const bad = step.files.filter(file => statusOf.get(file) !== 'passed')
+    return { name: step.name, status: bad.length === 0 ? 0 : 1, output: bad.length === 0 ? '' : run.output, seconds: run.seconds, bad }
+  })
+}
+
+const pool = async (tasks, size) => {
+  const results = []
+  let next = 0
+  await Promise.all(
+    Array.from({ length: Math.min(size, tasks.length) }, async () => {
+      while (next < tasks.length) {
+        const index = next++
+        results[index] = await tasks[index]()
+      }
+    }),
+  )
+  return results
+}
+
+/** `gh`'s answer for each quarantined issue: the set that is closed, or why it could not ask. */
+const closedIssues = async quarantine => {
+  const closed = new Set()
+  for (const { issue } of quarantine) {
+    const result = await exec(['gh', 'issue', 'view', String(issue), '--json', 'state', '--jq', '.state'])
+    if (result.status !== 0) return { closed, unknown: result.output.trim() }
+    if (result.output.trim() === 'CLOSED') closed.add(issue)
+  }
+  return { closed }
+}
+
+const printTable = () => {
+  for (const [rule, entry] of Object.entries(rules)) {
+    const parts = [
+      ...(entry.checks ?? []).map(name => `check ${name}`),
+      ...(entry.ci === undefined ? [] : [`CI ${entry.ci.job}: ${entry.ci.tests.join(', ')}`]),
+      ...(entry.review === undefined ? [] : [`review only: ${entry.review}`]),
+    ]
+    console.log(`${String(rule).padStart(2)}  ${parts.join('; ')}`)
+  }
+}
+
+const main = async () => {
+  const args = process.argv.slice(2)
+  const at = flag => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined)
+  if (args.includes('--table')) {
+    printTable()
+    return 0
+  }
+  const all = args.includes('--all')
+  const filesAt = args.indexOf('--files')
+  const message =
+    at('--message') ?? (at('--message-file') === undefined ? undefined : readFileSync(at('--message-file'), 'utf8'))
+  const messages = at('--messages')
+  let files
+  let source
+  if (all) {
+    files = []
+    source = 'the whole tree'
+  } else if (filesAt !== -1) {
+    const listed = args.slice(filesAt + 1)
+    const end = listed.findIndex(arg => arg.startsWith('--'))
+    files = (end === -1 ? listed : listed.slice(0, end)).map(path => {
+      const posix = path.replaceAll('\\', '/')
+      return { path: posix, exists: existsSync(join(root, posix)) }
+    })
+    if (files.length === 0) {
+      console.error('rules: --files needs paths')
+      return 2
+    }
+    source = `${files.length} named files`
+  } else {
+    const staged = stagedFiles()
+    files = staged.length > 0 ? staged : changedFiles({ since: at('--since') })
+    source = staged.length > 0 ? `${files.length} staged files` : `${files.length} changed files in the working tree`
+  }
+
+  const { steps, skipped } = plan({ files, all, message, messages })
+  console.log(`rules: ${source}`)
+  for (const step of steps) console.log(`  run   ${step.name}`)
+  for (const skip of skipped) console.log(`  skip  ${skip.name}: ${skip.why}`)
+  if (args.includes('--dry')) return 0
+
+  const started = Date.now()
+  const censuses = steps.filter(step => step.files !== undefined)
+  const processes = steps.filter(step => step.command !== undefined)
+  const jobs = Number(process.env['RULES_JOBS'] ?? 4)
+  const tasks = [
+    ...(censuses.length === 0 ? [] : [() => runCensuses(censuses)]),
+    ...processes.map(step => async () => [
+      { name: step.name, ...(typeof step.command === 'function' ? step.command() : await exec(step.command)) },
+    ]),
+  ]
+  const results = (await pool(tasks, jobs)).flat()
+  const quarantine = readQuarantine()
+
+  for (const result of results.filter(result => result.status !== 0)) {
+    const label = result.bad === undefined ? '' : ` (${result.bad.join(', ')})`
+    console.log(`\n== ${result.name}${label}: enforces ${enforces(result.name)}`)
+    // The census run's output is shared: print it once.
+    if (result.bad === undefined || result === results.find(other => other.bad !== undefined && other.status !== 0)) {
+      console.log(result.output.trimEnd().split('\n').slice(-80).join('\n'))
+    }
+  }
+
+  let closed = new Set()
+  if (all && quarantine.length > 0) {
+    const asked = await closedIssues(quarantine)
+    closed = asked.closed
+    if (asked.unknown !== undefined) {
+      console.log(`\nrules: could not ask gh about quarantined issues: ${asked.unknown}`)
+      if (process.env['CI'] !== undefined) return 1
+    }
+  }
+  const { lines, failed } = verdict({ results, quarantine, all, closed })
+  console.log(`\nrules summary (${((Date.now() - started) / 1000).toFixed(1)}s)`)
+  for (const line of lines) console.log(line)
+  return failed ? 1 : 0
+}
+
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exit(await main())
+}

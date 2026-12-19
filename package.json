@@ -47,6 +47,8 @@
     "typecheck:fast": "node scripts/typecheck-fast.mjs",
     "check:changed": "node scripts/check-changed.mjs",
     "lint:cached": "node scripts/lint-cached.mjs",
+    "rules": "node scripts/rules.mjs",
+    "prepare": "node scripts/install-hooks.mjs",
     "tags:check:cached": "node scripts/lint-cached.mjs tags",
     "docs:check": "node scripts/docs-check.mjs",
     "check": "pnpm format:check && pnpm paths:check && pnpm icons:check && pnpm tags:check && pnpm rtl:check && pnpm namespaces:check && pnpm comments:check && pnpm writes:check && pnpm evidence:check && pnpm mutate:check && pnpm typecheck && pnpm docs:check && pnpm test && pnpm demo && pnpm pack:check",

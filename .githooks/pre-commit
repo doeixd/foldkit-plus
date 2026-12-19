@@ -1,0 +1,4 @@
+#!/bin/sh
+# Every commit passes the rules gate on the paths it commits (docs/agents/traps-tooling-git.md).
+# Installed by `pnpm install` (the root `prepare` script sets core.hooksPath to .githooks).
+exec node scripts/rules.mjs --changed
