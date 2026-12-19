@@ -52,4 +52,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'boundary: the sweep skips the collection forms, which the zero count names',
+    edits: [
+      {
+        file: 'support/proverBoundaryCases.ts',
+        find: '    absentAncestor,\n    collectionForm,\n',
+        replace: '    absentAncestor,\n',
+      },
+    ],
+    tests,
+  },
 ]

@@ -38,4 +38,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'boundary: the sweep skips the fold that reads its own list, which the zero count names',
+    edits: [
+      {
+        file: 'support/proverBoundaryCases.ts',
+        find: '    foldReadsOwnList,\n    transportedFact,\n',
+        replace: '    transportedFact,\n',
+      },
+    ],
+    tests,
+  },
 ]

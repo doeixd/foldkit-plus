@@ -11,7 +11,7 @@
 import { inspect } from 'node:util'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Opt, Num, Ord, Sets, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Opt, Num, Ord, Path, Sets, Transition, Verdict } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Fn from '@doeixd/metakit/fn'
@@ -29,7 +29,23 @@ import {
 import { declined, type Ceilings } from './support/declined.js'
 import { generateDayTransitions } from './support/generateDayTransitions.js'
 import { generateVariantTransitions } from './support/generateVariantTransitions.js'
-import { boundary, proverBoundary, shapeCounts, shapes, type Shape } from './support/shapes.js'
+import { shapeCounts, shapes, type Shape } from './support/shapes.js'
+import {
+  boundaryCases,
+  brokenFrom,
+  evaluated,
+  expectBoundary,
+  judged,
+  proverBoundaryDrawn,
+  stepsOf,
+  sweepBoundary,
+  type BoundaryCase,
+  type BoundaryStep,
+  type KnownFinding,
+  type Predicate,
+  type Wrong,
+  unreplayedStep,
+} from './support/proverBoundaryCases.js'
 import { under } from './support/witness.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 
@@ -323,7 +339,7 @@ const shapesOf = <S, I>(
   sweep: ReadonlyArray<GeneratedTransition<S, I>>,
   applies: ReadonlyArray<Shape> = transitionShapes,
 ) => {
-  const drawn = shapeCounts([...applies, ...boundary(proverBoundary)])
+  const drawn = shapeCounts(applies)
   for (const g of sweep) drawn.drew(...g.shapes)
   return drawn
 }
@@ -734,7 +750,7 @@ describe('function conformance', () => {
 
   it(`holds Prove.fn to the call over row 78's shapes (seed ${shapeFnSeed}, ${fns} functions)`, async () => {
     const sweep = generateShapeFns(shapeFnSeed, fns)
-    const drawn = shapeCounts([...fnShapes, ...boundary(proverBoundary)])
+    const drawn = shapeCounts(fnShapes)
     for (const g of sweep) drawn.drew(...g.shapes)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
     const { failures, trues, replayed, declines } = await proveFnSweep(
@@ -849,4 +865,148 @@ describe('the sweep found', () => {
     expect(Schema.is(State)(state)).toBe(true)
     expect(state).not.toHaveProperty('o')
   }, 30_000)
+})
+
+/** Boundary draws asked of the checker (every family 20 times) and of the solver (every family 6 times). */
+const boundaryDraws = 220
+const boundaryProved = 66
+const NonNegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+
+/** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
+const boundaryKnown: ReadonlyArray<KnownFinding> = [
+  {
+    id: 'PB-undeclared-option',
+    readers: ['checkTransition, refutes'],
+    family: 'undeclaredShape',
+    holds: /^!null\.isNull\(x\) @ .*"x":\{"Option":"None"\}.*false/,
+    why: 'the checker takes a `Struct({})` place holding an admitted `Option.none()` as present, so it proves a step guarded by its absence never runs',
+    replay:
+      'seed 20261130, draw 121, undeclaredShape: !null.isNull(x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => the step refuses as Invalid: the predicate gives {"value":false}',
+  },
+  {
+    id: 'PB-declare-null',
+    readers: ['checkTransition, refutes', 'transition, refutes'],
+    family: 'transportedFact',
+    holds: /^!null\.isNull\(x\) @ .*"x":null/,
+    why: 'a `Schema.declare` that admits null is taken as present, so a step guarded by its absence is proved never to run',
+    replay:
+      'seed 20261130, draw 216, transportedFact: !null.isNull(x) @ {"k":0,"xs":[2],"flag":false,"x":null,...} => the step refuses as Invalid: the predicate gives {"value":false}',
+  },
+  {
+    id: 'PB-option-extra-key',
+    bySolver: true,
+    readers: ['fn'],
+    family: 'optionExtraKey',
+    holds:
+      /^(\(o == o\)|\(null\.coalesce\(o, 0\) >= 0\)) @ .*"Option":"Some","(getter|value)".*refuses: unsupported/,
+    why: 'the solver proves a call over a `Schema.Option` parameter field fits where the field holds an Effect Some with an extra own key or a `value` getter, which evaluation refuses (`unsupported`)',
+    replay:
+      'seed 20261130, draw 52, optionExtraKey: (o == o) @ {"k":0,"o":{"Option":"Some","value":1,"extra":["extra"]},"any":1} => it refuses: unsupported',
+  },
+  {
+    id: 'PB-step-invalid-unwritten',
+    bySolver: true,
+    readers: ['transition'],
+    family: 'undeclaredShape',
+    holds: /^\(x == x\) @ .*"x":\{"Option":"None"\}.*predicate gives \{"value":true\}/,
+    why: "a step that writes only `k` is refused as `Invalid` at `x`, a field it does not write, where `x: Struct({})` holds an `Option.none()` the Schema admits and a step writing nothing runs: the solver's `True` stands on the Schema, the step's whole check refuses the state",
+    replay:
+      'seed 20261130, draw 55, undeclaredShape: (x == x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => the step refuses as Invalid: the predicate gives {"value":true}',
+  },
+]
+
+/** `Prove.transition`'s answer about `step`: a `True` held on every state, a witness replayed. */
+const proveStep = async <T extends { readonly k: number }>(
+  c: BoundaryCase<T>,
+  predicate: Predicate<T>,
+  step: BoundaryStep<T>,
+) => {
+  const verdict = await Effect.runPromise(Prove.transition(c.schema, step, options))
+  if (Verdict.isTrue(verdict)) return judged('True', true, brokenFrom(c, predicate, step))
+  if (Verdict.isFalse(verdict) && Option.isSome(verdict.witness)) {
+    return judged(
+      'False',
+      true,
+      unreplayedStep(c, predicate, step, under(verdict.witness.value, 'state')),
+    )
+  }
+  return judged(verdict._tag, false)
+}
+
+describe('transition conformance on the boundary shapes (W12 item 67)', () => {
+  it(`holds each True of Abstract.checkTransition on runtime forms the Schema admits (seed ${seed}, ${boundaryDraws} draws)`, async () => {
+    const result = await sweepBoundary({
+      seed,
+      cases: boundaryCases(seed, boundaryDraws),
+      answers: proverBoundaryDrawn,
+      readers: {
+        checkTransition: (c, predicate) => {
+          const { writes } = stepsOf(c, predicate)
+          const verdict = Abstract.checkTransition(c.schema, writes)
+          return Verdict.isTrue(verdict)
+            ? judged('True', true, brokenFrom(c, predicate, writes))
+            : judged(verdict._tag, false)
+        },
+        'checkTransition, refutes': (c, predicate) => {
+          const { refutes } = stepsOf(c, predicate)
+          const verdict = Abstract.checkTransition(c.schema, refutes)
+          return Verdict.isTrue(verdict)
+            ? judged('True', true, brokenFrom(c, predicate, refutes))
+            : judged(verdict._tag, false)
+        },
+      },
+    })
+    expectBoundary(result, boundaryKnown)
+  }, 60_000)
+
+  it(`holds each True and witnessed False of Prove.transition and Prove.fn on runtime forms the Schema admits (seed ${seed}, ${boundaryProved} draws)`, async () => {
+    const result = await sweepBoundary({
+      seed,
+      cases: boundaryCases(seed, boundaryProved),
+      answers: proverBoundaryDrawn,
+      readers: {
+        transition: (c, predicate) => proveStep(c, predicate, stepsOf(c, predicate).writes),
+        'transition, refutes': (c, predicate) =>
+          proveStep(c, predicate, stepsOf(c, predicate).refutes),
+        fn: async <T extends { readonly k: number }>(
+          c: BoundaryCase<T>,
+          predicate: Predicate<T>,
+        ) => {
+          // 0 where the predicate is true of the state, else -1, which the result Schema refuses.
+          const fn = Fn.make({ s: c.schema }, ({ s }) =>
+            Expr.when(Opt.getOrElse(predicate(s), false), { then: 0, else: -1 }),
+          ).returns(NonNegative)
+          /** Where the call at `s` breaks the result Schema: what it gives, or its refusal. */
+          const breaks = (s: T): Option.Option<Wrong> =>
+            Result.match(Expr.evalResult(fn.body, { s }), {
+              onSuccess: value =>
+                value === 0
+                  ? Option.none()
+                  : Option.some({ state: s, got: `it gives ${show(value)}` }),
+              onFailure: refusal => Option.some({ state: s, got: `it refuses: ${refusal.reason}` }),
+            })
+          const verdict = await Effect.runPromise(Prove.fn(fn, options))
+          if (Verdict.isTrue(verdict)) {
+            return judged(
+              'True',
+              true,
+              c.states.flatMap(({ state }) => Option.toArray(breaks(state))),
+            )
+          }
+          if (Verdict.isFalse(verdict) && Option.isSome(verdict.witness)) {
+            const params = under(verdict.witness.value, 'params')
+            const s = typeof params === 'object' && params !== null && 's' in params ? params.s : {}
+            const replays = Schema.is(c.schema)(s) && Option.isSome(breaks(s))
+            return judged(
+              'False',
+              true,
+              replays ? [] : [{ state: s, got: 'a witness that does not replay' }],
+            )
+          }
+          return judged(verdict._tag, false)
+        },
+      },
+    })
+    expectBoundary(result, boundaryKnown)
+  }, 180_000)
 })

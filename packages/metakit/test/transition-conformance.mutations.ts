@@ -142,4 +142,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'boundary: the sweep skips the absent ancestors, which the zero count names',
+    edits: [
+      {
+        file: 'support/proverBoundaryCases.ts',
+        find: '    extraKeys,\n    absentAncestor,\n',
+        replace: '    extraKeys,\n',
+      },
+    ],
+    tests,
+  },
 ]

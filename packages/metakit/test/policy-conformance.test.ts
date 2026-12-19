@@ -10,12 +10,23 @@
 import { inspect } from 'node:util'
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Opt, Path, Verdict } from '@doeixd/metakit'
 import * as Policy from '@doeixd/metakit/policy'
 import * as Prove from '@doeixd/metakit/prove'
 import { generatePolicies, type GeneratedPolicy } from './support/generatePolicies.js'
 import { declined, type Ceilings } from './support/declined.js'
-import { boundary, proverBoundary, shapeCounts, shapes } from './support/shapes.js'
+import { shapeCounts, shapes } from './support/shapes.js'
+import {
+  boundaryCases,
+  evaluated,
+  expectBoundary,
+  judged,
+  proverBoundaryDrawn,
+  sweepBoundary,
+  type BoundaryCase,
+  type KnownFinding,
+  type Predicate,
+} from './support/proverBoundaryCases.js'
 import { under } from './support/witness.js'
 
 // Seed shifted from 20261201 -> 20261203 after `generatePolicies` migrated onto `valuesForSchema`
@@ -74,7 +85,7 @@ const policyShapes = [
 
 /** What `sweep` drew of `policyShapes`. */
 const shapesOf = (sweep: ReadonlyArray<GeneratedPolicy>) => {
-  const drawn = shapeCounts([...policyShapes, ...boundary(proverBoundary)])
+  const drawn = shapeCounts(policyShapes)
   for (const g of sweep) drawn.drew(...g.shapes)
   return drawn
 }
@@ -322,4 +333,115 @@ describe('policy conformance, Z3', () => {
     expect(counts.consistentReplayed, show(counts)).toBeGreaterThan(0)
     expect(counts.consistentFalse, show(counts)).toBeGreaterThan(proved / 10)
   }, 300_000)
+})
+
+/**
+ * Boundary draws asked of the solver: every family 6 times. The Tier 3
+ * checks are not asked: a rule is a `boolean`, so a predicate that may be
+ * null becomes one through `null.coalesce`, which Tier 3 leaves `Unknown`
+ * (`unsupported`) every time; its goal reasoning is `Abstract`'s, held on
+ * these shapes by `goal-conformance.test.ts`.
+ */
+const boundaryProved = 66
+
+/**
+ * A policy over a case's state Schema: `All` allows every row, `Holds` the
+ * rows the predicate is true of, and `Fails` the rows it is false of.
+ */
+const boundaryPolicy = <T extends { readonly k: number }>(
+  c: BoundaryCase<T>,
+  predicate: Predicate<T>,
+) =>
+  Policy.make({
+    row: c.schema,
+    principal: Schema.Struct({}),
+    rules: $ => ({
+      All: Eq.is($.row.k, $.row.k),
+      Holds: Opt.getOrElse(predicate($.row), false),
+      Fails: Bool.not(Opt.getOrElse(predicate($.row), true)),
+    }),
+  })
+
+/** The states of `c` that `allows` is wrong about, with what the predicate evaluates to there. */
+const wrongRows = <T extends { readonly k: number }>(
+  c: BoundaryCase<T>,
+  predicate: Predicate<T>,
+  wrong: (row: T) => boolean,
+) =>
+  c.states.flatMap(({ state }) =>
+    wrong(state) ? [{ state, got: evaluated(predicate(Path.from(c.schema)), state) }] : [],
+  )
+
+/** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
+const boundaryKnown: ReadonlyArray<KnownFinding> = [
+  {
+    id: 'PB-undeclared-option',
+    bySolver: true,
+    readers: ['policyImplies', 'policyConsistent'],
+    family: 'undeclaredShape',
+    holds: /^!null\.isNull\(x\) @ .*"x":\{"Option":"None"\}/,
+    why: 'the solver takes a `Struct({})` place as present where it holds an admitted `Option.none()`, so it proves the rule true of every row and its negation dead',
+    replay:
+      'seed 20261203, draw 33, undeclaredShape: !null.isNull(x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => {"value":false}',
+  },
+  {
+    id: 'PB-option-extra-key',
+    bySolver: true,
+    readers: ['policyImplies'],
+    family: 'optionExtraKey',
+    holds:
+      /^(\(null\.coalesce\(o, 0\) >= 0\)|\(o == o\)) @ .*"Option":"Some","(getter|value)".*"refused":"unsupported"/,
+    why: 'the solver proves a predicate over a `Schema.Option` field true where the field holds an Effect Some with an extra own key or a `value` getter, which evaluation refuses (`unsupported`)',
+    replay:
+      'seed 20261203, draw 63, optionExtraKey: (null.coalesce(o, 0) >= 0) @ {"k":0,"o":{"Option":"Some","value":1,"extra":["extra"]},"any":1} => {"refused":"unsupported"}',
+  },
+]
+
+describe('policy conformance on the boundary shapes (W12 item 67)', () => {
+  it(`holds each True and witnessed False of Prove.policyImplies, and each rule Prove.policyAllConsistent calls dead, on runtime forms the Schema admits (seed ${seed}, ${boundaryProved} draws)`, async () => {
+    const result = await sweepBoundary({
+      seed,
+      cases: boundaryCases(seed, boundaryProved),
+      answers: proverBoundaryDrawn,
+      readers: {
+        policyImplies: async (c, predicate) => {
+          const policy = boundaryPolicy(c, predicate)
+          const { All, Holds } = policy.rules
+          const verdict = await Effect.runPromise(Prove.policyImplies(policy, All, Holds, options))
+          if (Verdict.isTrue(verdict)) {
+            return judged(
+              'True',
+              true,
+              wrongRows(c, predicate, row => !Policy.allow(policy, Holds, { row, principal: {} })),
+            )
+          }
+          if (Verdict.isFalse(verdict) && Option.isSome(verdict.witness)) {
+            const row = under(verdict.witness.value, 'row')
+            const replays =
+              Schema.is(c.schema)(row) && !Policy.allow(policy, Holds, { row, principal: {} })
+            return judged(
+              'False',
+              true,
+              replays ? [] : [{ state: row, got: 'a witness that does not replay' }],
+            )
+          }
+          return judged(verdict._tag, false)
+        },
+        policyConsistent: async (c, predicate) => {
+          const policy = boundaryPolicy(c, predicate)
+          const { Fails } = policy.rules
+          const { verdicts } = await Effect.runPromise(Prove.policyAllConsistent(policy, options))
+          const verdict = verdicts[Fails.name]
+          return judged(
+            verdict._tag,
+            Verdict.isFalse(verdict),
+            Verdict.isFalse(verdict)
+              ? wrongRows(c, predicate, row => Policy.allow(policy, Fails, { row, principal: {} }))
+              : [],
+          )
+        },
+      },
+    })
+    expectBoundary(result, boundaryKnown)
+  }, 120_000)
 })

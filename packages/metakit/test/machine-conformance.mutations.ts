@@ -62,4 +62,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'boundary: the sweep skips the twin Schemas, which the zero count names',
+    edits: [
+      {
+        file: 'support/proverBoundaryCases.ts',
+        find: '    awkwardInRecord,\n    twinSchemas,\n',
+        replace: '    awkwardInRecord,\n',
+      },
+    ],
+    tests,
+  },
 ]

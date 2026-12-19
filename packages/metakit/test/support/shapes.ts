@@ -86,31 +86,41 @@ export const sqlBoundary: BoundaryAnswers = {
 }
 
 /**
- * A prover's answers (`Prove`, `Abstract`, the pair and policy readers): a
- * `True` must hold of every value the Schema admits, undeclared runtime
- * forms included, but the generators sample states from the Schema, which
- * gives only declared forms. W12 item 67's law draws these shapes against
- * `Abstract.checkInvariant` and `Expr.judge`; the solver's generators do not yet.
+ * The pair readers' answers (`Pairs.commutes`, `Pairs.idempotent`,
+ * `Pairs.pairs`). The other provers draw these shapes from
+ * `proverBoundaryCases.ts`, whose steps all write one counter, which no pair
+ * reader calls commuting or idempotent whatever the predicate (220 draws,
+ * none `True`). A boundary form reaches a pair's answer through a step that
+ * writes the boundary place: one
+ * order writes the place back to a declared form, and the other's whole
+ * check refuses the undeclared one (`transition-conformance.test.ts`'s
+ * `PB-step-invalid-unwritten`). The pair generators write no boundary place.
  */
 export const proverBoundary: BoundaryAnswers = {
-  undeclaredShape: notYetDrawn('the generators sample declared forms only'),
-  extraKeys: notYetDrawn('the generators sample declared forms only'),
-  absentAncestor: notYetDrawn('the generated states hold no record beneath an absent ancestor'),
+  undeclaredShape: notYetDrawn('no generated step writes a place holding an undeclared form'),
+  extraKeys: notYetDrawn('no generated step writes a record holding undeclared keys'),
+  absentAncestor: notYetDrawn('no generated step writes beneath an absent ancestor'),
   partialKeyedUnderOption: doesNotApply(
     'a prover is asked of states the Schema admits whole, not of a list known in part',
   ),
-  collectionForm: notYetDrawn('the generators sample declared forms only'),
-  awkwardInRecord: notYetDrawn('the generated goals compare no record whole'),
+  collectionForm: notYetDrawn('no generated step writes a set or keyed list in another form'),
+  awkwardInRecord: notYetDrawn(
+    'no generated step copies a record holding NaN, a NUL or a lone surrogate',
+  ),
   twinSchemas: notYetDrawn('the generated steps write no list through a conditional'),
-  foldReadsOwnList: notYetDrawn('the generated fold bodies read only the row'),
+  foldReadsOwnList: notYetDrawn(
+    'no generated step reads a fold whose body reads the list it folds',
+  ),
   transportedFact: notYetDrawn(
-    'the generators draw no fold over a conditional list and no nullable declaration',
+    'no generated step writes through a conditional list or a declaration',
   ),
   refusalOrder: doesNotApply(
     'a prover reports that a goal is refused, not which refusal comes first',
   ),
-  optionExtraKey: notYetDrawn('the generators sample declared forms only'),
-  plainOption: notYetDrawn('the generators sample declared forms only'),
+  optionExtraKey: notYetDrawn(
+    'no generated step writes a place holding an Effect Some with an extra key',
+  ),
+  plainOption: notYetDrawn('the generated Schemas hold no `Schema.Any` place'),
   opaqueEquality: notYetDrawn('the generated Schemas hold no `Schema.Any` place'),
   changingGetter: doesNotApply(
     'a prover answers of the values a Schema admits; a getter is how a host passes one, not a value',

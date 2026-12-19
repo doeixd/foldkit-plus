@@ -46,7 +46,17 @@ import {
   type Random,
 } from './support/generateTransitions.js'
 import { declined, type Ceilings } from './support/declined.js'
-import { boundary, proverBoundary, shapeCounts, shapes as row78 } from './support/shapes.js'
+import { shapeCounts, shapes as row78 } from './support/shapes.js'
+import {
+  boundaryCases,
+  evaluated,
+  evaluatesTo,
+  expectBoundary,
+  judged,
+  proverBoundaryDrawn,
+  sweepBoundary,
+  type KnownFinding,
+} from './support/proverBoundaryCases.js'
 import { under } from './support/witness.js'
 
 const seed = 20261231
@@ -663,7 +673,7 @@ const sweep = async (drawn: number, count: number) => {
     proved: { constant: 0, conditional: 0, list: 0, option: 0, each: 0, compound: 0 },
     refuted: { constant: 0, conditional: 0, list: 0, option: 0, each: 0, compound: 0 },
   }
-  const shaped = shapeCounts([...goalShapes, ...boundary(proverBoundary)])
+  const shaped = shapeCounts(goalShapes)
   const declines = declined()
   const behindChecker = declined()
   const random = randomOf(drawn + 1)
@@ -745,4 +755,80 @@ describe('Prove.invariant conformance', () => {
       for (const each of Object.values(answered)) expect(each, show(counts)).toBeGreaterThan(0)
     }
   }, 120_000)
+})
+
+/** Boundary draws asked of the solver: every family 6 times. */
+const boundaryProved = 66
+
+/** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
+const boundaryKnown: ReadonlyArray<KnownFinding> = [
+  {
+    id: 'PB-undeclared-option',
+    readers: ['invariant'],
+    family: 'undeclaredShape',
+    holds: /^!null\.isNull\(x\) @ .*"x":\{"Option":"None"\}/,
+    why: 'presence proved of a `Struct({})` place holding an admitted `Option.none()`',
+    replay:
+      'seed 20261231, draw 33, undeclaredShape: !null.isNull(x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => {"value":false}',
+  },
+  {
+    id: 'PB-extra-key-reflexive',
+    readers: ['invariant'],
+    family: 'extraKeys',
+    holds: /^\(a == a\) @ .*"NaN"/,
+    why: 'reflexivity proved of a record holding an undeclared key whose NaN evaluation refuses',
+    replay:
+      'seed 20261231, draw 23, extraKeys: (a == a) @ {"k":1,"a":{"x":1,"y":{"number":"NaN"}}} => {"refused":"non-finite"}',
+  },
+  {
+    id: 'PB-declare-null',
+    readers: ['invariant'],
+    family: 'transportedFact',
+    holds: /^!null\.isNull\(x\) @ .*"x":null/,
+    why: 'a `Schema.declare` that admits null is taken as present',
+    replay:
+      'seed 20261231, draw 51, transportedFact: !null.isNull(x) @ {"k":0,"xs":[2],"flag":false,"x":null,...} => {"value":false}',
+  },
+]
+
+describe('Prove.invariant conformance on the boundary shapes (W12 item 67)', () => {
+  it(`holds each True and False of Prove.invariant on runtime forms the Schema admits (seed ${seed}, ${boundaryProved} draws)`, async () => {
+    const result = await sweepBoundary({
+      seed,
+      cases: boundaryCases(seed, boundaryProved),
+      answers: proverBoundaryDrawn,
+      readers: {
+        invariant: async (c, predicate) => {
+          const goal = predicate(Path.forSchema(c.schema))
+          const verdict = await Effect.runPromise(Prove.invariant(c.schema, goal, options))
+          const notHolding = c.states.flatMap(({ state }) =>
+            evaluatesTo(goal, state, true) ? [] : [{ state, got: evaluated(goal, state) }],
+          )
+          if (Verdict.isTrue(verdict)) return judged('True', true, notHolding)
+          if (Verdict.isFalse(verdict) && Option.isSome(verdict.witness)) {
+            const state = stateOf(verdict.witness.value)
+            const replays = Schema.is(c.schema)(state) && !evaluatesTo(goal, state, true)
+            return judged(
+              'False',
+              true,
+              replays ? [] : [{ state, got: 'a witness that does not replay' }],
+            )
+          }
+          if (Verdict.isFalse(verdict)) {
+            // Tier 3's refutation: some state of the case must not hold the goal.
+            const [first] = c.states
+            return judged(
+              'False',
+              true,
+              notHolding.length > 0 || first === undefined
+                ? []
+                : [{ state: first.state, got: 'it holds of every state of the case' }],
+            )
+          }
+          return judged(verdict._tag, false)
+        },
+      },
+    })
+    expectBoundary(result, boundaryKnown)
+  }, 180_000)
 })

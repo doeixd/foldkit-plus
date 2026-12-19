@@ -24,7 +24,19 @@ import {
   type State,
 } from './support/generateTransitions.js'
 import { declined, type Ceilings } from './support/declined.js'
-import { boundary, proverBoundary, shapeCounts, shapes, type Shape } from './support/shapes.js'
+import { shapeCounts, shapes, type Shape } from './support/shapes.js'
+import {
+  boundaryCases,
+  evaluated,
+  expectBoundary,
+  judged,
+  proverBoundaryDrawn,
+  stepsOf,
+  sweepBoundary,
+  type Judged,
+  type KnownFinding,
+  type Wrong,
+} from './support/proverBoundaryCases.js'
 
 const seed = 20261206
 /** Goals asked of each reader. */
@@ -232,7 +244,7 @@ describe('goal conformance', { timeout: 60_000 }, () => {
   it(`holds each True and False of Abstract.checkInvariant to evaluation (seed ${seed}, ${count} compound goals)`, () => {
     const failures: Array<string> = []
     const counts = { trues: 0, falses: 0, compound: 0, nullBroken: 0 }
-    const drawn = shapeCounts([...goalShapes, ...boundary(proverBoundary)])
+    const drawn = shapeCounts(goalShapes)
     const declines = declined()
     const random = randomOf(seed)
     const nulls = randomOf(seed + 2)
@@ -298,7 +310,7 @@ goal ${Expr.show(goal)}`,
   it(`holds each True and False of Abstract.checkGoal to the step (seed ${seed}, ${count} compound goals)`, () => {
     const failures: Array<string> = []
     const counts = { trues: 0, falses: 0, assumed: 0, steps: 0, nullDecided: 0 }
-    const drawn = shapeCounts([...goalShapes, ...boundary(proverBoundary)])
+    const drawn = shapeCounts(goalShapes)
     const declines = declined()
     const random = randomOf(seed + 1)
     const nulls = randomOf(seed + 3)
@@ -390,5 +402,95 @@ goal ${Expr.show(goal)}`,
     expect(counts.assumed, show(counts)).toBeGreaterThan(0)
     expect(counts.steps, show(counts)).toBeGreaterThan(counts.trues * 10)
     expect(counts.nullDecided, show(counts)).toBeGreaterThan(count / 100)
+  })
+})
+
+/** Boundary draws asked of each reader: every family drawn `boundaryDraws / 11` times. */
+const boundaryDraws = 220
+
+/** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
+const boundaryKnown: ReadonlyArray<KnownFinding> = [
+  {
+    id: 'PB-undeclared-option',
+    readers: ['checkInvariant', 'checkGoal'],
+    family: 'undeclaredShape',
+    holds: /^!null\.isNull\(x\) @ .*"x":\{"Option":"None"\}/,
+    why: 'presence proved of a `Struct({})` place holding an admitted `Option.none()` (the law shows it as #793)',
+    replay:
+      'seed 20261206, draw 187, undeclaredShape: !null.isNull(x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => {"value":false}',
+  },
+  {
+    id: 'PB-extra-key-reflexive',
+    readers: ['checkInvariant', 'checkGoal'],
+    family: 'extraKeys',
+    holds: /^\(a == a\) @ .*"NaN"/,
+    why: 'reflexivity proved of a record holding an undeclared key whose NaN evaluation refuses (the law shows it as #788)',
+    replay:
+      'seed 20261206, draw 166, extraKeys: (a == a) @ {"k":1,"a":{"x":1,"y":{"number":"NaN"}}} => {"refused":"non-finite"}',
+  },
+  {
+    id: 'PB-declare-null',
+    readers: ['checkInvariant', 'checkGoal'],
+    family: 'transportedFact',
+    holds: /^!null\.isNull\(x\) @ .*"x":null/,
+    why: 'a `Schema.declare` that admits null is taken as present (the law shows it as #812)',
+    replay:
+      'seed 20261206, draw 205, transportedFact: !null.isNull(x) @ {"k":0,"xs":[2],"flag":false,"x":null,...} => {"value":false}',
+  },
+  {
+    id: 'PB-option-extra-key',
+    readers: ['checkInvariant', 'checkGoal'],
+    family: 'optionExtraKey',
+    holds: /^\(o == o\) @ .*"Option":"Some","(getter|value)".*"refused":"unsupported"/,
+    why: 'reflexivity proved of a `Schema.Option` field holding an Effect Some with a `value` getter or an extra own key, which evaluation refuses (`unsupported`)',
+    replay:
+      'seed 20261206, optionExtraKey: (o == o) @ {"k":1,"o":{"Option":"Some","getter":true},"any":1} => {"refused":"unsupported"}',
+  },
+]
+
+describe('goal conformance on the boundary shapes (W12 item 67)', { timeout: 60_000 }, () => {
+  it(`holds each True and False of checkInvariant and checkGoal on runtime forms the Schema admits (seed ${seed}, ${boundaryDraws} draws)`, async () => {
+    /** A `True` must hold at every state, a `False` at none. */
+    const held = (
+      verdict: Verdict.Verdict<never>,
+      atState: (expected: boolean) => ReadonlyArray<Wrong>,
+    ): Judged =>
+      Option.match(everywhere(verdict), {
+        onNone: () => judged(verdict._tag, false),
+        onSome: expected => judged(verdict._tag, true, atState(expected)),
+      })
+    const result = await sweepBoundary({
+      seed,
+      cases: boundaryCases(seed, boundaryDraws),
+      answers: proverBoundaryDrawn,
+      readers: {
+        checkInvariant: (c, predicate) => {
+          const goal = predicate(Path.from(c.schema))
+          return held(Abstract.checkInvariant(c.schema, goal), expected =>
+            c.states.flatMap(({ state }) =>
+              (expected ? evaluatesTo(goal, state, true) : !evaluatesTo(goal, state, true))
+                ? []
+                : [{ state, got: evaluated(goal, state) }],
+            ),
+          )
+        },
+        checkGoal: (c, predicate) => {
+          const { guarded } = stepsOf(c, () => Expr.lit(true))
+          const $ = Path.forEnv({ state: c.schema, input: Schema.Struct({}), next: c.schema })
+          const goal = predicate($.next)
+          return held(Abstract.checkGoal(c.schema, guarded, { goal, assume: [] }), expected =>
+            c.states.flatMap(({ state }) => {
+              const stepped = Transition.run(guarded, state, {})
+              if (Result.isFailure(stepped)) return []
+              const env = { state, input: {}, next: stepped.success }
+              return (expected ? evaluatesTo(goal, env, true) : !evaluatesTo(goal, env, true))
+                ? []
+                : [{ state, got: evaluated(goal, env) }]
+            }),
+          )
+        },
+      },
+    })
+    expectBoundary(result, boundaryKnown)
   })
 })

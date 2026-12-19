@@ -58,4 +58,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'boundary: the sweep skips equality on opaque values, which the zero count names',
+    edits: [
+      {
+        file: 'support/proverBoundaryCases.ts',
+        find: '    plainOption,\n    opaqueEquality,\n  ]',
+        replace: '    plainOption,\n  ]',
+      },
+    ],
+    tests,
+  },
 ]

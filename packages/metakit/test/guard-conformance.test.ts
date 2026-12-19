@@ -12,19 +12,23 @@
 import { inspect } from 'node:util'
 import { Option, Result } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Transition, Verdict } from '@doeixd/metakit'
+import { Expr, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import { generateDayTransitions } from './support/generateDayTransitions.js'
 import { generateTransitions, type GeneratedTransition } from './support/generateTransitions.js'
 import { declined, type Ceilings } from './support/declined.js'
+import { notYetDrawn, shapeCounts, shapes, type BoundaryAnswers } from './support/shapes.js'
 import {
-  boundary,
-  notYetDrawn,
-  proverBoundary,
-  shapeCounts,
-  shapes,
-  type BoundaryAnswers,
-} from './support/shapes.js'
+  boundaryCases,
+  evaluated,
+  expectBoundary,
+  judged,
+  proverBoundaryDrawn,
+  stepsOf,
+  sweepBoundary,
+  type BoundaryReader,
+  type KnownFinding,
+} from './support/proverBoundaryCases.js'
 
 const seed = 20261205
 const count = 1_000
@@ -49,8 +53,12 @@ const report = (drawn: number, reader: string, failures: ReadonlyArray<string>):
 type Guarded = 'holds' | 'false' | 'refused'
 
 /** What the step does at its guard: it passes it (whatever the writes do), or is refused there. */
-const atGuard = <S, I>(g: GeneratedTransition<S, I>, state: S, input: I): Guarded =>
-  Result.match(Transition.step(g.transition, state, input), {
+const atGuard = <S, I>(
+  transition: GeneratedTransition<S, I>['transition'],
+  state: S,
+  input: I,
+): Guarded =>
+  Result.match(Transition.step(transition, state, input), {
     onSuccess: () => 'holds',
     onFailure: ({ why }) =>
       Transition.Why.$match(why, {
@@ -106,7 +114,7 @@ const guardShapes = [
 
 /** `can` reads a partial environment, so a list known in part applies to it. */
 const guardBoundary: BoundaryAnswers = {
-  ...proverBoundary,
+  ...proverBoundaryDrawn,
   partialKeyedUnderOption: notYetDrawn(
     'the partial environments leave out a scalar field; none holds a keyed list under an Option',
   ),
@@ -143,11 +151,11 @@ const canSweep = <S, I>(
       Option.match(claimed(verdict), {
         onNone: () => false,
         onSome: claim => {
-          const wrong = envs.find(([state, input]) => atGuard(g, state, input) !== claim)
+          const wrong = envs.find(([state, input]) => atGuard(g.transition, state, input) !== claim)
           if (wrong === undefined) return true
           const [state, input] = wrong
           failures.push(
-            `${g.label}\nasked ${asked}, can answers ${claim}, yet from ${show(state)} with ${show(input)} the step's guard ${atGuard(g, state, input)}`,
+            `${g.label}\nasked ${asked}, can answers ${claim}, yet from ${show(state)} with ${show(input)} the step's guard ${atGuard(g.transition, state, input)}`,
           )
           return true
         },
@@ -156,7 +164,7 @@ const canSweep = <S, I>(
       const { whole, alone, withoutOne } = ask(g.transition, state, input)
       Option.match(claimed(whole), {
         onNone: () => {
-          if (atGuard(g, state, input) !== 'holds') declines.saw(whole, g.label)
+          if (atGuard(g.transition, state, input) !== 'holds') declines.saw(whole, g.label)
         },
         onSome: claim => counts[claim]++,
       })
@@ -185,7 +193,7 @@ const dayCanDeclines: Ceilings = {}
 describe('guard conformance', { timeout: 60_000 }, () => {
   it(`holds each answer of Transition.can to the step over days and lists (seed ${daySeed}, ${dayCount} transitions)`, () => {
     const sweep = generateDayTransitions(daySeed, dayCount)
-    const drawn = shapeCounts([...dayGuardShapes, ...boundary(guardBoundary)])
+    const drawn = shapeCounts(dayGuardShapes)
     for (const g of sweep) drawn.drew(...g.guardShapes)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
     const { failures, counts, declines } = canSweep(sweep, 'n', (transition, state, input) => {
@@ -204,7 +212,7 @@ describe('guard conformance', { timeout: 60_000 }, () => {
   })
 
   it(`draws row 78's shapes into the guards (seed ${seed})`, () => {
-    const drawn = shapeCounts([...guardShapes, ...boundary(guardBoundary)])
+    const drawn = shapeCounts(guardShapes)
     for (const g of transitions) drawn.drew(...g.guardShapes)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
   })
@@ -247,11 +255,11 @@ describe('guard conformance', { timeout: 60_000 }, () => {
           if (!tags.includes('Step')) continue
           counts[name]++
           const fits = (input: (typeof inputs)[number]) =>
-            allowed.some(each => each === atGuard(g, state, input))
+            allowed.some(each => each === atGuard(g.transition, state, input))
           const wrong = inputs.find(input => !fits(input))
           if (wrong !== undefined) {
             failures.push(
-              `${g.label}\nfrom ${show(state)}: listed ${name}, yet with ${show(wrong)} the step's guard ${atGuard(g, state, wrong)}`,
+              `${g.label}\nfrom ${show(state)}: listed ${name}, yet with ${show(wrong)} the step's guard ${atGuard(g.transition, state, wrong)}`,
             )
           }
         }
@@ -260,5 +268,53 @@ describe('guard conformance', { timeout: 60_000 }, () => {
     expect(failures, report(seed, 'Machine.affordances', failures)).toEqual([])
     expect(counts.available, show(counts)).toBeGreaterThan(count)
     expect(counts.disabled, show(counts)).toBeGreaterThan(count)
+  })
+})
+
+/** Boundary draws asked of `can`: every family 20 times, each over each of its states. */
+const boundaryDraws = 220
+
+/** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
+const boundaryKnown: ReadonlyArray<KnownFinding> = []
+
+/**
+ * `can` asked of the predicate as a guard, over each state of a case (`whole`
+ * with the input, `alone` without it), each answer held to the step there.
+ */
+const canAt =
+  (asked: 'whole' | 'alone'): BoundaryReader =>
+  (c, predicate) => {
+    const { guarded } = stepsOf(c, predicate)
+    const { guarded: runs } = stepsOf(c, () => Expr.lit(true))
+    const verdicts: Array<string> = []
+    const wrong = c.states.flatMap(({ state, partial }) => {
+      // A state the step refuses before it reads the guard is one it does not run from.
+      if (Result.isFailure(Transition.run(runs, state, {}))) return []
+      const verdict =
+        asked === 'whole'
+          ? Transition.can(guarded, { state: partial, input: {} })
+          : Transition.can(guarded, { state: partial })
+      return Option.match(claimed(verdict), {
+        onNone: () => [],
+        onSome: claim => {
+          verdicts.push(verdict._tag)
+          const got = atGuard(guarded, state, {})
+          const gives = evaluated(predicate(Path.from(c.schema)), state)
+          return got === claim ? [] : [{ state, got: `the guard ${got}: it gives ${gives}` }]
+        },
+      })
+    })
+    return judged(verdicts.join(' '), verdicts.length > 0, wrong)
+  }
+
+describe('guard conformance on the boundary shapes (W12 item 67)', { timeout: 60_000 }, () => {
+  it(`holds each answer of Transition.can to the step on runtime forms the Schema admits (seed ${seed}, ${boundaryDraws} draws)`, async () => {
+    const result = await sweepBoundary({
+      seed,
+      cases: boundaryCases(seed, boundaryDraws),
+      answers: guardBoundary,
+      readers: { 'can, whole': canAt('whole'), 'can, alone': canAt('alone') },
+    })
+    expectBoundary(result, boundaryKnown)
   })
 })

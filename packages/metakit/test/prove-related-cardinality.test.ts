@@ -14,9 +14,49 @@ import { describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, Opt, Ord, Path, Verdict } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Relation from '@doeixd/metakit/relation'
-import { boundary, proverBoundary, shapeCounts, shapes } from './support/shapes.js'
+import {
+  boundary,
+  doesNotApply,
+  notYetDrawn,
+  shapeCounts,
+  shapes,
+  type BoundaryAnswers,
+} from './support/shapes.js'
 
 const options: Prove.ProveOptions = { timeoutMs: 10_000 }
+
+/**
+ * The boundary shapes (row 267 H) in related rows. A sweep that put each
+ * form into a related row (an Effect `Option` at a `Struct({})` field, an
+ * undeclared key holding NaN, a NUL, a Some with an extra key, a row
+ * expression counting the rows it folds) and asked six goals over them got
+ * `Unknown` for every one on 2026-12-18 (a slot may be absent, which reads
+ * the fold as null, so no goal is true of every value), so it checked
+ * nothing and was not kept; the shapes wait on a related goal the solver
+ * answers.
+ */
+const relatedBoundary: BoundaryAnswers = {
+  undeclaredShape: notYetDrawn('no related goal here is answered on a row in an undeclared form'),
+  extraKeys: notYetDrawn('no related goal here is answered on a row holding undeclared keys'),
+  absentAncestor: notYetDrawn('the related rows hold no record beneath an absent ancestor'),
+  partialKeyedUnderOption: doesNotApply(
+    'a prover is asked of values the Schema admits whole; a related slot known in part is `partialRelated`',
+  ),
+  collectionForm: notYetDrawn('the related rows hold no set or keyed list'),
+  awkwardInRecord: notYetDrawn('no related goal here is answered on a row holding NaN or a NUL'),
+  twinSchemas: notYetDrawn('no goal here writes a list through a conditional'),
+  foldReadsOwnList: notYetDrawn('no related goal here reading the rows it folds is answered'),
+  transportedFact: notYetDrawn('no goal here folds over a conditional or reads a declaration'),
+  refusalOrder: doesNotApply(
+    'a prover reports that a goal is refused, not which refusal comes first',
+  ),
+  optionExtraKey: notYetDrawn('no related goal here is answered on a row holding an Effect Some'),
+  plainOption: notYetDrawn('the related rows hold no `Schema.Any` place'),
+  opaqueEquality: notYetDrawn('the related rows hold no `Schema.Any` place'),
+  changingGetter: doesNotApply(
+    'a prover answers of the values a Schema admits; a getter is how a host passes one, not a value',
+  ),
+}
 const Order = Schema.Struct({ id: Schema.String })
 const Profile = Schema.Struct({ id: Schema.String, orderId: Schema.String })
 const $ = Path.from(Order)
@@ -68,7 +108,7 @@ describe('Prove.invariant does not trust a declared cardinality (#755)', () => {
   })
 
   it('agrees with evaluation for every relation on Schema-accepted rows, several included', async () => {
-    const drawn = shapeCounts([...boundary(proverBoundary), shapes.relatedBeyondAssumed])
+    const drawn = shapeCounts([...boundary(relatedBoundary), shapes.relatedBeyondAssumed])
     const failures: Array<string> = []
     for (const R of relations) {
       const goals = [

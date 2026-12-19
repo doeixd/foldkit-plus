@@ -13,6 +13,7 @@ import { inspect } from 'node:util'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Ord, Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import {
   constantWriteOf,
@@ -24,7 +25,19 @@ import {
 } from './support/generateTransitions.js'
 import { generateDayMachines } from './support/generateDayTransitions.js'
 import { declined, type Ceilings } from './support/declined.js'
-import { boundary, proverBoundary, shapeCounts, shapes, type Shape } from './support/shapes.js'
+import { shapeCounts, shapes, type Shape } from './support/shapes.js'
+import {
+  boundaryCases,
+  brokenFrom,
+  expectBoundary,
+  judged,
+  proverBoundaryDrawn,
+  stepsOf,
+  sweepBoundary,
+  unreplayedStep,
+  type KnownFinding,
+  type Wrong,
+} from './support/proverBoundaryCases.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 
 /**
@@ -127,7 +140,7 @@ const sweepMachines = async <S, I>(
 ) => {
   const failures: Array<string> = []
   const counts = { proved: 0, replayed: 0, sequenced: 0, started: 0, allProved: 0 }
-  const drawn = shapeCounts([...applies, ...boundary(proverBoundary)])
+  const drawn = shapeCounts(applies)
   // Row 80: arms a sampled step shows break the Schema that the prover left undecided.
   const declines = declined()
   for (const g of sweep) {
@@ -317,4 +330,67 @@ describe('the sweep found', () => {
     expect((await Effect.runPromise(Prove.transition(Mixed, Copy, options)))._tag).not.toBe('True')
     expect((await Effect.runPromise(Prove.transition(Mixed, Same, options)))._tag).toBe('True')
   }, 30_000)
+})
+
+/** Boundary draws asked of the solver: every family 6 times. */
+const boundaryProved = 66
+
+/** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
+const boundaryKnown: ReadonlyArray<KnownFinding> = [
+  {
+    id: 'PB-undeclared-option',
+    readers: ['machine'],
+    family: 'undeclaredShape',
+    holds: /^!null\.isNull\(x\) @ .*"x":\{"Option":"None"\}.*false/,
+    why: 'an arm guarded by the absence of a `Struct({})` place is proved to keep the Schema, since the place is taken as present where it holds an admitted `Option.none()`',
+    replay:
+      'seed 20261207, draw 44, undeclaredShape: !null.isNull(x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => the step refuses as Invalid: the predicate gives {"value":false}',
+  },
+  {
+    id: 'PB-declare-null',
+    readers: ['machine'],
+    family: 'transportedFact',
+    holds: /^!null\.isNull\(x\) @ .*"x":null/,
+    why: 'a `Schema.declare` that admits null is taken as present, so an arm guarded by its absence is proved to keep the Schema',
+    replay:
+      'seed 20261207, draw 62, transportedFact: !null.isNull(x) @ {"k":0,"xs":[2],"flag":false,"x":null,...} => the step refuses as Invalid: the predicate gives {"value":false}',
+  },
+]
+
+describe('machine conformance on the boundary shapes (W12 item 67)', () => {
+  it(`holds each proved and refuted arm of Prove.machine on runtime forms the Schema admits (seed ${seed}, ${boundaryProved} draws)`, async () => {
+    const result = await sweepBoundary({
+      seed,
+      cases: boundaryCases(seed, boundaryProved),
+      answers: proverBoundaryDrawn,
+      readers: {
+        machine: async (c, predicate) => {
+          const { writes, refutes } = stepsOf(c, predicate)
+          const arms = { Writes: writes, Refutes: refutes }
+          const proof = await Effect.runPromise(
+            Prove.machine(Machine.make({ state: c.schema, transitions: arms }), options),
+          )
+          const wrong: Array<Wrong> = []
+          let answered = false
+          for (const entry of proof.entries) {
+            const arm = arms[entry.tag]
+            if (entry.status === 'proved') {
+              answered = true
+              wrong.push(...brokenFrom(c, predicate, arm))
+            }
+            if (entry.status === 'refuted' && Option.isSome(entry.witness)) {
+              answered = true
+              wrong.push(...unreplayedStep(c, predicate, arm, entry.witness.value.before))
+            }
+          }
+          return judged(
+            proof.entries.map(entry => `${entry.tag} ${entry.status}`).join(', '),
+            answered,
+            wrong,
+          )
+        },
+      },
+    })
+    expectBoundary(result, boundaryKnown)
+  }, 180_000)
 })

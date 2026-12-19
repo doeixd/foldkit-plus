@@ -65,4 +65,15 @@ export default [
     '    False: no => no,\n    True: () => right,',
     '    False: no => no,\n    True: yes => yes,',
   ),
+  {
+    name: 'boundary: the sweep skips the plain Option forms, which the zero count names',
+    edits: [
+      {
+        file: 'support/proverBoundaryCases.ts',
+        find: '    optionExtraKey,\n    plainOption,\n',
+        replace: '    optionExtraKey,\n',
+      },
+    ],
+    tests,
+  },
 ]
