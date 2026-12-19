@@ -565,6 +565,8 @@ export const roles = {
   // The copy both step checks read a state through (row 240); it imports nothing.
   'stateCopy.ts': 'shared',
   'readOnce.ts': 'reader',
+  // Effect's `Option` prototypes, handed to `readOnce` by evaluation and a compiled step.
+  'effectOptions.ts': 'reader',
   // The walk over plain records and arrays every copy makes (`stateCopy`, `readOnce`); it imports no copier.
   'copyWalk.ts': 'shared',
   'stateCopyStop.ts': 'shared',

@@ -49,7 +49,7 @@ export type Place =
   | { readonly _tag: 'Key'; readonly key: unknown }
 
 /** How a reader reads a value no Schema describes, once. */
-export type ReadGuide = Guide<undefined, Place>
+type ReadGuide = Guide<undefined, Place>
 
 /** An Effect `Option` as Effect reads it, rebuilt of `effect`'s prototypes; in place where `effect` gives none of its prototypes. */
 const optionCopy = (

@@ -14,7 +14,7 @@ import { jsPipelines, printModulePass } from './compileJsPipeline.js'
 import * as Lowered from './lowered.js'
 import * as LoweredStructured from './loweredStructured.js'
 import { hostStages } from './loweredWritten.js'
-import { effectOptions } from './ops/eval.js'
+import { effectOptions } from './effectOptions.js'
 import type {
   ClientTransitions,
   EmitOf,

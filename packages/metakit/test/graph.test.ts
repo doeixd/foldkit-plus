@@ -231,7 +231,10 @@ describe('metakit/graph', () => {
     expect(Result.isSuccess(sqlWhere)).toBe(true)
     if (Result.isSuccess(sqlWhere)) {
       expect(sqlWhere.success.text).toContain('countryId')
-      expect(sqlWhere.success.params).toEqual(['US', 'CA'])
+      // Postgres text equality is written plain (for the index) and pinned to code points
+      // (`COLLATE "C"`), so each value is bound twice (docs/targets.md, "Text compares by code point").
+      expect(sqlWhere.success.text).toContain('COLLATE "C"')
+      expect(sqlWhere.success.params).toEqual(['US', 'US', 'CA', 'CA'])
     }
 
     // Short-circuited branch: params.all === true satisfies the query even without countryId

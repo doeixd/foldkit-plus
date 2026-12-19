@@ -12,10 +12,12 @@ import * as Node from '../node.js'
 import { readHeld } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
-import { copyRead, type EffectOptions, onTheWay, readGuide, rooted } from '../readOnce.js'
+import { effectOptions } from '../effectOptions.js'
+import { copyRead, onTheWay, readGuide, rooted } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, type Stop } from '../copyWalk.js'
 import { applyForeign } from './foreignCall.js'
 import { formatValue } from './format.js'
+import { rootOf } from './rows.js'
 
 export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) ? 0 : value)
 
@@ -34,12 +36,6 @@ const unreadable = (stop: Stop<unknown>): Node.Refusal =>
     at: 'path',
     detail: stop.kind ?? 'an accessor or a property no decoded value holds, which no reader runs',
   })
-
-/** Effect's `Option` prototypes, read off public values, which the Effect-free copy is handed. */
-export const effectOptions: EffectOptions = {
-  someProto: Object.getPrototypeOf(Option.some(0)),
-  noneProto: Object.getPrototypeOf(Option.none()),
-}
 
 /** How evaluation and partial evaluation read their environment once (`readOnce.ts`), rebuilding an Effect `Option` as Effect reads it. */
 export const envGuide = /* @__PURE__ */ readGuide(effectOptions)
@@ -203,7 +199,7 @@ const evalRead = (
   Node.$match(node, {
     Lit: ({ value }) => valueOf(value),
     Path: ({ segments, bound }) =>
-      readSegments(bound === undefined ? env : Node.element(env, bound), segments, reads),
+      readSegments(bound === undefined ? rootOf(env) : Node.element(env, bound), segments, reads),
     Call: ({ op, args }) => {
       const values = args.map(arg => evalRead(arg, env, foreign, reads))
       return Node.isForeign(op) ? applyForeign(op, values, foreign) : applyCallOp(op, values, args)
