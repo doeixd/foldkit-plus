@@ -19,3 +19,5 @@ examples/cloudflare/pages/public/
 .vitest/
 packages/plus/skill/
 packages/plus/guides/
+# scripts/typecheck-fast.mjs: its temporary per-run config.
+tsconfig.fast.json

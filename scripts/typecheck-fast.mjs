@@ -8,15 +8,19 @@
  * arguments, those project folders (`packages/mixins`). `--dependents` adds
  * the projects that reference them, `--since <ref>` counts what differs from
  * that ref as changed too. Each project is checked alone against its
- * references' source (the `paths` maps), so no `.tsbuild` is read or written.
+ * references' source: a temporary `tsconfig.fast.json` beside the project's
+ * (git-ignored, removed after) extends it with `references: []`, so tsrs
+ * follows the `paths` maps to source and never reads a `.tsbuild` (through
+ * a reference it did, and checked dependents against stale types, #877).
+ * Nothing is emitted.
  *
  * tsrs is run from a pinned version through npx, not installed: it should
  * become a devDependency at the next lockfile change, and `VERSION` then goes
  * with it. Exit status: 0 clean, 1 errors, 2 could not run.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { changedProjects, root } from './changed-projects.mjs'
 
@@ -35,14 +39,38 @@ const SEVEN_ONE = [
 
 /** Checks one project; its errors, and its exit status. */
 export const check = project => {
-  const command = `npx -y tsrs@${VERSION} -p ${project}/tsconfig.json --noEmit`
+  const config = join(root, project, 'tsconfig.fast.json')
+  // rootDir reaches the repository root: with no references, a referenced
+  // package's source is a file of this program and `rootDir: "."` refuses it.
+  writeFileSync(
+    config,
+    JSON.stringify({
+      extends: './tsconfig.json',
+      compilerOptions: {
+        composite: false,
+        noEmit: true,
+        emitDeclarationOnly: false,
+        declaration: false,
+        declarationMap: false,
+        rootDir: relative(join(root, project), root).replaceAll('\\', '/') || '.',
+      },
+      references: [],
+    }),
+  )
+  const command = `npx -y tsrs@${VERSION} -p ${project}/tsconfig.fast.json --noEmit`
   const started = Date.now()
-  const result = spawnSync(command, {
-    cwd: root,
-    encoding: 'utf8',
-    shell: true,
-    maxBuffer: 64 * 2 ** 20,
-  })
+  const result = (() => {
+    try {
+      return spawnSync(command, {
+        cwd: root,
+        encoding: 'utf8',
+        shell: true,
+        maxBuffer: 64 * 2 ** 20,
+      })
+    } finally {
+      rmSync(config, { force: true })
+    }
+  })()
   return {
     project,
     status: result.status ?? 2,
