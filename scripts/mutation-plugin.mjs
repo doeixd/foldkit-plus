@@ -16,7 +16,8 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 // Vite's ids use forward slashes and keep a query; Windows paths are case-blind.
-const pathOf = id => resolve(id.split('?')[0]).split(String.fromCharCode(92)).join('/').toLowerCase()
+const pathOf = id =>
+  resolve(id.split('?')[0]).split(String.fromCharCode(92)).join('/').toLowerCase()
 
 /** @returns {import('vite').Plugin} */
 export const mutation = () => {
@@ -50,6 +51,31 @@ export const workerMutation = () => ({
     })
   },
 })
+
+/**
+ * The same edits, for a TypeScript compiler host: a program reads the edited
+ * source, which Vitest never typechecks, so a mutation of a published
+ * signature is visible to a test that builds a program (the type census,
+ * `packages/metakit/test/type-composition-census.test.ts`). The host is
+ * changed in place, since `createCompilerHost`'s methods read each other
+ * through it, and returned.
+ *
+ * @template {{ readFile: (path: string) => string | undefined }} Host
+ * @param {Host} host
+ * @returns {Host}
+ */
+export const typescriptMutation = host => {
+  const raw = process.env['FOLDKIT_MUTATION']
+  const marker = process.env['FOLDKIT_MUTATION_MARKER']
+  if (raw === undefined || marker === undefined) return host
+  const edits = JSON.parse(raw)
+  const readFile = host.readFile.bind(host)
+  host.readFile = path => {
+    const code = readFile(path)
+    return code === undefined ? undefined : (edited(code, path, edits, marker) ?? code)
+  }
+  return host
+}
 
 /**
  * `code` with each edit for `id` applied, recording each that applied in
