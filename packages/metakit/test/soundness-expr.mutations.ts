@@ -17,8 +17,8 @@ export default [
   mutation(
     'H5: readHeld falls back to Array.from instead of canonicalSetFrom',
     'nodeText.ts',
-    '  if (unwrapped instanceof Set) return canonicalSetFrom(unwrapped)',
-    '  if (unwrapped instanceof Set) return Array.from(unwrapped)',
+    '  if (value instanceof Set) return canonicalSetFrom(value)',
+    '  if (value instanceof Set) return Array.from(value)',
   ),
   mutation(
     'H5: textIdentityInner skips canonicalSetFrom on Set',

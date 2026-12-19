@@ -18,12 +18,15 @@ const edit = (
 export default [
   // Cause 1: holdsNoNulText inspects Struct fields and index signatures (R-H2, J-H1)
   edit(
-    'holdsNoNulText accepts any SchemaAST.Objects without checking its fields',
+    'holdsNoNulText accepts a record, whose undeclared keys it cannot see (#788)',
     'ops/kind.ts',
-    `        (SchemaAST.isObjects(member) &&
-          member.indexSignatures.every(sig => holdsNoNulText(sig.type, seen)) &&
-          member.propertySignatures.every(prop => holdsNoNulText(prop.type, seen))) ||`,
-    '        SchemaAST.isObjects(member) ||',
+    `        SchemaAST.isBoolean(member) ||
+        (SchemaAST.isArrays(member) &&
+          member.elements.every(element => holdsNoNulText(element, seen)) &&`,
+    `        SchemaAST.isBoolean(member) ||
+        SchemaAST.isObjects(member) ||
+        (SchemaAST.isArrays(member) &&
+          member.elements.every(element => holdsNoNulText(element, seen)) &&`,
     bothTests,
   ),
   // Cause 2: admitted inspects plain objects and Option.some for non-finite numbers (R-H3, J-H2)

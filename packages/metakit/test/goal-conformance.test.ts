@@ -420,15 +420,6 @@ const boundaryKnown: ReadonlyArray<KnownFinding> = [
       'seed 20261206, draw 187, undeclaredShape: !null.isNull(x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => {"value":false}',
   },
   {
-    id: 'PB-extra-key-reflexive',
-    readers: ['checkInvariant', 'checkGoal'],
-    family: 'extraKeys',
-    holds: /^\(a == a\) @ .*"NaN"/,
-    why: 'reflexivity proved of a record holding an undeclared key whose NaN evaluation refuses (the law shows it as #788)',
-    replay:
-      'seed 20261206, draw 166, extraKeys: (a == a) @ {"k":1,"a":{"x":1,"y":{"number":"NaN"}}} => {"refused":"non-finite"}',
-  },
-  {
     id: 'PB-declare-null',
     readers: ['checkInvariant', 'checkGoal'],
     family: 'transportedFact',

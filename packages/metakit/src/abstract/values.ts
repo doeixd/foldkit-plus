@@ -122,7 +122,11 @@ export const refusesNaN: ReadonlySet<string> = new Set([
   'eq.among',
 ])
 
-/** Whether every value of `ast` (recursing into structs and arrays) is free of NaN. */
+/**
+ * Whether every value of `ast` (recursing into arrays) is free of NaN. A
+ * record never is shown so: its Schema admits keys it does not declare, and,
+ * with no required field, an Effect `Option` a read refuses.
+ */
 const astNotNaN = (ast: SchemaAST.AST): boolean =>
   present(ast).every(
     member =>
@@ -130,15 +134,12 @@ const astNotNaN = (ast: SchemaAST.AST): boolean =>
       SchemaAST.isString(member) ||
       isFiniteNumber(member) ||
       (SchemaAST.isLiteral(member) && !Number.isNaN(member.literal)) ||
-      (SchemaAST.isObjects(member) &&
-        member.indexSignatures.length === 0 &&
-        member.propertySignatures.every(prop => astNotNaN(prop.type))) ||
       (SchemaAST.isArrays(member) &&
         member.elements.every(astNotNaN) &&
         member.rest.every(astNotNaN)),
   )
 
-/** Whether every value of `ast` (recursing into structs and arrays) holds no NUL text. */
+/** Whether every value of `ast` (recursing into arrays) holds no NUL text; a record never is shown so, as `astNotNaN` says. */
 const astPortable = (ast: SchemaAST.AST): boolean =>
   present(ast).every(
     member =>
@@ -146,9 +147,6 @@ const astPortable = (ast: SchemaAST.AST): boolean =>
       SchemaAST.isBoolean(member) ||
       isText(member) ||
       (SchemaAST.isLiteral(member) && !Node.holdsNul([member.literal])) ||
-      (SchemaAST.isObjects(member) &&
-        member.indexSignatures.length === 0 &&
-        member.propertySignatures.every(prop => astPortable(prop.type))) ||
       (SchemaAST.isArrays(member) &&
         member.elements.every(astPortable) &&
         member.rest.every(astPortable)),

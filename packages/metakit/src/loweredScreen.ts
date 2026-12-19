@@ -5,6 +5,7 @@
  * apply those screens. It imports `loweredBase`, `loweredOption` and `platform.ts`.
  */
 import {
+  equalMethod,
   hasNul,
   ill,
   isPlain,
@@ -18,11 +19,13 @@ import {
 } from './loweredBase.js'
 import { effectOption, optionOf, type OptionRead } from './loweredOption.js'
 import {
+  dateTime,
   hasOwn,
   isArray,
   marks,
   type Marks,
   ownNames,
+  regExpText,
   same as objectIs,
   setItems,
 } from './platform.js'
@@ -137,7 +140,12 @@ export const equalityRefusal = (
     }
     return undefined
   }
-  if (!isPlain(value)) return undefined
+  if (!isPlain(value))
+    return dateTime(value) !== undefined ||
+      regExpText(value) !== undefined ||
+      equalMethod(value) !== undefined
+      ? undefined
+      : new Refusal('unsupported', at, OUTSIDE_EQUALITY)
   const keys = ownNames(value)
   for (let each = 0; each < keys.length; each++) {
     const refused = equalityRefusal(at, (value as Record<string, unknown>)[keys[each]!], seen)
@@ -145,6 +153,10 @@ export const equalityRefusal = (
   }
   return undefined
 }
+
+/** What both kernels say of a value equality has no meaning for (`nodeText.OUTSIDE_EQUALITY`). */
+const OUTSIDE_EQUALITY =
+  'a value of no kind equality compares (a Map, a typed array, a class instance)'
 
 /** A key as a keyed list compares it, or the refusal of one no row may hold; null for null. */
 export const keyFrom = (raw: unknown): unknown => {

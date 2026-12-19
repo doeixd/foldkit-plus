@@ -207,10 +207,10 @@ describe('where both refuse, the compiled reader gives the reference reason', ()
   it.each([
     ['Ord.lt(a, 2)', Ord.lt(Any.a, 2)],
     ['Num.add(a, 1)', Num.add(Any.a, 1)],
-  ])('%s at an Any place holding Some(NaN): the undeclared Option refused from both', (_, goal) => {
+  ])('%s at an Any place holding Some(NaN): non-finite from both', (_, goal) => {
     expect(reasons(goal, { a: Option.some(NaN), b: 0 })).toEqual({
-      evaluated: 'unsupported',
-      compiled: 'unsupported',
+      evaluated: 'non-finite',
+      compiled: 'non-finite',
     })
   })
 
@@ -222,7 +222,7 @@ describe('where both refuse, the compiled reader gives the reference reason', ()
   const rows = Keyed.make(Rows, [{ tenant: 'a', product: 1, qty: 0 }])
 
   it.each([Option.some(NaN), Option.some(Infinity)])(
-    'Arr.with over a structured keyed list at an Any index holding %s: the undeclared Option refused from both',
+    'Arr.with over a structured keyed list at index %s: non-finite from both',
     at => {
       const $ = Path.forSchema(Schema.Struct({ rows: Rows, at: Schema.Any, row: Stock }))
       const goal = Arr.with($.rows, $.at, $.row)
@@ -232,7 +232,7 @@ describe('where both refuse, the compiled reader gives the reference reason', ()
       expect({
         evaluated: Result.isFailure(evaluated) ? evaluated.failure.reason : 'answered',
         compiled: compiled.ok ? 'answered' : compiled.refusal.reason,
-      }).toEqual({ evaluated: 'unsupported', compiled: 'unsupported' })
+      }).toEqual({ evaluated: 'non-finite', compiled: 'non-finite' })
     },
   )
 
@@ -244,14 +244,13 @@ describe('where both refuse, the compiled reader gives the reference reason', ()
   const compiledMove = Compile.transition(move)
 
   it.each([
-    ['index Some(NaN)', ['a', 1], Option.some(NaN), 'unsupported', 'path'],
-    ['index Some(Infinity)', ['a', 1], Option.some(Infinity), 'unsupported', 'path'],
-    ['key Some([a, NaN])', Option.some(['a', NaN]), 0, 'unsupported', 'path'],
-    ['key [a, Some(NaN)]', ['a', Option.some(NaN)], 0, 'non-finite', 'arr.move'],
-    ['key [a, Some(NUL)]', ['a', Option.some('b\u0000')], 0, 'unportable', 'arr.move'],
-  ])('Transition.move, %s: both refuse with %s', (_, key, at, reason, where) => {
-    // An Option at an Any input is one its Schema does not declare: the read refuses it (rule 30).
-    const why = { _tag: 'Evaluation', refusal: { reason, at: where } }
+    ['index Some(NaN)', ['a', 1], Option.some(NaN), 'non-finite'],
+    ['index Some(Infinity)', ['a', 1], Option.some(Infinity), 'non-finite'],
+    ['key Some([a, NaN])', Option.some(['a', NaN]), 0, 'non-finite'],
+    ['key [a, Some(NaN)]', ['a', Option.some(NaN)], 0, 'non-finite'],
+    ['key [a, Some(NUL)]', ['a', Option.some('b\u0000')], 0, 'unportable'],
+  ])('Transition.move, %s: both refuse at arr.move with %s', (_, key, at, reason) => {
+    const why = { _tag: 'Evaluation', refusal: { reason, at: 'arr.move' } }
     const stepped = Transition.step(move, { rows }, { key, at })
     expect(Result.isFailure(stepped) ? stepped.failure.why : 'answered').toMatchObject(why)
     expect(compiledMove({ rows }, { key, at })).toMatchObject({ ok: false, why })

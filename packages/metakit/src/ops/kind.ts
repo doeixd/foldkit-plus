@@ -26,7 +26,12 @@ const readRelatedSlot = (
   return Option.none()
 }
 
-/** A value of `ast` is neither text holding a NUL character nor NaN. */
+/**
+ * A value of `ast` is neither text holding a NUL character nor NaN, nor
+ * anything else equality refuses. A record is never shown so: its Schema
+ * admits keys it does not declare, and, with no required field, an Effect
+ * `Option` a read refuses, so no reflexivity fold rests on it.
+ */
 const holdsNoNulText = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()): boolean => {
   if (seen.has(ast)) return false
   seen.add(ast)
@@ -35,9 +40,6 @@ const holdsNoNulText = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()
       member =>
         isFiniteNumber(member) ||
         SchemaAST.isBoolean(member) ||
-        (SchemaAST.isObjects(member) &&
-          member.indexSignatures.every(sig => holdsNoNulText(sig.type, seen)) &&
-          member.propertySignatures.every(prop => holdsNoNulText(prop.type, seen))) ||
         (SchemaAST.isArrays(member) &&
           member.elements.every(element => holdsNoNulText(element, seen)) &&
           member.rest.every(element => holdsNoNulText(element, seen))) ||

@@ -202,7 +202,6 @@ export const format = (segments: ReadonlyArray<string>): string => {
 }
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
-const EFFECT_EQUAL = '~effect/Equal'
 
 const isSet = (value: unknown): value is object =>
   typeof value === 'object' && value !== null && protoOf(value) === setProto
@@ -220,10 +219,18 @@ export const tableRows = (value: unknown): ReadonlyArray<unknown> | undefined =>
     : undefined
 }
 
-const equalMethod = (value: object): ((other: unknown) => boolean) | undefined => {
+/**
+ * An Effect data type's own equality (`BigDecimal`, `DateTime`), which the
+ * kernel takes as the meaning of equality of such values; undefined for a
+ * value that has none.
+ */
+export const equalMethod = (value: object): ((other: unknown) => boolean) | undefined => {
   const fn = (value as Readonly<Record<string, unknown>>)[EFFECT_EQUAL]
+  // cast: Effect's `Equal` symbol holds `(that: unknown) => boolean`
   return typeof fn === 'function' ? (fn as (other: unknown) => boolean) : undefined
 }
+
+const EFFECT_EQUAL = '~effect/Equal'
 
 const cmpLen = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0)
 
@@ -344,7 +351,15 @@ const canonicalSet = (set: object, seen: Marks = marks()): ReadonlyArray<unknown
   return out
 }
 
-/** Two values as equality compares them: text by character, zero by value, sets/tables/records/arrays and Effect `Equal` values structurally. */
+/**
+ * Two values as equality compares them: the Effect-free mirror of the one
+ * kernel, `nodeText.same`, held to it by `test/equality-kernel.test.ts`.
+ * Text as a database holds it, zero by value, a set as its canonical list
+ * and a table as its rows, an Option in either form by what it holds, lists
+ * by element, plain records by their own enumerable keys, a `Date` by its
+ * time, a pattern by its text and an Effect data type by its own `Equal`;
+ * any other object only to itself.
+ */
 export const same = (left: unknown, right: unknown): boolean => {
   const a = isSet(left) ? canonicalSet(left) : (tableRows(left) ?? left)
   const b = isSet(right) ? canonicalSet(right) : (tableRows(right) ?? right)
@@ -352,6 +367,13 @@ export const same = (left: unknown, right: unknown): boolean => {
     return a === b || wellFormed(a) === wellFormed(b)
   if (objectIs(a, b) || (a === 0 && b === 0)) return true
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  const optionA = optionOf(a)
+  const optionB = optionOf(b)
+  if (optionA !== undefined || optionB !== undefined) {
+    if (optionA?.read === 'some' && optionB?.read === 'some')
+      return same(optionA.held, optionB.held)
+    return optionA?.read === 'none' && optionB?.read === 'none'
+  }
   if (isArray(a)) {
     if (!isArray(b) || a.length !== b.length) return false
     for (let index = 0; index < a.length; index++) if (!same(a[index], b[index])) return false
@@ -369,7 +391,7 @@ export const same = (left: unknown, right: unknown): boolean => {
   const leftEq = equalMethod(a)
   const rightEq = equalMethod(b)
   if (leftEq !== undefined || rightEq !== undefined)
-    return leftEq !== undefined && rightEq !== undefined && !!apply(leftEq, a, [b])
+    return leftEq !== undefined && rightEq !== undefined && apply(leftEq, a, [b]) === true
   if (!isPlain(a) || !isPlain(b)) return false
   const keys = ownNames(a)
   if (keys.length !== ownNames(b).length) return false

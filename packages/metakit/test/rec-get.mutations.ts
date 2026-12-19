@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: `  const unwrapped = readable(value)`,
-        replace: `  const unwrapped = value`,
+        find: `readValue(readable(value))`,
+        replace: `readValue(value)`,
       },
     ],
     tests,
@@ -54,7 +54,7 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: `  if (unwrapped === undefined) return null`,
+        find: `  if (value === undefined) return null`,
         replace: ``,
       },
     ],
@@ -65,8 +65,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: `  if (Object.is(unwrapped, -0)) return 0`,
-        replace: ``,
+        find: `  if (value === undefined) return null\n  if (Object.is(value, -0)) return 0`,
+        replace: `  if (value === undefined) return null`,
       },
     ],
     tests,

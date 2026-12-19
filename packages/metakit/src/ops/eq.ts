@@ -6,21 +6,16 @@
  * else, so these never give null; `eq.equals` and `eq.among` give null as SQL
  * does. Every equality refuses text holding a NUL (`unportable`) and NaN
  * (`non-finite`) in any operand or candidate before null decides, as the orders
- * do. Uses Effect `Equal.equals` (with `Object.is` and `±0`
- * normalization). SQL lowering emits `IS NOT DISTINCT FROM` / `IS` on nullable
- * columns so JS and SQL never diverge.
+ * do, and a value of no kind equality compares (`unsupported`). Compares
+ * through the one kernel, `nodeText.same`. SQL lowering emits
+ * `IS NOT DISTINCT FROM` / `IS` on nullable columns so JS and SQL never diverge.
  */
-import { Equal, Option } from 'effect'
+import { Option } from 'effect'
 import * as Node from '../node.js'
+import { same as sameValue } from '../nodeText.js'
 import type { Expr } from '../path.js'
 import { notOp } from './bool.js'
 import { call, type ExprInput, type NoInferEach, type NullIn } from './core.js'
-
-const sameValue = (a: unknown, b: unknown): boolean => {
-  const left = Node.textIdentity(a)
-  const right = Node.textIdentity(b)
-  return Object.is(left, right) || (left === 0 && right === 0) || Equal.equals(left, right)
-}
 
 /** The candidates of a membership call where they are known: its second operand, a list. */
 const knownCandidates = <T>(

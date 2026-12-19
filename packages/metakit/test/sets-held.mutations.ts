@@ -56,8 +56,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '  if (unwrapped instanceof Set) return canonicalSetFrom(unwrapped)',
-        replace: '  if (false && unwrapped instanceof Set) return canonicalSetFrom(unwrapped)',
+        find: '  if (value instanceof Set) return canonicalSetFrom(value)',
+        replace: '  if (false && value instanceof Set) return canonicalSetFrom(value)',
       },
     ],
     tests,

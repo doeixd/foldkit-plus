@@ -234,12 +234,14 @@ export const canonicalSetFrom = (
  * `Set` through the registered canonical set reader. A `HeldList` (`Keyed`)
  * stays held so list-returning operations preserve its index.
  */
-export const readHeld = (value: unknown): unknown => {
-  const unwrapped = readable(value)
-  if (unwrapped === undefined) return null
-  if (Object.is(unwrapped, -0)) return 0
-  if (unwrapped instanceof Set) return canonicalSetFrom(unwrapped)
-  return unwrapped
+export const readHeld = (value: unknown): unknown => readValue(readable(value))
+
+/** A value no `Option` holds as a read gives it: `undefined` as null, `-0` as `0`, a `Set` as its canonical list. */
+export const readValue = (value: unknown): unknown => {
+  if (value === undefined) return null
+  if (Object.is(value, -0)) return 0
+  if (value instanceof Set) return canonicalSetFrom(value)
+  return value
 }
 
 /**
@@ -356,6 +358,99 @@ export const textIdentity = (value: unknown): unknown => {
   return textIdentityInner(value, new Set(), new Map())
 }
 
+/** An Effect data type's own equality (`BigDecimal`, `DateTime`), the kernel's meaning for such values (`loweredBase.equalMethod`). */
+const equalMethod = (value: object): ((other: unknown) => boolean) | undefined => {
+  const fn = (value as Readonly<Record<string, unknown>>)['~effect/Equal']
+  // cast: Effect's `Equal` symbol holds `(that: unknown) => boolean`
+  return typeof fn === 'function' ? (fn as (other: unknown) => boolean) : undefined
+}
+
+type OptionHeld =
+  | { readonly read: 'none' }
+  | { readonly read: 'some'; readonly held: unknown }
+  | { readonly read: 'accessor' }
+
+/**
+ * An Option in either form a page holds one in, as the mirror reads it
+ * (`loweredOption.optionOf`): an Effect `Option`, or a plain record whose own
+ * keys are exactly `_tag` (`'None'`), or `_tag` (`'Some'`) and `value`;
+ * undefined for any other value. Read by descriptors, so no getter runs.
+ */
+const optionHeld = (value: object): OptionHeld | undefined => {
+  if (Option.isOption(value)) {
+    if (Option.isNone(value)) return { read: 'none' }
+    const held = Object.getOwnPropertyDescriptor(value, 'value')
+    return held !== undefined && !('value' in held)
+      ? { read: 'accessor' }
+      : { read: 'some', held: value.value }
+  }
+  if (!isPlainObject(value)) return undefined
+  const tag = Object.getOwnPropertyDescriptor(value, '_tag')
+  if (tag === undefined || !('value' in tag)) return undefined
+  const keys = Reflect.ownKeys(value).length
+  if (tag.value === 'None') return keys === 1 ? { read: 'none' } : undefined
+  const held =
+    tag.value === 'Some' && keys === 2 ? Object.getOwnPropertyDescriptor(value, 'value') : undefined
+  if (held === undefined) return undefined
+  return 'value' in held ? { read: 'some', held: held.value } : { read: 'accessor' }
+}
+
+/** A side of an equality as it is compared: a set as its canonical list, a held list as its rows. */
+const compared = (value: unknown): unknown =>
+  value instanceof Set
+    ? canonicalSetFrom(value)
+    : isReadableHeldList(value)
+      ? value.toArray()
+      : value
+
+/**
+ * Two values as every equality compares them: the one kernel every reader
+ * calls on read values (`loweredBase.same` is its Effect-free mirror, held to
+ * it by `test/equality-kernel.test.ts`). Text as a database holds it, `-0` as `0`,
+ * a set as its canonical list and a held list as its rows, an `Option` in
+ * either form a page holds it by what it holds (a none only to a none),
+ * lists by element, plain records by their own enumerable keys, a `Date` by
+ * its time, a pattern by its text and an Effect data type (`BigDecimal`,
+ * `DateTime`) by its own `Equal`; any other object only to itself. It is
+ * asked only of values `refusedForEquality` passes, which refuses the rest.
+ */
+export const same = (left: unknown, right: unknown): boolean => {
+  const a = compared(left)
+  const b = compared(right)
+  if (typeof a === 'string' && typeof b === 'string')
+    return a === b || wellFormed(a) === wellFormed(b)
+  if (Object.is(a, b) || (a === 0 && b === 0)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  const optionA = optionHeld(a)
+  const optionB = optionHeld(b)
+  if (optionA !== undefined || optionB !== undefined) {
+    if (optionA?.read === 'some' && optionB?.read === 'some')
+      return same(optionA.held, optionB.held)
+    return optionA?.read === 'none' && optionB?.read === 'none'
+  }
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false
+    for (let at = 0; at < a.length; at++) if (!same(a[at], b[at])) return false
+    return true
+  }
+  if (Array.isArray(b)) return false
+  if (a instanceof Date || b instanceof Date)
+    return a instanceof Date && b instanceof Date && Object.is(a.getTime(), b.getTime())
+  if (a instanceof RegExp || b instanceof RegExp)
+    return (
+      a instanceof RegExp && b instanceof RegExp && a.source === b.source && a.flags === b.flags
+    )
+  const equalA = equalMethod(a)
+  const equalB = equalMethod(b)
+  if (equalA !== undefined || equalB !== undefined)
+    return equalA !== undefined && equalB !== undefined && Reflect.apply(equalA, a, [b]) === true
+  if (!isPlainObject(a) || !isPlainObject(b)) return false
+  const keys = Object.keys(a)
+  if (keys.length !== Object.keys(b).length) return false
+  for (const key of keys) if (!Object.hasOwn(b, key) || !same(a[key], b[key])) return false
+  return true
+}
+
 const valueHoldsNul = (value: unknown, seen: Set<object>): boolean => {
   if (typeof value === 'string') return value.includes('\u0000')
   if (value === null || typeof value !== 'object') return false
@@ -394,8 +489,20 @@ const refusedForEqualityInner = (
   }
   if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
   seen.add(value)
-  if (Option.isOption(value)) {
-    return Option.isSome(value) ? refusedForEqualityInner(at, value.value, seen, finite) : undefined
+  const option = optionHeld(value)
+  if (option !== undefined) {
+    switch (option.read) {
+      case 'none':
+        return undefined
+      case 'some':
+        return refusedForEqualityInner(at, option.held, seen, finite)
+      case 'accessor':
+        return new Refusal({
+          reason: 'unsupported',
+          at,
+          detail: 'an Option whose tag or value is an accessor, which no reader runs',
+        })
+    }
   }
   const rows = isReadableHeldList(value) ? value.toArray() : value
   if (rows instanceof Set || Array.isArray(rows)) {
@@ -412,8 +519,23 @@ const refusedForEqualityInner = (
     }
     return undefined
   }
-  return undefined
+  return value instanceof Date || value instanceof RegExp || equalMethod(value) !== undefined
+    ? undefined
+    : outsideEquality(at)
 }
+
+/**
+ * The refusal of a value equality has no meaning for: none of the values
+ * `semantics.md` names (null, a boolean, a number, text, a list, a set, a
+ * plain record, an `Option`, a `Date`, a pattern), such as a `Map`, a typed
+ * array or a class instance. Both kernels refuse it (`loweredScreen.equalityRefusal`).
+ */
+const outsideEquality = (at: string): Refusal =>
+  new Refusal({ reason: 'unsupported', at, detail: OUTSIDE_EQUALITY })
+
+/** What both kernels say of a value equality has no meaning for. */
+export const OUTSIDE_EQUALITY =
+  'a value of no kind equality compares (a Map, a typed array, a class instance)'
 
 /**
  * The refusal of an operand an equality refuses whatever the others hold:

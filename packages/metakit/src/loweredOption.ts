@@ -4,7 +4,7 @@
  * read of what a `Some` holds. Everything is read by descriptors, so a getter
  * never runs and a proxy's `get` and `has` traps are never asked.
  */
-import { descriptorOf, hasOwn, objectProto, ownKeys, protoOf } from './platform.js'
+import { descriptorOf, hasOwn, isArray, objectProto, ownKeys, protoOf } from './platform.js'
 
 /** An Option read once: a `None`, a `Some` and what it holds, or an accessor where its tag or what it holds would run code. */
 export type OptionRead =
@@ -42,7 +42,8 @@ const isAccessor = (descriptor: PropertyDescriptor | undefined): boolean =>
  * undefined for a value that is not one.
  */
 export const effectOption = (value: object): OptionRead | undefined => {
-  if (!carries(value, '~effect/Option')) return undefined
+  // A list is never an Option: asked of one on every read of it, no property of it is read.
+  if (isArray(value) || !carries(value, '~effect/Option')) return undefined
   const tag = found(value, '_tag')
   if (isAccessor(tag)) return ACCESSOR
   if (tag?.value !== 'Some') return NONE

@@ -44,7 +44,7 @@ export default [
     edits: [
       {
         file: '../src/loweredScreen.ts',
-        find: "  return option === undefined ? value : heldOf('path', option)",
+        find: "  const option = optionOf(value)\n  return option === undefined ? value : heldOf('path', option)",
         replace: '  return value',
       },
     ],
