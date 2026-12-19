@@ -167,6 +167,66 @@ const { plans } = rows[0]!
 // report.questions is { admission: 0, values: 1 }.
 ```
 
+## Testing a machine
+
+Test a machine you wrote with data and walks, not a hand-written loop over `Machine.dispatch`. Pick the function by the question:
+
+| Question | Function |
+| --- | --- |
+| Does this run behave as I expect? | `History.author(...)`, `.send(...)`, `.done()`, then `History.verify` and `History.passed` |
+| Does a claim hold in every reachable state? | `Temporal.explore(machine, { invariants })` |
+| What is the shortest way to a state? | `Temporal.reach(machine, $ => ...)` |
+| What runs did I not think of? | `Temporal.generate`, then `Temporal.shrink` on one that fails |
+| Would my tests notice a wrong rule? | `Conformance.checkMachineMutants(machine, { histories, budget })` |
+| Is it true for every state, not only reachable ones? | `Prove.machine` |
+
+```ts standalone
+import { Effect, Schema } from 'effect'
+import { Eq, Expr, Num, Transition } from '@doeixd/metakit'
+import * as Conformance from '@doeixd/metakit/conformance'
+import * as History from '@doeixd/metakit/history'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Temporal from '@doeixd/metakit/temporal'
+
+const Counter = Schema.Struct({ n: Schema.Int }).pipe(Expr.refine($ => Num.lte($.n, 3)))
+const Inc = Transition.make({
+  state: Counter,
+  input: Schema.Struct({}),
+  when: ({ state }) => Num.lt(state.n, 3),
+  apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+})
+const machine = Machine.make({ state: Counter, start: { n: 0 }, transitions: { Inc } })
+const budget = { steps: 100, evaluations: 10_000 }
+
+const history = History.author(machine, { n: 2 })
+  .send(machine.transitions.Inc, {}, History.Expect.admitted($ => Eq.is($.next.n, 3)))
+  .send(machine.transitions.Inc, {}, History.Expect.refused('Guard'))
+  .done()
+const run = await Effect.runPromise(History.verify(machine, history, History.runner, { budget }))
+// History.passed(run) is true; a failure's reason is run.run: { _tag: 'Differs', entry, fields }.
+
+const walk = await Effect.runPromise(
+  Temporal.explore(machine, { invariants: [$ => Num.lte($.n, 3)] }),
+)
+// walk._tag is 'Unknown' (no break found); walk.stats.exhausted && walk.stats.exhaustiveInputs
+// are both true, so every reachable state was checked. A false claim returns 'Defect' with
+// walk.witness, the shortest history that breaks it.
+
+const goal = await Effect.runPromise(Temporal.reach(machine, $ => Eq.is($.n, 3)))
+// goal._tag is 'Reached', goal.depth is 3 and goal.history is the run.
+
+const suite = await Effect.runPromise(Temporal.generate(machine, { scenarios: 5, seed: 1 }))
+const report = await Effect.runPromise(
+  Conformance.checkMachineMutants(machine, { histories: [history, ...suite.histories], budget }),
+)
+// report.summary.killed and .survived count mutants your histories caught or missed.
+```
+
+- `Temporal.explore` never answers `True`. Read `stats.exhausted` and `stats.exhaustiveInputs`: both true means no reachable state breaks the claim; either false means the walk was cut short by a bound (`bounds.maxDepth`, `maxStates`, `maxSteps`). Without `invariants` it still checks the state's own rules on every step.
+- `.send` and `options.arms` take the machine's own arm, `machine.transitions.Inc`, not the `Transition` you passed to `Machine.make`: the machine holds a copy, and the original throws at run time.
+- `expect(History.passed(run)).toBe(true)` fails with no reason. Assert on `run.run` (`toMatchObject({ _tag: 'Agreed' })`) so the failure prints the entry and the fields that differed.
+- `checkMachineMutants` runs every history against each mutant; cap it with `maxMutants` and `arms` and give the test a long timeout.
+
 ## Mistakes to avoid
 
 - **Looping over indexes in TypeScript.** A `for (let i = 0; i < n; i++)` loop in JS hides the rule from partial evaluation, SQL, and the provers, or forces imperative mutation. Over a fixed table, tuple, integer range, or struct fields, use `For.every`, `For.any`, `For.count`, `For.sum`, `For.first`, `For.tuple` or `For.fold` with `For.range` / `For.fields` / `For.table`. Over a dynamic `Schema.Array`, use `Arr.any`, `Arr.every`, `Arr.count`, `Arr.sum`, `Arr.find`, or `Arr.keep` (data-first or in `.pipe(...)`).
