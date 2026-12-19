@@ -224,8 +224,8 @@ const classInstanceWhole = (
 
 /**
  * Whether `value` is all of what `ast` describes; `open` holds the values
- * the walk is inside. A value that holds itself is never known whole (the
- * #867 class): the read-once walk refuses a plain one, and reads a `Map` or a
+ * the walk is inside. A value that holds itself is never known whole, as no
+ * reader walks one forever: the read-once walk refuses a plain one, and reads a `Map` or a
  * class instance in place, so the walk here stops at one it is already in,
  * and evaluation reads it and answers.
  */
