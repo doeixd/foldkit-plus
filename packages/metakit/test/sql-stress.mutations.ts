@@ -80,6 +80,20 @@ export default [
     [update],
   ),
   edit(
+    'Drizzle reads a Postgres uuid or enum column as the column compares (SS-K1..K3)',
+    '../src/drizzle.ts',
+    '    ? sql`${rendered}::text`',
+    '    ? rendered',
+    ['packages/metakit/test/sql-stress-columns.test.ts'],
+  ),
+  edit(
+    'a Postgres join compares two text keys under neither collation (SS-J1)',
+    '../src/sqlExact.ts',
+    `text ? ' COLLATE "default"' : ''`,
+    `text ? '' : ''`,
+    ['packages/metakit/test/sql-stress-columns.test.ts'],
+  ),
+  edit(
     'a text element read out of a SQLite list keeps a lone surrogate as three bytes (SS-V1)',
     '../src/sqlElementAt.ts',
     'const text = positions.some(mayHoldLoneSurrogate)',

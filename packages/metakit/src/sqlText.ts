@@ -8,7 +8,9 @@ import { Option, Result } from 'effect'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
 import { literal, type Sql, type SqlDialect, type SqlPiece } from './sqlLowering.js'
-import { sqliteCollation } from './sqlExact.js'
+import { joinCollation } from './sqlExact.js'
+import { astOperandKind } from './passes/shapeKind.js'
+import { fieldsOf } from './sqlPresence.js'
 import { matchSqlPiece, unsupported, unsupportedError, type ParameterCast } from './sqlPieces.js'
 import {
   PARAMETER_LIMIT,
@@ -99,6 +101,9 @@ export const renderer = <D extends SqlDialect>(options: {
   const relatedColumnNames = new Map<string, ReturnType<typeof columnNames>>()
   const foreign = options.foreign ?? lowerings()
   const relations = relationTables(options.relations ?? [])
+  const relationRows = new Map(
+    (options.relations ?? []).map(([relation]) => [relation.name, relation.from.ast] as const),
+  )
   const freshAlias = selfAliases([
     ...(options.table === undefined ? [] : [options.table]),
     ...Array.from(relations.values(), related => related.table),
@@ -210,19 +215,31 @@ export const renderer = <D extends SqlDialect>(options: {
           ),
         )
       }
-      const eqOp = `${sqliteCollation(options.dialect)} = `
-      const matches = fkCols
-        .map(
-          (fk, i) =>
-            `${quoteIdent(alias)}.${quoteIdent(fk)}${eqOp}${quoteIdent(targetAlias)}.${quoteIdent(pkCols[i]!)}`,
-        )
-        .join(' AND ')
       const selfRef = related.table === outer
       let relColumn = selfRef ? column : relatedColumnNames.get(related.table)
       if (relColumn === undefined) {
         relColumn = columnNames(options.column)
         relatedColumnNames.set(related.table, relColumn)
       }
+      const rowFields = Option.getOrElse(
+        Option.flatMap(Option.fromUndefinedOr(relationRows.get(piece.relation)), fieldsOf),
+        () => [],
+      )
+      const named = relColumn
+      // A key holds text where the field of the related rows its column is declares text.
+      const holdsText = (fk: string) =>
+        rowFields.some(
+          field =>
+            typeof field.name === 'string' &&
+            Result.getOrUndefined(named([field.name])) === quoteIdent(fk) &&
+            astOperandKind(field.type) === 'text',
+        )
+      const matches = fkCols
+        .map(
+          (fk, i) =>
+            `${quoteIdent(alias)}.${quoteIdent(fk)}${joinCollation(options.dialect, holdsText(fk))} = ${quoteIdent(targetAlias)}.${quoteIdent(pkCols[i]!)}`,
+        )
+        .join(' AND ')
       const nextStack: ReadonlyArray<AliasEntry> = [...aliasStack, { alias, column: relColumn }]
       const body = (part: Option.Option<Sql>) =>
         Option.match(part, {

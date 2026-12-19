@@ -3,11 +3,11 @@
  * reads, and the keys rows are joined on, held to evaluation of the rows the
  * driver reads back.
  *
- * - Postgres `uuid` and enum columns, which `targets.md` says the lowering
- *   compares "as before" (the bound value's `COLLATE "C"` dropped there):
- *   a `uuid` compares case-blind and the driver reads it lowercase; an enum
- *   orders by its declaration, not by code point. `Sql.toWhere` cannot see
- *   the type; `Drizzle.toWhere` can (`uuid`, `pgEnum`).
+ * - Postgres `uuid` and enum columns: a `uuid` compares case-blind and the
+ *   driver reads it lowercase; an enum orders by its declaration, not by
+ *   code point. `Sql.toWhere` cannot see the type, and such a column is
+ *   outside its contract (`targets.md`); `Drizzle.toWhere` sees it (`uuid`,
+ *   `pgEnum`) and reads the column as its text.
  * - The key a related row is joined on (`Relation.count`, `Relation.any`):
  *   child keys under SQLite's `NOCASE` and `RTRIM` and Postgres's ICU
  *   collations, beside parents whose keys differ only in case or a trailing
@@ -21,14 +21,7 @@ import { Bool, Eq, Expr, Ord, Path, Str } from '@doeixd/metakit'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
-import {
-  dialects,
-  drizzleQuery,
-  open,
-  shown,
-  type Database,
-  type Dialect,
-} from './support/sqlStress.js'
+import { dialects, drizzleQuery, open, shown, type Database } from './support/sqlStress.js'
 
 type Lowered = Result.Result<
   { readonly text: string; readonly params: ReadonlyArray<unknown> },
@@ -117,36 +110,49 @@ describe('a Postgres uuid or enum column', () => {
         }
       }
     }
-    expect(found).toEqual(knownTyped)
+    expect(found).toEqual(sqlOutsideContract)
+  })
+
+  it('finds a Drizzle equality on a uuid through an index of its text', async () => {
+    await db.exec(`CREATE INDEX "typed_u_text" ON "typed" (("u"::text)); SET enable_seqscan = off;`)
+    try {
+      for (const term of [Eq.equals(r.u, ids[1]!), Eq.among(r.u, [ids[1]!, upper])]) {
+        const where = Result.getOrThrow(Drizzle.toWhere(term, table, { dialect: 'postgres' }))
+        const query = drizzleQuery('postgres', where)
+        const plan = await db.run(`EXPLAIN SELECT * FROM "typed" WHERE ${query.text}`, query.params)
+        expect(
+          Result.map(plan, rows => rows.map(row => Object.values(row).join('')).join(' | ')),
+          Expr.show(term),
+        ).toEqual(Result.succeed(expect.stringContaining('typed_u_text')))
+      }
+    } finally {
+      await db.exec(`SET enable_seqscan = on; DROP INDEX "typed_u_text";`)
+    }
   })
 })
 
 /**
- * Findings SS-K1 to SS-K3 (`docs/design/metakit/probes/sql-stress-2026-12-18.md`):
- * each line a door's answer evaluation of the driver's rows does not give.
+ * `Sql.toWhere` on a column outside its contract (`docs/targets.md`, "What
+ * does SQL assume of a column?"): it sees the Schema, not the table, and a
+ * Postgres column it compares as text is `text` or `varchar`. On a `uuid` or
+ * an enum it answers as the column compares, or the database raises; these
+ * lines are that sentence, and change when its answer does. `Drizzle.toWhere`
+ * sees the column's type and reads it as its text, agreeing with evaluation
+ * (SS-K1 to SS-K3, #855).
  */
-const knownTyped: ReadonlyArray<string> = [
-  // SS-K1: a uuid compares case-blind, and the driver reads it lowercase.
+const sqlOutsideContract: ReadonlyArray<string> = [
+  // A uuid compares case-blind, and the driver reads it lowercase.
   'Sql.toWhere uuid equals its upper case: evaluation keeps [], SQL [1]',
-  'Drizzle.toWhere uuid equals its upper case: evaluation keeps [], SQL [1]',
   'Sql.toWhere uuid among its upper case: evaluation keeps [], SQL [1]',
-  'Drizzle.toWhere uuid among its upper case: evaluation keeps [], SQL [1]',
   'Sql.toWhere uuid is its upper case: evaluation keeps [], SQL [1]',
-  'Drizzle.toWhere uuid is its upper case: evaluation keeps [], SQL [1]',
-  // SS-K2: text a uuid or an enum cannot hold, and a text function of a uuid, raise.
+  // Text a uuid or an enum cannot hold, and a text function of a uuid, raise.
   'Sql.toWhere uuid equals text that is no uuid: evaluation keeps [], SQL raises error: invalid input syntax for type uuid: "x"',
-  'Drizzle.toWhere uuid equals text that is no uuid: evaluation keeps [], SQL raises error: invalid input syntax for type uuid: "x"',
   'Sql.toWhere uuid starts with: evaluation keeps [1], SQL raises error: function left(uuid, integer) does not exist',
-  'Drizzle.toWhere uuid starts with: evaluation keeps [1], SQL raises error: function left(uuid, integer) does not exist',
   'Sql.toWhere uuid length: evaluation keeps [0,1,2], SQL raises error: function char_length(uuid) does not exist',
-  'Drizzle.toWhere uuid length: evaluation keeps [0,1,2], SQL raises error: function char_length(uuid) does not exist',
-  // SS-K3: an enum orders by its declaration, not by code point.
+  // An enum orders by its declaration, not by code point.
   'Sql.toWhere enum before closed: evaluation keeps [2], SQL [0]',
-  'Drizzle.toWhere enum before closed: evaluation keeps [2], SQL [0]',
   'Sql.toWhere enum after Open: evaluation keeps [0,1], SQL []',
-  'Drizzle.toWhere enum after Open: evaluation keeps [0,1], SQL []',
   'Sql.toWhere enum before text it does not hold: evaluation keeps [1,2], SQL raises error: invalid input value for enum mood: "m"',
-  'Drizzle.toWhere enum before text it does not hold: evaluation keeps [1,2], SQL raises error: invalid input value for enum mood: "m"',
 ]
 
 describe.each(dialects)('the key a related row is joined on, %s', dialect => {
@@ -259,23 +265,9 @@ describe.each(dialects)('the key a related row is joined on, %s', dialect => {
         }
       }
     }
-    expect(found).toEqual(knownJoin[dialect])
+    // A text key is compared under SQLite's BINARY and Postgres's deterministic default
+    // collation, so NOCASE, RTRIM and two different ICU key columns join as evaluation does
+    // (SS-J1, #855: Postgres raised between two collations).
+    expect(found).toEqual([])
   })
 })
-
-/** Findings SS-J (`docs/design/metakit/probes/sql-stress-2026-12-18.md`), per dialect. */
-const knownJoin: Readonly<Record<Dialect, ReadonlyArray<string>>> = {
-  // SS-J1: a join of two text key columns under different deterministic collations raises.
-  postgres: [
-    'Sql.toWhere two lines: evaluation keeps ["A","a","a ","b","e\\u0301","\\u00e9"], SQL raises error: could not determine which collation to use for string comparison',
-    'Drizzle.toWhere two lines: evaluation keeps ["A","a","a ","b","e\\u0301","\\u00e9"], SQL raises error: could not determine which collation to use for string comparison',
-    'Sql.toWhere a line below zero: evaluation keeps ["A","a ","b","e\\u0301","\\u00e9"], SQL raises error: could not determine which collation to use for string hashing',
-    'Drizzle.toWhere a line below zero: evaluation keeps ["A","a ","b","e\\u0301","\\u00e9"], SQL raises error: could not determine which collation to use for string hashing',
-    'Sql.toWhere every line at most 2: evaluation keeps ["A","a","a "], SQL raises error: could not determine which collation to use for string hashing',
-    'Drizzle.toWhere every line at most 2: evaluation keeps ["A","a","a "], SQL raises error: could not determine which collation to use for string hashing',
-    'Sql.toWhere sum is zero: evaluation keeps [], SQL raises error: could not determine which collation to use for string comparison',
-    'Drizzle.toWhere sum is zero: evaluation keeps [], SQL raises error: could not determine which collation to use for string comparison',
-  ],
-  // SQLite pins the join key `COLLATE BINARY`, so NOCASE and RTRIM key columns join as evaluation does.
-  sqlite: [],
-}

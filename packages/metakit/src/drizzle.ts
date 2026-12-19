@@ -27,7 +27,7 @@ import type * as Path from './path.js'
 import { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
 import { run as runFront, standard as defaultFront, type Front } from './passes/front.js'
-import { sqliteCollation } from './sqlExact.js'
+import { joinCollation } from './sqlExact.js'
 import { specializeUnder } from './sqlParameters.js'
 import {
   defaultRowPrefix,
@@ -146,6 +146,20 @@ const exactColumn = (
     : Result.succeed(chunk)
 }
 
+/**
+ * `rendered`, the column `chunk` read where a term reads it: a Postgres `uuid`
+ * or enum column as its text (`"u"::text`), which is what the driver reads.
+ * A `uuid` compares case-blind and an enum orders by its declaration, and
+ * either raises on text it cannot hold or a text function, where evaluation
+ * compares the text by code point.
+ */
+const readColumn = (dialect: SqlDialect, chunk: SQLChunk, rendered: SQLChunk): SQLChunk =>
+  dialect === 'postgres' &&
+  is(chunk, Column) &&
+  (chunk.dataType === 'string uuid' || chunk.dataType === 'string enum')
+    ? sql`${rendered}::text`
+    : rendered
+
 const isColumns = (
   value: AnyColumn | ReadonlyArray<AnyColumn>,
 ): value is ReadonlyArray<AnyColumn> => Array.isArray(value)
@@ -209,7 +223,9 @@ const renderer = (
           Result.succeed(sql.raw(text)),
         Column: ({ segments }) =>
           Result.flatMap(column(segments), name =>
-            exactColumn(options.dialect, columns[name]!, name),
+            Result.map(exactColumn(options.dialect, columns[name]!, name), exact =>
+              readColumn(options.dialect, exact, exact),
+            ),
           ),
         Value: ({ value, cast }) => {
           if (options.inline) return Result.map(inlineLiteral(value), text => sql.raw(text))
@@ -245,7 +261,7 @@ const renderer = (
             : Result.flatMap(entry.key(segments), name =>
                 Result.flatMap(columnOf(getTableColumns(entry.rel.table), name), col =>
                   Result.map(exactColumn(options.dialect, col, name), exact =>
-                    aliasedCol(exact, entry.alias),
+                    readColumn(options.dialect, exact, aliasedCol(exact, entry.alias)),
                   ),
                 ),
               )
@@ -380,7 +396,8 @@ const renderer = (
                         foreignCols.map((fc, i) => {
                           const left = aliasedCol(fc, alias)
                           const right = aliasedCol(ownCols[i]!, targetAlias)
-                          const joinEq = sql.raw(`${sqliteCollation(options.dialect)} = `)
+                          const text = is(fc, Column) && fc.dataType === 'string'
+                          const joinEq = sql.raw(`${joinCollation(options.dialect, text)} = `)
                           return sql`${left}${joinEq}${right}`
                         }),
                         sql.raw(' AND '),
