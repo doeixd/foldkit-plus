@@ -520,7 +520,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: W12 item 54 Phase 5 `sqlTarget.lowerStepTemplate` + `SqlTemplate` (`6d89800a5`, row 257); measured 95,024, plus 3%.
   // 2026-12-15: W12 item 11 Phase 5 `Sql.migration*` (`68a3eeaf5`, row 260) + SQL H1–H4 soundness fixes (`8386f2fdb`); measured 98,724, plus 3%.
   // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 101,793, plus 0.5%.
-  './sql': 102_310,
+  // 2026-12-18: a term deeper than 400, or a statement nested deeper than the dialect parses, is refused by name (`sqlDepth`, `14b181158`); measured 102,350, plus 0.5%.
+  './sql': 102_870,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
