@@ -14,8 +14,8 @@ import { describe, expect, it } from 'vitest'
 import { PROVER } from '../src/prove/evidence.js'
 
 const recorded = {
-  version: 'prove@5',
-  sources: 'd10bc9a830c2a2f5fb49410fad61079569120f974860139ca2932232218a78f1',
+  version: 'prove@6',
+  sources: '47ff3173fe10abb4da2915f3cda24a5ce2439d07bb18b109c4dcae1066b002d9',
 }
 
 const src = fileURLToPath(new URL('../src', import.meta.url))

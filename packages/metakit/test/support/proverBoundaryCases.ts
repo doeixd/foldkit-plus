@@ -21,7 +21,7 @@ import { expect } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Rec, Sets, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
-import { domainOf } from '../../src/abstract/readers.js'
+import { domainOf } from '@doeixd/metakit/abstract'
 import { show } from './holdLaw.js'
 import { refusedInvalid } from './refusedInvalid.js'
 import { seeded } from './holdLawCases.js'
@@ -125,7 +125,7 @@ const caseOf = <T extends { readonly k: number }>(
     }
     return { state, partial: state, shapes }
   })
-  const within = (held: HeldState<T>): boolean => Result.isSuccess(inDomain(held.state))
+  const within = (held: HeldState<T>): boolean => inDomain(held.state)
   const at = Math.floor(random() * atoms(Path.from(schema)).length)
   const wrap = Math.floor(random() * 5)
   const atom = <Env>(p: Path.PathAccessor<Env, T>): Goal<Env> => atoms(p)[at]!

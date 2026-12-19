@@ -10,7 +10,7 @@ import type { Transition, TransitionEnv } from '../transition.js'
 import type { WrittenStage } from '../transitionShape.js'
 import { stepWith, Why } from '../transitionStep.js'
 import * as Verdict from '../verdict.js'
-import { checkOfType, type WholeCheck } from '../wholeCheck.js'
+import { checkOfType, holdsOnlyDeclared, WholeFailure, type WholeCheck } from '../wholeCheck.js'
 import { collectFields, pathKey, type FieldInfo } from './fields.js'
 import { literalsLeft } from './matches.js'
 import type { AbstractState } from './state.js'
@@ -174,14 +174,32 @@ export const replayFalse = (
 /**
  * The domain of every answer the checker and the provers give, as `schema`'s
  * whole check: a value `Schema.is` admits that is plain data in its declared
- * form, with no accessor, no cycle, no hole in a list, and no Effect `Option`
- * where the Schema declares none. Evaluation refuses each of those by name,
- * so a `True` is claimed of no value outside it, and a witness is one inside
- * it.
+ * form, with no accessor, no cycle, no hole in a list, no Effect `Option`
+ * where the Schema declares none, and no key the Schema does not declare.
+ * Evaluation refuses the first four by name; an undeclared key is not part
+ * of the declared form, though evaluation reads it (equality compares it).
+ * A `True` is claimed of no value outside it, and a witness is one inside it.
  */
-export const domainOf = (schema: Schema.Top): WholeCheck => {
+export const domainCheck = (schema: Schema.Top): WholeCheck => {
   const type = rebuiltType(schema.ast)
-  return value => checkOfType(type, value)
+  return value => {
+    const checked = checkOfType(type, value)
+    return Result.isSuccess(checked) && !holdsOnlyDeclared(type, checked.success)
+      ? Result.fail(WholeFailure.Invalid({ at: [] }))
+      : checked
+  }
+}
+
+/**
+ * Whether `value` is one a reader's answer covers: admitted by `Schema.is`
+ * and plain data in its declared form, with no accessor, no cycle, no hole
+ * in a list, no Effect `Option` where `schema` declares none, and no key it
+ * does not declare. A checker's `True` holds of every such value, and the
+ * counterexample its `False` carries is one.
+ */
+export const domainOf = <S extends Schema.Top>(schema: S) => {
+  const check = domainCheck(schema)
+  return (value: unknown): value is S['Type'] => Result.isSuccess(check(value))
 }
 
 const invalid = (check: WholeCheck, value: unknown): boolean => {
@@ -231,7 +249,7 @@ export const invariantCounterexample = (
   assume: ReadonlyArray<Node.Node>,
   goal: Node.Node,
 ): Option.Option<unknown> => {
-  const check = domainOf(schema)
+  const check = domainCheck(schema)
   const fails = doesNotHold(state, goal)
   for (const value of candidates(state, [])) {
     if (
@@ -251,9 +269,9 @@ const stepCounterexample = <S, I, Emit, Sup>(
   transition: Transition<S, I, Emit, Sup>,
   refutes: (env: TransitionEnv<unknown, unknown, unknown>, check: WholeCheck) => boolean,
 ): Option.Option<TransitionEnv<unknown, unknown, unknown>> => {
-  const check = domainOf(schema)
+  const check = domainCheck(schema)
   const bound = Option.filter(transition.stateSchema, bound => bound !== schema)
-  const boundCheck = Option.map(bound, domainOf)
+  const boundCheck = Option.map(bound, domainCheck)
   const keeps = transition.keeps
   for (const [value, input, supplied] of combinations([
     candidates(state, ['state']),

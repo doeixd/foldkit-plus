@@ -7,9 +7,10 @@
  * those the whole check refuses and evaluation still answers of, each listed
  * with why.
  */
-import { Result } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Path } from '@doeixd/metakit'
+import { Eq, Expr, Path } from '@doeixd/metakit'
+import { domainOf } from '@doeixd/metakit/abstract'
 import { show } from './support/holdLaw.js'
 import { seeded } from './support/holdLawCases.js'
 import { boundaryFamilies } from './support/proverBoundaryCases.js'
@@ -25,7 +26,45 @@ const answeredAnyway: ReadonlyArray<{
     state: /"o":\{"Option":"Some","value":1,"extra"/,
     why: "an Effect Some with an extra own key at an `Option` place: the whole check refuses it (`loweredCopy`'s Option copy takes `value` alone), evaluation reads its value",
   },
+  {
+    family: 'extraKeys',
+    state: /"a":\{"x":1,"y":/,
+    why: 'a struct holding a key its Schema does not declare: not part of the declared form, so the domain excludes it, while evaluation reads it (equality compares every key)',
+  },
 ]
+
+describe('a key the Schema does not declare', () => {
+  const Row = Schema.Struct({ x: Schema.Int })
+  const S = Schema.Struct({
+    a: Row,
+    rows: Schema.Array(Row),
+    maybe: Schema.Option(Row),
+    tags: Schema.Record(Schema.String, Schema.Int),
+  })
+  const plain = { a: { x: 1 }, rows: [{ x: 2 }], maybe: Option.some({ x: 3 }), tags: { t: 1 } }
+  const inDomain = domainOf(S)
+
+  it('is outside the domain at any depth, where evaluation still reads it', () => {
+    expect(inDomain(plain)).toBe(true)
+    for (const state of [
+      { ...plain, extra: 1 },
+      { ...plain, a: { x: 1, y: 2 } },
+      { ...plain, rows: [{ x: 2, y: NaN }] },
+      { ...plain, maybe: Option.some({ x: 3, y: 'a' }) },
+    ]) {
+      expect(Schema.is(S)(state), show(state)).toBe(true)
+      expect(inDomain(state), show(state)).toBe(false)
+    }
+    const { a } = Path.from(S)
+    expect(Expr.evalResult(Eq.is(a, a), { ...plain, a: { x: 1, y: 2 } })).toEqual(
+      Result.succeed(true),
+    )
+  })
+
+  it("is inside it where a record's index signature declares it", () => {
+    expect(inDomain({ ...plain, tags: { t: 1, u: 2 } })).toBe(true)
+  })
+})
 
 describe('the domain of an answer', () => {
   it('holds the boundary states outside it that evaluation refuses by name', () => {

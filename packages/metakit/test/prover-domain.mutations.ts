@@ -5,8 +5,19 @@ export default [
     edits: [
       {
         file: '../src/abstract/replay.ts',
-        find: '  return value => checkOfType(type, value)\n}',
-        replace: '  return value => Result.succeed(value)\n}',
+        find: '    const checked = checkOfType(type, value)',
+        replace: '    const checked: ReturnType<WholeCheck> = Result.succeed(value)',
+      },
+    ],
+    tests: ['packages/metakit/test/prover-domain.test.ts'],
+  },
+  {
+    name: 'the domain of an answer takes in a key the Schema does not declare',
+    edits: [
+      {
+        file: '../src/abstract/replay.ts',
+        find: '!holdsOnlyDeclared(type, checked.success)',
+        replace: 'false',
       },
     ],
     tests: ['packages/metakit/test/prover-domain.test.ts'],

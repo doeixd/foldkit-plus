@@ -118,16 +118,34 @@ const everyIssue: SchemaAST.ParseOptions = freeze(
 
 const everyParser = facts<SchemaAST.AST, Parse>() // state: one type-side AST's parse reporting every issue, made once a value is refused under it; it dies with the AST
 
-const parserOf = (ast: SchemaAST.AST, all: boolean): Parse => {
-  const made = all ? everyParser : parsers
+/** The options of a parse that refuses a key no struct of the Schema declares (Effect's `onExcessProperty`). */
+const declaredOnly: SchemaAST.ParseOptions = freeze(
+  create(null, { onExcessProperty: { value: 'error', enumerable: true } }),
+)
+
+const declaredParser = facts<SchemaAST.AST, Parse>() // state: one type-side AST's parse refusing undeclared keys, made once it is asked; it dies with the AST
+
+const parserOf = (
+  ast: SchemaAST.AST,
+  made: typeof parsers,
+  options: SchemaAST.ParseOptions,
+): Parse => {
   const known = made.get(ast)
   if (known !== undefined) return known
   // cast: a state's type side asks no service; one that does fails its parse, read below as a defect
   const schema = Schema.make(ast) as Schema.ConstraintDecoder<unknown, never>
-  const parse = SchemaParser.decodeUnknownExit(schema, all ? everyIssue : parseOptions)
+  const parse = SchemaParser.decodeUnknownExit(schema, options)
   made.set(ast, parse)
   return parse
 }
+
+/**
+ * Whether `value`, which the whole check of `ast` passed, holds no key a
+ * struct of `ast` does not declare: Effect's parse with `onExcessProperty:
+ * 'error'`. A record's keys are declared by its index signature.
+ */
+export const holdsOnlyDeclared = (ast: SchemaAST.AST, value: unknown): boolean =>
+  Exit.isSuccess(parserOf(ast, declaredParser, declaredOnly)(value))
 
 /**
  * The issue a refusal reports: of every issue a parse reporting all of them
@@ -141,7 +159,7 @@ const reported = (
   value: unknown,
   first: SchemaIssue.Issue,
 ): SchemaIssue.Issue => {
-  const exit = parserOf(ast, true)(value)
+  const exit = parserOf(ast, everyParser, everyIssue)(value)
   if (Exit.isSuccess(exit)) return first
   return find(exit.cause.reasons, Cause.isFailReason)?.error ?? first
 }
@@ -155,7 +173,7 @@ const reported = (
  */
 export const parse = (ast: SchemaAST.AST, value: unknown): Outcome => {
   // Effect's synchronous parse turns a check that throws into a defect of the exit.
-  const exit = parserOf(ast, false)(value)
+  const exit = parserOf(ast, parsers, parseOptions)(value)
   if (Exit.isSuccess(exit)) return passed
   const reasons = exit.cause.reasons
   if (
