@@ -8,7 +8,7 @@
  * arguments, those project folders (`packages/mixins`). `--dependents` adds
  * the projects that reference them, `--since <ref>` counts what differs from
  * that ref as changed too. Each project is checked alone against its
- * references' source: a temporary `tsconfig.fast.json` beside the project's
+ * references' source: a temporary `tsconfig.fast.<pid>.json` beside the project's
  * (git-ignored, removed after) extends it with `references: []`, so tsrs
  * follows the `paths` maps to source and never reads a `.tsbuild` (through
  * a reference it did, and checked dependents against stale types, #877).
@@ -39,7 +39,9 @@ const SEVEN_ONE = [
 
 /** Checks one project; its errors, and its exit status. */
 export const check = project => {
-  const config = join(root, project, 'tsconfig.fast.json')
+  // One name per run: two sessions checking one project at once each removed the other's config.
+  const name = `tsconfig.fast.${process.pid}.json`
+  const config = join(root, project, name)
   // rootDir reaches the repository root: with no references, a referenced
   // package's source is a file of this program and `rootDir: "."` refuses it.
   writeFileSync(
@@ -57,7 +59,7 @@ export const check = project => {
       references: [],
     }),
   )
-  const command = `npx -y tsrs@${VERSION} -p ${project}/tsconfig.fast.json --noEmit`
+  const command = `npx -y tsrs@${VERSION} -p ${project}/${name} --noEmit`
   const started = Date.now()
   const result = (() => {
     try {

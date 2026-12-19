@@ -23,4 +23,4 @@ packages/plus/guides/
 packages/*/.r*/
 !packages/metakit/.rtypes/
 # scripts/typecheck-fast.mjs: its temporary per-run config.
-tsconfig.fast.json
+tsconfig.fast*.json
