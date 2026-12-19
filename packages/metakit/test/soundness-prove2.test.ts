@@ -24,13 +24,13 @@ import {
 import { Abstract } from '../src/abstract.js'
 import * as Artifact from '../src/artifact.js'
 import { evidenceKey } from '../src/artifactEvidence.js'
-import { PACKAGE_VERSION } from '../src/packageVersion.js'
 import * as Machine from '../src/machine.js'
 import { EVALUATION_VERSION } from '../src/ops/eval.js'
 import * as Front from '../src/passes/front.js'
 import * as Pipeline from '../src/passes/pipeline.js'
 import * as Policy from '../src/policy.js'
 import * as Prove from '../src/prove.js'
+import { PROVER } from '../src/prove/evidence.js'
 import { schemaFingerprint } from '../src/schemaInterface.js'
 import { transitionHashes } from '../src/transitionHash.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
@@ -236,7 +236,7 @@ describe('a kept proof', () => {
       const { contract } = yield* transitionHashes(Step)
       return yield* evidenceKey({
         fingerprint: contract,
-        reader: { id: '@doeixd/metakit/prove', version: `${PACKAGE_VERSION}+prove@3` },
+        reader: PROVER,
         profile: `${solver.name}/${solver.encoding}@${solver.version}`,
         schemaFingerprint: yield* schemaFingerprint(Counter),
         assumptions: { ...assumptions, front: Pipeline.identity(Front.standard) },
