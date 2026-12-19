@@ -22,99 +22,38 @@
 import {
   append,
   arrayProto,
-  apply,
   create,
   descriptorOf,
-  errorProto,
   facts,
   type Facts,
-  find,
   freeze,
-  getter,
   hasOwn,
   isArray,
-  isInteger,
-  mapItems,
-  mapProto,
   marks,
   type Marks,
   objectProto,
   ownKeys,
-  promiseProto,
   protoOf,
   put,
-  readWith,
-  setItems,
-  setProto,
-  textOf,
 } from './platform.js'
+import { builtinCopy } from './stateCopyBuiltins.js'
+import { isObject, made, ours, positionOf, priorAt, settled } from './stateCopyMarks.js'
 import { isStop, Stop } from './stateCopyStop.js'
 
-/** Values MetaKit made that can never change, nor can what a check reads of them: each part a scalar or such a value; each dies with its value. */
-export const made = marks() // state: grows as copies are made; a value is added once it and every part of it can never change
-
-/**
- * Values a copy made, those that can change (a `Set`, a `Date`, a class
- * instance) included: built by the platform, by MetaKit, or by Effect's
- * build of the class a place declares, whose own constructor may return a
- * proxy (never `made`, so checked again at every step). A later copy reads
- * one again and gives it back as it is where every part reads the same, so
- * a step that changes nothing gives back the state a step gave.
- */
-export const ours = marks() // state: grows as copies are made; each dies with its value
-
-/** A value that can never change: neither an object nor a function. */
-export const isScalar = (value: unknown): boolean =>
-  value === null || (typeof value !== 'object' && typeof value !== 'function')
-
-/** Whether `value` can never change: a scalar, or a value `made` records. */
-export const settled = (value: unknown): boolean =>
-  isScalar(value) || (typeof value === 'object' && value !== null && made.has(value))
-
-/**
- * Whether a step that leaves `state` as it began hands it back unchecked:
- * the caller built it (never trusted) or nothing can change it (`made`).
- * One a copy made holding a part that can change in place (a `Set`, a
- * class instance) is checked again, and given back as it is if it passes.
- */
-export const standsAsGiven = (state: unknown): boolean =>
-  !isObject(state) || made.has(state) || !ours.has(state)
-
-export const isObject = (value: unknown): value is object =>
-  typeof value === 'object' && value !== null
-
-/** What `earlier` holds at its own data property `key`, read without running a getter; undefined otherwise, or where the read throws (a revoked proxy). */
-export const priorAt = (earlier: unknown, key: PropertyKey): unknown => {
-  if (earlier === null || (typeof earlier !== 'object' && typeof earlier !== 'function'))
-    return undefined
-  try {
-    const descriptor = descriptorOf(earlier, key)
-    return descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
-  } catch {
-    return undefined
-  }
-}
-
-/**
- * What `earlier` holds at its own data property `key`, where a copy made
- * `earlier` (so reading it runs no caller's code); undefined otherwise. A
- * check reads what a place held before the step only for a shortcut, and
- * only through this, so no trap of a state the caller built runs after the
- * copy is made.
- */
-export const oursAt = (earlier: unknown, key: PropertyKey): unknown =>
-  isObject(earlier) && ours.has(earlier) ? priorAt(earlier, key) : undefined
-
-/** An object whose prototype is `Object.prototype` or none, as decoded form holds a struct. */
-export const isPlainRecord = (value: object): boolean => {
-  const proto: unknown = protoOf(value)
-  return proto === objectProto || proto === null
-}
-
-/** An array whose prototype is `Array.prototype`, as decoded form holds a list. */
-export const isPlainArray = (value: unknown): value is ReadonlyArray<unknown> =>
-  isArray(value) && protoOf(value) === arrayProto
-
+// Re-exported so every reader of a copy's marks imports one module.
+export {
+  isObject,
+  isPlainArray,
+  isPlainRecord,
+  isScalar,
+  made,
+  ours,
+  oursAt,
+  positionOf,
+  priorAt,
+  settled,
+  standsAsGiven,
+} from './stateCopyMarks.js'
 export { isStop, Stop }
 
 /**
@@ -358,13 +297,6 @@ const recordCopy = <G, S>(
   return keep(out, deep, state)
 }
 
-/** `key` as a position of an array, where it is one. */
-export const positionOf = (key: PropertyKey): number | undefined => {
-  if (typeof key !== 'string') return undefined
-  const at = +key
-  return isInteger(at) && at >= 0 && `${at}` === key ? at : undefined
-}
-
 const arrayCopy = <G, S>(
   side: Guide<G, S>,
   guide: G,
@@ -397,176 +329,4 @@ const arrayCopy = <G, S>(
     same &&= part === read.value
   }
   return same ? value : keep(out, deep, state)
-}
-
-/** The first own property of a value that holds none, as a refusal; undefined where it holds none but those `allowed`. */
-const ownProperty = <S>(
-  side: Guide<unknown, S>,
-  value: object,
-  allowed: (key: PropertyKey) => boolean = () => false,
-): Stop<S> | undefined => {
-  const key = find(ownKeys(value), each => !allowed(each))
-  return key === undefined ? undefined : new Stop<S>([side.keySegment(key)], undefined)
-}
-
-// The built-ins a copy rebuilds, each captured at load: a host lacking `URL` or `URLSearchParams` loses only their copiers.
-const SetOf = Set
-const setAdd = Set.prototype.add
-const MapOf = Map
-const mapPut = Map.prototype.set
-const DateOf = Date
-const dateProto: object = Date.prototype
-const dateTime = Date.prototype.getTime
-const RegExpOf = RegExp
-const regexpProto: object = RegExp.prototype
-const regexpSource = getter(RegExp.prototype, 'source')
-const regexpFlags = getter(RegExp.prototype, 'flags')
-// `%TypedArray%.prototype`, whose `length` and name read a typed array's internal slots and throw on any other value.
-const typedProto: object = protoOf(Uint8Array.prototype)
-const typedLength = getter(typedProto, 'length')
-const typedName = getter(typedProto, Symbol.toStringTag)
-/** A typed array kind: its name, and its own constructor, which rebuilds one from another of its kind by its internal slots. */
-interface TypedKind {
-  readonly name: string
-  readonly Typed: new (from: object) => object
-}
-const typedArrays = facts<object, TypedKind>()
-const typedNames = [
-  'Int8Array',
-  'Uint8Array',
-  'Uint8ClampedArray',
-  'Int16Array',
-  'Uint16Array',
-  'Int32Array',
-  'Uint32Array',
-  'Float16Array',
-  'Float32Array',
-  'Float64Array',
-  'BigInt64Array',
-  'BigUint64Array',
-]
-for (let at = 0; at < typedNames.length; at++) {
-  const name = typedNames[at]!
-  const Typed: unknown = descriptorOf(globalThis, name)?.value
-  if (typeof Typed === 'function' && isObject(Typed.prototype)) {
-    // cast: a typed array constructor of the platform, read once at load
-    typedArrays.set(Typed.prototype, { name, Typed: Typed as TypedKind['Typed'] })
-  }
-}
-const UrlOf = typeof URL === 'function' ? URL : undefined
-const urlProto: object | undefined = UrlOf?.prototype
-// A host's `URL` may be a library's (jsdom's) with no accessor `href` on its prototype: it has no copier.
-const urlHref = urlProto === undefined ? undefined : getter(urlProto, 'href')
-const ParamsOf = typeof URLSearchParams === 'function' ? URLSearchParams : undefined
-const paramsProto: object | undefined = ParamsOf?.prototype
-const paramsText: Function | undefined = ParamsOf?.prototype.toString
-
-/**
- * A built-in of exactly its platform prototype, rebuilt from what the
- * platform's own functions read of its internal slots; refused otherwise.
- * One a copy made, holding nothing of its own beside its kind's, is read
- * again and given back as it is where every part reads the same: its own
- * methods can change it, so it is never trusted.
- */
-const builtinCopy = <G, S>(
-  side: Guide<G, S>,
-  guide: G,
-  value: object,
-  proto: object | null,
-  copy: Copy<G>,
-  state: Copying,
-): unknown => {
-  const plain = side as Guide<unknown, S>
-  if (proto === setProto) {
-    const own = ownProperty(plain, value)
-    if (own !== undefined) return own
-    const out = new SetOf<unknown>()
-    const element = side.element(guide)
-    let same = ours.has(value)
-    const items = setItems(value)
-    for (let at = 0; at < items.length; at++) {
-      const part = copy(element, items[at], undefined)
-      if (isStop(part)) return part.under(side.indexSegment(at))
-      apply(setAdd, out, [part])
-      same &&= part === items[at]
-    }
-    return fresh(same ? value : out, state)
-  }
-  if (proto === mapProto) {
-    const own = ownProperty(plain, value)
-    if (own !== undefined) return own
-    const out = new MapOf<unknown, unknown>()
-    const guides = side.entry(guide)
-    const keyGuide = guides[0]
-    const valueGuide = guides[1]
-    let same = ours.has(value)
-    const entries = mapItems(value)
-    for (let at = 0; at < entries.length; at++) {
-      const key = entries[at]![0]
-      const item = entries[at]![1]
-      const keyCopy = copy(keyGuide, key, undefined)
-      if (isStop(keyCopy)) return keyCopy.under(side.keySegment(key))
-      const itemCopy = copy(valueGuide, item, undefined)
-      if (isStop(itemCopy)) return itemCopy.under(side.keySegment(key))
-      apply(mapPut, out, [keyCopy, itemCopy])
-      same &&= keyCopy === key && itemCopy === item
-    }
-    return fresh(same ? value : out, state)
-  }
-  if (proto === dateProto) {
-    const time = +(readWith(dateTime, value) as number)
-    return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new DateOf(time), state)
-  }
-  if (proto === regexpProto) {
-    const rebuilt = new RegExpOf(textOf(regexpSource, value), textOf(regexpFlags, value))
-    // A copy's `lastIndex` is where a match left it: given back as it is only where it is none.
-    const kept = ours.has(value) && priorAt(value, 'lastIndex') === 0
-    return (
-      ownProperty(plain, value, key => key === 'lastIndex') ?? fresh(kept ? value : rebuilt, state)
-    )
-  }
-  const typed = proto === null ? undefined : typedArrays.get(proto)
-  if (typed !== undefined) {
-    const length = +(readWith(typedLength, value) as number)
-    // A typed array of another kind under this kind's prototype would be converted, not copied.
-    if (textOf(typedName, value) !== typed.name) return new Stop<S>([], kindOf(proto))
-    const own = ownProperty(plain, value, key => {
-      const at = positionOf(key)
-      return at !== undefined && at < length
-    })
-    return own ?? fresh(ours.has(value) ? value : new typed.Typed(value), state)
-  }
-  if (proto !== null && proto === urlProto) {
-    // Named: a URL is a value a state may declare, which this host gives no way to read.
-    if (urlHref === undefined || UrlOf === undefined)
-      return new Stop<S>([], "a URL, whose href this host's URL class gives no accessor to read")
-    const href = textOf(urlHref, value)
-    return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new UrlOf(href), state)
-  }
-  if (proto !== null && proto === paramsProto && ParamsOf !== undefined) {
-    const text = textOf(paramsText, value)
-    return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new ParamsOf(text), state)
-  }
-  // A reader in lazy mode reads a kind no copy rebuilds in place, as its own methods answer for it.
-  return state.reads === undefined ? new Stop<S>([], kindOf(proto)) : value
-}
-
-/** `out`, made this step and changeable through its own methods, so never `made`. */
-const fresh = <A extends object>(out: A, state: Copying): A => {
-  ours.add(out)
-  state.fresh.add(out)
-  return out
-}
-
-/** How a refusal names a value of a kind no copy rebuilds, read off its prototype's own data, so no getter runs. */
-const kindOf = (proto: object | null): string => {
-  for (let at = proto; at !== null; at = protoOf(at)) {
-    if (at === errorProto) return 'an Error'
-    if (at === promiseProto) return 'a Promise'
-  }
-  const named = proto === null ? undefined : priorAt(proto, 'constructor')
-  const name = typeof named === 'function' ? priorAt(named, 'name') : undefined
-  return typeof name === 'string' && name !== ''
-    ? `an instance of ${name}, which no copy rebuilds`
-    : 'an object of a kind no copy rebuilds'
 }

@@ -83,7 +83,7 @@ export default [
     name: 'read what a place held before the step through any value',
     edits: [
       {
-        file: '../src/stateCopy.ts',
+        file: '../src/stateCopyMarks.ts',
         find: '  isObject(earlier) && ours.has(earlier) ? priorAt(earlier, key) : undefined',
         replace: '  priorAt(earlier, key)',
       },
@@ -94,7 +94,7 @@ export default [
     name: "find a built-in's own property with Array.prototype.find as it is now",
     edits: [
       {
-        file: '../src/stateCopy.ts',
+        file: '../src/stateCopyBuiltins.ts',
         find: 'const key = find(ownKeys(value), each => !allowed(each))',
         replace: 'const key = ownKeys(value).find(each => !allowed(each))',
       },

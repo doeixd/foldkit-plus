@@ -6,6 +6,7 @@ const tests = [
   'packages/metakit/test/whole-check.test.ts',
 ]
 const copy = '../src/stateCopy.ts'
+const builtins = '../src/stateCopyBuiltins.ts'
 const forms = '../src/stateCopyForms.ts'
 const stage = '../src/writtenStage.ts'
 const lowered = '../src/loweredWritten.ts'
@@ -74,7 +75,7 @@ export default [
     name: 'a Date is copied as the caller holds it',
     edits: [
       {
-        file: copy,
+        file: builtins,
         find: 'fresh(ours.has(value) ? value : new DateOf(time), state)',
         replace: '(time, fresh(value, state))',
       },
@@ -85,7 +86,7 @@ export default [
     name: 'a typed array is copied as the caller holds it',
     edits: [
       {
-        file: copy,
+        file: builtins,
         find: 'fresh(ours.has(value) ? value : new typed.Typed(value), state)',
         replace: 'fresh(value, state)',
       },
@@ -96,7 +97,7 @@ export default [
     name: "a Date's own property is admitted",
     edits: [
       {
-        file: copy,
+        file: builtins,
         find: '    return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new DateOf(time), state)\n',
         replace: '    return fresh(ours.has(value) ? value : new DateOf(time), state)\n',
       },
@@ -105,7 +106,9 @@ export default [
   },
   {
     name: 'an Error is copied as plain data',
-    edits: [{ file: copy, find: "    if (at === errorProto) return 'an Error'\n", replace: '' }],
+    edits: [
+      { file: builtins, find: "    if (at === errorProto) return 'an Error'\n", replace: '' },
+    ],
     tests,
   },
   {

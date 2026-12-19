@@ -83,7 +83,7 @@ export default [
     name: 'a lazy read refuses a kind no copy rebuilds (a keyed list, a class instance) instead of reading it in place',
     edits: [
       {
-        file: '../src/stateCopy.ts',
+        file: '../src/stateCopyBuiltins.ts',
         find: 'return state.reads === undefined ? new Stop<S>([], kindOf(proto)) : value',
         replace: 'return new Stop<S>([], kindOf(proto))',
       },

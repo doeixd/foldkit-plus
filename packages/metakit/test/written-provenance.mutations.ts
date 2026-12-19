@@ -4,6 +4,7 @@ const cases = [
   'packages/metakit/test/written-incremental.test.ts',
 ]
 const copy = '../src/stateCopy.ts'
+const builtins = '../src/stateCopyBuiltins.ts'
 const forms = '../src/stateCopyForms.ts'
 const decimal = '../src/stateCopyDecimal.ts'
 const loweredCopy = '../src/loweredCopy.ts'
@@ -47,7 +48,7 @@ export default [
     name: 'trust a built-in a copy made, whatever its prototype',
     edits: [
       {
-        file: copy,
+        file: builtins,
         find: '  const plain = side as Guide<unknown, S>\n',
         replace:
           '  const plain = side as Guide<unknown, S>\n  if (ours.has(value) && ownProperty(plain, value) === undefined) return fresh(value, state)\n',
@@ -84,7 +85,7 @@ export default [
   },
   {
     name: 'build a URL copy with the global URL as it is now',
-    edits: [{ file: copy, find: 'new UrlOf(href)', replace: 'new URL(href)' }],
+    edits: [{ file: builtins, find: 'new UrlOf(href)', replace: 'new URL(href)' }],
     tests: cases,
   },
   {
@@ -102,7 +103,7 @@ export default [
     name: 'convert a typed array under the prototype of another kind',
     edits: [
       {
-        file: copy,
+        file: builtins,
         find: '    if (textOf(typedName, value) !== typed.name) return new Stop<S>([], kindOf(proto))\n',
         replace: '',
       },
@@ -113,7 +114,7 @@ export default [
     name: 'give back a RegExp a copy made, whatever its lastIndex',
     edits: [
       {
-        file: copy,
+        file: builtins,
         find: "ours.has(value) && priorAt(value, 'lastIndex') === 0",
         replace: 'ours.has(value)',
       },
@@ -125,7 +126,7 @@ export default [
     edits: [
       {
         file: loweredCopy,
-        find: "option.held, undefined)\n      if (isStop(part)) return part\n",
+        find: 'option.held, undefined)\n      if (isStop(part)) return part\n',
         replace: 'option.held, undefined)\n',
       },
     ],

@@ -12,7 +12,7 @@ export default [
     name: 'hand back unchecked any state a copy made that no write changed',
     edits: [
       {
-        file: '../src/stateCopy.ts',
+        file: '../src/stateCopyMarks.ts',
         find: '  !isObject(state) || made.has(state) || !ours.has(state)\n',
         replace: '  !isObject(state) || made.has(state) || true\n',
       },

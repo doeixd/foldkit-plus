@@ -71,7 +71,7 @@ const entries = [
   {
     entry: './lowered',
     excludes: [
-      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|stateCopy|stateCopyStop|readOnce|platform)\.ts$)/,
+      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|readOnce|platform)\.ts$)/,
     ],
   },
   // What a lowered step calls for a structured keyed list: its own runtime entry and the keyed
