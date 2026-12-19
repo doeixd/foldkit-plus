@@ -1,5 +1,7 @@
-/** The first read in a node that no fold binds, or that leaves a set of roots. */
+/** What a node holds that a walk over its parts finds: a first unbound read, a read outside some roots, an opaque term, a foreign call. */
 import { Option } from 'effect'
+import type { ForeignOp } from './nodeOps.js'
+import { isForeign } from './nodeOps.js'
 import { $match, rowsBody, rowsSource, type Binder, type Node, type PathNode } from './nodeTree.js'
 
 /** The binder of a read in `node` that no fold or write inside `node` holds: none where `node` is closed. */
@@ -66,3 +68,34 @@ const first = <Item, A>(
   }
   return Option.none()
 }
+
+/** Whether `node` holds an opaque term. */
+export const holdsOpaque = (node: Node): boolean =>
+  $match(node, {
+    Lit: () => false,
+    Path: () => false,
+    Call: ({ args }) => args.some(holdsOpaque),
+    If: ({ cond, then, otherwise }) =>
+      holdsOpaque(cond) || holdsOpaque(then) || holdsOpaque(otherwise),
+    Match: ({ on, cases, otherwise }) =>
+      holdsOpaque(on) ||
+      cases.some(([, branch]) => holdsOpaque(branch)) ||
+      Option.match(otherwise, { onNone: () => false, onSome: holdsOpaque }),
+    Opaque: () => true,
+    Rows: rows => [rowsSource(rows.over), ...rowsBody(rows)].some(holdsOpaque),
+  })
+
+/** Each foreign operation `node` calls, in the order a walk meets them. */
+export const foreignCallsIn = (node: Node): ReadonlyArray<ForeignOp> =>
+  $match(node, {
+    Lit: () => [],
+    Path: () => [],
+    Call: ({ op, args }) => [...(isForeign(op) ? [op] : []), ...args.flatMap(foreignCallsIn)],
+    If: ({ cond, then, otherwise }) => [cond, then, otherwise].flatMap(foreignCallsIn),
+    Match: ({ on, cases, otherwise }) =>
+      [on, ...cases.map(([, branch]) => branch), ...Option.toArray(otherwise)].flatMap(
+        foreignCallsIn,
+      ),
+    Opaque: () => [],
+    Rows: rows => [rowsSource(rows.over), ...rowsBody(rows)].flatMap(foreignCallsIn),
+  })

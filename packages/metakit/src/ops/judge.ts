@@ -17,6 +17,7 @@ import {
   type ForeignImplementations,
 } from './eval.js'
 import { nodeListAst } from '../nodeListAst.js'
+import { foreignCallsIn, holdsOpaque } from '../nodeReads.js'
 import {
   createEvidenceTracker,
   decideIfCondWithFacts,
@@ -61,37 +62,6 @@ import {
   type Found,
   type Reads,
 } from './leftover.js'
-
-/** Whether `node` holds an opaque term. */
-export const holdsOpaque = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: () => false,
-    Path: () => false,
-    Call: ({ args }) => args.some(holdsOpaque),
-    If: ({ cond, then, otherwise }) =>
-      holdsOpaque(cond) || holdsOpaque(then) || holdsOpaque(otherwise),
-    Match: ({ on, cases, otherwise }) =>
-      holdsOpaque(on) ||
-      cases.some(([, branch]) => holdsOpaque(branch)) ||
-      Option.match(otherwise, { onNone: () => false, onSome: holdsOpaque }),
-    Opaque: () => true,
-    Rows: rows => [Node.rowsSource(rows.over), ...Node.rowsBody(rows)].some(holdsOpaque),
-  })
-
-/** Each foreign operation `node` calls, in the order a walk meets them. */
-export const foreignCallsIn = (node: Node.Node): ReadonlyArray<Node.ForeignOp> =>
-  Node.$match(node, {
-    Lit: () => [],
-    Path: () => [],
-    Call: ({ op, args }) => [...(Node.isForeign(op) ? [op] : []), ...args.flatMap(foreignCallsIn)],
-    If: ({ cond, then, otherwise }) => [cond, then, otherwise].flatMap(foreignCallsIn),
-    Match: ({ on, cases, otherwise }) =>
-      [on, ...cases.map(([, branch]) => branch), ...Option.toArray(otherwise)].flatMap(
-        foreignCallsIn,
-      ),
-    Opaque: () => [],
-    Rows: rows => [Node.rowsSource(rows.over), ...Node.rowsBody(rows)].flatMap(foreignCallsIn),
-  })
 
 /**
  * `node` kept whole in what is left, as the laws see a residual node (`residualize.nodeView`):
