@@ -142,7 +142,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Interval` | namespace re-export |
 | `ZERO` | const |
 | `Zone` | class |
-| `domainOf` | const |
+| `covers` | const |
 
 ## `@doeixd/metakit/address`
 

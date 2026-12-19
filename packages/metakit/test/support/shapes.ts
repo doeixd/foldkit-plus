@@ -94,7 +94,7 @@ export const sqlBoundary: BoundaryAnswers = {
  * writes the boundary place: one
  * order writes the place back to a declared form, and the other's whole
  * check refuses the undeclared one, a state outside the domain of an answer
- * (`domainOf`). The pair generators write no boundary place.
+ * (`covers`). The pair generators write no boundary place.
  */
 export const proverBoundary: BoundaryAnswers = {
   undeclaredShape: notYetDrawn('no generated step writes a place holding an undeclared form'),

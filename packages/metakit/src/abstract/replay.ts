@@ -197,7 +197,7 @@ export const domainCheck = (schema: Schema.Top): WholeCheck => {
  * does not declare. A checker's `True` holds of every such value, and the
  * counterexample its `False` carries is one.
  */
-export const domainOf = <S extends Schema.Top>(schema: S) => {
+export const covers = <S extends Schema.Top>(schema: S) => {
   const check = domainCheck(schema)
   return (value: unknown): value is S['Type'] => Result.isSuccess(check(value))
 }

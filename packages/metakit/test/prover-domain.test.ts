@@ -1,5 +1,5 @@
 /**
- * The domain of a prover's answer (`domainOf`): the values a Schema admits
+ * The domain of a prover's answer (`covers`): the values a Schema admits
  * that are plain data in their declared form. A boundary state outside it is
  * one evaluation refuses by name, so no `True` is claimed of a value
  * evaluation would answer of: each such state of the provers' boundary
@@ -10,7 +10,7 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Path } from '@doeixd/metakit'
-import { domainOf } from '@doeixd/metakit/abstract'
+import { covers } from '@doeixd/metakit/abstract'
 import { show } from './support/holdLaw.js'
 import { seeded } from './support/holdLawCases.js'
 import { boundaryFamilies } from './support/proverBoundaryCases.js'
@@ -42,7 +42,7 @@ describe('a key the Schema does not declare', () => {
     tags: Schema.Record(Schema.String, Schema.Int),
   })
   const plain = { a: { x: 1 }, rows: [{ x: 2 }], maybe: Option.some({ x: 3 }), tags: { t: 1 } }
-  const inDomain = domainOf(S)
+  const inDomain = covers(S)
 
   it('is outside the domain at any depth, where evaluation still reads it', () => {
     expect(inDomain(plain)).toBe(true)

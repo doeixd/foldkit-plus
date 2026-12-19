@@ -27,7 +27,7 @@ import { Solver, type Proof } from './solve.js'
  * 3: about twenty fixes to the solver's encodings and to the checker since 2
  * withdrew `True`s that proofs kept under 2 may hold. 5: a goal's read of the
  * state after a step keeps how each place is read, and the checker's replay
- * admits only values of the domain (`domainOf`) and counts every refusal of
+ * admits only values of the domain (`covers`) and counts every refusal of
  * one against a goal.
  */
 export const PROVER = {

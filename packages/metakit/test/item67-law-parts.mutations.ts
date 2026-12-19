@@ -11,7 +11,7 @@ export default [
     edits: [
       {
         file: './support/holdLaw.ts',
-        find: '  if (!domainOf(schema)(env)) return declined',
+        find: '  if (!covers(schema)(env)) return declined',
         replace: '  if (false) return declined',
       },
     ],

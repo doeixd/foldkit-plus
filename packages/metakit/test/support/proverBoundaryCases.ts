@@ -21,7 +21,7 @@ import { expect } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Rec, Sets, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
-import { domainOf } from '@doeixd/metakit/abstract'
+import { covers } from '@doeixd/metakit/abstract'
 import { show } from './holdLaw.js'
 import { refusedInvalid } from './refusedInvalid.js'
 import { seeded } from './holdLawCases.js'
@@ -59,7 +59,7 @@ export const proverBoundaryDrawn: BoundaryAnswers = {
     'a prover reports that a goal is refused, not which refusal comes first',
   ),
   optionExtraKey: doesNotApply(
-    'outside the domain of an answer (`domainOf`): an Option whose value is an accessor, which evaluation refuses by name, or an Effect Some with an extra own key, which the whole check refuses (`prover-domain.test.ts`)',
+    'outside the domain of an answer (`covers`): an Option whose value is an accessor, which evaluation refuses by name, or an Effect Some with an extra own key, which the whole check refuses (`prover-domain.test.ts`)',
   ),
   plainOption: table.plainOption,
   opaqueEquality: table.opaqueEquality,
@@ -84,7 +84,7 @@ export interface BoundaryCase<T extends { readonly k: number }> {
   readonly atom: Predicate<T>
   /** Every predicate the family draws from, each over the boundary place. */
   readonly atoms: ReadonlyArray<Predicate<T>>
-  /** The states inside the domain of a prover's answer (`domainOf`), each the Schema admits. */
+  /** The states inside the domain of a prover's answer (`covers`), each the Schema admits. */
   readonly states: ReadonlyArray<HeldState<T>>
   /** The states the Schema admits outside that domain, each of which evaluation refuses by name. */
   readonly outside: ReadonlyArray<HeldState<T>>
@@ -118,7 +118,7 @@ const caseOf = <T extends { readonly k: number }>(
   const is = Schema.is(schema)
   // A whole state is a partial environment that leaves nothing out.
   const isPartial = (state: unknown): state is Expr.PartialEnv<T> => is(state)
-  const inDomain = domainOf(schema)
+  const inDomain = covers(schema)
   const admitted = states.map(({ state, shapes }): HeldState<T> => {
     if (!is(state) || !isPartial(state)) {
       throw new Error(`${family}: the state ${show(state)} is not admitted`)

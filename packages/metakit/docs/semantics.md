@@ -56,7 +56,7 @@ Two forms are refused where the accessor is built, since a none and the value in
 
 ### What a reader's answer covers
 
-A reader's `True` covers every value the Schema admits (`Schema.is`) that is plain data in its declared form: no accessor, no cycle, no hole in a list, no Effect `Option` where the Schema declares none, and no key the Schema does not declare. Evaluation refuses each of the first four by name, and an undeclared key is not part of the declared form, so no reader's answer is claimed for them (`domainOf` in `@doeixd/metakit/abstract` says whether a value is one); a `False`'s witness is always such a value, and any refusal at one, other than for an operation the host holds no implementation of, counts against the goal (`test/prover-domain.test.ts`).
+A reader's `True` covers every value the Schema admits (`Schema.is`) that is plain data in its declared form: no accessor, no cycle, no hole in a list, no Effect `Option` where the Schema declares none, and no key the Schema does not declare. Evaluation refuses each of the first four by name, and an undeclared key is not part of the declared form, so no reader's answer is claimed for them (`covers` in `@doeixd/metakit/abstract` says whether a value is one); a `False`'s witness is always such a value, and any refusal at one, other than for an operation the host holds no implementation of, counts against the goal (`test/prover-domain.test.ts`).
 
 ### Reading what was written
 

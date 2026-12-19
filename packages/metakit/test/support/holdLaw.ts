@@ -13,7 +13,7 @@
 import { Match, Option, Result, Schema } from 'effect'
 import { expect } from 'vitest'
 import { Expr, Node, Path, Rec, Verdict } from '@doeixd/metakit'
-import { Abstract, domainOf } from '@doeixd/metakit/abstract'
+import { Abstract, covers } from '@doeixd/metakit/abstract'
 import { residualizeNode, sameAnswer } from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -130,7 +130,7 @@ const partsOf = (value: unknown, limit = 24): ReadonlyArray<unknown> => {
  * `Expr.residualize` over each known part of `env` that leaves out one thing
  * at some depth (`partsOf`), then the reference over `env`: the first outcome
  * that disagrees with `want`, or `want` where every part agrees. It declines
- * an `env` outside the domain of an answer (`domainOf`).
+ * an `env` outside the domain of an answer (`covers`).
  */
 const residualOverParts = <Env, A>(
   schema: Schema.Top,
@@ -138,7 +138,7 @@ const residualOverParts = <Env, A>(
   env: Env,
   want: Outcome,
 ): Outcome => {
-  if (!domainOf(schema)(env)) return declined('outside the domain of an answer')
+  if (!covers(schema)(env)) return declined('outside the domain of an answer')
   for (const part of partsOf(env)) {
     const got = caught(() =>
       referenceOutcome(Expr.fromNode<Env, A>(residualizeNode(expr.node, part)), env),

@@ -291,7 +291,7 @@ Entry source [src/abstract.ts](../src/abstract.ts).
 | `Interval` | Adapters and tooling | numeric bounds and their abstract arithmetic | 0 | No | No, abstract-domain rules |
 | `ZERO` | Adapters and tooling | names the distinguished zero variable of a Zone | 0 | No | No, zone representation convention |
 | `Zone` | Adapters and tooling | tracks difference constraints and detects empty zones | 0 | Yes, matrix, closure flag and emptiness flag per zone | No, mutable difference-bound domain implementation |
-| `domainOf` | Adapters and tooling | says whether a value is one a reader's answer covers: admitted by `Schema.is` and plain data in its declared form, with no key its Schema does not declare | 0 | No | Yes, from the whole check and Effect's parse with `onExcessProperty: 'error'` |
+| `covers` | Adapters and tooling | says whether a value is one a reader's answer covers: admitted by `Schema.is` and plain data in its declared form, with no key its Schema does not declare | 0 | No | Yes, from the whole check and Effect's parse with `onExcessProperty: 'error'` |
 
 The checker has two doors (row 64). `Abstract` is what a caller asks: the three checks, `fieldsOf`, which returns a read-only map of what each Schema says of the paths under its prefix, and the types they mention. `test/base-boundary.test.ts` holds `abstract/check.ts` to this list.
 
