@@ -95,6 +95,29 @@ const strictDiff = (
   return `${at}: ${String(left)} !== ${String(right)}`
 }
 
+type Observed = typeof Machine.ObservedWrite.Type
+
+/**
+ * A child's step over what the `Option` at `field` of `state` holds, as the outer state
+ * observes it: its writes moved under `field`, its state put back in the `Option`. A lift into
+ * that place is refused (the child's Schema declares no `Option` there, rule 30), so these are
+ * the writes a step inside an `Option` is replayed from.
+ */
+const steppedUnder = <S extends object, Inner>(
+  state: S,
+  field: keyof S & string,
+  stepped: Result.Result<
+    { readonly state: Inner; readonly writes: ReadonlyArray<Observed> },
+    unknown
+  >,
+): { readonly state: S; readonly writes: ReadonlyArray<Observed> } => {
+  const { state: inner, writes } = Result.getOrThrow(stepped)
+  return {
+    state: { ...state, [field]: Option.some(inner) },
+    writes: writes.map(write => ({ ...write, path: [field, ...write.path] })),
+  }
+}
+
 const Row = Schema.Struct({
   id: Text.wellFormed,
   qty: Schema.Int,
@@ -146,19 +169,6 @@ describe('machine core review H7 probes', () => {
         Transition.patch(state, ['t1', 's1'], () => ({ sku: input.sku, qty: 42 })),
       ],
     })
-    const PatchOptKeyed = Transition.lift(
-      Path.make<OptState, typeof Rows.Type>(['optKeyed']),
-      InnerKeyedPatch,
-    )
-    const PatchOptArr = Transition.lift(
-      Path.make<OptState, ReadonlyArray<typeof Row.Type>>(['optArr']),
-      InnerArrPatch,
-    )
-    const RenameOptGrid = Transition.lift(
-      Path.make<OptState, typeof Grid.Type>(['optGrid']),
-      InnerGridRename,
-    )
-
     const initial: OptState = {
       optKeyed: Option.some(Keyed.make(Rows, [{ id: 'a', qty: 1, note: Option.none() }])),
       optArr: Option.some([{ id: 'a', qty: 1, note: Option.none() }]),
@@ -206,9 +216,26 @@ describe('machine core review H7 probes', () => {
       },
     }
 
+    // A child lifted into a place that holds an Option its Schema does not declare is refused
+    // (rule 30, 1e0399f07): the writes replayed below are the child's own, moved under the place.
+    const lifted = Machine.stepObserved(
+      Transition.lift(Path.make<OptState, typeof Rows.Type>(['optKeyed']), InnerKeyedPatch),
+      initial,
+      { id: 'a', qty: 99, note: 'hi' },
+    )
+    expect(Result.isFailure(lifted) ? lifted.failure.message : 'stepped').toContain(
+      'an Effect Option where its Schema declares none',
+    )
+
     // 1a: Option(Keyed)
-    const r1a = Result.getOrThrow(
-      Machine.stepObserved(PatchOptKeyed, initial, { id: 'a', qty: 99, note: 'hi' }),
+    const r1a = steppedUnder(
+      initial,
+      'optKeyed',
+      Machine.stepObserved(InnerKeyedPatch, Option.getOrThrow(initial.optKeyed), {
+        id: 'a',
+        qty: 99,
+        note: 'hi',
+      }),
     )
     const w1a = decodeWrites(JSON.parse(JSON.stringify(r1a.writes)))
     expect(strictDiff(r1a.state, Machine.applyObserved(initial, r1a.writes))).toBeUndefined()
@@ -220,7 +247,11 @@ describe('machine core review H7 probes', () => {
     ])
 
     // 1b: Option(Array)
-    const r1b = Result.getOrThrow(Machine.stepObserved(PatchOptArr, initial, { id: 'a', qty: 99 }))
+    const r1b = steppedUnder(
+      initial,
+      'optArr',
+      Machine.stepObserved(InnerArrPatch, Option.getOrThrow(initial.optArr), { id: 'a', qty: 99 }),
+    )
     const w1b = decodeWrites(JSON.parse(JSON.stringify(r1b.writes)))
     expect(strictDiff(r1b.state, Machine.applyObserved(initial, r1b.writes))).toBeUndefined()
     expect(strictDiff(r1b.state, Machine.applyObserved(initial, w1b))).toBeUndefined()
@@ -228,7 +259,11 @@ describe('machine core review H7 probes', () => {
     expect(page1b.optArr.value).toEqual([{ id: 'a', qty: 99, note: { _tag: 'None' } }])
 
     // 1c: Option(StructuredKeyed) rename (keyed-remove + keyed-insert inside Option)
-    const r1c = Result.getOrThrow(Machine.stepObserved(RenameOptGrid, initial, { sku: 's9' }))
+    const r1c = steppedUnder(
+      initial,
+      'optGrid',
+      Machine.stepObserved(InnerGridRename, Option.getOrThrow(initial.optGrid), { sku: 's9' }),
+    )
     expect(r1c.writes.map(w => w.kind)).toEqual(['keyed-remove', 'keyed-insert'])
     const w1c = decodeWrites(JSON.parse(JSON.stringify(r1c.writes)))
     expect(strictDiff(r1c.state, Machine.applyObserved(initial, r1c.writes))).toBeUndefined()
@@ -1145,10 +1180,6 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
             return rest
           },
         }),
-        PatchOptKeyed: Transition.lift(
-          Path.make<RichStateType, typeof PageRows.Type>(['optKeyed']),
-          InnerOptPatch,
-        ),
         PatchGridQty: Transition.make({
           state: RichState,
           input: Schema.Struct({
@@ -1255,7 +1286,10 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
 
       for (let step = 0; step < 60; step++) {
         const roll = random()
-        const obs = (() => {
+        const obs = ((): Result.Result<
+          { readonly state: RichStateType; readonly writes: ReadonlyArray<Observed> },
+          unknown
+        > => {
           if (roll < 0.14) {
             return Machine.stepObserved(richMachine.transitions.SetOptKey, state, {
               value: Math.floor(random() * 50),
@@ -1265,10 +1299,20 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
             return Machine.stepObserved(richMachine.transitions.DeleteOptKey, state, {})
           }
           if (roll < 0.44) {
-            return Machine.stepObserved(richMachine.transitions.PatchOptKeyed, state, {
+            // A patch inside the Option(Keyed), stepped by the child (see `steppedUnder`).
+            const input = {
               id: pick(random, ids),
               qty: Math.floor(random() * 20),
               note: random() < 0.5 ? null : `n${step}`,
+            }
+            return Option.match(state.optKeyed, {
+              onNone: () => Result.fail('no list'),
+              onSome: list => {
+                const inner = Machine.stepObserved(InnerOptPatch, list, input)
+                return Result.isFailure(inner)
+                  ? Result.fail(inner.failure)
+                  : Result.succeed(steppedUnder(state, 'optKeyed', inner))
+              },
             })
           }
           if (roll < 0.56) {
