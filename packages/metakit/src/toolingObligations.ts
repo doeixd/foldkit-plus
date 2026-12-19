@@ -192,7 +192,7 @@ const compare = (reading: Reading, a: ClaimStatus, b: ClaimStatus): number => {
  * The record a claim is reported with, given the one held so far and another
  * answer for the same claim: a negative answer over any other, then the
  * strongest evidence, then an `Unknown`, so a refutation is never superseded
- * by a pass, whichever arrives first (#854). Of two that stand equal, `next`,
+ * by a pass, whichever arrives first. Of two that stand equal, `next`,
  * so a run's answer replaces a static `Unknown`.
  */
 const combineEvidence = (held: ObligationClaim, next: ObligationClaim): ObligationClaim =>

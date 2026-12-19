@@ -155,7 +155,8 @@ const ceilings: Record<string, number> = {
   // the tables it made (`keyedTable`, `keyedIndex`, `loweredTable`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 22,882, plus 1%.
   // 2026-12-14: correlated body reads and nested related folds (W12 item 62 part e, `d18708f4d`); measured 23,348, plus 2%.
-  './aggregates': 23_900,
+  // 2026-12-18: as `./eq` (`6e6ae4a2e`); CI measured 23,931, plus 0.5%.
+  './aggregates': 24_050,
   // 45,136 bytes measured on 2026-11-30 (was 44,702: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
   // 46,794 later that day: the SQL fixes of #709 it lowers through, the kernel's folds of #706 and
   // 2b4ba4332's refusal of a sum over a value its column refuses.
@@ -663,28 +664,34 @@ const ceilings: Record<string, number> = {
   // 14,164 on 2026-12-06, plus 3%: `7fea1e6fd`/`c2d62c205` (`nodeText` held-value boundary and refusal-before-null in `ops/eq`).
   // 14,959 on 2026-12-07, plus 3%: expr3 H1/H6/H14 (`a72d5d4d5`, `35c0d0e61`: `nodeText` Option order & eq.in screening).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 15,546, plus 1%.
-  './eq': 15750,
+  // 2026-12-18: a record Schema rides on the expression in `ops/core` (`6e6ae4a2e`), not on a hidden symbol of a shared node; CI measured 15,755, plus 0.5%.
+  './eq': 15_840,
   // null and opt (one entry, `opt`, since 2026-12-05, its operators in `ops/optOps`): 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
   // rewrite from the laws table onto its descriptor (rule 27): the entry now carries what the
   // judge used to look up, and the judge no longer carries it for every operator.
   // 7,129 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 7,410 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
-  './opt': 7600,
+  // 2026-12-18: as `./eq` (`6e6ae4a2e`); CI measured 7,706, plus 0.5%.
+  './opt': 7_750,
   // 13,384 on 2026-12-05, plus 3%: `Ord` reads a Schema's numeric bounds through `readNumericCheck`,
   // so the entry carries `schemaNumericChecks` and `intCheck` and `keyedPin` (W12 items 28 and 42).
   // 13,890 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 14,327, plus 1%.
-  './ord': 14500,
+  // 2026-12-18: as `./eq` (`6e6ae4a2e`); CI measured 14,534, plus 0.5%.
+  './ord': 14_610,
   // 8,353 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 8,900 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
-  './num': 9200,
+  // 2026-12-18: as `./eq` (`6e6ae4a2e`); CI measured 9,279, plus 0.5%.
+  './num': 9_330,
   // 7,577 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 8,121 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
-  './time': 8400,
+  // 2026-12-18: as `./eq` (`6e6ae4a2e`); CI measured 8,502, plus 0.5%.
+  './time': 8_550,
   // 8,080 on 2026-12-06, plus 3%: `7fea1e6fd` (`nodeText` held-value boundary and refusal-before-null).
   // 8,793 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: `nodeText` Option order & recursive equality).
   // 9,121 on 2026-12-11, plus 3%: the fold record `Node.key` reads (expression soundness round 4 H1, #756).
-  './str': 9400,
+  // 2026-12-18: as `./eq` (`6e6ae4a2e`); CI measured 9,461, plus 0.5%.
+  './str': 9_510,
   // 39,940 on 2026-12-05, plus 3%: `Arr.keyed` holds a list as a table (`keyedList` with Effect's
   // `HashMap`, and `keyedPin` with `ops/kind`, which reads the key a fold's test pins; W12 item 42).
   // 41,460 on 2026-12-06: residualize/judge reader-review soundness fixes in `ops/kind` and `ops/partialRows`.
@@ -714,7 +721,8 @@ const ceilings: Record<string, number> = {
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 36,555, plus 1%.
-  './rec': 36950,
+  // 2026-12-18: as `./eq` (`6e6ae4a2e`, which also reshaped `ops/recSchema`); CI measured 37,068, plus 0.5%.
+  './rec': 37_260,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   // Effect 4.2: 16,597 in one run and over 16,600 in the next.
   // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries
