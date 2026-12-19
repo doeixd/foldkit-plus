@@ -76,13 +76,15 @@ export type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never
  * `unknown` where none needs anything. It distributes over the inputs, never over an environment:
  * a conditional over an environment that is a type parameter `E` is deferred, and an
  * `Expr<E & UnionToIntersection<E>, A>` is no `Expr<E, A>`, so a builder generic in its
- * environment could not return what it built.
+ * environment could not return what it built. No inputs (`V` is `never`) need nothing: checkers
+ * disagree on what inferring from the empty union gives, so that case is answered first. An
+ * input typed `Expr<never, A>` is an input, not an empty union: it may need anything (`never`).
  */
-export type EnvOfEach<V> = (V extends unknown ? (env: EnvOfInput<V>) => void : never) extends (
-  env: infer I,
-) => void
-  ? I
-  : never
+export type EnvOfEach<V> = [V] extends [never]
+  ? unknown
+  : (V extends unknown ? (env: EnvOfInput<V>) => void : never) extends (env: infer I) => void
+    ? I
+    : never
 
 /** Wrap a raw `Node` as a typed `Expr<Env, A>`. */
 export const wrap = <Env, A>(node: Node.Node): Expr<Env, A> =>

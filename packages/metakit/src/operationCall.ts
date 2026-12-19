@@ -4,16 +4,11 @@
  * apart. `Operation.define` is `operationDefine.ts`; `syntaxDual.ts` shares these types.
  */
 import type { Schema } from 'effect'
-import type { ExprInput, NullIn, NullOf } from './ops/core.js'
+import type { EnvOfEach, ExprInput, NullIn, NullOf } from './ops/core.js'
 import type { Expr, Read } from './path.js'
 
-/** Intersects the environments of each argument left to right; literals add none. */
-export type EnvOfAll<Args extends ReadonlyArray<unknown>, Acc = unknown> = Args extends readonly [
-  infer Head,
-  ...infer Tail,
-]
-  ? EnvOfAll<Tail, Head extends Expr<infer E, unknown> ? (unknown extends Acc ? E : Acc & E) : Acc>
-  : Acc
+/** The intersection of the arguments' environments; literals add none. */
+export type EnvOfAll<Args extends ReadonlyArray<unknown>> = EnvOfEach<Args[number]>
 
 /** `null` when any argument in `Args` may be `null`, else `never`. */
 export type NullOfAll<Args extends ReadonlyArray<unknown>> = Args extends readonly [
