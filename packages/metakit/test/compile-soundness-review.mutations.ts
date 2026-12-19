@@ -6,7 +6,7 @@ const loweredWrittenCheck = '../src/loweredWrittenCheck.ts'
 const loweredBase = '../src/loweredBase.ts'
 const compileMigration = '../src/compileMigration.ts'
 const heldAsts = '../src/passes/heldAsts.ts'
-const compileCheck = '../src/compileCheck.ts'
+const loweredWritten = '../src/loweredWritten.ts'
 
 export default [
   {
@@ -174,12 +174,9 @@ export default [
     name: 'M1b: admits accepts extra keys on None',
     edits: [
       {
-        file: compileCheck,
-        find: `          and([
-            J.binary('===', J.member(value, '_tag'), J.value('None')),
-            J.binary('===', keyCount, J.value(1)),
-          ]),`,
-        replace: `          J.binary('===', J.member(value, '_tag'), J.value('None')),`,
+        file: loweredWritten,
+        find: `  return option?.read === 'none' ||`,
+        replace: `  return (typeof value === 'object' && value !== null && (value as { _tag?: unknown })._tag === 'None') || option?.read === 'none' ||`,
       },
     ],
     tests,

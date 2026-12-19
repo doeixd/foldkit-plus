@@ -3,7 +3,7 @@
  * reading `PortableCheck` without importing Effect.
  */
 import type { Segment } from './loweredBase.js'
-import { plainOption } from './loweredOption.js'
+import { effectOption, type OptionRead, plainOption } from './loweredOption.js'
 import { holds, isDataField, listPlaces, obeys } from './loweredRules.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {
@@ -31,10 +31,19 @@ import {
   setProto,
   some,
 } from './platform.js'
-import { isObject, isPlainArray, isPlainRecord, isScalar, made, oursAt } from './stateCopy.js'
+import { isObject, isPlainArray, isPlainRecord, isScalar, made, ours, oursAt } from './stateCopy.js'
 import type { PortableCheck } from './valueCheck.js'
 
 type Found = ReadonlyArray<Segment> | undefined
+
+/**
+ * An Option as a step's checks read it in the copy the step made: the plain
+ * form, or an Effect Option a copy rebuilt (one MetaKit made, of the
+ * prototypes a host that imports Effect handed it, so never a page's own).
+ */
+export const copiedOption = (value: unknown): OptionRead | undefined =>
+  plainOption(value) ??
+  (isObject(value) && ours.has(value) && !isPlainRecord(value) ? effectOption(value) : undefined)
 
 export const field = (name: string): Segment => ({ _tag: 'Field', name })
 export const index = (at: number): Segment => ({ _tag: 'Index', index: at })
@@ -110,7 +119,7 @@ const issueAt = (check: PortableCheck, value: unknown): Found => {
     case 'Union':
       return some(check.members, member => issueAt(member, value) === undefined) ? undefined : []
     case 'Option': {
-      const option = plainOption(value)
+      const option = copiedOption(value)
       switch (option?.read) {
         case undefined:
         case 'accessor':
@@ -176,7 +185,7 @@ export const formAt = (check: PortableCheck, value: unknown): Found => {
       return member === undefined ? [] : formAt(member, value)
     }
     case 'Option': {
-      const option = plainOption(value)
+      const option = copiedOption(value)
       return option?.read === 'some' ? formAt(check.value, option.held) : undefined
     }
     case 'Set': {

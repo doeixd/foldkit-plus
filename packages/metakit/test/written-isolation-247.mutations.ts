@@ -23,8 +23,8 @@ export default [
   one(
     'H-2: a plain Option a check declares is never opened',
     'loweredPlaces.ts',
-    '    const option = held === undefined ? undefined : plainOption(current)',
-    '    const option = undefined as ReturnType<typeof plainOption>',
+    '    const option = held === undefined ? undefined : copiedOption(current)',
+    '    const option = undefined as ReturnType<typeof copiedOption>',
   ),
   one(
     "H-2: an earlier owner's declaration at the place is not read",

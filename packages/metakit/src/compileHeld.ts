@@ -10,7 +10,10 @@ import type { KeyedTable } from './keyedTable.js'
 /**
  * The plain tagged shape `Schema.toCodecJson(Schema.Option(A))` encodes an
  * `Option<A>` to on the wire and on a page without Effect. An Effect
- * `Option<A>` is assignable to it as well.
+ * `Option<A>` is assignable to it as well: a function `Compile` made reads
+ * one in this process, and a step keeps it as an Effect `Option`, as
+ * `Transition.step` does. The module `Compile.source` prints runs without
+ * Effect, reads the plain form only and refuses an Effect `Option`.
  */
 export type PlainOption<A> =
   | { readonly _tag: 'None' }

@@ -23,7 +23,7 @@ import {
   type Scope,
   type Unit,
 } from './compileScope.js'
-import { withProgram, type CompileOptions } from './compileStep.js'
+import { hostLowered, withProgram, type CompileOptions } from './compileStep.js'
 import * as Lowered from './lowered.js'
 import * as LoweredStructured from './loweredStructured.js'
 import type { Migration } from './migrationTypes.js'
@@ -340,7 +340,7 @@ export const migration = <From, To, Supplied>(
 ): CompiledMigration<From, To, Supplied> => {
   const program = lowerMigrationModule(definition, options?.front ?? Front.standard)
   // cast: executing `program` produces the migration's typed function over `Held` values
-  const fn = J.executeModule(program, Lowered, LoweredStructured) as CompiledMigration<
+  const fn = J.executeModule(program, hostLowered, LoweredStructured) as CompiledMigration<
     From,
     To,
     Supplied

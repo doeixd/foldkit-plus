@@ -4,14 +4,16 @@
  * the printed module evaluate the exact same lowered `J.Module` AST against
  * `@doeixd/metakit/lowered` (and `@doeixd/metakit/lowered/structured` where
  * needed), taking and returning a state whose keyed lists are keyed tables
- * (`Held`) and whose `Option`s are plain tagged objects.
+ * (`Held`) and whose `Option`s are plain tagged objects (or, in this
+ * process, Effect `Option`s, which a step keeps as Effect `Option`s).
  */
-import { Result } from 'effect'
+import { Option, Result } from 'effect'
 import type { Held } from './compileHeld.js'
 import { executeModule, type Module } from './compileJs.js'
 import { jsPipelines, printModulePass } from './compileJsPipeline.js'
 import * as Lowered from './lowered.js'
 import * as LoweredStructured from './loweredStructured.js'
+import { hostStages } from './loweredWritten.js'
 import type {
   ClientTransitions,
   EmitOf,
@@ -97,6 +99,21 @@ export interface CompileOptions {
   readonly front?: Front.Front
 }
 
+/**
+ * The lowered runtime a function `Compile` made runs against in this
+ * process: a page's, but for its stages' copies, which are handed Effect's
+ * `Option` prototypes (read off public values) and so rebuild an Effect
+ * `Option` as `Transition.step` does. A printed module imports the page's,
+ * which refuses one.
+ */
+export const hostLowered: Readonly<Record<string, unknown>> = {
+  ...Lowered,
+  ...hostStages({
+    someProto: Object.getPrototypeOf(Option.some(0)),
+    noneProto: Object.getPrototypeOf(Option.none()),
+  }),
+}
+
 const pipelinesOf = (options: CompileOptions | undefined) =>
   jsPipelines(options?.front ?? Front.standard)
 
@@ -136,7 +153,7 @@ export const transition = <State, Input, Emit, Supplied>(
 ): Step<State, Input, Emit, Supplied> => {
   const program = Result.getOrThrow(Pipeline.runSync(pipelinesOf(options).transition, definition))
   // cast: executing `program` produces the transition's typed step over `Held` values
-  const step = executeModule(program, Lowered, LoweredStructured) as Step<
+  const step = executeModule(program, hostLowered, LoweredStructured) as Step<
     State,
     Input,
     Emit,
@@ -164,7 +181,10 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
     ),
   )
   // cast: executing `program` produces the machine's typed step over `Held` values
-  const step = executeModule(program, Lowered, LoweredStructured) as MachineStep<State, Transitions>
+  const step = executeModule(program, hostLowered, LoweredStructured) as MachineStep<
+    State,
+    Transitions
+  >
   return withProgram(step, program)
 }
 
@@ -186,7 +206,7 @@ export const machineClient = <State, Transitions extends Readonly<Record<string,
     ),
   )
   // cast: executing `program` produces the machine's client-only typed step over `Held` values
-  const step = executeModule(program, Lowered, LoweredStructured) as MachineStep<
+  const step = executeModule(program, hostLowered, LoweredStructured) as MachineStep<
     State,
     ClientTransitions<Transitions>
   >
@@ -200,6 +220,6 @@ export const expr = <Env, A>(
 ): Evaluation<Env, A> => {
   const program = Result.getOrThrow(Pipeline.runSync(pipelinesOf(options).expr, expression.node))
   // cast: executing `program` evaluates the expression over `Held<Env>`
-  const evaluate = executeModule(program, Lowered, LoweredStructured) as Evaluation<Env, A>
+  const evaluate = executeModule(program, hostLowered, LoweredStructured) as Evaluation<Env, A>
   return withProgram(evaluate, program)
 }

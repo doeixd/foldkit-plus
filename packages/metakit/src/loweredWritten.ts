@@ -17,7 +17,7 @@
  * `Compile` declines a Schema whose check has no plain form, so every check
  * here is one the oracle makes. It imports nothing of Effect.
  */
-import { copyChecked } from './loweredCopy.js'
+import { copyChecked, type CopyGuide, copyGuide, type EffectOptions } from './loweredCopy.js'
 import {
   earlierAt,
   ownedAt,
@@ -28,7 +28,7 @@ import {
 } from './loweredPlaces.js'
 import type { Origin, Segment, Why } from './loweredBase.js'
 import { isTable } from './loweredTable.js'
-import { dataAt, field, formAt, index, passes } from './loweredWrittenCheck.js'
+import { copiedOption, dataAt, field, formAt, index, passes } from './loweredWrittenCheck.js'
 import { copying, type Copying, isObject, ours, standsAsGiven, isStop, Stop } from './stateCopy.js'
 import {
   asText,
@@ -70,6 +70,7 @@ export const written = (
   targets: ReadonlyArray<ReadonlyArray<string>>,
   given: unknown = before,
   copies: Copying = copying(),
+  guide: CopyGuide = copyGuide(undefined),
 ): Written => {
   // A step whose writes changed nothing makes no state: it hands back the one it was given,
   // checked again where a part a copy made may have changed in place since.
@@ -82,7 +83,7 @@ export const written = (
     const held = ownedAt(owners, each, next)
     if (held === undefined) continue
     const earlier = earlierAt(owners, each, before)
-    const copy = copyChecked(check, held.value, earlier, copies)
+    const copy = copyChecked(check, held.value, earlier, copies, guide)
     const failed = isStop<Segment>(copy)
       ? copy
       : passes(check, earlier, copy)
@@ -116,7 +117,17 @@ export const written = (
 export const decoded = (check: PortableCheck, value: unknown): boolean =>
   formAt(check, value) === undefined
 
-/** What a lowered step's `Input` or `Supplied` stage reads: the copy its check then checks and every later stage reads; or why it is refused. */
+/**
+ * The `Input` and `Supplied` stages' check of an `Option` in the copy they
+ * read (`copiedOption`: the plain form, or an Effect `Option` the copy
+ * rebuilt), `admitsHeld` checking what a `Some` holds.
+ */
+export const admitsOption = (value: unknown, admitsHeld: (held: unknown) => boolean): boolean => {
+  const option = copiedOption(value)
+  return option?.read === 'none' || (option?.read === 'some' && admitsHeld(option.held))
+}
+
+/** What a lowered step's `Input` or `Supplied` stage reads:the copy its check then checks and every later stage reads; or why it is refused. */
 export type Taken =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly why: Why }
@@ -130,8 +141,13 @@ export type Taken =
  * copy rebuilds refuses the step as `Unreadable` at `stage`, a part that is
  * not data as `stage`'s own refusal.
  */
-export const taken = (check: PortableCheck, value: unknown, stage: 'Input' | 'Supplied'): Taken => {
-  const copy = copyChecked(check, value, undefined, copying())
+export const taken = (
+  check: PortableCheck,
+  value: unknown,
+  stage: 'Input' | 'Supplied',
+  guide: CopyGuide = copyGuide(undefined),
+): Taken => {
+  const copy = copyChecked(check, value, undefined, copying(), guide)
   if (!isStop<Segment>(copy)) return { ok: true, value: copy }
   return {
     ok: false,
@@ -184,7 +200,11 @@ const spineOf = (at: ReadonlyArray<string>, value: unknown, from = 0): unknown =
  * at the stored place, owed by its place's selection. Where no Schema binds
  * the root, the way to each place is copied too (`spineOf`).
  */
-export const copied = (owners: Owners, given: unknown): Copied => {
+export const copied = (
+  owners: Owners,
+  given: unknown,
+  guide: CopyGuide = copyGuide(undefined),
+): Copied => {
   const copies = copying()
   // Where no Schema binds the root, the way to each kept place is copied first (`spineOf`).
   const unbound = owners[0] !== undefined && owners[0][1].length > 0
@@ -209,7 +229,7 @@ export const copied = (owners: Owners, given: unknown): Copied => {
       }
       const held = ownedAt(owners, each, next)
       if (held === undefined) continue
-      copy = copyChecked(owners[each]![0], held.value, undefined, copies)
+      copy = copyChecked(owners[each]![0], held.value, undefined, copies, guide)
       if (!isStop<Segment>(copy) && copy !== held.value)
         next = owned.length === 0 ? copy : putOwned(owned, next, copy)
     } catch {
@@ -236,4 +256,26 @@ export const copied = (owners: Owners, given: unknown): Copied => {
     }
   }
   return { ok: true, state: next, copies }
+}
+
+/**
+ * The `State`, `Input` and written stages as a host that imports Effect runs
+ * a step: each copy rebuilds an Effect `Option` of the prototypes `effect`
+ * gives, where a page's refuses one.
+ */
+export const hostStages = (effect: EffectOptions) => {
+  const guide = copyGuide(effect)
+  return {
+    copied: (owners: Owners, given: unknown): Copied => copied(owners, given, guide),
+    taken: (check: PortableCheck, value: unknown, stage: 'Input' | 'Supplied'): Taken =>
+      taken(check, value, stage, guide),
+    written: (
+      owners: Owners,
+      before: unknown,
+      state: unknown,
+      targets: ReadonlyArray<ReadonlyArray<string>>,
+      given: unknown = before,
+      copies: Copying = copying(),
+    ): Written => written(owners, before, state, targets, given, copies, guide),
+  }
 }

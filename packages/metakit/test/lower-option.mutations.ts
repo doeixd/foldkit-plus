@@ -3,7 +3,7 @@
  * `pnpm mutate packages/metakit/test/lower-option.mutations.ts`.
  */
 const tests = ['packages/metakit/test/lower-option.test.ts']
-const check = '../src/compileCheck.ts'
+const written = '../src/loweredWritten.ts'
 const held = '../src/compileHeld.ts'
 const base = '../src/loweredBase.ts'
 const heldFact = '../src/passes/held.ts'
@@ -17,9 +17,10 @@ export default [
     name: 'Option input check accepts { _tag: "Some" } missing its value key',
     edits: [
       {
-        file: check,
-        find: "            hasOwn('value'),\n",
-        replace: '',
+        file: written,
+        find: '  const option = copiedOption(value)\n  return option',
+        replace:
+          "  const option = copiedOption(value) ?? (typeof value === 'object' && value !== null && Object.keys(value).length === 1 && (value as { _tag?: unknown })._tag === 'Some' ? { read: 'some' as const, held: undefined } : undefined)\n  return option",
       },
     ],
     tests,
@@ -28,11 +29,14 @@ export default [
     name: 'Option input check accepts arrays with a _tag property',
     edits: [
       {
-        file: check,
-        find: "        J.not(isArray(value)),\n        hasOwn('_tag'),\n        either([",
-        replace: "        hasOwn('_tag'),\n        either([",
+        file: written,
+        find: '  const option = copiedOption(value)\n  return option',
+        replace:
+          '  const option = copiedOption(Array.isArray(value) ? { ...value } : value)\n  return option',
       },
     ],
+    survives:
+      "the Input stage's copy refuses an array's own key that is not a position before any check reads it, so no array with a _tag reaches the Option check",
     tests,
   },
   {

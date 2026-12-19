@@ -7,7 +7,7 @@
  */
 import type { Segment } from './loweredBase.js'
 import { flat } from './loweredCopy.js'
-import { plainOption } from './loweredOption.js'
+import { copiedOption } from './loweredWrittenCheck.js'
 import { listPlaces } from './loweredRules.js'
 import { isTable } from './loweredTable.js'
 import { tableRead, tableRow } from './loweredWrittenTable.js'
@@ -103,7 +103,7 @@ export const ownedAt = (
     if (each === at.length ? isObject(current) && !trusted(current) : !trusted(current))
       return undefined
     const held = each === 0 ? undefined : optionHeld(checks)
-    const option = held === undefined ? undefined : plainOption(current)
+    const option = held === undefined ? undefined : copiedOption(current)
     if (option !== undefined) {
       if (option.read !== 'some') return undefined
       current = option.held

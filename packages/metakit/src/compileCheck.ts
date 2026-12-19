@@ -1,8 +1,8 @@
 /**
  * A transition's input check as predicates: the `PortableCheck` it recorded
  * of its input Schema (`checkOf`), written as a test of `typeof`, a range, a
- * length, a pattern, an `Option`'s plain tagged shape (`{ _tag: 'None' }` or
- * `{ _tag: 'Some', value }`) and the fields of a record. A check with no such
+ * length, a pattern, an `Option` (`admitsOption`: its plain tagged shape, or
+ * an Effect `Option` a host's copy rebuilt) and the fields of a record. A check with no such
  * form (a keyed list, a declared set, a tuple with a rest, a test only `Schema.is` makes) is
  * refused, so the page answers no press it cannot check.
  */
@@ -114,26 +114,10 @@ export const admits = (scope: Scope, check: PortableCheck, value: J.Js): J.Js =>
     },
     Union: ({ members }) => either(members.map(member => admits(scope, member, value))),
     Option: ({ value: inner }) => {
-      const hasOwn = (prop: string): J.Js =>
-        J.invoke(J.member(J.name('Object'), 'hasOwn'), [value, J.value(prop)])
-      const keyCount = J.member(J.invoke(J.member(J.name('Object'), 'keys'), [value]), 'length')
-      return and([
-        J.binary('===', J.typeOf(value), J.value('object')),
-        J.binary('!==', value, J.value(null)),
-        J.not(isArray(value)),
-        hasOwn('_tag'),
-        either([
-          and([
-            J.binary('===', J.member(value, '_tag'), J.value('None')),
-            J.binary('===', keyCount, J.value(1)),
-          ]),
-          and([
-            J.binary('===', J.member(value, '_tag'), J.value('Some')),
-            hasOwn('value'),
-            J.binary('===', keyCount, J.value(2)),
-            admits(scope, inner, J.member(value, 'value')),
-          ]),
-        ]),
+      const held = fresh(scope.unit, 'o')
+      return J.invoke(use(scope.unit, 'admitsOption'), [
+        value,
+        J.arrow([held], [J.returns(admits(scope, inner, J.name(held)))]),
       ])
     },
     // The plain code has no `instanceof`, the only exact test of a `Set`.

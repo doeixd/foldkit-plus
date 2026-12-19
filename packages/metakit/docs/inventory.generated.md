@@ -1471,6 +1471,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Segment` | type |
 | `Why` | type |
 | `add` | const |
+| `admitsOption` | const |
 | `all` | const |
 | `among` | const |
 | `and` | const |

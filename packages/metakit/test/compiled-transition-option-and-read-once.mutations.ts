@@ -5,8 +5,55 @@
  */
 const tests = ['packages/metakit/test/compiled-transition-option-and-read-once.test.ts']
 const ops = '../src/loweredOps.ts'
+const step = '../src/compileStep.ts'
+const copy = '../src/loweredCopy.ts'
+const check = '../src/loweredWrittenCheck.ts'
 
 export default [
+  {
+    name: 'Compile.transition runs against the page runtime, whose copy refuses an Effect Option',
+    edits: [
+      {
+        file: step,
+        find: 'const step = executeModule(program, hostLowered, LoweredStructured) as Step<',
+        replace: 'const step = executeModule(program, Lowered, LoweredStructured) as Step<',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "the host's copy knows no Effect Option by its prototypes",
+    edits: [
+      {
+        file: copy,
+        find: 'proto !== null && (proto === effect.someProto || proto === effect.noneProto)',
+        replace: 'false',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "the host's copy takes a Some with another own key beside its value",
+    edits: [
+      {
+        file: copy,
+        find: "keys.length === 1 && keys[0] === 'value'",
+        replace: "keys[0] === 'value'",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the whole check reads only the plain form, refusing the Effect Option the copy rebuilt',
+    edits: [
+      {
+        file: check,
+        find: '(isObject(value) && ours.has(value) && !isPlainRecord(value) ? effectOption(value) : undefined)',
+        replace: 'undefined',
+      },
+    ],
+    tests,
+  },
   {
     name: 'the arithmetic non-finite screen reads an Effect Some, not what it holds',
     edits: [

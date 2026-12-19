@@ -20,11 +20,14 @@ import {
   add,
   append,
   asText,
+  create,
   descriptorOf,
   filter,
   find,
   hasOwn,
   map,
+  ownKeys,
+  put,
   scratch,
 } from './platform.js'
 import {
@@ -33,8 +36,10 @@ import {
   type Copying,
   type Guide,
   isObject,
+  keep,
   made,
   NOT_MINE,
+  ours,
   remember,
   settled,
   isStop,
@@ -117,7 +122,69 @@ const key = (at: unknown): Segment => ({ _tag: 'Key', key: at })
 // reads the chain: Effect's type id sits on its prototype, as `Redacted.isRedacted` reads it
 const isRedacted = (value: object): boolean => carries(value, '~effect/Redacted')
 
-const loweredGuide: Guide<Checks, Segment> = {
+/**
+ * Effect's `Option`, as a host that imports Effect hands it to the copy:
+ * the prototypes of its `Some` and its `None`, read off `Option.some(0)`
+ * and `Option.none()`. A copy given them knows an Effect `Option` by those
+ * prototypes, never by what the value says of itself, and rebuilds one as
+ * the step's own copy does; a page that runs a printed module has none, so
+ * it refuses one and holds the plain form only.
+ */
+export interface EffectOptions {
+  readonly someProto: object
+  readonly noneProto: object
+}
+
+/** How a copy reads a state: as a page does, or as a host that hands it Effect's `Option`. */
+export type CopyGuide = Guide<Checks, Segment>
+
+/** An Effect `Option` of exactly the prototypes `effect` gives, rebuilt: a `None`, or a `Some` of a copy of what it holds. */
+const optionCopy = (
+  effect: EffectOptions,
+  checks: Checks,
+  value: object,
+  proto: object,
+  copy: Copy<Checks>,
+  state: Copying,
+): unknown => {
+  const keys = ownKeys(value)
+  if (proto === effect.noneProto) {
+    if (keys.length !== 0) return new Stop<Segment>([], undefined)
+    return ours.has(value) ? value : keep(create(proto), true, state)
+  }
+  const held = keys.length === 1 && keys[0] === 'value' ? descriptorOf(value, 'value') : undefined
+  if (held === undefined) return new Stop<Segment>([], undefined)
+  if (!hasOwn(held, 'value'))
+    return new Stop<Segment>([], 'an Option whose tag or value is an accessor')
+  // An `Option` is named through the value it holds.
+  const part = copy(pageGuide.fields(checks, value)('value').guide, held.value, undefined)
+  if (isStop(part)) return part
+  if (ours.has(value) && part === held.value) return value
+  // Defined, not assigned: no setter a caller adds to `Object.prototype` runs.
+  const out: object = create(proto)
+  put(out, 'value', part)
+  return keep(out, settled(part), state)
+}
+
+/** The copy's guide where a host hands it Effect's `Option` (`effect`); a page's where it hands none. */
+export const copyGuide = (effect: EffectOptions | undefined): CopyGuide =>
+  effect === undefined
+    ? pageGuide
+    : {
+        fields: pageGuide.fields,
+        inherited: pageGuide.inherited,
+        index: pageGuide.index,
+        element: pageGuide.element,
+        entry: pageGuide.entry,
+        indexSegment: pageGuide.indexSegment,
+        keySegment: pageGuide.keySegment,
+        kind: (checks, value, proto, earlier, copy, state) =>
+          proto !== null && (proto === effect.someProto || proto === effect.noneProto)
+            ? optionCopy(effect, checks, value, proto, copy, state)
+            : pageGuide.kind(checks, value, proto, earlier, copy, state),
+      }
+
+const pageGuide: Guide<Checks, Segment> = {
   fields: checks => name => {
     const parts = scratch<PortableCheck>()
     let declared = false
@@ -163,13 +230,13 @@ const loweredGuide: Guide<Checks, Segment> = {
     if (isTable(value)) return tableCopy(checks, value, earlier, copy, state)
     if (isRedacted(value))
       return new Stop<Segment>([], 'a Redacted, whose value a page cannot read')
-    // An Effect `Option` (a page holds a plain one) is refused, as no copy here rebuilds one; but
+    // An Effect `Option` no host's prototypes name (a page holds a plain one) is refused; but
     // first where what it holds is, at that place, as the Effect side names an `Option` through it.
     const option = effectOption(value)
     if (option?.read === 'accessor')
       return new Stop<Segment>([], 'an Option whose tag or value is an accessor')
     if (option?.read === 'some') {
-      const part = copy(loweredGuide.fields(checks, value)('value').guide, option.held, undefined)
+      const part = copy(pageGuide.fields(checks, value)('value').guide, option.held, undefined)
       if (isStop(part)) return part
     }
     return NOT_MINE
@@ -286,4 +353,5 @@ export const copyChecked = (
   value: unknown,
   earlier: unknown,
   state: Copying,
-): unknown => copyOf(loweredGuide, flat([check]), value, earlier, state)
+  guide: CopyGuide = pageGuide,
+): unknown => copyOf(guide, flat([check]), value, earlier, state)
