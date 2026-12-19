@@ -246,12 +246,11 @@ import * as Conformance from '@doeixd/metakit/conformance'
 const report = await Effect.runPromise(
   Conformance.checkMachineMutants(Game, { histories: [firstWin, ...suite.histories], maxMutants: 30 }),
 )
-console.log(report.summary.killed, report.summary.survived)
-// 16 14
+console.log(report.summary.killed, report.summary.survived, report.summary.seed)
 console.log(report.format())
 ```
 
-`maxMutants: 30` keeps the first 30 of 529, so 16 of 30 is a sample, not the machine's score. `report.format()` lists each mutant with the history that killed it, or `SURVIVED` and what was changed. Each line names the arm, the part of it that was changed and the change. A survivor means no history of yours would notice that wrong rule. Write a history that sends an input where the original and the mutant differ, and assert the difference (a `refused`, or an `admitted` predicate on `$.next`; a bare `admitted()` notices only a refusal). Some mutants change nothing a caller can see; those stay survivors. Each mutant is checked against every history, and the 2×2 machine has 529 of them, so the full run takes about 25 seconds: cap them with `maxMutants`, choose arms with `arms`, and give the test a long timeout.
+`maxMutants: 30` keeps 30 of the machine's 523 mutants, drawn at random but spread over its arms and the kinds of change, so the killed count is a sample, not the machine's score. `report.summary.seed` is the seed of the draw (set it with `seed`, default 1): the same seed draws the same 30, and the `Summary:` line of `report.format()` says it was capped and how many of how many were kept. A `choose` arm's cases are changed one at a time, and each mutant is named for its case (`Play:case[0:Won]:`), so a survivor tells you which case no history exercised. `report.format()` lists each mutant with the history that killed it, or `SURVIVED` and what was changed. Each line names the arm, the part of it that was changed and the change. A survivor means no history of yours would notice that wrong rule. Write a history that sends an input where the original and the mutant differ, and assert the difference (a `refused`, or an `admitted` predicate on `$.next`; a bare `admitted()` notices only a refusal). Some mutants change nothing a caller can see; those stay survivors. Each mutant is checked against every history, and the 2×2 machine has 523 of them, so the full run takes about 25 seconds: cap them with `maxMutants`, choose arms with `arms`, and give the test a long timeout.
 
 ## Prove a rule instead of testing it
 

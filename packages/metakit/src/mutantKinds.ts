@@ -67,6 +67,8 @@ export type MutantLocation = Data.TaggedEnum<{
     readonly nodePath: ReadonlyArray<number>
   }
   Ensures: { readonly nodePath: ReadonlyArray<number> }
+  /** The condition of one alternative of a `choose` arm: its position and the phase it enters. */
+  Case: { readonly index: number; readonly to: string; readonly nodePath: ReadonlyArray<number> }
   MachineArm: { readonly arm: string; readonly inner: MutantLocation }
 }>
 
@@ -103,8 +105,13 @@ export const GeneratedMutant = /* @__PURE__ */ Data.taggedEnum<GeneratedMutantDe
 
 /** Options bounding and filtering mutant generation. */
 export interface MutantGenerateOptions {
-  /** Maximum number of mutants to emit. Default 256 (expr/transition) or 512 (machine). */
+  /**
+   * Maximum number of mutants to keep. Default 256 (expr/transition) or 512 (machine). Past it,
+   * a seeded sample over the arms and kinds is kept, not the first in generation order.
+   */
   readonly maxMutants?: number
+  /** Seed of the sample a cap draws. Default 1. */
+  readonly seed?: number
   /** Maximum AST depth to traverse. Default 64. */
   readonly maxDepth?: number
   /** Restrict generation to these mutant kinds. Default: all kinds. */
@@ -116,8 +123,12 @@ export interface MutantGenerateOptions {
 /** Result of generating mutants for a definition. */
 export interface MutantSet<Def> {
   readonly mutants: ReadonlyArray<GeneratedMutant<Def>>
+  /** True iff a cap kept fewer than were found. */
   readonly truncated: boolean
+  /** How many found were left out: `mutants.length + skippedByCap` were found. */
   readonly skippedByCap: number
+  /** The seed a capped sample was drawn with (the same seed gives the same sample). */
+  readonly seed: number
 }
 
 /** Result of verifying the suite against the original definition before running mutants. */
@@ -215,6 +226,8 @@ export interface MutantSummary {
   readonly survived: number
   readonly truncated: boolean
   readonly skippedByCap: number
+  /** The seed the cap's sample was drawn with. */
+  readonly seed: number
   /** Score over non-equivalent, non-invalid mutants: `killed / (killed + survived)` (1 when denominator is 0). */
   readonly score: number
 }
@@ -283,6 +296,7 @@ const formatLocation = (location: MutantLocation): string =>
     EmitWhen: ({ tag, index }) => `emit[${index}:${tag}].when`,
     EmitField: ({ tag, index, field }) => `emit[${index}:${tag}].${field}`,
     Ensures: () => 'ensures',
+    Case: ({ index, to }) => `case[${index}:${to}]`,
     MachineArm: ({ arm, inner }) => `${arm}:${formatLocation(inner)}`,
   })
 

@@ -26,6 +26,7 @@ import {
   ltOp as strLtOp,
   lteOp as strLteOp,
 } from './ops/str.js'
+import { DEFAULT_SAMPLE_SEED, GENERATION_CEILING, sampleCapped } from './mutantSample.js'
 import {
   GeneratedMutant,
   MutantLocation,
@@ -304,6 +305,8 @@ export const mutantsOfNode = (
   options?: NodeMutateOptions,
 ): MutantSet<Node.Node> => {
   const maxMutants = Math.max(0, options?.maxMutants ?? DEFAULT_EXPR_MAX_MUTANTS)
+  const generationLimit = Math.max(maxMutants, GENERATION_CEILING)
+  const seed = options?.seed ?? DEFAULT_SAMPLE_SEED
   const maxDepth = Math.max(0, options?.maxDepth ?? DEFAULT_MAX_DEPTH)
   const kindSet = options?.kinds === undefined ? undefined : new Set<MutantKind>(options.kinds)
   const allowed = (kind: MutantKind): boolean => kindSet === undefined || kindSet.has(kind)
@@ -324,7 +327,7 @@ export const mutantsOfNode = (
     const k = Node.key(definition)
     if (seenKeys.has(k)) return
     seenKeys.add(k)
-    if (mutants.length >= maxMutants) {
+    if (mutants.length >= generationLimit) {
       skippedByCap++
       return
     }
@@ -451,7 +454,9 @@ export const mutantsOfNode = (
   }
 
   visit(root, [], 0, booleanRoot, undefined, next => next)
-  return { mutants, truncated: skippedByCap > 0, skippedByCap }
+  const kept = sampleCapped(mutants, maxMutants, seed, m => m.kind)
+  skippedByCap += mutants.length - kept.length
+  return { mutants: kept, truncated: skippedByCap > 0, skippedByCap, seed }
 }
 
 /** Generate structural mutants of a typed `Expr.Expr<Env, A>`. */
@@ -476,5 +481,6 @@ export const mutantsOfExpr = <Env, A>(
     ),
     truncated: result.truncated,
     skippedByCap: result.skippedByCap,
+    seed: result.seed,
   }
 }

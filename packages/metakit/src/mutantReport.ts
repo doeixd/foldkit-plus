@@ -245,7 +245,7 @@ export const checkExprMutants = <S extends Schema.Top, A>(
       })
     }
 
-    return buildMutantReport(baseline, entries, generated.truncated, generated.skippedByCap)
+    return buildMutantReport(baseline, entries, generated)
   })
 
 /** Generate and classify all mutants of a `Transition`. */
@@ -331,7 +331,7 @@ export const checkTransitionMutants = <State, Input, Emit, Supplied>(
       })
     }
 
-    return buildMutantReport(baseline, entries, generated.truncated, generated.skippedByCap)
+    return buildMutantReport(baseline, entries, generated)
   })
 
 /** Generate and classify all mutants of a `Machine` against a suite of `History` values. */
@@ -459,5 +459,5 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
       })
     }
 
-    return buildMutantReport(baseline, entries, generated.truncated, generated.skippedByCap)
+    return buildMutantReport(baseline, entries, generated)
   })

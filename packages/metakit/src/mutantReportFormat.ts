@@ -18,6 +18,7 @@ import {
   type MutantKind,
   type MutantKindCounts,
   type MutantReport,
+  type MutantSet,
   type MutantSummary,
 } from './mutantKinds.js'
 
@@ -50,8 +51,7 @@ const formatStatusLine = <M extends History.AnyMachine>(status: MutantStatus<M>)
 export const buildMutantReport = <Def, M extends History.AnyMachine = History.AnyMachine>(
   baseline: MutantBaseline,
   entries: ReadonlyArray<MutantEntry<Def, M>>,
-  truncated: boolean,
-  skippedByCap: number,
+  generated: Pick<MutantSet<unknown>, 'truncated' | 'skippedByCap' | 'seed'>,
 ): MutantReport<Def, M> => {
   const byKind = emptyByKind()
   let killed = 0
@@ -86,15 +86,16 @@ export const buildMutantReport = <Def, M extends History.AnyMachine = History.An
     equivalent,
     invalid,
     survived,
-    truncated,
-    skippedByCap,
+    truncated: generated.truncated,
+    skippedByCap: generated.skippedByCap,
+    seed: generated.seed,
     score: denom === 0 ? 1 : killed / denom,
   }
   const format = (): string => {
     const lines: Array<string> = [
       `Baseline: ${baseline.ok ? 'OK' : `FAILED (indices: ${baseline.failedIndices.join(', ')})`}`,
       ...baseline.warnings.map(w => `  warning: ${w}`),
-      `Summary: total=${summary.total} killed=${summary.killed} equivalent=${summary.equivalent} invalid=${summary.invalid} survived=${summary.survived} score=${(summary.score * 100).toFixed(1)}%${summary.truncated ? ` (truncated, skipped=${summary.skippedByCap})` : ''}`,
+      `Summary: total=${summary.total} killed=${summary.killed} equivalent=${summary.equivalent} invalid=${summary.invalid} survived=${summary.survived} score=${(summary.score * 100).toFixed(1)}%${summary.truncated ? ` (capped: kept ${summary.total} of ${summary.total + summary.skippedByCap} mutants, a sample drawn with seed ${summary.seed})` : ''}`,
     ]
     for (const entry of entries) {
       lines.push(`  [${entry.id}] ${formatStatusLine(entry.status)} — ${entry.description}`)

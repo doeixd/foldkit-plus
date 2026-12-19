@@ -37,8 +37,8 @@ export default [
     edits: [
       {
         file: '../src/mutantExpr.ts',
-        find: 'if (mutants.length >= maxMutants) {',
-        replace: 'if (false && mutants.length >= maxMutants) {',
+        find: 'const kept = sampleCapped(mutants, maxMutants, seed, m => m.kind)',
+        replace: 'const kept = mutants',
       },
     ],
     tests: ['packages/metakit/test/mutants.test.ts'],

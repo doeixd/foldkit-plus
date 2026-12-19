@@ -39,7 +39,7 @@ type PhaseNameFor<State, Transitions> = [PhaseNameOf<Transitions>] extends [neve
   : PhaseNameOf<Transitions>
 
 type AnyPhase = Phase<unknown, string, unknown>
-type AnyEdges = PhaseEdges<unknown, unknown, string>
+export type AnyEdges = PhaseEdges<unknown, unknown, string>
 type AnyMachine = Machine<unknown, Readonly<Record<string, unknown>>>
 
 interface Arm {
@@ -68,7 +68,7 @@ interface Child {
   readonly tags: ReadonlyMap<string, string>
 }
 
-const phaseEdgesOf = (arm: unknown): Option.Option<AnyEdges> =>
+export const phaseEdgesOf = (arm: unknown): Option.Option<AnyEdges> =>
   typeof arm === 'object' && arm !== null && 'phaseEdges' in arm
     ? Option.some(arm.phaseEdges as AnyEdges)
     : Option.none()

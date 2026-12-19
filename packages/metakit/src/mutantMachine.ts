@@ -11,6 +11,7 @@ import { oneWriter, placementsOf } from './machineMake.js'
 import { memberName } from './member.js'
 import { isTransition } from './transitionRecorded.js'
 import { mutantsOfTransition } from './mutantTransition.js'
+import { DEFAULT_SAMPLE_SEED, GENERATION_CEILING, sampleCapped } from './mutantSample.js'
 import {
   GeneratedMutant,
   MutantLocation,
@@ -54,6 +55,7 @@ export const mutantsOfMachine = <M extends History.AnyMachine>(
   },
 ): MutantSet<M> => {
   const maxMutants = Math.max(0, options?.maxMutants ?? DEFAULT_MACHINE_MAX_MUTANTS)
+  const seed = options?.seed ?? DEFAULT_SAMPLE_SEED
   const selectedTags: ReadonlyArray<string> =
     options?.arms === undefined
       ? Object.keys(machine.transitions)
@@ -77,10 +79,10 @@ export const mutantsOfMachine = <M extends History.AnyMachine>(
   for (const tag of selectedTags) {
     const originalArm = machine.transitions[tag]
     if (!isTransition(originalArm)) continue
-    const remaining = Math.max(0, maxMutants - mutants.length)
+    // Every arm's mutants are found before the cap picks among them, so no arm is crowded out.
     const armSet = mutantsOfTransition(originalArm, {
       ...options,
-      maxMutants: remaining,
+      maxMutants: GENERATION_CEILING,
     })
     skippedByCap += armSet.skippedByCap
     for (const entry of armSet.mutants) {
@@ -138,5 +140,9 @@ export const mutantsOfMachine = <M extends History.AnyMachine>(
     }
   }
 
-  return { mutants, truncated: skippedByCap > 0, skippedByCap }
+  const kept = sampleCapped(mutants, maxMutants, seed, m =>
+    JSON.stringify([MutantLocation.$is('MachineArm')(m.location) ? m.location.arm : '', m.kind]),
+  )
+  skippedByCap += mutants.length - kept.length
+  return { mutants: kept, truncated: skippedByCap > 0, skippedByCap, seed }
 }

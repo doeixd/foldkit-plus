@@ -19,7 +19,9 @@ import type {
   TransitionPostEnv,
   TransitionWrite,
 } from './transitionShape.js'
+import { casesOf, maskCases, replaceTerm } from './mutantCases.js'
 import { DEFAULT_EXPR_MAX_MUTANTS, DEFAULT_MAX_DEPTH, mutantsOfNode } from './mutantExpr.js'
+import { DEFAULT_SAMPLE_SEED, GENERATION_CEILING, sampleCapped } from './mutantSample.js'
 import {
   GeneratedMutant,
   MutantLocation,
@@ -114,6 +116,8 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
   options?: MutantGenerateOptions,
 ): MutantSet<Transition<State, Input, Emit, Supplied, InputServices>> => {
   const maxMutants = Math.max(0, options?.maxMutants ?? DEFAULT_EXPR_MAX_MUTANTS)
+  const generationLimit = Math.max(maxMutants, GENERATION_CEILING)
+  const seed = options?.seed ?? DEFAULT_SAMPLE_SEED
   const maxDepth = Math.max(0, options?.maxDepth ?? DEFAULT_MAX_DEPTH)
   const includeEnsures = options?.includeEnsures ?? true
   const kindSet = options?.kinds === undefined ? undefined : new Set<MutantKind>(options.kinds)
@@ -135,6 +139,7 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
       EmitWhen: ({ index }) => String(index),
       EmitField: ({ index, field }) => `${index}:${field}`,
       Ensures: () => '',
+      Case: ({ index }) => String(index),
       MachineArm: ({ arm }) => arm,
     })}`
     const idx = idCounters.get(key) ?? 0
@@ -160,7 +165,7 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
     const key = transitionKey(parts.when, parts.writes, parts.emits, wrappedEnsures)
     if (seenKeys.has(key)) return
     seenKeys.add(key)
-    if (mutants.length >= maxMutants) {
+    if (mutants.length >= generationLimit) {
       skippedByCap++
       return
     }
@@ -212,10 +217,12 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
     }
   }
 
-  const remainingBudget = (): number => Math.max(0, maxMutants - mutants.length) + 1
+  const remainingBudget = (): number => Math.max(0, generationLimit - mutants.length) + 1
 
-  // 1. Guard (`when`)
-  const whenMutants = mutantsOfNode(transition.when.node, {
+  // 1. Guard (`when`); a `choose` arm's cases are mutated on their own, below
+  const cases = casesOf(transition)
+  const { masked, restore } = maskCases(transition.when.node, cases)
+  const whenMutants = mutantsOfNode(masked, {
     maxMutants: remainingBudget(),
     maxDepth,
     ...(options?.kinds === undefined ? {} : { kinds: options.kinds }),
@@ -224,21 +231,58 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
   })
   for (const m of whenMutants.mutants) {
     if (GeneratedMutant.$is('Mutant')(m)) {
+      const restored = restore(m.definition)
       pushMutant(
         m.kind,
         m.location,
         m.description,
         {
-          when: m.definition,
+          when: restored,
           writes: transition.writes,
           emits: transition.emits,
           ensures: Option.map(transition.ensures, e => e.node),
         },
-        validateNode(m.definition, STEP_ROOTS, true),
+        validateNode(restored, STEP_ROOTS, true),
       )
     }
   }
   skippedByCap += whenMutants.skippedByCap
+
+  // 1b. Each case of a `choose` arm: its condition changed in the guard and in the writes that read it
+  for (const found of cases) {
+    const caseMutants = mutantsOfNode(found.condition, {
+      maxMutants: remainingBudget(),
+      maxDepth,
+      ...(options?.kinds === undefined ? {} : { kinds: options.kinds }),
+      booleanRoot: true,
+      wrapLocation: nodePath => MutantLocation.Case({ index: found.index, to: found.to, nodePath }),
+    })
+    const term = found.site(found.condition)
+    for (const m of caseMutants.mutants) {
+      if (GeneratedMutant.$is('Mutant')(m)) {
+        const next = found.site(m.definition)
+        const nextWhen = replaceTerm(transition.when.node, term, next)
+        pushMutant(
+          m.kind,
+          m.location,
+          m.description,
+          {
+            when: nextWhen,
+            writes: transition.writes.map(write => ({
+              ...write,
+              value: wrap<TransitionEnv<State, Input, Supplied>, unknown>(
+                replaceTerm(write.value.node, term, next),
+              ),
+            })),
+            emits: transition.emits,
+            ensures: Option.map(transition.ensures, e => e.node),
+          },
+          validateNode(nextWhen, STEP_ROOTS, true),
+        )
+      }
+    }
+    skippedByCap += caseMutants.skippedByCap
+  }
 
   // 2. Writes (`writes[i]`)
   for (let i = 0; i < transition.writes.length; i++) {
@@ -410,5 +454,7 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
     skippedByCap += ensuresMutants.skippedByCap
   }
 
-  return { mutants, truncated: skippedByCap > 0, skippedByCap }
+  const kept = sampleCapped(mutants, maxMutants, seed, m => `${m.location._tag}:${m.kind}`)
+  skippedByCap += mutants.length - kept.length
+  return { mutants: kept, truncated: skippedByCap > 0, skippedByCap, seed }
 }
