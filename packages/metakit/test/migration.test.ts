@@ -348,8 +348,16 @@ describe('Migration.compose, chain, and reversible', () => {
       })
     }
 
+    // The types refuse both calls; a value that bypasses them still throws by name.
+    // @ts-expect-error a chain has at least one hop
     expect(() => Migration.chain()).toThrow(/at least one/)
-    expect(() => Migration.chain(m1, m1 as never)).toThrow(/does not match/)
+    expect(() =>
+      Migration.chain(
+        m1,
+        // @ts-expect-error m1 starts where m1 began, not where it ends
+        m1,
+      ),
+    ).toThrow(/step 0 toSchema does not match step 1 fromSchema/)
   })
 
   it('supports reversible migrations and rollback', () => {

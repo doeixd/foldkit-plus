@@ -373,26 +373,51 @@ export const compose = <V1, V2, V3, S1, S2>(
   })
 }
 
-/** Chain an ordered sequence of migration hops without AST substitution. */
-export function chain<V1, V2, S1>(m1: Migration<V1, V2, S1>): MigrationChain<V1, V2, S1>
-export function chain<V1, V2, V3, S1, S2>(
-  m1: Migration<V1, V2, S1>,
-  m2: Migration<V2, V3, S2>,
-): MigrationChain<V1, V3, MergeSupplied<S1, S2>>
-export function chain<V1, V2, V3, V4, S1, S2, S3>(
-  m1: Migration<V1, V2, S1>,
-  m2: Migration<V2, V3, S2>,
-  m3: Migration<V3, V4, S3>,
-): MigrationChain<V1, V4, MergeSupplied<MergeSupplied<S1, S2>, S3>>
-export function chain<V1, V2, V3, V4, V5, S1, S2, S3, S4>(
-  m1: Migration<V1, V2, S1>,
-  m2: Migration<V2, V3, S2>,
-  m3: Migration<V3, V4, S3>,
-  m4: Migration<V4, V5, S4>,
-): MigrationChain<V1, V5, MergeSupplied<MergeSupplied<MergeSupplied<S1, S2>, S3>, S4>>
-export function chain(
-  ...steps: ReadonlyArray<Migration<any, any, any>>
-): MigrationChain<unknown, unknown, unknown>
+/**
+ * The hops `chain` accepts: each one re-stated with its `From` taken from the
+ * previous hop's `To`, so a hop that does not meet its predecessor is an error
+ * on that hop's argument. An interim form: once `Migration` has a top type,
+ * the hops are constrained by it instead of being read through `infer`.
+ */
+type ChainHops<Hops extends ReadonlyArray<unknown>> = {
+  readonly [K in keyof Hops]: Hops[K] extends Migration<infer From, infer To, infer Sup>
+    ? Migration<K extends '0' ? From : ChainPrevTo<Hops, K>, To, Sup>
+    : never
+}
+
+/** The `To` of the hop before position `K` (the tuple shifted right by one). */
+type ChainPrevTo<Hops extends ReadonlyArray<unknown>, K> = K extends keyof [unknown, ...Hops]
+  ? ChainTo<[unknown, ...Hops][K]>
+  : never
+
+type ChainFrom<Hop> = Hop extends Migration<infer From, infer _To, infer _Sup> ? From : never
+type ChainTo<Hop> = Hop extends Migration<infer _From, infer To, infer _Sup> ? To : never
+
+type ChainLastTo<Hops extends ReadonlyArray<unknown>> = Hops extends readonly [
+  ...infer _Init,
+  infer Last,
+]
+  ? ChainTo<Last>
+  : never
+
+type ChainSupplied<Hops extends ReadonlyArray<unknown>, Acc = NoSupplied> = Hops extends readonly [
+  infer Head,
+  ...infer Tail,
+]
+  ? ChainSupplied<
+      Tail,
+      MergeSupplied<Acc, Head extends Migration<infer _From, infer _To, infer Sup> ? Sup : never>
+    >
+  : Acc
+
+/**
+ * Chain an ordered sequence of migration hops without AST substitution. Each
+ * hop's `From` must be the previous hop's `To`; a hop that does not meet is a
+ * type error on that hop, and a value that bypasses the types throws.
+ */
+export function chain<const Hops extends readonly [unknown, ...Array<unknown>]>(
+  ...steps: { readonly [K in keyof Hops]: Hops[K] & NoInfer<ChainHops<Hops>[K]> }
+): MigrationChain<ChainFrom<Hops[0]>, ChainLastTo<Hops>, ChainSupplied<Hops>>
 export function chain(
   ...steps: ReadonlyArray<Migration<unknown, unknown, unknown>>
 ): MigrationChain<unknown, unknown, unknown> {
