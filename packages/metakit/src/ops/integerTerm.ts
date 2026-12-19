@@ -35,8 +35,18 @@ const termsAndLiterals = (operands: ReadonlyArray<Node.Node>): boolean => {
   return term
 }
 
+const integerTerms = new WeakMap<Node.Node, boolean>() // state: each node's answer, a pure function of a node that never changes; asked at every level of a chain, it walks each node once
+
 /** Whether `node` reads the row and yields a safe integer, null, or a refusal under its path Schemas. */
-export const isIntegerTerm = (node: Node.Node): boolean =>
+export const isIntegerTerm = (node: Node.Node): boolean => {
+  const known = integerTerms.get(node)
+  if (known !== undefined) return known
+  const answer = integerTermOf(node)
+  integerTerms.set(node, answer)
+  return answer
+}
+
+const integerTermOf = (node: Node.Node): boolean =>
   Node.$match(node, {
     Lit: () => false,
     Path: ({ ast }) => Option.isSome(ast) && isIntAst(ast.value),

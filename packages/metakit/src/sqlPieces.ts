@@ -160,11 +160,20 @@ export const q = (strings: TemplateStringsArray, ...holes: ReadonlyArray<Sql | s
     // A loop, not `push(...hole)`: a spread of a long list (65,535 candidates) overflows the stack.
     else if (hole !== undefined) for (const piece of hole) out.push(piece)
   })
+  // Known from the holes, so a chain of calls never scans what it wraps again.
+  columnRead.set(
+    out,
+    holes.some(hole => typeof hole !== 'string' && hasColumn(hole)),
+  )
   return out
 }
 
-const hasColumn = (sql: Sql): boolean =>
-  sql.some(piece =>
+const columnRead = new WeakMap<Sql, boolean>() // state: whether lowered SQL reads a column, known once per array, which is never changed once built
+
+const hasColumn = (sql: Sql): boolean => {
+  const known = columnRead.get(sql)
+  if (known !== undefined) return known
+  const answer = sql.some(piece =>
     Piece.$match(piece, {
       Text: () => false,
       Value: () => false,
@@ -174,6 +183,9 @@ const hasColumn = (sql: Sql): boolean =>
       Foreign: ({ args }) => args.some(hasColumn),
     }),
   )
+  columnRead.set(sql, answer)
+  return answer
+}
 
 const castValues = (sql: Sql): Sql =>
   sql.map(piece =>

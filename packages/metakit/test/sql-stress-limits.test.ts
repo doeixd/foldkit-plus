@@ -168,8 +168,9 @@ describe.each(dialects)('%s', dialect => {
   it('lowers a deep sum in time quadratic in its depth (known: SS-L3)', () => {
     fastest(deepSum(100))
     const [small, large] = [fastest(deepSum(250)), fastest(deepSum(1000))]
-    // SS-L3: four times the depth takes about sixteen times the time (1,500 deep: 1.3 s on SQLite,
-    // 2.7 s on Postgres). Once the lowering is linear this falls under eight, and fails.
+    // SS-L3: four times the depth takes about twelve times the time. The per-level re-walks are
+    // gone (#865); what is left is each level copying the flat pieces of the term it wraps (`q`),
+    // 130 ms at 1,000 deep on SQLite. Once the lowering is linear this falls under eight, and fails.
     expect(large, `${small.toFixed(1)}ms at 250, ${large.toFixed(1)}ms at 1000`).toBeGreaterThan(
       8 * small,
     )
