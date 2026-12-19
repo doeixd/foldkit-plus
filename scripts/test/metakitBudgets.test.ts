@@ -1654,7 +1654,7 @@ console.log(step(Increment, { count: 0 }, {}))`,
   counterLowered: {
     source: `import Increment from './IncrementLowered.mjs'
 console.log(Increment({ count: 0 }, {}))`,
-    modules: [...loweredChecking, 'loweredBase', 'loweredOps', 'loweredStep'],
+    modules: [...loweredChecking, 'loweredBase', 'loweredScreen', 'loweredOps', 'loweredStep'],
     // 2,156 / 2,249 on 2026-12-05 (Brotli 1,016 / 1,035), plus 2%: against 102,975 as it is.
     // 2,198 / 2,291 on 2026-12-07 (Brotli 1,025 / 1,055), plus 2%: expr3/footprint4 `loweredBase`/`loweredOps` (`3762c1cf2`, `76a8ee9bb`).
     // 7,145 / 7,319 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves
@@ -1680,7 +1680,14 @@ console.log(Increment({ count: 0 }, {}))`,
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
 console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: 'x', qty: 1 }))`,
-    modules: [...loweredChecking, 'loweredBase', 'loweredOps', 'loweredRows', 'loweredStep'],
+    modules: [
+      ...loweredChecking,
+      'loweredBase',
+      'loweredScreen',
+      'loweredOps',
+      'loweredRows',
+      'loweredStep',
+    ],
     // 4,271 / 4,406 on 2026-12-05 (Brotli 1,713 / 1,771), plus 2%: against 113,254 as it is.
     // 4,318 / 4,478 on 2026-12-07 (Brotli 1,727 / 1,788), plus 2%: expr3 H12 `loweredRows` (`76a8ee9bb`).
     // 9,915 / 10,164 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves.
@@ -1711,6 +1718,7 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
       'keyedTable',
       'keyedTree',
       'loweredBase',
+      'loweredScreen',
       'loweredOps',
       'loweredRows',
       'loweredStep',
@@ -1738,7 +1746,7 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
   stepLowered: {
     source: `import Add from './AddLowered.mjs'
 console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
-    modules: [...loweredChecking, 'loweredBase', 'loweredOps', 'loweredStep'],
+    modules: [...loweredChecking, 'loweredBase', 'loweredScreen', 'loweredOps', 'loweredStep'],
     // 3,815 / 3,934 on 2026-12-05 (Brotli 1,571 / 1,628), plus 2%: against `load`'s 32,990.
     // 3,862 / 4,002 on 2026-12-07 (Brotli 1,592 / 1,643), plus 2%: expr3 `loweredBase`/`loweredOps` (`76a8ee9bb`).
     // 8,947 / 9,171 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves.

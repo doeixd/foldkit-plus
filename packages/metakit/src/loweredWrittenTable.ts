@@ -12,7 +12,8 @@
  * are read from its rows, as the oracle reads them, never from the keys it
  * stores. It imports nothing of Effect.
  */
-import { isRefusal, rowKey } from './loweredBase.js'
+import { isRefusal } from './loweredBase.js'
+import { rowKey } from './loweredScreen.js'
 import { isTable, madeByKeyBy, readerOf, readMadeNode, type TableReader } from './loweredTable.js'
 import {
   append,

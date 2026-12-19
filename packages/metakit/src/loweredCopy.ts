@@ -10,7 +10,7 @@
  * imports nothing of Effect.
  */
 import type { Segment } from './loweredBase.js'
-import { rowKey } from './loweredBase.js'
+import { rowKey } from './loweredScreen.js'
 import { carries, effectOption } from './loweredOption.js'
 import { holds, listPlaces } from './loweredRules.js'
 import { buildTable, isTable, readerOf, type TableReader } from './loweredTable.js'

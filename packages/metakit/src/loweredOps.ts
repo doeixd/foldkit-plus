@@ -2,19 +2,8 @@
  * Each core operator a lowering writes as a call, as a plain function giving
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
-import {
-  equalityRefusal,
-  heldOf,
-  ill,
-  MAX,
-  nulRefusal,
-  Refusal,
-  same,
-  screenEquality,
-  unordered,
-  unportable,
-  wellFormed,
-} from './loweredBase.js'
+import { ill, MAX, Refusal, same, unordered, unportable, wellFormed } from './loweredBase.js'
+import { equalityRefusal, heldOf, nulRefusal, screenEquality } from './loweredScreen.js'
 import { effectOption } from './loweredOption.js'
 
 const kleene = (id: string, decided: boolean, args: ReadonlyArray<unknown>): boolean | null => {

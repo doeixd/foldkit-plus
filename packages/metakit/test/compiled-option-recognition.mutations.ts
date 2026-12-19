@@ -67,7 +67,7 @@ export default [
     name: 'loweredBase equalityRefusal: an Effect Some with an accessor screened as a None',
     edits: [
       {
-        file: '../src/loweredBase.ts',
+        file: '../src/loweredScreen.ts',
         find: "        return equalityRefusal(at, option.held, seen)\n      case 'accessor':\n        return accessorRefusal(at)",
         replace:
           "        return equalityRefusal(at, option.held, seen)\n      case 'accessor':\n        return undefined",

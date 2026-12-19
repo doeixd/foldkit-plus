@@ -14,15 +14,8 @@ import {
   rowAt,
   type Parts,
 } from './keyedTable.js'
-import {
-  equalityRefusal,
-  heldOf,
-  ill,
-  isPlain,
-  isRefusal,
-  Refusal,
-  wellFormed,
-} from './loweredBase.js'
+import { ill, isPlain, isRefusal, Refusal, wellFormed } from './loweredBase.js'
+import { equalityRefusal, heldOf } from './loweredScreen.js'
 import {
   effectOption,
   jsonOption,

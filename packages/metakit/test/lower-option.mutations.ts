@@ -39,7 +39,7 @@ export default [
     name: 'unwrapOption returns the Option wrapper instead of its value on Some',
     edits: [
       {
-        file: base,
+        file: '../src/loweredScreen.ts',
         find: "  return option === undefined ? value : heldOf('path', option)",
         replace: '  return value',
       },

@@ -2,7 +2,7 @@ import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Path } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
-import { equalityRefusal, nulRefusal } from '../src/loweredBase.js'
+import { equalityRefusal, nulRefusal } from '../src/loweredScreen.js'
 import { holdsNul as nodeHoldsNul } from '../src/nodeText.js'
 
 describe('the lowered equality screen descends into an Effect Option (#819)', () => {

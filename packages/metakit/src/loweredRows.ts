@@ -16,16 +16,8 @@ import {
   replacedAt,
   rowAt,
 } from './keyedTable.js'
-import {
-  ABSENT,
-  heldOf,
-  ill,
-  isRefusal,
-  keyFrom,
-  Refusal,
-  refusalOf,
-  rowKey,
-} from './loweredBase.js'
+import { ABSENT, ill, isRefusal, Refusal, refusalOf } from './loweredBase.js'
+import { heldOf, keyFrom, rowKey } from './loweredScreen.js'
 import { plainOption } from './loweredOption.js'
 import { append, elementOf } from './loweredOps.js'
 import { setTableBuilder } from './loweredTable.js'

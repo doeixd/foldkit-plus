@@ -5,7 +5,7 @@
  * condition's branch. It imports only `platform.ts`, whose functions it calls
  * as they were when MetaKit loaded.
  */
-import { effectOption, optionOf, type OptionRead, type PlainOption } from './loweredOption.js'
+import { optionOf, type PlainOption } from './loweredOption.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {
   append,
@@ -168,7 +168,7 @@ const isLow = (unit: string | undefined): boolean =>
   unit !== undefined && unit >= '\uDC00' && unit <= '\uDFFF'
 
 /** Whether `text` holds a NUL character. */
-const hasNul = (text: string): boolean => {
+export const hasNul = (text: string): boolean => {
   for (let at = 0; at < text.length; at++) if (text[at] === '\u0000') return true
   return false
 }
@@ -207,9 +207,9 @@ const EFFECT_EQUAL = '~effect/Equal'
 const isSet = (value: unknown): value is object =>
   typeof value === 'object' && value !== null && protoOf(value) === setProto
 
-const isSetObject = (value: object): boolean => protoOf(value) === setProto
+export const isSetObject = (value: object): boolean => protoOf(value) === setProto
 
-const tableRows = (value: unknown): ReadonlyArray<unknown> | undefined => {
+export const tableRows = (value: unknown): ReadonlyArray<unknown> | undefined => {
   if (!isTable(value)) return undefined
   const reader = readerOf(value)
   if (reader !== undefined) return reader.rows(value)
@@ -344,141 +344,6 @@ const canonicalSet = (set: object, seen: Marks = marks()): ReadonlyArray<unknown
   return out
 }
 
-/** The refusal of an Option whose tag or held value is an accessor, which no reader runs. */
-const accessorRefusal = (at: string): Refusal =>
-  new Refusal(
-    'unsupported',
-    at,
-    'an Option whose tag or value is an accessor, which no reader runs',
-  )
-
-/** What `option` holds as a read gives it: null for a `None`; refused where reading it would run an accessor. */
-export const heldOf = (at: string, option: OptionRead): unknown => {
-  switch (option.read) {
-    case 'none':
-      return null
-    case 'some':
-      return option.held
-    case 'accessor':
-      throw accessorRefusal(at)
-  }
-}
-
-/** The refusal a text operator gives `value`: text holding a NUL, at any depth of arrays, sets, keyed tables, plain records and Effect Options. */
-export const nulRefusal = (
-  at: string,
-  value: unknown,
-  seen: Marks = marks(),
-): Refusal | undefined => {
-  if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
-  if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
-  seen.add(value)
-  const option = effectOption(value)
-  if (option !== undefined) {
-    switch (option.read) {
-      case 'none':
-        return undefined
-      case 'some':
-        return nulRefusal(at, option.held, seen)
-      case 'accessor':
-        return accessorRefusal(at)
-    }
-  }
-  const items = isSetObject(value) ? setItems(value) : tableRows(value)
-  if (items !== undefined) {
-    for (let index = 0; index < items.length; index++) {
-      const refused = nulRefusal(at, items[index], seen)
-      if (refused !== undefined) return refused
-    }
-    return undefined
-  }
-  if (isArray(value)) {
-    for (let index = 0; index < value.length; index++) {
-      const refused = nulRefusal(at, value[index], seen)
-      if (refused !== undefined) return refused
-    }
-    return undefined
-  }
-  if (!isPlain(value)) return undefined
-  const keys = ownNames(value)
-  for (let each = 0; each < keys.length; each++) {
-    const refused = nulRefusal(at, (value as Record<string, unknown>)[keys[each]!], seen)
-    if (refused !== undefined) return refused
-  }
-  return undefined
-}
-
-/** The refusal equality gives `value`: text holding a NUL or NaN, at any depth. */
-export const equalityRefusal = (
-  at: string,
-  value: unknown,
-  seen: Marks = marks(),
-): Refusal | undefined => {
-  if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
-  if (typeof value === 'number') return objectIs(value, NaN) ? unordered(at) : undefined
-  if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
-  seen.add(value)
-  const option = effectOption(value)
-  if (option !== undefined) {
-    switch (option.read) {
-      case 'none':
-        return undefined
-      case 'some':
-        return equalityRefusal(at, option.held, seen)
-      case 'accessor':
-        return accessorRefusal(at)
-    }
-  }
-  const items = isSetObject(value) ? setItems(value) : tableRows(value)
-  if (items !== undefined) {
-    for (let index = 0; index < items.length; index++) {
-      const refused = equalityRefusal(at, items[index], seen)
-      if (refused !== undefined) return refused
-    }
-    return undefined
-  }
-  if (isArray(value)) {
-    for (let index = 0; index < value.length; index++) {
-      const refused = equalityRefusal(at, value[index], seen)
-      if (refused !== undefined) return refused
-    }
-    return undefined
-  }
-  if (!isPlain(value)) return undefined
-  const keys = ownNames(value)
-  for (let each = 0; each < keys.length; each++) {
-    const refused = equalityRefusal(at, (value as Record<string, unknown>)[keys[each]!], seen)
-    if (refused !== undefined) return refused
-  }
-  return undefined
-}
-
-/** A key as a keyed list compares it, or the refusal of one no row may hold; null for null. */
-export const keyFrom = (raw: unknown): unknown => {
-  if (raw === undefined || raw === null) return null
-  const refused = equalityRefusal('keyed', raw)
-  if (refused !== undefined) return refused
-  if (typeof raw === 'string') return wellFormed(raw)
-  if (typeof raw === 'number') return raw + 0
-  if (typeof raw === 'boolean') return raw
-  return ill('keyed', 'a scalar key', raw)
-}
-
-/** The key `row` holds at its own `field`, as a keyed table keys it, or the refusal of one no row may hold. */
-export const rowKey = (row: unknown, field: string): unknown =>
-  keyFrom(
-    row !== null && typeof row === 'object' && hasOwn(row, field)
-      ? (row as Record<string, unknown>)[field]
-      : undefined,
-  )
-
-export const screenEquality = (at: string, values: ReadonlyArray<unknown>): void => {
-  for (let index = 0; index < values.length; index++) {
-    const refused = equalityRefusal(at, values[index])
-    if (refused !== undefined) throw refused
-  }
-}
-
 /** Two values as equality compares them: text by character, zero by value, sets/tables/records/arrays and Effect `Equal` values structurally. */
 export const same = (left: unknown, right: unknown): boolean => {
   const a = isSet(left) ? canonicalSet(left) : (tableRows(left) ?? left)
@@ -543,22 +408,9 @@ export const at = (from: unknown, key: string): unknown => {
 /** Whether `value` is an Option in a form a page may hold it in (`loweredOption.optionOf`). */
 export const isOption = (value: unknown): boolean => optionOf(value) !== undefined
 
-/** One read at a place whose Schema declares an Option: what the Option holds, null for a `None`; any other value as it is. */
-export const unwrapOption = (value: unknown): unknown => {
-  const option = optionOf(value)
-  return option === undefined ? value : heldOf('path', option)
-}
-
 /** `value` held as a page's plain Option: null and undefined as a `None`. */
 export const toOption = (value: unknown): PlainOption =>
   value === null || value === undefined ? { _tag: 'None' } : { _tag: 'Some', value }
-
-/** What a write of `value` stores where `held` is: `held` itself where it is an Option already holding `value`, `value` as an Option where `held` is one, and `value` otherwise. */
-export const optionSet = (held: unknown, value: unknown): unknown => {
-  const option = optionOf(held)
-  if (option === undefined) return value
-  return objectIs(heldOf('path', option), value) ? held : toOption(value)
-}
 
 /** A read's value as evaluation gives it: absent is null, -0 is 0, and a Set is its canonical sorted array. */
 export const read = (value: unknown): unknown =>
@@ -570,13 +422,6 @@ export const read = (value: unknown): unknown =>
 export const branch = (cond: unknown): boolean | null => {
   if (cond === true || cond === false || cond === null) return cond
   throw ill('if', 'a boolean', cond)
-}
-
-/** A `Match`'s subject as its cases name values: text made well formed; refused where it holds a NUL. */
-export const subject = (target: unknown): unknown => {
-  const refused = nulRefusal('match', target)
-  if (refused !== undefined) throw refused
-  return typeof target === 'string' ? wellFormed(target) : target
 }
 
 /** What a `Match` with no fallback gives a subject no case names: null for null, refused otherwise. */

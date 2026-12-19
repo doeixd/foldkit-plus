@@ -19,20 +19,17 @@ export {
   branch,
   ill,
   isOption,
-  nulRefusal,
-  optionSet,
   read,
   Refusal,
-  subject,
   toOption,
   unmatched,
-  unwrapOption,
   type Answer,
   type Origin,
   type Outcome,
   type Segment,
   type Why,
 } from './loweredBase.js'
+export { nulRefusal, optionSet, subject, unwrapOption } from './loweredScreen.js'
 export {
   add,
   among,

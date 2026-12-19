@@ -78,7 +78,7 @@ export default [
     name: 'H4b: equalityRefusal ignores Set and KeyedTable',
     edits: [
       {
-        file: loweredBase,
+        file: '../src/loweredScreen.ts',
         find: `  const items = isSetObject(value) ? setItems(value) : tableRows(value)
   if (items !== undefined) {
     for (let index = 0; index < items.length; index++) {
