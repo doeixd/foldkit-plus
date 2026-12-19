@@ -6,8 +6,7 @@ import { unchecked } from './support/unchecked.js'
 
 // Gate G1: a write of one row by its key reads no other row, not even its key, as it evaluates.
 // The step's whole check (W12 item 66 (a)) reads every row, which row 225 C moves to part (b):
-// the reads are counted on the step without it (`unchecked`), and the counted rows, whose fields
-// are getters decoded form refuses, are never checked.
+// the reads are counted on the step without it (`unchecked`), on rows each behind a counting proxy.
 const Line = Schema.Struct({
   id: Schema.String,
   price: Schema.Int,
@@ -55,27 +54,22 @@ const Insert = Transition.make({
   apply: ({ state, input }) => [Transition.insert(state.lines, input)],
 })
 
-/** Rows whose every field counts its reads by the row's index. */
+/** Rows behind a proxy that counts, by the row's index, every read of a field (a getter would be refused unrun). */
 const counted = (n: number) => {
   const reads = new Map<number, number>()
-  const rows = Array.from({ length: n }, (_, i) => {
-    const row = {}
-    for (const [field, value] of Object.entries({
-      id: `id${i}`,
-      price: 3,
-      qty: 1 + (i % 50),
-      stock: 100,
-    })) {
-      Object.defineProperty(row, field, {
-        enumerable: true,
-        get: () => {
-          reads.set(i, (reads.get(i) ?? 0) + 1)
-          return value
-        },
-      })
-    }
-    // cast: the getters give a `Line`'s fields
-    return row as typeof Line.Type
+  const rows = Array.from({ length: n }, (_, i): typeof Line.Type => {
+    const read = () => void reads.set(i, (reads.get(i) ?? 0) + 1)
+    return new Proxy(
+      { id: `id${i}`, price: 3, qty: 1 + (i % 50), stock: 100 },
+      {
+        get: (row, key, receiver) => (read(), Reflect.get(row, key, receiver)),
+        has: (row, key) => (read(), Reflect.has(row, key)),
+        getOwnPropertyDescriptor: (row, key) => (
+          read(),
+          Reflect.getOwnPropertyDescriptor(row, key)
+        ),
+      },
+    )
   })
   const state = { lines: Keyed.make(Lines, rows) }
   reads.clear()

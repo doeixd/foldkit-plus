@@ -12,6 +12,85 @@ const structured = '../src/loweredStructured.ts'
 
 export default [
   {
+    name: 'a value a path ends at is copied again at every read of it',
+    edits: [
+      {
+        file: '../src/stateCopy.ts',
+        find: '  if (known !== undefined) return known\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an own accessor read in lazy mode runs its getter',
+    edits: [
+      {
+        file: '../src/stateCopy.ts',
+        find: "  return hasOwn(descriptor, 'value') ? { value: descriptor.value } : new Stop<S>([], undefined)",
+        replace:
+          "  return hasOwn(descriptor, 'value') ? { value: descriptor.value } : { value: Reflect.get(owner, key) }",
+      },
+    ],
+    tests,
+  },
+  {
+    name: "evaluation's path reads the caller's value in place",
+    edits: [
+      {
+        file: '../src/ops/eval.ts',
+        find: 'readSegments(bound === undefined ? env : Node.element(env, bound), segments, reads)',
+        replace: 'readSegments(bound === undefined ? env : Node.element(env, bound), segments)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "residualize's path reads the caller's value in place",
+    edits: [
+      {
+        file: '../src/ops/residualize.ts',
+        find: 'Option.match(lookupRead(env, path, reads), {',
+        replace: 'Option.match(lookupRead(env, path), {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a compiled expression's path reads the caller's value in place",
+    edits: [
+      {
+        file: '../src/compileNode.ts',
+        find: "const at = scope.reads === undefined ? use(scope.unit, 'at') : J.member(scope.reads, 'at')",
+        replace: "const at = use(scope.unit, 'at')",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a lazy read of an Effect Some refuses another own key beside its value',
+    edits: [
+      {
+        file: '../src/readOnce.ts',
+        find: '  const read = effectOption(value)\n',
+        replace:
+          "  const read = ownKeys(value).length > 1 ? { read: 'accessor' as const } : effectOption(value)\n",
+      },
+    ],
+    tests: [...tests, 'packages/metakit/test/compiled-option-recognition.test.ts'],
+  },
+  {
+    name: 'a lazy read refuses a kind no copy rebuilds (a keyed list, a class instance) instead of reading it in place',
+    edits: [
+      {
+        file: '../src/stateCopy.ts',
+        find: 'return state.reads === undefined ? new Stop<S>([], kindOf(proto)) : value',
+        replace: 'return new Stop<S>([], kindOf(proto))',
+      },
+    ],
+    tests: [...tests, 'packages/metakit/test/keyed-reads.test.ts'],
+  },
+  {
     name: "arr.with's index screen reads an Effect Some, not what it holds",
     edits: [
       {

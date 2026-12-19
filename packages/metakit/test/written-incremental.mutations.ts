@@ -209,8 +209,8 @@ export default [
     edits: [
       {
         file: copy,
-        find: "  if (typeof value === 'function') return new Stop<S>([], 'a function')\n",
-        replace: '',
+        find: "    return state.reads === undefined ? new Stop<S>([], 'a function') : value\n",
+        replace: '    return value\n',
       },
     ],
     tests: law,

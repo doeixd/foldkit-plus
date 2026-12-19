@@ -83,14 +83,14 @@ export default [
   edit(
     'a call stops evaluating its arguments at the first null, false or refused one',
     'ops/eval.ts',
-    'const values = args.map(arg => evalNode(arg, env, foreign))',
-    'const values: Array<unknown> = []\n      for (const arg of args) {\n        const value = evalNode(arg, env, foreign)\n        values.push(value)\n        if (value === null || value === false || Node.isRefusal(value)) break\n      }',
+    'const values = args.map(arg => evalRead(arg, env, foreign, reads))',
+    'const values: Array<unknown> = []\n      for (const arg of args) {\n        const value = evalRead(arg, env, foreign, reads)\n        values.push(value)\n        if (value === null || value === false || Node.isRefusal(value)) break\n      }',
   ),
   edit(
     'a call evaluates its arguments right to left',
     'ops/eval.ts',
-    'const values = args.map(arg => evalNode(arg, env, foreign))',
-    'const values = [...args].reverse().map(arg => evalNode(arg, env, foreign)).reverse()',
+    'const values = args.map(arg => evalRead(arg, env, foreign, reads))',
+    'const values = [...args].reverse().map(arg => evalRead(arg, env, foreign, reads)).reverse()',
   ),
   edit(
     'the last refused argument decides',
@@ -101,8 +101,8 @@ export default [
   edit(
     'If evaluates both branches',
     'ops/eval.ts',
-    'const taken = ifArm(node, evalNode(node.cond, env, foreign))',
-    'evalNode(node.then, env, foreign)\n      evalNode(node.otherwise, env, foreign)\n      const taken = ifArm(node, evalNode(node.cond, env, foreign))',
+    'const taken = ifArm(node, evalRead(node.cond, env, foreign, reads))',
+    'evalRead(node.then, env, foreign, reads)\n      evalRead(node.otherwise, env, foreign, reads)\n      const taken = ifArm(node, evalRead(node.cond, env, foreign, reads))',
   ),
   edit(
     'If takes the else branch on a condition that is not a boolean',
@@ -113,8 +113,8 @@ export default [
   edit(
     'Match evaluates its subject twice',
     'ops/eval.ts',
-    'const taken = matchArm(node, evalNode(node.on, env, foreign))',
-    'evalNode(node.on, env, foreign)\n      const taken = matchArm(node, evalNode(node.on, env, foreign))',
+    'const taken = matchArm(node, evalRead(node.on, env, foreign, reads))',
+    'evalRead(node.on, env, foreign, reads)\n      const taken = matchArm(node, evalRead(node.on, env, foreign, reads))',
   ),
   edit(
     'Match takes its fallback for a refused subject',
@@ -150,8 +150,8 @@ export default [
   edit(
     'a bound path reads the environment, not its element',
     'ops/eval.ts',
-    'readSegments(bound === undefined ? env : Node.element(env, bound), segments),',
-    'readSegments(env, segments),',
+    'readSegments(bound === undefined ? env : Node.element(env, bound), segments, reads),',
+    'readSegments(env, segments, reads),',
   ),
   edit(
     'an outer fold keeps the element an inner fold with the same binder binds',

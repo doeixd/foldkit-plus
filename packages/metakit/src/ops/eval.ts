@@ -12,6 +12,8 @@ import * as Node from '../node.js'
 import { readHeld } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
+import { copyRead, type EffectOptions, onTheWay, readGuide, rooted } from '../readOnce.js'
+import { type Copying, fieldOnce, isStop, reading, type Stop } from '../stateCopy.js'
 import { applyForeign } from './foreignCall.js'
 import { formatValue } from './format.js'
 
@@ -25,30 +27,72 @@ export const valueOf = (value: unknown): unknown =>
 const partialList = (): Node.Refusal =>
   new Node.Refusal({ reason: 'unsupported', at: 'path', detail: 'a list held in part' })
 
-/** One step of a path read: a held list's row by index, else an own property; null where absent. */
-export const readSegment = (current: unknown, segment: string): unknown => {
-  const value = readable(current)
+/** The refusal of a part of the environment no copy reads: an accessor, a property no decoded value holds, a read that throws. */
+const unreadable = (stop: Stop<unknown>): Node.Refusal =>
+  new Node.Refusal({
+    reason: 'unsupported',
+    at: 'path',
+    detail: stop.kind ?? 'an accessor or a property no decoded value holds, which no reader runs',
+  })
+
+/** Effect's `Option` prototypes, read off public values, which the Effect-free copy is handed. */
+export const effectOptions: EffectOptions = {
+  someProto: Object.getPrototypeOf(Option.some(0)),
+  noneProto: Object.getPrototypeOf(Option.none()),
+}
+
+/** How evaluation and partial evaluation read their environment once (`readOnce.ts`), rebuilding an Effect `Option` as Effect reads it. */
+export const envGuide = /* @__PURE__ */ readGuide(effectOptions)
+
+/** `value` copied once in `reads`, or the refusal of one no copy reads. */
+const whole = (value: unknown, reads: Copying): unknown => {
+  const copy = copyRead(envGuide, value, reads)
+  return isStop<unknown>(copy) ? unreadable(copy) : copy
+}
+
+/** A value on a path as `reads` walks it (`onTheWay`), or the refusal of one no copy reads. */
+const settled = (value: unknown, reads: Copying): unknown => {
+  const held = onTheWay(envGuide, value, reads)
+  return isStop<unknown>(held) ? unreadable(held) : held
+}
+
+/**
+ * One step of a path read: a held list's row by index, else an own property;
+ * null where absent. In lazy mode (`reads`), each own property is read once
+ * by its descriptor (`fieldOnce`) and any other object is read off its copy.
+ */
+export const readSegment = (current: unknown, segment: string, reads?: Copying): unknown => {
+  const held = reads === undefined ? current : settled(current, reads)
+  if (Node.isRefusal(held)) return held
+  const value = readable(held)
   if (isHeldList(value)) {
     return value.whole ? Option.getOrNull(rowAtSegment(value, segment)) : partialList()
   }
-  if (
-    value === null ||
-    value === undefined ||
-    typeof value !== 'object' ||
-    !Object.hasOwn(value, segment)
-  ) {
-    return null
-  }
-  return (value as Record<string, unknown>)[segment]
+  if (value === null || value === undefined || typeof value !== 'object') return null
+  if (reads === undefined)
+    return Object.hasOwn(value, segment) ? (value as Record<string, unknown>)[segment] : null
+  const read = fieldOnce<unknown>(value, segment, reads)
+  if (read === undefined) return null
+  return isStop<unknown>(read) ? unreadable(read) : read.value
 }
 
-/** The value at `segments`: null where a step is absent, and held values (`Option`, `Set`) read through the single boundary. */
-export const readSegments = (env: unknown, segments: ReadonlyArray<string>): unknown => {
+/**
+ * The value at `segments`: null where a step is absent, and held values
+ * (`Option`, `Set`) read through the single boundary. In lazy mode (`reads`)
+ * each part on the way is read once and the value read is a copy.
+ */
+export const readSegments = (
+  env: unknown,
+  segments: ReadonlyArray<string>,
+  reads?: Copying,
+): unknown => {
   let current: unknown = env
   for (const segment of segments) {
-    current = readSegment(current, segment)
+    current = readSegment(current, segment, reads)
     if (current === null || Node.isRefusal(current)) return current
   }
+  if (reads !== undefined) current = whole(current, reads)
+  if (Node.isRefusal(current)) return current
   return isHeldList(current) && !current.whole ? partialList() : readHeld(current)
 }
 
@@ -135,37 +179,53 @@ export { EVALUATION_VERSION } from '../evaluationVersion.js'
 /**
  * Evaluate `node` against a concrete `env`: a value, null, or a
  * `Node.Refusal`. A foreign call runs the implementation `foreign` gives.
+ * The caller's `env` is read once (rule of the deciding readers): each own
+ * property on a path by its descriptor, so an accessor is refused unrun, and
+ * each value a path ends at off a copy made once (`reading`).
  */
 export const evalNode = (
   node: Node.Node,
   env: unknown,
   foreign: Node.ForeignImplementations = none,
+): unknown => {
+  const reads = reading()
+  // A property no copy reads (an accessor) is held as the refusal a read of it gives.
+  const root = rooted(env, reads, stop => ({ value: unreadable(stop) }))
+  return evalRead(node, root, foreign, reads)
+}
+
+const evalRead = (
+  node: Node.Node,
+  env: unknown,
+  foreign: Node.ForeignImplementations,
+  reads: Copying,
 ): unknown =>
   Node.$match(node, {
     Lit: ({ value }) => valueOf(value),
     Path: ({ segments, bound }) =>
-      readSegments(bound === undefined ? env : Node.element(env, bound), segments),
+      readSegments(bound === undefined ? env : Node.element(env, bound), segments, reads),
     Call: ({ op, args }) => {
-      const values = args.map(arg => evalNode(arg, env, foreign))
+      const values = args.map(arg => evalRead(arg, env, foreign, reads))
       return Node.isForeign(op) ? applyForeign(op, values, foreign) : applyCallOp(op, values, args)
     },
     If: node => {
-      const taken = ifArm(node, evalNode(node.cond, env, foreign))
-      return 'arm' in taken ? evalNode(taken.arm, env, foreign) : taken.value
+      const taken = ifArm(node, evalRead(node.cond, env, foreign, reads))
+      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads) : taken.value
     },
     Match: node => {
-      const taken = matchArm(node, evalNode(node.on, env, foreign))
-      return 'arm' in taken ? evalNode(taken.arm, env, foreign) : taken.value
+      const taken = matchArm(node, evalRead(node.on, env, foreign, reads))
+      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads) : taken.value
     },
-    Opaque: ({ run }) => valueOf(run(env, foreign, (body, at) => evalNode(body, at, foreign))),
+    Opaque: ({ run }) =>
+      valueOf(run(env, foreign, (body, at) => evalRead(body, at, foreign, reads))),
     Rows: rows => {
       const unknown = Node.unknownFold(rows)
       if (Option.isSome(unknown)) return unknown.value
       const result = rows.fold.evaluate(
         rows,
-        evalNode(Node.rowsSource(rows.over), env, foreign),
+        evalRead(Node.rowsSource(rows.over), env, foreign, reads),
         env,
-        (node, each) => evalNode(node, each, foreign),
+        (node, each) => evalRead(node, each, foreign, reads),
         foreign,
       )
       return rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)

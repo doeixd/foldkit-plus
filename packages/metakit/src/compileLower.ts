@@ -23,6 +23,7 @@ import {
 } from './compileLowerWriteChecks.js'
 import { keyedInfoOf, lower, sameStateList } from './compileNode.js'
 import {
+  fresh,
   hoist,
   holdKeyedHelper,
   jsTargetId,
@@ -460,16 +461,19 @@ export const lowerMachine = (
 export const lowerExpression = (annotated: Annotated<Node.Node>, pass: PassMeta): J.Module => {
   const unit = unitOf(pass)
   const held = annotated.fact(heldOfExpr)
+  // The environment is the caller's: every read of it goes through one `reads`, once.
+  const reads = fresh(unit, 'r')
   const scope: Scope = {
     unit,
     at: 'expression',
     temps: [],
     elements: new Map(),
     elementAsts: new Map(),
-    root: segments => [J.name('env'), segments],
+    root: segments => [J.member(J.name(reads), 'root'), segments],
     read: (segments, path) => held.read(segments, path, refuser(scope, path)),
     mayBeKeyed: (segments, path) =>
       astMayBeKeyed(held.read(segments, path, refuser(scope, path)).leaf),
+    reads: J.name(reads),
   }
   const lowered = lower(scope, annotated.definition)
   return moduleOf(
@@ -480,6 +484,7 @@ export const lowerExpression = (annotated: Annotated<Node.Node>, pass: PassMeta)
         J.lets(scope.temps),
         J.attempt(
           [
+            J.constant(reads, J.invoke(use(unit, 'reads'), [J.name('env')])),
             J.returns(
               J.record([
                 ['ok', J.value(true)],

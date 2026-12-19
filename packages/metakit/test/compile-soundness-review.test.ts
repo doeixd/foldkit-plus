@@ -74,20 +74,20 @@ describe('Compile & lowered runtime soundness review (H1–H8, M1–M2)', () => 
       }
     })
 
-    it('treats sparse-array holes as null matching Expr.evalResult', () => {
+    // A sparse array is refused where it is read, by both, as the literal domain refuses one.
+    it('refuses a sparse array, matching Expr.evalResult', () => {
       const sparse: Array<unknown> = []
       sparse.length = 1
       sparse.push(1)
 
-      const refNull = Expr.evalResult(eIn, { a: null, b: sparse })
-      const compNull = cIn({ a: null, b: sparse })
-      expect(Result.isSuccess(refNull) && refNull.success).toBe(true)
-      expect(compNull).toEqual({ ok: true, value: true })
-
-      const refMiss = Expr.evalResult(eIn, { a: 2, b: sparse })
-      const compMiss = cIn({ a: 2, b: sparse })
-      expect(Result.isSuccess(refMiss) && refMiss.success).toBe(false)
-      expect(compMiss).toEqual({ ok: true, value: false })
+      for (const a of [null, 2]) {
+        const reference = Expr.evalResult(eIn, { a, b: sparse })
+        const compiled = cIn({ a, b: sparse })
+        expect(Result.isFailure(reference) ? reference.failure.reason : 'answered').toBe(
+          'unsupported',
+        )
+        expect(compiled.ok ? 'answered' : compiled.refusal.reason).toBe('unsupported')
+      }
     })
   })
 

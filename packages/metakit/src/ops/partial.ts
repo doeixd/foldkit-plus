@@ -10,7 +10,9 @@ import * as Path from '../path.js'
 import { readerAst } from '../pathSchema.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
-import { normalizeRead } from './eval.js'
+import { copyRead, onTheWay } from '../readOnce.js'
+import { type Copying, fieldOnce, isStop } from '../stateCopy.js'
+import { envGuide, normalizeRead } from './eval.js'
 import { present } from '../schemaAdmits.js'
 
 const ownField = (value: unknown, key: string): unknown =>
@@ -252,9 +254,16 @@ export const lookupPartial = (
   segments: ReadonlyArray<string>,
   ast: Option.Option<SchemaAST.AST>,
   raw = false,
+  reads?: Copying,
 ): Option.Option<unknown> => {
   let current: unknown = partial
   for (const segment of segments) {
+    // Reading once (`reads`): a part no copy reads (an accessor) is not known.
+    if (reads !== undefined) {
+      const held = onTheWay(envGuide, current, reads)
+      if (isStop<unknown>(held)) return Option.none()
+      current = held
+    }
     current = Path.readable(current)
     // A none is a value: what is read through it is null.
     if (current === null) return Option.some(null)
@@ -266,12 +275,15 @@ export const lookupPartial = (
       current = row.value
       continue
     }
-    if (current === undefined || typeof current !== 'object' || !Object.hasOwn(current, segment)) {
-      return Option.none()
-    }
-    const next = (current as Record<string, unknown>)[segment]
+    if (current === undefined || typeof current !== 'object') return Option.none()
+    const next = ownAt(current, segment, reads)
     if (next === undefined) return Option.none()
     current = next
+  }
+  if (reads !== undefined) {
+    const copy = copyRead(envGuide, current, reads)
+    if (isStop<unknown>(copy)) return Option.none()
+    current = copy
   }
   current = Path.readable(current)
   if (current === undefined) return Option.none()
@@ -280,15 +292,35 @@ export const lookupPartial = (
     : Option.none()
 }
 
-const readPartial = (partial: unknown, path: Node.PathNode): Option.Option<unknown> =>
+/** `owner`'s own property `segment`, read once by its descriptor where `reads` is given; undefined where it holds none, or none a copy reads. */
+const ownAt = (owner: object, segment: string, reads: Copying | undefined): unknown => {
+  if (reads === undefined)
+    return Object.hasOwn(owner, segment) ? (owner as Record<string, unknown>)[segment] : undefined
+  const read = fieldOnce<unknown>(owner, segment, reads)
+  return read === undefined || isStop<unknown>(read) ? undefined : read.value
+}
+
+const readPartial = (
+  partial: unknown,
+  path: Node.PathNode,
+  reads: Copying | undefined,
+): Option.Option<unknown> =>
   path.bound === undefined
-    ? lookupPartial(partial, path.segments, path.ast)
+    ? lookupPartial(partial, path.segments, path.ast, false, reads)
     : Option.flatMap(Node.held(partial, path.bound), element =>
-        lookupPartial(element, path.segments, path.ast),
+        lookupPartial(element, path.segments, path.ast, false, reads),
       )
 
-/** The value `partial` holds whole where `path` reads: of the element its binder holds, for a bound read. */
-export const lookupRead = (partial: unknown, path: Node.PathNode): Option.Option<unknown> => {
-  const found = readPartial(partial, path)
+/**
+ * The value `partial` holds whole where `path` reads: of the element its
+ * binder holds, for a bound read. Given `reads`, each part is read once
+ * (`readOnce.ts`) and what is found is a copy.
+ */
+export const lookupRead = (
+  partial: unknown,
+  path: Node.PathNode,
+  reads?: Copying,
+): Option.Option<unknown> => {
+  const found = readPartial(partial, path, reads)
   return path.set === undefined ? found : Option.map(found, path.set.read)
 }

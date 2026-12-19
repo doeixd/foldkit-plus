@@ -61,6 +61,8 @@ import {
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupPartial, lookupRead } from './partial.js'
+import { rooted } from '../readOnce.js'
+import { reading } from '../stateCopy.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
@@ -146,12 +148,15 @@ const hasAbsorbingLit = (op: Node.Op, args: ReadonlyArray<Node.Node>): boolean =
 
 const runSpecialize = (
   node: Node.Node,
-  partialEnv: unknown,
+  callerEnv: unknown,
   foreign: ForeignImplementations,
   rewritePolicy: ForeignRewritePolicy | undefined,
   facts: FactSources | undefined,
   trace: Trace | undefined,
 ): Node.Node => {
+  // The caller's environment is read once (`readOnce.ts`); a property no copy reads is not known.
+  const reads = reading()
+  const partialEnv = rooted(callerEnv, reads, () => undefined)
   const bounds = new WeakMap<Node.Node, BoundHint>()
   const residual = viewFor(foreign, rewritePolicy, trace, bounds)
   const observed: ObservedRewritePolicy | undefined = rewritePolicy
@@ -196,7 +201,7 @@ const runSpecialize = (
             ? Node.Lit({ value: 0 })
             : lit,
       Path: path =>
-        Option.match(lookupRead(env, path), {
+        Option.match(lookupRead(env, path, reads), {
           onSome: value => Node.Lit({ value }),
           onNone: () => {
             const settled = settlePathWithFacts(path, activeFacts, sink)
@@ -426,7 +431,7 @@ const runSpecialize = (
           !inBranch &&
           Option.isSome(opaque.reads) &&
           opaque.reads.value.every(segments =>
-            Option.isSome(lookupPartial(env, segments, Option.none())),
+            Option.isSome(lookupPartial(env, segments, Option.none(), false, reads)),
           )
         ) {
           const value = opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign))
@@ -464,7 +469,7 @@ const runSpecialize = (
               return Option.isSome(decided) ? Node.Lit({ value: decided.value }) : built
             },
           },
-          segments => lookupPartial(env, segments, Option.none(), true),
+          segments => lookupPartial(env, segments, Option.none(), true, reads),
           foreign,
         )
       },

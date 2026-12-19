@@ -125,8 +125,8 @@ export default [
     edits: [
       {
         file: loweredCopy,
-        find: '      if (isStop(part)) return part\n',
-        replace: '',
+        find: "option.held, undefined)\n      if (isStop(part)) return part\n",
+        replace: 'option.held, undefined)\n',
       },
     ],
     tests: cases,

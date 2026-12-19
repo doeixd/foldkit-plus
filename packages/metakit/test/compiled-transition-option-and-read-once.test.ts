@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Expr, Num, Opt, Ord, Path, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Num, Opt, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import { Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
@@ -94,6 +94,96 @@ describe('Compile.transition reads an Effect Option it is handed, as Transition.
       unlinkSync(file)
       rmdirSync(folder)
     }
+  })
+})
+
+describe('both expression readers read a caller value once', () => {
+  const NEnv = Schema.Struct({ a: Schema.Number, b: Schema.Number })
+  const N = Path.from(NEnv)
+  const L = Path.from(Schema.Struct({ xs: Schema.Array(Schema.Number) }))
+
+  /** An environment whose `a` is a getter that reads 1, 2, ... and counts its readings. */
+  const getterEnv = () => {
+    const counted = { reads: 0 }
+    const env = {
+      get a() {
+        counted.reads++
+        return counted.reads
+      },
+      b: 0,
+    }
+    return { env, counted }
+  }
+
+  /** A list behind a proxy that counts how often each trap is asked of each key. */
+  const proxied = (items: ReadonlyArray<number>) => {
+    const asked = new Map<string, number>()
+    const ask = (trap: string, key: PropertyKey = '') => {
+      const at = `${trap} ${String(key)}`
+      asked.set(at, (asked.get(at) ?? 0) + 1)
+    }
+    const handler: ProxyHandler<Array<number>> = {
+      get: (target, key, receiver) => (ask('get', key), Reflect.get(target, key, receiver)),
+      has: (target, key) => (ask('has', key), Reflect.has(target, key)),
+      ownKeys: target => (ask('ownKeys'), Reflect.ownKeys(target)),
+      getOwnPropertyDescriptor: (target, key) => (
+        ask('getOwnPropertyDescriptor', key),
+        Reflect.getOwnPropertyDescriptor(target, key)
+      ),
+    }
+    return { list: new Proxy([...items], handler), asked }
+  }
+
+  /** The most times any one trap was asked of any one key. */
+  const most = (asked: ReadonlyMap<string, number>) => Math.max(0, ...asked.values())
+
+  it.each<readonly [string, Expr.Expr<typeof NEnv.Type, unknown>]>([
+    ['Eq.is(a, a)', Eq.is(N.a, N.a)],
+    ['a + a', Num.add(N.a, N.a)],
+  ])('%s over a getter: both refuse it unread', (_, goal) => {
+    const evaluated = getterEnv()
+    const result = Expr.evalResult(goal, evaluated.env)
+    const compiled = getterEnv()
+    const outcome = Compile.expr(goal)(compiled.env)
+    expect({
+      evaluated: Result.isFailure(result) ? result.failure.reason : 'answered',
+      compiled: outcome.ok ? 'answered' : outcome.refusal.reason,
+      reads: [evaluated.counted.reads, compiled.counted.reads],
+    }).toEqual({ evaluated: 'unsupported', compiled: 'unsupported', reads: [0, 0] })
+  })
+
+  it('a list behind a proxy, folded against itself: each reader reads it once', () => {
+    const goal = Arr.count(L.xs, x => Arr.any(L.xs, y => Eq.is(x, y)))
+    const evaluated = proxied([1, 2, 3])
+    const compiled = proxied([1, 2, 3])
+    expect(Expr.evalResult(goal, { xs: evaluated.list })).toEqual(Result.succeed(3))
+    expect(Compile.expr(goal)({ xs: compiled.list })).toEqual({ ok: true, value: 3 })
+    expect([most(evaluated.asked), most(compiled.asked)]).toEqual([1, 1])
+  })
+
+  it.each([
+    ['at the root', false],
+    ['inside a record', true],
+  ])(
+    'residualize over a getter %s leaves the read for evaluation, which refuses it unread',
+    (_, nested) => {
+      const O = Path.from(Schema.Struct({ o: NEnv }))
+      const { env, counted } = getterEnv()
+      const result = nested
+        ? Expr.evalResult(Expr.residualize(Eq.is(O.o.a, O.o.a), { o: env }), { o: env })
+        : Expr.evalResult(Expr.residualize(Eq.is(N.a, N.a), env), env)
+      expect(Result.isFailure(result) ? result.failure.reason : 'answered').toBe('unsupported')
+      expect(counted.reads).toBe(0)
+    },
+  )
+
+  it('a class instance, which no copy rebuilds, is still read in place', () => {
+    class P {
+      constructor(readonly x: number) {}
+    }
+    const A = Path.from(Schema.Struct({ a: Schema.Any }))
+    const p = new P(1)
+    expect(Expr.evalResult(Eq.is(A.a, A.a), { a: p })).toEqual(Result.succeed(true))
   })
 })
 

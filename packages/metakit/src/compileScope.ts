@@ -53,6 +53,13 @@ export interface Scope {
   readonly read: (segments: ReadonlyArray<string>, path?: Node.PathNode) => Walked
   /** Whether an unbound read may give a keyed list. */
   readonly mayBeKeyed: (segments: ReadonlyArray<string>, path?: Node.PathNode) => boolean
+  /**
+   * The reads (`reads` of `@doeixd/metakit/lowered`) through which every
+   * read of a caller's value goes, once, where the function reads one in
+   * place (an expression's environment); none where it reads a copy a stage
+   * made (a step's state and input).
+   */
+  readonly reads?: J.Js
 }
 
 /** Refusals of the Held fact's questions, as `scope`'s refusal, naming `node` where one term is asked about. */

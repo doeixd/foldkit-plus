@@ -1217,7 +1217,7 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
         ),
       ).toBe(optIds.some(o => Option.isSome(o) && o.value === needle))
 
-      // Sparse array holes in eq.in agree with Arr.any
+      // A sparse array is refused where it is read, as the literal domain refuses one
       const sparse: Array<string> = []
       if (plain.length > 0) sparse[1] = plain[0]!.id
       else sparse.length = 1
@@ -1229,7 +1229,7 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
           }),
           { xs: sparse },
         ),
-      ).toBe(true)
+      ).toMatchObject({ _tag: 'Refusal', reason: 'unsupported', at: 'path' })
 
       // arr.move screens fractional toIndex before null list / null key
       expectNodeRefusal(

@@ -149,7 +149,7 @@ describe('W12 item 67: the read half and one equality', () => {
       )
     })
 
-    it("#853: a value is read once, so a getter's second read cannot make a value unequal to itself", () => {
+    it("#853 (fixed): a value is read once, so a getter's second read cannot make a value unequal to itself", () => {
       const N = Schema.Struct({ a: Schema.Number })
       const reflexive = Eq.is(Path.from(N).a, Path.from(N).a)
       /** An environment whose `a` reads 1, then 2. */
@@ -163,12 +163,8 @@ describe('W12 item 67: the read half and one equality', () => {
       }
       const readOnce = (answer: ReturnType<typeof referenceOutcome>) =>
         answer.kind === 'refused' || agrees(value(true), answer)
-      stillBroken(
-        853,
-        'Eq.is(a, a) is true or refused in evaluation and compiled',
-        readOnce(referenceOutcome(reflexive, changing())) &&
-          readOnce(compiledOutcome(reflexive, changing())),
-      )
+      expect(readOnce(referenceOutcome(reflexive, changing()))).toBe(true)
+      expect(readOnce(compiledOutcome(reflexive, changing()))).toBe(true)
     })
   })
 

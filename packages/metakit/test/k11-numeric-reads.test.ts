@@ -34,8 +34,9 @@ it('normalizes a known numeric path in partial evaluation and judgement', () => 
 it('preserves negative zero inside a list or struct read whole', () => {
   const env = { list: [-0], struct: { n: -0 } }
 
-  expect(Expr.evaluate(list, env)).toBe(env.list)
-  expect(Expr.evaluate(struct, env)).toBe(env.struct)
+  // Evaluation reads a copy of the caller's value, which keeps -0 where it holds it.
+  expect(Object.is(Expr.evaluate(list, env)[0], -0)).toBe(true)
+  expect(Object.is(Expr.evaluate(struct, env).n, -0)).toBe(true)
   expect(Expr.evaluate(Expr.residualize(list, env), env)[0]).toBe(-0)
   expect(Expr.evaluate(Expr.residualize(struct, env), env).n).toBe(-0)
   expect(Expr.evaluate(struct.n, env)).toBe(0)

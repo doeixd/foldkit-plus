@@ -1463,6 +1463,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ABSENT` | const |
 | `Answer` | type |
 | `Blocked` | class |
+| `EnvReads` | interface |
 | `KeyedTable` | type |
 | `Origin` | type |
 | `Outcome` | type |
@@ -1522,6 +1523,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `pinned` | const |
 | `put` | const |
 | `read` | const |
+| `reads` | const |
 | `record` | const |
 | `refused` | const |
 | `rekeyed` | const |

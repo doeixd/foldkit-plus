@@ -27,6 +27,7 @@ import {
   descriptorOf,
   errorProto,
   facts,
+  type Facts,
   find,
   freeze,
   getter,
@@ -116,13 +117,88 @@ export const isPlainArray = (value: unknown): value is ReadonlyArray<unknown> =>
 
 export { isStop, Stop }
 
-/** What one step's copying shares: the copies it made, which a second owner's check takes as they are, and the values being read, so a value that holds itself is refused. */
+/**
+ * What one step's copying shares: the copies it made, which a second owner's
+ * check takes as they are, and the values being read, so a value that holds
+ * itself is refused; and, in lazy mode (`reading`), what it has read.
+ */
 export interface Copying {
   readonly fresh: Marks
   readonly open: Marks
+  readonly reads?: Reads
+}
+
+/**
+ * What a deciding reader's lazy copying has read of a caller's value, so it
+ * reads each part once: each own property it read, by its owner (`fieldOnce`),
+ * and each value it copied, by the value it was given.
+ */
+export interface Reads {
+  readonly fields: Facts<object, object>
+  readonly wholes: Facts<object, unknown>
 }
 
 export const copying = (): Copying => ({ fresh: marks(), open: marks() })
+
+/**
+ * The copying of a deciding reader that reads only what it is asked for (an
+ * expression reads its environment by paths): each own property on a path
+ * read once (`fieldOnce`), each value a path ends at copied once
+ * (`copyOf`), remembered by the value it was given. A value of a kind no copy
+ * rebuilds (a class instance, a `Data` value, a `HashSet`) is read in place,
+ * as its own methods answer for it.
+ */
+export const reading = (): Copying => ({
+  fresh: marks(),
+  open: marks(),
+  reads: { fields: facts(), wholes: facts() },
+})
+
+/**
+ * The own property `key` of `owner`, as a reader in lazy mode (`reading`)
+ * reads it: once, by its descriptor, so a getter never runs and a proxy is
+ * asked once; off the copy where `owner` was copied whole. Undefined where
+ * `owner` holds no own property `key`; the `Stop` of an accessor, or of a
+ * read that throws.
+ */
+export const fieldOnce = <S>(
+  owner: object,
+  key: PropertyKey,
+  state: Copying,
+): { readonly value: unknown } | undefined | Stop<S> => {
+  const whole = state.reads?.wholes.get(owner)
+  const from = isObject(whole) && !isStop(whole) ? whole : owner
+  if (from !== owner || ours.has(owner) || state.fresh.has(owner)) return ownData<S>(from, key)
+  const reads = state.reads
+  if (reads === undefined) return ownData<S>(owner, key)
+  let seen = reads.fields.get(owner)
+  if (seen === undefined) {
+    const record: object = create(null)
+    seen = record
+    reads.fields.set(owner, seen)
+  }
+  // A property read before: what it read then (`any` off a descriptor of a record of its own).
+  const before = descriptorOf(seen, key)
+  if (before !== undefined) return before.value
+  let read: { readonly value: unknown } | undefined | Stop<S>
+  try {
+    read = ownData<S>(owner, key)
+  } catch {
+    read = new Stop<S>([], 'a value whose reading throws')
+  }
+  put(seen, key, read)
+  return read
+}
+
+/** `owner`'s own property `key` read by its descriptor: its value, undefined where it holds none, the `Stop` of an accessor. */
+const ownData = <S>(
+  owner: object,
+  key: PropertyKey,
+): { readonly value: unknown } | undefined | Stop<S> => {
+  const descriptor = descriptorOf(owner, key)
+  if (descriptor === undefined) return undefined
+  return hasOwn(descriptor, 'value') ? { value: descriptor.value } : new Stop<S>([], undefined)
+}
 
 /** How a copy is made of the value at a place: the guide below it, and the copy itself or a `Stop`. */
 export type Copy<G> = (guide: G, value: unknown, earlier: unknown) => unknown
@@ -170,13 +246,18 @@ export const copyOf = <G, S>(
   earlier: unknown,
   state: Copying,
 ): unknown => {
-  if (typeof value === 'function') return new Stop<S>([], 'a function')
+  if (typeof value === 'function')
+    return state.reads === undefined ? new Stop<S>([], 'a function') : value
   if (!isObject(value) || made.has(value) || state.fresh.has(value)) return value
+  // A reader in lazy mode runs no caller's code while it reads, so a value a copy made holds still.
+  if (state.reads !== undefined && ours.has(value)) return value
+  const known = state.reads?.wholes.get(value)
+  if (known !== undefined) return known
   if (state.open.has(value)) return new Stop<S>([], 'a value that holds itself')
   state.open.add(value)
   try {
     const copy: Copy<G> = (below, part, before) => copyOf(side, below, part, before, state)
-    return objectCopy(
+    const out = objectCopy(
       side,
       guide,
       value,
@@ -184,6 +265,8 @@ export const copyOf = <G, S>(
       copy,
       state,
     )
+    state.reads?.wholes.set(value, out)
+    return out
   } catch {
     // A read that throws (a revoked proxy, a trap that throws) leaves nothing to check.
     return new Stop<S>([], 'a value whose reading throws')
@@ -464,7 +547,8 @@ const builtinCopy = <G, S>(
     const text = textOf(paramsText, value)
     return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new ParamsOf(text), state)
   }
-  return new Stop<S>([], kindOf(proto))
+  // A reader in lazy mode reads a kind no copy rebuilds in place, as its own methods answer for it.
+  return state.reads === undefined ? new Stop<S>([], kindOf(proto)) : value
 }
 
 /** `out`, made this step and changeable through its own methods, so never `made`. */

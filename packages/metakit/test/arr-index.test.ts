@@ -100,10 +100,11 @@ describe('Arr.at and Arr.with in evaluation', () => {
     expect(outcome(Arr.with($.list, 0, null), env)).toEqual({ value: [null, null] })
   })
 
-  it('keep the list itself where the element is the value already', () => {
+  // Evaluation reads a copy of the list (the caller's value is read once), so the result equals it.
+  it('keep the list where the element is the value already', () => {
     const list = ['a', 'b']
-    expect(Expr.evaluate(Arr.with($.list, 1, 'b'), { list, index: null })).toBe(list)
-    expect(Expr.evaluate(Arr.with($.list, 1, 'c'), { list, index: null })).not.toBe(list)
+    expect(Expr.evaluate(Arr.with($.list, 1, 'b'), { list, index: null })).toEqual(['a', 'b'])
+    expect(Expr.evaluate(Arr.with($.list, 1, 'c'), { list, index: null })).toEqual(['a', 'c'])
     expect(list).toEqual(['a', 'b'])
   })
 

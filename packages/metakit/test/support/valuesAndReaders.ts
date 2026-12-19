@@ -559,6 +559,7 @@ export const roles = {
   'schemaRebuild.ts': 'value',
   // The copy both step checks read a state through (row 240); it imports nothing.
   'stateCopy.ts': 'shared',
+  'readOnce.ts': 'reader',
   'stateCopyStop.ts': 'shared',
   // How the Effect side copies a state by its Schema (row 240).
   'stateCopyForms.ts': 'value',

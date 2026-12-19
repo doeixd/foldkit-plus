@@ -7,13 +7,14 @@
  * (`Held`) and whose `Option`s are plain tagged objects (or, in this
  * process, Effect `Option`s, which a step keeps as Effect `Option`s).
  */
-import { Option, Result } from 'effect'
+import { Result } from 'effect'
 import type { Held } from './compileHeld.js'
 import { executeModule, type Module } from './compileJs.js'
 import { jsPipelines, printModulePass } from './compileJsPipeline.js'
 import * as Lowered from './lowered.js'
 import * as LoweredStructured from './loweredStructured.js'
 import { hostStages } from './loweredWritten.js'
+import { effectOptions } from './ops/eval.js'
 import type {
   ClientTransitions,
   EmitOf,
@@ -108,10 +109,7 @@ export interface CompileOptions {
  */
 export const hostLowered: Readonly<Record<string, unknown>> = {
   ...Lowered,
-  ...hostStages({
-    someProto: Object.getPrototypeOf(Option.some(0)),
-    noneProto: Object.getPrototypeOf(Option.none()),
-  }),
+  ...hostStages(effectOptions),
 }
 
 const pipelinesOf = (options: CompileOptions | undefined) =>

@@ -502,9 +502,12 @@ const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
             : walkAstOptions(refuser(scope, path), element, segments).options
         })()
   const leafOption = (options[segments.length] ?? false) || isOptionAst(ofPath(path))
+  // Reading once, an Option is opened on its copy, so its own properties are read with the rest of it.
+  const ended = (expr: J.Js): J.Js =>
+    scope.reads === undefined ? expr : J.invoke(J.member(scope.reads, 'end'), [expr])
   const unwrap = (expr: J.Js, isOpt: boolean): J.Js =>
-    isOpt ? J.invoke(use(scope.unit, 'unwrapOption'), [expr]) : expr
-  const at = use(scope.unit, 'at')
+    isOpt ? J.invoke(use(scope.unit, 'unwrapOption'), [ended(expr)]) : expr
+  const at = scope.reads === undefined ? use(scope.unit, 'at') : J.member(scope.reads, 'at')
   const start = unwrap(base, segments.length === 0 ? leafOption : (options[0] ?? false))
   const walked = segments.reduce<J.Js>(
     (from, segment, index) =>
@@ -514,7 +517,7 @@ const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
       ),
     start,
   )
-  return J.invoke(use(scope.unit, 'read'), [walked])
+  return J.invoke(use(scope.unit, 'read'), [ended(walked)])
 }
 
 /** `node` as an expression of the function `scope` writes. */

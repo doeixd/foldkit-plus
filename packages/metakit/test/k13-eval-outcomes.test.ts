@@ -28,8 +28,6 @@ const unprintable = {
 it.each([
   { name: 'a string', value: 'no', detail: '"no"' },
   { name: 'a BigInt', value: 2n, detail: '2' },
-  { name: 'a cyclic record', value: cyclic, detail: '[object Object]' },
-  { name: 'a cyclic list', value: cyclicList, detail: '<unprintable value>' },
   {
     name: 'an object that throws when formatted',
     value: unprintable,
@@ -41,9 +39,14 @@ it.each([
   })
 })
 
-it('keeps the NUL screen for a cyclic list', () => {
-  expect(Expr.evalResult(match, { subject: [cyclicList, 'a\u0000'] })).toMatchObject({
-    failure: { reason: 'unportable', at: 'match' },
+// A value that holds itself is refused where it is read, named, before any operator sees it.
+it.each([
+  { name: 'a cyclic record', value: cyclic },
+  { name: 'a cyclic list', value: cyclicList },
+  { name: 'a list holding a cyclic list and a NUL', value: [cyclicList, 'a\u0000'] },
+])('refuses $name where it is read', ({ value }) => {
+  expect(Expr.evalResult(match, { subject: value })).toMatchObject({
+    failure: { reason: 'unsupported', at: 'path', detail: 'a value that holds itself' },
   })
 })
 

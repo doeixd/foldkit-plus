@@ -17,7 +17,8 @@
  * `Compile` declines a Schema whose check has no plain form, so every check
  * here is one the oracle makes. It imports nothing of Effect.
  */
-import { copyChecked, type CopyGuide, copyGuide, type EffectOptions } from './loweredCopy.js'
+import { copyChecked, type CopyGuide, copyGuide, readsUnder } from './loweredCopy.js'
+import type { EffectOptions } from './readOnce.js'
 import {
   earlierAt,
   ownedAt,
@@ -259,13 +260,15 @@ export const copied = (
 }
 
 /**
- * The `State`, `Input` and written stages as a host that imports Effect runs
- * a step: each copy rebuilds an Effect `Option` of the prototypes `effect`
- * gives, where a page's refuses one.
+ * The `State`, `Input` and written stages, and an expression's reads of its
+ * environment, as a host that imports Effect runs them: each copy rebuilds
+ * an Effect `Option` of the prototypes `effect` gives, where a page's
+ * refuses one (or, reading an expression's environment, reads it in place).
  */
 export const hostStages = (effect: EffectOptions) => {
   const guide = copyGuide(effect)
   return {
+    reads: readsUnder(effect),
     copied: (owners: Owners, given: unknown): Copied => copied(owners, given, guide),
     taken: (check: PortableCheck, value: unknown, stage: 'Input' | 'Supplied'): Taken =>
       taken(check, value, stage, guide),

@@ -7,8 +7,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'readSegments(bound === undefined ? env : Node.element(env, bound), segments),',
-        replace: 'readSegments(env, segments),',
+        find: 'readSegments(bound === undefined ? env : Node.element(env, bound), segments, reads),',
+        replace: 'readSegments(env, segments, reads),',
       },
     ],
     tests,
@@ -19,9 +19,9 @@ export default [
       {
         file: '../src/ops/partial.ts',
         find: `    : Option.flatMap(Node.held(partial, path.bound), element =>
-        lookupPartial(element, path.segments, path.ast),
+        lookupPartial(element, path.segments, path.ast, false, reads),
       )`,
-        replace: '    : lookupPartial(partial, path.segments, path.ast)',
+        replace: '    : lookupPartial(partial, path.segments, path.ast, false, reads)',
       },
     ],
     tests,
