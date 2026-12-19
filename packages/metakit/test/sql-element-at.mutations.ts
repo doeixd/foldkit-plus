@@ -11,8 +11,13 @@ export default [
     edits: [
       {
         file: '../src/sqlElementAt.ts',
-        find: "q`json_extract(${column}, '$[${String(at)}]')`",
-        replace: "q`json_extract(${column}, '$[${String(at + 1)}]')`",
+        find: "wellFormedSqlite(q`json_extract(${column}, '$[${String(at)}]')`)",
+        replace: "wellFormedSqlite(q`json_extract(${column}, '$[${String(at + 1)}]')`)",
+      },
+      {
+        file: '../src/sqlElementAt.ts',
+        find: ": q`json_extract(${column}, '$[${String(at)}]')`",
+        replace: ": q`json_extract(${column}, '$[${String(at + 1)}]')`",
       },
     ],
     tests,

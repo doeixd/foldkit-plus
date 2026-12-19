@@ -120,8 +120,8 @@ export default [
     edits: [
       {
         file: '../src/sqlText.ts',
-        find: `      const eqOp = \`\${sqliteCollation(options.dialect)} = \``,
-        replace: `      const eqOp = ' = '`,
+        find: '${joinCollation(options.dialect, holdsText(fk))} =',
+        replace: "${options.dialect === 'sqlite' ? '' : joinCollation(options.dialect, holdsText(fk))} =",
       },
     ],
     tests,
@@ -131,8 +131,8 @@ export default [
     edits: [
       {
         file: '../src/drizzle.ts',
-        find: `                          const joinEq = sql.raw(\`\${sqliteCollation(options.dialect)} = \`)`,
-        replace: `                          const joinEq = sql.raw(' = ')`,
+        find: '`${joinCollation(options.dialect, textKey(fc))} = `,',
+        replace: "options.dialect === 'sqlite' ? ' = ' : `${joinCollation(options.dialect, textKey(fc))} = `,",
       },
     ],
     tests,

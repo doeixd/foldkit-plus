@@ -43,13 +43,13 @@ export default [
   ),
   edit(
     'H1: Drizzle reads a char(n), citext or collated column',
-    '../src/drizzle.ts',
+    '../src/drizzleColumns.ts',
     '  return inexactText.test(type)',
     '  return false',
   ),
   edit(
     'H1: Drizzle reads a citext column',
-    '../src/drizzle.ts',
+    '../src/drizzleColumns.ts',
     '|bpchar\\b|citext\\b)|',
     '|bpchar\\b)|',
   ),
