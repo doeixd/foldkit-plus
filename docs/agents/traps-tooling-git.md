@@ -27,6 +27,8 @@ Checklist, each item from a commit that went wrong:
 
 - **Capture `OLD=$(git rev-parse HEAD)` once, build from `read-tree "$OLD"`, pass the same `$OLD` to `update-ref`,** then check `git diff --stat $OLD <new>` names only your files.
   A README built from HEAD's copy lost another session's text committed between the read and `commit-tree` (`update-ref <new> <old>` checks only that HEAD did not move after OLD was read): three times in one day, once reverting twelve files (706e148c, restored by f03ec009).
+- **Run the rules gate before `commit-tree`: `pnpm rules --files <the paths being committed> --message "<the message>"`, and commit only on exit 0.**
+  `git commit-tree` runs no hook, so the careful path would be the one that skips the pre-commit gate (`.githooks/pre-commit`, `pnpm rules --changed`) and the commit-msg check (a subject starting `fix` needs a `Class:` line naming the rule, seam or cause and how the class is removed: construction, one answer, or a guard with its test or census; or a `Slip:` line saying why it is a one-off). The gate reads the working tree, which holds your hunks and the foreign ones you leave out, so a census can fail on another session's file: the failure names it; wait for its owner rather than committing past it. A check known to fail is quarantined with its issue in `scripts/rules-quarantine.json`, never skipped by hand.
 - **Pass `-S` to `git commit-tree -S -p "$OLD" -m … "$TREE"`.**
   `commit.gpgsign` applies to `git commit` only, so temporary-index commits went out unsigned and GitHub shows them Unverified (5fce21a5, 8a46cd79, 4675986b and more).
 - **A new file needs `git update-index --add --cacheinfo`.**
