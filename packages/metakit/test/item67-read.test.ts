@@ -72,22 +72,6 @@ describe('W12 item 67: the read half and one equality', () => {
     stillDisagrees(794, want, residualOutcome(goal, { xs: env.xs }, env))
   })
 
-  it('#795: Arr.with over a conditional of two equal, separately allocated Schemas stores a set', () => {
-    const list = () => Schema.Array(Sets.of(Schema.Int))
-    const S = Schema.Struct({ a: list(), b: list(), flag: Schema.Boolean })
-    const p = Path.from(S)
-    const updated = Arr.with(Expr.when(p.flag, { then: p.a, else: p.b }), 0, [3, 3])
-    const env = { a: [new Set([1])], b: [new Set([2])], flag: true }
-    const once = list()
-    const shared = Path.from(Schema.Struct({ a: once, b: once, flag: Schema.Boolean }))
-    const sharedAnswer = referenceOutcome(
-      Arr.with(Expr.when(shared.flag, { then: shared.a, else: shared.b }), 0, [3, 3]),
-      env,
-    )
-    expect(sharedAnswer).toEqual(value([new Set([3])]))
-    stillDisagrees(795, sharedAnswer, referenceOutcome(updated, env))
-  })
-
   it("#797: a text check's rule refuses or is unread where its subject may be ill-formed", () => {
     const S = Schema.Struct({ s: Text.schema.check(Schema.isStartingWith('�')) })
     const env = { s: '\uD800' }

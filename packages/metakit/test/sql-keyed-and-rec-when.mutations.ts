@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: '../src/ops/recSchema.ts',
-        find: '      if (found !== undefined && !sameStructAst(found.ast, schema.ast)) return undefined\n',
-        replace: '',
+        find: '      if (Option.isNone(joined)) return undefined\n      if (joined.value !== found.ast) found = structFromAst(joined.value)\n',
+        replace: '      found = schema\n',
       },
     ],
     tests,
@@ -100,14 +100,9 @@ export default [
   if (left === right) return Option.some(left)
   const leftStruct = structAstOf(left)
   const rightStruct = structAstOf(right)
-  if (
-    Option.isSome(leftStruct) &&
-    Option.isSome(rightStruct) &&
-    sameStructAst(leftStruct.value, rightStruct.value)
-  ) {
-    return leftStruct
-  }
-  return Option.none()
+  return Option.isSome(leftStruct) && Option.isSome(rightStruct)
+    ? joinStructAst(leftStruct.value, rightStruct.value)
+    : joinBranchAst(left, right)
 }`,
         replace:
           'const unifyAst = (left: SchemaAST.AST, right: SchemaAST.AST): Option.Option<SchemaAST.AST> =>\n  left === right ? Option.some(left) : Option.none()',
@@ -116,16 +111,12 @@ export default [
     tests,
   },
   {
-    name: 'recSchema: treat any two structs of equal length as equal in sameStructAst',
+    name: 'recSchema: join any two structs of equal length, whatever their fields',
     edits: [
       {
         file: '../src/ops/recSchema.ts',
-        find: `    a.propertySignatures.every(
-      (prop, index) =>
-        b.propertySignatures[index]?.name === prop.name &&
-        b.propertySignatures[index]?.type === prop.type,
-    )`,
-        replace: '    true',
+        find: "    if (typeof prop.name !== 'string' || other.name !== prop.name) return Option.none()\n    if (prop.type === other.type) {",
+        replace: "    if (typeof prop.name !== 'string') return Option.none()\n    if (true) {",
       },
     ],
     tests,

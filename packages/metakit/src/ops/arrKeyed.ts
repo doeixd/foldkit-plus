@@ -28,7 +28,7 @@ import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
 import { structAstOf, structFromAst, withRecordSchema } from './recSchema.js'
-import { holdPlanOf, holdsOf } from '../writeHoldsOf.js'
+import { holdPlanOf, holdsOf, joinBranches } from '../writeHoldsOf.js'
 import type { ElementOf, NullableItems } from './arr.js'
 
 export { KEYED_ANNOTATION_KEY }
@@ -159,14 +159,7 @@ export const keyDeclarationOfNode = (node: Node.Node): KeyDeclaration | undefine
 /** Extract the element AST from a list Path or list-preserving node (mirrors `arr.ts`'s `elementAst` without a value import cycle). */
 const listElementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
   const source = unwrapKeyedSource(list)
-  if (Node.$is('If')(source)) {
-    const left = listElementAst(source.then)
-    const right = listElementAst(source.otherwise)
-    if (Option.isSome(left) && Option.isSome(right)) {
-      return left.value === right.value ? left : Option.none()
-    }
-    return Option.isSome(left) ? left : right
-  }
+  if (Node.$is('If')(source)) return joinBranches(listElementAst, source.then, source.otherwise)
   if (!Node.$is('Path')(source) || Option.isNone(source.ast)) return Option.none()
   const arrays = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Arrays> => {
     const inner = Path.optionInner(ast)

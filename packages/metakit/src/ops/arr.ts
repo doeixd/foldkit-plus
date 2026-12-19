@@ -18,6 +18,7 @@ import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } fro
 import * as Path from '../path.js'
 import type { Expr, PathAccessor } from '../path.js'
 import * as Bool from './bool.js'
+import { joinBranches } from '../writeHoldsOf.js'
 import { call, isExpr, toNode, wrap, wrapOver, type ExprInput, type NullIn } from './core.js'
 import {
   anyFold,
@@ -101,14 +102,7 @@ export const elementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
   if (Node.$is('Call')(list) && !Node.isForeign(list.op) && isListPreservingOp(list.op.id)) {
     return list.args.length > 0 ? elementAst(list.args[0]!) : Option.none()
   }
-  if (Node.$is('If')(list)) {
-    const left = elementAst(list.then)
-    const right = elementAst(list.otherwise)
-    if (Option.isSome(left) && Option.isSome(right)) {
-      return left.value === right.value ? left : Option.none()
-    }
-    return Option.isSome(left) ? left : right
-  }
+  if (Node.$is('If')(list)) return joinBranches(elementAst, list.then, list.otherwise)
   if (!Node.$is('Path')(list) || Option.isNone(list.ast)) return Option.none()
   const arrays = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Arrays> => {
     const inner = Path.optionInner(ast)

@@ -132,12 +132,6 @@ const known: ReadonlyArray<Known> = [
     why: 'a partial keyed list under Option.some is counted as complete',
   },
   {
-    issue: 795,
-    family: 'twinSchemas',
-    readers: ['twin', 'residual over one field'],
-    why: 'Arr.with over equal, separately allocated Schemas stores the raw list',
-  },
-  {
     issue: 799,
     family: 'foldReadsOwnList',
     readers: ['kept, stepped'],

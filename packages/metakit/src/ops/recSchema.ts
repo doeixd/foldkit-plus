@@ -12,7 +12,7 @@ import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
 import { present } from '../schemaAdmits.js'
 import { attachFieldHold, type FieldHoldMeta } from '../writeHolds.js'
-import { compileHoldPlan } from '../writeHoldsOf.js'
+import { compileHoldPlan, joinBranchAst } from '../writeHoldsOf.js'
 
 export type StructSchema = Schema.Struct<Schema.Struct.Fields>
 
@@ -117,15 +117,20 @@ export const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects
 /** The record Schema an expression knows a node inside it by, if it knows one. */
 type Known = (node: Node.Node) => StructSchema | undefined
 
-/** What `record` knows each node by: none where it knows two Schemas that differ. */
+/** What `record` knows each node by: the join of the Schemas it knows it by, none where they do not join. */
 const knownIn = (record: Expr<never, unknown>): Known => {
   const carried = carriedRecords(record)
   return node => {
     let found: StructSchema | undefined
     for (const [at, schema] of carried) {
       if (at !== node) continue
-      if (found !== undefined && !sameStructAst(found.ast, schema.ast)) return undefined
-      found = schema
+      if (found === undefined) {
+        found = schema
+        continue
+      }
+      const joined = joinStructAst(found.ast, schema.ast)
+      if (Option.isNone(joined)) return undefined
+      if (joined.value !== found.ast) found = structFromAst(joined.value)
     }
     return found
   }
@@ -168,29 +173,48 @@ const fitsStructLit = (node: Node.Node, ast: SchemaAST.AST): boolean => {
   return Object.keys(node.value).every(key => declared.has(key))
 }
 
-const sameStructAst = (a: SchemaAST.Objects, b: SchemaAST.Objects): boolean =>
-  a === b ||
-  (a.indexSignatures.length === 0 &&
-    b.indexSignatures.length === 0 &&
-    a.propertySignatures.length === b.propertySignatures.length &&
-    a.propertySignatures.every(
-      (prop, index) =>
-        b.propertySignatures[index]?.name === prop.name &&
-        b.propertySignatures[index]?.type === prop.type,
-    ))
+/**
+ * Two record Schemas joined field by field (`joinBranchAst`): none where they
+ * differ in a field's name, position or optionality, or a field stores its
+ * value differently.
+ */
+const joinStructAst = (
+  a: SchemaAST.Objects,
+  b: SchemaAST.Objects,
+): Option.Option<SchemaAST.Objects> => {
+  if (a === b) return Option.some(a)
+  if (
+    a.indexSignatures.length !== 0 ||
+    b.indexSignatures.length !== 0 ||
+    a.propertySignatures.length !== b.propertySignatures.length
+  ) {
+    return Option.none()
+  }
+  const fields: Record<string, Schema.Struct.Fields[string]> = {}
+  for (const [index, prop] of a.propertySignatures.entries()) {
+    const other = b.propertySignatures[index]!
+    if (typeof prop.name !== 'string' || other.name !== prop.name) return Option.none()
+    if (prop.type === other.type) {
+      fields[prop.name] = Schema.make(prop.type)
+      continue
+    }
+    const optional = SchemaAST.isOptional(prop.type)
+    if (optional !== SchemaAST.isOptional(other.type)) return Option.none()
+    const joined = joinBranchAst(prop.type, other.type)
+    if (Option.isNone(joined)) return Option.none()
+    const field = Schema.make(joined.value)
+    fields[prop.name] = optional ? Schema.optionalKey(field) : field
+  }
+  return Option.some(Schema.Struct(fields).ast)
+}
 
 const unifyAst = (left: SchemaAST.AST, right: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
   if (left === right) return Option.some(left)
   const leftStruct = structAstOf(left)
   const rightStruct = structAstOf(right)
-  if (
-    Option.isSome(leftStruct) &&
-    Option.isSome(rightStruct) &&
-    sameStructAst(leftStruct.value, rightStruct.value)
-  ) {
-    return leftStruct
-  }
-  return Option.none()
+  return Option.isSome(leftStruct) && Option.isSome(rightStruct)
+    ? joinStructAst(leftStruct.value, rightStruct.value)
+    : joinBranchAst(left, right)
 }
 
 const sameBranchAst = (

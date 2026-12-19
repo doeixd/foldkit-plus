@@ -1,0 +1,83 @@
+/**
+ * W12 item 67 phase 3, a conditional's Schema (#859, #795): a value one of
+ * two branches gives has the join of the branches' Schemas, compared by their
+ * hold plans, never by object identity. Two equal Schemas allocated twice
+ * store alike; a reader takes no fact one branch alone vouches for.
+ */
+import { Option, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Arr, Expr, Path, Rec, Sets } from '@doeixd/metakit'
+import { Facts } from '@doeixd/metakit/build'
+import { referenceOutcome, value } from './support/holdLaw.js'
+
+describe('W12 item 67: the join of a conditional', () => {
+  it('#859: Arr.with over a conditional of two equal, separately allocated Schemas stores a set', () => {
+    const list = () => Schema.Array(Sets.of(Schema.Int))
+    const p = Path.from(Schema.Struct({ a: list(), b: list(), flag: Schema.Boolean }))
+    const once = list()
+    const shared = Path.from(Schema.Struct({ a: once, b: once, flag: Schema.Boolean }))
+    for (const flag of [true, false]) {
+      const env = { a: [new Set([1])], b: [new Set([2])], flag }
+      const sharedAnswer = referenceOutcome(
+        Arr.with(Expr.when(shared.flag, { then: shared.a, else: shared.b }), 0, [3, 3]),
+        env,
+      )
+      expect(sharedAnswer).toEqual(value([new Set([3])]))
+      expect(
+        referenceOutcome(Arr.with(Expr.when(p.flag, { then: p.a, else: p.b }), 0, [3, 3]), env),
+      ).toEqual(sharedAnswer)
+      // A null branch takes the other's plan.
+      expect(
+        referenceOutcome(Arr.with(Expr.when(p.flag, { then: p.a, else: null }), 0, [3, 3]), env),
+      ).toEqual(flag ? sharedAnswer : value(null))
+    }
+  })
+
+  it('#859: Arr.with over two Schemas that store differently takes neither plan', () => {
+    const p = Path.from(
+      Schema.Struct({
+        a: Schema.Array(Sets.of(Schema.Int)),
+        b: Schema.Array(Schema.Array(Schema.Int)),
+        flag: Schema.Boolean,
+      }),
+    )
+    const env = { a: [new Set([1])], b: [[2]], flag: false }
+    // The else branch's list holds arrays: a set written there would not fit it.
+    expect(
+      referenceOutcome(Arr.with(Expr.when(p.flag, { then: p.a, else: p.b }), 0, [3, 3]), env),
+    ).not.toEqual(value([new Set([3])]))
+  })
+
+  it('#859: a fold over a conditional reads its element as the join of both branches', () => {
+    const p = Path.from(
+      Schema.Struct({
+        ints: Schema.Array(Schema.Int),
+        twin: Schema.Array(Schema.Int),
+        numbers: Schema.Array(Schema.Number),
+        flag: Schema.Boolean,
+      }),
+    )
+    const sumOf = (then: typeof p.ints, otherwise: typeof p.ints) =>
+      Arr.sum(Expr.when(p.flag, { then, else: otherwise }), x => x).node
+    expect(Facts.isIntegerTerm(sumOf(p.ints, p.twin))).toBe(true)
+    // An element of the Number branch may be 0.5: the Int branch does not vouch for it.
+    expect(Facts.isIntegerTerm(sumOf(p.ints, p.numbers))).toBe(false)
+    expect(Facts.isIntegerTerm(sumOf(p.numbers, p.ints))).toBe(false)
+    // A branch with no Schema vouches for nothing either; a null branch holds no element.
+    const sumWith = (otherwise: ReadonlyArray<number> | null) =>
+      Arr.sum(Expr.when(p.flag, { then: p.ints, else: otherwise }), x => x).node
+    expect(Facts.isIntegerTerm(sumWith([0.5]))).toBe(false)
+    expect(Facts.isIntegerTerm(sumWith(null))).toBe(true)
+  })
+
+  it('#859: a record over a conditional of two equal, separately allocated Schemas is known, its fields joined', () => {
+    const row = () => Schema.Struct({ tags: Sets.of(Schema.Int), n: Schema.Int })
+    const p = Path.from(Schema.Struct({ a: row(), b: row(), flag: Schema.Boolean }))
+    const either = Expr.when(p.flag, { then: p.a, else: p.b })
+    expect(Option.isSome(Rec.schemaOf(either))).toBe(true)
+    const env = { a: { tags: new Set([1]), n: 1 }, b: { tags: new Set([2]), n: 2 }, flag: false }
+    expect(referenceOutcome(Rec.with(either, { tags: [3, 3] }), env)).toEqual(
+      value({ tags: new Set([3]), n: 2 }),
+    )
+  })
+})

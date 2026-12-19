@@ -442,17 +442,48 @@ export const elementAstOfList = (
     const keyed = keyedListOf(current)
     if (Option.isSome(keyed)) arrays.push(keyed.value.list)
   }
-  if (arrays.length !== 1) return Option.none()
-  const only = arrays[0]!
-  if (
-    index !== undefined &&
-    Number.isInteger(index) &&
-    index >= 0 &&
-    index < only.elements.length
-  ) {
-    return Option.some(only.elements[index]!)
+  const elementOf = (list: SchemaAST.Arrays): Option.Option<SchemaAST.AST> => {
+    if (
+      index !== undefined &&
+      Number.isInteger(index) &&
+      index >= 0 &&
+      index < list.elements.length
+    ) {
+      return Option.some(list.elements[index]!)
+    }
+    return list.rest.length === 1 ? Option.some(list.rest[0]!) : Option.none()
   }
-  return only.rest.length === 1 ? Option.some(only.rest[0]!) : Option.none()
+  // A union of lists (a conditional's join among them) holds an element of any of them.
+  const elements: Array<SchemaAST.AST> = []
+  for (const list of arrays) {
+    const element = elementOf(list)
+    if (Option.isNone(element)) return element
+    if (!elements.includes(element.value)) elements.push(element.value)
+  }
+  if (elements.length === 0) return Option.none()
+  return Option.some(elements.length === 1 ? elements[0]! : new SchemaAST.Union(elements))
+}
+
+const planOf = (ast: SchemaAST.AST): Option.Option<HoldPlan> =>
+  Option.map(compileHoldPlan(ast, []), compiled => compiled.plan)
+
+/**
+ * The Schema of a value one of two branches gives: the branch's Schema where
+ * both are one object, else the union of both where their hold plans agree
+ * (`agreedHoldPlan`, or neither holds anything), so a reader takes no fact one
+ * branch alone vouches for. None where the branches store their values differently.
+ */
+export const joinBranchAst = (
+  left: SchemaAST.AST,
+  right: SchemaAST.AST,
+): Option.Option<SchemaAST.AST> => {
+  if (left === right) return Option.some(left)
+  const leftPlan = planOf(left)
+  const rightPlan = planOf(right)
+  const agree =
+    (Option.isNone(leftPlan) && Option.isNone(rightPlan)) ||
+    Option.isSome(agreedHoldPlan([leftPlan, rightPlan]))
+  return agree ? Option.some(new SchemaAST.Union([left, right])) : Option.none()
 }
 
 const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
@@ -462,15 +493,19 @@ const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
     : Option.none()
 }
 
-const sameBranchAst = (
-  left: Option.Option<SchemaAST.AST>,
+/**
+ * The Schema `read` gives a value one of two branches gives: the join of
+ * both (`joinBranchAst`), or one branch's where the other is a null literal,
+ * which holds nothing; none where either is unknown.
+ */
+export const joinBranches = (
+  read: (node: Node.Node) => Option.Option<SchemaAST.AST>,
   leftNode: Node.Node,
-  right: Option.Option<SchemaAST.AST>,
   rightNode: Node.Node,
 ): Option.Option<SchemaAST.AST> => {
-  if (Option.isSome(left) && Option.isSome(right)) {
-    return left.value === right.value ? left : Option.none()
-  }
+  const left = read(leftNode)
+  const right = read(rightNode)
+  if (Option.isSome(left) && Option.isSome(right)) return joinBranchAst(left.value, right.value)
   if (Option.isSome(left) && Node.$is('Lit')(rightNode) && rightNode.value === null) return left
   if (Option.isSome(right) && Node.$is('Lit')(leftNode) && leftNode.value === null) return right
   return Option.none()
@@ -516,12 +551,11 @@ export const nodeListAst = (node: Node.Node): Option.Option<SchemaAST.AST> =>
         )
       }
       if (op.id === 'null.coalesce' && args.length === 2) {
-        return sameBranchAst(nodeListAst(args[0]!), args[0]!, nodeListAst(args[1]!), args[1]!)
+        return joinBranches(nodeListAst, args[0]!, args[1]!)
       }
       return Option.none()
     },
-    If: ({ then, otherwise }) =>
-      sameBranchAst(nodeListAst(then), then, nodeListAst(otherwise), otherwise),
+    If: ({ then, otherwise }) => joinBranches(nodeListAst, then, otherwise),
     Match: ({ cases, otherwise }) => {
       const branches = [
         ...cases.map(([, arm]) => arm),
@@ -532,7 +566,10 @@ export const nodeListAst = (node: Node.Node): Option.Option<SchemaAST.AST> =>
         const found = nodeListAst(branch)
         if (Option.isSome(found)) {
           if (Option.isNone(current)) current = found
-          else if (current.value !== found.value) return Option.none()
+          else {
+            current = joinBranchAst(current.value, found.value)
+            if (Option.isNone(current)) return current
+          }
         } else if (!(Node.$is('Lit')(branch) && branch.value === null)) {
           return Option.none()
         }
