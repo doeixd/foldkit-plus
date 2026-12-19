@@ -69,6 +69,18 @@ A place's value is stored in the form its Schema declares and read in the form a
 
 A value an expression reads is read once: an accessor is refused without running it, and a value that holds itself or a sparse list is refused by name where it is read (`test/k13-eval-outcomes.test.ts`, `test/compiled-transition-option-and-read-once.test.ts`).
 
+### What an answer tells you, and what it rests on
+
+An answer is only as good as the way it was reached. MetaKit reaches answers in five ways, and they do not carry the same weight.
+
+- **Run.** `Expr.evaluate` and `Transition.step` are the definition of what a term and a step mean. Their answer is the answer. It rests on Effect's Schema, which decides what a value of a Schema is, and on a JavaScript platform nobody modified while the step ran (§6).
+- **Found.** A `False` comes with a witness: a value on which the goal fails. You do not have to trust the reader that found it. Run the term or the step on the witness and see.
+- **Computed.** A `True` from `Abstract` is worked out from intervals and facts, with no solver. Asking again gives the same answer. It rests on the checker's rule for each operator.
+- **Proved.** A `True` from `Prove` means the solver found no value that breaks the goal, in MetaKit's translation of the goal into the solver's language. It rests on the solver and on that translation. An `Unknown` or a timeout is neither a proof nor a counterexample.
+- **Compared.** SQL from `Sql` or `Drizzle` is held to evaluation by running both on the same rows in SQLite and PGlite, in this package's tests. The database is not MetaKit's, so this is a tested agreement and not a proof. It is about those engines, and about a table whose columns have the types the lowering wrote. On another engine or version, or on a column of another type, test it before relying on it.
+
+Each of these is about the values described under "What a reader's answer covers" above. A reader that cannot give the answer evaluation would give refuses by name; it does not guess.
+
 ## 2. Five-Reader Capability & Evidence Matrix
 
 | Feature / Node                                                      | JS Reference (`Expr.evaluate`)                                                 | Partial Eval / Judge (`Expr.judge`)                                  | PostgreSQL (`Sql.toCheck` / `toWhere`)                                           | SQLite (`Sql.toCheck` / `toWhere`)                                     | Tier 3 / Z3 (`Abstract` / `Prove`)                                                                    |

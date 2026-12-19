@@ -107,6 +107,7 @@ The design consequence for the successor: routing, declared data, the server and
 - The public surface is inventoried and simplified, and two small languages have been built with it without casts or private imports (W3, W5).
 - Definitions have content identities and a conformance corpus exists (W4).
 - The final audit finds nothing High or Medium (W10).
+- The reference is checked by something other than itself, and every reader that answers says what its answer is about and what it rests on (added 2026-12-19; the MetaKit plan's rows 294 and 295, W12 items 74 and 78).
 
 The successor needs four things from MetaKit that are not finished: named phases (plan §5.2), a write that replaces a struct, content-addressed definitions (§5.1), and incremental maintenance of derived values with stated laws. The first three are in the plan. The fourth exists for Remote (`packages/remote/src/maintained/`) and must be generalised.
 

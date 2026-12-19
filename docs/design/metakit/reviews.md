@@ -194,3 +194,9 @@ Work built without the review its kind needs. It is not counted as done until th
   - a check of the row itself: that each of its seven causes is supported by the triage rows it cites in `metakit-DOGFOOD.md`, and that no finding it calls a slip belongs to one of the causes.
 
   Every review kind in this file gains one question from rule 42: for each finding the review reports, which rule or row 270 cause it falls under, or that it is a slip, so the fix extends that cause's census before it fixes the instance.
+
+- **Rows 294 and 295, the Fable review of soundness and trust** (2026-12-19; [report](./probes/fable-soundness-trust-2026-12-19.md)). The review ran nothing; its report says what it read whole and what only as index lines. Nothing it adds is built. Owed, each before the code it shapes, by the family that did not write the rows (§9.1, point 6):
+  - a design review of **rows 294 and 295** together, checked against the seam map and row 274;
+  - a cold reader of **item 78 (b)**'s brief, to confirm `semantics.md` alone is enough to write the specification step from;
+  - a design review of **item 70 (i)**, a `True` replayed on its own domain, with its measured cost and cap, then a reader review of the provers, whose answers change;
+  - a cold reader of `semantics.md`'s section "What an answer tells you, and what it rests on", and its rule 19 cases in `semantics-claims-readers.test.ts`.
